@@ -295,6 +295,40 @@ def test_draft_command(tmp_path, pack, capsys):
     assert "OK: 0 errors" in capsys.readouterr().out
 
 
+def same_up_to_float_noise(a, b, path="$", rel=1e-9) -> list[str]:
+    """Differences between two JSON values: structure and every string exact, floats within `rel`.
+
+    Computed floats can differ in the last digit across runners (summation order,
+    BLAS, CPU). Strings, which include every rendered segment's text and
+    text_final, stay exact, so a value that rounds differently on another machine
+    still fails here.
+    """
+    import math
+
+    if isinstance(a, bool) or isinstance(b, bool) or not (isinstance(a, (int, float)) and isinstance(b, (int, float))):
+        if type(a) is not type(b):
+            return [f"{path}: {a!r} vs {b!r}"]
+    if isinstance(a, dict):
+        if a.keys() != b.keys():
+            return [f"{path}: keys {sorted(a.keys() ^ b.keys())}"]
+        return [d for k in a for d in same_up_to_float_noise(a[k], b[k], f"{path}.{k}", rel)]
+    if isinstance(a, list):
+        if len(a) != len(b):
+            return [f"{path}: length {len(a)} vs {len(b)}"]
+        return [d for i, (x, y) in enumerate(zip(a, b)) for d in same_up_to_float_noise(x, y, f"{path}[{i}]", rel)]
+    if isinstance(a, float) or isinstance(b, float):
+        return [] if math.isclose(a, b, rel_tol=rel, abs_tol=1e-12) else [f"{path}: {a!r} vs {b!r}"]
+    return [] if a == b else [f"{path}: {a!r} vs {b!r}"]
+
+
+def test_float_noise_comparison():
+    assert same_up_to_float_noise({"v": 3.948802816461537, "t": "+1.23%"}, {"v": 3.9488028164615363, "t": "+1.23%"}) == []
+    assert same_up_to_float_noise({"v": 3.9488}, {"v": 3.9489}) == ["$.v: 3.9488 vs 3.9489"]
+    assert same_up_to_float_noise({"t": "+1.23%"}, {"t": "+1.24%"}) == ["$.t: '+1.23%' vs '+1.24%'"]
+    assert same_up_to_float_noise([1, 2], [1]) == ["$: length 2 vs 1"]
+    assert same_up_to_float_noise({"a": 1}, {"a": True}) != []
+
+
 def test_rendered_fixtures_are_current_and_clean():
     """analyst/fixtures/rendered-briefs.json (the reading view's sample briefs) matches the code, and every
     sample draft passes the validator with no findings. Regenerate with:
@@ -306,7 +340,8 @@ def test_rendered_fixtures_are_current_and_clean():
 
     path = Path(__file__).parents[1] / "fixtures" / "rendered-briefs.json"
     fresh = json.loads(json.dumps(sample.build_fixtures(), ensure_ascii=False))
-    assert json.loads(path.read_text()) == fresh, "fixtures are stale; regenerate them (see the docstring)"
+    diffs = same_up_to_float_noise(json.loads(path.read_text()), fresh)
+    assert not diffs, f"fixtures are stale; regenerate them (see the docstring): {diffs[:10]}"
     for b in fresh["briefs"]:
         assert b["validator"]["ok"] and not b["validator"]["warnings"], (b["date"], b["validator"])
         assert "{{" not in b["text_final"] and "[?]" not in b["text_final"]
