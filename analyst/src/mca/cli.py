@@ -188,6 +188,53 @@ def cmd_exdiv(a, s):
     return 0
 
 
+def cmd_intraday(a, s):
+    """What prices_intraday holds, whether flagged instruments have bars, and what EODHD serves (read-only)."""
+    from .data import eodhd
+    from .store import PgStore
+
+    st = _store(s)
+    if isinstance(st, PgStore):
+        q = st._frame
+        tot = q("select count(*) n, count(distinct ticker) tickers, count(distinct ts::date) days, "
+                "min(ts) first, max(ts) last from prices_intraday")
+        print("prices_intraday:", tot.to_dict("records")[0])
+        by = q("select ts::date as day, count(distinct ticker) tickers, count(*) bars, "
+               "string_agg(distinct ticker, ',') names from prices_intraday group by 1 order by 1 desc limit 60")
+        print(by.to_string(index=False) if not by.empty else "  no bars stored")
+        fl = q("select a.date, a.check_type, a.subject, a.cluster, "
+               "(select count(*) from prices_intraday i where i.ticker = split_part(a.subject, ':', 1) "
+               " and i.ts >= a.date and i.ts < a.date + 1) bars "
+               "from anomalies a where a.flagged order by a.date desc, a.cluster nulls last limit 200")
+        print(f"\nflagged rows in anomalies: {len(fl)}")
+        if not fl.empty:
+            print(fl.to_string(index=False))
+        b = q("select date, status from briefs order by date desc limit 20")
+        print("\nbriefs:", b.to_dict("records"))
+    else:
+        print("no DATABASE_URL: the local cache is not checked")
+    if not a.probe:
+        return 0
+    print("\nEODHD 5-minute bars served (nothing stored):")
+    for spec in a.probe.split(","):
+        t, d = spec.split("@")
+        try:
+            bars = eodhd.intraday(jobs.symbol(t), s.eodhd_key, d)
+        except Exception as e:  # noqa: BLE001 - report and keep probing
+            print(f"  {t} {d}: {type(e).__name__}: {e}")
+            continue
+        if bars.empty:
+            print(f"  {t} {d}: none")
+            continue
+        idx = pd.DatetimeIndex(bars.index)
+        tod = idx.hour * 60 + idx.minute
+        reg = bars[(tod >= 570) & (tod < 960)]
+        print(f"  {t} {d}: {len(bars)} bars {idx[0]} .. {idx[-1]} (Eastern); "
+              f"{len(reg)} start 09:30-15:55, last regular {reg.index[-1] if len(reg) else None}, "
+              f"first open {reg['open'].iloc[0] if len(reg) else None}, last close {reg['close'].iloc[-1] if len(reg) else None}")
+    return 0
+
+
 def cmd_verify(a, s):
     return jobs.verify(_store(s), a.tickers.split(","), a.days, fred_key=s.fred_key, tiingo_key=s.tiingo_key)
 
@@ -311,6 +358,10 @@ def main(argv: list[str] | None = None) -> int:
     ed = sub.add_parser("exdiv", help="the benchmark check on SPY's ex-dividend days (read-only)")
     ed.add_argument("--years", type=float, default=2.0)
     ed.set_defaults(fn=cmd_exdiv)
+
+    it = sub.add_parser("intraday", help="intraday bar coverage in the database, and an optional EODHD probe (read-only)")
+    it.add_argument("--probe", default="", help="TICKER@YYYY-MM-DD,... to fetch from EODHD and describe (not stored)")
+    it.set_defaults(fn=cmd_intraday)
 
     v = sub.add_parser("verify", help="Phase 0's gate: compare stored returns with a second source")
     v.add_argument("--tickers", default="SPY,QQQ,AAPL,NVDA,TLT")

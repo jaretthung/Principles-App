@@ -225,3 +225,23 @@ def test_save_day_works_before_the_brief_migration(panel, plants):
     finally:
         with psycopg.connect(base, autocommit=True) as c:
             c.execute(f"drop database {name} with (force)")
+
+
+def test_intraday_coverage_command_reads_the_tables(pg_url, panel, plants, monkeypatch, capsys):
+    from mca import cli
+
+    s = st.PgStore(pg_url)
+    _fill(s, panel, plants)
+    r = run_day(s.load_panel(), plants.chip_crash)
+    s.save_day(r, "x")
+    t = next(c["ticker"] for c in r.cards if c.get("ticker"))
+    day = r.date
+    bars = pd.DataFrame({"open": [1.0, 1.1], "high": [1.2, 1.2], "low": [0.9, 1.0], "close": [1.1, 1.15],
+                         "volume": [10, 20]}, index=[day + pd.Timedelta(hours=9, minutes=30),
+                                                     day + pd.Timedelta(hours=9, minutes=35)])
+    s.upsert_intraday(t, bars)
+    s.close()
+    monkeypatch.setenv("DATABASE_URL", pg_url)
+    assert cli.main(["intraday"]) == 0
+    out = capsys.readouterr().out
+    assert "'n': 2" in out and t in out and "flagged rows in anomalies" in out
