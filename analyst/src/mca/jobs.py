@@ -258,6 +258,9 @@ def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float =
     panel = store.load_panel(start=str(today_et() - timedelta(days=int(days * 1.6))))
     for note in panel.corrections:
         log_fn(f"correction: {note}")
+    if any("rebuilt" in n for n in panel.corrections):
+        log_fn("  (corrected closes follow the index, so the index comparison passes there by construction; "
+               "the member rebuild is the independent check)")
     bad = 0
     checked, unchecked = [], []
     members = set(panel.sp500_members())
