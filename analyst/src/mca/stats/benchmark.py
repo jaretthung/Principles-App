@@ -100,23 +100,26 @@ def check(p: Panel, asof, window: int = 5, tolerance: float = 0.005, members_fro
         comparisons.append(_compare(fund, px.pct_change(fill_method=None), idx, days, asof, series, name, tolerance))
 
     lines = [_line(c, g) for c in comparisons for g in c["gaps"]]
-    spy_members = next((c for c in comparisons if c["fund"] == "SPY" and c["against"] == "members"), None)
+    # SPY is the fund that matters (the market factor): checked if either comparison ran.
+    spy = [c for c in comparisons if c["fund"] == "SPY"]
     if lines:
         state = "gap"
-    elif spy_members and spy_members["state"] == "ok":
+    elif any(c["state"] == "ok" for c in spy):
         state = "ok"
     else:
         state = "unchecked"
     today = asof.date().isoformat()
     if any(c["state_today"] == "gap" for c in comparisons):
         state_today = "gap"
-    elif spy_members and spy_members["state_today"] == "ok":
+    elif any(c["state_today"] == "ok" for c in spy):
         state_today = "ok"
     else:
         state_today = "unchecked"
     note = None
     if state == "unchecked":
-        note = "Benchmark not checked for this day: the member rebuild lacked coverage and no index level was posted."
+        others = [f"{c['fund']} vs FRED {c['against']}" for c in comparisons if c["fund"] != "SPY" and c["state"] == "ok"]
+        note = ("Benchmark not checked for this day: SPY's member rebuild lacked coverage and FRED's S&P 500 "
+                "level is not posted." + (f" Compared and in line: {', '.join(others)}." if others else ""))
     elif state == "ok":
         later = [f"{c['fund']} vs FRED {c['against']}" for c in comparisons if c["state"] == "unchecked"]
         if later:

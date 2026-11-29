@@ -82,13 +82,13 @@ def test_the_check_never_changes_scores(panel, plants):
     d = plants.quiet[1]
     level = panel.close["SPY"].dropna().copy()
     level.loc[d:] *= 1.01   # FRED's level parts from SPY by 1% on d
-    gapped = replace(panel, macro=panel.macro.join(level.rename("SP500"), how="outer"))
+    gapped = replace(panel, macro=panel.macro.drop(columns="SP500", errors="ignore").join(level.rename("SP500"), how="outer"))
     a, b = run_day(panel, d), run_day(gapped, d)
     key = lambda res: [(r.check, r.subject, r.value, r.z, r.flagged) for r in res.results]
     assert key(a) == key(b) and a.chance.flags == b.chance.flags
     fred_a = [c for c in a.benchmark["comparisons"] if c["against"] == "SP500"]
     fred_b = next(c for c in b.benchmark["comparisons"] if c["against"] == "SP500")
-    assert fred_b["state"] == "gap" and (not fred_a or fred_a[0]["state"] == "unchecked")
+    assert fred_b["state"] == "gap" and (not fred_a or fred_a[0]["state"] != "gap")
 
 
 def test_synthetic_spy_tracks_its_members_except_on_the_planted_days(panel, plants):
@@ -102,6 +102,9 @@ def test_synthetic_spy_tracks_its_members_except_on_the_planted_days(panel, plan
     states = {d: (b["state"], b["state_today"]) for d in
               (plants.chip_crash, plants.spy_gap, plants.spy_gap_earlier, plants.spy_unchecked)
               for b in [benchmark.check(panel, d)]}
+    # The synthetic FRED S&P 500 level is the member rebuild, so it agrees on every state; the ok
+    # days are compared against both, so no "FRED posts late" note.
+    assert all(benchmark.check(panel, d)["note"] is None for d in (plants.chip_crash, plants.stock_bond_break))
     assert states == {plants.chip_crash: ("ok", "ok"), plants.spy_gap: ("gap", "gap"),
                       plants.spy_gap_earlier: ("gap", "ok"), plants.spy_unchecked: ("unchecked", "unchecked")}
     assert plants.missing_members and panel.close.loc[plants.spy_unchecked, plants.missing_members].isna().all()
