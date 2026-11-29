@@ -14,6 +14,7 @@ from . import config, jobs
 from .pipeline import run_day
 from .report import render
 from .stats import history_test
+from .stats.types import clean
 from .store import CacheStore, open_store
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -98,6 +99,30 @@ def cmd_replay(a, s):
               + ("PASS" if calibrated else "CHECK (more false alarms than the thresholds promise)"))
     print(f"\nReports written to {out}/replay-*.txt")
     return 0 if calibrated and all(r[5] != "CHECK" for r in rows) else 1
+
+
+def cmd_calibrate(a, s):
+    import time
+
+    from . import calibration
+
+    panel = _store(s).load_panel()
+    dates = list(panel.dates[-a.days:])
+    known = [pd.Timestamp(d) for d in jobs.KNOWN_DAYS if pd.Timestamp(d) in panel.dates]
+    t0 = time.perf_counter()
+    print(f"scoring {len(dates)} days ({dates[0].date()} to {dates[-1].date()}) and {len(known)} known days, "
+          f"{a.workers or 'all'} workers")
+    rows = calibration.score_days(panel, dates, s, a.workers or None)
+    known_rows = calibration.score_days(panel, known, s, 1, log_fn=lambda *_: None)
+    print(f"scored in {(time.perf_counter() - t0) / 60:.1f} minutes")
+    rep = calibration.report(rows, known_rows, holdout=a.holdout)
+    text = calibration.render(rep)
+    print("\n" + text)
+    out = Path(a.reports)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "calibration.txt").write_text(text)
+    (out / "calibration.json").write_text(json.dumps({"report": clean(rep), "days": rows, "known": known_rows}, indent=1))
+    return 0
 
 
 def cmd_verify(a, s):
@@ -207,6 +232,13 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--compare-benchmark", action="store_true",
                     help="run each date twice, SPY as traded and SPY following FRED's S&P 500 on days they part")
     rp.set_defaults(fn=cmd_replay)
+
+    cb = sub.add_parser("calibrate", help="measure realised flag rates and the verdict cut-offs over many days (read-only)")
+    cb.add_argument("--days", type=int, default=750, help="trading days to score, ending at the latest")
+    cb.add_argument("--holdout", type=int, default=250, help="most recent days kept out of fitting cut-offs")
+    cb.add_argument("--workers", type=int, default=0, help="processes (0: one per CPU)")
+    cb.add_argument("--reports", default="reports")
+    cb.set_defaults(fn=cmd_calibrate)
 
     v = sub.add_parser("verify", help="Phase 0's gate: compare stored returns with a second source")
     v.add_argument("--tickers", default="SPY,QQQ,AAPL,NVDA,TLT")
