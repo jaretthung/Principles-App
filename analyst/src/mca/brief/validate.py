@@ -6,9 +6,11 @@ validator looks for exactly those, on the rendered brief:
 
 Errors (the brief is rejected):
 - anything the renderer could not do (unknown field, missing card, bad basis ...);
-- a digit typed in prose outside a reference, unless it is part of a name
-  (S&P 500, Russell 2000, 10-year Treasury, the 200-day average, a ticker in
-  the pack such as BTC-USD's peers with digits);
+- a number typed in prose, as digits or as number words with a unit, outside
+  a reference and outside names (numbers.py). Dates count: a date in prose is
+  a reference ({{pack...|date}}, or {{source:N.published}}). Each rejected
+  span carries a kind (pack_number, external_figure, date, other), counted in
+  `rejected_spans` for the evaluation harness;
 - a direction word ("fell", "rose", "up" ...) just before a number whose sign
   says the opposite;
 - an explanation marked "reported" that cites no source.
@@ -27,17 +29,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .numbers import pack_names, pack_values, typed_spans
 from .refs import REF
 from .render import CARD_FIELDS, FIELDS, Rendered, render
-
-# Names that contain digits but are not data.
-NAMES = [
-    r"S&P\s?500", r"S&P\s?400", r"S&P\s?600", r"Russell\s?(1000|2000|3000)", r"Nasdaq[-\s]?100",
-    r"\b(1|2|3|5|7|10|20|30)-year\b", r"\b(1|3|6)-month\b", r"\b200-day\b", r"\b50-day\b",
-    r"\b10-K\b", r"\b10-Q\b", r"\b8-K\b", r"\b401\(k\)",
-]
-_NAMES = re.compile("|".join(f"(?:{n})" for n in NAMES), re.IGNORECASE)
-_DIGIT = re.compile(r"\d")
 
 UP = {"rose", "rise", "rises", "rising", "gained", "gains", "gain", "climbed", "climb", "jumped", "jump", "rallied",
       "surged", "soared", "advanced", "up", "higher", "increased", "added", "above"}
@@ -47,28 +41,9 @@ _WORD = re.compile(r"[A-Za-z']+")
 RECORD = re.compile(r"\b(record|ever|unprecedented|never before|all-time|highest on record|lowest on record)\b", re.I)
 ALARM = re.compile(r"\b(unusual|extraordinary|historic|shock|crash|panic|turmoil|chaos)\b", re.I)
 SIGNED_FORMATS = {"pct", "pct1", "abs_pct", "abs_pct1", "bp", "abs_bp", "num1", "num2", "abs_num1", "abs_int"}
-NEAR_WORDS = 4
-_BREAK = re.compile(r"[.,;:!?\u2014]|\b(?:while|but|whereas|and|as|though|although)\b", re.I)  # how far before a number a direction word counts as describing it
-
-
-def _pack_tickers(pack: dict) -> set[str]:
-    out: set[str] = set()
-    for c in pack.get("cards", []):
-        out.update(str(m) for m in c.get("members", []))
-        out.update(str(c.get("subject", "")).replace("|", ":").split(":"))
-    for key in ("glance", "sector_table", "movers_by_rarity", "index_drivers"):
-        out.update(str(r.get("ticker")) for r in pack.get(key) or [] if r.get("ticker"))
-    out.update(pack.get("comovement", {}).get("tickers", []))
-    return {t for t in out if t and _DIGIT.search(t)}
-
-
-def _typed_digits(text: str, tickers: set[str]) -> list[str]:
-    """Digits typed in prose: outside references, names and tickers."""
-    plain = REF.sub(" ", text or "")
-    plain = _NAMES.sub(" ", plain)
-    for t in sorted(tickers, key=len, reverse=True):
-        plain = re.sub(rf"(?<![A-Za-z0-9]){re.escape(t)}(?![A-Za-z0-9])", " ", plain)
-    return re.findall(r"[^\s]*\d[^\s]*", plain)
+NEAR_WORDS = 4  # how far before a number a direction word counts as describing it
+SPAN_KINDS = ("pack_number", "external_figure", "date", "other")
+_BREAK = re.compile(r"[.,;:!?\u2014]|\b(?:while|but|whereas|and|as|though|although)\b", re.I)
 
 
 def _sign_problems(segs: list[dict]) -> list[str]:
@@ -99,7 +74,8 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None) -> dict[
     errors = [{"where": p["where"], "rule": "render", "detail": p["reason"] + (f" ({p['ref']})" if p.get("ref") else "")}
               for p in r.problems]
     warnings: list[dict] = []
-    tickers = _pack_tickers(pack)
+    names, values = pack_names(pack), pack_values(pack)
+    spans = {k: 0 for k in SPAN_KINDS}
     cards = {c["id"]: c for c in pack.get("cards", [])}
     drafted = {c.get("id"): c for c in draft.get("cards") or []}
 
@@ -110,9 +86,14 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None) -> dict[
 
     cited: set[int] = set()
     for where, raw, segs in texts:
-        for tok in _typed_digits(raw, tickers):
-            errors.append({"where": where, "rule": "typed_number",
-                           "detail": f"“{tok}” is typed; numbers must be references"})
+        for sp in typed_spans(raw, names, values):
+            spans[sp["kind"]] += 1
+            what = {"pack_number": "a pack value typed by hand; reference it",
+                    "external_figure": "a figure not in the pack; describe it without the number, the source carries it",
+                    "date": "a date; reference it with |date or |year",
+                    "other": "a typed number"}[sp["kind"]]
+            errors.append({"where": where, "rule": "typed_number", "kind": sp["kind"],
+                           "detail": f"“{sp['text']}”: {what}"})
         for msg in _sign_problems(segs):
             errors.append({"where": where, "rule": "direction", "detail": msg})
         cited.update(s["value"] for s in segs if s.get("format") == "source")
@@ -153,5 +134,6 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None) -> dict[
             warnings.append({"where": f"sources[{i}]", "rule": "uncited_source", "detail": "listed but never cited"})
 
     return {"ok": not errors, "errors": errors, "warnings": warnings,
+            "rejected_spans": spans,
             "checked": {"fields": len(texts), "references": sum(1 for _, _, segs in texts for s in segs if "ref" in s),
                         "cards": len(r.cards)}}

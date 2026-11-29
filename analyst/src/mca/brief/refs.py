@@ -6,6 +6,7 @@ reference, and code puts the value in:
     {{card:own-way-smh.lead.detail.residual|pct}}   a field of one card, by card id
     {{pack.glance[ticker=SPY].return}}                any field of the day's pack
     {{source:2}}                                      the second entry of `sources`
+    {{source:2.published|date}}                       that source's publication date
 
 A path is dot-separated keys. Into a list, `[N]` picks by position and
 `[field=value]` picks the record whose field equals value (use it for ranked
@@ -217,9 +218,20 @@ class Resolved:
 def resolve(ref: Ref, pack: dict, sources: list[dict] | None = None) -> Resolved:
     """The value a reference points at, formatted. Raises RefError with the reason."""
     if ref.scope == "source":
-        if not ref.path.isdigit() or not 1 <= int(ref.path) <= len(sources or []):
-            raise RefError(f"{ref.raw}: no source {ref.path} (there are {len(sources or [])})")
-        return Resolved(ref, int(ref.path), "source", f"[{int(ref.path)}]", "source")
+        num, _, field = ref.path.partition(".")
+        if not num.isdigit() or not 1 <= int(num) <= len(sources or []):
+            raise RefError(f"{ref.raw}: no source {num} (there are {len(sources or [])})")
+        if not field:
+            return Resolved(ref, int(num), "source", f"[{int(num)}]", "source")
+        if field != "published":
+            raise RefError(f"{ref.raw}: a source offers only .published")
+        value = (sources or [])[int(num) - 1].get("published")
+        if not value:
+            raise RefError(f"{ref.raw}: source {num} has no published date")
+        fmt = ref.fmt or "date"
+        if fmt not in ("date", "year"):
+            raise RefError(f"{ref.raw}: a published date takes |date or |year")
+        return Resolved(ref, value, fmt, FORMATS[fmt](value, fmt), "source.published")
     if ref.scope == "card":
         cards = [c for c in pack.get("cards", []) if c.get("id") == ref.card_id]
         if not cards:
