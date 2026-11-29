@@ -6,6 +6,7 @@ import { cardAnchor } from "@/lib/describe";
 import { flagsVsChance, longDate, num } from "@/lib/format";
 import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
 import { CardView } from "@/components/CardView";
+import { BenchmarkNotice } from "@/components/BenchmarkNotice";
 import { ChancePanel } from "@/components/ChancePanel";
 import { Context } from "@/components/Context";
 import { DataQuality } from "@/components/DataQuality";
@@ -49,6 +50,8 @@ export default async function DayPage({ params }: Props) {
       <ChancePanel chance={chance} />
 
       <DataQuality rows={pack.data_quality} />
+
+      <BenchmarkNotice benchmark={pack.benchmark} date={date} />
 
       <Glance rows={pack.glance} macro={pack.macro_glance} date={date} />
 

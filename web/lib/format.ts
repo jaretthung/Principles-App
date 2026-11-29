@@ -42,6 +42,18 @@ export function pct(x: Maybe, opts: { digits?: number; sign?: boolean } = {}): s
   return finite(x) ? `${signed(x * 100, digits, sign)}%` : NA;
 }
 
+/**
+ * A move with a direction verb: "rose 4.01%", "fell 4.01%". The verb carries
+ * the direction, so the number is the magnitude; "fell −4.01%" would read as a
+ * double negative. A move that rounds to zero "was unchanged". Missing: "moved n/a".
+ */
+export function movedBy(x: Maybe, opts: { digits?: number; up?: string; down?: string } = {}): string {
+  const { digits = 2, up = "rose", down = "fell" } = opts;
+  if (!finite(x)) return `moved ${NA}`;
+  if (Number((x * 100).toFixed(digits)) === 0) return "was unchanged";
+  return `${x > 0 ? up : down} ${pct(Math.abs(x), { digits, sign: false })}`;
+}
+
 /** A level that is already in percent, e.g. a 10-year yield of 4.25 -> "4.25%". */
 export function level(x: Maybe, digits = 2): string {
   return finite(x) ? `${signed(x, digits, false)}%` : NA;
@@ -126,6 +138,11 @@ export interface RarityInput {
   n_history: number;
   n_as_extreme?: number;
   history_since?: string | null;
+  /**
+   * What the counted days were, when not every trading day: "days on which the
+   * pair had a clear relationship". Defaults to "days".
+   */
+  daysNoun?: string;
 }
 
 export interface Rarity {
@@ -148,14 +165,15 @@ export interface Rarity {
  */
 export function rarity(r: RarityInput): Rarity {
   const n = r.n_history;
+  const noun = r.daysNoun ?? "days";
   const days = n ? num(n, 0) : "";
   const since = r.history_since ? ` (since ${r.history_since.slice(0, 4)})` : "";
   if (n && typeof r.n_as_extreme === "number") {
     const k = r.n_as_extreme;
     if (k === 0) {
-      return { kind: "record", atLeast: 0, text: `The most extreme of the ${days} days on record${since}` };
+      return { kind: "record", atLeast: 0, text: `The most extreme of the ${days} ${noun === "days" ? "days on record" : noun}${since}` };
     }
-    const base = `As extreme on ${num(k, 0)} of the past ${days} days`;
+    const base = `As extreme on ${num(k, 0)} of the past ${days} ${noun}`;
     // "1 of N" already is the ratio; past a tenth of days a ratio adds nothing.
     if (k === 1 || k / n > 0.1) return { kind: "count", atLeast: k, text: `${base}${since}` };
     const oneIn = Math.min(n, twoSig(n / k));
@@ -164,9 +182,9 @@ export function rarity(r: RarityInput): Rarity {
   }
   if (n && finite(r.percentile)) {
     if (r.percentile >= 1) {
-      return { kind: "record", text: `The most extreme of the ${days} days on record${since}` };
+      return { kind: "record", text: `The most extreme of the ${days} ${noun === "days" ? "days on record" : noun}${since}` };
     }
-    return { kind: "share", text: `Bigger than ${share(r.percentile)} of the past ${days} days${since}` };
+    return { kind: "share", text: `Bigger than ${share(r.percentile)} of the past ${days} ${noun}${since}` };
   }
   return { kind: "unknown", text: "Rarity not available" };
 }

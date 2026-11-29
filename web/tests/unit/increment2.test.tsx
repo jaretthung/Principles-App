@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { BenchmarkNotice } from "@/components/BenchmarkNotice";
 import {
-  MINUS, asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, mediumDate, pctRange, roseOn,
+  MINUS, movedBy, rarity, asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, mediumDate, pctRange, roseOn,
 } from "@/lib/format";
 import { at, domainOf, span } from "@/lib/scale";
 import { falseAlarmRate } from "@/lib/context";
@@ -13,6 +14,56 @@ import type { DataPack, Outcomes } from "@/lib/types";
 import fixtures from "@/fixtures/briefs.json";
 
 const packOf = (date: string) => fixtures.briefs.find((b) => b.date === date)!.data_pack as unknown as DataPack;
+
+describe("direction verbs carry the sign", () => {
+  it("prints the magnitude after rose or fell, never a double negative", () => {
+    expect(movedBy(-0.0401)).toBe("fell 4.01%");
+    expect(movedBy(0.169, { digits: 1 })).toBe("rose 16.9%");
+    expect(movedBy(-0.00001)).toBe("was unchanged");
+    expect(movedBy(null)).toBe("moved n/a");
+    expect(movedBy(-0.0401)).not.toContain(MINUS);
+  });
+  it("names what a check's history counted when it is not every day", () => {
+    expect(rarity({ percentile: 1, n_history: 2520, n_as_extreme: 0, history_since: "2012-01-04", daysNoun: "days on which the pair had a clear relationship" }).text)
+      .toBe("The most extreme of the 2,520 days on which the pair had a clear relationship (since 2012)");
+    expect(rarity({ percentile: 0.99, n_history: 2520, n_as_extreme: 3, history_since: "2012-01-04", daysNoun: "days on which the pair had a clear relationship" }).text)
+      .toBe("As extreme on 3 of the past 2,520 days on which the pair had a clear relationship (about 1 in 840, since 2012)");
+  });
+});
+
+describe("benchmark notice", () => {
+  const cmp = (gaps: { date: string; fund_return: number; index_return: number; gap: number }[], state: "ok" | "gap" | "unchecked" = "gap") => ({
+    fund: "SPY", against: "members", index: "S&P 500", state, days_compared: 5, last_compared: "2024-12-03", gaps,
+  });
+  const g = (date: string, gap: number) => ({ date, fund_return: -0.0031, index_return: -0.0031 - gap, gap });
+  it("shows nothing when the funds tracked their indexes", () => {
+    expect(renderToStaticMarkup(<BenchmarkNotice benchmark={{ state: "ok", state_today: "ok", comparisons: [cmp([], "ok")] }} date="2024-12-03" />)).toBe("");
+    expect(renderToStaticMarkup(<BenchmarkNotice benchmark={null} date="2024-12-03" />)).toBe("");
+  });
+  it("says quietly when the check has not run", () => {
+    const html = renderToStaticMarkup(<BenchmarkNotice benchmark={{ state: "unchecked", comparisons: [] }} date="2024-12-03" />);
+    expect(html).toContain("Benchmark not yet checked");
+  });
+  it("states today's gap in words, with true minus signs", () => {
+    const html = renderToStaticMarkup(
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "gap", from: "2024-11-27", to: "2024-12-03", comparisons: [cmp([g("2024-11-28", 0.0078), g("2024-12-03", 0.0063)])] }} date="2024-12-03" />,
+    );
+    expect(html).toContain("SPY parted from its index today");
+    expect(html).toContain(`SPY closed 0.63% above the S&amp;P 500 (SPY ${MINUS}0.31%, S&amp;P 500 ${MINUS}0.94%, rebuilt from its members).`);
+    expect(html).toContain("The checks use SPY as a stand-in for the S&amp;P 500, so figures that lean on it carry this gap.");
+    expect(html).toContain("Earlier, between Wed, Nov 27 and Tue, Dec 3:");
+    expect(html).toContain("Nov 28, 2024</time>: SPY closed 0.78% above");
+    expect(html).not.toMatch(/\s-\d/);
+  });
+  it("dates an earlier gap so it is not read as today's", () => {
+    const html = renderToStaticMarkup(
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", from: "2024-11-27", to: "2024-12-03", comparisons: [cmp([g("2024-11-29", -0.0085)])] }} date="2024-12-03" />,
+    );
+    expect(html).toContain("Index funds tracked their indexes today");
+    expect(html).toContain("Nov 29, 2024</time>: SPY closed 0.85% below the S&amp;P 500");
+    expect(html).not.toContain("parted from its index today");
+  });
+});
 
 describe("increment 2 formatters", () => {
   it("shows index contributions in basis points", () => {
@@ -108,12 +159,36 @@ describe("similar trigger and range rows", () => {
     expect(html).toContain(`Median +0.10%; 8 in 10 between ${MINUS}2.00% to +2.00%; rose on 5 of 9.`);
     expect(html).toContain("rose on 50% of days");
   });
-  it("warns when there are fewer than ten past cases, and labels a volume card's price trigger", () => {
-    const trigger = { rule: "days when LQD fell at least 5.7 typical daily moves", dates: ["2023-11-14", "2011-04-20"], outcomes };
+  const nine = ["2011-04-20", "2014-07-21", "2014-09-01", "2014-10-14", "2014-12-05", "2020-06-26", "2020-11-23", "2023-04-14", "2023-11-14"];
+  it("below ten cases draws no range: dates and plain counts instead, and labels a volume card's price trigger", () => {
+    const trigger = { rule: "days when LQD fell at least 5.7 typical daily moves", dates: [...nine].reverse(), outcomes };
     const html = renderToStaticMarkup(<SimilarTrigger trigger={trigger} subject="LQD" check="volume" headingId="t" />);
     expect(html).toContain("The price also moved sharply");
-    expect(html).toContain("Days when LQD fell at least 5.7 typical daily moves: 2 days since 2011, most recent Nov 14, 2023.");
-    expect(html).toContain("Only 9 past cases. Too few to lean on.");
+    expect(html).toContain("Days when LQD fell at least 5.7 typical daily moves: 9 past days since 2011, most recent Nov 14, 2023.");
+    expect(html).toContain("Only 9 past cases. Too few to lean on, so no range is drawn.");
+    expect(html).not.toContain("range-rows");
+    expect(html).not.toContain("8 in 10");
+    expect(html).toContain("The 9 past days:");
+    expect(html).toContain("After 1 trading day: rose on 5 of 9. All days: rose on 50% of days.");
+  });
+  it("shows small sets case by case once the pack carries each case's returns", () => {
+    const cases = nine.slice(0, 2).map((date, i) => ({ date, returns: { "1": i ? 0.012 : -0.0034, "5": null } }));
+    const html = renderToStaticMarkup(
+      <SimilarTrigger trigger={{ rule: "days when LQD fell", dates: nine.slice(0, 2), outcomes, cases }} subject="LQD" check="size" headingId="t" />,
+    );
+    expect(html).toContain("case by case");
+    expect(html).toContain(`Apr 20, 2011</time>: <span>after 1 trading day ${MINUS}0.34%</span><span>, after 5 trading days n/a</span>.`);
+    expect(html).not.toContain("range-rows");
+  });
+  it("counts every match when the date list is cut to the most recent 40", () => {
+    const big: Outcomes = { "1": { analogs: o(95), ordinary: o(3800) } };
+    const dates = Array.from({ length: 40 }, (_, i) => `2020-01-${String((i % 28) + 1).padStart(2, "0")}`);
+    const html = renderToStaticMarkup(
+      <SimilarTrigger trigger={{ rule: "days when PM rose", dates: [...new Set(dates)], outcomes: big }} subject="PM" check="streak" headingId="t" />,
+    );
+    expect(html).toContain("Days when PM rose: 95 past days, most recent");
+    expect(html).not.toContain("since 2020");
+    expect(html).toContain("most recent days");
   });
   it("has no warning with enough cases", () => {
     const many: Outcomes = { "1": { analogs: o(34), ordinary: o(3800) } };

@@ -4,12 +4,10 @@
  * as well as by the sign, so up and down never depend on colour.
  */
 import type { Card, CheckResult } from "./types";
-import { corr, num, pct, ratio } from "./format";
+import { corr, movedBy, num, pct, ratio } from "./format";
 
 const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const s = (v: unknown): string => (typeof v === "string" ? v : "");
-
-const moved = (x: number | null) => (x === null ? "moved" : x >= 0 ? "rose" : "fell");
 
 export const CHECK_LABELS: Record<string, string> = {
   size: "Size",
@@ -21,6 +19,16 @@ export const CHECK_LABELS: Record<string, string> = {
   streak: "Streaks and extremes",
   data_surprise: "Data surprise",
   news_spike: "News spike",
+};
+
+/**
+ * What a check's history counts, when it is not every trading day. The broken
+ * relationship series only has a value when the pair's 60-day correlation is
+ * at least 0.3 either way (analyst checks.py pair_break_series), so its 2,520
+ * days reach further back than other checks' 2,520.
+ */
+export const COUNTED_DAYS: Record<string, string> = {
+  broken_pair: "days on which the pair had a clear relationship",
 };
 
 /** The instrument a card is about, e.g. "JNJ" for "JNJ:200d", "SPY and TLT" for "SPY|TLT". */
@@ -37,14 +45,14 @@ export function describe(r: CheckResult): string {
   switch (r.check) {
     case "size": {
       const v = n(r.value);
-      return `${name} ${moved(v)} ${pct(v)}.`;
+      return `${name} ${movedBy(v)}.`;
     }
     case "volume":
       return `${name} traded ${ratio(n(d.ratio_to_20d))} its 20-day average volume.`;
     case "own_way":
-      return `${name} ${moved(n(d.actual))} ${pct(n(d.actual))} when its usual link to ${s(d.driver)} implied ${pct(n(d.expected))}, leaving ${pct(n(d.residual))} unexplained.`;
+      return `${name} ${movedBy(n(d.actual))} when its usual link to ${s(d.driver)} implied ${pct(n(d.expected))}, leaving ${pct(n(d.residual))} unexplained.`;
     case "broken_pair":
-      return `${s(d.a)} ${moved(n(d.return_a))} ${pct(n(d.return_a))} and ${s(d.b)} ${moved(n(d.return_b))} ${pct(n(d.return_b))}. They usually move ${s(d.usually) === "opposite" ? "in opposite directions" : "together"} (60-day correlation ${corr(n(d.rho_60d))}).`;
+      return `${s(d.a)} ${movedBy(n(d.return_a))} and ${s(d.b)} ${movedBy(n(d.return_b))}. They usually move ${s(d.usually) === "opposite" ? "in opposite directions" : "together"} (60-day correlation ${corr(n(d.rho_60d))}).`;
     case "under_surface": {
       const m = s(d.measure) || name;
       if ("share_up" in d)
@@ -53,7 +61,7 @@ export function describe(r: CheckResult): string {
       return `${m}: a spread of ${pct(n(d.spread), { sign: false })} between ${s(d.best)} (best) and ${s(d.worst)} (worst).`;
     }
     case "fear_gauge":
-      return `The VIX ${moved(n(d.vix_change_pct))} ${pct(n(d.vix_change_pct), { digits: 1 })} to ${num(n(d.vix))}, when an S&P 500 move of ${pct(n(d.spy_return))} usually comes with ${pct(n(d.expected_change_pct), { digits: 1 })}.`;
+      return `The VIX ${movedBy(n(d.vix_change_pct), { digits: 1 })} to ${num(n(d.vix))}, when an S&P 500 move of ${pct(n(d.spy_return))} usually comes with ${pct(n(d.expected_change_pct), { digits: 1 })}.`;
     case "streak": {
       if (s(d.measure) === "run length") {
         const run = n(d.run) ?? 0;

@@ -1,5 +1,5 @@
 import type { BriefStatus, Card, Verdict } from "@/lib/types";
-import { cardAnchor, cardId, describe, subjectName } from "@/lib/describe";
+import { COUNTED_DAYS, cardAnchor, cardId, describe, subjectName } from "@/lib/describe";
 import { num, rarity, z } from "@/lib/format";
 import { explanationFor } from "@/lib/explanation";
 import { Explanation } from "./Explanation";
@@ -23,6 +23,7 @@ export function CardView({
     n_history: lead.n_history,
     n_as_extreme: lead.n_as_extreme,
     history_since: typeof detail.history_since === "string" ? detail.history_since : null,
+    daysNoun: COUNTED_DAYS[lead.check],
   });
   const others = card.members.filter((m) => m !== lead.subject);
 

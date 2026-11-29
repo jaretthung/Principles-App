@@ -11,9 +11,9 @@ const base: Omit<CheckResult, "check" | "subject" | "detail"> = {
 group("describe", () => {
   it("states direction in words and sign", () => {
     expect(describe({ ...base, check: "size", subject: "SOXX", value: -0.0771, detail: {} }))
-      .toBe(`SOXX fell ${MINUS}7.71%.`);
+      .toBe("SOXX fell 7.71%.");
     expect(describe({ ...base, check: "size", subject: "LLY", value: 0.0411, detail: {} }))
-      .toBe("LLY rose +4.11%.");
+      .toBe("LLY rose 4.11%.");
   });
 
   it("broken pair", () => {
@@ -21,7 +21,7 @@ group("describe", () => {
       ...base, check: "broken_pair", subject: "SPY|TLT",
       detail: { a: "SPY", b: "TLT", return_a: -0.0401, return_b: -0.0425, rho_60d: -0.4575, usually: "opposite" },
     });
-    expect(text).toBe(`SPY fell ${MINUS}4.01% and TLT fell ${MINUS}4.25%. They usually move in opposite directions (60-day correlation ${MINUS}0.46).`);
+    expect(text).toBe(`SPY fell 4.01% and TLT fell 4.25%. They usually move in opposite directions (60-day correlation ${MINUS}0.46).`);
   });
 
   it("200-day distance reads below or above, without a doubled sign", () => {

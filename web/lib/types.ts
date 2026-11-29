@@ -69,8 +69,14 @@ export type Outcomes = Record<string, { analogs: Outcome; ordinary: Outcome }>;
 /** Every past day matching a plain rule (an event study), e.g. "days when HD rose at least 3.0 typical daily moves". */
 export interface SimilarTrigger {
   rule: string;
+  /** The most recent matching days, at most 40; the outcomes count every match. */
   dates: string[];
   outcomes: Outcomes;
+  /**
+   * Proposed to the analyst: each past case's return after each horizon, so a
+   * small set can be shown case by case. Null where the window has not ended.
+   */
+  cases?: { date: string; returns: Record<string, Num> }[];
 }
 
 export interface Outcome {
@@ -186,6 +192,41 @@ export interface Edge {
   close?: Num;
 }
 
+export type BenchmarkState = "ok" | "gap" | "unchecked";
+
+/** One day a fund's return parted from its index's by more than the tolerance. gap = fund - index. */
+export interface BenchmarkGap {
+  date: string;
+  fund_return: Num;
+  index_return: Num;
+  gap: Num;
+}
+
+export interface BenchmarkComparison {
+  fund: string;
+  /** "members" (the index rebuilt from its members) or a FRED series id. */
+  against: string;
+  index: string;
+  state: BenchmarkState;
+  state_today?: BenchmarkState;
+  days_compared: number;
+  last_compared: string | null;
+  gaps: BenchmarkGap[];
+}
+
+/** Does SPY (and QQQ, DIA) track its index? analyst stats/benchmark.py. */
+export interface Benchmark {
+  /** Over the window from..to (about five trading days). */
+  state: BenchmarkState;
+  /** Today only. */
+  state_today?: BenchmarkState;
+  from?: string;
+  to?: string;
+  tolerance?: number;
+  note?: string | null;
+  comparisons?: BenchmarkComparison[];
+}
+
 export interface DataPack {
   date: string;
   chance: Chance;
@@ -204,6 +245,7 @@ export interface DataPack {
   features?: Record<string, Num>;
   analogs?: Analogs | null;
   edges?: Edge[];
+  benchmark?: Benchmark | null;
   [key: string]: unknown;
 }
 

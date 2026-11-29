@@ -128,7 +128,23 @@ test("a volume card's price trigger is labelled, and few past cases carry a warn
   await page.goto("/days/2024-07-16");
   const card = page.locator('[data-card-id="volume-lqd"]');
   await expect(card.getByRole("heading", { name: "The price also moved sharply" })).toBeVisible();
-  await expect(card.getByTestId("small-n")).toHaveText("Only 9 past cases. Too few to lean on.");
+  await expect(card.getByTestId("small-n")).toHaveText("Only 9 past cases. Too few to lean on, so no range is drawn.");
+  await expect(card.getByTestId("range-rows")).toHaveCount(0);
+  await expect(card.getByTestId("trigger-counts")).toContainText("rose on");
+});
+
+test("each day-list link names the full date, year included", async ({ page }) => {
+  await page.goto("/days");
+  await expect(page.getByRole("link", { name: "Tue, Dec 3, 2024", exact: true })).toBeVisible();
+});
+
+test("a fund-index gap shows today's sentence; a day with none shows nothing", async ({ page }) => {
+  await page.goto("/days/2024-07-16");
+  await expect(page.getByTestId("benchmark-gap")).toContainText("SPY closed 0.87% above the S&P 500");
+  await expect(page.getByTestId("benchmark-gap")).toContainText("Jul 12, 2024");
+  await page.goto("/days/2024-05-07");
+  await expect(page.getByTestId("benchmark-gap")).toHaveCount(0);
+  await expect(page.getByTestId("benchmark-earlier")).toHaveCount(0);
 });
 
 test("an unknown day explains itself", async ({ page }) => {

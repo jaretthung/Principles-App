@@ -84,7 +84,8 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
                 {days.map((d) => (
                   <tr key={d.date} className="day" data-testid="day-row">
                     <th scope="row">
-                      <Link className="day-link" href={`/days/${d.date}`}>
+                      {/* The year shows in the month heading; the link's name carries it too, starting with the visible text. */}
+                      <Link className="day-link" href={`/days/${d.date}`} aria-label={`${shortDate(d.date)}, ${d.date.slice(0, 4)}`}>
                         {shortDate(d.date)}
                       </Link>
                       {d.status !== "stats_only" && <span className="visually-hidden">, {STATUS_TEXT[d.status]}</span>}
