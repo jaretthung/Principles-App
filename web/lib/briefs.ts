@@ -2,17 +2,21 @@ import "server-only";
 /**
  * The only module that knows where briefs come from.
  *
- * MCA_DATA_SOURCE=fixtures (the default) reads web/fixtures/briefs.json, made
- * from the analyst's synthetic market, so the app runs with no database and no
- * secrets. MCA_DATA_SOURCE=supabase reads the `briefs` table as the signed-in
- * reader. Swapping one for the other changes nothing outside this file.
+ * MCA_DATA_SOURCE=fixtures reads web/fixtures/briefs.json, made from the
+ * analyst's synthetic market, so the app runs with no database and no secrets.
+ * MCA_DATA_SOURCE=supabase reads the `briefs` table as the signed-in reader.
+ * lib/config.ts decides which, and fails closed; every read here passes the
+ * gate in lib/auth.ts first. Swapping one source for the other changes nothing
+ * outside this file.
  */
 import type { Brief, BriefSummary, Verdict } from "./types";
+import { readConfig } from "./config";
+import { requireReader } from "./auth";
 
 export type DataSource = "fixtures" | "supabase";
 
 export function dataSource(): DataSource {
-  return process.env.MCA_DATA_SOURCE === "supabase" ? "supabase" : "fixtures";
+  return readConfig().mode;
 }
 
 export function isSynthetic(): boolean {
@@ -56,6 +60,7 @@ async function liveSummaries(verdict?: Verdict): Promise<BriefSummary[]> {
 
 /** Trading days, newest first, optionally filtered by verdict. */
 export async function listBriefs(verdict?: Verdict): Promise<BriefSummary[]> {
+  await requireReader();
   if (dataSource() === "supabase") return liveSummaries(verdict);
   const all = (await fixtureBriefs()).map(summarise);
   return verdict ? all.filter((b) => b.verdict === verdict) : all;
@@ -63,6 +68,7 @@ export async function listBriefs(verdict?: Verdict): Promise<BriefSummary[]> {
 
 /** One day's brief, or null if there is none for that date. */
 export async function getBrief(date: string): Promise<Brief | null> {
+  await requireReader();
   if (dataSource() === "supabase") {
     const { createClient } = await import("./supabase/server");
     const db = await createClient();

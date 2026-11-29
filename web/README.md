@@ -1,7 +1,12 @@
 # Reading view
 
 The web app for reading each day's brief. Built with Next.js (App Router).
-For now it reads saved fixtures, so it needs no database and no keys.
+It runs in one of two modes, and you choose which:
+
+- **Fixtures:** saved synthetic briefs. No database, no keys, no sign-in. This is
+  what `npm run dev` shows, and what the tests and the demo use.
+- **Live:** the `briefs` table in Supabase. Every page needs a signed-in reader,
+  who signs in with a six-digit code sent by email.
 
 ```bash
 cd web && npm ci
@@ -70,17 +75,117 @@ two unusual, one busy, two quiet. To regenerate it, run this from the repo root:
 analyst/.venv/bin/python web/scripts/make_fixtures.py
 ```
 
-To read the live `briefs` table instead, set:
+## Modes, and why a live site cannot fall back
 
-```
-MCA_DATA_SOURCE=supabase
-NEXT_PUBLIC_SUPABASE_URL=...
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...
-```
+One setting picks the mode, and `lib/config.ts` checks it on every request:
 
-Row level security only lets signed-in readers see briefs, and the web app
-never uses the service-role key. Sign-in is not built yet: the method is the
-owner's choice, and the auth check will live in one place.
+| `MCA_DATA_SOURCE` | What the app does |
+| --- | --- |
+| `fixtures` | Shows the synthetic fixtures, marked "Synthetic data" in the header. Sign-in is off. |
+| `supabase` | Reads the live `briefs` table. Every page needs a signed-in reader. |
+| unset | Fixtures under `npm run dev`. Under `next start` or a deployment: an error page. |
+| anything else | An error page. |
+
+The app fails closed. In each of these cases it shows only a short "This copy of
+the app isn't set up" page, with no briefs and no fixtures:
+
+- the setting is missing in production, or misspelt
+- `supabase` is chosen without `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`
+- Supabase settings are present while the mode is fixtures
+- a secret or service-role key is anywhere in the app's environment
+
+The Supabase settings are read on the server at request time and never sent to
+the browser. They are deliberately not `NEXT_PUBLIC_` variables.
+
+## Sign-in
+
+- **The code.** `/sign-in` asks for an email address, then for the six-digit
+  code Supabase emails to it (`signInWithOtp` with `shouldCreateUser: false`,
+  then `verifyOtp`). Sign-in never creates an account. "Sign out" is in the
+  header.
+- **One gate.** `requireReader()` in `lib/auth.ts` is the only place that
+  decides who may read. `lib/briefs.ts` calls it before every live query. It
+  checks the access token's signature with `getClaims()` on the server, and
+  sends anyone not signed in to `/sign-in?next=<the page they asked for>`.
+  `proxy.ts` only refreshes the session cookies; it grants nothing.
+- **Row level security stays the last line.** Signed-in readers may select from
+  `briefs`; anonymous requests read nothing.
+- **Nothing reveals whether an address has an account.** An unknown address,
+  sign-ups being off, and Supabase's per-address email limit all read like
+  success: "If you@example.com has an account, we've emailed it a six-digit
+  code." The per-address limit counts here because it only ever fires for
+  addresses that have an account.
+- **Plain error states:**
+  - a wrong or expired code (Supabase does not tell these apart)
+  - too many requests or tries from this connection
+  - a mistyped address or code
+  - Supabase unreachable
+
+  The real reason is logged on the server as an error code and status, never
+  the address.
+
+## Going live: the owner's checklist
+
+These steps are the owner's; nothing in the repo does them.
+
+1. **Put the code in the email.** In the Supabase dashboard, open
+   Authentication → Emails → Templates. Edit both **Magic Link** and
+   **Confirm signup**, replacing each body with:
+   ```html
+   <h2>Your sign-in code</h2>
+   <p>Enter this code to sign in to Market Close Analyst: <strong>{{ .Token }}</strong></p>
+   <p>It works once. If you didn't ask for it, ignore this email.</p>
+   ```
+   Subject: `Your sign-in code`. Without `{{ .Token }}` the email holds only a
+   link, which this app does not use.
+2. **Check the code settings.** In Authentication → Sign In / Providers →
+   Email:
+   - **Email** is enabled.
+   - **Email OTP Length** is 6.
+   - **Email OTP Expiration** is short: 600 seconds (10 minutes) is plenty.
+     It cannot exceed 86,400 seconds.
+3. **Create your account.** In Authentication → Users, choose Add user →
+   Create new user:
+   - Enter your email.
+   - Tick **Auto Confirm User**.
+   - Enter any long random password, then discard it. You will always sign in
+     with the code.
+4. **Turn off sign-ups.** In Authentication → Sign In / Providers, turn off
+   **Allow new users to sign up**. Keep **Allow anonymous sign-ins** off.
+
+   The app already never creates accounts, but anyone holding the publishable
+   key could call Supabase directly. Any signed-in user can read every brief,
+   so the only account should be yours.
+5. **Email delivery.** Supabase's built-in mailer:
+   - sends only to members of your Supabase organisation
+   - sends only a few emails an hour
+
+   Both are fine for one owner. For anyone else, or for more emails, set up
+   custom SMTP under Authentication → Emails → SMTP Settings.
+6. **Set the deployment's environment.** Set these for the production
+   environment, and only these. Never add the secret or service-role key; the
+   app refuses to start if one is present.
+
+   | Name | Value |
+   | --- | --- |
+   | `MCA_DATA_SOURCE` | `supabase` |
+   | `SUPABASE_URL` | Project URL, from the dashboard's Connect button or Project Settings → Data API |
+   | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…`, from Project Settings → API Keys |
+
+   Preview deployments without these settings show the setup page, not data.
+7. **Check that the live read works.** Do these in order:
+   1. Open the site. Any page should go to **Sign in**.
+   2. Enter your email. The page says a code is on its way, and the email
+      arrives with six digits.
+   3. Enter the code. You land on the page you first asked for. The header
+      says "Signed in as …" and there is no "Synthetic data" note.
+   4. Count the rows in **Trading days**. The number should equal the result
+      of `select count(*) from briefs;` in the SQL editor (the list shows the
+      newest 250 at most).
+   5. Open a day. It should show its cards.
+   6. Choose **Sign out**. Opening `/days` should go back to **Sign in**.
+   7. Try an address with no account. The page reads the same as for yours,
+      and no email is sent.
 
 ## Tests
 
@@ -92,12 +197,31 @@ npm test
 npm run e2e
 ```
 
-- `npm test` runs the unit and component tests: the formatter (sign, minus sign,
-  n/a, the top-of-scale and 100% boundary cases), the chart scales, the card
-  sentences, the evidence and context sections (including events, which the
-  synthetic data lacks), and the Phase 2 explanation states.
+- `npm test` runs the unit and component tests:
+  - the formatter: sign, minus sign, n/a, and the top-of-scale and 100%
+    boundary cases
+  - the chart scales and the card sentences
+  - the evidence and context sections, including events, which the synthetic
+    data lacks
+  - the Phase 2 explanation states
+  - sign-in:
+    - every configuration case
+    - the gate, with the Supabase client mocked
+    - every form state and error message
+    - the field markup
+    - that no file in `web/` reads a secret key
 - `npm run e2e` runs the end-to-end tests: every fixture day renders, the quiet
   wording appears on quiet days, and the card evidence and small-sample warning
   show where the data has them. With every section open, nothing scrolls
   sideways at 320px, and axe (WCAG 2.1 A and AA) passes at 320px, on desktop
   and in dark mode.
+
+  The same build also runs in live mode against `tests/e2e/mock-supabase.mjs`,
+  a stand-in for the few Supabase endpoints the app calls. There the tests
+  check that:
+  - every page asks for sign-in
+  - the code flow and every error state work
+  - an unknown address reads like a known one
+  - the live day list and a day render once signed in
+  - sign-out works
+  - a live server with a missing setting shows only the setup page

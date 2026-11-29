@@ -810,3 +810,107 @@ details.ctx > summary::marker { color: var(--accent); }
   gap: 0 var(--space-3);
 }
 .cases__h { color: var(--ink-2); }
+
+/* ---------- Sign-in, fields and buttons ---------- */
+
+.sign-in {
+  max-width: 26rem;
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+.sign-in > h1 { margin-bottom: var(--space-1); }
+.sign-in__lede { color: var(--ink-2); }
+.sign-in__notice {
+  background: var(--surface);
+  border-left: 4px solid var(--accent);
+  padding: var(--space-3) var(--space-4);
+  overflow-wrap: anywhere;
+  justify-self: stretch;
+}
+.sign-in__alt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  justify-self: stretch;
+}
+.field label { font-weight: 600; }
+.field input {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  width: 100%;
+}
+.field input[aria-invalid="true"] {
+  border: 2px solid var(--notice-rule);
+}
+.field input.field__code {
+  font-size: var(--step-2);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.25em;
+  width: 8.5em;
+  max-width: 100%;
+}
+.field__hint {
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+.field__error {
+  font-weight: 600;
+  background: var(--notice);
+  border-left: 4px solid var(--notice-rule);
+  padding: var(--space-2) var(--space-3);
+}
+
+.button {
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0.55rem var(--space-5);
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1.4;
+}
+.button--primary {
+  background: var(--ink);
+  color: var(--paper);
+  border: 1px solid var(--ink);
+}
+.button--primary[aria-disabled="true"] { opacity: 0.75; cursor: progress; }
+.button--quiet {
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid transparent;
+  padding-inline: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+.button--quiet:hover { text-decoration-thickness: 2px; }
+
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  font-size: var(--step--1);
+  color: var(--ink-2);
+  min-width: 0;
+}
+.account__email { color: var(--ink); overflow-wrap: anywhere; }
+.account .button { min-height: 44px; font-size: inherit; }
+
+.config-error {
+  max-width: 36rem;
+  display: grid;
+  gap: var(--space-3);
+}

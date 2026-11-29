@@ -2,7 +2,10 @@ import "@fontsource-variable/source-sans-3";
 import "./globals.css";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { isSynthetic } from "@/lib/briefs";
+import { connection } from "next/server";
+import { configOrError } from "@/lib/config";
+import { currentReader } from "@/lib/auth";
+import { signOutAction } from "./sign-in/actions";
 
 export const metadata: Metadata = {
   title: { default: "Market Close Analyst", template: "%s | Market Close Analyst" },
@@ -10,7 +13,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Every page is rendered per request: which data source, and who is signed
+  // in, are read at request time, never baked in when the app is built.
+  await connection();
+  const result = configOrError();
+  const mode = "config" in result ? result.config.mode : null;
+  // For the header only. Access is decided where data is read (lib/auth.ts).
+  const reader = mode === "supabase" ? await currentReader() : null;
+
   return (
     <html lang="en">
       <body>
@@ -18,14 +29,34 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="site-header">
           <div className="site-header__inner">
             <Link className="site-name" href="/days">Market Close Analyst</Link>
-            {isSynthetic() && (
+            {mode === "fixtures" && (
               <p className="synthetic-note" data-testid="synthetic-note">
                 Synthetic data: a made-up market with planted shocks. Nothing here describes real markets.
               </p>
             )}
+            {reader?.kind === "user" && (
+              <form action={signOutAction} className="account" data-testid="account">
+                <span className="account__who">
+                  Signed in{reader.email ? <> as <span className="account__email">{reader.email}</span></> : null}
+                </span>
+                <button type="submit" className="button button--quiet">Sign out</button>
+              </form>
+            )}
           </div>
         </header>
-        <main id="main" className="page">{children}</main>
+        <main id="main" className="page">
+          {"error" in result ? (
+            <div className="config-error" data-testid="config-error">
+              <h1>This copy of the app isn’t set up</h1>
+              <p>{result.error.message}</p>
+              <p className="field__hint">
+                Nothing is shown until this is fixed. The settings are listed in web/README.md, under “Going live”.
+              </p>
+            </div>
+          ) : (
+            children
+          )}
+        </main>
       </body>
     </html>
   );

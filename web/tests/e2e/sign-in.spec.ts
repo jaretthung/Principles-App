@@ -1,0 +1,161 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import fixtures from "../../fixtures/briefs.json" with { type: "json" };
+
+// Runs against `next start` in live mode, talking to tests/e2e/mock-supabase.mjs.
+const OWNER = "owner@example.com";
+const CODE = "246810";
+
+async function expectNoA11yViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+async function expectNoSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+async function askForCode(page: Page, email: string) {
+  await page.getByLabel("Email address").fill(email);
+  await page.getByRole("button", { name: "Email me a code" }).click();
+}
+
+async function signIn(page: Page, from = "/days") {
+  await page.goto(from);
+  await askForCode(page, OWNER);
+  await page.getByLabel("Six-digit code").fill(CODE);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+test("every page asks for sign-in first, and keeps the way back", async ({ page }) => {
+  await page.goto("/days");
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await page.goto("/days/2024-07-16");
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fdays%2F2024-07-16$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+  // Live mode never shows the fixtures, or their synthetic-data note.
+  await expect(page.getByTestId("synthetic-note")).toHaveCount(0);
+  await expect(page.getByTestId("day-row")).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+  await expectNoA11yViolations(page);
+});
+
+test("the owner signs in with the emailed code, reads live briefs, and signs out", async ({ page }) => {
+  await page.goto("/days/2024-07-16");
+  await askForCode(page, OWNER);
+
+  await expect(page.getByRole("heading", { level: 1, name: "Enter your code" })).toBeVisible();
+  await expect(page.getByTestId("sign-in-notice")).toHaveText(`If ${OWNER} has an account, we’ve emailed it a six-digit code.`);
+  const code = page.getByLabel("Six-digit code");
+  await expect(code).toBeFocused();
+  await expect(code).toHaveAttribute("inputmode", "numeric");
+  await expect(code).toHaveAttribute("autocomplete", "one-time-code");
+  await expectNoSidewaysScroll(page);
+  await expectNoA11yViolations(page);
+
+  // A wrong code: announced, tied to the field, and the field is ready to retype.
+  await code.fill("111111");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const error = page.getByTestId("sign-in-error");
+  await expect(error).toHaveAttribute("role", "alert");
+  await expect(error).toHaveText("That code is wrong or has expired. Check it is the newest code, or send a new one.");
+  await expect(code).toHaveAttribute("aria-invalid", "true");
+  await expect(code).toHaveAttribute("aria-describedby", /code-error/);
+  await expect(code).toBeFocused();
+  await expectNoA11yViolations(page);
+
+  // The right code: back to the page that was asked for.
+  await code.fill("246 810");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/days\/2024-07-16$/);
+  await expect(page.getByTestId("account")).toContainText(`Signed in as ${OWNER}`);
+  await expect(page.locator("article.card").first()).toBeVisible();
+  await expect(page.getByTestId("synthetic-note")).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+
+  await page.goto("/days");
+  await expect(page.getByTestId("day-row")).toHaveCount(fixtures.briefs.length);
+  await page.getByRole("link", { name: "Quiet", exact: true }).click();
+  await expect(page.getByTestId("day-row")).toHaveCount(
+    fixtures.briefs.filter((b) => b.data_pack.chance.verdict === "quiet").length,
+  );
+  await expectNoA11yViolations(page);
+
+  // Signed in, the sign-in page steps aside.
+  await page.goto("/sign-in");
+  await expect(page).toHaveURL(/\/days$/);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in\?signed_out=1$/);
+  await expect(page.getByRole("status")).toHaveText("You’re signed out.");
+  await expect(page.getByTestId("account")).toHaveCount(0);
+  await page.goto("/days");
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test("an address with no account reads exactly like one with an account", async ({ page }) => {
+  await page.goto("/sign-in");
+  await askForCode(page, "stranger@example.com");
+  await expect(page.getByRole("heading", { level: 1, name: "Enter your code" })).toBeVisible();
+  await expect(page.getByTestId("sign-in-notice")).toHaveText(
+    "If stranger@example.com has an account, we’ve emailed it a six-digit code.",
+  );
+  await expect(page.getByTestId("sign-in-error")).toHaveCount(0);
+  // Its code fails the same way a wrong code does.
+  await page.getByLabel("Six-digit code").fill(CODE);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("sign-in-error")).toHaveText(/^That code is wrong or has expired/);
+});
+
+test("too many requests, too many tries, and a mistyped address each say so", async ({ page }) => {
+  await page.goto("/sign-in");
+  await askForCode(page, "busy@example.com");
+  await expect(page.getByTestId("sign-in-error")).toHaveText("Too many requests from this connection. Wait a few minutes, then try again.");
+  await expect(page.getByLabel("Email address")).toHaveValue("busy@example.com");
+
+  await page.getByLabel("Email address").fill("owner.example.com");
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await expect(page.getByTestId("sign-in-error")).toHaveText("Enter your email address, like name@example.com.");
+  await expect(page.getByLabel("Email address")).toHaveAttribute("aria-invalid", "true");
+  await expectNoA11yViolations(page);
+
+  await askForCode(page, OWNER);
+  await page.getByLabel("Six-digit code").fill("999999");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("sign-in-error")).toHaveText("Too many tries. Wait a few minutes, then try again with the newest code.");
+
+  await page.getByLabel("Six-digit code").fill("12345");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("sign-in-error")).toHaveText("Enter the six digits from the email.");
+
+  await page.getByRole("button", { name: "Send a new code" }).click();
+  await expect(page.getByTestId("sign-in-notice")).toContainText("a new code is on its way");
+  await page.getByRole("button", { name: "Use a different email" }).click();
+  await expect(page.getByLabel("Email address")).toHaveValue(OWNER);
+  await expect(page.getByLabel("Email address")).toBeFocused();
+});
+
+test("signing in from the day list lands on the day list", async ({ page }) => {
+  await signIn(page);
+  await expect(page).toHaveURL(/\/days$/);
+  await expect(page.getByTestId("day-row")).toHaveCount(fixtures.briefs.length);
+});
+
+test("a live server with a setting missing shows nothing but the problem", async ({ page }) => {
+  for (const path of ["/days", "/days/2024-07-16", "/sign-in"]) {
+    await page.goto(`http://localhost:3102${path}`);
+    await expect(page.getByTestId("config-error")).toContainText("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are not set");
+    await expect(page.getByTestId("day-row")).toHaveCount(0);
+    await expect(page.locator("article.card")).toHaveCount(0);
+    await expect(page.getByTestId("synthetic-note")).toHaveCount(0);
+    await expect(page.getByLabel("Email address")).toHaveCount(0);
+  }
+});
+
+test("in fixture mode, the sign-in page says sign-in is off", async ({ page }) => {
+  await page.goto("http://localhost:3100/sign-in");
+  await expect(page.getByRole("heading", { level: 1, name: "Sign-in is off" })).toBeVisible();
+  await expect(page.getByTestId("synthetic-note")).toBeVisible();
+  await expectNoA11yViolations(page);
+});

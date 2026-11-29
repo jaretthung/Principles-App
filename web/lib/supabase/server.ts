@@ -1,22 +1,22 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
+import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { readConfig } from "@/lib/config";
 
 /**
- * A Supabase client for Server Components, acting as the signed-in reader.
+ * A Supabase client for Server Components and Server Actions, acting as the
+ * signed-in reader through the session cookies.
  *
- * Uses the publishable key only. Row level security does the rest: anonymous
- * requests read nothing, signed-in readers can read `briefs`. The service-role
- * key is never used by the web app.
+ * Uses the publishable key only, read on the server. Row level security does
+ * the rest: anonymous requests read nothing, signed-in readers can read
+ * `briefs`. The web app never holds a secret or service-role key.
  */
 export async function createClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) {
-    throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to read live briefs.");
-  }
+  const config = readConfig();
+  if (config.mode !== "supabase") throw new Error("Supabase is not the data source.");
   const store = await cookies();
-  return createServerClient(url, key, {
+  return createServerClient(config.url, config.publishableKey, {
     cookies: {
       getAll: () => store.getAll(),
       setAll: (toSet) => {
@@ -27,5 +27,19 @@ export async function createClient() {
         }
       },
     },
+  });
+}
+
+/**
+ * A client with no session and no cookies, for asking Supabase to email a
+ * code. That step needs no session, and the cookie client would store a PKCE
+ * verifier the six-digit code never uses; writing a cookie in a Server Action
+ * also makes Next re-render the whole page, which briefly drops its title.
+ */
+export function createStatelessClient() {
+  const config = readConfig();
+  if (config.mode !== "supabase") throw new Error("Supabase is not the data source.");
+  return createPlainClient(config.url, config.publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: "implicit" },
   });
 }
