@@ -54,26 +54,23 @@ describe("rarity", () => {
   const base = { n_history: 2520, history_since: "2014-02-13" };
 
   it("top of the scale: the largest of the days counted, not a bigger ratio", () => {
-    const r = rarity({ ...base, percentile: 1 });
+    const r = rarity({ ...base, percentile: 1, n_as_extreme: 0 });
     expect(r.kind).toBe("largest");
     expect(r.text).toBe("The largest of the 2,520 days on record (since 2014)");
   });
 
-  it("uses the stored integer count when the analyst provides it", () => {
+  it("states the stored integer count", () => {
     const r = rarity({ ...base, percentile: 0.9988, n_as_extreme: 3 });
     expect(r.kind).toBe("count");
-    expect(r.text).toBe("As large on 3 of the past 2,520 days (about 1 in 840)");
+    expect(r.text).toBe("As large on 3 of the past 2,520 days (about 1 in 840, since 2014)");
   });
 
-  it("n_as_extreme of 0 is the largest even if the percentile float is below 1 (ties)", () => {
+  it("n_as_extreme of 0 is the largest even when ties pull the percentile below 1", () => {
     expect(rarity({ ...base, percentile: 0.9998, n_as_extreme: 0 }).kind).toBe("largest");
   });
 
-  it("rounding at the 100% boundary: a percentile just under 1 is never called the largest", () => {
-    // percentile = 1 - 0.5/n is one tie at the top, counted half.
-    const r = rarity({ ...base, percentile: 1 - 0.5 / 2520 });
-    expect(r.kind).toBe("count");
-    expect(r.text).toBe("As large on 1 of the past 2,520 days");
+  it("one day: '1 of N' already is the ratio", () => {
+    expect(rarity({ ...base, percentile: 0.9996, n_as_extreme: 1 }).text).toBe("As large on 1 of the past 2,520 days (since 2014)");
   });
 
   it("N never exceeds the number of days counted", () => {
@@ -84,12 +81,22 @@ describe("rarity", () => {
   });
 
   it("drops the ratio when the move is common", () => {
-    const r = rarity({ ...base, percentile: 0.5, n_as_extreme: 1260 });
-    expect(r.text).toBe("As large on 1,260 of the past 2,520 days");
+    expect(rarity({ n_history: 2520, percentile: 0.5, n_as_extreme: 1260 }).text).toBe("As large on 1,260 of the past 2,520 days");
   });
 
   it("omits 'since' when the start date is unknown", () => {
-    expect(rarity({ n_history: 400, percentile: 1 }).text).toBe("The largest of the 400 days on record");
+    expect(rarity({ n_history: 400, percentile: 1, n_as_extreme: 0 }).text).toBe("The largest of the 400 days on record");
+  });
+
+  describe("packs without n_as_extreme fall back to the stored share", () => {
+    it("rounding at the 100% boundary: just under 1 reads 99.9%, never the largest", () => {
+      const r = rarity({ ...base, percentile: 1 - 0.5 / 2520 });
+      expect(r.kind).toBe("share");
+      expect(r.text).toBe("Bigger than 99.9% of the past 2,520 days (since 2014)");
+    });
+    it("an exact 1 is the largest", () => {
+      expect(rarity({ ...base, percentile: 1 }).kind).toBe("largest");
+    });
   });
 
   it("reports unknown without history", () => {

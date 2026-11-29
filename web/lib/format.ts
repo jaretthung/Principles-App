@@ -92,8 +92,8 @@ export interface RarityInput {
 }
 
 export interface Rarity {
-  kind: "largest" | "count" | "unknown";
-  /** Prior days at least as extreme. */
+  kind: "largest" | "count" | "share" | "unknown";
+  /** Prior days at least as extreme (stored by the analyst). */
   atLeast?: number;
   /** "about 1 in N", N never above n_history. Absent when the move is common. */
   oneIn?: number;
@@ -103,33 +103,34 @@ export interface Rarity {
 /**
  * How rare a move's size was, counted in days.
  *
- * Prefers the analyst's stored integer `n_as_extreme`. Until that field lands
- * it reconstructs the count from the stored (unrounded) percentile: the
- * analyst counts ties as half, so anything below exactly 1 means at least one
- * past day was as large, and the count is never allowed to fall to zero.
+ * Uses the analyst's stored integer `n_as_extreme` (prior days at least as
+ * extreme, ties counted whole). Packs written before that field existed fall
+ * back to the stored percentile, shown as a share and floored, so nothing is
+ * worked back from a percentage and nothing is called the largest unless it is.
  */
 export function rarity(r: RarityInput): Rarity {
   const n = r.n_history;
-  if (!n || (!finite(r.percentile) && r.n_as_extreme === undefined)) {
-    return { kind: "unknown", text: "Rarity not available" };
-  }
-  let k: number;
-  if (typeof r.n_as_extreme === "number") {
-    k = r.n_as_extreme;
-  } else {
-    const p = r.percentile as number;
-    k = p >= 1 ? 0 : Math.max(1, Math.round((1 - p) * n));
-  }
-  const days = num(n, 0);
+  const days = n ? num(n, 0) : "";
   const since = r.history_since ? ` (since ${r.history_since.slice(0, 4)})` : "";
-  if (k === 0) {
-    return { kind: "largest", atLeast: 0, text: `The largest of the ${days} days on record${since}` };
+  if (n && typeof r.n_as_extreme === "number") {
+    const k = r.n_as_extreme;
+    if (k === 0) {
+      return { kind: "largest", atLeast: 0, text: `The largest of the ${days} days on record${since}` };
+    }
+    const base = `As large on ${num(k, 0)} of the past ${days} days`;
+    // "1 of N" already is the ratio; past a tenth of days a ratio adds nothing.
+    if (k === 1 || k / n > 0.1) return { kind: "count", atLeast: k, text: `${base}${since}` };
+    const oneIn = Math.min(n, twoSig(n / k));
+    const sinceYear = r.history_since ? `, since ${r.history_since.slice(0, 4)}` : "";
+    return { kind: "count", atLeast: k, oneIn, text: `${base} (about 1 in ${num(oneIn, 0)}${sinceYear})` };
   }
-  const base = `As large on ${num(k, 0)} of the past ${days} days`;
-  // "1 of N" already is the ratio; past a tenth of days a ratio adds nothing.
-  if (k === 1 || k / n > 0.1) return { kind: "count", atLeast: k, text: base };
-  const oneIn = Math.min(n, twoSig(n / k));
-  return { kind: "count", atLeast: k, oneIn, text: `${base} (about 1 in ${num(oneIn, 0)})` };
+  if (n && finite(r.percentile)) {
+    if (r.percentile >= 1) {
+      return { kind: "largest", text: `The largest of the ${days} days on record${since}` };
+    }
+    return { kind: "share", text: `Bigger than ${share(r.percentile)} of the past ${days} days${since}` };
+  }
+  return { kind: "unknown", text: "Rarity not available" };
 }
 
 /** The day's flags against the chance baseline, in words. */
