@@ -26,6 +26,24 @@ EVENT_COLS = ["event_key", "name", "date", "time_et", "ticker", "actual", "expec
 INSTRUMENT_COLS = ["name", "asset_class", "sector", "industry", "index_weight", "is_sp500", "in_universe", "stands_for", "exchange"]
 
 
+INTRADAY_COLS = ["open", "high", "low", "close", "volume"]
+
+
+def _sessions(bars: pd.DataFrame, daily: pd.DataFrame, tickers: list[str]) -> dict[str, dict]:
+    """Per ticker: the day's 5-minute bars (wall-clock index) and its raw daily open and close."""
+    out = {}
+    for t in tickers:
+        b = bars[bars["ticker"] == t] if not bars.empty else bars
+        d = daily[daily["ticker"] == t] if not daily.empty else daily
+        bb = b.assign(ts=pd.to_datetime(b["ts"])).set_index("ts")[INTRADAY_COLS].astype(float).sort_index() \
+            if len(b) else pd.DataFrame(columns=INTRADAY_COLS)
+        o = pd.to_numeric(d["open"], errors="coerce").iloc[0] if len(d) else None
+        c = pd.to_numeric(d["close"], errors="coerce").iloc[0] if len(d) else None
+        out[t] = {"bars": bb, "open": None if o is None or pd.isna(o) else float(o),
+                  "close": None if c is None or pd.isna(c) else float(c)}
+    return out
+
+
 class Store(Protocol):
     def upsert_instruments(self, df: pd.DataFrame) -> None: ...
     def upsert_prices(self, df: pd.DataFrame) -> None: ...
@@ -35,6 +53,7 @@ class Store(Protocol):
     def instruments(self) -> pd.DataFrame: ...
     def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame: ...
     def load_panel(self, start: str | None = None) -> Panel: ...
+    def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]: ...
     def save_day(self, result, report_text: str) -> None: ...
 
 
@@ -239,11 +258,26 @@ class CacheStore:
             panel.intraday = {t: g.set_index("ts").drop(columns="ticker") for t, g in today.groupby("ticker")}
         return panel
 
+    def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]:
+        d = pd.Timestamp(day).normalize()
+        intr = self._read("intraday", ["ticker", "ts", *INTRADAY_COLS])
+        if not intr.empty:
+            ts = pd.to_datetime(intr["ts"])
+            intr = intr[(ts >= d) & (ts < d + pd.Timedelta(days=1)) & intr["ticker"].isin(tickers)]
+        px = self._read("prices", PRICE_COLS)
+        if not px.empty:
+            px = px[(pd.to_datetime(px["date"]) == d) & px["ticker"].isin(tickers)]
+        return _sessions(intr, px, tickers)
+
     def save_day(self, result, report_text: str) -> None:
         out = self.root / "results"
         out.mkdir(exist_ok=True)
         d = result.date.date().isoformat()
-        (out / f"{d}.json").write_text(json.dumps(result.data_pack(), indent=1))
+        from .brief import pack_hash
+
+        pack = result.data_pack()
+        (out / f"{d}.json").write_text(json.dumps(pack, indent=1))
+        (out / f"{d}.pack_hash").write_text(pack_hash(pack) + "\n")  # hashed once, as saved
         (out / f"{d}.txt").write_text(report_text)
 
     def save_brief(self, date, draft: dict) -> dict:
@@ -252,7 +286,8 @@ class CacheStore:
 
         d = str(pd.Timestamp(date).date())
         pack = json.loads((self.root / "results" / f"{d}.json").read_text())
-        r = render(draft, pack)
+        hp = self.root / "results" / f"{d}.pack_hash"
+        r = render(draft, pack, pack_hash=hp.read_text().strip() if hp.exists() else None)
         v = validate(draft, pack, r)
         (self.root / "results" / f"{d}.brief.json").write_text(json.dumps(clean({
             "draft": draft, "rendered": r.to_dict(), "text_final": r.text(), "validator": v,
@@ -379,6 +414,17 @@ class PgStore:
             panel.intraday = {t: g.set_index("ts").drop(columns="ticker") for t, g in intr.groupby("ticker")}
         return panel
 
+    def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]:
+        d = pd.Timestamp(day).normalize()
+        if not tickers:
+            return {}
+        intr = self._frame("select ticker, ts, open, high, low, close, volume from prices_intraday "
+                           "where ticker = any(%s) and ts >= %s and ts < %s",
+                           (list(tickers), d.to_pydatetime(), (d + pd.Timedelta(days=1)).to_pydatetime()))
+        px = self._frame("select ticker, open, close from prices_daily where ticker = any(%s) and date = %s",
+                         (list(tickers), d.date()))
+        return _sessions(intr, px, tickers)
+
     def save_day(self, result, report_text: str) -> None:
         d = result.date.date()
         with self.conn.cursor() as cur:
@@ -395,20 +441,29 @@ class PgStore:
             for r in _analog_rows(result):
                 cur.execute("insert into analog_sets (date, method, subject, rule, matched, outcomes) "
                             "values (%(date)s, %(method)s, %(subject)s, %(rule)s, %(matched)s, %(outcomes)s)", r)
-            pack = json.dumps(result.data_pack())
+            from .brief import pack_hash
+
+            pack_dict = result.data_pack()
+            pack = json.dumps(pack_dict)
+            # Hashed once, here, from the pack as saved; never recomputed to compare (brief.pack_hash).
+            h = pack_hash(pack_dict)
             # A brief rendered from an older pack no longer matches it: clear the render, keep the draft.
             same = "briefs.data_pack = excluded.data_pack"
             stale = (f"text_final = case when {same} then briefs.text_final end, "
                      f"validator = case when {same} then briefs.validator end, ")
-            if self.has_brief_columns():
+            hashed = self.has_brief_columns()
+            if hashed:
                 stale += (f"rendered = case when {same} then briefs.rendered end, "
+                          "pack_hash = excluded.pack_hash, "
                           f"status = case when {same} then briefs.status "
                           "when briefs.draft is not null then 'drafted' else 'stats_only' end, ")
             else:
                 stale += f"status = case when {same} then briefs.status else 'stats_only' end, "
-            cur.execute("insert into briefs (date, status, data_pack, text_plain) values (%s, 'stats_only', %s, %s) "
+            cols, vals = ("date, status, data_pack, text_plain, pack_hash", (d, pack, report_text, h)) if hashed \
+                else ("date, status, data_pack, text_plain", (d, pack, report_text))
+            cur.execute(f"insert into briefs ({cols}) values (%s, 'stats_only', %s, %s{', %s' if hashed else ''}) "
                         "on conflict (date) do update set data_pack = excluded.data_pack, "
-                        f"text_plain = excluded.text_plain, {stale}updated_at = now()", (d, pack, report_text))
+                        f"text_plain = excluded.text_plain, {stale}updated_at = now()", vals)
         self.conn.commit()
         rel = result.relationship_rows
         if not rel.empty:
@@ -423,8 +478,8 @@ class PgStore:
 
 
     def has_brief_columns(self) -> bool:
-        """Whether migration 20261129000400 (briefs.draft, briefs.rendered) has been applied."""
-        return {"draft", "rendered"} <= set(self._columns("briefs"))
+        """Whether migration 20261129000400 (briefs.draft, rendered, pack_hash) has been applied."""
+        return {"draft", "rendered", "pack_hash"} <= set(self._columns("briefs"))
 
     def save_brief(self, date, draft: dict) -> dict:
         """Render and validate `draft` against the stored pack for `date` and store all of it at once.
@@ -436,14 +491,14 @@ class PgStore:
         from .brief import render, validate
 
         if not self.has_brief_columns():
-            raise RuntimeError("briefs.draft / briefs.rendered are missing: apply migration 20261129000400 first")
+            raise RuntimeError("briefs.draft / rendered / pack_hash are missing: apply migration 20261129000400 first")
         with self.conn.cursor() as cur:
-            cur.execute("select data_pack from briefs where date = %s for update", (date,))
+            cur.execute("select data_pack, pack_hash from briefs where date = %s for update", (date,))
             row = cur.fetchone()
             if not row:
                 raise KeyError(f"no data pack stored for {date}")
             pack = row[0] if isinstance(row[0], dict) else json.loads(row[0])
-            r = render(draft, pack)
+            r = render(draft, pack, pack_hash=row[1])  # the stored hash, not a fresh one
             v = validate(draft, pack, r)
             cur.execute("update briefs set draft = %s, rendered = %s, text_final = %s, validator = %s, status = %s, "
                         "updated_at = now() where date = %s",

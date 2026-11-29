@@ -16,7 +16,7 @@ import pandas as pd
 
 from .config import Settings
 from .panel import Panel
-from .stats import analogs, benchmark, checks, comovement, decompose, events, features, flags, quality
+from .stats import analogs, benchmark, checks, comovement, decompose, events, features, flags, quality, timing
 from .stats.types import CheckResult, clean
 
 GLANCE = ["SPY", "QQQ", "IWM", "RSP", "TLT", "HYG", "GLD", "USO", "UUP", "BTC-USD", "SOXX"]
@@ -151,6 +151,25 @@ def assign_card_ids(cards: list[dict]) -> None:
         c["id"] = cid
 
 
+MARKET_NAMES = {"breadth": "market breadth", "equal_weight_gap": "the equal-weight versus cap-weight gap",
+                "sector_spread": "the spread between sectors"}
+
+
+def display_name(subject: str, ticker: str | None = None) -> str:
+    """What prose calls a card's subject. The raw subject ("SPY|TLT", "PEP:200d", "market:breadth")
+    is an id, not a name, and the brief cannot render it."""
+    if ticker:
+        return ticker
+    if "|" in subject:
+        return " and ".join(subject.split("|"))
+    kind, _, rest = subject.partition(":")
+    if kind == "market":
+        return MARKET_NAMES.get(rest, rest.replace("_", " "))
+    if kind in ("event", "topic"):
+        return rest.replace("_", " ")
+    return subject
+
+
 def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
     lead = cl.lead
     card: dict[str, Any] = {
@@ -166,8 +185,8 @@ def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
     t = lead.subject if lead.check in INSTRUMENT_CHECKS else None
     if lead.check == "streak":
         t = lead.subject.split(":")[0]
-    if t:
-        card["ticker"] = t  # the one instrument the card is about (none for a pair or the market)
+    card["ticker"] = t  # the one instrument the card is about; None for a pair or the market
+    card["display"] = display_name(lead.subject, t)
     if t and t in rets.columns:
         if p.asset_class(t) == "stock":
             split = decompose.split_move(p, t, asof, rets)
@@ -206,6 +225,24 @@ def tracked_pairs(p: Panel, tickers: list[str]) -> list[tuple[str, str]]:
         if p.has(a) and p.has(b):
             out[(a, b)] = None
     return list(out)
+
+
+def attach_timing(result: DailyResult, panel: Panel, sessions: dict[str, dict], typical_window: int = 60) -> None:
+    """Put each card's `timing` (stats/timing.py) on it, from the day's 5-minute bars.
+
+    `sessions` comes from Store.load_sessions. A card whose instrument has no
+    bars gets status "unavailable" with the reason; nothing is filled in.
+    """
+    day = result.date
+    p = panel.asof(day)
+    need = timing.tickers_needed(result.cards)
+    cols = [t for t in need if t in p.close.columns]
+    rets = p.close[cols].iloc[-(typical_window + 2):].pct_change(fill_method=None)
+    today = rets.loc[day] if day in rets.index else pd.Series(dtype=float)
+    returns = {t: float(today[t]) for t in cols if pd.notna(today.get(t))}
+    typical = {t: float(rets[t].iloc[:-1].abs().median()) for t in cols}
+    for c in result.cards:
+        c["timing"] = timing.for_card(c, day, sessions, returns, typical)
 
 
 def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False) -> DailyResult:

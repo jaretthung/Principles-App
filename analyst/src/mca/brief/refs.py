@@ -27,11 +27,19 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+import pandas as pd
+
+from .. import clock
+
 MINUS = "−"  # a real minus sign, never a hyphen
 
 REF = re.compile(r"\{\{\s*(?P<body>[^{}|]+?)\s*(?:\|\s*(?P<fmt>[a-z_0-9]+)\s*)?\}\}")
 SEGMENT = re.compile(r"(?P<key>[A-Za-z0-9_]+)(?P<sel>(?:\[[^\]]+\])*)")
 SELECTOR = re.compile(r"\[([^\]]+)\]")
+
+
+# A card's raw subject ("SPY|TLT", "PEP:200d", "market:breadth") is an id; prose names it with .display.
+RAW_ID = re.compile(r"^(card|pack\.cards\[\])\.(subject|lead\.subject|members\[\]|member_checks\[\]\.subject)$")
 
 
 class RefError(ValueError):
@@ -55,6 +63,23 @@ def _num(x: float, nd: int, signed: bool = False) -> str:
     if x < 0 and round(abs(x), nd) != 0:
         return MINUS + s
     return ("+" + s) if signed and round(x, nd) != 0 else s
+
+
+def _time(v: Any, fmt: str) -> str:
+    """An Eastern time with its zone (2026-03-09T10:35:00-04:00) as "10:35 a.m. ET"; "overnight" stays."""
+    if v == "overnight":
+        return "overnight"
+    try:
+        t = pd.Timestamp(str(v))
+    except (ValueError, TypeError) as e:
+        raise RefError(f"format 'time' needs a time, got {v!r}") from e
+    if t.tzinfo is None:
+        raise RefError(f"format 'time' needs a time with its zone, got {v!r}")
+    t = clock.eastern(t)
+    if (t.hour, t.minute) == (12, 0):
+        return "noon ET"
+    h = t.hour % 12 or 12
+    return f"{h}:{t.minute:02d} {'a.m.' if t.hour < 12 else 'p.m.'} ET"
 
 
 def _date(v: Any) -> str:
@@ -81,12 +106,16 @@ FORMATS = {
     "abs_pct": _numeric(lambda x: _pct(x, 2, False)),
     "abs_pct1": _numeric(lambda x: _pct(x, 1, False)),
     "share": _numeric(lambda x: _pct(x, 1, False)),          # a share or percentile, 0..1
+    # Part of a whole that can be negative (a stretch that went against the day's move): 0.62 -> 62%.
+    "portion": _numeric(lambda x: f"{_num(x * 100, 0)}%"),
     # A value already in percent (yields): 4.25 -> 4.25%.
     "yield": _numeric(lambda x: f"{_num(x, 2)}%"),
     # A value already in basis points: 3.4 -> +3 bp.
     "bp": _numeric(lambda x: f"{_num(x, 0, True)} bp"),
     "abs_bp": _numeric(lambda x: f"{abs(x):,.0f} bp"),
     "int": _numeric(lambda x: _num(x, 0)),
+    # A model's estimate, shown whole with "about": the expected count is itself off by about 10%.
+    "about": _numeric(lambda x: f"about {_num(x, 0)}" if x >= 0.5 else "fewer than 1"),
     "abs_int": _numeric(lambda x: f"{abs(x):,.0f}"),
     "num1": _numeric(lambda x: _num(x, 1)),
     "num2": _numeric(lambda x: _num(x, 2)),
@@ -99,6 +128,7 @@ FORMATS = {
     "updown": _numeric(lambda x: "up" if x > 0 else ("down" if x < 0 else "flat")),
     "abovebelow": _numeric(lambda x: "above" if x > 0 else ("below" if x < 0 else "at")),
     "date": lambda v, fmt: _date(v),
+    "time": _time,
     "year": lambda v, fmt: str(date.fromisoformat(str(v)[:10]).year),
     "text": lambda v, fmt: str(v),
 }
@@ -107,9 +137,13 @@ FORMATS = {
 # (`card.lead.detail.residual`, `pack.glance[].return`); first match wins.
 # Ambiguous fields (a lead's `value`, a bare `expected`) have no default.
 DEFAULTS: list[tuple[re.Pattern, str]] = [(re.compile(p), f) for p, f in [
-    (r"^pack\.chance\.expected$", "num1"),
+    (r"^pack\.chance\.expected$", "about"),
+    (r"^card\.timing\.(reached\.p\d+|path\.(low|high)_at|session\.(open|close))$", "time"),
+    (r"^card\.timing\.(shares\.\w+|path\.(against|giveback))$", "portion"),
+    (r"^card\.timing\.move$", "pct"),
+    (r"^card\.timing\.(bars|bars_expected)$", "int"),
     (r"^pack\.chance\.(tests|flags)$", "int"),
-    (r"^pack\.chance\.by_check\.\w+\.expected$", "num1"),
+    (r"^pack\.chance\.by_check\.\w+\.expected$", "about"),
     (r"^pack\.analogs\.days\[\]\.distance$", "num2"),
     (r"(^|\.)(date|first_date|last_compared|history_since|from|to|asof|y\d+_as_of)$", "date"),
     (r"\.(p_at_least|tail|alpha)$", "one_in"),
@@ -199,7 +233,9 @@ def _walk(obj: Any, path: str, where: str) -> tuple[Any, str]:
 
 def default_format(norm_path: str, value: Any) -> str | None:
     if isinstance(value, str):
-        return "text"
+        # A date or time field reads as words by default; any other string as itself.
+        fmt = next((f for pat, f in DEFAULTS if pat.search(norm_path)), None)
+        return fmt if fmt in ("date", "time") else "text"
     for pat, fmt in DEFAULTS:
         if pat.search(norm_path):
             return fmt
@@ -245,6 +281,8 @@ def resolve(ref: Ref, pack: dict, sources: list[dict] | None = None) -> Resolved
         raise RefError(f"{ref.raw}: the value is missing (null) today")
     if isinstance(value, (dict, list)):
         raise RefError(f"{ref.raw}: points at a {'record' if isinstance(value, dict) else 'list'}, not a value")
+    if RAW_ID.search(norm) or (isinstance(value, str) and "|" in value):
+        raise RefError(f"{ref.raw}: {value!r} is an id, not a name; reference the card's .display (or .ticker)")
     fmt = ref.fmt or default_format(norm, value)
     if fmt is None:
         raise RefError(f"{ref.raw}: {norm} has no default format; add one, e.g. |pct or |times")

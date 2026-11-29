@@ -23,9 +23,10 @@ VERSION = "brief-draft/1"
 TEXT_RULES = (
     "Prose. Never type a number, percentage, price, count or date: write a reference instead, "
     "{{card:<id>.<path>}} for a card's field or {{pack.<path>}} for any other field of the data pack, "
-    "optionally with a format after '|' (pct, abs_pct, share, bp, int, abs_int, num1, times, one_in, date, year, "
-    "dir, updown, abovebelow). Use |dir, |updown or |abovebelow for direction words so they always match "
-    "the sign. Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is "
+    "optionally with a format after '|' (pct, abs_pct, share, portion, bp, int, abs_int, num1, times, one_in, date, "
+    "year, time, dir, updown, abovebelow). Use |dir, |updown or |abovebelow for direction words so they always match "
+    "the sign. Clock times are references too ({{card:<id>.timing.reached.p50}} reads \"2:05 p.m. ET\" or "
+    "\"overnight\"); never type a time. Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is "
     "{{source:N.published|date}}. Dates are references too: never type a year or a day. A figure that is "
     "not in the data pack (from a news story) is described without the number; the cited source carries it."
 )
@@ -88,6 +89,8 @@ DRAFT_SCHEMA: dict[str, Any] = {
                     "title": {"type": "string"},
                     "publisher": {"type": "string"},
                     "published": {"type": "string", "description": "ISO date, if the page gives one."},
+                    "synthetic": {"type": "boolean",
+                                  "description": "Test fixtures only: a made-up source. A live brief never sets it."},
                 },
             },
         },

@@ -18,6 +18,7 @@ writer wanted to say:
   from a news source ("a 25 basis point cut", "10% tariff"). v1 cannot quote
   these; the source link carries the number;
 - date: a year, or a day of a month;
+- time: a clock time ("10:35", "2 p.m.", "3pm"); timing fields are referenced with |time;
 - other.
 
 The number-word patterns are deliberately small and will not catch every
@@ -83,9 +84,9 @@ def pack_names(pack: dict) -> set[str]:
 
 
 # Display units for each format, so a typed figure is compared with fields of its own kind.
-_CLASS = {"pct": "percent", "abs_pct": "percent", "pct1": "percent", "abs_pct1": "percent", "share": "percent",
+_CLASS = {"portion": "percent", "pct": "percent", "abs_pct": "percent", "pct1": "percent", "abs_pct1": "percent", "share": "percent",
           "yield": "percent_level", "bp": "bp", "abs_bp": "bp", "times": "times", "num1": "plain", "num2": "plain",
-          "abs_num1": "plain", "int": "count", "abs_int": "count"}
+          "abs_num1": "plain", "int": "count", "abs_int": "count", "about": "count"}
 
 
 def pack_values(pack: dict) -> dict[str, list[float]]:
@@ -154,7 +155,11 @@ def _in_pack(x: float, decimals: int, unit: str, values: dict[str, list[float]])
 
 
 def classify(token: str, before: str, after: str, values: dict[str, list[float]]) -> str:
-    t = token.strip(".,;:()“”\"'")
+    t = token.strip(",;:()“”\"'")
+    if re.fullmatch(r"\d{1,2}:\d{2}\.?", t) or re.fullmatch(r"\d{1,2}(:\d{2})?(a\.?m|p\.?m)\.?", t, re.I) or (
+            re.fullmatch(r"\d{1,2}(:\d{2})?", t) and re.match(r"\s*(a\.?m\b|p\.?m\b|ET\b|o'clock)", after, re.I)):
+        return "time"
+    t = t.strip(".")
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", t) or re.fullmatch(r"(19|20)\d{2}s?", t):
         return "date"
     if re.fullmatch(r"\d{1,2}(st|nd|rd|th)?", t) and (_MONTH_BEFORE.search(before) or _MONTH_AFTER.search(after)):

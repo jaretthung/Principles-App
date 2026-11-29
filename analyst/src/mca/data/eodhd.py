@@ -10,6 +10,7 @@ from datetime import date, datetime, time, timezone
 
 import pandas as pd
 
+from .. import clock
 from . import http
 
 BASE = "https://eodhd.com/api"
@@ -84,7 +85,7 @@ def corporate_actions(key: str, day: str | date, exchange: str = "US") -> dict[s
 
 
 def intraday(symbol: str, key: str, day: str | date, interval: str = "5m") -> pd.DataFrame:
-    """5-minute bars for one day, indexed by US/Eastern time."""
+    """5-minute bars for one day, indexed by zone-less Eastern wall-clock start time (mca.clock)."""
     d = pd.Timestamp(day).date()
     start = datetime.combine(d, time(0), tzinfo=timezone.utc)
     end = datetime.combine(d, time(23, 59), tzinfo=timezone.utc)
@@ -92,8 +93,7 @@ def intraday(symbol: str, key: str, day: str | date, interval: str = "5m") -> pd
     if not rows:
         return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
     df = pd.DataFrame(rows)
-    ts = pd.to_datetime(df["timestamp"], unit="s", utc=True).dt.tz_convert("America/New_York").dt.tz_localize(None)
-    df = df.assign(ts=ts).set_index("ts").sort_index()
+    df = df.assign(ts=clock.wallclock(df["timestamp"]).values).set_index("ts").sort_index()
     return df[["open", "high", "low", "close", "volume"]].apply(pd.to_numeric, errors="coerce")
 
 

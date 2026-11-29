@@ -9,7 +9,7 @@ Errors (the brief is rejected):
 - a number typed in prose, as digits or as number words with a unit, outside
   a reference and outside names (numbers.py). Dates count: a date in prose is
   a reference ({{pack...|date}}, or {{source:N.published}}). Each rejected
-  span carries a kind (pack_number, external_figure, date, other), counted in
+  span carries a kind (pack_number, external_figure, date, time, other), counted in
   `rejected_spans` for the evaluation harness;
 - a direction word ("fell", "rose", "up" ...) just before a number whose sign
   says the opposite;
@@ -42,7 +42,7 @@ RECORD = re.compile(r"\b(record|ever|unprecedented|never before|all-time|highest
 ALARM = re.compile(r"\b(unusual|extraordinary|historic|shock|crash|panic|turmoil|chaos)\b", re.I)
 SIGNED_FORMATS = {"pct", "pct1", "abs_pct", "abs_pct1", "bp", "abs_bp", "num1", "num2", "abs_num1", "abs_int"}
 NEAR_WORDS = 4  # how far before a number a direction word counts as describing it
-SPAN_KINDS = ("pack_number", "external_figure", "date", "other")
+SPAN_KINDS = ("pack_number", "external_figure", "date", "time", "other")
 _BREAK = re.compile(r"[.,;:!?\u2014]|\b(?:while|but|whereas|and|as|though|although)\b", re.I)
 
 
@@ -91,6 +91,7 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None) -> dict[
             what = {"pack_number": "a pack value typed by hand; reference it",
                     "external_figure": "a figure not in the pack; describe it without the number, the source carries it",
                     "date": "a date; reference it with |date or |year",
+                    "time": "a clock time; reference the card's timing with |time",
                     "other": "a typed number"}[sp["kind"]]
             errors.append({"where": where, "rule": "typed_number", "kind": sp["kind"],
                            "detail": f"“{sp['text']}”: {what}"})
