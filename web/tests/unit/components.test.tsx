@@ -75,3 +75,20 @@ describe("the day at a glance", () => {
     expect(html).toContain('<th scope="row">SPY</th>');
   });
 });
+
+describe("names that hold up out of context, and one definition of robust z", () => {
+  const card = fixtures.briefs.find((b) => b.date === "2023-12-19")!.data_pack.cards[0] as unknown as Card;
+  const html = renderToStaticMarkup(<CardView card={card} rank={1} status="stats_only" verdict="unusual" tests={518} />);
+
+  it("links each card's robust z to the glance footnote, where it is defined once", () => {
+    expect(html).toContain('<a href="#robust-z" class="term">Robust z</a>');
+    expect(html).not.toContain("freak day");
+    const pack = fixtures.briefs[0]!.data_pack as unknown as DataPack;
+    const glance = renderToStaticMarkup(<Glance rows={pack.glance} macro={pack.macro_glance} date={pack.date} />);
+    expect(glance).toMatch(/<p class="footnote" id="robust-z">Robust z: how far the day’s move was from its usual, counted in typical daily moves\./);
+  });
+
+  it("says what \"Show N more\" shows, to a screen reader", () => {
+    expect(html).toMatch(/<summary>Show 8 more<span class="visually-hidden"> related moves<\/span><\/summary>/);
+  });
+});

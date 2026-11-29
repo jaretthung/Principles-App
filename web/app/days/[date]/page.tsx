@@ -6,8 +6,8 @@ import { configOrError } from "@/lib/config";
 import { cardAnchor, cardId } from "@/lib/describe";
 import { checkWritten } from "@/lib/written";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
-import { flagsVsChance, longDate, num } from "@/lib/format";
-import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
+import { longDate, num } from "@/lib/format";
+import { STATUS_TEXT, VERDICT } from "@/lib/verdict";
 import { CardView } from "@/components/CardView";
 import { BenchmarkNotice } from "@/components/BenchmarkNotice";
 import { ChancePanel } from "@/components/ChancePanel";
@@ -47,7 +47,7 @@ export default async function DayPage({ params }: Props) {
   }
   const statusText =
     written.state === "shown" ? "Written brief, checked against the numbers"
-    : written.state === "withheld" ? "Statistics only: the written brief was withheld"
+    : written.state === "withheld" ? "Statistics only"
     : STATUS_TEXT[brief.status];
 
   return (
@@ -62,7 +62,12 @@ export default async function DayPage({ params }: Props) {
         </div>
       </div>
 
-      {written.state === "shown" && <BriefTop brief={written.brief} />}
+      {written.state === "shown" && (
+        <BriefTop
+          brief={written.brief}
+          jump={pack.cards.length > 0 ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to today’s rarest moves" : "Go to the flagged events" } : undefined}
+        />
+      )}
       {written.state === "withheld" && <BriefWithheld />}
 
       <ChancePanel chance={chance} />
@@ -71,16 +76,16 @@ export default async function DayPage({ params }: Props) {
 
       <BenchmarkNotice benchmark={pack.benchmark} date={date} />
 
-      <Glance rows={pack.glance} macro={pack.macro_glance} date={date} />
-
-      <section aria-labelledby="cards-title">
+      <section aria-labelledby="cards-title" data-testid="cards">
         <div className="cards-head">
-          <h2 id="cards-title">{v.cardsTitle}</h2>
-          <p data-testid="cards-chance-line">
-            {num(chance.flags, 0)} {chance.flags === 1 ? "flag" : "flags"}, {aboutExpected(chance.expected)} expected
-            by chance: {flagsVsChance(chance.flags, chance.expected)}.
-            {pack.cards.length < chance.flags && ` Flags that moved together share a card, and the rarest ${num(pack.cards.length, 0)} are shown.`}
-          </p>
+          {/* tabIndex -1: the brief's "Go to" link moves focus here. */}
+          <h2 id="cards-title" tabIndex={-1}>{v.cardsTitle}</h2>
+          {/* The count against chance is the chance panel's; this line only says how flags became cards. */}
+          {pack.cards.length > 0 && pack.cards.length < chance.flags && (
+            <p data-testid="cards-grouping-line">
+              Flags that moved together share a card, and the rarest {num(pack.cards.length, 0)} are shown.
+            </p>
+          )}
         </div>
         {pack.cards.length === 0 ? (
           <p className="empty">No move passed both the z-score and the percentile test today.</p>
@@ -100,6 +105,9 @@ export default async function DayPage({ params }: Props) {
       </section>
 
       {written.state === "shown" && <BriefEnd brief={written.brief} synthetic={written.synthetic} />}
+
+      {/* Reference figures, after the cards: the chance panel makes the argument, the cards carry it. */}
+      <Glance rows={pack.glance} macro={pack.macro_glance} date={date} />
 
       <Context pack={pack} />
 

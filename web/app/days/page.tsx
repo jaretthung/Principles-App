@@ -5,6 +5,7 @@ import { monthLabel, num, shortDate, vsChanceShort } from "@/lib/format";
 import type { BriefSummary, Verdict } from "@/lib/types";
 import { STATUS_TEXT, VERDICT } from "@/lib/verdict";
 import { VerdictMark } from "@/components/VerdictMark";
+import { ScrollBox } from "@/components/ScrollBox";
 
 export const metadata: Metadata = { title: "Trading days" };
 
@@ -64,7 +65,7 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
           )}
         </div>
       ) : (
-        <div className="table-scroll" role="region" aria-label="Trading days" tabIndex={0} data-fit>
+        <ScrollBox label="Trading days" fit>
           <table className="days">
             <caption className="visually-hidden">Trading days, newest first, with flags against the number chance would produce</caption>
             <thead>
@@ -99,7 +100,7 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
               </tbody>
             ))}
           </table>
-        </div>
+        </ScrollBox>
       )}
     </>
   );

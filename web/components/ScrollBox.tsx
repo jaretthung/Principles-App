@@ -1,0 +1,43 @@
+"use client";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+/**
+ * A named region that scrolls sideways when its table is wider than the
+ * screen. It is a tab stop only while it actually overflows, so a keyboard
+ * user can scroll it with the arrow keys then, and is not stopped on a box
+ * that does nothing otherwise. Rendered focusable on the server, so it still
+ * works without JavaScript; it re-measures when its size changes, including
+ * when a closed <details> around it opens.
+ */
+export function ScrollBox({
+  label, labelledBy, fit = false, children,
+}: { label?: string; labelledBy?: string; fit?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(true);
+
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const measure = () => setOverflows(box.scrollWidth > box.clientWidth + 1);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(box);
+    if (box.firstElementChild) watch.observe(box.firstElementChild);
+    return () => watch.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className="table-scroll"
+      role="region"
+      aria-label={label}
+      aria-labelledby={labelledBy}
+      tabIndex={overflows ? 0 : undefined}
+      data-fit={fit || undefined}
+      data-overflows={overflows || undefined}
+    >
+      {children}
+    </div>
+  );
+}

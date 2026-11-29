@@ -132,6 +132,8 @@ describe("basis", () => {
   ] as const)("%s shows its words beside a shape, in the same neutral style", (basis, words) => {
     const out = html(<WrittenWhy card={{ ...base, basis, basis_text: words }} sources={[]} headingId="w" />);
     expect(out).toContain(`data-basis="${basis}"`);
+    // Each card's "Why" heading names its card, for a screen reader's list of headings.
+    expect(out).toContain('<h4 id="w" class="why__head">Why<span class="visually-hidden">: SMH broke from QQQ</span></h4>');
     expect(out).toMatch(new RegExp(`<p class="basis"[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*</svg>${words}</p>`));
     // "No cause found" is an honest outcome, not an error: no alert, no warning style.
     expect(out).not.toMatch(/role="alert"|notice|field__error/);

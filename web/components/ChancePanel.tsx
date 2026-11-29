@@ -2,6 +2,7 @@ import type { Chance } from "@/lib/types";
 import { flagsVsChance, num } from "@/lib/format";
 import { CHECK_LABELS } from "@/lib/describe";
 import { VERDICT, aboutExpected } from "@/lib/verdict";
+import { ScrollBox } from "@/components/ScrollBox";
 
 /**
  * The day against chance, shown first on every day page.
@@ -42,7 +43,7 @@ export function ChancePanel({ chance }: { chance: Chance }) {
 
       <details className="by-check">
         <summary>Tests and flags by check</summary>
-        <div className="table-scroll" role="region" aria-label="Tests and flags by check" tabIndex={0}>
+        <ScrollBox label="Tests and flags by check">
           <table>
             <caption className="visually-hidden">Tests, flags and flags expected by chance, for each check</caption>
             <thead>
@@ -64,7 +65,7 @@ export function ChancePanel({ chance }: { chance: Chance }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollBox>
       </details>
     </section>
   );

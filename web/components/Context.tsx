@@ -6,6 +6,7 @@ import {
 import { CHECK_HELP, FEATURES, falseAlarmRate } from "@/lib/context";
 import { CHECK_LABELS } from "@/lib/describe";
 import { RangeRows } from "./RangeRows";
+import { ScrollBox } from "@/components/ScrollBox";
 
 /**
  * Background for the cards: nine sections, closed by default, each with a
@@ -51,9 +52,9 @@ function Empty({ children }: { children: ReactNode }) {
 
 function Scroll({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="table-scroll" role="region" aria-label={label} tabIndex={0} data-fit>
+    <ScrollBox label={label} fit>
       {children}
-    </div>
+    </ScrollBox>
   );
 }
 

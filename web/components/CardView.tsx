@@ -7,6 +7,7 @@ import { SimilarTrigger } from "./SimilarTrigger";
 import { SplitBar } from "./SplitBar";
 import { Segments } from "./Segments";
 import { WrittenWhy } from "./WrittenBrief";
+import { ROBUST_Z_ID } from "./Glance";
 import type { WrittenCard, WrittenSource } from "@/lib/written";
 
 const SHOWN_MEMBERS = 8;
@@ -53,14 +54,14 @@ export function CardView({
           <p className="card__what" data-testid="what-happened">
             <Segments segs={written.card.what_happened} sources={written.sources} />
           </p>
-          <p className="card__rarity"><span className="card__z">Robust z {z(lead.z)}.</span></p>
+          <p className="card__rarity"><span className="card__z"><RobustZ /> {z(lead.z)}.</span></p>
         </>
       ) : (
         <>
           <p>{describe(lead)}</p>
           <p className="card__rarity">
             {r.text}.{" "}
-            <span className="card__z">Robust z {z(lead.z)}.</span>
+            <span className="card__z"><RobustZ /> {z(lead.z)}.</span>
           </p>
         </>
       )}
@@ -74,7 +75,7 @@ export function CardView({
       {written ? (
         <WrittenWhy card={written.card} sources={written.sources} headingId={`${id}-why`} />
       ) : (
-        <Explanation value={withheld ? { state: "held_back" } : explanationFor(cardId(card), status)} headingId={`${id}-why`} />
+        <Explanation value={withheld ? { state: "held_back" } : explanationFor(cardId(card), status)} headingId={`${id}-why`} about={subjectName(card.subject)} />
       )}
 
       {others.length > 0 && (
@@ -87,7 +88,7 @@ export function CardView({
           </ul>
           {others.length > SHOWN_MEMBERS && (
             <details>
-              <summary>Show {num(others.length - SHOWN_MEMBERS, 0)} more</summary>
+              <summary>Show {num(others.length - SHOWN_MEMBERS, 0)} more<span className="visually-hidden"> related moves</span></summary>
               <ul aria-label="More related moves">
                 {others.slice(SHOWN_MEMBERS).map((m) => <li key={m}>{subjectName(m)}</li>)}
               </ul>
@@ -118,4 +119,9 @@ export function CardView({
       )}
     </article>
   );
+}
+
+/** The term, linked to its one definition, in the glance table's footnote. */
+function RobustZ() {
+  return <a href={`#${ROBUST_Z_ID}`} className="term">Robust z</a>;
 }

@@ -1,5 +1,5 @@
 import type { Benchmark, BenchmarkComparison, BenchmarkGap } from "@/lib/types";
-import { mediumDate, pct, shortDate } from "@/lib/format";
+import { andList, mediumDate, monthDay, pct, shortDate } from "@/lib/format";
 
 /** "SPY closed 0.63% above the S&P 500 (SPY −0.31%, S&P 500 −0.94%, rebuilt from its members)" */
 function gapSentence(c: BenchmarkComparison, g: BenchmarkGap): string {
@@ -12,8 +12,9 @@ function gapSentence(c: BenchmarkComparison, g: BenchmarkGap): string {
 /**
  * Whether the funds the checks use as stand-ins for their indexes (SPY for the
  * S&P 500, and so on) tracked them. Nothing shows when they did. A gap today
- * is a notice; a gap on an earlier day of the window carries its own date so
- * it is not read as today's; an unchecked day says so quietly.
+ * is a notice, because it changes how today's figures read. A gap only on
+ * earlier days of the window is one dated line, with the detail behind a
+ * disclosure; an unchecked day says so quietly.
  */
 export function BenchmarkNotice({ benchmark, date }: { benchmark?: Benchmark | null; date: string }) {
   if (!benchmark) return null;
@@ -48,12 +49,28 @@ export function BenchmarkNotice({ benchmark, date }: { benchmark?: Benchmark | n
   );
 
   if (today.length === 0) {
+    // Only earlier days of the window had a gap: today's figures are not affected,
+    // so this is one quiet line, with the detail behind a disclosure.
+    const funds = [...new Set(earlier.map((r) => r.c.fund))];
+    const daysOf = (fund: string) =>
+      andList([...new Set(earlier.filter((r) => r.c.fund === fund).map((r) => r.g.date.slice(0, 10)))].map(monthDay));
+    const one = funds.length === 1 ? funds[0]! : null;
+    const todayPart =
+      todayState === "unchecked"
+        ? `${one ?? "The index funds"} ${one ? "was" : "were"} not checked against ${one ? "its index" : "their indexes"} today`
+        : `${one ?? "The index funds"} matched ${one ? "its index" : "their indexes"} today`;
+    const earlierPart = one
+      ? `it parted on ${daysOf(one)}`
+      : `earlier, ${funds.map((f) => `${f} parted on ${daysOf(f)}`).join("; ")}`;
     return (
-      <section className="benchmark-earlier" aria-labelledby="bm-title" data-testid="benchmark-earlier">
-        <h2 id="bm-title" className="benchmark-earlier__title">Index funds tracked their indexes today</h2>
-        <p>Not on every recent day, though. Earlier, {windowText}:</p>
-        {earlierList}
-      </section>
+      <div className="benchmark-earlier" data-testid="benchmark-earlier">
+        <p className="benchmark-earlier__title">{todayPart}; {earlierPart}.</p>
+        <details>
+          <summary>{earlier.length === 1 ? "Show the earlier gap" : `Show the ${earlier.length} earlier gaps`}</summary>
+          <p>Earlier, {windowText}:</p>
+          {earlierList}
+        </details>
+      </div>
     );
   }
 

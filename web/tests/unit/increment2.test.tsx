@@ -61,9 +61,23 @@ describe("benchmark notice", () => {
     const html = renderToStaticMarkup(
       <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", from: "2024-11-27", to: "2024-12-03", comparisons: [cmp([g("2024-11-29", -0.0085)])] }} date="2024-12-03" />,
     );
-    expect(html).toContain("Index funds tracked their indexes today");
+    expect(html).toContain('<p class="benchmark-earlier__title">SPY matched its index today; it parted on Nov 29.</p>');
+    expect(html).toMatch(/<details><summary>Show the earlier gap<\/summary><p>Earlier, between Wed, Nov 27 and Tue, Dec 3:<\/p>/);
     expect(html).toContain("Nov 29, 2024</time>: SPY closed 0.85% below the S&amp;P 500");
     expect(html).not.toContain("parted from its index today");
+    expect(html).not.toContain('class="notice"');
+  });
+  it("names each fund and each earlier day, and says when today was not checked", () => {
+    const qqq = { ...cmp([g("2024-11-28", 0.004)]), fund: "QQQ", index: "Nasdaq-100" };
+    const two = renderToStaticMarkup(
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", comparisons: [cmp([g("2024-11-27", 0.005), g("2024-11-29", -0.0085)]), qqq] }} date="2024-12-03" />,
+    );
+    expect(two).toContain("The index funds matched their indexes today; earlier, SPY parted on Nov 27 and Nov 29; QQQ parted on Nov 28.");
+    expect(two).toContain("Show the 3 earlier gaps");
+    const unchecked = renderToStaticMarkup(
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "unchecked", comparisons: [cmp([g("2024-11-29", -0.0085)])] }} date="2024-12-03" />,
+    );
+    expect(unchecked).toContain("SPY was not checked against its index today; it parted on Nov 29.");
   });
 });
 

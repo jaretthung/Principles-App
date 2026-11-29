@@ -1,7 +1,11 @@
 import type { GlanceRow, MacroGlance } from "@/lib/types";
 import { asExtremeCell, asExtremeNote, bp, commonHistory, delta, level, num, pct, z } from "@/lib/format";
+import { ScrollBox } from "@/components/ScrollBox";
 
 const YIELDS = [["y2", "2-year"], ["y10", "10-year"], ["y30", "30-year"]] as const;
+
+/** The id of the one definition of "robust z"; cards link to it. */
+export const ROBUST_Z_ID = "robust-z";
 
 export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroGlance; date: string }) {
   const h = commonHistory(rows);
@@ -12,7 +16,7 @@ export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroG
     // as a region before reaching the table.
     <section className="section">
       <h2 id="glance-title">The day at a glance</h2>
-      <div className="table-scroll" role="region" aria-labelledby="glance-title" tabIndex={0} data-fit>
+      <ScrollBox labelledBy="glance-title" fit>
         <table aria-labelledby="glance-title">
           <thead>
             <tr>
@@ -33,8 +37,13 @@ export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroG
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollBox>
       <p className="footnote">{asExtremeNote(h.n, h.since)} The sign shows the direction.</p>
+      {/* The one definition; each card's "Robust z" links here. */}
+      <p className="footnote" id={ROBUST_Z_ID}>
+        Robust z: how far the day’s move was from its usual, counted in typical daily moves. Unlike an ordinary z,
+        one freak day in the past does not distort it.
+      </p>
       <dl className="macro" aria-label="Volatility and Treasury yields">
         {macro.vix !== undefined && (
           <div>

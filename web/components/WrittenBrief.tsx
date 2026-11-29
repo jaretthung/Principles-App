@@ -1,15 +1,17 @@
 import type { Basis, Rendered, WrittenCard } from "@/lib/written";
 import { mediumDate } from "@/lib/format";
 import { Segments } from "./Segments";
+import { JumpLink } from "./JumpLink";
 
-/** The headline and summary, at the top of the day. */
-export function BriefTop({ brief }: { brief: Rendered }) {
+/** The headline and summary, at the top of the day, then a way straight to the cards. */
+export function BriefTop({ brief, jump }: { brief: Rendered; jump?: { to: string; text: string } }) {
   return (
     <section className="brief" aria-labelledby="brief-headline" data-testid="brief">
       <h2 id="brief-headline" className="brief__headline"><Segments segs={brief.headline} sources={brief.sources} /></h2>
       {brief.summary.length > 0 && (
         <p className="brief__summary"><Segments segs={brief.summary} sources={brief.sources} /></p>
       )}
+      {jump && <p className="brief__jump" data-testid="brief-jump"><JumpLink to={jump.to}>{jump.text}</JumpLink></p>}
     </section>
   );
 }
@@ -75,7 +77,8 @@ function BasisMark({ basis }: { basis: Basis }) {
 export function WrittenWhy({ card, sources, headingId }: { card: WrittenCard; sources: Rendered["sources"]; headingId: string }) {
   return (
     <div className="why" data-basis={card.basis} data-testid="written-why">
-      <h4 id={headingId} className="why__head">Why</h4>
+      {/* Out of context (a screen reader's list of headings) every card's "Why" would read the same. */}
+      <h4 id={headingId} className="why__head">Why<span className="visually-hidden">: {card.title.map((s) => s.text).join("")}</span></h4>
       <p className="basis" data-testid="basis"><BasisMark basis={card.basis} />{card.basis_text}</p>
       <p><Segments segs={card.explanation} sources={sources} /></p>
     </div>

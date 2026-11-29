@@ -1,0 +1,76 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+// The day page's reading order after the audit: the brief, the chance panel,
+// then straight to the cards; reference figures after them.
+
+const top = (page: Page, selector: string) =>
+  page.locator(selector).first().evaluate((e) => e.getBoundingClientRect().top + window.scrollY);
+
+test("the cards come before the reference figures, and the brief can jump straight to them", async ({ page }) => {
+  await page.goto("/days/2023-12-19");
+  const order = [
+    await top(page, "[data-testid=brief]"),
+    await top(page, "#chance-title"),
+    await top(page, "[data-testid=cards]"),
+    await top(page, "[data-testid=brief-sources]"),
+    await top(page, "#glance-title"),
+    await top(page, "#context-title"),
+  ];
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
+
+  // The cards intro only says how flags became cards; the count against chance is the panel's.
+  await expect(page.getByTestId("cards-grouping-line")).toHaveText("Flags that moved together share a card, and the rarest 2 are shown.");
+  await expect(page.getByTestId("cards")).not.toContainText("expected by chance");
+
+  // By keyboard: the link moves focus to the cards heading, and the next Tab is inside the first card.
+  const jump = page.getByTestId("brief-jump").getByRole("link", { name: "Go to the flagged events" });
+  await jump.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#cards-title")).toBeFocused();
+  await expect(page.locator("#cards-title")).toBeInViewport();
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => !!document.activeElement?.closest("article.card"))).toBe(true);
+  await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()
+    .then((r) => expect(r.violations.map((v) => v.id)).toEqual([]));
+});
+
+test("on a quiet day the link names the quiet day's cards", async ({ page }) => {
+  await page.goto("/days/2024-05-07");
+  await page.getByRole("link", { name: "Go to today’s rarest moves" }).click();
+  await expect(page.locator("#cards-title")).toBeFocused();
+  await expect(page.locator("#cards-title")).toHaveText("Today’s rarest moves, within chance");
+});
+
+test("a card's robust z leads to its one definition", async ({ page }) => {
+  await page.goto("/days/2023-12-19");
+  await page.locator("#card-own-way-smh").getByRole("link", { name: "Robust z" }).click();
+  await expect(page).toHaveURL(/#robust-z$/);
+  const definition = page.locator("#robust-z");
+  await expect(definition).toBeInViewport();
+  await expect(definition).toContainText("Robust z: how far the day’s move was from its usual, counted in typical daily moves.");
+  await expect(page.getByText("one freak day in the past")).toHaveCount(1);
+});
+
+test("a table is a tab stop only while it scrolls, and then scrolls by keyboard", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile-320", "narrow screens only");
+  await page.goto("/days/2023-12-19");
+  const box = page.getByRole("region", { name: "The day at a glance" });
+  // It fits at 320px: no tab stop that does nothing.
+  await expect(box).not.toHaveAttribute("tabindex", "0");
+
+  // Made wider than the screen (as zooming in would): now reachable by Tab and scrollable with the arrow keys.
+  await page.addStyleTag({ content: "#glance-title ~ .table-scroll table { min-width: 720px; }" });
+  await expect(box).toHaveAttribute("tabindex", "0");
+  await page.getByRole("link", { name: "Later day: Tuesday, May 7, 2024" }).focus();
+  let reached = false;
+  for (let i = 0; i < 40 && !reached; i++) {
+    await page.keyboard.press("Shift+Tab");
+    reached = await box.evaluate((e) => e === document.activeElement);
+  }
+  expect(reached).toBe(true);
+  await expect(box).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => box.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0);
+});

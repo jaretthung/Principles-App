@@ -23,14 +23,21 @@ Open http://localhost:3000/days.
 - **Trading days** (`/days`): every day with its verdict (quiet, busy, unusual),
   how many moves were flagged, and how many chance alone would flag.
 - **A day** (`/days/YYYY-MM-DD`):
-  1. **Chance panel.** It comes first: every test run that day is one cell,
-     flagged tests are filled in, and an outline marks how many chance alone
-     would flag.
-  2. **Data-quality notice.** Shown only when the checks skipped a suspect move.
-  3. **The day at a glance.**
-  4. **Cards,** rarest first.
-
-  5. **More about the day.** Nine sections, closed by default, each with a
+  1. **The written brief,** when there is one: the headline and summary, and
+     a link that goes straight to the cards (moving keyboard focus there).
+  2. **Chance panel.** Every test run that day is one cell, flagged tests are
+     filled in, and an outline marks how many chance alone would flag.
+  3. **Notices, only when needed:** moves held back as suspect data, and
+     index-fund gaps. A gap today is a full notice, because it changes how
+     today's figures read. A gap only on earlier days of the window is one
+     dated line, with the detail behind a disclosure.
+  4. **Cards,** rarest first. The intro says only how flags became cards; the
+     count against chance is the panel's.
+  5. **What to watch next and the sources,** when the brief has them.
+  6. **The day at a glance:** reference figures, after the cards. Its footnote
+     holds the one definition of "robust z"; each card's "Robust z" links
+     there.
+  7. **More about the day.** Nine sections, closed by default, each with a
      one-line hint: sectors, what moved the S&P 500, the rarest moves in the
      S&P 500, what moved together, events and reactions, past days with similar
      conditions, 52-week highs and lows, the next session, and how the checks
@@ -102,6 +109,11 @@ brief, the page is exactly the statistics-only page.
 - **Cards are addressed by the analyst's stable id** (e.g. `size-brk-b`), never
   by position.
 - **One module knows where briefs come from:** `lib/briefs.ts`.
+- **Names hold up out of context.** Each card's "Why" heading and "Show N
+  more" control carry a visually hidden suffix naming what they belong to.
+- **A table's scroll box is a tab stop only while it overflows**
+  (`components/ScrollBox.tsx`), so the keyboard never stops on a box that does
+  nothing. Without JavaScript it stays focusable.
 
 ## Data
 
