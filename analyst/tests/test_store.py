@@ -323,3 +323,44 @@ def test_pg_load_sessions(pg_url, panel, plants, monkeypatch):
         float(panel.close.loc[plants.chip_crash, t]))
     assert sess["NOPE"] == {"bars": sess["NOPE"]["bars"], "open": None, "close": None} and sess["NOPE"]["bars"].empty
     s.close()
+
+
+def test_pg_day_status_follows_completeness_and_the_briefs_row_is_written_last(pg_url, panel, plants, monkeypatch):
+    """G: has_day / day_status on Postgres; a day is complete only when its saved pack says so, and a crash
+    before the briefs row leaves the day unsaved (so the next entry recomputes it)."""
+    s = st.PgStore(pg_url)
+    _fill(s, panel, plants)
+    p = s.load_panel()
+    day = plants.chip_crash
+    assert s.day_status(day) is None and not s.has_day(day)
+    r = run_day(p, day, with_relationships=True)
+    s.save_day(r, render(r))                       # straight from run_day: completeness not recorded
+    assert s.has_day(day) and s.day_status(day) == "incomplete"
+    r.completeness = {"complete": False, "reasons": ["Treasury yield curve 2024 not fetched (500)"]}
+    s.save_day(r, render(r))
+    assert s.day_status(day) == "incomplete"
+    r.completeness = {"complete": True, "reasons": []}
+    s.save_day(r, render(r))
+    assert s.day_status(day) == "complete"
+    assert s.load_pack(day)["completeness"] == {"complete": True, "reasons": []}
+    # No read transaction is left open after loading (so a migration's lock does not wait on a computation).
+    s.load_panel()
+    assert s.conn.info.transaction_status.name == "IDLE"
+
+    # A crash while writing the event reactions: the briefs row for a new day is never written.
+    other = plants.quiet[0]
+    r2 = run_day(p, other, with_relationships=True)
+    r2.completeness = {"complete": True, "reasons": []}
+    real = s._copy_upsert
+
+    def boom(table, *a, **k):
+        if table == "relationships":
+            raise RuntimeError("connection lost")
+        return real(table, *a, **k)
+
+    monkeypatch.setattr(s, "_copy_upsert", boom)
+    with pytest.raises(RuntimeError):
+        s.save_day(r2, render(r2))
+    s.conn.rollback()
+    assert s.day_status(other) is None
+    s.close()

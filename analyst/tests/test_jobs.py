@@ -136,7 +136,63 @@ def test_a_second_scheduled_run_finds_the_day_saved(tmp_path, fake_sources, pane
     monkeypatch.setattr(eodhd, "bulk_last_day", lambda *a, **k: (_ for _ in ()).throw(AssertionError("refetched")))
     logged = []
     assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append, skip_if_saved=True) == 0
-    assert logged == [f"{day}: already saved by an earlier run; nothing to do."]
+    assert logged == [f"{day}: already saved complete by an earlier run; nothing to do."]
+
+
+def test_an_incomplete_save_goes_red_and_the_next_entry_recomputes_it(tmp_path, fake_sources, panel, monkeypatch):
+    """G: a degraded save is saved (it has a page) but marked incomplete and exits 1; --skip-if-saved
+    recomputes it on the next entry, and only a complete day is skipped."""
+    from mca.data.http import SourceError
+
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    ok_actions = eodhd.corporate_actions
+    monkeypatch.setattr(eodhd, "corporate_actions",
+                        lambda *a, **k: (_ for _ in ()).throw(SourceError("EODHD: 503")))
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append, skip_if_saved=True) == 1
+    assert store.day_status(day) == "incomplete"
+    c = store.load_pack(day)["completeness"]
+    assert c["complete"] is False and any("split and dividend list not fetched" in r for r in c["reasons"])
+    assert any("saved INCOMPLETE" in m for m in logged)
+    # The next entry: the source answers again, the day is recomputed and saved complete.
+    monkeypatch.setattr(eodhd, "corporate_actions", ok_actions)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append, skip_if_saved=True) == 0
+    assert logged[0] == f"{day}: saved earlier but incomplete; recomputing."
+    assert store.day_status(day) == "complete" and store.load_pack(day)["completeness"] == {"complete": True,
+                                                                                              "reasons": []}
+    # Only now is the day skipped.
+    monkeypatch.setattr(eodhd, "bulk_last_day", lambda *a, **k: (_ for _ in ()).throw(AssertionError("refetched")))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None, skip_if_saved=True) == 0
+
+
+def test_a_failed_macro_or_intraday_fetch_marks_the_day_incomplete(tmp_path, fake_sources, panel, monkeypatch):
+    from mca.data.http import SourceError
+
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    monkeypatch.setattr(treasury, "yield_curve", lambda y: (_ for _ in ()).throw(SourceError("Treasury: 500")))
+    monkeypatch.setattr(eodhd, "intraday", lambda *a, **k: (_ for _ in ()).throw(SourceError("EODHD: 429")))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 1
+    reasons = store.load_pack(day)["completeness"]["reasons"]
+    assert any(r.startswith("Treasury yield curve") for r in reasons)
+    assert any(r.startswith("intraday bars for") for r in reasons)
+
+
+def test_the_00_15_utc_entry_scores_the_new_york_day():
+    from datetime import UTC, datetime
+
+    # Tuesday 00:15 UTC is Monday evening in New York, in winter (UTC-5) and summer (UTC-4).
+    assert jobs.today_et(datetime(2026, 12, 1, 0, 15, tzinfo=UTC)) == date(2026, 11, 30)
+    assert jobs.today_et(datetime(2026, 7, 7, 0, 15, tzinfo=UTC)) == date(2026, 7, 6)
+    assert jobs.today_et(datetime(2026, 11, 30, 23, 15, tzinfo=UTC)) == date(2026, 11, 30)
 
 
 def test_one_failed_history_refetch_holds_that_ticker_back(tmp_path, fake_sources, panel, monkeypatch):
@@ -160,7 +216,9 @@ def test_one_failed_history_refetch_holds_that_ticker_back(tmp_path, fake_source
 
     monkeypatch.setattr(eodhd, "history", history)
     logged = []
-    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append) == 0
+    # Saved, but incomplete (a name is held back): the run is red and a later entry retries the re-fetch.
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append) == 1
+    assert store.day_status(day) == "incomplete"
     assert set(stocks[1:]) <= set(fetched)  # the failure did not stop the others
     pack = json.loads((tmp_path / "cache" / "results" / f"{day}.json").read_text())
     held = [q for q in pack["data_quality"] if q["ticker"] == stocks[0]]

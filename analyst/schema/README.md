@@ -168,3 +168,26 @@ from `../fixtures/` after reading it.
    run today: … No news flag today does not mean news was quiet." Show it
    wherever the checks are listed, so that the absence of a news flag is
    never read as quiet news.
+5. **completeness (G).** The pack gains `completeness` {complete, reasons}.
+   `complete` is true only when every fetch for the day succeeded and nothing
+   was held back. It is false with one reason per failure (a FRED series, the
+   split and dividend list, an intraday request ...), and null with a note on
+   a pack not made by the daily run. Show `reasons` with the data-quality
+   notes. A later schedule entry recomputes an incomplete day, so it can turn
+   complete the same evening. The news-coverage gap is not counted here: it
+   is in `news.check`.
+
+## Running a day by hand
+
+If no entry saved a trading day, or it is still incomplete the next morning
+(for example a 00:15 UTC entry that GitHub started after 22:00 ET, which the
+gate skips), run the Daily close workflow by hand with that date as `date`.
+It fetches, recomputes and upserts; nothing is deleted.
+
+## After migration 20261129000400 is applied
+
+The owner applies it, with a lock timeout and outside 18:00 to 19:00 ET.
+Then re-save each day saved before it, once: 2026-11-24 and 2026-11-27. Run
+the Daily close workflow by hand for each date. The re-save stores the pack
+hash, and for 11-24 it also fills the 30-minute event reactions the first run
+missed. It is idempotent.

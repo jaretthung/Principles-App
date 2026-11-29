@@ -70,6 +70,8 @@ class DailyResult:
     news: dict = field(default_factory=dict)
     events_prior: list[dict] = field(default_factory=list)
     session: dict = field(default_factory=dict)
+    # Set by the daily run: complete only when nothing failed or was held back (see jobs.run_daily).
+    completeness: dict = field(default_factory=lambda: {"complete": None, "reasons": ["not from a daily run"]})
 
     def data_pack(self) -> dict[str, Any]:
         """Everything the brief may cite, JSON-safe."""
@@ -104,6 +106,7 @@ class DailyResult:
             },
             "edges": self.edges.to_dict("records") if not self.edges.empty else [],
             "data_quality": self.suspects.to_dict("records") if not self.suspects.empty else [],
+            "completeness": self.completeness,
         })
 
 

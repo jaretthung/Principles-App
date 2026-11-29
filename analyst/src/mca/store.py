@@ -56,7 +56,15 @@ class Store(Protocol):
     def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]: ...
     def save_day(self, result, report_text: str) -> None: ...
     def has_day(self, day) -> bool: ...
+    def day_status(self, day) -> str | None: ...
     def load_pack(self, day) -> dict | None: ...
+
+
+def _status(pack: dict | None) -> str | None:
+    """"complete" only when the saved pack says so; a pack saved before the field existed is incomplete."""
+    if pack is None:
+        return None
+    return "complete" if (pack.get("completeness") or {}).get("complete") is True else "incomplete"
 
 
 def _py(v):
@@ -276,6 +284,10 @@ class CacheStore:
         """Whether the day's pack is saved (save_day writes it last of the day's results)."""
         return (self.root / "results" / f"{pd.Timestamp(day).date().isoformat()}.json").exists()
 
+    def day_status(self, day) -> str | None:
+        """None if the day is not saved; else "complete" or "incomplete" (from the pack's completeness)."""
+        return _status(self.load_pack(day))
+
     def load_pack(self, day) -> dict | None:
         """The day's saved data pack, or None."""
         p = self.root / "results" / f"{pd.Timestamp(day).date().isoformat()}.json"
@@ -288,9 +300,9 @@ class CacheStore:
         from .brief import pack_hash
 
         pack = result.data_pack()
-        (out / f"{d}.json").write_text(json.dumps(pack, indent=1))
         (out / f"{d}.pack_hash").write_text(pack_hash(pack) + "\n")  # hashed once, as saved
         (out / f"{d}.txt").write_text(report_text)
+        (out / f"{d}.json").write_text(json.dumps(pack, indent=1))  # last: its presence means the day is saved
 
     def save_brief(self, date, draft: dict) -> dict:
         """As PgStore.save_brief, into results/<date>.brief.json beside the stored pack."""
@@ -425,6 +437,7 @@ class PgStore:
         if not intr.empty:
             intr["ts"] = pd.to_datetime(intr["ts"])
             panel.intraday = {t: g.set_index("ts").drop(columns="ticker") for t, g in intr.groupby("ticker")}
+        self.conn.commit()  # end the read transaction: the panel is in memory, and the computation holds no lock
         return panel
 
     def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]:
@@ -436,6 +449,7 @@ class PgStore:
                            (list(tickers), d.to_pydatetime(), (d + pd.Timedelta(days=1)).to_pydatetime()))
         px = self._frame("select ticker, open, close from prices_daily where ticker = any(%s) and date = %s",
                          (list(tickers), d.date()))
+        self.conn.commit()
         return _sessions(intr, px, tickers)
 
     def has_day(self, day) -> bool:
@@ -444,17 +458,43 @@ class PgStore:
             cur.execute("select 1 from briefs where date = %s", (pd.Timestamp(day).date(),))
             return cur.fetchone() is not None
 
+    def day_status(self, day) -> str | None:
+        """None if no briefs row; else "complete" or "incomplete". The briefs row is committed last of the
+        day's writes (save_day), so a row means the other tables were written before it."""
+        with self.conn.cursor() as cur:
+            cur.execute("select data_pack->'completeness' from briefs where date = %s", (pd.Timestamp(day).date(),))
+            row = cur.fetchone()
+        self.conn.commit()
+        if row is None:
+            return None
+        c = row[0] if isinstance(row[0], dict) or row[0] is None else json.loads(row[0])
+        return _status({"completeness": c})
+
     def load_pack(self, day) -> dict | None:
         """The day's saved data pack (briefs.data_pack), or None. Read-only."""
         with self.conn.cursor() as cur:
             cur.execute("select data_pack from briefs where date = %s", (pd.Timestamp(day).date(),))
             row = cur.fetchone()
+        self.conn.commit()
         if row is None or row[0] is None:
             return None
         return row[0] if isinstance(row[0], dict) else json.loads(row[0])
 
     def save_day(self, result, report_text: str) -> None:
         d = result.date.date()
+        # Relationships and event reactions first (each upsert commits on its own); the day's anomalies,
+        # features, analogs and briefs row last, in one transaction. So a briefs row (has_day, day_status)
+        # always means every other table was written; a crash before it leaves the day unsaved.
+        rel = result.relationship_rows
+        if not rel.empty:
+            r2 = rel.rename(columns={"window": "window_days"})
+            cols = ["date", "a", "b", "window_days", "correlation", "beta", "lead_a_to_b", "lead_b_to_a"]
+            self._copy_upsert("relationships", cols, self._rows(r2, cols), ["date", "a", "b", "window_days"])
+        if not result.reactions.empty and "event_id" in result.reactions.columns:
+            rx = result.reactions.dropna(subset=["event_id"]).copy()
+            rx["event_id"] = rx["event_id"].astype(int)
+            cols = ["event_id", "ticker", "timing", "r_30m", "r_close", "r_next_day"]
+            self._copy_upsert("event_reactions", cols, self._rows(rx, cols), ["event_id", "ticker"])
         with self.conn.cursor() as cur:
             cur.execute("delete from anomalies where date = %s", (d,))
             rows = _anomaly_rows(result)
@@ -493,16 +533,6 @@ class PgStore:
                         "on conflict (date) do update set data_pack = excluded.data_pack, "
                         f"text_plain = excluded.text_plain, {stale}updated_at = now()", vals)
         self.conn.commit()
-        rel = result.relationship_rows
-        if not rel.empty:
-            r2 = rel.rename(columns={"window": "window_days"})
-            cols = ["date", "a", "b", "window_days", "correlation", "beta", "lead_a_to_b", "lead_b_to_a"]
-            self._copy_upsert("relationships", cols, self._rows(r2, cols), ["date", "a", "b", "window_days"])
-        if not result.reactions.empty and "event_id" in result.reactions.columns:
-            rx = result.reactions.dropna(subset=["event_id"]).copy()
-            rx["event_id"] = rx["event_id"].astype(int)
-            cols = ["event_id", "ticker", "timing", "r_30m", "r_close", "r_next_day"]
-            self._copy_upsert("event_reactions", cols, self._rows(rx, cols), ["event_id", "ticker"])
 
 
     def has_brief_columns(self) -> bool:
