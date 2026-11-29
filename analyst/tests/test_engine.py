@@ -211,3 +211,19 @@ def test_cards_rank_by_the_count_they_show(day_results):
     for res in day_results.values():
         shown = [c["lead"]["n_as_extreme"] / c["lead"]["n_history"] for c in res.cards]
         assert shown == sorted(shown), shown
+
+
+def test_card_evidence_says_whether_it_explains_the_flag(day_results):
+    """Today's split explains a size or own-way flag; under a volume or streak flag it is context."""
+    seen = set()
+    for r in day_results.values():
+        for c in r.data_pack()["cards"]:
+            assert c["flag_measures"]
+            for key in ("split", "similar_trigger"):
+                ev = c.get(key)
+                if not ev:
+                    continue
+                want = "explains_flag" if c["check"] in ("size", "own_way") else "context"
+                assert ev["relation"] == want and ev["about"] == "today's one-day move"
+                seen.add(ev["relation"])
+    assert "explains_flag" in seen

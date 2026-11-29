@@ -21,6 +21,24 @@ from .stats.types import CheckResult, clean
 
 GLANCE = ["SPY", "QQQ", "IWM", "RSP", "TLT", "HYG", "GLD", "USO", "UUP", "BTC-USD", "SOXX"]
 INSTRUMENT_CHECKS = {"size", "volume", "own_way"}
+# Checks whose flagged measure is today's one-day price move. For these, today's
+# market/sector/company split and past days with a similar move explain the flag;
+# for any other check (volume, a streak, distance from the 200-day average) the
+# same evidence describes today's move, which is context only. The UI and the
+# Phase 2 writer read `relation` instead of guessing.
+TODAYS_MOVE_CHECKS = {"size", "own_way"}
+
+
+def flag_measure(lead: CheckResult) -> str:
+    """What the flagged number measures, in words."""
+    if lead.check == "streak":
+        return (lead.detail or {}).get("measure") or "run length"
+    return {"size": "today's move", "own_way": "today's move after market and sector",
+            "volume": "today's trading volume"}.get(lead.check, lead.label or lead.check)
+
+
+def _evidence_relation(lead: CheckResult) -> str:
+    return "explains_flag" if lead.check in TODAYS_MOVE_CHECKS else "context"
 
 
 @dataclass
@@ -141,19 +159,25 @@ def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
                            "n_history": m.n_history, "n_as_extreme": m.n_as_extreme,
                            "history_since": (m.detail or {}).get("history_since")} for m in cl.members],
         "grouped_because": cl.reason,
+        "flag_measures": flag_measure(lead),
     }
+    relation = _evidence_relation(lead)
     t = lead.subject if lead.check in INSTRUMENT_CHECKS else None
     if lead.check == "streak":
         t = lead.subject.split(":")[0]
     if t and t in rets.columns:
         if p.asset_class(t) == "stock":
-            card["split"] = decompose.split_move(p, t, asof, rets)
+            split = decompose.split_move(p, t, asof, rets)
+            if split:
+                split.update(about="today's one-day move", relation=relation)
+            card["split"] = split
         dates, rule = analogs.similar_move(rets[t], asof)
         if len(dates) and rule:
             card["similar_trigger"] = {
                 "rule": f"days when {t} {rule}",
                 "dates": [d.date().isoformat() for d in dates[-40:]],
                 "outcomes": analogs.outcomes(p.close[t], dates, asof),
+                "about": "today's one-day move", "relation": relation,
             }
     if lead.check == "broken_pair":
         a, b = lead.detail["a"], lead.detail["b"]
