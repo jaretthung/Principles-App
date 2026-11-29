@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import sys
@@ -224,6 +225,18 @@ def cmd_intraday(a, s):
                 print(f"\nBRIEF {a.brief} (updated {row.iloc[0]['updated_at']}, pack_hash {row.iloc[0]['pack_hash']})")
                 print(f"  {ch['flags']} flags, {ch['expected']:.2f} expected, {ch['tests']} tests, verdict {ch['verdict']}; "
                       f"benchmark {bm.get('state')} / today {bm.get('state_today')}; {len(pk['cards'])} cards")
+                # For comparing two runs of the same date: row counts and a digest of each stored section.
+                # The digests are of the stored JSON, for this comparison only; pack_hash is never recomputed.
+                n = q("select (select count(*) from prices_daily where date = %(d)s) prices, "
+                      "(select count(*) from prices_intraday where ts >= %(d)s::date and ts < %(d)s::date + 1) bars, "
+                      "(select count(*) from anomalies where date = %(d)s) anomalies, "
+                      "(select count(*) from anomalies where date = %(d)s and flagged) flagged, "
+                      "(select count(*) from briefs where date = %(d)s) briefs, "
+                      "(select count(*) from daily_features where date = %(d)s) features", {"d": a.brief})
+                print("  rows for the date:", n.to_dict("records")[0])
+                dig = {k: hashlib.sha256(json.dumps(v, sort_keys=True, default=str).encode()).hexdigest()[:12]
+                       for k, v in sorted(pk.items())}
+                print("  section digests:", dig)
                 for c in pk["cards"]:
                     t = c.get("timing") or {}
                     how = (t.get("status") or "n/a") if t.get("applicable") else "not applicable"
