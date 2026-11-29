@@ -246,6 +246,19 @@ class CacheStore:
         (out / f"{d}.json").write_text(json.dumps(result.data_pack(), indent=1))
         (out / f"{d}.txt").write_text(report_text)
 
+    def save_brief(self, date, draft: dict) -> dict:
+        """As PgStore.save_brief, into results/<date>.brief.json beside the stored pack."""
+        from .brief import render, validate
+
+        d = str(pd.Timestamp(date).date())
+        pack = json.loads((self.root / "results" / f"{d}.json").read_text())
+        r = render(draft, pack)
+        v = validate(draft, pack, r)
+        (self.root / "results" / f"{d}.brief.json").write_text(json.dumps(clean({
+            "draft": draft, "rendered": r.to_dict(), "text_final": r.text(), "validator": v,
+            "status": "validated" if v["ok"] else "rejected"}), indent=1))
+        return v
+
 
 # ------------------------------------------------------------- Postgres store
 class PgStore:
@@ -383,9 +396,19 @@ class PgStore:
                 cur.execute("insert into analog_sets (date, method, subject, rule, matched, outcomes) "
                             "values (%(date)s, %(method)s, %(subject)s, %(rule)s, %(matched)s, %(outcomes)s)", r)
             pack = json.dumps(result.data_pack())
+            # A brief rendered from an older pack no longer matches it: clear the render, keep the draft.
+            same = "briefs.data_pack = excluded.data_pack"
+            stale = (f"text_final = case when {same} then briefs.text_final end, "
+                     f"validator = case when {same} then briefs.validator end, ")
+            if self.has_brief_columns():
+                stale += (f"rendered = case when {same} then briefs.rendered end, "
+                          f"status = case when {same} then briefs.status "
+                          "when briefs.draft is not null then 'drafted' else 'stats_only' end, ")
+            else:
+                stale += f"status = case when {same} then briefs.status else 'stats_only' end, "
             cur.execute("insert into briefs (date, status, data_pack, text_plain) values (%s, 'stats_only', %s, %s) "
                         "on conflict (date) do update set data_pack = excluded.data_pack, "
-                        "text_plain = excluded.text_plain, updated_at = now()", (d, pack, report_text))
+                        f"text_plain = excluded.text_plain, {stale}updated_at = now()", (d, pack, report_text))
         self.conn.commit()
         rel = result.relationship_rows
         if not rel.empty:
@@ -397,6 +420,37 @@ class PgStore:
             rx["event_id"] = rx["event_id"].astype(int)
             cols = ["event_id", "ticker", "timing", "r_30m", "r_close", "r_next_day"]
             self._copy_upsert("event_reactions", cols, self._rows(rx, cols), ["event_id", "ticker"])
+
+
+    def has_brief_columns(self) -> bool:
+        """Whether migration 20261129000400 (briefs.draft, briefs.rendered) has been applied."""
+        return {"draft", "rendered"} <= set(self._columns("briefs"))
+
+    def save_brief(self, date, draft: dict) -> dict:
+        """Render and validate `draft` against the stored pack for `date` and store all of it at once.
+
+        draft, rendered, text_final and validator come from one render of the
+        pack in the row, so they cannot disagree. Status: validated or rejected.
+        Returns the validator's findings.
+        """
+        from .brief import render, validate
+
+        if not self.has_brief_columns():
+            raise RuntimeError("briefs.draft / briefs.rendered are missing: apply migration 20261129000400 first")
+        with self.conn.cursor() as cur:
+            cur.execute("select data_pack from briefs where date = %s for update", (date,))
+            row = cur.fetchone()
+            if not row:
+                raise KeyError(f"no data pack stored for {date}")
+            pack = row[0] if isinstance(row[0], dict) else json.loads(row[0])
+            r = render(draft, pack)
+            v = validate(draft, pack, r)
+            cur.execute("update briefs set draft = %s, rendered = %s, text_final = %s, validator = %s, status = %s, "
+                        "updated_at = now() where date = %s",
+                        (json.dumps(draft), json.dumps(clean(r.to_dict())), r.text(), json.dumps(clean(v)),
+                         "validated" if v["ok"] else "rejected", date))
+        self.conn.commit()
+        return v
 
 
 def open_store(database_url: str | None, cache_dir: str | Path) -> Store:
