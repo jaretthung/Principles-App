@@ -105,6 +105,19 @@ def outcomes(close: pd.Series, dates, asof, horizons=HORIZONS, benchmark: pd.Ser
     return out
 
 
+def cases(close: pd.Series, dates, asof, horizons=HORIZONS) -> list[dict]:
+    """What followed each date, one row per case; None where the window had not ended by `asof`."""
+    fwd = {str(h): forward_returns(close, h, asof) for h in horizons}
+    out = []
+    for d in pd.DatetimeIndex(dates):
+        rets = {}
+        for h, fr in fwd.items():
+            v = fr.get(d, np.nan)
+            rets[h] = float(v) if np.isfinite(v) else None
+        out.append({"date": d.date().isoformat(), "returns": rets})
+    return out
+
+
 def trigger_dates(mask: pd.Series, min_gap: int = 0) -> pd.DatetimeIndex:
     """Dates where `mask` is true, keeping the first of any run closer than `min_gap` days."""
     m = mask.fillna(False).astype(bool)

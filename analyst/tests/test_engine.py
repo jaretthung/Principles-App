@@ -227,3 +227,32 @@ def test_card_evidence_says_whether_it_explains_the_flag(day_results):
                 assert ev["relation"] == want and ev["about"] == "today's one-day move"
                 seen.add(ev["relation"])
     assert "explains_flag" in seen
+
+
+def test_similar_trigger_lists_cases_and_counts_every_match(day_results):
+    from mca.pipeline import SHOWN_CASES
+
+    seen = 0
+    for r in day_results.values():
+        asof = r.date.date().isoformat()
+        for c in r.data_pack()["cards"]:
+            st = c.get("similar_trigger")
+            if not st:
+                continue
+            seen += 1
+            assert st["n_matches"] >= len(st["dates"]) == len(st["cases"]) and len(st["dates"]) <= SHOWN_CASES
+            assert st["first_date"] <= st["dates"][0] and [k["date"] for k in st["cases"]] == st["dates"]
+            assert st["outcomes"]["1"]["analogs"]["n"] <= st["n_matches"]
+            for k in st["cases"]:
+                assert set(k["returns"]) == {"1", "5", "20", "60"} and k["date"] < asof
+    assert seen
+
+
+def test_case_returns_are_null_until_the_window_ends():
+    import pandas as pd
+    from mca.stats import analogs
+
+    close = pd.Series([100.0, 101, 102, 103, 104], index=pd.bdate_range("2024-01-01", periods=5))
+    out = analogs.cases(close, close.index[[1, 3]], close.index[-1], horizons=(1, 5))
+    assert out[0] == {"date": "2024-01-02", "returns": {"1": 102 / 101 - 1, "5": None}}
+    assert out[1]["returns"] == {"1": 104 / 103 - 1, "5": None}
