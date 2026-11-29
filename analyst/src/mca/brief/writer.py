@@ -1,0 +1,285 @@
+"""Phase 2 writer, up to but not including the model call.
+
+The writer makes two calls per day:
+
+1. research: the day's data pack plus the server-side web-search tool. It
+   returns plain notes, one section per card, listing each source found and
+   when it became public.
+2. write: the same pack plus step 1's notes. It returns the draft as JSON,
+   constrained by the day's pinned draft schema through structured outputs
+   (`output_config.format`). The candidate models reject a forced tool
+   choice, so the schema is not sent as a forced tool.
+
+`build_requests(pack)` returns both request bodies exactly as they would be
+sent, and `dry_run(...)` writes them to a file for inspection. Nothing here
+sends a request; this module has no client, no key and no network code.
+
+The structured-outputs schema subset leaves out string lengths, numeric
+bounds and array sizes, and takes `anyOf` where the draft schema says `oneOf`.
+`api_schema` strips those, and `client_checks` lists what it stripped, so code
+checks them after the reply (`check_stripped`), as the renderer and
+validator check the rest.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+from .render import pack_hash
+from .schema import BASIS, TEXT_RULES, VERSION, draft_schema
+
+CANDIDATE_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5")
+WEB_SEARCH_TOOL = "web_search_20260209"   # the current version, with dynamic filtering of results
+RESEARCH_NOTES = "<<RESEARCH_NOTES>>"     # step 2's placeholder for step 1's text
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+# Keywords the structured-outputs schema subset does not take; code checks them after the reply.
+STRIPPED = ("minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+            "multipleOf", "minItems", "maxItems")
+DROPPED_META = ("$schema", "$id")
+
+RESEARCH_SYSTEM = """\
+You research the causes of unusual market moves for a daily brief written after the US close.
+
+You are given one trading day's data pack: the checks that ran, the cards (the flags the brief will \
+explain, ranked by rarity), each card's timing (how much of the move came overnight and when it was \
+reached), the session times, and the scheduled events for that day and the day before.
+
+For each card, search for reporting that explains the flagged move. Prefer primary sources (company \
+releases, filings, agency statements) and established news organisations. Look for what became public \
+before or during the move; a story published after the close cannot be its cause, but say so if it is \
+all you find.
+
+Write plain notes, one section per card, headed by the card's id. For each source give:
+- url, title, publisher, exactly as the page gives them;
+- when it became public, as the page states it: a time with its zone, or only a date. Never use a \
+search result's page age as the publication time; if the page gives no time, say so;
+- in one or two sentences, what it says about the cause, without copying figures you would need to \
+verify.
+If you find nothing that explains a card, write "no cause found" for it. Do not guess. A card can be a \
+real flag with no reason anyone has reported; that is a valid finding.
+
+Keep to the cards in the pack, and stay within the search budget."""
+
+WRITER_SYSTEM = """\
+You write the daily market brief from one trading day's data pack and the research notes gathered for it.
+
+Your reply is the draft brief as JSON, in the schema given. Code renders every number, so the rules on \
+text matter more than style:
+
+{text_rules}
+
+For each card, choose its basis:
+{basis}
+Use "reported" only when a source in the research notes states the cause, and cite it. Use "inferred" \
+when the data and sources are consistent with a cause that no source states. Use "unexplained" when \
+nothing explains it, and say so plainly; that is a valid answer.
+
+When the basis is "reported", give cause_time: either a scheduled event from the pack (by its \
+event_key), or the cited source's own publication time as the notes give it (precision "minute" with a \
+time and its zone, or "day" with only a date). Never use a search result's page age.
+
+List in `sources` only sources from the research notes, with their url, title and publisher exactly as \
+given there, numbered by their order in the list; cite each one you list.
+
+On a day the pack's verdict calls quiet, say it was quiet; do not use alarm words. Do not call anything a \
+record unless the card's lead is the most extreme value on record. Write one entry per card in the pack."""
+
+
+def research_request(pack: dict, *, model: str = CANDIDATE_MODELS[0], effort: str = "medium",
+                     max_searches: int | None = None, max_tokens: int = 16000, fallbacks: bool = True) -> dict:
+    """Step 1's request body: the pack, the research instructions and the web-search tool."""
+    n = len(pack.get("cards") or [])
+    uses = max_searches if max_searches is not None else min(2 * n + 2, 20)
+    body: dict[str, Any] = {
+        "model": model,
+        "max_tokens": max_tokens,
+        "stream": True,
+        "thinking": {"type": "adaptive"},
+        "output_config": {"effort": effort},
+        "system": RESEARCH_SYSTEM,
+        "tools": [{"type": WEB_SEARCH_TOOL, "name": "web_search", "max_uses": uses}],
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": _pack_text(pack)},
+            {"type": "text", "text": f"Research the cause of each of the {n} cards in this pack "
+                                      f"({', '.join(c['id'] for c in pack.get('cards') or [])}). "
+                                      "Write your notes as described."},
+        ]}],
+    }
+    return _with_fallbacks(body, fallbacks)
+
+
+def write_request(pack: dict, *, model: str = CANDIDATE_MODELS[0], effort: str = "high",
+                  max_tokens: int = 32000, fallbacks: bool = True) -> dict:
+    """Step 2's request body: the pack, step 1's notes (a placeholder here) and the pinned draft schema."""
+    body: dict[str, Any] = {
+        "model": model,
+        "max_tokens": max_tokens,
+        "stream": True,
+        "thinking": {"type": "adaptive"},
+        "output_config": {"effort": effort,
+                          "format": {"type": "json_schema", "schema": api_schema(draft_schema(pack))}},
+        "system": WRITER_SYSTEM.format(text_rules=TEXT_RULES,
+                                       basis="\n".join(f"- {k}: {v}" for k, v in BASIS.items())),
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": _pack_text(pack)},
+            {"type": "text", "text": "Research notes for this day:\n\n" + RESEARCH_NOTES},
+            {"type": "text", "text": f"Write the draft brief ({VERSION}) for {pack['date']}."},
+        ]}],
+    }
+    return _with_fallbacks(body, fallbacks)
+
+
+def build_requests(pack: dict, **kw) -> dict:
+    """Both calls, as they would be sent, with what code checks itself after the reply."""
+    m = {k: kw[k] for k in ("model", "fallbacks") if k in kw}
+    pinned = draft_schema(pack)
+    calls = [
+        {"step": "research", "endpoint": "POST /v1/messages", "body": research_request(pack, **m)},
+        {"step": "write", "endpoint": "POST /v1/messages", "body": write_request(pack, **m),
+         "placeholders": {RESEARCH_NOTES: "replaced by the joined text of step 1's text blocks, as plain text (their citations are not carried into a user message)"}},
+    ]
+    for c in calls:
+        c["headers"] = _headers(c["body"])
+    return {
+        "dry_run": True, "sent": False,
+        "date": pack["date"], "pack_hash": pack_hash(pack), "version": VERSION,
+        "calls": calls,
+        "schema_pinned": pinned,
+        "client_checks": client_checks(pinned),
+        "sizes": sizes(calls),
+    }
+
+
+def dry_run(pack: dict, out_dir: str | Path, **kw) -> tuple[Path, dict]:
+    """Write the two requests to <out_dir>/writer-request-<date>.json. Sends nothing."""
+    req = build_requests(pack, **kw)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"writer-request-{pack['date']}.json"
+    path.write_text(json.dumps(req, indent=1, ensure_ascii=False) + "\n")
+    return path, req
+
+
+# --- the schema the API takes ------------------------------------------------------------------------------
+
+def api_schema(schema: dict) -> dict:
+    """The pinned draft schema in the structured-outputs subset (see the module docstring)."""
+    def walk(x):
+        if isinstance(x, dict):
+            out = {}
+            for k, v in x.items():
+                if k in STRIPPED or k in DROPPED_META:
+                    continue
+                out["anyOf" if k == "oneOf" else k] = walk(v)
+            return out
+        if isinstance(x, list):
+            return [walk(v) for v in x]
+        return x
+    return walk(copy.deepcopy(schema))
+
+
+def client_checks(schema: dict) -> list[dict]:
+    """Every stripped constraint, by where it sits in the schema."""
+    found: list[dict] = []
+
+    def walk(x, path):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in STRIPPED:
+                    found.append({"at": path or "$", "keyword": k, "value": v})
+                elif k == "oneOf":
+                    found.append({"at": path or "$", "keyword": "oneOf", "value": "sent as anyOf; exactly one must match"})
+                if isinstance(v, (dict, list)):
+                    walk(v, f"{path}.{k}" if path else k)
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                walk(v, f"{path}[{i}]")
+    walk(schema, "")
+    return found
+
+
+def check_stripped(draft: Any, schema: dict, where: str = "$") -> list[str]:
+    """Check a reply against the constraints api_schema stripped (lengths, bounds, sizes, oneOf)."""
+    probs: list[str] = []
+    if isinstance(draft, str):
+        if "minLength" in schema and len(draft) < schema["minLength"]:
+            probs.append(f"{where}: shorter than {schema['minLength']} characters")
+        if "maxLength" in schema and len(draft) > schema["maxLength"]:
+            probs.append(f"{where}: {len(draft)} characters, more than {schema['maxLength']}")
+    if isinstance(draft, (int, float)) and not isinstance(draft, bool):
+        if "minimum" in schema and draft < schema["minimum"]:
+            probs.append(f"{where}: below {schema['minimum']}")
+        if "maximum" in schema and draft > schema["maximum"]:
+            probs.append(f"{where}: above {schema['maximum']}")
+    if isinstance(draft, list):
+        if "minItems" in schema and len(draft) < schema["minItems"]:
+            probs.append(f"{where}: {len(draft)} items, fewer than {schema['minItems']}")
+        if "maxItems" in schema and len(draft) > schema["maxItems"]:
+            probs.append(f"{where}: {len(draft)} items, more than {schema['maxItems']}")
+        for i, v in enumerate(draft):
+            probs += check_stripped(v, schema.get("items") or {}, f"{where}[{i}]")
+    if isinstance(draft, dict):
+        props = schema.get("properties") or {}
+        for k, v in draft.items():
+            if k in props:
+                probs += check_stripped(v, props[k], f"{where}.{k}")
+        if "oneOf" in schema:
+            n = sum(1 for alt in schema["oneOf"] if _matches_keys(draft, alt))
+            if n != 1:
+                probs.append(f"{where}: matches {n} of the {len(schema['oneOf'])} allowed shapes, not exactly one")
+            for alt in schema["oneOf"]:
+                if _matches_keys(draft, alt):
+                    probs += check_stripped(draft, alt, where)
+    return probs
+
+
+def _matches_keys(obj: dict, alt: dict) -> bool:
+    """Shape match on keys: all required present, none outside the properties."""
+    props = set(alt.get("properties") or {})
+    return set(alt.get("required") or ()) <= set(obj) and set(obj) <= props
+
+
+# --- sizes, for the cost estimate --------------------------------------------------------------------------
+
+def sizes(calls: list[dict]) -> dict:
+    """Characters of each request's parts. Tokens are estimated from these (cost.py); nothing is counted
+    by the API, since counting needs a key."""
+    out = {}
+    for c in calls:
+        b = c["body"]
+        msg = sum(len(blk["text"]) for m in b["messages"] for blk in m["content"])
+        parts = {
+            "system": len(b["system"]),
+            "messages": msg,
+            "pack": len(b["messages"][0]["content"][0]["text"]),
+            "tools": len(json.dumps(b.get("tools", []), separators=(",", ":"))),
+            "schema": len(json.dumps((b["output_config"].get("format") or {}).get("schema", {}),
+                                     separators=(",", ":"))),
+        }
+        parts["total"] = parts["system"] + parts["messages"] + parts["tools"] + parts["schema"]
+        out[c["step"]] = parts
+    return out
+
+
+def _pack_text(pack: dict) -> str:
+    return f"Data pack for {pack['date']}:\n" + json.dumps(pack, separators=(",", ":"), ensure_ascii=False)
+
+
+def _with_fallbacks(body: dict, on: bool) -> dict:
+    """Refusal fallback on the server: on a decline the API re-runs the request on a fallback model it picks
+    by the refusal's category. The reply's `model` then names the model that wrote; record it."""
+    if on:
+        body["fallbacks"] = "default"
+    return body
+
+
+def _headers(body: dict) -> dict:
+    """The headers beside the body (the key is the client's; it is never written here)."""
+    h = {"anthropic-version": "2026-10-21", "content-type": "application/json"}
+    if "fallbacks" in body:
+        h["anthropic-beta"] = FALLBACK_BETA
+    return h

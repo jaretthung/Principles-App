@@ -56,6 +56,7 @@ class Store(Protocol):
     def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]: ...
     def save_day(self, result, report_text: str) -> None: ...
     def has_day(self, day) -> bool: ...
+    def load_pack(self, day) -> dict | None: ...
 
 
 def _py(v):
@@ -275,6 +276,11 @@ class CacheStore:
         """Whether the day's pack is saved (save_day writes it last of the day's results)."""
         return (self.root / "results" / f"{pd.Timestamp(day).date().isoformat()}.json").exists()
 
+    def load_pack(self, day) -> dict | None:
+        """The day's saved data pack, or None."""
+        p = self.root / "results" / f"{pd.Timestamp(day).date().isoformat()}.json"
+        return json.loads(p.read_text()) if p.exists() else None
+
     def save_day(self, result, report_text: str) -> None:
         out = self.root / "results"
         out.mkdir(exist_ok=True)
@@ -437,6 +443,15 @@ class PgStore:
         with self.conn.cursor() as cur:
             cur.execute("select 1 from briefs where date = %s", (pd.Timestamp(day).date(),))
             return cur.fetchone() is not None
+
+    def load_pack(self, day) -> dict | None:
+        """The day's saved data pack (briefs.data_pack), or None. Read-only."""
+        with self.conn.cursor() as cur:
+            cur.execute("select data_pack from briefs where date = %s", (pd.Timestamp(day).date(),))
+            row = cur.fetchone()
+        if row is None or row[0] is None:
+            return None
+        return row[0] if isinstance(row[0], dict) else json.loads(row[0])
 
     def save_day(self, result, report_text: str) -> None:
         d = result.date.date()

@@ -215,6 +215,68 @@ def cmd_draft(a, s):
     return 0 if v["ok"] else 1
 
 
+def cmd_write(a, s):
+    """The writer, dry run only: build the two requests for each day, write them, and estimate the cost.
+    Nothing is sent: there is no model call in this code."""
+    from .brief import cost, writer
+
+    if not a.dry_run:
+        print("Only --dry-run exists: the writer's model call is not built, and no model is called until "
+              "the spending is approved.")
+        return 2
+    if a.pack and len(a.dates) > 1:
+        print("--pack goes with one date")
+        return 2
+    store = None if a.pack else _store(s)
+    requests = []
+    for day in a.dates:
+        pack = json.loads(Path(a.pack).read_text()) if a.pack else store.load_pack(day)
+        if pack is None:
+            print(f"{day}: no saved data pack; skipped")
+            continue
+        path, req = writer.dry_run(pack, a.reports, model=a.model)
+        requests.append(req)
+        z = req["sizes"]
+        print(f"{day}: {len(pack.get('cards') or [])} cards; wrote {path} (sent nothing)")
+        for step, parts in z.items():
+            print(f"  {step:<9} " + ", ".join(f"{k} {v:,} chars" for k, v in parts.items()))
+        print(f"  {len(req['client_checks'])} schema constraints left to code after the reply")
+    if not requests:
+        return 1
+    rep = cost.report(requests)
+    out = Path(a.reports)
+    (out / "writer-cost.json").write_text(json.dumps(rep, indent=1))
+    text = cost.render(rep)
+    (out / "writer-cost.txt").write_text(text + "\n")
+    print()
+    print(text)
+    return 0
+
+
+def cmd_evaluate(a, s):
+    """Score drafts (DIR/<date>.draft.json, optional DIR/<date>.search_urls.json) on the fixed days. No model."""
+    from .brief import evaluate
+
+    src = Path(a.drafts)
+    store = _store(s)
+    days = a.days.split(",") if a.days else [d for d, _ in evaluate.DAYS]
+    drafts, packs, urls = {}, {}, {}
+    for d in days:
+        f = src / f"{d}.draft.json"
+        if f.exists():
+            drafts[d] = json.loads(f.read_text())
+            pk = store.load_pack(d)
+            if pk is not None:
+                packs[d] = pk
+        u = src / f"{d}.search_urls.json"
+        if u.exists():
+            urls[d] = set(json.loads(u.read_text()))
+    rep = evaluate.run(drafts, packs, urls, days)
+    path = evaluate.write(rep, a.reports)
+    print(path.read_text())
+    return 0
+
+
 def cmd_exdiv(a, s):
     """On SPY's ex-dividend days, does the benchmark check read "gap"? (Read-only.)"""
     from .data import eodhd
@@ -517,6 +579,19 @@ def main(argv: list[str] | None = None) -> int:
     dr.add_argument("draft")
     dr.add_argument("pack")
     dr.set_defaults(fn=cmd_draft)
+    wr = sub.add_parser("write", help="the Phase 2 writer, dry run only: build and save the two requests, "
+                                      "estimate the cost (sends nothing)")
+    wr.add_argument("dates", nargs="+")
+    wr.add_argument("--dry-run", action="store_true", help="required: build the requests and stop")
+    wr.add_argument("--pack", help="a data pack JSON file instead of the stored pack (one date)")
+    wr.add_argument("--model", default="claude-opus-5-5", choices=["claude-opus-5-5", "claude-sonnet-5-5"])
+    wr.add_argument("--reports", default="reports")
+    wr.set_defaults(fn=cmd_write)
+    ev = sub.add_parser("evaluate", help="score writer drafts on the fixed evaluation days (no model)")
+    ev.add_argument("drafts", help="a directory of <date>.draft.json files")
+    ev.add_argument("--days", help="comma-separated dates instead of the fixed list")
+    ev.add_argument("--reports", default="reports")
+    ev.set_defaults(fn=cmd_evaluate)
     ed = sub.add_parser("exdiv", help="the benchmark check on SPY's ex-dividend days (read-only)")
     ed.add_argument("--years", type=float, default=2.0)
     ed.set_defaults(fn=cmd_exdiv)
