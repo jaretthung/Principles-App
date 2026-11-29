@@ -1,0 +1,167 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  MINUS, asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, mediumDate, pctRange, roseOn,
+} from "@/lib/format";
+import { at, domainOf, span } from "@/lib/scale";
+import { falseAlarmRate } from "@/lib/context";
+import { RangeRows, ticks } from "@/components/RangeRows";
+import { SplitBar } from "@/components/SplitBar";
+import { SimilarTrigger } from "@/components/SimilarTrigger";
+import { Context } from "@/components/Context";
+import type { DataPack, Outcomes } from "@/lib/types";
+import fixtures from "@/fixtures/briefs.json";
+
+const packOf = (date: string) => fixtures.briefs.find((b) => b.date === date)!.data_pack as unknown as DataPack;
+
+describe("increment 2 formatters", () => {
+  it("shows index contributions in basis points", () => {
+    expect(bpOfFraction(-0.008014785919447731)).toBe(`${MINUS}80.1 bp`);
+    expect(bpOfFraction(0.00004)).toBe("+0.4 bp");
+    expect(bpOfFraction(null)).toBe("n/a");
+  });
+  it("prints ranges with signs on both ends", () => {
+    expect(pctRange(-0.0375, 0.0641)).toBe(`${MINUS}3.75% to +6.41%`);
+    expect(pctRange(-0.01, null)).toBe("n/a");
+  });
+  it("counts small groups and shares large ones", () => {
+    expect(roseOn(0.47058823529411764, 17)).toBe("rose on 8 of 17");
+    expect(roseOn(0.5230928905033732, 3854)).toBe("rose on 52% of days");
+    expect(roseOn(null, 17)).toBe("n/a");
+    expect(roseOn(0.5, 0)).toBe("n/a");
+  });
+  it("writes rarity cells as bare counts when the history matches the table", () => {
+    expect(asExtremeCell({ percentile: 0.998, n_history: 2520, n_as_extreme: 3 }, 2520)).toBe("3");
+    expect(asExtremeCell({ percentile: 0.998, n_history: 1800, n_as_extreme: 3 }, 2520)).toBe("3 of 1,800");
+    expect(asExtremeCell({ percentile: 0.9996 })).toBe("bigger than 99.9%");
+    expect(asExtremeCell({ percentile: null })).toBe("n/a");
+  });
+  it("finds the history most rows share", () => {
+    const h = commonHistory([
+      { n_history: 2520, history_since: "2014-11-18" },
+      { n_history: 1800 },
+      { n_history: 2520 },
+    ]);
+    expect(h).toEqual({ n: 2520, since: "2014-11-18" });
+    expect(asExtremeNote(h.n, h.since)).toContain("of the past 2,520 trading days (since 2014)");
+    expect(asExtremeNote()).toContain("Bigger than");
+  });
+  it("dates read as calendar days, without a time zone shift", () => {
+    expect(mediumDate("2024-10-29")).toBe("Oct 29, 2024");
+    expect(mediumDate("2024-03-13T00:00:00")).toBe("Mar 13, 2024");
+  });
+  it("states each check's ordinary-day rate as 1 in N", () => {
+    expect(falseAlarmRate(1.06, 106)).toBe("1 in 100");
+    expect(falseAlarmRate(0, 10)).toBeNull();
+  });
+});
+
+describe("linear scales", () => {
+  it("always include zero, padded by 5%", () => {
+    const [a, b] = domainOf([0.02, 0.1]);
+    expect(a).toBeCloseTo(-0.005, 12);
+    expect(b).toBeCloseTo(0.105, 12);
+    const [lo, hi] = domainOf([-0.04, 0.02], { symmetric: true });
+    expect(lo).toBeCloseTo(-0.044);
+    expect(hi).toBeCloseTo(0.044);
+    expect(domainOf([null, undefined, NaN])).toEqual([-1, 1]);
+  });
+  it("place values linearly and clamp to the track", () => {
+    expect(at(0, [-1, 1])).toBe(50);
+    expect(at(5, [-1, 1])).toBe(100);
+    expect(span(0.5, -0.5, [-1, 1])).toEqual({ left: 25, width: 50 });
+  });
+  it("tick at round steps and always at zero", () => {
+    const t = ticks([-0.044, 0.044]);
+    expect(t).toContain(0);
+    expect(t).toEqual([-0.04, -0.02, 0, 0.02, 0.04]);
+    expect(ticks([-0.0116, 0.0063])).toEqual([-0.01, -0.005, 0, 0.005]);
+    expect(ticks([-0.18, 0.24])).toEqual([-0.1, 0, 0.1, 0.2]);
+  });
+});
+
+describe("split bar", () => {
+  const split = { ticker: "ACN", return: 0.0773, market: 0.0366, sector: 0.0162, leftover: 0.0245, beta_market: 1.3566, sector_fund: "XLK" };
+  it("says where the move came from, in words and printed values", () => {
+    const html = renderToStaticMarkup(<SplitBar split={split} headingId="s" />);
+    expect(html).toContain("Of ACN’s +7.73%, +3.66% came with the market, +1.62% with its sector (XLK), and +2.45% was ACN’s own.");
+    expect(html).toContain("beta of 1.36");
+    expect(html).toContain('aria-hidden="true"');
+  });
+  it("leaves the sector out when there is no sector fund", () => {
+    const html = renderToStaticMarkup(<SplitBar split={{ ...split, sector: 0, sector_fund: null }} headingId="s" />);
+    expect(html).not.toContain("Sector (");
+    expect(html).toContain("came with the market, and +2.45%");
+  });
+  it("points a falling part the other way", () => {
+    const html = renderToStaticMarkup(<SplitBar split={{ ...split, market: -0.01 }} headingId="s" />);
+    expect(html).toContain("split__bar--down");
+  });
+});
+
+describe("similar trigger and range rows", () => {
+  const o = (n: number) => ({ n, median: 0.001, p10: -0.02, p90: 0.02, share_up: 0.5 });
+  const outcomes: Outcomes = { "5": { analogs: o(9), ordinary: o(3800) }, "1": { analogs: o(9), ordinary: o(3800) } };
+  it("orders horizons and prints every row's numbers", () => {
+    const html = renderToStaticMarkup(<RangeRows outcomes={outcomes} analogsLabel="Similar days" />);
+    expect(html.indexOf("After 1 trading day")).toBeLessThan(html.indexOf("After 5 trading days"));
+    expect(html).toContain(`Median +0.10%; 8 in 10 between ${MINUS}2.00% to +2.00%; rose on 5 of 9.`);
+    expect(html).toContain("rose on 50% of days");
+  });
+  it("warns when there are fewer than ten past cases, and labels a volume card's price trigger", () => {
+    const trigger = { rule: "days when LQD fell at least 5.7 typical daily moves", dates: ["2023-11-14", "2011-04-20"], outcomes };
+    const html = renderToStaticMarkup(<SimilarTrigger trigger={trigger} subject="LQD" check="volume" headingId="t" />);
+    expect(html).toContain("The price also moved sharply");
+    expect(html).toContain("Days when LQD fell at least 5.7 typical daily moves: 2 days since 2011, most recent Nov 14, 2023.");
+    expect(html).toContain("Only 9 past cases. Too few to lean on.");
+  });
+  it("has no warning with enough cases", () => {
+    const many: Outcomes = { "1": { analogs: o(34), ordinary: o(3800) } };
+    const html = renderToStaticMarkup(
+      <SimilarTrigger trigger={{ rule: "days when HD rose", dates: ["2010-12-06"], outcomes: many }} subject="HD" check="own_way" headingId="t" />,
+    );
+    expect(html).toContain("Past days like this");
+    expect(html).not.toContain("Too few");
+  });
+});
+
+describe("context sections", () => {
+  it("render all nine for every fixture day, closed", () => {
+    for (const b of fixtures.briefs) {
+      const html = renderToStaticMarkup(<Context pack={b.data_pack as unknown as DataPack} />);
+      expect(html.match(/<details class="ctx"/g)).toHaveLength(9);
+      expect(html).not.toMatch(/<details[^>]* open/);
+      expect(html).not.toMatch(/undefined|NaN/);
+    }
+  });
+  it("show plain empty states when a pack has no context at all", () => {
+    const base = packOf("2024-05-07");
+    const bare = { date: base.date, chance: base.chance, glance: [], macro_glance: {}, cards: [], data_quality: [] } as DataPack;
+    const html = renderToStaticMarkup(<Context pack={bare} />);
+    expect(html.match(/<details class="ctx"/g)).toHaveLength(9);
+    expect(html).toContain("No sector funds in the data today.");
+    expect(html).toContain("Not enough history to find similar days.");
+    expect(html).toContain("Nothing scheduled in the data for the next session.");
+  });
+  it("list events, reactions and next-session events, linking only https sources", () => {
+    const pack = {
+      ...packOf("2024-05-07"),
+      events_today: [
+        { event_key: "CPI", name: "Consumer prices", time_et: "08:30", actual: 3.4, expected: 3.3, source: "FRED", source_url: "https://fred.stlouisfed.org/x" },
+        { event_key: "X", name: "Odd source", time_et: null, source_url: "javascript:alert(1)" },
+      ],
+      reactions: [{ event_key: "CPI", ticker: "SPY", r_30m: -0.004, r_close: 0.002, r_next_day: null }],
+      events_next: [{ event_key: "FOMC", name: "FOMC statement", date: "2024-05-08", time_et: "14:00" }],
+    } as DataPack;
+    const html = renderToStaticMarkup(<Context pack={pack} />);
+    expect(html).toContain("Consumer prices");
+    expect(html).toContain("actual 3.4 against 3.3 expected");
+    expect(html).toContain('href="https://fred.stlouisfed.org/x"');
+    expect(html).not.toContain("javascript:");
+    expect(html).toContain("Time not given");
+    expect(html).toContain("How prices reacted to CPI");
+    expect(html).toContain(`${MINUS}0.40%`);
+    expect(html).toContain("May 8, 2024, 14:00 ET");
+    expect(html).toContain("FOMC statement");
+  });
+});

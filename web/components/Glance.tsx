@@ -1,9 +1,10 @@
 import type { GlanceRow, MacroGlance } from "@/lib/types";
-import { bp, delta, level, num, pct, share, z } from "@/lib/format";
+import { asExtremeCell, asExtremeNote, bp, commonHistory, delta, level, num, pct, z } from "@/lib/format";
 
 const YIELDS = [["y2", "2-year"], ["y10", "10-year"], ["y30", "30-year"]] as const;
 
 export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroGlance; date: string }) {
+  const h = commonHistory(rows);
   return (
     <section className="section" aria-labelledby="glance-title">
       <div className="table-scroll" role="region" aria-labelledby="glance-title" tabIndex={0} data-fit>
@@ -14,9 +15,7 @@ export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroG
               <th scope="col">Ticker</th>
               <th scope="col" className="n">Return</th>
               <th scope="col" className="n">Robust z</th>
-              <th scope="col" className="n">
-                Bigger than<span className="visually-hidden"> this share of past days</span>
-              </th>
+              <th scope="col" className="n">Days as extreme</th>
             </tr>
           </thead>
           <tbody>
@@ -25,15 +24,13 @@ export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroG
                 <th scope="row">{g.ticker}</th>
                 <td className="n">{pct(g.return)}</td>
                 <td className="n">{z(g.z)}</td>
-                <td className="n">{share(g.percentile)}</td>
+                <td className="n">{asExtremeCell(g, h.n)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="footnote">
-        “Bigger than” is the share of past days with a smaller move, up or down. The sign shows the direction.
-      </p>
+      <p className="footnote">{asExtremeNote(h.n, h.since)} The sign shows the direction.</p>
       <dl className="macro" aria-label="Volatility and Treasury yields">
         {macro.vix !== undefined && (
           <div>

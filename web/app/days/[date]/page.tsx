@@ -7,6 +7,7 @@ import { flagsVsChance, longDate, num } from "@/lib/format";
 import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
 import { CardView } from "@/components/CardView";
 import { ChancePanel } from "@/components/ChancePanel";
+import { Context } from "@/components/Context";
 import { DataQuality } from "@/components/DataQuality";
 import { Glance } from "@/components/Glance";
 import { VerdictMark } from "@/components/VerdictMark";
@@ -72,6 +73,8 @@ export default async function DayPage({ params }: Props) {
           </ol>
         )}
       </section>
+
+      <Context pack={pack} />
 
       <nav className="day-nav" aria-label="Other trading days">
         {nav.older && <Link href={`/days/${nav.older}`}>Earlier day: {longDate(nav.older)}</Link>}

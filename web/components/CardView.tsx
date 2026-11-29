@@ -3,6 +3,8 @@ import { cardAnchor, cardId, describe, subjectName } from "@/lib/describe";
 import { num, rarity, z } from "@/lib/format";
 import { explanationFor } from "@/lib/explanation";
 import { Explanation } from "./Explanation";
+import { SimilarTrigger } from "./SimilarTrigger";
+import { SplitBar } from "./SplitBar";
 
 const SHOWN_MEMBERS = 8;
 
@@ -64,6 +66,17 @@ export function CardView({
             </details>
           )}
         </div>
+      )}
+
+      {card.split && <SplitBar split={card.split} headingId={`${id}-split`} />}
+
+      {card.similar_trigger && (
+        <SimilarTrigger
+          trigger={card.similar_trigger}
+          subject={subjectName(card.subject)}
+          check={card.check}
+          headingId={`${id}-trigger`}
+        />
       )}
     </article>
   );

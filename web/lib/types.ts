@@ -28,7 +28,7 @@ export interface CheckResult {
   z: Num;
   percentile: Num;
   n_history: number;
-  /** Prior days at least as extreme, ties counted whole. Requested from the analyst; absent until it lands. */
+  /** Prior days at least as extreme, ties counted whole (analyst 4b8a79c). Absent in older packs. */
   n_as_extreme?: number;
   direction: number;
   alpha: number;
@@ -47,19 +47,30 @@ export interface Card {
   members: string[];
   member_checks: { subject: string; check: string; tail: number }[];
   grouped_because: string;
-  split?: {
-    ticker: string;
-    return: Num;
-    market: Num;
-    sector: Num;
-    leftover: Num;
-    sector_fund?: string | null;
-  };
-  similar_trigger?: {
-    rule: string;
-    dates: string[];
-    outcomes: Record<string, { analogs: Outcome; ordinary: Outcome }>;
-  };
+  split?: Split | null;
+  similar_trigger?: SimilarTrigger | null;
+}
+
+/** One day's return split into market + sector + leftover (analyst stats/decompose.py). The parts add to the return. */
+export interface Split {
+  ticker: string;
+  return: Num;
+  market: Num;
+  sector: Num;
+  leftover: Num;
+  beta_market?: Num;
+  sector_fund?: string | null;
+  beta_sector?: Num;
+}
+
+/** What followed, by horizon in trading days ("1", "5", "20", "60"), beside every ordinary day. */
+export type Outcomes = Record<string, { analogs: Outcome; ordinary: Outcome }>;
+
+/** Every past day matching a plain rule (an event study), e.g. "days when HD rose at least 3.0 typical daily moves". */
+export interface SimilarTrigger {
+  rule: string;
+  dates: string[];
+  outcomes: Outcomes;
 }
 
 export interface Outcome {
@@ -77,6 +88,7 @@ export interface GlanceRow {
   percentile: Num;
   n_history?: number;
   n_as_extreme?: number;
+  history_since?: string | null;
 }
 
 export interface MacroGlance {
@@ -99,6 +111,81 @@ export interface DataQualityRow {
   reason: string;
 }
 
+export interface SectorRow {
+  sector: string;
+  ticker: string;
+  return: Num;
+  vs_spy: Num;
+  z: Num;
+  percentile: Num;
+  n_history?: number;
+  n_as_extreme?: number;
+  history_since?: string | null;
+}
+
+/** An S&P 500 member ranked by contribution = index weight x return. */
+export interface IndexDriver {
+  ticker: string;
+  weight: Num;
+  return: Num;
+  contribution: Num;
+  sector?: string | null;
+}
+
+export interface Mover {
+  ticker: string;
+  return: Num;
+  z: Num;
+  percentile: Num;
+  n_history?: number;
+  n_as_extreme?: number;
+  history_since?: string | null;
+  sector?: string | null;
+}
+
+export interface Comovement {
+  /** Groups trading as one over the past 60 days. */
+  packs_60d?: string[][];
+  /** Pairs whose 60-day correlation changed most over the past week. */
+  changes_week?: { a: string; b: string; corr_now: Num; corr_before: Num; change: Num }[];
+  /** corr(leader yesterday, follower today), kept only past a multiple-testing bar. */
+  lead_lag_250d?: { leader: string; follower: string; corr: Num; n: number }[];
+}
+
+/** A calendar event (FRED release, FOMC statement). Fields beyond these pass through. */
+export interface CalendarEvent {
+  event_key?: string | null;
+  name?: string | null;
+  date?: string | null;
+  time_et?: string | null;
+  actual?: number | string | null;
+  expected?: number | string | null;
+  source?: string | null;
+  source_url?: string | null;
+}
+
+export interface Reaction {
+  event_key?: string | null;
+  date?: string | null;
+  ticker: string;
+  timing?: string | null;
+  r_30m: Num;
+  r_close: Num;
+  r_next_day: Num;
+}
+
+export interface Analogs {
+  method?: string;
+  days: { date: string; distance: Num; features_used?: number }[];
+  outcomes_spy?: Outcomes | null;
+}
+
+export interface Edge {
+  ticker: string;
+  edge: string;
+  close?: Num;
+}
+
 export interface DataPack {
   date: string;
   chance: Chance;
@@ -106,6 +193,17 @@ export interface DataPack {
   macro_glance: MacroGlance;
   cards: Card[];
   data_quality: DataQualityRow[];
+  /** Context. Optional so a pack missing a section still renders; the page shows the section as empty. */
+  sector_table?: SectorRow[];
+  index_drivers?: IndexDriver[];
+  movers_by_rarity?: Mover[];
+  comovement?: Comovement | null;
+  events_today?: CalendarEvent[];
+  events_next?: CalendarEvent[];
+  reactions?: Reaction[];
+  features?: Record<string, Num>;
+  analogs?: Analogs | null;
+  edges?: Edge[];
   [key: string]: unknown;
 }
 

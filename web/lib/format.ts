@@ -48,8 +48,45 @@ export function level(x: Maybe, digits = 2): string {
 }
 
 /** A change in basis points: 3.2 -> "+3 bp". */
-export function bp(x: Maybe): string {
-  return finite(x) ? `${signed(x, 0, true)} bp` : NA;
+export function bp(x: Maybe, digits = 0): string {
+  return finite(x) ? `${signed(x, digits, true)} bp` : NA;
+}
+
+/** A fraction shown in basis points: an index contribution of -0.00801 -> "−80.1 bp". */
+export function bpOfFraction(x: Maybe, digits = 1): string {
+  return finite(x) ? bp(x * 1e4, digits) : NA;
+}
+
+/** A range of returns: "−3.75% to +6.41%". */
+export function pctRange(lo: Maybe, hi: Maybe): string {
+  return finite(lo) && finite(hi) ? `${pct(lo)} to ${pct(hi)}` : NA;
+}
+
+/**
+ * How often a group of days rose. Small groups read as a count ("rose on 8 of
+ * 17"), because a percentage of 17 days overstates precision; large groups
+ * read as a share ("rose on 52% of days").
+ */
+export function roseOn(shareUp: Maybe, n: number): string {
+  if (!finite(shareUp) || !(n > 0)) return NA;
+  if (n < 100) return `rose on ${num(Math.round(shareUp * n), 0)} of ${num(n, 0)}`;
+  return `rose on ${pct(shareUp, { digits: 0, sign: false })} of days`;
+}
+
+/**
+ * The table form of rarity: prior days at least as extreme. A bare count when
+ * the row's history matches the table's (the footnote states it), otherwise
+ * "k of n". Falls back to the floored share when the count is absent.
+ */
+export function asExtremeCell(
+  r: { percentile: Maybe; n_history?: number; n_as_extreme?: number },
+  tableN?: number,
+): string {
+  if (typeof r.n_as_extreme === "number" && r.n_history) {
+    const k = num(r.n_as_extreme, 0);
+    return r.n_history === tableN ? k : `${k} of ${num(r.n_history, 0)}`;
+  }
+  return finite(r.percentile) ? `bigger than ${share(r.percentile)}` : NA;
 }
 
 /** A robust z-score: 6.66 -> "+6.7". */
@@ -155,6 +192,30 @@ export function longDate(iso: string): string {
 export function shortDate(iso: string): string {
   return new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
     weekday: "short", month: "short", day: "numeric", timeZone: "UTC",
+  });
+}
+
+/** The history most rows of a rarity table share, so cells can be bare counts. */
+export function commonHistory(rows: { n_history?: number; history_since?: string | null }[]): { n?: number; since?: string } {
+  const counts = new Map<number, number>();
+  for (const r of rows) if (r.n_history) counts.set(r.n_history, (counts.get(r.n_history) ?? 0) + 1);
+  let n: number | undefined;
+  for (const [k, c] of counts) if (n === undefined || c > (counts.get(n) ?? 0)) n = k;
+  const since = rows.find((r) => r.n_history === n && r.history_since)?.history_since ?? undefined;
+  return { n, since: since ?? undefined };
+}
+
+/** The footnote under a rarity table, matching asExtremeCell. */
+export function asExtremeNote(n?: number, since?: string): string {
+  if (!n) return "“Bigger than” is the share of past days with a smaller move, up or down.";
+  const from = since ? ` (since ${since.slice(0, 4)})` : "";
+  return `Days as extreme: of the past ${num(n, 0)} trading days${from}, how many moved at least as far, up or down. 0 means none did.`;
+}
+
+/** "Oct 29, 2024" for lists of past days. */
+export function mediumDate(iso: string): string {
+  return new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", {
+    month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
   });
 }
 

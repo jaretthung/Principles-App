@@ -14,6 +14,11 @@ async function expectNoA11yViolations(page: Page) {
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
+/** Open every disclosure, so checks see the whole page, not just its closed summaries. */
+async function openAll(page: Page) {
+  await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+}
+
 async function expectNoSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -28,7 +33,7 @@ test("day list shows every day with its verdict and flags against chance", async
   await expectNoA11yViolations(page);
 });
 
-test("at 320px the day list and the glance table fit without sideways scrolling", async ({ page }, info) => {
+test("at 320px every table and chart fits without sideways scrolling, with every section open", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile-320", "narrow screens only");
   const fits = async () =>
     page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-fit]")].map((e) => e.scrollWidth - e.clientWidth));
@@ -36,7 +41,11 @@ test("at 320px the day list and the glance table fit without sideways scrolling"
   expect(await fits()).toEqual([0]);
   for (const d of days) {
     await page.goto(`/days/${d.date}`);
-    expect(await fits()).toEqual([0]);
+    await openAll(page);
+    const widths = await fits();
+    expect(widths.length).toBeGreaterThan(1);
+    expect(widths.every((w) => w === 0), `${d.date}: ${widths.join(", ")}`).toBe(true);
+    await expectNoSidewaysScroll(page);
   }
 });
 
@@ -61,6 +70,8 @@ for (const d of days) {
     await expect(page.locator("h1")).toBeVisible();
     await expect(page.getByTestId("test-grid").locator("span")).toHaveCount(d.tests);
     await expect(page.locator("article.card")).toHaveCount(d.cards);
+    await expect(page.locator("details.ctx")).toHaveCount(9);
+    await openAll(page);
     const text = await page.locator("main").innerText();
     expect(text).not.toMatch(/undefined|NaN|\[object Object\]/);
     // Negative numbers use the true minus sign, never a hyphen before a digit.
@@ -87,10 +98,37 @@ test("an unusual day does not use the quiet wording", async ({ page }) => {
 
 test("details open with the keyboard", async ({ page }) => {
   await page.goto(`/days/${days[0]!.date}`);
-  const summary = page.getByText("Tests and flags by check");
+  const summary = page.locator("details.by-check > summary");
   await summary.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("region", { name: "Tests and flags by check" })).toBeVisible();
+});
+
+test("the nine context sections start closed and open with the keyboard", async ({ page }) => {
+  await page.goto(`/days/${days[0]!.date}`);
+  const sections = page.locator("details.ctx");
+  await expect(sections).toHaveCount(9);
+  expect(await sections.evaluateAll((els) => els.filter((e) => (e as HTMLDetailsElement).open).length)).toBe(0);
+  await page.locator("#ctx-sectors > summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("region", { name: "Sectors" })).toBeVisible();
+});
+
+test("a stock card shows where its move came from and what followed similar days", async ({ page }) => {
+  await page.goto("/days/2024-10-11");
+  const card = page.locator('[data-card-id="size-acn"]');
+  await expect(card.getByRole("heading", { name: "Where the move came from" })).toBeVisible();
+  await expect(card.getByTestId("split-bar")).toContainText("ACN itself");
+  await expect(card.getByRole("heading", { name: "Past days like this" })).toBeVisible();
+  await expect(card.getByTestId("range-rows")).toContainText("After 60 trading days");
+  await expect(card.getByTestId("small-n")).toHaveCount(0);
+});
+
+test("a volume card's price trigger is labelled, and few past cases carry a warning", async ({ page }) => {
+  await page.goto("/days/2024-07-16");
+  const card = page.locator('[data-card-id="volume-lqd"]');
+  await expect(card.getByRole("heading", { name: "The price also moved sharply" })).toBeVisible();
+  await expect(card.getByTestId("small-n")).toHaveText("Only 9 past cases. Too few to lean on.");
 });
 
 test("an unknown day explains itself", async ({ page }) => {

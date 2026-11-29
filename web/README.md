@@ -25,9 +25,21 @@ Open http://localhost:3000/days.
   3. **The day at a glance.**
   4. **Cards,** rarest first.
 
+  5. **More about the day.** Nine sections, closed by default, each with a
+     one-line hint: sectors, what moved the S&P 500, the rarest moves in the
+     S&P 500, what moved together, events and reactions, past days with similar
+     conditions, 52-week highs and lows, the next session, and how the checks
+     work. Nothing in them is a flag.
+
   Each card reads in one order: what happened, how rare it was, why, and what
   backs it up. The "why" slot already handles every Phase 2 state (explanation,
-  no clear cause found, held back), so Phase 2 only has to fill it in.
+  no clear cause found, held back), so Phase 2 only has to fill it in. The
+  evidence is two charts, both with every number printed beside them:
+  - **Where the move came from:** the market's share, the sector's share and
+    the company's own, as bars from one zero line.
+  - **Past days like this:** what followed similar past days, as the range
+    8 in 10 fell within plus the median, beside all days, on one shared scale.
+    Fewer than 10 past cases carries a plain warning.
 
 ## Rules the code keeps
 
@@ -36,10 +48,15 @@ Open http://localhost:3000/days.
   shown as "n/a". No component builds number text by hand.
 - **Rarity is a count of days, not a percentage.** It reads "the most extreme of
   the 2,520 days on record" or "as extreme on 3 of the past 2,520 days (about 1
-  in 840)", using the analyst's stored `n_as_extreme`. The count can never claim
-  more days than were actually counted.
+  in 840)", using the analyst's stored `n_as_extreme`. Tables show the same
+  count in a "Days as extreme" column. The count can never claim more days than
+  were actually counted.
 - **Direction is never shown by colour alone.** Every number has a sign, and
-  the sentence says rose or fell. Returns are shown in neutral colours.
+  the sentence says rose or fell. Returns are shown in neutral colours. Blue
+  and orange appear only inside charts, where the side of the zero line and the
+  printed sign say the same thing.
+- **Every chart mark is linear** and starts from a zero line. There are no log
+  scales.
 - **Cards are addressed by the analyst's stable id** (e.g. `size-brk-b`), never
   by position.
 - **One module knows where briefs come from:** `lib/briefs.ts`.
@@ -76,8 +93,11 @@ npm run e2e
 ```
 
 - `npm test` runs the unit and component tests: the formatter (sign, minus sign,
-  n/a, the top-of-scale and 100% boundary cases), the card sentences, and the
-  Phase 2 explanation states.
+  n/a, the top-of-scale and 100% boundary cases), the chart scales, the card
+  sentences, the evidence and context sections (including events, which the
+  synthetic data lacks), and the Phase 2 explanation states.
 - `npm run e2e` runs the end-to-end tests: every fixture day renders, the quiet
-  wording appears on quiet days, nothing scrolls sideways at 320px, and axe
-  (WCAG 2.1 A and AA) passes at 320px, on desktop and in dark mode.
+  wording appears on quiet days, and the card evidence and small-sample warning
+  show where the data has them. With every section open, nothing scrolls
+  sideways at 320px, and axe (WCAG 2.1 A and AA) passes at 320px, on desktop
+  and in dark mode.
