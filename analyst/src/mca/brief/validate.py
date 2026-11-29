@@ -13,7 +13,9 @@ Errors (the brief is rejected):
   `rejected_spans` for the evaluation harness;
 - a direction word ("fell", "rose", "up" ...) just before a number whose sign
   says the opposite;
-- an explanation marked "reported" that cites no source.
+- an explanation marked "reported" that cites no source;
+- a reported cause whose cause_time comes after today's close, or after most
+  of the move (cause_fit too_late or after_close; brief/cause.py).
 
 Warnings (shown to the owner, the brief can still publish):
 - "record", "ever", "unprecedented" in a card whose lead is not the most
@@ -21,7 +23,9 @@ Warnings (shown to the owner, the brief can still publish):
 - a card's text citing its split or similar-trigger evidence when that
   evidence is context for the flag, not an explanation of it;
 - alarm words on a day the verdict calls quiet;
-- a source listed but never cited.
+- a source listed but never cited;
+- a cause whose timing is unclear, unchecked or stale (and an inferred cause
+  that is too late), so the reading view can say the timing was not confirmed.
 """
 
 from __future__ import annotations
@@ -106,6 +110,15 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None) -> dict[
         if rc["basis"] == "reported" and not expl_sources:
             errors.append({"where": f"cards.{cid}.explanation", "rule": "basis",
                            "detail": "basis is 'reported' but the explanation cites no source"})
+        fit = rc.get("cause_fit")
+        if fit:
+            msg = {"where": f"cards.{cid}.cause_time", "rule": "cause_time", "verdict": fit["verdict"],
+                   "detail": fit["reason"]}
+            if fit["verdict"] in ("too_late", "after_close") and rc["basis"] == "reported":
+                errors.append({**msg, "detail": fit["reason"] + "; downgrade the basis to inferred or unexplained, "
+                                                              "or cite the earlier cause"})
+            elif fit["verdict"] != "fits":
+                warnings.append(msg)
         if (pc.get("lead") or {}).get("n_as_extreme") != 0:
             for f in CARD_FIELDS:
                 m = RECORD.search(REF.sub(" ", dc.get(f) or ""))

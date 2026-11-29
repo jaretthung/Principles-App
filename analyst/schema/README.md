@@ -31,15 +31,27 @@ reference to it, to `lead.subject` or to `members`, or to any value with a
 Each source may carry `"synthetic": true`, in test fixtures only; a live
 brief never sets it. Titles and publishers do not say "(synthetic)".
 
+**Cause time.** A card may carry `cause_time`, when its cause became public, as
+data: `{"event": "<event_key>"}` (an event in the pack's `events_today` or
+`events_prior`; the schema for a day lists the keys), or
+`{"source": N, "at": "2024-10-23T16:05:00-04:00", "precision": "minute"}`
+(`"precision": "day"` with a date when the source gives only a date). Give it
+whenever `basis` is `reported`. Code compares it with the card's `timing` and
+the pack's `session` (`src/mca/brief/cause.py`; cut-offs in
+`stats/timing.py` RULES) and puts the verdict on the rendered card.
+
 ## 2. The rendered brief (what the reading view shows)
 
 Sample data: `../fixtures/rendered-briefs.json`, built from the synthetic
 market for the five days `web/fixtures/briefs.json` uses (hand-written drafts,
 no model). Across the five: a cited cause, an inferred one, unexplained ones,
 and a watch-next line with a value in it. Beside it,
-`../fixtures/rendered-briefs-invalid.json` holds two briefs that must be
+`../fixtures/rendered-briefs-invalid.json` holds three briefs that must be
 withheld (`withheld_because`: `render_problems`, a non-empty `problems` list;
-`validator_errors`, rendered cleanly but `validator.ok` false). Regenerate both
+`validator_errors`, rendered cleanly but `validator.ok` false;
+`cause_after_close`, a reported cause timed after the close). The fixture
+packs carry synthetic 5-minute timing, so cards show each timing status (ok,
+small_move, unavailable, not applicable). Regenerate both
 with
 `python -c "from mca.brief import sample; sample.write_fixtures('fixtures/rendered-briefs.json')"`
 from `analyst/`; tests fail if either goes stale (floats are compared within
@@ -79,7 +91,14 @@ displaying with it.
             "basis_text": "No cause found",   // the label to show beside the explanation
             "title":         [Segment],
             "what_happened": [Segment],
-            "explanation":   [Segment]
+            "explanation":   [Segment],
+            "cause_fit": {         // null unless basis is reported (or inferred with a cause_time)
+              "verdict": "fits",   // fits | too_late | unclear | unchecked | stale | after_close
+              "reason": "a cause before the open, and 65% of the move came overnight",
+              "cause": {"from": "source", "source": 1, "label": "source 1", "precision": "minute",
+                        "at": "2023-12-18T18:30:00-05:00"},   // or "date" for day precision
+              "share_after": 1.0, "overnight": 0.65          // when the timing was checked
+            }
           }
         ],
         "sources": [{"url": "...", "title": "...", "publisher": "...", "published": "2023-12-19",
@@ -109,3 +128,16 @@ A **Segment** is either plain text or a value code wrote:
 Joining every segment's `text` gives the plain sentence. A value segment can
 be styled or given a tooltip from `path` and `value`; a `format: "source"`
 segment links to `sources[value - 1]`.
+
+**Cause-fit verdicts.** `too_late` and `after_close` on a `reported` card are
+validator errors (the brief is withheld). `unclear`, `unchecked` (no
+cause_time, or the move could not be timed) and `stale` (public before the
+prior close) are warnings: show the brief, and say beside the explanation that
+the timing of the cause was not confirmed, with `reason`.
+
+**Pack sections used here.** `session` {open, close, half_day, zone,
+prior_date, prior_close} (Eastern times with the zone); `events_prior` (the
+prior trading day's calendar events, e.g. earnings after that close); `news`
+{topics, with_data_today, missing_today, note} says which news-coverage topics
+had no data for the day, so a quiet news-spike check is not read as "nothing
+spiked" when a topic was never fetched.

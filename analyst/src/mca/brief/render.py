@@ -18,6 +18,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import cause as cause_mod
 from .refs import REF, RefError, parse, resolve
 from .schema import BASIS, BASIS_LABEL, VERSION
 
@@ -129,6 +130,17 @@ def render(draft: dict, pack: dict, pack_hash: str | None = None) -> Rendered:
             card[f] = segments(dc.get(f) or "", pack, sources, f"cards.{cid}.{f}", problems)
             if not dc.get(f):
                 problems.append({"where": f"cards.{cid}.{f}", "ref": None, "reason": "empty"})
+        # Does the claimed cause come before the move (brief/cause.py)? Checked for a reported cause
+        # always, for an inferred one when it gives a time; an unexplained card has no cause to time.
+        ct = dc.get("cause_time")
+        cause, why = cause_mod.resolve(ct, pack, sources)
+        if why:
+            problems.append({"where": f"cards.{cid}.cause_time", "ref": None, "reason": why})
+        if ct is not None and basis == "unexplained":
+            problems.append({"where": f"cards.{cid}.cause_time", "ref": None,
+                             "reason": "an unexplained card has no cause to time; drop cause_time"})
+        card["cause_fit"] = (cause_mod.fit(cause, pc.get("timing"), pack)
+                             if basis == "reported" or (basis == "inferred" and ct is not None) else None)
         cards.append(card)
 
     for f in ("headline", "summary"):

@@ -194,3 +194,35 @@ def make_panel(start="2010-01-04", end="2025-06-30", seed: int = 7) -> tuple[Pan
     panel.macro["NASDAQ100"] = close["QQQ"] * 150
     panel.macro["DJIA"] = close["DIA"] * 330
     return panel, plants
+
+
+def intraday_sessions(panel: Panel, day, tickers: list[str], gap_share: float, missing: tuple[str, ...] = (),
+                      wiggle: float = 0.15) -> dict[str, dict]:
+    """Synthetic 5-minute bars for `tickers` on `day`, for fixtures and the offline demo.
+
+    Every path has the same shape: `gap_share` of the day's move in place at the open, the rest
+    added through the session with a swing of `wiggle` (zero at both ends), so the last bar
+    closes at the day's close. Tickers in `missing` get no bars (a vendor that served none).
+    Not market data.
+    """
+    from . import clock
+
+    d = pd.Timestamp(day).normalize()
+    o, c = clock.session(d)
+    starts = pd.date_range(o, c - pd.Timedelta(minutes=5), freq="5min")
+    k = np.arange(1, len(starts) + 1) / len(starts)
+    share = gap_share + (1 - gap_share) * k + wiggle * np.sin(2 * np.pi * k)
+    out = {}
+    for t in tickers:
+        if t in missing or t not in panel.close.columns or d not in panel.close.index:
+            continue
+        px = panel.close[t].loc[:d].dropna()
+        if len(px) < 2 or px.index[-1] != d:
+            continue
+        prior, close = float(px.iloc[-2]), float(px.iloc[-1])
+        path = prior + (close - prior) * share
+        opens = np.r_[prior + (close - prior) * gap_share, path[:-1]]
+        bars = pd.DataFrame({"open": opens, "high": np.maximum(opens, path), "low": np.minimum(opens, path),
+                             "close": path, "volume": 1000.0}, index=starts)
+        out[t] = {"bars": bars, "open": float(opens[0]), "close": close}
+    return out

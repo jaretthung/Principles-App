@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from . import clock
 from .config import Settings
 from .panel import Panel
 from .stats import analogs, benchmark, checks, comovement, decompose, events, features, flags, quality, timing
@@ -67,6 +68,8 @@ class DailyResult:
     timings: dict = field(default_factory=dict)
     benchmark: dict = field(default_factory=dict)
     news: dict = field(default_factory=dict)
+    events_prior: list[dict] = field(default_factory=list)
+    session: dict = field(default_factory=dict)
 
     def data_pack(self) -> dict[str, Any]:
         """Everything the brief may cite, JSON-safe."""
@@ -89,6 +92,8 @@ class DailyResult:
             "comovement": self.comovement,
             "events_today": self.events_today,
             "events_next": self.events_next,
+            "events_prior": self.events_prior,
+            "session": self.session,
             "reactions": self.reactions.to_dict("records") if not self.reactions.empty else [],
             "features": self.features,
             "analogs": {
@@ -247,6 +252,17 @@ def attach_timing(result: DailyResult, panel: Panel, sessions: dict[str, dict], 
         c["timing"] = timing.for_card(c, day, sessions, returns, typical)
 
 
+def session_info(asof, prior_day) -> dict:
+    """Today's regular session and the prior trading day's close, as Eastern times with the zone."""
+    o, c = clock.session(asof)
+    out = {"open": clock.iso(o), "close": clock.iso(c), "half_day": clock.is_half_day(asof), "zone": clock.EASTERN,
+           "prior_date": None, "prior_close": None}
+    if prior_day is not None:
+        out["prior_date"] = pd.Timestamp(prior_day).date().isoformat()
+        out["prior_close"] = clock.iso(clock.session(prior_day)[1])
+    return out
+
+
 def news_status(p: Panel, asof) -> dict:
     """Which news topics have a coverage value for the day, so a brief never reads a quiet news-spike
     check as "no topic spiked" when a topic was never fetched."""
@@ -298,13 +314,18 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
     tm["analogs"] = time.perf_counter() - t0
 
     ev = p.events
-    ev_today, ev_next = [], []
+    ev_today, ev_next, ev_prior = [], [], []
+    prior_day = p.dates[p.dates < asof][-1] if (p.dates < asof).any() else None
     if not ev.empty:
         d = pd.to_datetime(ev["date"]).dt.normalize()
         ev_today = ev[d == asof].to_dict("records")
         later = d[d > asof]
         if not later.empty:
             ev_next = ev[d == later.min()].to_dict("records")
+        # The prior trading day's events: an earnings report after that close (or on a holiday
+        # between) is a cause a brief can point at for today's move.
+        if prior_day is not None:
+            ev_prior = ev[(d >= prior_day) & (d < asof)].to_dict("records")
 
     result = DailyResult(
         date=asof, chance=chance, results=results, clusters=clusters, cards=cards,
@@ -319,6 +340,7 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
         analog_days=analog_days, analog_outcomes=analog_out,
         edges=decompose.edges(p, asof),
         suspects=sus, benchmark=bench, news=news_status(p, asof),
+        events_prior=ev_prior, session=session_info(asof, prior_day),
     )
     cm_tickers = result.comovement.get("tickers", [])
     if with_relationships and cm_tickers:

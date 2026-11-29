@@ -18,6 +18,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pandas as pd
+
+from .. import clock
 from .render import pack_hash, render
 from .schema import VERSION
 from .validate import validate
@@ -108,7 +111,11 @@ def sample_draft(pack: dict, example_source: bool = False, inferred: bool = Fals
         cards[0]["explanation"] = ("In this synthetic example, a story about new export rules for chips "
                                    "is the cited cause {{source:1}}.")
         cards[0]["basis"] = "reported"
-        sources = [{**EXAMPLE_SOURCE, "published": pack["date"]}]
+        # The story ran the evening before (18:30 Eastern on the prior trading day), so the move it
+        # explains can start at the open: the cause-fit check reads it as before the open.
+        evening = pd.Timestamp(pack["session"]["prior_date"]) + pd.Timedelta(hours=18, minutes=30)
+        sources = [{**EXAMPLE_SOURCE, "published": pack["session"]["prior_date"]}]
+        cards[0]["cause_time"] = {"source": 1, "at": clock.iso(evening), "precision": "minute"}
     if inferred and cards:
         cards[0]["explanation"] = INFERRED_NOTE
         cards[0]["basis"] = "inferred"
@@ -125,12 +132,26 @@ def fixture_days(plants) -> list:
     return [plants.chip_crash, plants.stock_bond_break, "2024-10-11", plants.volume_spike, plants.quiet[0]]
 
 
+# How much of each fixture day's move is in place at the open (synthetic bars): the chip crash gaps
+# down on news from the evening before; the stock-bond break happens during the session.
+GAP_SHARE = {0: 0.65, 1: 0.2, 2: 0.4, 3: 0.3, 4: 0.45}
+
+
 def _packs():
-    from ..pipeline import run_day
-    from ..synthetic import make_panel
+    from ..pipeline import attach_timing, run_day
+    from ..stats import timing
+    from ..synthetic import intraday_sessions, make_panel
 
     panel, plants = make_panel()
-    return plants, [(d, run_day(panel, d).data_pack()) for d in fixture_days(plants)]
+    out = []
+    for i, d in enumerate(fixture_days(plants)):
+        res = run_day(panel, d)
+        need = timing.tickers_needed(res.cards)
+        # One instrument on 2024-10-11 gets no bars, so the fixtures show "unavailable" too.
+        missing = (need[-1],) if str(d) == "2024-10-11" and need else ()
+        attach_timing(res, panel, intraday_sessions(panel, d, need, GAP_SHARE[i], missing))
+        out.append((d, res.data_pack()))
+    return plants, out
 
 
 def _brief(draft: dict, pack: dict) -> dict:
@@ -154,8 +175,9 @@ def build_fixtures(packs=None) -> dict:
 
 
 def build_invalid_fixtures(packs=None) -> dict:
-    """Two briefs that must be withheld, for the reading view's withheld path: one the renderer
-    could not finish (problems), one that rendered but fails the validator (ok false)."""
+    """Briefs that must be withheld, for the reading view's withheld path: one the renderer could not
+    finish (problems), one that rendered but fails the validator (ok false), and one whose reported
+    cause came after the close (a cause_time error)."""
     plants, packs = packs or _packs()
     pack = dict(packs)[plants.chip_crash]
     broken = sample_draft(pack)
@@ -163,8 +185,12 @@ def build_invalid_fixtures(packs=None) -> dict:
     broken["cards"] = broken["cards"][1:]                       # the first card is not written
     typed = sample_draft(pack)
     typed["summary"] = "Chip stocks fell 7.8% after a 25 basis point surprise. This is a made-up market."
+    # A reported cause timed after the day's close: it cannot explain the move (cause_fit after_close).
+    late = sample_draft(pack, example_source=True)
+    nxt = pd.Timestamp(pack["date"]) + pd.Timedelta(days=1, hours=8)
+    late["cards"][0]["cause_time"] = {"source": 1, "at": clock.iso(nxt), "precision": "minute"}
     rows = []
-    for why, d in (("render_problems", broken), ("validator_errors", typed)):
+    for why, d in (("render_problems", broken), ("validator_errors", typed), ("cause_after_close", late)):
         b = _brief(d, pack)
         b["withheld_because"] = why
         rows.append(b)

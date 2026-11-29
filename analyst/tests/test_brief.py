@@ -397,6 +397,8 @@ def test_invalid_fixtures_are_current_and_withheld():
     why = {b["withheld_because"]: b for b in fresh["briefs"]}
     assert why["render_problems"]["rendered"]["problems"] and not why["render_problems"]["validator"]["ok"]
     assert not why["validator_errors"]["rendered"]["problems"] and not why["validator_errors"]["validator"]["ok"]
+    late = why["cause_after_close"]
+    assert not late["rendered"]["problems"] and [e["verdict"] for e in late["validator"]["errors"]] == ["after_close"]
 
 
 def test_rendered_fixtures_are_current_and_clean():
@@ -422,3 +424,8 @@ def test_rendered_fixtures_are_current_and_clean():
     assert sources and all(x["synthetic"] is True and "synthetic" not in (x["title"] + x["publisher"]).lower()
                            for x in sources)
     assert not any("|" in b["text_final"] for b in fresh["briefs"])
+    # Synthetic bars give the fixtures each timing status, and the reported cause a checked verdict.
+    packs = {c["id"]: c for _, pk in sample._packs()[1] for c in pk["cards"]}
+    statuses = {c["timing"].get("status") if c["timing"]["applicable"] else "not_applicable" for c in packs.values()}
+    assert {"ok", "small_move", "unavailable", "not_applicable"} <= statuses
+    assert [c["cause_fit"]["verdict"] for c in cards if c["basis"] == "reported"] == ["fits"]

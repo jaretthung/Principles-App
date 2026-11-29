@@ -45,6 +45,24 @@ BASIS_LABEL = {
 
 _TEXT = {"type": "string", "minLength": 1, "description": TEXT_RULES}
 
+# When the cause was public, as data (not prose), so code can check it came before the move.
+CAUSE_TIME: dict[str, Any] = {
+    "description": "When the cause in the explanation became public. Give it whenever basis is 'reported' "
+                   "(and may for 'inferred'); omit it for 'unexplained'. Either a scheduled event in the data pack "
+                   "(events_today or events_prior), or the cited source's own time: precision 'minute' with a time "
+                   "and its zone, or 'day' if the source gives only a date. Never a search result's page age.",
+    "oneOf": [
+        {"type": "object", "additionalProperties": False, "required": ["event"],
+         "properties": {"event": {"type": "string", "description": "event_key of an event in the data pack"}}},
+        {"type": "object", "additionalProperties": False, "required": ["source", "at", "precision"],
+         "properties": {
+             "source": {"type": "integer", "minimum": 1, "description": "N of the cited source in `sources`"},
+             "at": {"type": "string", "description": "ISO 8601: a time with its zone for precision 'minute' "
+                                                     "(e.g. 2024-10-23T16:05:00-04:00), a date for 'day'"},
+             "precision": {"enum": ["minute", "day"]}}},
+    ],
+}
+
 DRAFT_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": VERSION,
@@ -73,6 +91,7 @@ DRAFT_SCHEMA: dict[str, Any] = {
                                     "description": "Why, with sources. Evidence whose relation is 'context' "
                                                    "describes today's move, not the flagged measure. " + TEXT_RULES},
                     "basis": {"enum": list(BASIS), "description": "; ".join(f"{k}: {v}" for k, v in BASIS.items())},
+                    "cause_time": CAUSE_TIME,
                 },
             },
         },
@@ -106,4 +125,12 @@ def draft_schema(pack: dict) -> dict[str, Any]:
     cards = s["properties"]["cards"]
     cards["items"]["properties"]["id"]["enum"] = ids
     cards["minItems"] = cards["maxItems"] = len(ids)
+    from .cause import event_keys
+
+    ct = cards["items"]["properties"]["cause_time"]
+    keys = event_keys(pack)
+    if keys:
+        ct["oneOf"][0]["properties"]["event"]["enum"] = keys
+    else:
+        ct["oneOf"] = ct["oneOf"][1:]  # no events in the pack: only a source's time
     return s
