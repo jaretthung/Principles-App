@@ -111,3 +111,82 @@ def test_checked_in_schema_matches_the_code():
     assert json.loads(path.read_text()) == DRAFT_SCHEMA, (
         "regenerate: python -c \"import json; from mca.brief import DRAFT_SCHEMA; "
         "open('schema/brief-draft.schema.json','w').write(json.dumps(DRAFT_SCHEMA, indent=2, ensure_ascii=False)+'\\n')\"")
+
+
+# ------------------------------------------------------------------ validator
+from mca.brief import validate  # noqa: E402
+
+
+def test_a_clean_draft_validates(pack):
+    v = validate(_draft(pack), pack)
+    assert v["ok"], v["errors"]
+    assert v["checked"]["cards"] == len(pack["cards"]) and v["checked"]["references"] > 0
+
+
+def test_typed_numbers_are_rejected_but_names_are_not(pack):
+    d = _draft(pack)
+    d["summary"] = ("The S&P 500 and the Russell 2000 slipped, the 10-year yield was steady, the 200-day average held. "
+                    "SPY fell 2.1% on the day.")
+    v = validate(d, pack)
+    typed = [e["detail"] for e in v["errors"] if e["rule"] == "typed_number"]
+    assert len(typed) == 1 and "2.1%" in typed[0]
+
+
+def test_tickers_with_digits_in_the_pack_are_names():
+    from mca.brief.validate import _typed_digits
+
+    assert _typed_digits("3M rose; BTC-USD too; 3.5 points", {"3M"}) == ["3.5"]
+
+
+def test_direction_words_must_match_the_sign(pack):
+    lead = pack["cards"][0]
+    cid, act = lead["id"], lead["lead"]["detail"]["actual"]
+    wrong = "rose" if act < 0 else "fell"
+    d = _draft(pack)
+    d["summary"] = f"{{{{card:{cid}.subject}}}} {wrong} {{{{card:{cid}.lead.detail.actual|abs_pct}}}}."
+    v = validate(d, pack)
+    assert [e["rule"] for e in v["errors"]] == ["direction"]
+    # A word in an earlier clause describes something else.
+    other = "fell" if act < 0 else "rose"
+    d["summary"] = f"Bonds {wrong}, while {{{{card:{cid}.subject}}}} moved {{{{card:{cid}.lead.detail.actual}}}}."
+    assert validate(d, pack)["ok"]
+    d["summary"] = f"{{{{card:{cid}.subject}}}} {other} {{{{card:{cid}.lead.detail.actual|abs_pct}}}}."
+    assert validate(d, pack)["ok"]
+
+
+def test_reported_needs_a_source_and_soft_rules_warn(pack):
+    d = _draft(pack)
+    d["cards"][0]["explanation"] = "Export rules were reported."  # basis stays "reported"
+    d["sources"].append({"url": "https://example.com/b", "title": "B", "publisher": "Example"})
+    d["cards"][0]["title"] = "A record move"
+    v = validate(d, pack)
+    assert [e["rule"] for e in v["errors"]] == ["basis"]
+    rules = {w["rule"] for w in v["warnings"]}
+    assert "uncited_source" in rules
+    assert ("record" in rules) == (pack["cards"][0]["lead"]["n_as_extreme"] != 0)
+
+
+def test_context_evidence_warns(day_results):
+    """On a card whose split is context (a volume, streak or 200-day flag), citing the split warns."""
+    for r in day_results.values():
+        pack = r.data_pack()
+        card = next((c for c in pack["cards"] if (c.get("split") or {}).get("relation") == "context"), None)
+        if card:
+            break
+    else:
+        pytest.skip("no context-evidence card on the fixture days")
+    d = _draft(pack)
+    cid = card["id"]
+    d["cards"] = [{**c, "explanation": "Most of it was the market: {{card:%s.split.market}}." % cid, "basis": "inferred"}
+                  if c["id"] == cid else c for c in d["cards"]]
+    v = validate(d, pack)
+    assert any(w["rule"] == "context_evidence" and cid in w["where"] for w in v["warnings"])
+
+
+def test_draft_command(tmp_path, pack, capsys):
+    from mca import cli
+
+    (tmp_path / "d.json").write_text(json.dumps(_draft(pack)))
+    (tmp_path / "p.json").write_text(json.dumps(pack))
+    assert cli.main(["draft", str(tmp_path / "d.json"), str(tmp_path / "p.json")]) == 0
+    assert "OK: 0 errors" in capsys.readouterr().out

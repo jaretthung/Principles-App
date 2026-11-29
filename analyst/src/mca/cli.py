@@ -134,6 +134,22 @@ def cmd_calibrate(a, s):
     return 0
 
 
+def cmd_draft(a, s):
+    """Render and validate a draft brief against its data pack (both JSON files). Exit 1 on errors."""
+    from . import brief
+
+    draft, pack = json.loads(Path(a.draft).read_text()), json.loads(Path(a.pack).read_text())
+    r = brief.render(draft, pack)
+    v = brief.validate(draft, pack, r)
+    print(r.text())
+    for kind in ("errors", "warnings"):
+        for e in v[kind]:
+            print(f"{kind[:-1].upper():<7} {e['where']}: [{e['rule']}] {e['detail']}")
+    print(f"\n{'OK' if v['ok'] else 'REJECTED'}: {len(v['errors'])} errors, {len(v['warnings'])} warnings, "
+          f"{v['checked']['references']} references in {v['checked']['fields']} fields")
+    return 0 if v["ok"] else 1
+
+
 def cmd_exdiv(a, s):
     """On SPY's ex-dividend days, does the benchmark check read "gap"? (Read-only.)"""
     from .data import eodhd
@@ -288,6 +304,10 @@ def main(argv: list[str] | None = None) -> int:
     cb.add_argument("--detail", action="store_true",
                     help="also split by period, leave own_way out, and test own_way's beta window and rule halves")
     cb.set_defaults(fn=cmd_calibrate)
+    dr = sub.add_parser("draft", help="render and validate a Phase 2 draft brief against its data pack")
+    dr.add_argument("draft")
+    dr.add_argument("pack")
+    dr.set_defaults(fn=cmd_draft)
     ed = sub.add_parser("exdiv", help="the benchmark check on SPY's ex-dividend days (read-only)")
     ed.add_argument("--years", type=float, default=2.0)
     ed.set_defaults(fn=cmd_exdiv)
