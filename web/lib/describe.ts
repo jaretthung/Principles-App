@@ -1,0 +1,82 @@
+/**
+ * One plain sentence per check result, built only from data-pack values.
+ * Mirrors analyst/src/mca/report.py `describe`, with direction stated in words
+ * as well as by the sign, so up and down never depend on colour.
+ */
+import type { Card, CheckResult } from "./types";
+import { corr, num, pct, ratio } from "./format";
+
+const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const s = (v: unknown): string => (typeof v === "string" ? v : "");
+
+const moved = (x: number | null) => (x === null ? "moved" : x >= 0 ? "rose" : "fell");
+
+export const CHECK_LABELS: Record<string, string> = {
+  size: "Size",
+  volume: "Volume",
+  own_way: "Went its own way",
+  broken_pair: "Broken relationship",
+  under_surface: "Under the surface",
+  fear_gauge: "Fear gauge mismatch",
+  streak: "Streaks and extremes",
+  data_surprise: "Data surprise",
+  news_spike: "News spike",
+};
+
+/** The instrument a card is about, e.g. "JNJ" for "JNJ:200d", "SPY and TLT" for "SPY|TLT". */
+export function subjectName(subject: string): string {
+  if (subject.includes("|")) return subject.split("|").join(" and ");
+  if (subject.startsWith("topic:")) return subject.slice(6);
+  if (subject.startsWith("event:") || subject.startsWith("market:")) return subject.split(":")[1] ?? subject;
+  return subject.split(":")[0] ?? subject;
+}
+
+export function describe(r: CheckResult): string {
+  const d = r.detail ?? {};
+  const name = subjectName(r.subject);
+  switch (r.check) {
+    case "size": {
+      const v = n(r.value);
+      return `${name} ${moved(v)} ${pct(v)}.`;
+    }
+    case "volume":
+      return `${name} traded ${ratio(n(d.ratio_to_20d))} its 20-day average volume.`;
+    case "own_way":
+      return `${name} ${moved(n(d.actual))} ${pct(n(d.actual))} when its usual link to ${s(d.driver)} implied ${pct(n(d.expected))}, leaving ${pct(n(d.residual))} unexplained.`;
+    case "broken_pair":
+      return `${s(d.a)} ${moved(n(d.return_a))} ${pct(n(d.return_a))} and ${s(d.b)} ${moved(n(d.return_b))} ${pct(n(d.return_b))}. They usually move ${s(d.usually) === "opposite" ? "in opposite directions" : "together"} (60-day correlation ${corr(n(d.rho_60d))}).`;
+    case "under_surface": {
+      const m = s(d.measure) || name;
+      if ("share_up" in d)
+        return `${pct(n(d.share_up), { digits: 0, sign: false })} of stocks rose, against ${pct(n(d.expected_share_up), { digits: 0, sign: false })} expected for an S&P 500 move of ${pct(n(d.spy_return))}.`;
+      if ("gap" in d) return `${m}: a gap of ${pct(n(d.gap))} with the S&P 500 at ${pct(n(d.spy_return))}.`;
+      return `${m}: a spread of ${pct(n(d.spread), { sign: false })} between ${s(d.best)} (best) and ${s(d.worst)} (worst).`;
+    }
+    case "fear_gauge":
+      return `The VIX ${moved(n(d.vix_change_pct))} ${pct(n(d.vix_change_pct), { digits: 1 })} to ${num(n(d.vix))}, when an S&P 500 move of ${pct(n(d.spy_return))} usually comes with ${pct(n(d.expected_change_pct), { digits: 1 })}.`;
+    case "streak": {
+      if (s(d.measure) === "run length") {
+        const run = n(d.run) ?? 0;
+        return `${name} has ${run >= 0 ? "risen" : "fallen"} ${num(Math.abs(run), 0)} days in a row.`;
+      }
+      const dist = n(d.distance);
+      return `${name} is ${pct(dist === null ? null : Math.abs(dist), { digits: 1, sign: false })} ${dist !== null && dist < 0 ? "below" : "above"} its 200-day average.`;
+    }
+    case "data_surprise":
+      return `${s(d.name) || name}: actual ${String(d.actual ?? "n/a")} against ${String(d.expected ?? "n/a")} expected.`;
+    case "news_spike":
+      return `Coverage of “${name}” reached ${pct(n(d.share_of_coverage), { digits: 3, sign: false })} of world news.`;
+    default:
+      return `${name}.`;
+  }
+}
+
+/** Stable card id: the analyst's when present, otherwise the lead's check and subject. */
+export function cardId(c: Card): string {
+  return c.id ?? `${c.check}:${c.subject}`;
+}
+
+/** A DOM-safe version of the card id, for anchors. */
+export function cardAnchor(c: Card): string {
+  return `card-${cardId(c).replace(/[^A-Za-z0-9_-]+/g, "-")}`;
+}

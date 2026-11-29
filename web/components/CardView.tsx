@@ -1,0 +1,70 @@
+import type { BriefStatus, Card, Verdict } from "@/lib/types";
+import { cardAnchor, cardId, describe, subjectName } from "@/lib/describe";
+import { num, rarity, z } from "@/lib/format";
+import { explanationFor } from "@/lib/explanation";
+import { Explanation } from "./Explanation";
+
+const SHOWN_MEMBERS = 8;
+
+/**
+ * One event. Reads in a fixed order: what happened, how rare it was, why
+ * (Phase 2), then what backs it up.
+ */
+export function CardView({
+  card, rank, status, verdict, tests,
+}: { card: Card; rank: number; status: BriefStatus; verdict: Verdict; tests: number }) {
+  const id = cardAnchor(card);
+  const lead = card.lead;
+  const detail = lead.detail ?? {};
+  const r = rarity({
+    percentile: lead.percentile,
+    n_history: lead.n_history,
+    n_as_extreme: lead.n_as_extreme,
+    history_since: typeof detail.history_since === "string" ? detail.history_since : null,
+  });
+  const others = card.members.filter((m) => m !== lead.subject);
+
+  return (
+    <article className="card" id={id} aria-labelledby={`${id}-title`} data-card-id={cardId(card)}>
+      <div className="card__head">
+        <span className="card__rank"><span className="visually-hidden">Rank </span>{rank}</span>
+        <span className="chip">{card.label}</span>
+        <h3 id={`${id}-title`}>{subjectName(card.subject)}</h3>
+      </div>
+
+      <p>{describe(lead)}</p>
+
+      <p className="card__rarity">
+        {r.text}.{" "}
+        <span className="card__z">Robust z {z(lead.z)}.</span>
+      </p>
+
+      {verdict === "quiet" && (
+        <p className="card__chance-note" data-testid="card-chance-note">
+          With {num(tests, 0)} tests a day, a few moves this rare turn up by chance alone.
+        </p>
+      )}
+
+      <Explanation value={explanationFor(cardId(card), status)} headingId={`${id}-why`} />
+
+      {others.length > 0 && (
+        <div className="members">
+          <p className="members__label">
+            Grouped with {num(others.length, 0)} related {others.length === 1 ? "move" : "moves"}: {card.grouped_because}.
+          </p>
+          <ul aria-label="Related moves">
+            {others.slice(0, SHOWN_MEMBERS).map((m) => <li key={m}>{subjectName(m)}</li>)}
+          </ul>
+          {others.length > SHOWN_MEMBERS && (
+            <details>
+              <summary>Show {num(others.length - SHOWN_MEMBERS, 0)} more</summary>
+              <ul aria-label="More related moves">
+                {others.slice(SHOWN_MEMBERS).map((m) => <li key={m}>{subjectName(m)}</li>)}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}

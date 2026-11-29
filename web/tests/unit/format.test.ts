@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import {
+  MINUS, bp, corr, flagsVsChance, num, pct, ratio, rarity, share, z,
+} from "@/lib/format";
+
+describe("pct (signed returns)", () => {
+  it("always shows a sign, two decimals", () => {
+    expect(pct(0.012849)).toBe("+1.28%");
+    expect(pct(0)).toBe("+0.00%");
+  });
+  it("uses the true minus sign, not a hyphen", () => {
+    expect(pct(-0.0401)).toBe(`${MINUS}4.01%`);
+    expect(pct(-0.0401)).not.toContain("-");
+    expect(MINUS).toBe("−");
+  });
+  it("does not print negative zero", () => {
+    expect(pct(-0.00001)).toBe("+0.00%");
+  });
+  it("can be unsigned", () => {
+    expect(pct(0.0771, { sign: false })).toBe("7.71%");
+  });
+});
+
+describe("missing values", () => {
+  it.each([null, undefined, Number.NaN, Number.POSITIVE_INFINITY])("%s renders n/a", (v) => {
+    expect(pct(v as number)).toBe("n/a");
+    expect(z(v as number)).toBe("n/a");
+    expect(bp(v as number)).toBe("n/a");
+    expect(corr(v as number)).toBe("n/a");
+    expect(ratio(v as number)).toBe("n/a");
+    expect(num(v as number)).toBe("n/a");
+  });
+});
+
+describe("other formats", () => {
+  it("basis points, z, correlation, ratio", () => {
+    expect(bp(3.2)).toBe("+3 bp");
+    expect(bp(-12.6)).toBe(`${MINUS}13 bp`);
+    expect(z(6.66)).toBe("+6.7");
+    expect(z(-11.12)).toBe(`${MINUS}11.1`);
+    expect(corr(-0.4575)).toBe(`${MINUS}0.46`);
+    expect(ratio(3.9)).toBe("3.9×");
+    expect(num(24.74, 1)).toBe("24.7");
+    expect(num(2520, 0)).toBe("2,520");
+  });
+  it("share of days floors, so a near-maximum never reads 100%", () => {
+    expect(share(0.99996)).toBe("99.9%");
+    expect(share(0.44206)).toBe("44.2%");
+    expect(share(1)).toBe("100%");
+  });
+});
+
+describe("rarity", () => {
+  const base = { n_history: 2520, history_since: "2014-02-13" };
+
+  it("top of the scale: the largest of the days counted, not a bigger ratio", () => {
+    const r = rarity({ ...base, percentile: 1 });
+    expect(r.kind).toBe("largest");
+    expect(r.text).toBe("The largest of the 2,520 days on record (since 2014)");
+  });
+
+  it("uses the stored integer count when the analyst provides it", () => {
+    const r = rarity({ ...base, percentile: 0.9988, n_as_extreme: 3 });
+    expect(r.kind).toBe("count");
+    expect(r.text).toBe("As large on 3 of the past 2,520 days (about 1 in 840)");
+  });
+
+  it("n_as_extreme of 0 is the largest even if the percentile float is below 1 (ties)", () => {
+    expect(rarity({ ...base, percentile: 0.9998, n_as_extreme: 0 }).kind).toBe("largest");
+  });
+
+  it("rounding at the 100% boundary: a percentile just under 1 is never called the largest", () => {
+    // percentile = 1 - 0.5/n is one tie at the top, counted half.
+    const r = rarity({ ...base, percentile: 1 - 0.5 / 2520 });
+    expect(r.kind).toBe("count");
+    expect(r.text).toBe("As large on 1 of the past 2,520 days");
+  });
+
+  it("N never exceeds the number of days counted", () => {
+    for (const k of [1, 2, 3, 7, 11, 25]) {
+      const r = rarity({ ...base, percentile: 0.99, n_as_extreme: k });
+      expect(r.oneIn ?? 0).toBeLessThanOrEqual(2520);
+    }
+  });
+
+  it("drops the ratio when the move is common", () => {
+    const r = rarity({ ...base, percentile: 0.5, n_as_extreme: 1260 });
+    expect(r.text).toBe("As large on 1,260 of the past 2,520 days");
+  });
+
+  it("omits 'since' when the start date is unknown", () => {
+    expect(rarity({ n_history: 400, percentile: 1 }).text).toBe("The largest of the 400 days on record");
+  });
+
+  it("reports unknown without history", () => {
+    expect(rarity({ n_history: 0, percentile: null }).kind).toBe("unknown");
+  });
+});
+
+describe("flags vs chance", () => {
+  it("states the multiple when flags exceed chance", () => {
+    expect(flagsVsChance(64, 5.17)).toBe("about 12 times what chance alone produces");
+    expect(flagsVsChance(13, 5.2)).toBe("about 2.5 times what chance alone produces");
+  });
+  it("says fewer or about the same otherwise", () => {
+    expect(flagsVsChance(2, 5.19)).toBe("fewer than chance alone produces");
+    expect(flagsVsChance(5, 5.19)).toBe("about what chance alone produces");
+    expect(flagsVsChance(6, 5.19)).toBe("about what chance alone produces");
+  });
+});
+
+import { vsChanceShort } from "@/lib/format";
+import { aboutExpected } from "@/lib/verdict";
+
+describe("day list short forms", () => {
+  it("vs chance", () => {
+    expect(vsChanceShort(64, 5.17)).toBe("12×");
+    expect(vsChanceShort(13, 5.2)).toBe("2.5×");
+    expect(vsChanceShort(6, 5.19)).toBe("about the same");
+    expect(vsChanceShort(2, 5.19)).toBe("fewer");
+  });
+  it("expected count", () => {
+    expect(aboutExpected(5.17)).toBe("about 5");
+    expect(aboutExpected(0.2)).toBe("fewer than 1");
+  });
+});
+
+import { delta } from "@/lib/format";
+it("delta", () => {
+  expect(delta(2.24)).toBe("+2.2");
+  expect(delta(-0.91)).toBe("−0.9");
+  expect(delta(undefined)).toBe("n/a");
+});

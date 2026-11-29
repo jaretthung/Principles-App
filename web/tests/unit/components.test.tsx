@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { DataQuality } from "@/components/DataQuality";
+import { Explanation } from "@/components/Explanation";
+import { CardView } from "@/components/CardView";
+import { MINUS } from "@/lib/format";
+import type { Card } from "@/lib/types";
+import fixtures from "@/fixtures/briefs.json";
+
+describe("data-quality notice", () => {
+  it("renders nothing when the pack has no suspects", () => {
+    expect(renderToStaticMarkup(<DataQuality rows={[]} />)).toBe("");
+  });
+  it("lists held-back moves with their reason", () => {
+    const html = renderToStaticMarkup(
+      <DataQuality rows={[{ ticker: "XYZ", return: -0.62, reason: "move beyond 45% for a stock" }]} />,
+    );
+    expect(html).toContain("Held back until the data is confirmed");
+    expect(html).toContain(`XYZ ${MINUS}62.00%`);
+    expect(html).toContain("move beyond 45% for a stock");
+  });
+});
+
+describe("explanation slot: every Phase 2 state has a place", () => {
+  const src = [{ title: "Chipmaker cuts guidance", url: "https://example.com/a", publisher: "Example Wire" }];
+  it.each([
+    [{ state: "not_written" as const }, "No explanation yet"],
+    [{ state: "held_back" as const }, "held back"],
+    [{ state: "explained" as const, text: "A supplier warned on orders.", timing: "news_preceded" as const, sources: src }, "News came first"],
+    [{ state: "no_clear_cause" as const, timing: "unknown" as const, sources: [] }, "No clear cause found"],
+  ])("%o", (value, expected) => {
+    const html = renderToStaticMarkup(<Explanation value={value} headingId="x" />);
+    expect(html).toContain(expected);
+    expect(html).toContain(`data-state="${value.state}"`);
+  });
+  it("links sources", () => {
+    const html = renderToStaticMarkup(
+      <Explanation value={{ state: "explained", text: "t", timing: "concurrent", sources: src }} headingId="x" />,
+    );
+    expect(html).toContain('href="https://example.com/a"');
+  });
+});
+
+describe("cards", () => {
+  const quiet = fixtures.briefs.find((b) => b.data_pack.chance.verdict === "quiet")!;
+  const card = quiet.data_pack.cards[0] as unknown as Card;
+  it("a quiet day's card carries the chance note", () => {
+    const html = renderToStaticMarkup(<CardView card={card} rank={1} status="stats_only" verdict="quiet" tests={517} />);
+    expect(html).toContain("turn up by chance alone");
+  });
+  it("an unusual day's card does not", () => {
+    const html = renderToStaticMarkup(<CardView card={card} rank={1} status="stats_only" verdict="unusual" tests={517} />);
+    expect(html).not.toContain("turn up by chance alone");
+  });
+  it("is keyed by a stable id, not its position", () => {
+    const html = renderToStaticMarkup(<CardView card={card} rank={3} status="stats_only" verdict="quiet" tests={517} />);
+    expect(html).toContain(`data-card-id="${card.check}:${card.subject}"`);
+  });
+});
