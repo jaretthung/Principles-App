@@ -89,3 +89,19 @@ def test_the_check_never_changes_scores(panel, plants):
     fred_a = [c for c in a.benchmark["comparisons"] if c["against"] == "SP500"]
     fred_b = next(c for c in b.benchmark["comparisons"] if c["against"] == "SP500")
     assert fred_b["state"] == "gap" and (not fred_a or fred_a[0]["state"] == "unchecked")
+
+
+def test_synthetic_spy_tracks_its_members_except_on_the_planted_days(panel, plants):
+    # SPY is built from its members, so the benchmark check reads ok on ordinary days, and the
+    # fixtures cover the other states: a gap today, a gap earlier in the window only, unchecked.
+    from mca.stats.quality import index_from_members
+
+    gap = (panel.close["SPY"].pct_change(fill_method=None) - index_from_members(panel)).dropna().abs()
+    planted = {plants.spy_gap, panel.dates[panel.dates.get_loc(plants.spy_gap_earlier) - 2]}
+    assert set(gap[gap > 0.005].index) == planted
+    states = {d: (b["state"], b["state_today"]) for d in
+              (plants.chip_crash, plants.spy_gap, plants.spy_gap_earlier, plants.spy_unchecked)
+              for b in [benchmark.check(panel, d)]}
+    assert states == {plants.chip_crash: ("ok", "ok"), plants.spy_gap: ("gap", "gap"),
+                      plants.spy_gap_earlier: ("gap", "ok"), plants.spy_unchecked: ("unchecked", "unchecked")}
+    assert plants.missing_members and panel.close.loc[plants.spy_unchecked, plants.missing_members].isna().all()
