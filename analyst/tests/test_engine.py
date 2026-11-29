@@ -205,3 +205,9 @@ def test_named_busy_day_scores_busy(panel, plants):
 
     res = run_day(panel, plants.busy)
     assert res.chance.verdict == "busy", (res.chance.flags, res.chance.expected)
+
+
+def test_cards_rank_by_the_count_they_show(day_results):
+    for res in day_results.values():
+        shown = [c["lead"]["n_as_extreme"] / c["lead"]["n_history"] for c in res.cards]
+        assert shown == sorted(shown), shown
