@@ -40,6 +40,7 @@ class Panel:
     events: pd.DataFrame = field(default_factory=pd.DataFrame)  # calendar_events rows
     news_volume: pd.DataFrame = field(default_factory=pd.DataFrame)  # date x topic, share of coverage
     intraday: dict[str, pd.DataFrame] = field(default_factory=dict)   # ticker -> 5-minute bars for the day
+    corrections: list[str] = field(default_factory=list)  # vendor errors fixed at load (mca/corrections.py)
 
     def __post_init__(self) -> None:
         for name in ("close", "volume", "macro", "news_volume"):

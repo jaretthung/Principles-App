@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from .config import Settings
-from .data import eodhd, finnhub, fomc, fred, gdelt, sp500, stooq, treasury
+from .data import eodhd, finnhub, fomc, fred, gdelt, sp500, stooq, tiingo, treasury
 from .data.http import SourceError
 from .panel import MACRO_SERIES
 from .pipeline import DailyResult, run_day
@@ -235,19 +235,29 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
 FRED_TWIN = {"SPY": "SP500", "QQQ": "NASDAQ100", "DIA": "DJIA"}
 
 
-def second_source(t: str, fred_key: str | None, start) -> tuple[pd.Series, str]:
+def second_source(t: str, fred_key: str | None, start, tiingo_key: str | None = None) -> tuple[pd.Series, str]:
+    """The first independent source that answers: Tiingo (needs a key), Stooq, then FRED's index twin."""
+    errors = []
+    if tiingo_key:
+        try:
+            return tiingo.history(t, tiingo_key, start), "Tiingo"
+        except SourceError as e:
+            errors.append(f"tiingo: {e}")
     try:
         return stooq.history(t), "Stooq"
-    except SourceError:
-        if t in FRED_TWIN and fred_key:
-            return fred.series(FRED_TWIN[t], fred_key, start), f"FRED {FRED_TWIN[t]}"
-        raise
+    except SourceError as e:
+        errors.append(str(e))
+    if t in FRED_TWIN and fred_key:
+        return fred.series(FRED_TWIN[t], fred_key, start), f"FRED {FRED_TWIN[t]}"
+    raise SourceError("; ".join(errors))
 
 
 def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float = 0.005,
-           fred_key: str | None = None, log_fn=print) -> int:
+           fred_key: str | None = None, log_fn=print, tiingo_key: str | None = None) -> int:
     """Phase 0's gate: compare daily returns with a second source (Stooq, or FRED's index twin)."""
     panel = store.load_panel(start=str(today_et() - timedelta(days=int(days * 1.6))))
+    for note in panel.corrections:
+        log_fn(f"correction: {note}")
     bad = 0
     checked, unchecked = [], []
     members = set(panel.sp500_members())
@@ -258,7 +268,7 @@ def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float =
             continue
         mine = panel.close[t].dropna().iloc[-days:]
         try:
-            other, name = second_source(t, fred_key, mine.index[0].date())
+            other, name = second_source(t, fred_key, mine.index[0].date(), tiingo_key)
         except SourceError as e:
             covered = " (covered only in aggregate, by the member check below)" if t in members else ""
             log_fn(f"{t}: UNCHECKED, no second source reachable ({e}){covered}")

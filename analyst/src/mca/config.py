@@ -36,6 +36,7 @@ class Settings:
     eodhd_key: str | None = field(default_factory=lambda: os.environ.get("EODHD_API_KEY"))
     fred_key: str | None = field(default_factory=lambda: os.environ.get("FRED_API_KEY"))
     finnhub_key: str | None = field(default_factory=lambda: os.environ.get("FINNHUB_API_KEY"))
+    tiingo_key: str | None = field(default_factory=lambda: os.environ.get("TIINGO_API_KEY"))
     database_url: str | None = field(default_factory=lambda: os.environ.get("DATABASE_URL"))
     cache_dir: Path = field(default_factory=lambda: Path(os.environ.get("MCA_CACHE_DIR", "data")))
     user_agent: str = "market-close-analyst/0.1 (personal research tool)"

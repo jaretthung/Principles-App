@@ -143,3 +143,43 @@ def test_gdelt_slow_down_notice_is_an_error(answer, monkeypatch):
     answer["payload"] = "Please limit requests to one every 5 seconds"
     with pytest.raises(http.SourceError):
         gdelt.timeline("tariff")
+
+
+def test_tiingo_parses_adjusted_closes_and_sends_key_in_header(monkeypatch):
+    from mca.data import http, tiingo
+
+    seen = {}
+
+    def get(url, params=None, headers=None, **kw):
+        seen.update(url=url, params=params, headers=headers)
+        return [{"date": "2026-06-25T00:00:00.000Z", "close": 734.3, "adjClose": 732.48},
+                {"date": "2026-06-26T00:00:00.000Z", "close": 734.0, "adjClose": 732.18}]
+
+    monkeypatch.setattr(http, "get", get)
+    s = tiingo.history("SPY", "k3y-value", "2026-06-01")
+    assert list(s.index.strftime("%Y-%m-%d")) == ["2026-06-25", "2026-06-26"]
+    assert s.iloc[-1] == 732.18
+    assert seen["url"].endswith("/spy/prices") and "k3y-value" not in str(seen["params"])
+    assert seen["headers"]["Authorization"] == "Token k3y-value"
+
+
+def test_second_source_prefers_tiingo_then_falls_back(monkeypatch):
+    from mca import jobs
+    from mca.data import http, stooq, tiingo
+
+    monkeypatch.setattr(tiingo, "history", lambda t, k, s=None: pd.Series([1.0], index=pd.to_datetime(["2026-06-26"])))
+    assert jobs.second_source("AAPL", None, "2026-06-01", "key")[1] == "Tiingo"
+
+    def refuse(*a, **k):
+        raise http.SourceError("no data")
+
+    monkeypatch.setattr(tiingo, "history", refuse)
+    monkeypatch.setattr(stooq, "history", refuse)
+    monkeypatch.setattr(jobs.fred, "series", lambda *a, **k: pd.Series([1.0]))
+    assert jobs.second_source("SPY", "fk", "2026-06-01", "key")[1] == "FRED SP500"
+    try:
+        jobs.second_source("TLT", "fk", "2026-06-01", "key")
+    except http.SourceError as e:
+        assert "tiingo" in str(e)
+    else:
+        raise AssertionError("TLT has no fallback")

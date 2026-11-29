@@ -14,6 +14,7 @@ from typing import Iterable, Protocol
 import numpy as np
 import pandas as pd
 
+from . import corrections
 from .panel import Panel
 from .stats.types import clean
 
@@ -79,6 +80,7 @@ def build_panel(prices: pd.DataFrame, macro: pd.DataFrame, meta: pd.DataFrame, e
     prices["date"] = pd.to_datetime(prices["date"])
     px = prices["adj_close"].where(prices["adj_close"].notna(), prices["close"])
     close = prices.assign(px=px).pivot_table(index="date", columns="ticker", values="px", aggfunc="last")
+    close, notes = corrections.apply(close)
     volume = prices.pivot_table(index="date", columns="ticker", values="volume", aggfunc="last")
     news = pd.DataFrame()
     mac = pd.DataFrame()
@@ -93,7 +95,7 @@ def build_panel(prices: pd.DataFrame, macro: pd.DataFrame, meta: pd.DataFrame, e
         events = events.copy()
         events["date"] = pd.to_datetime(events["date"])
     return Panel(close=close, volume=volume.reindex(close.index), macro=mac, meta=meta,
-                 events=events, news_volume=news.dropna(how="all"))
+                 events=events, news_volume=news.dropna(how="all"), corrections=notes)
 
 
 def _anomaly_rows(result) -> list[dict]:

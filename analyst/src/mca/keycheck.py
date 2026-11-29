@@ -10,7 +10,7 @@ from datetime import timedelta
 from typing import Callable
 
 from .config import Settings
-from .data import eodhd, finnhub, fred, http
+from .data import eodhd, finnhub, fred, http, tiingo
 
 TABLES = [
     "instruments", "prices_daily", "prices_intraday", "macro_series", "calendar_events",
@@ -124,6 +124,11 @@ def connect_error(e: Exception) -> str:
     return f"connection failed ({type(e).__name__}; details withheld because they can quote the password)"
 
 
+def _tiingo(key: str):
+    s = tiingo.history("SPY", key, _today() - timedelta(days=14))
+    return [("Tiingo (verify's second source)", len(s) > 0, f"SPY: {len(s)} days, last {s.index[-1].date()}" if len(s) else "no data")]
+
+
 def _database(url: str):
     import psycopg
 
@@ -157,11 +162,12 @@ def _today():
 
 
 def run(s: Settings, log_fn=print) -> int:
-    secrets = [s.eodhd_key, s.fred_key, s.finnhub_key, s.database_url]
+    secrets = [s.eodhd_key, s.fred_key, s.finnhub_key, s.tiingo_key, s.database_url]
     if s.database_url:
         secrets.append(url_parts(s.database_url)[1])
     checks = [("EODHD_API_KEY", s.eodhd_key, _eodhd), ("FRED_API_KEY", s.fred_key, _fred),
-              ("FINNHUB_API_KEY", s.finnhub_key, _finnhub), ("DATABASE_URL", s.database_url, _database)]
+              ("FINNHUB_API_KEY", s.finnhub_key, _finnhub), ("TIINGO_API_KEY", s.tiingo_key, _tiingo),
+              ("DATABASE_URL", s.database_url, _database)]
     rows: list[tuple[str, bool, str]] = []
     for name, value, fn in checks:
         if not value:

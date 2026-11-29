@@ -40,11 +40,12 @@ and row-level-security tests (CI does this automatically).
 
 ## Set it up for real
 
-1. **Keys.** EODHD (your EOD + Intraday plan), a free FRED key, a free Finnhub key.
+1. **Keys.** EODHD (your EOD + Intraday plan), a free FRED key, a free Finnhub key,
+   and a free Tiingo key (verify's second source for single stocks and ETFs).
 2. **Database.** Create a Supabase project. Copy the *Session pooler*
    connection string (GitHub's runners cannot reach the direct, IPv6-only one).
-3. **GitHub secrets.** Add `EODHD_API_KEY`, `FRED_API_KEY`, `FINNHUB_API_KEY`
-   and `DATABASE_URL` under Settings > Secrets and variables > Actions.
+3. **GitHub secrets.** Add `EODHD_API_KEY`, `FRED_API_KEY`, `FINNHUB_API_KEY`,
+   `TIINGO_API_KEY` and `DATABASE_URL` under Settings > Secrets and variables > Actions.
 4. **Create the tables.** Actions > Manual tasks > `db-init`. (Or paste
    `supabase/migrations/*.sql` into the Supabase SQL editor.)
 5. **Load history.** Manual tasks > `bootstrap`. About 600 EODHD calls,
