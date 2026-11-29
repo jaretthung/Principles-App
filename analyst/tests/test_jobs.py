@@ -145,3 +145,18 @@ def test_one_bad_member_bar_is_found():
     lines = []
     assert jobs._check_members(p, 100, 0.005, lines.append) == 1
     assert "1 days apart" in lines[0] and "AAA" in lines[1]
+
+
+def test_prices_command_shows_stored_rows(tmp_path, fake_sources, capsys, monkeypatch):
+    from mca import cli
+
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, tickers=["SPY"], log_fn=lambda *_: None)
+    monkeypatch.setattr(cli, "_store", lambda _s: store)
+    rows = store.price_rows(["SPY"], "2000-01-01", "2100-01-01")
+    last = pd.to_datetime(rows["date"]).max()
+    start = (last - pd.Timedelta(days=10)).date().isoformat()
+    assert cli.cmd_prices(type("A", (), {"tickers": "SPY", "start": start, "end": last.date().isoformat()})(), s) == 0
+    out = capsys.readouterr().out
+    assert "SPY" in out and "ret_adj" in out and "fresh_close" in out

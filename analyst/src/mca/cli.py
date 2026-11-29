@@ -65,14 +65,25 @@ def cmd_replay(a, s):
         (out / f"replay-{d}.txt").write_text(render(res))
         (out / f"replay-{d}.json").write_text(json.dumps(res.data_pack(), indent=1))
         kind = "dull" if d in dull else "known"
-        ok = res.chance.verdict == "unusual" if kind == "known" else res.chance.verdict == "quiet"
+        # A known day must stand out. A single dull day may be "busy" by chance (with ~5 flags
+        # expected, 10 or more turn up about 4% of the time); it must not be "unusual".
+        ok = res.chance.verdict == "unusual" if kind == "known" else res.chance.verdict != "unusual"
         rows.append((d, kind, res.chance.flags, res.chance.expected, res.chance.verdict, "PASS" if ok else "CHECK",
                      ", ".join(c["subject"] for c in res.cards[:4])))
     print(f"{'date':<11} {'kind':<6} {'flags':>5} {'chance':>6}  {'verdict':<8} {'gate':<5} top cards")
     for d, k, f, e, v, g, top in rows:
         print(f"{d:<11} {k:<6} {f:>5} {e:>6.1f}  {v:<8} {g:<5} {top}")
+    calm = [r for r in rows if r[1] == "dull"]
+    calibrated = True
+    if calm:
+        # The real test of the 1% false-alarm rate: over ordinary days, flags average what chance predicts.
+        got = sum(r[2] for r in calm) / len(calm)
+        exp = sum(r[3] for r in calm) / len(calm)
+        calibrated = got <= 1.5 * exp + 1
+        print(f"\ndull days: {got:.1f} flags on average, {exp:.1f} expected by chance: "
+              + ("PASS" if calibrated else "CHECK (more false alarms than the thresholds promise)"))
     print(f"\nReports written to {out}/replay-*.txt")
-    return 0 if all(r[5] == "PASS" for r in rows) else 1
+    return 0 if calibrated and all(r[5] == "PASS" for r in rows) else 1
 
 
 def cmd_verify(a, s):
@@ -83,6 +94,37 @@ def cmd_check(a, s):
     from . import keycheck
 
     return keycheck.run(s)
+
+
+def cmd_prices(a, s):
+    """Stored rows next to a fresh EODHD fetch: is a bad bar in the store, or still at the source?"""
+    from .data import eodhd
+
+    tickers = a.tickers.split(",")
+    lo = (pd.Timestamp(a.start) - pd.Timedelta(days=7)).date().isoformat()
+    rows = _store(s).price_rows(tickers, lo, a.end)
+    for t in tickers:
+        mine = rows[rows["ticker"] == t].copy()
+        mine["date"] = pd.to_datetime(mine["date"])
+        mine = mine.set_index("date").sort_index()
+        for c in ("close", "adj_close", "volume"):
+            mine[c] = pd.to_numeric(mine[c])
+        try:
+            fresh = eodhd.history(jobs.symbol(t), s.eodhd_key, lo, a.end) if s.eodhd_key else pd.DataFrame()
+        except Exception as e:  # noqa: BLE001
+            print(f"{t}: fresh fetch failed ({type(e).__name__})")
+            fresh = pd.DataFrame()
+        df = pd.DataFrame({
+            "close": mine["close"], "adj": mine["adj_close"], "volume": mine["volume"],
+            "ret_close": mine["close"].pct_change(), "ret_adj": mine["adj_close"].pct_change(),
+        })
+        if not fresh.empty:
+            df["fresh_close"] = fresh["close"].reindex(df.index)
+            df["fresh_adj"] = fresh["adj_close"].reindex(df.index)
+        df = df.loc[pd.Timestamp(a.start):]
+        print(f"\n{t}")
+        print(df.to_string(float_format=lambda v: f"{v:,.4f}" if abs(v) < 1 else f"{v:,.2f}"))
+    return 0
 
 
 def cmd_history_test(a, s):
@@ -152,6 +194,12 @@ def main(argv: list[str] | None = None) -> int:
 
     ck = sub.add_parser("check", help="test each API key and the database connection (prints no keys)")
     ck.set_defaults(fn=cmd_check)
+
+    pr = sub.add_parser("prices", help="print stored price rows beside a fresh EODHD fetch, to inspect a suspect bar")
+    pr.add_argument("tickers")
+    pr.add_argument("start")
+    pr.add_argument("end")
+    pr.set_defaults(fn=cmd_prices)
 
     h = sub.add_parser("history-test", help="score a principle spec (JSON file or string) against history")
     h.add_argument("spec")

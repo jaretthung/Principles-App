@@ -32,6 +32,7 @@ class Store(Protocol):
     def upsert_macro(self, df: pd.DataFrame) -> None: ...
     def upsert_events(self, df: pd.DataFrame) -> None: ...
     def instruments(self) -> pd.DataFrame: ...
+    def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame: ...
     def load_panel(self, start: str | None = None) -> Panel: ...
     def save_day(self, result, report_text: str) -> None: ...
 
@@ -176,6 +177,11 @@ class CacheStore:
     def instruments(self) -> pd.DataFrame:
         return self._read("instruments", ["ticker", *INSTRUMENT_COLS]).set_index("ticker")
 
+    def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame:
+        df = self._read("prices", PRICE_COLS)
+        d = pd.to_datetime(df["date"])
+        return df[df["ticker"].isin(tickers) & (d >= pd.Timestamp(start)) & (d <= pd.Timestamp(end))]
+
     def upsert_prices(self, df: pd.DataFrame) -> None:
         self._merge("prices", df, ["ticker", "date"], PRICE_COLS)
 
@@ -295,6 +301,11 @@ class PgStore:
 
     def instruments(self) -> pd.DataFrame:
         return self._frame(f"select ticker, {', '.join(INSTRUMENT_COLS)} from instruments").set_index("ticker")
+
+    def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame:
+        return self._frame(f"select {', '.join(PRICE_COLS)} from prices_daily "
+                           "where ticker = any(%s) and date between %s and %s order by ticker, date",
+                           (tickers, start, end))
 
     def upsert_prices(self, df: pd.DataFrame) -> None:
         x = df.copy()
