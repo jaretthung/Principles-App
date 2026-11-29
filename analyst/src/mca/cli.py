@@ -135,6 +135,19 @@ def cmd_calibrate(a, s):
     return 0
 
 
+def cmd_magnitude(a, s):
+    """Replay a stored calibration.json for a second route to "unusual" by magnitude (read-only)."""
+    from . import calibration
+
+    data = json.loads(Path(a.file).read_text())
+    m = calibration.magnitude_report(data["days"], data.get("known", []))
+    print(calibration.render_magnitude(m))
+    out = Path(a.reports)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "magnitude.json").write_text(json.dumps(clean(m), indent=1))
+    return 0
+
+
 def cmd_draft(a, s):
     """Render and validate a draft brief against its data pack (both JSON files). Exit 1 on errors."""
     from . import brief
@@ -400,6 +413,11 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("date")
     an.add_argument("--reports", default="reports")
     an.set_defaults(fn=cmd_analyse)
+
+    mg = sub.add_parser("magnitude", help="replay a stored calibration.json for a magnitude route to unusual")
+    mg.add_argument("file")
+    mg.add_argument("--reports", default="reports")
+    mg.set_defaults(fn=cmd_magnitude)
 
     rp = sub.add_parser("replay", help="Phase 1's gate: replay known days and dull days")
     rp.add_argument("dates", nargs="*", help=f"default: {', '.join(jobs.KNOWN_DAYS)}")
