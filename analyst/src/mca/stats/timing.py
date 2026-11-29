@@ -34,7 +34,9 @@ driver's path (the fit's daily intercept is left out). Streak cards time
 today's leg only.
 
 Bars are never filled in. Missing or thin bars make the timing "unavailable"
-with the reason; a move too small to time is "small_move". Every threshold,
+with the reason; a move too small to time is "small_move": under a floor,
+or under a quarter of the day's own range (a choppy day that ends near flat,
+where shares of the net move would be noise). Every threshold,
 including Phase 2's cause-fit cut-offs, is in RULES: they are first guesses.
 """
 
@@ -64,6 +66,7 @@ class Rules:
     edge_minutes: int = 15              # first bar must start this close to the open, last end this close to the close
     min_move: float = 0.002             # a move under 0.2% ...
     min_move_vs_typical: float = 0.25   # ... or under a quarter of a typical day's move is too small to time
+    min_move_vs_range: float = 0.25     # ... or under a quarter of the path's own high-to-low range (a choppy day)
     close_mismatch: float = 0.03        # last bar vs official close; beyond this the bars are not today's
     one_way_max: float = 0.25           # against and giveback both at most this: one_way
     reversed_min: float = 0.5           # against or giveback at least this: reversed
@@ -158,7 +161,7 @@ def summarise(day, path: pd.Series, rules: Rules = RULES) -> dict:
     sh = path / move
     reached, when = {}, {}
     for q in (25, 50, 75):
-        t = sh.index[(sh >= q / 100).to_numpy().argmax()]
+        t = sh.index[(sh >= q / 100 - 1e-9).to_numpy().argmax()]  # tolerance: a share exactly on a quartile
         reached[f"p{q}"] = "overnight" if t <= o else clock.iso(t)
         when[f"p{q}"] = _phase(t, o, c)
     noon = o.normalize() + pd.Timedelta(hours=12)
@@ -214,6 +217,13 @@ def for_card(card: dict, day, sessions: dict[str, dict], returns: dict[str, floa
                 "reason": f"a move of {move:+.2%} is too small to time", **base}
     out = summarise(day, path, rules)
     sh = out.pop("series")
+    rng = float(max(path.max(), 0.0) - min(path.min(), 0.0))  # the prior close (0) is on the path too
+    if abs(move) < rules.min_move_vs_range * rng:
+        # Shares of a small net move on a wide-ranging day are noise; the path's shape is not.
+        return {"applicable": True, "status": "small_move", "measure": measure, "move": move, "range": rng,
+                "path": out["path"],
+                "reason": f"a net move of {move:+.2%} is under {rules.min_move_vs_range:.0%} of the day's "
+                          f"{rng:.2%} range, so the timing of the net move would be noise", **base}
     # The share in place at the open and at each bar's end, for the cause-fit rule; not for prose.
     out["curve"] = {"times": [f"{t:%H:%M}" for t in sh.index], "share": [round(float(v), 4) for v in sh]}
     return {"applicable": True, "status": "ok", "measure": measure, **out, "bars": nbars,

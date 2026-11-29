@@ -94,12 +94,12 @@ def test_late_day_move_lands_in_the_last_half_hour():
 
 
 def test_round_trip_is_reversed():
-    # Up 5% by noon, back to +1% at the close: gave back four times the final move.
-    t = run(DAY, lambda m: 100 + 5 * min(m, 150) / 150 - 4 * max(0, m - 150) / 240)
-    assert t["path"]["shape"] == "reversed"
-    assert t["path"]["giveback"] == pytest.approx(4.0)
+    # Up 5% by noon, back to +2% at the close: gave back one and a half times the final move.
+    t = run(DAY, lambda m: 100 + 5 * min(m, 150) / 150 - 3 * max(0, m - 150) / 240)
+    assert t["status"] == "ok" and t["path"]["shape"] == "reversed"
+    assert t["path"]["giveback"] == pytest.approx(1.5)
     assert t["path"]["high_at"] == "2026-03-09T12:00:00-04:00"
-    assert t["reached_phase"]["p75"] == "first_30_minutes"
+    assert t["reached"]["p75"] == "2026-03-09T10:15:00-04:00"   # 1.5% of a 5%-in-150-minute climb
     assert t["shares"]["afternoon"] < 0     # the afternoon went against the day's move
 
 
@@ -235,3 +235,15 @@ def test_time_probe_command(monkeypatch, capsys):
     assert cli.main(["intraday", "--time", f"ACME@{DAY}"]) == 0
     out = capsys.readouterr().out
     assert "half done overnight" in out and '"shape": "one_way"' in out
+
+
+def test_a_choppy_day_ending_near_flat_is_a_small_move():
+    # Up 3% by noon, then back to +0.4%: the net move is a seventh of the range.
+    t = run(DAY, lambda m: 100 + 3 * min(m, 150) / 150 - 2.6 * max(0, m - 150) / 240)
+    assert t["status"] == "small_move" and "range" in t["reason"]
+    assert t["path"]["shape"] == "reversed" and "shares" not in t and "reached" not in t
+
+
+def test_a_one_way_fall_is_not_choppy():
+    t = run(DAY, lambda m: 100 - 3 * m / 390)
+    assert t["status"] == "ok" and t["path"]["shape"] == "one_way"
