@@ -16,7 +16,7 @@ import pandas as pd
 
 from .config import Settings
 from .panel import Panel
-from .stats import analogs, checks, comovement, decompose, events, features, flags, quality
+from .stats import analogs, benchmark, checks, comovement, decompose, events, features, flags, quality
 from .stats.types import CheckResult, clean
 
 GLANCE = ["SPY", "QQQ", "IWM", "RSP", "TLT", "HYG", "GLD", "USO", "UUP", "BTC-USD", "SOXX"]
@@ -46,6 +46,7 @@ class DailyResult:
     suspects: pd.DataFrame
     relationship_rows: pd.DataFrame = field(default_factory=pd.DataFrame)
     timings: dict = field(default_factory=dict)
+    benchmark: dict = field(default_factory=dict)
 
     def data_pack(self) -> dict[str, Any]:
         """Everything the brief may cite, JSON-safe."""
@@ -59,6 +60,7 @@ class DailyResult:
             },
             "glance": self.glance,
             "macro_glance": self.macro_glance,
+            "benchmark": self.benchmark,
             "cards": self.cards,
             "sector_table": self.sector_table.to_dict("records"),
             "index_drivers": self.drivers.to_dict("records"),
@@ -196,6 +198,13 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
     assign_card_ids(cards)
     tm["cards"] = time.perf_counter() - t0
 
+    try:
+        bench = benchmark.check(p, asof)
+    except Exception as e:  # noqa: BLE001 - a reporting check must never stop the day's run
+        bench = {"state": "unchecked", "lines": [], "comparisons": [],
+                 "note": f"Benchmark check failed ({type(e).__name__}); nothing was compared."}
+    tm["benchmark"] = time.perf_counter() - t0
+
     feat = features.compute(p)
     analog_days = analogs.similar_conditions(feat, asof, w.analog_k, w.analog_min_gap)
     analog_out = analogs.outcomes(p.close["SPY"], analog_days["date"], asof, w.horizons) if p.has("SPY") and not analog_days.empty else {}
@@ -222,7 +231,7 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
         features=feat.loc[asof].to_dict() if asof in feat.index else {},
         analog_days=analog_days, analog_outcomes=analog_out,
         edges=decompose.edges(p, asof),
-        suspects=sus,
+        suspects=sus, benchmark=bench,
     )
     cm_tickers = result.comovement.get("tickers", [])
     if with_relationships and cm_tickers:

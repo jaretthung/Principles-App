@@ -28,6 +28,10 @@ MACRO_SERIES = {
     "DTWEXBGS": "Trade-weighted US dollar index (broad)",
     "DCOILWTICO": "WTI crude oil spot",
     "T10YIE": "10-year breakeven inflation",
+    # Index levels, for the benchmark check (stats/benchmark.py); never scored.
+    "SP500": "S&P 500 index level",
+    "NASDAQ100": "Nasdaq-100 index level",
+    "DJIA": "Dow Jones Industrial Average level",
 }
 
 

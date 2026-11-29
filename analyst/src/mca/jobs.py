@@ -16,6 +16,7 @@ from .data.http import SourceError
 from .panel import MACRO_SERIES
 from .pipeline import DailyResult, run_day
 from .report import render
+from .stats import benchmark
 from .stats import events as ev_stats
 from .stats import quality
 from .store import Store, macro_long, prices_long
@@ -232,7 +233,7 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
 # -------------------------------------------------------------------- verify
 # Free index series on FRED that an ETF tracks, used when Stooq refuses. They
 # differ from the ETF only by dividends on ex-dividend days, well under 0.5%.
-FRED_TWIN = {"SPY": "SP500", "QQQ": "NASDAQ100", "DIA": "DJIA"}
+FRED_TWIN = {fund: series for fund, (series, _name) in benchmark.TWINS.items()}
 
 
 def second_source(t: str, fred_key: str | None, start, tiingo_key: str | None = None) -> tuple[pd.Series, str]:
