@@ -217,7 +217,7 @@ def test_tickers_needed_adds_own_way_drivers():
     assert timing.tickers_needed(cards) == ["AAA", "XLK", "BBB"]
 
 
-def test_time_probe_command(monkeypatch, capsys):
+def test_time_probe_command(monkeypatch, capsys, tmp_path):
     from mca import cli
     from mca.data import eodhd
 
@@ -231,7 +231,7 @@ def test_time_probe_command(monkeypatch, capsys):
     monkeypatch.setattr(eodhd, "history", lambda *a, **k: daily)
     monkeypatch.setattr(eodhd, "intraday", lambda *a, **k: sess["bars"])
     monkeypatch.delenv("DATABASE_URL", raising=False)
-    monkeypatch.setenv("MCA_CACHE_DIR", "/nonexistent-mca-cache")
+    monkeypatch.setenv("MCA_CACHE_DIR", str(tmp_path / "cache"))  # an empty cache the runner may create
     assert cli.main(["intraday", "--time", f"ACME@{DAY}"]) == 0
     out = capsys.readouterr().out
     assert "half done overnight" in out and '"shape": "one_way"' in out
