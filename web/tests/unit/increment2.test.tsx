@@ -79,6 +79,36 @@ describe("benchmark notice", () => {
     );
     expect(unchecked).toContain("SPY was not checked against its index today; it parted on Nov 29.");
   });
+  it("counts a gap measured two ways (members and FRED) as one fund's one gap, and lists both", () => {
+    const fred = (gaps: ReturnType<typeof g>[]) => ({ ...cmp(gaps), against: "SP500" });
+    const today = renderToStaticMarkup(
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "gap", comparisons: [cmp([g("2024-12-03", 0.0063)]), fred([g("2024-12-03", 0.0061)])] }} date="2024-12-03" />,
+    );
+    expect(today).toContain("SPY parted from its index today");
+    expect(today).toContain("The checks use SPY as a stand-in for the S&amp;P 500, so figures that lean on it carry this gap.");
+    expect(today).toContain("rebuilt from its members).");
+    expect(today).toContain("as published by FRED (SP500)).");
+    expect(today.match(/<li>/g)).toHaveLength(2);
+    const earlier = renderToStaticMarkup(
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", comparisons: [cmp([g("2024-11-29", -0.0057)]), fred([g("2024-11-29", -0.0057)])] }} date="2024-12-03" />,
+    );
+    expect(earlier).toContain("SPY matched its index today; it parted on Nov 29.");
+    expect(earlier).toContain("<summary>Show the earlier gap</summary>");
+    expect(earlier.match(/<li>/g)).toHaveLength(2);
+  });
+  it("names the funds that could not be checked, and those that were", () => {
+    const spy = (against: string) => ({ ...cmp([], "unchecked"), against, state_today: "unchecked" as const });
+    const ok = (fund: string) => ({ ...cmp([], "ok"), fund, against: "FRED", state_today: "ok" as const });
+    const html = renderToStaticMarkup(
+      <BenchmarkNotice benchmark={{ state: "unchecked", state_today: "unchecked", comparisons: [spy("members"), spy("SP500"), ok("QQQ"), ok("DIA")] }} date="2024-05-07" />,
+    );
+    expect(html).toContain("Benchmark not yet checked: it is not known yet whether SPY tracked its index today. QQQ and DIA matched theirs.");
+    // SPY counts as checked when either of its comparisons ran.
+    const half = renderToStaticMarkup(
+      <BenchmarkNotice benchmark={{ state: "unchecked", state_today: "unchecked", comparisons: [spy("members"), { ...spy("SP500"), state: "ok", state_today: "ok" }, ok("QQQ")] }} date="2024-05-07" />,
+    );
+    expect(half).toContain("whether SPY and the other index funds");
+  });
 });
 
 describe("increment 2 formatters", () => {

@@ -9,12 +9,31 @@ function gapSentence(c: BenchmarkComparison, g: BenchmarkGap): string {
   return `${c.fund} closed ${size}${side} the ${c.index} (${c.fund} ${pct(g.fund_return)}, ${c.index} ${pct(g.index_return)}, ${how})`;
 }
 
+const fundsOf = (rows: { c: BenchmarkComparison }[]) => [...new Set(rows.map((r) => r.c.fund))];
+const stateToday = (c: BenchmarkComparison) => c.state_today ?? c.state;
+
+/** "it is not known yet whether SPY tracked its index today. QQQ and DIA matched theirs." */
+function uncheckedText(comparisons: BenchmarkComparison[]): string {
+  const funds = [...new Set(comparisons.map((c) => c.fund))];
+  // A fund counts as checked if any of its comparisons ran (members or FRED).
+  const unchecked = funds.filter((f) => comparisons.filter((c) => c.fund === f).every((c) => stateToday(c) === "unchecked"));
+  if (unchecked.length === 0) return "it is not known yet whether SPY and the other index funds tracked their indexes today.";
+  const one = unchecked.length === 1;
+  const checked = funds.filter((f) => !unchecked.includes(f));
+  return `it is not known yet whether ${andList(unchecked)} tracked ${one ? "its index" : "their indexes"} today.` +
+    (checked.length > 0 ? ` ${andList(checked)} matched ${checked.length === 1 ? "its" : "theirs"}.` : "");
+}
+
 /**
  * Whether the funds the checks use as stand-ins for their indexes (SPY for the
  * S&P 500, and so on) tracked them. Nothing shows when they did. A gap today
  * is a notice, because it changes how today's figures read. A gap only on
  * earlier days of the window is one dated line, with the detail behind a
  * disclosure; an unchecked day says so quietly.
+ *
+ * A fund can be compared two ways (against its index rebuilt from members, and
+ * against the level FRED publishes), so one gap can be measured twice: every
+ * measurement is listed, but headings and counts are of funds and fund-days.
  */
 export function BenchmarkNotice({ benchmark, date }: { benchmark?: Benchmark | null; date: string }) {
   if (!benchmark) return null;
@@ -29,7 +48,7 @@ export function BenchmarkNotice({ benchmark, date }: { benchmark?: Benchmark | n
     if (todayState !== "unchecked") return null;
     return (
       <p className="benchmark-unchecked" data-testid="benchmark-unchecked">
-        Benchmark not yet checked: it is not known yet whether SPY and the other index funds tracked their indexes today.
+        Benchmark not yet checked: {uncheckedText(benchmark.comparisons ?? [])}
       </p>
     );
   }
@@ -51,7 +70,8 @@ export function BenchmarkNotice({ benchmark, date }: { benchmark?: Benchmark | n
   if (today.length === 0) {
     // Only earlier days of the window had a gap: today's figures are not affected,
     // so this is one quiet line, with the detail behind a disclosure.
-    const funds = [...new Set(earlier.map((r) => r.c.fund))];
+    const funds = fundsOf(earlier);
+    const gapDays = new Set(earlier.map((r) => `${r.c.fund} ${r.g.date.slice(0, 10)}`)).size;
     const daysOf = (fund: string) =>
       andList([...new Set(earlier.filter((r) => r.c.fund === fund).map((r) => r.g.date.slice(0, 10)))].map(monthDay));
     const one = funds.length === 1 ? funds[0]! : null;
@@ -66,7 +86,7 @@ export function BenchmarkNotice({ benchmark, date }: { benchmark?: Benchmark | n
       <div className="benchmark-earlier" data-testid="benchmark-earlier">
         <p className="benchmark-earlier__title">{todayPart}; {earlierPart}.</p>
         <details>
-          <summary>{earlier.length === 1 ? "Show the earlier gap" : `Show the ${earlier.length} earlier gaps`}</summary>
+          <summary>{gapDays === 1 ? "Show the earlier gap" : `Show the ${gapDays} earlier gaps`}</summary>
           <p>Earlier, {windowText}:</p>
           {earlierList}
         </details>
@@ -74,15 +94,17 @@ export function BenchmarkNotice({ benchmark, date }: { benchmark?: Benchmark | n
     );
   }
 
+  const todayFunds = fundsOf(today);
+  const oneToday = todayFunds.length === 1 ? today[0]!.c : null;
   return (
     <section className="notice" aria-labelledby="bm-title" data-testid="benchmark-gap">
-      <h2 id="bm-title">{today.length === 1 ? `${today[0]!.c.fund} parted from its index today` : "Index funds parted from their indexes today"}</h2>
+      <h2 id="bm-title">{oneToday ? `${oneToday.fund} parted from its index today` : "Index funds parted from their indexes today"}</h2>
       <ul>
         {today.map(({ c, g }) => <li key={`${c.fund}-${c.against}`}>{gapSentence(c, g)}.</li>)}
       </ul>
       <p>
-        {today.length === 1
-          ? `The checks use ${today[0]!.c.fund} as a stand-in for the ${today[0]!.c.index}, so figures that lean on it carry this gap.`
+        {oneToday
+          ? `The checks use ${oneToday.fund} as a stand-in for the ${oneToday.index}, so figures that lean on it carry this gap.`
           : "The checks use these funds as stand-ins for their indexes, so figures that lean on them carry these gaps."}
       </p>
       {earlier.length > 0 && (

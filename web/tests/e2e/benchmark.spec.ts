@@ -27,7 +27,10 @@ test("a gap today is a notice, before the cards, with today's sentence", async (
   await expectOnly(page, "benchmark-gap");
   const notice = page.getByTestId("benchmark-gap");
   await expect(notice.getByRole("heading", { level: 2 })).toHaveText("SPY parted from its index today");
-  await expect(notice).toContainText("SPY closed 0.61% below the S&P 500 (SPY +2.58%, S&P 500 +3.19%, rebuilt from its members).");
+  // One gap, measured two ways: against the index rebuilt from its members, and as FRED publishes it.
+  await expect(notice.locator("li")).toHaveCount(2);
+  await expect(notice.locator("li").nth(0)).toHaveText("SPY closed 0.61% below the S&P 500 (SPY +2.58%, S&P 500 +3.19%, rebuilt from its members).");
+  await expect(notice.locator("li").nth(1)).toContainText("as published by FRED (SP500))");
   await expect(notice).toContainText("The checks use SPY as a stand-in for the S&P 500");
   const before = await page.evaluate(() => {
     const n = document.querySelector('[data-testid="benchmark-gap"]')!;
@@ -48,8 +51,7 @@ test("a gap on an earlier day only is one dated line, with the detail behind a d
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
   const details = line.locator("details");
   await expect(details).not.toHaveAttribute("open", "");
-  const detail = line.getByText("SPY closed 0.57% below the S&P 500", { exact: false });
-  await expect(detail).toBeHidden();
+  await expect(line.locator("li").first()).toBeHidden();
 
   // The disclosure opens from the keyboard and shows the dated sentence.
   const summary = line.getByText("Show the earlier gap", { exact: true });
@@ -57,9 +59,11 @@ test("a gap on an earlier day only is one dated line, with the detail behind a d
   await page.keyboard.press("Enter");
   await expect(details).toHaveAttribute("open", "");
   await expect(line).toContainText(/Earlier, between \w+, Nov 27 and \w+, Dec 3:/);
-  await expect(line.locator("li")).toHaveCount(1);
-  await expect(line.locator("li time")).toHaveAttribute("datetime", "2024-11-29");
-  await expect(line.locator("li")).toContainText("Nov 29, 2024: SPY closed 0.57% below the S&P 500 (SPY −1.12%, S&P 500 −0.56%, rebuilt from its members).");
+  // The one earlier gap, measured two ways, each dated.
+  await expect(line.locator("li")).toHaveCount(2);
+  for (const t of await line.locator("li time").all()) await expect(t).toHaveAttribute("datetime", "2024-11-29");
+  await expect(line.locator("li").nth(0)).toHaveText("Nov 29, 2024: SPY closed 0.57% below the S&P 500 (SPY −1.12%, S&P 500 −0.56%, rebuilt from its members).");
+  await expect(line.locator("li").nth(1)).toContainText("as published by FRED (SP500))");
   await expectNoA11yViolations(page);
 });
 
@@ -67,8 +71,9 @@ test("a day that could not be checked says so in one quiet line", async ({ page 
   expect(stateOf("2024-05-07")).toMatchObject({ state: "unchecked" });
   await page.goto("/days/2024-05-07");
   await expectOnly(page, "benchmark-unchecked");
+  // Only SPY could not be checked; the funds that were are named too.
   await expect(page.getByTestId("benchmark-unchecked")).toHaveText(
-    "Benchmark not yet checked: it is not known yet whether SPY and the other index funds tracked their indexes today.",
+    "Benchmark not yet checked: it is not known yet whether SPY tracked its index today. QQQ and DIA matched theirs.",
   );
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
   await expectNoA11yViolations(page);
