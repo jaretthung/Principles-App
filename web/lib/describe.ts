@@ -3,7 +3,7 @@
  * Mirrors analyst/src/mca/report.py `describe`, with direction stated in words
  * as well as by the sign, so up and down never depend on colour.
  */
-import type { Card, CheckResult } from "./types";
+import type { Card, CheckResult, EvidenceRelation } from "./types";
 import { corr, movedBy, num, pct, ratio } from "./format";
 
 const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -77,6 +77,22 @@ export function describe(r: CheckResult): string {
     default:
       return `${name}.`;
   }
+}
+
+/** Analyst-supplied phrases in the UI's typography: straight apostrophes become ’. */
+export function typeset(s: string | undefined): string | undefined {
+  return s?.replace(/'/g, "’");
+}
+
+/** Checks whose flag is about today's one-day move, so a split or trigger of that move explains it. */
+const ABOUT_TODAYS_MOVE = new Set(["size", "own_way"]);
+
+/**
+ * Does this evidence explain the flag, or only give context? The analyst says
+ * so in `relation`; older packs fall back to the check type.
+ */
+export function relationOf(card: Card, evidence: { relation?: EvidenceRelation } | null | undefined): EvidenceRelation {
+  return evidence?.relation ?? (ABOUT_TODAYS_MOVE.has(card.check) ? "explains_flag" : "context");
 }
 
 /** Lowercase slug, the same shape as the analyst's ids: ^[a-z0-9]+(-[a-z0-9]+)*$. */

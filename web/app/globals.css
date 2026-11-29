@@ -789,3 +789,9 @@ details.ctx > summary::marker { color: var(--accent); }
   font-variant-numeric: tabular-nums;
 }
 .cases > li + li { margin-top: var(--space-1); }
+.evidence__context {
+  font-size: var(--step--1);
+  color: var(--ink-2);
+  border-left: 3px solid var(--rule-strong);
+  padding-left: var(--space-2);
+}

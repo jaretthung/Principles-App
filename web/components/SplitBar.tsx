@@ -15,7 +15,17 @@ const finite = (x: unknown): x is number => typeof x === "number" && Number.isFi
  * only cue. The bars are hidden from screen readers; the sentence and the
  * printed values carry everything.
  */
-export function SplitBar({ split, headingId }: { split: Split; headingId: string }) {
+export function SplitBar({
+  split, headingId, context = false, flagMeasures, otherMethodAbove = false,
+}: {
+  split: Split;
+  headingId: string;
+  /** The card flagged something other than today's move: say so, so the split is not read as explaining it. */
+  context?: boolean;
+  flagMeasures?: string;
+  /** The card's own sentence already gives an "unexplained" figure by another method (went its own way). */
+  otherMethodAbove?: boolean;
+}) {
   const t = split.ticker;
   const fund = split.sector_fund || null;
   const parts = [
@@ -29,10 +39,17 @@ export function SplitBar({ split, headingId }: { split: Split; headingId: string
 
   return (
     <section className="evidence" aria-labelledby={headingId}>
-      <h4 id={headingId}>Where the move came from</h4>
+      <h4 id={headingId}>{context ? "Today’s move, for context" : "Where the move came from"}</h4>
+      {context && (
+        <p className="evidence__context" data-testid="split-context">
+          {flagMeasures ? <>What was flagged: {flagMeasures}. </> : null}This splits today’s one-day move, which is
+          not what was flagged.
+        </p>
+      )}
       <p>
         Of {t}’s {pct(split.return)}, {pct(split.market)} came with the market
-        {fund ? <>, {pct(split.sector)} with its sector ({fund})</> : null}, and {pct(split.leftover)} was {t}’s own.
+        {fund ? <>, {pct(split.sector)} with its sector ({fund})</> : null}, and {pct(split.leftover)} was {t}’s own
+        {otherMethodAbove ? <> after the market and the sector, a slightly different method from the line above</> : null}.
       </p>
       <div className="split" data-testid="split-bar">
         {[...parts, total].map((p) => {

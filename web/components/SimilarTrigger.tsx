@@ -16,8 +16,16 @@ const after = (h: string) => `after ${num(Number(h), 0)} trading ${h === "1" ? "
  * and otherwise as dates with a plain count of how many rose.
  */
 export function SimilarTrigger({
-  trigger, subject, check, headingId,
-}: { trigger: Trigger; subject: string; check: string; headingId: string }) {
+  trigger, subject, check, headingId, context = false, flagMeasures,
+}: {
+  trigger: Trigger;
+  subject: string;
+  check: string;
+  headingId: string;
+  /** The rule matches today's move, but the card flagged something else. */
+  context?: boolean;
+  flagMeasures?: string;
+}) {
   const dates = [...trigger.dates].sort();
   const cases = Math.max(casesOf(trigger.outcomes), dates.length);
   const listed = dates.length;
@@ -34,7 +42,17 @@ export function SimilarTrigger({
 
   return (
     <section className="evidence" aria-labelledby={headingId} data-testid="similar-trigger">
-      <h4 id={headingId}>{check === "volume" ? "The price also moved sharply" : "Past days like this"}</h4>
+      <h4 id={headingId}>
+        {check === "volume"
+          ? `The price also moved sharply${context ? ", for context" : ""}`
+          : context ? "Past days with a move like today’s, for context" : "Past days like this"}
+      </h4>
+      {context && (
+        <p className="evidence__context" data-testid="trigger-context">
+          {flagMeasures ? <>What was flagged: {flagMeasures}. </> : null}These past days match today’s one-day move,
+          which is not what was flagged.
+        </p>
+      )}
       <p>
         {capitalise(trigger.rule)}: {num(cases, 0)} past {cases === 1 ? "day" : "days"}
         {complete && dates[0] ? <> since {dates[0].slice(0, 4)}</> : null}

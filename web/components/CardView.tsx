@@ -1,5 +1,5 @@
 import type { BriefStatus, Card, Verdict } from "@/lib/types";
-import { COUNTED_DAYS, cardAnchor, cardId, describe, subjectName } from "@/lib/describe";
+import { COUNTED_DAYS, cardAnchor, cardId, describe, relationOf, subjectName, typeset } from "@/lib/describe";
 import { num, rarity, z } from "@/lib/format";
 import { explanationFor } from "@/lib/explanation";
 import { Explanation } from "./Explanation";
@@ -69,7 +69,15 @@ export function CardView({
         </div>
       )}
 
-      {card.split && <SplitBar split={card.split} headingId={`${id}-split`} />}
+      {card.split && (
+        <SplitBar
+          split={card.split}
+          headingId={`${id}-split`}
+          context={relationOf(card, card.split) === "context"}
+          flagMeasures={typeset(card.flag_measures)}
+          otherMethodAbove={card.check === "own_way"}
+        />
+      )}
 
       {card.similar_trigger && (
         <SimilarTrigger
@@ -77,6 +85,8 @@ export function CardView({
           subject={subjectName(card.subject)}
           check={card.check}
           headingId={`${id}-trigger`}
+          context={relationOf(card, card.similar_trigger) === "context"}
+          flagMeasures={typeset(card.flag_measures)}
         />
       )}
     </article>

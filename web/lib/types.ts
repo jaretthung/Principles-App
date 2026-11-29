@@ -47,12 +47,19 @@ export interface Card {
   members: string[];
   member_checks: { subject: string; check: string; tail: number }[];
   grouped_because: string;
+  /** What the flagged number measures, e.g. "distance from 200-day average" (analyst 2ddbe01). */
+  flag_measures?: string;
   split?: Split | null;
   similar_trigger?: SimilarTrigger | null;
 }
 
 /** One day's return split into market + sector + leftover (analyst stats/decompose.py). The parts add to the return. */
+/** Whether a piece of evidence explains the flagged number, or only gives context for today (analyst 2ddbe01). */
+export type EvidenceRelation = "explains_flag" | "context";
+
 export interface Split {
+  about?: string;
+  relation?: EvidenceRelation;
   ticker: string;
   return: Num;
   market: Num;
@@ -68,6 +75,8 @@ export type Outcomes = Record<string, { analogs: Outcome; ordinary: Outcome }>;
 
 /** Every past day matching a plain rule (an event study), e.g. "days when HD rose at least 3.0 typical daily moves". */
 export interface SimilarTrigger {
+  about?: string;
+  relation?: EvidenceRelation;
   rule: string;
   /** The most recent matching days, at most 40; the outcomes count every match. */
   dates: string[];

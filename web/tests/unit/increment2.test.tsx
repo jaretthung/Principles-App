@@ -10,7 +10,9 @@ import { RangeRows, ticks } from "@/components/RangeRows";
 import { SplitBar } from "@/components/SplitBar";
 import { SimilarTrigger } from "@/components/SimilarTrigger";
 import { Context } from "@/components/Context";
-import type { DataPack, Outcomes } from "@/lib/types";
+import { CardView } from "@/components/CardView";
+import { relationOf } from "@/lib/describe";
+import type { Card, DataPack, Outcomes } from "@/lib/types";
 import fixtures from "@/fixtures/briefs.json";
 
 const packOf = (date: string) => fixtures.briefs.find((b) => b.date === date)!.data_pack as unknown as DataPack;
@@ -238,5 +240,45 @@ describe("context sections", () => {
     expect(html).toContain(`${MINUS}0.40%`);
     expect(html).toContain("May 8, 2024, 14:00 ET");
     expect(html).toContain("FOMC statement");
+  });
+});
+
+describe("evidence says whether it explains the flag", () => {
+  const card = (id: string) => {
+    for (const b of fixtures.briefs) {
+      const c = b.data_pack.cards.find((x) => x.id === id);
+      if (c) return c as unknown as Card;
+    }
+    throw new Error(id);
+  };
+  it("frames a 200-day card's split as context, naming what was flagged", () => {
+    const html = renderToStaticMarkup(<CardView card={card("streak-jnj-200d")} rank={1} status="stats_only" verdict="quiet" tests={520} />);
+    expect(html).toContain("Today’s move, for context");
+    expect(html).toContain("What was flagged: distance from 200-day average. This splits today’s one-day move, which is not what was flagged.");
+    expect(html).not.toContain("Where the move came from");
+  });
+  it("shows a size card's split and trigger as explaining the flag", () => {
+    const html = renderToStaticMarkup(<CardView card={card("size-acn")} rank={1} status="stats_only" verdict="busy" tests={500} />);
+    expect(html).toContain("Where the move came from");
+    expect(html).toContain("Past days like this");
+    expect(html).not.toContain("for context");
+  });
+  it("labels a volume card's price trigger as context", () => {
+    const html = renderToStaticMarkup(<CardView card={card("volume-lqd")} rank={1} status="stats_only" verdict="unusual" tests={517} />);
+    expect(html).toContain("The price also moved sharply, for context");
+    expect(html).toContain("What was flagged: today’s trading volume.");
+  });
+  it("names the split's different method once on a went-its-own-way card", () => {
+    const html = renderToStaticMarkup(<CardView card={card("own-way-hd")} rank={1} status="stats_only" verdict="quiet" tests={520} />);
+    expect(html).toContain("unexplained");
+    expect(html).toContain("after the market and the sector, a slightly different method from the line above.");
+    expect(html.match(/slightly different method/g)).toHaveLength(1);
+  });
+  it("falls back to the check type for packs without a relation", () => {
+    const old = { ...card("streak-tmo") };
+    old.split = { ...old.split!, relation: undefined };
+    expect(relationOf(old, old.split)).toBe("context");
+    const size = { ...card("size-acn") };
+    expect(relationOf(size, { ...size.split!, relation: undefined })).toBe("explains_flag");
   });
 });
