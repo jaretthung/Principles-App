@@ -175,3 +175,26 @@ def test_rarity_phrase_uses_counted_days():
         {**base, "percentile": 0.9988, "n_as_extreme": 3})
     # Older packs without the count: a near-record never rounds up to 100.0%.
     assert "99.9%" in rarity_phrase({"percentile": 0.9997, "n_history": 10_000, "z": 5.0})
+
+
+def test_card_ids_are_slugs_unique_and_stable(day_results, panel, plants):
+    import re
+
+    from mca.pipeline import run_day
+
+    for res in day_results.values():
+        ids = [c["id"] for c in res.cards]
+        assert len(set(ids)) == len(ids)
+        assert all(re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", i) for i in ids), ids
+    again = run_day(panel, plants.chip_crash)
+    assert [c["id"] for c in again.cards] == [c["id"] for c in day_results[plants.chip_crash].cards]
+
+
+def test_card_id_clashes_get_suffixes():
+    from mca.pipeline import assign_card_ids, card_slug
+
+    assert card_slug("broken_pair", "XLK|IGV") == "broken-pair-xlk-igv"
+    assert card_slug("streak", "NOW:200d") == "streak-now-200d"
+    cards = [{"check": "size", "subject": s} for s in ["BRK.B", "BRK-B", "brk b"]] + [{"check": "size", "subject": "BRK.B-2"}]
+    assign_card_ids(cards)
+    assert [c["id"] for c in cards] == ["size-brk-b", "size-brk-b-2", "size-brk-b-3", "size-brk-b-2-2"]
