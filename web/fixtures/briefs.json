@@ -4,7 +4,7 @@
   {
    "date": "2024-12-03",
    "status": "stats_only",
-   "pack_hash": "sha256:2c40df80940fd1824da94152352abfae03386d73d58289209519d12c64b2d669",
+   "pack_hash": "sha256:12fa12c501efdeb61d2a2ca654e5d98b892fc1b347bec4ed732292ca3ba40cd7",
    "data_pack": {
     "date": "2024-12-03",
     "chance": {
@@ -234,6 +234,23 @@
        "gaps": []
       }
      ]
+    },
+    "news": {
+     "topics": 10,
+     "with_data_today": 0,
+     "missing_today": [
+      "tariffs",
+      "federal_reserve",
+      "inflation",
+      "recession",
+      "export_controls",
+      "taiwan",
+      "ai_spending",
+      "bank_stress",
+      "oil_supply",
+      "us_treasury_debt"
+     ],
+     "note": "No news-coverage data for this day; the news-spike check did not run."
     },
     "cards": [
      {
@@ -1599,7 +1616,7 @@
   {
    "date": "2024-10-11",
    "status": "stats_only",
-   "pack_hash": "sha256:d859a1826d9673d4dc2a25a681a85cad626f09d064a46645275f4e3e622c73c6",
+   "pack_hash": "sha256:42c7c09074f28e7ffbafc850388d74855551cb0a1a66a9790f4ca722a8a5a9ea",
    "data_pack": {
     "date": "2024-10-11",
     "chance": {
@@ -1827,6 +1844,23 @@
        "gaps": []
       }
      ]
+    },
+    "news": {
+     "topics": 10,
+     "with_data_today": 0,
+     "missing_today": [
+      "tariffs",
+      "federal_reserve",
+      "inflation",
+      "recession",
+      "export_controls",
+      "taiwan",
+      "ai_spending",
+      "bank_stress",
+      "oil_supply",
+      "us_treasury_debt"
+     ],
+     "note": "No news-coverage data for this day; the news-spike check did not run."
     },
     "cards": [
      {
@@ -4217,7 +4251,7 @@
   {
    "date": "2024-07-16",
    "status": "stats_only",
-   "pack_hash": "sha256:e7230679fa50e8f26da7396ecf1d48da707ded5b101cf417e307797b1211ae08",
+   "pack_hash": "sha256:209835136b3ab37488aa5f0c449658113dc6ab1779d41c6dca40ddaad86cccdb",
    "data_pack": {
     "date": "2024-07-16",
     "chance": {
@@ -4425,6 +4459,23 @@
        "gaps": []
       }
      ]
+    },
+    "news": {
+     "topics": 10,
+     "with_data_today": 0,
+     "missing_today": [
+      "tariffs",
+      "federal_reserve",
+      "inflation",
+      "recession",
+      "export_controls",
+      "taiwan",
+      "ai_spending",
+      "bank_stress",
+      "oil_supply",
+      "us_treasury_debt"
+     ],
+     "note": "No news-coverage data for this day; the news-spike check did not run."
     },
     "cards": [
      {
@@ -7817,7 +7868,7 @@
   {
    "date": "2024-05-07",
    "status": "stats_only",
-   "pack_hash": "sha256:e1d0c8ad1d6761e6af32641dc769dc24ed2368651fae69ff1f0327b7ef9e1e4d",
+   "pack_hash": "sha256:f2a111c4ce3eb4d2594f211b2e794aee2698bf41655ae3005923ee10ab52ef9c",
    "data_pack": {
     "date": "2024-05-07",
     "chance": {
@@ -8030,6 +8081,23 @@
        "gaps": []
       }
      ]
+    },
+    "news": {
+     "topics": 10,
+     "with_data_today": 0,
+     "missing_today": [
+      "tariffs",
+      "federal_reserve",
+      "inflation",
+      "recession",
+      "export_controls",
+      "taiwan",
+      "ai_spending",
+      "bank_stress",
+      "oil_supply",
+      "us_treasury_debt"
+     ],
+     "note": "No news-coverage data for this day; the news-spike check did not run."
     },
     "cards": [
      {
@@ -9020,7 +9088,7 @@
   {
    "date": "2023-12-19",
    "status": "stats_only",
-   "pack_hash": "sha256:b7544d2d3bcf87c056dc2c54352c6655bcd20e57c5baab2f5024290ea89050d0",
+   "pack_hash": "sha256:27becccbb99f8a9f74760a51d3852b010d41a1663aed5460bd10912297cc554a",
    "data_pack": {
     "date": "2023-12-19",
     "chance": {
@@ -9228,6 +9296,23 @@
        "gaps": []
       }
      ]
+    },
+    "news": {
+     "topics": 10,
+     "with_data_today": 0,
+     "missing_today": [
+      "tariffs",
+      "federal_reserve",
+      "inflation",
+      "recession",
+      "export_controls",
+      "taiwan",
+      "ai_spending",
+      "bank_stress",
+      "oil_supply",
+      "us_treasury_debt"
+     ],
+     "note": "No news-coverage data for this day; the news-spike check did not run."
     },
     "cards": [
      {
