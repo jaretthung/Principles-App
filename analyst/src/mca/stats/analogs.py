@@ -131,5 +131,5 @@ def similar_move(rets: pd.Series, asof, z_cut: float = 3.0, min_gap: int = 20, m
     cut = min(max(z_cut, 0.8 * abs(today)), abs(today)) if abs(today) >= z_cut else 0.8 * abs(today)
     mask = (z <= -cut) if today < 0 else (z >= cut)
     mask.iloc[-1] = False
-    rule = f"{'fell' if today < 0 else 'rose'} at least {cut:.1f} typical days"
+    rule = f"{'fell' if today < 0 else 'rose'} at least {cut:.1f} typical daily moves"
     return trigger_dates(mask, min_gap), rule

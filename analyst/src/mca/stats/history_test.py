@@ -19,7 +19,7 @@ Series names:
   feature:<name>          any column of features.FEATURES
   return:<TICKER>         one-day return of a ticker
   return_<N>d:<TICKER>    N-day return (e.g. return_5d:SPY)
-  z:<TICKER>              one-day return in robust-z units (typical days)
+  z:<TICKER>              one-day return in robust-z units (typical daily moves)
   macro:<SERIES>          level of a macro series (e.g. macro:VIXCLS)
   macro_chg_bp:<SERIES>   one-day change in basis points (yields, spreads)
 """

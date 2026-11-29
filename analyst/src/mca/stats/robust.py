@@ -32,11 +32,20 @@ class Rarity:
     n_history: int        # how many prior values the percentile used
     median: float
     scale: float          # 1.4826 * MAD
+    n_as_extreme: int = 0             # of those, how many were at least as extreme (ties counted whole)
+    history_since: str | None = None  # date of the oldest value in that history
 
     @property
     def tail(self) -> float:
         """Empirical chance of a value at least this extreme: 1 - percentile."""
         return max(1.0 - self.percentile, 1.0 / (self.n_history + 1)) if self.n_history else 1.0
+
+
+def counts(r: "Rarity | None") -> dict:
+    """The integers a reader is shown, for rows that carry a percentile."""
+    if r is None:
+        return {"n_history": None, "n_as_extreme": None, "history_since": None}
+    return {"n_history": r.n_history, "n_as_extreme": r.n_as_extreme, "history_since": r.history_since}
 
 
 def robust_center_scale(history: np.ndarray) -> tuple[float, float]:
@@ -54,8 +63,13 @@ def robust_center_scale(history: np.ndarray) -> tuple[float, float]:
     return med, scale
 
 
-def percentile_rank(history: np.ndarray, x: float, side: str = "abs", center: float = 0.0) -> tuple[float, int]:
-    """Share of history smaller than x, with ties counted half.
+def percentile_rank(history: np.ndarray, x: float, side: str = "abs",
+                    center: float = 0.0) -> tuple[float, int, int]:
+    """(share of history smaller than x with ties counted half, history size,
+    count of history at least as extreme as x with ties counted whole).
+
+    The count is what a reader is shown ("as large on 3 of the past 2,520
+    days"), so it is stored as an integer, not worked back from the share.
 
     side="abs": compare |v - center| (a big move either way is rare).
     side="high": compare v (only large values are rare, e.g. volume).
@@ -64,7 +78,7 @@ def percentile_rank(history: np.ndarray, x: float, side: str = "abs", center: fl
     h = history[np.isfinite(history)]
     n = int(h.size)
     if n == 0 or not np.isfinite(x):
-        return np.nan, n
+        return np.nan, n, 0
     if side == "abs":
         a, b = np.abs(h - center), abs(x - center)
     elif side == "high":
@@ -75,7 +89,7 @@ def percentile_rank(history: np.ndarray, x: float, side: str = "abs", center: fl
         raise ValueError(side)
     below = np.count_nonzero(a < b)
     ties = np.count_nonzero(a == b)
-    return (below + 0.5 * ties) / n, n
+    return (below + 0.5 * ties) / n, n, int(np.count_nonzero(a >= b))
 
 
 def score(
@@ -104,10 +118,14 @@ def score(
     pct_hist = prior[-pct_lookback:]
     if side == "abs":
         pct_center = robust_center_scale(pct_hist)[0]
-        pct, n = percentile_rank(pct_hist, x, "abs", pct_center)
+        pct, n, k = percentile_rank(pct_hist, x, "abs", pct_center)
     else:
-        pct, n = percentile_rank(pct_hist, x, side)
-    return Rarity(value=x, z=float(z), percentile=float(pct), n_history=n, median=med, scale=scale)
+        pct, n, k = percentile_rank(pct_hist, x, side)
+    since = None
+    if n and len(s) > n and hasattr(s.index[-n - 1], "date"):
+        since = s.index[-n - 1].date().isoformat()
+    return Rarity(value=x, z=float(z), percentile=float(pct), n_history=n, median=med, scale=scale,
+                  n_as_extreme=k, history_since=since)
 
 
 def _rolling_med_scale(x: np.ndarray, lookback: int, min_periods: int) -> tuple[np.ndarray, np.ndarray]:

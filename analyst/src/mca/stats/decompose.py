@@ -28,6 +28,7 @@ def sector_table(p: Panel, asof, rets: pd.DataFrame) -> pd.DataFrame:
             "sector": sector, "ticker": t, "return": float(rets.at[asof, t]),
             "vs_spy": float(rets.at[asof, t] - rets["SPY"].get(asof, np.nan)) if "SPY" in rets else np.nan,
             "z": r.z if r else np.nan, "percentile": r.percentile if r else np.nan,
+            **robust.counts(r),
         })
     return pd.DataFrame(rows).sort_values("return", ascending=False).reset_index(drop=True) if rows else pd.DataFrame()
 
@@ -96,7 +97,7 @@ def movers_by_rarity(p: Panel, asof, rets: pd.DataFrame, members: list[str] | No
         if sc is None:
             continue
         rows.append({"ticker": t, "return": sc.value, "z": sc.z, "percentile": sc.percentile,
-                     "sector": p.sector_of(t)})
+                     **robust.counts(sc), "sector": p.sector_of(t)})
     if not rows:
         return pd.DataFrame()
     df = pd.DataFrame(rows)

@@ -149,3 +149,29 @@ def test_weekend_crypto_rows_do_not_blank_monday(panel, plants):
     assert wk.returns().at[monday, "SPY"] == pytest.approx(panel.returns().at[monday, "SPY"])
     a, b = run_day(panel, monday), run_day(wk, monday)
     assert b.chance.tests >= 0.95 * a.chance.tests
+
+
+def test_data_pack_carries_counted_rarity(day_results, plants):
+    pack = day_results[plants.chip_crash].data_pack()
+    rows = pack["glance"] + pack["sector_table"] + pack["movers_by_rarity"]
+    assert rows
+    for row in rows:
+        assert {"n_history", "n_as_extreme", "history_since"} <= set(row)
+    for c in pack["cards"]:
+        for chk in [c["lead"], *c.get("member_checks", [])]:
+            n, k = chk["n_history"], chk["n_as_extreme"]
+            assert isinstance(k, int) and 0 <= k <= n
+            # The count agrees with the stored percentile: no more than the share above, ties aside.
+            assert k >= round((1 - chk["percentile"]) * n - 1e-9)
+
+
+def test_rarity_phrase_uses_counted_days():
+    from mca.report import rarity_phrase
+
+    base = {"n_history": 2520, "history_since": "2016-06-01", "z": -6.0}
+    assert rarity_phrase({**base, "percentile": 0.9998, "n_as_extreme": 0}).startswith(
+        "the most extreme of the 2,520 days on record (since 2016)")
+    assert "as extreme on 3 of the past 2,520 days (about 1 in 840)" in rarity_phrase(
+        {**base, "percentile": 0.9988, "n_as_extreme": 3})
+    # Older packs without the count: a near-record never rounds up to 100.0%.
+    assert "99.9%" in rarity_phrase({"percentile": 0.9997, "n_history": 10_000, "z": 5.0})

@@ -89,14 +89,13 @@ def rate(
     d = dict(detail or {})
     if not enough:
         d["short_history"] = True
-    s = series.dropna().loc[:asof]
-    if r.n_history and len(s) > r.n_history:
-        d.setdefault("history_since", s.index[-r.n_history - 1].date().isoformat())
+    if r.history_since:
+        d.setdefault("history_since", r.history_since)
     d.setdefault("typical", r.scale)
     return CheckResult(
         check=check, subject=subject, value=r.value, z=r.z, percentile=r.percentile,
         n_history=r.n_history, direction=direction, alpha=spec.alpha,
-        flagged=bool(z_ok and pct_ok and can_flag), detail=d,
+        flagged=bool(z_ok and pct_ok and can_flag), detail=d, n_as_extreme=r.n_as_extreme,
     )
 
 

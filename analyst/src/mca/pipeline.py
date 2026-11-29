@@ -86,7 +86,8 @@ def _glance(p: Panel, rets: pd.DataFrame, asof) -> list[dict]:
         if t in rets.columns and np.isfinite(rets[t].get(asof, np.nan)):
             sc = robust.score(rets[t], asof)
             out.append({"ticker": t, "return": float(rets.at[asof, t]),
-                        "z": sc.z if sc else None, "percentile": sc.percentile if sc else None})
+                        "z": sc.z if sc else None, "percentile": sc.percentile if sc else None,
+                        **robust.counts(sc)})
     return out
 
 
@@ -111,7 +112,9 @@ def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
     card: dict[str, Any] = {
         "check": lead.check, "label": lead.label, "subject": lead.subject,
         "lead": lead.to_dict(), "members": list(dict.fromkeys(m.subject for m in cl.members)),
-        "member_checks": [{"subject": m.subject, "check": m.check, "tail": m.tail} for m in cl.members],
+        "member_checks": [{"subject": m.subject, "check": m.check, "tail": m.tail, "percentile": m.percentile,
+                           "n_history": m.n_history, "n_as_extreme": m.n_as_extreme,
+                           "history_since": (m.detail or {}).get("history_since")} for m in cl.members],
         "grouped_because": cl.reason,
     }
     t = lead.subject if lead.check in INSTRUMENT_CHECKS else None

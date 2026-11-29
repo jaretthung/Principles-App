@@ -26,14 +26,24 @@ def num(x: Any, digits: int = 1) -> str:
 
 
 def rarity_phrase(d: dict) -> str:
-    pctl, since = d.get("percentile"), (d.get("detail") or {}).get("history_since")
+    """How rare, as counted days: "as extreme on 3 of the past 2,520 days (about 1 in 840)"."""
+    pctl = d.get("percentile")
+    since = d.get("history_since") or (d.get("detail") or {}).get("history_since")
     z = d.get("z")
     bits = []
     n = d.get("n_history") or 0
-    if pctl is not None and n and pctl >= 1 - 0.5 / n:
-        bits.append(f"the most extreme of {n:,} days" + (f" since {since[:4]}" if since else ""))
+    k = d.get("n_as_extreme")
+    tail = f" (since {since[:4]})" if since else ""
+    if n and k is not None:
+        if k == 0:
+            bits.append(f"the most extreme of the {n:,} days on record{tail}")
+        else:
+            bits.append(f"as extreme on {k:,} of the past {n:,} days (about 1 in {max(1, round(n / k)):,}){tail}")
+    elif pctl is not None and n and pctl >= 1 - 0.5 / n:
+        bits.append(f"the most extreme of {n:,} days{tail}")
     elif pctl is not None:
-        bits.append(f"bigger than {pctl * 100:.1f}% of days" + (f" since {since[:4]}" if since else ""))
+        # Rounded down, so a day that is not the record never reads as 100.0%.
+        bits.append(f"bigger than {math.floor(pctl * 1000) / 10:.1f}% of days{tail}")
     if z is not None:
         bits.append(f"robust z {z:+.1f}")
     return ", ".join(bits)

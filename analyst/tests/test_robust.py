@@ -69,3 +69,23 @@ def test_rolling_ols_recovers_beta_and_ignores_today():
     resid2, coef2 = rolling_ols(y2, x.rename("x"), 60)
     assert coef2.iloc[-1].equals(coef.iloc[-1])
     assert resid2.iloc[-1] == pytest.approx(resid.iloc[-1] + 1.0)
+
+
+def test_percentile_rank_counts_as_extreme_whole():
+    h = np.array([1.0, 2.0, 3.0, 3.0])
+    assert robust.percentile_rank(h, 3.0, "high") == (pytest.approx(0.75), 4, 2)  # both 3s are as large
+    assert robust.percentile_rank(h, 10.0, "high")[1:] == (4, 0)
+    assert robust.percentile_rank(np.array([-5.0, 1.0, 2.0]), -3.0, "abs")[2] == 1  # only -5 is as big a move
+    assert robust.percentile_rank(h, np.nan, "high")[2] == 0
+
+
+def test_score_carries_the_count_and_start_date():
+    idx = pd.bdate_range("2020-01-01", periods=600)
+    s = pd.Series(np.tile([-0.01, 0.01], 300), index=idx)
+    s.iloc[100] = 0.08
+    s.iloc[-1] = 0.05
+    r = robust.score(s, pct_lookback=400)
+    assert r.n_history == 400 and r.n_as_extreme == 0
+    assert r.history_since == idx[-401].date().isoformat()
+    r2 = robust.score(s)  # the whole history, which includes the 8% day
+    assert r2.n_history == 599 and r2.n_as_extreme == 1 and r2.history_since == "2020-01-01"

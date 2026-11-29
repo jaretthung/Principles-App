@@ -37,6 +37,7 @@ class CheckResult:
     alpha: float           # chance of flagging on an ordinary day for this test
     flagged: bool = False
     detail: dict[str, Any] = field(default_factory=dict)
+    n_as_extreme: int | None = None  # of the n_history prior values, how many were at least as extreme
 
     @property
     def tail(self) -> float:
