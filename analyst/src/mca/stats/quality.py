@@ -57,3 +57,27 @@ def compare_sources(primary: pd.Series, secondary: pd.Series, tolerance: float =
     df = pd.concat({"primary": a, "secondary": b}, axis=1, join="inner").dropna()
     df["diff"] = df["primary"] - df["secondary"]
     return df[df["diff"].abs() > tolerance]
+
+
+def index_from_members(p: Panel, min_coverage: float = 0.9) -> pd.Series:
+    """The S&P 500's daily return rebuilt from the stored member stocks and their index weights.
+
+    A third, independent vote when EODHD's SPY and FRED's index disagree,
+    and a check on the member data as a whole: one bad member bar shows up
+    here in proportion to its weight. Uses today's weights for the whole
+    window, which drifts by a few hundredths of a percent a day at most.
+    Days where the members with prices hold less than `min_coverage` of the
+    weight are left out.
+    """
+    if p.meta.empty or "index_weight" not in p.meta.columns:
+        return pd.Series(dtype=float)
+    w = pd.to_numeric(p.meta["index_weight"], errors="coerce").dropna()
+    w = w[w > 0]
+    cols = [t for t in w.index if t in p.close.columns]
+    if not cols:
+        return pd.Series(dtype=float)
+    rets = p.returns()[cols]
+    w = w[cols]
+    have = rets.notna().mul(w, axis=1).sum(axis=1)
+    out = rets.mul(w, axis=1).sum(axis=1, min_count=1) / have
+    return out[have >= min_coverage * w.sum()]

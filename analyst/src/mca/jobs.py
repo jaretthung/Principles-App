@@ -267,9 +267,39 @@ def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float =
         log_fn(f"{t} vs {name}: {overlap} overlapping days, {status}")
         if not diff.empty:
             bad += 1
+            third = quality.index_from_members(panel) if t == "SPY" else pd.Series(dtype=float)
             for d, r in diff.head(5).iterrows():
-                log_fn(f"    {d.date()}  EODHD {r['primary']:+.2%}  {name} {r['secondary']:+.2%}")
+                line = f"    {d.date()}  EODHD {r['primary']:+.2%}  {name} {r['secondary']:+.2%}"
+                if d in third.index:
+                    m = third[d]
+                    nearer = "EODHD" if abs(m - r["primary"]) < abs(m - r["secondary"]) else name
+                    line += f"  members {m:+.2%} (sides with {nearer})"
+                log_fn(line)
+    if "SPY" in tickers and panel.has("SPY"):
+        bad += _check_members(panel, days, tolerance, log_fn)
     return 1 if bad else 0
+
+
+def _check_members(panel, days: int, tolerance: float, log_fn) -> int:
+    """SPY against the index rebuilt from its members: checks ~500 stocks' data in one pass."""
+    rebuilt = quality.index_from_members(panel)
+    spy = panel.returns()["SPY"].dropna().iloc[-days:]
+    both = pd.concat({"spy": spy, "members": rebuilt}, axis=1, join="inner").dropna()
+    if len(both) < 20:
+        log_fn("SPY vs its members: not enough member history with index weights")
+        return 0
+    gap = both["spy"] - both["members"]
+    off = both[gap.abs() > tolerance]
+    log_fn(f"SPY vs index rebuilt from {panel.meta['index_weight'].notna().sum()} members: {len(both)} days, "
+           f"typical gap {gap.abs().median():.2%}, " + ("ok" if off.empty else f"{len(off)} days apart by more than {tolerance:.1%}"))
+    for d, r in off.head(5).iterrows():
+        rets = panel.returns().loc[d]
+        w = pd.to_numeric(panel.meta["index_weight"], errors="coerce")
+        contrib = (rets.reindex(w.index) * w).dropna()
+        worst = contrib.abs().sort_values(ascending=False).head(3).index
+        names = ", ".join(f"{t} {rets[t]:+.1%}" for t in worst)
+        log_fn(f"    {d.date()}  SPY {r['spy']:+.2%}  members {r['members']:+.2%}  biggest contributors: {names}")
+    return 0 if off.empty else 1
 
 
 # -------------------------------------------------------------------- replay

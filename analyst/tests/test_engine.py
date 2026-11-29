@@ -122,3 +122,30 @@ def test_suspect_moves_are_held_back(panel, plants):
     r = run_day(p, d)
     assert "AAPL" in set(r.suspects["ticker"])
     assert not any(x.subject == "AAPL" and x.flagged for x in r.results)
+
+
+def _with_weekend_crypto(panel):
+    """The real store: BTC trades every day, so Saturday and Sunday rows exist with only BTC filled."""
+    from mca.panel import Panel
+
+    days = pd.date_range(panel.close.index[0], panel.close.index[-1], freq="D")
+    close = panel.close.reindex(days)
+    volume = panel.volume.reindex(days)
+    weekend = days[days.day_of_week >= 5]
+    btc = panel.close["BTC-USD"].reindex(days).interpolate()
+    close.loc[weekend, "BTC-USD"] = btc.loc[weekend]
+    volume.loc[weekend, "BTC-USD"] = 1.0
+    return Panel(close=close, volume=volume, macro=panel.macro, meta=panel.meta, events=panel.events)
+
+
+def test_weekend_crypto_rows_do_not_blank_monday(panel, plants):
+    """2020-03-16 and 2024-08-05 were Mondays: a Sunday BTC row made every stock's Monday return NaN."""
+    from mca.pipeline import run_day
+
+    wk = _with_weekend_crypto(panel)
+    assert (wk.dates.day_of_week < 5).all()  # only trading days survive
+    monday = next(d for d in reversed(panel.dates[:-60]) if d.day_of_week == 0)
+    assert np.isfinite(wk.returns().at[monday, "SPY"])
+    assert wk.returns().at[monday, "SPY"] == pytest.approx(panel.returns().at[monday, "SPY"])
+    a, b = run_day(panel, monday), run_day(wk, monday)
+    assert b.chance.tests >= 0.95 * a.chance.tests

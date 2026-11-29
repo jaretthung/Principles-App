@@ -52,6 +52,37 @@ class Panel:
             for col in META_COLUMNS:
                 if col not in self.meta.columns:
                     self.meta[col] = np.nan if col == "index_weight" else None
+        days = self._trading_days()
+        if days is not None and len(days) < len(self.close):
+            self.close = self.close.loc[days]
+            self.volume = self.volume.reindex(days)
+
+    def _trading_days(self) -> pd.DatetimeIndex | None:
+        """US trading days: the days SPY has a price.
+
+        Bitcoin trades every day and currencies trade on some US holidays, so
+        the stored table has rows where no US stock traded. Left in, they make
+        each stock's next return NaN (Monday's against an empty Sunday) and
+        shrink every rolling window. Without SPY, a day counts if any listed
+        instrument (not crypto, currencies or the VIX) has a price.
+        """
+        if self.close.empty:
+            return None
+        if "SPY" in self.close.columns and self.close["SPY"].notna().any():
+            spy = self.close["SPY"]
+            first = spy.first_valid_index()
+            # Before SPY's history starts, fall back to the general rule.
+            listed = self._listed_days()
+            return self.close.index[(spy.notna()) | ((self.close.index < first) & listed)]
+        return self.close.index[self._listed_days()]
+
+    def _listed_days(self) -> np.ndarray:
+        always_open = {"crypto", "fx", "volatility"}
+        cols = [c for c in self.close.columns if (self.asset_class(c) or "stock") not in always_open
+                and not str(c).endswith("-USD")]
+        if not cols:
+            return np.ones(len(self.close), dtype=bool)
+        return self.close[cols].notna().any(axis=1).to_numpy()
 
     # ------------------------------------------------------------------ dates
     @property

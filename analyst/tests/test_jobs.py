@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -111,3 +112,36 @@ def test_verify_falls_back_to_fred_when_stooq_refuses(tmp_path, fake_sources, pa
     lines = []
     assert jobs.verify(store, ["SPY"], 100, fred_key="x", log_fn=lines.append) == 0
     assert "FRED SP500" in lines[0]
+
+
+def _members_panel(bad_day=None):
+    from mca.panel import Panel
+
+    rng = np.random.default_rng(3)
+    days = pd.bdate_range("2025-01-01", periods=120)
+    w = pd.Series({"AAA": 0.5, "BBB": 0.3, "CCC": 0.2})
+    rets = pd.DataFrame(rng.normal(0, 0.01, (len(days), 3)), index=days, columns=w.index)
+    spy = rets @ w + rng.normal(0, 0.0003, len(days))
+    if bad_day is not None:
+        rets.iloc[bad_day, 0] += 0.04  # one wrong bar for the biggest member
+    close = (1 + pd.concat([rets, spy.rename("SPY")], axis=1)).cumprod() * 100
+    meta = pd.DataFrame({"asset_class": ["stock"] * 3 + ["equity_index"],
+                         "index_weight": list(w) + [np.nan]}, index=[*w.index, "SPY"])
+    return Panel(close=close, volume=close * 0 + 1, meta=meta)
+
+
+def test_index_rebuilt_from_members_matches_spy():
+    from mca.stats import quality
+
+    p = _members_panel()
+    gap = (p.returns()["SPY"] - quality.index_from_members(p)).dropna()
+    assert gap.abs().max() < 0.002
+    lines = []
+    assert jobs._check_members(p, 100, 0.005, lines.append) == 0 and "ok" in lines[0]
+
+
+def test_one_bad_member_bar_is_found():
+    p = _members_panel(bad_day=60)
+    lines = []
+    assert jobs._check_members(p, 100, 0.005, lines.append) == 1
+    assert "1 days apart" in lines[0] and "AAA" in lines[1]
