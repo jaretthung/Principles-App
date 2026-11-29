@@ -5,3 +5,7 @@ $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 grant usage on schema public to authenticated;
+grant usage on schema public to anon;
+-- Supabase's defaults: both roles get every privilege on new tables. The
+-- least-privilege migration has to take them back.
+alter default privileges in schema public grant all on tables to anon, authenticated;

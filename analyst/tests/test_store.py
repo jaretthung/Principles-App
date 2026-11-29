@@ -72,7 +72,6 @@ def pg_url():
         c.execute((Path(__file__).parent / "supabase_shim.sql").read_text())
         for m in MIGRATIONS:
             c.execute(m.read_text())
-        c.execute("grant all on all tables in schema public to authenticated")
     yield url
     with psycopg.connect(base, autocommit=True) as c:
         c.execute(f"drop database {name} with (force)")
@@ -115,4 +114,12 @@ def test_row_level_security(pg_url):
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             c.execute("insert into instruments (ticker, asset_class) values ('X', 'stock')")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            c.execute("truncate instruments")  # TRUNCATE ignores row level security
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
             c.execute("insert into journal (user_id, date, text) values (%s, '2026-01-02', 'forged')", (other,))
+        c.execute("insert into journal (date, text) values ('2026-01-03', 'new')")  # user_id defaults to me
+        assert c.execute("select count(*) from journal").fetchone()[0] == 2
+        c.execute("reset role")
+        c.execute("set role anon")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            c.execute("select count(*) from instruments")
