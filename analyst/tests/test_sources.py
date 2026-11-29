@@ -92,10 +92,13 @@ def test_finnhub_earnings(answer):
     assert list(df["event_key"]) == ["EARNINGS:NVDA"] and df.at[0, "time_et"] == "amc"
 
 
-def test_gdelt_timeline_daily_mean(answer):
-    answer["payload"] = {"timeline": [{"series": "Volume Intensity", "data": [
+def test_gdelt_timeline_daily_mean(answer, monkeypatch):
+    import json
+
+    monkeypatch.setattr(gdelt, "MIN_INTERVAL", 0)
+    answer["payload"] = json.dumps({"timeline": [{"series": "Volume Intensity", "data": [
         {"date": "20250403T000000Z", "value": 0.2}, {"date": "20250403T120000Z", "value": 0.4},
-        {"date": "20250404T000000Z", "value": 1.1}]}]}
+        {"date": "20250404T000000Z", "value": 1.1}]}]})
     s = gdelt.timeline("tariff")
     assert s.loc["2025-04-03"] == pytest.approx(0.3) and s.loc["2025-04-04"] == 1.1
 
@@ -126,6 +129,17 @@ def test_fomc_calendar():
     <div class="fomc-meeting__date col-xs-4">27-28</div></div>
     <div class="row fomc-meeting"><div class="fomc-meeting__month"><strong>Apr/May</strong></div>
     <div class="fomc-meeting__date">30-1*</div></div>"""
+    html += """<div class="row fomc-meeting"><div class="fomc-meeting__month"><strong>August</strong></div>
+    <div class="fomc-meeting__date">22 (notation vote)</div></div>
+    <div class="row fomc-meeting"><div class="fomc-meeting__month"><strong>March</strong></div>
+    <div class="fomc-meeting__date">15 (unscheduled)</div></div>"""
     df = fomc.parse(html)
-    assert list(df["date"]) == [pd.Timestamp("2026-01-28"), pd.Timestamp("2026-05-01")]
+    assert list(df["date"]) == [pd.Timestamp("2026-01-28"), pd.Timestamp("2026-05-01"), pd.Timestamp("2026-03-15")]
     assert set(df["time_et"]) == {"14:00"}
+
+
+def test_gdelt_slow_down_notice_is_an_error(answer, monkeypatch):
+    monkeypatch.setattr(gdelt, "MIN_INTERVAL", 0)
+    answer["payload"] = "Please limit requests to one every 5 seconds"
+    with pytest.raises(http.SourceError):
+        gdelt.timeline("tariff")

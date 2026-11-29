@@ -96,3 +96,18 @@ def test_dull_days_are_calm(panel):
     r = panel.returns()["SPY"]
     assert len(days) == 5
     assert all(abs(r[d]) < r.abs().iloc[-500:].median() for d in days)
+
+
+def test_verify_falls_back_to_fred_when_stooq_refuses(tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, tickers=["SPY"], log_fn=lambda *_: None)
+
+    def refuse(t):
+        raise jobs.SourceError("connection reset")
+
+    monkeypatch.setattr(stooq, "history", refuse)
+    monkeypatch.setattr(fred, "series", lambda sid, key, start=None: panel.close["SPY"] if sid == "SP500" else pd.Series(dtype=float))
+    lines = []
+    assert jobs.verify(store, ["SPY"], 100, fred_key="x", log_fn=lines.append) == 0
+    assert "FRED SP500" in lines[0]

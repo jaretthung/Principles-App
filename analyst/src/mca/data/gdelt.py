@@ -6,11 +6,16 @@ today with the last 30 days rather than with years of history.
 
 from __future__ import annotations
 
+import json
+import time
+
 import pandas as pd
 
 from . import http
 
 URL = "https://api.gdeltproject.org/api/v2/doc/doc"
+MIN_INTERVAL = 5.5  # GDELT asks for at most one request every 5 seconds
+_last_call = 0.0
 
 # Topic name -> GDELT query. Edit freely; quotes make an exact phrase.
 TOPICS = {
@@ -29,7 +34,20 @@ TOPICS = {
 
 def timeline(query: str, timespan: str = "3months") -> pd.Series:
     """Daily share of all monitored coverage (percent) that matches `query`."""
-    data = http.get(URL, {"query": query, "mode": "timelinevol", "format": "json", "timespan": timespan})
+    global _last_call
+    for attempt in range(3):
+        wait = _last_call + MIN_INTERVAL - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        text = http.get(URL, {"query": query, "mode": "timelinevol", "format": "json", "timespan": timespan},
+                        expect="text", retries=2)
+        _last_call = time.monotonic()
+        # Too-fast requests get a plain-text notice instead of JSON.
+        if text.lstrip().startswith("{"):
+            data = json.loads(text)
+            break
+    else:
+        raise http.SourceError("GDELT kept asking to slow down")
     tl = (data or {}).get("timeline") or []
     if not tl:
         return pd.Series(dtype=float)
@@ -40,10 +58,13 @@ def timeline(query: str, timespan: str = "3months") -> pd.Series:
 
 def coverage(topics: dict[str, str] | None = None) -> pd.DataFrame:
     """date x topic frame of coverage shares, stored as macro series 'news:<topic>'."""
-    out = {}
+    out, failures = {}, 0
     for name, q in (topics or TOPICS).items():
         try:
             out[name] = timeline(q)
+            failures = 0
         except http.SourceError:
-            continue
+            failures += 1
+            if failures >= 2:
+                break  # GDELT is refusing this address; the news-spike check is skipped today
     return pd.DataFrame(out)

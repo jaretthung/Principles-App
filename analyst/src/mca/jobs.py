@@ -230,8 +230,23 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
 
 
 # -------------------------------------------------------------------- verify
-def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float = 0.005, log_fn=print) -> int:
-    """Phase 0's gate: compare daily returns with a second source (Stooq)."""
+# Free index series on FRED that an ETF tracks, used when Stooq refuses. They
+# differ from the ETF only by dividends on ex-dividend days, well under 0.5%.
+FRED_TWIN = {"SPY": "SP500", "QQQ": "NASDAQ100", "DIA": "DJIA"}
+
+
+def second_source(t: str, fred_key: str | None, start) -> tuple[pd.Series, str]:
+    try:
+        return stooq.history(t), "Stooq"
+    except SourceError:
+        if t in FRED_TWIN and fred_key:
+            return fred.series(FRED_TWIN[t], fred_key, start), f"FRED {FRED_TWIN[t]}"
+        raise
+
+
+def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float = 0.005,
+           fred_key: str | None = None, log_fn=print) -> int:
+    """Phase 0's gate: compare daily returns with a second source (Stooq, or FRED's index twin)."""
     panel = store.load_panel(start=str(today_et() - timedelta(days=int(days * 1.6))))
     bad = 0
     for t in tickers:
@@ -239,20 +254,21 @@ def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float =
             log_fn(f"{t}: not in the store")
             bad += 1
             continue
-        try:
-            other = stooq.history(t)
-        except SourceError as e:
-            log_fn(f"{t}: second source unavailable ({e})")
-            continue
         mine = panel.close[t].dropna().iloc[-days:]
+        try:
+            other, name = second_source(t, fred_key, mine.index[0].date())
+        except SourceError as e:
+            log_fn(f"{t}: no second source reachable ({e})")
+            continue
+        other = other.dropna()
         diff = quality.compare_sources(mine, other.loc[mine.index[0]:], tolerance)
         overlap = len(mine.index.intersection(other.index))
         status = "ok" if diff.empty else f"{len(diff)} days disagree by more than {tolerance:.1%}"
-        log_fn(f"{t}: {overlap} overlapping days, {status}")
+        log_fn(f"{t} vs {name}: {overlap} overlapping days, {status}")
         if not diff.empty:
             bad += 1
             for d, r in diff.head(5).iterrows():
-                log_fn(f"    {d.date()}  EODHD {r['primary']:+.2%}  Stooq {r['secondary']:+.2%}")
+                log_fn(f"    {d.date()}  EODHD {r['primary']:+.2%}  {name} {r['secondary']:+.2%}")
     return 1 if bad else 0
 
 

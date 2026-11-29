@@ -24,12 +24,15 @@ def parse(html: str) -> pd.DataFrame:
     parts = re.split(r"(\d{4}) FOMC Meetings", html)
     for i in range(1, len(parts) - 1, 2):
         year, body = int(parts[i]), parts[i + 1]
-        for month, days in re.findall(
-                r"fomc-meeting__month[^>]*>\s*(?:<strong>)?\s*([A-Za-z/]+)\s*(?:</strong>)?.*?fomc-meeting__date[^>]*>\s*([\d\-–*]+)",
+        for month, cell in re.findall(
+                r"fomc-meeting__month[^>]*>\s*(?:<strong>)?\s*([A-Za-z/]+)\s*(?:</strong>)?.*?fomc-meeting__date[^>]*>(.*?)</div>",
                 body, flags=re.S):
             last_month = month.split("/")[-1]
-            if last_month not in MONTHS:
+            # A notation vote is a written vote: no meeting and no 2 pm statement.
+            # Unscheduled meetings (March 2020) stay, because they move markets.
+            if last_month not in MONTHS or "notation" in cell.lower() or not re.search(r"\d", cell):
                 continue
+            days = re.sub(r"<[^>]+>", "", cell).split("(")[0]
             last_day = int(re.findall(r"\d+", days)[-1])
             rows.append({"event_key": "FOMC", "name": "FOMC statement", "date": pd.Timestamp(year, MONTHS[last_month], last_day),
                          "time_et": "14:00", "source": "federalreserve.gov", "source_url": URL})

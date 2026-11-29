@@ -76,7 +76,7 @@ def cmd_replay(a, s):
 
 
 def cmd_verify(a, s):
-    return jobs.verify(_store(s), a.tickers.split(","), a.days)
+    return jobs.verify(_store(s), a.tickers.split(","), a.days, fred_key=s.fred_key)
 
 
 def cmd_history_test(a, s):
