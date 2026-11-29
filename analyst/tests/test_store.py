@@ -254,6 +254,7 @@ def test_intraday_coverage_command_reads_the_tables(pg_url, panel, plants, monke
     assert "'n': 2" in out and t in out and "flagged rows in anomalies" in out
     assert f"BRIEF {day.date()}" in out and "verdict" in out and "timing" in out
     assert "'bars': 2" in out and "'briefs': 1" in out and "section digests" in out
+    assert "event_reactions rows for events" in out
 
 
 def _fake_intraday(panel):

@@ -279,6 +279,22 @@ def cmd_intraday(a, s):
                         extra = (f"half {t['reached']['p50']}, overnight {t['shares']['overnight']:.0%}, "
                                  f"{t['path']['shape']}, {t['bars']}/{t['bars_expected']} bars")
                     print(f"  {c['id']:<28} {c['check']:<12} {str(c.get('display')):<18} timing {how}: {extra}")
+                # Stored event reactions whose window touches the date (the events a run of it scores),
+                # with how many 5-minute bars each panel ticker has on the event's own day.
+                rx = q("select e.event_key, e.date, e.time_et, r.ticker, r.timing, r.r_30m, r.r_close, "
+                       "(select count(*) from prices_intraday i where i.ticker = r.ticker and i.ts >= e.date "
+                       " and i.ts < e.date + 1) bars_that_day "
+                       "from event_reactions r join calendar_events e on e.id = r.event_id "
+                       "where e.date between %(d)s::date - 4 and %(d)s::date order by e.date, e.event_key, r.ticker",
+                       {"d": a.brief})
+                print(f"  event_reactions rows for events {a.brief} and the 4 days before: {len(rx)}")
+                for (k, d, tm), g in rx.groupby(["event_key", "date", "time_et"], dropna=False, sort=False):
+                    r30 = g["r_30m"].dropna()
+                    tm = tm if isinstance(tm, str) else ''
+                    print(f"    {d} {k} {tm} ({g['timing'].iloc[0]}): {len(g)} tickers, r_30m set for {len(r30)}, "
+                          f"bars that day {int(g['bars_that_day'].min())}-{int(g['bars_that_day'].max())}"
+                          + (f"; r_30m {', '.join(f'{t} {v:+.4f}' for t, v in zip(g.loc[r30.index, 'ticker'], r30))}"
+                             if len(r30) else ""))
     else:
         print("no DATABASE_URL: the local cache is not checked")
     if a.time:

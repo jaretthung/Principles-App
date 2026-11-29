@@ -52,7 +52,7 @@ class Store(Protocol):
     def upsert_events(self, df: pd.DataFrame) -> None: ...
     def instruments(self) -> pd.DataFrame: ...
     def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame: ...
-    def load_panel(self, start: str | None = None) -> Panel: ...
+    def load_panel(self, start: str | None = None, intraday_day=None) -> Panel: ...
     def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]: ...
     def save_day(self, result, report_text: str) -> None: ...
     def has_day(self, day) -> bool: ...
@@ -243,7 +243,8 @@ class CacheStore:
         x["id"] = x["id"].astype(int)
         self._merge("events", x[["id", *EVENT_COLS]], ["event_key", "date"], ["id", *EVENT_COLS])
 
-    def load_panel(self, start: str | None = None) -> Panel:
+    def load_panel(self, start: str | None = None, intraday_day=None) -> Panel:
+        """The stored panel; `intraday` holds the 5-minute bars of `intraday_day` (default: the last date)."""
         prices = self._read("prices", PRICE_COLS)
         if prices.empty:
             raise RuntimeError(f"no prices in {self.root}; run `mca bootstrap` first")
@@ -253,7 +254,7 @@ class CacheStore:
         panel = build_panel(prices, self._read("macro", MACRO_COLS), meta, self._read("events", ["id", *EVENT_COLS]))
         intr = self._read("intraday", ["ticker", "ts"])
         if not intr.empty:
-            last = panel.last_date()
+            last = pd.Timestamp(intraday_day).normalize() if intraday_day is not None else panel.last_date()
             intr["ts"] = pd.to_datetime(intr["ts"])
             today = intr[intr["ts"].dt.normalize() == last]
             panel.intraday = {t: g.set_index("ts").drop(columns="ticker") for t, g in today.groupby("ticker")}
@@ -398,7 +399,8 @@ class PgStore:
             cols = [d.name for d in cur.description]
             return pd.DataFrame(cur.fetchall(), columns=cols)
 
-    def load_panel(self, start: str | None = None) -> Panel:
+    def load_panel(self, start: str | None = None, intraday_day=None) -> Panel:
+        """The stored panel; `intraday` holds the 5-minute bars of `intraday_day` (default: the last date)."""
         where, params = ("where date >= %s", (start,)) if start else ("", ())
         prices = self._frame(f"select {', '.join(PRICE_COLS)} from prices_daily {where}", params)
         if prices.empty:
@@ -411,7 +413,7 @@ class PgStore:
         for c in ("actual", "expected", "prior"):
             events[c] = pd.to_numeric(events[c])
         panel = build_panel(prices, macro, meta, events)
-        last = panel.last_date()
+        last = pd.Timestamp(intraday_day).normalize() if intraday_day is not None else panel.last_date()
         intr = self._frame("select ticker, ts, open, high, low, close, volume from prices_intraday "
                            "where ts >= %s and ts < %s", (last.to_pydatetime(), (last + pd.Timedelta(days=1)).to_pydatetime()))
         if not intr.empty:

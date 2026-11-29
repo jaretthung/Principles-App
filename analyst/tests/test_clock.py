@@ -12,5 +12,6 @@ def test_nyse_holidays_match_the_published_calendar():
         (1, 1), (1, 18), (2, 15), (3, 26), (5, 31), (6, 18), (7, 5), (9, 6), (11, 25), (12, 24))]
     assert date(2021, 12, 31) not in clock.nyse_holidays(2021)  # New Year's 2022 fell on a Saturday
     assert date(2025, 1, 9) in clock.nyse_holidays(2025)  # national day of mourning
+    assert not any(clock.is_trading_day(date(2001, 9, d)) for d in (11, 12, 13, 14))
     assert clock.is_trading_day("2026-11-27") and not clock.is_trading_day("2026-11-26")
     assert not clock.is_trading_day("2026-11-28")

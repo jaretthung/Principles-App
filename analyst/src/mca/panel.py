@@ -116,6 +116,9 @@ class Panel:
             macro=self.macro.loc[:d] if not self.macro.empty else self.macro,
             events=ev,
             news_volume=self.news_volume.loc[:d] if not self.news_volume.empty else self.news_volume,
+            # Bars after `asof` are the future too (a panel loaded later holds a later day's bars).
+            intraday={t: b[b.index.normalize() <= d] for t, b in self.intraday.items()
+                      if len(b) and (b.index.normalize() <= d).any()},
         )
 
     # ---------------------------------------------------------------- helpers

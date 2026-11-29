@@ -245,7 +245,7 @@ def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path
 
 def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log_fn=print) -> DailyResult:
     """Analyse a stored day without fetching anything (timing uses whatever bars are stored)."""
-    panel = store.load_panel()
+    panel = store.load_panel(intraday_day=day)
     res = run_day(panel, day, s, with_relationships=True)
     return finish(s, store, res, panel, reports_dir, log_fn)
 
@@ -267,13 +267,13 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
         log_fn(f"{day}: a trading day with no closing prices yet; nothing saved. Exiting 1 so the run shows red; "
                "a later schedule entry retries.")
         return 1
-    panel = store.load_panel()
+    panel = store.load_panel(intraday_day=day)
     # Intraday bars for the 30-minute event reactions, before the analysis needs them.
     d = pd.Timestamp(day)
     has_events = not panel.events.empty and (pd.to_datetime(panel.events["date"]).dt.normalize() == d).any()
     if has_events:
         fetch_intraday(s, store, day, ev_stats.REACTION_PANEL, log_fn)
-        panel = store.load_panel()
+        panel = store.load_panel(intraday_day=day)
     res = run_day(panel, day, s, with_relationships=True, held_back=held_back)
     # Bars for every card's instrument and each own_way driver, fetched before the
     # day is saved so the stored pack carries each card's timing.

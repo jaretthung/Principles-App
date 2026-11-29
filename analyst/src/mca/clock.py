@@ -68,9 +68,10 @@ def session(day) -> tuple[pd.Timestamp, pd.Timestamp]:
 
 
 # ------------------------------------------------------------- NYSE calendar
-# One-off closures (national days of mourning, Hurricane Sandy), beside the rules below.
+# One-off closures (September 11, national days of mourning, Hurricane Sandy), beside the
+# rules below. `mca calendar` found these rules agree with every stored SPY date from 2000.
 SPECIAL_CLOSURES = frozenset({
-    date(2004, 6, 11), date(2007, 1, 2), date(2012, 10, 29), date(2012, 10, 30),
+    date(2001, 9, 11), date(2001, 9, 12), date(2001, 9, 13), date(2001, 9, 14), date(2004, 6, 11), date(2007, 1, 2), date(2012, 10, 29), date(2012, 10, 30),
     date(2018, 12, 5), date(2025, 1, 9),
 })
 

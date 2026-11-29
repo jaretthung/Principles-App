@@ -89,7 +89,10 @@ def reactions_for(p: Panel, event: dict, panel_tickers: list[str] | None = None)
         base = c.iloc[base_pos]
         close_r = c.iloc[react_pos] / base - 1 if react_pos < n else np.nan
         next_r = c.iloc[react_pos + 1] / base - 1 if react_pos + 1 < n else np.nan
-        bars = p.intraday.get(t) if react_pos < n and p.dates[react_pos] == p.last_date() else None
+        bars = p.intraday.get(t) if react_pos < n else None
+        if bars is not None:  # only the reacting session's own bars, whatever else the panel holds
+            bars = bars[bars.index.normalize() == p.dates[react_pos]]
+            bars = bars if len(bars) else None
         rows.append({
             "event_id": event.get("id"), "event_key": event.get("event_key"), "date": pd.Timestamp(event["date"]).date(),
             "ticker": t, "timing": when,

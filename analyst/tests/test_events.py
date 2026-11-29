@@ -83,3 +83,31 @@ def test_lead_lag_detects_a_leader():
     top = ll.iloc[0]
     assert (top["leader"], top["follower"]) == ("A", "B")
     assert top["corr"] > 0.7
+
+
+def _bars(day, start, step):
+    ts = pd.date_range(pd.Timestamp(day) + pd.Timedelta(hours=9, minutes=30), periods=78, freq="5min")
+    px = start * (1 + step * np.arange(1, 79))
+    return pd.DataFrame({"open": px, "high": px, "low": px, "close": px, "volume": 1.0}, index=ts)
+
+
+def test_a_past_event_never_takes_r_30m_from_a_later_days_bars():
+    # The reviewer's case: a CPI release on 2025-06-17, a panel loaded on 2025-06-30 with
+    # that day's bars. Scoring 2025-06-17 used to read 2025-06-30's bars for r_30m.
+    from mca.panel import Panel
+
+    days = pd.bdate_range("2025-06-02", "2025-06-30")
+    close = pd.DataFrame({"SPY": 100.0 + np.arange(len(days))}, index=days)
+    ev = pd.DataFrame([{"id": 1, "event_key": "CPI", "name": "CPI", "date": pd.Timestamp("2025-06-17"),
+                        "time_et": "08:30"}])
+    later = Panel(close=close, volume=close * 0 + 1, events=ev, intraday={"SPY": _bars("2025-06-30", 200.0, 0.001)})
+    p = later.asof("2025-06-17")
+    assert p.intraday == {}  # nothing after the scored day
+    row = events.reactions_for(p, ev.iloc[0].to_dict(), ["SPY"])[0]
+    assert np.isnan(row["r_30m"])
+    # Bars for the event day itself still count, even beside a later day's bars.
+    both = pd.concat([_bars("2025-06-17", 110.0, 0.0005), _bars("2025-06-30", 200.0, 0.001)])
+    p = Panel(close=close, volume=close * 0 + 1, events=ev, intraday={"SPY": both}).asof("2025-06-17")
+    base = close.at[pd.Timestamp("2025-06-16"), "SPY"]
+    row = events.reactions_for(p, ev.iloc[0].to_dict(), ["SPY"])[0]
+    assert row["r_30m"] == pytest.approx(110.0 * (1 + 0.0005 * 7) / base - 1)  # the bar starting 10:00 is the 7th
