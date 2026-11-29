@@ -249,6 +249,8 @@ def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float =
     """Phase 0's gate: compare daily returns with a second source (Stooq, or FRED's index twin)."""
     panel = store.load_panel(start=str(today_et() - timedelta(days=int(days * 1.6))))
     bad = 0
+    checked, unchecked = [], []
+    members = set(panel.sp500_members())
     for t in tickers:
         if not panel.has(t):
             log_fn(f"{t}: not in the store")
@@ -258,8 +260,11 @@ def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float =
         try:
             other, name = second_source(t, fred_key, mine.index[0].date())
         except SourceError as e:
-            log_fn(f"{t}: no second source reachable ({e})")
+            covered = " (covered only in aggregate, by the member check below)" if t in members else ""
+            log_fn(f"{t}: UNCHECKED, no second source reachable ({e}){covered}")
+            unchecked.append(t)
             continue
+        checked.append(t)
         other = other.dropna()
         diff = quality.compare_sources(mine, other.loc[mine.index[0]:], tolerance)
         overlap = len(mine.index.intersection(other.index))
@@ -277,6 +282,8 @@ def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float =
                 log_fn(line)
     if "SPY" in tickers and panel.has("SPY"):
         bad += _check_members(panel, days, tolerance, log_fn)
+    log_fn(f"\nchecked against a second source: {len(checked)} of {len(tickers)} "
+           f"({', '.join(checked) or 'none'})" + (f"; unchecked: {', '.join(unchecked)}" if unchecked else ""))
     return 1 if bad else 0
 
 

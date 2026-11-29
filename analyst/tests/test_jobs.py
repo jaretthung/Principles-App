@@ -115,16 +115,21 @@ def test_verify_falls_back_to_fred_when_stooq_refuses(tmp_path, fake_sources, pa
 
 
 def _members_panel(bad_day=None):
+    """A cap-weighted index of three stocks whose weights drift a lot (one triples)."""
     from mca.panel import Panel
 
     rng = np.random.default_rng(3)
     days = pd.bdate_range("2025-01-01", periods=120)
-    w = pd.Series({"AAA": 0.5, "BBB": 0.3, "CCC": 0.2})
-    rets = pd.DataFrame(rng.normal(0, 0.01, (len(days), 3)), index=days, columns=w.index)
-    spy = rets @ w + rng.normal(0, 0.0003, len(days))
+    rets = pd.DataFrame(rng.normal(0, 0.02, (len(days), 3)), index=days, columns=["AAA", "BBB", "CCC"])
+    rets["AAA"] += 0.01  # AAA roughly triples, so today's weights are far from the early ones
+    prices = (1 + rets).cumprod() * 100
+    shares = pd.Series({"AAA": 1.0, "BBB": 3.0, "CCC": 2.0})
+    cap = prices * shares
+    spy = cap.sum(axis=1) / cap.sum(axis=1).iloc[0] * 500
+    w = cap.iloc[-1] / cap.iloc[-1].sum()  # what SPY's holdings file says today
     if bad_day is not None:
-        rets.iloc[bad_day, 0] += 0.04  # one wrong bar for the biggest member
-    close = (1 + pd.concat([rets, spy.rename("SPY")], axis=1)).cumprod() * 100
+        prices.iloc[bad_day, 0] *= 1.06  # one wrong price level for the biggest member
+    close = pd.concat([prices, spy.rename("SPY")], axis=1)
     meta = pd.DataFrame({"asset_class": ["stock"] * 3 + ["equity_index"],
                          "index_weight": list(w) + [np.nan]}, index=[*w.index, "SPY"])
     return Panel(close=close, volume=close * 0 + 1, meta=meta)
@@ -135,7 +140,7 @@ def test_index_rebuilt_from_members_matches_spy():
 
     p = _members_panel()
     gap = (p.returns()["SPY"] - quality.index_from_members(p)).dropna()
-    assert gap.abs().max() < 0.002
+    assert gap.abs().max() < 1e-9  # drifted weights are exact for a cap-weighted index
     lines = []
     assert jobs._check_members(p, 100, 0.005, lines.append) == 0 and "ok" in lines[0]
 
@@ -144,7 +149,17 @@ def test_one_bad_member_bar_is_found():
     p = _members_panel(bad_day=60)
     lines = []
     assert jobs._check_members(p, 100, 0.005, lines.append) == 1
-    assert "1 days apart" in lines[0] and "AAA" in lines[1]
+    # A wrong level shows twice: up on the bad day, back down the next.
+    assert "2 days apart" in lines[0] and "AAA" in lines[1] and "AAA" in lines[2]
+
+
+def test_a_day_missing_from_the_second_source_is_not_a_two_day_return():
+    from mca.stats import quality
+
+    days = pd.bdate_range("2026-06-22", periods=5)
+    spy = pd.Series([100, 101, 102, 103, 104.0], index=days)
+    fred = spy.drop(days[2])  # FRED skips a day (it does, now and then)
+    assert quality.compare_sources(spy, fred).empty
 
 
 def test_prices_command_shows_stored_rows(tmp_path, fake_sources, capsys, monkeypatch):
