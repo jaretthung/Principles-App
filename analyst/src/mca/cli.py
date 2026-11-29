@@ -121,9 +121,14 @@ def cmd_prices(a, s):
         if not fresh.empty:
             df["fresh_close"] = fresh["close"].reindex(df.index)
             df["fresh_adj"] = fresh["adj_close"].reindex(df.index)
+        if t in jobs.FRED_TWIN and s.fred_key:
+            from .data import fred
+
+            twin = fred.series(jobs.FRED_TWIN[t], s.fred_key, lo)
+            df[f"{jobs.FRED_TWIN[t]}_ret"] = twin.reindex(df.index).pct_change(fill_method=None)
         df = df.loc[pd.Timestamp(a.start):]
         print(f"\n{t}")
-        print(df.to_string(float_format=lambda v: f"{v:,.4f}" if abs(v) < 1 else f"{v:,.2f}"))
+        print(df.to_string(float_format=lambda v: f"{v:,.6f}" if abs(v) < 1 else f"{v:,.2f}"))
     return 0
 
 
