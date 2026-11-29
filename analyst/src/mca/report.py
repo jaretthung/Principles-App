@@ -169,14 +169,15 @@ def render(res: DailyResult) -> str:
         if others:
             L.append(f"   Grouped with {len(others)} more ({c['grouped_because']}): {', '.join(others[:12])}"
                      + (" ..." if len(others) > 12 else ""))
+        ctx = "Context, today's move rather than the flagged measure. "
         sp = c.get("split")
         if sp:
-            L.append(f"   Split of {pct(sp['return'])}: market {pct(sp['market'])}, "
+            L.append(f"   {ctx if sp.get('relation') == 'context' else ''}Split of {pct(sp['return'])}: market {pct(sp['market'])}, "
                      f"sector{' (' + sp['sector_fund'] + ')' if sp.get('sector_fund') else ''} {pct(sp['sector'])}, "
                      f"company {pct(sp['leftover'])}")
         st = c.get("similar_trigger")
         if st:
-            L.append(f"   Similar trigger: {st['rule']} ({len(st['dates'])} shown, most recent {st['dates'][-1]}). "
+            L.append(f"   {ctx if st.get('relation') == 'context' else ''}Similar trigger: {st['rule']} ({len(st['dates'])} shown, most recent {st['dates'][-1]}). "
                      f"Returns of {c['subject'].split(':')[0]} afterwards:")
             L += ["     " + x for x in _table(_outcome_rows(st["outcomes"]), OUTCOME_HEADER)]
         L.append("")
