@@ -1,0 +1,124 @@
+"""The engine on a synthetic market with planted shocks.
+
+Phase 1's gate, in miniature: it flags what we know happened, and it stays
+quiet on ordinary days. The same replays run on real data once keys exist
+(see `mca replay`).
+"""
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from mca.pipeline import run_day
+from mca.report import render
+from mca.stats import decompose, flags
+from mca.stats.types import CheckResult
+from mca.synthetic import CHIPS
+
+
+def test_chip_crash_is_one_event_led_by_chips(day_results, plants):
+    r = day_results[plants.chip_crash]
+    lead = r.clusters[0]
+    chips_in_lead = {s for s in lead.subjects if s in CHIPS}
+    assert lead.lead.subject in CHIPS
+    assert len(chips_in_lead) >= 10, lead.subjects
+    assert r.chance.verdict == "unusual"
+    # Grouping keeps the card count small even with dozens of flags.
+    assert len(r.cards) <= 8
+    assert r.chance.flags > len(r.clusters)
+
+
+def test_stocks_and_bonds_falling_together_is_flagged(day_results, plants):
+    r = day_results[plants.stock_bond_break]
+    pairs = [x for x in r.results if x.check == "broken_pair" and x.subject == "SPY|TLT"]
+    assert pairs and pairs[0].flagged
+    assert pairs[0].detail["usually"] == "opposite"
+    assert r.cards[0]["subject"] == "SPY|TLT"
+
+
+def test_volume_spike_on_a_normal_price_day(day_results, plants):
+    r = day_results[plants.volume_spike]
+    vol = next(x for x in r.results if x.check == "volume" and x.subject == plants.volume_ticker)
+    size = next(x for x in r.results if x.check == "size" and x.subject == plants.volume_ticker)
+    assert vol.flagged and vol.detail["ratio_to_20d"] > 4
+    assert not size.flagged
+
+
+def test_quiet_days_stay_near_chance(day_results, plants):
+    for d in plants.quiet:
+        r = day_results[d]
+        assert r.chance.flags <= 2 * r.chance.expected + 3, (d, r.chance.headline)
+        assert r.chance.verdict == "quiet"
+
+
+def test_expected_by_chance_is_tests_times_alpha(day_results, plants):
+    r = day_results[plants.quiet[0]]
+    assert r.chance.expected == pytest.approx(sum(x.alpha for x in r.results))
+    assert r.chance.tests == len(r.results)
+    assert 3 < r.chance.expected < 10
+
+
+def test_no_look_ahead(panel, plants):
+    """The result for a day cannot change when later data changes."""
+    d = plants.quiet[0]
+    a = run_day(panel, d).data_pack()
+    mutated = panel.asof(panel.dates[-1])
+    mutated.close = panel.close.copy()
+    mutated.close.loc[mutated.close.index > d] *= 3.0
+    b = run_day(mutated, d).data_pack()
+    assert json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
+
+
+def test_split_parts_add_up(panel, plants):
+    d = plants.chip_crash
+    rets = panel.asof(d).returns()
+    sp = decompose.split_move(panel.asof(d), "NVDA", d, rets)
+    assert sp["market"] + sp["sector"] + sp["leftover"] == pytest.approx(sp["return"])
+    assert sp["sector_fund"] == "SOXX"
+    assert sp["sector"] < -0.03  # most of the crash is the chip group, not NVDA itself
+
+
+def test_index_drivers_rank_by_contribution(day_results, plants):
+    dr = day_results[plants.chip_crash].drivers
+    assert not dr.empty
+    c = dr["contribution"].abs().to_numpy()
+    assert np.all(c[:-1] >= c[1:])
+    assert np.allclose(dr["contribution"], dr["weight"] * dr["return"])
+
+
+def test_cluster_joins_checks_on_same_ticker():
+    rets = pd.DataFrame({"A": [0.0, -0.05]}, index=pd.bdate_range("2024-01-01", periods=2))
+    mk = lambda check, subj, tail: CheckResult(check, subj, -0.05, -5, 1 - tail, 1000, -1, 0.01, True)
+    cl = flags.cluster_flags([mk("size", "A", 0.001), mk("volume", "A", 0.002), mk("fear_gauge", "VIX", 0.003)],
+                             rets, rets.index[-1])
+    assert len(cl) == 2
+    assert {len(c.members) for c in cl} == {2, 1}
+
+
+def test_report_renders(day_results, plants):
+    txt = render(day_results[plants.chip_crash])
+    assert "flags today" in txt and "ANOMALY CARDS" in txt and "SECTORS" in txt
+    assert "HISTORICAL ANALOGS" in txt
+    quiet = render(day_results[plants.quiet[1]])
+    assert "A quiet day is a valid result" in quiet
+
+
+def test_data_pack_is_json(day_results, plants):
+    pack = day_results[plants.stock_bond_break].data_pack()
+    s = json.dumps(pack, allow_nan=False)
+    assert pack["chance"]["flags"] == day_results[plants.stock_bond_break].chance.flags
+    assert len(json.loads(s)["analogs"]["days"]) == 15
+
+
+def test_suspect_moves_are_held_back(panel, plants):
+    from mca.pipeline import run_day
+
+    p = panel.asof(panel.dates[-1])
+    p.close = panel.close.copy()
+    d = plants.quiet[2]
+    p.close.loc[d:, "AAPL"] = p.close.loc[d:, "AAPL"] / 4  # an unadjusted 4-for-1 split
+    r = run_day(p, d)
+    assert "AAPL" in set(r.suspects["ticker"])
+    assert not any(x.subject == "AAPL" and x.flagged for x in r.results)

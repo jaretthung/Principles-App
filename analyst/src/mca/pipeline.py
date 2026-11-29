@@ -1,0 +1,186 @@
+"""One trading day, start to finish: measure, compare, and assemble the data pack.
+
+The data pack is the only thing Claude will see in Phase 2. Every number in
+the brief must come from it, which is what the validator will check.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from .config import Settings
+from .panel import Panel
+from .stats import analogs, checks, comovement, decompose, events, features, flags, quality
+from .stats.types import CheckResult, clean
+
+GLANCE = ["SPY", "QQQ", "IWM", "RSP", "TLT", "HYG", "GLD", "USO", "UUP", "BTC-USD", "SOXX"]
+INSTRUMENT_CHECKS = {"size", "volume", "own_way"}
+
+
+@dataclass
+class DailyResult:
+    date: pd.Timestamp
+    chance: flags.ChanceSummary
+    results: list[CheckResult]
+    clusters: list[flags.Cluster]
+    cards: list[dict]
+    glance: list[dict]
+    macro_glance: dict
+    sector_table: pd.DataFrame
+    drivers: pd.DataFrame
+    movers: pd.DataFrame
+    comovement: dict
+    events_today: list[dict]
+    events_next: list[dict]
+    reactions: pd.DataFrame
+    features: dict
+    analog_days: pd.DataFrame
+    analog_outcomes: dict
+    edges: pd.DataFrame
+    suspects: pd.DataFrame
+    timings: dict = field(default_factory=dict)
+
+    def data_pack(self) -> dict[str, Any]:
+        """Everything the brief may cite, JSON-safe."""
+        return clean({
+            "date": self.date.date().isoformat(),
+            "chance": {
+                "tests": self.chance.tests, "flags": self.chance.flags,
+                "expected": self.chance.expected, "p_at_least": self.chance.p_at_least,
+                "verdict": self.chance.verdict, "headline": self.chance.headline,
+                "by_check": self.chance.by_check,
+            },
+            "glance": self.glance,
+            "macro_glance": self.macro_glance,
+            "cards": self.cards,
+            "sector_table": self.sector_table.to_dict("records"),
+            "index_drivers": self.drivers.to_dict("records"),
+            "movers_by_rarity": self.movers.to_dict("records"),
+            "comovement": self.comovement,
+            "events_today": self.events_today,
+            "events_next": self.events_next,
+            "reactions": self.reactions.to_dict("records") if not self.reactions.empty else [],
+            "features": self.features,
+            "analogs": {
+                "method": "similar conditions",
+                "days": self.analog_days.assign(date=self.analog_days["date"].astype(str)).to_dict("records")
+                if not self.analog_days.empty else [],
+                "outcomes_spy": self.analog_outcomes,
+            },
+            "edges": self.edges.to_dict("records") if not self.edges.empty else [],
+            "data_quality": self.suspects.to_dict("records") if not self.suspects.empty else [],
+        })
+
+
+def _glance(p: Panel, rets: pd.DataFrame, asof) -> list[dict]:
+    from .stats import robust
+
+    out = []
+    for t in GLANCE:
+        if t in rets.columns and np.isfinite(rets[t].get(asof, np.nan)):
+            sc = robust.score(rets[t], asof)
+            out.append({"ticker": t, "return": float(rets.at[asof, t]),
+                        "z": sc.z if sc else None, "percentile": sc.percentile if sc else None})
+    return out
+
+
+def _macro_glance(p: Panel, asof) -> dict:
+    out: dict[str, Any] = {}
+    vix = p.vix()
+    if asof in vix.index:
+        out["vix"] = float(vix.at[asof])
+        prev = vix.loc[:asof].iloc[-2] if len(vix.loc[:asof]) > 1 else np.nan
+        out["vix_change"] = float(vix.at[asof] - prev)
+    for s, key in (("DGS2", "y2"), ("DGS10", "y10"), ("DGS30", "y30")):
+        ser = p.macro_series(s).loc[:asof]
+        if len(ser) >= 2:
+            out[key] = float(ser.iloc[-1])
+            out[f"{key}_change_bp"] = float((ser.iloc[-1] - ser.iloc[-2]) * 100)
+            out[f"{key}_as_of"] = ser.index[-1].date().isoformat()
+    return out
+
+
+def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
+    lead = cl.lead
+    card: dict[str, Any] = {
+        "check": lead.check, "label": lead.label, "subject": lead.subject,
+        "lead": lead.to_dict(), "members": list(dict.fromkeys(m.subject for m in cl.members)),
+        "member_checks": [{"subject": m.subject, "check": m.check, "tail": m.tail} for m in cl.members],
+        "grouped_because": cl.reason,
+    }
+    t = lead.subject if lead.check in INSTRUMENT_CHECKS else None
+    if lead.check == "streak":
+        t = lead.subject.split(":")[0]
+    if t and t in rets.columns:
+        if p.asset_class(t) == "stock":
+            card["split"] = decompose.split_move(p, t, asof, rets)
+        dates, rule = analogs.similar_move(rets[t], asof)
+        if len(dates) and rule:
+            card["similar_trigger"] = {
+                "rule": f"days when {t} {rule}",
+                "dates": [d.date().isoformat() for d in dates[-40:]],
+                "outcomes": analogs.outcomes(p.close[t], dates, asof),
+            }
+    if lead.check == "broken_pair":
+        a, b = lead.detail["a"], lead.detail["b"]
+        card["pair_history"] = {"a": a, "b": b}
+    return card
+
+
+def run_day(panel: Panel, asof, settings: Settings | None = None) -> DailyResult:
+    s = settings or Settings()
+    th, w = s.thresholds, s.windows
+    asof = pd.Timestamp(asof).normalize()
+    p = panel.asof(asof)  # nothing after `asof` exists from here on
+    tm: dict[str, float] = {}
+    t0 = time.perf_counter()
+
+    rets = p.returns()
+    sus = quality.suspect_moves(p, asof)
+    skip = set(sus["ticker"]) if not sus.empty else set()
+    tm["quality"] = time.perf_counter() - t0
+
+    results = checks.run_all(p, asof, th, w, skip)
+    tm["checks"] = time.perf_counter() - t0
+    chance = flags.chance_summary(results)
+    flagged = [r for r in results if r.flagged]
+    clusters = flags.cluster_flags(flagged, rets, asof, th.cluster_corr, w.corr)
+    cards = [_card(p, c, rets, asof) for c in clusters[: th.max_cards]]
+    tm["cards"] = time.perf_counter() - t0
+
+    feat = features.compute(p)
+    analog_days = analogs.similar_conditions(feat, asof, w.analog_k, w.analog_min_gap)
+    analog_out = analogs.outcomes(p.close["SPY"], analog_days["date"], asof, w.horizons) if p.has("SPY") and not analog_days.empty else {}
+    tm["analogs"] = time.perf_counter() - t0
+
+    ev = p.events
+    ev_today, ev_next = [], []
+    if not ev.empty:
+        d = pd.to_datetime(ev["date"]).dt.normalize()
+        ev_today = ev[d == asof].to_dict("records")
+        later = d[d > asof]
+        if not later.empty:
+            ev_next = ev[d == later.min()].to_dict("records")
+
+    result = DailyResult(
+        date=asof, chance=chance, results=results, clusters=clusters, cards=cards,
+        glance=_glance(p, rets, asof), macro_glance=_macro_glance(p, asof),
+        sector_table=decompose.sector_table(p, asof, rets),
+        drivers=decompose.index_drivers(p, asof, rets),
+        movers=decompose.movers_by_rarity(p, asof, rets),
+        comovement=comovement.summary(rets, list(rets.columns), asof),
+        events_today=ev_today, events_next=ev_next,
+        reactions=events.todays_reactions(p, asof),
+        features=feat.loc[asof].to_dict() if asof in feat.index else {},
+        analog_days=analog_days, analog_outcomes=analog_out,
+        edges=decompose.edges(p, asof),
+        suspects=sus,
+    )
+    tm["total"] = time.perf_counter() - t0
+    result.timings = tm
+    return result

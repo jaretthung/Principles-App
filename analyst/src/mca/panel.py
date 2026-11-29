@@ -1,0 +1,127 @@
+"""The market data the engine computes on, held as wide tables.
+
+`Panel.asof(date)` returns a copy cut off at that date. The pipeline only
+ever sees a cut panel, so no check can use data from after the day it scores.
+That is what makes a replay of March 16, 2020 honest.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+
+import numpy as np
+import pandas as pd
+
+# Columns expected in `meta` (one row per ticker).
+META_COLUMNS = ["name", "asset_class", "sector", "industry", "index_weight", "is_sp500", "in_universe"]
+
+# FRED / Treasury series the features and checks use. Yields in percent.
+MACRO_SERIES = {
+    "DGS3MO": "3-month Treasury yield",
+    "DGS2": "2-year Treasury yield",
+    "DGS10": "10-year Treasury yield",
+    "DGS30": "30-year Treasury yield",
+    "T10Y2Y": "10-year minus 2-year Treasury spread",
+    "VIXCLS": "CBOE VIX close",
+    "BAMLH0A0HYM2": "High-yield option-adjusted spread",
+    "BAMLC0A0CM": "Investment-grade option-adjusted spread",
+    "DTWEXBGS": "Trade-weighted US dollar index (broad)",
+    "DCOILWTICO": "WTI crude oil spot",
+    "T10YIE": "10-year breakeven inflation",
+}
+
+
+@dataclass
+class Panel:
+    close: pd.DataFrame                       # adjusted close, date x ticker
+    volume: pd.DataFrame                      # shares traded, date x ticker
+    macro: pd.DataFrame = field(default_factory=pd.DataFrame)  # date x series
+    meta: pd.DataFrame = field(default_factory=pd.DataFrame)   # ticker -> META_COLUMNS
+    events: pd.DataFrame = field(default_factory=pd.DataFrame)  # calendar_events rows
+    news_volume: pd.DataFrame = field(default_factory=pd.DataFrame)  # date x topic, share of coverage
+    intraday: dict[str, pd.DataFrame] = field(default_factory=dict)   # ticker -> 5-minute bars for the day
+
+    def __post_init__(self) -> None:
+        for name in ("close", "volume", "macro", "news_volume"):
+            df = getattr(self, name)
+            if not df.empty:
+                df = df.copy()
+                df.index = pd.DatetimeIndex(df.index).normalize()
+                setattr(self, name, df.sort_index())
+        if not self.meta.empty:
+            for col in META_COLUMNS:
+                if col not in self.meta.columns:
+                    self.meta[col] = np.nan if col == "index_weight" else None
+
+    # ------------------------------------------------------------------ dates
+    @property
+    def dates(self) -> pd.DatetimeIndex:
+        return self.close.index
+
+    def last_date(self) -> pd.Timestamp:
+        return self.close.index[-1]
+
+    def asof(self, date: str | pd.Timestamp) -> "Panel":
+        d = pd.Timestamp(date).normalize()
+        if d not in self.close.index:
+            raise KeyError(f"{d.date()} is not a trading day in the price history")
+        ev = self.events
+        if not ev.empty and "date" in ev.columns:
+            # Scheduled events are known in advance, so future rows stay (for
+            # "what to watch tomorrow"), but their outcomes are not known yet.
+            ev = ev.copy()
+            future = pd.to_datetime(ev["date"]).dt.normalize() > d
+            if "actual" in ev.columns:
+                ev.loc[future, "actual"] = np.nan
+        return replace(
+            self,
+            close=self.close.loc[:d],
+            volume=self.volume.loc[:d] if not self.volume.empty else self.volume,
+            macro=self.macro.loc[:d] if not self.macro.empty else self.macro,
+            events=ev,
+            news_volume=self.news_volume.loc[:d] if not self.news_volume.empty else self.news_volume,
+        )
+
+    # ---------------------------------------------------------------- helpers
+    def returns(self) -> pd.DataFrame:
+        """Simple daily returns. A gap (holiday for one market) is not filled forward."""
+        return self.close.pct_change(fill_method=None)
+
+    def has(self, ticker: str) -> bool:
+        return ticker in self.close.columns and self.close[ticker].notna().any()
+
+    def tickers(self, universe_only: bool = True) -> list[str]:
+        cols = list(self.close.columns)
+        if universe_only and not self.meta.empty and "in_universe" in self.meta.columns:
+            uni = set(self.meta.index[self.meta["in_universe"].fillna(False).astype(bool)])
+            cols = [c for c in cols if c in uni]
+        return cols
+
+    def sector_of(self, ticker: str) -> str | None:
+        if self.meta.empty or ticker not in self.meta.index:
+            return None
+        v = self.meta.at[ticker, "sector"]
+        return v if isinstance(v, str) and v else None
+
+    def asset_class(self, ticker: str) -> str | None:
+        if self.meta.empty or ticker not in self.meta.index:
+            return None
+        v = self.meta.at[ticker, "asset_class"]
+        return v if isinstance(v, str) else None
+
+    def sp500_members(self) -> list[str]:
+        if self.meta.empty or "is_sp500" not in self.meta.columns:
+            return []
+        m = self.meta.index[self.meta["is_sp500"].fillna(False).astype(bool)]
+        return [t for t in m if t in self.close.columns]
+
+    def macro_series(self, name: str) -> pd.Series:
+        if self.macro.empty or name not in self.macro.columns:
+            return pd.Series(dtype=float)
+        return self.macro[name].dropna()
+
+    def vix(self) -> pd.Series:
+        """VIX close: the price feed if present, else FRED's VIXCLS."""
+        if self.has("VIX"):
+            return self.close["VIX"].dropna()
+        return self.macro_series("VIXCLS")

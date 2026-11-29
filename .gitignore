@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# Local data and outputs (the database is the source of truth)
+analyst/data/
+analyst/reports/
+
+# Secrets
+.env
+.env.*
+!.env.example
