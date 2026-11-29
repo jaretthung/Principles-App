@@ -329,6 +329,55 @@ def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float =
     return 1 if bad else 0
 
 
+def benchmark_from_index(panel, index: pd.Series, tolerance: float = 0.005):
+    """A copy of the panel in which SPY follows its index on days the two part by more than `tolerance`.
+
+    For testing what a fund-vs-index gap does to the statistics: SPY is the
+    market factor for every stock's split and regression, so a day SPY trades
+    away from its holdings shifts every stock's "company" part. Returns the
+    copy and the days changed. Returns elsewhere are untouched.
+    """
+    from dataclasses import replace
+
+    spy = panel.close["SPY"].dropna()
+    r_spy = spy.pct_change(fill_method=None)
+    r_idx = index.reindex(spy.index).pct_change(fill_method=None)
+    gap = (r_spy - r_idx).dropna()
+    swap = list(gap.index[gap.abs() > tolerance])
+    r = r_spy.copy()
+    r[swap] = r_idx[swap]
+    level = spy.iloc[0] * (1 + r.fillna(0.0)).cumprod()
+    close = panel.close.copy()
+    close.loc[spy.index, "SPY"] = level
+    return replace(panel, close=close), swap
+
+
+def compare_benchmark(panel, dates: list[str], index: pd.Series, settings=None, log_fn=print,
+                      tolerance: float = 0.005) -> None:
+    """Run each day twice, SPY as traded and SPY following its index, and show what changes."""
+    alt, swapped = benchmark_from_index(panel, index, tolerance)
+    log_fn(f"SPY replaced by its index on {len(swapped)} days: "
+           + ", ".join(str(d.date()) for d in swapped[-10:]))
+    for d in dates:
+        ts = pd.Timestamp(d)
+        if ts not in panel.dates:
+            log_fn(f"{d}: not a trading day in the stored history")
+            continue
+        a, b = run_day(panel, ts, settings), run_day(alt, ts, settings)
+        fa = {(r.check, r.subject): r for r in a.results if r.flagged}
+        fb = {(r.check, r.subject): r for r in b.results if r.flagged}
+        log_fn(f"\n{d}: SPY as traded {a.chance.flags} flags ({a.chance.verdict}); "
+               f"SPY as its index {b.chance.flags} flags ({b.chance.verdict}); {a.chance.expected:.1f} expected by chance")
+        for name, only in (("only with SPY as traded", fa.keys() - fb.keys()),
+                           ("only with SPY as its index", fb.keys() - fa.keys())):
+            if only:
+                items = sorted(only, key=lambda k: (fa.get(k) or fb.get(k)).tail)
+                log_fn(f"  {name} ({len(only)}): " + ", ".join(f"{s} [{c}]" for c, s in items[:15])
+                       + (" ..." if len(only) > 15 else ""))
+        same = fa.keys() & fb.keys()
+        log_fn(f"  flagged both ways: {len(same)}")
+
+
 def _report_tracking(t: str, mine: pd.Series, index: pd.Series, tolerance: float, log_fn) -> None:
     """A vendor-confirmed fund against its index: gaps are market events, listed and never failed."""
     if index.empty:

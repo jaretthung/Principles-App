@@ -52,6 +52,11 @@ def cmd_replay(a, s):
     store = _store(s)
     panel = store.load_panel()
     known = a.dates or list(jobs.KNOWN_DAYS)
+    if a.compare_benchmark:
+        from .data import fred
+
+        jobs.compare_benchmark(panel, known, fred.series("SP500", s.fred_key), s)
+        return 0
     dull = [d.date().isoformat() for d in jobs.dull_days(panel, a.dull)] if a.dull else []
     out = Path(a.reports)
     out.mkdir(parents=True, exist_ok=True)
@@ -190,6 +195,8 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("dates", nargs="*", help=f"default: {', '.join(jobs.KNOWN_DAYS)}")
     rp.add_argument("--dull", type=int, default=5, help="also replay this many calm recent days")
     rp.add_argument("--reports", default="reports")
+    rp.add_argument("--compare-benchmark", action="store_true",
+                    help="run each date twice, SPY as traded and SPY following FRED's S&P 500 on days they part")
     rp.set_defaults(fn=cmd_replay)
 
     v = sub.add_parser("verify", help="Phase 0's gate: compare stored returns with a second source")

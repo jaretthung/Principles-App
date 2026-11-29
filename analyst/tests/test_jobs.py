@@ -223,3 +223,25 @@ def test_member_gap_is_explained_only_by_a_confirmed_price_and_an_agreeing_index
     assert jobs._check_members(p, 100, 0.005, lambda *_: None, index, spy_confirmed=False) == 1
     assert jobs._check_members(p, 100, 0.005, lambda *_: None, _index_with_blip(p.close["SPY"], 70),
                                spy_confirmed=True) == 1  # the index does not side with the members
+
+
+def test_benchmark_from_index_swaps_only_the_gap_days(panel):
+    spy = panel.close["SPY"].dropna()
+    index = spy.copy()
+    index.iloc[-40:] *= 1.008          # from 40 days ago the index is 0.8% higher: one gap day, then in step
+    alt, swapped = jobs.benchmark_from_index(panel, index)
+    assert swapped == [spy.index[-40]]
+    r_old, r_new = spy.pct_change(), alt.close["SPY"].dropna().pct_change()
+    assert r_new[spy.index[-40]] == pytest.approx(r_old[spy.index[-40]] + 0.008 * (1 + r_old[spy.index[-40]]), abs=1e-9)
+    others = r_old.index.drop(spy.index[-40])[1:]
+    assert np.allclose(r_old[others], r_new[others])
+
+
+def test_compare_benchmark_runs_both_ways(panel, plants):
+    index = panel.close["SPY"].dropna().copy()
+    day = plants.chip_crash
+    index.loc[day:] *= 1.01
+    lines = []
+    jobs.compare_benchmark(panel, [str(day.date())], index, log_fn=lines.append)
+    text = "\n".join(lines)
+    assert "SPY replaced by its index on 1 days" in text and "SPY as its index" in text and "flagged both ways" in text
