@@ -182,4 +182,15 @@ def make_panel(start="2010-01-04", end="2025-06-30", seed: int = 7) -> tuple[Pan
     meta.loc[stocks, "is_sp500"] = True
     meta.loc[stocks, "index_weight"] = weights
 
-    return Panel(close=close, volume=vol, macro=macro, meta=meta), plants
+    # FRED's index levels, as the live panel has them, so the benchmark's FRED comparisons run too:
+    # the S&P 500 is the member rebuild itself (so it agrees with the member check, gaps and the
+    # unchecked day included), the Nasdaq-100 and the Dow are QQQ and DIA's own levels.
+    from .stats.quality import index_from_members
+
+    panel = Panel(close=close, volume=vol, macro=macro, meta=meta)
+    rebuilt = index_from_members(panel).reindex(dates)
+    level = 4000 * (1 + rebuilt.fillna(0)).cumprod()
+    panel.macro["SP500"] = level.where(rebuilt.notna() | (level.index == dates[0]))
+    panel.macro["NASDAQ100"] = close["QQQ"] * 150
+    panel.macro["DJIA"] = close["DIA"] * 330
+    return panel, plants

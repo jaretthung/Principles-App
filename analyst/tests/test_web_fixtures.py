@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,30 @@ from test_brief import same_up_to_float_noise
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "web" / "scripts" / "make_fixtures.py"
 FIXTURE = ROOT / "web" / "fixtures" / "briefs.json"
+ANALYST = ROOT / "analyst" / "fixtures" / "rendered-briefs.json"
+HASH = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+def _mask_hashes(node, date=None, found=None):
+    """Replace every pack_hash with a placeholder, collecting (date, hash) pairs.
+
+    A pack hash is over raw floats, so a pack rebuilt on another runner can hash
+    differently. It is checked for its form and for agreement with the committed
+    analyst fixture, never against its recomputed value.
+    """
+    found = [] if found is None else found
+    if isinstance(node, dict):
+        date = node.get("date", date)
+        for k, v in node.items():
+            if k == "pack_hash" and isinstance(v, str):
+                found.append((date, v))
+                node[k] = "<hash>"
+            else:
+                _mask_hashes(v, date, found)
+    elif isinstance(node, list):
+        for v in node:
+            _mask_hashes(v, date, found)
+    return found
 
 
 @pytest.mark.skipif(not (SCRIPT.exists() and FIXTURE.exists()), reason="no web/ on this branch")
@@ -28,5 +53,20 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     out = tmp_path / "briefs.json"
     monkeypatch.setattr(mod, "OUT", out)
     mod.main()
-    diffs = same_up_to_float_noise(json.loads(FIXTURE.read_text()), json.loads(out.read_text()))
+    committed, fresh = json.loads(FIXTURE.read_text()), json.loads(out.read_text())
+    hashes = _mask_hashes(committed)
+    _mask_hashes(fresh)
+    assert all(HASH.match(h) for _, h in hashes), [h for _, h in hashes if not HASH.match(h)]
+    stored = {b["date"]: b["pack_hash"] for b in json.loads(ANALYST.read_text())["briefs"]}
+    wrong = [(d, h) for d, h in hashes if d in stored and h != stored[d]]
+    assert not wrong, f"pack_hash differs from analyst/fixtures/rendered-briefs.json for {wrong}"
+    diffs = same_up_to_float_noise(committed, fresh)
     assert not diffs, f"web/fixtures/briefs.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+
+
+def test_mask_hashes_checks_form_and_dates():
+    doc = {"briefs": [{"date": "2024-10-11", "pack_hash": "sha256:" + "a" * 64,
+                       "rendered": {"pack_hash": "sha256:" + "a" * 64}}]}
+    found = _mask_hashes(doc)
+    assert found == [("2024-10-11", "sha256:" + "a" * 64)] * 2
+    assert doc["briefs"][0]["pack_hash"] == doc["briefs"][0]["rendered"]["pack_hash"] == "<hash>"

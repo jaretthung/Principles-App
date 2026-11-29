@@ -5,7 +5,7 @@
  "briefs": [
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:6964a96e96cb66b0ceda232b4415afea9cf44670b5e573cc4e572d3a79c25ee8",
+   "pack_hash": "sha256:b7544d2d3bcf87c056dc2c54352c6655bcd20e57c5baab2f5024290ea89050d0",
    "draft": {
     "date": "2023-12-19",
     "headline": "A day led by {{card:no-such-card.display}}.",
@@ -39,7 +39,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2023-12-19",
-    "pack_hash": "sha256:6964a96e96cb66b0ceda232b4415afea9cf44670b5e573cc4e572d3a79c25ee8",
+    "pack_hash": "sha256:b7544d2d3bcf87c056dc2c54352c6655bcd20e57c5baab2f5024290ea89050d0",
     "headline": [
      {
       "text": "A day led by "
@@ -502,7 +502,7 @@
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:6964a96e96cb66b0ceda232b4415afea9cf44670b5e573cc4e572d3a79c25ee8",
+   "pack_hash": "sha256:b7544d2d3bcf87c056dc2c54352c6655bcd20e57c5baab2f5024290ea89050d0",
    "draft": {
     "date": "2023-12-19",
     "headline": "An unusual day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:own-way-smh.display}}.",
@@ -543,7 +543,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2023-12-19",
-    "pack_hash": "sha256:6964a96e96cb66b0ceda232b4415afea9cf44670b5e573cc4e572d3a79c25ee8",
+    "pack_hash": "sha256:b7544d2d3bcf87c056dc2c54352c6655bcd20e57c5baab2f5024290ea89050d0",
     "headline": [
      {
       "text": "An unusual day: "
