@@ -10,10 +10,14 @@ import { cardId } from "@/lib/describe";
 import type { Card } from "@/lib/types";
 import packs from "@/fixtures/briefs.json";
 import rendered from "@/fixtures/rendered-briefs.json";
+import invalid from "@/fixtures/rendered-briefs-invalid.json";
 
 const ROOT = join(__dirname, "..", "..");
 const file = rendered as unknown as { synthetic: boolean; briefs: WrittenRow[] };
+const invalidFile = invalid as unknown as { briefs: (WrittenRow & { withheld_because: string })[] };
 const packOf = (date: string) => packs.briefs.find((b) => b.date === date)!.data_pack;
+/** The pack's stored hash, as saved with it (web/fixtures/briefs.json, from make_fixtures.py). */
+const hashOf = (date: string) => (packs.briefs.find((b) => b.date === date) as { pack_hash?: string }).pack_hash;
 const idsOf = (date: string) => (packOf(date).cards as unknown as Card[]).map(cardId);
 const rowOf = (date: string): WrittenRow => structuredClone(file.briefs.find((b) => b.date === date)!);
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -21,18 +25,38 @@ const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const textOf = (markup: string) => markup.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
 
 describe("the sample written briefs", () => {
-  it("are a byte-for-byte copy of analyst/fixtures/rendered-briefs.json (npm run fixtures:rendered)", () => {
-    const ours = readFileSync(join(ROOT, "fixtures", "rendered-briefs.json"));
-    const theirs = readFileSync(join(ROOT, "..", "analyst", "fixtures", "rendered-briefs.json"));
-    expect(ours.equals(theirs)).toBe(true);
-  });
+  it.each(["rendered-briefs.json", "rendered-briefs-invalid.json"])(
+    "%s is a byte-for-byte copy of the analyst's (npm run fixtures:rendered)",
+    (name) => {
+      const ours = readFileSync(join(ROOT, "fixtures", name));
+      const theirs = readFileSync(join(ROOT, "..", "analyst", "fixtures", name));
+      expect(ours.equals(theirs)).toBe(true);
+    },
+  );
 
   it("cover the same days as the data packs, and every one passes and joins by card id", () => {
     expect(file.briefs.map((b) => b.date).sort()).toEqual(packs.briefs.map((b) => b.date).sort());
     for (const b of file.briefs) {
-      const w = checkWritten(b, b.date, idsOf(b.date));
+      const w = checkWritten(b, b.date, idsOf(b.date), hashOf(b.date));
       expect(w.state, `${b.date}: ${w.state === "withheld" ? w.reasons.join("; ") : ""}`).toBe("shown");
     }
+  });
+
+  it("carry the hash of the very pack each was rendered from", () => {
+    for (const b of file.briefs) {
+      expect(hashOf(b.date)).toMatch(/^sha256:[0-9a-f]{64}$/);
+      expect(b.rendered!.pack_hash).toBe(hashOf(b.date));
+    }
+  });
+
+  it.each([
+    ["render_problems", /renderer reported problems/],
+    ["validator_errors", /validator did not pass/],
+  ])("the invalid sample withheld because of %s is withheld for that reason", (because, reason) => {
+    const b = invalidFile.briefs.find((x) => x.withheld_because === because)!;
+    const w = checkWritten(b, b.date, idsOf(b.date), hashOf(b.date));
+    expect(w.state).toBe("withheld");
+    expect(w.state === "withheld" ? w.reasons.join("; ") : "").toMatch(reason);
   });
 });
 
@@ -40,14 +64,27 @@ describe("whether a written brief may be shown", () => {
   const date = "2023-12-19";
   const ids = () => idsOf(date);
   const withheld = (row: WrittenRow | null, packIds = ids()) => {
-    const w = checkWritten(row, date, packIds);
+    const w = checkWritten(row, date, packIds, hashOf(date));
     expect(w.state).toBe("withheld");
     return w.state === "withheld" ? w.reasons.join("; ") : "";
   };
 
   it("no row, or no rendered brief, is simply no brief", () => {
-    expect(checkWritten(null, date, ids())).toEqual({ state: "none" });
-    expect(checkWritten({ ...rowOf(date), rendered: null }, date, ids())).toEqual({ state: "none" });
+    expect(checkWritten(null, date, ids(), hashOf(date))).toEqual({ state: "none" });
+    expect(checkWritten({ ...rowOf(date), rendered: null }, date, ids(), hashOf(date))).toEqual({ state: "none" });
+  });
+
+  it("withheld when it was rendered from another pack, or the pack's hash is missing", () => {
+    const other = rowOf(date);
+    other.rendered!.pack_hash = `sha256:${"0".repeat(64)}`;
+    expect(withheld(other)).toMatch(/rendered\.pack_hash differs from the pack's/);
+    const none = rowOf(date);
+    delete none.rendered!.pack_hash;
+    expect(withheld(none)).toMatch(/rendered\.pack_hash differs from the pack's/);
+    for (const stored of [undefined, null, "", "sha256:short"]) {
+      const w = checkWritten(rowOf(date), date, ids(), stored);
+      expect(w.state === "withheld" ? w.reasons.join("; ") : w.state).toMatch(/the pack has no stored hash/);
+    }
   });
 
   it.each([
@@ -133,7 +170,7 @@ describe("basis", () => {
     const out = html(<WrittenWhy card={{ ...base, basis, basis_text: words }} sources={[]} headingId="w" />);
     expect(out).toContain(`data-basis="${basis}"`);
     // Each card's "Why" heading names its card, for a screen reader's list of headings.
-    expect(out).toContain('<h4 id="w" class="why__head">Why<span class="visually-hidden">: SMH broke from QQQ</span></h4>');
+    expect(out).toContain('<h4 id="w" class="why__head"><span aria-hidden="true">Why</span><span class="visually-hidden">Why: SMH broke from QQQ</span></h4>');
     expect(out).toMatch(new RegExp(`<p class="basis"[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*</svg>${words}</p>`));
     // "No cause found" is an honest outcome, not an error: no alert, no warning style.
     expect(out).not.toMatch(/role="alert"|notice|field__error/);
@@ -150,15 +187,16 @@ describe("the written brief on the page", () => {
     expect(textOf(out)).toContain("The strongest signal: SMH broke from QQQ.");
   });
 
-  it("ends with what to watch next, when there is any, then the sources, marked synthetic", () => {
+  it("ends with what to watch next, when there is any, then the sources, each marked if synthetic", () => {
     const withWatch: Rendered = { ...r, watch_next: [{ text: "The Fed speaks on " }, { text: "June 26, 2026", format: "date", value: "2026-06-26" }, { text: "." }] };
-    const out = html(<BriefEnd brief={withWatch} synthetic />);
+    const out = html(<BriefEnd brief={withWatch} />);
     expect(out).toContain("What to watch next");
     expect(out).toContain('The Fed speaks on <span class="seg-value">June 26, 2026</span>.');
-    expect(out).toContain('<li id="source-1"><a href="https://example.com/synthetic/chip-export-rules" rel="noopener noreferrer">Example story: new export rules for chips (synthetic)</a>, Example News (synthetic), Dec 19, 2023');
-    expect(out).toContain("Synthetic example");
-    expect(html(<BriefEnd brief={r} synthetic />)).not.toContain("What to watch next");
-    expect(html(<BriefEnd brief={r} synthetic={false} />)).not.toContain("Synthetic example");
+    expect(out).toContain('<li id="source-1"><a href="https://example.com/synthetic/chip-export-rules" rel="noopener noreferrer">Example story: new export rules for chips</a>, Example News, Dec 19, 2023 <span class="tag" data-testid="synthetic-source">Synthetic example</span></li>');
+    expect(html(<BriefEnd brief={r} />)).not.toContain("What to watch next");
+    // The mark comes from each source's own flag, not from the file it came in.
+    const real: Rendered = { ...r, sources: r.sources.map(({ synthetic: _s, ...rest }) => rest) };
+    expect(html(<BriefEnd brief={real} />)).not.toContain("Synthetic example");
   });
 
   it("puts each card's written text above the evidence, joined by id", () => {
@@ -181,3 +219,24 @@ describe("the written brief on the page", () => {
 });
 
 vi.mock("server-only", () => ({}));
+
+describe("a card's printed name", () => {
+  it("is the analyst's display, never the subject id", () => {
+    const card = structuredClone(packOf("2024-07-16").cards[0]) as unknown as Card;
+    expect(card.subject).toBe("SPY|TLT");
+    expect(card.display).toBe("SPY and TLT");
+    // A display that differs from anything the id would give shows that it is used.
+    const named = { ...card, display: "stocks and bonds" };
+    const out = textOf(html(<CardView card={named} rank={1} status="stats_only" verdict="unusual" tests={518} />));
+    expect(out).toContain("stocks and bonds");
+    expect(out).not.toContain("SPY|TLT");
+  });
+
+  it("falls back to a name made from the id in packs written before display existed", () => {
+    const card = structuredClone(packOf("2024-07-16").cards[0]) as unknown as Card;
+    delete card.display;
+    const out = textOf(html(<CardView card={card} rank={1} status="stats_only" verdict="unusual" tests={518} />));
+    expect(out).toContain("SPY and TLT");
+    expect(out).not.toContain("SPY|TLT");
+  });
+});

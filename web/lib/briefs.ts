@@ -38,21 +38,34 @@ async function fixtureBriefs(): Promise<Brief[]> {
   return [...rows].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** The sample written briefs (analyst/fixtures/rendered-briefs.json, copied byte for byte). */
+/**
+ * The sample written briefs (analyst/fixtures/rendered-briefs.json, copied
+ * byte for byte). MCA_WRITTEN_SAMPLE, read in fixtures mode only, swaps in one
+ * of the two briefs that must be withheld (rendered-briefs-invalid.json), by
+ * its withheld_because: render_problems or validator_errors. The end-to-end
+ * tests use it; any other value is ignored.
+ */
+const INVALID_SAMPLES = ["render_problems", "validator_errors"];
 async function fixtureWritten(date: string): Promise<WrittenRow | null> {
+  const which = process.env.MCA_WRITTEN_SAMPLE?.trim() ?? "";
+  if (INVALID_SAMPLES.includes(which)) {
+    const mod = await import("@/fixtures/rendered-briefs-invalid.json");
+    const rows = (mod.default as unknown as { briefs: (WrittenRow & { withheld_because?: string })[] }).briefs;
+    return rows.find((b) => b.date === date && b.withheld_because === which) ?? null;
+  }
   const mod = await import("@/fixtures/rendered-briefs.json");
-  const file = mod.default as unknown as { synthetic?: boolean; briefs: WrittenRow[] };
-  const row = file.briefs.find((b) => b.date === date);
-  return row ? { ...row, synthetic: file.synthetic === true } : null;
+  return (mod.default as unknown as { briefs: WrittenRow[] }).briefs.find((b) => b.date === date) ?? null;
 }
 
 /*
  * ---- SWITCH: live written briefs ----------------------------------------
  * The `briefs` table has no rendered-brief column yet (its migration is
  * written later and not applied), so live days have no written brief and the
- * live query must not select one. When the column exists:
- *   1. add it to LIVE_BRIEF_SELECT, e.g. "date,status,data_pack,rendered,validator";
- *   2. return it from liveWritten() as a WrittenRow (synthetic: false).
+ * live query must not select one. When the columns exist:
+ *   1. add them to LIVE_BRIEF_SELECT: "date,status,pack_hash,data_pack,rendered,validator";
+ *   2. return them from liveWritten() as a WrittenRow, and pass pack_hash on
+ *      the Brief, since the brief is shown only when rendered.pack_hash
+ *      equals it.
  * lib/written.ts still decides whether it may be shown.
  */
 const LIVE_BRIEF_SELECT = "date,status,data_pack";

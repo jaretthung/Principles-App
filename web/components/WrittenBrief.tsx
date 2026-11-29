@@ -29,7 +29,7 @@ export function BriefWithheld() {
 }
 
 /** What to watch next, then the sources: the end of the written brief. */
-export function BriefEnd({ brief, synthetic }: { brief: Rendered; synthetic: boolean }) {
+export function BriefEnd({ brief }: { brief: Rendered }) {
   return (
     <>
       {brief.watch_next.length > 0 && (
@@ -47,7 +47,7 @@ export function BriefEnd({ brief, synthetic }: { brief: Rendered; synthetic: boo
                 <a href={s.url} rel="noopener noreferrer">{s.title}</a>
                 {s.publisher ? <>, {s.publisher}</> : null}
                 {s.published ? <>, {mediumDate(s.published)}</> : null}
-                {synthetic && <> <span className="tag" data-testid="synthetic-source">Synthetic example</span></>}
+                {s.synthetic === true && <> <span className="tag" data-testid="synthetic-source">Synthetic example</span></>}
               </li>
             ))}
           </ol>
@@ -78,7 +78,12 @@ export function WrittenWhy({ card, sources, headingId }: { card: WrittenCard; so
   return (
     <div className="why" data-basis={card.basis} data-testid="written-why">
       {/* Out of context (a screen reader's list of headings) every card's "Why" would read the same. */}
-      <h4 id={headingId} className="why__head">Why<span className="visually-hidden">: {card.title.map((s) => s.text).join("")}</span></h4>
+      {/* The visible word is hidden from screen readers, which hear the whole name instead:
+          a hidden suffix beside it would be read as "Why : …", with a stray space. */}
+      <h4 id={headingId} className="why__head">
+        <span aria-hidden="true">Why</span>
+        <span className="visually-hidden">{`Why: ${card.title.map((s) => s.text).join("")}`}</span>
+      </h4>
       <p className="basis" data-testid="basis"><BasisMark basis={card.basis} />{card.basis_text}</p>
       <p><Segments segs={card.explanation} sources={sources} /></p>
     </div>

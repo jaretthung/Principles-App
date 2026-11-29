@@ -39,9 +39,14 @@ export function subjectName(subject: string): string {
   return subject.split(":")[0] ?? subject;
 }
 
-export function describe(r: CheckResult): string {
+/** A card's name for print: the analyst's `display`, or, in older packs, one made from the subject id. */
+export function cardName(card: { subject: string; display?: string }): string {
+  return typeof card.display === "string" && card.display.trim() ? card.display : subjectName(card.subject);
+}
+
+/** What happened, in one sentence. `name` is the card's name for print (cardName), when there is a card. */
+export function describe(r: CheckResult, name: string = subjectName(r.subject)): string {
   const d = r.detail ?? {};
-  const name = subjectName(r.subject);
   switch (r.check) {
     case "size": {
       const v = n(r.value);

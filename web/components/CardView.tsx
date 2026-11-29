@@ -1,5 +1,5 @@
 import type { BriefStatus, Card, Verdict } from "@/lib/types";
-import { COUNTED_DAYS, cardAnchor, cardId, describe, relationOf, subjectName, typeset } from "@/lib/describe";
+import { COUNTED_DAYS, cardAnchor, cardId, cardName, describe, relationOf, subjectName, typeset } from "@/lib/describe";
 import { num, rarity, z } from "@/lib/format";
 import { explanationFor } from "@/lib/explanation";
 import { Explanation } from "./Explanation";
@@ -45,7 +45,7 @@ export function CardView({
         <span className="card__rank"><span className="visually-hidden">Rank </span>{rank}</span>
         <span className="chip">{card.label}</span>
         <h3 id={`${id}-title`}>
-          {written ? <Segments segs={written.card.title} sources={written.sources} /> : subjectName(card.subject)}
+          {written ? <Segments segs={written.card.title} sources={written.sources} /> : cardName(card)}
         </h3>
       </div>
 
@@ -58,7 +58,7 @@ export function CardView({
         </>
       ) : (
         <>
-          <p>{describe(lead)}</p>
+          <p>{describe(lead, cardName(card))}</p>
           <p className="card__rarity">
             {r.text}.{" "}
             <span className="card__z"><RobustZ /> {z(lead.z)}.</span>
@@ -75,7 +75,7 @@ export function CardView({
       {written ? (
         <WrittenWhy card={written.card} sources={written.sources} headingId={`${id}-why`} />
       ) : (
-        <Explanation value={withheld ? { state: "held_back" } : explanationFor(cardId(card), status)} headingId={`${id}-why`} about={subjectName(card.subject)} />
+        <Explanation value={withheld ? { state: "held_back" } : explanationFor(cardId(card), status)} headingId={`${id}-why`} about={cardName(card)} />
       )}
 
       {others.length > 0 && (
@@ -110,7 +110,7 @@ export function CardView({
       {card.similar_trigger && (
         <SimilarTrigger
           trigger={card.similar_trigger}
-          subject={subjectName(card.subject)}
+          subject={cardName(card)}
           check={card.check}
           headingId={`${id}-trigger`}
           context={relationOf(card, card.similar_trigger) === "context"}

@@ -1,0 +1,67 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import invalid from "../../fixtures/rendered-briefs-invalid.json" with { type: "json" };
+import packs from "../../fixtures/briefs.json" with { type: "json" };
+
+// The two sample briefs that must be withheld (analyst/fixtures/rendered-briefs-invalid.json),
+// each served on its own port by MCA_WRITTEN_SAMPLE (playwright.config.ts). A withheld brief
+// shows none of its prose: the day reads as statistics only, with one notice saying why.
+const SERVERS = [
+  { because: "render_problems", base: "http://localhost:3103" },
+  { because: "validator_errors", base: "http://localhost:3104" },
+] as const;
+
+async function expectNoA11yViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+const text = (segs: { text: string }[]) => segs.map((s) => s.text).join("");
+
+for (const { because, base } of SERVERS) {
+  test(`a brief withheld for ${because} shows the statistics only, with the notice and none of its prose`, async ({ page }) => {
+    const b = invalid.briefs.find((x) => x.withheld_because === because)!;
+    const pack = packs.briefs.find((x) => x.date === b.date)!.data_pack;
+    await page.goto(`${base}/days/${b.date}`);
+
+    await expect(page.getByTestId("brief-status")).toHaveText("Statistics only");
+    const notice = page.getByTestId("brief-withheld");
+    await expect(notice).toHaveCount(1);
+    await expect(notice).toContainText("The written brief for this day was withheld.");
+    await expect(notice).toContainText("only the statistics are shown");
+
+    // None of the written brief's parts render, and no card shows written words.
+    for (const id of ["brief", "brief-jump", "watch-next", "brief-sources", "written-why", "what-happened"]) {
+      await expect(page.getByTestId(id), id).toHaveCount(0);
+    }
+    const main = page.locator("main");
+    const headline = text(b.rendered.headline);
+    if (headline.trim()) await expect(main).not.toContainText(headline);
+    await expect(main).not.toContainText("[?]");
+    // The reason is for the owner's log, not the reader.
+    await expect(main).not.toContainText(/validator|renderer|pack_hash/i);
+
+    // The statistics are all there: every card of the pack, each saying its explanation was held back.
+    const cards = page.locator("article.card");
+    await expect(cards).toHaveCount(pack.cards.length);
+    for (let i = 0; i < pack.cards.length; i++) {
+      await expect(cards.nth(i).locator('[data-state="held_back"]')).toHaveCount(1);
+    }
+    // The notice comes first, before the chance panel.
+    const first = await page.evaluate(() => {
+      const n = document.querySelector('[data-testid="brief-withheld"]')!;
+      const chance = document.querySelector("section.chance")!;
+      return n.compareDocumentPosition(chance) & Node.DOCUMENT_POSITION_FOLLOWING;
+    });
+    expect(first).toBeTruthy();
+    await expectNoA11yViolations(page);
+  });
+}
+
+test("only the day with a withheld brief changes: other days have no written brief to withhold", async ({ page }) => {
+  const other = packs.briefs.find((x) => !invalid.briefs.some((b) => b.date === x.date))!;
+  await page.goto(`${SERVERS[0].base}/days/${other.date}`);
+  await expect(page.getByTestId("brief-withheld")).toHaveCount(0);
+  await expect(page.getByTestId("brief")).toHaveCount(0);
+  await expect(page.getByTestId("brief-status")).toHaveText("Statistics only, no explanation yet");
+});

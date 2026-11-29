@@ -4,6 +4,7 @@
   {
    "date": "2024-12-03",
    "status": "stats_only",
+   "pack_hash": "sha256:795d4ab6520b009f9487d0419925e72feedf50007b32264907d5a624fd50a0c1",
    "data_pack": {
     "date": "2024-12-03",
     "chance": {
@@ -292,6 +293,7 @@
       "grouped_because": "moved together (60-day correlation of 0.6 or more)",
       "flag_measures": "today's trading volume",
       "ticker": "KTOS",
+      "display": "KTOS",
       "split": {
        "ticker": "KTOS",
        "return": 0.00013603010705565133,
@@ -355,6 +357,7 @@
       "grouped_because": "moved together (60-day correlation of 0.6 or more)",
       "flag_measures": "today's trading volume",
       "ticker": "XLRE",
+      "display": "XLRE",
       "id": "volume-xlre"
      },
      {
@@ -397,6 +400,7 @@
       "grouped_because": "single flag",
       "flag_measures": "distance from 200-day average",
       "ticker": "JNJ",
+      "display": "JNJ",
       "split": {
        "ticker": "JNJ",
        "return": 0.0016701854714191722,
@@ -454,6 +458,7 @@
       "grouped_because": "single flag",
       "flag_measures": "today's move beyond what its usual driver predicts",
       "ticker": "HD",
+      "display": "HD",
       "split": {
        "ticker": "HD",
        "return": 0.05438220495803159,
@@ -1605,6 +1610,7 @@
   {
    "date": "2024-10-11",
    "status": "stats_only",
+   "pack_hash": "sha256:bd7d403d7b453c82d4bcd128ca5d01c1e91ed4374b900884ee2152ffe5784b6f",
    "data_pack": {
     "date": "2024-10-11",
     "chance": {
@@ -1941,6 +1947,7 @@
       "grouped_because": "moved together (60-day correlation of 0.6 or more)",
       "flag_measures": "today's move",
       "ticker": "ACN",
+      "display": "ACN",
       "split": {
        "ticker": "ACN",
        "return": 0.07725606114035455,
@@ -2243,6 +2250,7 @@
       "grouped_because": "single flag",
       "flag_measures": "run length",
       "ticker": "TMO",
+      "display": "TMO",
       "split": {
        "ticker": "TMO",
        "return": 0.05183582101660145,
@@ -2653,6 +2661,7 @@
       "grouped_because": "single flag",
       "flag_measures": "today's move",
       "ticker": "INTC",
+      "display": "INTC",
       "split": {
        "ticker": "INTC",
        "return": 0.05689737005081841,
@@ -3093,6 +3102,7 @@
       "grouped_because": "single flag",
       "flag_measures": "today's move",
       "ticker": "MA",
+      "display": "MA",
       "split": {
        "ticker": "MA",
        "return": 0.050337909043987494,
@@ -3427,6 +3437,7 @@
       "grouped_because": "single flag",
       "flag_measures": "today's move beyond what its usual driver predicts",
       "ticker": "AVGO",
+      "display": "AVGO",
       "split": {
        "ticker": "AVGO",
        "return": 0.007144009908477633,
@@ -3481,6 +3492,7 @@
       "grouped_because": "single flag",
       "flag_measures": "distance from 200-day average",
       "ticker": "PEP",
+      "display": "PEP",
       "split": {
        "ticker": "PEP",
        "return": 0.02904331695068252,
@@ -4202,6 +4214,7 @@
   {
    "date": "2024-07-16",
    "status": "stats_only",
+   "pack_hash": "sha256:e04c9fccda469d32a2a65bc65c44d270891ae4b2aac97931dc659825fe328ae1",
    "data_pack": {
     "date": "2024-07-16",
     "chance": {
@@ -4472,6 +4485,8 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "Broken relationship",
+      "ticker": null,
+      "display": "SPY and TLT",
       "pair_history": {
        "a": "SPY",
        "b": "TLT"
@@ -4566,6 +4581,7 @@
       "grouped_because": "moved together (60-day correlation of 0.6 or more)",
       "flag_measures": "today's trading volume",
       "ticker": "LQD",
+      "display": "LQD",
       "similar_trigger": {
        "rule": "days when LQD fell at least 5.7 typical daily moves",
        "n_matches": 9,
@@ -5227,6 +5243,7 @@
       "grouped_because": "moved together (60-day correlation of 0.6 or more)",
       "flag_measures": "today's trading volume",
       "ticker": "XLY",
+      "display": "XLY",
       "similar_trigger": {
        "rule": "days when XLY fell at least 4.6 typical daily moves",
        "n_matches": 9,
@@ -5435,6 +5452,7 @@
       "grouped_because": "single flag",
       "flag_measures": "today's move",
       "ticker": "HYG",
+      "display": "HYG",
       "similar_trigger": {
        "rule": "days when HYG fell at least 6.6 typical daily moves",
        "n_matches": 3,
@@ -5583,6 +5601,7 @@
       "grouped_because": "single flag",
       "flag_measures": "today's trading volume",
       "ticker": "JNJ",
+      "display": "JNJ",
       "split": {
        "ticker": "JNJ",
        "return": -0.041714179661653916,
@@ -6115,6 +6134,7 @@
       "grouped_because": "single flag",
       "flag_measures": "run length",
       "ticker": "PM",
+      "display": "PM",
       "split": {
        "ticker": "PM",
        "return": -0.03971842967650985,
@@ -6645,6 +6665,7 @@
       "grouped_because": "single flag",
       "flag_measures": "today's move",
       "ticker": "VIX",
+      "display": "VIX",
       "similar_trigger": {
        "rule": "days when VIX rose at least 3.1 typical daily moves",
        "n_matches": 28,
@@ -7043,6 +7064,7 @@
       "grouped_because": "single flag",
       "flag_measures": "today's move",
       "ticker": "V",
+      "display": "V",
       "split": {
        "ticker": "V",
        "return": -0.08255937852064077,
@@ -7960,6 +7982,7 @@
   {
    "date": "2024-05-07",
    "status": "stats_only",
+   "pack_hash": "sha256:ef418a0a6414028b541874c31269e5a90e8577d608394b206368935462867fe0",
    "data_pack": {
     "date": "2024-05-07",
     "chance": {
@@ -8213,6 +8236,7 @@
       "grouped_because": "single flag",
       "flag_measures": "today's move",
       "ticker": "CPER",
+      "display": "CPER",
       "similar_trigger": {
        "rule": "days when CPER fell at least 4.6 typical daily moves",
        "n_matches": 10,
@@ -8433,6 +8457,7 @@
       "grouped_because": "single flag",
       "flag_measures": "run length",
       "ticker": "AXP",
+      "display": "AXP",
       "split": {
        "ticker": "AXP",
        "return": 0.014383156278923837,
@@ -9160,6 +9185,7 @@
   {
    "date": "2023-12-19",
    "status": "stats_only",
+   "pack_hash": "sha256:21719d3c38390ab033f2f2a8fd66c492d8064a75517e2bd635cea20b9ed8927a",
    "data_pack": {
     "date": "2023-12-19",
     "chance": {
@@ -9658,6 +9684,7 @@
       "grouped_because": "moved together (60-day correlation of 0.6 or more)",
       "flag_measures": "today's move beyond what its usual driver predicts",
       "ticker": "SMH",
+      "display": "SMH",
       "similar_trigger": {
        "rule": "days when SMH fell at least 5.7 typical daily moves",
        "n_matches": 2,
@@ -9805,6 +9832,7 @@
       "grouped_because": "same instrument",
       "flag_measures": "today's trading volume",
       "ticker": "CPER",
+      "display": "CPER",
       "similar_trigger": {
        "rule": "days when CPER fell at least 5.6 typical daily moves",
        "n_matches": 3,

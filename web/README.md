@@ -79,6 +79,9 @@ brief, the page is exactly the statistics-only page.
   - the renderer reported problems;
   - the validator did not pass it;
   - it is for another day, or in an unknown shape version;
+  - it was rendered from another pack: `rendered.pack_hash` is not the stored
+    hash of the pack beside it, or the pack has no stored hash. Both are
+    stored strings, compared as they are and never recomputed;
   - its card ids and the pack's differ either way;
   - a segment did not render (`[?]` or an error);
   - a citation points at no source, or a source link is not http(s);
@@ -86,6 +89,8 @@ brief, the page is exactly the statistics-only page.
   - the headline is empty.
 
   The reasons go to the server log, not the page.
+- **Synthetic sources say so, one by one.** A source with `synthetic: true` is
+  tagged "Synthetic example"; the mark comes from the source, not from the file.
 - **Live mode has no written brief yet.** The `briefs` table has no column for
   it, so the live query does not ask for one. The one place to switch it on is
   marked `SWITCH: live written briefs` in `lib/briefs.ts`.
@@ -108,9 +113,15 @@ brief, the page is exactly the statistics-only page.
   scales.
 - **Cards are addressed by the analyst's stable id** (e.g. `size-brk-b`), never
   by position.
+- **A card is named by its `display`** ("SPY and TLT", "PEP"), never by its
+  `subject`, which is an id ("SPY|TLT", "PEP:200d"). `cardName()` in
+  `lib/describe.ts` falls back to a name made from the id only for older packs.
 - **One module knows where briefs come from:** `lib/briefs.ts`.
 - **Names hold up out of context.** Each card's "Why" heading and "Show N
-  more" control carry a visually hidden suffix naming what they belong to.
+  more" control carry visually hidden words naming what they belong to. The
+  "Why" heading's visible word is hidden from screen readers, which hear
+  "Why: {card title}" whole; a hidden suffix beside it is read with a stray
+  space ("Why : …").
 - **A table's scroll box is a tab stop only while it overflows**
   (`components/ScrollBox.tsx`), so the keyboard never stops on a box that does
   nothing. Without JavaScript it stays focusable.
@@ -118,19 +129,28 @@ brief, the page is exactly the statistics-only page.
 ## Data
 
 `fixtures/briefs.json` holds five days from the analyst's **synthetic** market:
-two unusual, one busy, two quiet. To regenerate it, run this from the repo root:
+two unusual, one busy, two quiet. Each row carries the pack's `pack_hash`,
+computed once when the file is written, as the analyst does when it saves a
+pack. `analyst/tests/test_web_fixtures.py` rebuilds the file and fails if it is
+stale. To regenerate it, run this from the repo root:
 
 ```bash
 analyst/.venv/bin/python web/scripts/make_fixtures.py
 ```
 
 `fixtures/rendered-briefs.json` holds the written briefs for those same five
-days. It is a byte-for-byte copy of `analyst/fixtures/rendered-briefs.json`; a
-unit test fails when the two differ. To copy it again:
+days, and `fixtures/rendered-briefs-invalid.json` two briefs that must be
+withheld (one with renderer problems, one the validator failed). Both are
+byte-for-byte copies of the analyst's files in `analyst/fixtures/`; a unit test
+fails when a copy differs. To copy them again:
 
 ```bash
 npm run fixtures:rendered
 ```
+
+In fixtures mode only, `MCA_WRITTEN_SAMPLE=render_problems` or
+`validator_errors` swaps in the matching invalid brief, so the end-to-end tests
+can see a withheld day. Any other value is ignored.
 
 ## Modes, and why a live site cannot fall back
 
@@ -266,7 +286,9 @@ npm run e2e
     - the segment renderer, and that values are shown as given
     - citations numbered from 1, including 0 and out-of-range values
     - each basis
-    - every reason a brief is withheld
+    - every reason a brief is withheld, the two invalid samples, and a pack
+      hash that differs or is missing
+    - that a card prints its `display`, never its subject id
   - sign-in:
     - every configuration case
     - the gate, with the Supabase client mocked
@@ -283,7 +305,14 @@ npm run e2e
   - a day's headline, and each card's own words and basis
   - the 2023-12-19 citation, its link and accessible name, and its source
     marked synthetic
+  - the 2024-07-16 inferred cause, and the 2024-10-11 watch-next line with its
+    value
+  - that no card heading prints a subject id
   - that every written brief fits at 360px
+  - on two more servers of the same build (ports 3103 and 3104,
+    `MCA_WRITTEN_SAMPLE`), each invalid brief: the day reads "Statistics only"
+    with the withheld notice first, none of the prose, every card saying its
+    explanation was held back, and no reason on the page
 
   The same build also runs in live mode against `tests/e2e/mock-supabase.mjs`,
   a stand-in for the few Supabase endpoints the app calls. There the tests

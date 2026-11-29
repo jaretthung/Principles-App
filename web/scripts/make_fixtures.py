@@ -1,7 +1,7 @@
 """Write web/fixtures/briefs.json from the analyst's synthetic market.
 
-Each fixture mirrors a row of the `briefs` table (date, status, data_pack,
-text_plain), so swapping the fixture for the live query changes one module.
+Each fixture mirrors a row of the `briefs` table (date, status, pack_hash,
+data_pack, text_plain), so swapping the fixture for the live query changes one module.
 Run from the repo root with the analyst's virtualenv:
 
     analyst/.venv/bin/python web/scripts/make_fixtures.py
@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from mca.brief import pack_hash
 from mca.pipeline import run_day
 from mca.report import render
 from mca.synthetic import make_panel
@@ -34,10 +35,13 @@ def main() -> None:
     rows = []
     for d in days:
         res = run_day(panel, d)
+        pack = res.data_pack()
         rows.append({
             "date": res.date.date().isoformat(),
             "status": "stats_only",
-            "data_pack": res.data_pack(),
+            # Hashed once, here, as the analyst does when it saves a pack (briefs.pack_hash).
+            "pack_hash": pack_hash(pack),
+            "data_pack": pack,
             "text_plain": render(res),
         })
     rows.sort(key=lambda r: r["date"], reverse=True)

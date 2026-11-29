@@ -1,6 +1,7 @@
-// Copy the analyst's sample rendered briefs into web/fixtures, byte for byte.
-// tests/unit/written.test.tsx fails when the two copies differ, so run this
-// after the analyst regenerates analyst/fixtures/rendered-briefs.json:
+// Copy the analyst's sample rendered briefs into web/fixtures, byte for byte:
+// the five that pass (rendered-briefs.json) and the two that must be withheld
+// (rendered-briefs-invalid.json). tests/unit/written.test.tsx fails when the
+// copies differ, so run this after the analyst regenerates them:
 //
 //   npm run fixtures:rendered
 //
@@ -8,7 +9,9 @@
 import { copyFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const from = fileURLToPath(new URL("../../analyst/fixtures/rendered-briefs.json", import.meta.url));
-const to = fileURLToPath(new URL("../fixtures/rendered-briefs.json", import.meta.url));
-copyFileSync(from, to);
-console.log(`copied ${from} -> ${to}`);
+for (const name of ["rendered-briefs.json", "rendered-briefs-invalid.json"]) {
+  const from = fileURLToPath(new URL(`../../analyst/fixtures/${name}`, import.meta.url));
+  const to = fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
+  copyFileSync(from, to);
+  console.log(`copied ${from} -> ${to}`);
+}

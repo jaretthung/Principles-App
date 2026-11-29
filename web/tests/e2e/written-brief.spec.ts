@@ -42,10 +42,44 @@ test("a day with a written brief leads with its headline, then each card's own w
   const value = page.locator("#card-size-acn .seg-value").filter({ hasText: "7.73%" }).first();
   await expect(value).toHaveCSS("font-variant-numeric", /tabular-nums/);
   await expect(page.locator("main")).not.toContainText("[?]");
-  // Nothing to watch next on this day, and no sources: neither section shows.
-  await expect(page.getByTestId("watch-next")).toHaveCount(0);
+  // What to watch next carries a value from the pack, shown as the renderer wrote it; no sources today.
+  const watch = page.getByTestId("watch-next");
+  await expect(watch.getByRole("heading", { level: 2, name: "What to watch next" })).toBeVisible();
+  await expect(watch.locator("p")).toHaveText(text(r.watch_next));
+  const watchValue = r.watch_next.find((s) => "path" in s && s.path)!;
+  await expect(watch.locator(".seg-value")).toHaveText(watchValue.text);
   await expect(page.getByTestId("brief-sources")).toHaveCount(0);
+  // The brief ends after the cards: watch-next follows the last card.
+  const order = await page.evaluate(() => {
+    const last = [...document.querySelectorAll("article.card")].pop()!;
+    const w = document.querySelector('[data-testid="watch-next"]')!;
+    return last.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING;
+  });
+  expect(order).toBeTruthy();
   await expectNoA11yViolations(page);
+});
+
+test("on 2024-07-16 the first card's cause is inferred, and the pair is named in words", async ({ page }) => {
+  const c = briefOf("2024-07-16").cards[0]!;
+  expect(c.basis).toBe("inferred");
+  await page.goto("/days/2024-07-16");
+  const card = page.locator("article.card").first();
+  await expect(card).toHaveAttribute("data-card-id", c.id);
+  await expect(card.getByTestId("written-why")).toHaveAttribute("data-basis", "inferred");
+  await expect(card.getByTestId("basis")).toHaveText(c.basis_text);
+  await expect(card.getByRole("heading", { level: 3 })).toHaveText(text(c.title));
+  await expect(card.getByRole("heading", { level: 4, name: `Why: ${text(c.title)}` })).toBeAttached();
+  await expectNoA11yViolations(page);
+});
+
+test("no card on any day prints a raw subject id", async ({ page }) => {
+  for (const b of written.briefs) {
+    await page.goto(`/days/${b.date}`);
+    // Ids look like "SPY|TLT" or "PEP:200d"; prose uses the card's display name.
+    for (const name of await page.locator("article.card h3, article.card h4").allTextContents()) {
+      expect(name, b.date).not.toMatch(/\||:\d+d\b/);
+    }
+  }
 });
 
 test("on 2023-12-19 the cited cause links to its source, which is listed and marked synthetic", async ({ page }) => {

@@ -40,7 +40,7 @@ export default async function DayPage({ params }: Props) {
   const nav = await neighbours(date);
   const v = VERDICT[chance.verdict];
   // The written brief, if any, joined to the pack's cards by id. Fails closed: see lib/written.ts.
-  const written = checkWritten(brief.written, date, pack.cards.map(cardId));
+  const written = checkWritten(brief.written, date, pack.cards.map(cardId), brief.pack_hash);
   if (written.state === "withheld") {
     // For the owner, in the server log. The reader sees only that it was withheld.
     console.warn(`[brief] ${date}: written brief withheld: ${written.reasons.join("; ")}`);
@@ -104,7 +104,7 @@ export default async function DayPage({ params }: Props) {
         )}
       </section>
 
-      {written.state === "shown" && <BriefEnd brief={written.brief} synthetic={written.synthetic} />}
+      {written.state === "shown" && <BriefEnd brief={written.brief} />}
 
       {/* Reference figures, after the cards: the chance panel makes the argument, the cards carry it. */}
       <Glance rows={pack.glance} macro={pack.macro_glance} date={date} />

@@ -10,6 +10,8 @@
  * statistics, when anything about it is doubtful:
  *   - the renderer reported problems, or the validator did not pass it;
  *   - it is for another day, or in a shape version this code does not know;
+ *   - it was rendered from another pack: its pack_hash is not the stored
+ *     hash of the pack shown beside it (both stored strings, never recomputed);
  *   - its cards and the data pack's cards are not the same set of ids;
  *   - any segment failed to render ("[?]" or an error), so a reader can never
  *     see a placeholder where a number should be;
@@ -36,6 +38,8 @@ export interface WrittenCard {
   check: string;
   label: string;
   subject: string;
+  /** The name prose uses ("SPY and TLT"); `subject` is an id. */
+  display?: string;
   ticker: string | null;
   basis: Basis;
   basis_text: string;
@@ -49,11 +53,15 @@ export interface WrittenSource {
   title: string;
   publisher?: string | null;
   published?: string | null;
+  /** Set on test fixtures only; a live brief never sets it. */
+  synthetic?: boolean;
 }
 
 export interface Rendered {
   version: string;
   date: string;
+  /** The stored hash of the pack this was rendered from ("sha256:…"). */
+  pack_hash?: string | null;
   headline: Segment[];
   summary: Segment[];
   watch_next: Segment[];
@@ -65,17 +73,16 @@ export interface Rendered {
 /** One day's written brief as stored: the rendered form plus the validator's verdict. */
 export interface WrittenRow {
   date: string;
+  pack_hash?: string | null;
   rendered: Rendered | null;
   text_final?: string | null;
   validator?: { ok?: boolean; errors?: unknown[]; warnings?: unknown[] } | null;
-  /** True when the brief was written over the synthetic market. */
-  synthetic?: boolean;
 }
 
 export type Written =
   | { state: "none" }
   | { state: "withheld"; reasons: string[] }
-  | { state: "shown"; brief: Rendered; byCard: Map<string, WrittenCard>; synthetic: boolean };
+  | { state: "shown"; brief: Rendered; byCard: Map<string, WrittenCard> };
 
 /** A citation segment: `[N]`, linking to sources[N - 1] (the README: "from 1"). */
 export const isCitation = (s: Segment) => s.format === "source";
@@ -102,11 +109,17 @@ function segmentProblems(where: string, segs: unknown, sources: WrittenSource[])
 
 const plain = (segs: Segment[]) => segs.map((s) => s.text).join("").trim();
 
+const HASH = /^sha256:[0-9a-f]{64}$/;
+
 /**
  * Decide whether the written brief for a day may be shown, joined to the
- * data pack's card ids. `row` null or without `rendered` means no brief.
+ * data pack's card ids and checked against the pack's stored hash
+ * (`packHash`, as saved with the pack). `row` null or without `rendered`
+ * means no brief.
  */
-export function checkWritten(row: WrittenRow | null | undefined, date: string, packCardIds: string[]): Written {
+export function checkWritten(
+  row: WrittenRow | null | undefined, date: string, packCardIds: string[], packHash: string | null | undefined,
+): Written {
   if (!row || !row.rendered) return { state: "none" };
   const r = row.rendered;
   const reasons: string[] = [];
@@ -115,6 +128,8 @@ export function checkWritten(row: WrittenRow | null | undefined, date: string, p
   if (row.validator?.ok !== true) reasons.push("the validator did not pass it");
   if (r.date !== date || row.date !== date) reasons.push("it is for another day");
   if (r.version !== KNOWN_VERSION) reasons.push(`its shape version ${JSON.stringify(r.version)} is not known`);
+  if (typeof packHash !== "string" || !HASH.test(packHash)) reasons.push("the pack has no stored hash");
+  else if (r.pack_hash !== packHash) reasons.push("rendered.pack_hash differs from the pack's");
 
   const sources = Array.isArray(r.sources) ? r.sources : [];
   if (!Array.isArray(r.sources)) reasons.push("its sources are not a list");
@@ -146,5 +161,5 @@ export function checkWritten(row: WrittenRow | null | undefined, date: string, p
   for (const id of pack) if (!byCard.has(id)) reasons.push(`pack card ${id} has no written card`);
 
   if (reasons.length > 0) return { state: "withheld", reasons };
-  return { state: "shown", brief: r, byCard, synthetic: row.synthetic === true };
+  return { state: "shown", brief: r, byCard };
 }

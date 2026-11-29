@@ -44,6 +44,8 @@ export interface Card {
   check: string;
   label: string;
   subject: string;
+  /** The name to print ("SPY and TLT", "market breadth"). `subject` is an id. Absent in older packs. */
+  display?: string;
   /** The instrument, or null (or absent) for a pair or the whole market. */
   ticker?: string | null;
   lead: CheckResult;
@@ -266,6 +268,8 @@ export interface DataPack {
 export interface Brief {
   date: string;
   status: BriefStatus;
+  /** "sha256:…" of the pack, computed once when it was saved (analyst brief.pack_hash). */
+  pack_hash?: string | null;
   data_pack: DataPack;
   /** The written brief (Phase 2), when one exists. Shown only if lib/written.ts passes it. */
   written?: WrittenRow | null;
