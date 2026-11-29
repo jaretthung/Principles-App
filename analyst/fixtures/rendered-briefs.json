@@ -494,6 +494,7 @@
      "pack_number": 0,
      "external_figure": 0,
      "date": 0,
+     "time": 0,
      "other": 0
     },
     "checked": {
@@ -1440,6 +1441,7 @@
      "pack_number": 0,
      "external_figure": 0,
      "date": 0,
+     "time": 0,
      "other": 0
     },
     "checked": {
@@ -2478,6 +2480,7 @@
      "pack_number": 0,
      "external_figure": 0,
      "date": 0,
+     "time": 0,
      "other": 0
     },
     "checked": {
@@ -2803,6 +2806,7 @@
      "pack_number": 0,
      "external_figure": 0,
      "date": 0,
+     "time": 0,
      "other": 0
     },
     "checked": {
@@ -3175,6 +3179,7 @@
      "pack_number": 0,
      "external_figure": 0,
      "date": 0,
+     "time": 0,
      "other": 0
     },
     "checked": {

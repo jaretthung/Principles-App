@@ -14,11 +14,11 @@ from .config import Settings
 from .data import eodhd, finnhub, fomc, fred, gdelt, sp500, stooq, tiingo, treasury
 from .data.http import SourceError
 from .panel import MACRO_SERIES
-from .pipeline import DailyResult, run_day
+from .pipeline import DailyResult, attach_timing, run_day
 from .report import render
 from .stats import benchmark
 from .stats import events as ev_stats
-from .stats import quality
+from .stats import quality, timing
 from .store import Store, macro_long, prices_long
 from .universe import BY_TICKER, universe_meta
 
@@ -194,16 +194,25 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print) -> bool:
 
 
 def fetch_intraday(s: Settings, store: Store, day: date, tickers: list[str], log_fn=print) -> None:
+    got, empty = [], []
     for t in dict.fromkeys(tickers):
         try:
-            store.upsert_intraday(t, eodhd.intraday(symbol(t), s.eodhd_key, day))
+            bars = eodhd.intraday(symbol(t), s.eodhd_key, day)
         except SourceError as e:
             log_fn(f"  intraday {t}: {e}")
+            continue
+        store.upsert_intraday(t, bars)
+        (got if len(bars) else empty).append(f"{t} {len(bars)}" if len(bars) else t)
+    if got:
+        log_fn(f"  intraday bars: {', '.join(got)}")
+    if empty:
+        log_fn(f"  intraday bars: none served for {', '.join(empty)}")
 
 
-def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log_fn=print) -> DailyResult:
-    panel = store.load_panel()
-    res = run_day(panel, day, s, with_relationships=True)
+def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path | None = None,
+           log_fn=print) -> DailyResult:
+    """Time each card's move from stored bars, then write the report and save the day."""
+    attach_timing(res, panel, store.load_sessions(res.date, timing.tickers_needed(res.cards)))
     text = render(res)
     store.save_day(res, text)
     if reports_dir:
@@ -211,6 +220,13 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
         (reports_dir / f"{res.date.date()}.txt").write_text(text)
     log_fn(f"Brief ready: {res.chance.headline}.")
     return res
+
+
+def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log_fn=print) -> DailyResult:
+    """Analyse a stored day without fetching anything (timing uses whatever bars are stored)."""
+    panel = store.load_panel()
+    res = run_day(panel, day, s, with_relationships=True)
+    return finish(s, store, res, panel, reports_dir, log_fn)
 
 
 def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: Path | None = None, log_fn=print) -> int:
@@ -223,10 +239,12 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
     has_events = not panel.events.empty and (pd.to_datetime(panel.events["date"]).dt.normalize() == d).any()
     if has_events:
         fetch_intraday(s, store, day, ev_stats.REACTION_PANEL, log_fn)
-    res = analyse(s, store, day, reports_dir, log_fn)
-    # Intraday bars for the flagged instruments, for Phase 2's timing test.
-    leads = [c["subject"].split(":")[0] for c in res.cards if "|" not in c["subject"] and ":" not in c["subject"]]
-    fetch_intraday(s, store, day, leads, log_fn)
+        panel = store.load_panel()
+    res = run_day(panel, day, s, with_relationships=True)
+    # Bars for every card's instrument and each own_way driver, fetched before the
+    # day is saved so the stored pack carries each card's timing.
+    fetch_intraday(s, store, day, timing.tickers_needed(res.cards), log_fn)
+    finish(s, store, res, panel, reports_dir, log_fn)
     return 0
 
 

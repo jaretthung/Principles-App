@@ -105,6 +105,22 @@ def _outcome_rows(outcomes: dict) -> list[list[str]]:
 OUTCOME_HEADER = ["after", "n", "median", "10th to 90th", "up", "ordinary median", "ordinary 10th to 90th", "ordinary up"]
 
 
+def _clock(v: str) -> str:
+    return v if v == "overnight" else "by " + v[11:16] + " ET"
+
+
+def timing_line(t: dict | None) -> str | None:
+    """When the flagged move happened, in one line (stats/timing.py)."""
+    if not t or not t.get("applicable"):
+        return None
+    if t.get("status") != "ok":
+        return f"Timing: {t.get('status')}, {t.get('reason')}."
+    sh, r = t["shares"], t["reached"]
+    parts = ", ".join(f"{k.replace('_', ' ')} {v:.0%}" for k, v in sh.items())
+    return (f"Timing of {t['measure']}: half done {_clock(r['p50'])} (a quarter {_clock(r['p25'])}, "
+            f"three quarters {_clock(r['p75'])}); {parts}; path {t['path']['shape'].replace('_', ' ')}.")
+
+
 def render(res: DailyResult) -> str:
     pack = res.data_pack()
     ch = pack["chance"]
@@ -180,6 +196,9 @@ def render(res: DailyResult) -> str:
             L.append(f"   {ctx if st.get('relation') == 'context' else ''}Similar trigger: {st['rule']} ({len(st['dates'])} shown, most recent {st['dates'][-1]}). "
                      f"Returns of {c['subject'].split(':')[0]} afterwards:")
             L += ["     " + x for x in _table(_outcome_rows(st["outcomes"]), OUTCOME_HEADER)]
+        tl = timing_line(c.get("timing"))
+        if tl:
+            L.append(f"   {tl}")
         L.append("")
 
     cm = pack["comovement"]

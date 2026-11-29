@@ -16,7 +16,7 @@ import pandas as pd
 
 from .config import Settings
 from .panel import Panel
-from .stats import analogs, benchmark, checks, comovement, decompose, events, features, flags, quality
+from .stats import analogs, benchmark, checks, comovement, decompose, events, features, flags, quality, timing
 from .stats.types import CheckResult, clean
 
 GLANCE = ["SPY", "QQQ", "IWM", "RSP", "TLT", "HYG", "GLD", "USO", "UUP", "BTC-USD", "SOXX"]
@@ -206,6 +206,24 @@ def tracked_pairs(p: Panel, tickers: list[str]) -> list[tuple[str, str]]:
         if p.has(a) and p.has(b):
             out[(a, b)] = None
     return list(out)
+
+
+def attach_timing(result: DailyResult, panel: Panel, sessions: dict[str, dict], typical_window: int = 60) -> None:
+    """Put each card's `timing` (stats/timing.py) on it, from the day's 5-minute bars.
+
+    `sessions` comes from Store.load_sessions. A card whose instrument has no
+    bars gets status "unavailable" with the reason; nothing is filled in.
+    """
+    day = result.date
+    p = panel.asof(day)
+    need = timing.tickers_needed(result.cards)
+    cols = [t for t in need if t in p.close.columns]
+    rets = p.close[cols].iloc[-(typical_window + 2):].pct_change(fill_method=None)
+    today = rets.loc[day] if day in rets.index else pd.Series(dtype=float)
+    returns = {t: float(today[t]) for t in cols if pd.notna(today.get(t))}
+    typical = {t: float(rets[t].iloc[:-1].abs().median()) for t in cols}
+    for c in result.cards:
+        c["timing"] = timing.for_card(c, day, sessions, returns, typical)
 
 
 def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False) -> DailyResult:

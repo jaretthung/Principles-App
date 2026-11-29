@@ -17,7 +17,9 @@ numbers go; the writer never types a number or a date.
 An optional `|format` picks how code writes the value: `pct` (+1.23%, with a
 real minus sign), `abs_pct`, `pct1`, `share` (99.9%), `yield` (4.25%), `bp`,
 `int`, `abs_int`, `num1`, `num2`, `times` (3.2×), `one_in` (1 in 2,520),
-`date` (June 26, 2026), `year`, `text`, and the direction words `dir`
+`portion` (a part of a whole that can be negative: 62%, −20%),
+`date` (June 26, 2026), `year`, `time` (2:05 p.m. ET, or "overnight"; the
+value is a time with its zone), `text`, and the direction words `dir`
 (rose / fell), `updown`, `abovebelow`, which are chosen from the value's sign.
 
 ## 2. The rendered brief (what the reading view shows)

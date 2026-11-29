@@ -245,3 +245,71 @@ def test_intraday_coverage_command_reads_the_tables(pg_url, panel, plants, monke
     assert cli.main(["intraday"]) == 0
     out = capsys.readouterr().out
     assert "'n': 2" in out and t in out and "flagged rows in anomalies" in out
+
+
+def _fake_intraday(panel):
+    """EODHD stand-in: 5-minute bars that climb in a straight line from the prior close to the stored close."""
+    from mca import clock
+
+    def fetch(sym, key, day):
+        t = sym.split(".")[0]
+        d = pd.Timestamp(day)
+        if t not in panel.close.columns:
+            return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
+        close = panel.close[t]
+        i = close.index.get_loc(d)
+        prior, c = float(close.iloc[i - 1]), float(close.iloc[i])
+        o, end = clock.session(d)
+        starts = pd.date_range(o, end - pd.Timedelta(minutes=5), freq="5min")
+        px = prior + (c - prior) * np.arange(1, len(starts) + 1) / len(starts)
+        opens = np.r_[prior, px[:-1]]
+        return pd.DataFrame({"open": opens, "high": np.maximum(opens, px), "low": np.minimum(opens, px),
+                             "close": px, "volume": 100.0}, index=starts)
+    return fetch
+
+
+def _daily_job_with_fake_bars(store, panel, plants, monkeypatch):
+    from mca import config, jobs
+
+    calls = []
+    fetch = _fake_intraday(panel)
+    monkeypatch.setattr(jobs, "update_day", lambda *a, **k: True)
+    monkeypatch.setattr(jobs.eodhd, "intraday", lambda sym, key, day: calls.append(sym) or fetch(sym, key, day))
+    assert jobs.run_daily(config.Settings(), store, plants.chip_crash.date(), log_fn=lambda *_: None) == 0
+    return calls
+
+
+def test_daily_job_times_each_card_before_saving_the_day(tmp_path, panel, plants, monkeypatch):
+    s = st.CacheStore(tmp_path)
+    _fill(s, panel, plants)
+    calls = _daily_job_with_fake_bars(s, panel, plants, monkeypatch)
+    pack = json.loads((tmp_path / "results" / f"{plants.chip_crash.date()}.json").read_text())
+    timed = [c for c in pack["cards"] if c["timing"].get("applicable")]
+    assert timed, "the chip-crash day has single-instrument price cards"
+    for c in timed:
+        assert f"{c['ticker']}.US" in calls
+        t = c["timing"]
+        assert t["status"] in ("ok", "small_move"), t
+        if t["status"] == "ok":
+            assert t["zone"] == "America/New_York" and t["path"]["shape"] == "one_way"
+            assert t["shares"]["overnight"] == pytest.approx(0.0, abs=1e-9)
+    for c in pack["cards"]:
+        if c["check"] == "volume":
+            assert c["timing"]["applicable"] is False
+    assert "Timing" in (tmp_path / "results" / f"{plants.chip_crash.date()}.txt").read_text()
+
+
+def test_pg_load_sessions(pg_url, panel, plants, monkeypatch):
+    s = st.PgStore(pg_url)
+    _fill(s, panel, plants)
+    _daily_job_with_fake_bars(s, panel, plants, monkeypatch)
+    with s.conn.cursor() as cur:
+        cur.execute("select data_pack->'cards' from briefs where date = %s", (plants.chip_crash.date(),))
+        cards = cur.fetchone()[0]
+    assert any(c["timing"].get("status") == "ok" for c in cards)
+    t = next(c["ticker"] for c in cards if c["timing"].get("status") == "ok")
+    sess = s.load_sessions(plants.chip_crash, [t, "NOPE"])
+    assert len(sess[t]["bars"]) == 78 and sess[t]["close"] == pytest.approx(
+        float(panel.close.loc[plants.chip_crash, t]))
+    assert sess["NOPE"] == {"bars": sess["NOPE"]["bars"], "open": None, "close": None} and sess["NOPE"]["bars"].empty
+    s.close()

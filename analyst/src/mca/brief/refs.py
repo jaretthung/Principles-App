@@ -27,6 +27,10 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+import pandas as pd
+
+from .. import clock
+
 MINUS = "−"  # a real minus sign, never a hyphen
 
 REF = re.compile(r"\{\{\s*(?P<body>[^{}|]+?)\s*(?:\|\s*(?P<fmt>[a-z_0-9]+)\s*)?\}\}")
@@ -57,6 +61,23 @@ def _num(x: float, nd: int, signed: bool = False) -> str:
     return ("+" + s) if signed and round(x, nd) != 0 else s
 
 
+def _time(v: Any, fmt: str) -> str:
+    """An Eastern time with its zone (2026-03-09T10:35:00-04:00) as "10:35 a.m. ET"; "overnight" stays."""
+    if v == "overnight":
+        return "overnight"
+    try:
+        t = pd.Timestamp(str(v))
+    except (ValueError, TypeError) as e:
+        raise RefError(f"format 'time' needs a time, got {v!r}") from e
+    if t.tzinfo is None:
+        raise RefError(f"format 'time' needs a time with its zone, got {v!r}")
+    t = clock.eastern(t)
+    if (t.hour, t.minute) == (12, 0):
+        return "noon ET"
+    h = t.hour % 12 or 12
+    return f"{h}:{t.minute:02d} {'a.m.' if t.hour < 12 else 'p.m.'} ET"
+
+
 def _date(v: Any) -> str:
     d = date.fromisoformat(str(v)[:10])
     return f"{d:%B} {d.day}, {d.year}"
@@ -81,6 +102,8 @@ FORMATS = {
     "abs_pct": _numeric(lambda x: _pct(x, 2, False)),
     "abs_pct1": _numeric(lambda x: _pct(x, 1, False)),
     "share": _numeric(lambda x: _pct(x, 1, False)),          # a share or percentile, 0..1
+    # Part of a whole that can be negative (a stretch that went against the day's move): 0.62 -> 62%.
+    "portion": _numeric(lambda x: f"{_num(x * 100, 0)}%"),
     # A value already in percent (yields): 4.25 -> 4.25%.
     "yield": _numeric(lambda x: f"{_num(x, 2)}%"),
     # A value already in basis points: 3.4 -> +3 bp.
@@ -99,6 +122,7 @@ FORMATS = {
     "updown": _numeric(lambda x: "up" if x > 0 else ("down" if x < 0 else "flat")),
     "abovebelow": _numeric(lambda x: "above" if x > 0 else ("below" if x < 0 else "at")),
     "date": lambda v, fmt: _date(v),
+    "time": _time,
     "year": lambda v, fmt: str(date.fromisoformat(str(v)[:10]).year),
     "text": lambda v, fmt: str(v),
 }
@@ -108,6 +132,10 @@ FORMATS = {
 # Ambiguous fields (a lead's `value`, a bare `expected`) have no default.
 DEFAULTS: list[tuple[re.Pattern, str]] = [(re.compile(p), f) for p, f in [
     (r"^pack\.chance\.expected$", "num1"),
+    (r"^card\.timing\.(reached\.p\d+|path\.(low|high)_at|session\.(open|close))$", "time"),
+    (r"^card\.timing\.(shares\.\w+|path\.(against|giveback))$", "portion"),
+    (r"^card\.timing\.move$", "pct"),
+    (r"^card\.timing\.(bars|bars_expected)$", "int"),
     (r"^pack\.chance\.(tests|flags)$", "int"),
     (r"^pack\.chance\.by_check\.\w+\.expected$", "num1"),
     (r"^pack\.analogs\.days\[\]\.distance$", "num2"),
@@ -199,7 +227,9 @@ def _walk(obj: Any, path: str, where: str) -> tuple[Any, str]:
 
 def default_format(norm_path: str, value: Any) -> str | None:
     if isinstance(value, str):
-        return "text"
+        # A date or time field reads as words by default; any other string as itself.
+        fmt = next((f for pat, f in DEFAULTS if pat.search(norm_path)), None)
+        return fmt if fmt in ("date", "time") else "text"
     for pat, fmt in DEFAULTS:
         if pat.search(norm_path):
             return fmt

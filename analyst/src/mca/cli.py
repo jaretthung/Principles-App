@@ -213,6 +213,8 @@ def cmd_intraday(a, s):
         print("\nbriefs:", b.to_dict("records"))
     else:
         print("no DATABASE_URL: the local cache is not checked")
+    if a.time:
+        _time_probe(a.time, s)
     if not a.probe:
         return 0
     print("\nEODHD 5-minute bars served (nothing stored):")
@@ -233,6 +235,36 @@ def cmd_intraday(a, s):
               f"{len(reg)} start 09:30-15:55, last regular {reg.index[-1] if len(reg) else None}, "
               f"first open {reg['open'].iloc[0] if len(reg) else None}, last close {reg['close'].iloc[-1] if len(reg) else None}")
     return 0
+
+
+def _time_probe(specs: str, s) -> None:
+    """Time a day's move from EODHD bars and daily prices, as a size card would be (nothing stored)."""
+    from .data import eodhd
+    from .report import timing_line
+    from .stats import timing
+
+    print("\nTiming from EODHD bars (nothing stored):")
+    for spec in specs.split(","):
+        t, d = spec.split("@")
+        day = pd.Timestamp(d)
+        try:
+            daily = eodhd.history(jobs.symbol(t), s.eodhd_key, (day - pd.Timedelta(days=120)).date(), day.date())
+            bars = eodhd.intraday(jobs.symbol(t), s.eodhd_key, day.date())
+        except Exception as e:  # noqa: BLE001 - report and keep going
+            print(f"  {t} {d}: {type(e).__name__}: {e}")
+            continue
+        if day not in daily.index:
+            print(f"  {t} {d}: no daily bar")
+            continue
+        adj = daily["adj_close"].pct_change(fill_method=None)
+        row = daily.loc[day]
+        sess = {t: {"bars": bars, "open": float(row["open"]), "close": float(row["close"])}}
+        card = {"check": "size", "ticker": t, "subject": t, "lead": {"detail": {}}}
+        typ = float(adj.iloc[-61:-1].abs().median())
+        out = timing.for_card(card, day, sess, {t: float(adj.loc[day])}, {t: typ})
+        print(f"  {t} {d} ({adj.loc[day]:+.2%}): {timing_line(out)}")
+        if out.get("status") == "ok":
+            print("    " + json.dumps({k: out[k] for k in ("reached", "path", "bars", "bars_expected", "session")}))
 
 
 def cmd_verify(a, s):
@@ -361,6 +393,7 @@ def main(argv: list[str] | None = None) -> int:
 
     it = sub.add_parser("intraday", help="intraday bar coverage in the database, and an optional EODHD probe (read-only)")
     it.add_argument("--probe", default="", help="TICKER@YYYY-MM-DD,... to fetch from EODHD and describe (not stored)")
+    it.add_argument("--time", default="", help="TICKER@YYYY-MM-DD,... to time from EODHD bars, as a size card (not stored)")
     it.set_defaults(fn=cmd_intraday)
 
     v = sub.add_parser("verify", help="Phase 0's gate: compare stored returns with a second source")

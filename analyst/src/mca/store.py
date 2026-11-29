@@ -26,6 +26,24 @@ EVENT_COLS = ["event_key", "name", "date", "time_et", "ticker", "actual", "expec
 INSTRUMENT_COLS = ["name", "asset_class", "sector", "industry", "index_weight", "is_sp500", "in_universe", "stands_for", "exchange"]
 
 
+INTRADAY_COLS = ["open", "high", "low", "close", "volume"]
+
+
+def _sessions(bars: pd.DataFrame, daily: pd.DataFrame, tickers: list[str]) -> dict[str, dict]:
+    """Per ticker: the day's 5-minute bars (wall-clock index) and its raw daily open and close."""
+    out = {}
+    for t in tickers:
+        b = bars[bars["ticker"] == t] if not bars.empty else bars
+        d = daily[daily["ticker"] == t] if not daily.empty else daily
+        bb = b.assign(ts=pd.to_datetime(b["ts"])).set_index("ts")[INTRADAY_COLS].astype(float).sort_index() \
+            if len(b) else pd.DataFrame(columns=INTRADAY_COLS)
+        o = pd.to_numeric(d["open"], errors="coerce").iloc[0] if len(d) else None
+        c = pd.to_numeric(d["close"], errors="coerce").iloc[0] if len(d) else None
+        out[t] = {"bars": bb, "open": None if o is None or pd.isna(o) else float(o),
+                  "close": None if c is None or pd.isna(c) else float(c)}
+    return out
+
+
 class Store(Protocol):
     def upsert_instruments(self, df: pd.DataFrame) -> None: ...
     def upsert_prices(self, df: pd.DataFrame) -> None: ...
@@ -35,6 +53,7 @@ class Store(Protocol):
     def instruments(self) -> pd.DataFrame: ...
     def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame: ...
     def load_panel(self, start: str | None = None) -> Panel: ...
+    def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]: ...
     def save_day(self, result, report_text: str) -> None: ...
 
 
@@ -239,6 +258,17 @@ class CacheStore:
             panel.intraday = {t: g.set_index("ts").drop(columns="ticker") for t, g in today.groupby("ticker")}
         return panel
 
+    def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]:
+        d = pd.Timestamp(day).normalize()
+        intr = self._read("intraday", ["ticker", "ts", *INTRADAY_COLS])
+        if not intr.empty:
+            ts = pd.to_datetime(intr["ts"])
+            intr = intr[(ts >= d) & (ts < d + pd.Timedelta(days=1)) & intr["ticker"].isin(tickers)]
+        px = self._read("prices", PRICE_COLS)
+        if not px.empty:
+            px = px[(pd.to_datetime(px["date"]) == d) & px["ticker"].isin(tickers)]
+        return _sessions(intr, px, tickers)
+
     def save_day(self, result, report_text: str) -> None:
         out = self.root / "results"
         out.mkdir(exist_ok=True)
@@ -378,6 +408,17 @@ class PgStore:
             intr["ts"] = pd.to_datetime(intr["ts"])
             panel.intraday = {t: g.set_index("ts").drop(columns="ticker") for t, g in intr.groupby("ticker")}
         return panel
+
+    def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]:
+        d = pd.Timestamp(day).normalize()
+        if not tickers:
+            return {}
+        intr = self._frame("select ticker, ts, open, high, low, close, volume from prices_intraday "
+                           "where ticker = any(%s) and ts >= %s and ts < %s",
+                           (list(tickers), d.to_pydatetime(), (d + pd.Timedelta(days=1)).to_pydatetime()))
+        px = self._frame("select ticker, open, close from prices_daily where ticker = any(%s) and date = %s",
+                         (list(tickers), d.date()))
+        return _sessions(intr, px, tickers)
 
     def save_day(self, result, report_text: str) -> None:
         d = result.date.date()

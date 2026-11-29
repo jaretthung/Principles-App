@@ -82,6 +82,10 @@ def test_selectors_and_positions(pack):
     ("yield", 4.256, "4.26%"), ("int", 2520, "2,520"), ("num1", -11.06, f"{MINUS}11.1"),
     ("times", 3.21, "3.2×"), ("one_in", 0.000397, "1 in 2,519"), ("dir", -0.1, "fell"),
     ("abovebelow", 0.2, "above"), ("date", "2026-06-26", "June 26, 2026"), ("year", "2014-04-22", "2014"),
+    ("portion", 0.6234, "62%"), ("portion", -0.2, f"{MINUS}20%"),
+    ("time", "2026-03-09T10:35:00-04:00", "10:35 a.m. ET"), ("time", "2026-11-27T13:00:00-05:00", "1:00 p.m. ET"),
+    ("time", "2026-03-09T12:00:00-04:00", "noon ET"), ("time", "overnight", "overnight"),
+    ("time", "2026-03-09T14:05:00+00:00", "10:05 a.m. ET"),
 ])
 def test_formats(fmt, value, want):
     assert FORMATS[fmt](value, fmt) == want
@@ -90,6 +94,40 @@ def test_formats(fmt, value, want):
 def test_number_formats_refuse_text():
     with pytest.raises(RefError, match="needs a number"):
         FORMATS["pct"]("SPY", "pct")
+
+
+def test_time_needs_a_zone():
+    with pytest.raises(RefError, match="with its zone"):
+        FORMATS["time"]("2026-03-09T10:35:00", "time")
+    with pytest.raises(RefError, match="needs a time"):
+        FORMATS["time"]("soon", "time")
+
+
+def test_timing_fields_render_by_default(pack):
+    import copy
+
+    from mca.brief.refs import default_format
+
+    p = copy.deepcopy(pack)
+    cid = p["cards"][0]["id"]
+    p["cards"][0]["timing"] = {"applicable": True, "status": "ok", "move": -0.05,
+                               "reached": {"p50": "2026-03-09T14:05:00-04:00", "p25": "overnight"},
+                               "shares": {"overnight": 0.4, "afternoon": -0.1}, "path": {"against": 0.3}}
+    assert default_format("card.timing.reached.p50", "x") == "time"
+    assert default_format("card.timing.shares.afternoon", 0.1) == "portion"
+    d = {"date": p["date"], "headline": "x", "summary": "x", "watch_next": "", "sources": [],
+         "cards": [{"id": c["id"], "title": "t", "what_happened": "w", "explanation": "e", "basis": "unexplained"}
+                   for c in p["cards"]]}
+    d["cards"][0]["what_happened"] = (f"Half the fall was in place by {{{{card:{cid}.timing.reached.p50}}}}, "
+                                      f"a quarter {{{{card:{cid}.timing.reached.p25}}}}; "
+                                      f"{{{{card:{cid}.timing.shares.overnight}}}} came before the open and the "
+                                      f"afternoon added {{{{card:{cid}.timing.shares.afternoon}}}}.")
+    r = render(d, p)
+    assert r.ok, r.problems
+    text = "".join(s["text"] for s in r.cards[0]["what_happened"])
+    assert text == ("Half the fall was in place by 2:05 p.m. ET, a quarter overnight; 40% came before the open "
+                    f"and the afternoon added {MINUS}10%.")
+    assert validate(d, p, r)["ok"]
 
 
 def test_day_schema_pins_the_date_and_card_ids(pack):
@@ -149,6 +187,7 @@ def test_names_with_digits_come_from_the_pack():
     ("three percent", "external_figure"), ("two hundred basis points", "external_figure"),
     ("half a point", "external_figure"), ("a quarter-point cut", "external_figure"), ("Q3 results", "other"),
     ("yields near 4.25%", "pack_number"),
+    ("fell after 2 p.m.", "time"), ("by 10:35, it was over", "time"), ("by 3pm", "time"), ("at 11 ET", "time"),
 ])
 def test_typed_span_kinds(text, kind):
     from mca.brief.numbers import typed_spans
