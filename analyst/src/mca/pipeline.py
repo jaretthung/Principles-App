@@ -151,6 +151,25 @@ def assign_card_ids(cards: list[dict]) -> None:
         c["id"] = cid
 
 
+MARKET_NAMES = {"breadth": "market breadth", "equal_weight_gap": "the equal-weight versus cap-weight gap",
+                "sector_spread": "the spread between sectors"}
+
+
+def display_name(subject: str, ticker: str | None = None) -> str:
+    """What prose calls a card's subject. The raw subject ("SPY|TLT", "PEP:200d", "market:breadth")
+    is an id, not a name, and the brief cannot render it."""
+    if ticker:
+        return ticker
+    if "|" in subject:
+        return " and ".join(subject.split("|"))
+    kind, _, rest = subject.partition(":")
+    if kind == "market":
+        return MARKET_NAMES.get(rest, rest.replace("_", " "))
+    if kind in ("event", "topic"):
+        return rest.replace("_", " ")
+    return subject
+
+
 def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
     lead = cl.lead
     card: dict[str, Any] = {
@@ -166,8 +185,8 @@ def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
     t = lead.subject if lead.check in INSTRUMENT_CHECKS else None
     if lead.check == "streak":
         t = lead.subject.split(":")[0]
-    if t:
-        card["ticker"] = t  # the one instrument the card is about (none for a pair or the market)
+    card["ticker"] = t  # the one instrument the card is about; None for a pair or the market
+    card["display"] = display_name(lead.subject, t)
     if t and t in rets.columns:
         if p.asset_class(t) == "stock":
             split = decompose.split_move(p, t, asof, rets)

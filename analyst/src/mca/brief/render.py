@@ -13,6 +13,8 @@ must not be published (the validator's rule).
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -20,6 +22,21 @@ from .refs import REF, RefError, parse, resolve
 from .schema import BASIS, BASIS_LABEL, VERSION
 
 FIELDS = ("headline", "summary", "watch_next")
+HASH_PREFIX = "sha256:"
+
+
+def pack_hash(pack: dict) -> str:
+    """A fingerprint of a data pack, over a canonical JSON serialisation (sorted keys, no spaces, UTF-8).
+
+    Compute it once, when the pack is saved, and store it with the pack; never
+    recompute it to compare. The pack's floats can differ in the last digit if it
+    is recomputed on another machine, and a database's JSON type need not keep
+    the serialisation. A rendered brief carries the stored hash of the pack it
+    was rendered from, so a reader can refuse a brief whose hash does not match
+    the stored hash of the pack beside it.
+    """
+    text = json.dumps(pack, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    return HASH_PREFIX + hashlib.sha256(text.encode("utf-8")).hexdigest()
 CARD_FIELDS = ("title", "what_happened", "explanation")
 
 
@@ -30,14 +47,15 @@ class Rendered:
     cards: list[dict]                          # pack order: id, label, basis, title/what_happened/explanation segments
     sources: list[dict]
     problems: list[dict] = field(default_factory=list)  # {where, ref, reason}
+    pack_hash: str | None = None               # the stored hash of the pack this was rendered from
 
     @property
     def ok(self) -> bool:
         return not self.problems
 
     def to_dict(self) -> dict[str, Any]:
-        return {"version": VERSION, "date": self.date, **self.fields, "cards": self.cards,
-                "sources": self.sources, "problems": self.problems}
+        return {"version": VERSION, "date": self.date, "pack_hash": self.pack_hash, **self.fields,
+                "cards": self.cards, "sources": self.sources, "problems": self.problems}
 
     def text(self) -> str:
         def t(segs):
@@ -50,7 +68,8 @@ class Rendered:
         if self.fields["watch_next"]:
             L += ["Next: " + t(self.fields["watch_next"]), ""]
         for i, s in enumerate(self.sources, 1):
-            L.append(f"[{i}] {s.get('publisher', '')}, “{s.get('title', '')}”, {s.get('url', '')}")
+            note = " (synthetic example)" if s.get("synthetic") else ""
+            L.append(f"[{i}] {s.get('publisher', '')}, “{s.get('title', '')}”, {s.get('url', '')}{note}")
         return "\n".join(L).rstrip() + "\n"
 
 
@@ -75,7 +94,8 @@ def segments(text: str, pack: dict, sources: list[dict], where: str, problems: l
     return out
 
 
-def render(draft: dict, pack: dict) -> Rendered:
+def render(draft: dict, pack: dict, pack_hash: str | None = None) -> Rendered:
+    """`pack_hash` is the hash stored with the pack (see pack_hash); it is copied into the result."""
     problems: list[dict] = []
     sources = list(draft.get("sources") or [])
     if draft.get("date") != pack.get("date"):
@@ -104,7 +124,7 @@ def render(draft: dict, pack: dict) -> Rendered:
         if basis not in BASIS:
             problems.append({"where": f"cards.{cid}.basis", "ref": None, "reason": f"basis must be one of {list(BASIS)}"})
         card = {"id": cid, "check": pc.get("check"), "label": pc.get("label"), "subject": pc.get("subject"),
-                "ticker": pc.get("ticker"), "basis": basis, "basis_text": BASIS_LABEL.get(basis, "basis missing")}
+                "display": pc.get("display"), "ticker": pc.get("ticker"), "basis": basis, "basis_text": BASIS_LABEL.get(basis, "basis missing")}
         for f in CARD_FIELDS:
             card[f] = segments(dc.get(f) or "", pack, sources, f"cards.{cid}.{f}", problems)
             if not dc.get(f):
@@ -114,4 +134,5 @@ def render(draft: dict, pack: dict) -> Rendered:
     for f in ("headline", "summary"):
         if not draft.get(f):
             problems.append({"where": f, "ref": None, "reason": "empty"})
-    return Rendered(date=pack.get("date"), fields=fields, cards=cards, sources=sources, problems=problems)
+    return Rendered(date=pack.get("date"), fields=fields, cards=cards, sources=sources, problems=problems,
+                    pack_hash=pack_hash)

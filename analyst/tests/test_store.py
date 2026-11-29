@@ -151,7 +151,7 @@ def test_anonymous_sessions_cannot_read(pg_url):
 
 def test_brief_draft_render_and_text_are_stored_together(pg_url, panel, plants):
     """One render of the stored pack fills draft, rendered, text_final and validator; a new pack clears the render."""
-    from mca.brief import render, sample
+    from mca.brief import pack_hash, render, sample
     from mca.pipeline import run_day
 
     s = st.PgStore(pg_url)
@@ -163,9 +163,12 @@ def test_brief_draft_render_and_text_are_stored_together(pg_url, panel, plants):
     v = s.save_brief(res.date.date(), draft)
     assert v["ok"]
     with s.conn.cursor() as cur:
-        cur.execute("select status, draft, rendered, text_final, validator from briefs where date = %s", (res.date.date(),))
-        status, d2, rendered, text, val = cur.fetchone()
-    r = render(draft, pack)
+        cur.execute("select status, draft, rendered, text_final, validator, pack_hash from briefs where date = %s",
+                    (res.date.date(),))
+        status, d2, rendered, text, val, h = cur.fetchone()
+    # The hash stored with the pack at save_day, carried into the render.
+    assert h == pack_hash(res.data_pack()) and rendered["pack_hash"] == h
+    r = render(draft, pack, pack_hash=h)
     assert status == "validated" and d2 == draft and val["ok"]
     assert text == r.text() and rendered == json.loads(json.dumps(r.to_dict()))
 
@@ -180,6 +183,8 @@ def test_brief_draft_render_and_text_are_stored_together(pg_url, panel, plants):
         cur.execute("select status, draft is not null, rendered, text_final, validator from briefs where date = %s",
                     (res.date.date(),))
         assert cur.fetchone() == ("drafted", True, None, None, None)
+        cur.execute("select pack_hash from briefs where date = %s", (res.date.date(),))
+        assert cur.fetchone()[0] == h  # the re-saved pack is the same as the first, so is its hash
     s.close()
 
 
@@ -193,6 +198,8 @@ def test_cache_store_saves_a_brief(tmp_path, panel, plants):
     v = s.save_brief(res.date, sample.sample_draft(json.loads(json.dumps(res.data_pack()))))
     out = json.loads((tmp_path / "results" / f"{res.date.date()}.brief.json").read_text())
     assert v["ok"] and out["status"] == "validated" and out["text_final"].startswith("A quiet day")
+    stored = (tmp_path / "results" / f"{res.date.date()}.pack_hash").read_text().strip()
+    assert stored.startswith("sha256:") and out["rendered"]["pack_hash"] == stored
 
 
 def test_save_day_works_before_the_brief_migration(panel, plants):

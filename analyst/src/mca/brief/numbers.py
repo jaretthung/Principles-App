@@ -86,7 +86,7 @@ def pack_names(pack: dict) -> set[str]:
 # Display units for each format, so a typed figure is compared with fields of its own kind.
 _CLASS = {"portion": "percent", "pct": "percent", "abs_pct": "percent", "pct1": "percent", "abs_pct1": "percent", "share": "percent",
           "yield": "percent_level", "bp": "bp", "abs_bp": "bp", "times": "times", "num1": "plain", "num2": "plain",
-          "abs_num1": "plain", "int": "count", "abs_int": "count"}
+          "abs_num1": "plain", "int": "count", "abs_int": "count", "about": "count"}
 
 
 def pack_values(pack: dict) -> dict[str, list[float]]:

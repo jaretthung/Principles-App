@@ -38,6 +38,10 @@ SEGMENT = re.compile(r"(?P<key>[A-Za-z0-9_]+)(?P<sel>(?:\[[^\]]+\])*)")
 SELECTOR = re.compile(r"\[([^\]]+)\]")
 
 
+# A card's raw subject ("SPY|TLT", "PEP:200d", "market:breadth") is an id; prose names it with .display.
+RAW_ID = re.compile(r"^(card|pack\.cards\[\])\.(subject|lead\.subject|members\[\]|member_checks\[\]\.subject)$")
+
+
 class RefError(ValueError):
     """A reference that does not resolve or cannot be formatted."""
 
@@ -110,6 +114,8 @@ FORMATS = {
     "bp": _numeric(lambda x: f"{_num(x, 0, True)} bp"),
     "abs_bp": _numeric(lambda x: f"{abs(x):,.0f} bp"),
     "int": _numeric(lambda x: _num(x, 0)),
+    # A model's estimate, shown whole with "about": the expected count is itself off by about 10%.
+    "about": _numeric(lambda x: f"about {_num(x, 0)}" if x >= 0.5 else "fewer than 1"),
     "abs_int": _numeric(lambda x: f"{abs(x):,.0f}"),
     "num1": _numeric(lambda x: _num(x, 1)),
     "num2": _numeric(lambda x: _num(x, 2)),
@@ -131,13 +137,13 @@ FORMATS = {
 # (`card.lead.detail.residual`, `pack.glance[].return`); first match wins.
 # Ambiguous fields (a lead's `value`, a bare `expected`) have no default.
 DEFAULTS: list[tuple[re.Pattern, str]] = [(re.compile(p), f) for p, f in [
-    (r"^pack\.chance\.expected$", "num1"),
+    (r"^pack\.chance\.expected$", "about"),
     (r"^card\.timing\.(reached\.p\d+|path\.(low|high)_at|session\.(open|close))$", "time"),
     (r"^card\.timing\.(shares\.\w+|path\.(against|giveback))$", "portion"),
     (r"^card\.timing\.move$", "pct"),
     (r"^card\.timing\.(bars|bars_expected)$", "int"),
     (r"^pack\.chance\.(tests|flags)$", "int"),
-    (r"^pack\.chance\.by_check\.\w+\.expected$", "num1"),
+    (r"^pack\.chance\.by_check\.\w+\.expected$", "about"),
     (r"^pack\.analogs\.days\[\]\.distance$", "num2"),
     (r"(^|\.)(date|first_date|last_compared|history_since|from|to|asof|y\d+_as_of)$", "date"),
     (r"\.(p_at_least|tail|alpha)$", "one_in"),
@@ -275,6 +281,8 @@ def resolve(ref: Ref, pack: dict, sources: list[dict] | None = None) -> Resolved
         raise RefError(f"{ref.raw}: the value is missing (null) today")
     if isinstance(value, (dict, list)):
         raise RefError(f"{ref.raw}: points at a {'record' if isinstance(value, dict) else 'list'}, not a value")
+    if RAW_ID.search(norm) or (isinstance(value, str) and "|" in value):
+        raise RefError(f"{ref.raw}: {value!r} is an id, not a name; reference the card's .display (or .ticker)")
     fmt = ref.fmt or default_format(norm, value)
     if fmt is None:
         raise RefError(f"{ref.raw}: {norm} has no default format; add one, e.g. |pct or |times")

@@ -18,21 +18,25 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .render import render
+from .render import pack_hash, render
 from .schema import VERSION
 from .validate import validate
 
 SYNTHETIC_NOTE = "This is a made-up market used for testing, so there is no news to explain it."
 EXAMPLE_SOURCE = {"url": "https://example.com/synthetic/chip-export-rules",
-                  "title": "Example story: new export rules for chips (synthetic)",
-                  "publisher": "Example News (synthetic)"}
+                  "title": "Example story: new export rules for chips",
+                  "publisher": "Example News", "synthetic": True}
+INFERRED_NOTE = ("In this made-up market, the move is consistent with the rest of its group moving the same way, "
+                 "but no source says why.")
 
 
 def _rarity(cid: str, lead: dict) -> str:
+    """A phrase that follows a noun: "a move <rarity>", "a level <rarity>"."""
     c = f"card:{cid}.lead"
     if lead.get("n_as_extreme") == 0:
-        return f"the most extreme of the {{{{{c}.n_history}}}} days on record, since {{{{{c}.detail.history_since|year}}}}"
-    return (f"as extreme on {{{{{c}.n_as_extreme}}}} of the past {{{{{c}.n_history}}}} days, "
+        return (f"more extreme than on any of the {{{{{c}.n_history}}}} days on record, "
+                f"since {{{{{c}.detail.history_since|year}}}}")
+    return (f"matched or exceeded on only {{{{{c}.n_as_extreme}}}} of the past {{{{{c}.n_history}}}} days, "
             f"since {{{{{c}.detail.history_since|year}}}}")
 
 
@@ -41,7 +45,7 @@ def card_text(card: dict) -> dict:
     det = lead.get("detail") or {}
     r = f"card:{cid}"
     d = f"{r}.lead.detail"
-    subj = f"{{{{{r}.ticker}}}}" if card.get("ticker") else f"{{{{{r}.subject}}}}"
+    subj = f"{{{{{r}.display}}}}"
     rare = _rarity(cid, lead)
     if chk == "size":
         title = f"{subj} {{{{{d}.return|dir}}}} {{{{{d}.return|abs_pct}}}}"
@@ -81,14 +85,14 @@ def card_text(card: dict) -> dict:
     return {"id": cid, "title": title, "what_happened": what, "explanation": SYNTHETIC_NOTE, "basis": "unexplained"}
 
 
-def sample_draft(pack: dict, example_source: bool = False) -> dict:
+def sample_draft(pack: dict, example_source: bool = False, inferred: bool = False, watch_next: bool = False) -> dict:
     ch = pack["chance"]
     cards = [card_text(c) for c in pack.get("cards", [])]
     word = {"quiet": "A quiet day", "busy": "A busy day", "unusual": "An unusual day"}[ch["verdict"]]
     headline = f"{word}: {{{{pack.chance.flags}}}} flags against {{{{pack.chance.expected}}}} expected by chance"
     if cards and ch["verdict"] != "quiet":
         first = pack["cards"][0]
-        headline += f", led by {{{{card:{first['id']}.{'ticker' if first.get('ticker') else 'subject'}}}}}"
+        headline += f", led by {{{{card:{first['id']}.display}}}}"
     headline += "."
     summary = ""
     if any(g.get("ticker") == "SPY" for g in pack.get("glance", [])):
@@ -105,8 +109,15 @@ def sample_draft(pack: dict, example_source: bool = False) -> dict:
                                    "is the cited cause {{source:1}}.")
         cards[0]["basis"] = "reported"
         sources = [{**EXAMPLE_SOURCE, "published": pack["date"]}]
+    if inferred and cards:
+        cards[0]["explanation"] = INFERRED_NOTE
+        cards[0]["basis"] = "inferred"
+    nxt = ""
+    if watch_next:
+        nxt = ("On an ordinary day, {{pack.chance.expected}} flags would turn up by chance alone; "
+               "a second day well above that would say more than this one.")
     return {"date": pack["date"], "headline": headline, "summary": summary, "cards": cards,
-            "watch_next": "", "sources": sources}
+            "watch_next": nxt, "sources": sources}
 
 
 def fixture_days(plants) -> list:
@@ -114,23 +125,57 @@ def fixture_days(plants) -> list:
     return [plants.chip_crash, plants.stock_bond_break, "2024-10-11", plants.volume_spike, plants.quiet[0]]
 
 
-def build_fixtures() -> dict:
+def _packs():
     from ..pipeline import run_day
     from ..synthetic import make_panel
 
     panel, plants = make_panel()
+    return plants, [(d, run_day(panel, d).data_pack()) for d in fixture_days(plants)]
+
+
+def _brief(draft: dict, pack: dict) -> dict:
+    # The hash of the pack as stored, computed once here, as save_day computes it once for a live day.
+    h = pack_hash(pack)
+    r = render(draft, pack, pack_hash=h)
+    return {"date": pack["date"], "pack_hash": h, "draft": draft, "rendered": r.to_dict(), "text_final": r.text(),
+            "validator": validate(draft, pack, r)}
+
+
+def build_fixtures(packs=None) -> dict:
+    plants, packs = packs or _packs()
     rows = []
-    for d in fixture_days(plants):
-        pack = run_day(panel, d).data_pack()
-        draft = sample_draft(pack, example_source=(str(d) == str(plants.chip_crash)))
-        r = render(draft, pack)
-        rows.append({"date": pack["date"], "draft": draft, "rendered": r.to_dict(), "text_final": r.text(),
-                     "validator": validate(draft, pack, r)})
+    for i, (d, pack) in enumerate(packs):
+        # Across the five days: a cited cause, an inferred one, and a watch-next line with a value in it.
+        draft = sample_draft(pack, example_source=(str(d) == str(plants.chip_crash)),
+                             inferred=(str(d) == str(plants.stock_bond_break)), watch_next=(str(d) == "2024-10-11"))
+        rows.append(_brief(draft, pack))
     rows.sort(key=lambda x: x["date"], reverse=True)
     return {"synthetic": True, "version": VERSION, "briefs": rows}
 
 
-def write_fixtures(path: str | Path) -> dict:
-    data = build_fixtures()
+def build_invalid_fixtures(packs=None) -> dict:
+    """Two briefs that must be withheld, for the reading view's withheld path: one the renderer
+    could not finish (problems), one that rendered but fails the validator (ok false)."""
+    plants, packs = packs or _packs()
+    pack = dict(packs)[plants.chip_crash]
+    broken = sample_draft(pack)
+    broken["headline"] = "A day led by {{card:no-such-card.display}}."
+    broken["cards"] = broken["cards"][1:]                       # the first card is not written
+    typed = sample_draft(pack)
+    typed["summary"] = "Chip stocks fell 7.8% after a 25 basis point surprise. This is a made-up market."
+    rows = []
+    for why, d in (("render_problems", broken), ("validator_errors", typed)):
+        b = _brief(d, pack)
+        b["withheld_because"] = why
+        rows.append(b)
+    return {"synthetic": True, "version": VERSION, "invalid": True, "briefs": rows}
+
+
+def write_fixtures(path: str | Path, invalid_path: str | Path | None = None) -> dict:
+    """Write the good fixtures to `path` and, beside it, the withheld ones (rendered-briefs-invalid.json)."""
+    packs = _packs()
+    data = build_fixtures(packs)
     Path(path).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+    bad = Path(invalid_path) if invalid_path else Path(path).with_name("rendered-briefs-invalid.json")
+    bad.write_text(json.dumps(build_invalid_fixtures(packs), indent=1, ensure_ascii=False) + "\n")
     return data

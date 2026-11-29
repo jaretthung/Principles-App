@@ -1,12 +1,13 @@
 name: Web
 
-# The reading view in web/. Runs only when web/ (or this file) changes, and
-# separately from the analyst's Python job, so neither blocks the other.
+# The reading view in web/. Runs when web/, the analyst's fixtures or schema
+# (which web/ copies and checks), or this file changes, separately from the
+# analyst's Python job, so neither blocks the other.
 on:
   push:
-    paths: ["web/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "analyst/fixtures/**", "analyst/schema/**", ".github/workflows/web.yml"]
   pull_request:
-    paths: ["web/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "analyst/fixtures/**", "analyst/schema/**", ".github/workflows/web.yml"]
 
 permissions:
   contents: read

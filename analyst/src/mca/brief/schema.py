@@ -89,6 +89,8 @@ DRAFT_SCHEMA: dict[str, Any] = {
                     "title": {"type": "string"},
                     "publisher": {"type": "string"},
                     "published": {"type": "string", "description": "ISO date, if the page gives one."},
+                    "synthetic": {"type": "boolean",
+                                  "description": "Test fixtures only: a made-up source. A live brief never sets it."},
                 },
             },
         },

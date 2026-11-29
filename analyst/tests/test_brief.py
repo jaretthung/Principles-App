@@ -15,11 +15,11 @@ def _draft(pack):
     lead = pack["cards"][0]
     return {
         "date": pack["date"],
-        "headline": "Chips broke from the market: {{card:%s.subject}} {{card:%s.lead.detail.actual|dir}} "
+        "headline": "Chips broke from the market: {{card:%s.display}} {{card:%s.lead.detail.actual|dir}} "
                     "{{card:%s.lead.detail.actual|abs_pct}} while SPY moved {{pack.glance[ticker=SPY].return}}."
                     % ((lead["id"],) * 3),
         "summary": "{{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance.",
-        "cards": [{"id": c["id"], "title": "{{card:%s.label}}: {{card:%s.subject}}" % (c["id"], c["id"]),
+        "cards": [{"id": c["id"], "title": "{{card:%s.label}}: {{card:%s.display}}" % (c["id"], c["id"]),
                    "what_happened": "As extreme on {{card:%s.lead.n_as_extreme}} of {{card:%s.lead.n_history}} days "
                                     "since {{card:%s.lead.detail.history_since|year}}." % ((c["id"],) * 3),
                    "explanation": "No report found." if i else "Export rules were reported {{source:1}}.",
@@ -83,6 +83,7 @@ def test_selectors_and_positions(pack):
     ("times", 3.21, "3.2×"), ("one_in", 0.000397, "1 in 2,519"), ("dir", -0.1, "fell"),
     ("abovebelow", 0.2, "above"), ("date", "2026-06-26", "June 26, 2026"), ("year", "2014-04-22", "2014"),
     ("portion", 0.6234, "62%"), ("portion", -0.2, f"{MINUS}20%"),
+    ("about", 5.16, "about 5"), ("about", 4.6, "about 5"), ("about", 0.3, "fewer than 1"),
     ("time", "2026-03-09T10:35:00-04:00", "10:35 a.m. ET"), ("time", "2026-11-27T13:00:00-05:00", "1:00 p.m. ET"),
     ("time", "2026-03-09T12:00:00-04:00", "noon ET"), ("time", "overnight", "overnight"),
     ("time", "2026-03-09T14:05:00+00:00", "10:05 a.m. ET"),
@@ -246,14 +247,14 @@ def test_direction_words_must_match_the_sign(pack):
     cid, act = lead["id"], lead["lead"]["detail"]["actual"]
     wrong = "rose" if act < 0 else "fell"
     d = _draft(pack)
-    d["summary"] = f"{{{{card:{cid}.subject}}}} {wrong} {{{{card:{cid}.lead.detail.actual|abs_pct}}}}."
+    d["summary"] = f"{{{{card:{cid}.display}}}} {wrong} {{{{card:{cid}.lead.detail.actual|abs_pct}}}}."
     v = validate(d, pack)
     assert [e["rule"] for e in v["errors"]] == ["direction"]
     # A word in an earlier clause describes something else.
     other = "fell" if act < 0 else "rose"
-    d["summary"] = f"Bonds {wrong}, while {{{{card:{cid}.subject}}}} moved {{{{card:{cid}.lead.detail.actual}}}}."
+    d["summary"] = f"Bonds {wrong}, while {{{{card:{cid}.display}}}} moved {{{{card:{cid}.lead.detail.actual}}}}."
     assert validate(d, pack)["ok"]
-    d["summary"] = f"{{{{card:{cid}.subject}}}} {other} {{{{card:{cid}.lead.detail.actual|abs_pct}}}}."
+    d["summary"] = f"{{{{card:{cid}.display}}}} {other} {{{{card:{cid}.lead.detail.actual|abs_pct}}}}."
     assert validate(d, pack)["ok"]
 
 
@@ -329,10 +330,79 @@ def test_float_noise_comparison():
     assert same_up_to_float_noise({"a": 1}, {"a": True}) != []
 
 
+def test_expected_counts_read_about_n(pack):
+    r = resolve(parse("{{pack.chance.expected}}"), pack)
+    assert r.fmt == "about" and r.display == f"about {round(pack['chance']['expected'])}"
+
+
+def test_raw_subjects_are_ids_not_names(day_results, plants):
+    p = day_results[plants.stock_bond_break].data_pack()
+    pair = next(c for c in p["cards"] if c["check"] == "broken_pair")
+    assert pair["ticker"] is None and pair["display"] == " and ".join(pair["subject"].split("|"))
+    assert all("ticker" in c and c.get("display") for c in p["cards"])
+    for ref in (f"{{{{card:{pair['id']}.subject}}}}", f"{{{{card:{pair['id']}.lead.subject}}}}",
+                f"{{{{card:{pair['id']}.members[0]}}}}", f"{{{{pack.cards[id={pair['id']}].subject}}}}",
+                f"{{{{card:{pair['id']}.subject|text}}}}"):
+        with pytest.raises(RefError, match="an id, not a name"):
+            resolve(parse(ref), p)
+    assert resolve(parse(f"{{{{card:{pair['id']}.display}}}}"), p).display == pair["display"]
+
+
+def test_display_names():
+    from mca.pipeline import display_name
+
+    assert display_name("SPY|TLT") == "SPY and TLT"
+    assert display_name("PEP:200d", "PEP") == "PEP"
+    assert display_name("market:breadth") == "market breadth"
+    assert display_name("event:CPI") == "CPI" and display_name("topic:tariffs") == "tariffs"
+    assert display_name("VIX") == "VIX"
+
+
+def test_pack_hash_is_canonical():
+    from mca.brief import pack_hash
+
+    a = {"b": 1.5, "a": [1, {"y": "é", "x": None}]}
+    b = {"a": [1, {"x": None, "y": "é"}], "b": 1.5}
+    assert pack_hash(a) == pack_hash(b) and pack_hash(a).startswith("sha256:") and len(pack_hash(a)) == 71
+    assert pack_hash(a) != pack_hash({**a, "b": 1.5000000001})
+
+
+def test_synthetic_sources_are_marked_in_text(pack):
+    d = _draft(pack)
+    d["sources"][0]["synthetic"] = True
+    assert "(synthetic example)" in render(d, pack).text()
+    assert "(synthetic example)" not in render(_draft(pack), pack).text()
+
+
+def _fixture_diffs(path, fresh):
+    """Fixture vs fresh build. A pack hash is over raw floats, so it is checked for agreement within
+    each brief rather than by value; everything else as same_up_to_float_noise."""
+    old = json.loads(path.read_text())
+    for data in (old, fresh):
+        for b in data["briefs"]:
+            assert b["pack_hash"].startswith("sha256:") and b["rendered"]["pack_hash"] == b["pack_hash"]
+            b["pack_hash"] = b["rendered"]["pack_hash"] = "<hash>"
+    return same_up_to_float_noise(old, fresh)
+
+
+def test_invalid_fixtures_are_current_and_withheld():
+    from pathlib import Path
+
+    from mca.brief import sample
+
+    path = Path(__file__).parents[1] / "fixtures" / "rendered-briefs-invalid.json"
+    fresh = json.loads(json.dumps(sample.build_invalid_fixtures(), ensure_ascii=False))
+    diffs = _fixture_diffs(path, json.loads(json.dumps(fresh)))
+    assert not diffs, f"invalid fixtures are stale; regenerate them: {diffs[:10]}"
+    why = {b["withheld_because"]: b for b in fresh["briefs"]}
+    assert why["render_problems"]["rendered"]["problems"] and not why["render_problems"]["validator"]["ok"]
+    assert not why["validator_errors"]["rendered"]["problems"] and not why["validator_errors"]["validator"]["ok"]
+
+
 def test_rendered_fixtures_are_current_and_clean():
     """analyst/fixtures/rendered-briefs.json (the reading view's sample briefs) matches the code, and every
     sample draft passes the validator with no findings. Regenerate with:
-    python -c "from mca.brief import sample; sample.write_fixtures('fixtures/rendered-briefs.json')"
+    python -c "from mca.brief import sample; sample.write_fixtures('fixtures/rendered-briefs.json')"  (also writes rendered-briefs-invalid.json)
     """
     from pathlib import Path
 
@@ -340,9 +410,15 @@ def test_rendered_fixtures_are_current_and_clean():
 
     path = Path(__file__).parents[1] / "fixtures" / "rendered-briefs.json"
     fresh = json.loads(json.dumps(sample.build_fixtures(), ensure_ascii=False))
-    diffs = same_up_to_float_noise(json.loads(path.read_text()), fresh)
+    diffs = _fixture_diffs(path, json.loads(json.dumps(fresh)))
     assert not diffs, f"fixtures are stale; regenerate them (see the docstring): {diffs[:10]}"
     for b in fresh["briefs"]:
         assert b["validator"]["ok"] and not b["validator"]["warnings"], (b["date"], b["validator"])
         assert "{{" not in b["text_final"] and "[?]" not in b["text_final"]
-    assert any(c["basis"] == "reported" for b in fresh["briefs"] for c in b["rendered"]["cards"])
+    cards = [c for b in fresh["briefs"] for c in b["rendered"]["cards"]]
+    assert {"reported", "inferred", "unexplained"} <= {c["basis"] for c in cards}
+    assert any(any("path" in s for s in b["rendered"]["watch_next"]) for b in fresh["briefs"])
+    sources = [x for b in fresh["briefs"] for x in b["rendered"]["sources"]]
+    assert sources and all(x["synthetic"] is True and "synthetic" not in (x["title"] + x["publisher"]).lower()
+                           for x in sources)
+    assert not any("|" in b["text_final"] for b in fresh["briefs"])
