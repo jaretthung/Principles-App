@@ -32,20 +32,12 @@ class Correction:
     evidence: str
 
 
-CORRECTIONS = [
-    Correction(
-        "SPY", ("2026-06-25", "2026-06-26"),
-        observed=(0.001446, -0.007231, 0.016475),
-        reference=(-0.000099, -0.000472, 0.011750),
-        evidence=(
-            "EODHD SPY vs FRED SP500, daily return gaps: 06-22 0.06%, 06-23 0.02%, 06-24 0.05%, "
-            "06-25 0.15%, 06-26 0.68%, 06-29 0.47% the other way, 06-30 0.01%. Over 06-24 to 06-29 "
-            "the gap is 0.06%, so those two closes are sound and 06-25 and 06-26 are not. The S&P 500 "
-            "rebuilt from its 503 members gives -0.04% on 06-26, against SPY's -0.72%. A fresh EODHD "
-            "fetch on 2026-11-29 returned the same values. Verify run 46294615138, prices run 46295183749."
-        ),
-    ),
-]
+# Add an entry only when a second price vendor disagrees with the primary on
+# the same instrument. A fund parting from its index is not a vendor error:
+# SPY's -0.72% on 2026-06-26 (Russell reconstitution day; FRED's S&P 500 -0.05%)
+# looked like one until Tiingo confirmed the price. That is a market event,
+# and verify reports it as one.
+CORRECTIONS: list[Correction] = []
 
 MATCH = 0.0005   # how close the stored returns must be to `observed` for the entry to apply
 FIXED = 0.002    # SPY tracks the index this closely on a normal day

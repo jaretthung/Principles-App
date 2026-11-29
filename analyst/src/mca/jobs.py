@@ -236,7 +236,11 @@ FRED_TWIN = {"SPY": "SP500", "QQQ": "NASDAQ100", "DIA": "DJIA"}
 
 
 def second_source(t: str, fred_key: str | None, start, tiingo_key: str | None = None) -> tuple[pd.Series, str]:
-    """The first independent source that answers: Tiingo (needs a key), Stooq, then FRED's index twin."""
+    """The first independent source that answers: Tiingo (needs a key), Stooq, then FRED's index twin.
+
+    Tiingo and Stooq price the same instrument. FRED's twin is the index a fund
+    tracks, a weaker check used only when no second vendor answers.
+    """
     errors = []
     if tiingo_key:
         try:
@@ -252,9 +256,25 @@ def second_source(t: str, fred_key: str | None, start, tiingo_key: str | None = 
     raise SourceError("; ".join(errors))
 
 
+def _index_twin(t: str, fred_key: str | None, start) -> pd.Series:
+    if t not in FRED_TWIN or not fred_key:
+        return pd.Series(dtype=float)
+    try:
+        return fred.series(FRED_TWIN[t], fred_key, start).dropna()
+    except SourceError:
+        return pd.Series(dtype=float)
+
+
 def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float = 0.005,
            fred_key: str | None = None, log_fn=print, tiingo_key: str | None = None) -> int:
-    """Phase 0's gate: compare daily returns with a second source (Stooq, or FRED's index twin)."""
+    """Phase 0's gate: is each stored price what a second vendor reports?
+
+    Fails when two vendors disagree about the same instrument. A fund parting
+    from its index while the vendors agree is a market event (an ETF trading
+    away from its holdings, as SPY did on the 2026 Russell reconstitution day):
+    it is listed, not failed. With no second vendor, the index is the only
+    check, and a gap fails because it cannot be told apart from a bad price.
+    """
     panel = store.load_panel(start=str(today_et() - timedelta(days=int(days * 1.6))))
     for note in panel.corrections:
         log_fn(f"correction: {note}")
@@ -263,6 +283,7 @@ def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float =
                "the member rebuild is the independent check)")
     bad = 0
     checked, unchecked = [], []
+    confirmed: dict[str, pd.Series] = {}  # ticker -> its second vendor's prices
     members = set(panel.sp500_members())
     for t in tickers:
         if not panel.has(t):
@@ -270,8 +291,9 @@ def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float =
             bad += 1
             continue
         mine = panel.close[t].dropna().iloc[-days:]
+        start = mine.index[0].date()
         try:
-            other, name = second_source(t, fred_key, mine.index[0].date(), tiingo_key)
+            other, name = second_source(t, fred_key, start, tiingo_key)
         except SourceError as e:
             covered = " (covered only in aggregate, by the member check below)" if t in members else ""
             log_fn(f"{t}: UNCHECKED, no second source reachable ({e}){covered}")
@@ -279,10 +301,14 @@ def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float =
             continue
         checked.append(t)
         other = other.dropna()
+        is_index = name.startswith("FRED")
+        if not is_index:
+            confirmed[t] = other
         diff = quality.compare_sources(mine, other.loc[mine.index[0]:], tolerance)
         overlap = len(mine.index.intersection(other.index))
         status = "ok" if diff.empty else f"{len(diff)} days disagree by more than {tolerance:.1%}"
-        log_fn(f"{t} vs {name}: {overlap} overlapping days, {status}")
+        log_fn(f"{t} vs {name}{' (its index; no second vendor answered)' if is_index else ''}: "
+               f"{overlap} overlapping days, {status}")
         if not diff.empty:
             bad += 1
             third = quality.index_from_members(panel) if t == "SPY" else pd.Series(dtype=float)
@@ -293,33 +319,69 @@ def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float =
                     nearer = "EODHD" if abs(m - r["primary"]) < abs(m - r["secondary"]) else name
                     line += f"  members {m:+.2%} (sides with {nearer})"
                 log_fn(line)
+        if not is_index:
+            _report_tracking(t, mine, _index_twin(t, fred_key, start), tolerance, log_fn)
     if "SPY" in tickers and panel.has("SPY"):
-        bad += _check_members(panel, days, tolerance, log_fn)
+        bad += _check_members(panel, days, tolerance, log_fn, _index_twin("SPY", fred_key, None),
+                              spy_confirmed="SPY" in confirmed)
     log_fn(f"\nchecked against a second source: {len(checked)} of {len(tickers)} "
            f"({', '.join(checked) or 'none'})" + (f"; unchecked: {', '.join(unchecked)}" if unchecked else ""))
     return 1 if bad else 0
 
 
-def _check_members(panel, days: int, tolerance: float, log_fn) -> int:
-    """SPY against the index rebuilt from its members: checks ~500 stocks' data in one pass."""
+def _report_tracking(t: str, mine: pd.Series, index: pd.Series, tolerance: float, log_fn) -> None:
+    """A vendor-confirmed fund against its index: gaps are market events, listed and never failed."""
+    if index.empty:
+        return
+    gaps = quality.compare_sources(mine, index.loc[mine.index[0]:], tolerance)
+    if gaps.empty:
+        log_fn(f"{t} vs its index FRED {FRED_TWIN[t]}: tracks within {tolerance:.1%} every day")
+        return
+    log_fn(f"{t} vs its index FRED {FRED_TWIN[t]}: {len(gaps)} days apart by more than {tolerance:.1%}; "
+           f"the price is vendor-confirmed, so these are market events, not data errors")
+    for d, r in gaps.head(5).iterrows():
+        log_fn(f"    {d.date()}  {t} {r['primary']:+.2%}  index {r['secondary']:+.2%}")
+
+
+def _check_members(panel, days: int, tolerance: float, log_fn, index: pd.Series | None = None,
+                   spy_confirmed: bool = False) -> int:
+    """SPY against the index rebuilt from its members: checks ~500 stocks' data in one pass.
+
+    A gap fails unless both other witnesses explain it: a second vendor
+    confirms SPY's price, and FRED's S&P 500 agrees with the members. Then the
+    members are right and SPY itself traded away from its holdings.
+    """
     rebuilt = quality.index_from_members(panel)
     spy = panel.returns()["SPY"].dropna().iloc[-days:]
     both = pd.concat({"spy": spy, "members": rebuilt}, axis=1, join="inner").dropna()
     if len(both) < 20:
         log_fn("SPY vs its members: not enough member history with index weights")
         return 0
+    idx = pd.Series(dtype=float)
+    if index is not None and not index.empty:
+        idx = index.reindex(panel.close["SPY"].dropna().index).pct_change(fill_method=None)
     gap = both["spy"] - both["members"]
     off = both[gap.abs() > tolerance]
+    explained = [d for d in off.index if spy_confirmed and d in idx.index
+                 and abs(idx[d] - off.at[d, "members"]) <= tolerance]
+    failing = off.drop(explained)
+    tail = "ok" if off.empty else f"{len(off)} days apart by more than {tolerance:.1%}"
+    if explained:
+        tail += f" ({len(explained)} explained: SPY's price is vendor-confirmed and FRED's index agrees with the members)"
     log_fn(f"SPY vs index rebuilt from {panel.meta['index_weight'].notna().sum()} members: {len(both)} days, "
-           f"typical gap {gap.abs().median():.2%}, " + ("ok" if off.empty else f"{len(off)} days apart by more than {tolerance:.1%}"))
+           f"typical gap {gap.abs().median():.2%}, {tail}")
     for d, r in off.head(5).iterrows():
+        if d in explained:
+            log_fn(f"    {d.date()}  SPY {r['spy']:+.2%}  members {r['members']:+.2%}  index {idx[d]:+.2%}: "
+                   "SPY traded away from its holdings (market event)")
+            continue
         rets = panel.returns().loc[d]
         w = pd.to_numeric(panel.meta["index_weight"], errors="coerce")
         contrib = (rets.reindex(w.index) * w).dropna()
         worst = contrib.abs().sort_values(ascending=False).head(3).index
         names = ", ".join(f"{t} {rets[t]:+.1%}" for t in worst)
         log_fn(f"    {d.date()}  SPY {r['spy']:+.2%}  members {r['members']:+.2%}  biggest contributors: {names}")
-    return 0 if off.empty else 1
+    return 0 if failing.empty else 1
 
 
 # -------------------------------------------------------------------- replay

@@ -51,8 +51,11 @@ and row-level-security tests (CI does this automatically).
 5. **Load history.** Manual tasks > `bootstrap`. About 600 EODHD calls,
    well inside the 100,000 a day limit.
 6. **Phase 0 gate.** Manual tasks > `verify`. This compares five tickers'
-   daily returns with Stooq, a second free source. Also eyeball a few against a
-   public chart.
+   daily returns with a second price vendor (Tiingo, else Stooq), and SPY with
+   the S&P 500 rebuilt from its members. It fails only when two vendors
+   disagree about the same instrument. A fund parting from its index while the
+   vendors agree (SPY on the 2026 Russell reconstitution day) is listed as a
+   market event, not a data error. Also eyeball a few against a public chart.
 7. **Phase 1 gate.** Manual tasks > `replay`. This replays March 16, 2020,
    August 5, 2024 and April 4, 2025, which should come out *unusual*, plus five
    calm recent days, which should come out *quiet*. The reports are attached to

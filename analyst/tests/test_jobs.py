@@ -175,3 +175,51 @@ def test_prices_command_shows_stored_rows(tmp_path, fake_sources, capsys, monkey
     assert cli.cmd_prices(type("A", (), {"tickers": "SPY", "start": start, "end": last.date().isoformat()})(), s) == 0
     out = capsys.readouterr().out
     assert "SPY" in out and "ret_adj" in out and "fresh_close" in out
+
+
+def _index_with_blip(spy: pd.Series, day: int, size: float = 0.007) -> pd.Series:
+    """The index SPY tracks, differing from SPY on one day only: SPY dipped below its holdings, then caught up."""
+    idx = spy.copy()
+    idx.iloc[day] *= 1 + size
+    return idx
+
+
+def test_fund_parting_from_its_index_is_reported_not_failed(tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, tickers=["SPY"], log_fn=lambda *_: None)
+    index = _index_with_blip(panel.close["SPY"], -30)
+    monkeypatch.setattr(fred, "series", lambda sid, key, start=None: index if sid == "SP500" else pd.Series(dtype=float))
+    lines = []
+    assert jobs.verify(store, ["SPY"], 100, fred_key="x", log_fn=lines.append) == 0  # Stooq confirms the price
+    text = "\n".join(lines)
+    assert "SPY vs Stooq: 100 overlapping days, ok" in text
+    assert "market events, not data errors" in text and str(index.index[-30].date()) in text
+
+
+def test_index_alone_cannot_clear_a_gap(tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, tickers=["SPY"], log_fn=lambda *_: None)
+
+    def refuse(t):
+        raise jobs.SourceError("connection reset")
+
+    index = _index_with_blip(panel.close["SPY"], -30)
+    monkeypatch.setattr(stooq, "history", refuse)
+    monkeypatch.setattr(fred, "series", lambda sid, key, start=None: index if sid == "SP500" else pd.Series(dtype=float))
+    lines = []
+    assert jobs.verify(store, ["SPY"], 100, fred_key="x", log_fn=lines.append) == 1
+    assert "its index; no second vendor answered" in lines[0]
+
+
+def test_member_gap_is_explained_only_by_a_confirmed_price_and_an_agreeing_index():
+    p = _members_panel()
+    index = p.close["SPY"].copy()        # FRED's S&P 500: follows the members
+    p.close.iloc[60, p.close.columns.get_loc("SPY")] *= 0.993  # SPY trades 0.7% below its holdings for a day
+    lines = []
+    assert jobs._check_members(p, 100, 0.005, lines.append, index, spy_confirmed=True) == 0
+    assert "explained" in lines[0] and "market event" in "\n".join(lines)
+    assert jobs._check_members(p, 100, 0.005, lambda *_: None, index, spy_confirmed=False) == 1
+    assert jobs._check_members(p, 100, 0.005, lambda *_: None, _index_with_blip(p.close["SPY"], 70),
+                               spy_confirmed=True) == 1  # the index does not side with the members
