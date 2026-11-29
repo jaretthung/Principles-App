@@ -183,3 +183,28 @@ def test_second_source_prefers_tiingo_then_falls_back(monkeypatch):
         assert "tiingo" in str(e)
     else:
         raise AssertionError("TLT has no fallback")
+
+
+def test_gdelt_coverage_names_topics_that_never_recover(monkeypatch):
+    def timeline(q, timespan="3months"):
+        if q == "B":
+            raise http.SourceError("GDELT kept asking to slow down")
+        return pd.Series({pd.Timestamp("2026-11-27"): 1.0})
+
+    monkeypatch.setattr(gdelt, "timeline", timeline)
+    cov = gdelt.coverage({"a": "A", "b": "B", "c": "C"})
+    assert list(cov.columns) == ["a", "c"] and cov.attrs["missing"] == ["b"]
+
+
+def test_gdelt_coverage_stops_after_two_failures_in_a_row_and_names_the_rest(monkeypatch):
+    tried = []
+
+    def timeline(q, timespan="3months"):
+        tried.append(q)
+        if q in ("B", "C"):
+            raise http.SourceError("refused")
+        return pd.Series({pd.Timestamp("2026-11-27"): 1.0})
+
+    monkeypatch.setattr(gdelt, "timeline", timeline)
+    cov = gdelt.coverage({"a": "A", "b": "B", "c": "C", "d": "D"})
+    assert tried == ["A", "B", "C"] and list(cov.columns) == ["a"] and cov.attrs["missing"] == ["b", "c", "d"]
