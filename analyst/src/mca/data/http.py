@@ -58,4 +58,12 @@ def get(url: str, params: dict[str, Any] | None = None, timeout: float = 30, ret
             log.warning("attempt %d for %s failed: %s", attempt + 1, url, type(e).__name__)
             time.sleep(delay)
             delay *= 2
-    raise SourceError(f"{url} failed after {retries} attempts: {last}")
+    raise SourceError(f"{url} failed after {retries} attempts: {_scrub(str(last), params)}")
+
+
+def _scrub(text: str, params: dict[str, Any] | None) -> str:
+    """Network errors quote the full URL, keys and all; blank out every parameter value that could be one."""
+    for k, v in (params or {}).items():
+        if any(w in k.lower() for w in ("key", "token")) and v and len(str(v)) >= 4:
+            text = text.replace(str(v), "***")
+    return text

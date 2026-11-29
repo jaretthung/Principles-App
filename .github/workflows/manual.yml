@@ -6,7 +6,7 @@ on:
       task:
         description: "What to run"
         type: choice
-        options: [db-init, bootstrap, verify, replay, sectors]
+        options: [check, db-init, bootstrap, verify, replay, sectors]
         default: replay
       args:
         description: "Extra arguments, e.g. '--years 25' or '2020-03-16 2024-08-05 --dull 5'"

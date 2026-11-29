@@ -79,6 +79,12 @@ def cmd_verify(a, s):
     return jobs.verify(_store(s), a.tickers.split(","), a.days, fred_key=s.fred_key)
 
 
+def cmd_check(a, s):
+    from . import keycheck
+
+    return keycheck.run(s)
+
+
 def cmd_history_test(a, s):
     spec = json.loads(Path(a.spec).read_text() if Path(a.spec).exists() else a.spec)
     res = history_test.run(_store(s).load_panel(), spec, a.asof)
@@ -143,6 +149,9 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--tickers", default="SPY,QQQ,AAPL,NVDA,TLT")
     v.add_argument("--days", type=int, default=250)
     v.set_defaults(fn=cmd_verify)
+
+    ck = sub.add_parser("check", help="test each API key and the database connection (prints no keys)")
+    ck.set_defaults(fn=cmd_check)
 
     h = sub.add_parser("history-test", help="score a principle spec (JSON file or string) against history")
     h.add_argument("spec")
