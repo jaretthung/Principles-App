@@ -290,4 +290,5 @@ def test_news_section_names_topics_without_data(panel, plants):
     nv[topics[-1]] = [1.0, float("nan")]  # fetched before, not today
     st = news_status(replace(panel, news_volume=nv), d)
     assert st["missing_today"] == [topics[-1]] and st["with_data_today"] == len(topics) - 1
-    assert topics[-1] in st["note"] and "covers the other topics" in st["note"]
+    assert topics[-1] in st["note"] and st["check"] == "partial" and "would not show" in st["note"]
+    assert news_status(panel, d)["check"] == "did_not_run"

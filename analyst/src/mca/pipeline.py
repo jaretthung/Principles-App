@@ -271,12 +271,17 @@ def news_status(p: Panel, asof) -> dict:
     nv = p.news_volume
     have = [t for t in TOPICS if not nv.empty and t in nv.columns and asof in nv.index and pd.notna(nv.at[asof, t])]
     missing = [t for t in TOPICS if t not in have]
-    note = None
+    note, check = None, "ran"
     if len(missing) == len(TOPICS):
-        note = "No news-coverage data for this day; the news-spike check did not run."
+        check = "did_not_run"
+        note = (f"The news-spike check did not run today: no news-coverage data came back for any of the "
+                f"{len(TOPICS)} topics. No news flag today does not mean news was quiet.")
     elif missing:
-        note = f"No news-coverage data for {', '.join(missing)}; the news-spike check covers the other topics."
-    return {"topics": len(TOPICS), "with_data_today": len(have), "missing_today": missing, "note": note}
+        check = "partial"
+        note = (f"The news-spike check ran on {len(have)} of {len(TOPICS)} topics; no news-coverage data came back "
+                f"for {', '.join(missing)}, so a spike there would not show.")
+    return {"check": check, "topics": len(TOPICS), "with_data_today": len(have), "missing_today": missing,
+            "note": note}
 
 
 def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False,

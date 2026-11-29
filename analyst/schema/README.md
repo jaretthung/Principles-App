@@ -141,3 +141,30 @@ prior trading day's calendar events, e.g. earnings after that close); `news`
 {topics, with_data_today, missing_today, note} says which news-coverage topics
 had no data for the day, so a quiet news-spike check is not read as "nothing
 spiked" when a topic was never fetched.
+
+## Shape changes since 66bb00c
+
+A running list for the reading view, newest last. Regenerate `web/fixtures`
+from `../fixtures/` after reading it.
+
+1. **d6cf0df: cause fit.** Draft cards take `cause_time` (above). Rendered
+   cards gain `cause_fit` {verdict, reason, cause, share_after, overnight},
+   null unless the basis is reported (or inferred with a cause_time). The pack
+   gains `session` {open, close, half_day, zone, prior_date, prior_close} and
+   `events_prior` (the prior trading day's events). The fixture packs now carry
+   card `timing` in every status: ok, small_move, unavailable, and not
+   applicable. The invalid fixtures gain a third brief, `withheld_because`:
+   `cause_after_close`.
+2. **92f8697: held-back tickers.** A `data_quality` row can now come from a
+   failed history re-fetch after a split or dividend. Its `reason` says so,
+   and its `return` may be null. Held-back names are left out of the checks,
+   as before.
+3. **324ae6d: screen = ranked set.** `data_quality` can list S&P 500 members
+   outside the universe. `index_drivers`, `movers_by_rarity` and `edges` never
+   list a held-back name.
+4. **this commit: news check status.** `news` gains `check`: "ran",
+   "partial" or "did_not_run". Key the display on it, not on the note's
+   wording. On "did_not_run", the note reads "The news-spike check did not
+   run today: … No news flag today does not mean news was quiet." Show it
+   wherever the checks are listed, so that the absence of a news flag is
+   never read as quiet news.

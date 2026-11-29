@@ -93,6 +93,8 @@ def test_daily_run_saves_when_news_topics_never_recover(tmp_path, fake_sources, 
     assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append) == 0
     pack = json.loads((tmp_path / "cache" / "results" / f"{day}.json").read_text())
     assert pack["news"]["missing_today"] == list(gdelt.TOPICS) and "did not run" in pack["news"]["note"]
+    assert pack["news"]["check"] == "did_not_run"
+    assert "NEWS CHECK DID NOT RUN" in (tmp_path / "reports" / f"{day}.txt").read_text()
     assert any("GDELT: no coverage for" in str(m) for m in logged)
 
 
