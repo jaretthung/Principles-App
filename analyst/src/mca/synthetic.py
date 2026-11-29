@@ -31,6 +31,12 @@ class Plants:
     # Not planted: an ordinary day that scores "busy" by chance (a currency cluster, 10 flags
     # against 5.2 expected). For fixtures that need the verdict between quiet and unusual.
     busy: pd.Timestamp | None = None
+    # The benchmark check's three states other than ok. SPY otherwise tracks its members to a few
+    # basis points, so every other day reads ok.
+    spy_gap: pd.Timestamp | None = None          # SPY closes 0.6% below its members (state_today gap)
+    spy_gap_earlier: pd.Timestamp | None = None  # a gap two trading days before this day, none on it
+    spy_unchecked: pd.Timestamp | None = None    # the largest members have no close, so no rebuild
+    missing_members: list[str] = field(default_factory=list)
 
 
 def _garch(n: int, rng: np.random.Generator, omega=0.02, a=0.08, b=0.90, df=4, scale=1.0) -> np.ndarray:
@@ -70,6 +76,9 @@ def make_panel(start="2010-01-04", end="2025-06-30", seed: int = 7) -> tuple[Pan
         volume_spike=dates[-150],
         quiet=[dates[-300], dates[-200], dates[-100], dates[-50]],
         busy=pd.Timestamp("2024-06-04"),
+        spy_gap=pd.Timestamp("2024-10-11"),
+        spy_gap_earlier=dates[-150],
+        spy_unchecked=dates[-300],
     )
     # Plant 1: the chip factor alone falls ~7%; the rest of the market is ordinary.
     chip_f[n - 400] = -0.07
@@ -123,6 +132,19 @@ def make_panel(start="2010-01-04", end="2025-06-30", seed: int = 7) -> tuple[Pan
             r = beta * mkt + sf + idio
         R[t] = r
 
+    # SPY holds the stocks: its return is the cap-weighted members' return plus a few basis points of
+    # tracking noise, so the member rebuild agrees with it as the real one does. Weights and noise come
+    # from their own generator, leaving every other series' draws unchanged.
+    stocks = [t for t in tick if meta.at[t, "asset_class"] == "stock"]
+    wrng = np.random.default_rng(seed + 1)
+    weights = pd.Series(wrng.pareto(1.2, len(stocks)) + 0.2, index=stocks)
+    px = (1 + R[stocks]).cumprod()
+    cap = (px.shift(1).fillna(1.0) / px.iloc[-1]) * weights  # weight at the start of each day
+    R["SPY"] = (R[stocks] * cap).sum(axis=1) / cap.sum(axis=1) + 0.0002 * wrng.standard_normal(n)
+    # Plant: SPY trades 0.6% below its holdings for a day and stays there (a 2026-06-26-style gap).
+    R.loc[plants.spy_gap, "SPY"] -= 0.006
+    R.loc[dates[dates.get_loc(plants.spy_gap_earlier) - 2], "SPY"] -= 0.006
+
     close = 100 * (1 + R.fillna(0)).cumprod()
     # VIX: mean-reverting log level that jumps when the market falls.
     lv = np.empty(n)
@@ -131,6 +153,11 @@ def make_panel(start="2010-01-04", end="2025-06-30", seed: int = 7) -> tuple[Pan
     for i in range(1, n):
         lv[i] = lv[i - 1] + 0.03 * (np.log(18) - lv[i - 1]) - 4.0 * min(spy[i], 0) - 1.0 * max(spy[i], 0) + 0.04 * rng.standard_normal()
     close["VIX"] = np.exp(lv)
+    # Plant: no close for the largest members on one day (over 10% of the weight), so the member
+    # rebuild lacks coverage there and the benchmark is unchecked.
+    order = weights.sort_values(ascending=False)
+    plants.missing_members = list(order.index[: int((order.cumsum() / order.sum() < 0.1).sum()) + 1])
+    close.loc[plants.spy_unchecked, plants.missing_members] = np.nan
 
     vol = pd.DataFrame(index=dates, columns=close.columns, dtype=float)
     for t in close.columns:
@@ -152,8 +179,7 @@ def make_panel(start="2010-01-04", end="2025-06-30", seed: int = 7) -> tuple[Pan
     }, index=dates)
 
     # Every stock in the universe stands in for an S&P member, weighted by a made-up size.
-    stocks = [t for t in tick if meta.at[t, "asset_class"] == "stock"]
     meta.loc[stocks, "is_sp500"] = True
-    meta.loc[stocks, "index_weight"] = rng.pareto(1.2, len(stocks)) + 0.2
+    meta.loc[stocks, "index_weight"] = weights
 
     return Panel(close=close, volume=vol, macro=macro, meta=meta), plants

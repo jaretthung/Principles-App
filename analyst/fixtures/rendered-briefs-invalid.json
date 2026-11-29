@@ -5,7 +5,7 @@
  "briefs": [
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:21719d3c38390ab033f2f2a8fd66c492d8064a75517e2bd635cea20b9ed8927a",
+   "pack_hash": "sha256:6964a96e96cb66b0ceda232b4415afea9cf44670b5e573cc4e572d3a79c25ee8",
    "draft": {
     "date": "2023-12-19",
     "headline": "A day led by {{card:no-such-card.display}}.",
@@ -17,6 +17,20 @@
       "what_happened": "Trading volume in {{card:volume-cper.display}} was {{card:volume-cper.lead.detail.ratio_to_20d|times}} its average over the past month, a level matched or exceeded on only {{card:volume-cper.lead.n_as_extreme}} of the past {{card:volume-cper.lead.n_history}} days, since {{card:volume-cper.lead.detail.history_since|year}}.",
       "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
+     },
+     {
+      "id": "own-way-xlv",
+      "title": "{{card:own-way-xlv.display}} broke from {{card:own-way-xlv.lead.detail.driver}}",
+      "what_happened": "{{card:own-way-xlv.display}} {{card:own-way-xlv.lead.detail.actual|dir}} {{card:own-way-xlv.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlv.lead.detail.driver}} pointed to {{card:own-way-xlv.lead.detail.expected}}, so it moved {{card:own-way-xlv.lead.detail.residual|abs_pct}} {{card:own-way-xlv.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlv.lead.n_as_extreme}} of the past {{card:own-way-xlv.lead.n_history}} days, since {{card:own-way-xlv.lead.detail.history_since|year}}.",
+      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained"
+     },
+     {
+      "id": "own-way-xlf",
+      "title": "{{card:own-way-xlf.display}} broke from {{card:own-way-xlf.lead.detail.driver}}",
+      "what_happened": "{{card:own-way-xlf.display}} {{card:own-way-xlf.lead.detail.actual|dir}} {{card:own-way-xlf.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlf.lead.detail.driver}} pointed to {{card:own-way-xlf.lead.detail.expected}}, so it moved {{card:own-way-xlf.lead.detail.residual|abs_pct}} {{card:own-way-xlf.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlf.lead.n_as_extreme}} of the past {{card:own-way-xlf.lead.n_history}} days, since {{card:own-way-xlf.lead.detail.history_since|year}}.",
+      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained"
      }
     ],
     "watch_next": "",
@@ -25,7 +39,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2023-12-19",
-    "pack_hash": "sha256:21719d3c38390ab033f2f2a8fd66c492d8064a75517e2bd635cea20b9ed8927a",
+    "pack_hash": "sha256:6964a96e96cb66b0ceda232b4415afea9cf44670b5e573cc4e572d3a79c25ee8",
     "headline": [
      {
       "text": "A day led by "
@@ -47,17 +61,17 @@
       "text": "fell",
       "ref": "{{pack.glance[ticker=SPY].return|dir}}",
       "path": "pack.glance[].return",
-      "value": -0.0021068503907941682,
+      "value": -0.021456921397221218,
       "format": "dir"
      },
      {
       "text": " "
      },
      {
-      "text": "0.21%",
+      "text": "2.15%",
       "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
       "path": "pack.glance[].return",
-      "value": -0.0021068503907941682,
+      "value": -0.021456921397221218,
       "format": "abs_pct"
      },
      {
@@ -167,6 +181,278 @@
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ]
+     },
+     {
+      "id": "own-way-xlv",
+      "check": "own_way",
+      "label": "Went its own way",
+      "subject": "XLV",
+      "display": "XLV",
+      "ticker": "XLV",
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "title": [
+       {
+        "text": "XLV",
+        "ref": "{{card:own-way-xlv.display}}",
+        "path": "card.display",
+        "value": "XLV",
+        "format": "text"
+       },
+       {
+        "text": " broke from "
+       },
+       {
+        "text": "SPY",
+        "ref": "{{card:own-way-xlv.lead.detail.driver}}",
+        "path": "card.lead.detail.driver",
+        "value": "SPY",
+        "format": "text"
+       }
+      ],
+      "what_happened": [
+       {
+        "text": "XLV",
+        "ref": "{{card:own-way-xlv.display}}",
+        "path": "card.display",
+        "value": "XLV",
+        "format": "text"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "rose",
+        "ref": "{{card:own-way-xlv.lead.detail.actual|dir}}",
+        "path": "card.lead.detail.actual",
+        "value": 0.012783623774009323,
+        "format": "dir"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "1.28%",
+        "ref": "{{card:own-way-xlv.lead.detail.actual|abs_pct}}",
+        "path": "card.lead.detail.actual",
+        "value": 0.012783623774009323,
+        "format": "abs_pct"
+       },
+       {
+        "text": ". Its usual link to "
+       },
+       {
+        "text": "SPY",
+        "ref": "{{card:own-way-xlv.lead.detail.driver}}",
+        "path": "card.lead.detail.driver",
+        "value": "SPY",
+        "format": "text"
+       },
+       {
+        "text": " pointed to "
+       },
+       {
+        "text": "−2.20%",
+        "ref": "{{card:own-way-xlv.lead.detail.expected}}",
+        "path": "card.lead.detail.expected",
+        "value": -0.022028051709583597,
+        "format": "pct"
+       },
+       {
+        "text": ", so it moved "
+       },
+       {
+        "text": "3.48%",
+        "ref": "{{card:own-way-xlv.lead.detail.residual|abs_pct}}",
+        "path": "card.lead.detail.residual",
+        "value": 0.034811675483592916,
+        "format": "abs_pct"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "above",
+        "ref": "{{card:own-way-xlv.lead.detail.residual|abovebelow}}",
+        "path": "card.lead.detail.residual",
+        "value": 0.034811675483592916,
+        "format": "abovebelow"
+       },
+       {
+        "text": " what that link implied, a gap matched or exceeded on only "
+       },
+       {
+        "text": "9",
+        "ref": "{{card:own-way-xlv.lead.n_as_extreme}}",
+        "path": "card.lead.n_as_extreme",
+        "value": 9,
+        "format": "int"
+       },
+       {
+        "text": " of the past "
+       },
+       {
+        "text": "2,520",
+        "ref": "{{card:own-way-xlv.lead.n_history}}",
+        "path": "card.lead.n_history",
+        "value": 2520,
+        "format": "int"
+       },
+       {
+        "text": " days, since "
+       },
+       {
+        "text": "2014",
+        "ref": "{{card:own-way-xlv.lead.detail.history_since|year}}",
+        "path": "card.lead.detail.history_since",
+        "value": "2014-04-22",
+        "format": "year"
+       },
+       {
+        "text": "."
+       }
+      ],
+      "explanation": [
+       {
+        "text": "This is a made-up market used for testing, so there is no news to explain it."
+       }
+      ]
+     },
+     {
+      "id": "own-way-xlf",
+      "check": "own_way",
+      "label": "Went its own way",
+      "subject": "XLF",
+      "display": "XLF",
+      "ticker": "XLF",
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "title": [
+       {
+        "text": "XLF",
+        "ref": "{{card:own-way-xlf.display}}",
+        "path": "card.display",
+        "value": "XLF",
+        "format": "text"
+       },
+       {
+        "text": " broke from "
+       },
+       {
+        "text": "SPY",
+        "ref": "{{card:own-way-xlf.lead.detail.driver}}",
+        "path": "card.lead.detail.driver",
+        "value": "SPY",
+        "format": "text"
+       }
+      ],
+      "what_happened": [
+       {
+        "text": "XLF",
+        "ref": "{{card:own-way-xlf.display}}",
+        "path": "card.display",
+        "value": "XLF",
+        "format": "text"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "rose",
+        "ref": "{{card:own-way-xlf.lead.detail.actual|dir}}",
+        "path": "card.lead.detail.actual",
+        "value": 0.0026882639199363734,
+        "format": "dir"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "0.27%",
+        "ref": "{{card:own-way-xlf.lead.detail.actual|abs_pct}}",
+        "path": "card.lead.detail.actual",
+        "value": 0.0026882639199363734,
+        "format": "abs_pct"
+       },
+       {
+        "text": ". Its usual link to "
+       },
+       {
+        "text": "SPY",
+        "ref": "{{card:own-way-xlf.lead.detail.driver}}",
+        "path": "card.lead.detail.driver",
+        "value": "SPY",
+        "format": "text"
+       },
+       {
+        "text": " pointed to "
+       },
+       {
+        "text": "−1.74%",
+        "ref": "{{card:own-way-xlf.lead.detail.expected}}",
+        "path": "card.lead.detail.expected",
+        "value": -0.017431792838747188,
+        "format": "pct"
+       },
+       {
+        "text": ", so it moved "
+       },
+       {
+        "text": "2.01%",
+        "ref": "{{card:own-way-xlf.lead.detail.residual|abs_pct}}",
+        "path": "card.lead.detail.residual",
+        "value": 0.02012005675868356,
+        "format": "abs_pct"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "above",
+        "ref": "{{card:own-way-xlf.lead.detail.residual|abovebelow}}",
+        "path": "card.lead.detail.residual",
+        "value": 0.02012005675868356,
+        "format": "abovebelow"
+       },
+       {
+        "text": " what that link implied, a gap matched or exceeded on only "
+       },
+       {
+        "text": "25",
+        "ref": "{{card:own-way-xlf.lead.n_as_extreme}}",
+        "path": "card.lead.n_as_extreme",
+        "value": 25,
+        "format": "int"
+       },
+       {
+        "text": " of the past "
+       },
+       {
+        "text": "2,520",
+        "ref": "{{card:own-way-xlf.lead.n_history}}",
+        "path": "card.lead.n_history",
+        "value": 2520,
+        "format": "int"
+       },
+       {
+        "text": " days, since "
+       },
+       {
+        "text": "2014",
+        "ref": "{{card:own-way-xlf.lead.detail.history_since|year}}",
+        "path": "card.lead.detail.history_since",
+        "value": "2014-04-22",
+        "format": "year"
+       },
+       {
+        "text": "."
+       }
+      ],
+      "explanation": [
+       {
+        "text": "This is a made-up market used for testing, so there is no news to explain it."
+       }
+      ]
      }
     ],
     "sources": [],
@@ -183,7 +469,7 @@
      }
     ]
    },
-   "text_final": "A day led by [?].\n\nThe S&P 500 fund SPY fell 0.21%. The strongest signal: SMH broke from QQQ. This is a made-up market used for testing.\n\n1. Heavy trading in CPER\nTrading volume in CPER was 3.9× its average over the past month, a level matched or exceeded on only 1 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "A day led by [?].\n\nThe S&P 500 fund SPY fell 2.15%. The strongest signal: SMH broke from QQQ. This is a made-up market used for testing.\n\n1. Heavy trading in CPER\nTrading volume in CPER was 3.9× its average over the past month, a level matched or exceeded on only 1 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. XLV broke from SPY\nXLV rose 1.28%. Its usual link to SPY pointed to −2.20%, so it moved 3.48% above what that link implied, a gap matched or exceeded on only 9 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLF broke from SPY\nXLF rose 0.27%. Its usual link to SPY pointed to −1.74%, so it moved 2.01% above what that link implied, a gap matched or exceeded on only 25 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": false,
     "errors": [
@@ -207,16 +493,16 @@
      "other": 0
     },
     "checked": {
-     "fields": 6,
-     "references": 11,
-     "cards": 1
+     "fields": 12,
+     "references": 35,
+     "cards": 3
     }
    },
    "withheld_because": "render_problems"
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:21719d3c38390ab033f2f2a8fd66c492d8064a75517e2bd635cea20b9ed8927a",
+   "pack_hash": "sha256:6964a96e96cb66b0ceda232b4415afea9cf44670b5e573cc4e572d3a79c25ee8",
    "draft": {
     "date": "2023-12-19",
     "headline": "An unusual day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:own-way-smh.display}}.",
@@ -235,6 +521,20 @@
       "what_happened": "Trading volume in {{card:volume-cper.display}} was {{card:volume-cper.lead.detail.ratio_to_20d|times}} its average over the past month, a level matched or exceeded on only {{card:volume-cper.lead.n_as_extreme}} of the past {{card:volume-cper.lead.n_history}} days, since {{card:volume-cper.lead.detail.history_since|year}}.",
       "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
+     },
+     {
+      "id": "own-way-xlv",
+      "title": "{{card:own-way-xlv.display}} broke from {{card:own-way-xlv.lead.detail.driver}}",
+      "what_happened": "{{card:own-way-xlv.display}} {{card:own-way-xlv.lead.detail.actual|dir}} {{card:own-way-xlv.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlv.lead.detail.driver}} pointed to {{card:own-way-xlv.lead.detail.expected}}, so it moved {{card:own-way-xlv.lead.detail.residual|abs_pct}} {{card:own-way-xlv.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlv.lead.n_as_extreme}} of the past {{card:own-way-xlv.lead.n_history}} days, since {{card:own-way-xlv.lead.detail.history_since|year}}.",
+      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained"
+     },
+     {
+      "id": "own-way-xlf",
+      "title": "{{card:own-way-xlf.display}} broke from {{card:own-way-xlf.lead.detail.driver}}",
+      "what_happened": "{{card:own-way-xlf.display}} {{card:own-way-xlf.lead.detail.actual|dir}} {{card:own-way-xlf.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlf.lead.detail.driver}} pointed to {{card:own-way-xlf.lead.detail.expected}}, so it moved {{card:own-way-xlf.lead.detail.residual|abs_pct}} {{card:own-way-xlf.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlf.lead.n_as_extreme}} of the past {{card:own-way-xlf.lead.n_history}} days, since {{card:own-way-xlf.lead.detail.history_since|year}}.",
+      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained"
      }
     ],
     "watch_next": "",
@@ -243,16 +543,16 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2023-12-19",
-    "pack_hash": "sha256:21719d3c38390ab033f2f2a8fd66c492d8064a75517e2bd635cea20b9ed8927a",
+    "pack_hash": "sha256:6964a96e96cb66b0ceda232b4415afea9cf44670b5e573cc4e572d3a79c25ee8",
     "headline": [
      {
       "text": "An unusual day: "
      },
      {
-      "text": "26",
+      "text": "29",
       "ref": "{{pack.chance.flags}}",
       "path": "pack.chance.flags",
-      "value": 26,
+      "value": 29,
       "format": "int"
      },
      {
@@ -262,7 +562,7 @@
       "text": "about 5",
       "ref": "{{pack.chance.expected}}",
       "path": "pack.chance.expected",
-      "value": 5.180000000000005,
+      "value": 5.140000000000004,
       "format": "about"
      },
      {
@@ -503,12 +803,284 @@
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ]
+     },
+     {
+      "id": "own-way-xlv",
+      "check": "own_way",
+      "label": "Went its own way",
+      "subject": "XLV",
+      "display": "XLV",
+      "ticker": "XLV",
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "title": [
+       {
+        "text": "XLV",
+        "ref": "{{card:own-way-xlv.display}}",
+        "path": "card.display",
+        "value": "XLV",
+        "format": "text"
+       },
+       {
+        "text": " broke from "
+       },
+       {
+        "text": "SPY",
+        "ref": "{{card:own-way-xlv.lead.detail.driver}}",
+        "path": "card.lead.detail.driver",
+        "value": "SPY",
+        "format": "text"
+       }
+      ],
+      "what_happened": [
+       {
+        "text": "XLV",
+        "ref": "{{card:own-way-xlv.display}}",
+        "path": "card.display",
+        "value": "XLV",
+        "format": "text"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "rose",
+        "ref": "{{card:own-way-xlv.lead.detail.actual|dir}}",
+        "path": "card.lead.detail.actual",
+        "value": 0.012783623774009323,
+        "format": "dir"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "1.28%",
+        "ref": "{{card:own-way-xlv.lead.detail.actual|abs_pct}}",
+        "path": "card.lead.detail.actual",
+        "value": 0.012783623774009323,
+        "format": "abs_pct"
+       },
+       {
+        "text": ". Its usual link to "
+       },
+       {
+        "text": "SPY",
+        "ref": "{{card:own-way-xlv.lead.detail.driver}}",
+        "path": "card.lead.detail.driver",
+        "value": "SPY",
+        "format": "text"
+       },
+       {
+        "text": " pointed to "
+       },
+       {
+        "text": "−2.20%",
+        "ref": "{{card:own-way-xlv.lead.detail.expected}}",
+        "path": "card.lead.detail.expected",
+        "value": -0.022028051709583597,
+        "format": "pct"
+       },
+       {
+        "text": ", so it moved "
+       },
+       {
+        "text": "3.48%",
+        "ref": "{{card:own-way-xlv.lead.detail.residual|abs_pct}}",
+        "path": "card.lead.detail.residual",
+        "value": 0.034811675483592916,
+        "format": "abs_pct"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "above",
+        "ref": "{{card:own-way-xlv.lead.detail.residual|abovebelow}}",
+        "path": "card.lead.detail.residual",
+        "value": 0.034811675483592916,
+        "format": "abovebelow"
+       },
+       {
+        "text": " what that link implied, a gap matched or exceeded on only "
+       },
+       {
+        "text": "9",
+        "ref": "{{card:own-way-xlv.lead.n_as_extreme}}",
+        "path": "card.lead.n_as_extreme",
+        "value": 9,
+        "format": "int"
+       },
+       {
+        "text": " of the past "
+       },
+       {
+        "text": "2,520",
+        "ref": "{{card:own-way-xlv.lead.n_history}}",
+        "path": "card.lead.n_history",
+        "value": 2520,
+        "format": "int"
+       },
+       {
+        "text": " days, since "
+       },
+       {
+        "text": "2014",
+        "ref": "{{card:own-way-xlv.lead.detail.history_since|year}}",
+        "path": "card.lead.detail.history_since",
+        "value": "2014-04-22",
+        "format": "year"
+       },
+       {
+        "text": "."
+       }
+      ],
+      "explanation": [
+       {
+        "text": "This is a made-up market used for testing, so there is no news to explain it."
+       }
+      ]
+     },
+     {
+      "id": "own-way-xlf",
+      "check": "own_way",
+      "label": "Went its own way",
+      "subject": "XLF",
+      "display": "XLF",
+      "ticker": "XLF",
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "title": [
+       {
+        "text": "XLF",
+        "ref": "{{card:own-way-xlf.display}}",
+        "path": "card.display",
+        "value": "XLF",
+        "format": "text"
+       },
+       {
+        "text": " broke from "
+       },
+       {
+        "text": "SPY",
+        "ref": "{{card:own-way-xlf.lead.detail.driver}}",
+        "path": "card.lead.detail.driver",
+        "value": "SPY",
+        "format": "text"
+       }
+      ],
+      "what_happened": [
+       {
+        "text": "XLF",
+        "ref": "{{card:own-way-xlf.display}}",
+        "path": "card.display",
+        "value": "XLF",
+        "format": "text"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "rose",
+        "ref": "{{card:own-way-xlf.lead.detail.actual|dir}}",
+        "path": "card.lead.detail.actual",
+        "value": 0.0026882639199363734,
+        "format": "dir"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "0.27%",
+        "ref": "{{card:own-way-xlf.lead.detail.actual|abs_pct}}",
+        "path": "card.lead.detail.actual",
+        "value": 0.0026882639199363734,
+        "format": "abs_pct"
+       },
+       {
+        "text": ". Its usual link to "
+       },
+       {
+        "text": "SPY",
+        "ref": "{{card:own-way-xlf.lead.detail.driver}}",
+        "path": "card.lead.detail.driver",
+        "value": "SPY",
+        "format": "text"
+       },
+       {
+        "text": " pointed to "
+       },
+       {
+        "text": "−1.74%",
+        "ref": "{{card:own-way-xlf.lead.detail.expected}}",
+        "path": "card.lead.detail.expected",
+        "value": -0.017431792838747188,
+        "format": "pct"
+       },
+       {
+        "text": ", so it moved "
+       },
+       {
+        "text": "2.01%",
+        "ref": "{{card:own-way-xlf.lead.detail.residual|abs_pct}}",
+        "path": "card.lead.detail.residual",
+        "value": 0.02012005675868356,
+        "format": "abs_pct"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "above",
+        "ref": "{{card:own-way-xlf.lead.detail.residual|abovebelow}}",
+        "path": "card.lead.detail.residual",
+        "value": 0.02012005675868356,
+        "format": "abovebelow"
+       },
+       {
+        "text": " what that link implied, a gap matched or exceeded on only "
+       },
+       {
+        "text": "25",
+        "ref": "{{card:own-way-xlf.lead.n_as_extreme}}",
+        "path": "card.lead.n_as_extreme",
+        "value": 25,
+        "format": "int"
+       },
+       {
+        "text": " of the past "
+       },
+       {
+        "text": "2,520",
+        "ref": "{{card:own-way-xlf.lead.n_history}}",
+        "path": "card.lead.n_history",
+        "value": 2520,
+        "format": "int"
+       },
+       {
+        "text": " days, since "
+       },
+       {
+        "text": "2014",
+        "ref": "{{card:own-way-xlf.lead.detail.history_since|year}}",
+        "path": "card.lead.detail.history_since",
+        "value": "2014-04-22",
+        "format": "year"
+       },
+       {
+        "text": "."
+       }
+      ],
+      "explanation": [
+       {
+        "text": "This is a made-up market used for testing, so there is no news to explain it."
+       }
+      ]
      }
     ],
     "sources": [],
     "problems": []
    },
-   "text_final": "An unusual day: 26 flags against about 5 expected by chance, led by SMH.\n\nChip stocks fell 7.8% after a 25 basis point surprise. This is a made-up market.\n\n1. SMH broke from QQQ\nSMH fell 7.76%. Its usual link to QQQ pointed to −0.63%, so it moved 7.12% below what that link implied, a gap matched or exceeded on only 1 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. Heavy trading in CPER\nTrading volume in CPER was 3.9× its average over the past month, a level matched or exceeded on only 1 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "An unusual day: 29 flags against about 5 expected by chance, led by SMH.\n\nChip stocks fell 7.8% after a 25 basis point surprise. This is a made-up market.\n\n1. SMH broke from QQQ\nSMH fell 7.76%. Its usual link to QQQ pointed to −0.63%, so it moved 7.12% below what that link implied, a gap matched or exceeded on only 1 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. Heavy trading in CPER\nTrading volume in CPER was 3.9× its average over the past month, a level matched or exceeded on only 1 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%. Its usual link to SPY pointed to −2.20%, so it moved 3.48% above what that link implied, a gap matched or exceeded on only 9 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%. Its usual link to SPY pointed to −1.74%, so it moved 2.01% above what that link implied, a gap matched or exceeded on only 25 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": false,
     "errors": [
@@ -534,9 +1106,9 @@
      "other": 0
     },
     "checked": {
-     "fields": 9,
-     "references": 21,
-     "cards": 2
+     "fields": 15,
+     "references": 45,
+     "cards": 4
     }
    },
    "withheld_because": "validator_errors"

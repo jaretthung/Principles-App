@@ -4,7 +4,7 @@
  "briefs": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:795d4ab6520b009f9487d0419925e72feedf50007b32264907d5a624fd50a0c1",
+   "pack_hash": "sha256:440aa6554ca8d713cc0de607cd17bbc53a0cc670104eb5a1312bc657ee173f2a",
    "draft": {
     "date": "2024-12-03",
     "headline": "A quiet day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance.",
@@ -45,7 +45,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2024-12-03",
-    "pack_hash": "sha256:795d4ab6520b009f9487d0419925e72feedf50007b32264907d5a624fd50a0c1",
+    "pack_hash": "sha256:440aa6554ca8d713cc0de607cd17bbc53a0cc670104eb5a1312bc657ee173f2a",
     "headline": [
      {
       "text": "A quiet day: "
@@ -79,17 +79,17 @@
       "text": "fell",
       "ref": "{{pack.glance[ticker=SPY].return|dir}}",
       "path": "pack.glance[].return",
-      "value": -0.003117511050544919,
+      "value": -0.005758178307304185,
       "format": "dir"
      },
      {
       "text": " "
      },
      {
-      "text": "0.31%",
+      "text": "0.58%",
       "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
       "path": "pack.glance[].return",
-      "value": -0.003117511050544919,
+      "value": -0.005758178307304185,
       "format": "abs_pct"
      },
      {
@@ -491,7 +491,7 @@
     "sources": [],
     "problems": []
    },
-   "text_final": "A quiet day: 6 flags against about 5 expected by chance.\n\nThe S&P 500 fund SPY fell 0.31%. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.\n\n1. Heavy trading in KTOS\nTrading volume in KTOS was 4.2× its average over the past month, a level more extreme than on any of the 2,520 days on record, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. Heavy trading in XLRE\nTrading volume in XLRE was 3.2× its average over the past month, a level matched or exceeded on only 9 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. JNJ far below its 200-day average\nJNJ closed 51.01% below its 200-day average, a distance matched or exceeded on only 11 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. HD broke from XLY\nHD rose 5.44%. Its usual link to XLY pointed to −0.63%, so it moved 6.07% above what that link implied, a gap matched or exceeded on only 13 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "A quiet day: 6 flags against about 5 expected by chance.\n\nThe S&P 500 fund SPY fell 0.58%. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.\n\n1. Heavy trading in KTOS\nTrading volume in KTOS was 4.2× its average over the past month, a level more extreme than on any of the 2,520 days on record, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. Heavy trading in XLRE\nTrading volume in XLRE was 3.2× its average over the past month, a level matched or exceeded on only 9 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. JNJ far below its 200-day average\nJNJ closed 51.01% below its 200-day average, a distance matched or exceeded on only 11 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. HD broke from XLY\nHD rose 5.44%. Its usual link to XLY pointed to −0.63%, so it moved 6.07% above what that link implied, a gap matched or exceeded on only 13 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -512,7 +512,7 @@
   },
   {
    "date": "2024-10-11",
-   "pack_hash": "sha256:bd7d403d7b453c82d4bcd128ca5d01c1e91ed4374b900884ee2152ffe5784b6f",
+   "pack_hash": "sha256:d55d4ad274ba07fc2e80af00bda19f990e37d0d808c04d2aa40858b1baf1f787",
    "draft": {
     "date": "2024-10-11",
     "headline": "A busy day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:size-acn.display}}.",
@@ -567,16 +567,16 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2024-10-11",
-    "pack_hash": "sha256:bd7d403d7b453c82d4bcd128ca5d01c1e91ed4374b900884ee2152ffe5784b6f",
+    "pack_hash": "sha256:d55d4ad274ba07fc2e80af00bda19f990e37d0d808c04d2aa40858b1baf1f787",
     "headline": [
      {
       "text": "A busy day: "
      },
      {
-      "text": "13",
+      "text": "14",
       "ref": "{{pack.chance.flags}}",
       "path": "pack.chance.flags",
-      "value": 13,
+      "value": 14,
       "format": "int"
      },
      {
@@ -611,17 +611,17 @@
       "text": "rose",
       "ref": "{{pack.glance[ticker=SPY].return|dir}}",
       "path": "pack.glance[].return",
-      "value": 0.0270052695230929,
+      "value": 0.02582215449483516,
       "format": "dir"
      },
      {
       "text": " "
      },
      {
-      "text": "2.70%",
+      "text": "2.58%",
       "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
       "path": "pack.glance[].return",
-      "value": 0.0270052695230929,
+      "value": 0.02582215449483516,
       "format": "abs_pct"
      },
      {
@@ -784,30 +784,30 @@
         "text": ". Of the move, the market accounted for "
        },
        {
-        "text": "+3.66%",
+        "text": "+3.14%",
         "ref": "{{card:size-acn.split.market}}",
         "path": "card.split.market",
-        "value": 0.03663453872710846,
+        "value": 0.0314122142446205,
         "format": "pct"
        },
        {
         "text": ", its sector for "
        },
        {
-        "text": "+1.62%",
+        "text": "+1.63%",
         "ref": "{{card:size-acn.split.sector}}",
         "path": "card.split.sector",
-        "value": 0.01615091862230291,
+        "value": 0.016280873688603568,
         "format": "pct"
        },
        {
         "text": " and the company itself for "
        },
        {
-        "text": "+2.45%",
+        "text": "+2.96%",
         "ref": "{{card:size-acn.split.leftover}}",
         "path": "card.split.leftover",
-        "value": 0.02447060379094318,
+        "value": 0.029562973207130482,
         "format": "pct"
        },
        {
@@ -1039,30 +1039,30 @@
         "text": ". Of the move, the market accounted for "
        },
        {
-        "text": "+3.14%",
+        "text": "+2.74%",
         "ref": "{{card:size-intc.split.market}}",
         "path": "card.split.market",
-        "value": 0.03141996891893663,
+        "value": 0.02741003679629207,
         "format": "pct"
        },
        {
         "text": ", its sector for "
        },
        {
-        "text": "+0.67%",
+        "text": "+1.01%",
         "ref": "{{card:size-intc.split.sector}}",
         "path": "card.split.sector",
-        "value": 0.006685312292705718,
+        "value": 0.010065818060302385,
         "format": "pct"
        },
        {
         "text": " and the company itself for "
        },
        {
-        "text": "+1.88%",
+        "text": "+1.94%",
         "ref": "{{card:size-intc.split.leftover}}",
         "path": "card.split.leftover",
-        "value": 0.01879208883917606,
+        "value": 0.019421515194223953,
         "format": "pct"
        },
        {
@@ -1185,30 +1185,30 @@
         "text": ". Of the move, the market accounted for "
        },
        {
-        "text": "+2.47%",
+        "text": "+1.63%",
         "ref": "{{card:size-ma.split.market}}",
         "path": "card.split.market",
-        "value": 0.024735246599265796,
+        "value": 0.01633083065856698,
         "format": "pct"
        },
        {
         "text": ", its sector for "
        },
        {
-        "text": "+0.18%",
+        "text": "+0.89%",
         "ref": "{{card:size-ma.split.sector}}",
         "path": "card.split.sector",
-        "value": 0.0018267645377286405,
+        "value": 0.008922880594055717,
         "format": "pct"
        },
        {
         "text": " and the company itself for "
        },
        {
-        "text": "+2.38%",
+        "text": "+2.51%",
         "ref": "{{card:size-ma.split.leftover}}",
         "path": "card.split.leftover",
-        "value": 0.023775897906993058,
+        "value": 0.025084197791364796,
         "format": "pct"
        },
        {
@@ -1460,7 +1460,7 @@
     "sources": [],
     "problems": []
    },
-   "text_final": "A busy day: 13 flags against about 5 expected by chance, led by ACN.\n\nThe S&P 500 fund SPY rose 2.70%. The strongest signal: ACN rose 7.73%. This is a made-up market used for testing.\n\n1. ACN rose 7.73%\nACN rose 7.73%, a move matched or exceeded on only 5 of the past 2,520 days, since 2015. On a typical day it moves about 1.66%. Of the move, the market accounted for +3.66%, its sector for +1.62% and the company itself for +2.45%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. TMO rose 8 days in a row\nTMO rose for 8 trading days in a row, a run matched or exceeded on only 16 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. INTC rose 5.69%\nINTC rose 5.69%, a move matched or exceeded on only 16 of the past 2,520 days, since 2015. On a typical day it moves about 1.65%. Of the move, the market accounted for +3.14%, its sector for +0.67% and the company itself for +1.88%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. MA rose 5.03%\nMA rose 5.03%, a move matched or exceeded on only 18 of the past 2,520 days, since 2015. On a typical day it moves about 1.21%. Of the move, the market accounted for +2.47%, its sector for +0.18% and the company itself for +2.38%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n5. AVGO broke from SOXX\nAVGO rose 0.71%. Its usual link to SOXX pointed to +4.10%, so it moved 3.38% below what that link implied, a gap matched or exceeded on only 20 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n6. PEP far above its 200-day average\nPEP closed 30.37% above its 200-day average, a distance matched or exceeded on only 23 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\nNext: On an ordinary day, about 5 flags would turn up by chance alone; a second day well above that would say more than this one.\n",
+   "text_final": "A busy day: 14 flags against about 5 expected by chance, led by ACN.\n\nThe S&P 500 fund SPY rose 2.58%. The strongest signal: ACN rose 7.73%. This is a made-up market used for testing.\n\n1. ACN rose 7.73%\nACN rose 7.73%, a move matched or exceeded on only 5 of the past 2,520 days, since 2015. On a typical day it moves about 1.66%. Of the move, the market accounted for +3.14%, its sector for +1.63% and the company itself for +2.96%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. TMO rose 8 days in a row\nTMO rose for 8 trading days in a row, a run matched or exceeded on only 16 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. INTC rose 5.69%\nINTC rose 5.69%, a move matched or exceeded on only 16 of the past 2,520 days, since 2015. On a typical day it moves about 1.65%. Of the move, the market accounted for +2.74%, its sector for +1.01% and the company itself for +1.94%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. MA rose 5.03%\nMA rose 5.03%, a move matched or exceeded on only 18 of the past 2,520 days, since 2015. On a typical day it moves about 1.21%. Of the move, the market accounted for +1.63%, its sector for +0.89% and the company itself for +2.51%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n5. AVGO broke from SOXX\nAVGO rose 0.71%. Its usual link to SOXX pointed to +4.10%, so it moved 3.38% below what that link implied, a gap matched or exceeded on only 20 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n6. PEP far above its 200-day average\nPEP closed 30.37% above its 200-day average, a distance matched or exceeded on only 23 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\nNext: On an ordinary day, about 5 flags would turn up by chance alone; a second day well above that would say more than this one.\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -1481,7 +1481,7 @@
   },
   {
    "date": "2024-07-16",
-   "pack_hash": "sha256:e04c9fccda469d32a2a65bc65c44d270891ae4b2aac97931dc659825fe328ae1",
+   "pack_hash": "sha256:ef307dbadc72e9675592eb3bd9114367b3fa5af4131db4da76e6c3f647383cf3",
    "draft": {
     "date": "2024-07-16",
     "headline": "An unusual day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:broken-pair-spy-tlt.display}}.",
@@ -1550,7 +1550,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2024-07-16",
-    "pack_hash": "sha256:e04c9fccda469d32a2a65bc65c44d270891ae4b2aac97931dc659825fe328ae1",
+    "pack_hash": "sha256:ef307dbadc72e9675592eb3bd9114367b3fa5af4131db4da76e6c3f647383cf3",
     "headline": [
      {
       "text": "An unusual day: "
@@ -1594,17 +1594,17 @@
       "text": "fell",
       "ref": "{{pack.glance[ticker=SPY].return|dir}}",
       "path": "pack.glance[].return",
-      "value": -0.04005504444939845,
+      "value": -0.04418776852988082,
       "format": "dir"
      },
      {
       "text": " "
      },
      {
-      "text": "4.01%",
+      "text": "4.42%",
       "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
       "path": "pack.glance[].return",
-      "value": -0.04005504444939845,
+      "value": -0.04418776852988082,
       "format": "abs_pct"
      },
      {
@@ -1686,10 +1686,10 @@
         "text": " usually move in opposite directions: their correlation over recent months is "
        },
        {
-        "text": "−0.46",
+        "text": "−0.47",
         "ref": "{{card:broken-pair-spy-tlt.lead.detail.rho_60d}}",
         "path": "card.lead.detail.rho_60d",
-        "value": -0.45747704930876526,
+        "value": -0.46593410361256715,
         "format": "num2"
        },
        {
@@ -1709,17 +1709,17 @@
         "text": "fell",
         "ref": "{{card:broken-pair-spy-tlt.lead.detail.return_a|dir}}",
         "path": "card.lead.detail.return_a",
-        "value": -0.04005504444939845,
+        "value": -0.04418776852988082,
         "format": "dir"
        },
        {
         "text": " "
        },
        {
-        "text": "4.01%",
+        "text": "4.42%",
         "ref": "{{card:broken-pair-spy-tlt.lead.detail.return_a|abs_pct}}",
         "path": "card.lead.detail.return_a",
-        "value": -0.04005504444939845,
+        "value": -0.04418776852988082,
         "format": "abs_pct"
        },
        {
@@ -1756,20 +1756,20 @@
         "text": ", a break more extreme than on any of the "
        },
        {
-        "text": "2,520",
+        "text": "2,287",
         "ref": "{{card:broken-pair-spy-tlt.lead.n_history}}",
         "path": "card.lead.n_history",
-        "value": 2520,
+        "value": 2287,
         "format": "int"
        },
        {
         "text": " days on record, since "
        },
        {
-        "text": "2012",
+        "text": "2010",
         "ref": "{{card:broken-pair-spy-tlt.lead.detail.history_since|year}}",
         "path": "card.lead.detail.history_since",
-        "value": "2012-01-04",
+        "value": "2010-04-30",
         "format": "year"
        },
        {
@@ -2267,17 +2267,17 @@
         "text": "rose",
         "ref": "{{card:size-vix.lead.detail.return|dir}}",
         "path": "card.lead.detail.return",
-        "value": 0.1690374305224649,
+        "value": 0.18596170032894044,
         "format": "dir"
        },
        {
         "text": " "
        },
        {
-        "text": "16.90%",
+        "text": "18.60%",
         "ref": "{{card:size-vix.lead.detail.return|abs_pct}}",
         "path": "card.lead.detail.return",
-        "value": 0.1690374305224649,
+        "value": 0.18596170032894044,
         "format": "abs_pct"
        }
       ],
@@ -2296,27 +2296,27 @@
         "text": "rose",
         "ref": "{{card:size-vix.lead.detail.return|dir}}",
         "path": "card.lead.detail.return",
-        "value": 0.1690374305224649,
+        "value": 0.18596170032894044,
         "format": "dir"
        },
        {
         "text": " "
        },
        {
-        "text": "16.90%",
+        "text": "18.60%",
         "ref": "{{card:size-vix.lead.detail.return|abs_pct}}",
         "path": "card.lead.detail.return",
-        "value": 0.1690374305224649,
+        "value": 0.18596170032894044,
         "format": "abs_pct"
        },
        {
         "text": ", a move matched or exceeded on only "
        },
        {
-        "text": "8",
+        "text": "6",
         "ref": "{{card:size-vix.lead.n_as_extreme}}",
         "path": "card.lead.n_as_extreme",
-        "value": 8,
+        "value": 6,
         "format": "int"
        },
        {
@@ -2343,10 +2343,10 @@
         "text": ". On a typical day it moves about "
        },
        {
-        "text": "4.39%",
+        "text": "4.29%",
         "ref": "{{card:size-vix.lead.detail.typical|abs_pct}}",
         "path": "card.lead.detail.typical",
-        "value": 0.04391278953097544,
+        "value": 0.042871372880760664,
         "format": "abs_pct"
        },
        {
@@ -2469,30 +2469,30 @@
         "text": ". Of the move, the market accounted for "
        },
        {
-        "text": "−6.33%",
+        "text": "−5.32%",
         "ref": "{{card:size-v.split.market}}",
         "path": "card.split.market",
-        "value": -0.06329566957785718,
+        "value": -0.053199388869550446,
         "format": "pct"
        },
        {
         "text": ", its sector for "
        },
        {
-        "text": "+0.57%",
+        "text": "−0.99%",
         "ref": "{{card:size-v.split.sector}}",
         "path": "card.split.sector",
-        "value": 0.005690368881080965,
+        "value": -0.00993091654791786,
         "format": "pct"
        },
        {
         "text": " and the company itself for "
        },
        {
-        "text": "−2.50%",
+        "text": "−1.94%",
         "ref": "{{card:size-v.split.leftover}}",
         "path": "card.split.leftover",
-        "value": -0.024954077823864558,
+        "value": -0.01942907310317246,
         "format": "pct"
        },
        {
@@ -2509,7 +2509,7 @@
     "sources": [],
     "problems": []
    },
-   "text_final": "An unusual day: 64 flags against about 5 expected by chance, led by SPY and TLT.\n\nThe S&P 500 fund SPY fell 4.01%. The strongest signal: SPY and TLT broke their usual pattern. This is a made-up market used for testing.\n\n1. SPY and TLT broke their usual pattern\nSPY and TLT usually move in opposite directions: their correlation over recent months is −0.46. Today SPY fell 4.01% and TLT fell 4.25%, a break more extreme than on any of the 2,520 days on record, since 2012.\nIn this made-up market, the move is consistent with the rest of its group moving the same way, but no source says why.\n[Cause inferred, not confirmed by a source]\n\n2. Heavy trading in LQD\nTrading volume in LQD was 4.5× its average over the past month, a level more extreme than on any of the 2,520 days on record, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. Heavy trading in XLY\nTrading volume in XLY was 3.2× its average over the past month, a level matched or exceeded on only 1 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. HYG fell 2.02%\nHYG fell 2.02%, a move matched or exceeded on only 2 of the past 2,520 days, since 2014. On a typical day it moves about 0.25%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n5. Heavy trading in JNJ\nTrading volume in JNJ was 3.3× its average over the past month, a level matched or exceeded on only 5 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n6. PM fell 9 days in a row\nPM fell for 9 trading days in a row, a run matched or exceeded on only 6 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n7. VIX rose 16.90%\nVIX rose 16.90%, a move matched or exceeded on only 8 of the past 2,520 days, since 2014. On a typical day it moves about 4.39%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n8. V fell 8.26%\nV fell 8.26%, a move matched or exceeded on only 9 of the past 2,520 days, since 2014. On a typical day it moves about 1.52%. Of the move, the market accounted for −6.33%, its sector for +0.57% and the company itself for −2.50%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "An unusual day: 64 flags against about 5 expected by chance, led by SPY and TLT.\n\nThe S&P 500 fund SPY fell 4.42%. The strongest signal: SPY and TLT broke their usual pattern. This is a made-up market used for testing.\n\n1. SPY and TLT broke their usual pattern\nSPY and TLT usually move in opposite directions: their correlation over recent months is −0.47. Today SPY fell 4.42% and TLT fell 4.25%, a break more extreme than on any of the 2,287 days on record, since 2010.\nIn this made-up market, the move is consistent with the rest of its group moving the same way, but no source says why.\n[Cause inferred, not confirmed by a source]\n\n2. Heavy trading in LQD\nTrading volume in LQD was 4.5× its average over the past month, a level more extreme than on any of the 2,520 days on record, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. Heavy trading in XLY\nTrading volume in XLY was 3.2× its average over the past month, a level matched or exceeded on only 1 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. HYG fell 2.02%\nHYG fell 2.02%, a move matched or exceeded on only 2 of the past 2,520 days, since 2014. On a typical day it moves about 0.25%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n5. Heavy trading in JNJ\nTrading volume in JNJ was 3.3× its average over the past month, a level matched or exceeded on only 5 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n6. PM fell 9 days in a row\nPM fell for 9 trading days in a row, a run matched or exceeded on only 6 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n7. VIX rose 18.60%\nVIX rose 18.60%, a move matched or exceeded on only 6 of the past 2,520 days, since 2014. On a typical day it moves about 4.29%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n8. V fell 8.26%\nV fell 8.26%, a move matched or exceeded on only 9 of the past 2,520 days, since 2014. On a typical day it moves about 1.52%. Of the move, the market accounted for −5.32%, its sector for −0.99% and the company itself for −1.94%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -2530,7 +2530,7 @@
   },
   {
    "date": "2024-05-07",
-   "pack_hash": "sha256:ef418a0a6414028b541874c31269e5a90e8577d608394b206368935462867fe0",
+   "pack_hash": "sha256:f625bf73934b269da6be1aa1a38161f3c952cb36a1bb6872379743e4955fcd10",
    "draft": {
     "date": "2024-05-07",
     "headline": "A quiet day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance.",
@@ -2557,7 +2557,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2024-05-07",
-    "pack_hash": "sha256:ef418a0a6414028b541874c31269e5a90e8577d608394b206368935462867fe0",
+    "pack_hash": "sha256:f625bf73934b269da6be1aa1a38161f3c952cb36a1bb6872379743e4955fcd10",
     "headline": [
      {
       "text": "A quiet day: "
@@ -2576,7 +2576,7 @@
       "text": "about 5",
       "ref": "{{pack.chance.expected}}",
       "path": "pack.chance.expected",
-      "value": 5.190000000000005,
+      "value": 5.150000000000005,
       "format": "about"
      },
      {
@@ -2591,17 +2591,17 @@
       "text": "rose",
       "ref": "{{pack.glance[ticker=SPY].return|dir}}",
       "path": "pack.glance[].return",
-      "value": 0.0063679405696737135,
+      "value": 0.006675563456550737,
       "format": "dir"
      },
      {
       "text": " "
      },
      {
-      "text": "0.64%",
+      "text": "0.67%",
       "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
       "path": "pack.glance[].return",
-      "value": 0.0063679405696737135,
+      "value": 0.006675563456550737,
       "format": "abs_pct"
      },
      {
@@ -2839,7 +2839,7 @@
     "sources": [],
     "problems": []
    },
-   "text_final": "A quiet day: 2 flags against about 5 expected by chance.\n\nThe S&P 500 fund SPY rose 0.64%. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.\n\n1. CPER fell 4.38%\nCPER fell 4.38%, a move matched or exceeded on only 17 of the past 2,520 days, since 2014. On a typical day it moves about 0.75%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. AXP rose 7 days in a row\nAXP rose for 7 trading days in a row, a run matched or exceeded on only 22 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "A quiet day: 2 flags against about 5 expected by chance.\n\nThe S&P 500 fund SPY rose 0.67%. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.\n\n1. CPER fell 4.38%\nCPER fell 4.38%, a move matched or exceeded on only 17 of the past 2,520 days, since 2014. On a typical day it moves about 0.75%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. AXP rose 7 days in a row\nAXP rose for 7 trading days in a row, a run matched or exceeded on only 22 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -2860,7 +2860,7 @@
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:21719d3c38390ab033f2f2a8fd66c492d8064a75517e2bd635cea20b9ed8927a",
+   "pack_hash": "sha256:6964a96e96cb66b0ceda232b4415afea9cf44670b5e573cc4e572d3a79c25ee8",
    "draft": {
     "date": "2023-12-19",
     "headline": "An unusual day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:own-way-smh.display}}.",
@@ -2879,6 +2879,20 @@
       "what_happened": "Trading volume in {{card:volume-cper.display}} was {{card:volume-cper.lead.detail.ratio_to_20d|times}} its average over the past month, a level matched or exceeded on only {{card:volume-cper.lead.n_as_extreme}} of the past {{card:volume-cper.lead.n_history}} days, since {{card:volume-cper.lead.detail.history_since|year}}.",
       "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
+     },
+     {
+      "id": "own-way-xlv",
+      "title": "{{card:own-way-xlv.display}} broke from {{card:own-way-xlv.lead.detail.driver}}",
+      "what_happened": "{{card:own-way-xlv.display}} {{card:own-way-xlv.lead.detail.actual|dir}} {{card:own-way-xlv.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlv.lead.detail.driver}} pointed to {{card:own-way-xlv.lead.detail.expected}}, so it moved {{card:own-way-xlv.lead.detail.residual|abs_pct}} {{card:own-way-xlv.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlv.lead.n_as_extreme}} of the past {{card:own-way-xlv.lead.n_history}} days, since {{card:own-way-xlv.lead.detail.history_since|year}}.",
+      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained"
+     },
+     {
+      "id": "own-way-xlf",
+      "title": "{{card:own-way-xlf.display}} broke from {{card:own-way-xlf.lead.detail.driver}}",
+      "what_happened": "{{card:own-way-xlf.display}} {{card:own-way-xlf.lead.detail.actual|dir}} {{card:own-way-xlf.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlf.lead.detail.driver}} pointed to {{card:own-way-xlf.lead.detail.expected}}, so it moved {{card:own-way-xlf.lead.detail.residual|abs_pct}} {{card:own-way-xlf.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlf.lead.n_as_extreme}} of the past {{card:own-way-xlf.lead.n_history}} days, since {{card:own-way-xlf.lead.detail.history_since|year}}.",
+      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained"
      }
     ],
     "watch_next": "",
@@ -2895,16 +2909,16 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2023-12-19",
-    "pack_hash": "sha256:21719d3c38390ab033f2f2a8fd66c492d8064a75517e2bd635cea20b9ed8927a",
+    "pack_hash": "sha256:6964a96e96cb66b0ceda232b4415afea9cf44670b5e573cc4e572d3a79c25ee8",
     "headline": [
      {
       "text": "An unusual day: "
      },
      {
-      "text": "26",
+      "text": "29",
       "ref": "{{pack.chance.flags}}",
       "path": "pack.chance.flags",
-      "value": 26,
+      "value": 29,
       "format": "int"
      },
      {
@@ -2914,7 +2928,7 @@
       "text": "about 5",
       "ref": "{{pack.chance.expected}}",
       "path": "pack.chance.expected",
-      "value": 5.180000000000005,
+      "value": 5.140000000000004,
       "format": "about"
      },
      {
@@ -2939,17 +2953,17 @@
       "text": "fell",
       "ref": "{{pack.glance[ticker=SPY].return|dir}}",
       "path": "pack.glance[].return",
-      "value": -0.0021068503907941682,
+      "value": -0.021456921397221218,
       "format": "dir"
      },
      {
       "text": " "
      },
      {
-      "text": "0.21%",
+      "text": "2.15%",
       "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
       "path": "pack.glance[].return",
-      "value": -0.0021068503907941682,
+      "value": -0.021456921397221218,
       "format": "abs_pct"
      },
      {
@@ -3205,6 +3219,278 @@
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ]
+     },
+     {
+      "id": "own-way-xlv",
+      "check": "own_way",
+      "label": "Went its own way",
+      "subject": "XLV",
+      "display": "XLV",
+      "ticker": "XLV",
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "title": [
+       {
+        "text": "XLV",
+        "ref": "{{card:own-way-xlv.display}}",
+        "path": "card.display",
+        "value": "XLV",
+        "format": "text"
+       },
+       {
+        "text": " broke from "
+       },
+       {
+        "text": "SPY",
+        "ref": "{{card:own-way-xlv.lead.detail.driver}}",
+        "path": "card.lead.detail.driver",
+        "value": "SPY",
+        "format": "text"
+       }
+      ],
+      "what_happened": [
+       {
+        "text": "XLV",
+        "ref": "{{card:own-way-xlv.display}}",
+        "path": "card.display",
+        "value": "XLV",
+        "format": "text"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "rose",
+        "ref": "{{card:own-way-xlv.lead.detail.actual|dir}}",
+        "path": "card.lead.detail.actual",
+        "value": 0.012783623774009323,
+        "format": "dir"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "1.28%",
+        "ref": "{{card:own-way-xlv.lead.detail.actual|abs_pct}}",
+        "path": "card.lead.detail.actual",
+        "value": 0.012783623774009323,
+        "format": "abs_pct"
+       },
+       {
+        "text": ". Its usual link to "
+       },
+       {
+        "text": "SPY",
+        "ref": "{{card:own-way-xlv.lead.detail.driver}}",
+        "path": "card.lead.detail.driver",
+        "value": "SPY",
+        "format": "text"
+       },
+       {
+        "text": " pointed to "
+       },
+       {
+        "text": "−2.20%",
+        "ref": "{{card:own-way-xlv.lead.detail.expected}}",
+        "path": "card.lead.detail.expected",
+        "value": -0.022028051709583597,
+        "format": "pct"
+       },
+       {
+        "text": ", so it moved "
+       },
+       {
+        "text": "3.48%",
+        "ref": "{{card:own-way-xlv.lead.detail.residual|abs_pct}}",
+        "path": "card.lead.detail.residual",
+        "value": 0.034811675483592916,
+        "format": "abs_pct"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "above",
+        "ref": "{{card:own-way-xlv.lead.detail.residual|abovebelow}}",
+        "path": "card.lead.detail.residual",
+        "value": 0.034811675483592916,
+        "format": "abovebelow"
+       },
+       {
+        "text": " what that link implied, a gap matched or exceeded on only "
+       },
+       {
+        "text": "9",
+        "ref": "{{card:own-way-xlv.lead.n_as_extreme}}",
+        "path": "card.lead.n_as_extreme",
+        "value": 9,
+        "format": "int"
+       },
+       {
+        "text": " of the past "
+       },
+       {
+        "text": "2,520",
+        "ref": "{{card:own-way-xlv.lead.n_history}}",
+        "path": "card.lead.n_history",
+        "value": 2520,
+        "format": "int"
+       },
+       {
+        "text": " days, since "
+       },
+       {
+        "text": "2014",
+        "ref": "{{card:own-way-xlv.lead.detail.history_since|year}}",
+        "path": "card.lead.detail.history_since",
+        "value": "2014-04-22",
+        "format": "year"
+       },
+       {
+        "text": "."
+       }
+      ],
+      "explanation": [
+       {
+        "text": "This is a made-up market used for testing, so there is no news to explain it."
+       }
+      ]
+     },
+     {
+      "id": "own-way-xlf",
+      "check": "own_way",
+      "label": "Went its own way",
+      "subject": "XLF",
+      "display": "XLF",
+      "ticker": "XLF",
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "title": [
+       {
+        "text": "XLF",
+        "ref": "{{card:own-way-xlf.display}}",
+        "path": "card.display",
+        "value": "XLF",
+        "format": "text"
+       },
+       {
+        "text": " broke from "
+       },
+       {
+        "text": "SPY",
+        "ref": "{{card:own-way-xlf.lead.detail.driver}}",
+        "path": "card.lead.detail.driver",
+        "value": "SPY",
+        "format": "text"
+       }
+      ],
+      "what_happened": [
+       {
+        "text": "XLF",
+        "ref": "{{card:own-way-xlf.display}}",
+        "path": "card.display",
+        "value": "XLF",
+        "format": "text"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "rose",
+        "ref": "{{card:own-way-xlf.lead.detail.actual|dir}}",
+        "path": "card.lead.detail.actual",
+        "value": 0.0026882639199363734,
+        "format": "dir"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "0.27%",
+        "ref": "{{card:own-way-xlf.lead.detail.actual|abs_pct}}",
+        "path": "card.lead.detail.actual",
+        "value": 0.0026882639199363734,
+        "format": "abs_pct"
+       },
+       {
+        "text": ". Its usual link to "
+       },
+       {
+        "text": "SPY",
+        "ref": "{{card:own-way-xlf.lead.detail.driver}}",
+        "path": "card.lead.detail.driver",
+        "value": "SPY",
+        "format": "text"
+       },
+       {
+        "text": " pointed to "
+       },
+       {
+        "text": "−1.74%",
+        "ref": "{{card:own-way-xlf.lead.detail.expected}}",
+        "path": "card.lead.detail.expected",
+        "value": -0.017431792838747188,
+        "format": "pct"
+       },
+       {
+        "text": ", so it moved "
+       },
+       {
+        "text": "2.01%",
+        "ref": "{{card:own-way-xlf.lead.detail.residual|abs_pct}}",
+        "path": "card.lead.detail.residual",
+        "value": 0.02012005675868356,
+        "format": "abs_pct"
+       },
+       {
+        "text": " "
+       },
+       {
+        "text": "above",
+        "ref": "{{card:own-way-xlf.lead.detail.residual|abovebelow}}",
+        "path": "card.lead.detail.residual",
+        "value": 0.02012005675868356,
+        "format": "abovebelow"
+       },
+       {
+        "text": " what that link implied, a gap matched or exceeded on only "
+       },
+       {
+        "text": "25",
+        "ref": "{{card:own-way-xlf.lead.n_as_extreme}}",
+        "path": "card.lead.n_as_extreme",
+        "value": 25,
+        "format": "int"
+       },
+       {
+        "text": " of the past "
+       },
+       {
+        "text": "2,520",
+        "ref": "{{card:own-way-xlf.lead.n_history}}",
+        "path": "card.lead.n_history",
+        "value": 2520,
+        "format": "int"
+       },
+       {
+        "text": " days, since "
+       },
+       {
+        "text": "2014",
+        "ref": "{{card:own-way-xlf.lead.detail.history_since|year}}",
+        "path": "card.lead.detail.history_since",
+        "value": "2014-04-22",
+        "format": "year"
+       },
+       {
+        "text": "."
+       }
+      ],
+      "explanation": [
+       {
+        "text": "This is a made-up market used for testing, so there is no news to explain it."
+       }
+      ]
      }
     ],
     "sources": [
@@ -3218,7 +3504,7 @@
     ],
     "problems": []
    },
-   "text_final": "An unusual day: 26 flags against about 5 expected by chance, led by SMH.\n\nThe S&P 500 fund SPY fell 0.21%. The strongest signal: SMH broke from QQQ. This is a made-up market used for testing.\n\n1. SMH broke from QQQ\nSMH fell 7.76%. Its usual link to QQQ pointed to −0.63%, so it moved 7.12% below what that link implied, a gap matched or exceeded on only 1 of the past 2,520 days, since 2014.\nIn this synthetic example, a story about new export rules for chips is the cited cause [1].\n[Cause reported by a cited source]\n\n2. Heavy trading in CPER\nTrading volume in CPER was 3.9× its average over the past month, a level matched or exceeded on only 1 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n[1] Example News, “Example story: new export rules for chips”, https://example.com/synthetic/chip-export-rules (synthetic example)\n",
+   "text_final": "An unusual day: 29 flags against about 5 expected by chance, led by SMH.\n\nThe S&P 500 fund SPY fell 2.15%. The strongest signal: SMH broke from QQQ. This is a made-up market used for testing.\n\n1. SMH broke from QQQ\nSMH fell 7.76%. Its usual link to QQQ pointed to −0.63%, so it moved 7.12% below what that link implied, a gap matched or exceeded on only 1 of the past 2,520 days, since 2014.\nIn this synthetic example, a story about new export rules for chips is the cited cause [1].\n[Cause reported by a cited source]\n\n2. Heavy trading in CPER\nTrading volume in CPER was 3.9× its average over the past month, a level matched or exceeded on only 1 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%. Its usual link to SPY pointed to −2.20%, so it moved 3.48% above what that link implied, a gap matched or exceeded on only 9 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%. Its usual link to SPY pointed to −1.74%, so it moved 2.01% above what that link implied, a gap matched or exceeded on only 25 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n[1] Example News, “Example story: new export rules for chips”, https://example.com/synthetic/chip-export-rules (synthetic example)\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -3231,9 +3517,9 @@
      "other": 0
     },
     "checked": {
-     "fields": 9,
-     "references": 26,
-     "cards": 2
+     "fields": 15,
+     "references": 50,
+     "cards": 4
     }
    }
   }
