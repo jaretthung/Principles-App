@@ -1,0 +1,241 @@
+"""References from prose into the data pack, and the formats code renders them in.
+
+Phase 2's writer never types a number. Where a number belongs it writes a
+reference, and code puts the value in:
+
+    {{card:own-way-smh.lead.detail.residual|pct}}   a field of one card, by card id
+    {{pack.glance[ticker=SPY].return}}                any field of the day's pack
+    {{source:2}}                                      the second entry of `sources`
+
+A path is dot-separated keys. Into a list, `[N]` picks by position and
+`[field=value]` picks the record whose field equals value (use it for ranked
+lists such as glance, sector_table and movers_by_rarity, whose order can
+change). A dict key may be digits (`outcomes.5.analogs.median`).
+
+The format after `|` is optional where the field's kind is known (a return
+is a signed percent, a percentile a share, a count an integer). Where it is
+not (a card lead's `value` is a return for one check and a volume ratio for
+another), the reference must name a format or it does not render.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+MINUS = "−"  # a real minus sign, never a hyphen
+
+REF = re.compile(r"\{\{\s*(?P<body>[^{}|]+?)\s*(?:\|\s*(?P<fmt>[a-z_0-9]+)\s*)?\}\}")
+SEGMENT = re.compile(r"(?P<key>[A-Za-z0-9_]+)(?P<sel>(?:\[[^\]]+\])*)")
+SELECTOR = re.compile(r"\[([^\]]+)\]")
+
+
+class RefError(ValueError):
+    """A reference that does not resolve or cannot be formatted."""
+
+
+# ------------------------------------------------------------------ formats
+def _sign(x: float) -> str:
+    return MINUS if x < 0 else "+"
+
+
+def _pct(x: float, nd: int, signed: bool) -> str:
+    s = f"{abs(x) * 100:,.{nd}f}%"
+    if signed and round(abs(x) * 100, nd) != 0:
+        return _sign(x) + s
+    return s
+
+
+def _num(x: float, nd: int, signed: bool = False) -> str:
+    s = f"{abs(x):,.{nd}f}"
+    if x < 0 and round(abs(x), nd) != 0:
+        return MINUS + s
+    return ("+" + s) if signed and round(x, nd) != 0 else s
+
+
+def _date(v: Any) -> str:
+    d = date.fromisoformat(str(v)[:10])
+    return f"{d:%B} {d.day}, {d.year}"
+
+
+def _num_or_raise(v: Any, fmt: str) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise RefError(f"format {fmt!r} needs a number, got {v!r}")
+    return float(v)
+
+
+def _numeric(fn):
+    def wrap(v, fmt):
+        return fn(_num_or_raise(v, fmt))
+    return wrap
+
+
+FORMATS = {
+    # Percent of a fraction (0.0123 -> +1.23%).
+    "pct": _numeric(lambda x: _pct(x, 2, True)),
+    "pct1": _numeric(lambda x: _pct(x, 1, True)),
+    "abs_pct": _numeric(lambda x: _pct(x, 2, False)),
+    "abs_pct1": _numeric(lambda x: _pct(x, 1, False)),
+    "share": _numeric(lambda x: _pct(x, 1, False)),          # a share or percentile, 0..1
+    # A value already in percent (yields): 4.25 -> 4.25%.
+    "yield": _numeric(lambda x: f"{_num(x, 2)}%"),
+    # A value already in basis points: 3.4 -> +3 bp.
+    "bp": _numeric(lambda x: f"{_num(x, 0, True)} bp"),
+    "abs_bp": _numeric(lambda x: f"{abs(x):,.0f} bp"),
+    "int": _numeric(lambda x: _num(x, 0)),
+    "abs_int": _numeric(lambda x: f"{abs(x):,.0f}"),
+    "num1": _numeric(lambda x: _num(x, 1)),
+    "num2": _numeric(lambda x: _num(x, 2)),
+    "abs_num1": _numeric(lambda x: f"{abs(x):,.1f}"),
+    "times": _numeric(lambda x: f"{_num(x, 1)}×"),     # a ratio: 3.2x
+    # A probability as odds: 0.0004 -> 1 in 2,520.
+    "one_in": _numeric(lambda x: f"1 in {1 / x:,.0f}" if x > 0 else "never"),
+    # Words chosen by sign, so the writer cannot say "fell" over a rise.
+    "dir": _numeric(lambda x: "rose" if x > 0 else ("fell" if x < 0 else "was unchanged")),
+    "updown": _numeric(lambda x: "up" if x > 0 else ("down" if x < 0 else "flat")),
+    "abovebelow": _numeric(lambda x: "above" if x > 0 else ("below" if x < 0 else "at")),
+    "date": lambda v, fmt: _date(v),
+    "year": lambda v, fmt: str(date.fromisoformat(str(v)[:10]).year),
+    "text": lambda v, fmt: str(v),
+}
+
+# The default format by field, matched against the normalised path
+# (`card.lead.detail.residual`, `pack.glance[].return`); first match wins.
+# Ambiguous fields (a lead's `value`, a bare `expected`) have no default.
+DEFAULTS: list[tuple[re.Pattern, str]] = [(re.compile(p), f) for p, f in [
+    (r"^pack\.chance\.expected$", "num1"),
+    (r"^pack\.chance\.(tests|flags)$", "int"),
+    (r"^pack\.chance\.by_check\.\w+\.expected$", "num1"),
+    (r"^pack\.analogs\.days\[\]\.distance$", "num2"),
+    (r"(^|\.)(date|first_date|last_compared|history_since|from|to|asof|y\d+_as_of)$", "date"),
+    (r"\.(p_at_least|tail|alpha)$", "one_in"),
+    (r"\.(percentile|share_up|weight|share_of_coverage|tolerance)$", "share"),
+    (r"(_bp)$", "bp"),
+    (r"^pack\.macro_glance\.y\d+$", "yield"),
+    (r"^pack\.macro_glance\.vix(_change)?$", "num2"),
+    (r"\.(n_history|n_as_extreme|n_matches|n|tests|flags|days_compared|run|ended_run|features_used)$", "int"),
+    (r"\.(z|ratio_to_20d|distance_z)$", "num1"),
+    (r"\.(beta|beta_market|beta_sector|rho_60d|corr_before|corr_now|stock_bond_corr_60d)$", "num2"),
+    (r"^pack\.comovement\.beta_to_\w+\.[\w.-]+$", "num2"),
+    (r"^pack\.comovement\.changes_week\[\]\.change$", "num2"),
+    (r"^pack\.edges\[\]\.close$", "num2"),
+    (r"^pack\.features\.(vix_level)$", "num2"),
+    (r"^pack\.features\.(hy_oas)$", "yield"),
+    (r"^pack\.features\.(breadth_\w+)$", "share"),
+    (r"^pack\.features\.(spy_rvol_20d)$", "abs_pct"),
+    (r"^pack\.features\.(vix_chg_1d|iwm_spy_20d|rsp_spy_20d)$", "pct"),
+    (r"^card\.lead\.detail\.expected$", "pct"),
+    (r"\.(return|market|sector|leftover|gap|fund_return|index_return|vs_spy|residual|actual|contribution"
+     r"|median|p10|p90|distance|return_a|return_b)$", "pct"),
+    (r"\.returns\.\d+$", "pct"),
+    (r"^pack\.features\.\w*(ret|dist)\w*$", "pct"),
+]]
+
+
+@dataclass
+class Ref:
+    raw: str          # the reference as written
+    scope: str        # "card", "pack" or "source"
+    card_id: str | None
+    path: str         # dotted path after the scope
+    fmt: str | None
+
+
+def parse(raw: str) -> Ref:
+    m = REF.fullmatch(raw.strip())
+    if not m:
+        raise RefError(f"not a reference: {raw!r}")
+    body, fmt = m["body"].strip(), m["fmt"]
+    if body.startswith("source:"):
+        return Ref(raw, "source", None, body[len("source:"):], fmt)
+    if body.startswith("card:"):
+        cid, _, path = body[len("card:"):].partition(".")
+        if not cid or not path:
+            raise RefError(f"{raw}: write card:<id>.<field>")
+        return Ref(raw, "card", cid, path, fmt)
+    if body.startswith("pack."):
+        return Ref(raw, "pack", None, body[len("pack."):], fmt)
+    raise RefError(f"{raw}: a reference starts with card:<id>., pack. or source:")
+
+
+def _walk(obj: Any, path: str, where: str) -> tuple[Any, str]:
+    """Follow `path` from `obj`. Returns the value and the path with list positions blanked (for DEFAULTS)."""
+    norm = []
+    for part in path.split("."):
+        m = SEGMENT.fullmatch(part)
+        if not m:
+            raise RefError(f"{where}: bad path segment {part!r}")
+        key = m["key"]
+        if isinstance(obj, dict) and key in obj:
+            obj = obj[key]
+        elif isinstance(obj, list) and key.isdigit():
+            raise RefError(f"{where}: use [{key}] for a list position, not .{key}")
+        else:
+            raise RefError(f"{where}: no field {key!r}")
+        norm.append(key)
+        for sel in SELECTOR.findall(m["sel"]):
+            if not isinstance(obj, list):
+                raise RefError(f"{where}: [{sel}] needs a list at {key!r}")
+            if sel.isdigit():
+                i = int(sel)
+                if i >= len(obj):
+                    raise RefError(f"{where}: {key} has {len(obj)} entries, no [{i}]")
+                obj = obj[i]
+            elif "=" in sel:
+                f, _, val = sel.partition("=")
+                hits = [r for r in obj if isinstance(r, dict) and str(r.get(f.strip())) == val.strip()]
+                if len(hits) != 1:
+                    raise RefError(f"{where}: {len(hits)} entries of {key} have {f.strip()}={val.strip()}")
+                obj = hits[0]
+            else:
+                raise RefError(f"{where}: selector [{sel}] must be a position or field=value")
+            norm[-1] += "[]"
+    return obj, ".".join(norm)
+
+
+def default_format(norm_path: str, value: Any) -> str | None:
+    if isinstance(value, str):
+        return "text"
+    for pat, fmt in DEFAULTS:
+        if pat.search(norm_path):
+            return fmt
+    return None
+
+
+@dataclass
+class Resolved:
+    ref: Ref
+    value: Any
+    fmt: str
+    display: str
+    path: str  # normalised, e.g. card.lead.detail.residual
+
+
+def resolve(ref: Ref, pack: dict, sources: list[dict] | None = None) -> Resolved:
+    """The value a reference points at, formatted. Raises RefError with the reason."""
+    if ref.scope == "source":
+        if not ref.path.isdigit() or not 1 <= int(ref.path) <= len(sources or []):
+            raise RefError(f"{ref.raw}: no source {ref.path} (there are {len(sources or [])})")
+        return Resolved(ref, int(ref.path), "source", f"[{int(ref.path)}]", "source")
+    if ref.scope == "card":
+        cards = [c for c in pack.get("cards", []) if c.get("id") == ref.card_id]
+        if not cards:
+            raise RefError(f"{ref.raw}: no card {ref.card_id!r} today")
+        value, norm = _walk(cards[0], ref.path, ref.raw)
+        norm = "card." + norm
+    else:
+        value, norm = _walk(pack, ref.path, ref.raw)
+        norm = "pack." + norm
+    if value is None:
+        raise RefError(f"{ref.raw}: the value is missing (null) today")
+    if isinstance(value, (dict, list)):
+        raise RefError(f"{ref.raw}: points at a {'record' if isinstance(value, dict) else 'list'}, not a value")
+    fmt = ref.fmt or default_format(norm, value)
+    if fmt is None:
+        raise RefError(f"{ref.raw}: {norm} has no default format; add one, e.g. |pct or |times")
+    if fmt not in FORMATS:
+        raise RefError(f"{ref.raw}: unknown format {fmt!r} (formats: {', '.join(FORMATS)})")
+    return Resolved(ref, value, fmt, FORMATS[fmt](value, fmt), norm)

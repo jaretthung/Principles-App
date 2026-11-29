@@ -122,6 +122,69 @@ def cmd_calibrate(a, s):
     out.mkdir(parents=True, exist_ok=True)
     (out / "calibration.txt").write_text(text)
     (out / "calibration.json").write_text(json.dumps({"report": clean(rep), "days": rows, "known": known_rows}, indent=1))
+    if a.detail:
+        t1 = time.perf_counter()
+        ow = calibration.own_way_variants(panel, dates, s)
+        print(f"own_way variants in {(time.perf_counter() - t1) / 60:.1f} minutes")
+        det = calibration.detail_report(rows, known_rows, holdout=a.holdout)
+        text = calibration.render_detail(det, ow)
+        print("\n" + text)
+        (out / "calibration-detail.txt").write_text(text)
+        (out / "calibration-detail.json").write_text(json.dumps(clean({"detail": det, "own_way": ow}), indent=1))
+    return 0
+
+
+def cmd_draft(a, s):
+    """Render and validate a draft brief against its data pack (both JSON files). Exit 1 on errors."""
+    from . import brief
+
+    draft, pack = json.loads(Path(a.draft).read_text()), json.loads(Path(a.pack).read_text())
+    r = brief.render(draft, pack)
+    v = brief.validate(draft, pack, r)
+    print(r.text())
+    for kind in ("errors", "warnings"):
+        for e in v[kind]:
+            print(f"{kind[:-1].upper():<7} {e['where']}: [{e['rule']}] {e['detail']}")
+    print(f"\n{'OK' if v['ok'] else 'REJECTED'}: {len(v['errors'])} errors, {len(v['warnings'])} warnings, "
+          f"{v['checked']['references']} references in {v['checked']['fields']} fields")
+    return 0 if v["ok"] else 1
+
+
+def cmd_exdiv(a, s):
+    """On SPY's ex-dividend days, does the benchmark check read "gap"? (Read-only.)"""
+    from .data import eodhd
+    from .stats import benchmark
+
+    panel = _store(s).load_panel()
+    start = (panel.last_date() - pd.Timedelta(days=int(a.years * 365))).date()
+    rows = eodhd.dividends("SPY.US", s.eodhd_key, start)
+    ex = [pd.Timestamp(d) for d in rows.index if pd.Timestamp(d) in panel.dates]
+    print(f"SPY ex-dividend days since {start} (EODHD): {len(ex)}")
+    # FRED's S&P 500 for the whole span: the store keeps only recent levels.
+    lvl = jobs._index_twin("SPY", s.fred_key, start - pd.Timedelta(days=10))
+    if not lvl.empty:
+        macro = panel.macro.copy() if not panel.macro.empty else pd.DataFrame(index=panel.dates)
+        macro = macro.reindex(macro.index.union(lvl.index))
+        macro["SP500"] = macro.get("SP500", pd.Series(dtype=float)).combine_first(lvl)
+        from dataclasses import replace
+        panel = replace(panel, macro=macro)
+    print(f"{'ex-date':<11} {'dividend':>8} {'today':>9}  SPY vs members        SPY vs FRED SP500")
+    gaps = 0
+    for d in ex:
+        b = benchmark.check(panel.asof(d), d, members_from=panel)
+        cells = []
+        for against in ("members", "SP500"):
+            c = next((c for c in b["comparisons"] if c["fund"] == "SPY" and c["against"] == against), None)
+            if not c or c["state_today"] == "unchecked":
+                cells.append(f"{'unchecked':<20}")
+                continue
+            g = next((g for g in c["gaps"] if g["date"] == d.date().isoformat()), None)
+            spy = panel.close["SPY"].pct_change(fill_method=None).get(d)
+            cells.append(f"{c['state_today']:<4} SPY {spy:+.2%}" + (f" gap {g['gap']:+.2%}" if g else ""))
+        gaps += b["state_today"] == "gap"
+        print(f"{d.date()!s:<11} {float(rows.loc[d.date().isoformat(), 'value']):>8.3f} {b['state_today']:>9}  "
+              + "  ".join(cells))
+    print(f"\n{gaps} of {len(ex)} ex-dividend days read 'gap' (line {0.005:.1%}).")
     return 0
 
 
@@ -238,7 +301,16 @@ def main(argv: list[str] | None = None) -> int:
     cb.add_argument("--holdout", type=int, default=250, help="most recent days kept out of fitting cut-offs")
     cb.add_argument("--workers", type=int, default=0, help="processes (0: one per CPU)")
     cb.add_argument("--reports", default="reports")
+    cb.add_argument("--detail", action="store_true",
+                    help="also split by period, leave own_way out, and test own_way's beta window and rule halves")
     cb.set_defaults(fn=cmd_calibrate)
+    dr = sub.add_parser("draft", help="render and validate a Phase 2 draft brief against its data pack")
+    dr.add_argument("draft")
+    dr.add_argument("pack")
+    dr.set_defaults(fn=cmd_draft)
+    ed = sub.add_parser("exdiv", help="the benchmark check on SPY's ex-dividend days (read-only)")
+    ed.add_argument("--years", type=float, default=2.0)
+    ed.set_defaults(fn=cmd_exdiv)
 
     v = sub.add_parser("verify", help="Phase 0's gate: compare stored returns with a second source")
     v.add_argument("--tickers", default="SPY,QQQ,AAPL,NVDA,TLT")

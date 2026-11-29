@@ -9,3 +9,7 @@ grant usage on schema public to anon;
 -- Supabase's defaults: both roles get every privilege on new tables. The
 -- least-privilege migration has to take them back.
 alter default privileges in schema public grant all on tables to anon, authenticated;
+-- Supabase's auth.jwt(): the request's token claims.
+create or replace function auth.jwt() returns jsonb language sql stable as
+$$ select coalesce(nullif(current_setting('request.jwt.claim', true), ''),
+                   nullif(current_setting('request.jwt.claims', true), ''))::jsonb $$;

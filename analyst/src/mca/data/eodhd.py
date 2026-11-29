@@ -64,6 +64,16 @@ def bulk_last_day(key: str, day: str | date | None = None, exchange: str = "US",
     return df[["date", *PRICE_COLS]].apply(lambda c: pd.to_numeric(c, errors="coerce") if c.name != "date" else c)
 
 
+def dividends(symbol: str, key: str, start: str | date | None = None) -> pd.DataFrame:
+    """Cash dividends by ex-date (index, ISO string) with the amount in `value`."""
+    rows = _get(f"div/{symbol}", key, **({"from": str(start)} if start else {}))
+    if not rows:
+        return pd.DataFrame(columns=["value"])
+    df = pd.DataFrame(rows)
+    df["value"] = pd.to_numeric(df["value"], errors="coerce")
+    return df.set_index("date")[["value"]].sort_index()
+
+
 def corporate_actions(key: str, day: str | date, exchange: str = "US") -> dict[str, pd.DataFrame]:
     """Splits and dividends with an ex-date of `day`. Any ticker in here needs its history re-fetched."""
     out = {}

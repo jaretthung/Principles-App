@@ -33,11 +33,16 @@ class ChanceSummary:
 
     @property
     def verdict(self) -> str:
-        if self.flags <= self.expected * 1.5 + 1:
-            return "quiet"
-        if self.flags <= self.expected * 3 + 2:
-            return "busy"
-        return "unusual"
+        return verdict(self.flags, self.expected)
+
+
+def verdict(flags: int, expected: float) -> str:
+    """The day's word: quiet, busy or unusual, from its flag count against the count expected by chance."""
+    if flags <= expected * 1.5 + 1:
+        return "quiet"
+    if flags <= expected * 3 + 2:
+        return "busy"
+    return "unusual"
 
 
 def chance_summary(results: list[CheckResult]) -> ChanceSummary:

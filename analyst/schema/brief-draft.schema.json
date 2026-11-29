@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "brief-draft/1",
+  "title": "Draft brief for one trading day",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "date",
+    "headline",
+    "summary",
+    "cards",
+    "watch_next",
+    "sources"
+  ],
+  "properties": {
+    "date": {
+      "type": "string",
+      "description": "The data pack's date, copied exactly."
+    },
+    "headline": {
+      "type": "string",
+      "minLength": 1,
+      "description": "One sentence on the day. Prose. Never type a number, percentage, price, count or date: write a reference instead, {{card:<id>.<path>}} for a card's field or {{pack.<path>}} for any other field of the data pack, optionally with a format after '|' (pct, abs_pct, share, bp, int, abs_int, num1, times, one_in, date, year, dir, updown, abovebelow). Use |dir, |updown or |abovebelow for direction words so they always match the sign. Cite sources as {{source:N}}, N counting from 1 in `sources`.",
+      "maxLength": 240
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Two to four sentences. On a quiet day, say it was quiet. Prose. Never type a number, percentage, price, count or date: write a reference instead, {{card:<id>.<path>}} for a card's field or {{pack.<path>}} for any other field of the data pack, optionally with a format after '|' (pct, abs_pct, share, bp, int, abs_int, num1, times, one_in, date, year, dir, updown, abovebelow). Use |dir, |updown or |abovebelow for direction words so they always match the sign. Cite sources as {{source:N}}, N counting from 1 in `sources`.",
+      "maxLength": 1500
+    },
+    "cards": {
+      "type": "array",
+      "description": "One entry per card in the data pack.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "what_happened",
+          "explanation",
+          "basis"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The card's id from the data pack."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Prose. Never type a number, percentage, price, count or date: write a reference instead, {{card:<id>.<path>}} for a card's field or {{pack.<path>}} for any other field of the data pack, optionally with a format after '|' (pct, abs_pct, share, bp, int, abs_int, num1, times, one_in, date, year, dir, updown, abovebelow). Use |dir, |updown or |abovebelow for direction words so they always match the sign. Cite sources as {{source:N}}, N counting from 1 in `sources`.",
+            "maxLength": 160
+          },
+          "what_happened": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What the flag measured and how rare it was. Prose. Never type a number, percentage, price, count or date: write a reference instead, {{card:<id>.<path>}} for a card's field or {{pack.<path>}} for any other field of the data pack, optionally with a format after '|' (pct, abs_pct, share, bp, int, abs_int, num1, times, one_in, date, year, dir, updown, abovebelow). Use |dir, |updown or |abovebelow for direction words so they always match the sign. Cite sources as {{source:N}}, N counting from 1 in `sources`.",
+            "maxLength": 1200
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Why, with sources. Evidence whose relation is 'context' describes today's move, not the flagged measure. Prose. Never type a number, percentage, price, count or date: write a reference instead, {{card:<id>.<path>}} for a card's field or {{pack.<path>}} for any other field of the data pack, optionally with a format after '|' (pct, abs_pct, share, bp, int, abs_int, num1, times, one_in, date, year, dir, updown, abovebelow). Use |dir, |updown or |abovebelow for direction words so they always match the sign. Cite sources as {{source:N}}, N counting from 1 in `sources`.",
+            "maxLength": 1500
+          },
+          "basis": {
+            "enum": [
+              "reported",
+              "inferred",
+              "unexplained"
+            ],
+            "description": "reported: a cited source states this cause; inferred: consistent with the data and sources, but no source states it; unexplained: no cause found; say so plainly"
+          }
+        }
+      }
+    },
+    "watch_next": {
+      "type": "string",
+      "maxLength": 800,
+      "description": "What is scheduled next, from events_next; empty if nothing. Prose. Never type a number, percentage, price, count or date: write a reference instead, {{card:<id>.<path>}} for a card's field or {{pack.<path>}} for any other field of the data pack, optionally with a format after '|' (pct, abs_pct, share, bp, int, abs_int, num1, times, one_in, date, year, dir, updown, abovebelow). Use |dir, |updown or |abovebelow for direction words so they always match the sign. Cite sources as {{source:N}}, N counting from 1 in `sources`."
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "title",
+          "publisher"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "published": {
+            "type": "string",
+            "description": "ISO date, if the page gives one."
+          }
+        }
+      }
+    }
+  }
+}

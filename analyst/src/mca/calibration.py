@@ -25,6 +25,10 @@ import pandas as pd
 
 from .config import Settings
 from .pipeline import run_day
+from .stats import robust
+from .stats.checks import NON_EQUITY, default_specs, driver_for
+from .stats.flags import verdict
+from .stats.regression import rolling_ols
 
 _PANEL = None  # each worker process holds one copy, set once by _init
 _SETTINGS = None
@@ -41,7 +45,9 @@ def _score(d) -> dict:
     return {"date": pd.Timestamp(d).date().isoformat(), "tests": c.tests, "flags": c.flags,
             "expected": c.expected, "verdict": c.verdict,
             "by_check": {k: {"tests": int(v["tests"]), "flags": int(v["flags"]), "expected": float(v["expected"])}
-                         for k, v in c.by_check.items()}}
+                         for k, v in c.by_check.items()},
+            "flagged": [[r.check, r.subject, round(float(r.z), 2), round(float(r.percentile), 4)]
+                        for r in res.results if r.flagged]}
 
 
 def score_days(panel, dates, settings: Settings | None = None, workers: int | None = None, log_fn=print) -> list[dict]:
@@ -174,4 +180,136 @@ def render(rep: dict) -> str:
                      f"{v['share_above_in_holdout']:>15.1%} {v['intended_share_above']:>9.0%}")
     L.append("")
     L.append("Nothing was changed: thresholds, per-check rates and the replay gate are as they were.")
+    return "\n".join(L)
+
+
+# ------------------------------------------------------------ follow-up detail
+def without(rows: list[dict], check: str) -> list[dict]:
+    """The same days with one check's tests taken out, verdicts recomputed by the same rule."""
+    out = []
+    for r in rows:
+        b = r["by_check"].get(check, {"tests": 0, "flags": 0, "expected": 0.0})
+        fl, ex = r["flags"] - b["flags"], r["expected"] - b["expected"]
+        out.append({**r, "tests": r["tests"] - b["tests"], "flags": fl, "expected": ex, "verdict": verdict(fl, ex),
+                    "by_check": {k: v for k, v in r["by_check"].items() if k != check}})
+    return out
+
+
+def detail_report(rows: list[dict], known: list[dict], holdout: int = 250, drop: str = "own_way",
+                  n_boot: int = 1000) -> dict[str, Any]:
+    """Per check and per day, the older days against the latest `holdout`, with and without `drop`."""
+    known_dates = {r["date"] for r in known}
+    ordinary = sorted((r for r in rows if r["date"] not in known_dates), key=lambda r: r["date"])
+    periods = {"older": ordinary[:-holdout], "latest": ordinary[-holdout:]}
+    out: dict[str, Any] = {"holdout": holdout, "dropped": drop, "periods": {}}
+    for name, days in periods.items():
+        if not days:
+            continue
+        full = report(days, [], holdout=10**9, n_boot=n_boot)
+        less = report(without(days, drop), [], holdout=10**9, n_boot=n_boot)
+        out["periods"][name] = {
+            "from": days[0]["date"], "to": days[-1]["date"], "days": len(days),
+            "by_check": {k: {f: v[f] for f in ("ratio", "ratio_95ci", "flags", "expected")} for k, v in full["by_check"].items()},
+            "overall_ratio": full["overall"]["ratio"],
+            "verdict_shares": full["verdict_shares"], "ratio_quantiles": full["ratio_quantiles"],
+            f"without_{drop}": {"overall_ratio": less["overall"]["ratio"], "verdict_shares": less["verdict_shares"],
+                                "ratio_quantiles": less["ratio_quantiles"]},
+        }
+    out["known_days"] = []
+    for r in known:
+        by = {k: v["flags"] for k, v in sorted(r["by_check"].items(), key=lambda kv: -kv[1]["flags"]) if v["flags"]}
+        less = without([r], drop)[0]
+        out["known_days"].append({
+            "date": r["date"], "flags": r["flags"], "expected": r["expected"], "verdict": r["verdict"],
+            "unusual_line": 3 * r["expected"] + 2, "flags_by_check": by,
+            f"verdict_without_{drop}": less["verdict"], f"flags_without_{drop}": less["flags"],
+            f"unusual_line_without_{drop}": 3 * less["expected"] + 2,
+            "flagged": r.get("flagged", []),
+        })
+    return out
+
+
+def own_way_variants(panel, dates, settings: Settings | None = None, windows=(60, 120, 250)) -> dict[str, Any]:
+    """own_way's realised rate with betas fitted on other windows, and for each half of the two-test rule.
+
+    The regression is fitted on the days before each day only, so one residual
+    series over the whole history gives each day exactly what a replay of that
+    day sees. The same loop on raw returns (the size check's measure, for the
+    same names) is the control: a check that holds its stated rate. Suspect-move
+    skips are not applied; they remove a handful of tests.
+    """
+    s = settings or Settings()
+    spec = default_specs(s.thresholds, s.windows)["own_way"]
+    rets = panel.returns()
+    dates = pd.DatetimeIndex(dates)
+    names = [t for t in panel.tickers() if panel.asset_class(t) not in NON_EQUITY and t in rets.columns]
+    series: dict[str, list[pd.Series]] = {f"own_way_{w}": [] for w in windows}
+    series["size_control"] = []
+    for t in names:
+        drv = driver_for(panel, t)
+        if not drv or drv not in rets.columns:
+            continue
+        for w in windows:
+            series[f"own_way_{w}"].append(rolling_ols(rets[t], rets[drv].rename("x"), w)[0].rename(t))
+        series["size_control"].append(rets[t].rename(t))
+    out: dict[str, Any] = {"names": len(series["size_control"]), "days": len(dates),
+                           "rule": f"|z| >= {spec.z} and percentile >= {spec.percentile}", "nominal_rate": spec.alpha,
+                           "variants": {}}
+    for key, group in series.items():
+        n = both = z_only = p_only = 0
+        for sr in group:
+            live = rets[sr.name]
+            for d in dates:
+                if not np.isfinite(live.get(d, np.nan)):
+                    continue
+                r = robust.score(sr, d, spec.z_lookback, spec.pct_lookback, spec.side, spec.min_z_history)
+                if r is None or not np.isfinite(r.z):
+                    continue
+                n += 1
+                zk = abs(r.z) >= spec.z
+                pk = r.n_history >= spec.min_pct_history and r.percentile >= spec.percentile
+                both += zk and pk
+                z_only += zk
+                p_only += pk
+        out["variants"][key] = {"tests": n, "rate_both": both / n if n else np.nan,
+                                "rate_z_only": z_only / n if n else np.nan,
+                                "rate_percentile_only": p_only / n if n else np.nan,
+                                "ratio_both": both / n / spec.alpha if n else np.nan}
+    return out
+
+
+def render_detail(det: dict, ow: dict | None) -> str:
+    L = ["CALIBRATION FOLLOW-UP (read-only; nothing changed)", "=" * 72]
+    drop = det["dropped"]
+    for name, p in det["periods"].items():
+        L.append(f"{name.upper()}: {p['from']} to {p['to']}, {p['days']} days. All checks ratio {p['overall_ratio']:.2f}; "
+                 f"without {drop} {p[f'without_{drop}']['overall_ratio']:.2f}")
+        for k, v in sorted(p["by_check"].items(), key=lambda kv: -(kv[1]["ratio"] if np.isfinite(kv[1]["ratio"]) else 0)):
+            lo, hi = v["ratio_95ci"]
+            L.append(f"   {k:<16} ratio {v['ratio']:>5.2f}  ({lo:.2f} to {hi:.2f})  {v['flags']:>5} flags, {v['expected']:>7.1f} expected")
+        vs, vw = p["verdict_shares"], p[f"without_{drop}"]["verdict_shares"]
+        L.append("   verdicts:          " + ", ".join(f"{k} {v:.1%}" for k, v in vs.items()))
+        L.append(f"   verdicts w/o {drop}: " + ", ".join(f"{k} {v:.1%}" for k, v in vw.items()))
+        L.append("   flags/expected:    " + ", ".join(f"{k} {v:.2f}" for k, v in p["ratio_quantiles"].items()))
+        L.append(f"   ... w/o {drop}:   " + ", ".join(f"{k} {v:.2f}" for k, v in p[f"without_{drop}"]["ratio_quantiles"].items()))
+        L.append("")
+    L.append("KNOWN DAYS, flags by check")
+    for k in det["known_days"]:
+        L.append(f"   {k['date']}: {k['flags']} flags, unusual above {k['unusual_line']:.1f}, {k['verdict']}; "
+                 + ", ".join(f"{c} {n}" for c, n in k["flags_by_check"].items()))
+        L.append(f"      without {drop}: {k[f'flags_without_{drop}']} flags, unusual above "
+                 f"{k[f'unusual_line_without_{drop}']:.1f}, {k[f'verdict_without_{drop}']}")
+        if len(k["flagged"]) <= 40:
+            L.append("      flagged: " + "; ".join(f"{c} {s} (z {z:+.1f})" for c, s, z, _ in k["flagged"]))
+    if ow:
+        L.append("")
+        L.append(f"OWN_WAY DIAGNOSIS: {ow['names']} names x {ow['days']} days; rule {ow['rule']}; "
+                 f"nominal rate {ow['nominal_rate']:.2%}")
+        L.append(f"   {'variant':<14} {'tests':>8} {'both':>7} {'ratio':>6} {'z only':>8} {'pct only':>9}")
+        for k, v in ow["variants"].items():
+            L.append(f"   {k:<14} {v['tests']:>8,} {v['rate_both']:>7.2%} {v['ratio_both']:>6.2f} "
+                     f"{v['rate_z_only']:>8.2%} {v['rate_percentile_only']:>9.2%}")
+        L.append("   size_control is the same rule on the same names' raw returns.")
+    L.append("")
+    L.append("Caveat: the universe is today's members, so older days score names chosen with hindsight (not measured).")
     return "\n".join(L)

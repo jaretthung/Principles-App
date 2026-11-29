@@ -1,0 +1,104 @@
+"""What the Phase 2 writer returns: a draft brief, as JSON Schema.
+
+The writer is given one day's data pack and returns a draft through a tool
+whose input schema is `draft_schema(pack)`. Every text field is prose with
+references (see refs.py) where numbers go; code renders them. The schema for
+a given day lists that day's card ids, so a draft cannot name a card that
+does not exist. `DRAFT_SCHEMA` is the same schema without the day's values,
+for the reading view and for documentation.
+
+A draft covers every card, in any order (the renderer uses the pack's order).
+`basis` says how the explanation is known, so the reader can tell a cause a
+source reports from one the writer inferred, and "unexplained" is a valid
+answer: a flag can be real and still have no reason anyone has found.
+"""
+
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+VERSION = "brief-draft/1"
+
+TEXT_RULES = (
+    "Prose. Never type a number, percentage, price, count or date: write a reference instead, "
+    "{{card:<id>.<path>}} for a card's field or {{pack.<path>}} for any other field of the data pack, "
+    "optionally with a format after '|' (pct, abs_pct, share, bp, int, abs_int, num1, times, one_in, date, year, "
+    "dir, updown, abovebelow). Use |dir, |updown or |abovebelow for direction words so they always match "
+    "the sign. Cite sources as {{source:N}}, N counting from 1 in `sources`."
+)
+
+BASIS = {
+    "reported": "a cited source states this cause",
+    "inferred": "consistent with the data and sources, but no source states it",
+    "unexplained": "no cause found; say so plainly",
+}
+# What a reader sees beside each explanation.
+BASIS_LABEL = {
+    "reported": "Cause reported by a cited source",
+    "inferred": "Cause inferred, not confirmed by a source",
+    "unexplained": "No cause found",
+}
+
+_TEXT = {"type": "string", "minLength": 1, "description": TEXT_RULES}
+
+DRAFT_SCHEMA: dict[str, Any] = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": VERSION,
+    "title": "Draft brief for one trading day",
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["date", "headline", "summary", "cards", "watch_next", "sources"],
+    "properties": {
+        "date": {"type": "string", "description": "The data pack's date, copied exactly."},
+        "headline": {**_TEXT, "maxLength": 240, "description": "One sentence on the day. " + TEXT_RULES},
+        "summary": {**_TEXT, "maxLength": 1500,
+                    "description": "Two to four sentences. On a quiet day, say it was quiet. " + TEXT_RULES},
+        "cards": {
+            "type": "array",
+            "description": "One entry per card in the data pack.",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["id", "title", "what_happened", "explanation", "basis"],
+                "properties": {
+                    "id": {"type": "string", "description": "The card's id from the data pack."},
+                    "title": {**_TEXT, "maxLength": 160},
+                    "what_happened": {**_TEXT, "maxLength": 1200,
+                                      "description": "What the flag measured and how rare it was. " + TEXT_RULES},
+                    "explanation": {**_TEXT, "maxLength": 1500,
+                                    "description": "Why, with sources. Evidence whose relation is 'context' "
+                                                   "describes today's move, not the flagged measure. " + TEXT_RULES},
+                    "basis": {"enum": list(BASIS), "description": "; ".join(f"{k}: {v}" for k, v in BASIS.items())},
+                },
+            },
+        },
+        "watch_next": {"type": "string", "maxLength": 800,
+                       "description": "What is scheduled next, from events_next; empty if nothing. " + TEXT_RULES},
+        "sources": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["url", "title", "publisher"],
+                "properties": {
+                    "url": {"type": "string", "format": "uri"},
+                    "title": {"type": "string"},
+                    "publisher": {"type": "string"},
+                    "published": {"type": "string", "description": "ISO date, if the page gives one."},
+                },
+            },
+        },
+    },
+}
+
+
+def draft_schema(pack: dict) -> dict[str, Any]:
+    """DRAFT_SCHEMA pinned to one day: its date, and exactly its card ids."""
+    s = copy.deepcopy(DRAFT_SCHEMA)
+    ids = [c["id"] for c in pack.get("cards", [])]
+    s["properties"]["date"]["const"] = pack["date"]
+    cards = s["properties"]["cards"]
+    cards["items"]["properties"]["id"]["enum"] = ids
+    cards["minItems"] = cards["maxItems"] = len(ids)
+    return s

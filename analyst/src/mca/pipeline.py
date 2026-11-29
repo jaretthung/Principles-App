@@ -34,7 +34,7 @@ def flag_measure(lead: CheckResult) -> str:
     """What the flagged number measures, in words."""
     if lead.check == "streak":
         return (lead.detail or {}).get("measure") or "run length"
-    return {"size": "today's move", "own_way": "today's move after market and sector",
+    return {"size": "today's move", "own_way": "today's move beyond what its usual driver predicts",
             "volume": "today's trading volume"}.get(lead.check, lead.label or lead.check)
 
 
@@ -166,6 +166,8 @@ def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
     t = lead.subject if lead.check in INSTRUMENT_CHECKS else None
     if lead.check == "streak":
         t = lead.subject.split(":")[0]
+    if t:
+        card["ticker"] = t  # the one instrument the card is about (none for a pair or the market)
     if t and t in rets.columns:
         if p.asset_class(t) == "stock":
             split = decompose.split_move(p, t, asof, rets)

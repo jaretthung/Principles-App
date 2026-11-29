@@ -123,3 +123,26 @@ def test_row_level_security(pg_url):
         c.execute("set role anon")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             c.execute("select count(*) from instruments")
+
+
+def test_anonymous_sessions_cannot_read(pg_url):
+    """A signed-in user reads briefs and market tables; an anonymous sign-in (same role) reads nothing."""
+    import json
+
+    import psycopg
+
+    with psycopg.connect(pg_url, autocommit=True) as c:
+        c.execute("insert into instruments (ticker, asset_class) values ('SPY', 'equity_index')")
+        c.execute("insert into briefs (date, data_pack, text_plain) values ('2026-01-02', '{}', 'x')")
+        c.execute("set role authenticated")
+
+        def as_user(claims):
+            c.execute("select set_config('request.jwt.claims', %s, false)", (json.dumps(claims) if claims else "",))
+            return (c.execute("select count(*) from briefs").fetchone()[0],
+                    c.execute("select count(*) from instruments").fetchone()[0])
+
+        sub = str(uuid.uuid4())
+        assert as_user({"sub": sub, "role": "authenticated", "is_anonymous": False}) == (1, 1)
+        assert as_user({"sub": sub, "role": "authenticated"}) == (1, 1)  # older tokens lack the claim
+        assert as_user(None) == (1, 1)
+        assert as_user({"sub": sub, "role": "authenticated", "is_anonymous": True}) == (0, 0)
