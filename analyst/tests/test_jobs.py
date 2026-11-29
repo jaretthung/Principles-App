@@ -1,7 +1,7 @@
 """The jobs end to end, with every provider replaced by synthetic answers."""
 
 import json
-from datetime import timedelta
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -100,9 +100,71 @@ def test_holiday_is_a_clean_no_op(tmp_path, fake_sources, panel, monkeypatch):
     s = Settings(eodhd_key="x", cache_dir=tmp_path)
     store = CacheStore(tmp_path / "cache")
     store.upsert_instruments(jobs.build_instruments(lambda *_: None))
+
+    def never(*a, **k):
+        raise AssertionError("no fetch on a closed day")
+
+    monkeypatch.setattr(eodhd, "bulk_last_day", never)
+    logged = []
+    for closed in (date(2026, 11, 26), date(2026, 11, 28), date(2026, 7, 3)):  # Thanksgiving, a Saturday, July 4 observed
+        assert jobs.run_daily(s, store, closed, tmp_path, log_fn=logged.append) == 0
+    assert all("market is closed" in m for m in logged)
+    assert not (tmp_path / "cache" / "results").exists()
+
+
+def test_trading_day_without_closes_exits_non_zero(tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    store.upsert_instruments(jobs.build_instruments(lambda *_: None))
     monkeypatch.setattr(eodhd, "bulk_last_day", lambda *a, **k: pd.DataFrame(columns=["date"]))
-    assert jobs.run_daily(s, store, panel.dates[-1].date() + timedelta(days=1), tmp_path, log_fn=lambda *_: None) == 0
-    assert not (tmp_path / "results").exists()
+    logged = []
+    assert jobs.run_daily(s, store, date(2026, 11, 27), tmp_path, log_fn=logged.append) == 1
+    assert any("no closing prices yet" in m and "red" in m for m in logged)
+    assert not (tmp_path / "cache" / "results").exists()
+
+
+def test_a_second_scheduled_run_finds_the_day_saved(tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)  # synthetic dates ignore NYSE holidays
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=lambda *_: None, skip_if_saved=True) == 0
+    assert store.has_day(day)
+    monkeypatch.setattr(eodhd, "bulk_last_day", lambda *a, **k: (_ for _ in ()).throw(AssertionError("refetched")))
+    logged = []
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append, skip_if_saved=True) == 0
+    assert logged == [f"{day}: already saved by an earlier run; nothing to do."]
+
+
+def test_one_failed_history_refetch_holds_that_ticker_back(tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    stocks = sorted(panel.meta[panel.meta["asset_class"] == "stock"].index)[:3]
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
+        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": stocks})})
+    real = eodhd.history
+    fetched = []
+
+    def history(sym, key, start=None, end=None):
+        t = sym.rsplit(".", 1)[0]
+        if t == stocks[0] and end is None:
+            raise jobs.SourceError("HTTP 502")
+        fetched.append(t)
+        return real(sym, key, start, end)
+
+    monkeypatch.setattr(eodhd, "history", history)
+    logged = []
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append) == 0
+    assert set(stocks[1:]) <= set(fetched)  # the failure did not stop the others
+    pack = json.loads((tmp_path / "cache" / "results" / f"{day}.json").read_text())
+    held = [q for q in pack["data_quality"] if q["ticker"] == stocks[0]]
+    assert len(held) == 1 and "not re-fetched" in held[0]["reason"]
+    assert any(f"held back from today's checks: {stocks[0]}" in m for m in logged)
+    assert all(stocks[0] not in (c.get("members") or [c.get("subject")]) for c in pack["cards"])
 
 
 def test_verify_passes_when_sources_agree(tmp_path, fake_sources):

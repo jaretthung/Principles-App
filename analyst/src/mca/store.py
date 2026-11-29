@@ -55,6 +55,7 @@ class Store(Protocol):
     def load_panel(self, start: str | None = None) -> Panel: ...
     def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]: ...
     def save_day(self, result, report_text: str) -> None: ...
+    def has_day(self, day) -> bool: ...
 
 
 def _py(v):
@@ -269,6 +270,10 @@ class CacheStore:
             px = px[(pd.to_datetime(px["date"]) == d) & px["ticker"].isin(tickers)]
         return _sessions(intr, px, tickers)
 
+    def has_day(self, day) -> bool:
+        """Whether the day's pack is saved (save_day writes it last of the day's results)."""
+        return (self.root / "results" / f"{pd.Timestamp(day).date().isoformat()}.json").exists()
+
     def save_day(self, result, report_text: str) -> None:
         out = self.root / "results"
         out.mkdir(exist_ok=True)
@@ -424,6 +429,12 @@ class PgStore:
         px = self._frame("select ticker, open, close from prices_daily where ticker = any(%s) and date = %s",
                          (list(tickers), d.date()))
         return _sessions(intr, px, tickers)
+
+    def has_day(self, day) -> bool:
+        """Whether the day is saved: save_day writes its anomalies, features and brief in one transaction."""
+        with self.conn.cursor() as cur:
+            cur.execute("select 1 from briefs where date = %s", (pd.Timestamp(day).date(),))
+            return cur.fetchone() is not None
 
     def save_day(self, result, report_text: str) -> None:
         d = result.date.date()

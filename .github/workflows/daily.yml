@@ -1,12 +1,17 @@
 name: Daily close
 
-# 6:15 pm US/Eastern on weekdays, after Treasury posts the day's yields.
-# GitHub schedules in UTC, so both offsets are listed and the first step
-# lets only the run that lands at 6 pm Eastern through (daylight saving).
+# After 6 pm US/Eastern on weekdays, once Treasury has posted the day's yields.
+# GitHub schedules in UTC and often starts scheduled runs late, so three
+# entries an hour apart cover both daylight-saving offsets, and the gate lets
+# through any run that starts between 18:00 and 21:59 in New York. The first
+# run to save the day does the work; later ones find it saved and stop. On a
+# trading day whose closes are not posted yet, the run exits 1 (red) and the
+# next entry retries. Weekends and NYSE holidays exit 0 with a line saying so.
 on:
   schedule:
-    - cron: "15 22 * * 1-5"
-    - cron: "15 23 * * 1-5"
+    - cron: "15 22 * * 1-5"   # 18:15 EDT (17:15 EST: gated out)
+    - cron: "15 23 * * 1-5"   # 19:15 EDT / 18:15 EST
+    - cron: "15 0 * * 2-6"    # 20:15 EDT / 19:15 EST, still the same New York weekday
   workflow_dispatch:
     inputs:
       date:
@@ -31,14 +36,15 @@ jobs:
       TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
     steps:
-      - name: Only at 6 pm Eastern
+      - name: Only between 6 and 10 pm Eastern
         id: gate
         working-directory: .
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(TZ=America/New_York date +%H)" = "18" ]; then
+          h=$(TZ=America/New_York date +%H)
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || { [ "$h" -ge 18 ] && [ "$h" -le 21 ]; }; then
             echo "go=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Not 6 pm in New York; the other schedule entry covers today."
+            echo "New York hour is $h, outside 18-21; another schedule entry covers today."
           fi
       - uses: actions/checkout@v4
         if: steps.gate.outputs.go == 'true'
@@ -53,6 +59,8 @@ jobs:
         run: |
           if [ -n "$RUN_DATE" ]; then
             .venv/bin/mca run --date "$RUN_DATE" --reports reports
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            .venv/bin/mca run --reports reports --skip-if-saved
           else
             .venv/bin/mca run --reports reports
           fi

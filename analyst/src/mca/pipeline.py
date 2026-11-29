@@ -279,7 +279,10 @@ def news_status(p: Panel, asof) -> dict:
     return {"topics": len(TOPICS), "with_data_today": len(have), "missing_today": missing, "note": note}
 
 
-def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False) -> DailyResult:
+def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False,
+            held_back: dict[str, str] | None = None) -> DailyResult:
+    """`held_back`: tickers to keep out of the checks for a reason found before scoring
+    (ticker -> reason, e.g. a failed history re-fetch); listed in data_quality with the screen's."""
     s = settings or Settings()
     th, w = s.thresholds, s.windows
     asof = pd.Timestamp(asof).normalize()
@@ -289,6 +292,11 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
 
     rets = p.returns()
     sus = quality.suspect_moves(p, asof)
+    extra = [{"ticker": t, "return": float(rets.at[asof, t]) if t in rets.columns and asof in rets.index
+              and np.isfinite(rets.at[asof, t]) else None, "reason": why}
+             for t, why in sorted((held_back or {}).items()) if t not in set(sus["ticker"])]
+    if extra:
+        sus = pd.DataFrame([*sus.to_dict("records"), *extra], columns=["ticker", "return", "reason"])
     skip = set(sus["ticker"]) if not sus.empty else set()
     tm["quality"] = time.perf_counter() - t0
 

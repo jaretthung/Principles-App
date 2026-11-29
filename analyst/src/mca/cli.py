@@ -42,7 +42,7 @@ def cmd_bootstrap(a, s):
 
 def cmd_run(a, s):
     day = pd.Timestamp(a.date).date() if a.date else None
-    return jobs.run_daily(s, _store(s), day, Path(a.reports))
+    return jobs.run_daily(s, _store(s), day, Path(a.reports), skip_if_saved=a.skip_if_saved)
 
 
 def cmd_analyse(a, s):
@@ -133,6 +133,27 @@ def cmd_calibrate(a, s):
         (out / "calibration-detail.txt").write_text(text)
         (out / "calibration-detail.json").write_text(json.dumps(clean({"detail": det, "own_way": ow}), indent=1))
     return 0
+
+
+def cmd_calendar(a, s):
+    """Check clock.is_trading_day against the dates SPY has stored closes for (read-only).
+    Exit 1 on any disagreement: the daily job trusts the calendar to skip closed days."""
+    from . import clock
+
+    start, end = a.start, a.end or str(jobs.today_et() - pd.Timedelta(days=1))
+    rows = _store(s).price_rows(["SPY"], start, end)
+    have = set(pd.to_datetime(rows["date"]).dt.date) if not rows.empty else set()
+    if not have:
+        print("no stored SPY closes in the span")
+        return 1
+    span = pd.date_range(min(have), max(have), freq="D").date
+    called_closed = sorted(d for d in have if not clock.is_trading_day(d))
+    missing = sorted(d for d in span if clock.is_trading_day(d) and d not in have)
+    print(f"SPY closes {min(have)} to {max(have)}: {len(have)} days stored, "
+          f"{sum(clock.is_trading_day(d) for d in span)} trading days by the calendar")
+    print(f"  stored but the calendar says closed: {', '.join(map(str, called_closed)) or 'none'}")
+    print(f"  calendar says open but no SPY close: {', '.join(map(str, missing)) or 'none'}")
+    return 1 if called_closed or missing else 0
 
 
 def cmd_magnitude(a, s):
@@ -407,12 +428,19 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run", help="the daily job: fetch today's data, analyse, save, write the report")
     r.add_argument("--date", help="YYYY-MM-DD (default: today, US/Eastern)")
     r.add_argument("--reports", default="reports")
+    r.add_argument("--skip-if-saved", action="store_true",
+                   help="do nothing if the day is already saved (scheduled runs; a manual re-run omits it)")
     r.set_defaults(fn=cmd_run)
 
     an = sub.add_parser("analyse", help="analyse a stored day without fetching anything")
     an.add_argument("date")
     an.add_argument("--reports", default="reports")
     an.set_defaults(fn=cmd_analyse)
+
+    cal = sub.add_parser("calendar", help="check the NYSE calendar against stored SPY dates (read-only)")
+    cal.add_argument("--start", default="2000-01-01")
+    cal.add_argument("--end")
+    cal.set_defaults(fn=cmd_calendar)
 
     mg = sub.add_parser("magnitude", help="replay a stored calibration.json for a magnitude route to unusual")
     mg.add_argument("file")

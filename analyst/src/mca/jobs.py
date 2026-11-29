@@ -10,15 +10,15 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
+from . import clock
 from .config import Settings
 from .data import eodhd, finnhub, fomc, fred, gdelt, sp500, stooq, tiingo, treasury
 from .data.http import SourceError
 from .panel import MACRO_SERIES
 from .pipeline import DailyResult, attach_timing, run_day
 from .report import render
-from .stats import benchmark
+from .stats import benchmark, quality, timing
 from .stats import events as ev_stats
-from .stats import quality, timing
 from .store import Store, macro_long, prices_long
 from .universe import BY_TICKER, universe_meta
 
@@ -154,8 +154,15 @@ def update_events(s: Settings, store: Store, start: date, end: date, tickers: se
 
 
 # -------------------------------------------------------------------- daily
-def update_day(s: Settings, store: Store, day: date, log_fn=print) -> bool:
-    """Fetch one trading day. Returns False if the day has no closing prices (holiday, or not posted yet)."""
+def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: dict[str, str] | None = None) -> bool:
+    """Fetch one trading day. Returns False if the day has no closing prices (holiday, or not posted yet).
+
+    `held_back` collects tickers whose history could not be re-fetched after a
+    split or dividend (ticker -> reason): their stored adjusted closes are on
+    the old basis, so today's return would include the dividend drop or the
+    split. The caller holds them back from the checks and lists them in the
+    pack's data_quality section.
+    """
     meta = store.instruments()
     us = [t for t in meta.index if exchange(t) == "US"]
     bulk = eodhd.bulk_last_day(s.eodhd_key, day)
@@ -175,21 +182,32 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print) -> bool:
     store.upsert_prices(pd.concat(rows, ignore_index=True))
     log_fn(f"{day}: {len(have)} US closes from the bulk file")
 
-    # A split or dividend changes every past adjusted close, so re-fetch those histories.
+    # A split or dividend changes every past adjusted close, so re-fetch those histories,
+    # one ticker at a time: one failure must not leave the others on the old basis.
+    held_back = held_back if held_back is not None else {}
     try:
         acts = eodhd.corporate_actions(s.eodhd_key, day)
-        hit = set()
-        for df in acts.values():
-            if not df.empty and "code" in df.columns:
-                hit |= set(df["code"]) & set(us)
-        in_uni = meta["in_universe"].fillna(False).astype(bool)
-        for t in sorted(hit):
-            first = date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
-            store.upsert_prices(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first)))
-        if hit:
-            log_fn(f"  re-fetched history after splits or dividends: {', '.join(sorted(hit))}")
     except SourceError as e:
-        log_fn(f"  corporate actions: {e}")
+        acts = {}
+        log_fn(f"  corporate actions: {e} (no split or dividend re-fetch today)")
+    hit = set()
+    for df in acts.values():
+        if not df.empty and "code" in df.columns:
+            hit |= set(df["code"]) & set(us)
+    in_uni = meta["in_universe"].fillna(False).astype(bool)
+    done = []
+    for t in sorted(hit):
+        first = date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
+        try:
+            store.upsert_prices(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first)))
+            done.append(t)
+        except SourceError as e:
+            held_back[t] = f"history not re-fetched after a split or dividend ({e}); adjusted closes are on the old basis"
+            log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}")
+    if done:
+        log_fn(f"  re-fetched history after splits or dividends: {', '.join(done)}")
+    if held_back:
+        log_fn(f"  held back from today's checks: {', '.join(sorted(held_back))}")
 
     update_macro(s, store, day - timedelta(days=30), log_fn, news=True)
     update_events(s, store, day - timedelta(days=7), day + timedelta(days=30), set(meta.index), log_fn)
@@ -232,10 +250,23 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
     return finish(s, store, res, panel, reports_dir, log_fn)
 
 
-def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: Path | None = None, log_fn=print) -> int:
+def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: Path | None = None, log_fn=print,
+              skip_if_saved: bool = False) -> int:
+    """One day's run. Exit status: 0 when the day is saved, already saved (with `skip_if_saved`),
+    or not a trading day; 1 on a trading day whose closes are not posted yet, so the run shows
+    red and a later schedule entry gets a second chance."""
     day = day or today_et()
-    if not update_day(s, store, day, log_fn):
+    if not clock.is_trading_day(day):
+        log_fn(f"{day}: the market is closed (weekend or NYSE holiday); nothing to do.")
         return 0
+    if skip_if_saved and store.has_day(day):
+        log_fn(f"{day}: already saved by an earlier run; nothing to do.")
+        return 0
+    held_back: dict[str, str] = {}
+    if not update_day(s, store, day, log_fn, held_back):
+        log_fn(f"{day}: a trading day with no closing prices yet; nothing saved. Exiting 1 so the run shows red; "
+               "a later schedule entry retries.")
+        return 1
     panel = store.load_panel()
     # Intraday bars for the 30-minute event reactions, before the analysis needs them.
     d = pd.Timestamp(day)
@@ -243,7 +274,7 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
     if has_events:
         fetch_intraday(s, store, day, ev_stats.REACTION_PANEL, log_fn)
         panel = store.load_panel()
-    res = run_day(panel, day, s, with_relationships=True)
+    res = run_day(panel, day, s, with_relationships=True, held_back=held_back)
     # Bars for every card's instrument and each own_way driver, fetched before the
     # day is saved so the stored pack carries each card's timing.
     fetch_intraday(s, store, day, timing.tickers_needed(res.cards), log_fn)
