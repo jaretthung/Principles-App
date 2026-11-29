@@ -43,7 +43,7 @@ jobs:
         if: steps.gate.outputs.go == 'true'
       - uses: astral-sh/setup-uv@v5
         if: steps.gate.outputs.go == 'true'
-      - run: uv venv --python 3.12 && uv pip install -e .
+      - run: uv sync --locked --python 3.12
         if: steps.gate.outputs.go == 'true'
       - name: Fetch, measure, compare, save
         if: steps.gate.outputs.go == 'true'
