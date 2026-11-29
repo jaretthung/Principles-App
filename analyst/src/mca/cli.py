@@ -69,11 +69,16 @@ def cmd_replay(a, s):
         res = run_day(panel, ts, s)
         (out / f"replay-{d}.txt").write_text(render(res))
         (out / f"replay-{d}.json").write_text(json.dumps(res.data_pack(), indent=1))
-        kind = "dull" if d in dull else "known"
+        kind = "dull" if d in dull else ("known" if d in jobs.KNOWN_DAYS else "asked")
         # A known day must stand out. A single dull day may be "busy" by chance (with ~5 flags
         # expected, 10 or more turn up about 4% of the time); it must not be "unusual".
-        ok = res.chance.verdict == "unusual" if kind == "known" else res.chance.verdict != "unusual"
-        rows.append((d, kind, res.chance.flags, res.chance.expected, res.chance.verdict, "PASS" if ok else "CHECK",
+        # Any other date asked for is just reported: there is no expected verdict to hold it to.
+        if kind == "asked":
+            gate = "-"
+        else:
+            ok = res.chance.verdict == "unusual" if kind == "known" else res.chance.verdict != "unusual"
+            gate = "PASS" if ok else "CHECK"
+        rows.append((d, kind, res.chance.flags, res.chance.expected, res.chance.verdict, gate,
                      ", ".join(c["subject"] for c in res.cards[:4]), res.benchmark.get("state", "?")))
         bench_lines += [f"  {d}: {line}" for line in res.benchmark.get("lines", []) if f" on {d} (" in line]
     print(f"{'date':<11} {'kind':<6} {'flags':>5} {'chance':>6}  {'verdict':<8} {'gate':<5} {'benchmark':<9} top cards")
@@ -92,7 +97,7 @@ def cmd_replay(a, s):
         print(f"\ndull days: {got:.1f} flags on average, {exp:.1f} expected by chance: "
               + ("PASS" if calibrated else "CHECK (more false alarms than the thresholds promise)"))
     print(f"\nReports written to {out}/replay-*.txt")
-    return 0 if calibrated and all(r[5] == "PASS" for r in rows) else 1
+    return 0 if calibrated and all(r[5] != "CHECK" for r in rows) else 1
 
 
 def cmd_verify(a, s):
