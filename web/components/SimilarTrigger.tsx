@@ -27,10 +27,11 @@ export function SimilarTrigger({
   flagMeasures?: string;
 }) {
   const dates = [...trigger.dates].sort();
-  const cases = Math.max(casesOf(trigger.outcomes), dates.length);
+  const cases = trigger.n_matches ?? Math.max(casesOf(trigger.outcomes), dates.length);
   const listed = dates.length;
   const complete = listed === cases;
   const last = dates[listed - 1];
+  const first = trigger.first_date ?? (complete ? dates[0] : undefined);
   const small = cases < SMALL_N;
   const horizons = horizonsOf(trigger.outcomes);
 
@@ -55,7 +56,7 @@ export function SimilarTrigger({
       )}
       <p>
         {capitalise(trigger.rule)}: {num(cases, 0)} past {cases === 1 ? "day" : "days"}
-        {complete && dates[0] ? <> since {dates[0].slice(0, 4)}</> : null}
+        {first ? <> since {first.slice(0, 4)}</> : null}
         {last ? <>, most recent {mediumDate(last)}</> : null}.
       </p>
 
@@ -70,13 +71,29 @@ export function SimilarTrigger({
               <ul className="cases" data-testid="trigger-cases">
                 {[...trigger.cases].sort((a, b) => a.date.localeCompare(b.date)).map((c) => (
                   <li key={c.date}>
-                    <time dateTime={c.date}>{mediumDate(c.date)}</time>:{" "}
-                    {horizons.map((h, i) => (
-                      <span key={h}>{i > 0 ? ", " : ""}{after(h)} {pct(c.returns[h] ?? null)}</span>
-                    ))}.
+                    <time dateTime={c.date} className="cases__date">{mediumDate(c.date)}</time>
+                    <span className="cases__returns">
+                      {horizons.map((h) => (
+                        <span key={h}>
+                          <span className="cases__h"><span className="visually-hidden">after </span>{num(Number(h), 0)} {h === "1" ? "day" : "days"}</span>{" "}
+                          <span className="num">{pct(c.returns[h] ?? null)}</span>
+                        </span>
+                      ))}
+                    </span>
                   </li>
                 ))}
               </ul>
+              {trigger.cases.some((c) => horizons.some((h) => c.returns[h] === null || c.returns[h] === undefined)) && (
+                <p className="footnote">n/a: that many trading days had not yet passed.</p>
+              )}
+              <p className="footnote" data-testid="trigger-all-days">
+                For comparison, all days rose{" "}
+                {horizons.map((h, i) => {
+                  const o = trigger.outcomes[h]!.ordinary;
+                  const sep = i === 0 ? "" : i === horizons.length - 1 ? " and " : ", ";
+                  return <span key={h}>{sep}{pct(o.share_up, { digits: 0, sign: false })} of the time after {num(Number(h), 0)} {h === "1" ? "day" : "days"}</span>;
+                })}.
+              </p>
             </>
           ) : (
             <>

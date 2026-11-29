@@ -130,7 +130,8 @@ test("a volume card's price trigger is labelled, and few past cases carry a warn
   await expect(card.getByRole("heading", { name: "The price also moved sharply" })).toBeVisible();
   await expect(card.getByTestId("small-n")).toHaveText("Only 9 past cases. Too few to lean on, so no range is drawn.");
   await expect(card.getByTestId("range-rows")).toHaveCount(0);
-  await expect(card.getByTestId("trigger-counts")).toContainText("rose on");
+  await expect(card.getByTestId("trigger-cases").locator("li")).toHaveCount(9);
+  await expect(card.getByTestId("trigger-all-days")).toContainText("For comparison, all days rose");
 });
 
 test("each day-list link names the full date, year included", async ({ page }) => {

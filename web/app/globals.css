@@ -795,3 +795,18 @@ details.ctx > summary::marker { color: var(--accent); }
   border-left: 3px solid var(--rule-strong);
   padding-left: var(--space-2);
 }
+.cases { list-style: none; padding-left: 0; }
+.cases > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  padding-block: var(--space-1);
+  border-bottom: 1px solid var(--rule);
+}
+.cases__date { font-weight: 600; min-width: 6.5rem; }
+.cases__returns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+.cases__h { color: var(--ink-2); }

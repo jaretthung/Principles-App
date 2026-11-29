@@ -179,8 +179,20 @@ describe("similar trigger and range rows", () => {
       <SimilarTrigger trigger={{ rule: "days when LQD fell", dates: nine.slice(0, 2), outcomes, cases }} subject="LQD" check="size" headingId="t" />,
     );
     expect(html).toContain("case by case");
-    expect(html).toContain(`Apr 20, 2011</time>: <span>after 1 trading day ${MINUS}0.34%</span><span>, after 5 trading days n/a</span>.`);
+    expect(html).toContain(`Apr 20, 2011</time>`);
+    expect(html).toContain(`<span class="visually-hidden">after </span>1 day</span> <span class="num">${MINUS}0.34%</span>`);
+    expect(html).toContain(`<span class="visually-hidden">after </span>5 days</span> <span class="num">n/a</span>`);
+    expect(html).toContain("n/a: that many trading days had not yet passed.");
+    expect(html).toContain("For comparison, all days rose");
     expect(html).not.toContain("range-rows");
+  });
+  it("uses the analyst's full count and first date when the list is cut", () => {
+    const big: Outcomes = { "1": { analogs: o(95), ordinary: o(3800) } };
+    const html = renderToStaticMarkup(
+      <SimilarTrigger trigger={{ rule: "days when PM rose", dates: ["2019-01-15", "2024-06-03"], outcomes: big, n_matches: 95, first_date: "2010-06-04" }} subject="PM" check="streak" headingId="t" />,
+    );
+    expect(html).toContain("Days when PM rose: 95 past days since 2010, most recent Jun 3, 2024.");
+    expect(html).toContain("Show the 2 most recent days");
   });
   it("counts every match when the date list is cut to the most recent 40", () => {
     const big: Outcomes = { "1": { analogs: o(95), ordinary: o(3800) } };

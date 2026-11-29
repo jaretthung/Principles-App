@@ -78,13 +78,14 @@ export interface SimilarTrigger {
   about?: string;
   relation?: EvidenceRelation;
   rule: string;
-  /** The most recent matching days, at most 40; the outcomes count every match. */
+  /** The most recent matching days, at most 40 (analyst pipeline.SHOWN_CASES). */
   dates: string[];
   outcomes: Outcomes;
-  /**
-   * Proposed to the analyst: each past case's return after each horizon, so a
-   * small set can be shown case by case. Null where the window has not ended.
-   */
+  /** Every match, the same set the outcomes summarise (analyst b7af310). */
+  n_matches?: number;
+  /** The oldest match. */
+  first_date?: string;
+  /** Each listed day's return after each horizon; null where the window had not ended by the day. */
   cases?: { date: string; returns: Record<string, Num> }[];
 }
 
