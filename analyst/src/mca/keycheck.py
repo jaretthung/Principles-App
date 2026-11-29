@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 from typing import Callable
-from urllib.parse import urlsplit
 
 from .config import Settings
 from .data import eodhd, finnhub, fred, http
@@ -71,14 +70,43 @@ def _finnhub(key: str):
     return [("Finnhub", True, f"{len(df)} earnings dates in the next 7 days")]
 
 
+def url_parts(url: str) -> tuple[str | None, str | None]:
+    """(host, password) from a postgres URL, by hand: a malformed one must not crash the check."""
+    if "://" not in url:
+        return None, None
+    userinfo, _, rest = url.split("://", 1)[1].rpartition("@")
+    password = userinfo.split(":", 1)[1] if ":" in userinfo else None
+    host = rest.split("/")[0].split("?")[0].rsplit(":", 1)[0]
+    return host or None, password
+
+
+def url_problem(url: str) -> str | None:
+    """Plain-English reason a connection string will not work, without quoting it."""
+    if "://" not in url:
+        return "not a postgresql://... address" if "=" not in url else None
+    host, password = url_parts(url)
+    if password == "[YOUR-PASSWORD]":
+        return "still has Supabase's placeholder [YOUR-PASSWORD]; put your database password in its place"
+    if password and password.startswith("[") and password.endswith("]"):
+        return "the password is still wrapped in the [ ] from Supabase's template; remove the two brackets"
+    if host and ("[" in host or "]" in host or "@" in url.split("://", 1)[1].rpartition("@")[0]):
+        return ("the password contains characters (such as @ [ ] / #) that must be percent-encoded, "
+                "or reset it in Supabase to one with letters and digits only")
+    if host and host.startswith("db.") and host.endswith(".supabase.co"):
+        return ("direct address (IPv6 only); GitHub runners need the session pooler address, "
+                "*.pooler.supabase.com port 5432")
+    return None
+
+
 def _database(url: str):
     import psycopg
 
-    host = urlsplit(url).hostname if "://" in url else None
     out = []
-    if host and host.startswith("db.") and host.endswith(".supabase.co"):
-        out.append(("Database address", False, "direct address (IPv6 only); GitHub runners need the session pooler "
-                    "address, *.pooler.supabase.com port 5432"))
+    problem = url_problem(url)
+    if problem:
+        out.append(("Database address", False, problem))
+        if "placeholder" in problem or "brackets" in problem or "encoded" in problem:
+            return out
     try:
         c = psycopg.connect(url, connect_timeout=15)
     except psycopg.Error as e:
@@ -105,7 +133,7 @@ def _today():
 def run(s: Settings, log_fn=print) -> int:
     secrets = [s.eodhd_key, s.fred_key, s.finnhub_key, s.database_url]
     if s.database_url:
-        secrets.append(urlsplit(s.database_url).password if "://" in s.database_url else None)
+        secrets.append(url_parts(s.database_url)[1])
     checks = [("EODHD_API_KEY", s.eodhd_key, _eodhd), ("FRED_API_KEY", s.fred_key, _fred),
               ("FINNHUB_API_KEY", s.finnhub_key, _finnhub), ("DATABASE_URL", s.database_url, _database)]
     rows: list[tuple[str, bool, str]] = []

@@ -76,3 +76,22 @@ def test_http_errors_hide_keys(monkeypatch):
         assert "SECRET" not in str(e) and "***" in str(e)
     else:
         raise AssertionError("expected a SourceError")
+
+
+def test_connection_string_mistakes_are_named():
+    pooler = "aws-0-us-east-1.pooler.supabase.com:5432/postgres"
+    assert "placeholder" in keycheck.url_problem(f"postgresql://postgres.ref:[YOUR-PASSWORD]@{pooler}")
+    assert "brackets" in keycheck.url_problem(f"postgresql://postgres.ref:[s3cret]@{pooler}")
+    assert "percent-encoded" in keycheck.url_problem(f"postgresql://postgres.ref:p@ss@{pooler}")
+    assert "pooler" in keycheck.url_problem("postgresql://postgres:pw@db.ref.supabase.co:5432/postgres")
+    assert keycheck.url_problem(f"postgresql://postgres.ref:s3cret@{pooler}") is None
+    assert keycheck.url_parts(f"postgresql://postgres.ref:[s3cret]@{pooler}") == ("aws-0-us-east-1.pooler.supabase.com", "[s3cret]")
+
+
+def test_bracketed_password_does_not_stop_the_other_checks(monkeypatch):
+    _fakes(monkeypatch)
+    lines = []
+    url = "postgresql://postgres.ref:[s3cretpw]@aws-0-us-east-1.pooler.supabase.com:5432/postgres"
+    assert keycheck.run(Settings(**KEYS, database_url=url), lines.append) == 1
+    text = "\n".join(lines)
+    assert text.count("PASS") == 7 and "brackets" in text and "s3cretpw" not in text
