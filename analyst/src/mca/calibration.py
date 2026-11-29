@@ -335,6 +335,8 @@ def _market_wide(check: str, subject: str) -> bool:
 def magnitude_report(rows: list[dict], known: list[dict], bars=(6, 8, 10, 12, 15)) -> dict[str, Any]:
     """What a second route to "unusual" would do: a day is also unusual when one flag, market-wide
     only or any, has |z| at least `bar`. Replayed over stored calibration rows; nothing is re-scored."""
+    known_dates = {k["date"] for k in known}
+    rows = [r for r in rows if r["date"] not in known_dates]  # known shock days are scored apart, never "ordinary"
     out: dict[str, Any] = {"days": len(rows), "known": [k["date"] for k in known], "routes": {}}
     for scope in ("market_wide", "any"):
         for bar in bars:

@@ -87,10 +87,13 @@ def test_magnitude_route_counts_extra_unusual_days():
     rows = [{"date": "d1", "verdict": "quiet", "flagged": [["fear_gauge", "VIX", 14.0, 0.9999]]},
             {"date": "d2", "verdict": "busy", "flagged": [["size", "NVDA", 11.0, 0.9999]]},
             {"date": "d3", "verdict": "unusual", "flagged": [["size", "SPY", 20.0, 0.9999]]},
-            {"date": "d4", "verdict": "quiet", "flagged": [["under_surface", "market:breadth", -7.0, 0.0001]]}]
+            {"date": "d4", "verdict": "quiet", "flagged": [["under_surface", "market:breadth", -7.0, 0.0001]]},
+            # a known day can also sit among the stored rows: it is never counted as ordinary
+            {"date": "k1", "verdict": "busy", "flagged": [["streak", "SPY:200d", 16.0, 0.9999]]}]
     known = [{"date": "k1", "verdict": "busy", "flagged": [["streak", "SPY:200d", 16.0, 0.9999]]}]
     m = calibration.magnitude_report(rows, known, bars=(6, 12))
     assert m["routes"]["market_wide>=12"]["extra_dates"] == ["d1"]
     assert m["routes"]["market_wide>=6"]["extra_dates"] == ["d1", "d4"]
     assert m["routes"]["any>=6"]["extra_unusual_days"] == 3 and m["routes"]["any>=12"]["extra_dates"] == ["d1"]
     assert m["routes"]["market_wide>=12"]["known_unusual"] == {"k1": True} and m["unusual_now"] == 1
+    assert m["days"] == 4 and all(d != "k1" for d, *_ in m["top_market_z"])

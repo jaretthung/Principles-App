@@ -1,0 +1,34 @@
+CALIBRATION  2023-12-01 to 2026-11-27, 748 ordinary days (known shock days excluded)
+========================================================================
+All checks: 4289 flags against 3900 expected by chance, ratio 1.10 (1.00 means the stated rates hold).
+
+1. PER CHECK: realised flag rate against its nominal rate (95% interval by resampling days)
+   check               tests  flags expected  ratio  95% interval  days flagged
+   own_way            65,036  1,048    650.4   1.61   1.44 to 1.79    450
+   size               79,261    911    792.6   1.15   0.92 to 1.43    347
+   streak            158,326  1,597   1583.3   1.01   0.94 to 1.08    561
+   volume             75,529    659    755.3   0.87   0.71 to 1.04    301
+   fear_gauge            748      5      7.5   0.67   0.13 to 1.34      5
+   broken_pair         9,108     60     91.1   0.66   0.47 to 0.86     49
+   under_surface       1,989      9     19.9   0.45   0.15 to 0.85      7
+
+2. PER DAY: flags / expected
+   p50 0.77, p80 1.54, p90 2.30, p95 3.08, p99 5.38
+
+3. SPREAD: daily flags average 5.7; variance over mean 8.22 (1 if flags were independent; above 1 means they cluster)
+
+4. VERDICTS under the current cut-offs: quiet 81.3%, busy 14.6%, unusual 4.1%
+
+5. KNOWN SHOCK DAYS
+   2020-03-16: 161 flags, 5.1 expected, ratio 31.9, unusual; above 100.0% of ordinary days
+   2024-08-05: 18 flags, 5.2 expected, ratio 3.5, unusual; above 96.3% of ordinary days
+   2025-04-04: 97 flags, 5.1 expected, ratio 18.9, unusual; above 99.9% of ordinary days
+
+CUT-OFFS FITTED ON THE OLDER 498 DAYS, CHECKED ON THE LATEST 250
+   percentile ratio cut-off  above, fit  above, holdout  intended
+   p80                 1.34       19.1%           35.6%       20%
+   p90                 1.79       10.0%           25.2%       10%
+   p95                 2.35        5.0%           17.2%        5%
+   p99                 5.26        1.0%            1.2%        1%
+
+Nothing was changed: thresholds, per-check rates and the replay gate are as they were.

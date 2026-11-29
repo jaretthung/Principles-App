@@ -1,0 +1,44 @@
+MAGNITUDE ROUTE over 748 stored ordinary days (31 unusual now); known days 2020-03-16, 2024-08-05, 2025-04-04
+   route              extra unusual from quiet from busy  known days unusual
+   market_wide>=6                10          1         9  2020-03-16 yes, 2024-08-05 yes, 2025-04-04 yes
+   market_wide>=8                 5          1         4  2020-03-16 yes, 2024-08-05 yes, 2025-04-04 yes
+   market_wide>=10                2          0         2  2020-03-16 yes, 2024-08-05 yes, 2025-04-04 yes
+   market_wide>=12                1          0         1  2020-03-16 yes, 2024-08-05 yes, 2025-04-04 yes
+   market_wide>=15                1          0         1  2020-03-16 yes, 2024-08-05 yes, 2025-04-04 yes
+   any>=6                       359        259       100  2020-03-16 yes, 2024-08-05 yes, 2025-04-04 yes
+   any>=8                       201        136        65  2020-03-16 yes, 2024-08-05 yes, 2025-04-04 yes
+   any>=10                      114         79        35  2020-03-16 yes, 2024-08-05 yes, 2025-04-04 yes
+   any>=12                       78         53        25  2020-03-16 yes, 2024-08-05 yes, 2025-04-04 yes
+   any>=15                       36         28         8  2020-03-16 yes, 2024-08-05 yes, 2025-04-04 yes
+
+largest market-wide |z| on ordinary days:
+   2024-12-18 size VIX z +16.6
+   2025-04-09 size SPY z +14.8
+   2026-04-14 streak QQQ z +11.5
+   2025-04-09 size QQQ z +11.4
+   2026-11-05 size VIX z +11.4
+   2025-04-09 size DIA z +11.0
+   2025-04-09 size RSP z +10.8
+   2024-08-06 fear_gauge VIX z -8.4
+   2024-09-03 size VIX z +8.2
+   2025-04-08 streak VIX:200d z +8.2
+   2025-04-09 fear_gauge VIX z +7.5
+   2026-04-17 streak QQQ z +7.4
+   2026-04-29 streak RSP z +7.4
+   2026-06-05 size VIX z +7.4
+   2025-04-03 size SPY z -7.3
+   2025-04-03 size VIX z +7.3
+   2024-12-18 fear_gauge VIX z +7.2
+   2025-04-09 size IWM z +7.0
+   2025-04-07 streak VIX:200d z +7.0
+   2026-04-16 streak QQQ z +6.7
+   2025-04-03 size RSP z -6.6
+   2025-04-10 size SPY z -6.4
+   2024-07-11 own_way IWM z +6.4
+   2025-04-09 size VIX z -6.2
+   2026-11-23 size SPY z +6.2
+
+known days, largest flags:
+   2020-03-16: broken_pair GLD|UUP z +40.9; streak VIX:200d z +29.4; broken_pair TLT|GLD z +24.6; size HYG z -23.3; size DIA z -20.0; size HD z -19.8; size XLRE z -19.4; size MCD z -17.6; streak HYG:200d z -17.6; size SMCI z -17.3; size XLU z -17.3; size SPY z -17.1
+   2024-08-05: streak VIX:200d z +16.0; size VIX z +14.2; broken_pair GLD|UUP z +8.9; fear_gauge VIX z +8.1; streak IEF z +6.2; streak TIP z +5.7; streak TLT z +5.5; own_way CSCO z -5.4; own_way SOXX z +5.1; volume EWJ z +4.8; own_way SMH z +4.6; volume SPY z +4.6
+   2025-04-04: size MA z -9.0; size XLE z -8.9; size XLF z -8.7; size SPY z -8.7; size V z -8.5; size EFA z -8.5; size XLV z -8.4; size BRK-B z -8.0; size DIA z -7.8; size RSP z -7.7; size TMUS z -7.7; size LIN z -7.6
