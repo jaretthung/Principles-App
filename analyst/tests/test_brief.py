@@ -1,0 +1,113 @@
+import json
+
+import pytest
+
+from mca.brief import DRAFT_SCHEMA, FORMATS, RefError, draft_schema, parse, render, resolve
+from mca.brief.refs import MINUS
+
+
+@pytest.fixture(scope="module")
+def pack(day_results, plants):
+    return day_results[plants.chip_crash].data_pack()
+
+
+def _draft(pack):
+    lead = pack["cards"][0]
+    return {
+        "date": pack["date"],
+        "headline": "Chips broke from the market: {{card:%s.subject}} {{card:%s.lead.detail.actual|dir}} "
+                    "{{card:%s.lead.detail.actual|abs_pct}} while SPY moved {{pack.glance[ticker=SPY].return}}."
+                    % ((lead["id"],) * 3),
+        "summary": "{{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance.",
+        "cards": [{"id": c["id"], "title": "{{card:%s.label}}: {{card:%s.subject}}" % (c["id"], c["id"]),
+                   "what_happened": "As extreme on {{card:%s.lead.n_as_extreme}} of {{card:%s.lead.n_history}} days "
+                                    "since {{card:%s.lead.detail.history_since|year}}." % ((c["id"],) * 3),
+                   "explanation": "No report found." if i else "Export rules were reported {{source:1}}.",
+                   "basis": "unexplained" if i else "reported"}
+                  for i, c in enumerate(pack["cards"])],
+        "watch_next": "",
+        "sources": [{"url": "https://example.com/a", "title": "A", "publisher": "Example"}],
+    }
+
+
+def test_a_full_draft_renders_with_code_written_numbers(pack):
+    r = render(_draft(pack), pack)
+    assert r.ok, r.problems
+    head = r.fields["headline"]
+    lead = pack["cards"][0]
+    act = lead["lead"]["detail"]["actual"]
+    word = next(s for s in head if s.get("format") == "dir")
+    assert word["text"] == ("fell" if act < 0 else "rose")
+    num = next(s for s in head if s.get("format") == "abs_pct")
+    assert num["text"] == f"{abs(act) * 100:.2f}%" and num["path"] == "card.lead.detail.actual"
+    spy = next(s for s in head if s.get("path") == "pack.glance[].return")
+    assert spy["text"].startswith((MINUS, "+")) and "-" not in spy["text"]
+    assert [c["id"] for c in r.cards] == [c["id"] for c in pack["cards"]]
+    text = r.text()
+    assert "{{" not in text and "[1] Example" in text and "a cited source states this cause" in text
+    json.dumps(r.to_dict())  # the reading view's form is JSON-safe
+
+
+def test_problems_are_collected_not_raised(pack):
+    d = _draft(pack)
+    d["summary"] = "{{pack.chance.nope}} and {{card:not-a-card.z}} and {{card:%s.lead.value}}" % pack["cards"][0]["id"]
+    d["cards"] = d["cards"][1:] + [{**d["cards"][1]}]   # first card missing, second twice
+    d["cards"][-1]["basis"] = "guess"
+    r = render(d, pack)
+    reasons = " | ".join(p["reason"] for p in r.problems)
+    assert not r.ok
+    assert "no field 'nope'" in reasons and "no card 'not-a-card'" in reasons
+    assert "no default format" in reasons  # a lead's value is a return for one check, a ratio for another
+    assert "card not written" in reasons and "card written twice" in reasons and "basis must be" in reasons
+    assert sum(s["text"] == "[?]" for s in r.fields["summary"]) == 3
+
+
+def test_selectors_and_positions(pack):
+    spy = next(g for g in pack["glance"] if g["ticker"] == "SPY")
+    assert resolve(parse("{{pack.glance[ticker=SPY].z}}"), pack).value == spy["z"]
+    assert resolve(parse("{{pack.glance[0].ticker}}"), pack).display == pack["glance"][0]["ticker"]
+    with pytest.raises(RefError, match="0 entries"):
+        resolve(parse("{{pack.glance[ticker=NOPE].z}}"), pack)
+    with pytest.raises(RefError, match="use \\[0\\]"):
+        resolve(parse("{{pack.glance.0.z}}"), pack)
+    with pytest.raises(RefError, match="not a value"):
+        resolve(parse("{{pack.chance}}"), pack)
+    with pytest.raises(RefError, match="no source 2"):
+        resolve(parse("{{source:2}}"), pack, [{"url": "u"}])
+
+
+@pytest.mark.parametrize("fmt,value,want", [
+    ("pct", -0.0072, f"{MINUS}0.72%"), ("pct", 0.0123, "+1.23%"), ("pct", 0.00001, "0.00%"),
+    ("abs_pct", -0.0072, "0.72%"), ("share", 0.9996, "100.0%"), ("bp", -3.4, f"{MINUS}3 bp"),
+    ("yield", 4.256, "4.26%"), ("int", 2520, "2,520"), ("num1", -11.06, f"{MINUS}11.1"),
+    ("times", 3.21, "3.2×"), ("one_in", 0.000397, "1 in 2,519"), ("dir", -0.1, "fell"),
+    ("abovebelow", 0.2, "above"), ("date", "2026-06-26", "June 26, 2026"), ("year", "2014-04-22", "2014"),
+])
+def test_formats(fmt, value, want):
+    assert FORMATS[fmt](value, fmt) == want
+
+
+def test_number_formats_refuse_text():
+    with pytest.raises(RefError, match="needs a number"):
+        FORMATS["pct"]("SPY", "pct")
+
+
+def test_day_schema_pins_the_date_and_card_ids(pack):
+    s = draft_schema(pack)
+    ids = [c["id"] for c in pack["cards"]]
+    assert s["properties"]["date"]["const"] == pack["date"]
+    assert s["properties"]["cards"]["items"]["properties"]["id"]["enum"] == ids
+    assert s["properties"]["cards"]["minItems"] == len(ids)
+    assert "enum" not in DRAFT_SCHEMA["properties"]["cards"]["items"]["properties"]["id"]  # the generic schema is untouched
+    d = _draft(pack)
+    assert set(d) == set(s["required"]) and all(set(c) <= set(s["properties"]["cards"]["items"]["properties"]) for c in d["cards"])
+
+
+def test_checked_in_schema_matches_the_code():
+    """analyst/schema/brief-draft.schema.json is what the reading view reads; regenerate it when the schema changes."""
+    from pathlib import Path
+
+    path = Path(__file__).parents[1] / "schema" / "brief-draft.schema.json"
+    assert json.loads(path.read_text()) == DRAFT_SCHEMA, (
+        "regenerate: python -c \"import json; from mca.brief import DRAFT_SCHEMA; "
+        "open('schema/brief-draft.schema.json','w').write(json.dumps(DRAFT_SCHEMA, indent=2, ensure_ascii=False)+'\\n')\"")

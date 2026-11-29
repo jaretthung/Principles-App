@@ -34,7 +34,7 @@ def flag_measure(lead: CheckResult) -> str:
     """What the flagged number measures, in words."""
     if lead.check == "streak":
         return (lead.detail or {}).get("measure") or "run length"
-    return {"size": "today's move", "own_way": "today's move after market and sector",
+    return {"size": "today's move", "own_way": "today's move beyond what its usual driver predicts",
             "volume": "today's trading volume"}.get(lead.check, lead.label or lead.check)
 
 

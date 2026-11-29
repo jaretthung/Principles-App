@@ -1,0 +1,117 @@
+"""Turn a draft brief and its data pack into the brief a reader sees.
+
+Code puts every number in. Each text field becomes a list of segments:
+plain text, or a rendered reference that keeps its source path and raw
+value, so the reading view can style it and show where it came from, and the
+validator can check it. `text` is the same brief as plain text.
+
+Rendering collects problems instead of stopping at the first, so one pass
+reports everything wrong with a draft. A field with a problem renders the
+bad reference as "[?]" and is listed in `problems`; a brief with any problem
+must not be published (the validator's rule).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from .refs import REF, RefError, parse, resolve
+from .schema import BASIS, VERSION
+
+FIELDS = ("headline", "summary", "watch_next")
+CARD_FIELDS = ("title", "what_happened", "explanation")
+
+
+@dataclass
+class Rendered:
+    date: str
+    fields: dict[str, list[dict]]              # headline, summary, watch_next -> segments
+    cards: list[dict]                          # pack order: id, label, basis, title/what_happened/explanation segments
+    sources: list[dict]
+    problems: list[dict] = field(default_factory=list)  # {where, ref, reason}
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"version": VERSION, "date": self.date, **self.fields, "cards": self.cards,
+                "sources": self.sources, "problems": self.problems}
+
+    def text(self) -> str:
+        def t(segs):
+            return "".join(s["text"] for s in segs)
+
+        L = [t(self.fields["headline"]), "", t(self.fields["summary"]), ""]
+        for i, c in enumerate(self.cards, 1):
+            L += [f"{i}. {t(c['title'])}", t(c["what_happened"]),
+                  f"{t(c['explanation'])} ({c['basis_text']})", ""]
+        if self.fields["watch_next"]:
+            L += ["Next: " + t(self.fields["watch_next"]), ""]
+        for i, s in enumerate(self.sources, 1):
+            L.append(f"[{i}] {s.get('publisher', '')}, “{s.get('title', '')}”, {s.get('url', '')}")
+        return "\n".join(L).rstrip() + "\n"
+
+
+def segments(text: str, pack: dict, sources: list[dict], where: str, problems: list[dict]) -> list[dict]:
+    out: list[dict] = []
+    pos = 0
+    for m in REF.finditer(text or ""):
+        if m.start() > pos:
+            out.append({"text": text[pos:m.start()]})
+        try:
+            r = resolve(parse(m.group(0)), pack, sources)
+            out.append({"text": r.display, "ref": m.group(0), "path": r.path, "value": r.value, "format": r.fmt})
+        except RefError as e:
+            problems.append({"where": where, "ref": m.group(0), "reason": str(e)})
+            out.append({"text": "[?]", "ref": m.group(0), "error": str(e)})
+        pos = m.end()
+    rest = (text or "")[pos:]
+    if "{{" in rest or "}}" in rest:
+        problems.append({"where": where, "ref": None, "reason": "unbalanced {{ }} braces"})
+    if rest:
+        out.append({"text": rest})
+    return out
+
+
+def render(draft: dict, pack: dict) -> Rendered:
+    problems: list[dict] = []
+    sources = list(draft.get("sources") or [])
+    if draft.get("date") != pack.get("date"):
+        problems.append({"where": "date", "ref": None,
+                         "reason": f"draft is for {draft.get('date')!r}, the pack for {pack.get('date')!r}"})
+    fields = {f: segments(draft.get(f) or "", pack, sources, f, problems) for f in FIELDS}
+
+    by_id: dict[str, dict] = {}
+    for c in draft.get("cards") or []:
+        cid = c.get("id")
+        if cid in by_id:
+            problems.append({"where": f"cards.{cid}", "ref": None, "reason": "card written twice"})
+        by_id[cid] = c
+    pack_ids = [c["id"] for c in pack.get("cards", [])]
+    for cid in by_id.keys() - set(pack_ids):
+        problems.append({"where": f"cards.{cid}", "ref": None, "reason": "no such card in the pack"})
+
+    cards = []
+    for pc in pack.get("cards", []):
+        cid = pc["id"]
+        dc = by_id.get(cid)
+        if dc is None:
+            problems.append({"where": f"cards.{cid}", "ref": None, "reason": "card not written"})
+            continue
+        basis = dc.get("basis")
+        if basis not in BASIS:
+            problems.append({"where": f"cards.{cid}.basis", "ref": None, "reason": f"basis must be one of {list(BASIS)}"})
+        card = {"id": cid, "check": pc.get("check"), "label": pc.get("label"), "subject": pc.get("subject"),
+                "basis": basis, "basis_text": BASIS.get(basis, "basis missing")}
+        for f in CARD_FIELDS:
+            card[f] = segments(dc.get(f) or "", pack, sources, f"cards.{cid}.{f}", problems)
+            if not dc.get(f):
+                problems.append({"where": f"cards.{cid}.{f}", "ref": None, "reason": "empty"})
+        cards.append(card)
+
+    for f in ("headline", "summary"):
+        if not draft.get(f):
+            problems.append({"where": f, "ref": None, "reason": "empty"})
+    return Rendered(date=pack.get("date"), fields=fields, cards=cards, sources=sources, problems=problems)
