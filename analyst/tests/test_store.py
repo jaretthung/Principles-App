@@ -1,6 +1,7 @@
 """Store round trips. The Postgres test runs when MCA_TEST_DATABASE_URL points at
 an empty server you are happy to create a scratch database on."""
 
+import json
 import os
 import uuid
 from pathlib import Path
@@ -146,3 +147,81 @@ def test_anonymous_sessions_cannot_read(pg_url):
         assert as_user({"sub": sub, "role": "authenticated"}) == (1, 1)  # older tokens lack the claim
         assert as_user(None) == (1, 1)
         assert as_user({"sub": sub, "role": "authenticated", "is_anonymous": True}) == (0, 0)
+
+
+def test_brief_draft_render_and_text_are_stored_together(pg_url, panel, plants):
+    """One render of the stored pack fills draft, rendered, text_final and validator; a new pack clears the render."""
+    from mca.brief import render, sample
+    from mca.pipeline import run_day
+
+    s = st.PgStore(pg_url)
+    assert s.has_brief_columns()
+    res = run_day(panel, plants.chip_crash)
+    s.save_day(res, "report")
+    pack = json.loads(json.dumps(res.data_pack()))
+    draft = sample.sample_draft(pack)
+    v = s.save_brief(res.date.date(), draft)
+    assert v["ok"]
+    with s.conn.cursor() as cur:
+        cur.execute("select status, draft, rendered, text_final, validator from briefs where date = %s", (res.date.date(),))
+        status, d2, rendered, text, val = cur.fetchone()
+    r = render(draft, pack)
+    assert status == "validated" and d2 == draft and val["ok"]
+    assert text == r.text() and rendered == json.loads(json.dumps(r.to_dict()))
+
+    s.save_day(res, "report")  # same pack: the brief stands
+    with s.conn.cursor() as cur:
+        cur.execute("select status, text_final is not null from briefs where date = %s", (res.date.date(),))
+        assert cur.fetchone() == ("validated", True)
+        cur.execute("update briefs set data_pack = '{}' where date = %s", (res.date.date(),))
+    s.conn.commit()
+    s.save_day(res, "report")  # the pack differs from the one the brief was rendered from
+    with s.conn.cursor() as cur:
+        cur.execute("select status, draft is not null, rendered, text_final, validator from briefs where date = %s",
+                    (res.date.date(),))
+        assert cur.fetchone() == ("drafted", True, None, None, None)
+    s.close()
+
+
+def test_cache_store_saves_a_brief(tmp_path, panel, plants):
+    from mca.brief import sample
+    from mca.pipeline import run_day
+
+    s = st.CacheStore(tmp_path)
+    res = run_day(panel, plants.quiet[0])
+    s.save_day(res, "report")
+    v = s.save_brief(res.date, sample.sample_draft(json.loads(json.dumps(res.data_pack()))))
+    out = json.loads((tmp_path / "results" / f"{res.date.date()}.brief.json").read_text())
+    assert v["ok"] and out["status"] == "validated" and out["text_final"].startswith("A quiet day")
+
+
+def test_save_day_works_before_the_brief_migration(panel, plants):
+    """The live database runs the daily job before 20261129000400 is applied."""
+    import psycopg
+
+    base = os.environ.get("MCA_TEST_DATABASE_URL")
+    if not base:
+        pytest.skip("set MCA_TEST_DATABASE_URL to run the Postgres tests")
+    name = f"mca_test_{uuid.uuid4().hex[:8]}"
+    with psycopg.connect(base, autocommit=True) as c:
+        c.execute(f"create database {name}")
+    url = psycopg.conninfo.make_conninfo(base, dbname=name)
+    try:
+        with psycopg.connect(url, autocommit=True) as c:
+            c.execute((Path(__file__).parent / "supabase_shim.sql").read_text())
+            for m in MIGRATIONS:
+                if "brief_draft_and_render" not in m.name:
+                    c.execute(m.read_text())
+        from mca.pipeline import run_day
+
+        s = st.PgStore(url)
+        assert not s.has_brief_columns()
+        res = run_day(panel, plants.quiet[0])
+        s.save_day(res, "report")
+        s.save_day(res, "report again")
+        with pytest.raises(RuntimeError, match="apply migration"):
+            s.save_brief(res.date.date(), {})
+        s.close()
+    finally:
+        with psycopg.connect(base, autocommit=True) as c:
+            c.execute(f"drop database {name} with (force)")

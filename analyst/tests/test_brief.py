@@ -132,10 +132,74 @@ def test_typed_numbers_are_rejected_but_names_are_not(pack):
     assert len(typed) == 1 and "2.1%" in typed[0]
 
 
-def test_tickers_with_digits_in_the_pack_are_names():
-    from mca.brief.validate import _typed_digits
+def test_names_with_digits_come_from_the_pack():
+    from mca.brief.numbers import pack_names, typed_spans
 
-    assert _typed_digits("3M rose; BTC-USD too; 3.5 points", {"3M"}) == ["3.5"]
+    pack = {"cards": [{"subject": "MMM|3M", "members": ["BRK.B", "3M"]}], "glance": [{"ticker": "IBIT2"}],
+            "events_next": [{"event": "S&P Global PMI 2"}]}
+    names = pack_names(pack)
+    assert {"3M", "IBIT2", "S&P Global PMI 2"} <= names
+    assert typed_spans("3M and IBIT2 rose; S&P Global PMI 2 is due; 3.5 points", names, {}) == [
+        {"text": "3.5", "kind": "external_figure", "how": "digits"}]
+
+
+@pytest.mark.parametrize("text,kind", [
+    ("fell 0.72% today", "pack_number"), ("a 25 basis point cut", "external_figure"), ("a 10% tariff", "external_figure"),
+    ("since 2014", "date"), ("on June 26", "date"), ("the 3rd of June", "date"), ("in the 1990s", "date"),
+    ("three percent", "external_figure"), ("two hundred basis points", "external_figure"),
+    ("half a point", "external_figure"), ("a quarter-point cut", "external_figure"), ("Q3 results", "other"),
+    ("yields near 4.25%", "pack_number"),
+])
+def test_typed_span_kinds(text, kind):
+    from mca.brief.numbers import typed_spans
+
+    # In display units by kind: a return of -0.72% and a yield of 4.25% (percent), a count of 3.
+    (sp,) = typed_spans(text, set(), {"percent": [0.72, 4.25], "count": [3.0]})
+    assert sp["kind"] == kind, sp
+
+
+def test_fixed_names_and_method_windows_are_not_numbers():
+    from mca.brief.numbers import typed_spans
+
+    assert typed_spans("The S&P 500, Russell 2000, Nasdaq-100, the 10-year yield, the 3-month bill "
+                       "and the 200-day average; a 10-K filing.", set(), {}) == []
+
+
+def test_validator_counts_rejected_spans_by_kind(pack):
+    d = _draft(pack)
+    d["summary"] = "Chips fell 7.76% after a 25 basis point cut announced on June 26; three percent of names gained."
+    v = validate(d, pack)
+    assert {e.get("kind") for e in v["errors"]} >= {"external_figure", "date"}
+    assert sum(v["rejected_spans"].values()) == sum(e["rule"] == "typed_number" for e in v["errors"]) == 4
+
+
+def test_a_source_date_is_a_reference(pack):
+    d = _draft(pack)
+    d["sources"][0]["published"] = "2023-12-18"
+    d["summary"] = "The story ran on {{source:1.published}} {{source:1}}."
+    r = render(d, pack)
+    assert r.ok and "December 18, 2023" in "".join(s["text"] for s in r.fields["summary"])
+    d["summary"] = "{{source:1.url}} {{source:3}}"
+    reasons = " | ".join(p["reason"] for p in render(d, pack).problems)
+    assert "only .published" in reasons and "no source 3" in reasons
+
+
+def test_direction_words_from_formats_always_match_the_sign(day_results):
+    """|dir, |updown and |abovebelow are chosen from the value, so they can never contradict it."""
+    from mca.brief import sample
+
+    n = 0
+    for r in day_results.values():
+        pack = r.data_pack()
+        rendered = render(sample.sample_draft(pack), pack)
+        for c in rendered.cards:
+            for f in ("title", "what_happened"):
+                for s in c[f]:
+                    if s.get("format") in ("dir", "updown", "abovebelow"):
+                        n += 1
+                        up = s["text"] in ("rose", "up", "above")
+                        assert up == (s["value"] > 0) or s["value"] == 0
+    assert n > 10
 
 
 def test_direction_words_must_match_the_sign(pack):
