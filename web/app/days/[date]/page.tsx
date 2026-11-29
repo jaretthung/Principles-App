@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getBrief, neighbours } from "@/lib/briefs";
 import { configOrError } from "@/lib/config";
-import { cardAnchor } from "@/lib/describe";
+import { cardAnchor, cardId } from "@/lib/describe";
+import { checkWritten } from "@/lib/written";
+import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
 import { flagsVsChance, longDate, num } from "@/lib/format";
 import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
 import { CardView } from "@/components/CardView";
@@ -37,6 +39,16 @@ export default async function DayPage({ params }: Props) {
   const { chance } = pack;
   const nav = await neighbours(date);
   const v = VERDICT[chance.verdict];
+  // The written brief, if any, joined to the pack's cards by id. Fails closed: see lib/written.ts.
+  const written = checkWritten(brief.written, date, pack.cards.map(cardId));
+  if (written.state === "withheld") {
+    // For the owner, in the server log. The reader sees only that it was withheld.
+    console.warn(`[brief] ${date}: written brief withheld: ${written.reasons.join("; ")}`);
+  }
+  const statusText =
+    written.state === "shown" ? "Written brief, checked against the numbers"
+    : written.state === "withheld" ? "Statistics only: the written brief was withheld"
+    : STATUS_TEXT[brief.status];
 
   return (
     <>
@@ -46,9 +58,12 @@ export default async function DayPage({ params }: Props) {
         <h1>{longDate(date)}</h1>
         <div className="day-head__meta">
           <VerdictMark verdict={chance.verdict} />
-          <span>{STATUS_TEXT[brief.status]}</span>
+          <span data-testid="brief-status">{statusText}</span>
         </div>
       </div>
+
+      {written.state === "shown" && <BriefTop brief={written.brief} />}
+      {written.state === "withheld" && <BriefWithheld />}
 
       <ChancePanel chance={chance} />
 
@@ -73,12 +88,18 @@ export default async function DayPage({ params }: Props) {
           <ol className="cards">
             {pack.cards.map((c, i) => (
               <li key={cardAnchor(c)}>
-                <CardView card={c} rank={i + 1} status={brief.status} verdict={chance.verdict} tests={chance.tests} />
+                <CardView
+                  card={c} rank={i + 1} status={brief.status} verdict={chance.verdict} tests={chance.tests}
+                  written={written.state === "shown" ? { card: written.byCard.get(cardId(c))!, sources: written.brief.sources } : undefined}
+                  withheld={written.state === "withheld"}
+                />
               </li>
             ))}
           </ol>
         )}
       </section>
+
+      {written.state === "shown" && <BriefEnd brief={written.brief} synthetic={written.synthetic} />}
 
       <Context pack={pack} />
 

@@ -10,6 +10,7 @@ import "server-only";
  * outside this file.
  */
 import type { Brief, BriefSummary, Verdict } from "./types";
+import type { WrittenRow } from "./written";
 import { readConfig } from "./config";
 import { requireReader } from "./auth";
 
@@ -36,6 +37,29 @@ async function fixtureBriefs(): Promise<Brief[]> {
   const rows = (mod.default as unknown as { briefs: Brief[] }).briefs;
   return [...rows].sort((a, b) => b.date.localeCompare(a.date));
 }
+
+/** The sample written briefs (analyst/fixtures/rendered-briefs.json, copied byte for byte). */
+async function fixtureWritten(date: string): Promise<WrittenRow | null> {
+  const mod = await import("@/fixtures/rendered-briefs.json");
+  const file = mod.default as unknown as { synthetic?: boolean; briefs: WrittenRow[] };
+  const row = file.briefs.find((b) => b.date === date);
+  return row ? { ...row, synthetic: file.synthetic === true } : null;
+}
+
+/*
+ * ---- SWITCH: live written briefs ----------------------------------------
+ * The `briefs` table has no rendered-brief column yet (its migration is
+ * written later and not applied), so live days have no written brief and the
+ * live query must not select one. When the column exists:
+ *   1. add it to LIVE_BRIEF_SELECT, e.g. "date,status,data_pack,rendered,validator";
+ *   2. return it from liveWritten() as a WrittenRow (synthetic: false).
+ * lib/written.ts still decides whether it may be shown.
+ */
+const LIVE_BRIEF_SELECT = "date,status,data_pack";
+function liveWritten(_row: Record<string, unknown>): WrittenRow | null {
+  return null;
+}
+/* ---- end SWITCH --------------------------------------------------------- */
 
 // PostgREST JSON-path select: the list never pulls whole data packs.
 const SUMMARY_SELECT = [
@@ -72,11 +96,14 @@ export async function getBrief(date: string): Promise<Brief | null> {
   if (dataSource() === "supabase") {
     const { createClient } = await import("./supabase/server");
     const db = await createClient();
-    const { data, error } = await db.from("briefs").select("date,status,data_pack").eq("date", date).maybeSingle();
+    const { data, error } = await db.from("briefs").select(LIVE_BRIEF_SELECT).eq("date", date).maybeSingle();
     if (error) throw new Error(`Could not load ${date}: ${error.message}`);
-    return (data as Brief | null) ?? null;
+    if (!data) return null;
+    const row = data as unknown as Brief & Record<string, unknown>;
+    return { date: row.date, status: row.status, data_pack: row.data_pack, written: liveWritten(row) };
   }
-  return (await fixtureBriefs()).find((b) => b.date === date) ?? null;
+  const brief = (await fixtureBriefs()).find((b) => b.date === date);
+  return brief ? { ...brief, written: await fixtureWritten(date) } : null;
 }
 
 /** The trading days either side of `date` that have briefs. */

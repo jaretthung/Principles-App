@@ -1,0 +1,37 @@
+import { citedSource, isCitation, type Segment, type WrittenSource } from "@/lib/written";
+
+/**
+ * A run of written text, shown exactly as the analyst's renderer wrote it.
+ * Values keep their text (the renderer formatted them; formatting them again
+ * here would drift) and get tabular figures; they stay ordinary, copyable
+ * text. A citation becomes a link to its source, named for the reader.
+ *
+ * Only call this for a brief lib/written.ts has passed: it has already
+ * refused any segment that failed to render and any citation with no source.
+ */
+export function Segments({ segs, sources }: { segs: Segment[]; sources: WrittenSource[] }) {
+  return (
+    <>
+      {segs.map((s, i) => {
+        if (isCitation(s)) {
+          const src = citedSource(s, sources);
+          if (!src) return null;
+          return (
+            <a key={i} className="cite" href={src.url} rel="noopener noreferrer" aria-label={`${s.text} ${sourceName(src)}`}>
+              {s.text}
+            </a>
+          );
+        }
+        if (s.format !== undefined) {
+          return <span key={i} className="seg-value" data-path={s.path}>{s.text}</span>;
+        }
+        return s.text;
+      })}
+    </>
+  );
+}
+
+/** "Example News: Example story", for a citation's accessible name. */
+export function sourceName(src: WrittenSource): string {
+  return src.publisher ? `${src.publisher}: ${src.title}` : src.title;
+}

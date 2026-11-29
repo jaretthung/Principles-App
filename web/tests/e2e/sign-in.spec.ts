@@ -72,7 +72,14 @@ test("the owner signs in with the emailed code, reads live briefs, and signs out
   await expect(page.getByTestId("account")).toContainText(`Signed in as ${OWNER}`);
   await expect(page.locator("article.card").first()).toBeVisible();
   await expect(page.getByTestId("synthetic-note")).toHaveCount(0);
+  // Live days have no written brief yet: the page is the statistics-only one, with no notice.
+  await expect(page.getByTestId("brief-status")).toHaveText("Statistics only, no explanation yet");
+  await expect(page.getByTestId("brief")).toHaveCount(0);
+  await expect(page.getByTestId("brief-withheld")).toHaveCount(0);
+  await expect(page.getByTestId("written-why")).toHaveCount(0);
+  await expect(page.getByTestId("brief-sources")).toHaveCount(0);
   await expectNoSidewaysScroll(page);
+  await expectNoA11yViolations(page);
 
   await page.goto("/days");
   await expect(page.getByTestId("day-row")).toHaveCount(fixtures.briefs.length);

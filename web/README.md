@@ -37,14 +37,51 @@ Open http://localhost:3000/days.
      work. Nothing in them is a flag.
 
   Each card reads in one order: what happened, how rare it was, why, and what
-  backs it up. The "why" slot already handles every Phase 2 state (explanation,
-  no clear cause found, held back), so Phase 2 only has to fill it in. The
-  evidence is two charts, both with every number printed beside them:
+  backs it up. The evidence is two charts, both with every number printed
+  beside them:
   - **Where the move came from:** the market's share, the sector's share and
     the company's own, as bars from one zero line.
   - **Past days like this:** what followed similar past days, as the range
     8 in 10 fell within plus the median, beside all days, on one shared scale.
     Fewer than 10 past cases carries a plain warning.
+
+## The written brief (Phase 2)
+
+When a day has a written brief that passes every check, the day page shows:
+
+- its **headline and summary** at the top, under the date;
+- on **each card**, its title, what happened, and a "Why" with the basis in
+  words (beside a small shape, never colour alone), above the evidence;
+- **what to watch next**, and the **sources**, at the end.
+
+The written card is joined to the pack card by id. When a day has no written
+brief, the page is exactly the statistics-only page.
+
+- **The text is shown as given.** Each field is a list of segments whose
+  `text` the analyst's renderer already formatted. The app never reformats a
+  `value`. A value segment is a plain `<span class="seg-value">` in tabular
+  figures, so it copies as ordinary text. Its `path` is kept as `data-path`,
+  and nothing else uses it.
+- **Citations count from 1.** A segment with `format: "source"` and `value: N`
+  links to `sources[N - 1]`, as `analyst/schema/README.md` says. Its accessible
+  name is "[N] publisher: title", and it opens with `rel="noopener noreferrer"`.
+- **"No cause found" is an outcome, not a fault.** All three bases (reported,
+  inferred, unexplained) share one neutral style.
+- **Prose fails closed** (`lib/written.ts`). The brief is withheld, and the day
+  shows its statistics with a short notice, when any of these is true:
+  - the renderer reported problems;
+  - the validator did not pass it;
+  - it is for another day, or in an unknown shape version;
+  - its card ids and the pack's differ either way;
+  - a segment did not render (`[?]` or an error);
+  - a citation points at no source, or a source link is not http(s);
+  - a basis is unknown;
+  - the headline is empty.
+
+  The reasons go to the server log, not the page.
+- **Live mode has no written brief yet.** The `briefs` table has no column for
+  it, so the live query does not ask for one. The one place to switch it on is
+  marked `SWITCH: live written briefs` in `lib/briefs.ts`.
 
 ## Rules the code keeps
 
@@ -73,6 +110,14 @@ two unusual, one busy, two quiet. To regenerate it, run this from the repo root:
 
 ```bash
 analyst/.venv/bin/python web/scripts/make_fixtures.py
+```
+
+`fixtures/rendered-briefs.json` holds the written briefs for those same five
+days. It is a byte-for-byte copy of `analyst/fixtures/rendered-briefs.json`; a
+unit test fails when the two differ. To copy it again:
+
+```bash
+npm run fixtures:rendered
 ```
 
 ## Modes, and why a live site cannot fall back
@@ -204,6 +249,12 @@ npm run e2e
   - the evidence and context sections, including events, which the synthetic
     data lacks
   - the Phase 2 explanation states
+  - the written brief:
+    - that the fixture copy matches the analyst's and joins by card id
+    - the segment renderer, and that values are shown as given
+    - citations numbered from 1, including 0 and out-of-range values
+    - each basis
+    - every reason a brief is withheld
   - sign-in:
     - every configuration case
     - the gate, with the Supabase client mocked
@@ -216,12 +267,19 @@ npm run e2e
   sideways at 320px, and axe (WCAG 2.1 A and AA) passes at 320px, on desktop
   and in dark mode.
 
+  For the written brief, they check:
+  - a day's headline, and each card's own words and basis
+  - the 2023-12-19 citation, its link and accessible name, and its source
+    marked synthetic
+  - that every written brief fits at 360px
+
   The same build also runs in live mode against `tests/e2e/mock-supabase.mjs`,
   a stand-in for the few Supabase endpoints the app calls. There the tests
   check that:
   - every page asks for sign-in
   - the code flow and every error state work
   - an unknown address reads like a known one
-  - the live day list and a day render once signed in
+  - the live day list and a day render once signed in, a day with no written
+    brief, exactly as before
   - sign-out works
   - a live server with a missing setting shows only the setup page

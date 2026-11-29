@@ -5,16 +5,27 @@ import { explanationFor } from "@/lib/explanation";
 import { Explanation } from "./Explanation";
 import { SimilarTrigger } from "./SimilarTrigger";
 import { SplitBar } from "./SplitBar";
+import { Segments } from "./Segments";
+import { WrittenWhy } from "./WrittenBrief";
+import type { WrittenCard, WrittenSource } from "@/lib/written";
 
 const SHOWN_MEMBERS = 8;
 
 /**
  * One event. Reads in a fixed order: what happened, how rare it was, why
  * (Phase 2), then what backs it up.
+ *
+ * With a written brief, its title, what-happened and explanation take those
+ * places, joined by card id; the evidence below is the same either way.
+ * When the brief was withheld, the "why" says so.
  */
 export function CardView({
-  card, rank, status, verdict, tests,
-}: { card: Card; rank: number; status: BriefStatus; verdict: Verdict; tests: number }) {
+  card, rank, status, verdict, tests, written, withheld = false,
+}: {
+  card: Card; rank: number; status: BriefStatus; verdict: Verdict; tests: number;
+  written?: { card: WrittenCard; sources: WrittenSource[] };
+  withheld?: boolean;
+}) {
   const id = cardAnchor(card);
   const lead = card.lead;
   const detail = lead.detail ?? {};
@@ -32,15 +43,27 @@ export function CardView({
       <div className="card__head">
         <span className="card__rank"><span className="visually-hidden">Rank </span>{rank}</span>
         <span className="chip">{card.label}</span>
-        <h3 id={`${id}-title`}>{subjectName(card.subject)}</h3>
+        <h3 id={`${id}-title`}>
+          {written ? <Segments segs={written.card.title} sources={written.sources} /> : subjectName(card.subject)}
+        </h3>
       </div>
 
-      <p>{describe(lead)}</p>
-
-      <p className="card__rarity">
-        {r.text}.{" "}
-        <span className="card__z">Robust z {z(lead.z)}.</span>
-      </p>
+      {written ? (
+        <>
+          <p className="card__what" data-testid="what-happened">
+            <Segments segs={written.card.what_happened} sources={written.sources} />
+          </p>
+          <p className="card__rarity"><span className="card__z">Robust z {z(lead.z)}.</span></p>
+        </>
+      ) : (
+        <>
+          <p>{describe(lead)}</p>
+          <p className="card__rarity">
+            {r.text}.{" "}
+            <span className="card__z">Robust z {z(lead.z)}.</span>
+          </p>
+        </>
+      )}
 
       {verdict === "quiet" && (
         <p className="card__chance-note" data-testid="card-chance-note">
@@ -48,7 +71,11 @@ export function CardView({
         </p>
       )}
 
-      <Explanation value={explanationFor(cardId(card), status)} headingId={`${id}-why`} />
+      {written ? (
+        <WrittenWhy card={written.card} sources={written.sources} headingId={`${id}-why`} />
+      ) : (
+        <Explanation value={withheld ? { state: "held_back" } : explanationFor(cardId(card), status)} headingId={`${id}-why`} />
+      )}
 
       {others.length > 0 && (
         <div className="members">

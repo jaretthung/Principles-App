@@ -1,3 +1,4 @@
+import type { WrittenRow } from "./written";
 /**
  * The shape of `briefs.data_pack`, as written by analyst/src/mca/pipeline.py.
  * Only the fields the reading view uses are typed; the rest pass through.
@@ -43,6 +44,8 @@ export interface Card {
   check: string;
   label: string;
   subject: string;
+  /** The instrument, or null (or absent) for a pair or the whole market. */
+  ticker?: string | null;
   lead: CheckResult;
   members: string[];
   member_checks: { subject: string; check: string; tail: number }[];
@@ -264,6 +267,8 @@ export interface Brief {
   date: string;
   status: BriefStatus;
   data_pack: DataPack;
+  /** The written brief (Phase 2), when one exists. Shown only if lib/written.ts passes it. */
+  written?: WrittenRow | null;
 }
 
 /** What the day list needs, without the whole data pack. */

@@ -1,0 +1,83 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import written from "../../fixtures/rendered-briefs.json" with { type: "json" };
+
+// The written brief (Phase 2), in fixture mode. Every fixture day has one;
+// the day without a brief is live mode's, covered in sign-in.spec.ts.
+const text = (segs: { text: string }[]) => segs.map((s) => s.text).join("");
+const briefOf = (date: string) => written.briefs.find((b) => b.date === date)!.rendered;
+
+async function expectNoA11yViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+async function expectNoSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test("a day with a written brief leads with its headline, then each card's own words above the evidence", async ({ page }) => {
+  const r = briefOf("2024-10-11");
+  await page.goto("/days/2024-10-11");
+  await expect(page.getByTestId("brief-status")).toHaveText("Written brief, checked against the numbers");
+  const brief = page.getByTestId("brief");
+  await expect(brief.getByRole("heading", { level: 2 })).toHaveText(text(r.headline));
+  await expect(brief).toContainText(text(r.summary));
+
+  const cards = page.locator("article.card");
+  await expect(cards).toHaveCount(r.cards.length);
+  for (const [i, c] of r.cards.entries()) {
+    const card = cards.nth(i);
+    await expect(card).toHaveAttribute("data-card-id", c.id);
+    await expect(card.getByRole("heading", { level: 3 })).toHaveText(text(c.title));
+    await expect(card.getByTestId("what-happened")).toHaveText(text(c.what_happened));
+    await expect(card.getByTestId("basis")).toHaveText(c.basis_text);
+  }
+  // "No cause found" reads as an outcome, not a fault.
+  await expect(page.getByTestId("basis").first()).toHaveText("No cause found");
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+  await expect(page.getByTestId("brief-withheld")).toHaveCount(0);
+  // A number in the prose is ordinary, copyable text in tabular figures; no placeholder ever shows.
+  const value = page.locator("#card-size-acn .seg-value").filter({ hasText: "7.73%" }).first();
+  await expect(value).toHaveCSS("font-variant-numeric", /tabular-nums/);
+  await expect(page.locator("main")).not.toContainText("[?]");
+  // Nothing to watch next on this day, and no sources: neither section shows.
+  await expect(page.getByTestId("watch-next")).toHaveCount(0);
+  await expect(page.getByTestId("brief-sources")).toHaveCount(0);
+  await expectNoA11yViolations(page);
+});
+
+test("on 2023-12-19 the cited cause links to its source, which is listed and marked synthetic", async ({ page }) => {
+  const source = briefOf("2023-12-19").sources[0]!;
+  await page.goto("/days/2023-12-19");
+  const card = page.locator("#card-own-way-smh");
+  await expect(card.getByTestId("basis")).toHaveText("Cause reported by a cited source");
+
+  const cite = card.getByRole("link", { name: `[1] ${source.publisher}: ${source.title}` });
+  await expect(cite).toHaveText("[1]");
+  await expect(cite).toHaveAttribute("href", source.url);
+  await expect(cite).toHaveAttribute("rel", "noopener noreferrer");
+
+  const list = page.getByTestId("brief-sources");
+  await expect(list.getByRole("heading", { level: 2, name: "Sources" })).toBeVisible();
+  const item = list.getByRole("listitem");
+  await expect(item).toHaveCount(1);
+  await expect(item).toContainText(`${source.title}, ${source.publisher}, Dec 19, 2023`);
+  await expect(item.getByTestId("synthetic-source")).toHaveText("Synthetic example");
+  await expect(item.getByRole("link")).toHaveAttribute("rel", "noopener noreferrer");
+  // The list is numbered from 1, the same numbers the citations use.
+  await expect(list.locator("ol > li").first()).toHaveAttribute("id", "source-1");
+  await expectNoA11yViolations(page);
+});
+
+test("at 360px every written brief fits without sideways scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  for (const b of written.briefs) {
+    await page.goto(`/days/${b.date}`);
+    await expect(page.getByTestId("brief")).toBeVisible();
+    await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+    await expectNoSidewaysScroll(page);
+  }
+  await expectNoA11yViolations(page);
+});

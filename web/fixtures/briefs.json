@@ -291,6 +291,7 @@
       ],
       "grouped_because": "moved together (60-day correlation of 0.6 or more)",
       "flag_measures": "today's trading volume",
+      "ticker": "KTOS",
       "split": {
        "ticker": "KTOS",
        "return": 0.00013603010705565133,
@@ -353,6 +354,7 @@
       ],
       "grouped_because": "moved together (60-day correlation of 0.6 or more)",
       "flag_measures": "today's trading volume",
+      "ticker": "XLRE",
       "id": "volume-xlre"
      },
      {
@@ -394,6 +396,7 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "distance from 200-day average",
+      "ticker": "JNJ",
       "split": {
        "ticker": "JNJ",
        "return": 0.0016701854714191722,
@@ -449,7 +452,8 @@
        }
       ],
       "grouped_because": "single flag",
-      "flag_measures": "today's move after market and sector",
+      "flag_measures": "today's move beyond what its usual driver predicts",
+      "ticker": "HD",
       "split": {
        "ticker": "HD",
        "return": 0.05438220495803159,
@@ -1936,6 +1940,7 @@
       ],
       "grouped_because": "moved together (60-day correlation of 0.6 or more)",
       "flag_measures": "today's move",
+      "ticker": "ACN",
       "split": {
        "ticker": "ACN",
        "return": 0.07725606114035455,
@@ -2237,6 +2242,7 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "run length",
+      "ticker": "TMO",
       "split": {
        "ticker": "TMO",
        "return": 0.05183582101660145,
@@ -2646,6 +2652,7 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "today's move",
+      "ticker": "INTC",
       "split": {
        "ticker": "INTC",
        "return": 0.05689737005081841,
@@ -3085,6 +3092,7 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "today's move",
+      "ticker": "MA",
       "split": {
        "ticker": "MA",
        "return": 0.050337909043987494,
@@ -3417,7 +3425,8 @@
        }
       ],
       "grouped_because": "single flag",
-      "flag_measures": "today's move after market and sector",
+      "flag_measures": "today's move beyond what its usual driver predicts",
+      "ticker": "AVGO",
       "split": {
        "ticker": "AVGO",
        "return": 0.007144009908477633,
@@ -3471,6 +3480,7 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "distance from 200-day average",
+      "ticker": "PEP",
       "split": {
        "ticker": "PEP",
        "return": 0.02904331695068252,
@@ -4555,6 +4565,7 @@
       ],
       "grouped_because": "moved together (60-day correlation of 0.6 or more)",
       "flag_measures": "today's trading volume",
+      "ticker": "LQD",
       "similar_trigger": {
        "rule": "days when LQD fell at least 5.7 typical daily moves",
        "n_matches": 9,
@@ -5215,6 +5226,7 @@
       ],
       "grouped_because": "moved together (60-day correlation of 0.6 or more)",
       "flag_measures": "today's trading volume",
+      "ticker": "XLY",
       "similar_trigger": {
        "rule": "days when XLY fell at least 4.6 typical daily moves",
        "n_matches": 9,
@@ -5422,6 +5434,7 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "today's move",
+      "ticker": "HYG",
       "similar_trigger": {
        "rule": "days when HYG fell at least 6.6 typical daily moves",
        "n_matches": 3,
@@ -5569,6 +5582,7 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "today's trading volume",
+      "ticker": "JNJ",
       "split": {
        "ticker": "JNJ",
        "return": -0.041714179661653916,
@@ -6100,6 +6114,7 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "run length",
+      "ticker": "PM",
       "split": {
        "ticker": "PM",
        "return": -0.03971842967650985,
@@ -6629,6 +6644,7 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "today's move",
+      "ticker": "VIX",
       "similar_trigger": {
        "rule": "days when VIX rose at least 3.1 typical daily moves",
        "n_matches": 28,
@@ -7026,6 +7042,7 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "today's move",
+      "ticker": "V",
       "split": {
        "ticker": "V",
        "return": -0.08255937852064077,
@@ -8195,6 +8212,7 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "today's move",
+      "ticker": "CPER",
       "similar_trigger": {
        "rule": "days when CPER fell at least 4.6 typical daily moves",
        "n_matches": 10,
@@ -8414,6 +8432,7 @@
       ],
       "grouped_because": "single flag",
       "flag_measures": "run length",
+      "ticker": "AXP",
       "split": {
        "ticker": "AXP",
        "return": 0.014383156278923837,
@@ -9637,7 +9656,8 @@
        }
       ],
       "grouped_because": "moved together (60-day correlation of 0.6 or more)",
-      "flag_measures": "today's move after market and sector",
+      "flag_measures": "today's move beyond what its usual driver predicts",
+      "ticker": "SMH",
       "similar_trigger": {
        "rule": "days when SMH fell at least 5.7 typical daily moves",
        "n_matches": 2,
@@ -9784,6 +9804,7 @@
       ],
       "grouped_because": "same instrument",
       "flag_measures": "today's trading volume",
+      "ticker": "CPER",
       "similar_trigger": {
        "rule": "days when CPER fell at least 5.6 typical daily moves",
        "n_matches": 3,
