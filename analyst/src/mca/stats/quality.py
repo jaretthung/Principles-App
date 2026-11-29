@@ -26,7 +26,9 @@ def suspect_moves(p: Panel, asof, confirmed: set[str] | None = None) -> pd.DataF
     if asof not in rets.index:
         return pd.DataFrame(columns=["ticker", "return", "reason"])
     rows = []
-    for t in p.tickers():
+    # Every name the day's tables rank: the universe and the S&P 500 members (index drivers and
+    # movers rank all members, so a vendor split error on a non-universe member must be caught too).
+    for t in dict.fromkeys([*p.tickers(), *p.sp500_members()]):
         r = rets.at[asof, t] if t in rets.columns else np.nan
         if not np.isfinite(r) or t in confirmed:
             continue

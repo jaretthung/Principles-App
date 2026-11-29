@@ -12,6 +12,13 @@ on:
         description: "Extra arguments, e.g. '--years 25', '2020-03-16 2024-08-05 --dull 5', or for prices 'AAPL,MSFT 2026-06-20 2026-06-30'"
         required: false
 
+# Shared with daily.yml: a manual task never writes alongside the scheduled run.
+# GitHub keeps one pending run per group, so a newly queued run replaces one still
+# waiting (not one running); a replaced scheduled entry is covered by the next.
+concurrency:
+  group: daily-close
+  cancel-in-progress: false
+
 permissions:
   contents: read
   actions: read   # magnitude: download an earlier run's calibration artifact

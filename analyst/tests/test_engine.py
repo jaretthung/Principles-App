@@ -124,6 +124,25 @@ def test_suspect_moves_are_held_back(panel, plants):
     assert not any(x.subject == "AAPL" and x.flagged for x in r.results)
 
 
+def test_a_split_error_outside_the_universe_is_screened_and_never_ranked(panel, plants):
+    # index_drivers and movers_by_rarity rank every S&P 500 member, so the screen covers them too.
+    from mca.pipeline import run_day
+
+    p = panel.asof(panel.dates[-1])
+    p.close, p.meta = panel.close.copy(), panel.meta.copy()
+    d = plants.quiet[2]
+    t = next(m for m in p.sp500_members() if m != "AAPL")
+    p.meta.loc[t, "in_universe"] = False
+    assert t not in p.tickers() and t in p.sp500_members()
+    p.close.loc[d:, t] = p.close.loc[d:, t] / 4
+    r = run_day(p, d)
+    assert t in set(r.suspects["ticker"])
+    pack = r.data_pack()
+    assert t not in {m["ticker"] for m in pack["movers_by_rarity"]}
+    assert t not in {m["ticker"] for m in pack["index_drivers"]}
+    assert t not in {e["ticker"] for e in pack["edges"]}
+
+
 def _with_weekend_crypto(panel):
     """The real store: BTC trades every day, so Saturday and Sunday rows exist with only BTC filled."""
     from mca.panel import Panel

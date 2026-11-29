@@ -68,8 +68,9 @@ def split_move(p: Panel, ticker: str, asof, rets: pd.DataFrame, window: int = 60
     }
 
 
-def index_drivers(p: Panel, asof, rets: pd.DataFrame, top: int = 10) -> pd.DataFrame:
-    """S&P 500 members ranked by contribution = index weight x return."""
+def index_drivers(p: Panel, asof, rets: pd.DataFrame, top: int = 10, exclude=()) -> pd.DataFrame:
+    """S&P 500 members ranked by contribution = index weight x return. `exclude`: names held
+    back as suspect data (weights are still shares of the whole index)."""
     if p.meta.empty or "index_weight" not in p.meta.columns:
         return pd.DataFrame()
     w = pd.to_numeric(p.meta["index_weight"], errors="coerce").dropna()
@@ -77,6 +78,7 @@ def index_drivers(p: Panel, asof, rets: pd.DataFrame, top: int = 10) -> pd.DataF
     if w.empty or asof not in rets.index:
         return pd.DataFrame()
     w = w / w.sum()
+    w = w[~w.index.isin(set(exclude))]
     r = rets.loc[asof, w.index]
     contrib = (w * r).dropna()
     df = pd.DataFrame({"weight": w, "return": r, "contribution": contrib}).dropna()
@@ -86,11 +88,13 @@ def index_drivers(p: Panel, asof, rets: pd.DataFrame, top: int = 10) -> pd.DataF
     return df.head(top).reset_index()
 
 
-def movers_by_rarity(p: Panel, asof, rets: pd.DataFrame, members: list[str] | None = None, top: int = 10) -> pd.DataFrame:
-    """S&P 500 movers ranked by how rare the move was for that stock, not by raw size."""
+def movers_by_rarity(p: Panel, asof, rets: pd.DataFrame, members: list[str] | None = None, top: int = 10,
+                     exclude=()) -> pd.DataFrame:
+    """S&P 500 movers ranked by how rare the move was for that stock, not by raw size
+    (`exclude`: names held back as suspect data)."""
     members = members if members is not None else p.sp500_members()
     rows = []
-    for t in members:
+    for t in (m for m in members if m not in set(exclude)):
         if t not in rets.columns or not np.isfinite(rets[t].get(asof, np.nan)):
             continue
         sc = robust.score(rets[t], asof)
@@ -105,10 +109,10 @@ def movers_by_rarity(p: Panel, asof, rets: pd.DataFrame, members: list[str] | No
     return df.sort_values(["percentile", "abs_z"], ascending=False).head(top).drop(columns="abs_z").reset_index(drop=True)
 
 
-def edges(p: Panel, asof, tickers: list[str] | None = None) -> pd.DataFrame:
+def edges(p: Panel, asof, tickers: list[str] | None = None, exclude=()) -> pd.DataFrame:
     """52-week highs and lows today (informational, not flags)."""
     rows = []
-    for t in tickers or p.tickers():
+    for t in (x for x in (tickers or p.tickers()) if x not in set(exclude)):
         c = p.close[t].dropna() if t in p.close.columns else pd.Series(dtype=float)
         if len(c) < 253 or c.index[-1] != asof:
             continue
