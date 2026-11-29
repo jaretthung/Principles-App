@@ -314,6 +314,13 @@ npm run e2e
     with the withheld notice first, none of the prose, every card saying its
     explanation was held back, and no reason on the page
 
+  For the fund-index check, one fixture day per state (`benchmark.spec.ts`):
+  - a gap today is a notice before the cards
+  - a gap on an earlier day only is one dated line, its detail in a closed
+    disclosure that opens from the keyboard
+  - an unchecked day says so in one quiet line
+  - on an ok day no notice shows
+
   The same build also runs in live mode against `tests/e2e/mock-supabase.mjs`,
   a stand-in for the few Supabase endpoints the app calls. There the tests
   check that:

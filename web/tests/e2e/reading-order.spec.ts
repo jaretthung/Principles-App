@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import packs from "../../fixtures/briefs.json" with { type: "json" };
 
 // The day page's reading order after the audit: the brief, the chance panel,
 // then straight to the cards; reference figures after them.
@@ -20,7 +21,11 @@ test("the cards come before the reference figures, and the brief can jump straig
   expect([...order].sort((a, b) => a - b)).toEqual(order);
 
   // The cards intro only says how flags became cards; the count against chance is the panel's.
-  await expect(page.getByTestId("cards-grouping-line")).toHaveText("Flags that moved together share a card, and the rarest 2 are shown.");
+  const day = packs.briefs.find((b) => b.date === "2023-12-19")!.data_pack;
+  expect(day.cards.length).toBeLessThan(day.chance.flags); // the line shows only when flags were grouped
+  await expect(page.getByTestId("cards-grouping-line")).toHaveText(
+    `Flags that moved together share a card, and the rarest ${day.cards.length} are shown.`,
+  );
   await expect(page.getByTestId("cards")).not.toContainText("expected by chance");
 
   // By keyboard: the link moves focus to the cards heading, and the next Tab is inside the first card.

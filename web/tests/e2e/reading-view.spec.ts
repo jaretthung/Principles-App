@@ -139,14 +139,7 @@ test("each day-list link names the full date, year included", async ({ page }) =
   await expect(page.getByRole("link", { name: "Tue, Dec 3, 2024", exact: true })).toBeVisible();
 });
 
-test("a fund-index gap shows today's sentence; a day with none shows nothing", async ({ page }) => {
-  await page.goto("/days/2024-07-16");
-  await expect(page.getByTestId("benchmark-gap")).toContainText("SPY closed 0.87% above the S&P 500");
-  await expect(page.getByTestId("benchmark-gap")).toContainText("Jul 12, 2024");
-  await page.goto("/days/2024-05-07");
-  await expect(page.getByTestId("benchmark-gap")).toHaveCount(0);
-  await expect(page.getByTestId("benchmark-earlier")).toHaveCount(0);
-});
+// The fund-index check's states each have a fixture day: see benchmark.spec.ts.
 
 test("an unknown day explains itself", async ({ page }) => {
   const res = await page.goto("/days/1999-01-04");

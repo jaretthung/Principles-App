@@ -89,6 +89,8 @@ describe("names that hold up out of context, and one definition of robust z", ()
   });
 
   it("says what \"Show N more\" shows, to a screen reader", () => {
-    expect(html).toMatch(/<summary>Show 8 more<span class="visually-hidden"> related moves<\/span><\/summary>/);
+    const hidden = card.members.filter((m) => m !== card.subject).length - 8; // the first eight are listed
+    expect(hidden).toBeGreaterThan(0);
+    expect(html).toContain(`<summary>Show ${hidden} more<span class="visually-hidden"> related moves</span></summary>`);
   });
 });
