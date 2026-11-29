@@ -70,32 +70,58 @@ def _finnhub(key: str):
     return [("Finnhub", True, f"{len(df)} earnings dates in the next 7 days")]
 
 
+SPECIAL = "the password has a character (such as @ / [ ]) that breaks the address"
+FIX = "reset the database password in Supabase to letters and digits only, then update the secret"
+
+
 def url_parts(url: str) -> tuple[str | None, str | None]:
-    """(host, password) from a postgres URL, by hand: a malformed one must not crash the check."""
-    if "://" not in url:
+    """(host, password) exactly as the Postgres driver will read them; (None, None) if it cannot."""
+    from psycopg.conninfo import conninfo_to_dict
+
+    try:
+        d = conninfo_to_dict(url)
+    except Exception:  # noqa: BLE001 - a malformed address must not crash the check
         return None, None
-    userinfo, _, rest = url.split("://", 1)[1].rpartition("@")
-    password = userinfo.split(":", 1)[1] if ":" in userinfo else None
-    host = rest.split("/")[0].split("?")[0].rsplit(":", 1)[0]
-    return host or None, password
+    return d.get("host"), d.get("password")
 
 
 def url_problem(url: str) -> str | None:
-    """Plain-English reason a connection string will not work, without quoting it."""
-    if "://" not in url:
-        return "not a postgresql://... address" if "=" not in url else None
+    """Plain-English reason a connection string will not work. Never quotes any part of it:
+    when the address is mangled, the "host" the driver sees can be a piece of the password."""
     host, password = url_parts(url)
+    if host is None and password is None and "://" in url:
+        return f"the address cannot be read: {SPECIAL}; {FIX}"
     if password == "[YOUR-PASSWORD]":
         return "still has Supabase's placeholder [YOUR-PASSWORD]; put your database password in its place"
     if password and password.startswith("[") and password.endswith("]"):
         return "the password is still wrapped in the [ ] from Supabase's template; remove the two brackets"
-    if host and ("[" in host or "]" in host or "@" in url.split("://", 1)[1].rpartition("@")[0]):
-        return ("the password contains characters (such as @ [ ] / #) that must be percent-encoded, "
-                "or reset it in Supabase to one with letters and digits only")
-    if host and host.startswith("db.") and host.endswith(".supabase.co"):
-        return ("direct address (IPv6 only); GitHub runners need the session pooler address, "
-                "*.pooler.supabase.com port 5432")
+    if "supabase" in url:
+        if host and host.startswith("db.") and host.endswith(".supabase.co"):
+            return ("direct address (IPv6 only); GitHub runners need the session pooler address, "
+                    "*.pooler.supabase.com port 5432")
+        if not host or not host.endswith(".pooler.supabase.com") or "@" in host:
+            return f"the server name is not read as *.pooler.supabase.com: {SPECIAL}; {FIX}"
     return None
+
+
+# Connection errors quote the server name, which for a mangled address is a piece
+# of the password, so only these summaries are ever shown.
+CONNECT_ERRORS = [
+    ("password authentication failed", "wrong password (or user name: the pooler wants postgres.<project-ref>)"),
+    ("tenant or user not found", "user name not recognised: the pooler wants postgres.<project-ref>"),
+    ("resolve host", "server name not found"),
+    ("timeout", "timed out reaching the server"),
+    ("connection refused", "the server refused the connection (check the port: 5432 for the session pooler)"),
+    ("ssl", "a TLS problem setting up the connection"),
+]
+
+
+def connect_error(e: Exception) -> str:
+    msg = str(e).lower()
+    for needle, said in CONNECT_ERRORS:
+        if needle in msg:
+            return said
+    return f"connection failed ({type(e).__name__}; details withheld because they can quote the password)"
 
 
 def _database(url: str):
@@ -105,12 +131,12 @@ def _database(url: str):
     problem = url_problem(url)
     if problem:
         out.append(("Database address", False, problem))
-        if "placeholder" in problem or "brackets" in problem or "encoded" in problem:
+        if "direct address" not in problem:
             return out
     try:
         c = psycopg.connect(url, connect_timeout=15)
     except psycopg.Error as e:
-        out.append(("Database", False, f"could not connect: {str(e).strip().splitlines()[-1]}"))
+        out.append(("Database", False, f"could not connect: {connect_error(e)}"))
         return out
     with c:
         user = c.execute("select current_user").fetchone()[0]

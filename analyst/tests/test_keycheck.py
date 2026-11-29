@@ -55,7 +55,7 @@ def test_direct_database_address_is_flagged(monkeypatch):
     import psycopg
 
     def boom(*a, **kw):
-        raise psycopg.OperationalError("could not connect to db.abc.supabase.co with password hunter2pw")
+        raise psycopg.OperationalError('failed to resolve host "hunt": [Errno -3] Temporary failure in name resolution')
 
     monkeypatch.setattr(psycopg, "connect", boom)
     lines = []
@@ -82,9 +82,12 @@ def test_connection_string_mistakes_are_named():
     pooler = "aws-0-us-east-1.pooler.supabase.com:5432/postgres"
     assert "placeholder" in keycheck.url_problem(f"postgresql://postgres.ref:[YOUR-PASSWORD]@{pooler}")
     assert "brackets" in keycheck.url_problem(f"postgresql://postgres.ref:[s3cret]@{pooler}")
-    assert "percent-encoded" in keycheck.url_problem(f"postgresql://postgres.ref:p@ss@{pooler}")
+    for pw in ("p@ss", "ab@4Y5V./x", "a/b"):
+        assert "letters and digits" in keycheck.url_problem(f"postgresql://postgres.ref:{pw}@{pooler}")
     assert "pooler" in keycheck.url_problem("postgresql://postgres:pw@db.ref.supabase.co:5432/postgres")
-    assert keycheck.url_problem(f"postgresql://postgres.ref:s3cret@{pooler}") is None
+    for pw in ("s3cret", "a#b", "a?b"):
+        assert keycheck.url_problem(f"postgresql://postgres.ref:{pw}@{pooler}") is None
+    assert keycheck.url_problem("postgresql://postgres@/mca?host=/var/tmp&port=54329") is None
     assert keycheck.url_parts(f"postgresql://postgres.ref:[s3cret]@{pooler}") == ("aws-0-us-east-1.pooler.supabase.com", "[s3cret]")
 
 
@@ -95,3 +98,16 @@ def test_bracketed_password_does_not_stop_the_other_checks(monkeypatch):
     assert keycheck.run(Settings(**KEYS, database_url=url), lines.append) == 1
     text = "\n".join(lines)
     assert text.count("PASS") == 7 and "brackets" in text and "s3cretpw" not in text
+
+
+def test_connection_errors_never_quote_the_server(monkeypatch):
+    import psycopg
+
+    def boom(*a, **kw):
+        raise psycopg.OperationalError('connection to server at "4Y5V." failed: something new')
+
+    monkeypatch.setattr(psycopg, "connect", boom)
+    lines = []
+    keycheck.run(Settings(database_url="postgresql://postgres@/mca?host=/var/tmp"), lines.append)
+    text = "\n".join(lines)
+    assert "4Y5V" not in text and "details withheld" in text
