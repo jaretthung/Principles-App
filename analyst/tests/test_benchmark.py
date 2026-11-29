@@ -41,6 +41,18 @@ def test_planted_gap_produces_a_dated_line_and_stays_listed():
     assert b["state"] == "gap"
     lines = [line for line in b["lines"] if f"below the S&P 500 on {d.date()}" in line]
     assert {("members" in line) for line in lines} == {True, False}  # the member rebuild and FRED both see it
+
+
+def test_replayed_day_uses_weights_from_the_full_panel():
+    # The stored weights are as of the last day. Scoring day 50 of 60, the rebuild must drift them back
+    # from day 59, as the pipeline does by passing the uncut panel; then it matches FRED to the digit.
+    p = _panel(dip_day=50)
+    d = p.dates[50]
+    b = benchmark.check(p.asof(d), d, members_from=p)
+    gaps = {c["against"]: c["gaps"][-1]["gap"] for c in b["comparisons"] if c["gaps"]}
+    assert gaps["members"] == pytest.approx(gaps["SP500"], abs=1e-9)
+    wrong = benchmark.check(p.asof(d), d)  # cut panel alone: today's weights read as day 50's
+    assert next(c for c in wrong["comparisons"] if c["against"] == "members")["gaps"][-1]["gap"] != pytest.approx(gaps["SP500"], abs=1e-6)
     # Three days later the gap (and the next day's catch-up) is still in the 5-day window, under its own date.
     later = benchmark.check(p, p.dates[53])
     assert later["state"] == "gap" and any(str(d.date()) in line for line in later["lines"])

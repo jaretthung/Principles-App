@@ -199,7 +199,7 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
     tm["cards"] = time.perf_counter() - t0
 
     try:
-        bench = benchmark.check(p, asof)
+        bench = benchmark.check(p, asof, members_from=panel)
     except Exception as e:  # noqa: BLE001 - a reporting check must never stop the day's run
         bench = {"state": "unchecked", "lines": [], "comparisons": [],
                  "note": f"Benchmark check failed ({type(e).__name__}); nothing was compared."}

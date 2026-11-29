@@ -56,18 +56,37 @@ def _line(c: dict, g: dict) -> str:
             f"({c['fund']} {g['fund_return']:+.2%}, index {g['index_return']:+.2%}, {src})")
 
 
-def check(p: Panel, asof, window: int = 5, tolerance: float = 0.005) -> dict:
-    """The benchmark section of the data pack, for the `window` trading days ending `asof`."""
+def _members_return(p: Panel, members_from: Panel | None, asof, window: int) -> pd.Series:
+    """The member rebuild for the days up to `asof`.
+
+    The stored index weights are as of the panel's last day, and the rebuild
+    drifts them back through prices. So it must run on the panel that ends on
+    the weights' date (`members_from`), not on one cut at `asof`, or a replay
+    of an old day treats today's weights as that day's. Later prices only
+    place the weights; this check never feeds a score.
+    """
+    src = members_from if members_from is not None else p
+    start = src.dates[src.dates <= asof][-(window + 2):]
+    if not len(start):
+        return pd.Series(dtype=float)
+    tail = replace(src, close=src.close.loc[start[0]:], volume=pd.DataFrame())
+    return index_from_members(tail).loc[:asof]
+
+
+def check(p: Panel, asof, window: int = 5, tolerance: float = 0.005, members_from: Panel | None = None) -> dict:
+    """The benchmark section of the data pack, for the `window` trading days ending `asof`.
+
+    `members_from`: the uncut panel, whose last day is the date of the stored
+    index weights. Leave it out when `p` already ends there (the live run).
+    """
     asof = pd.Timestamp(asof).normalize()
     dates = p.dates[p.dates <= asof]
     days = dates[-window:]
     comparisons = []
     if p.has("SPY") and len(days):
-        # Only the last few days matter, so rebuild the index from a short slice.
-        tail = replace(p, close=p.close.loc[:asof].iloc[-(window + 2):], volume=pd.DataFrame())
-        members = index_from_members(tail)
-        comparisons.append(_compare("SPY", tail.returns()["SPY"], members, days, asof,
-                                    "members", "S&P 500", tolerance))
+        members = _members_return(p, members_from, asof, window)
+        spy = p.close["SPY"].loc[:asof].dropna().pct_change(fill_method=None)
+        comparisons.append(_compare("SPY", spy, members, days, asof, "members", "S&P 500", tolerance))
     for fund, (series, name) in TWINS.items():
         if not p.has(fund) or not len(days):
             continue
