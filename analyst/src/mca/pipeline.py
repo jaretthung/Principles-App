@@ -27,6 +27,7 @@ INSTRUMENT_CHECKS = {"size", "volume", "own_way"}
 # same evidence describes today's move, which is context only. The UI and the
 # Phase 2 writer read `relation` instead of guessing.
 TODAYS_MOVE_CHECKS = {"size", "own_way"}
+SHOWN_CASES = 40  # past similar days listed case by case on a card
 
 
 def flag_measure(lead: CheckResult) -> str:
@@ -173,9 +174,14 @@ def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
             card["split"] = split
         dates, rule = analogs.similar_move(rets[t], asof)
         if len(dates) and rule:
+            shown = dates[-SHOWN_CASES:]
             card["similar_trigger"] = {
                 "rule": f"days when {t} {rule}",
-                "dates": [d.date().isoformat() for d in dates[-40:]],
+                # `dates` and `cases` list the most recent SHOWN_CASES; `outcomes` and
+                # `n_matches` count every match since `first_date`.
+                "n_matches": len(dates), "first_date": dates[0].date().isoformat(),
+                "dates": [d.date().isoformat() for d in shown],
+                "cases": analogs.cases(p.close[t], shown, asof),
                 "outcomes": analogs.outcomes(p.close[t], dates, asof),
                 "about": "today's one-day move", "relation": relation,
             }
