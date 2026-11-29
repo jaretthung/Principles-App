@@ -57,14 +57,26 @@ def timeline(query: str, timespan: str = "3months") -> pd.Series:
 
 
 def coverage(topics: dict[str, str] | None = None) -> pd.DataFrame:
-    """date x topic frame of coverage shares, stored as macro series 'news:<topic>'."""
-    out, failures = {}, 0
-    for name, q in (topics or TOPICS).items():
+    """date x topic frame of coverage shares, stored as macro series 'news:<topic>'.
+
+    A topic that still fails after its retries is left out, never filled in, and
+    named in `attrs["missing"]`; after two failures in a row GDELT is refusing this
+    address, so the rest are not tried and are named too. The day still runs: the
+    news-spike check covers the topics that came back, and the pack's `news`
+    section says which did not.
+    """
+    topics = topics or TOPICS
+    out, missing, failures = {}, [], 0
+    for name, q in topics.items():
+        if failures >= 2:
+            missing.append(name)
+            continue
         try:
             out[name] = timeline(q)
             failures = 0
         except http.SourceError:
             failures += 1
-            if failures >= 2:
-                break  # GDELT is refusing this address; the news-spike check is skipped today
-    return pd.DataFrame(out)
+            missing.append(name)
+    df = pd.DataFrame(out)
+    df.attrs["missing"] = missing
+    return df

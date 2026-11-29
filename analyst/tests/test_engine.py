@@ -256,3 +256,19 @@ def test_case_returns_are_null_until_the_window_ends():
     out = analogs.cases(close, close.index[[1, 3]], close.index[-1], horizons=(1, 5))
     assert out[0] == {"date": "2024-01-02", "returns": {"1": 102 / 101 - 1, "5": None}}
     assert out[1]["returns"] == {"1": 104 / 103 - 1, "5": None}
+
+
+def test_news_section_names_topics_without_data(panel, plants):
+    from dataclasses import replace
+
+    from mca.data.gdelt import TOPICS
+    from mca.pipeline import news_status
+
+    d = plants.quiet[0]
+    assert news_status(panel, d)["missing_today"] == list(TOPICS)  # the synthetic panel has no news
+    topics = list(TOPICS)
+    nv = pd.DataFrame({t: [1.0, 1.0] for t in topics[:-1]}, index=[panel.dates[panel.dates.get_loc(d) - 1], d])
+    nv[topics[-1]] = [1.0, float("nan")]  # fetched before, not today
+    st = news_status(replace(panel, news_volume=nv), d)
+    assert st["missing_today"] == [topics[-1]] and st["with_data_today"] == len(topics) - 1
+    assert topics[-1] in st["note"] and "covers the other topics" in st["note"]

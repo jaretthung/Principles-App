@@ -124,6 +124,9 @@ def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: boo
             cov = gdelt.coverage()
             if not cov.empty:
                 frames.append(macro_long(cov.rename(columns=lambda c: f"news:{c}"), "gdelt"))
+            if cov.attrs.get("missing"):
+                log_fn(f"  GDELT: no coverage for {len(cov.attrs['missing'])} of {len(gdelt.TOPICS)} topics after "
+                       f"retries: {', '.join(cov.attrs['missing'])} (the day still runs; the pack names them)")
         except SourceError as e:
             log_fn(f"  GDELT: {e}")
     if frames:

@@ -66,6 +66,7 @@ class DailyResult:
     relationship_rows: pd.DataFrame = field(default_factory=pd.DataFrame)
     timings: dict = field(default_factory=dict)
     benchmark: dict = field(default_factory=dict)
+    news: dict = field(default_factory=dict)
 
     def data_pack(self) -> dict[str, Any]:
         """Everything the brief may cite, JSON-safe."""
@@ -80,6 +81,7 @@ class DailyResult:
             "glance": self.glance,
             "macro_glance": self.macro_glance,
             "benchmark": self.benchmark,
+            "news": self.news,
             "cards": self.cards,
             "sector_table": self.sector_table.to_dict("records"),
             "index_drivers": self.drivers.to_dict("records"),
@@ -245,6 +247,22 @@ def attach_timing(result: DailyResult, panel: Panel, sessions: dict[str, dict], 
         c["timing"] = timing.for_card(c, day, sessions, returns, typical)
 
 
+def news_status(p: Panel, asof) -> dict:
+    """Which news topics have a coverage value for the day, so a brief never reads a quiet news-spike
+    check as "no topic spiked" when a topic was never fetched."""
+    from .data.gdelt import TOPICS
+
+    nv = p.news_volume
+    have = [t for t in TOPICS if not nv.empty and t in nv.columns and asof in nv.index and pd.notna(nv.at[asof, t])]
+    missing = [t for t in TOPICS if t not in have]
+    note = None
+    if len(missing) == len(TOPICS):
+        note = "No news-coverage data for this day; the news-spike check did not run."
+    elif missing:
+        note = f"No news-coverage data for {', '.join(missing)}; the news-spike check covers the other topics."
+    return {"topics": len(TOPICS), "with_data_today": len(have), "missing_today": missing, "note": note}
+
+
 def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False) -> DailyResult:
     s = settings or Settings()
     th, w = s.thresholds, s.windows
@@ -300,7 +318,7 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
         features=feat.loc[asof].to_dict() if asof in feat.index else {},
         analog_days=analog_days, analog_outcomes=analog_out,
         edges=decompose.edges(p, asof),
-        suspects=sus, benchmark=bench,
+        suspects=sus, benchmark=bench, news=news_status(p, asof),
     )
     cm_tickers = result.comovement.get("tickers", [])
     if with_relationships and cm_tickers:

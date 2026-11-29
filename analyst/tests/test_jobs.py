@@ -1,5 +1,6 @@
 """The jobs end to end, with every provider replaced by synthetic answers."""
 
+import json
 from datetime import timedelta
 
 import numpy as np
@@ -74,6 +75,25 @@ def test_bootstrap_then_daily_run(tmp_path, fake_sources, panel):
     text = (tmp_path / "reports" / f"{day}.txt").read_text()
     assert "flags today" in text and "Consumer Price Index" in text
     assert (tmp_path / "cache" / "results" / f"{day}.json").exists()
+
+
+def test_daily_run_saves_when_news_topics_never_recover(tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+
+    def coverage(topics=None):
+        df = pd.DataFrame()
+        df.attrs["missing"] = list(gdelt.TOPICS)
+        return df
+
+    monkeypatch.setattr(gdelt, "coverage", coverage)
+    logged = []
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append) == 0
+    pack = json.loads((tmp_path / "cache" / "results" / f"{day}.json").read_text())
+    assert pack["news"]["missing_today"] == list(gdelt.TOPICS) and "did not run" in pack["news"]["note"]
+    assert any("GDELT: no coverage for" in str(m) for m in logged)
 
 
 def test_holiday_is_a_clean_no_op(tmp_path, fake_sources, panel, monkeypatch):
