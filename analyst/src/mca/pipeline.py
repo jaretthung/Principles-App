@@ -6,6 +6,7 @@ the brief must come from it, which is what the validator will check.
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -107,6 +108,28 @@ def _macro_glance(p: Panel, asof) -> dict:
     return out
 
 
+def card_slug(check: str, subject: str) -> str:
+    """`check` and `subject` as lower-case letters, digits and single hyphens: safe inside {{card:<id>.path}}."""
+    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]", "-", f"{check}-{subject}".lower())).strip("-")
+
+
+def assign_card_ids(cards: list[dict]) -> None:
+    """Give each card a stable id, unique within the day.
+
+    Phase 2's prose and the UI address cards by id, never by list position,
+    because the ranking can change. Different subjects can slug alike
+    (BRK.B and BRK-B), so a repeat gets -2, -3 ... in ranking order.
+    """
+    used: set[str] = set()
+    for c in cards:
+        base = cid = card_slug(c["check"], c["subject"])
+        k = 2
+        while cid in used:  # also covers a suffixed id meeting a real slug
+            cid, k = f"{base}-{k}", k + 1
+        used.add(cid)
+        c["id"] = cid
+
+
 def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
     lead = cl.lead
     card: dict[str, Any] = {
@@ -170,6 +193,7 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
     flagged = [r for r in results if r.flagged]
     clusters = flags.cluster_flags(flagged, rets, asof, th.cluster_corr, w.corr)
     cards = [_card(p, c, rets, asof) for c in clusters[: th.max_cards]]
+    assign_card_ids(cards)
     tm["cards"] = time.perf_counter() - t0
 
     feat = features.compute(p)
