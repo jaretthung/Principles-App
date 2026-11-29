@@ -14,6 +14,7 @@ from . import config, jobs
 from .pipeline import run_day
 from .report import render
 from .stats import history_test
+from .stats.types import clean
 from .store import CacheStore, open_store
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -60,7 +61,7 @@ def cmd_replay(a, s):
     dull = [d.date().isoformat() for d in jobs.dull_days(panel, a.dull)] if a.dull else []
     out = Path(a.reports)
     out.mkdir(parents=True, exist_ok=True)
-    rows = []
+    rows, bench_lines = [], []
     for d in known + dull:
         ts = pd.Timestamp(d)
         if ts not in panel.dates:
@@ -69,15 +70,24 @@ def cmd_replay(a, s):
         res = run_day(panel, ts, s)
         (out / f"replay-{d}.txt").write_text(render(res))
         (out / f"replay-{d}.json").write_text(json.dumps(res.data_pack(), indent=1))
-        kind = "dull" if d in dull else "known"
+        kind = "dull" if d in dull else ("known" if d in jobs.KNOWN_DAYS else "asked")
         # A known day must stand out. A single dull day may be "busy" by chance (with ~5 flags
         # expected, 10 or more turn up about 4% of the time); it must not be "unusual".
-        ok = res.chance.verdict == "unusual" if kind == "known" else res.chance.verdict != "unusual"
-        rows.append((d, kind, res.chance.flags, res.chance.expected, res.chance.verdict, "PASS" if ok else "CHECK",
-                     ", ".join(c["subject"] for c in res.cards[:4])))
-    print(f"{'date':<11} {'kind':<6} {'flags':>5} {'chance':>6}  {'verdict':<8} {'gate':<5} top cards")
-    for d, k, f, e, v, g, top in rows:
-        print(f"{d:<11} {k:<6} {f:>5} {e:>6.1f}  {v:<8} {g:<5} {top}")
+        # Any other date asked for is just reported: there is no expected verdict to hold it to.
+        if kind == "asked":
+            gate = "-"
+        else:
+            ok = res.chance.verdict == "unusual" if kind == "known" else res.chance.verdict != "unusual"
+            gate = "PASS" if ok else "CHECK"
+        rows.append((d, kind, res.chance.flags, res.chance.expected, res.chance.verdict, gate,
+                     ", ".join(c["subject"] for c in res.cards[:4]), res.benchmark.get("state_today", "?")))
+        bench_lines += [f"  {d}: {line}" for line in res.benchmark.get("lines", []) if f" on {d} (" in line]
+    print(f"{'date':<11} {'kind':<6} {'flags':>5} {'chance':>6}  {'verdict':<8} {'gate':<5} {'bench day':<9} top cards")
+    for d, k, f, e, v, g, top, b in rows:
+        print(f"{d:<11} {k:<6} {f:>5} {e:>6.1f}  {v:<8} {g:<5} {b:<9} {top}")
+    if bench_lines:
+        print("\nbenchmark gaps on the replayed days (reported, not corrected):")
+        print("\n".join(bench_lines))
     calm = [r for r in rows if r[1] == "dull"]
     calibrated = True
     if calm:
@@ -88,7 +98,31 @@ def cmd_replay(a, s):
         print(f"\ndull days: {got:.1f} flags on average, {exp:.1f} expected by chance: "
               + ("PASS" if calibrated else "CHECK (more false alarms than the thresholds promise)"))
     print(f"\nReports written to {out}/replay-*.txt")
-    return 0 if calibrated and all(r[5] == "PASS" for r in rows) else 1
+    return 0 if calibrated and all(r[5] != "CHECK" for r in rows) else 1
+
+
+def cmd_calibrate(a, s):
+    import time
+
+    from . import calibration
+
+    panel = _store(s).load_panel()
+    dates = list(panel.dates[-a.days:])
+    known = [pd.Timestamp(d) for d in jobs.KNOWN_DAYS if pd.Timestamp(d) in panel.dates]
+    t0 = time.perf_counter()
+    print(f"scoring {len(dates)} days ({dates[0].date()} to {dates[-1].date()}) and {len(known)} known days, "
+          f"{a.workers or 'all'} workers")
+    rows = calibration.score_days(panel, dates, s, a.workers or None)
+    known_rows = calibration.score_days(panel, known, s, 1, log_fn=lambda *_: None)
+    print(f"scored in {(time.perf_counter() - t0) / 60:.1f} minutes")
+    rep = calibration.report(rows, known_rows, holdout=a.holdout)
+    text = calibration.render(rep)
+    print("\n" + text)
+    out = Path(a.reports)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "calibration.txt").write_text(text)
+    (out / "calibration.json").write_text(json.dumps({"report": clean(rep), "days": rows, "known": known_rows}, indent=1))
+    return 0
 
 
 def cmd_verify(a, s):
@@ -198,6 +232,13 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--compare-benchmark", action="store_true",
                     help="run each date twice, SPY as traded and SPY following FRED's S&P 500 on days they part")
     rp.set_defaults(fn=cmd_replay)
+
+    cb = sub.add_parser("calibrate", help="measure realised flag rates and the verdict cut-offs over many days (read-only)")
+    cb.add_argument("--days", type=int, default=750, help="trading days to score, ending at the latest")
+    cb.add_argument("--holdout", type=int, default=250, help="most recent days kept out of fitting cut-offs")
+    cb.add_argument("--workers", type=int, default=0, help="processes (0: one per CPU)")
+    cb.add_argument("--reports", default="reports")
+    cb.set_defaults(fn=cmd_calibrate)
 
     v = sub.add_parser("verify", help="Phase 0's gate: compare stored returns with a second source")
     v.add_argument("--tickers", default="SPY,QQQ,AAPL,NVDA,TLT")

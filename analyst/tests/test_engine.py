@@ -198,3 +198,16 @@ def test_card_id_clashes_get_suffixes():
     cards = [{"check": "size", "subject": s} for s in ["BRK.B", "BRK-B", "brk b"]] + [{"check": "size", "subject": "BRK.B-2"}]
     assign_card_ids(cards)
     assert [c["id"] for c in cards] == ["size-brk-b", "size-brk-b-2", "size-brk-b-3", "size-brk-b-2-2"]
+
+
+def test_named_busy_day_scores_busy(panel, plants):
+    from mca.pipeline import run_day
+
+    res = run_day(panel, plants.busy)
+    assert res.chance.verdict == "busy", (res.chance.flags, res.chance.expected)
+
+
+def test_cards_rank_by_the_count_they_show(day_results):
+    for res in day_results.values():
+        shown = [c["lead"]["n_as_extreme"] / c["lead"]["n_history"] for c in res.cards]
+        assert shown == sorted(shown), shown

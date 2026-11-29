@@ -85,8 +85,17 @@ def _ticker(subject: str) -> str | None:
     return subject
 
 
+def shown_share(r: CheckResult) -> float:
+    """The rarity a reader is shown: the share of past days at least as extreme (ties counted whole)."""
+    if r.n_as_extreme is not None and r.n_history:
+        return r.n_as_extreme / r.n_history
+    return r.tail
+
+
 def rank_key(r: CheckResult) -> tuple[float, float]:
-    return (r.tail, -abs(r.z))
+    """Rarest first, by the count the card displays, so "as extreme on 5 days" never sits below "6 days".
+    Ties (several records, say) go to the larger robust z."""
+    return (shown_share(r), -abs(r.z))
 
 
 def cluster_flags(

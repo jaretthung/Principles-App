@@ -28,6 +28,9 @@ class Plants:
     volume_spike: pd.Timestamp     # one stock trades 8x volume on a normal price day
     volume_ticker: str = "KTOS"
     quiet: list[pd.Timestamp] = field(default_factory=list)  # untouched days
+    # Not planted: an ordinary day that scores "busy" by chance (a currency cluster, 10 flags
+    # against 5.2 expected). For fixtures that need the verdict between quiet and unusual.
+    busy: pd.Timestamp | None = None
 
 
 def _garch(n: int, rng: np.random.Generator, omega=0.02, a=0.08, b=0.90, df=4, scale=1.0) -> np.ndarray:
@@ -66,6 +69,7 @@ def make_panel(start="2010-01-04", end="2025-06-30", seed: int = 7) -> tuple[Pan
         stock_bond_break=dates[-250],
         volume_spike=dates[-150],
         quiet=[dates[-300], dates[-200], dates[-100], dates[-50]],
+        busy=pd.Timestamp("2024-06-04"),
     )
     # Plant 1: the chip factor alone falls ~7%; the rest of the market is ordinary.
     chip_f[n - 400] = -0.07

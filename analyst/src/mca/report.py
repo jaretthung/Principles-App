@@ -117,6 +117,16 @@ def render(res: DailyResult) -> str:
         L.append("A quiet day is a valid result. Nothing below is more unusual than chance would produce.")
     L.append("")
 
+    b = pack.get("benchmark") or {}
+    if b.get("lines") or b.get("state") == "unchecked":
+        L.append("BENCHMARK")
+        L += [f"  {line}" for line in b.get("lines", [])]
+        if b.get("note"):
+            L.append(f"  {b['note']}")
+        if b.get("lines"):
+            L.append("  Scores use SPY as traded; a gap is reported, not corrected.")
+        L.append("")
+
     L.append("THE DAY AT A GLANCE")
     L += _table([[g["ticker"], pct(g["return"]), num(g["z"]), pct(g["percentile"], 1, sign=False)] for g in pack["glance"]],
                 ["ticker", "return", "robust z", "percentile"])
