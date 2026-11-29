@@ -211,6 +211,27 @@ def cmd_intraday(a, s):
             print(fl.to_string(index=False))
         b = q("select date, status from briefs order by date desc limit 20")
         print("\nbriefs:", b.to_dict("records"))
+        if a.brief:
+            row = q("select data_pack, pack_hash, updated_at from briefs where date = %s", (a.brief,)) \
+                if st.has_brief_columns() else q("select data_pack, null as pack_hash, updated_at from briefs "
+                                                 "where date = %s", (a.brief,))
+            if row.empty:
+                print(f"\nno brief stored for {a.brief}")
+            else:
+                pk = row.iloc[0]["data_pack"]
+                pk = pk if isinstance(pk, dict) else json.loads(pk)
+                ch, bm = pk["chance"], pk.get("benchmark") or {}
+                print(f"\nBRIEF {a.brief} (updated {row.iloc[0]['updated_at']}, pack_hash {row.iloc[0]['pack_hash']})")
+                print(f"  {ch['flags']} flags, {ch['expected']:.2f} expected, {ch['tests']} tests, verdict {ch['verdict']}; "
+                      f"benchmark {bm.get('state')} / today {bm.get('state_today')}; {len(pk['cards'])} cards")
+                for c in pk["cards"]:
+                    t = c.get("timing") or {}
+                    how = (t.get("status") or "n/a") if t.get("applicable") else "not applicable"
+                    extra = t.get("reason") or ""
+                    if t.get("status") == "ok":
+                        extra = (f"half {t['reached']['p50']}, overnight {t['shares']['overnight']:.0%}, "
+                                 f"{t['path']['shape']}, {t['bars']}/{t['bars_expected']} bars")
+                    print(f"  {c['id']:<28} {c['check']:<12} {str(c.get('display')):<18} timing {how}: {extra}")
     else:
         print("no DATABASE_URL: the local cache is not checked")
     if a.time:
@@ -393,6 +414,7 @@ def main(argv: list[str] | None = None) -> int:
 
     it = sub.add_parser("intraday", help="intraday bar coverage in the database, and an optional EODHD probe (read-only)")
     it.add_argument("--probe", default="", help="TICKER@YYYY-MM-DD,... to fetch from EODHD and describe (not stored)")
+    it.add_argument("--brief", default="", help="YYYY-MM-DD: summarise the stored brief's cards and their timing")
     it.add_argument("--time", default="", help="TICKER@YYYY-MM-DD,... to time from EODHD bars, as a size card (not stored)")
     it.set_defaults(fn=cmd_intraday)
 

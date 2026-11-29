@@ -249,9 +249,10 @@ def test_intraday_coverage_command_reads_the_tables(pg_url, panel, plants, monke
     s.upsert_intraday(t, bars)
     s.close()
     monkeypatch.setenv("DATABASE_URL", pg_url)
-    assert cli.main(["intraday"]) == 0
+    assert cli.main(["intraday", "--brief", str(day.date())]) == 0
     out = capsys.readouterr().out
     assert "'n': 2" in out and t in out and "flagged rows in anomalies" in out
+    assert f"BRIEF {day.date()}" in out and "verdict" in out and "timing" in out
 
 
 def _fake_intraday(panel):
