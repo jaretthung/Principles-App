@@ -43,6 +43,7 @@ class DailyResult:
     analog_outcomes: dict
     edges: pd.DataFrame
     suspects: pd.DataFrame
+    relationship_rows: pd.DataFrame = field(default_factory=pd.DataFrame)
     timings: dict = field(default_factory=dict)
 
     def data_pack(self) -> dict[str, Any]:
@@ -132,7 +133,22 @@ def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
     return card
 
 
-def run_day(panel: Panel, asof, settings: Settings | None = None) -> DailyResult:
+def tracked_pairs(p: Panel, tickers: list[str]) -> list[tuple[str, str]]:
+    """Each name against SPY and against its usual driver, plus the watched pairs."""
+    from .universe import WATCHED_PAIRS
+
+    out: dict[tuple[str, str], None] = {}
+    for t in tickers:
+        for other in ("SPY", checks.driver_for(p, t)):
+            if other and other != t and p.has(other):
+                out[(other, t)] = None
+    for a, b in WATCHED_PAIRS:
+        if p.has(a) and p.has(b):
+            out[(a, b)] = None
+    return list(out)
+
+
+def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False) -> DailyResult:
     s = settings or Settings()
     th, w = s.thresholds, s.windows
     asof = pd.Timestamp(asof).normalize()
@@ -181,6 +197,9 @@ def run_day(panel: Panel, asof, settings: Settings | None = None) -> DailyResult
         edges=decompose.edges(p, asof),
         suspects=sus,
     )
+    cm_tickers = result.comovement.get("tickers", [])
+    if with_relationships and cm_tickers:
+        result.relationship_rows = comovement.relationship_rows(rets, tracked_pairs(p, cm_tickers), asof, w.comovement)
     tm["total"] = time.perf_counter() - t0
     result.timings = tm
     return result

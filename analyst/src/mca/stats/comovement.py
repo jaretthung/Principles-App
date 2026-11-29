@@ -122,25 +122,32 @@ def correlation_changes(rets: pd.DataFrame, tickers: list[str], asof, window: in
     return df.reindex(df["change"].abs().sort_values(ascending=False).index).head(top).reset_index(drop=True)
 
 
-def relationship_rows(rets: pd.DataFrame, tickers: list[str], asof, windows=(20, 60, 250), benchmark: str = "SPY") -> pd.DataFrame:
-    """Long rows for the `relationships` table: one per pair per window."""
+def relationship_rows(rets: pd.DataFrame, pairs: list[tuple[str, str]], asof, windows=(20, 60, 250)) -> pd.DataFrame:
+    """Long rows for the `relationships` table: one per tracked pair per window.
+
+    Only tracked pairs are stored (each name against SPY and its usual driver,
+    plus the watched pairs), about 300 rows a day. The full matrix is cheap to
+    recompute and would cost ~600,000 rows a year.
+    """
     rows = []
+    tickers = sorted({t for pr in pairs for t in pr if t in rets.columns})
     for w in windows:
         c = correlation_matrix(rets, tickers, asof, w)
         win = _window(rets, tickers, asof, w)
         lag = win.shift(1)
-        for i, a in enumerate(tickers):
-            for b in tickers[i + 1:]:
-                corr = c.at[a, b]
-                if not np.isfinite(corr):
-                    continue
-                va = win[a].var()
-                beta = win[b].cov(win[a]) / va if va > 0 else np.nan  # b's move per 1% move in a
-                rows.append({
-                    "date": pd.Timestamp(asof).date(), "a": a, "b": b, "window": w,
-                    "correlation": float(corr), "beta": float(beta),
-                    "lead_a_to_b": float(lag[a].corr(win[b])), "lead_b_to_a": float(lag[b].corr(win[a])),
-                })
+        for a, b in pairs:
+            if a not in c.index or b not in c.index:
+                continue
+            corr = c.at[a, b]
+            if not np.isfinite(corr):
+                continue
+            va = win[a].var()
+            beta = win[b].cov(win[a]) / va if va > 0 else np.nan  # b's move per 1% move in a
+            rows.append({
+                "date": pd.Timestamp(asof).date(), "a": a, "b": b, "window": w,
+                "correlation": float(corr), "beta": float(beta),
+                "lead_a_to_b": float(lag[a].corr(win[b])), "lead_b_to_a": float(lag[b].corr(win[a])),
+            })
     return pd.DataFrame(rows)
 
 

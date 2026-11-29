@@ -1,0 +1,164 @@
+"""Command line: `mca <command>`. Run `mca -h` for the list."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+from . import config, jobs
+from .pipeline import run_day
+from .report import render
+from .stats import history_test
+from .store import CacheStore, open_store
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def _store(s: config.Settings):
+    return open_store(s.database_url, s.cache_dir)
+
+
+def cmd_demo(a, s):
+    from .synthetic import make_panel
+
+    panel, plants = make_panel()
+    day = pd.Timestamp(a.date) if a.date else plants.chip_crash
+    print("SYNTHETIC DATA: a made-up market with planted shocks, for checking the engine.\n")
+    print(render(run_day(panel, day, s)))
+    return 0
+
+
+def cmd_bootstrap(a, s):
+    jobs.bootstrap(s, _store(s), years=a.years, tickers=a.tickers.split(",") if a.tickers else None)
+    return 0
+
+
+def cmd_run(a, s):
+    day = pd.Timestamp(a.date).date() if a.date else None
+    return jobs.run_daily(s, _store(s), day, Path(a.reports))
+
+
+def cmd_analyse(a, s):
+    jobs.analyse(s, _store(s), pd.Timestamp(a.date), Path(a.reports))
+    return 0
+
+
+def cmd_replay(a, s):
+    store = _store(s)
+    panel = store.load_panel()
+    known = a.dates or list(jobs.KNOWN_DAYS)
+    dull = [d.date().isoformat() for d in jobs.dull_days(panel, a.dull)] if a.dull else []
+    out = Path(a.reports)
+    out.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for d in known + dull:
+        ts = pd.Timestamp(d)
+        if ts not in panel.dates:
+            print(f"{d}: not a trading day in the stored history")
+            continue
+        res = run_day(panel, ts, s)
+        (out / f"replay-{d}.txt").write_text(render(res))
+        (out / f"replay-{d}.json").write_text(json.dumps(res.data_pack(), indent=1))
+        kind = "dull" if d in dull else "known"
+        ok = res.chance.verdict == "unusual" if kind == "known" else res.chance.verdict == "quiet"
+        rows.append((d, kind, res.chance.flags, res.chance.expected, res.chance.verdict, "PASS" if ok else "CHECK",
+                     ", ".join(c["subject"] for c in res.cards[:4])))
+    print(f"{'date':<11} {'kind':<6} {'flags':>5} {'chance':>6}  {'verdict':<8} {'gate':<5} top cards")
+    for d, k, f, e, v, g, top in rows:
+        print(f"{d:<11} {k:<6} {f:>5} {e:>6.1f}  {v:<8} {g:<5} {top}")
+    print(f"\nReports written to {out}/replay-*.txt")
+    return 0 if all(r[5] == "PASS" for r in rows) else 1
+
+
+def cmd_verify(a, s):
+    return jobs.verify(_store(s), a.tickers.split(","), a.days)
+
+
+def cmd_history_test(a, s):
+    spec = json.loads(Path(a.spec).read_text() if Path(a.spec).exists() else a.spec)
+    res = history_test.run(_store(s).load_panel(), spec, a.asof)
+    print(json.dumps(res, indent=1, default=str))
+    return 0
+
+
+def cmd_sectors(a, s):
+    meta = jobs.build_instruments()
+    _store(s).upsert_instruments(meta)
+    return 0
+
+
+def cmd_db_init(a, s):
+    import psycopg
+
+    if not s.database_url:
+        print("DATABASE_URL is not set")
+        return 1
+    with psycopg.connect(s.database_url, autocommit=True) as c:
+        exists = c.execute("select to_regclass('public.instruments')").fetchone()[0]
+        if exists and not a.force:
+            print("tables already exist; nothing to do")
+            return 0
+        for m in sorted((ROOT / "supabase" / "migrations").glob("*.sql")):
+            print(f"applying {m.name}")
+            c.execute(m.read_text())
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    p = argparse.ArgumentParser(prog="mca", description="Market Close Analyst: data job and statistics engine")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    d = sub.add_parser("demo", help="print a report for a synthetic market (no keys needed)")
+    d.add_argument("--date")
+    d.set_defaults(fn=cmd_demo)
+
+    b = sub.add_parser("bootstrap", help="Phase 0: load the sector table and 20-30 years of history")
+    b.add_argument("--years", type=int, default=30)
+    b.add_argument("--tickers", help="comma-separated subset (default: universe + S&P 500)")
+    b.set_defaults(fn=cmd_bootstrap)
+
+    r = sub.add_parser("run", help="the daily job: fetch today's data, analyse, save, write the report")
+    r.add_argument("--date", help="YYYY-MM-DD (default: today, US/Eastern)")
+    r.add_argument("--reports", default="reports")
+    r.set_defaults(fn=cmd_run)
+
+    an = sub.add_parser("analyse", help="analyse a stored day without fetching anything")
+    an.add_argument("date")
+    an.add_argument("--reports", default="reports")
+    an.set_defaults(fn=cmd_analyse)
+
+    rp = sub.add_parser("replay", help="Phase 1's gate: replay known days and dull days")
+    rp.add_argument("dates", nargs="*", help=f"default: {', '.join(jobs.KNOWN_DAYS)}")
+    rp.add_argument("--dull", type=int, default=5, help="also replay this many calm recent days")
+    rp.add_argument("--reports", default="reports")
+    rp.set_defaults(fn=cmd_replay)
+
+    v = sub.add_parser("verify", help="Phase 0's gate: compare stored returns with a second source")
+    v.add_argument("--tickers", default="SPY,QQQ,AAPL,NVDA,TLT")
+    v.add_argument("--days", type=int, default=250)
+    v.set_defaults(fn=cmd_verify)
+
+    h = sub.add_parser("history-test", help="score a principle spec (JSON file or string) against history")
+    h.add_argument("spec")
+    h.add_argument("--asof")
+    h.set_defaults(fn=cmd_history_test)
+
+    sc = sub.add_parser("sectors", help="rebuild the sector and index-weight lookup table")
+    sc.set_defaults(fn=cmd_sectors)
+
+    di = sub.add_parser("db-init", help="create the tables in DATABASE_URL (or use the Supabase CLI)")
+    di.add_argument("--force", action="store_true")
+    di.set_defaults(fn=cmd_db_init)
+
+    a = p.parse_args(argv)
+    return a.fn(a, config.load())
+
+
+if __name__ == "__main__":
+    sys.exit(main())

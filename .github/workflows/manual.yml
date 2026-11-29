@@ -1,0 +1,47 @@
+name: Manual tasks
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "What to run"
+        type: choice
+        options: [db-init, bootstrap, verify, replay, sectors]
+        default: replay
+      args:
+        description: "Extra arguments, e.g. '--years 25' or '2020-03-16 2024-08-05 --dull 5'"
+        required: false
+
+jobs:
+  task:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: analyst
+    env:
+      EODHD_API_KEY: ${{ secrets.EODHD_API_KEY }}
+      FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+      FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.12 && uv pip install -e .
+      - name: mca ${{ inputs.task }}
+        env:
+          TASK: ${{ inputs.task }}
+          ARGS: ${{ inputs.args }}
+        run: |
+          # ARGS is split into words on purpose; only you can type it.
+          # shellcheck disable=SC2086
+          case "$TASK" in
+            replay) .venv/bin/mca replay $ARGS --reports reports ;;
+            *)      .venv/bin/mca "$TASK" $ARGS ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ inputs.task }}-${{ github.run_id }}
+          path: analyst/reports/
+          if-no-files-found: ignore

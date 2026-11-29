@@ -1,0 +1,105 @@
+# Market Close Analyst
+
+Every trading day after the close, this measures what moved, flags what was
+statistically unusual, finds the past days that looked most similar, and
+(from Phase 2) asks Claude to explain it and you to learn from it.
+
+This repository holds **Phase 0 (foundations) and Phase 1 (the statistics
+engine)**. Code does the arithmetic. Nothing here calls a language model.
+
+```
+analyst/                 Python: data job, statistics engine, tests
+  src/mca/data/          one client per source (EODHD, FRED, Treasury, Finnhub, GDELT, S&P 500 list, Fed calendar, Stooq)
+  src/mca/stats/         robust z and percentile, the nine checks, flags, sector split, co-movement, events, analogs, history test
+  src/mca/pipeline.py    one trading day, start to finish -> the data pack
+  src/mca/report.py      the Phase 1 output: a plain-text report built only from the data pack
+supabase/migrations/     the database schema, with row level security
+.github/workflows/       CI, the 6:15 pm ET daily job, manual tasks
+```
+
+## Try it without any keys
+
+```bash
+cd analyst && uv venv && uv pip install -e ".[dev]"
+```
+
+```bash
+.venv/bin/mca demo
+```
+
+The demo runs on a **synthetic** market with planted shocks: a chip-stock
+crash, stocks and bonds falling together, a volume spike. It shows what a
+report looks like. Nothing learned from it applies to real markets.
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+Set `MCA_TEST_DATABASE_URL` to a scratch Postgres server to include the schema
+and row-level-security tests (CI does this automatically).
+
+## Set it up for real
+
+1. **Keys.** EODHD (your EOD + Intraday plan), a free FRED key, a free Finnhub key.
+2. **Database.** Create a Supabase project. Copy the *Session pooler*
+   connection string (GitHub's runners cannot reach the direct, IPv6-only one).
+3. **GitHub secrets.** Add `EODHD_API_KEY`, `FRED_API_KEY`, `FINNHUB_API_KEY`
+   and `DATABASE_URL` under Settings > Secrets and variables > Actions.
+4. **Create the tables.** Actions > Manual tasks > `db-init`. (Or paste
+   `supabase/migrations/*.sql` into the Supabase SQL editor.)
+5. **Load history.** Manual tasks > `bootstrap`. About 600 EODHD calls,
+   well inside the 100,000 a day limit.
+6. **Phase 0 gate.** Manual tasks > `verify`. This compares five tickers'
+   daily returns with Stooq, a second free source. Also eyeball a few against a
+   public chart.
+7. **Phase 1 gate.** Manual tasks > `replay`. This replays March 16, 2020,
+   August 5, 2024 and April 4, 2025, which should come out *unusual*, plus five
+   calm recent days, which should come out *quiet*. The reports are attached to
+   the run.
+8. The **Daily close** workflow then runs every weekday at 6:15 pm ET.
+
+## How a flag is decided
+
+A move is flagged only when two measures agree:
+
+- **Robust z-score** of at least 3. This is today minus the median of the
+  past year, divided by 1.4826 × the median absolute deviation, so one crash
+  cannot stretch the ruler.
+- **Ten-year percentile** of at least 99%. This is counted straight from
+  history, because real returns have fatter tails than the bell curve.
+
+Every test, flagged or not, is counted. The report prints
+*flags vs expected by chance* (tests × 1%) and groups flags on instruments
+that usually move together into one card. Every function scores a day using
+only data from before it, and a test proves it: changing future prices leaves
+past results unchanged.
+
+## Storage budget (Supabase free tier: 500 MB)
+
+The universe (~106 instruments) keeps 30 years of history. The other S&P 500
+members keep 11 years, which is what the ten-year percentile for the movers list
+needs. That is roughly 2.2 million price rows, about 300 MB with indexes. The
+relationships table stores only tracked pairs (~300 rows a day). Unremarkable
+check results are stored without their detail.
+
+## Where this differs from the plan
+
+- **20 tables, not 19.** Intraday bars have their own `prices_intraday` table
+  instead of sharing `prices_daily`.
+- **Consensus forecasts** are not in any feed, so the data-surprise check runs
+  only where `calendar_events.expected` is filled. Phase 2 fills it from cited
+  news coverage.
+- **Lead-lag** is next-day only from daily bars. "Does TSM's morning tell you
+  anything about SOXX by the close?" needs intraday history, which builds up
+  from flagged days onward. The list uses a multiple-comparison bar, so the
+  ~1,500 pairs tried do not produce ~75 chance hits.
+- **FOMC dates** are parsed from the Fed's calendar page. If its layout
+  changes, the job warns and carries on.
+- **Similar story** analogs (the episode library) are Phase 2, since they are
+  Claude's job.
+
+## Next: Phase 2
+
+Claude writes the cards from the data pack (`briefs.data_pack`) using web
+search, a validator checks every number against it, the timing test runs on
+the stored intraday bars, and the reading view is built in Next.js.

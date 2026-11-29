@@ -1,0 +1,390 @@
+"""Where data lives: Postgres (Supabase) in production, Parquet files locally.
+
+Both stores take the same long-format frames and return the same Panel,
+so the engine never knows which one it is reading.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Iterable, Protocol
+
+import numpy as np
+import pandas as pd
+
+from .panel import Panel
+from .stats.types import clean
+
+log = logging.getLogger(__name__)
+
+PRICE_COLS = ["ticker", "date", "open", "high", "low", "close", "adj_close", "volume", "source"]
+MACRO_COLS = ["series", "date", "value", "source"]
+EVENT_COLS = ["event_key", "name", "date", "time_et", "ticker", "actual", "expected", "prior", "unit", "source", "source_url"]
+INSTRUMENT_COLS = ["name", "asset_class", "sector", "industry", "index_weight", "is_sp500", "in_universe", "stands_for", "exchange"]
+
+
+class Store(Protocol):
+    def upsert_instruments(self, df: pd.DataFrame) -> None: ...
+    def upsert_prices(self, df: pd.DataFrame) -> None: ...
+    def upsert_intraday(self, ticker: str, df: pd.DataFrame) -> None: ...
+    def upsert_macro(self, df: pd.DataFrame) -> None: ...
+    def upsert_events(self, df: pd.DataFrame) -> None: ...
+    def instruments(self) -> pd.DataFrame: ...
+    def load_panel(self, start: str | None = None) -> Panel: ...
+    def save_day(self, result, report_text: str) -> None: ...
+
+
+def _py(v):
+    """A database-ready Python value: NaN/NA -> None, numpy -> Python, Timestamp -> datetime."""
+    if v is None or v is pd.NA or v is pd.NaT:
+        return None
+    if isinstance(v, pd.Timestamp):
+        return v.to_pydatetime()
+    if isinstance(v, np.generic):
+        v = v.item()
+    if isinstance(v, float) and not np.isfinite(v):
+        return None
+    return v
+
+
+# ---------------------------------------------------------------- shaping
+def prices_long(ticker: str, bars: pd.DataFrame, source: str = "eodhd") -> pd.DataFrame:
+    """A history frame (date index, open..volume) -> long rows for one ticker."""
+    df = bars.copy()
+    df.index.name = "date"
+    df = df.reset_index()
+    df["ticker"] = ticker
+    df["source"] = source
+    if "adj_close" not in df.columns:
+        df["adj_close"] = df.get("close")
+    for c in PRICE_COLS:
+        if c not in df.columns:
+            df[c] = np.nan
+    return df[PRICE_COLS]
+
+
+def macro_long(wide: pd.DataFrame, source: str) -> pd.DataFrame:
+    df = wide.copy()
+    df.index.name = "date"
+    out = df.reset_index().melt(id_vars="date", var_name="series", value_name="value").dropna(subset=["value"])
+    out["source"] = source
+    return out[MACRO_COLS]
+
+
+def build_panel(prices: pd.DataFrame, macro: pd.DataFrame, meta: pd.DataFrame, events: pd.DataFrame) -> Panel:
+    prices = prices.copy()
+    prices["date"] = pd.to_datetime(prices["date"])
+    px = prices["adj_close"].where(prices["adj_close"].notna(), prices["close"])
+    close = prices.assign(px=px).pivot_table(index="date", columns="ticker", values="px", aggfunc="last")
+    volume = prices.pivot_table(index="date", columns="ticker", values="volume", aggfunc="last")
+    news = pd.DataFrame()
+    mac = pd.DataFrame()
+    if not macro.empty:
+        macro = macro.copy()
+        macro["date"] = pd.to_datetime(macro["date"])
+        wide = macro.pivot_table(index="date", columns="series", values="value", aggfunc="last")
+        news_cols = [c for c in wide.columns if str(c).startswith("news:")]
+        news = wide[news_cols].rename(columns=lambda c: c.split(":", 1)[1])
+        mac = wide.drop(columns=news_cols)
+    if not events.empty:
+        events = events.copy()
+        events["date"] = pd.to_datetime(events["date"])
+    return Panel(close=close, volume=volume.reindex(close.index), macro=mac, meta=meta,
+                 events=events, news_volume=news.dropna(how="all"))
+
+
+def _anomaly_rows(result) -> list[dict]:
+    cluster_of: dict[int, int] = {}
+    for i, cl in enumerate(result.clusters, 1):
+        for m in cl.members:
+            cluster_of[id(m)] = i
+    rows = []
+    for r in result.results:
+        rows.append({
+            "date": result.date.date(), "check_type": r.check, "subject": r.subject,
+            "value": r.value, "z": r.z, "percentile": r.percentile, "n_history": r.n_history,
+            "direction": r.direction, "alpha": r.alpha, "flagged": r.flagged,
+            "cluster": cluster_of.get(id(r)),
+            # Ordinary results keep their numbers but not their detail, to save space.
+            "detail": json.dumps(clean(r.detail)) if (r.flagged or r.tail < 0.05) else "{}",
+        })
+    return rows
+
+
+def _analog_rows(result) -> list[dict]:
+    d = result.date.date()
+    rows = []
+    if not result.analog_days.empty:
+        rows.append({
+            "date": d, "method": "conditions", "subject": "", "rule": "15 closest days on the daily features",
+            "matched": json.dumps(clean(result.analog_days.assign(date=result.analog_days["date"].astype(str)).to_dict("records"))),
+            "outcomes": json.dumps(clean(result.analog_outcomes)),
+        })
+    for c in result.cards:
+        st = c.get("similar_trigger")
+        if st:
+            rows.append({"date": d, "method": "trigger", "subject": c["subject"], "rule": st["rule"],
+                         "matched": json.dumps(st["dates"]), "outcomes": json.dumps(clean(st["outcomes"]))})
+    return rows
+
+
+# ------------------------------------------------------------- Parquet store
+class CacheStore:
+    """Local Parquet files. Good for development and for replays without a database."""
+
+    def __init__(self, root: str | Path):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def _path(self, name: str) -> Path:
+        return self.root / f"{name}.parquet"
+
+    def _read(self, name: str, cols: list[str]) -> pd.DataFrame:
+        p = self._path(name)
+        return pd.read_parquet(p) if p.exists() else pd.DataFrame(columns=cols)
+
+    def _merge(self, name: str, new: pd.DataFrame, keys: list[str], cols: list[str]) -> None:
+        if new.empty:
+            return
+        old = self._read(name, cols)
+        new = new.copy()
+        if "date" in new.columns:
+            new["date"] = pd.to_datetime(new["date"])
+        if not old.empty and "date" in old.columns:
+            old["date"] = pd.to_datetime(old["date"])
+        both = pd.concat([old, new[cols]], ignore_index=True) if not old.empty else new[cols]
+        both = both.drop_duplicates(keys, keep="last").sort_values(keys).reset_index(drop=True)
+        both.to_parquet(self._path(name), index=False)
+
+    def upsert_instruments(self, df: pd.DataFrame) -> None:
+        old = self._read("instruments", ["ticker", *INSTRUMENT_COLS])
+        new = df.reset_index().rename(columns={"index": "ticker"})
+        for c in INSTRUMENT_COLS:
+            if c not in new.columns:
+                new[c] = None
+        if not old.empty:
+            # Keep known values when the new frame leaves a column empty.
+            merged = old.set_index("ticker").combine_first(new.set_index("ticker"))
+            merged.update(new.set_index("ticker")[INSTRUMENT_COLS].dropna(how="all", axis=1))
+            out = merged.reset_index()
+        else:
+            out = new
+        out[["ticker", *INSTRUMENT_COLS]].astype({"index_weight": float}).to_parquet(self._path("instruments"), index=False)
+
+    def instruments(self) -> pd.DataFrame:
+        return self._read("instruments", ["ticker", *INSTRUMENT_COLS]).set_index("ticker")
+
+    def upsert_prices(self, df: pd.DataFrame) -> None:
+        self._merge("prices", df, ["ticker", "date"], PRICE_COLS)
+
+    def upsert_intraday(self, ticker: str, df: pd.DataFrame) -> None:
+        if df.empty:
+            return
+        x = df.copy()
+        x.index.name = "ts"
+        x = x.reset_index().assign(ticker=ticker)
+        cols = ["ticker", "ts", "open", "high", "low", "close", "volume"]
+        self._merge("intraday", x[cols], ["ticker", "ts"], cols)
+
+    def upsert_macro(self, df: pd.DataFrame) -> None:
+        self._merge("macro", df, ["series", "date"], MACRO_COLS)
+
+    def upsert_events(self, df: pd.DataFrame) -> None:
+        x = df.copy()
+        for c in EVENT_COLS:
+            if c not in x.columns:
+                x[c] = None
+        old = self._read("events", ["id", *EVENT_COLS])
+        if not old.empty:
+            old["date"] = pd.to_datetime(old["date"])
+            x["date"] = pd.to_datetime(x["date"])
+            m = x.merge(old[["event_key", "date", "id", "actual", "expected"]], on=["event_key", "date"], how="left",
+                        suffixes=("", "_old"))
+            # A later fetch without a value must not erase one already stored.
+            m["actual"] = m["actual"].astype(object).where(m["actual"].notna(), m["actual_old"])
+            m["expected"] = m["expected"].astype(object).where(m["expected"].notna(), m["expected_old"])
+            x = m.drop(columns=["actual_old", "expected_old"])
+            start = int(old["id"].max()) + 1
+        else:
+            x["id"] = np.nan
+            start = 1
+        missing = x["id"].isna()
+        x.loc[missing, "id"] = np.arange(start, start + missing.sum())
+        x["id"] = x["id"].astype(int)
+        self._merge("events", x[["id", *EVENT_COLS]], ["event_key", "date"], ["id", *EVENT_COLS])
+
+    def load_panel(self, start: str | None = None) -> Panel:
+        prices = self._read("prices", PRICE_COLS)
+        if prices.empty:
+            raise RuntimeError(f"no prices in {self.root}; run `mca bootstrap` first")
+        if start:
+            prices = prices[pd.to_datetime(prices["date"]) >= pd.Timestamp(start)]
+        meta = self._read("instruments", ["ticker", *INSTRUMENT_COLS]).set_index("ticker")
+        panel = build_panel(prices, self._read("macro", MACRO_COLS), meta, self._read("events", ["id", *EVENT_COLS]))
+        intr = self._read("intraday", ["ticker", "ts"])
+        if not intr.empty:
+            last = panel.last_date()
+            intr["ts"] = pd.to_datetime(intr["ts"])
+            today = intr[intr["ts"].dt.normalize() == last]
+            panel.intraday = {t: g.set_index("ts").drop(columns="ticker") for t, g in today.groupby("ticker")}
+        return panel
+
+    def save_day(self, result, report_text: str) -> None:
+        out = self.root / "results"
+        out.mkdir(exist_ok=True)
+        d = result.date.date().isoformat()
+        (out / f"{d}.json").write_text(json.dumps(result.data_pack(), indent=1))
+        (out / f"{d}.txt").write_text(report_text)
+
+
+# ------------------------------------------------------------- Postgres store
+class PgStore:
+    """Supabase Postgres via a direct connection string (bypasses row level security)."""
+
+    def __init__(self, url: str):
+        import psycopg
+
+        self.conn = psycopg.connect(url, autocommit=False)
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def _copy_upsert(self, table: str, cols: list[str], rows: Iterable[tuple], keys: list[str],
+                     update: list[str] | None = None, keep_existing: list[str] | None = None) -> int:
+        """COPY into a temp table, then INSERT ... ON CONFLICT. Fast for a million rows."""
+        update = [c for c in (update if update is not None else cols) if c not in keys]
+        keep_existing = keep_existing or []
+        tmp = f"_tmp_{table}"
+        n = 0
+        with self.conn.cursor() as cur:
+            cur.execute(f"create temp table {tmp} (like {table} including defaults) on commit drop")
+            for c in set(self._columns(table)) - set(cols):
+                cur.execute(f"alter table {tmp} alter column {c} drop not null")
+            with cur.copy(f"copy {tmp} ({', '.join(cols)}) from stdin") as cp:
+                for r in rows:
+                    cp.write_row(r)
+                    n += 1
+            sets = ", ".join(
+                f"{c} = coalesce(excluded.{c}, {table}.{c})" if c in keep_existing else f"{c} = excluded.{c}"
+                for c in update)
+            conflict = f"do update set {sets}" if sets else "do nothing"
+            cur.execute(f"insert into {table} ({', '.join(cols)}) select {', '.join(cols)} from {tmp} "
+                        f"on conflict ({', '.join(keys)}) {conflict}")
+        self.conn.commit()
+        return n
+
+    def _columns(self, table: str) -> list[str]:
+        with self.conn.cursor() as cur:
+            cur.execute("select column_name from information_schema.columns where table_name = %s", (table,))
+            return [r[0] for r in cur.fetchall()]
+
+    @staticmethod
+    def _rows(df: pd.DataFrame, cols: list[str]):
+        for rec in df[cols].itertuples(index=False, name=None):
+            yield tuple(_py(v) for v in rec)
+
+    def upsert_instruments(self, df: pd.DataFrame) -> None:
+        x = df.reset_index().rename(columns={"index": "ticker"})
+        cols = ["ticker"] + [c for c in INSTRUMENT_COLS if c in x.columns]
+        x = x.astype(object).where(x.notna(), None)
+        # Sector and weight columns left empty in a partial update keep their stored values.
+        self._copy_upsert("instruments", cols, self._rows(x, cols), ["ticker"],
+                          keep_existing=["name", "sector", "industry", "index_weight", "stands_for"])
+
+    def instruments(self) -> pd.DataFrame:
+        return self._frame(f"select ticker, {', '.join(INSTRUMENT_COLS)} from instruments").set_index("ticker")
+
+    def upsert_prices(self, df: pd.DataFrame) -> None:
+        x = df.copy()
+        x["date"] = pd.to_datetime(x["date"]).dt.date
+        self._copy_upsert("prices_daily", PRICE_COLS, self._rows(x, PRICE_COLS), ["ticker", "date"])
+
+    def upsert_intraday(self, ticker: str, df: pd.DataFrame) -> None:
+        if df.empty:
+            return
+        x = df.copy()
+        x.index.name = "ts"
+        x = x.reset_index().assign(ticker=ticker)
+        x["ts"] = pd.to_datetime(x["ts"]).dt.to_pydatetime()
+        cols = ["ticker", "ts", "open", "high", "low", "close", "volume"]
+        self._copy_upsert("prices_intraday", cols, self._rows(x, cols), ["ticker", "ts"])
+
+    def upsert_macro(self, df: pd.DataFrame) -> None:
+        x = df.copy()
+        x["date"] = pd.to_datetime(x["date"]).dt.date
+        self._copy_upsert("macro_series", MACRO_COLS, self._rows(x, MACRO_COLS), ["series", "date"])
+
+    def upsert_events(self, df: pd.DataFrame) -> None:
+        x = df.copy()
+        for c in EVENT_COLS:
+            if c not in x.columns:
+                x[c] = None
+        x["date"] = pd.to_datetime(x["date"]).dt.date
+        x = x.astype(object).where(x.notna(), None)
+        self._copy_upsert("calendar_events", EVENT_COLS, self._rows(x, EVENT_COLS), ["event_key", "date"],
+                          keep_existing=["actual", "expected", "prior", "time_et", "ticker", "unit"])
+
+    def _frame(self, sql: str, params=()) -> pd.DataFrame:
+        with self.conn.cursor() as cur:
+            cur.execute(sql, params)
+            cols = [d.name for d in cur.description]
+            return pd.DataFrame(cur.fetchall(), columns=cols)
+
+    def load_panel(self, start: str | None = None) -> Panel:
+        where, params = ("where date >= %s", (start,)) if start else ("", ())
+        prices = self._frame(f"select {', '.join(PRICE_COLS)} from prices_daily {where}", params)
+        if prices.empty:
+            raise RuntimeError("no prices in the database; run `mca bootstrap` first")
+        macro = self._frame(f"select {', '.join(MACRO_COLS)} from macro_series {where}", params)
+        meta = self.instruments()
+        events = self._frame(f"select id, {', '.join(EVENT_COLS)} from calendar_events")
+        for c in ("open", "high", "low", "close", "adj_close", "volume"):
+            prices[c] = pd.to_numeric(prices[c])
+        for c in ("actual", "expected", "prior"):
+            events[c] = pd.to_numeric(events[c])
+        panel = build_panel(prices, macro, meta, events)
+        last = panel.last_date()
+        intr = self._frame("select ticker, ts, open, high, low, close, volume from prices_intraday "
+                           "where ts >= %s and ts < %s", (last.to_pydatetime(), (last + pd.Timedelta(days=1)).to_pydatetime()))
+        if not intr.empty:
+            intr["ts"] = pd.to_datetime(intr["ts"])
+            panel.intraday = {t: g.set_index("ts").drop(columns="ticker") for t, g in intr.groupby("ticker")}
+        return panel
+
+    def save_day(self, result, report_text: str) -> None:
+        d = result.date.date()
+        with self.conn.cursor() as cur:
+            cur.execute("delete from anomalies where date = %s", (d,))
+            rows = _anomaly_rows(result)
+            if rows:
+                cols = list(rows[0])
+                cur.executemany(f"insert into anomalies ({', '.join(cols)}) values ({', '.join(['%s'] * len(cols))})",
+                                [tuple(clean(r[c]) if c != "date" else r[c] for c in cols) for r in rows])
+            cur.execute("insert into daily_features (date, features) values (%s, %s) "
+                        "on conflict (date) do update set features = excluded.features",
+                        (d, json.dumps(clean(result.features))))
+            cur.execute("delete from analog_sets where date = %s", (d,))
+            for r in _analog_rows(result):
+                cur.execute("insert into analog_sets (date, method, subject, rule, matched, outcomes) "
+                            "values (%(date)s, %(method)s, %(subject)s, %(rule)s, %(matched)s, %(outcomes)s)", r)
+            pack = json.dumps(result.data_pack())
+            cur.execute("insert into briefs (date, status, data_pack, text_plain) values (%s, 'stats_only', %s, %s) "
+                        "on conflict (date) do update set data_pack = excluded.data_pack, "
+                        "text_plain = excluded.text_plain, updated_at = now()", (d, pack, report_text))
+        self.conn.commit()
+        rel = result.relationship_rows
+        if not rel.empty:
+            r2 = rel.rename(columns={"window": "window_days"})
+            cols = ["date", "a", "b", "window_days", "correlation", "beta", "lead_a_to_b", "lead_b_to_a"]
+            self._copy_upsert("relationships", cols, self._rows(r2, cols), ["date", "a", "b", "window_days"])
+        if not result.reactions.empty and "event_id" in result.reactions.columns:
+            rx = result.reactions.dropna(subset=["event_id"]).copy()
+            rx["event_id"] = rx["event_id"].astype(int)
+            cols = ["event_id", "ticker", "timing", "r_30m", "r_close", "r_next_day"]
+            self._copy_upsert("event_reactions", cols, self._rows(rx, cols), ["event_id", "ticker"])
+
+
+def open_store(database_url: str | None, cache_dir: str | Path) -> Store:
+    return PgStore(database_url) if database_url else CacheStore(cache_dir)

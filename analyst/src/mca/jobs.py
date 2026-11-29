@@ -1,0 +1,281 @@
+"""The scheduled work: load history once, then update and analyse every trading day."""
+
+from __future__ import annotations
+
+import logging
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+
+from .config import Settings
+from .data import eodhd, finnhub, fomc, fred, gdelt, sp500, stooq, treasury
+from .data.http import SourceError
+from .panel import MACRO_SERIES
+from .pipeline import DailyResult, run_day
+from .report import render
+from .stats import events as ev_stats
+from .stats import quality
+from .store import Store, macro_long, prices_long
+from .universe import BY_TICKER, universe_meta
+
+log = logging.getLogger(__name__)
+ET = ZoneInfo("America/New_York")
+
+
+def today_et() -> date:
+    return datetime.now(ET).date()
+
+
+def symbol(ticker: str) -> str:
+    inst = BY_TICKER.get(ticker)
+    return inst.eodhd_symbol if inst else f"{ticker}.US"
+
+
+def exchange(ticker: str) -> str:
+    inst = BY_TICKER.get(ticker)
+    return inst.exchange if inst else "US"
+
+
+# ------------------------------------------------------------------ sectors
+def build_instruments(log_fn=print) -> pd.DataFrame:
+    """Universe rows plus every S&P 500 member, with sector, industry and weight."""
+    meta = universe_meta()
+    try:
+        sp = sp500.build()
+    except (SourceError, ValueError, KeyError) as e:
+        log_fn(f"warning: could not build the S&P 500 lookup table ({e}); continuing with the universe only")
+        return meta
+    for t, row in sp.iterrows():
+        if t in meta.index:
+            for c in ("sector", "industry", "index_weight"):
+                if pd.notna(row.get(c)):
+                    meta.at[t, c] = row[c]
+            meta.at[t, "is_sp500"] = True
+        else:
+            meta.loc[t] = {"name": row["name"], "asset_class": "stock", "sector": row["sector"],
+                           "industry": row["industry"], "index_weight": row.get("index_weight"),
+                           "is_sp500": True, "in_universe": False}
+    meta["stands_for"] = [BY_TICKER[t].stands_for if t in BY_TICKER else None for t in meta.index]
+    meta["exchange"] = [exchange(t) for t in meta.index]
+    log_fn(f"lookup table: {int(meta['is_sp500'].sum())} S&P 500 members, "
+           f"{int(meta['index_weight'].notna().sum())} with index weights")
+    return meta
+
+
+# ---------------------------------------------------------------- bootstrap
+def bootstrap(s: Settings, store: Store, years: int = 30, tickers: list[str] | None = None,
+              member_years: int = 11, log_fn=print) -> None:
+    """Phase 0: the sector table, 20 to 30 years of prices, macro history and the event calendar.
+
+    S&P 500 members outside the universe only feed the movers list, whose
+    ten-year percentile needs about 11 years. Keeping them to that depth
+    holds the database near 300 MB instead of 600 MB, inside Supabase's
+    free 500 MB.
+    """
+    start = date(today_et().year - years, 1, 1)
+    member_start = date(today_et().year - member_years, 1, 1)
+    meta = build_instruments(log_fn)
+    store.upsert_instruments(meta)
+    todo = tickers or list(meta.index)
+    in_uni = meta["in_universe"].fillna(False).astype(bool)
+    log_fn(f"loading daily history for {len(todo)} instruments (one EODHD call each): "
+           f"universe from {start}, other S&P 500 members from {member_start}")
+    batch, failed = [], []
+    for i, t in enumerate(todo, 1):
+        try:
+            first = start if (t not in meta.index or in_uni.get(t, True)) else member_start
+            bars = eodhd.history(symbol(t), s.eodhd_key, first)
+            if not bars.empty:
+                batch.append(prices_long(t, bars))
+        except SourceError as e:
+            failed.append(t)
+            log_fn(f"  {t}: {e}")
+        if len(batch) >= 25 or i == len(todo):
+            if batch:
+                store.upsert_prices(pd.concat(batch, ignore_index=True))
+            batch = []
+            log_fn(f"  {i}/{len(todo)}")
+    if failed:
+        log_fn(f"no history for: {', '.join(failed)}")
+    update_macro(s, store, start, log_fn)
+    update_events(s, store, today_et() - timedelta(days=730), today_et() + timedelta(days=90), set(meta.index), log_fn)
+
+
+def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: bool = False) -> None:
+    frames = []
+    for sid in MACRO_SERIES:
+        try:
+            frames.append(macro_long(fred.series(sid, s.fred_key, start).to_frame(sid), "fred"))
+        except SourceError as e:
+            log_fn(f"  FRED {sid}: {e}")
+    # FRED holds the long history; Treasury adds the same-day value, so recent years suffice.
+    this_year = today_et().year
+    for y in range(max(start.year, this_year - 1), this_year + 1):
+        try:
+            frames.append(macro_long(treasury.yield_curve(y), "treasury"))
+        except SourceError as e:
+            log_fn(f"  Treasury {y}: {e}")
+    if news:
+        try:
+            cov = gdelt.coverage()
+            if not cov.empty:
+                frames.append(macro_long(cov.rename(columns=lambda c: f"news:{c}"), "gdelt"))
+        except SourceError as e:
+            log_fn(f"  GDELT: {e}")
+    if frames:
+        # Treasury rows come last, so on a day both sources have, Treasury's same-day value wins.
+        store.upsert_macro(pd.concat(frames, ignore_index=True).drop_duplicates(["series", "date"], keep="last"))
+
+
+def update_events(s: Settings, store: Store, start: date, end: date, tickers: set[str], log_fn=print) -> None:
+    frames = []
+    for name, fn in (
+        ("FRED release calendar", lambda: fred.release_dates(s.fred_key, start, end)),
+        ("Finnhub earnings", lambda: finnhub.earnings(s.finnhub_key, start, end, tickers)),
+        ("FOMC calendar", fomc.meetings),
+    ):
+        try:
+            df = fn()
+            if df.empty and name == "FOMC calendar":
+                log_fn("  warning: no FOMC dates parsed; the Fed page layout may have changed")
+            frames.append(df)
+        except SourceError as e:
+            log_fn(f"  {name}: {e}")
+    frames = [f for f in frames if not f.empty]
+    if frames:
+        store.upsert_events(pd.concat(frames, ignore_index=True))
+
+
+# -------------------------------------------------------------------- daily
+def update_day(s: Settings, store: Store, day: date, log_fn=print) -> bool:
+    """Fetch one trading day. Returns False if the day has no closing prices (holiday, or not posted yet)."""
+    meta = store.instruments()
+    us = [t for t in meta.index if exchange(t) == "US"]
+    bulk = eodhd.bulk_last_day(s.eodhd_key, day)
+    if bulk.empty or "SPY" not in bulk.index or pd.Timestamp(bulk.at["SPY", "date"]).date() != day:
+        log_fn(f"{day}: no closing prices yet (market holiday, or EODHD has not posted the day)")
+        return False
+    have = bulk[bulk.index.isin(us)]
+    rows = [prices_long(t, pd.DataFrame([r[["open", "high", "low", "close", "adj_close", "volume"]]],
+                                        index=[pd.Timestamp(r["date"])])) for t, r in have.iterrows()]
+    # Index, currency and crypto symbols are not in the US bulk file.
+    for t in meta.index:
+        if exchange(t) != "US":
+            try:
+                rows.append(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, day - timedelta(days=7), day)))
+            except SourceError as e:
+                log_fn(f"  {t}: {e}")
+    store.upsert_prices(pd.concat(rows, ignore_index=True))
+    log_fn(f"{day}: {len(have)} US closes from the bulk file")
+
+    # A split or dividend changes every past adjusted close, so re-fetch those histories.
+    try:
+        acts = eodhd.corporate_actions(s.eodhd_key, day)
+        hit = set()
+        for df in acts.values():
+            if not df.empty and "code" in df.columns:
+                hit |= set(df["code"]) & set(us)
+        in_uni = meta["in_universe"].fillna(False).astype(bool)
+        for t in sorted(hit):
+            first = date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
+            store.upsert_prices(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first)))
+        if hit:
+            log_fn(f"  re-fetched history after splits or dividends: {', '.join(sorted(hit))}")
+    except SourceError as e:
+        log_fn(f"  corporate actions: {e}")
+
+    update_macro(s, store, day - timedelta(days=30), log_fn, news=True)
+    update_events(s, store, day - timedelta(days=7), day + timedelta(days=30), set(meta.index), log_fn)
+    return True
+
+
+def fetch_intraday(s: Settings, store: Store, day: date, tickers: list[str], log_fn=print) -> None:
+    for t in dict.fromkeys(tickers):
+        try:
+            store.upsert_intraday(t, eodhd.intraday(symbol(t), s.eodhd_key, day))
+        except SourceError as e:
+            log_fn(f"  intraday {t}: {e}")
+
+
+def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log_fn=print) -> DailyResult:
+    panel = store.load_panel()
+    res = run_day(panel, day, s, with_relationships=True)
+    text = render(res)
+    store.save_day(res, text)
+    if reports_dir:
+        reports_dir.mkdir(parents=True, exist_ok=True)
+        (reports_dir / f"{res.date.date()}.txt").write_text(text)
+    log_fn(f"Brief ready: {res.chance.headline}.")
+    return res
+
+
+def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: Path | None = None, log_fn=print) -> int:
+    day = day or today_et()
+    if not update_day(s, store, day, log_fn):
+        return 0
+    panel = store.load_panel()
+    # Intraday bars for the 30-minute event reactions, before the analysis needs them.
+    d = pd.Timestamp(day)
+    has_events = not panel.events.empty and (pd.to_datetime(panel.events["date"]).dt.normalize() == d).any()
+    if has_events:
+        fetch_intraday(s, store, day, ev_stats.REACTION_PANEL, log_fn)
+    res = analyse(s, store, day, reports_dir, log_fn)
+    # Intraday bars for the flagged instruments, for Phase 2's timing test.
+    leads = [c["subject"].split(":")[0] for c in res.cards if "|" not in c["subject"] and ":" not in c["subject"]]
+    fetch_intraday(s, store, day, leads, log_fn)
+    return 0
+
+
+# -------------------------------------------------------------------- verify
+def verify(store: Store, tickers: list[str], days: int = 250, tolerance: float = 0.005, log_fn=print) -> int:
+    """Phase 0's gate: compare daily returns with a second source (Stooq)."""
+    panel = store.load_panel(start=str(today_et() - timedelta(days=int(days * 1.6))))
+    bad = 0
+    for t in tickers:
+        if not panel.has(t):
+            log_fn(f"{t}: not in the store")
+            bad += 1
+            continue
+        try:
+            other = stooq.history(t)
+        except SourceError as e:
+            log_fn(f"{t}: second source unavailable ({e})")
+            continue
+        mine = panel.close[t].dropna().iloc[-days:]
+        diff = quality.compare_sources(mine, other.loc[mine.index[0]:], tolerance)
+        overlap = len(mine.index.intersection(other.index))
+        status = "ok" if diff.empty else f"{len(diff)} days disagree by more than {tolerance:.1%}"
+        log_fn(f"{t}: {overlap} overlapping days, {status}")
+        if not diff.empty:
+            bad += 1
+            for d, r in diff.head(5).iterrows():
+                log_fn(f"    {d.date()}  EODHD {r['primary']:+.2%}  Stooq {r['secondary']:+.2%}")
+    return 1 if bad else 0
+
+
+# -------------------------------------------------------------------- replay
+KNOWN_DAYS = {
+    "2020-03-16": "COVID crash: S&P 500 down about 12%, VIX record close",
+    "2024-08-05": "Yen carry-trade unwind: VIX spike, Nikkei crash",
+    "2025-04-04": "Second day of the April 2025 tariff shock",
+}
+
+
+def dull_days(panel, n: int = 5, lookback: int = 500) -> list[pd.Timestamp]:
+    """The n calmest recent days: smallest |SPY return| with VIX barely moving, 20+ days apart."""
+    r = panel.returns()["SPY"].iloc[-lookback:]
+    v = np.log(panel.vix()).diff().reindex(r.index).abs()
+    score = (r.abs() / r.abs().median() + v / v.median()).dropna().sort_values()
+    picked: list[pd.Timestamp] = []
+    pos = {d: i for i, d in enumerate(r.index)}
+    for d in score.index:
+        if pos[d] < 260:  # leave a year of history before the first candidate
+            continue
+        if all(abs(pos[d] - pos[p]) >= 20 for p in picked):
+            picked.append(d)
+        if len(picked) == n:
+            break
+    return sorted(picked)

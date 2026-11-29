@@ -1,0 +1,98 @@
+"""The jobs end to end, with every provider replaced by synthetic answers."""
+
+from datetime import timedelta
+
+import pandas as pd
+import pytest
+
+from mca import jobs
+from mca.config import Settings
+from mca.data import eodhd, finnhub, fomc, fred, gdelt, sp500, stooq, treasury
+from mca.store import CacheStore
+from mca.universe import BY_TICKER
+
+
+@pytest.fixture()
+def fake_sources(monkeypatch, panel):
+    calls = {"history": 0}
+    cut = panel.dates[-5]  # bootstrap sees history up to here; the daily run adds the next day
+
+    def bars(t, upto):
+        c = panel.close[t].loc[:upto].dropna()
+        v = panel.volume[t].reindex(c.index)
+        return pd.DataFrame({"open": c, "high": c, "low": c, "close": c, "adj_close": c, "volume": v})
+
+    def history(sym, key, start=None, end=None):
+        calls["history"] += 1
+        t = sym.rsplit(".", 1)[0]
+        if t not in panel.close.columns:
+            return pd.DataFrame(columns=eodhd.PRICE_COLS)
+        b = bars(t, pd.Timestamp(end) if end else cut)
+        return b.loc[pd.Timestamp(start):] if start else b
+
+    def bulk(key, day=None, exchange="US", symbols=None):
+        d = pd.Timestamp(day)
+        rows = {t: {"date": d, **bars(t, d).iloc[-1].to_dict()} for t in panel.close.columns
+                if BY_TICKER.get(t) is None or BY_TICKER[t].exchange == "US"}
+        return pd.DataFrame.from_dict(rows, orient="index")
+
+    members = panel.meta[panel.meta["asset_class"] == "stock"][["name", "sector", "industry", "index_weight"]].copy()
+    members["is_sp500"] = True
+    monkeypatch.setattr(sp500, "build", lambda: members)
+    monkeypatch.setattr(eodhd, "history", history)
+    monkeypatch.setattr(eodhd, "bulk_last_day", bulk)
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, day, exchange="US": {"splits": pd.DataFrame(), "dividends": pd.DataFrame()})
+    monkeypatch.setattr(eodhd, "intraday", lambda *a, **k: pd.DataFrame(columns=["open", "high", "low", "close", "volume"]))
+    monkeypatch.setattr(fred, "series", lambda sid, key, start=None: panel.macro[sid].loc[:cut] if sid in panel.macro else pd.Series(dtype=float))
+    monkeypatch.setattr(fred, "release_dates", lambda key, start, end: pd.DataFrame([
+        {"event_key": "CPI", "name": "Consumer Price Index", "date": panel.dates[-4], "time_et": "08:30", "source": "fred"}]))
+    monkeypatch.setattr(treasury, "yield_curve", lambda y: panel.macro[["DGS10", "DGS2"]].loc[str(y)])
+    monkeypatch.setattr(finnhub, "earnings", lambda *a, **k: pd.DataFrame())
+    monkeypatch.setattr(fomc, "meetings", lambda: pd.DataFrame())
+    monkeypatch.setattr(gdelt, "coverage", lambda topics=None: pd.DataFrame())
+    monkeypatch.setattr(stooq, "history", lambda t: panel.close[t])
+    monkeypatch.setattr(jobs, "today_et", lambda: panel.dates[-1].date())
+    return calls, cut
+
+
+def test_bootstrap_then_daily_run(tmp_path, fake_sources, panel):
+    calls, cut = fake_sources
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    assert calls["history"] == len(store.instruments())
+    assert store.load_panel().last_date() == cut
+
+    day = panel.dates[-4].date()
+    rc = jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=lambda *_: None)
+    assert rc == 0
+    p = store.load_panel()
+    assert p.last_date().date() == day
+    pd.testing.assert_series_equal(p.close["SPY"].loc[:str(day)], panel.close["SPY"].loc[:str(day)],
+                                   check_names=False, check_freq=False)
+    text = (tmp_path / "reports" / f"{day}.txt").read_text()
+    assert "flags today" in text and "Consumer Price Index" in text
+    assert (tmp_path / "cache" / "results" / f"{day}.json").exists()
+
+
+def test_holiday_is_a_clean_no_op(tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    store.upsert_instruments(jobs.build_instruments(lambda *_: None))
+    monkeypatch.setattr(eodhd, "bulk_last_day", lambda *a, **k: pd.DataFrame(columns=["date"]))
+    assert jobs.run_daily(s, store, panel.dates[-1].date() + timedelta(days=1), tmp_path, log_fn=lambda *_: None) == 0
+    assert not (tmp_path / "results").exists()
+
+
+def test_verify_passes_when_sources_agree(tmp_path, fake_sources):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, tickers=["SPY", "QQQ", "TLT"], log_fn=lambda *_: None)
+    assert jobs.verify(store, ["SPY", "QQQ", "TLT"], 100, log_fn=lambda *_: None) == 0
+
+
+def test_dull_days_are_calm(panel):
+    days = jobs.dull_days(panel, 5)
+    r = panel.returns()["SPY"]
+    assert len(days) == 5
+    assert all(abs(r[d]) < r.abs().iloc[-500:].median() for d in days)

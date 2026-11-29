@@ -46,7 +46,7 @@ class Panel:
             df = getattr(self, name)
             if not df.empty:
                 df = df.copy()
-                df.index = pd.DatetimeIndex(df.index).normalize()
+                df.index = pd.DatetimeIndex(df.index).as_unit("ns").normalize()
                 setattr(self, name, df.sort_index())
         if not self.meta.empty:
             for col in META_COLUMNS:

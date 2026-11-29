@@ -1,0 +1,131 @@
+"""Parsers for each provider, fed sample payloads in the shape each API documents.
+
+These check our parsing, not the providers. `mca bootstrap` and `mca verify`
+are the checks against the real services.
+"""
+
+import io
+
+import pandas as pd
+import pytest
+
+from mca.data import eodhd, finnhub, fomc, fred, gdelt, http, sp500, treasury
+
+
+@pytest.fixture()
+def answer(monkeypatch):
+    box = {}
+
+    def fake_get(url, params=None, expect="json", **kw):
+        box["url"], box["params"] = url, params
+        return box["payload"]
+
+    monkeypatch.setattr(http, "get", fake_get)
+    return box
+
+
+def test_eodhd_history(answer):
+    answer["payload"] = [
+        {"date": "2025-04-03", "open": 545.1, "high": 547.9, "low": 535.2, "close": 536.7, "adjusted_close": 533.9, "volume": 125_000_000},
+        {"date": "2025-04-04", "open": 523.7, "high": 525.9, "low": 505.1, "close": 505.3, "adjusted_close": 502.7, "volume": 217_000_000},
+    ]
+    df = eodhd.history("SPY.US", "k", "2025-04-01")
+    assert answer["url"].endswith("/eod/SPY.US") and answer["params"]["from"] == "2025-04-01"
+    assert list(df.columns) == eodhd.PRICE_COLS
+    assert df["adj_close"].iloc[-1] == 502.7
+
+
+def test_eodhd_needs_a_key():
+    with pytest.raises(http.SourceError):
+        eodhd.history("SPY.US", None)
+
+
+def test_eodhd_bulk(answer):
+    answer["payload"] = [{"code": "SPY", "exchange_short_name": "US", "date": "2025-04-04", "open": 1, "high": 2,
+                          "low": 0.5, "close": 1.5, "adjusted_close": 1.5, "volume": 10}]
+    df = eodhd.bulk_last_day("k", "2025-04-04")
+    assert df.at["SPY", "close"] == 1.5 and df.at["SPY", "date"] == pd.Timestamp("2025-04-04")
+
+
+def test_eodhd_intraday_in_eastern_time(answer):
+    answer["payload"] = [{"timestamp": 1743773400, "gmtoffset": 0, "datetime": "2025-04-04 13:30:00",
+                          "open": 1, "high": 1, "low": 1, "close": 1, "volume": 5}]
+    df = eodhd.intraday("SPY.US", "k", "2025-04-04")
+    assert df.index[0] == pd.Timestamp("2025-04-04 09:30")
+
+
+def test_eodhd_news_keeps_no_article_text(answer):
+    answer["payload"] = [{"date": "2025-04-04T12:00:00+00:00", "title": "T", "content": "x" * 5000, "link": "https://e.x/a",
+                          "symbols": ["SPY.US"], "tags": [], "sentiment": {"polarity": -0.4}}]
+    df = eodhd.news("SPY.US", "k", "2025-04-04", "2025-04-04")
+    assert len(df.at[0, "summary"]) <= 280 and df.at[0, "polarity"] == -0.4
+
+
+def test_fred_series_handles_missing(answer):
+    answer["payload"] = {"observations": [{"date": "2025-04-03", "value": "4.06"}, {"date": "2025-04-04", "value": "."}]}
+    s = fred.series("DGS10", "k")
+    assert s.iloc[0] == 4.06 and pd.isna(s.iloc[1])
+
+
+def test_fred_release_calendar_keeps_key_releases(answer):
+    answer["payload"] = {"release_dates": [
+        {"release_id": 10, "release_name": "Consumer Price Index", "date": "2025-04-10"},
+        {"release_id": 999, "release_name": "Some Regional Survey", "date": "2025-04-10"},
+    ]}
+    df = fred.release_dates("k", "2025-04-01", "2025-04-30")
+    assert list(df["event_key"]) == ["CPI"] and df.at[0, "time_et"] == "08:30"
+
+
+def test_treasury_csv():
+    csv = 'Date,"1 Mo","3 Mo","2 Yr","10 Yr","30 Yr"\n04/04/2025,4.36,4.32,3.68,4.01,4.41\n04/03/2025,4.35,4.31,3.71,4.06,4.52\n'
+    df = treasury.parse(csv)
+    assert df.index.is_monotonic_increasing
+    assert df.loc["2025-04-04", "DGS10"] == 4.01 and "UST_1M" in df.columns
+
+
+def test_finnhub_earnings(answer):
+    answer["payload"] = {"earningsCalendar": [
+        {"date": "2025-05-28", "epsActual": 0.81, "epsEstimate": 0.73, "hour": "amc", "quarter": 1, "symbol": "NVDA", "year": 2026},
+        {"date": "2025-05-28", "epsActual": None, "epsEstimate": 1.0, "hour": "bmo", "quarter": 1, "symbol": "ZZZZ", "year": 2026},
+    ]}
+    df = finnhub.earnings("k", "2025-05-01", "2025-05-31", {"NVDA"})
+    assert list(df["event_key"]) == ["EARNINGS:NVDA"] and df.at[0, "time_et"] == "amc"
+
+
+def test_gdelt_timeline_daily_mean(answer):
+    answer["payload"] = {"timeline": [{"series": "Volume Intensity", "data": [
+        {"date": "20250403T000000Z", "value": 0.2}, {"date": "20250403T120000Z", "value": 0.4},
+        {"date": "20250404T000000Z", "value": 1.1}]}]}
+    s = gdelt.timeline("tariff")
+    assert s.loc["2025-04-03"] == pytest.approx(0.3) and s.loc["2025-04-04"] == 1.1
+
+
+def test_sp500_members():
+    html = """<table id="constituents"><tr><th>Symbol</th><th>Security</th><th>GICS Sector</th><th>GICS Sub-Industry</th></tr>
+    <tr><td>BRK.B</td><td>Berkshire Hathaway</td><td>Financials</td><td>Multi-Sector Holdings</td></tr>
+    <tr><td>NVDA</td><td>Nvidia</td><td>Information Technology</td><td>Semiconductors</td></tr></table>"""
+    df = sp500.parse_members(html)
+    assert df.at["BRK-B", "sector"] == "Financials" and df.at["NVDA", "industry"] == "Semiconductors"
+
+
+def test_spy_holdings():
+    rows = [["Fund Name:", "SPDR S&P 500 ETF"] + [None] * 6, ["Holdings:", "As of 04-Apr-2025"] + [None] * 6, [None] * 8,
+            ["Name", "Ticker", "Identifier", "SEDOL", "Weight", "Sector", "Shares Held", "Local Currency"],
+            ["APPLE INC", "AAPL", "037833100", "2046251", 6.9, "-", 1, "USD"],
+            ["BERKSHIRE HATHAWAY INC CL B", "BRK.B", "x", "x", 1.9, "-", 1, "USD"],
+            ["US DOLLAR", "CASH_USD", None, None, 0.1, "-", 1, "USD"]]
+    buf = io.BytesIO()
+    pd.DataFrame(rows).to_excel(buf, header=False, index=False)
+    w = sp500.parse_holdings(buf.getvalue())
+    assert w["AAPL"] == pytest.approx(0.069) and "BRK-B" in w and "CASH_USD" not in w
+
+
+def test_fomc_calendar():
+    html = """<h4><a id="x">2026 FOMC Meetings</a></h4>
+    <div class="row fomc-meeting"><div class="fomc-meeting__month col-xs-5"><strong>January</strong></div>
+    <div class="fomc-meeting__date col-xs-4">27-28</div></div>
+    <div class="row fomc-meeting"><div class="fomc-meeting__month"><strong>Apr/May</strong></div>
+    <div class="fomc-meeting__date">30-1*</div></div>"""
+    df = fomc.parse(html)
+    assert list(df["date"]) == [pd.Timestamp("2026-01-28"), pd.Timestamp("2026-05-01")]
+    assert set(df["time_et"]) == {"14:00"}

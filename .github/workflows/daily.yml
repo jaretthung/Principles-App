@@ -1,0 +1,64 @@
+name: Daily close
+
+# 6:15 pm US/Eastern on weekdays, after Treasury posts the day's yields.
+# GitHub schedules in UTC, so both offsets are listed and the first step
+# lets only the run that lands at 6 pm Eastern through (daylight saving).
+on:
+  schedule:
+    - cron: "15 22 * * 1-5"
+    - cron: "15 23 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Trading day to run (YYYY-MM-DD). Empty = today."
+        required: false
+
+concurrency:
+  group: daily-close
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: analyst
+    env:
+      EODHD_API_KEY: ${{ secrets.EODHD_API_KEY }}
+      FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+      FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Only at 6 pm Eastern
+        id: gate
+        working-directory: .
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(TZ=America/New_York date +%H)" = "18" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Not 6 pm in New York; the other schedule entry covers today."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'true'
+      - uses: astral-sh/setup-uv@v5
+        if: steps.gate.outputs.go == 'true'
+      - run: uv venv --python 3.12 && uv pip install -e .
+        if: steps.gate.outputs.go == 'true'
+      - name: Fetch, measure, compare, save
+        if: steps.gate.outputs.go == 'true'
+        env:
+          RUN_DATE: ${{ inputs.date }}
+        run: |
+          if [ -n "$RUN_DATE" ]; then
+            .venv/bin/mca run --date "$RUN_DATE" --reports reports
+          else
+            .venv/bin/mca run --reports reports
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.go == 'true' && always()
+        with:
+          name: report-${{ github.run_id }}
+          path: analyst/reports/
+          if-no-files-found: ignore
+          retention-days: 30
