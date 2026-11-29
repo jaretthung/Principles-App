@@ -162,7 +162,7 @@ from `../fixtures/` after reading it.
 3. **324ae6d: screen = ranked set.** `data_quality` can list S&P 500 members
    outside the universe. `index_drivers`, `movers_by_rarity` and `edges` never
    list a held-back name.
-4. **this commit: news check status.** `news` gains `check`: "ran",
+4. **news check status.** `news` gains `check`: "ran",
    "partial" or "did_not_run". Key the display on it, not on the note's
    wording. On "did_not_run", the note reads "The news-spike check did not
    run today: … No news flag today does not mean news was quiet." Show it
