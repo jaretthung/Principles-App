@@ -4,12 +4,13 @@
  * draws a given state, so each state can be rendered and tested on its own.
  *
  * Accessibility: every field has a visible label; an error is announced as an
- * alert, tied to its field with aria-describedby and aria-invalid, and focus
- * returns to that field; the code field asks for the numeric keyboard and
+ * alert, tied to its field with aria-describedby, and focus returns to that
+ * field. The field is marked aria-invalid only when the error is about what
+ * was typed, not when the service refused or is down; the code field asks for the numeric keyboard and
  * offers the emailed code from the phone's autofill (one-time-code).
  */
 import { useActionState, useEffect, useRef } from "react";
-import { INITIAL, MSG, type SignInState } from "@/lib/sign-in";
+import { INITIAL, MSG, isFieldError, type SignInState } from "@/lib/sign-in";
 
 type Action = (prev: SignInState, form: FormData) => Promise<SignInState>;
 
@@ -68,7 +69,7 @@ export function SignInFields({
             autoCapitalize="off"
             spellCheck={false}
             required
-            aria-invalid={state.error ? true : undefined}
+            aria-invalid={isFieldError(state.error) || undefined}
             aria-describedby={state.error ? "code-error code-hint" : "code-hint"}
             key={`code-${state.attempt}`}
           />
@@ -114,7 +115,7 @@ export function SignInFields({
           spellCheck={false}
           required
           defaultValue={state.email}
-          aria-invalid={state.error ? true : undefined}
+          aria-invalid={isFieldError(state.error) || undefined}
           aria-describedby={state.error ? "email-error" : undefined}
           key={`email-${state.attempt}`}
         />

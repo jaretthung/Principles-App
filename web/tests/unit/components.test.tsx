@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DataQuality } from "@/components/DataQuality";
 import { Explanation } from "@/components/Explanation";
 import { CardView } from "@/components/CardView";
+import { Glance } from "@/components/Glance";
+import type { DataPack } from "@/lib/types";
 import { MINUS } from "@/lib/format";
 import type { Card } from "@/lib/types";
 import fixtures from "@/fixtures/briefs.json";
@@ -57,5 +59,19 @@ describe("cards", () => {
     expect(card.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     expect(html).toContain(`data-card-id="${card.id}"`);
     expect(html).toContain(`id="card-${card.id}"`);
+  });
+});
+
+describe("the day at a glance", () => {
+  it("is a heading-led table, named once: one region, not two", () => {
+    const pack = fixtures.briefs[0]!.data_pack as unknown as DataPack;
+    const html = renderToStaticMarkup(<Glance rows={pack.glance} macro={pack.macro_glance} date={pack.date} />);
+    expect(html).toContain('<h2 id="glance-title">The day at a glance</h2>');
+    expect(html).toMatch(/<table aria-labelledby="glance-title">/);
+    expect(html.match(/aria-labelledby="glance-title"/g)).toHaveLength(2); // the scroll region and the table
+    expect(html.match(/role="region"/g)).toHaveLength(1);
+    expect(html).toMatch(/^<section class="section"><h2/);
+    expect(html).toContain('<th scope="col">Ticker</th>');
+    expect(html).toContain('<th scope="row">SPY</th>');
   });
 });

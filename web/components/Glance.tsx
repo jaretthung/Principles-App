@@ -6,10 +6,14 @@ const YIELDS = [["y2", "2-year"], ["y10", "10-year"], ["y30", "30-year"]] as con
 export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroGlance; date: string }) {
   const h = commonHistory(rows);
   return (
-    <section className="section" aria-labelledby="glance-title">
+    // One name, said once: a heading (so heading navigation finds the table),
+    // with the scroll region and the table labelled by it. The section itself
+    // stays unnamed, or a screen reader would hear "The day at a glance" twice
+    // as a region before reaching the table.
+    <section className="section">
+      <h2 id="glance-title">The day at a glance</h2>
       <div className="table-scroll" role="region" aria-labelledby="glance-title" tabIndex={0} data-fit>
-        <table>
-          <caption id="glance-title">The day at a glance</caption>
+        <table aria-labelledby="glance-title">
           <thead>
             <tr>
               <th scope="col">Ticker</th>

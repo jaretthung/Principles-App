@@ -322,6 +322,20 @@ describe("the sign-in form", () => {
     expect(html).toMatch(/aria-invalid="true"[^>]*aria-describedby="code-error code-hint"/);
   });
 
+  it.each([MSG.tooManyRequests, MSG.unavailable])("a service error on the email step is announced, but the address is not marked wrong: %s", (error) => {
+    const html = renderToStaticMarkup(<SignInFields state={{ ...INITIAL, email: "me@example.com", error, attempt: 1 }} />);
+    expect(html).toMatch(/<p id="email-error"[^>]*role="alert"/);
+    expect(html).toMatch(/<input[^>]*aria-describedby="email-error"/);
+    expect(html).not.toContain("aria-invalid");
+  });
+
+  it.each([MSG.tooManyTries, MSG.tooManyRequests, MSG.unavailable])("a service error on the code step is announced, but the code is not marked wrong: %s", (error) => {
+    const html = renderToStaticMarkup(<SignInFields state={{ ...codeStep, error }} />);
+    expect(html).toMatch(/<p id="code-error"[^>]*role="alert"/);
+    expect(html).toMatch(/aria-describedby="code-error code-hint"/);
+    expect(html).not.toContain("aria-invalid");
+  });
+
   it("after signing out, says so once", () => {
     expect(renderToStaticMarkup(<SignInFields state={INITIAL} signedOut />)).toContain(MSG.signedOut);
     expect(renderToStaticMarkup(<SignInFields state={{ ...INITIAL, attempt: 1 }} signedOut />)).not.toContain(MSG.signedOut);

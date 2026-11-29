@@ -34,6 +34,14 @@ export const MSG = {
   signedOut: "You’re signed out.",
 } as const;
 
+/**
+ * Messages about what was typed. Only these mark the field invalid; the
+ * others (too many requests or tries, sign-in unavailable) are about the
+ * service, so a correct address or code must not be shown as wrong.
+ */
+const FIELD_ERRORS: readonly string[] = [MSG.emailFormat, MSG.codeFormat, MSG.wrongOrExpired];
+export const isFieldError = (error: string | undefined) => error !== undefined && FIELD_ERRORS.includes(error);
+
 /** The parts of a Supabase client this flow uses. */
 export interface OtpClient {
   auth: {
