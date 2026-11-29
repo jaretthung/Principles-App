@@ -12,8 +12,10 @@ Two comparisons:
 - SPY, QQQ and DIA against FRED's index levels. FRED posts in the evening or
   the next morning, so the latest day is often not there yet.
 
-Each comparison is ok, gap or unchecked. "unchecked" means nothing was
-compared, so a brief never reads "benchmark fine" by default. Gaps anywhere in
+Each comparison is ok, gap or unchecked, twice: `state` over the last
+`window` days and `state_today` for the day itself, so a brief never says
+today's benchmark was off because of a gap three days ago. "unchecked" means
+nothing was compared, so a brief never reads "benchmark fine" by default. Gaps anywhere in
 the last `window` trading days are listed with their own dates, so a gap that
 FRED confirms a day late still reaches a brief.
 """
@@ -44,7 +46,9 @@ def _compare(fund: str, fund_ret: pd.Series, index_ret: pd.Series, days: pd.Date
             gaps.append({"date": d.date().isoformat(), "fund_return": float(a), "index_return": float(b),
                          "gap": float(a - b)})
     state = "gap" if gaps else ("ok" if asof in compared else "unchecked")
-    return {"fund": fund, "against": against, "index": index_name, "state": state,
+    today = asof.date().isoformat()
+    state_today = ("gap" if any(g["date"] == today for g in gaps) else "ok") if asof in compared else "unchecked"
+    return {"fund": fund, "against": against, "index": index_name, "state": state, "state_today": state_today,
             "days_compared": len(compared), "last_compared": compared[-1].date().isoformat() if compared else None,
             "gaps": gaps}
 
@@ -103,6 +107,13 @@ def check(p: Panel, asof, window: int = 5, tolerance: float = 0.005, members_fro
         state = "ok"
     else:
         state = "unchecked"
+    today = asof.date().isoformat()
+    if any(c["state_today"] == "gap" for c in comparisons):
+        state_today = "gap"
+    elif spy_members and spy_members["state_today"] == "ok":
+        state_today = "ok"
+    else:
+        state_today = "unchecked"
     note = None
     if state == "unchecked":
         note = "Benchmark not checked for this day: the member rebuild lacked coverage and no index level was posted."
@@ -110,6 +121,7 @@ def check(p: Panel, asof, window: int = 5, tolerance: float = 0.005, members_fro
         later = [f"{c['fund']} vs FRED {c['against']}" for c in comparisons if c["state"] == "unchecked"]
         if later:
             note = "Not yet compared (FRED posts late): " + ", ".join(later) + "."
-    return {"state": state, "from": days[0].date().isoformat() if len(days) else None,
-            "to": asof.date().isoformat(), "tolerance": tolerance, "lines": lines, "note": note,
+    return {"state": state, "state_today": state_today, "lines_today": [l for l in lines if f" on {today} (" in l],
+            "from": days[0].date().isoformat() if len(days) else None,
+            "to": today, "tolerance": tolerance, "lines": lines, "note": note,
             "comparisons": comparisons}

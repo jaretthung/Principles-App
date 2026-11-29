@@ -79,9 +79,9 @@ def cmd_replay(a, s):
             ok = res.chance.verdict == "unusual" if kind == "known" else res.chance.verdict != "unusual"
             gate = "PASS" if ok else "CHECK"
         rows.append((d, kind, res.chance.flags, res.chance.expected, res.chance.verdict, gate,
-                     ", ".join(c["subject"] for c in res.cards[:4]), res.benchmark.get("state", "?")))
+                     ", ".join(c["subject"] for c in res.cards[:4]), res.benchmark.get("state_today", "?")))
         bench_lines += [f"  {d}: {line}" for line in res.benchmark.get("lines", []) if f" on {d} (" in line]
-    print(f"{'date':<11} {'kind':<6} {'flags':>5} {'chance':>6}  {'verdict':<8} {'gate':<5} {'benchmark':<9} top cards")
+    print(f"{'date':<11} {'kind':<6} {'flags':>5} {'chance':>6}  {'verdict':<8} {'gate':<5} {'bench day':<9} top cards")
     for d, k, f, e, v, g, top, b in rows:
         print(f"{d:<11} {k:<6} {f:>5} {e:>6.1f}  {v:<8} {g:<5} {b:<9} {top}")
     if bench_lines:

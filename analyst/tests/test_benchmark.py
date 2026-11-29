@@ -54,8 +54,10 @@ def test_replayed_day_uses_weights_from_the_full_panel():
     wrong = benchmark.check(p.asof(d), d)  # cut panel alone: today's weights read as day 50's
     assert next(c for c in wrong["comparisons"] if c["against"] == "members")["gaps"][-1]["gap"] != pytest.approx(gaps["SP500"], abs=1e-6)
     # Three days later the gap (and the next day's catch-up) is still in the 5-day window, under its own date.
+    assert b["state_today"] == "gap" and b["lines_today"]
     later = benchmark.check(p, p.dates[53])
     assert later["state"] == "gap" and any(str(d.date()) in line for line in later["lines"])
+    assert later["state_today"] == "ok" and later["lines_today"] == []  # today itself tracked fine
     assert any("above" in line for line in later["lines"])  # 06-29-style catch-up
 
 
