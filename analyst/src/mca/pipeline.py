@@ -166,6 +166,8 @@ def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
     t = lead.subject if lead.check in INSTRUMENT_CHECKS else None
     if lead.check == "streak":
         t = lead.subject.split(":")[0]
+    if t:
+        card["ticker"] = t  # the one instrument the card is about (none for a pair or the market)
     if t and t in rets.columns:
         if p.asset_class(t) == "stock":
             split = decompose.split_move(p, t, asof, rets)

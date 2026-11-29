@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .refs import REF, RefError, parse, resolve
-from .schema import BASIS, VERSION
+from .schema import BASIS, BASIS_LABEL, VERSION
 
 FIELDS = ("headline", "summary", "watch_next")
 CARD_FIELDS = ("title", "what_happened", "explanation")
@@ -46,7 +46,7 @@ class Rendered:
         L = [t(self.fields["headline"]), "", t(self.fields["summary"]), ""]
         for i, c in enumerate(self.cards, 1):
             L += [f"{i}. {t(c['title'])}", t(c["what_happened"]),
-                  f"{t(c['explanation'])} ({c['basis_text']})", ""]
+                  t(c["explanation"]), f"[{c['basis_text']}]", ""]
         if self.fields["watch_next"]:
             L += ["Next: " + t(self.fields["watch_next"]), ""]
         for i, s in enumerate(self.sources, 1):
@@ -104,7 +104,7 @@ def render(draft: dict, pack: dict) -> Rendered:
         if basis not in BASIS:
             problems.append({"where": f"cards.{cid}.basis", "ref": None, "reason": f"basis must be one of {list(BASIS)}"})
         card = {"id": cid, "check": pc.get("check"), "label": pc.get("label"), "subject": pc.get("subject"),
-                "basis": basis, "basis_text": BASIS.get(basis, "basis missing")}
+                "ticker": pc.get("ticker"), "basis": basis, "basis_text": BASIS_LABEL.get(basis, "basis missing")}
         for f in CARD_FIELDS:
             card[f] = segments(dc.get(f) or "", pack, sources, f"cards.{cid}.{f}", problems)
             if not dc.get(f):

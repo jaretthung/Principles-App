@@ -86,6 +86,7 @@ FORMATS = {
     "bp": _numeric(lambda x: f"{_num(x, 0, True)} bp"),
     "abs_bp": _numeric(lambda x: f"{abs(x):,.0f} bp"),
     "int": _numeric(lambda x: _num(x, 0)),
+    "abs_int": _numeric(lambda x: f"{abs(x):,.0f}"),
     "num1": _numeric(lambda x: _num(x, 1)),
     "num2": _numeric(lambda x: _num(x, 2)),
     "abs_num1": _numeric(lambda x: f"{abs(x):,.1f}"),

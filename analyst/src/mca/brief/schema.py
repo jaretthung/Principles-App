@@ -23,7 +23,7 @@ VERSION = "brief-draft/1"
 TEXT_RULES = (
     "Prose. Never type a number, percentage, price, count or date: write a reference instead, "
     "{{card:<id>.<path>}} for a card's field or {{pack.<path>}} for any other field of the data pack, "
-    "optionally with a format after '|' (pct, abs_pct, share, bp, int, num1, times, one_in, date, year, "
+    "optionally with a format after '|' (pct, abs_pct, share, bp, int, abs_int, num1, times, one_in, date, year, "
     "dir, updown, abovebelow). Use |dir, |updown or |abovebelow for direction words so they always match "
     "the sign. Cite sources as {{source:N}}, N counting from 1 in `sources`."
 )
@@ -32,6 +32,12 @@ BASIS = {
     "reported": "a cited source states this cause",
     "inferred": "consistent with the data and sources, but no source states it",
     "unexplained": "no cause found; say so plainly",
+}
+# What a reader sees beside each explanation.
+BASIS_LABEL = {
+    "reported": "Cause reported by a cited source",
+    "inferred": "Cause inferred, not confirmed by a source",
+    "unexplained": "No cause found",
 }
 
 _TEXT = {"type": "string", "minLength": 1, "description": TEXT_RULES}

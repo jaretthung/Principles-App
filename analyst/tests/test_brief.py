@@ -44,7 +44,7 @@ def test_a_full_draft_renders_with_code_written_numbers(pack):
     assert spy["text"].startswith((MINUS, "+")) and "-" not in spy["text"]
     assert [c["id"] for c in r.cards] == [c["id"] for c in pack["cards"]]
     text = r.text()
-    assert "{{" not in text and "[1] Example" in text and "a cited source states this cause" in text
+    assert "{{" not in text and "[1] Example" in text and "[Cause reported by a cited source]" in text
     json.dumps(r.to_dict())  # the reading view's form is JSON-safe
 
 
@@ -190,3 +190,21 @@ def test_draft_command(tmp_path, pack, capsys):
     (tmp_path / "p.json").write_text(json.dumps(pack))
     assert cli.main(["draft", str(tmp_path / "d.json"), str(tmp_path / "p.json")]) == 0
     assert "OK: 0 errors" in capsys.readouterr().out
+
+
+def test_rendered_fixtures_are_current_and_clean():
+    """analyst/fixtures/rendered-briefs.json (the reading view's sample briefs) matches the code, and every
+    sample draft passes the validator with no findings. Regenerate with:
+    python -c "from mca.brief import sample; sample.write_fixtures('fixtures/rendered-briefs.json')"
+    """
+    from pathlib import Path
+
+    from mca.brief import sample
+
+    path = Path(__file__).parents[1] / "fixtures" / "rendered-briefs.json"
+    fresh = json.loads(json.dumps(sample.build_fixtures(), ensure_ascii=False))
+    assert json.loads(path.read_text()) == fresh, "fixtures are stale; regenerate them (see the docstring)"
+    for b in fresh["briefs"]:
+        assert b["validator"]["ok"] and not b["validator"]["warnings"], (b["date"], b["validator"])
+        assert "{{" not in b["text_final"] and "[?]" not in b["text_final"]
+    assert any(c["basis"] == "reported" for b in fresh["briefs"] for c in b["rendered"]["cards"])
