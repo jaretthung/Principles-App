@@ -6,7 +6,7 @@ on:
       task:
         description: "What to run"
         type: choice
-        options: [check, db-init, bootstrap, verify, replay, calibrate, magnitude, calendar, exdiv, intraday, prices, sectors]
+        options: [check, db-init, bootstrap, verify, replay, calibrate, magnitude, calendar, gdelt, exdiv, intraday, prices, sectors]
         default: replay
       args:
         description: "Extra arguments, e.g. '--years 25', '2020-03-16 2024-08-05 --dull 5', or for prices 'AAPL,MSFT 2026-06-20 2026-06-30'"

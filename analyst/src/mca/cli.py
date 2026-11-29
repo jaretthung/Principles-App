@@ -135,6 +135,36 @@ def cmd_calibrate(a, s):
     return 0
 
 
+def cmd_gdelt(a, s):
+    """Read-only GDELT probe: a few timeline requests, spaced, printing what each one returned.
+    For deciding why the runner gets no coverage; stores nothing."""
+    import time as _time
+
+    from .data import gdelt, http
+
+    qs = [("tariffs, as configured", gdelt.TOPICS["tariffs"]),
+          ("tariffs, OR in parentheses", f"({gdelt.TOPICS['tariffs']})"),
+          ("inflation, no OR", gdelt.TOPICS["inflation"]),
+          ("all topics in one query", "(" + " OR ".join(f"({q})" if " OR " in q else q
+                                                        for q in gdelt.TOPICS.values()) + ")")]
+    print(f"{len(gdelt.TOPICS)} topics; queries with an OR: "
+          f"{', '.join(k for k, q in gdelt.TOPICS.items() if ' OR ' in q) or 'none'}")
+    for i, (label, q) in enumerate(qs):
+        if i:
+            _time.sleep(a.gap)
+        t0 = _time.monotonic()
+        try:
+            r = http.session().get(gdelt.URL, params={"query": q, "mode": "timelinevol", "format": "json",
+                                                      "timespan": "3months"}, timeout=60)
+            body = r.text.strip().replace("\n", " ")
+            kind = "JSON" if body.startswith("{") else "text"
+            print(f"{label}: HTTP {r.status_code}, {kind}, {len(body)} chars, {_time.monotonic() - t0:.1f}s: "
+                  f"{body[:160]!r}")
+        except Exception as e:  # noqa: BLE001 - a probe reports every failure
+            print(f"{label}: {type(e).__name__}: {str(e)[:160]}")
+    return 0
+
+
 def cmd_calendar(a, s):
     """Check clock.is_trading_day against the dates SPY has stored closes for (read-only).
     Exit 1 on any disagreement: the daily job trusts the calendar to skip closed days."""
@@ -452,6 +482,10 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("date")
     an.add_argument("--reports", default="reports")
     an.set_defaults(fn=cmd_analyse)
+
+    gp = sub.add_parser("gdelt", help="probe GDELT from this machine: a few spaced requests, nothing stored")
+    gp.add_argument("--gap", type=float, default=8.0, help="seconds between requests (GDELT asks for 5 or more)")
+    gp.set_defaults(fn=cmd_gdelt)
 
     cal = sub.add_parser("calendar", help="check the NYSE calendar against stored SPY dates (read-only)")
     cal.add_argument("--start", default="2000-01-01")
