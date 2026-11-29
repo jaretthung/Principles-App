@@ -71,12 +71,21 @@ export function describe(r: CheckResult): string {
   }
 }
 
-/** Stable card id: the analyst's when present, otherwise the lead's check and subject. */
-export function cardId(c: Card): string {
-  return c.id ?? `${c.check}:${c.subject}`;
+/** Lowercase slug, the same shape as the analyst's ids: ^[a-z0-9]+(-[a-z0-9]+)*$. */
+export function slug(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
-/** A DOM-safe version of the card id, for anchors. */
+/**
+ * Stable card id: the analyst's `cards[*].id` (e.g. "size-brk-b"). Packs
+ * written before that field existed get the same slug of check and subject.
+ * Phase 2 cites numbers as {{card:<id>.path}}, never by list position.
+ */
+export function cardId(c: Card): string {
+  return c.id ?? slug(`${c.check}-${c.subject}`);
+}
+
+/** The card's anchor on the day page, e.g. #card-size-brk-b. */
 export function cardAnchor(c: Card): string {
-  return `card-${cardId(c).replace(/[^A-Za-z0-9_-]+/g, "-")}`;
+  return `card-${cardId(c)}`;
 }

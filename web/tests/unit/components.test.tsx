@@ -54,6 +54,8 @@ describe("cards", () => {
   });
   it("is keyed by a stable id, not its position", () => {
     const html = renderToStaticMarkup(<CardView card={card} rank={3} status="stats_only" verdict="quiet" tests={517} />);
-    expect(html).toContain(`data-card-id="${card.check}:${card.subject}"`);
+    expect(card.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    expect(html).toContain(`data-card-id="${card.id}"`);
+    expect(html).toContain(`id="card-${card.id}"`);
   });
 });

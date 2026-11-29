@@ -222,7 +222,8 @@
        "beta_market": 1.2029680764375457,
        "sector_fund": "XLI",
        "beta_sector": 1.463936135453257
-      }
+      },
+      "id": "volume-ktos"
      },
      {
       "check": "volume",
@@ -270,7 +271,8 @@
         "history_since": "2015-04-07"
        }
       ],
-      "grouped_because": "moved together (60-day correlation of 0.6 or more)"
+      "grouped_because": "moved together (60-day correlation of 0.6 or more)",
+      "id": "volume-xlre"
      },
      {
       "check": "streak",
@@ -319,7 +321,8 @@
        "beta_market": 0.14303317307780794,
        "sector_fund": "XLV",
        "beta_sector": 0.5658524200314112
-      }
+      },
+      "id": "streak-jnj-200d"
      },
      {
       "check": "own_way",
@@ -476,7 +479,8 @@
          }
         }
        }
-      }
+      },
+      "id": "own-way-hd"
      }
     ],
     "sector_table": [
@@ -1559,7 +1563,8 @@
          }
         }
        }
-      }
+      },
+      "id": "size-acn"
      },
      {
       "check": "streak",
@@ -1708,7 +1713,8 @@
          }
         }
        }
-      }
+      },
+      "id": "streak-tmo"
      },
      {
       "check": "size",
@@ -1858,7 +1864,8 @@
          }
         }
        }
-      }
+      },
+      "id": "size-intc"
      },
      {
       "check": "size",
@@ -1997,7 +2004,8 @@
          }
         }
        }
-      }
+      },
+      "id": "size-ma"
      },
      {
       "check": "own_way",
@@ -2049,7 +2057,8 @@
        "beta_market": 0.9023526550631168,
        "sector_fund": "SOXX",
        "beta_sector": 1.2053606818369793
-      }
+      },
+      "id": "own-way-avgo"
      },
      {
       "check": "streak",
@@ -2098,7 +2107,8 @@
        "beta_market": 1.1575198402731193,
        "sector_fund": "XLP",
        "beta_sector": 1.9764911728037036
-      }
+      },
+      "id": "streak-pep-200d"
      }
     ],
     "sector_table": [
@@ -3009,7 +3019,8 @@
       "pair_history": {
        "a": "SPY",
        "b": "TLT"
-      }
+      },
+      "id": "broken-pair-spy-tlt"
      },
      {
       "check": "volume",
@@ -3176,7 +3187,8 @@
          }
         }
        }
-      }
+      },
+      "id": "volume-lqd"
      },
      {
       "check": "volume",
@@ -3747,7 +3759,8 @@
          }
         }
        }
-      }
+      },
+      "id": "volume-xly"
      },
      {
       "check": "size",
@@ -3859,7 +3872,8 @@
          }
         }
        }
-      }
+      },
+      "id": "size-hyg"
      },
      {
       "check": "streak",
@@ -4020,7 +4034,8 @@
          }
         }
        }
-      }
+      },
+      "id": "streak-pm"
      },
      {
       "check": "volume",
@@ -4179,7 +4194,8 @@
          }
         }
        }
-      }
+      },
+      "id": "volume-jnj"
      },
      {
       "check": "size",
@@ -4316,7 +4332,8 @@
          }
         }
        }
-      }
+      },
+      "id": "size-vix"
      },
      {
       "check": "size",
@@ -4447,7 +4464,8 @@
          }
         }
        }
-      }
+      },
+      "id": "size-v"
      }
     ],
     "sector_table": [
@@ -5365,7 +5383,8 @@
        "beta_market": 0.4941994346120524,
        "sector_fund": "XLF",
        "beta_sector": 0.8487647739743281
-      }
+      },
+      "id": "streak-axp"
      },
      {
       "check": "size",
@@ -5484,7 +5503,8 @@
          }
         }
        }
-      }
+      },
+      "id": "size-cper"
      }
     ],
     "sector_table": [
@@ -6697,7 +6717,8 @@
          }
         }
        }
-      }
+      },
+      "id": "own-way-smh"
      },
      {
       "check": "volume",
@@ -6818,7 +6839,8 @@
          }
         }
        }
-      }
+      },
+      "id": "volume-cper"
      }
     ],
     "sector_table": [

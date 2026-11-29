@@ -92,7 +92,7 @@ export interface RarityInput {
 }
 
 export interface Rarity {
-  kind: "largest" | "count" | "share" | "unknown";
+  kind: "record" | "count" | "share" | "unknown";
   /** Prior days at least as extreme (stored by the analyst). */
   atLeast?: number;
   /** "about 1 in N", N never above n_history. Absent when the move is common. */
@@ -101,12 +101,13 @@ export interface Rarity {
 }
 
 /**
- * How rare a move's size was, counted in days.
+ * How rare a measurement was, counted in days. "As extreme", not "as large",
+ * because some checks flag unusually low values (the analyst's report agrees).
  *
  * Uses the analyst's stored integer `n_as_extreme` (prior days at least as
  * extreme, ties counted whole). Packs written before that field existed fall
  * back to the stored percentile, shown as a share and floored, so nothing is
- * worked back from a percentage and nothing is called the largest unless it is.
+ * worked back from a percentage and nothing is called the record unless it is.
  */
 export function rarity(r: RarityInput): Rarity {
   const n = r.n_history;
@@ -115,9 +116,9 @@ export function rarity(r: RarityInput): Rarity {
   if (n && typeof r.n_as_extreme === "number") {
     const k = r.n_as_extreme;
     if (k === 0) {
-      return { kind: "largest", atLeast: 0, text: `The largest of the ${days} days on record${since}` };
+      return { kind: "record", atLeast: 0, text: `The most extreme of the ${days} days on record${since}` };
     }
-    const base = `As large on ${num(k, 0)} of the past ${days} days`;
+    const base = `As extreme on ${num(k, 0)} of the past ${days} days`;
     // "1 of N" already is the ratio; past a tenth of days a ratio adds nothing.
     if (k === 1 || k / n > 0.1) return { kind: "count", atLeast: k, text: `${base}${since}` };
     const oneIn = Math.min(n, twoSig(n / k));
@@ -126,7 +127,7 @@ export function rarity(r: RarityInput): Rarity {
   }
   if (n && finite(r.percentile)) {
     if (r.percentile >= 1) {
-      return { kind: "largest", text: `The largest of the ${days} days on record${since}` };
+      return { kind: "record", text: `The most extreme of the ${days} days on record${since}` };
     }
     return { kind: "share", text: `Bigger than ${share(r.percentile)} of the past ${days} days${since}` };
   }

@@ -38,7 +38,7 @@ export interface CheckResult {
 }
 
 export interface Card {
-  /** Stable id requested from the analyst. Until it lands, the view derives `check:subject`. */
+  /** Stable slug id from the analyst (bc4233e), e.g. "broken-pair-spy-tlt". Absent in older packs. */
   id?: string;
   check: string;
   label: string;

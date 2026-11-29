@@ -45,6 +45,12 @@ group("describe", () => {
     }
   });
 
+  it("older packs without an id get the same slug shape", () => {
+    expect(cardId({ check: "broken_pair", subject: "SPY|TLT" } as never)).toBe("broken-pair-spy-tlt");
+    expect(cardId({ check: "streak", subject: "JNJ:200d" } as never)).toBe("streak-jnj-200d");
+    expect(cardId({ id: "size-brk-b", check: "size", subject: "BRK-B" } as never)).toBe("size-brk-b");
+  });
+
   it("card ids are unique within each fixture day", () => {
     for (const b of fixtures.briefs) {
       const ids = b.data_pack.cards.map((c) => cardId(c as never));

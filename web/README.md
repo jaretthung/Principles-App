@@ -34,12 +34,14 @@ Open http://localhost:3000/days.
 - **Numbers come straight from the data pack.** They are formatted in one place,
   `lib/format.ts`: signed, with a true minus sign (U+2212), and missing values
   shown as "n/a". No component builds number text by hand.
-- **Rarity is a count of days, not a percentage.** It reads "the largest of the
-  2,520 days on record" or "as large on 3 of the past 2,520 days (about 1 in
-  840)". The count can never claim more days than were actually counted.
+- **Rarity is a count of days, not a percentage.** It reads "the most extreme of
+  the 2,520 days on record" or "as extreme on 3 of the past 2,520 days (about 1
+  in 840)", using the analyst's stored `n_as_extreme`. The count can never claim
+  more days than were actually counted.
 - **Direction is never shown by colour alone.** Every number has a sign, and
   the sentence says rose or fell. Returns are shown in neutral colours.
-- **Cards are addressed by a stable id** (`check:subject`), never by position.
+- **Cards are addressed by the analyst's stable id** (e.g. `size-brk-b`), never
+  by position.
 - **One module knows where briefs come from:** `lib/briefs.ts`.
 
 ## Data
