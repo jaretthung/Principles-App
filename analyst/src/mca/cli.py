@@ -296,14 +296,62 @@ def cmd_draft(a, s):
     return 0 if v["ok"] else 1
 
 
+SEND_SWITCH = "MCA_WRITER_SEND"   # set to 1 only by the manual workflow's `send` input (off by default)
+
+
+def cmd_write_send(a, s) -> int:
+    """One day's two model calls (brief/send.py). Needs the switch and the key in the environment; nothing is
+    saved to the database. Writes reports/writer-run-<date>.json and .md, and the job summary."""
+    import os
+
+    from .brief import send
+
+    if os.environ.get(SEND_SWITCH) != "1":
+        print(f"--send needs {SEND_SWITCH}=1, which only the manual workflow's `send` input sets. Nothing sent.")
+        return 2
+    if len(a.dates) != 1:
+        print("--send takes exactly one date. Nothing sent.")
+        return 2
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        print("::error::ANTHROPIC_API_KEY is empty: the repository secret is missing under that name. Nothing sent.")
+        return 2
+    import anthropic
+
+    day = a.dates[0]
+    store = None if a.pack else _store(s)
+    pack = json.loads(Path(a.pack).read_text()) if a.pack else store.load_pack(day)
+    if pack is None:
+        print(f"{day}: no saved data pack. Nothing sent.")
+        return 1
+    try:
+        inst = store.instruments() if store is not None else None
+    except Exception:  # noqa: BLE001 - names only; the validator falls back to the universe and the pack
+        inst = None
+    client = anthropic.Anthropic(max_retries=2)   # reads ANTHROPIC_API_KEY itself; never printed
+    result = send.run(client, pack, month_to_date_usd=a.month_to_date, instruments=inst, model=a.model)
+    out = Path(a.reports)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"writer-run-{day}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False, default=str) + "\n")
+    md = send.summary(result)
+    (out / f"writer-run-{day}.md").write_text(md + "\n")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write(md + "\n")
+    print(md)
+    if not result["sent"]:
+        return 0 if result.get("template") is not None else 1
+    return 0 if result["ok"] else 1
+
+
 def cmd_write(a, s):
-    """The writer, dry run only: build the two requests for each day, write them, and estimate the cost.
-    Nothing is sent: there is no model call in this code."""
+    """The writer. --dry-run: build the two requests for each day, write them, and estimate the cost; nothing
+    is sent. --send: one day's calls (cmd_write_send)."""
     from .brief import cost, writer
 
+    if a.send:
+        return cmd_write_send(a, s)
     if not a.dry_run:
-        print("Only --dry-run exists: the writer's model call is not built, and no model is called until "
-              "the spending is approved.")
+        print("Give --dry-run (build and estimate, sends nothing) or --send (one day, paid; manual workflow only).")
         return 2
     if a.pack and len(a.dates) > 1:
         print("--pack goes with one date")
@@ -683,10 +731,14 @@ def main(argv: list[str] | None = None) -> int:
     dr.add_argument("draft")
     dr.add_argument("pack")
     dr.set_defaults(fn=cmd_draft)
-    wr = sub.add_parser("write", help="the Phase 2 writer, dry run only: build and save the two requests, "
-                                      "estimate the cost (sends nothing)")
+    wr = sub.add_parser("write", help="the Phase 2 writer: --dry-run builds the two requests and estimates "
+                                      "the cost (sends nothing); --send runs one day's calls (paid)")
     wr.add_argument("dates", nargs="+")
-    wr.add_argument("--dry-run", action="store_true", help="required: build the requests and stop")
+    mode = wr.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="build the requests and stop")
+    mode.add_argument("--send", action="store_true",
+                      help=f"send one day's calls; needs {SEND_SWITCH}=1 and ANTHROPIC_API_KEY (manual workflow)")
+    wr.add_argument("--month-to-date", type=float, default=0.0, help="spend so far this month, USD, for the guard")
     wr.add_argument("--pack", help="a data pack JSON file instead of the stored pack (one date)")
     wr.add_argument("--model", default="claude-opus-5-5", choices=["claude-opus-5-5", "claude-sonnet-5-5"])
     wr.add_argument("--reports", default="reports")

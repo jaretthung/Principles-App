@@ -9,8 +9,12 @@ on:
         options: [check, db-init, bootstrap, verify, replay, calibrate, magnitude, calendar, gdelt, bulkcheck, exdiv, intraday, prices, sectors, write]
         default: replay
       args:
-        description: "Extra arguments, e.g. '--years 25', '2020-03-16 2024-08-05 --dull 5', or for prices 'AAPL,MSFT 2026-06-20 2026-06-30', or for write '2026-11-24 2026-11-27 --dry-run --reports reports' (sends nothing)"
+        description: "Extra arguments, e.g. '--years 25', '2020-03-16 2024-08-05 --dull 5', or for prices 'AAPL,MSFT 2026-06-20 2026-06-30', or for write '2026-11-24 2026-11-27 --dry-run --reports reports' (sends nothing) or '2026-11-24 --send --reports reports' (paid; needs the box below)"
         required: false
+      send:
+        description: "write only: allow the writer's model calls (PAID, one date, $6 cap at the high estimate). Off: no key reaches the job."
+        type: boolean
+        default: false
 
 # Shared with daily.yml: a manual task never writes alongside the scheduled run.
 # GitHub keeps one pending run per group, so a newly queued run replaces one still
@@ -45,6 +49,9 @@ jobs:
           TASK: ${{ inputs.task }}
           ARGS: ${{ inputs.args }}
           GH_TOKEN: ${{ github.token }}
+          # The model key and the send switch reach only a write task with the send box ticked.
+          ANTHROPIC_API_KEY: ${{ inputs.task == 'write' && inputs.send && secrets.ANTHROPIC_API_KEY || '' }}
+          MCA_WRITER_SEND: ${{ inputs.task == 'write' && inputs.send && '1' || '' }}
         run: |
           # ARGS is split into words on purpose; only you can type it.
           # shellcheck disable=SC2086

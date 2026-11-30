@@ -13,6 +13,8 @@ The writer makes two calls per day:
 `build_requests(pack)` returns both request bodies exactly as they would be
 sent, and `dry_run(...)` writes them to a file for inspection. Nothing here
 sends a request; this module has no client, no key and no network code.
+send.py sends these same bodies (`mca write --send`, behind the manual
+workflow's off-by-default `send` input).
 
 Levers on cost (each a constant here, so they can be read and changed):
 - research reads only what explains the cards (`research_pack`): the cards,
@@ -103,8 +105,8 @@ time and its zone, or "day" with only a date). Never use a search result's page 
 List in `sources` only sources from the research notes, with their url, title and publisher exactly as \
 given there, numbered by their order in the list; cite each one you list.
 
-On a day the pack's verdict calls quiet, say it was quiet; do not use alarm words. Do not call anything a \
-record unless the card's lead is the most extreme value on record. Write one entry per card in the pack."""
+On a day the pack's verdict calls quiet, say it was quiet; do not use alarm words. Never call anything a \
+record, a first or the biggest: a card's rarity fact says how extreme it was. Write one entry per card in the pack."""
 
 
 def research_pack(pack: dict) -> dict:

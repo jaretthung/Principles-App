@@ -1,0 +1,248 @@
+"""Send the writer's two calls for one day, and record everything that came back.
+
+The only module with a model call. It takes a client (anthropic.Anthropic, or a
+fake in tests) and the request bodies writer.build_requests made, so what is
+sent is exactly what the dry run shows:
+
+1. count_tokens for the research call (when asked), then the research call with
+   the web-search tool, resumed on `pause_turn` up to MAX_RESUMES times;
+2. the write call with step 1's notes in place of the placeholder (counted
+   first, when asked); its reply is parsed, checked for the stripped schema
+   constraints, rendered and validated. A rejected draft gets one more attempt
+   with the errors and the rejected draft after the cached prefix
+   (MAX_WRITE_ATTEMPTS in all).
+
+Guards, before anything is sent: the day has cards (a day with none takes the
+template and no call), cost.plan allows it (the daily cap and the monthly
+guard at the high estimate), and the caller has checked the switch and the key
+(cli.cmd_write). Nothing here saves to the database; the result is a dict for
+the artifact and the job summary (`summary`).
+
+The key is the client's: this module never reads, prints or stores it.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from datetime import datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from . import cost, writer
+from .render import render
+from .validate import validate
+
+MAX_RESUMES = 3          # pause_turn resumes of the research turn
+MAX_WRITE_ATTEMPTS = 2   # the first draft, and one rewrite after the validator rejects it
+NEW_YORK = ZoneInfo("America/New_York")
+
+
+def _dump(x: Any) -> Any:
+    if hasattr(x, "model_dump"):
+        return x.model_dump(mode="json", exclude_none=True)
+    if isinstance(x, list):
+        return [_dump(v) for v in x]
+    return x
+
+
+def _stream(client, body: dict):
+    """One streamed call; the final message. The refusal-fallback beta goes with `fallbacks`."""
+    kw = {k: v for k, v in body.items() if k != "stream"}
+    betas = [writer.FALLBACK_BETA] if "fallbacks" in kw else []
+    with client.beta.messages.stream(**kw, betas=betas) as s:
+        return s.get_final_message()
+
+
+def _count(client, body: dict) -> dict:
+    """count_tokens for `body`; an error is recorded, not raised (the count is a measurement, not a gate)."""
+    ct = writer.count_tokens_request(body)["body"]
+    try:
+        r = client.messages.count_tokens(**ct)
+        return {"input_tokens": r.input_tokens}
+    except Exception as e:  # noqa: BLE001 - any failure to count is recorded and the run goes on
+        return {"error": f"{type(e).__name__}: {str(e)[:300]}"}
+
+
+def _call_record(msg, step: str) -> dict:
+    usage = _dump(msg.usage) or {}
+    return {"step": step, "model": msg.model, "stop_reason": msg.stop_reason, "usage": usage,
+            "spend": cost.spend(usage, msg.model)}
+
+
+def _searches(blocks: list) -> list[dict]:
+    """Each search made and what it returned: query, then url, title and page age of each result."""
+    out, by_id = [], {}
+    for b in blocks:
+        t = getattr(b, "type", None)
+        if t == "server_tool_use" and getattr(b, "name", "") == "web_search":
+            rec = {"query": (getattr(b, "input", None) or {}).get("query"), "results": []}
+            by_id[b.id] = rec
+            out.append(rec)
+        elif t == "web_search_tool_result":
+            rec = by_id.get(getattr(b, "tool_use_id", None))
+            if rec is None:
+                rec = {"query": None, "results": []}
+                out.append(rec)
+            content = getattr(b, "content", None)
+            if isinstance(content, list):
+                rec["results"] = [{"url": getattr(r, "url", None), "title": getattr(r, "title", None),
+                                   "page_age": getattr(r, "page_age", None)} for r in content]
+            else:
+                rec["error"] = getattr(content, "error_code", None) or str(_dump(content))[:200]
+    return out
+
+
+def research(client, body: dict, count_tokens: bool = True) -> dict:
+    """Step 1: the notes (the joined text blocks of every turn), the searches, and each turn's usage."""
+    out: dict[str, Any] = {"count_tokens": _count(client, body) if count_tokens else None, "turns": []}
+    messages = copy.deepcopy(body["messages"])
+    blocks: list = []
+    for _ in range(1 + MAX_RESUMES):
+        msg = _stream(client, {**body, "messages": messages})
+        out["turns"].append(_call_record(msg, "research"))
+        blocks += list(msg.content)
+        if msg.stop_reason != "pause_turn":
+            break
+        messages = [*messages, {"role": "assistant", "content": msg.content}]
+    out["stop_reason"] = out["turns"][-1]["stop_reason"]
+    out["notes"] = "\n\n".join(b.text for b in blocks if getattr(b, "type", None) == "text" and b.text.strip())
+    out["searches"] = _searches(blocks)
+    return out
+
+
+def _retry_text(draft: Any, problems: list[str]) -> str:
+    return ("Your previous draft (below) was rejected. Fix every problem listed and write the whole draft "
+            "again, in the same schema.\n\nProblems:\n" + "\n".join(f"- {p}" for p in problems) +
+            "\n\nRejected draft:\n" + (json.dumps(draft, ensure_ascii=False) if not isinstance(draft, str) else draft))
+
+
+def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True, instruments=None) -> dict:
+    """Step 2: up to MAX_WRITE_ATTEMPTS drafts, each parsed, checked, rendered and validated."""
+    body = copy.deepcopy(body)
+    content = body["messages"][0]["content"]
+    for blk in content:
+        blk["text"] = blk["text"].replace(writer.RESEARCH_NOTES, notes or "(the research step returned no notes)")
+    base = list(content)
+    pinned = writer.draft_schema(pack)
+    out: dict[str, Any] = {"count_tokens": _count(client, body) if count_tokens else None, "attempts": []}
+    for _ in range(MAX_WRITE_ATTEMPTS):
+        msg = _stream(client, body)
+        rec = _call_record(msg, "write")
+        problems: list[str] = []
+        draft: Any = None
+        if msg.stop_reason == "refusal":
+            problems.append("the model declined (stop_reason refusal), and no fallback model wrote it")
+        else:
+            text = next((b.text for b in msg.content if getattr(b, "type", None) == "text"), "")
+            try:
+                draft = json.loads(text)
+            except json.JSONDecodeError as e:
+                problems.append(f"the reply is not JSON ({e}); stop_reason {msg.stop_reason}")
+                draft = text
+        if isinstance(draft, dict):
+            stripped = writer.check_stripped(draft, pinned)
+            r = render(draft, pack)
+            v = validate(draft, pack, r, instruments=instruments)
+            problems += stripped + [f"{e['where']}: {e['rule']}: {e['detail']}" for e in v["errors"]]
+            rec.update({"draft": draft, "stripped": stripped, "validator": v, "rendered": r.to_dict(),
+                        "text": r.text()})
+        else:
+            rec["draft"] = draft
+        rec["problems"] = problems
+        out["attempts"].append(rec)
+        if not problems:
+            break
+        retry = {**body["messages"][0], "content": [*base, {"type": "text", "text": _retry_text(draft, problems)}]}
+        body = {**body, "messages": [retry]}
+    last = out["attempts"][-1]
+    out["ok"] = not last["problems"]
+    return out
+
+
+def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool = True, instruments=None,
+        model: str = writer.MODEL) -> dict:
+    """The day's two calls and everything recorded. Refuses (sends nothing) on a day with no cards or when
+    cost.plan says no."""
+    req = writer.build_requests(pack, count_tokens=count_tokens, model=model)
+    est = cost.estimate(req, model)
+    pl = cost.plan(req, model, month_to_date_usd)
+    head = {"date": pack["date"], "model": model, "pack_hash": req["pack_hash"], "cards": len(pack.get("cards") or []),
+            "estimate": {k: est[k]["usd"]["total"] for k in ("low", "high")} if req["calls"] else None,
+            "plan": pl, "sent": False}
+    if not req["calls"]:
+        return {**head, "note": "no cards: the template draft, no model call", "template": req["template"]}
+    if not pl["send"]:
+        return {**head, "note": pl["note"]}
+    res = research(client, req["calls"][0]["body"], count_tokens)
+    wr = write(client, pack, req["calls"][1]["body"], res["notes"], count_tokens, instruments)
+    calls = res["turns"] + wr["attempts"]
+    spent = round(sum(c["spend"]["total_usd"] for c in calls), 6)
+    return {**head, "sent": True, "research": res, "write": wr, "ok": wr["ok"], "spent_usd": spent,
+            "served_models": sorted({c["model"] for c in calls})}
+
+
+# --- the report a person reads ------------------------------------------------------------------------------
+
+def _same_day(at: str | None, day: str) -> bool | None:
+    if not at:
+        return None
+    try:
+        t = datetime.fromisoformat(at)
+    except ValueError:
+        return at[:10] == day if len(at) >= 10 else None
+    return (t.astimezone(NEW_YORK).date().isoformat() if t.tzinfo else t.date().isoformat()) == day
+
+
+def summary(result: dict) -> str:
+    """Markdown for the job summary: the brief, each card's cause and sources, the first attempt's errors,
+    and measured cost and tokens per step against the estimate."""
+    d = result["date"]
+    L = [f"# Writer run, {d}", "",
+         f"Model asked: `{result['model']}`; cards: {result['cards']}; sent: {result['sent']}"]
+    if not result["sent"]:
+        return "\n".join([*L, "", f"Nothing sent: {result.get('note')}", ""])
+    final = result["write"]["attempts"][-1]
+    L += [(f"Served by: {', '.join(result['served_models'])}; final draft valid: **{result['ok']}** "
+           f"after {len(result['write']['attempts'])} attempt(s)"), "", "## The brief", "", "```",
+          (final.get("text") or str(final.get("draft"))[:4000]).rstrip(), "```", ""]
+    urls = {r["url"]: r for s in result["research"]["searches"] for r in s.get("results", [])}
+    draft = final.get("draft") if isinstance(final.get("draft"), dict) else {}
+    sources = draft.get("sources") or []
+    L += ["## Cards: the cause proposed and its sources", ""]
+    for c in draft.get("cards") or []:
+        ct = c.get("cause_time") or {}
+        L.append(f"- **{c.get('id')}**, basis `{c.get('basis')}`: {c.get('explanation')}")
+        if ct:
+            at = ct.get("at") or ct.get("event")
+            L.append(f"  - cause_time: {at} ({ct.get('precision', 'event')}); same day as {d}: "
+                     f"{_same_day(ct.get('at'), d) if ct.get('at') else 'scheduled event'}")
+    if sources:
+        L += ["", "Sources cited:"]
+        for i, s in enumerate(sources, 1):
+            age = (urls.get(s.get("url")) or {}).get("page_age")
+            L.append(f"{i}. {s.get('publisher')}, “{s.get('title')}”, {s.get('url')} (search page age: {age}; "
+                     f"in the search results: {s.get('url') in urls})")
+    first = result["write"]["attempts"][0]
+    L += ["", "## Validator, first attempt", ""] + ([f"- {p}" for p in first["problems"]] or ["- none"])
+    L += ["", "## Searches", ""]
+    for s in result["research"]["searches"]:
+        L.append(f"- {s.get('query')!r}: {len(s.get('results') or [])} results" +
+                 (f", error {s['error']}" if s.get("error") else ""))
+    L += ["", "## Cost and tokens", "",
+          "| step | model | stop | input | cache write | cache read | output | searches | USD |",
+          "|---|---|---|---|---|---|---|---|---|"]
+    for c in result["research"]["turns"] + result["write"]["attempts"]:
+        u = c["usage"]
+        L.append(f"| {c['step']} | {c['model']} | {c['stop_reason']} | {u.get('input_tokens', 0):,} | "
+                 f"{u.get('cache_creation_input_tokens') or 0:,} | {u.get('cache_read_input_tokens') or 0:,} | "
+                 f"{u.get('output_tokens', 0):,} | {(u.get('server_tool_use') or {}).get('web_search_requests', 0)} | "
+                 f"{c['spend']['total_usd']:.4f} |")
+    est = result["estimate"] or {}
+    cts = [(k, (result[k].get("count_tokens") or {})) for k in ("research", "write")]
+    measured = (f"Measured: **${result['spent_usd']:.4f}**; estimated ${est.get('low', 0):.3f} to "
+                f"${est.get('high', 0):.3f}.")
+    counted = "count_tokens (input before sending): " + ", ".join(
+        f"{k} {v.get('input_tokens', v.get('error'))}" for k, v in cts)
+    L += ["", measured, counted, ""]
+    return "\n".join(L)

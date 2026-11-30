@@ -14,7 +14,8 @@ Cache writes (5-minute) cost 1.25x input and reads the listed cache_read rate.
 
 The budget (the owner's: $100 of API credit a month): a daily run may not pass
 DAILY_CAP_USD at its high estimate, and no brief is written when month-to-date
-spend plus today's high estimate would pass MONTHLY_GUARD_USD (`plan`).
+spend plus today's high estimate would pass MONTHLY_GUARD_USD (`plan`). Both are
+runaway protection, not cost targets (the owner, 2026-11-30: functionality first).
 Recorded spend is priced at the rates of the model that actually served each
 call (a refusal fallback may serve), and at the dearest known rates when that
 model has no price here (`spend`).
@@ -32,7 +33,7 @@ PRICES = {  # USD per million tokens
 WEB_SEARCH_PER_1000 = 10.0   # USD; a search that errors is not billed
 CACHE_WRITE = 1.25           # x input, 5-minute entries
 BATCH = 0.5                  # x token prices on the Message Batches API
-DAILY_CAP_USD = 3.00
+DAILY_CAP_USD = 6.00   # the owner, 2026-11-30: an 8-card day must never fall back to the template for cost
 MONTHLY_GUARD_USD = 90.00
 TOOL_SYSTEM_TOKENS = 286     # added by the API when a request carries tools (both candidates)
 TRADING_DAYS = {"month": 21, "year": 252}
