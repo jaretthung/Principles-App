@@ -42,12 +42,12 @@ test("a day with a written brief leads with its headline, then each card's own w
   const value = page.locator("#card-size-acn .seg-value").filter({ hasText: "7.73%" }).first();
   await expect(value).toHaveCSS("font-variant-numeric", /tabular-nums/);
   await expect(page.locator("main")).not.toContainText("[?]");
-  // What to watch next carries a value from the pack, shown as the renderer wrote it; no sources today.
+  // What to watch next carries a fact from the pack, a clause code wrote, shown as given; no sources today.
   const watch = page.getByTestId("watch-next");
   await expect(watch.getByRole("heading", { level: 2, name: "What to watch next" })).toBeVisible();
   await expect(watch.locator("p")).toHaveText(text(r.watch_next));
-  const watchValue = r.watch_next.find((s) => "path" in s && s.path)!;
-  await expect(watch.locator(".seg-value")).toHaveText(watchValue.text);
+  const watchFact = r.watch_next.find((s) => "facts" in s && Array.isArray(s.facts))!;
+  await expect(watch.locator(".seg-fact")).toHaveText(watchFact.text);
   await expect(page.getByTestId("brief-sources")).toHaveCount(0);
   // The brief ends after the cards: watch-next follows the last card.
   const order = await page.evaluate(() => {
@@ -88,7 +88,7 @@ test("on 2023-12-19 the cited cause links to its source, which is listed and mar
   const card = page.locator("#card-own-way-smh");
   await expect(card.getByTestId("basis")).toHaveText("Cause reported by a cited source");
 
-  const cite = card.getByRole("link", { name: `[1] ${source.publisher}: ${source.title}` });
+  const cite = card.getByRole("link", { name: `[1] ${source.publisher}: “${source.title}”` });
   await expect(cite).toHaveText("[1]");
   await expect(cite).toHaveAttribute("href", source.url);
   await expect(cite).toHaveAttribute("rel", "noopener noreferrer");
@@ -97,7 +97,8 @@ test("on 2023-12-19 the cited cause links to its source, which is listed and mar
   await expect(list.getByRole("heading", { level: 2, name: "Sources" })).toBeVisible();
   const item = list.getByRole("listitem");
   await expect(item).toHaveCount(1);
-  await expect(item).toContainText(`${source.title}, ${source.publisher}, Dec 19, 2023`);
+  // Publisher, then the title as a quotation, then the date (a fixture source has no date_status).
+  await expect(item).toContainText(`${source.publisher}, “${source.title}”, Dec 18, 2023`);
   await expect(item.getByTestId("synthetic-source")).toHaveText("Synthetic example");
   await expect(item.getByRole("link")).toHaveAttribute("rel", "noopener noreferrer");
   // The list is numbered from 1, the same numbers the citations use.
@@ -113,5 +114,48 @@ test("at 360px every written brief fits without sideways scrolling", async ({ pa
     await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
     await expectNoSidewaysScroll(page);
   }
+  await expectNoA11yViolations(page);
+});
+
+test("what drove the day follows the summary, and our reading never looks like a sourced cause", async ({ page }) => {
+  const r = briefOf("2023-12-19");
+  await page.goto("/days/2023-12-19");
+  const day = page.getByTestId("day-cause");
+  await expect(day.getByRole("heading", { level: 3, name: r.day_cause.label })).toBeVisible();
+  await expect(day.getByTestId("basis")).toHaveText(r.day_cause.basis_text);
+  await expect(day.getByTestId("reading")).toContainText(r.day_cause.reading_label);
+  await expect(day.getByTestId("reading")).toContainText(text(r.day_cause.reading));
+  const afterSummary = await page.evaluate(() => {
+    const summary = document.querySelector(".brief__summary")!;
+    return !!(summary.compareDocumentPosition(document.querySelector('[data-testid="day-cause"]')!) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(afterSummary).toBe(true);
+
+  // The first card has a reported cause and an unsourced channel: two blocks, drawn differently.
+  const c = r.cards[0]!;
+  const card = page.locator(`#card-${c.id}`);
+  const reported = card.getByTestId("reported");
+  const reading = card.getByTestId("reading");
+  await expect(reported).toContainText(text(c.reported));
+  await expect(reported).not.toContainText(c.reading_label);
+  await expect(reading.locator(".cause-reading__label")).toHaveText(c.reading_label);
+  await expect(reading.getByTestId("channel")).toHaveText(text(c.channel));
+  await expect(reported).toHaveCSS("border-left-style", "solid");
+  await expect(reading).toHaveCSS("border-left-style", "dashed");
+  await expect(card.getByTestId("cause-type")).toHaveText("Kind of cause: Government policy");
+  await expectNoA11yViolations(page);
+});
+
+test("a check that did not run is said once, directly under the chance panel, and again where the checks are listed", async ({ page }) => {
+  await page.goto("/days/2024-12-03");
+  const line = page.getByTestId("news-coverage");
+  await expect(line).toHaveAttribute("data-check", "did_not_run");
+  await expect(line).toContainText("The news-spike check did not run today");
+  await expect(line).toContainText("No news flag today does not mean news was quiet.");
+  const next = await page.evaluate(() => document.querySelector("section.chance")!.nextElementSibling?.getAttribute("data-testid"));
+  expect(next).toBe("news-coverage");
+  await expect(page.getByTestId("checks-news-coverage")).toHaveCount(1);
+  // A fixture pack was not saved by the daily run, so its completeness was not recorded: one quiet line.
+  await expect(page.getByTestId("completeness")).toHaveText("Whether all of this day’s data arrived was not recorded: not from a daily run.");
   await expectNoA11yViolations(page);
 });

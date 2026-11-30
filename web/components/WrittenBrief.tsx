@@ -1,16 +1,28 @@
-import type { Basis, Rendered, WrittenCard } from "@/lib/written";
+import {
+  CAUSE_TYPE_TEXT, FIT_WARNINGS, RELATION_TEXT, sourceDate, writtenByCode,
+  type Basis, type Cause, type Relation, type Rendered, type WrittenCard,
+} from "@/lib/written";
 import { mediumDate } from "@/lib/format";
 import { Segments } from "./Segments";
 import { JumpLink } from "./JumpLink";
 
-/** The headline and summary, at the top of the day, then a way straight to the cards. */
+/**
+ * The top of the day: who wrote the brief (when it was code), the headline
+ * and summary, what drove the day, then a way straight to the cards.
+ */
 export function BriefTop({ brief, jump }: { brief: Rendered; jump?: { to: string; text: string } }) {
+  const byCode = writtenByCode(brief);
   return (
     <section className="brief" aria-labelledby="brief-headline" data-testid="brief">
+      {byCode && <p className="brief__by-code" data-testid="written-by-code">{byCode}</p>}
       <h2 id="brief-headline" className="brief__headline"><Segments segs={brief.headline} sources={brief.sources} /></h2>
       {brief.summary.length > 0 && (
         <p className="brief__summary"><Segments segs={brief.summary} sources={brief.sources} /></p>
       )}
+      <section className="day-cause" aria-labelledby="day-cause-title" data-testid="day-cause" data-basis={brief.day_cause.basis}>
+        <h3 id="day-cause-title" className="day-cause__head">{brief.day_cause.label}</h3>
+        <CauseBody cause={brief.day_cause} sources={brief.sources} />
+      </section>
       {jump && <p className="brief__jump" data-testid="brief-jump"><JumpLink to={jump.to}>{jump.text}</JumpLink></p>}
     </section>
   );
@@ -41,15 +53,20 @@ export function BriefEnd({ brief }: { brief: Rendered }) {
       {brief.sources.length > 0 && (
         <section className="brief-end" aria-labelledby="sources-title" data-testid="brief-sources">
           <h2 id="sources-title">Sources</h2>
+          {/* In the order a reader first meets them, so a citation's number is its place here. */}
           <ol className="brief-sources">
-            {brief.sources.map((s, i) => (
-              <li key={i} id={`source-${i + 1}`}>
-                <a href={s.url} rel="noopener noreferrer">{s.title}</a>
-                {s.publisher ? <>, {s.publisher}</> : null}
-                {s.published ? <>, {mediumDate(s.published)}</> : null}
-                {s.synthetic === true && <> <span className="tag" data-testid="synthetic-source">Synthetic example</span></>}
-              </li>
-            ))}
+            {brief.sources.map((s, i) => {
+              const d = sourceDate(s);
+              return (
+                <li key={i} id={`source-${i + 1}`}>
+                  {s.publisher ? <>{s.publisher}, </> : null}
+                  {/* A title is a quotation: shown as given, in quotation marks. */}
+                  <a href={s.url} rel="noopener noreferrer">“{s.title}”</a>
+                  {d ? <>, {mediumDate(d.date)}{d.fromLink ? " (date from the link)" : ""}</> : null}
+                  {s.synthetic === true && <> <span className="tag" data-testid="synthetic-source">Synthetic example</span></>}
+                </li>
+              );
+            })}
           </ol>
         </section>
       )}
@@ -73,7 +90,60 @@ function BasisMark({ basis }: { basis: Basis }) {
   );
 }
 
-/** The "why" on a card with a written brief: its basis in words, then the explanation. */
+const has = (segs: unknown[]) => segs.length > 0;
+
+/**
+ * A cause, the day's or a card's. What a source reported and the writer's own
+ * reading never share a block: the reported block has a solid rule, the
+ * reading a dashed one under its label, so inference is never taken for a
+ * sourced cause. The channel (how the cause reached the price) goes with the
+ * reported block only when a source states it.
+ */
+function CauseBody({ cause, sources, relation }: { cause: Cause; sources: Rendered["sources"]; relation?: Relation }) {
+  const type = CAUSE_TYPE_TEXT[cause.cause_type];
+  const rel = relation ? RELATION_TEXT[relation] : null;
+  const channelReported = cause.channel_sourced && has(cause.channel);
+  const channelRead = !cause.channel_sourced && has(cause.channel);
+  const reported = has(cause.reported) || channelReported;
+  const reading = has(cause.reading) || channelRead;
+  const fit = cause.cause_fit;
+  const timing = fit && FIT_WARNINGS.includes(fit.verdict) ? (
+    <p className="cause-timing" data-testid="cause-timing">
+      Timing of this cause not confirmed{fit.reason ? `: ${fit.reason}` : ""}.
+    </p>
+  ) : null;
+
+  return (
+    <>
+      <div className="cause-meta">
+        <p className="basis" data-testid="basis"><BasisMark basis={cause.basis} />{cause.basis_text}</p>
+        {(type || rel) && (
+          <ul className="cause-tags" aria-label="About this cause">
+            {type && <li data-testid="cause-type"><span className="visually-hidden">Kind of cause: </span>{type}</li>}
+            {rel && <li data-testid="relation-to-day">{rel}</li>}
+          </ul>
+        )}
+      </div>
+      {reported && (
+        <div className="cause-reported" data-testid="reported">
+          {has(cause.reported) && <p><Segments segs={cause.reported} sources={sources} /></p>}
+          {channelReported && <p data-testid="channel"><Segments segs={cause.channel} sources={sources} /></p>}
+        </div>
+      )}
+      {reported && timing}
+      {reading && (
+        <div className="cause-reading" data-testid="reading">
+          <p className="cause-reading__label">{cause.reading_label}</p>
+          {channelRead && <p data-testid="channel"><Segments segs={cause.channel} sources={sources} /></p>}
+          {has(cause.reading) && <p><Segments segs={cause.reading} sources={sources} /></p>}
+        </div>
+      )}
+      {!reported && timing}
+    </>
+  );
+}
+
+/** The "why" on a card with a written brief: its basis in words, then the cause. */
 export function WrittenWhy({ card, sources, headingId }: { card: WrittenCard; sources: Rendered["sources"]; headingId: string }) {
   return (
     <div className="why" data-basis={card.basis} data-testid="written-why">
@@ -84,8 +154,7 @@ export function WrittenWhy({ card, sources, headingId }: { card: WrittenCard; so
         <span aria-hidden="true">Why</span>
         <span className="visually-hidden">{`Why: ${card.title.map((s) => s.text).join("")}`}</span>
       </h4>
-      <p className="basis" data-testid="basis"><BasisMark basis={card.basis} />{card.basis_text}</p>
-      <p><Segments segs={card.explanation} sources={sources} /></p>
+      <CauseBody cause={card} sources={sources} relation={card.relation_to_day} />
     </div>
   );
 }

@@ -53,7 +53,8 @@ test("a card's robust z leads to its one definition", async ({ page }) => {
   await expect(page).toHaveURL(/#robust-z$/);
   const definition = page.locator("#robust-z");
   await expect(definition).toBeInViewport();
-  await expect(definition).toContainText("Robust z: how far the day’s move was from its usual, counted in typical daily moves.");
+  await expect(definition).toContainText("Robust z: how far the day’s move was from its median day, counted in usual daily swings.");
+  await expect(definition).toContainText("A usual daily swing is a robust standard deviation: about two days in three stay within it.");
   await expect(page.getByText("one freak day in the past")).toHaveCount(1);
 });
 

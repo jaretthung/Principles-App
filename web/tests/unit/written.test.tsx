@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkWritten, citedSource, type Rendered, type Segment, type WrittenRow } from "@/lib/written";
+import {
+  CAUSE_TYPES, CAUSE_TYPE_TEXT, KNOWN_VERSION, RELATIONS, RELATION_TEXT, checkWritten, citedSource, sourceDate,
+  type Rendered, type Segment, type WrittenCard, type WrittenRow,
+} from "@/lib/written";
 import { Segments } from "@/components/Segments";
 import { BriefEnd, BriefTop, WrittenWhy } from "@/components/WrittenBrief";
 import { CardView } from "@/components/CardView";
@@ -115,7 +118,7 @@ describe("whether a written brief may be shown", () => {
 });
 
 function citations(r: WrittenRow): Segment[] {
-  return r.rendered!.cards.flatMap((c) => c.explanation).filter((s) => s.format === "source");
+  return r.rendered!.cards.flatMap((c) => c.reported).filter((s) => s.format === "source");
 }
 
 describe("segments", () => {
@@ -155,8 +158,8 @@ describe("segments", () => {
 
   it("make a citation a link named for its publisher and title, opened safely", () => {
     const out = html(<Segments segs={[{ text: "[2]", value: 2, format: "source" }, { text: "[1]", value: 1, format: "source" }]} sources={sources} />);
-    expect(out).toContain('<a class="cite" href="https://example.com/b" rel="noopener noreferrer" aria-label="[2] Second story">[2]</a>');
-    expect(out).toContain('<a class="cite" href="https://example.com/a" rel="noopener noreferrer" aria-label="[1] Wire One: First story">[1]</a>');
+    expect(out).toContain('<a class="cite" href="https://example.com/b" rel="noopener noreferrer" aria-label="[2] “Second story”">[2]</a>');
+    expect(out).toContain('<a class="cite" href="https://example.com/a" rel="noopener noreferrer" aria-label="[1] Wire One: “First story”">[1]</a>');
   });
 });
 
@@ -183,8 +186,13 @@ describe("the written brief on the page", () => {
 
   it("tops the day with the headline and summary", () => {
     const out = html(<BriefTop brief={r} />);
-    expect(out).toContain('<h2 id="brief-headline" class="brief__headline">An unusual day: ');
-    expect(textOf(out)).toContain("The strongest signal: SMH broke from QQQ.");
+    const plain = (segs: Segment[]) => segs.map((x) => x.text).join("");
+    expect(out).toContain('<h2 id="brief-headline" class="brief__headline">');
+    expect(textOf(out).replace(/&#x27;/g, "'")).toContain(plain(r.headline));
+    expect(textOf(out).replace(/&#x27;/g, "'")).toContain(plain(r.summary));
+    // What drove the day comes after the summary.
+    expect(out.indexOf("brief__summary")).toBeLessThan(out.indexOf('data-testid="day-cause"'));
+    expect(out).toContain('<h3 id="day-cause-title" class="day-cause__head">What drove the day</h3>');
   });
 
   it("ends with what to watch next, when there is any, then the sources, each marked if synthetic", () => {
@@ -192,7 +200,8 @@ describe("the written brief on the page", () => {
     const out = html(<BriefEnd brief={withWatch} />);
     expect(out).toContain("What to watch next");
     expect(out).toContain('The Fed speaks on <span class="seg-value">June 26, 2026</span>.');
-    expect(out).toContain('<li id="source-1"><a href="https://example.com/synthetic/chip-export-rules" rel="noopener noreferrer">Example story: new export rules for chips</a>, Example News, Dec 19, 2023 <span class="tag" data-testid="synthetic-source">Synthetic example</span></li>');
+    // Publisher, then the title as a quotation; the fixture has no date_status, so its `published` date.
+    expect(out).toContain('<li id="source-1">Example News, <a href="https://example.com/synthetic/chip-export-rules" rel="noopener noreferrer">“Example story: new export rules for chips”</a>, Dec 18, 2023 <span class="tag" data-testid="synthetic-source">Synthetic example</span></li>');
     expect(html(<BriefEnd brief={r} />)).not.toContain("What to watch next");
     // The mark comes from each source's own flag, not from the file it came in.
     const real: Rendered = { ...r, sources: r.sources.map(({ synthetic: _s, ...rest }) => rest) };
@@ -238,5 +247,145 @@ describe("a card's printed name", () => {
     const out = textOf(html(<CardView card={card} rank={1} status="stats_only" verdict="unusual" tests={518} />));
     expect(out).toContain("SPY and TLT");
     expect(out).not.toContain("SPY|TLT");
+  });
+});
+
+/* ---------- brief-draft/3: the cause split, its labels, who wrote it, source dates ---------- */
+
+describe("a cause: what a source reported, and our reading, never in one block", () => {
+  const r = rowOf("2023-12-19").rendered as Rendered;
+  const sourced = r.cards[0]!; // reported, with an unsourced channel
+  const why = (card: WrittenCard) => html(<WrittenWhy card={card} sources={r.sources} headingId="w" />);
+  const block = (out: string, testid: string) => {
+    const m = out.match(new RegExp(`<div class="[^"]*" data-testid="${testid}">(.*?)</div>`));
+    return m ? textOf(m[1]!) : null;
+  };
+
+  it("puts the reported text in its own block, and the unsourced channel under the reading label", () => {
+    const out = why(sourced);
+    const reported = block(out, "reported")!;
+    const reading = block(out, "reading")!;
+    expect(reported).toContain("is the cited cause");
+    expect(reported).not.toContain("Our reading");
+    expect(reading.startsWith("Our reading, not confirmed by a source")).toBe(true);
+    expect(reading).toContain("the rules would cut what chip makers can sell abroad");
+    expect(out.indexOf('data-testid="reported"')).toBeLessThan(out.indexOf('data-testid="reading"'));
+  });
+
+  it("reads a sourced channel with the reported text, not under the reading label", () => {
+    const card = { ...sourced, channel_sourced: true, channel: [{ text: "Exports are a third of sales " }, { text: "[1]", ref: "{{source:1}}", path: "source", value: 1, format: "source" }, { text: "." }] };
+    const out = why(card);
+    expect(block(out, "reported")).toContain("Exports are a third of sales");
+    expect(out).not.toContain('data-testid="reading"');
+  });
+
+  it("shows a reading alone, under its label, when nothing was reported", () => {
+    const r2 = rowOf("2024-12-03").rendered as Rendered;
+    const out = why(r2.cards[0]!);
+    expect(out).not.toContain('data-testid="reported"');
+    expect(block(out, "reading")).toMatch(/^Our reading, not confirmed by a source/);
+  });
+
+  it("labels the kind of cause and its place in the day in plain words, and leaves out what repeats", () => {
+    const card: WrittenCard = { ...sourced, cause_type: "government_policy", relation_to_day: "against_day" };
+    const out = why(card);
+    expect(out).toContain('<li data-testid="cause-type"><span class="visually-hidden">Kind of cause: </span>Government policy</li>');
+    expect(out).toContain('<li data-testid="relation-to-day">Moved against the day’s driver</li>');
+    // none_found repeats "No cause found"; no_day_driver repeats the day's own cause.
+    const none = why({ ...sourced, cause_type: "none_found", relation_to_day: "no_day_driver" });
+    expect(none).not.toContain("cause-tags");
+    for (const t of CAUSE_TYPES) if (t !== "none_found") expect(CAUSE_TYPE_TEXT[t]).toBeTruthy();
+    for (const v of RELATIONS) if (v !== "no_day_driver") expect(RELATION_TEXT[v]).toBeTruthy();
+    // `via` is data only.
+    expect(textOf(why({ ...card, via: ["rates", "dollar"] }))).not.toMatch(/rates|dollar/);
+  });
+
+  it.each(["unclear", "unchecked", "stale"])("says the timing was not confirmed when the fit is %s", (verdict) => {
+    const out = why({ ...sourced, cause_fit: { verdict, reason: "the cause has no time" } });
+    expect(textOf(out)).toContain("Timing of this cause not confirmed: the cause has no time.");
+  });
+
+  it("says nothing extra about timing when the cause fits", () => {
+    expect(why(sourced)).not.toContain("cause-timing");
+  });
+});
+
+describe("whether a brief-draft/3 brief may be shown", () => {
+  const date = "2023-12-19";
+  const reasons = (mutate: (r: Rendered) => void) => {
+    const row = rowOf(date);
+    mutate(row.rendered!);
+    const w = checkWritten(row, date, idsOf(date), hashOf(date));
+    return w.state === "withheld" ? w.reasons.join("; ") : w.state;
+  };
+
+  it("knows only brief-draft/3", () => {
+    expect(KNOWN_VERSION).toBe("brief-draft/3");
+    expect(reasons((r) => { r.version = "brief-draft/1"; })).toMatch(/shape version "brief-draft\/1" is not known/);
+    expect(reasons((r) => { r.version = "brief-draft/4"; })).toMatch(/is not known/);
+  });
+
+  it.each([
+    ["the day's cause is missing", (r: Rendered) => { delete (r as Partial<Rendered>).day_cause; }, /no cause for the day/],
+    ["the day's cause has no label", (r: Rendered) => { r.day_cause.label = ""; }, /day's cause has no label/],
+    ["a cause type is unknown", (r: Rendered) => { (r.cards[0] as { cause_type: string }).cause_type = "vibes"; }, /unknown cause type/],
+    ["the day's cause type is unknown", (r: Rendered) => { (r.day_cause as { cause_type: string }).cause_type = "x"; }, /day's cause has an unknown cause type/],
+    ["a relation to the day is unknown", (r: Rendered) => { (r.cards[0] as { relation_to_day: string }).relation_to_day = "sideways"; }, /unknown relation/],
+    ["a cause has neither reported nor read text", (r: Rendered) => { r.cards[1]!.reading = []; }, /neither reported nor read/],
+    ["a reading has no label", (r: Rendered) => { r.cards[1]!.reading_label = ""; }, /reading with no label/],
+    ["an unsourced channel has no reading label", (r: Rendered) => { r.cards[0]!.reading_label = " "; }, /reading with no label/],
+    ["a channel segment did not render", (r: Rendered) => { r.cards[0]!.channel.push({ text: "[?]", error: "x" }); }, /channel\[\d\] did not render/],
+    ["a reading cites no source", (r: Rendered) => { r.cards[1]!.reading.push({ text: "[3]", value: 3, format: "source" }); }, /cites a source that is not listed/],
+    ["a fact segment did not render", (r: Rendered) => { r.cards[0]!.what_happened[0] = { text: "[?]", ref: "{{fact:x}}", facts: [] }; }, /did not render/],
+    ["a reported cause came after the close", (r: Rendered) => { r.cards[0]!.cause_fit = { verdict: "after_close", reason: "x" }; }, /came after the close/],
+    ["a reported cause came too late", (r: Rendered) => { r.cards[0]!.cause_fit = { verdict: "too_late", reason: "x" }; }, /came too late/],
+    ["it does not say who wrote it", (r: Rendered) => { (r as { written_by: unknown }).written_by = undefined; }, /who wrote it/],
+    ["a source's date status is unknown", (r: Rendered) => { (r.sources[0] as { date_status: string }).date_status = "probably"; }, /unknown date status/],
+  ])("withheld when %s", (_name, mutate, reason) => {
+    expect(reasons(mutate)).toMatch(reason);
+  });
+
+  it("the invalid sample with a cause after the close is withheld", () => {
+    const b = invalidFile.briefs.find((x) => x.withheld_because === "cause_after_close")!;
+    const w = checkWritten(b, b.date, idsOf(b.date), hashOf(b.date));
+    expect(w.state).toBe("withheld");
+  });
+
+  it("shows a brief written by code, with the reason, and a timing warning is no reason to withhold", () => {
+    expect(reasons((r) => { r.written_by = "code"; r.fallback_reason = "unreachable"; })).toBe("shown");
+    expect(reasons((r) => { r.cards[0]!.cause_fit = { verdict: "unchecked", reason: "x" }; })).toBe("shown");
+  });
+});
+
+describe("who wrote the brief", () => {
+  const r = rowOf("2023-12-19").rendered as Rendered;
+  it("says nothing when the model wrote it", () => {
+    expect(html(<BriefTop brief={r} />)).not.toContain("written-by-code");
+  });
+  it.each([
+    ["incomplete", "Written by code, without the model, because the day’s data was incomplete."],
+    ["unreachable", "Written by code, without the model, because the model could not be reached."],
+    ["failed", "Written by code, without the model, because the model’s draft failed the checks."],
+    ["guard", "Written by code, without the model, because a spending or safety limit stopped the model."],
+    ["something new", "Written by code, without the model."],
+    [null, "Written by code, without the model."],
+  ])("labels a code-written brief above its headline (%s)", (reason, text) => {
+    const out = html(<BriefTop brief={{ ...r, written_by: "code", fallback_reason: reason }} />);
+    expect(out).toContain(`<p class="brief__by-code" data-testid="written-by-code">${text}</p>`);
+    expect(out.indexOf("written-by-code")).toBeLessThan(out.indexOf(`id="brief-headline"`));
+  });
+});
+
+describe("source dates", () => {
+  const base = { url: "https://example.com/a", title: "Rates rise", publisher: "Wire" };
+  it.each([
+    [{ date: "2025-04-04", date_status: "confirmed" as const }, "Wire, <a href=\"https://example.com/a\" rel=\"noopener noreferrer\">“Rates rise”</a>, Apr 4, 2025</li>"],
+    [{ date: "2025-04-04", date_status: "from the link" as const }, "“Rates rise”</a>, Apr 4, 2025 (date from the link)</li>"],
+    [{ date: null, date_status: "not confirmed" as const, published: "2025-04-01" }, "“Rates rise”</a></li>"],
+    [{ published: "2025-04-01" }, "“Rates rise”</a>, Apr 1, 2025</li>"],
+  ])("%o", (extra, expected) => {
+    expect(sourceDate({ ...base, ...extra }) === null).toBe(!expected.includes("2025"));
+    const r = { ...(rowOf("2023-12-19").rendered as Rendered), watch_next: [], sources: [{ ...base, ...extra }] };
+    expect(html(<BriefEnd brief={r} />)).toContain(expected);
   });
 });

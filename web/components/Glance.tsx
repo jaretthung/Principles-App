@@ -41,8 +41,9 @@ export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroG
       <p className="footnote">{asExtremeNote(h.n, h.since)} The sign shows the direction.</p>
       {/* The one definition; each card's "Robust z" links here. */}
       <p className="footnote" id={ROBUST_Z_ID}>
-        Robust z: how far the day’s move was from its usual, counted in typical daily moves. Unlike an ordinary z,
-        one freak day in the past does not distort it.
+        Robust z: how far the day’s move was from its median day, counted in usual daily swings. A usual daily
+        swing is a robust standard deviation: about two days in three stay within it. Unlike an ordinary z, one
+        freak day in the past does not distort it.
       </p>
       <dl className="macro" aria-label="Volatility and Treasury yields">
         {macro.vix !== undefined && (

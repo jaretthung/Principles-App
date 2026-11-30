@@ -54,12 +54,31 @@ Open http://localhost:3000/days.
 
 ## The written brief (Phase 2)
 
-When a day has a written brief that passes every check, the day page shows:
+When a day has a written brief (shape `brief-draft/3`) that passes every
+check, the day page shows:
 
-- its **headline and summary** at the top, under the date;
+- a line above the headline when **code wrote it without the model**
+  (`written_by: "code"`), with the reason from `fallback_reason`;
+- its **headline and summary** at the top, under the date, then **what drove
+  the day** (`day_cause`, under its own `label`);
 - on **each card**, its title, what happened, and a "Why" with the basis in
   words (beside a small shape, never colour alone), above the evidence;
 - **what to watch next**, and the **sources**, at the end.
+
+A cause, the day's or a card's, is drawn in two blocks that never mix:
+
+- **What a source reported** (`reported`), with a solid rule. Every sentence
+  in it cites a source or is a fact code wrote.
+- **Our reading** (`reading`), with a dashed rule, under `reading_label`
+  ("Our reading, not confirmed by a source"). It is the writer's inference.
+- The **channel** (how the cause reached the price) goes in the reported
+  block only when `channel_sourced` is true; otherwise it opens the reading.
+- Two small labels: the **kind of cause** (`cause_type`, in plain words) and,
+  on a card, its **place in the day** (`relation_to_day`). `none_found` and
+  `no_day_driver` show no label, since the basis and the day's cause already
+  say so. `via` is data only and never shown.
+- When the cause's timing is `unclear`, `unchecked` or `stale`, one line says
+  the timing was not confirmed, with the reason.
 
 The written card is joined to the pack card by id. When a day has no written
 brief, the page is exactly the statistics-only page.
@@ -71,7 +90,15 @@ brief, the page is exactly the statistics-only page.
   and nothing else uses it.
 - **Citations count from 1.** A segment with `format: "source"` and `value: N`
   links to `sources[N - 1]`, as `analyst/schema/README.md` says. Its accessible
-  name is "[N] publisher: title", and it opens with `rel="noopener noreferrer"`.
+  name is "[N] publisher: “title”", and it opens with `rel="noopener noreferrer"`.
+- **A fact is a clause code wrote** (`{text, ref, facts}`): shown as `text`, in
+  tabular figures (`seg-value seg-fact`), like any value.
+- **Sources are listed in the order a reader first meets them**, so a
+  citation's number is its place in the list. Each reads: publisher, the title
+  in quotation marks (it is a quotation), then the date. The date is shown when
+  `date_status` is "confirmed", with "(date from the link)" when it is
+  "from the link", and not at all when it is "not confirmed". A source with no
+  `date_status` (the fixtures) shows `published`.
 - **"No cause found" is an outcome, not a fault.** All three bases (reported,
   inferred, unexplained) share one neutral style.
 - **Prose fails closed** (`lib/written.ts`). The brief is withheld, and the day
@@ -85,7 +112,12 @@ brief, the page is exactly the statistics-only page.
   - its card ids and the pack's differ either way;
   - a segment did not render (`[?]` or an error);
   - a citation points at no source, or a source link is not http(s);
-  - a basis is unknown;
+  - a basis, cause type or relation to the day is unknown;
+  - the day's cause is missing or unlabelled;
+  - a cause has neither reported nor read text, or a reading has no label;
+  - a reported cause came too late or after the close (`cause_fit`; the
+    validator withholds these too);
+  - it does not say who wrote it, or a source's `date_status` is unknown;
   - the headline is empty.
 
   The reasons go to the server log, not the page.
@@ -94,6 +126,18 @@ brief, the page is exactly the statistics-only page.
 - **Live mode has no written brief yet.** The `briefs` table has no column for
   it, so the live query does not ask for one. The one place to switch it on is
   marked `SWITCH: live written briefs` in `lib/briefs.ts`.
+
+Beside the brief, from the data pack:
+
+- **A check that did not run** (`news.check` "did_not_run" or "partial") is
+  one quiet line directly under the chance panel, in the pack's own words, and
+  again under "How the checks work", so no news flag is never read as quiet
+  news. The display keys on `check`, not on the note's wording.
+- **Completeness**: a day with `complete: false` is a notice listing each
+  reason, beside the held-back moves; `complete: null` (a pack the daily run
+  did not save) is one quiet line; a complete day shows nothing.
+- **Robust z** is defined once, under the glance table, in usual daily
+  swings: a robust standard deviation, about two days in three within it.
 
 ## Rules the code keeps
 

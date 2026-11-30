@@ -25,13 +25,17 @@ export function Segments({ segs, sources }: { segs: Segment[]; sources: WrittenS
         if (s.format !== undefined) {
           return <span key={i} className="seg-value" data-path={s.path}>{s.text}</span>;
         }
+        // A fact: a whole clause code wrote from pack values. Same figures, still ordinary text.
+        if (Array.isArray(s.facts)) {
+          return <span key={i} className="seg-value seg-fact">{s.text}</span>;
+        }
         return s.text;
       })}
     </>
   );
 }
 
-/** "Example News: Example story", for a citation's accessible name. */
+/** "Example News: “Example story”", for a citation's accessible name. A title is a quotation. */
 export function sourceName(src: WrittenSource): string {
-  return src.publisher ? `${src.publisher}: ${src.title}` : src.title;
+  return src.publisher ? `${src.publisher}: “${src.title}”` : `“${src.title}”`;
 }

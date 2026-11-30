@@ -13,6 +13,8 @@ import { BenchmarkNotice } from "@/components/BenchmarkNotice";
 import { ChancePanel } from "@/components/ChancePanel";
 import { Context } from "@/components/Context";
 import { DataQuality } from "@/components/DataQuality";
+import { Completeness } from "@/components/Completeness";
+import { NewsCoverageLine } from "@/components/NewsCoverage";
 import { Glance } from "@/components/Glance";
 import { VerdictMark } from "@/components/VerdictMark";
 
@@ -71,8 +73,11 @@ export default async function DayPage({ params }: Props) {
       {written.state === "withheld" && <BriefWithheld />}
 
       <ChancePanel chance={chance} />
+      {/* A check that did not run, so that no news flag is not read as quiet news. */}
+      <NewsCoverageLine news={pack.news} />
 
       <DataQuality rows={pack.data_quality} />
+      <Completeness value={pack.completeness} />
 
       <BenchmarkNotice benchmark={pack.benchmark} date={date} />
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { CalendarEvent, DataPack, Reaction } from "@/lib/types";
+import { newsGap } from "./NewsCoverage";
 import {
   asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, corr, mediumDate, num, pct, z,
 } from "@/lib/format";
@@ -399,6 +400,7 @@ function NextSession({ pack }: { pack: DataPack }) {
 
 function ChecksRun({ pack }: { pack: DataPack }) {
   const by = Object.entries(pack.chance.by_check);
+  const news = newsGap(pack.news);
   return (
     <Ctx id="checks" title="How the checks work" hint={`${num(by.length, 0)} checks, ${num(pack.chance.tests, 0)} tests today`}>
       <p>
@@ -424,6 +426,7 @@ function ChecksRun({ pack }: { pack: DataPack }) {
           );
         })}
       </dl>
+      {news && <p className="quiet-line" data-testid="checks-news-coverage">{news}</p>}
     </Ctx>
   );
 }

@@ -261,7 +261,30 @@ export interface DataPack {
   analogs?: Analogs | null;
   edges?: Edge[];
   benchmark?: Benchmark | null;
+  news?: NewsCoverage | null;
+  completeness?: Completeness | null;
   [key: string]: unknown;
+}
+
+/** Which news-coverage topics had data for the day (analyst shape change 4). Key the display on `check`. */
+export interface NewsCoverage {
+  check?: "ran" | "partial" | "did_not_run" | string;
+  topics?: number;
+  with_data_today?: number;
+  missing_today?: string[];
+  note?: string | null;
+}
+
+/**
+ * Whether every fetch for the day succeeded (analyst shape change 5): true,
+ * false with one reason per failure, or null on a pack the daily run did not
+ * save (the reason says so).
+ */
+export interface Completeness {
+  complete: boolean | null;
+  reasons?: string[];
+  /** Optional sources with no key: not a failure. */
+  not_configured?: string[];
 }
 
 /** One row of the `briefs` table. */

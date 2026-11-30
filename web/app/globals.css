@@ -939,12 +939,8 @@ details.ctx > summary::marker { color: var(--accent); }
 
 .card__what { max-width: 70ch; }
 
-.why {
-  border-left: 2px solid var(--rule-strong);
-  padding-left: var(--space-3);
-  max-width: 70ch;
-}
-.why > * + * { margin-top: var(--space-1); }
+.why { max-width: 70ch; }
+.why > * + *, .day-cause > * + * { margin-top: var(--space-2); }
 .why__head { font-size: var(--step-0); font-weight: 650; margin: 0; line-height: 1.3; }
 .basis {
   display: inline-flex;
@@ -955,6 +951,61 @@ details.ctx > summary::marker { color: var(--accent); }
   color: var(--ink-2);
 }
 .basis-mark { flex: none; fill: currentColor; stroke: currentColor; }
+
+/* A cause: basis and small labels, then what a source reported (solid rule),
+   then our reading (dashed rule, under its label). The two never share a block. */
+.cause-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+.cause-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cause-tags > li {
+  font-size: var(--step--1);
+  padding: 0 0.45rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+  color: var(--ink-2);
+}
+.cause-reported {
+  border-left: 3px solid var(--ink);
+  padding-left: var(--space-3);
+}
+.cause-reading {
+  border-left: 2px dashed var(--rule-strong);
+  padding-left: var(--space-3);
+  color: var(--ink-2);
+}
+.cause-reported > * + *, .cause-reading > * + * { margin-top: var(--space-1); }
+.cause-reading__label {
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+.cause-timing {
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+
+.day-cause { margin-top: var(--space-2); }
+.day-cause__head { font-size: var(--step-0); font-weight: 650; line-height: 1.3; }
+.brief__by-code {
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+
+/* A quiet line: something that did not run or was not recorded, said once and plainly. */
+.quiet-line {
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
 
 .brief-end > * + * { margin-top: var(--space-2); }
 .brief-end + .brief-end { margin-top: var(--space-5); }
