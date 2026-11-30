@@ -421,3 +421,39 @@ def test_pg_a_recompute_leaves_no_stale_rows_and_keeps_a_measured_30_minute_reac
         assert cur.fetchone()[0] == n
     s.conn.commit()
     s.close()
+
+
+def test_bulkcheck_names_missing_us_names_and_writes_nothing(pg_url, monkeypatch, capsys):
+    """Read-only: an in-universe name with no bulk row for the day fails it; a departed member does not."""
+    from mca import cli
+    from mca.data import eodhd
+
+    s = st.PgStore(pg_url)
+    meta = pd.DataFrame({"name": ["SPDR S&P 500", "Health Care fund", "Old Co", "Gone Inc", "Euro"],
+                         "asset_class": ["etf", "etf", "stock", "stock", "fx"],
+                         "is_sp500": [False, False, True, True, False], "in_universe": [True, True, False, False, True],
+                         "exchange": ["US", "US", "US", "US", "FOREX"]},
+                        index=["SPY", "XLV", "OLD", "GONE", "EURUSD"])
+    s.upsert_instruments(meta)
+    s.close()
+    day = pd.Timestamp("2026-11-27")
+    bulk = pd.DataFrame({"date": [day, day - pd.Timedelta(days=30)], "close": [1.0, 2.0]}, index=["SPY", "OLD"])
+    monkeypatch.setattr(eodhd, "bulk_last_day", lambda key, d: bulk)
+    monkeypatch.setattr(eodhd, "history", lambda sym, key, a, b: pd.DataFrame({"close": [1.0]}, index=[day]))
+    monkeypatch.setattr(cli, "http_get_text", lambda url: "<table id='constituents'><tr><th>Symbol</th>"
+                        "<th>Security</th><th>GICS Sector</th><th>GICS Sub-Industry</th></tr></table>")
+    from mca.data import sp500
+
+    monkeypatch.setattr(sp500,
+                        "parse_members", lambda html: pd.DataFrame(index=pd.Index([], name="ticker")))
+    monkeypatch.setenv("DATABASE_URL", pg_url)
+    assert cli.main(["bulkcheck", "--date", "2026-11-27"]) == 1          # XLV is in the universe
+    out = capsys.readouterr().out
+    assert "stored US instruments: 4 (2 in_universe, 2 flagged is_sp500, 0 neither)" in out
+    assert "2 flagged but no longer listed" in out
+    assert "US names with no row dated 2026-11-27: 3 (1 in_universe, 2 flagged is_sp500)" in out
+    assert "OLD (is_sp500; Old Co): bulk row dated 2026-10-28" in out and "NOT on the current S&P list" in out
+    assert "GONE (is_sp500; Gone Inc): no bulk row" in out and "XLV (in_universe" in out
+    assert "EURUSD by history: latest row 2026-11-27" in out and "event_reactions: 0 rows" in out
+    s = st.PgStore(pg_url)
+    assert s.price_rows(["SPY", "XLV", "OLD"], "2000-01-01", "2030-01-01").empty     # nothing written

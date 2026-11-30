@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -171,6 +172,68 @@ def cmd_gdelt(a, s):
         except Exception as e:  # noqa: BLE001 - a probe reports every failure
             print(f"{label}: {type(e).__name__}: {gkg_probe.redact(str(e))[:160]}")
     return files
+
+
+def cmd_bulkcheck(a, s):
+    """Read-only: which stored US names have no row for the day in EODHD's bulk file, and do the
+    non-US instruments have a row by history? Prints the denominators, every missing name with what it
+    looks like, and the stored event_reactions r_30m count. Writes nothing. Exit 1 if an in-universe
+    name or a current S&P 500 member is missing."""
+    from .data import eodhd, sp500
+
+    day = pd.Timestamp(a.date).date()
+    store = _store(s)
+    meta = store.instruments()
+    us = [t for t in meta.index if jobs.exchange(t) == "US"]
+    flag = lambda c: meta[c].fillna(False).astype(bool) if c in meta.columns else pd.Series(False, meta.index)
+    uni, spx = set(meta.index[flag("in_universe")]), set(meta.index[flag("is_sp500")])
+    try:
+        current = set(sp500.parse_members(http_get_text(sp500.MEMBERS_URL)).index)
+    except Exception as e:  # noqa: BLE001 - a probe reports every failure
+        print(f"current S&P 500 list: not fetched ({type(e).__name__}); 'current member' column unknown")
+        current = None
+    print(f"stored US instruments: {len(us)} ({len(set(us) & uni)} in_universe, {len(set(us) & spx)} flagged "
+          f"is_sp500, {len(set(us) - uni - spx)} neither)"
+          + (f"; current S&P 500 list: {len(current)} names, {len(spx - current)} flagged but no longer listed, "
+             f"{len(current - set(meta.index))} listed but not stored" if current is not None else ""))
+    bulk = eodhd.bulk_last_day(s.eodhd_key, day)
+    print(f"bulk file for {day}: {len(bulk)} rows; SPY dated "
+          f"{pd.Timestamp(bulk.at['SPY', 'date']).date() if 'SPY' in bulk.index else 'absent'}")
+    dated = {t: pd.Timestamp(bulk.at[t, "date"]).date() for t in us if t in bulk.index}
+    missing = sorted(t for t in us if dated.get(t) != day)
+    last = store.price_rows(missing, str(day - timedelta(days=400)), str(day)) if missing else pd.DataFrame()
+    last_by = (pd.to_datetime(last["date"]).groupby(last["ticker"]).max().dt.date.to_dict()
+               if not last.empty else {})
+    print(f"US names with no row dated {day}: {len(missing)} "
+          f"({len(set(missing) & uni)} in_universe, {len(set(missing) & spx)} flagged is_sp500)")
+    for t in missing:
+        kind = "in_universe" if t in uni else "is_sp500" if t in spx else "neither"
+        now = "" if current is None else ("; on the current S&P list" if t in current else "; NOT on the current S&P list")
+        row = f"bulk row dated {dated[t]}" if t in dated else "no bulk row"
+        print(f"  {t} ({kind}; {meta.at[t, 'name'] if 'name' in meta.columns else ''}): {row}; "
+              f"last stored close {last_by.get(t, 'none in 400 days')}{now}")
+    for t in [t for t in meta.index if jobs.exchange(t) != "US"]:
+        try:
+            h = eodhd.history(jobs.symbol(t), s.eodhd_key, day - timedelta(days=7), day)
+            got = h.index.max().date() if len(h) else None
+            print(f"  {t} by history: latest row {got}{'' if got == day else '  <- no row for the day'}")
+        except Exception as e:  # noqa: BLE001
+            print(f"  {t} by history: {type(e).__name__}: {str(e)[:120]}")
+    conn = getattr(store, "conn", None)
+    if conn is not None:
+        with conn.cursor() as cur:
+            cur.execute("select count(*), count(r_30m), count(distinct event_id) from event_reactions")
+            n, filled, events = cur.fetchone()
+        conn.rollback()
+        print(f"event_reactions: {n} rows over {events} events; r_30m filled on {filled}")
+    bad = [t for t in missing if t in uni or (current is not None and t in current) or (current is None and t in spx)]
+    return 1 if bad else 0
+
+
+def http_get_text(url: str) -> str:
+    from .data import http
+
+    return http.get(url, expect="text")
 
 
 def cmd_calendar(a, s):
@@ -560,6 +623,9 @@ def main(argv: list[str] | None = None) -> int:
     gp.add_argument("--gap", type=float, default=8.0, help="seconds between requests (GDELT asks for 5 or more)")
     gp.set_defaults(fn=cmd_gdelt)
 
+    bc = sub.add_parser("bulkcheck", help="stored US names against a day's EODHD bulk file, and the non-US rows (read-only)")
+    bc.add_argument("--date", required=True, help="YYYY-MM-DD, a trading day")
+    bc.set_defaults(fn=cmd_bulkcheck)
     cal = sub.add_parser("calendar", help="check the NYSE calendar against stored SPY dates (read-only)")
     cal.add_argument("--start", default="2000-01-01")
     cal.add_argument("--end")
