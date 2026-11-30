@@ -32,7 +32,9 @@ plan's high estimate in an entry of its own (reservation_entry); if that cannot
 be written, nothing is sent (action "blocked", exit 1). The entry written after
 the run settles the reservation; one never settled (a run that died mid-call)
 counts as spent at the reserved amount. The month-to-date guard and the per-day
-cap both read the entries through store.effective_usage. After
+cap both read the entries through store.effective_usage; the month guard reads
+store.total_month_spend, which adds past-case and episode research (their own
+usage entries, and the research tables' cost where a table holds more). After
 MAX_PAID_PER_DAY paid attempts, a day repaired later still needs a by-hand
 --force run for a model brief. A brief written by code carries `written_by: "code"` and
 its `fallback_reason` in the draft and the render; a model draft is stored
@@ -218,7 +220,7 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
         return now + pd.Timedelta(seconds=time.monotonic() - t0)
 
     try:
-        result = send.run(client_factory(), pack, month_to_date_usd=store.month_spend(now),
+        result = send.run(client_factory(), pack, month_to_date_usd=store.total_month_spend(now),
                           instruments=instruments, model=model, reserve=reserve)
     except send.ReserveError as e:
         return {"date": day, "action": "blocked", "ok": False, "error": str(e)[:400],

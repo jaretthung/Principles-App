@@ -123,15 +123,19 @@ def test_daily_yml_uses_the_gate_and_its_entries():
     after = text.split("python3 -I src/mca/gate.py", 1)[1]
     steps = re.split(r"\n      - ", after)[1:]
     assert [("go == 'true'" in st, "always()" in st) for st in steps] == [
-        (False, False), (False, False), (True, False), (True, False), (True, False), (True, True), (False, True)]
+        (False, False), (False, False), (True, False), (True, False), (True, False), (True, False), (True, True),
+        (False, True)]
     # the writer: only when the switch is on, and only that step sees the key
     assert "vars.MCA_WRITER == 'on'" in steps[3] and "--nightly" in steps[3]
     # it runs when the save step failed too (the last entry's incomplete day still gets its brief by code)
     assert "!cancelled()" in steps[3]
-    assert [i for i, st in enumerate(steps) if "ANTHROPIC_API_KEY" in st] == [3]
+    # past-case research: after the brief, only when its own switch is on, and only then with the key
+    assert "vars.MCA_CASES == 'on'" in steps[4] and "mca cases \"$DAY\" --nightly" in steps[4]
+    assert "vars.MCA_CASES == 'on' && secrets.ANTHROPIC_API_KEY" in steps[4] and "!cancelled()" in steps[4]
+    assert [i for i, st in enumerate(steps) if "ANTHROPIC_API_KEY" in st] == [3, 4]
     assert "secrets.ANTHROPIC_API_KEY" not in text.split("Write the brief", 1)[0]
     # scoring the owner's views and principles: after the brief, also when the save failed, no model key
-    assert "run: .venv/bin/mca learn" in steps[4] and "!cancelled()" in steps[4]
+    assert "run: .venv/bin/mca learn" in steps[5] and "!cancelled()" in steps[5]
     assert "run: .venv/bin/mca $MCA_ARGS" in steps[2] and "MCA_ARGS: ${{ steps.gate.outputs.args }}" in steps[2]
     assert "run: .venv/bin/mca watchdog $WATCH_ARGS" in steps[-1]
     assert "WATCH_ARGS: ${{ steps.gate.outputs.watch_args }}" in steps[-1]

@@ -67,6 +67,13 @@ class Store(Protocol):
     def brief_state(self, day) -> dict | None: ...
     def month_spend(self, now=None) -> float: ...
     def stored_briefs(self) -> list[dict]: ...
+    def has_case_table(self) -> bool: ...
+    def cases_done(self) -> set[tuple[str, str]]: ...
+    def case_research(self) -> dict[tuple[str, str], dict]: ...
+    def save_case(self, row: dict) -> None: ...
+    def research_ledger(self, now=None) -> list[dict]: ...
+    def research_spend(self, now=None) -> float: ...
+    def total_month_spend(self, now=None) -> float: ...
 
 
 def effective_usage(entries) -> list[dict]:
@@ -78,19 +85,32 @@ def effective_usage(entries) -> list[dict]:
     return [e for e in entries if not (e.get("reservation") and e["reservation"] in settled)]
 
 
+def _utc(t) -> pd.Timestamp:
+    t = pd.Timestamp(t if t is not None else pd.Timestamp.now(tz="UTC"))
+    return t.tz_convert("UTC") if t.tzinfo else t.tz_localize("UTC")
+
+
+def _this_month(at, now) -> bool:
+    if not at:
+        return False
+    at, now = _utc(at), _utc(now)
+    return (at.year, at.month) == (now.year, now.month)
+
+
 def _spent_this_month(entries, now) -> float:
     """The cost of the writer runs in `entries` (a row's usage list) that ran in `now`'s UTC month."""
-    now = pd.Timestamp(now if now is not None else pd.Timestamp.now(tz="UTC"))
-    now = now.tz_convert("UTC") if now.tzinfo else now.tz_localize("UTC")
-    total = 0.0
-    for e in effective_usage(entries):
-        at = pd.Timestamp(e.get("at")) if e.get("at") else None
-        if at is None:
-            continue
-        at = at.tz_convert("UTC") if at.tzinfo else at.tz_localize("UTC")
-        if (at.year, at.month) == (now.year, now.month):
-            total += float(e.get("cost_usd") or 0.0)
-    return round(total, 6)
+    return round(sum(float(e.get("cost_usd") or 0.0) for e in effective_usage(entries)
+                     if _this_month(e.get("at"), now)), 6)
+
+
+RESEARCH_RUNS = ("cases", "episodes")   # usage entries for research, beside the brief's own runs
+
+
+def total_spend(ledger_total: float, ledger_research: float, tables: float) -> float:
+    """Month-to-date for every guard: all usage entries (briefs and research runs, reservations held), plus
+    research cost found in the research tables beyond what the ledger already counts (a row whose ledger
+    entry was lost still counts). Never less than either source."""
+    return round(ledger_total + max(0.0, tables - ledger_research), 6)
 
 
 # A brief rendered from a pack with no stored hash could not show which pack it was checked against.
@@ -406,6 +426,44 @@ class CacheStore:
                 out.append({"date": d, "rendered": b["rendered"], "usage": b.get("usage") or [],
                             "status": b.get("status")})
         return out
+
+    # Past-case research (casestudies.py): one JSON file stands in for case_studies.
+    def has_case_table(self) -> bool:
+        return True
+
+    def _cases(self) -> dict:
+        p = self.root / "case_studies.json"
+        return json.loads(p.read_text()) if p.exists() else {}
+
+    def cases_done(self) -> set[tuple[str, str]]:
+        return {tuple(k.split("|")) for k in self._cases()}
+
+    def case_research(self) -> dict[tuple[str, str], dict]:
+        return {tuple(k.split("|")): v for k, v in self._cases().items()}
+
+    def save_case(self, row: dict) -> None:
+        """As PgStore.save_case: written once, never replaced."""
+        if not row.get("hindsight", True):
+            raise ValueError("a case study is hindsight research")
+        c = self._cases()
+        k = f"{row['ticker']}|{row['day']}"
+        if k in c:
+            raise ValueError(f"case {k} is already researched; a case study is never rewritten")
+        c[k] = {**clean(row), "hindsight": True}
+        (self.root / "case_studies.json").write_text(json.dumps(c, indent=1))
+
+    def research_ledger(self, now=None) -> list[dict]:
+        return [e for p in (self.root / "results").glob("*.brief.json")
+                for e in effective_usage(json.loads(p.read_text()).get("usage"))
+                if e.get("run") in RESEARCH_RUNS and _this_month(e.get("at"), now)]
+
+    def research_spend(self, now=None) -> float:
+        return round(sum(float(v.get("cost_usd") or 0) for v in self._cases().values()
+                         if _this_month(v.get("researched_at"), now)), 6)
+
+    def total_month_spend(self, now=None) -> float:
+        led = sum(float(e.get("cost_usd") or 0) for e in self.research_ledger(now))
+        return total_spend(self.month_spend(now), led, self.research_spend(now))
 
 
 # ------------------------------------------------------------- Postgres store
@@ -725,6 +783,74 @@ class PgStore:
         self.conn.rollback()
         load = lambda v: json.loads(v) if isinstance(v, str) else v
         return [{"date": str(d), "rendered": load(r), "usage": load(u) or [], "status": st} for d, r, u, st in rows]
+
+    # Past-case research (casestudies.py), migration 20261130000700.
+    def has_case_table(self) -> bool:
+        cols = set(self._columns("case_studies"))
+        self.conn.rollback()
+        return {"ticker", "day", "research", "hindsight"} <= cols
+
+    def _query(self, sql: str, args=()) -> list[tuple]:
+        with self.conn.cursor() as cur:
+            cur.execute(sql, args)
+            rows = cur.fetchall()
+        self.conn.rollback()
+        return rows
+
+    def cases_done(self) -> set[tuple[str, str]]:
+        if not self.has_case_table():
+            return set()
+        return {(t, str(d)) for t, d in self._query("select ticker, day from case_studies")}
+
+    def case_research(self) -> dict[tuple[str, str], dict]:
+        """Every stored case: research, sources, validator, when (read whole: one row per past case)."""
+        if not self.has_case_table():
+            return {}
+        load = lambda v: json.loads(v) if isinstance(v, str) else v
+        rows = self._query("select ticker, day, research, sources, validator, research_version, researched_at "
+                           "from case_studies")
+        return {(t, str(d)): {"research": load(r), "sources": load(src), "validator": load(v), "research_version": rv,
+                              "researched_at": str(at)} for t, d, r, src, v, rv, at in rows}
+
+    def save_case(self, row: dict) -> None:
+        """Insert one case's research. Written once: a case already stored is never updated (the reviewer,
+        2026-11-30), and inserting it again raises."""
+        cols = ["ticker", "day", "research", "sources", "model", "usage", "cost_usd", "validator",
+                "research_version", "researched_at"]
+        vals = [json.dumps(clean(row[c])) if c in ("research", "sources", "usage", "validator") else row[c]
+                for c in cols]
+        try:
+            with self.conn.cursor() as cur:
+                cur.execute(f"insert into case_studies ({', '.join(cols)}) values ({', '.join(['%s'] * len(cols))})",
+                            vals)
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+
+    def research_ledger(self, now=None) -> list[dict]:
+        """This month's research usage entries (run cases or episodes), over every day's row."""
+        if not self.has_brief_columns():
+            return []
+        load = lambda v: json.loads(v) if isinstance(v, str) else v
+        return [e for (u,) in self._query("select usage from briefs where usage is not null")
+                for e in effective_usage(load(u)) if e.get("run") in RESEARCH_RUNS and _this_month(e.get("at"), now)]
+
+    def research_spend(self, now=None) -> float:
+        """This month's research cost as the research tables record it (case_studies, episodes, analogies)."""
+        start = _utc(now).replace(day=1, hour=0, minute=0, second=0, microsecond=0, nanosecond=0)
+        end = start + pd.offsets.MonthBegin(1)
+        total = 0.0
+        for table in ("case_studies", "episodes", "analogies"):
+            if {"cost_usd", "researched_at"} <= set(self._columns(table)):
+                total += float(self._query(f"select coalesce(sum(cost_usd), 0) from {table} "
+                                           "where researched_at >= %s and researched_at < %s",
+                                           (start.to_pydatetime(), end.to_pydatetime()))[0][0])
+        return round(total, 6)
+
+    def total_month_spend(self, now=None) -> float:
+        led = sum(float(e.get("cost_usd") or 0) for e in self.research_ledger(now))
+        return total_spend(self.month_spend(now), led, self.research_spend(now))
 
     def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
                    searched_urls=None) -> dict:

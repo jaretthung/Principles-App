@@ -49,8 +49,6 @@ def series(series_id: str, key: str, start: str | date | None = None) -> pd.Seri
 # again on the 22nd-27th, when it does not. The month's first date is the release; later ones are dropped
 # when events are read (one_per_month), so stored rows need no edit.
 ONE_PER_MONTH = ("HOUSING_STARTS",)
-# Released every week: on about one session in five, so a day "with" one is not set apart by it.
-WEEKLY = ("JOBLESS_CLAIMS",)
 
 
 def one_per_month(events: pd.DataFrame) -> pd.DataFrame:

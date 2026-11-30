@@ -358,6 +358,15 @@ def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path
         if (c.get("timing") or {}).get("status") == "unavailable" and prev and prev.get("status") not in (
                 None, "unavailable"):
             c["timing"] = prev
+    try:   # stored past-case research onto the pack's past cases (read-only; nothing until 0700 has rows)
+        if store.has_case_table():
+            from . import casestudies
+
+            casestudies.attach_research(res.cards, store.case_research())
+    except Exception as e:  # noqa: BLE001 - a reporting aid must never stop the day's save
+        if hasattr(store, "conn"):
+            store.conn.rollback()
+        log_fn(f"  past-case research not attached: {type(e).__name__}: {e}"[:300])
     text = render(res)
     store.save_day(res, text)
     if reports_dir:

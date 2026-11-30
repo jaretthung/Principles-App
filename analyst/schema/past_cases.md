@@ -42,16 +42,42 @@ Each item:
 | `group` | the industry or sector name for peers; null for own |
 | `move` | `return` (fraction), `z` (in usual daily swings), `benchmark` (ticker or null), `benchmark_return`, `net_return` (return minus the benchmark's) |
 | `market_day`, `spy_z` | true when SPY itself moved 2+ usual daily swings that day. **Show `net_return` beside `return` on a market day**: a "similar move" may just be the market's |
-| `event` | a stored event that day (`event_key`, `name`, `date`, `time_et`) or null. For a fund or index, a scheduled release that day counts, except weekly ones (jobless claims). Null for days over ~2 years old means "not known", not "no event" |
+| `event` | a stored event that day (`event_key`, `name`, `date`, `time_et`) or null. For a fund or index, only JOBS, CPI, FOMC, PCE, GDP or RETAIL_SALES that day counts. Null for days over ~2 years old means "not known", not "no event" |
 | `outcome` | `swings_1`, `swings_5`, `swings_20`: the move from the case day's close h sessions on, in its usual daily swings (null if not yet known); `follow`, `give_back` (5 sessions on); `pending` |
 | `window` | `offsets` (-5..+20), `pct` (cumulative % from the prior close), `swings`, `benchmark_pct` (the benchmark on the same sessions), `complete`, `sessions_after` |
-| `cause`, `cause_status` | null and "not researched yet" for now; filled from the research table later |
+| `cause`, `cause_status` | see "Researched causes" below; until a case is researched, null and "not researched yet" |
 
 Windows use only closes up to the pack's day. A case under 20 sessions old has `complete: false`, and later
 days' packs carry a longer window. A stored pack is never rewritten.
 
 Aligned chart: draw each case's `pct` (or `swings`, to compare different stocks) against `offsets`, with
 `today` on the same axes. On a market day, also draw `benchmark_pct`.
+
+## Researched causes (behind the MCA_CASES switch; off)
+
+Each past case is researched once, after a night's brief, and kept (`casestudies.py`, migration 0700). A pack
+saved after that carries it on every card that lists the case. `cause_status` is one of:
+
+- `"not researched yet"`: `cause` is null;
+- `"researched later, with hindsight"`: `cause` is the record below;
+- `"researched, did not pass the checks"`: `cause` is null. Show the status, not a cause.
+
+`cause`:
+
+| field | meaning |
+|---|---|
+| `label` | "Past case, researched later with hindsight": show it with the cause |
+| `basis` | `reported` (a source states it), `inferred` (consistent with the sources, none states it), `unexplained` |
+| `reported` | what the sources say, citing them as `[N]` (1-based in `sources`); empty unless `basis` is `reported` |
+| `reading` | the research's own reading: show under "Our reading, not confirmed by a source" |
+| `cause_type`, `via` | as a brief card's (`none_found` exactly when `unexplained`) |
+| `sources` | `url`, `title` (the headline), `publisher`, `date` (ISO or null), `gist` (one sentence in our words, at most 200 characters, never a quote), `later` |
+| `researched_at`, `research_version` | when, and the record's shape (`case/1`) |
+
+`later: true` marks a source published more than three days after the case's day. It may support the
+reading, never a reported cause: a reported cause always cites a source from the day before to three days
+after. The research model is told the day and its move, never what followed. No figures appear in its text;
+the page shows the move from `move` and `window`.
 
 ## Example
 
