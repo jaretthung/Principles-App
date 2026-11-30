@@ -21,7 +21,10 @@ from typing import Any
 VERSION = "brief-draft/1"
 
 TEXT_RULES = (
-    "Prose. Never type a number, percentage, price, count or date: write a reference instead, "
+    "Prose. Never type a number, percentage, price, count or date, in digits or in words (\"three of the eleven "
+    "sectors\", \"a dozen stocks\", \"two days\" are typed counts): write a reference instead. A tenor or window "
+    "(10-year, 3-month, 200-day) is a name only directly before its noun (yield, note, bill, average, correlation): "
+    "never \"a 20-day high\" or \"a 5-year record\". A reference is "
     "{{card:<id>.<path>}} for a card's field or {{pack.<path>}} for any other field of the data pack, "
     "optionally with a format after '|' (pct, share, portion, bp, int, abs_int, num1, times, one_in, date, "
     "year, time, dir, updown, abovebelow, move, higherlower_pct, abovebelow_pct, updown_pct; abs_pct only for a size "

@@ -8,6 +8,16 @@ Two JSON shapes cross from the analyst to the reading view.
 `src/mca/brief/schema.py`). Every text field is prose with references where
 numbers go; the writer never types a number or a date.
 
+A typed number is rejected (rule `typed_number`, brief/numbers.py) whether in
+digits or in words: with a unit ("three percent") or as a count ("three of the
+eleven sectors", "a dozen stocks", "two days", "a three-day run"; "one",
+fractions and "Magnificent Seven" are left alone). Index names, filing forms
+and names in the pack keep their digits. A Treasury tenor or one of the
+method's windows (`10-year`, `3-month`, `200-day`) is a name only directly
+before its noun (yield, Treasury, note, bond, bill, rate, average, moving
+average, correlation, window; "the 2-year and 10-year notes" too); "a 20-day
+high", "a 5-year record" or a bare "the 10-year" is a typed number.
+
 | reference | points at |
 |---|---|
 | `{{card:<id>.<path>}}` | a field of the card with that id, e.g. `{{card:size-acn.lead.detail.return}}` |

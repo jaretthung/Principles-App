@@ -3,12 +3,16 @@
 Two ways a number gets into prose by hand:
 - digits ("2.1%", "since 2014", "June 26");
 - number words next to a unit ("three percent", "two hundred basis points",
-  "half a point", "a quarter-point cut").
+  "half a point", "a quarter-point cut");
+- number words used as counts ("three of the eleven sectors", "a dozen
+  stocks", "two days", "a three-day run").
 
 Digits that belong to a name are not data: tickers and instrument names that
 appear in the day's pack (collected from the pack itself, so the list keeps
-up with the universe), plus a short fixed list of index names, Treasury
-tenors, the method's own windows (the 200-day average) and filing forms.
+up with the universe), plus a short fixed list of index names and filing
+forms. Treasury tenors and the method's own windows count as names only
+directly before their noun ("the 10-year yield", "the 200-day average"):
+"a 20-day high" or "a 5-year record" is a typed number.
 
 Each typed span gets a kind, so the evaluation harness can count what the
 writer wanted to say:
@@ -36,11 +40,17 @@ from .refs import REF
 FIXED_NAMES = [
     r"S&P\s?(500|400|600|100)", r"Russell\s?(1000|2000|3000)", r"Nasdaq[-\s]?100", r"Stoxx\s?(50|600)",
     r"FTSE\s?100", r"Nikkei\s?225", r"DAX\s?40", r"CAC\s?40",
-    r"\b(1|2|3|5|7|10|20|30)-year\b", r"\b(1|3|6)-month\b",          # Treasury tenors
-    r"\b(20|50|60|200)-day\b",                                        # the method's own windows
-    r"\b10-K\b", r"\b10-Q\b", r"\b8-K\b", r"\b13F\b", r"\b401\(k\)",
+    r"\b10-K\b", r"\b10-Q\b", r"\b8-K\b", r"\b13F\b", r"\b401\(k\)", r"\bG-?(7|20)\b",
+    r"\bMagnificent\s+Seven\b", r"\bGroup\s+of\s+(Seven|Twenty)\b",
 ]
 _FIXED = re.compile("|".join(f"(?:{n})" for n in FIXED_NAMES), re.IGNORECASE)
+# Treasury tenors and the method's own windows are names only directly before their noun: "the 10-year
+# yield", "the 2-year and 10-year notes", "the 200-day average". "A 20-day high", "a 5-year record" or a
+# bare "the 10-year" are typed numbers (V3).
+_TENOR = r"(?:(?:1|2|3|5|7|10|20|30)-year|(?:1|3|6)-month|(?:20|50|60|200)-day)"
+TENOR_NOUNS = (r"yields?|Treasury|Treasuries|notes?|bonds?|bills?|rates?|(?:moving\s+|simple\s+)?averages?"
+               r"|correlations?|windows?")
+_TENOR_NAME = re.compile(rf"\b{_TENOR}(?:\s*(?:,|/|and|or|-to-)\s*{_TENOR})*(?=\s+(?:{TENOR_NOUNS})\b)", re.I)
 _DIGIT = re.compile(r"\d")
 NAME_KEYS = {"ticker", "subject", "members", "a", "b", "driver", "sector", "sector_fund", "name", "event", "label",
              "tickers", "index", "fund", "topic"}
@@ -61,6 +71,15 @@ UNITS = (r"percent|per\s+cent|percentage\s+points?|basis\s+points?|basis-points?
          r"dollars?|cents?|fold|times")
 NUMBER_WORDS = re.compile(
     rf"\b(?:a\s+|an\s+)?(?:{_NUMWORD})(?:[\s-]+(?:{_NUMWORD}|and|a|an|of))*[\s-]+(?:{UNITS})\b", re.I)
+# A number word used as a count, with no unit: "three of the eleven sectors", "a dozen stocks", "two days",
+# "a three-day run". Counts are references too (V3). "One" and fractions are left out: "one of", "the
+# second half" and "a half-day session" are ordinary words.
+_COUNTWORD = "|".join([w for w in ONES if w not in ("zero", "one")] + list(TENS) +
+                      ["hundreds?", "thousands?", "millions?", "billions?", "dozens?", "score"])
+COUNT_WORDS = re.compile(
+    rf"\b(?:a\s+)?(?:{_COUNTWORD})(?:[\s-]+(?:{_COUNTWORD}|and))*"
+    rf"(?=\s+of\b|\s+(?:[a-z]+\s+)?[a-z]{{2,}}s\b|\s+(?:{_COUNTWORD})\b|-(?:day|week|month|year|session|stock|name)s?\b)",
+    re.I)
 
 
 def pack_names(pack: dict) -> set[str]:
@@ -186,6 +205,7 @@ def typed_spans(text: str, names: set[str], values: dict[str, list[float]]) -> l
     """Numbers typed in `text` outside references and names, each with its kind."""
     plain = REF.sub(lambda m: " " * len(m.group(0)), text or "")
     plain = _FIXED.sub(lambda m: " " * len(m.group(0)), plain)
+    plain = _TENOR_NAME.sub(lambda m: " " * len(m.group(0)), plain)
     for n in sorted(names, key=len, reverse=True):
         plain = re.sub(rf"(?<![A-Za-z0-9]){re.escape(n)}(?![A-Za-z0-9])", lambda m: " " * len(m.group(0)), plain)
     out = []
@@ -195,6 +215,9 @@ def typed_spans(text: str, names: set[str], values: dict[str, list[float]]) -> l
         kind = "pack_number" if x is not None and _in_pack(x, 2, unit, values) else "external_figure"
         out.append({"text": m.group(0).strip(), "kind": kind, "how": "words"})
     plain = NUMBER_WORDS.sub(lambda m: " " * len(m.group(0)), plain)
+    for m in COUNT_WORDS.finditer(plain):
+        out.append({"text": m.group(0).strip(), "kind": "other", "how": "count_words"})
+    plain = COUNT_WORDS.sub(lambda m: " " * len(m.group(0)), plain)
     for m in re.finditer(r"[^\s]*\d[^\s]*", plain):
         out.append({"text": m.group(0), "kind": classify(m.group(0), plain[:m.start()], plain[m.end():], values),
                     "how": "digits"})

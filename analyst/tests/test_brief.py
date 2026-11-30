@@ -628,3 +628,48 @@ def test_a_level_reached_is_not_a_signed_change(pack):
     assert validate(d, pack)["ok"], validate(d, pack)["errors"]
     d["summary"] = "{{pack.chance.flags}} flags fell, against {{pack.chance.expected}} expected by chance."
     assert validate(d, pack)["ok"], validate(d, pack)["errors"]
+
+
+# ------------------------------------------------------------------ V3: tenors and windows, counts in words
+@pytest.mark.parametrize("text", ["a 20-day high", "a 5-year record", "its best 30-day stretch",
+                                  "the worst 3-month low", "the 10-year rose", "a 200-day best"])
+def test_a_tenor_or_window_is_a_name_only_before_its_noun(text):
+    from mca.brief.numbers import typed_spans
+
+    assert typed_spans(text, set(), {}), text
+
+
+@pytest.mark.parametrize("text", ["the 10-year yield", "the 2-year and 10-year notes", "the 3-month bill",
+                                  "the 200-day average", "a 50-day moving average", "the 60-day correlation",
+                                  "the 30-year Treasury", "the 20-day window"])
+def test_a_tenor_or_window_before_its_noun_is_a_name(text):
+    from mca.brief.numbers import typed_spans
+
+    assert typed_spans(text, set(), {}) == [], text
+
+
+@pytest.mark.parametrize("text,spans", [
+    ("three of the eleven sectors rose", ["three", "eleven"]), ("a dozen stocks fell", ["a dozen"]),
+    ("it gained for two days", ["two"]), ("a three-day run", ["a three"]), ("forty-two names gained", ["forty-two"]),
+    ("dozens of stocks", ["dozens"]),
+])
+def test_number_words_used_as_counts_are_typed_numbers(text, spans):
+    from mca.brief.numbers import typed_spans
+
+    got = typed_spans(text, set(), {})
+    assert [s["text"] for s in got] == spans and {s["kind"] for s in got} == {"other"}, got
+
+
+@pytest.mark.parametrize("text", ["one of the largest moves", "the second half of the session",
+                                  "a half-day session", "Magnificent Seven stocks", "after the G7 met"])
+def test_ordinary_words_are_not_counts(text):
+    from mca.brief.numbers import typed_spans
+
+    assert typed_spans(text, set(), {}) == [], text
+
+
+def test_a_count_in_words_fails_the_brief(pack):
+    d = _draft(pack)
+    d["summary"] = "Three of the eleven sector funds rose."
+    v = validate(d, pack)
+    assert [e["rule"] for e in v["errors"]] == ["typed_number", "typed_number"], v["errors"]
