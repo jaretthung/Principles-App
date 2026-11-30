@@ -1163,7 +1163,7 @@ details.ctx > summary::marker { color: var(--accent); }
   /* The story on the left, the key numbers beside it: both in view at once. */
   .day-top {
     display: grid;
-    grid-template-columns: minmax(0, var(--measure)) minmax(13rem, 17rem);
+    grid-template-columns: minmax(0, var(--measure)) minmax(13rem, 1fr);
     gap: var(--space-6);
     align-items: start;
   }
@@ -1343,6 +1343,14 @@ html:has(dialog.detail[open]) { overflow: hidden; }
 .detail__body { padding: var(--space-5) var(--space-4) var(--space-7); }
 .detail__body h2 { font-size: var(--step-2); }
 .detail-card { border-top-width: 3px; }
+/* Each block of the card's story gets air above it, so the "why" reads apart from the candidates. */
+.detail-card > .candidates,
+.detail-card > .members { margin-top: var(--space-5); }
+/* On a phone the sheet is the frame: no second box inside it, so the text keeps its width. */
+@media (max-width: 40rem) {
+  .detail__body { padding-inline: var(--space-3); background: var(--surface); }
+  .detail-card { border: 0; border-radius: 0; padding: 0; background: none; }
+}
 .detail-ref > * + * { margin-top: var(--space-4); }
 .detail-card h2:focus,
 .detail-ref h2:focus { outline: none; }
