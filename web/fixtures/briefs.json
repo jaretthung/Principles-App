@@ -4,7 +4,7 @@
   {
    "date": "2024-12-03",
    "status": "stats_only",
-   "pack_hash": "sha256:9e31b6d9f0f45869497ca9680dc9ce6f67869de9f7ee2926a2c7b8c4fc411d3b",
+   "pack_hash": "sha256:a0cc849f32f587ae6f59a978ef0537d4425e1b698f4e0bdd9ac67434ca45ebec",
    "data_pack": {
     "date": "2024-12-03",
     "chance": {
@@ -4197,10 +4197,15 @@
           "z": 5.471762286453741,
           "benchmark": "XLY",
           "benchmark_return": 0.015140301483837604,
-          "net_return": 0.06341343777704433
+          "net_return": 0.06341343777704433,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 1.289251471866565,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -4340,10 +4345,15 @@
           "z": 5.26652495338014,
           "benchmark": "XLY",
           "benchmark_return": 0.0066488228055163745,
-          "net_return": 0.06667163455792746
+          "net_return": 0.06667163455792746,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.36332798702163144,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -4483,10 +4493,15 @@
           "z": 4.999835680479972,
           "benchmark": "XLY",
           "benchmark_return": -0.007698617460994095,
-          "net_return": 0.07899078687711714
+          "net_return": 0.07899078687711714,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.19167084960795408,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -4626,10 +4641,15 @@
           "z": 8.93483851094613,
           "benchmark": "XLK",
           "benchmark_return": 0.0006283350233964313,
-          "net_return": 0.17942495888646537
+          "net_return": 0.17942495888646537,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.2826607728603023,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -4769,10 +4789,15 @@
           "z": 7.537191879820581,
           "benchmark": "XLY",
           "benchmark_return": 0.013298459648484418,
-          "net_return": 0.09184890144080216
+          "net_return": 0.09184890144080216,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 1.5695585165939263,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -4912,10 +4937,15 @@
           "z": 6.859012546579198,
           "benchmark": "XLY",
           "benchmark_return": 0.021552630158124808,
-          "net_return": 0.09688426302878739
+          "net_return": 0.09688426302878739,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 1.040091633188059,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -7043,7 +7073,7 @@
   {
    "date": "2024-10-11",
    "status": "stats_only",
-   "pack_hash": "sha256:d29fe5a783fe5c8179286fc833650f4a9d90a1d4fb49100d55347e1715a6f516",
+   "pack_hash": "sha256:5121c93c87f3493ce658598f62255c862756dc99636f35a9553c26fdb976319a",
    "data_pack": {
     "date": "2024-10-11",
     "chance": {
@@ -7743,10 +7773,15 @@
           "z": 9.842142297038102,
           "benchmark": "XLK",
           "benchmark_return": 0.009125987200929053,
-          "net_return": 0.10636716791310641
+          "net_return": 0.10636716791310641,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.21855229182381833,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -7886,10 +7921,15 @@
           "z": 7.753651878131993,
           "benchmark": "XLK",
           "benchmark_return": 0.009463478786418511,
-          "net_return": 0.07031386238376625
+          "net_return": 0.07031386238376625,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.09039710630824388,
+         "swing_note": "unusually calm before this day, so the size in swings overstates it",
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -8029,10 +8069,15 @@
           "z": 6.2794160652482285,
           "benchmark": "XLK",
           "benchmark_return": 0.049961082981684335,
-          "net_return": 0.024882684306209768
+          "net_return": 0.024882684306209768,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": 7.154455066428099,
+         "swing_note": "unusually calm before this day, so the size in swings overstates it",
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -8172,10 +8217,15 @@
           "z": 18.931608371882547,
           "benchmark": "IGV",
           "benchmark_return": -0.0018281096827762466,
-          "net_return": 0.22417588603706962
+          "net_return": 0.22417588603706962,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 1.117262499724071,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -8315,10 +8365,15 @@
           "z": 12.871789884733303,
           "benchmark": "XLK",
           "benchmark_return": 0.011310515941419963,
-          "net_return": 0.16771997704816832
+          "net_return": 0.16771997704816832,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 1.6263775740588378,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -8458,10 +8513,15 @@
           "z": 10.335670468881727,
           "benchmark": "XLK",
           "benchmark_return": 0.005228131725963259,
-          "net_return": 0.19515394658850993
+          "net_return": 0.19515394658850993,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.9096888886627068,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -10288,10 +10348,15 @@
           "z": 14.59526308492398,
           "benchmark": "XLV",
           "benchmark_return": -0.008454250723182066,
-          "net_return": 0.16172240584616093
+          "net_return": 0.16172240584616093,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.19075195914870155,
+         "swing_note": "unusually calm before this day, so the size in swings overstates it",
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -10431,10 +10496,15 @@
           "z": 7.3554131456817675,
           "benchmark": "XLV",
           "benchmark_return": -0.00439109644591229,
-          "net_return": 0.07984063923718654
+          "net_return": 0.07984063923718654,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.30486869764330066,
+         "swing_note": "unusually calm before this day, so the size in swings overstates it",
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -10574,10 +10644,15 @@
           "z": 6.614183120389266,
           "benchmark": "XLV",
           "benchmark_return": -0.0036119061401806984,
-          "net_return": 0.07615910917764168
+          "net_return": 0.07615910917764168,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.17035708473069677,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -10717,10 +10792,15 @@
           "z": 21.701166823645348,
           "benchmark": "XLV",
           "benchmark_return": 0.007175955993131922,
-          "net_return": 0.23762768589988692
+          "net_return": 0.23762768589988692,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.43816446631183287,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -10860,10 +10940,15 @@
           "z": 18.98716714596365,
           "benchmark": "XLV",
           "benchmark_return": 0.0026293906731935657,
-          "net_return": 0.30191961147454993
+          "net_return": 0.30191961147454993,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.9629511669201066,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -11003,10 +11088,15 @@
           "z": 14.240901051561712,
           "benchmark": "XLV",
           "benchmark_return": 0.0203434682187853,
-          "net_return": 0.19493237752025605
+          "net_return": 0.19493237752025605,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": 2.1372943328772056,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -12898,10 +12988,15 @@
           "z": 6.966839771840054,
           "benchmark": "SOXX",
           "benchmark_return": 0.08423818265182592,
-          "net_return": -0.0024971563400384422
+          "net_return": -0.0024971563400384422,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": 2.856586731669293,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -13041,10 +13136,15 @@
           "z": 5.549952337325513,
           "benchmark": "SOXX",
           "benchmark_return": 0.07475256639090277,
-          "net_return": 0.0033080387682222767
+          "net_return": 0.0033080387682222767,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.09490353626782946,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -13184,10 +13284,15 @@
           "z": 4.40746128285689,
           "benchmark": "SOXX",
           "benchmark_return": 0.07124473736322434,
-          "net_return": 0.0013877966425397403
+          "net_return": 0.0013877966425397403,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": 5.69856591112465,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -13327,10 +13432,15 @@
           "z": 18.931608371882547,
           "benchmark": "IGV",
           "benchmark_return": -0.0018281096827762466,
-          "net_return": 0.22417588603706962
+          "net_return": 0.22417588603706962,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 1.117262499724071,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -13470,10 +13580,15 @@
           "z": 12.871789884733303,
           "benchmark": "XLK",
           "benchmark_return": 0.011310515941419963,
-          "net_return": 0.16771997704816832
+          "net_return": 0.16771997704816832,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 1.6263775740588378,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -13613,10 +13728,15 @@
           "z": 10.335670468881727,
           "benchmark": "XLK",
           "benchmark_return": 0.005228131725963259,
-          "net_return": 0.19515394658850993
+          "net_return": 0.19515394658850993,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.9096888886627068,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -15363,10 +15483,15 @@
           "z": 10.780555115060729,
           "benchmark": "XLF",
           "benchmark_return": 0.02193435104321595,
-          "net_return": 0.11610412190327479
+          "net_return": 0.11610412190327479,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": 2.8268738622383505,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -15506,10 +15631,15 @@
           "z": 9.480394896187754,
           "benchmark": "XLF",
           "benchmark_return": 0.012665504265335414,
-          "net_return": 0.11973857721095493
+          "net_return": 0.11973857721095493,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 1.1048491656645503,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -15649,10 +15779,15 @@
           "z": 7.899775651164046,
           "benchmark": "XLF",
           "benchmark_return": -0.001702429177473097,
-          "net_return": 0.14147151855633278
+          "net_return": 0.14147151855633278,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.45002263732159087,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -15792,10 +15927,15 @@
           "z": 11.638493687924887,
           "benchmark": "XLF",
           "benchmark_return": 0.0033543580438828435,
-          "net_return": 0.19459857315918594
+          "net_return": 0.19459857315918594,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.8849438897735384,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -15935,10 +16075,15 @@
           "z": 11.613152136920686,
           "benchmark": "XLF",
           "benchmark_return": 0.0027280536982365877,
-          "net_return": 0.15929810872322103
+          "net_return": 0.15929810872322103,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -1.3968482435590974,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -16078,10 +16223,15 @@
           "z": 10.410060650853445,
           "benchmark": "XLF",
           "benchmark_return": -0.0009758637482434329,
-          "net_return": 0.12158533338706767
+          "net_return": 0.12158533338706767,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.5320491564651232,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -20706,7 +20856,7 @@
   {
    "date": "2024-07-16",
    "status": "stats_only",
-   "pack_hash": "sha256:ba057a82f186a2d96397b2f9457dd72ff08460d8f21aaae7ceb68b9d0815d46a",
+   "pack_hash": "sha256:37bc028173f11b169a6d08585e23efbd20cd18aecc28bf4eb967d01f2a2a1bed",
    "data_pack": {
     "date": "2024-07-16",
     "chance": {
@@ -21293,10 +21443,22 @@
           "z": -11.115693003215373,
           "benchmark": "SPY",
           "benchmark_return": -0.0017915791707173723,
-          "net_return": -0.02912134677385325
+          "net_return": -0.02912134677385325,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.3239742838411743,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -21436,10 +21598,22 @@
           "z": -9.745992779997968,
           "benchmark": "SPY",
           "benchmark_return": 0.007702310552632818,
-          "net_return": -0.03685348979126124
+          "net_return": -0.03685348979126124,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.986624350794426,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -21579,10 +21753,22 @@
           "z": -8.081019257487496,
           "benchmark": "SPY",
           "benchmark_return": 0.0008060501696176559,
-          "net_return": -0.03222887451306422
+          "net_return": -0.03222887451306422,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.026805248746647716,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -21722,10 +21908,22 @@
           "z": -7.8324015866480545,
           "benchmark": "SPY",
           "benchmark_return": 0.016977116570688455,
-          "net_return": -0.03635596628270843
+          "net_return": -0.03635596628270843,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 1.6863537117655047,
+         "swing_note": "unusually calm before this day, so the size in swings overstates it",
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -21865,10 +22063,22 @@
           "z": -7.293753227929094,
           "benchmark": "SPY",
           "benchmark_return": -0.0038706827194097126,
-          "net_return": -0.016102618691464676
+          "net_return": -0.016102618691464676,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.6597056178584612,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -22008,10 +22218,22 @@
           "z": -6.820964809095521,
           "benchmark": "SPY",
           "benchmark_return": -0.012013129499754527,
-          "net_return": -0.00823088767341218
+          "net_return": -0.00823088767341218,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -1.606207874345859,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -23893,10 +24115,22 @@
           "z": -17.980711806184186,
           "benchmark": "SPY",
           "benchmark_return": -0.11006590211585354,
-          "net_return": -0.0027850901169743647
+          "net_return": -0.0027850901169743647,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -15.653867314298845,
+         "swing_note": "unusually calm before this day, so the size in swings overstates it",
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -24036,10 +24270,22 @@
           "z": -8.514424865159315,
           "benchmark": "SPY",
           "benchmark_return": -0.009663158934809402,
-          "net_return": -0.0501769550324197
+          "net_return": -0.0501769550324197,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -1.2112127945674114,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -24179,10 +24425,22 @@
           "z": -7.102182711336518,
           "benchmark": "SPY",
           "benchmark_return": -0.059411179105157585,
-          "net_return": 0.007904105583715793
+          "net_return": 0.007904105583715793,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -6.252405783655666,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -24322,10 +24580,15 @@
           "z": -12.974799339056466,
           "benchmark": "XLY",
           "benchmark_return": -0.004458758533289697,
-          "net_return": -0.18454624583396162
+          "net_return": -0.18454624583396162,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.7051908760925021,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -24465,10 +24728,15 @@
           "z": -8.842632338906501,
           "benchmark": "XLY",
           "benchmark_return": 0.0003378531228379611,
-          "net_return": -0.12034848899742712
+          "net_return": -0.12034848899742712,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.6277774559503081,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -24608,10 +24876,15 @@
           "z": -7.6206485328312965,
           "benchmark": "XLK",
           "benchmark_return": -0.019889776781709,
-          "net_return": -0.06123315194587353
+          "net_return": -0.06123315194587353,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -4.233475191952423,
+         "swing_note": "unusually calm before this day, so the size in swings overstates it",
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -25978,10 +26251,22 @@
           "z": -10.17459462474982,
           "benchmark": "SPY",
           "benchmark_return": -0.11006590211585354,
-          "net_return": 0.09205222232939514
+          "net_return": 0.09205222232939514,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -15.653867314298845,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -26121,10 +26406,22 @@
           "z": -9.530431366202368,
           "benchmark": "SPY",
           "benchmark_return": -0.0017915791707173723,
-          "net_return": -0.013069644583078244
+          "net_return": -0.013069644583078244,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.3239742838411743,
+         "swing_note": "unusually calm before this day, so the size in swings overstates it",
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -26264,10 +26561,22 @@
           "z": -9.289400448413636,
           "benchmark": "SPY",
           "benchmark_return": -0.01245263710715705,
-          "net_return": -0.014126504102009219
+          "net_return": -0.014126504102009219,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -1.3745870074284632,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -28215,10 +28524,15 @@
           "z": -13.81896430455071,
           "benchmark": "XLV",
           "benchmark_return": 0.0024421535444159037,
-          "net_return": -0.16151017077837593
+          "net_return": -0.16151017077837593,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -2.410730667950787,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -28358,10 +28672,15 @@
           "z": -8.905637726152564,
           "benchmark": "XLV",
           "benchmark_return": -0.10271827695993474,
-          "net_return": 0.012867336254965944
+          "net_return": 0.012867336254965944,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -15.653867314298845,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -28501,10 +28820,15 @@
           "z": -7.423895540291919,
           "benchmark": "XLV",
           "benchmark_return": 0.0046244242293533855,
-          "net_return": -0.07030876002871556
+          "net_return": -0.07030876002871556,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.22742813629053624,
+         "swing_note": "unusually calm before this day, so the size in swings overstates it",
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -28644,10 +28968,15 @@
           "z": -14.88647309821458,
           "benchmark": "XLV",
           "benchmark_return": -0.003971011644127609,
-          "net_return": -0.2513177281105803
+          "net_return": -0.2513177281105803,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.5041313272872009,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -28787,10 +29116,15 @@
           "z": -11.777248067885662,
           "benchmark": "XLV",
           "benchmark_return": 0.0011642427811928702,
-          "net_return": -0.17795673178363447
+          "net_return": -0.17795673178363447,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.25275274511193885,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -28930,10 +29264,15 @@
           "z": -11.446404654546502,
           "benchmark": "XLV",
           "benchmark_return": 0.010701890023778526,
-          "net_return": -0.1753795579160059
+          "net_return": -0.1753795579160059,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 1.0291444817969495,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -30682,10 +31021,15 @@
           "z": -18.269560892854614,
           "benchmark": "XLP",
           "benchmark_return": 0.0031444136210538876,
-          "net_return": -0.24350769434277975
+          "net_return": -0.24350769434277975,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.1578205080692923,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -30825,10 +31169,15 @@
           "z": -13.318101023288664,
           "benchmark": "XLP",
           "benchmark_return": -0.1152419029265268,
-          "net_return": -0.036560738362710565
+          "net_return": -0.036560738362710565,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -15.653867314298845,
+         "swing_note": "unusually calm before this day, so the size in swings overstates it",
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -30968,10 +31317,15 @@
           "z": -6.215673442898761,
           "benchmark": "XLP",
           "benchmark_return": -0.006237080794836203,
-          "net_return": -0.08216670848536789
+          "net_return": -0.08216670848536789,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.9102448451843677,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -31111,10 +31465,15 @@
           "z": -13.32604032634187,
           "benchmark": "XLP",
           "benchmark_return": -0.005252969810154995,
-          "net_return": -0.21496833442102514
+          "net_return": -0.21496833442102514,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.33036812495083206,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -31254,10 +31613,15 @@
           "z": -13.093810415497442,
           "benchmark": "XLP",
           "benchmark_return": -0.0168637475104797,
-          "net_return": -0.1488020196137998
+          "net_return": -0.1488020196137998,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -2.1080600709505517,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -31397,10 +31761,15 @@
           "z": -11.502114246580428,
           "benchmark": "XLP",
           "benchmark_return": 0.006679103383055107,
-          "net_return": -0.19844594450497066
+          "net_return": -0.19844594450497066,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -3.0069538905975324,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -33066,10 +33435,22 @@
           "z": 12.213196186920719,
           "benchmark": "SPY",
           "benchmark_return": -0.11006590211585354,
-          "net_return": 0.6699826843026538
+          "net_return": 0.6699826843026538,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -15.653867314298845,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -33209,10 +33590,22 @@
           "z": 5.665276840200661,
           "benchmark": "SPY",
           "benchmark_return": -0.03557743375945677,
-          "net_return": 0.2673111837154105
+          "net_return": 0.2673111837154105,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -5.052090899792358,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -33352,10 +33745,22 @@
           "z": 4.675831739139949,
           "benchmark": "SPY",
           "benchmark_return": -0.0449620658908374,
-          "net_return": 0.2627198810587761
+          "net_return": 0.2627198810587761,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -5.288239064111236,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -33495,10 +33900,22 @@
           "z": 4.674052399370896,
           "benchmark": "SPY",
           "benchmark_return": -0.059411179105157585,
-          "net_return": 0.26470614401996395
+          "net_return": 0.26470614401996395,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -6.252405783655666,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -33638,10 +34055,22 @@
           "z": 4.61432860247383,
           "benchmark": "SPY",
           "benchmark_return": -0.04820928688713477,
-          "net_return": 0.24461278490623573
+          "net_return": 0.24461278490623573,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -5.571014491895728,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -33781,10 +34210,22 @@
           "z": 4.40744323322006,
           "benchmark": "SPY",
           "benchmark_return": -0.030707814298628677,
-          "net_return": 0.21447960013891698
+          "net_return": 0.21447960013891698,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -4.551848012048172,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -35452,10 +35893,15 @@
           "z": -9.003206142873825,
           "benchmark": "XLF",
           "benchmark_return": -0.11861807510635969,
-          "net_return": -0.04685963104754487
+          "net_return": -0.04685963104754487,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -15.653867314298845,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -35595,10 +36041,15 @@
           "z": -6.789341144918076,
           "benchmark": "XLF",
           "benchmark_return": -0.01772902566383172,
-          "net_return": -0.08519446403382369
+          "net_return": -0.08519446403382369,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -1.3473869606428055,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -35738,10 +36189,15 @@
           "z": -6.668461128742192,
           "benchmark": "XLF",
           "benchmark_return": 0.013998850030251253,
-          "net_return": -0.11428904474531987
+          "net_return": -0.11428904474531987,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 1.0037862914344948,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -35881,10 +36337,15 @@
           "z": -11.219909684411322,
           "benchmark": "XLF",
           "benchmark_return": 0.005321884585813841,
-          "net_return": -0.1724913207039681
+          "net_return": -0.1724913207039681,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -0.3045154339005676,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -36024,10 +36485,15 @@
           "z": -11.159611266719237,
           "benchmark": "XLF",
           "benchmark_return": -0.03205466047505523,
-          "net_return": -0.13034066918314524
+          "net_return": -0.13034066918314524,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -1.7947598570400933,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -36167,10 +36633,15 @@
           "z": -9.782219745877393,
           "benchmark": "XLF",
           "benchmark_return": 0.0027346210816234784,
-          "net_return": -0.18883733822978155
+          "net_return": -0.18883733822978155,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -1.0010286152491543,
+         "swing_note": null,
+         "benchmark_check": null,
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -38287,7 +38758,7 @@
   {
    "date": "2024-05-07",
    "status": "stats_only",
-   "pack_hash": "sha256:164e44f2455525a3af437500208e9cdee99145ad5f5c38d4117329a55001a501",
+   "pack_hash": "sha256:658e0107b7a154e6a13c20243cf6fc0f716db9274a17b558be17eef28f66fb7c",
    "data_pack": {
     "date": "2024-05-07",
     "chance": {
@@ -38774,10 +39245,22 @@
           "z": -9.491200688817079,
           "benchmark": "SPY",
           "benchmark_return": -0.015533477882901936,
-          "net_return": -0.05624603779486714
+          "net_return": -0.05624603779486714,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -1.305983036570654,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -38917,10 +39400,22 @@
           "z": -7.43002353472347,
           "benchmark": "SPY",
           "benchmark_return": 0.003100687094199417,
-          "net_return": -0.053693070817733224
+          "net_return": -0.053693070817733224,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.2808419017117939,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -39060,10 +39555,22 @@
           "z": -7.059318557025641,
           "benchmark": "SPY",
           "benchmark_return": -0.021456921397221218,
-          "net_return": -0.0251096633937149
+          "net_return": -0.0251096633937149,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -2.3778660148821795,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -39203,10 +39710,22 @@
           "z": -7.037392735020447,
           "benchmark": "SPY",
           "benchmark_return": 0.005439003972850465,
-          "net_return": -0.07274427478764378
+          "net_return": -0.07274427478764378,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.8405698608716531,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -39346,10 +39865,22 @@
           "z": -6.716667971972001,
           "benchmark": "SPY",
           "benchmark_return": 0.0019876011671402516,
-          "net_return": -0.052312867576819744
+          "net_return": -0.052312867576819744,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.17150553652939332,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 12,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -39437,10 +39968,22 @@
           "z": -6.06416185227636,
           "benchmark": "SPY",
           "benchmark_return": 0.003077989054846464,
-          "net_return": -0.062315635136171
+          "net_return": -0.062315635136171,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.5989313737289012,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -42908,7 +43451,7 @@
   {
    "date": "2023-12-19",
    "status": "stats_only",
-   "pack_hash": "sha256:e8092d707e944a3bcfd401ac945b217e68e115c9929193c9082284fcf1a05ef8",
+   "pack_hash": "sha256:c6cc6bf604f384d47d5715bbf6faadd800dddc1dc69b827ed39d0b8a28d3904f",
    "data_pack": {
     "date": "2023-12-19",
     "chance": {
@@ -43547,10 +44090,22 @@
           "z": -16.543598804363317,
           "benchmark": "QQQ",
           "benchmark_return": -0.12249659533208979,
-          "net_return": -0.027667211967477123
+          "net_return": -0.027667211967477123,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -15.653867314298845,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "QQQ",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -43690,10 +44245,22 @@
           "z": -6.264083414601656,
           "benchmark": "QQQ",
           "benchmark_return": -0.0596859564179163,
-          "net_return": -0.013663782959798754
+          "net_return": -0.013663782959798754,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": true,
          "spy_z": -6.252405783655666,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "QQQ",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -45268,10 +45835,22 @@
           "z": -9.491200688817079,
           "benchmark": "SPY",
           "benchmark_return": -0.015533477882901936,
-          "net_return": -0.05624603779486714
+          "net_return": -0.05624603779486714,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": -1.305983036570654,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
@@ -45411,10 +45990,33 @@
           "z": -7.037392735020447,
           "benchmark": "SPY",
           "benchmark_return": 0.005439003972850465,
-          "net_return": -0.07274427478764378
+          "net_return": -0.07274427478764378,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.8405698608716531,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "gap",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [
+           {
+            "date": "2018-03-23",
+            "offset": -4,
+            "fund_return": 0.025737970705994817,
+            "index_return": 0.030968775553326812,
+            "gap": -0.005230804847331995,
+            "against": "members"
+           }
+          ],
+          "lines": [
+           "SPY closed 0.52% below the S&P 500 on 2018-03-23 (SPY +2.57%, index +3.10%, rebuilt from its members, 100% of the index weight)"
+          ]
+         },
+         "benchmark_gap": true,
          "event": null,
          "outcome": {
           "pending": false,
@@ -45554,10 +46156,22 @@
           "z": -6.06416185227636,
           "benchmark": "SPY",
           "benchmark_return": 0.003077989054846464,
-          "net_return": -0.062315635136171
+          "net_return": -0.062315635136171,
+          "index_return": null,
+          "net_of_index": null
          },
          "market_day": false,
          "spy_z": 0.5989313737289012,
+         "swing_note": null,
+         "benchmark_check": {
+          "fund": "SPY",
+          "state": "ok",
+          "days_compared": 26,
+          "tolerance": 0.005,
+          "gaps": [],
+          "lines": []
+         },
+         "benchmark_gap": false,
          "event": null,
          "outcome": {
           "pending": false,
