@@ -520,8 +520,11 @@ def test_every_lead_fact_exists_on_its_kind():
         assert facts.lead_name(c) in {f.name for f in facts.available(pk)}, c["check"]
     # the three kinds without their own facts yet lead with rarity, said of their display
     assert facts.lead_name(wide[0]["cards"][0]) == "c1.rarity"
-    assert facts.resolve("c1.rarity", wide[0]).text == \
-        "a reading this extreme in market breadth came on only 2 of the past 2,520 trading days, since 2014"
+    assert [facts.resolve("c1.rarity", w).text for w in wide] == [
+        "a reading this extreme in market breadth came on only 2 of the past 2,520 trading days, since 2014",
+        "a reading this extreme in market breadth came on only 2 of the 2,520 earlier days with news coverage on "
+        "record, since 2014",
+        "a reading this extreme in market breadth came on only 2 of the 2,520 earlier releases on record, since 2014"]
 
 
 def test_every_fact_lists_the_paths_it_read():

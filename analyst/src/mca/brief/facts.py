@@ -423,7 +423,11 @@ def _card_builders(card: dict, pack: dict) -> dict[str, Callable[[Reader], tuple
         out.update(move=move, expected=expected,
                    rarity=rarity_of(lambda r: "a VIX move this far from what SPY's move implied"))
     else:
-        out["rarity"] = rarity_of(lambda r: f"a reading this extreme in {subj()[0]}")
+        # A release's history counts its past releases and a topic's its days with coverage, not trading days.
+        days = {"data_surprise": "the {n} earlier releases on record",
+                "news_spike": "the {n} earlier days with news coverage on record"}.get(kind,
+                                                                                    "the past {n} trading days")
+        out["rarity"] = rarity_of(lambda r: f"a reading this extreme in {subj()[0]}", days=days)
     out["group"] = group
     return out
 
