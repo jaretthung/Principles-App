@@ -392,8 +392,24 @@ from `../fixtures/` after reading it.
    its kind (EARNINGS:<ticker> for own_results, FOMC for central_bank, any
    other non-earnings event for economic_data); with the research step's
    searched URLs given (send, nightly), every source is one of them
-   (source_not_searched); a model reply may not set `written_by` or
+   (source_not_searched): the host exactly, with or without "www.", and the
+   page, ignoring the scheme, a trailing slash, the case of the path and
+   tracking parameters (utm_*, fbclid, gclid, ref). Code then stores the URL
+   the search returned in place of the one the model typed (the rendered
+   sources' shape is unchanged). A model reply may not set `written_by` or
    `fallback_reason` (model_fields).
+
+   **Timing reasons a reader sees** name no field or status code: "no time
+   was given for the cause, so its timing was not checked", "the move was
+   too small to time: ...", "the move's timing is not available: ...", and
+   for the day's cause "the day's cause is not timed against one
+   instrument".
+
+   **The nightly writer's daily cap.** After two paid nightly attempts for a
+   day (usage entries with a cost), nothing more is sent: code writes the
+   brief (reason "guard") and the run exits 1. A paid run whose usage entry
+   the store did not take exits 1 with an error naming the amount, also in
+   the job summary.
 
 10. **What a z measures; under-the-surface facts.** The pack gains fields;
    a stored pack without them has no fact that needs them.

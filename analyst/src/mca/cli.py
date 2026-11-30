@@ -464,8 +464,20 @@ def cmd_write_nightly(a, s) -> int:
     if out["action"] == "none":   # a holiday, closes not posted, nothing saved: the watchdog owns that day
         print(f"::notice::{line}")
         return 0
+    spent = float((out.get("usage") or {}).get("cost_usd") or 0)
+    if out["action"] == "unsaved" and not out.get("recorded") and spent > 0:
+        msg = (f"spend was not recorded: ${spent:.4f} was paid for {day} and the store did not take the usage "
+               "entry; add it to this month's total by hand")
+        print(f"::error::{msg}: {out.get('error')}")
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                f.write(f"\n**{msg}.**\n")
+        return 1
     if out["action"] in ("blocked", "unsaved"):
         print(f"::error::the {day} brief was not written: {line}" + (f": {out['error']}" if out.get("error") else ""))
+        return 1
+    if out.get("capped"):
+        print(f"::error::{day}: {out['note']}; the brief was written by code")
         return 1
     if reason in ("failed", "unreachable") or not out["ok"]:
         print(f"::error::the {day} brief needs a person: {line}")
@@ -528,6 +540,44 @@ def cmd_write(a, s):
     print()
     print(text)
     return 0
+
+
+def cmd_evalpacks(a, s) -> int:
+    """Each evaluation day's pack, rebuilt in memory with today's code from stored data (_recomputed_pack), to
+    reports/evalpacks/<date>.json with an index. Read-only on the store: an evaluation day is never saved, so
+    it never shows in the reading view. A pack file feeds `mca write DATE --pack FILE`."""
+    from .brief import evaluate, pack_hash
+
+    store = _store(s)
+    days = a.dates or [d for d, _ in evaluate.DAYS]
+    why = dict(evaluate.DAYS)
+    out = Path(a.reports) / "evalpacks"
+    out.mkdir(parents=True, exist_ok=True)
+    index, missing = [], 0
+    for day in days:
+        pack, how = _recomputed_pack(s, store, day)
+        if pack is None:
+            print(f"{day}: no pack ({how})")
+            index.append({"date": day, "pack": None, "how": how, "why": why.get(day)})
+            missing += 1
+            continue
+        path = out / f"{day}.json"
+        path.write_text(json.dumps(pack, indent=1) + "\n")
+        timing: dict[str, int] = {}
+        for c in pack.get("cards") or []:
+            t = c.get("timing") or {}
+            k = t.get("status") if t.get("applicable") else "not_applicable"
+            timing[k] = timing.get(k, 0) + 1
+        no_facts = _no_facts(pack)
+        row = {"date": day, "pack": path.name, "how": how, "why": why.get(day), "pack_hash": pack_hash(pack),
+               "verdict": (pack.get("chance") or {}).get("verdict"), "cards": len(pack.get("cards") or []),
+               "timing": timing, "complete": (pack.get("completeness") or {}).get("complete"),
+               "facts_missing": {k: len(v) for k, v in no_facts.items()}}
+        index.append(row)
+        print(f"{day}: {row['cards']} cards, {row['verdict']}, timing {timing or '-'}; {how}")
+    (out / "index.json").write_text(json.dumps({"days": index}, indent=1) + "\n")
+    print(f"wrote {len(days) - missing} of {len(days)} packs to {out} (nothing saved to the store)")
+    return 0 if missing < len(days) else 1
 
 
 def cmd_evaluate(a, s):
@@ -889,6 +939,12 @@ def main(argv: list[str] | None = None) -> int:
     wr.add_argument("--model", default="claude-opus-5-5", choices=["claude-opus-5-5", "claude-sonnet-5-5"])
     wr.add_argument("--reports", default="reports")
     wr.set_defaults(fn=cmd_write)
+    ep = sub.add_parser("evalpacks", help="the evaluation days' packs, rebuilt in memory from stored data, to "
+                                          "reports/evalpacks/ (read-only on the store)")
+    ep.add_argument("dates", nargs="*", help="YYYY-MM-DD (default: the fixed evaluation days)")
+    ep.add_argument("--reports", default="reports")
+    ep.set_defaults(fn=cmd_evalpacks)
+
     ev = sub.add_parser("evaluate", help="score writer drafts on the fixed evaluation days (no model)")
     ev.add_argument("drafts", help="a directory of <date>.draft.json files")
     ev.add_argument("--days", help="comma-separated dates instead of the fixed list")

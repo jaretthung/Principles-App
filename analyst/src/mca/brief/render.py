@@ -72,7 +72,7 @@ CAUSE_FIELDS = ("reported", "reading")
 OPTIONAL_FIELDS = ("reported", "channel", "reading")
 DAY_FIELDS = ("reported", "channel", "reading")
 # The day's cause is timed against no single instrument: only after the close or before the prior close count.
-_DAY_TIMING = {"applicable": False, "reason": "the day's cause is not timed against one instrument"}
+_DAY_TIMING = {"applicable": False, "scope": "day", "reason": "the day's cause is not timed against one instrument"}
 _LINK_DATE = re.compile(r"(?<!\d)((?:19|20)\d{2})([/-])(\d{2})\2(\d{2})(?!\d)")
 
 

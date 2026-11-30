@@ -93,13 +93,22 @@ _SOURCE = re.compile(r"\{\{\s*source\s*:")
 CODE_FIELDS = ("written_by", "fallback_reason")   # set by code on the stored draft, never by the model
 
 
-def _norm_url(u) -> str:
-    """A URL for comparing: no surrounding space, no fragment, no trailing slash, scheme and host lower-case."""
-    u = str(u or "").strip().split("#", 1)[0]
-    m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*://[^/?]+)(.*)$", u)
-    if m:
-        u = m.group(1).lower() + m.group(2)
-    return u.rstrip("/")
+_TRACKING = re.compile(r"^(?:utm_\w*|fbclid|gclid|ref)$", re.IGNORECASE)
+_URL = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:)?//([^/?#]+)([^?#]*)(?:\?([^#]*))?", re.IGNORECASE)
+
+
+def norm_url(u) -> str:
+    """A URL as compared with the searched ones: the host exactly, lower-cased, with or without a leading
+    "www."; the scheme, the fragment, a trailing slash, the case of the path and tracking parameters (utm_*,
+    fbclid, gclid, ref) ignored; other query parameters kept, in order of name."""
+    u = str(u or "").strip()
+    m = _URL.match(u)
+    if not m:
+        return u.split("#", 1)[0].rstrip("/").lower()
+    host = m.group(1).lower()
+    host = host.removeprefix("www.")
+    keep = sorted(kv for kv in (m.group(3) or "").split("&") if kv and not _TRACKING.match(kv.split("=", 1)[0]))
+    return host + m.group(2).rstrip("/").lower() + ("?" + "&".join(keep) if keep else "")
 
 
 def _known_events(ct: str | None, keys: list[str], ticker: str | None) -> list[str]:
@@ -412,10 +421,10 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
                 errors.append({"where": f, "rule": "model_fields",
                                "detail": f"`{f}` is set by code when the brief is saved, never by the writer"})
     if searched_urls is not None:
-        seen = {_norm_url(u) for u in searched_urls}
+        seen = {norm_url(u) for u in searched_urls}
         for i, src in enumerate(draft.get("sources") or [], 1):
             url = src.get("url") if isinstance(src, dict) else None
-            if _norm_url(url) not in seen:
+            if norm_url(url) not in seen:
                 errors.append({"where": f"sources[{i}]", "rule": "source_not_searched",
                                "detail": f"{str(url)[:200]!r} is not among the research step's search results: cite "
                                          "only pages the searches returned"})

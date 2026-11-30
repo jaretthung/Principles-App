@@ -149,6 +149,26 @@ def searched_urls(searches: list[dict]) -> set[str]:
     return {r["url"] for s in searches for r in s.get("results") or [] if r.get("url")}
 
 
+def copy_searched_urls(draft: dict, searched: set[str]) -> tuple[dict, list[dict]]:
+    """Each source's URL replaced by the searched URL it matches (validate.norm_url: no scheme, "www.",
+    tracking parameters or trailing slash), so the stored URL is one the search returned, copied by code. A
+    source matching none is left as typed, and the validator rejects it. Returns the draft and the swaps."""
+    from .validate import norm_url
+
+    by_norm: dict[str, str] = {}
+    for u in sorted(searched):
+        by_norm.setdefault(norm_url(u), u)
+    swaps, sources = [], []
+    for src in draft.get("sources") or []:
+        if isinstance(src, dict) and isinstance(src.get("url"), str):
+            hit = by_norm.get(norm_url(src["url"]))
+            if hit is not None and hit != src["url"]:
+                swaps.append({"typed": src["url"], "searched": hit})
+                src = {**src, "url": hit}
+        sources.append(src)
+    return ({**draft, "sources": sources} if swaps else draft), swaps
+
+
 def research(client, body: dict, count_tokens: bool = True, ledger: list | None = None) -> dict:
     """Step 1: the notes (the joined text blocks of every turn), the searches, and each turn's usage. Each call
     made is also appended to `ledger` as soon as it returns."""
@@ -206,6 +226,8 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
                 problems.append(f"the reply is not JSON ({e}); stop_reason {msg.stop_reason}")
                 draft = text
         if isinstance(draft, dict):
+            if searched is not None:
+                draft, rec["sources_copied"] = copy_searched_urls(draft, searched)
             stripped = writer.check_stripped(draft, pinned)
             r = render(draft, pack, source_dates=dates or {})
             v = validate(draft, pack, r, instruments=instruments, searched_urls=searched, model_draft=True)
