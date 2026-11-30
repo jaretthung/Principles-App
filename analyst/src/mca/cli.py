@@ -309,7 +309,7 @@ def cmd_write(a, s):
         print("--pack goes with one date")
         return 2
     store = None if a.pack else _store(s)
-    requests = []
+    requests, packs = [], []
     for day in a.dates:
         pack = json.loads(Path(a.pack).read_text()) if a.pack else store.load_pack(day)
         if pack is None:
@@ -317,6 +317,10 @@ def cmd_write(a, s):
             continue
         path, req = writer.dry_run(pack, a.reports, model=a.model)
         requests.append(req)
+        packs.append(pack)
+        if not req["calls"]:
+            print(f"{day}: no cards: the template draft, no model call (wrote {path})")
+            continue
         z = req["sizes"]
         print(f"{day}: {len(pack.get('cards') or [])} cards; wrote {path} (sent nothing)")
         for step, parts in z.items():
@@ -325,6 +329,10 @@ def cmd_write(a, s):
     if not requests:
         return 1
     rep = cost.report(requests)
+    with_cards = [(r, p) for r, p in zip(requests, packs) if r["calls"]]
+    if with_cards:
+        rep["table_from"] = with_cards[0][0]["date"]
+        rep["table"] = cost.table(with_cards[0][1])
     out = Path(a.reports)
     (out / "writer-cost.json").write_text(json.dumps(rep, indent=1))
     text = cost.render(rep)

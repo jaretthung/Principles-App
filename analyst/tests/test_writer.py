@@ -31,7 +31,7 @@ def test_two_calls_research_then_write(pack):
     assert [c["step"] for c in req["calls"]] == ["research", "write"]
     # step 1: the web-search tool, no output schema
     assert research["tools"] == [{"type": "web_search_20260209", "name": "web_search",
-                                  "max_uses": min(2 * len(pack["cards"]) + 2, 20)}]
+                                  "max_uses": min(len(pack["cards"]) + 2, 8)}]
     assert "format" not in research["output_config"]
     # step 2: no tools (no forced tool choice either); the pinned schema through structured outputs
     assert "tools" not in write and "tool_choice" not in write and "tool_choice" not in research
@@ -40,9 +40,13 @@ def test_two_calls_research_then_write(pack):
     assert fmt["schema"]["properties"]["cards"]["items"]["properties"]["id"]["enum"] == [c["id"] for c in pack["cards"]]
     assert write["messages"][0]["content"][1]["text"] == writer.facts_text(pack)
     assert writer.RESEARCH_NOTES in write["messages"][0]["content"][2]["text"]
-    # both carry the pack, compact, and no sampling parameters (refused on the current API version)
+    # research reads the cards' part of the pack; write the whole pack; both compact
+    first = lambda b: json.loads(b["messages"][0]["content"][0]["text"].split("\n", 1)[1])
+    assert first(write) == json.loads(json.dumps(pack))
+    assert first(research) == json.loads(json.dumps({k: pack[k] for k in writer.RESEARCH_KEYS if k in pack}))
+    assert "glance" in pack and "glance" not in first(research) and first(research)["cards"] == first(write)["cards"]
+    # no sampling parameters (refused on the current API version)
     for b in (research, write):
-        assert json.loads(b["messages"][0]["content"][0]["text"].split("\n", 1)[1]) == json.loads(json.dumps(pack))
         assert not {"temperature", "top_p", "top_k", "budget_tokens"} & set(json.dumps(b).replace('"', " ").split())
         assert b["thinking"] == {"type": "adaptive"}
     assert all(c["headers"]["anthropic-version"] == "2026-10-21" for c in req["calls"])
@@ -97,6 +101,10 @@ def test_dry_run_command_writes_requests_and_cost(tmp_path, pack, capsys):
     assert "sent nothing" in out and "WRITER COST PER DAY" in out
     rep = json.loads((tmp_path / "writer-cost.json").read_text())
     assert {r["model"] for r in rep["rows"]} == {"claude-opus-5-5", "claude-sonnet-5-5"}
+    assert len(rep["table"]) == 12 and "BY CARD COUNT" in out
+    pf.write_text(json.dumps({**pack, "cards": []}))                           # a day with no cards
+    assert cli.main(["write", pack["date"], "--dry-run", "--pack", str(pf), "--reports", str(tmp_path)]) == 0
+    assert "the template draft, no model call" in capsys.readouterr().out
 
 
 def test_cost_ranges_are_ordered_and_follow_prices(pack):
@@ -106,7 +114,7 @@ def test_cost_ranges_are_ordered_and_follow_prices(pack):
         assert 0 < r["low"]["usd"]["total"] < r["high"]["usd"]["total"]
         assert r["high"]["tokens_in"] > r["low"]["tokens_in"]
     # same tokens, half the token price; searches cost the same
-    assert o["low"]["usd"]["input"] == pytest.approx(2 * s["low"]["usd"]["input"], rel=1e-3)
+    assert o["low"]["usd"]["input"] == pytest.approx(2 * s["low"]["usd"]["input"], rel=5e-3)   # 4-decimal rounding
     assert o["high"]["usd"]["web_search"] == s["high"]["usd"]["web_search"] == pytest.approx(o["max_uses"] / 100)
 
 
@@ -129,3 +137,84 @@ def test_harness_scores_cards_and_lists_missing_days(pack):
     text = evaluate.render_report(evaluate.report([bad]))
     assert "WRITER EVALUATION" in text and pack["cards"][0]["id"][:26] in text
     assert len(evaluate.DAYS) == len({d for d, _ in evaluate.DAYS}) == 12
+
+
+def test_the_search_cap_and_the_card_cap(pack):
+    assert [writer.search_cap(n) for n in (0, 1, 5, 6, 7, 12)] == [2, 3, 7, 8, 8, 8]
+    assert writer.research_request(pack, max_searches=50)["tools"][0]["max_uses"] == 8
+    big = {**pack, "cards": [dict(pack["cards"][0], id=f"x{i}") for i in range(9)]}
+    with pytest.raises(ValueError, match="at most 8"):
+        writer.build_requests(big)
+
+
+def test_cache_breakpoints_end_the_shared_prefix(pack):
+    research, write = (c["body"] for c in writer.build_requests(pack)["calls"])
+    marked = lambda b: [i for i, blk in enumerate(b["messages"][0]["content"]) if "cache_control" in blk]
+    assert marked(research) == [0]                    # the pack: re-read after each search
+    assert marked(write) == [2]                       # through the notes: a rewrite appends after it
+    assert write["messages"][0]["content"][2]["cache_control"] == {"type": "ephemeral"}
+    assert sum("cache_control" in json.dumps(b) for b in (research, write)) == 2   # at most 4 per request
+    sz = writer.build_requests(pack)["sizes"]["write"]
+    assert sz["pack"] < sz["cached"] < sz["total"]
+
+
+def test_count_tokens_is_one_switch(pack):
+    off, on = writer.build_requests(pack), writer.build_requests(pack, count_tokens=True)
+    assert all("count_tokens" not in c for c in off["calls"])
+    for c in on["calls"]:
+        ct = c["count_tokens"]
+        assert ct["endpoint"] == "POST /v1/messages/count_tokens"
+        assert {k: c["body"][k] for k in ct["body"]} == ct["body"] and "max_tokens" not in ct["body"]
+
+
+def test_a_day_with_no_cards_needs_no_model(pack):
+    from mca.brief import render, validate
+
+    quiet = {**pack, "cards": []}
+    req = writer.build_requests(quiet)
+    assert req["calls"] == [] and req["template"]["cards"] == []
+    r = render(req["template"], quiet)
+    head = "".join(seg["text"] for seg in r.fields["headline"])
+    assert r.problems == [] and head.startswith("A quiet day: ") and "{{" not in head, r.problems
+    assert validate(req["template"], quiet)["ok"]
+    assert cost.estimate(req, "claude-opus-5-5")["high"]["usd"]["total"] == 0
+    assert cost.plan(req, "claude-opus-5-5", 0.0) == {"send": False, "template": True, "high_usd": 0.0, "note": None}
+
+
+def test_the_daily_cap_and_the_monthly_guard(pack, monkeypatch):
+    req = writer.build_requests(pack)
+    high = cost.estimate(req, "claude-opus-5-5")["high"]["usd"]["total"]
+    assert high < cost.DAILY_CAP_USD
+    assert cost.plan(req, "claude-opus-5-5", 0.0)["send"]
+    assert cost.plan(req, "claude-opus-5-5", cost.MONTHLY_GUARD_USD - high + 0.01)["send"] is False
+    p = cost.plan(req, "claude-opus-5-5", cost.MONTHLY_GUARD_USD - high + 0.01)
+    assert "monthly guard" in p["note"] and not p["template"]
+    assert cost.plan(req, "claude-opus-5-5", cost.MONTHLY_GUARD_USD - high - 0.01)["send"]
+    monkeypatch.setattr(cost, "DAILY_CAP_USD", high - 0.01)
+    p = cost.plan(req, "claude-opus-5-5", 0.0)
+    assert p["send"] is False and "over the daily cap" in p["note"]
+
+
+def test_spend_is_priced_at_the_model_that_served(pack):
+    usage = {"input_tokens": 1_000_000, "output_tokens": 100_000, "cache_creation_input_tokens": 200_000,
+             "cache_read_input_tokens": 500_000, "server_tool_use": {"web_search_requests": 7}}
+    o = cost.spend(usage, "claude-opus-5-5")
+    assert o["usd"] == {"input": 4.0, "cache_write": 1.0, "cache_read": 0.1, "output": 2.0, "web_search": 0.07}
+    s = cost.spend(usage, "claude-sonnet-5-5")
+    assert s["usd"]["input"] == 2.0 and s["priced_as"] == "claude-sonnet-5-5"
+    u = cost.spend(usage, "claude-some-fallback")           # a fallback with no price here: dearest known rates
+    assert u["total_usd"] == o["total_usd"] and u["priced_as"].startswith("dearest")
+    assert cost.spend(usage, "claude-opus-5-5", batch=True)["usd"]["input"] == 2.0
+
+
+def test_the_cost_table_caps_cards_and_halves_token_prices_in_batch(pack):
+    rows = cost.table(pack)
+    assert {(r["cards_flagged"], r["cards_written"]) for r in rows} == {(5, 5), (10, 8), (15, 8)}
+    by = {(r["cards_flagged"], r["model"], r["batch"]): r for r in rows}
+    assert by[(10, "claude-opus-5-5", False)] == {**by[(15, "claude-opus-5-5", False)], "cards_flagged": 10}
+    for m in ("claude-opus-5-5", "claude-sonnet-5-5"):
+        std, bat = by[(5, m, False)], by[(5, m, True)]
+        assert bat["high_usd"] < std["high_usd"] and std["searches_cap"] == 7
+    # the owner's target: an 8-card day on Opus 5.5 is under the daily cap at the high end
+    assert by[(10, "claude-opus-5-5", False)]["high_share_of_cap"] < 1
+

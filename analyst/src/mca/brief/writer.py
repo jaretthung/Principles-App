@@ -14,6 +14,16 @@ The writer makes two calls per day:
 sent, and `dry_run(...)` writes them to a file for inspection. Nothing here
 sends a request; this module has no client, no key and no network code.
 
+Levers on cost (each a constant here, so they can be read and changed):
+- research reads only what explains the cards (`research_pack`): the cards,
+  the session and the day's and prior day's events with their reactions;
+- the search cap is min(cards + 2, MAX_SEARCHES); at most MAX_CARDS cards;
+- a day with no cards needs no model: `template_draft` writes it from facts;
+- the stable prefix (instructions, pack, facts, notes) carries cache_control,
+  so a second write attempt reads it from the cache;
+- `count_tokens=True` adds, beside each call, the count_tokens request that
+  would measure it: the one switch from estimated to counted tokens.
+
 The structured-outputs schema subset leaves out string lengths, numeric
 bounds and array sizes, and takes `anyOf` where the draft schema says `oneOf`.
 `api_schema` strips those, and `client_checks` lists what it stripped, so code
@@ -33,6 +43,12 @@ from .render import pack_hash
 from .schema import BASIS, TEXT_RULES, VERSION, draft_schema
 
 CANDIDATE_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5")
+MODEL = CANDIDATE_MODELS[0]               # the one setting to change for the other candidate
+MAX_CARDS = 8                             # also the pipeline's cap (config.max_cards), checked again here
+MAX_SEARCHES = 8                          # the research step's hard cap on web searches
+CACHE = {"type": "ephemeral"}             # 5 minutes: a rewrite follows the first attempt within minutes
+# What the research step reads: what explains the cards, not the whole pack.
+RESEARCH_KEYS = ("date", "session", "cards", "events_today", "events_prior", "reactions", "news")
 WEB_SEARCH_TOOL = "web_search_20260209"   # the current version, with dynamic filtering of results
 RESEARCH_NOTES = "<<RESEARCH_NOTES>>"     # step 2's placeholder for step 1's text
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -45,9 +61,10 @@ DROPPED_META = ("$schema", "$id")
 RESEARCH_SYSTEM = """\
 You research the causes of unusual market moves for a daily brief written after the US close.
 
-You are given one trading day's data pack: the checks that ran, the cards (the flags the brief will \
-explain, ranked by rarity), each card's timing (how much of the move came overnight and when it was \
-reached), the session times, and the scheduled events for that day and the day before.
+You are given the part of one trading day's data pack that bears on its cards: the cards (the flags the \
+brief will explain, ranked by rarity), each card's timing (how much of the move came overnight and when it was \
+reached), the session times, and the scheduled events for that day and the day before, with how the \
+market moved after them.
 
 For each card, search for reporting that explains the flagged move. Prefer primary sources (company \
 releases, filings, agency statements) and established news organisations. Look for what became public \
@@ -90,32 +107,51 @@ On a day the pack's verdict calls quiet, say it was quiet; do not use alarm word
 record unless the card's lead is the most extreme value on record. Write one entry per card in the pack."""
 
 
-def research_request(pack: dict, *, model: str = CANDIDATE_MODELS[0], effort: str = "medium",
+def research_pack(pack: dict) -> dict:
+    """The research step's input: the cards and what can explain them (RESEARCH_KEYS), nothing else."""
+    return {k: pack[k] for k in RESEARCH_KEYS if k in pack}
+
+
+def search_cap(n_cards: int) -> int:
+    return min(n_cards + 2, MAX_SEARCHES)
+
+
+def _cards(pack: dict) -> list[dict]:
+    cards = pack.get("cards") or []
+    if len(cards) > MAX_CARDS:
+        raise ValueError(f"{len(cards)} cards: the writer takes at most {MAX_CARDS} (the pipeline's cap)")
+    return cards
+
+
+def research_request(pack: dict, *, model: str = MODEL, effort: str = "medium",
                      max_searches: int | None = None, max_tokens: int = 16000, fallbacks: bool = True) -> dict:
-    """Step 1's request body: the pack, the research instructions and the web-search tool."""
-    n = len(pack.get("cards") or [])
-    uses = max_searches if max_searches is not None else min(2 * n + 2, 20)
+    """Step 1's request body: the cards' part of the pack, the research instructions and the web-search tool."""
+    cards = _cards(pack)
+    n = len(cards)
+    uses = min(max_searches, MAX_SEARCHES) if max_searches is not None else search_cap(n)
     body: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,
         "stream": True,
         "thinking": {"type": "adaptive"},
         "output_config": {"effort": effort},
-        "system": RESEARCH_SYSTEM,
+        "system": [{"type": "text", "text": RESEARCH_SYSTEM}],
         "tools": [{"type": WEB_SEARCH_TOOL, "name": "web_search", "max_uses": uses}],
         "messages": [{"role": "user", "content": [
-            {"type": "text", "text": _pack_text(pack)},
+            # The turn resumes after each search with all of this before it: cached, it is re-read cheaply.
+            {"type": "text", "text": _pack_text(research_pack(pack)), "cache_control": CACHE},
             {"type": "text", "text": f"Research the cause of each of the {n} cards in this pack "
-                                      f"({', '.join(c['id'] for c in pack.get('cards') or [])}). "
+                                      f"({', '.join(c['id'] for c in cards)}), with at most {uses} searches. "
                                       "Write your notes as described."},
         ]}],
     }
     return _with_fallbacks(body, fallbacks)
 
 
-def write_request(pack: dict, *, model: str = CANDIDATE_MODELS[0], effort: str = "high",
+def write_request(pack: dict, *, model: str = MODEL, effort: str = "high",
                   max_tokens: int = 32000, fallbacks: bool = True) -> dict:
     """Step 2's request body: the pack, step 1's notes (a placeholder here) and the pinned draft schema."""
+    _cards(pack)
     body: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,
@@ -123,22 +159,51 @@ def write_request(pack: dict, *, model: str = CANDIDATE_MODELS[0], effort: str =
         "thinking": {"type": "adaptive"},
         "output_config": {"effort": effort,
                           "format": {"type": "json_schema", "schema": api_schema(draft_schema(pack))}},
-        "system": WRITER_SYSTEM.format(text_rules=TEXT_RULES,
-                                       basis="\n".join(f"- {k}: {v}" for k, v in BASIS.items())),
+        "system": [{"type": "text", "text": WRITER_SYSTEM.format(
+            text_rules=TEXT_RULES, basis="\n".join(f"- {k}: {v}" for k, v in BASIS.items()))}],
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": _pack_text(pack)},
             {"type": "text", "text": facts_text(pack)},
-            {"type": "text", "text": "Research notes for this day:\n\n" + RESEARCH_NOTES},
+            # The end of what a second attempt shares with the first: the validator's errors come after it.
+            {"type": "text", "text": "Research notes for this day:\n\n" + RESEARCH_NOTES, "cache_control": CACHE},
             {"type": "text", "text": f"Write the draft brief ({VERSION}) for {pack['date']}."},
         ]}],
     }
     return _with_fallbacks(body, fallbacks)
 
 
-def build_requests(pack: dict, **kw) -> dict:
-    """Both calls, as they would be sent, with what code checks itself after the reply."""
+def count_tokens_request(body: dict) -> dict:
+    """The count_tokens request that would measure `body` (same model, system, messages, tools, thinking).
+    It needs the key, so it is only built here; sending it is the one switch to counted tokens."""
+    keep = ("model", "system", "messages", "tools", "thinking")
+    return {"endpoint": "POST /v1/messages/count_tokens", "body": {k: body[k] for k in keep if k in body}}
+
+
+def template_draft(pack: dict) -> dict:
+    """The draft for a day with no cards, written by code from the pack's facts: no model, no search, and
+    nothing a model could get wrong. It renders and validates like any draft."""
+    if pack.get("cards"):
+        raise ValueError("template_draft is for a day with no cards")
+    have = {f.name for f in facts_mod.available(pack)}
+    spy = "{{fact:pack.glance.SPY.move}}. " if "pack.glance.SPY.move" in have else ""
+    return {"version": VERSION, "date": pack["date"],
+            "headline": "A quiet day: {{fact:pack.verdict}}",
+            "summary": spy + "No check flagged anything beyond what chance alone would produce.",
+            "watch_next": ("{{fact:pack.next_event}}." if "pack.next_event" in have
+                           else "Nothing scheduled stands out for the next session."),
+            "cards": [], "sources": []}
+
+
+def build_requests(pack: dict, count_tokens: bool = False, **kw) -> dict:
+    """Both calls, as they would be sent, with what code checks itself after the reply. A day with no
+    cards makes no call: `template` holds its draft."""
     m = {k: kw[k] for k in ("model", "fallbacks") if k in kw}
     pinned = draft_schema(pack)
+    head = {"dry_run": True, "sent": False, "date": pack["date"], "pack_hash": pack_hash(pack),
+            "version": VERSION}
+    if not _cards(pack):
+        return {**head, "calls": [], "template": template_draft(pack), "schema_pinned": pinned,
+                "client_checks": [], "sizes": {}}
     calls = [
         {"step": "research", "endpoint": "POST /v1/messages", "body": research_request(pack, **m)},
         {"step": "write", "endpoint": "POST /v1/messages", "body": write_request(pack, **m),
@@ -146,14 +211,10 @@ def build_requests(pack: dict, **kw) -> dict:
     ]
     for c in calls:
         c["headers"] = _headers(c["body"])
-    return {
-        "dry_run": True, "sent": False,
-        "date": pack["date"], "pack_hash": pack_hash(pack), "version": VERSION,
-        "calls": calls,
-        "schema_pinned": pinned,
-        "client_checks": client_checks(pinned),
-        "sizes": sizes(calls),
-    }
+        if count_tokens:
+            c["count_tokens"] = count_tokens_request(c["body"])
+    return {**head, "calls": calls, "schema_pinned": pinned, "client_checks": client_checks(pinned),
+            "sizes": sizes(calls)}
 
 
 def dry_run(pack: dict, out_dir: str | Path, **kw) -> tuple[Path, dict]:
@@ -249,18 +310,22 @@ def _matches_keys(obj: dict, alt: dict) -> bool:
 
 def sizes(calls: list[dict]) -> dict:
     """Characters of each request's parts. Tokens are estimated from these (cost.py); nothing is counted
-    by the API, since counting needs a key."""
+    by the API, since counting needs a key. `cached` is the prefix up to the last cache breakpoint."""
     out = {}
     for c in calls:
         b = c["body"]
-        msg = sum(len(blk["text"]) for m in b["messages"] for blk in m["content"])
+        blocks = [blk for m in b["messages"] for blk in m["content"]]
+        system = sum(len(blk["text"]) for blk in b["system"])
+        tools = len(json.dumps(b.get("tools", []), separators=(",", ":")))
+        last = max((i for i, blk in enumerate(blocks) if "cache_control" in blk), default=-1)
         parts = {
-            "system": len(b["system"]),
-            "messages": msg,
-            "pack": len(b["messages"][0]["content"][0]["text"]),
-            "tools": len(json.dumps(b.get("tools", []), separators=(",", ":"))),
+            "system": system,
+            "messages": sum(len(blk["text"]) for blk in blocks),
+            "pack": len(blocks[0]["text"]),
+            "tools": tools,
             "schema": len(json.dumps((b["output_config"].get("format") or {}).get("schema", {}),
                                      separators=(",", ":"))),
+            "cached": tools + system + sum(len(blk["text"]) for blk in blocks[:last + 1]),
         }
         parts["total"] = parts["system"] + parts["messages"] + parts["tools"] + parts["schema"]
         out[c["step"]] = parts

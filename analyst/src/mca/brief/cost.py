@@ -8,8 +8,16 @@ model thinks and writes. `ASSUMPTIONS` holds each low and high value; change
 them there, not in the arithmetic.
 
 Prices: the published Claude API price page, read 2026-11-29
-(https://platform.claude.com/docs/en/about-claude/pricing). Standard rates,
-no batch discount, global routing (no data-residency multiplier).
+(https://platform.claude.com/docs/en/about-claude/pricing), global routing (no
+data-residency multiplier). Batch halves the token prices, not the search fee.
+Cache writes (5-minute) cost 1.25x input and reads the listed cache_read rate.
+
+The budget (the owner's: $100 of API credit a month): a daily run may not pass
+DAILY_CAP_USD at its high estimate, and no brief is written when month-to-date
+spend plus today's high estimate would pass MONTHLY_GUARD_USD (`plan`).
+Recorded spend is priced at the rates of the model that actually served each
+call (a refusal fallback may serve), and at the dearest known rates when that
+model has no price here (`spend`).
 """
 
 from __future__ import annotations
@@ -22,6 +30,10 @@ PRICES = {  # USD per million tokens
     "claude-sonnet-5-5": {"input": 2.0, "output": 10.0, "cache_read": 0.10},
 }
 WEB_SEARCH_PER_1000 = 10.0   # USD; a search that errors is not billed
+CACHE_WRITE = 1.25           # x input, 5-minute entries
+BATCH = 0.5                  # x token prices on the Message Batches API
+DAILY_CAP_USD = 3.00
+MONTHLY_GUARD_USD = 90.00
 TOOL_SYSTEM_TOKENS = 286     # added by the API when a request carries tools (both candidates)
 TRADING_DAYS = {"month": 21, "year": 252}
 
@@ -46,33 +58,44 @@ ASSUMPTIONS: dict[str, dict[str, Any]] = {
 }
 
 
-def estimate(request: dict, model: str) -> dict:
+def estimate(request: dict, model: str, batch: bool = False) -> dict:
     """Low and high cost of one day for `model`, from a dry-run request file (writer.build_requests)."""
     A = ASSUMPTIONS
+    if not request["calls"]:   # a day with no cards: the template, no model
+        zero = {"tokens_in": 0, "tokens_out": 0, "searches": 0, "usd": {"total": 0.0}, "per_month": 0.0,
+                "per_year": 0.0, "share_of_cap": 0.0}
+        return {"date": request["date"], "model": model, "batch": batch, "cards": 0, "max_uses": 0,
+                "sizes_chars": {}, "low": zero, "high": zero}
     sz = request["sizes"]
     n_cards = len(request["schema_pinned"]["properties"]["cards"]["items"]["properties"]["id"].get("enum", []))
     max_uses = request["calls"][0]["body"]["tools"][0]["max_uses"]
-    p = PRICES[model]
+    p = {k: v * (BATCH if batch and k != "web_search" else 1) for k, v in PRICES[model].items()}
     out = {}
     for case in ("low", "high"):
         cpt = A["chars_per_token"][case]
         tok = {step: sz[step]["total"] / cpt for step in sz}
+        cached = {step: sz[step]["cached"] / cpt for step in sz}
         searches = n_cards if case == "low" else max_uses
         r = A["tokens_per_search"][case]
         base = tok["research"] + TOOL_SYSTEM_TOKENS
         if case == "low":
             research_in = base + searches * r
-        else:  # the turn resumes after each search with everything so far
+        else:  # the turn resumes after each search with everything so far, priced as fresh input
             research_in = sum(base + i * r for i in range(searches + 1))
         research_out = A["research_output"][case]
-        write_in = tok["write"] + A["notes_into_write"][case]
+        notes = A["notes_into_write"][case]
+        write_in = tok["write"] + notes
         write_out = (A["write_output_fixed"][case] + n_cards * A["write_output_per_card"][case]
                      + A["write_thinking"][case])
         k = A["write_attempts"][case]
-        write_in, write_out = write_in * k, write_out * k
-        tokens_in, tokens_out = research_in + write_in, research_out + write_out
+        # Attempt 1 writes the cached prefix (instructions, pack, facts, notes) at 1.25x; a rewrite reads it.
+        prefix = cached["write"] + notes
+        input_usd = (research_in + (write_in - prefix) * k) * p["input"] / 1e6
+        cache_usd = (prefix * CACHE_WRITE * p["input"] + prefix * (k - 1) * p["cache_read"]) / 1e6
+        tokens_in, tokens_out = research_in + write_in * k, research_out + write_out * k
         usd = {
-            "input": tokens_in * p["input"] / 1e6,
+            "input": input_usd,
+            "cache": cache_usd,
             "output": tokens_out * p["output"] / 1e6,
             "web_search": searches * WEB_SEARCH_PER_1000 / 1000,
         }
@@ -80,13 +103,88 @@ def estimate(request: dict, model: str) -> dict:
         out[case] = {"tokens_in": round(tokens_in), "tokens_out": round(tokens_out), "searches": searches,
                      "usd": {k2: round(v, 4) for k2, v in usd.items()},
                      "per_month": round(usd["total"] * TRADING_DAYS["month"], 2),
-                     "per_year": round(usd["total"] * TRADING_DAYS["year"], 2)}
-    return {"date": request["date"], "model": model, "cards": n_cards, "max_uses": max_uses,
+                     "per_year": round(usd["total"] * TRADING_DAYS["year"], 2),
+                     "share_of_cap": round(usd["total"] / DAILY_CAP_USD, 3)}
+    return {"date": request["date"], "model": model, "batch": batch, "cards": n_cards, "max_uses": max_uses,
             "sizes_chars": {s: sz[s]["total"] for s in sz}, **out}
 
 
+def plan(request: dict, model: str, month_to_date_usd: float, batch: bool = False) -> dict:
+    """Whether today's run may be sent, before anything is: its high estimate must be within the daily cap,
+    and month-to-date spend plus that estimate within the monthly guard. Otherwise no brief is written and
+    `note` says why, for the day's data-quality notes."""
+    est = estimate(request, model, batch)
+    high = est["high"]["usd"]["total"]
+    if not request["calls"]:
+        return {"send": False, "template": True, "high_usd": 0.0, "note": None}
+    if high > DAILY_CAP_USD:
+        return {"send": False, "template": False, "high_usd": high,
+                "note": f"No brief written: today's high cost estimate ${high:.2f} is over the daily cap of "
+                        f"${DAILY_CAP_USD:.2f}."}
+    if month_to_date_usd + high > MONTHLY_GUARD_USD:
+        return {"send": False, "template": False, "high_usd": high,
+                "note": f"No brief written: ${month_to_date_usd:.2f} spent this month plus today's high estimate "
+                        f"${high:.2f} would pass the ${MONTHLY_GUARD_USD:.0f} monthly guard."}
+    return {"send": True, "template": False, "high_usd": high, "note": None}
+
+
+def spend(usage: dict, served_model: str | None, batch: bool = False) -> dict:
+    """Dollars for one call's reply, at the rates of the model the reply names (`model`: a refusal fallback
+    may have served). `usage` is the reply's usage block. A model with no price here is priced at the dearest
+    known rates and marked, so spend is never under-counted."""
+    known = served_model in PRICES
+    rates = PRICES[served_model] if known else {k: max(v[k] for v in PRICES.values()) for k in
+                                                 ("input", "output", "cache_read")}
+    m = BATCH if batch else 1.0
+    searches = int(((usage.get("server_tool_use") or {}).get("web_search_requests")) or 0)
+    usd = {
+        "input": (usage.get("input_tokens") or 0) * rates["input"] * m / 1e6,
+        "cache_write": (usage.get("cache_creation_input_tokens") or 0) * rates["input"] * CACHE_WRITE * m / 1e6,
+        "cache_read": (usage.get("cache_read_input_tokens") or 0) * rates["cache_read"] * m / 1e6,
+        "output": (usage.get("output_tokens") or 0) * rates["output"] * m / 1e6,
+        "web_search": searches * WEB_SEARCH_PER_1000 / 1000,
+    }
+    return {"model": served_model, "priced_as": served_model if known else "dearest known (unpriced model)",
+            "usage": usage, "usd": {k: round(v, 6) for k, v in usd.items()}, "total_usd": round(sum(usd.values()), 6)}
+
+
+def scaled_pack(pack: dict, n: int) -> dict:
+    """`pack` with n cards (its cards repeated, with new ids), for the 5/10/15-card table. The writer takes at
+    most writer.MAX_CARDS, so a larger n is cut to that, as the pipeline cuts a real day."""
+    from .writer import MAX_CARDS
+
+    import copy
+
+    base = pack.get("cards") or []
+    if not base:
+        raise ValueError("the pack has no cards to scale")
+    cards = []
+    for i in range(min(n, MAX_CARDS)):
+        c = copy.deepcopy(base[i % len(base)])
+        c["id"] = f"{c['id']}-{i}" if i >= len(base) else c["id"]
+        cards.append(c)
+    return {**pack, "cards": cards}
+
+
+def table(pack: dict, sizes=(5, 10, 15), models=tuple(PRICES)) -> list[dict]:
+    """The owner's table: each card count, each model, standard and batch, with the share of the daily cap."""
+    from .writer import build_requests
+
+    rows = []
+    for n in sizes:
+        req = build_requests(scaled_pack(pack, n))
+        for m in models:
+            for batch in (False, True):
+                e = estimate(req, m, batch)
+                rows.append({"cards_flagged": n, "cards_written": e["cards"], "model": m, "batch": batch,
+                             "low_usd": e["low"]["usd"]["total"], "high_usd": e["high"]["usd"]["total"],
+                             "high_share_of_cap": e["high"]["share_of_cap"],
+                             "high_per_month": e["high"]["per_month"], "searches_cap": e["max_uses"]})
+    return rows
+
+
 def report(requests: list[dict], models=tuple(PRICES)) -> dict:
-    rows = [estimate(r, m) for r in requests for m in models]
+    rows = [estimate(r, m) for r in requests if r["calls"] for m in models]   # a template day costs nothing
     return {"prices_read": PRICES_READ, "prices": PRICES, "web_search_per_1000": WEB_SEARCH_PER_1000,
             "assumptions": ASSUMPTIONS, "rows": rows}
 
@@ -101,9 +199,19 @@ def render(rep: dict) -> str:
                      f"{r['sizes_chars']['research']:>7}/{r['sizes_chars']['write']:<7}  "
                      f"${lo['usd']['total']:>7.3f}  ${hi['usd']['total']:>7.3f}  "
                      f"${lo['per_month']:>7.2f}-{hi['per_month']:<8.2f}  ${lo['per_year']:>7.2f}-{hi['per_year']:<8.2f}")
+    if rep.get("table"):
+        lines += ["", f"BY CARD COUNT (cards repeated from {rep['table_from']}; at most 8 written; share of the "
+                      f"${DAILY_CAP_USD:.2f} daily cap at the high end)",
+                  f"{'flagged':>7} {'written':>7} {'model':<18} {'rates':<8} {'low':>8} {'high':>8} {'cap':>5} "
+                  f"{'month (high)':>13}"]
+        for r in rep["table"]:
+            lines.append(f"{r['cards_flagged']:>7} {r['cards_written']:>7} {r['model']:<18} "
+                         f"{'batch' if r['batch'] else 'standard':<8} ${r['low_usd']:>7.3f} ${r['high_usd']:>7.3f} "
+                         f"{r['high_share_of_cap']:>5.0%} ${r['high_per_month']:>12.2f}")
     lines += ["", "ASSUMPTIONS (low / high)"]
     for k, v in rep["assumptions"].items():
         lines.append(f"  {k}: {v['low']} / {v['high']}: {v['why']}")
-    lines += ["", ("Standard rates; no batch discount, no caching credit, no data-residency multiplier. "
-                   "A refusal fallback, if one runs, bills at the fallback model's rates.")]
+    lines += ["", ("Standard rates; the cached prefix is written once (1.25x) and read on a rewrite; no "
+                   "data-residency multiplier. A refusal fallback, if one runs, bills at the fallback model's "
+                   "rates (cost.spend).")]
     return "\n".join(lines)
