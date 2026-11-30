@@ -7,19 +7,21 @@
 # Fields:
 #   name      plain name for the page; the code appends the period when the data gives one
 #   what, who, when, why    the glossary text
-#   watch     the one to three numbers inside the release that markets look at first
+#   watch     the one to four numbers inside the release that markets look at first
 #   headline  the series the explainer's direction comes from (a surprise-table series), or "" for none
 #   higher    what a higher headline means: stronger, weaker, hotter, cooler, or "" (no reading)
 #   words     the words for a reading against a sourced consensus (stage 2), higher then lower; the pack
 #             itself only ever says "above the proxy" or "below the proxy" for macro releases
 #   chain_if  the case every sign below is written for: a headline ABOVE what was expected. A reading
 #             below reverses every sign. Every chain is "usually, not always".
+#   usually_small  true when markets rarely move much on this release (a fact about its importance)
 #   steps     the chain, in order. A step's `instrument` is a panel ticker or a yield series (DGS2,
 #             DGS10); `sign` is +1 (rises), -1 (falls) or 0 (no fixed direction: shown, never judged).
 #             A step with no instrument is words only.
 
 [JOBS]
 name = "Jobs report (Employment Situation)"
+usually_small = false
 what = """The monthly count of jobs added or lost outside farms (nonfarm payrolls, from a survey of \
 employers), the unemployment rate (from a separate survey of households), and average hourly earnings."""
 who = "The Bureau of Labor Statistics (BLS), part of the US Department of Labor."
@@ -43,6 +45,7 @@ steps = [
 
 [CPI]
 name = "Consumer prices (CPI)"
+usually_small = false
 what = """The monthly change in the prices of a fixed basket of goods and services that urban consumers buy. \
 "Core" leaves out food and energy, whose prices swing the most, to show the underlying trend."""
 who = "The Bureau of Labor Statistics (BLS)."
@@ -67,6 +70,7 @@ steps = [
 
 [PPI]
 name = "Producer prices (PPI)"
+usually_small = true
 what = """The monthly change in the prices that US producers receive for their goods and services ("final \
 demand"). It is often read as a sign of price pressure that may reach consumers later."""
 who = "The Bureau of Labor Statistics (BLS)."
@@ -88,6 +92,7 @@ steps = [
 
 [PCE]
 name = "Spending and PCE prices (Personal Income and Outlays)"
+usually_small = false
 what = """Households' income and spending for the month, and the change in the prices of what they buy (the \
 PCE price index). Core PCE leaves out food and energy."""
 who = "The Bureau of Economic Analysis (BEA), part of the US Department of Commerce."
@@ -111,6 +116,7 @@ steps = [
 
 [GDP]
 name = "Economic growth (GDP)"
+usually_small = false
 what = """The growth in the inflation-adjusted value of everything the US economy produced in a quarter, \
 stated as an annual rate (the quarter's growth compounded over a year)."""
 who = "The Bureau of Economic Analysis (BEA)."
@@ -134,6 +140,7 @@ steps = [
 
 [RETAIL_SALES]
 name = "Retail sales"
+usually_small = false
 what = """The monthly change in sales at stores, online sellers and restaurants. It is measured in dollars and \
 not adjusted for prices, so part of a rise can be inflation."""
 who = "The Census Bureau, part of the US Department of Commerce."
@@ -157,6 +164,7 @@ steps = [
 
 [JOBLESS_CLAIMS]
 name = "Weekly jobless claims"
+usually_small = true
 what = """The number of people filing a first claim for unemployment benefits in the week (initial claims), \
 and the number still claiming (continuing claims)."""
 who = "The Department of Labor's Employment and Training Administration."
@@ -178,6 +186,7 @@ steps = [
 
 [JOLTS]
 name = "Job openings and labour turnover (JOLTS)"
+usually_small = true
 what = """The number of job openings at the end of the month, with hires, quits and layoffs. The quits rate \
 shows how confident workers are about finding another job."""
 who = "The Bureau of Labor Statistics (BLS)."
@@ -198,6 +207,7 @@ steps = [
 
 [INDUSTRIAL_PRODUCTION]
 name = "Industrial production"
+usually_small = true
 what = """The monthly change in the output of US factories, mines and electric and gas utilities, with the \
 share of factory capacity in use (capacity utilisation)."""
 who = "The Federal Reserve Board (its G.17 release)."
@@ -217,10 +227,11 @@ steps = [
 
 [HOUSING_STARTS]
 name = "Housing starts and building permits"
+usually_small = true
 what = """The number of new homes on which building began in the month, and the number of permits issued for \
 future building, both stated as annual rates."""
 who = "The Census Bureau, with the Department of Housing and Urban Development (the New Residential Construction release)."
-when = "Around the 17th to 19th of the month at 8:30 a.m. ET, for the month before."
+when = "Around the third week of the month at 8:30 a.m. ET, for the month before."
 why = """A read on housing, the part of the economy most sensitive to mortgage rates. Permits point to the \
 building still to come. Monthly figures are noisy and often revised."""
 watch = ["Housing starts", "Building permits"]
@@ -235,6 +246,7 @@ steps = [
 
 [UMICH_SENTIMENT]
 name = "Consumer sentiment (University of Michigan)"
+usually_small = false
 what = """A monthly survey of how consumers feel about their finances and the economy, and the inflation they \
 expect over the next year and over the next five to ten years."""
 who = "The University of Michigan's Surveys of Consumers."
@@ -254,6 +266,7 @@ steps = [
 
 [FOMC]
 name = "Fed rate decision (FOMC)"
+usually_small = false
 what = """The Federal Reserve's rate-setting committee, the Federal Open Market Committee, sets the target range \
 for the federal funds rate (the rate banks charge each other overnight) and explains it in a statement."""
 who = "The Federal Reserve's Federal Open Market Committee."
@@ -262,7 +275,7 @@ press conference at 2:30 p.m. Projections of future rates ("the dots") come in M
 December; the minutes three weeks after each meeting."""
 why = """The policy rate anchors every other interest rate. Markets move on how the decision, the statement and \
 the projections compare with what futures already priced, not on the decision alone."""
-watch = ["The target range", "The statement's wording on future moves", "The dots (in projection months)"]
+watch = ["The target range", "The statement's wording on future moves", "The Chair's press conference", "The dots (in projection months)"]
 headline = ""
 higher = ""
 words = ["more hawkish than expected", "more dovish than expected"]
@@ -279,6 +292,7 @@ steps = [
 
 [EARNINGS]
 name = "Quarterly results"
+usually_small = false
 what = """A company's results for the quarter: its profit per share (earnings per share, EPS), its revenue, and \
 often guidance on what it expects for the next quarter or year."""
 who = "The company itself."
@@ -295,12 +309,13 @@ chain_if = "EPS beat the estimate"
 steps = [
   { text = "Profits look better than analysts thought" },
   { text = "The stock usually rises, though guidance often matters more (a beat with lowered guidance often falls)", instrument = "$stock", sign = 1 },
-  { text = "A large company can move its sector fund the same way", instrument = "$sector", sign = 0 },
+  { text = "A company with a large index weight can move its sector fund the same way", instrument = "$sector", sign = 0 },
 ]
 
 # Not calendar keys: terms the page links to.
 [GUIDANCE]
 name = "Guidance"
+usually_small = false
 what = """A company's own forecast of its revenue or profit for the next quarter or year, given with its \
 results. Raised, maintained, lowered or withdrawn guidance often moves a stock more than the quarter itself."""
 who = "The company."
@@ -315,6 +330,7 @@ steps = []
 
 [FED_SPEECH]
 name = "Fed speech"
+usually_small = false
 what = """A speech or interview by a Federal Reserve official. The Chair's words carry the most weight; voting \
 members' views on the next meetings are watched for shifts."""
 who = "Federal Reserve officials."

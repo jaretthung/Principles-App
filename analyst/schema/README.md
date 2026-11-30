@@ -600,3 +600,10 @@ update public.analogies set status = 'shown' where slug = '<slug>' and status = 
 
 No role deletes a case study, an episode or an analogy. Research spending is recorded per row in
 `cost_usd`; the month-to-date guard adds it to the briefs' spending before any paid research runs.
+
+## Revenue for company results (migration 20261130000900, a draft, not applied)
+
+Two nullable columns on `calendar_events`: `revenue_actual` and `revenue_expected` (dollars), from Finnhub's
+earnings calendar. Additive only; grants are table-wide, so a signed-in reader sees them as the rest of the
+table. Until the owner applies it and the analyst writes them, `event_explainers` shows revenue as null with
+`revenue_note` "not stored yet".

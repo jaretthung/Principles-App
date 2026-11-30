@@ -63,7 +63,8 @@ def test_every_calendar_key_has_a_complete_entry():
     for key in ex.calendar_keys():
         e = text[key]
         assert all(isinstance(e[f], str) and e[f].strip() for f in ("name", "what", "who", "when", "why")), key
-        assert 1 <= len(e["watch"]) <= 3 and all(w.strip() for w in e["watch"]), key
+        assert 1 <= len(e["watch"]) <= 4 and all(w.strip() for w in e["watch"]), key
+        assert isinstance(e["usually_small"], bool), key
         assert len(e["words"]) == 2 and e["higher"] in ("", "stronger", "weaker", "hotter", "cooler"), key
         assert e["steps"] and e["chain_if"].strip(), key
         for s in e["steps"]:
@@ -76,6 +77,8 @@ def test_every_calendar_key_has_a_complete_entry():
     assert {sid for rows in sp.RELEASES.values() for sid, *_ in rows} <= set(ex.UNITS_WORDS)
     # "beat" and "missed" are for earnings only.
     assert [k for k in text if {"beat", "missed"} & set(text[k]["words"])] == ["EARNINGS"]
+    small = {"PPI", "JOLTS", "INDUSTRIAL_PRODUCTION", "HOUSING_STARTS", "JOBLESS_CLAIMS"}
+    assert {k for k in text if text[k]["usually_small"]} == small
 
 
 def test_a_hotter_cpi_pairs_each_step_with_its_own_move_and_the_day_moves_are_listed_once():
@@ -88,6 +91,7 @@ def test_a_hotter_cpi_pairs_each_step_with_its_own_move_and_the_day_moves_are_li
     cpi = next(i for i in out["items"] if i["event_key"] == "CPI")
     assert cpi["id"] == f"cpi-{day.date()}" and cpi["when"] == "8:30 a.m. ET" and cpi["session"] == str(day.date())
     assert cpi["name"] == "Consumer prices (CPI), October 2026" and cpi["glossary"]["watch"][0] == "Core CPI, month on month"
+    assert cpi["glossary"]["usually_small"] is False
     assert cpi["direction"]["word"] == "above" and cpi["direction"]["label"] == "above the proxy"
     assert cpi["direction"]["reading"] == "hotter than the average of the last 3 releases"
     assert cpi["expectations"] | {} == cpi["expectations"] and cpi["expectations"]["basis"] == "proxy"

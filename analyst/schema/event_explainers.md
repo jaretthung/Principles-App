@@ -59,7 +59,7 @@ chain steps, with the caveat. The older `reactions` rows stay in the pack for th
 | `timing` | `pre`, `during`, `post` or `unknown` |
 | `state`, `session`, `window` | `reacted` or `pending`. `session` is the reacting session's date (null when pending). `window` is `close`: from the last close before the event to the reacting session's close |
 | `status`, `withheld_reason` | `pass`, or `withheld` with a reason. Stage 1 withholds only an event with no glossary entry. Stage 2 adds the validator's withholdings |
-| `glossary` | `{key, name, what, who, when, why, watch}`. `watch` lists the one to three numbers markets look at first |
+| `glossary` | `{key, name, what, who, when, why, watch, usually_small}`. `watch` lists the one to four things markets look at first. `usually_small` is true when markets rarely move much on the release (PPI, JOLTS, industrial production, housing starts, jobless claims): show "markets rarely move much on this", as a fact about its importance |
 | `outcome` | below |
 | `expectations` | below |
 | `direction` | `{word, label, reading, threshold}`, computed upstream. **The page never decides beat or miss** |
@@ -135,7 +135,7 @@ not read by code in stage 1, and the chain's note says it often matters more.
 ## The static text
 
 `explainers.toml` holds one entry per calendar key: the 11 FRED releases, FOMC and EARNINGS, plus GUIDANCE and
-FED_SPEECH for the page to link. Each entry has `name`, `what`, `who`, `when`, `why`, `watch`, `headline`,
+FED_SPEECH for the page to link. Each entry has `name`, `what`, `who`, `when`, `why`, `watch`, `usually_small`, `headline`,
 `higher`, `words`, `chain_if` and `steps`. A test checks:
 - every calendar key has a complete entry;
 - every step's instrument is in the universe;

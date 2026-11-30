@@ -236,7 +236,7 @@ def _chain(entry: dict, reading: int | None, why_not: str | None, mv: _Moves, sp
 
 
 def _glossary(key: str, entry: dict) -> dict:
-    return {"key": key, **{k: entry.get(k) for k in ("name", "what", "who", "when", "why", "watch")}}
+    return {"key": key, **{k: entry.get(k) for k in ("name", "what", "who", "when", "why", "watch", "usually_small")}}
 
 
 def _direction_from(item: dict) -> tuple[int, str, str]:
