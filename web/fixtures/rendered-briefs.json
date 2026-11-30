@@ -1,102 +1,141 @@
 {
  "synthetic": true,
- "version": "brief-draft/1",
+ "version": "brief-draft/3",
  "briefs": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:12fa12c501efdeb61d2a2ca654e5d98b892fc1b347bec4ed732292ca3ba40cd7",
+   "pack_hash": "sha256:110091e46305e279bfd38ac2f1e5fffda04bbbe2be9769f61bfbc1054de1582c",
    "draft": {
     "date": "2024-12-03",
-    "headline": "A quiet day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance.",
-    "summary": "The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|dir}} {{pack.glance[ticker=SPY].return|abs_pct}}. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.",
+    "headline": "{{fact:pack.verdict}}.",
+    "summary": "{{fact:pack.glance.SPY.move}}. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.",
+    "day_cause": {
+     "reported": "",
+     "reading": "This is a made-up market used for testing, so no news drove the day.",
+     "basis": "unexplained",
+     "cause_type": "none_found",
+     "channel": "",
+     "channel_sourced": false,
+     "via": []
+    },
     "cards": [
      {
       "id": "volume-ktos",
       "title": "Heavy trading in {{card:volume-ktos.display}}",
-      "what_happened": "Trading volume in {{card:volume-ktos.display}} was {{card:volume-ktos.lead.detail.ratio_to_20d|times}} its average over the past month, a level more extreme than on any of the {{card:volume-ktos.lead.n_history}} days on record, since {{card:volume-ktos.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "what_happened": "{{fact:volume-ktos.volume}}; {{fact:volume-ktos.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "volume-xlre",
       "title": "Heavy trading in {{card:volume-xlre.display}}",
-      "what_happened": "Trading volume in {{card:volume-xlre.display}} was {{card:volume-xlre.lead.detail.ratio_to_20d|times}} its average over the past month, a level matched or exceeded on only {{card:volume-xlre.lead.n_as_extreme}} of the past {{card:volume-xlre.lead.n_history}} days, since {{card:volume-xlre.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "what_happened": "{{fact:volume-xlre.volume}}; {{fact:volume-xlre.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "streak-jnj-200d",
-      "title": "{{card:streak-jnj-200d.display}} far {{card:streak-jnj-200d.lead.detail.distance|abovebelow}} its 200-day average",
-      "what_happened": "{{card:streak-jnj-200d.display}} closed {{card:streak-jnj-200d.lead.detail.distance|abs_pct}} {{card:streak-jnj-200d.lead.detail.distance|abovebelow}} its 200-day average, a distance matched or exceeded on only {{card:streak-jnj-200d.lead.n_as_extreme}} of the past {{card:streak-jnj-200d.lead.n_history}} days, since {{card:streak-jnj-200d.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "title": "{{fact:streak-jnj-200d.distance}}",
+      "what_happened": "{{fact:streak-jnj-200d.distance}}; {{fact:streak-jnj-200d.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "own-way-hd",
       "title": "{{card:own-way-hd.display}} broke from {{card:own-way-hd.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-hd.display}} {{card:own-way-hd.lead.detail.actual|dir}} {{card:own-way-hd.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-hd.lead.detail.driver}} pointed to {{card:own-way-hd.lead.detail.expected}}, so it moved {{card:own-way-hd.lead.detail.residual|abs_pct}} {{card:own-way-hd.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-hd.lead.n_as_extreme}} of the past {{card:own-way-hd.lead.n_history}} days, since {{card:own-way-hd.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "what_happened": "{{fact:own-way-hd.move}}, while {{fact:own-way-hd.expected}}. {{fact:own-way-hd.gap}}; {{fact:own-way-hd.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      }
     ],
     "watch_next": "",
     "sources": []
    },
    "rendered": {
-    "version": "brief-draft/1",
+    "version": "brief-draft/3",
     "date": "2024-12-03",
-    "pack_hash": "sha256:12fa12c501efdeb61d2a2ca654e5d98b892fc1b347bec4ed732292ca3ba40cd7",
+    "pack_hash": "sha256:110091e46305e279bfd38ac2f1e5fffda04bbbe2be9769f61bfbc1054de1582c",
+    "written_by": "model",
+    "fallback_reason": null,
     "headline": [
      {
-      "text": "A quiet day: "
+      "text": "6 checks flagged, against about 5 expected by chance",
+      "ref": "{{fact:pack.verdict}}",
+      "facts": [
+       {
+        "path": "pack.chance.flags",
+        "value": 6,
+        "format": "int"
+       },
+       {
+        "path": "pack.chance.expected",
+        "value": 5.200000000000005,
+        "format": "about"
+       }
+      ]
      },
      {
-      "text": "6",
-      "ref": "{{pack.chance.flags}}",
-      "path": "pack.chance.flags",
-      "value": 6,
-      "format": "int"
-     },
-     {
-      "text": " flags against "
-     },
-     {
-      "text": "about 5",
-      "ref": "{{pack.chance.expected}}",
-      "path": "pack.chance.expected",
-      "value": 5.200000000000005,
-      "format": "about"
-     },
-     {
-      "text": " expected by chance."
+      "text": "."
      }
     ],
     "summary": [
      {
-      "text": "The S&P 500 fund SPY "
-     },
-     {
-      "text": "fell",
-      "ref": "{{pack.glance[ticker=SPY].return|dir}}",
-      "path": "pack.glance[].return",
-      "value": -0.005758178307304185,
-      "format": "dir"
-     },
-     {
-      "text": " "
-     },
-     {
-      "text": "0.58%",
-      "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
-      "path": "pack.glance[].return",
-      "value": -0.005758178307304185,
-      "format": "abs_pct"
+      "text": "SPY fell 0.58%",
+      "ref": "{{fact:pack.glance.SPY.move}}",
+      "facts": [
+       {
+        "path": "pack.glance[ticker=SPY].return",
+        "value": -0.005758178307304185,
+        "format": "move"
+       }
+      ]
      },
      {
       "text": ". Nothing today stood out from what chance alone would produce. This is a made-up market used for testing."
      }
     ],
     "watch_next": [],
+    "day_cause": {
+     "basis": "unexplained",
+     "basis_text": "No cause found",
+     "cause_type": "none_found",
+     "channel_sourced": false,
+     "via": [],
+     "reported": [],
+     "channel": [],
+     "reading": [
+      {
+       "text": "This is a made-up market used for testing, so no news drove the day."
+      }
+     ],
+     "reading_label": "Our reading, not confirmed by a source",
+     "cause_fit": null,
+     "label": "What drove the day"
+    },
     "cards": [
      {
       "id": "volume-ktos",
@@ -105,8 +144,6 @@
       "subject": "KTOS",
       "display": "KTOS",
       "ticker": "KTOS",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
         "text": "Heavy trading in "
@@ -121,54 +158,65 @@
       ],
       "what_happened": [
        {
-        "text": "Trading volume in "
+        "text": "Trading in KTOS was 4.2 times its 20-day average",
+        "ref": "{{fact:volume-ktos.volume}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=volume-ktos].lead.detail.ratio_to_20d",
+          "value": 4.192029745150599,
+          "format": "num1"
+         },
+         {
+          "path": "pack.cards[id=volume-ktos].lead.detail.avg_days",
+          "value": 20,
+          "format": "int"
+         }
+        ]
        },
        {
-        "text": "KTOS",
-        "ref": "{{card:volume-ktos.display}}",
-        "path": "card.display",
-        "value": "KTOS",
-        "format": "text"
+        "text": "; "
        },
        {
-        "text": " was "
-       },
-       {
-        "text": "4.2×",
-        "ref": "{{card:volume-ktos.lead.detail.ratio_to_20d|times}}",
-        "path": "card.lead.detail.ratio_to_20d",
-        "value": 4.192029745150599,
-        "format": "times"
-       },
-       {
-        "text": " its average over the past month, a level more extreme than on any of the "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:volume-ktos.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days on record, since "
-       },
-       {
-        "text": "2015",
-        "ref": "{{card:volume-ktos.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2015-04-07",
-        "format": "year"
+        "text": "trading this heavy had no match in the past 2,520 trading days, since 2015",
+        "ref": "{{fact:volume-ktos.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=volume-ktos].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=volume-ktos].lead.n_as_extreme",
+          "value": 0,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=volume-ktos].lead.detail.history_since",
+          "value": "2015-04-07",
+          "format": "year"
+         }
+        ],
+        "full_text": "trading this heavy in KTOS had no match in the past 2,520 trading days, since 2015"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "volume-xlre",
@@ -177,8 +225,6 @@
       "subject": "XLRE",
       "display": "XLRE",
       "ticker": "XLRE",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
         "text": "Heavy trading in "
@@ -193,64 +239,65 @@
       ],
       "what_happened": [
        {
-        "text": "Trading volume in "
+        "text": "Trading in XLRE was 3.2 times its 20-day average",
+        "ref": "{{fact:volume-xlre.volume}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=volume-xlre].lead.detail.ratio_to_20d",
+          "value": 3.1632258259582913,
+          "format": "num1"
+         },
+         {
+          "path": "pack.cards[id=volume-xlre].lead.detail.avg_days",
+          "value": 20,
+          "format": "int"
+         }
+        ]
        },
        {
-        "text": "XLRE",
-        "ref": "{{card:volume-xlre.display}}",
-        "path": "card.display",
-        "value": "XLRE",
-        "format": "text"
+        "text": "; "
        },
        {
-        "text": " was "
-       },
-       {
-        "text": "3.2×",
-        "ref": "{{card:volume-xlre.lead.detail.ratio_to_20d|times}}",
-        "path": "card.lead.detail.ratio_to_20d",
-        "value": 3.1632258259582913,
-        "format": "times"
-       },
-       {
-        "text": " its average over the past month, a level matched or exceeded on only "
-       },
-       {
-        "text": "9",
-        "ref": "{{card:volume-xlre.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 9,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:volume-xlre.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2015",
-        "ref": "{{card:volume-xlre.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2015-04-07",
-        "format": "year"
+        "text": "trading this heavy came on only 9 of the past 2,520 trading days, since 2015",
+        "ref": "{{fact:volume-xlre.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=volume-xlre].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=volume-xlre].lead.n_as_extreme",
+          "value": 9,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=volume-xlre].lead.detail.history_since",
+          "value": "2015-04-07",
+          "format": "year"
+         }
+        ],
+        "full_text": "trading this heavy in XLRE came on only 9 of the past 2,520 trading days, since 2015"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "streak-jnj-200d",
@@ -259,97 +306,90 @@
       "subject": "JNJ:200d",
       "display": "JNJ",
       "ticker": "JNJ",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
-        "text": "JNJ",
-        "ref": "{{card:streak-jnj-200d.display}}",
-        "path": "card.display",
-        "value": "JNJ",
-        "format": "text"
-       },
-       {
-        "text": " far "
-       },
-       {
-        "text": "below",
-        "ref": "{{card:streak-jnj-200d.lead.detail.distance|abovebelow}}",
-        "path": "card.lead.detail.distance",
-        "value": -0.510072060781974,
-        "format": "abovebelow"
-       },
-       {
-        "text": " its 200-day average"
+        "text": "JNJ closed 51.01% below its 200-day average",
+        "ref": "{{fact:streak-jnj-200d.distance}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-jnj-200d].lead.detail.distance",
+          "value": -0.510072060781974,
+          "format": "abs_pct"
+         },
+         {
+          "path": "pack.cards[id=streak-jnj-200d].lead.detail.ma_days",
+          "value": 200,
+          "format": "int"
+         }
+        ]
        }
       ],
       "what_happened": [
        {
-        "text": "JNJ",
-        "ref": "{{card:streak-jnj-200d.display}}",
-        "path": "card.display",
-        "value": "JNJ",
-        "format": "text"
+        "text": "JNJ closed 51.01% below its 200-day average",
+        "ref": "{{fact:streak-jnj-200d.distance}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-jnj-200d].lead.detail.distance",
+          "value": -0.510072060781974,
+          "format": "abs_pct"
+         },
+         {
+          "path": "pack.cards[id=streak-jnj-200d].lead.detail.ma_days",
+          "value": 200,
+          "format": "int"
+         }
+        ]
        },
        {
-        "text": " closed "
+        "text": "; "
        },
        {
-        "text": "51.01%",
-        "ref": "{{card:streak-jnj-200d.lead.detail.distance|abs_pct}}",
-        "path": "card.lead.detail.distance",
-        "value": -0.510072060781974,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "below",
-        "ref": "{{card:streak-jnj-200d.lead.detail.distance|abovebelow}}",
-        "path": "card.lead.detail.distance",
-        "value": -0.510072060781974,
-        "format": "abovebelow"
-       },
-       {
-        "text": " its 200-day average, a distance matched or exceeded on only "
-       },
-       {
-        "text": "11",
-        "ref": "{{card:streak-jnj-200d.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 11,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:streak-jnj-200d.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2015",
-        "ref": "{{card:streak-jnj-200d.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2015-04-07",
-        "format": "year"
+        "text": "a distance this large came on only 11 of the past 2,520 trading days, since 2015",
+        "ref": "{{fact:streak-jnj-200d.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-jnj-200d].lead.detail.ma_days",
+          "value": 200,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=streak-jnj-200d].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=streak-jnj-200d].lead.n_as_extreme",
+          "value": 11,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=streak-jnj-200d].lead.detail.history_since",
+          "value": "2015-04-07",
+          "format": "year"
+         }
+        ],
+        "full_text": "a distance this large between JNJ and its 200-day average came on only 11 of the past 2,520 trading days, since 2015"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "own-way-hd",
@@ -358,8 +398,6 @@
       "subject": "HD",
       "display": "HD",
       "ticker": "HD",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
         "text": "HD",
@@ -381,117 +419,110 @@
       ],
       "what_happened": [
        {
-        "text": "HD",
-        "ref": "{{card:own-way-hd.display}}",
-        "path": "card.display",
-        "value": "HD",
-        "format": "text"
+        "text": "HD rose 5.44%",
+        "ref": "{{fact:own-way-hd.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-hd].lead.detail.actual",
+          "value": 0.05438220495803159,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": ", while "
        },
        {
-        "text": "rose",
-        "ref": "{{card:own-way-hd.lead.detail.actual|dir}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.05438220495803159,
-        "format": "dir"
+        "text": "its usual link to XLY pointed to a 0.63% fall",
+        "ref": "{{fact:own-way-hd.expected}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-hd].lead.detail.driver",
+          "value": "XLY",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-hd].lead.detail.expected",
+          "value": -0.006290460996894302,
+          "format": "abs_pct"
+         }
+        ],
+        "full_text": "HD's usual link to XLY pointed to a 0.63% fall"
        },
        {
-        "text": " "
+        "text": ". "
        },
        {
-        "text": "5.44%",
-        "ref": "{{card:own-way-hd.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.05438220495803159,
-        "format": "abs_pct"
+        "text": "HD finished 6.07 percentage points above what its usual link to XLY implied",
+        "ref": "{{fact:own-way-hd.gap}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-hd].lead.detail.driver",
+          "value": "XLY",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-hd].lead.detail.residual",
+          "value": 0.06067266595492589,
+          "format": "abs_pp"
+         }
+        ]
        },
        {
-        "text": ". Its usual link to "
+        "text": "; "
        },
        {
-        "text": "XLY",
-        "ref": "{{card:own-way-hd.lead.detail.driver}}",
-        "path": "card.lead.detail.driver",
-        "value": "XLY",
-        "format": "text"
-       },
-       {
-        "text": " pointed to "
-       },
-       {
-        "text": "−0.63%",
-        "ref": "{{card:own-way-hd.lead.detail.expected}}",
-        "path": "card.lead.detail.expected",
-        "value": -0.006290460996894302,
-        "format": "pct"
-       },
-       {
-        "text": ", so it moved "
-       },
-       {
-        "text": "6.07%",
-        "ref": "{{card:own-way-hd.lead.detail.residual|abs_pct}}",
-        "path": "card.lead.detail.residual",
-        "value": 0.06067266595492589,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "above",
-        "ref": "{{card:own-way-hd.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": 0.06067266595492589,
-        "format": "abovebelow"
-       },
-       {
-        "text": " what that link implied, a gap matched or exceeded on only "
-       },
-       {
-        "text": "13",
-        "ref": "{{card:own-way-hd.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 13,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:own-way-hd.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2015",
-        "ref": "{{card:own-way-hd.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2015-04-07",
-        "format": "year"
+        "text": "a gap this large came on only 13 of the past 2,520 trading days, since 2015",
+        "ref": "{{fact:own-way-hd.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-hd].lead.detail.driver",
+          "value": "XLY",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-hd].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=own-way-hd].lead.n_as_extreme",
+          "value": 13,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=own-way-hd].lead.detail.history_since",
+          "value": "2015-04-07",
+          "format": "year"
+         }
+        ],
+        "full_text": "a gap this large between HD and what its usual link to XLY implied came on only 13 of the past 2,520 trading days, since 2015"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      }
     ],
     "sources": [],
     "problems": []
    },
-   "text_final": "A quiet day: 6 flags against about 5 expected by chance.\n\nThe S&P 500 fund SPY fell 0.58%. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.\n\n1. Heavy trading in KTOS\nTrading volume in KTOS was 4.2× its average over the past month, a level more extreme than on any of the 2,520 days on record, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. Heavy trading in XLRE\nTrading volume in XLRE was 3.2× its average over the past month, a level matched or exceeded on only 9 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. JNJ far below its 200-day average\nJNJ closed 51.01% below its 200-day average, a distance matched or exceeded on only 11 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. HD broke from XLY\nHD rose 5.44%. Its usual link to XLY pointed to −0.63%, so it moved 6.07% above what that link implied, a gap matched or exceeded on only 13 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "6 checks flagged, against about 5 expected by chance.\n\nSPY fell 0.58%. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.\n\nWhat drove the day: Our reading, not confirmed by a source: This is a made-up market used for testing, so no news drove the day.\n[No cause found]\n\n1. Heavy trading in KTOS\nTrading in KTOS was 4.2 times its 20-day average; trading this heavy had no match in the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. Heavy trading in XLRE\nTrading in XLRE was 3.2 times its 20-day average; trading this heavy came on only 9 of the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. JNJ closed 51.01% below its 200-day average\nJNJ closed 51.01% below its 200-day average; a distance this large came on only 11 of the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. HD broke from XLY\nHD rose 5.44%, while its usual link to XLY pointed to a 0.63% fall. HD finished 6.07 percentage points above what its usual link to XLY implied; a gap this large came on only 13 of the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -501,96 +532,142 @@
      "external_figure": 0,
      "date": 0,
      "time": 0,
+     "magnitude": 0,
+     "record": 0,
      "other": 0
     },
+    "unverified_names": [],
     "checked": {
-     "fields": 15,
-     "references": 35,
+     "fields": 26,
+     "references": 17,
      "cards": 4
     }
    }
   },
   {
    "date": "2024-10-11",
-   "pack_hash": "sha256:42c7c09074f28e7ffbafc850388d74855551cb0a1a66a9790f4ca722a8a5a9ea",
+   "pack_hash": "sha256:00ea40a6465ff9ac35f65270128f0546c852ef12415ddd9d9d40799a97730acd",
    "draft": {
     "date": "2024-10-11",
-    "headline": "A busy day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:size-acn.display}}.",
-    "summary": "The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|dir}} {{pack.glance[ticker=SPY].return|abs_pct}}. The strongest signal: {{card:size-acn.display}} {{card:size-acn.lead.detail.return|dir}} {{card:size-acn.lead.detail.return|abs_pct}}. This is a made-up market used for testing.",
+    "headline": "{{fact:pack.verdict}}. {{card:size-acn.display}} led the day's flags.",
+    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal is {{card:size-acn.display}}. This is a made-up market used for testing.",
+    "day_cause": {
+     "reported": "",
+     "reading": "This is a made-up market used for testing, so no news drove the day.",
+     "basis": "unexplained",
+     "cause_type": "none_found",
+     "channel": "",
+     "channel_sourced": false,
+     "via": []
+    },
     "cards": [
      {
       "id": "size-acn",
-      "title": "{{card:size-acn.display}} {{card:size-acn.lead.detail.return|dir}} {{card:size-acn.lead.detail.return|abs_pct}}",
-      "what_happened": "{{card:size-acn.display}} {{card:size-acn.lead.detail.return|dir}} {{card:size-acn.lead.detail.return|abs_pct}}, a move matched or exceeded on only {{card:size-acn.lead.n_as_extreme}} of the past {{card:size-acn.lead.n_history}} days, since {{card:size-acn.lead.detail.history_since|year}}. On a typical day it moves about {{card:size-acn.lead.detail.typical|abs_pct}}. Of the move, the market accounted for {{card:size-acn.split.market}}, its sector for {{card:size-acn.split.sector}} and the company itself for {{card:size-acn.split.leftover}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "title": "{{fact:size-acn.move}}",
+      "what_happened": "{{fact:size-acn.move}}; {{fact:size-acn.rarity}}. {{fact:size-acn.typical}}. {{fact:size-acn.split}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "streak-tmo",
-      "title": "{{card:streak-tmo.display}} {{card:streak-tmo.lead.detail.run|dir}} {{card:streak-tmo.lead.detail.run|abs_int}} days in a row",
-      "what_happened": "{{card:streak-tmo.display}} {{card:streak-tmo.lead.detail.run|dir}} for {{card:streak-tmo.lead.detail.run|abs_int}} trading days in a row, a run matched or exceeded on only {{card:streak-tmo.lead.n_as_extreme}} of the past {{card:streak-tmo.lead.n_history}} days, since {{card:streak-tmo.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "title": "{{fact:streak-tmo.run}}",
+      "what_happened": "{{fact:streak-tmo.run}}; {{fact:streak-tmo.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "size-intc",
-      "title": "{{card:size-intc.display}} {{card:size-intc.lead.detail.return|dir}} {{card:size-intc.lead.detail.return|abs_pct}}",
-      "what_happened": "{{card:size-intc.display}} {{card:size-intc.lead.detail.return|dir}} {{card:size-intc.lead.detail.return|abs_pct}}, a move matched or exceeded on only {{card:size-intc.lead.n_as_extreme}} of the past {{card:size-intc.lead.n_history}} days, since {{card:size-intc.lead.detail.history_since|year}}. On a typical day it moves about {{card:size-intc.lead.detail.typical|abs_pct}}. Of the move, the market accounted for {{card:size-intc.split.market}}, its sector for {{card:size-intc.split.sector}} and the company itself for {{card:size-intc.split.leftover}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "title": "{{fact:size-intc.move}}",
+      "what_happened": "{{fact:size-intc.move}}; {{fact:size-intc.rarity}}. {{fact:size-intc.typical}}. {{fact:size-intc.split}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "size-ma",
-      "title": "{{card:size-ma.display}} {{card:size-ma.lead.detail.return|dir}} {{card:size-ma.lead.detail.return|abs_pct}}",
-      "what_happened": "{{card:size-ma.display}} {{card:size-ma.lead.detail.return|dir}} {{card:size-ma.lead.detail.return|abs_pct}}, a move matched or exceeded on only {{card:size-ma.lead.n_as_extreme}} of the past {{card:size-ma.lead.n_history}} days, since {{card:size-ma.lead.detail.history_since|year}}. On a typical day it moves about {{card:size-ma.lead.detail.typical|abs_pct}}. Of the move, the market accounted for {{card:size-ma.split.market}}, its sector for {{card:size-ma.split.sector}} and the company itself for {{card:size-ma.split.leftover}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "title": "{{fact:size-ma.move}}",
+      "what_happened": "{{fact:size-ma.move}}; {{fact:size-ma.rarity}}. {{fact:size-ma.typical}}. {{fact:size-ma.split}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "own-way-avgo",
       "title": "{{card:own-way-avgo.display}} broke from {{card:own-way-avgo.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-avgo.display}} {{card:own-way-avgo.lead.detail.actual|dir}} {{card:own-way-avgo.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-avgo.lead.detail.driver}} pointed to {{card:own-way-avgo.lead.detail.expected}}, so it moved {{card:own-way-avgo.lead.detail.residual|abs_pct}} {{card:own-way-avgo.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-avgo.lead.n_as_extreme}} of the past {{card:own-way-avgo.lead.n_history}} days, since {{card:own-way-avgo.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "what_happened": "{{fact:own-way-avgo.move}}, while {{fact:own-way-avgo.expected}}. {{fact:own-way-avgo.gap}}; {{fact:own-way-avgo.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "streak-pep-200d",
-      "title": "{{card:streak-pep-200d.display}} far {{card:streak-pep-200d.lead.detail.distance|abovebelow}} its 200-day average",
-      "what_happened": "{{card:streak-pep-200d.display}} closed {{card:streak-pep-200d.lead.detail.distance|abs_pct}} {{card:streak-pep-200d.lead.detail.distance|abovebelow}} its 200-day average, a distance matched or exceeded on only {{card:streak-pep-200d.lead.n_as_extreme}} of the past {{card:streak-pep-200d.lead.n_history}} days, since {{card:streak-pep-200d.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "title": "{{fact:streak-pep-200d.distance}}",
+      "what_happened": "{{fact:streak-pep-200d.distance}}; {{fact:streak-pep-200d.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      }
     ],
-    "watch_next": "On an ordinary day, {{pack.chance.expected}} flags would turn up by chance alone; a second day well above that would say more than this one.",
+    "watch_next": "{{fact:pack.verdict}}. Another day well above chance would say more than this one.",
     "sources": []
    },
    "rendered": {
-    "version": "brief-draft/1",
+    "version": "brief-draft/3",
     "date": "2024-10-11",
-    "pack_hash": "sha256:42c7c09074f28e7ffbafc850388d74855551cb0a1a66a9790f4ca722a8a5a9ea",
+    "pack_hash": "sha256:00ea40a6465ff9ac35f65270128f0546c852ef12415ddd9d9d40799a97730acd",
+    "written_by": "model",
+    "fallback_reason": null,
     "headline": [
      {
-      "text": "A busy day: "
+      "text": "14 checks flagged, against about 5 expected by chance",
+      "ref": "{{fact:pack.verdict}}",
+      "facts": [
+       {
+        "path": "pack.chance.flags",
+        "value": 14,
+        "format": "int"
+       },
+       {
+        "path": "pack.chance.expected",
+        "value": 5.170000000000004,
+        "format": "about"
+       }
+      ]
      },
      {
-      "text": "14",
-      "ref": "{{pack.chance.flags}}",
-      "path": "pack.chance.flags",
-      "value": 14,
-      "format": "int"
-     },
-     {
-      "text": " flags against "
-     },
-     {
-      "text": "about 5",
-      "ref": "{{pack.chance.expected}}",
-      "path": "pack.chance.expected",
-      "value": 5.170000000000004,
-      "format": "about"
-     },
-     {
-      "text": " expected by chance, led by "
+      "text": ". "
      },
      {
       "text": "ACN",
@@ -600,32 +677,23 @@
       "format": "text"
      },
      {
-      "text": "."
+      "text": " led the day's flags."
      }
     ],
     "summary": [
      {
-      "text": "The S&P 500 fund SPY "
+      "text": "SPY rose 2.58%",
+      "ref": "{{fact:pack.glance.SPY.move}}",
+      "facts": [
+       {
+        "path": "pack.glance[ticker=SPY].return",
+        "value": 0.02582215449483516,
+        "format": "move"
+       }
+      ]
      },
      {
-      "text": "rose",
-      "ref": "{{pack.glance[ticker=SPY].return|dir}}",
-      "path": "pack.glance[].return",
-      "value": 0.02582215449483516,
-      "format": "dir"
-     },
-     {
-      "text": " "
-     },
-     {
-      "text": "2.58%",
-      "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
-      "path": "pack.glance[].return",
-      "value": 0.02582215449483516,
-      "format": "abs_pct"
-     },
-     {
-      "text": ". The strongest signal: "
+      "text": ". The strongest signal is "
      },
      {
       "text": "ACN",
@@ -633,26 +701,6 @@
       "path": "card.display",
       "value": "ACN",
       "format": "text"
-     },
-     {
-      "text": " "
-     },
-     {
-      "text": "rose",
-      "ref": "{{card:size-acn.lead.detail.return|dir}}",
-      "path": "card.lead.detail.return",
-      "value": 0.07725606114035455,
-      "format": "dir"
-     },
-     {
-      "text": " "
-     },
-     {
-      "text": "7.73%",
-      "ref": "{{card:size-acn.lead.detail.return|abs_pct}}",
-      "path": "card.lead.detail.return",
-      "value": 0.07725606114035455,
-      "format": "abs_pct"
      },
      {
       "text": ". This is a made-up market used for testing."
@@ -660,19 +708,42 @@
     ],
     "watch_next": [
      {
-      "text": "On an ordinary day, "
+      "text": "14 checks flagged, against about 5 expected by chance",
+      "ref": "{{fact:pack.verdict}}",
+      "facts": [
+       {
+        "path": "pack.chance.flags",
+        "value": 14,
+        "format": "int"
+       },
+       {
+        "path": "pack.chance.expected",
+        "value": 5.170000000000004,
+        "format": "about"
+       }
+      ]
      },
      {
-      "text": "about 5",
-      "ref": "{{pack.chance.expected}}",
-      "path": "pack.chance.expected",
-      "value": 5.170000000000004,
-      "format": "about"
-     },
-     {
-      "text": " flags would turn up by chance alone; a second day well above that would say more than this one."
+      "text": ". Another day well above chance would say more than this one."
      }
     ],
+    "day_cause": {
+     "basis": "unexplained",
+     "basis_text": "No cause found",
+     "cause_type": "none_found",
+     "channel_sourced": false,
+     "via": [],
+     "reported": [],
+     "channel": [],
+     "reading": [
+      {
+       "text": "This is a made-up market used for testing, so no news drove the day."
+      }
+     ],
+     "reading_label": "Our reading, not confirmed by a source",
+     "cause_fit": null,
+     "label": "What drove the day"
+    },
     "cards": [
      {
       "id": "size-acn",
@@ -681,144 +752,125 @@
       "subject": "ACN",
       "display": "ACN",
       "ticker": "ACN",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
-        "text": "ACN",
-        "ref": "{{card:size-acn.display}}",
-        "path": "card.display",
-        "value": "ACN",
-        "format": "text"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "rose",
-        "ref": "{{card:size-acn.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": 0.07725606114035455,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "7.73%",
-        "ref": "{{card:size-acn.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": 0.07725606114035455,
-        "format": "abs_pct"
+        "text": "ACN rose 7.73%",
+        "ref": "{{fact:size-acn.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-acn].lead.detail.return",
+          "value": 0.07725606114035455,
+          "format": "move"
+         }
+        ]
        }
       ],
       "what_happened": [
        {
-        "text": "ACN",
-        "ref": "{{card:size-acn.display}}",
-        "path": "card.display",
-        "value": "ACN",
-        "format": "text"
+        "text": "ACN rose 7.73%",
+        "ref": "{{fact:size-acn.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-acn].lead.detail.return",
+          "value": 0.07725606114035455,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": "; "
        },
        {
-        "text": "rose",
-        "ref": "{{card:size-acn.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": 0.07725606114035455,
-        "format": "dir"
+        "text": "a move this large came on only 5 of the past 2,520 trading days, since 2015",
+        "ref": "{{fact:size-acn.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-acn].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-acn].lead.n_as_extreme",
+          "value": 5,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-acn].lead.detail.history_since",
+          "value": "2015-02-13",
+          "format": "year"
+         }
+        ],
+        "full_text": "a move this large in ACN came on only 5 of the past 2,520 trading days, since 2015"
        },
        {
-        "text": " "
+        "text": ". "
        },
        {
-        "text": "7.73%",
-        "ref": "{{card:size-acn.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": 0.07725606114035455,
-        "format": "abs_pct"
+        "text": "Its usual daily swing is about 1.66%",
+        "ref": "{{fact:size-acn.typical}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-acn].lead.detail.typical",
+          "value": 0.016585004172361466,
+          "format": "abs_pct"
+         }
+        ],
+        "full_text": "ACN's usual daily swing is about 1.66%"
        },
        {
-        "text": ", a move matched or exceeded on only "
+        "text": ". "
        },
        {
-        "text": "5",
-        "ref": "{{card:size-acn.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 5,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:size-acn.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2015",
-        "ref": "{{card:size-acn.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2015-02-13",
-        "format": "year"
-       },
-       {
-        "text": ". On a typical day it moves about "
-       },
-       {
-        "text": "1.66%",
-        "ref": "{{card:size-acn.lead.detail.typical|abs_pct}}",
-        "path": "card.lead.detail.typical",
-        "value": 0.016585004172361466,
-        "format": "abs_pct"
-       },
-       {
-        "text": ". Of the move, the market accounted for "
-       },
-       {
-        "text": "+3.14%",
-        "ref": "{{card:size-acn.split.market}}",
-        "path": "card.split.market",
-        "value": 0.0314122142446205,
-        "format": "pct"
-       },
-       {
-        "text": ", its sector for "
-       },
-       {
-        "text": "+1.63%",
-        "ref": "{{card:size-acn.split.sector}}",
-        "path": "card.split.sector",
-        "value": 0.016280873688603568,
-        "format": "pct"
-       },
-       {
-        "text": " and the company itself for "
-       },
-       {
-        "text": "+2.96%",
-        "ref": "{{card:size-acn.split.leftover}}",
-        "path": "card.split.leftover",
-        "value": 0.029562973207130482,
-        "format": "pct"
+        "text": "Of its 7.73% rise, the market accounted for 3.14 points, its sector fund XLK for 1.63, and 2.96 were specific to ACN",
+        "ref": "{{fact:size-acn.split}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-acn].split.return",
+          "value": 0.07725606114035455,
+          "format": "abs_pct"
+         },
+         {
+          "path": "pack.cards[id=size-acn].split.market",
+          "value": 0.0314122142446205,
+          "format": "abs_pp"
+         },
+         {
+          "path": "pack.cards[id=size-acn].split.sector",
+          "value": 0.016280873688603568,
+          "format": "abs_pp"
+         },
+         {
+          "path": "pack.cards[id=size-acn].split.leftover",
+          "value": 0.029562973207130482,
+          "format": "abs_pp"
+         },
+         {
+          "path": "pack.cards[id=size-acn].split.sector_fund",
+          "value": "XLK",
+          "format": "text"
+         }
+        ],
+        "full_text": "of ACN's 7.73% rise, the market accounted for 3.14 points, its sector fund XLK for 1.63, and 2.96 were specific to ACN"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "streak-tmo",
@@ -827,107 +879,75 @@
       "subject": "TMO",
       "display": "TMO",
       "ticker": "TMO",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
-        "text": "TMO",
-        "ref": "{{card:streak-tmo.display}}",
-        "path": "card.display",
-        "value": "TMO",
-        "format": "text"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "rose",
-        "ref": "{{card:streak-tmo.lead.detail.run|dir}}",
-        "path": "card.lead.detail.run",
-        "value": 8,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "8",
-        "ref": "{{card:streak-tmo.lead.detail.run|abs_int}}",
-        "path": "card.lead.detail.run",
-        "value": 8,
-        "format": "abs_int"
-       },
-       {
-        "text": " days in a row"
+        "text": "TMO rose for 8 trading days in a row",
+        "ref": "{{fact:streak-tmo.run}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-tmo].lead.detail.run",
+          "value": 8,
+          "format": "abs_int"
+         }
+        ]
        }
       ],
       "what_happened": [
        {
-        "text": "TMO",
-        "ref": "{{card:streak-tmo.display}}",
-        "path": "card.display",
-        "value": "TMO",
-        "format": "text"
+        "text": "TMO rose for 8 trading days in a row",
+        "ref": "{{fact:streak-tmo.run}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-tmo].lead.detail.run",
+          "value": 8,
+          "format": "abs_int"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": "; "
        },
        {
-        "text": "rose",
-        "ref": "{{card:streak-tmo.lead.detail.run|dir}}",
-        "path": "card.lead.detail.run",
-        "value": 8,
-        "format": "dir"
-       },
-       {
-        "text": " for "
-       },
-       {
-        "text": "8",
-        "ref": "{{card:streak-tmo.lead.detail.run|abs_int}}",
-        "path": "card.lead.detail.run",
-        "value": 8,
-        "format": "abs_int"
-       },
-       {
-        "text": " trading days in a row, a run matched or exceeded on only "
-       },
-       {
-        "text": "16",
-        "ref": "{{card:streak-tmo.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 16,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:streak-tmo.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2015",
-        "ref": "{{card:streak-tmo.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2015-02-13",
-        "format": "year"
+        "text": "a run this long came on only 16 of the past 2,520 trading days, since 2015",
+        "ref": "{{fact:streak-tmo.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-tmo].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=streak-tmo].lead.n_as_extreme",
+          "value": 16,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=streak-tmo].lead.detail.history_since",
+          "value": "2015-02-13",
+          "format": "year"
+         }
+        ],
+        "full_text": "a run this long in TMO came on only 16 of the past 2,520 trading days, since 2015"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "size-intc",
@@ -936,144 +956,125 @@
       "subject": "INTC",
       "display": "INTC",
       "ticker": "INTC",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
-        "text": "INTC",
-        "ref": "{{card:size-intc.display}}",
-        "path": "card.display",
-        "value": "INTC",
-        "format": "text"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "rose",
-        "ref": "{{card:size-intc.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": 0.05689737005081841,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "5.69%",
-        "ref": "{{card:size-intc.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": 0.05689737005081841,
-        "format": "abs_pct"
+        "text": "INTC rose 5.69%",
+        "ref": "{{fact:size-intc.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-intc].lead.detail.return",
+          "value": 0.05689737005081841,
+          "format": "move"
+         }
+        ]
        }
       ],
       "what_happened": [
        {
-        "text": "INTC",
-        "ref": "{{card:size-intc.display}}",
-        "path": "card.display",
-        "value": "INTC",
-        "format": "text"
+        "text": "INTC rose 5.69%",
+        "ref": "{{fact:size-intc.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-intc].lead.detail.return",
+          "value": 0.05689737005081841,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": "; "
        },
        {
-        "text": "rose",
-        "ref": "{{card:size-intc.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": 0.05689737005081841,
-        "format": "dir"
+        "text": "a move this large came on only 16 of the past 2,520 trading days, since 2015",
+        "ref": "{{fact:size-intc.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-intc].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-intc].lead.n_as_extreme",
+          "value": 16,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-intc].lead.detail.history_since",
+          "value": "2015-02-13",
+          "format": "year"
+         }
+        ],
+        "full_text": "a move this large in INTC came on only 16 of the past 2,520 trading days, since 2015"
        },
        {
-        "text": " "
+        "text": ". "
        },
        {
-        "text": "5.69%",
-        "ref": "{{card:size-intc.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": 0.05689737005081841,
-        "format": "abs_pct"
+        "text": "Its usual daily swing is about 1.65%",
+        "ref": "{{fact:size-intc.typical}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-intc].lead.detail.typical",
+          "value": 0.01647231380939107,
+          "format": "abs_pct"
+         }
+        ],
+        "full_text": "INTC's usual daily swing is about 1.65%"
        },
        {
-        "text": ", a move matched or exceeded on only "
+        "text": ". "
        },
        {
-        "text": "16",
-        "ref": "{{card:size-intc.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 16,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:size-intc.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2015",
-        "ref": "{{card:size-intc.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2015-02-13",
-        "format": "year"
-       },
-       {
-        "text": ". On a typical day it moves about "
-       },
-       {
-        "text": "1.65%",
-        "ref": "{{card:size-intc.lead.detail.typical|abs_pct}}",
-        "path": "card.lead.detail.typical",
-        "value": 0.01647231380939107,
-        "format": "abs_pct"
-       },
-       {
-        "text": ". Of the move, the market accounted for "
-       },
-       {
-        "text": "+2.74%",
-        "ref": "{{card:size-intc.split.market}}",
-        "path": "card.split.market",
-        "value": 0.02741003679629207,
-        "format": "pct"
-       },
-       {
-        "text": ", its sector for "
-       },
-       {
-        "text": "+1.01%",
-        "ref": "{{card:size-intc.split.sector}}",
-        "path": "card.split.sector",
-        "value": 0.010065818060302385,
-        "format": "pct"
-       },
-       {
-        "text": " and the company itself for "
-       },
-       {
-        "text": "+1.94%",
-        "ref": "{{card:size-intc.split.leftover}}",
-        "path": "card.split.leftover",
-        "value": 0.019421515194223953,
-        "format": "pct"
+        "text": "Of its 5.69% rise, the market accounted for 2.74 points, its sector fund SOXX for 1.01, and 1.94 were specific to INTC",
+        "ref": "{{fact:size-intc.split}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-intc].split.return",
+          "value": 0.05689737005081841,
+          "format": "abs_pct"
+         },
+         {
+          "path": "pack.cards[id=size-intc].split.market",
+          "value": 0.02741003679629207,
+          "format": "abs_pp"
+         },
+         {
+          "path": "pack.cards[id=size-intc].split.sector",
+          "value": 0.010065818060302385,
+          "format": "abs_pp"
+         },
+         {
+          "path": "pack.cards[id=size-intc].split.leftover",
+          "value": 0.019421515194223953,
+          "format": "abs_pp"
+         },
+         {
+          "path": "pack.cards[id=size-intc].split.sector_fund",
+          "value": "SOXX",
+          "format": "text"
+         }
+        ],
+        "full_text": "of INTC's 5.69% rise, the market accounted for 2.74 points, its sector fund SOXX for 1.01, and 1.94 were specific to INTC"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "size-ma",
@@ -1082,144 +1083,125 @@
       "subject": "MA",
       "display": "MA",
       "ticker": "MA",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
-        "text": "MA",
-        "ref": "{{card:size-ma.display}}",
-        "path": "card.display",
-        "value": "MA",
-        "format": "text"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "rose",
-        "ref": "{{card:size-ma.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": 0.050337909043987494,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "5.03%",
-        "ref": "{{card:size-ma.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": 0.050337909043987494,
-        "format": "abs_pct"
+        "text": "MA rose 5.03%",
+        "ref": "{{fact:size-ma.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-ma].lead.detail.return",
+          "value": 0.050337909043987494,
+          "format": "move"
+         }
+        ]
        }
       ],
       "what_happened": [
        {
-        "text": "MA",
-        "ref": "{{card:size-ma.display}}",
-        "path": "card.display",
-        "value": "MA",
-        "format": "text"
+        "text": "MA rose 5.03%",
+        "ref": "{{fact:size-ma.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-ma].lead.detail.return",
+          "value": 0.050337909043987494,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": "; "
        },
        {
-        "text": "rose",
-        "ref": "{{card:size-ma.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": 0.050337909043987494,
-        "format": "dir"
+        "text": "a move this large came on only 18 of the past 2,520 trading days, since 2015",
+        "ref": "{{fact:size-ma.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-ma].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-ma].lead.n_as_extreme",
+          "value": 18,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-ma].lead.detail.history_since",
+          "value": "2015-02-13",
+          "format": "year"
+         }
+        ],
+        "full_text": "a move this large in MA came on only 18 of the past 2,520 trading days, since 2015"
        },
        {
-        "text": " "
+        "text": ". "
        },
        {
-        "text": "5.03%",
-        "ref": "{{card:size-ma.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": 0.050337909043987494,
-        "format": "abs_pct"
+        "text": "Its usual daily swing is about 1.21%",
+        "ref": "{{fact:size-ma.typical}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-ma].lead.detail.typical",
+          "value": 0.012092382519005386,
+          "format": "abs_pct"
+         }
+        ],
+        "full_text": "MA's usual daily swing is about 1.21%"
        },
        {
-        "text": ", a move matched or exceeded on only "
+        "text": ". "
        },
        {
-        "text": "18",
-        "ref": "{{card:size-ma.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 18,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:size-ma.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2015",
-        "ref": "{{card:size-ma.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2015-02-13",
-        "format": "year"
-       },
-       {
-        "text": ". On a typical day it moves about "
-       },
-       {
-        "text": "1.21%",
-        "ref": "{{card:size-ma.lead.detail.typical|abs_pct}}",
-        "path": "card.lead.detail.typical",
-        "value": 0.012092382519005386,
-        "format": "abs_pct"
-       },
-       {
-        "text": ". Of the move, the market accounted for "
-       },
-       {
-        "text": "+1.63%",
-        "ref": "{{card:size-ma.split.market}}",
-        "path": "card.split.market",
-        "value": 0.01633083065856698,
-        "format": "pct"
-       },
-       {
-        "text": ", its sector for "
-       },
-       {
-        "text": "+0.89%",
-        "ref": "{{card:size-ma.split.sector}}",
-        "path": "card.split.sector",
-        "value": 0.008922880594055717,
-        "format": "pct"
-       },
-       {
-        "text": " and the company itself for "
-       },
-       {
-        "text": "+2.51%",
-        "ref": "{{card:size-ma.split.leftover}}",
-        "path": "card.split.leftover",
-        "value": 0.025084197791364796,
-        "format": "pct"
+        "text": "Of its 5.03% rise, the market accounted for 1.63 points, its sector fund XLF for 0.89, and 2.51 were specific to MA",
+        "ref": "{{fact:size-ma.split}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-ma].split.return",
+          "value": 0.050337909043987494,
+          "format": "abs_pct"
+         },
+         {
+          "path": "pack.cards[id=size-ma].split.market",
+          "value": 0.01633083065856698,
+          "format": "abs_pp"
+         },
+         {
+          "path": "pack.cards[id=size-ma].split.sector",
+          "value": 0.008922880594055717,
+          "format": "abs_pp"
+         },
+         {
+          "path": "pack.cards[id=size-ma].split.leftover",
+          "value": 0.025084197791364796,
+          "format": "abs_pp"
+         },
+         {
+          "path": "pack.cards[id=size-ma].split.sector_fund",
+          "value": "XLF",
+          "format": "text"
+         }
+        ],
+        "full_text": "of MA's 5.03% rise, the market accounted for 1.63 points, its sector fund XLF for 0.89, and 2.51 were specific to MA"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "own-way-avgo",
@@ -1228,8 +1210,6 @@
       "subject": "AVGO",
       "display": "AVGO",
       "ticker": "AVGO",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
         "text": "AVGO",
@@ -1251,111 +1231,104 @@
       ],
       "what_happened": [
        {
-        "text": "AVGO",
-        "ref": "{{card:own-way-avgo.display}}",
-        "path": "card.display",
-        "value": "AVGO",
-        "format": "text"
+        "text": "AVGO rose 0.71%",
+        "ref": "{{fact:own-way-avgo.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-avgo].lead.detail.actual",
+          "value": 0.007144009908477633,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": ", while "
        },
        {
-        "text": "rose",
-        "ref": "{{card:own-way-avgo.lead.detail.actual|dir}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.007144009908477633,
-        "format": "dir"
+        "text": "its usual link to SOXX pointed to a 4.10% rise",
+        "ref": "{{fact:own-way-avgo.expected}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-avgo].lead.detail.driver",
+          "value": "SOXX",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-avgo].lead.detail.expected",
+          "value": 0.04098075889621356,
+          "format": "abs_pct"
+         }
+        ],
+        "full_text": "AVGO's usual link to SOXX pointed to a 4.10% rise"
        },
        {
-        "text": " "
+        "text": ". "
        },
        {
-        "text": "0.71%",
-        "ref": "{{card:own-way-avgo.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.007144009908477633,
-        "format": "abs_pct"
+        "text": "AVGO finished 3.38 percentage points below what its usual link to SOXX implied",
+        "ref": "{{fact:own-way-avgo.gap}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-avgo].lead.detail.driver",
+          "value": "SOXX",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-avgo].lead.detail.residual",
+          "value": -0.03383674898773593,
+          "format": "abs_pp"
+         }
+        ]
        },
        {
-        "text": ". Its usual link to "
+        "text": "; "
        },
        {
-        "text": "SOXX",
-        "ref": "{{card:own-way-avgo.lead.detail.driver}}",
-        "path": "card.lead.detail.driver",
-        "value": "SOXX",
-        "format": "text"
-       },
-       {
-        "text": " pointed to "
-       },
-       {
-        "text": "+4.10%",
-        "ref": "{{card:own-way-avgo.lead.detail.expected}}",
-        "path": "card.lead.detail.expected",
-        "value": 0.04098075889621356,
-        "format": "pct"
-       },
-       {
-        "text": ", so it moved "
-       },
-       {
-        "text": "3.38%",
-        "ref": "{{card:own-way-avgo.lead.detail.residual|abs_pct}}",
-        "path": "card.lead.detail.residual",
-        "value": -0.03383674898773593,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "below",
-        "ref": "{{card:own-way-avgo.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": -0.03383674898773593,
-        "format": "abovebelow"
-       },
-       {
-        "text": " what that link implied, a gap matched or exceeded on only "
-       },
-       {
-        "text": "20",
-        "ref": "{{card:own-way-avgo.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 20,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:own-way-avgo.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2015",
-        "ref": "{{card:own-way-avgo.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2015-02-13",
-        "format": "year"
+        "text": "a gap this large came on only 20 of the past 2,520 trading days, since 2015",
+        "ref": "{{fact:own-way-avgo.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-avgo].lead.detail.driver",
+          "value": "SOXX",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-avgo].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=own-way-avgo].lead.n_as_extreme",
+          "value": 20,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=own-way-avgo].lead.detail.history_since",
+          "value": "2015-02-13",
+          "format": "year"
+         }
+        ],
+        "full_text": "a gap this large between AVGO and what its usual link to SOXX implied came on only 20 of the past 2,520 trading days, since 2015"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "streak-pep-200d",
@@ -1364,103 +1337,96 @@
       "subject": "PEP:200d",
       "display": "PEP",
       "ticker": "PEP",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
-        "text": "PEP",
-        "ref": "{{card:streak-pep-200d.display}}",
-        "path": "card.display",
-        "value": "PEP",
-        "format": "text"
-       },
-       {
-        "text": " far "
-       },
-       {
-        "text": "above",
-        "ref": "{{card:streak-pep-200d.lead.detail.distance|abovebelow}}",
-        "path": "card.lead.detail.distance",
-        "value": 0.3036691190439098,
-        "format": "abovebelow"
-       },
-       {
-        "text": " its 200-day average"
+        "text": "PEP closed 30.37% above its 200-day average",
+        "ref": "{{fact:streak-pep-200d.distance}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-pep-200d].lead.detail.distance",
+          "value": 0.3036691190439098,
+          "format": "abs_pct"
+         },
+         {
+          "path": "pack.cards[id=streak-pep-200d].lead.detail.ma_days",
+          "value": 200,
+          "format": "int"
+         }
+        ]
        }
       ],
       "what_happened": [
        {
-        "text": "PEP",
-        "ref": "{{card:streak-pep-200d.display}}",
-        "path": "card.display",
-        "value": "PEP",
-        "format": "text"
+        "text": "PEP closed 30.37% above its 200-day average",
+        "ref": "{{fact:streak-pep-200d.distance}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-pep-200d].lead.detail.distance",
+          "value": 0.3036691190439098,
+          "format": "abs_pct"
+         },
+         {
+          "path": "pack.cards[id=streak-pep-200d].lead.detail.ma_days",
+          "value": 200,
+          "format": "int"
+         }
+        ]
        },
        {
-        "text": " closed "
+        "text": "; "
        },
        {
-        "text": "30.37%",
-        "ref": "{{card:streak-pep-200d.lead.detail.distance|abs_pct}}",
-        "path": "card.lead.detail.distance",
-        "value": 0.3036691190439098,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "above",
-        "ref": "{{card:streak-pep-200d.lead.detail.distance|abovebelow}}",
-        "path": "card.lead.detail.distance",
-        "value": 0.3036691190439098,
-        "format": "abovebelow"
-       },
-       {
-        "text": " its 200-day average, a distance matched or exceeded on only "
-       },
-       {
-        "text": "23",
-        "ref": "{{card:streak-pep-200d.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 23,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:streak-pep-200d.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2015",
-        "ref": "{{card:streak-pep-200d.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2015-02-13",
-        "format": "year"
+        "text": "a distance this large came on only 23 of the past 2,520 trading days, since 2015",
+        "ref": "{{fact:streak-pep-200d.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-pep-200d].lead.detail.ma_days",
+          "value": 200,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=streak-pep-200d].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=streak-pep-200d].lead.n_as_extreme",
+          "value": 23,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=streak-pep-200d].lead.detail.history_since",
+          "value": "2015-02-13",
+          "format": "year"
+         }
+        ],
+        "full_text": "a distance this large between PEP and its 200-day average came on only 23 of the past 2,520 trading days, since 2015"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      }
     ],
     "sources": [],
     "problems": []
    },
-   "text_final": "A busy day: 14 flags against about 5 expected by chance, led by ACN.\n\nThe S&P 500 fund SPY rose 2.58%. The strongest signal: ACN rose 7.73%. This is a made-up market used for testing.\n\n1. ACN rose 7.73%\nACN rose 7.73%, a move matched or exceeded on only 5 of the past 2,520 days, since 2015. On a typical day it moves about 1.66%. Of the move, the market accounted for +3.14%, its sector for +1.63% and the company itself for +2.96%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. TMO rose 8 days in a row\nTMO rose for 8 trading days in a row, a run matched or exceeded on only 16 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. INTC rose 5.69%\nINTC rose 5.69%, a move matched or exceeded on only 16 of the past 2,520 days, since 2015. On a typical day it moves about 1.65%. Of the move, the market accounted for +2.74%, its sector for +1.01% and the company itself for +1.94%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. MA rose 5.03%\nMA rose 5.03%, a move matched or exceeded on only 18 of the past 2,520 days, since 2015. On a typical day it moves about 1.21%. Of the move, the market accounted for +1.63%, its sector for +0.89% and the company itself for +2.51%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n5. AVGO broke from SOXX\nAVGO rose 0.71%. Its usual link to SOXX pointed to +4.10%, so it moved 3.38% below what that link implied, a gap matched or exceeded on only 20 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n6. PEP far above its 200-day average\nPEP closed 30.37% above its 200-day average, a distance matched or exceeded on only 23 of the past 2,520 days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\nNext: On an ordinary day, about 5 flags would turn up by chance alone; a second day well above that would say more than this one.\n",
+   "text_final": "14 checks flagged, against about 5 expected by chance. ACN led the day's flags.\n\nSPY rose 2.58%. The strongest signal is ACN. This is a made-up market used for testing.\n\nWhat drove the day: Our reading, not confirmed by a source: This is a made-up market used for testing, so no news drove the day.\n[No cause found]\n\n1. ACN rose 7.73%\nACN rose 7.73%; a move this large came on only 5 of the past 2,520 trading days, since 2015. Its usual daily swing is about 1.66%. Of its 7.73% rise, the market accounted for 3.14 points, its sector fund XLK for 1.63, and 2.96 were specific to ACN.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. TMO rose for 8 trading days in a row\nTMO rose for 8 trading days in a row; a run this long came on only 16 of the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. INTC rose 5.69%\nINTC rose 5.69%; a move this large came on only 16 of the past 2,520 trading days, since 2015. Its usual daily swing is about 1.65%. Of its 5.69% rise, the market accounted for 2.74 points, its sector fund SOXX for 1.01, and 1.94 were specific to INTC.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. MA rose 5.03%\nMA rose 5.03%; a move this large came on only 18 of the past 2,520 trading days, since 2015. Its usual daily swing is about 1.21%. Of its 5.03% rise, the market accounted for 1.63 points, its sector fund XLF for 0.89, and 2.51 were specific to MA.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n5. AVGO broke from SOXX\nAVGO rose 0.71%, while its usual link to SOXX pointed to a 4.10% rise. AVGO finished 3.38 percentage points below what its usual link to SOXX implied; a gap this large came on only 20 of the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n6. PEP closed 30.37% above its 200-day average\nPEP closed 30.37% above its 200-day average; a distance this large came on only 23 of the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\nNext: 14 checks flagged, against about 5 expected by chance. Another day well above chance would say more than this one.\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -1470,110 +1436,170 @@
      "external_figure": 0,
      "date": 0,
      "time": 0,
+     "magnitude": 0,
+     "record": 0,
      "other": 0
     },
+    "unverified_names": [],
     "checked": {
-     "fields": 21,
-     "references": 77,
+     "fields": 36,
+     "references": 32,
      "cards": 6
     }
    }
   },
   {
    "date": "2024-07-16",
-   "pack_hash": "sha256:209835136b3ab37488aa5f0c449658113dc6ab1779d41c6dca40ddaad86cccdb",
+   "pack_hash": "sha256:86c2aee6364ac32899a1c2289dd64dd83ac065c8acaaca419f14cfcba5365849",
    "draft": {
     "date": "2024-07-16",
-    "headline": "An unusual day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:broken-pair-spy-tlt.display}}.",
-    "summary": "The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|dir}} {{pack.glance[ticker=SPY].return|abs_pct}}. The strongest signal: {{card:broken-pair-spy-tlt.lead.detail.a}} and {{card:broken-pair-spy-tlt.lead.detail.b}} broke their usual pattern. This is a made-up market used for testing.",
+    "headline": "{{fact:pack.verdict}}. {{card:broken-pair-spy-tlt.display}} led the day's flags.",
+    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal is {{card:broken-pair-spy-tlt.display}}. This is a made-up market used for testing.",
+    "day_cause": {
+     "reported": "",
+     "reading": "This is a made-up market used for testing, so no news drove the day.",
+     "basis": "unexplained",
+     "cause_type": "none_found",
+     "channel": "",
+     "channel_sourced": false,
+     "via": []
+    },
     "cards": [
      {
       "id": "broken-pair-spy-tlt",
       "title": "{{card:broken-pair-spy-tlt.lead.detail.a}} and {{card:broken-pair-spy-tlt.lead.detail.b}} broke their usual pattern",
-      "what_happened": "{{card:broken-pair-spy-tlt.lead.detail.a}} and {{card:broken-pair-spy-tlt.lead.detail.b}} usually move in opposite directions: their correlation over recent months is {{card:broken-pair-spy-tlt.lead.detail.rho_60d}}. Today {{card:broken-pair-spy-tlt.lead.detail.a}} {{card:broken-pair-spy-tlt.lead.detail.return_a|dir}} {{card:broken-pair-spy-tlt.lead.detail.return_a|abs_pct}} and {{card:broken-pair-spy-tlt.lead.detail.b}} {{card:broken-pair-spy-tlt.lead.detail.return_b|dir}} {{card:broken-pair-spy-tlt.lead.detail.return_b|abs_pct}}, a break more extreme than on any of the {{card:broken-pair-spy-tlt.lead.n_history}} days on record, since {{card:broken-pair-spy-tlt.lead.detail.history_since|year}}.",
-      "explanation": "In this made-up market, the move is consistent with the rest of its group moving the same way, but no source says why.",
-      "basis": "inferred"
+      "what_happened": "{{fact:broken-pair-spy-tlt.usual}}. {{fact:broken-pair-spy-tlt.moves}}; {{fact:broken-pair-spy-tlt.rarity}}.",
+      "reported": "",
+      "reading": "In this made-up market, the move is consistent with the rest of its group moving the same way, but no source says why.",
+      "basis": "inferred",
+      "cause_type": "peer_read_through",
+      "channel": "In this made-up market, the group's move would carry the stock with it.",
+      "channel_sourced": false,
+      "via": [
+       "peer"
+      ],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "volume-lqd",
       "title": "Heavy trading in {{card:volume-lqd.display}}",
-      "what_happened": "Trading volume in {{card:volume-lqd.display}} was {{card:volume-lqd.lead.detail.ratio_to_20d|times}} its average over the past month, a level more extreme than on any of the {{card:volume-lqd.lead.n_history}} days on record, since {{card:volume-lqd.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "what_happened": "{{fact:volume-lqd.volume}}; {{fact:volume-lqd.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "volume-xly",
       "title": "Heavy trading in {{card:volume-xly.display}}",
-      "what_happened": "Trading volume in {{card:volume-xly.display}} was {{card:volume-xly.lead.detail.ratio_to_20d|times}} its average over the past month, a level matched or exceeded on only {{card:volume-xly.lead.n_as_extreme}} of the past {{card:volume-xly.lead.n_history}} days, since {{card:volume-xly.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "what_happened": "{{fact:volume-xly.volume}}; {{fact:volume-xly.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "size-hyg",
-      "title": "{{card:size-hyg.display}} {{card:size-hyg.lead.detail.return|dir}} {{card:size-hyg.lead.detail.return|abs_pct}}",
-      "what_happened": "{{card:size-hyg.display}} {{card:size-hyg.lead.detail.return|dir}} {{card:size-hyg.lead.detail.return|abs_pct}}, a move matched or exceeded on only {{card:size-hyg.lead.n_as_extreme}} of the past {{card:size-hyg.lead.n_history}} days, since {{card:size-hyg.lead.detail.history_since|year}}. On a typical day it moves about {{card:size-hyg.lead.detail.typical|abs_pct}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "title": "{{fact:size-hyg.move}}",
+      "what_happened": "{{fact:size-hyg.move}}; {{fact:size-hyg.rarity}}. {{fact:size-hyg.typical}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "volume-jnj",
       "title": "Heavy trading in {{card:volume-jnj.display}}",
-      "what_happened": "Trading volume in {{card:volume-jnj.display}} was {{card:volume-jnj.lead.detail.ratio_to_20d|times}} its average over the past month, a level matched or exceeded on only {{card:volume-jnj.lead.n_as_extreme}} of the past {{card:volume-jnj.lead.n_history}} days, since {{card:volume-jnj.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "what_happened": "{{fact:volume-jnj.volume}}; {{fact:volume-jnj.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "streak-pm",
-      "title": "{{card:streak-pm.display}} {{card:streak-pm.lead.detail.run|dir}} {{card:streak-pm.lead.detail.run|abs_int}} days in a row",
-      "what_happened": "{{card:streak-pm.display}} {{card:streak-pm.lead.detail.run|dir}} for {{card:streak-pm.lead.detail.run|abs_int}} trading days in a row, a run matched or exceeded on only {{card:streak-pm.lead.n_as_extreme}} of the past {{card:streak-pm.lead.n_history}} days, since {{card:streak-pm.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "title": "{{fact:streak-pm.run}}",
+      "what_happened": "{{fact:streak-pm.run}}; {{fact:streak-pm.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "size-vix",
-      "title": "{{card:size-vix.display}} {{card:size-vix.lead.detail.return|dir}} {{card:size-vix.lead.detail.return|abs_pct}}",
-      "what_happened": "{{card:size-vix.display}} {{card:size-vix.lead.detail.return|dir}} {{card:size-vix.lead.detail.return|abs_pct}}, a move matched or exceeded on only {{card:size-vix.lead.n_as_extreme}} of the past {{card:size-vix.lead.n_history}} days, since {{card:size-vix.lead.detail.history_since|year}}. On a typical day it moves about {{card:size-vix.lead.detail.typical|abs_pct}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "title": "{{fact:size-vix.move}}",
+      "what_happened": "{{fact:size-vix.move}}; {{fact:size-vix.rarity}}. {{fact:size-vix.typical}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "size-v",
-      "title": "{{card:size-v.display}} {{card:size-v.lead.detail.return|dir}} {{card:size-v.lead.detail.return|abs_pct}}",
-      "what_happened": "{{card:size-v.display}} {{card:size-v.lead.detail.return|dir}} {{card:size-v.lead.detail.return|abs_pct}}, a move matched or exceeded on only {{card:size-v.lead.n_as_extreme}} of the past {{card:size-v.lead.n_history}} days, since {{card:size-v.lead.detail.history_since|year}}. On a typical day it moves about {{card:size-v.lead.detail.typical|abs_pct}}. Of the move, the market accounted for {{card:size-v.split.market}}, its sector for {{card:size-v.split.sector}} and the company itself for {{card:size-v.split.leftover}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "title": "{{fact:size-v.move}}",
+      "what_happened": "{{fact:size-v.move}}; {{fact:size-v.rarity}}. {{fact:size-v.typical}}. {{fact:size-v.split}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      }
     ],
     "watch_next": "",
     "sources": []
    },
    "rendered": {
-    "version": "brief-draft/1",
+    "version": "brief-draft/3",
     "date": "2024-07-16",
-    "pack_hash": "sha256:209835136b3ab37488aa5f0c449658113dc6ab1779d41c6dca40ddaad86cccdb",
+    "pack_hash": "sha256:86c2aee6364ac32899a1c2289dd64dd83ac065c8acaaca419f14cfcba5365849",
+    "written_by": "model",
+    "fallback_reason": null,
     "headline": [
      {
-      "text": "An unusual day: "
+      "text": "64 checks flagged, against about 5 expected by chance",
+      "ref": "{{fact:pack.verdict}}",
+      "facts": [
+       {
+        "path": "pack.chance.flags",
+        "value": 64,
+        "format": "int"
+       },
+       {
+        "path": "pack.chance.expected",
+        "value": 5.170000000000004,
+        "format": "about"
+       }
+      ]
      },
      {
-      "text": "64",
-      "ref": "{{pack.chance.flags}}",
-      "path": "pack.chance.flags",
-      "value": 64,
-      "format": "int"
-     },
-     {
-      "text": " flags against "
-     },
-     {
-      "text": "about 5",
-      "ref": "{{pack.chance.expected}}",
-      "path": "pack.chance.expected",
-      "value": 5.170000000000004,
-      "format": "about"
-     },
-     {
-      "text": " expected by chance, led by "
+      "text": ". "
      },
      {
       "text": "SPY and TLT",
@@ -1583,55 +1609,53 @@
       "format": "text"
      },
      {
-      "text": "."
+      "text": " led the day's flags."
      }
     ],
     "summary": [
      {
-      "text": "The S&P 500 fund SPY "
+      "text": "SPY fell 4.42%",
+      "ref": "{{fact:pack.glance.SPY.move}}",
+      "facts": [
+       {
+        "path": "pack.glance[ticker=SPY].return",
+        "value": -0.04418776852988082,
+        "format": "move"
+       }
+      ]
      },
      {
-      "text": "fell",
-      "ref": "{{pack.glance[ticker=SPY].return|dir}}",
-      "path": "pack.glance[].return",
-      "value": -0.04418776852988082,
-      "format": "dir"
+      "text": ". The strongest signal is "
      },
      {
-      "text": " "
-     },
-     {
-      "text": "4.42%",
-      "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
-      "path": "pack.glance[].return",
-      "value": -0.04418776852988082,
-      "format": "abs_pct"
-     },
-     {
-      "text": ". The strongest signal: "
-     },
-     {
-      "text": "SPY",
-      "ref": "{{card:broken-pair-spy-tlt.lead.detail.a}}",
-      "path": "card.lead.detail.a",
-      "value": "SPY",
+      "text": "SPY and TLT",
+      "ref": "{{card:broken-pair-spy-tlt.display}}",
+      "path": "card.display",
+      "value": "SPY and TLT",
       "format": "text"
      },
      {
-      "text": " and "
-     },
-     {
-      "text": "TLT",
-      "ref": "{{card:broken-pair-spy-tlt.lead.detail.b}}",
-      "path": "card.lead.detail.b",
-      "value": "TLT",
-      "format": "text"
-     },
-     {
-      "text": " broke their usual pattern. This is a made-up market used for testing."
+      "text": ". This is a made-up market used for testing."
      }
     ],
     "watch_next": [],
+    "day_cause": {
+     "basis": "unexplained",
+     "basis_text": "No cause found",
+     "cause_type": "none_found",
+     "channel_sourced": false,
+     "via": [],
+     "reported": [],
+     "channel": [],
+     "reading": [
+      {
+       "text": "This is a made-up market used for testing, so no news drove the day."
+      }
+     ],
+     "reading_label": "Our reading, not confirmed by a source",
+     "cause_fit": null,
+     "label": "What drove the day"
+    },
     "cards": [
      {
       "id": "broken-pair-spy-tlt",
@@ -1640,8 +1664,6 @@
       "subject": "SPY|TLT",
       "display": "SPY and TLT",
       "ticker": null,
-      "basis": "inferred",
-      "basis_text": "Cause inferred, not confirmed by a source",
       "title": [
        {
         "text": "SPY",
@@ -1666,121 +1688,120 @@
       ],
       "what_happened": [
        {
-        "text": "SPY",
-        "ref": "{{card:broken-pair-spy-tlt.lead.detail.a}}",
-        "path": "card.lead.detail.a",
-        "value": "SPY",
-        "format": "text"
+        "text": "SPY and TLT usually move in opposite directions, with a correlation of −0.47 over the 60 sessions before today",
+        "ref": "{{fact:broken-pair-spy-tlt.usual}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.detail.a",
+          "value": "SPY",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.detail.b",
+          "value": "TLT",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.detail.rho_60d",
+          "value": -0.46593410361256715,
+          "format": "num2"
+         },
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.detail.corr_days",
+          "value": 60,
+          "format": "int"
+         }
+        ]
        },
        {
-        "text": " and "
+        "text": ". "
        },
        {
-        "text": "TLT",
-        "ref": "{{card:broken-pair-spy-tlt.lead.detail.b}}",
-        "path": "card.lead.detail.b",
-        "value": "TLT",
-        "format": "text"
+        "text": "SPY fell 4.42% and TLT fell 4.25%",
+        "ref": "{{fact:broken-pair-spy-tlt.moves}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.detail.a",
+          "value": "SPY",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.detail.b",
+          "value": "TLT",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.detail.return_a",
+          "value": -0.04418776852988082,
+          "format": "move"
+         },
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.detail.return_b",
+          "value": -0.042479177472687035,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " usually move in opposite directions: their correlation over recent months is "
+        "text": "; "
        },
        {
-        "text": "−0.47",
-        "ref": "{{card:broken-pair-spy-tlt.lead.detail.rho_60d}}",
-        "path": "card.lead.detail.rho_60d",
-        "value": -0.46593410361256715,
-        "format": "num2"
-       },
-       {
-        "text": ". Today "
-       },
-       {
-        "text": "SPY",
-        "ref": "{{card:broken-pair-spy-tlt.lead.detail.a}}",
-        "path": "card.lead.detail.a",
-        "value": "SPY",
-        "format": "text"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "fell",
-        "ref": "{{card:broken-pair-spy-tlt.lead.detail.return_a|dir}}",
-        "path": "card.lead.detail.return_a",
-        "value": -0.04418776852988082,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "4.42%",
-        "ref": "{{card:broken-pair-spy-tlt.lead.detail.return_a|abs_pct}}",
-        "path": "card.lead.detail.return_a",
-        "value": -0.04418776852988082,
-        "format": "abs_pct"
-       },
-       {
-        "text": " and "
-       },
-       {
-        "text": "TLT",
-        "ref": "{{card:broken-pair-spy-tlt.lead.detail.b}}",
-        "path": "card.lead.detail.b",
-        "value": "TLT",
-        "format": "text"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "fell",
-        "ref": "{{card:broken-pair-spy-tlt.lead.detail.return_b|dir}}",
-        "path": "card.lead.detail.return_b",
-        "value": -0.042479177472687035,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "4.25%",
-        "ref": "{{card:broken-pair-spy-tlt.lead.detail.return_b|abs_pct}}",
-        "path": "card.lead.detail.return_b",
-        "value": -0.042479177472687035,
-        "format": "abs_pct"
-       },
-       {
-        "text": ", a break more extreme than on any of the "
-       },
-       {
-        "text": "2,287",
-        "ref": "{{card:broken-pair-spy-tlt.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2287,
-        "format": "int"
-       },
-       {
-        "text": " days on record, since "
-       },
-       {
-        "text": "2010",
-        "ref": "{{card:broken-pair-spy-tlt.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2010-04-30",
-        "format": "year"
+        "text": "a break this large had no match in the 2,287 earlier days on which they had a steady relationship to break, since 2010",
+        "ref": "{{fact:broken-pair-spy-tlt.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.detail.a",
+          "value": "SPY",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.detail.b",
+          "value": "TLT",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.n_history",
+          "value": 2287,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.n_as_extreme",
+          "value": 0,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=broken-pair-spy-tlt].lead.detail.history_since",
+          "value": "2010-04-30",
+          "format": "year"
+         }
+        ],
+        "full_text": "a break this large between SPY and TLT had no match in the 2,287 earlier days on which they had a steady relationship to break, since 2010"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "inferred",
+      "basis_text": "Cause inferred, not confirmed by a source",
+      "cause_type": "peer_read_through",
+      "channel_sourced": false,
+      "via": [
+       "peer"
+      ],
+      "reported": [],
+      "channel": [
+       {
+        "text": "In this made-up market, the group's move would carry the stock with it."
+       }
+      ],
+      "reading": [
        {
         "text": "In this made-up market, the move is consistent with the rest of its group moving the same way, but no source says why."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "volume-lqd",
@@ -1789,8 +1810,6 @@
       "subject": "LQD",
       "display": "LQD",
       "ticker": "LQD",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
         "text": "Heavy trading in "
@@ -1805,54 +1824,65 @@
       ],
       "what_happened": [
        {
-        "text": "Trading volume in "
+        "text": "Trading in LQD was 4.5 times its 20-day average",
+        "ref": "{{fact:volume-lqd.volume}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=volume-lqd].lead.detail.ratio_to_20d",
+          "value": 4.453936982158125,
+          "format": "num1"
+         },
+         {
+          "path": "pack.cards[id=volume-lqd].lead.detail.avg_days",
+          "value": 20,
+          "format": "int"
+         }
+        ]
        },
        {
-        "text": "LQD",
-        "ref": "{{card:volume-lqd.display}}",
-        "path": "card.display",
-        "value": "LQD",
-        "format": "text"
+        "text": "; "
        },
        {
-        "text": " was "
-       },
-       {
-        "text": "4.5×",
-        "ref": "{{card:volume-lqd.lead.detail.ratio_to_20d|times}}",
-        "path": "card.lead.detail.ratio_to_20d",
-        "value": 4.453936982158125,
-        "format": "times"
-       },
-       {
-        "text": " its average over the past month, a level more extreme than on any of the "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:volume-lqd.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days on record, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:volume-lqd.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-11-18",
-        "format": "year"
+        "text": "trading this heavy had no match in the past 2,520 trading days, since 2014",
+        "ref": "{{fact:volume-lqd.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=volume-lqd].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=volume-lqd].lead.n_as_extreme",
+          "value": 0,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=volume-lqd].lead.detail.history_since",
+          "value": "2014-11-18",
+          "format": "year"
+         }
+        ],
+        "full_text": "trading this heavy in LQD had no match in the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "volume-xly",
@@ -1861,8 +1891,6 @@
       "subject": "XLY",
       "display": "XLY",
       "ticker": "XLY",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
         "text": "Heavy trading in "
@@ -1877,64 +1905,65 @@
       ],
       "what_happened": [
        {
-        "text": "Trading volume in "
+        "text": "Trading in XLY was 3.2 times its 20-day average",
+        "ref": "{{fact:volume-xly.volume}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=volume-xly].lead.detail.ratio_to_20d",
+          "value": 3.1896801389375846,
+          "format": "num1"
+         },
+         {
+          "path": "pack.cards[id=volume-xly].lead.detail.avg_days",
+          "value": 20,
+          "format": "int"
+         }
+        ]
        },
        {
-        "text": "XLY",
-        "ref": "{{card:volume-xly.display}}",
-        "path": "card.display",
-        "value": "XLY",
-        "format": "text"
+        "text": "; "
        },
        {
-        "text": " was "
-       },
-       {
-        "text": "3.2×",
-        "ref": "{{card:volume-xly.lead.detail.ratio_to_20d|times}}",
-        "path": "card.lead.detail.ratio_to_20d",
-        "value": 3.1896801389375846,
-        "format": "times"
-       },
-       {
-        "text": " its average over the past month, a level matched or exceeded on only "
-       },
-       {
-        "text": "1",
-        "ref": "{{card:volume-xly.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 1,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:volume-xly.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:volume-xly.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-11-18",
-        "format": "year"
+        "text": "trading this heavy came on only 1 of the past 2,520 trading days, since 2014",
+        "ref": "{{fact:volume-xly.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=volume-xly].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=volume-xly].lead.n_as_extreme",
+          "value": 1,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=volume-xly].lead.detail.history_since",
+          "value": "2014-11-18",
+          "format": "year"
+         }
+        ],
+        "full_text": "trading this heavy in XLY came on only 1 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "size-hyg",
@@ -1943,114 +1972,90 @@
       "subject": "HYG",
       "display": "HYG",
       "ticker": "HYG",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
-        "text": "HYG",
-        "ref": "{{card:size-hyg.display}}",
-        "path": "card.display",
-        "value": "HYG",
-        "format": "text"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "fell",
-        "ref": "{{card:size-hyg.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": -0.020155511254975167,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "2.02%",
-        "ref": "{{card:size-hyg.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": -0.020155511254975167,
-        "format": "abs_pct"
+        "text": "HYG fell 2.02%",
+        "ref": "{{fact:size-hyg.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-hyg].lead.detail.return",
+          "value": -0.020155511254975167,
+          "format": "move"
+         }
+        ]
        }
       ],
       "what_happened": [
        {
-        "text": "HYG",
-        "ref": "{{card:size-hyg.display}}",
-        "path": "card.display",
-        "value": "HYG",
-        "format": "text"
+        "text": "HYG fell 2.02%",
+        "ref": "{{fact:size-hyg.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-hyg].lead.detail.return",
+          "value": -0.020155511254975167,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": "; "
        },
        {
-        "text": "fell",
-        "ref": "{{card:size-hyg.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": -0.020155511254975167,
-        "format": "dir"
+        "text": "a move this large came on only 2 of the past 2,520 trading days, since 2014",
+        "ref": "{{fact:size-hyg.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-hyg].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-hyg].lead.n_as_extreme",
+          "value": 2,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-hyg].lead.detail.history_since",
+          "value": "2014-11-18",
+          "format": "year"
+         }
+        ],
+        "full_text": "a move this large in HYG came on only 2 of the past 2,520 trading days, since 2014"
        },
        {
-        "text": " "
+        "text": ". "
        },
        {
-        "text": "2.02%",
-        "ref": "{{card:size-hyg.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": -0.020155511254975167,
-        "format": "abs_pct"
-       },
-       {
-        "text": ", a move matched or exceeded on only "
-       },
-       {
-        "text": "2",
-        "ref": "{{card:size-hyg.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 2,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:size-hyg.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:size-hyg.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-11-18",
-        "format": "year"
-       },
-       {
-        "text": ". On a typical day it moves about "
-       },
-       {
-        "text": "0.25%",
-        "ref": "{{card:size-hyg.lead.detail.typical|abs_pct}}",
-        "path": "card.lead.detail.typical",
-        "value": 0.002452043490870538,
-        "format": "abs_pct"
+        "text": "Its usual daily swing is about 0.25%",
+        "ref": "{{fact:size-hyg.typical}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-hyg].lead.detail.typical",
+          "value": 0.002452043490870538,
+          "format": "abs_pct"
+         }
+        ],
+        "full_text": "HYG's usual daily swing is about 0.25%"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "volume-jnj",
@@ -2059,8 +2064,6 @@
       "subject": "JNJ",
       "display": "JNJ",
       "ticker": "JNJ",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
         "text": "Heavy trading in "
@@ -2075,64 +2078,65 @@
       ],
       "what_happened": [
        {
-        "text": "Trading volume in "
+        "text": "Trading in JNJ was 3.3 times its 20-day average",
+        "ref": "{{fact:volume-jnj.volume}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=volume-jnj].lead.detail.ratio_to_20d",
+          "value": 3.327033474810586,
+          "format": "num1"
+         },
+         {
+          "path": "pack.cards[id=volume-jnj].lead.detail.avg_days",
+          "value": 20,
+          "format": "int"
+         }
+        ]
        },
        {
-        "text": "JNJ",
-        "ref": "{{card:volume-jnj.display}}",
-        "path": "card.display",
-        "value": "JNJ",
-        "format": "text"
+        "text": "; "
        },
        {
-        "text": " was "
-       },
-       {
-        "text": "3.3×",
-        "ref": "{{card:volume-jnj.lead.detail.ratio_to_20d|times}}",
-        "path": "card.lead.detail.ratio_to_20d",
-        "value": 3.327033474810586,
-        "format": "times"
-       },
-       {
-        "text": " its average over the past month, a level matched or exceeded on only "
-       },
-       {
-        "text": "5",
-        "ref": "{{card:volume-jnj.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 5,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:volume-jnj.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:volume-jnj.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-11-18",
-        "format": "year"
+        "text": "trading this heavy came on only 5 of the past 2,520 trading days, since 2014",
+        "ref": "{{fact:volume-jnj.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=volume-jnj].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=volume-jnj].lead.n_as_extreme",
+          "value": 5,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=volume-jnj].lead.detail.history_since",
+          "value": "2014-11-18",
+          "format": "year"
+         }
+        ],
+        "full_text": "trading this heavy in JNJ came on only 5 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "streak-pm",
@@ -2141,107 +2145,75 @@
       "subject": "PM",
       "display": "PM",
       "ticker": "PM",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
-        "text": "PM",
-        "ref": "{{card:streak-pm.display}}",
-        "path": "card.display",
-        "value": "PM",
-        "format": "text"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "fell",
-        "ref": "{{card:streak-pm.lead.detail.run|dir}}",
-        "path": "card.lead.detail.run",
-        "value": -9,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "9",
-        "ref": "{{card:streak-pm.lead.detail.run|abs_int}}",
-        "path": "card.lead.detail.run",
-        "value": -9,
-        "format": "abs_int"
-       },
-       {
-        "text": " days in a row"
+        "text": "PM fell for 9 trading days in a row",
+        "ref": "{{fact:streak-pm.run}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-pm].lead.detail.run",
+          "value": -9,
+          "format": "abs_int"
+         }
+        ]
        }
       ],
       "what_happened": [
        {
-        "text": "PM",
-        "ref": "{{card:streak-pm.display}}",
-        "path": "card.display",
-        "value": "PM",
-        "format": "text"
+        "text": "PM fell for 9 trading days in a row",
+        "ref": "{{fact:streak-pm.run}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-pm].lead.detail.run",
+          "value": -9,
+          "format": "abs_int"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": "; "
        },
        {
-        "text": "fell",
-        "ref": "{{card:streak-pm.lead.detail.run|dir}}",
-        "path": "card.lead.detail.run",
-        "value": -9,
-        "format": "dir"
-       },
-       {
-        "text": " for "
-       },
-       {
-        "text": "9",
-        "ref": "{{card:streak-pm.lead.detail.run|abs_int}}",
-        "path": "card.lead.detail.run",
-        "value": -9,
-        "format": "abs_int"
-       },
-       {
-        "text": " trading days in a row, a run matched or exceeded on only "
-       },
-       {
-        "text": "6",
-        "ref": "{{card:streak-pm.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 6,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:streak-pm.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:streak-pm.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-11-18",
-        "format": "year"
+        "text": "a run this long came on only 6 of the past 2,520 trading days, since 2014",
+        "ref": "{{fact:streak-pm.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-pm].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=streak-pm].lead.n_as_extreme",
+          "value": 6,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=streak-pm].lead.detail.history_since",
+          "value": "2014-11-18",
+          "format": "year"
+         }
+        ],
+        "full_text": "a run this long in PM came on only 6 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "size-vix",
@@ -2250,114 +2222,90 @@
       "subject": "VIX",
       "display": "VIX",
       "ticker": "VIX",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
-        "text": "VIX",
-        "ref": "{{card:size-vix.display}}",
-        "path": "card.display",
-        "value": "VIX",
-        "format": "text"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "rose",
-        "ref": "{{card:size-vix.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": 0.18596170032894044,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "18.60%",
-        "ref": "{{card:size-vix.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": 0.18596170032894044,
-        "format": "abs_pct"
+        "text": "The VIX rose 18.60%",
+        "ref": "{{fact:size-vix.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-vix].lead.detail.return",
+          "value": 0.18596170032894044,
+          "format": "move"
+         }
+        ]
        }
       ],
       "what_happened": [
        {
-        "text": "VIX",
-        "ref": "{{card:size-vix.display}}",
-        "path": "card.display",
-        "value": "VIX",
-        "format": "text"
+        "text": "The VIX rose 18.60%",
+        "ref": "{{fact:size-vix.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-vix].lead.detail.return",
+          "value": 0.18596170032894044,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": "; "
        },
        {
-        "text": "rose",
-        "ref": "{{card:size-vix.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": 0.18596170032894044,
-        "format": "dir"
+        "text": "a move this large came on only 6 of the past 2,520 trading days, since 2014",
+        "ref": "{{fact:size-vix.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-vix].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-vix].lead.n_as_extreme",
+          "value": 6,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-vix].lead.detail.history_since",
+          "value": "2014-11-18",
+          "format": "year"
+         }
+        ],
+        "full_text": "a move this large in the VIX came on only 6 of the past 2,520 trading days, since 2014"
        },
        {
-        "text": " "
+        "text": ". "
        },
        {
-        "text": "18.60%",
-        "ref": "{{card:size-vix.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": 0.18596170032894044,
-        "format": "abs_pct"
-       },
-       {
-        "text": ", a move matched or exceeded on only "
-       },
-       {
-        "text": "6",
-        "ref": "{{card:size-vix.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 6,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:size-vix.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:size-vix.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-11-18",
-        "format": "year"
-       },
-       {
-        "text": ". On a typical day it moves about "
-       },
-       {
-        "text": "4.29%",
-        "ref": "{{card:size-vix.lead.detail.typical|abs_pct}}",
-        "path": "card.lead.detail.typical",
-        "value": 0.042871372880760664,
-        "format": "abs_pct"
+        "text": "Its usual daily swing is about 4.29%",
+        "ref": "{{fact:size-vix.typical}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-vix].lead.detail.typical",
+          "value": 0.042871372880760664,
+          "format": "abs_pct"
+         }
+        ],
+        "full_text": "the VIX's usual daily swing is about 4.29%"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "size-v",
@@ -2366,150 +2314,131 @@
       "subject": "V",
       "display": "V",
       "ticker": "V",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
-        "text": "V",
-        "ref": "{{card:size-v.display}}",
-        "path": "card.display",
-        "value": "V",
-        "format": "text"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "fell",
-        "ref": "{{card:size-v.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": -0.08255937852064077,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "8.26%",
-        "ref": "{{card:size-v.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": -0.08255937852064077,
-        "format": "abs_pct"
+        "text": "V fell 8.26%",
+        "ref": "{{fact:size-v.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-v].lead.detail.return",
+          "value": -0.08255937852064077,
+          "format": "move"
+         }
+        ]
        }
       ],
       "what_happened": [
        {
-        "text": "V",
-        "ref": "{{card:size-v.display}}",
-        "path": "card.display",
-        "value": "V",
-        "format": "text"
+        "text": "V fell 8.26%",
+        "ref": "{{fact:size-v.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-v].lead.detail.return",
+          "value": -0.08255937852064077,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": "; "
        },
        {
-        "text": "fell",
-        "ref": "{{card:size-v.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": -0.08255937852064077,
-        "format": "dir"
+        "text": "a move this large came on only 9 of the past 2,520 trading days, since 2014",
+        "ref": "{{fact:size-v.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-v].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-v].lead.n_as_extreme",
+          "value": 9,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-v].lead.detail.history_since",
+          "value": "2014-11-18",
+          "format": "year"
+         }
+        ],
+        "full_text": "a move this large in V came on only 9 of the past 2,520 trading days, since 2014"
        },
        {
-        "text": " "
+        "text": ". "
        },
        {
-        "text": "8.26%",
-        "ref": "{{card:size-v.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": -0.08255937852064077,
-        "format": "abs_pct"
+        "text": "Its usual daily swing is about 1.52%",
+        "ref": "{{fact:size-v.typical}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-v].lead.detail.typical",
+          "value": 0.015154371732624456,
+          "format": "abs_pct"
+         }
+        ],
+        "full_text": "V's usual daily swing is about 1.52%"
        },
        {
-        "text": ", a move matched or exceeded on only "
+        "text": ". "
        },
        {
-        "text": "9",
-        "ref": "{{card:size-v.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 9,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:size-v.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:size-v.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-11-18",
-        "format": "year"
-       },
-       {
-        "text": ". On a typical day it moves about "
-       },
-       {
-        "text": "1.52%",
-        "ref": "{{card:size-v.lead.detail.typical|abs_pct}}",
-        "path": "card.lead.detail.typical",
-        "value": 0.015154371732624456,
-        "format": "abs_pct"
-       },
-       {
-        "text": ". Of the move, the market accounted for "
-       },
-       {
-        "text": "−5.32%",
-        "ref": "{{card:size-v.split.market}}",
-        "path": "card.split.market",
-        "value": -0.053199388869550446,
-        "format": "pct"
-       },
-       {
-        "text": ", its sector for "
-       },
-       {
-        "text": "−0.99%",
-        "ref": "{{card:size-v.split.sector}}",
-        "path": "card.split.sector",
-        "value": -0.00993091654791786,
-        "format": "pct"
-       },
-       {
-        "text": " and the company itself for "
-       },
-       {
-        "text": "−1.94%",
-        "ref": "{{card:size-v.split.leftover}}",
-        "path": "card.split.leftover",
-        "value": -0.01942907310317246,
-        "format": "pct"
+        "text": "Of its 8.26% fall, the market accounted for 5.32 points, its sector fund XLF for 0.99, and 1.94 were specific to V",
+        "ref": "{{fact:size-v.split}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-v].split.return",
+          "value": -0.08255937852064077,
+          "format": "abs_pct"
+         },
+         {
+          "path": "pack.cards[id=size-v].split.market",
+          "value": -0.053199388869550446,
+          "format": "abs_pp"
+         },
+         {
+          "path": "pack.cards[id=size-v].split.sector",
+          "value": -0.00993091654791786,
+          "format": "abs_pp"
+         },
+         {
+          "path": "pack.cards[id=size-v].split.leftover",
+          "value": -0.01942907310317246,
+          "format": "abs_pp"
+         },
+         {
+          "path": "pack.cards[id=size-v].split.sector_fund",
+          "value": "XLF",
+          "format": "text"
+         }
+        ],
+        "full_text": "of V's 8.26% fall, the market accounted for 5.32 points, its sector fund XLF for 0.99, and 1.94 were specific to V"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      }
     ],
     "sources": [],
     "problems": []
    },
-   "text_final": "An unusual day: 64 flags against about 5 expected by chance, led by SPY and TLT.\n\nThe S&P 500 fund SPY fell 4.42%. The strongest signal: SPY and TLT broke their usual pattern. This is a made-up market used for testing.\n\n1. SPY and TLT broke their usual pattern\nSPY and TLT usually move in opposite directions: their correlation over recent months is −0.47. Today SPY fell 4.42% and TLT fell 4.25%, a break more extreme than on any of the 2,287 days on record, since 2010.\nIn this made-up market, the move is consistent with the rest of its group moving the same way, but no source says why.\n[Cause inferred, not confirmed by a source]\n\n2. Heavy trading in LQD\nTrading volume in LQD was 4.5× its average over the past month, a level more extreme than on any of the 2,520 days on record, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. Heavy trading in XLY\nTrading volume in XLY was 3.2× its average over the past month, a level matched or exceeded on only 1 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. HYG fell 2.02%\nHYG fell 2.02%, a move matched or exceeded on only 2 of the past 2,520 days, since 2014. On a typical day it moves about 0.25%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n5. Heavy trading in JNJ\nTrading volume in JNJ was 3.3× its average over the past month, a level matched or exceeded on only 5 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n6. PM fell 9 days in a row\nPM fell for 9 trading days in a row, a run matched or exceeded on only 6 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n7. VIX rose 18.60%\nVIX rose 18.60%, a move matched or exceeded on only 6 of the past 2,520 days, since 2014. On a typical day it moves about 4.29%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n8. V fell 8.26%\nV fell 8.26%, a move matched or exceeded on only 9 of the past 2,520 days, since 2014. On a typical day it moves about 1.52%. Of the move, the market accounted for −5.32%, its sector for −0.99% and the company itself for −1.94%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "64 checks flagged, against about 5 expected by chance. SPY and TLT led the day's flags.\n\nSPY fell 4.42%. The strongest signal is SPY and TLT. This is a made-up market used for testing.\n\nWhat drove the day: Our reading, not confirmed by a source: This is a made-up market used for testing, so no news drove the day.\n[No cause found]\n\n1. SPY and TLT broke their usual pattern\nSPY and TLT usually move in opposite directions, with a correlation of −0.47 over the 60 sessions before today. SPY fell 4.42% and TLT fell 4.25%; a break this large had no match in the 2,287 earlier days on which they had a steady relationship to break, since 2010.\nOur reading, not confirmed by a source: In this made-up market, the move is consistent with the rest of its group moving the same way, but no source says why. In this made-up market, the group's move would carry the stock with it.\n[Cause inferred, not confirmed by a source]\n\n2. Heavy trading in LQD\nTrading in LQD was 4.5 times its 20-day average; trading this heavy had no match in the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. Heavy trading in XLY\nTrading in XLY was 3.2 times its 20-day average; trading this heavy came on only 1 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. HYG fell 2.02%\nHYG fell 2.02%; a move this large came on only 2 of the past 2,520 trading days, since 2014. Its usual daily swing is about 0.25%.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n5. Heavy trading in JNJ\nTrading in JNJ was 3.3 times its 20-day average; trading this heavy came on only 5 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n6. PM fell for 9 trading days in a row\nPM fell for 9 trading days in a row; a run this long came on only 6 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n7. The VIX rose 18.60%\nThe VIX rose 18.60%; a move this large came on only 6 of the past 2,520 trading days, since 2014. Its usual daily swing is about 4.29%.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n8. V fell 8.26%\nV fell 8.26%; a move this large came on only 9 of the past 2,520 trading days, since 2014. Its usual daily swing is about 1.52%. Of its 8.26% fall, the market accounted for 5.32 points, its sector fund XLF for 0.99, and 1.94 were specific to V.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -2519,96 +2448,126 @@
      "external_figure": 0,
      "date": 0,
      "time": 0,
+     "magnitude": 0,
+     "record": 0,
      "other": 0
     },
+    "unverified_names": [],
     "checked": {
-     "fields": 27,
-     "references": 79,
+     "fields": 46,
+     "references": 34,
      "cards": 8
     }
    }
   },
   {
    "date": "2024-05-07",
-   "pack_hash": "sha256:f2a111c4ce3eb4d2594f211b2e794aee2698bf41655ae3005923ee10ab52ef9c",
+   "pack_hash": "sha256:002a640ac4d4bb4de352da39957a9c9f7b4c9c6a1e90d1407572e6287d0ab437",
    "draft": {
     "date": "2024-05-07",
-    "headline": "A quiet day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance.",
-    "summary": "The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|dir}} {{pack.glance[ticker=SPY].return|abs_pct}}. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.",
+    "headline": "{{fact:pack.verdict}}.",
+    "summary": "{{fact:pack.glance.SPY.move}}. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.",
+    "day_cause": {
+     "reported": "",
+     "reading": "This is a made-up market used for testing, so no news drove the day.",
+     "basis": "unexplained",
+     "cause_type": "none_found",
+     "channel": "",
+     "channel_sourced": false,
+     "via": []
+    },
     "cards": [
      {
       "id": "size-cper",
-      "title": "{{card:size-cper.display}} {{card:size-cper.lead.detail.return|dir}} {{card:size-cper.lead.detail.return|abs_pct}}",
-      "what_happened": "{{card:size-cper.display}} {{card:size-cper.lead.detail.return|dir}} {{card:size-cper.lead.detail.return|abs_pct}}, a move matched or exceeded on only {{card:size-cper.lead.n_as_extreme}} of the past {{card:size-cper.lead.n_history}} days, since {{card:size-cper.lead.detail.history_since|year}}. On a typical day it moves about {{card:size-cper.lead.detail.typical|abs_pct}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "title": "{{fact:size-cper.move}}",
+      "what_happened": "{{fact:size-cper.move}}; {{fact:size-cper.rarity}}. {{fact:size-cper.typical}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "streak-axp",
-      "title": "{{card:streak-axp.display}} {{card:streak-axp.lead.detail.run|dir}} {{card:streak-axp.lead.detail.run|abs_int}} days in a row",
-      "what_happened": "{{card:streak-axp.display}} {{card:streak-axp.lead.detail.run|dir}} for {{card:streak-axp.lead.detail.run|abs_int}} trading days in a row, a run matched or exceeded on only {{card:streak-axp.lead.n_as_extreme}} of the past {{card:streak-axp.lead.n_history}} days, since {{card:streak-axp.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "title": "{{fact:streak-axp.run}}",
+      "what_happened": "{{fact:streak-axp.run}}; {{fact:streak-axp.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      }
     ],
     "watch_next": "",
     "sources": []
    },
    "rendered": {
-    "version": "brief-draft/1",
+    "version": "brief-draft/3",
     "date": "2024-05-07",
-    "pack_hash": "sha256:f2a111c4ce3eb4d2594f211b2e794aee2698bf41655ae3005923ee10ab52ef9c",
+    "pack_hash": "sha256:002a640ac4d4bb4de352da39957a9c9f7b4c9c6a1e90d1407572e6287d0ab437",
+    "written_by": "model",
+    "fallback_reason": null,
     "headline": [
      {
-      "text": "A quiet day: "
+      "text": "2 checks flagged, against about 5 expected by chance",
+      "ref": "{{fact:pack.verdict}}",
+      "facts": [
+       {
+        "path": "pack.chance.flags",
+        "value": 2,
+        "format": "int"
+       },
+       {
+        "path": "pack.chance.expected",
+        "value": 5.150000000000005,
+        "format": "about"
+       }
+      ]
      },
      {
-      "text": "2",
-      "ref": "{{pack.chance.flags}}",
-      "path": "pack.chance.flags",
-      "value": 2,
-      "format": "int"
-     },
-     {
-      "text": " flags against "
-     },
-     {
-      "text": "about 5",
-      "ref": "{{pack.chance.expected}}",
-      "path": "pack.chance.expected",
-      "value": 5.150000000000005,
-      "format": "about"
-     },
-     {
-      "text": " expected by chance."
+      "text": "."
      }
     ],
     "summary": [
      {
-      "text": "The S&P 500 fund SPY "
-     },
-     {
-      "text": "rose",
-      "ref": "{{pack.glance[ticker=SPY].return|dir}}",
-      "path": "pack.glance[].return",
-      "value": 0.006675563456550737,
-      "format": "dir"
-     },
-     {
-      "text": " "
-     },
-     {
-      "text": "0.67%",
-      "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
-      "path": "pack.glance[].return",
-      "value": 0.006675563456550737,
-      "format": "abs_pct"
+      "text": "SPY rose 0.67%",
+      "ref": "{{fact:pack.glance.SPY.move}}",
+      "facts": [
+       {
+        "path": "pack.glance[ticker=SPY].return",
+        "value": 0.006675563456550737,
+        "format": "move"
+       }
+      ]
      },
      {
       "text": ". Nothing today stood out from what chance alone would produce. This is a made-up market used for testing."
      }
     ],
     "watch_next": [],
+    "day_cause": {
+     "basis": "unexplained",
+     "basis_text": "No cause found",
+     "cause_type": "none_found",
+     "channel_sourced": false,
+     "via": [],
+     "reported": [],
+     "channel": [],
+     "reading": [
+      {
+       "text": "This is a made-up market used for testing, so no news drove the day."
+      }
+     ],
+     "reading_label": "Our reading, not confirmed by a source",
+     "cause_fit": null,
+     "label": "What drove the day"
+    },
     "cards": [
      {
       "id": "size-cper",
@@ -2617,114 +2576,90 @@
       "subject": "CPER",
       "display": "CPER",
       "ticker": "CPER",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
-        "text": "CPER",
-        "ref": "{{card:size-cper.display}}",
-        "path": "card.display",
-        "value": "CPER",
-        "format": "text"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "fell",
-        "ref": "{{card:size-cper.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": -0.04382851907368224,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "4.38%",
-        "ref": "{{card:size-cper.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": -0.04382851907368224,
-        "format": "abs_pct"
+        "text": "CPER fell 4.38%",
+        "ref": "{{fact:size-cper.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-cper].lead.detail.return",
+          "value": -0.04382851907368224,
+          "format": "move"
+         }
+        ]
        }
       ],
       "what_happened": [
        {
-        "text": "CPER",
-        "ref": "{{card:size-cper.display}}",
-        "path": "card.display",
-        "value": "CPER",
-        "format": "text"
+        "text": "CPER fell 4.38%",
+        "ref": "{{fact:size-cper.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-cper].lead.detail.return",
+          "value": -0.04382851907368224,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": "; "
        },
        {
-        "text": "fell",
-        "ref": "{{card:size-cper.lead.detail.return|dir}}",
-        "path": "card.lead.detail.return",
-        "value": -0.04382851907368224,
-        "format": "dir"
+        "text": "a move this large came on only 17 of the past 2,520 trading days, since 2014",
+        "ref": "{{fact:size-cper.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-cper].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-cper].lead.n_as_extreme",
+          "value": 17,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=size-cper].lead.detail.history_since",
+          "value": "2014-09-09",
+          "format": "year"
+         }
+        ],
+        "full_text": "a move this large in CPER came on only 17 of the past 2,520 trading days, since 2014"
        },
        {
-        "text": " "
+        "text": ". "
        },
        {
-        "text": "4.38%",
-        "ref": "{{card:size-cper.lead.detail.return|abs_pct}}",
-        "path": "card.lead.detail.return",
-        "value": -0.04382851907368224,
-        "format": "abs_pct"
-       },
-       {
-        "text": ", a move matched or exceeded on only "
-       },
-       {
-        "text": "17",
-        "ref": "{{card:size-cper.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 17,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:size-cper.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:size-cper.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-09-09",
-        "format": "year"
-       },
-       {
-        "text": ". On a typical day it moves about "
-       },
-       {
-        "text": "0.75%",
-        "ref": "{{card:size-cper.lead.detail.typical|abs_pct}}",
-        "path": "card.lead.detail.typical",
-        "value": 0.007546808557830639,
-        "format": "abs_pct"
+        "text": "Its usual daily swing is about 0.75%",
+        "ref": "{{fact:size-cper.typical}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=size-cper].lead.detail.typical",
+          "value": 0.007546808557830639,
+          "format": "abs_pct"
+         }
+        ],
+        "full_text": "CPER's usual daily swing is about 0.75%"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "streak-axp",
@@ -2733,113 +2668,81 @@
       "subject": "AXP",
       "display": "AXP",
       "ticker": "AXP",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
-        "text": "AXP",
-        "ref": "{{card:streak-axp.display}}",
-        "path": "card.display",
-        "value": "AXP",
-        "format": "text"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "rose",
-        "ref": "{{card:streak-axp.lead.detail.run|dir}}",
-        "path": "card.lead.detail.run",
-        "value": 7,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "7",
-        "ref": "{{card:streak-axp.lead.detail.run|abs_int}}",
-        "path": "card.lead.detail.run",
-        "value": 7,
-        "format": "abs_int"
-       },
-       {
-        "text": " days in a row"
+        "text": "AXP rose for 7 trading days in a row",
+        "ref": "{{fact:streak-axp.run}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-axp].lead.detail.run",
+          "value": 7,
+          "format": "abs_int"
+         }
+        ]
        }
       ],
       "what_happened": [
        {
-        "text": "AXP",
-        "ref": "{{card:streak-axp.display}}",
-        "path": "card.display",
-        "value": "AXP",
-        "format": "text"
+        "text": "AXP rose for 7 trading days in a row",
+        "ref": "{{fact:streak-axp.run}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-axp].lead.detail.run",
+          "value": 7,
+          "format": "abs_int"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": "; "
        },
        {
-        "text": "rose",
-        "ref": "{{card:streak-axp.lead.detail.run|dir}}",
-        "path": "card.lead.detail.run",
-        "value": 7,
-        "format": "dir"
-       },
-       {
-        "text": " for "
-       },
-       {
-        "text": "7",
-        "ref": "{{card:streak-axp.lead.detail.run|abs_int}}",
-        "path": "card.lead.detail.run",
-        "value": 7,
-        "format": "abs_int"
-       },
-       {
-        "text": " trading days in a row, a run matched or exceeded on only "
-       },
-       {
-        "text": "22",
-        "ref": "{{card:streak-axp.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 22,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:streak-axp.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:streak-axp.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-09-09",
-        "format": "year"
+        "text": "a run this long came on only 22 of the past 2,520 trading days, since 2014",
+        "ref": "{{fact:streak-axp.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=streak-axp].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=streak-axp].lead.n_as_extreme",
+          "value": 22,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=streak-axp].lead.detail.history_since",
+          "value": "2014-09-09",
+          "format": "year"
+         }
+        ],
+        "full_text": "a run this long in AXP came on only 22 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      }
     ],
     "sources": [],
     "problems": []
    },
-   "text_final": "A quiet day: 2 flags against about 5 expected by chance.\n\nThe S&P 500 fund SPY rose 0.67%. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.\n\n1. CPER fell 4.38%\nCPER fell 4.38%, a move matched or exceeded on only 17 of the past 2,520 days, since 2014. On a typical day it moves about 0.75%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. AXP rose 7 days in a row\nAXP rose for 7 trading days in a row, a run matched or exceeded on only 22 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "2 checks flagged, against about 5 expected by chance.\n\nSPY rose 0.67%. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.\n\nWhat drove the day: Our reading, not confirmed by a source: This is a made-up market used for testing, so no news drove the day.\n[No cause found]\n\n1. CPER fell 4.38%\nCPER fell 4.38%; a move this large came on only 17 of the past 2,520 trading days, since 2014. Its usual daily swing is about 0.75%.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. AXP rose for 7 trading days in a row\nAXP rose for 7 trading days in a row; a run this long came on only 22 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -2849,50 +2752,91 @@
      "external_figure": 0,
      "date": 0,
      "time": 0,
+     "magnitude": 0,
+     "record": 0,
      "other": 0
     },
+    "unverified_names": [],
     "checked": {
-     "fields": 9,
-     "references": 23,
+     "fields": 16,
+     "references": 9,
      "cards": 2
     }
    }
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:27becccbb99f8a9f74760a51d3852b010d41a1663aed5460bd10912297cc554a",
+   "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
    "draft": {
     "date": "2023-12-19",
-    "headline": "An unusual day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:own-way-smh.display}}.",
-    "summary": "The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|dir}} {{pack.glance[ticker=SPY].return|abs_pct}}. The strongest signal: {{card:own-way-smh.display}} broke from {{card:own-way-smh.lead.detail.driver}}. This is a made-up market used for testing.",
+    "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
+    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal is {{card:own-way-smh.display}}. This is a made-up market used for testing.",
+    "day_cause": {
+     "reported": "",
+     "reading": "This is a made-up market used for testing, so no news drove the day.",
+     "basis": "unexplained",
+     "cause_type": "none_found",
+     "channel": "",
+     "channel_sourced": false,
+     "via": []
+    },
     "cards": [
      {
       "id": "own-way-smh",
       "title": "{{card:own-way-smh.display}} broke from {{card:own-way-smh.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-smh.display}} {{card:own-way-smh.lead.detail.actual|dir}} {{card:own-way-smh.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-smh.lead.detail.driver}} pointed to {{card:own-way-smh.lead.detail.expected}}, so it moved {{card:own-way-smh.lead.detail.residual|abs_pct}} {{card:own-way-smh.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-smh.lead.n_as_extreme}} of the past {{card:own-way-smh.lead.n_history}} days, since {{card:own-way-smh.lead.detail.history_since|year}}.",
-      "explanation": "In this synthetic example, a story about new export rules for chips is the cited cause {{source:1}}.",
-      "basis": "reported"
+      "what_happened": "{{fact:own-way-smh.move}}, while {{fact:own-way-smh.expected}}. {{fact:own-way-smh.gap}}; {{fact:own-way-smh.rarity}}.",
+      "reported": "In this synthetic example, a story about new export rules for chips is the cited cause {{source:1}}.",
+      "reading": "",
+      "basis": "reported",
+      "cause_type": "government_policy",
+      "channel": "In this synthetic example, the rules would cut what chip makers can sell abroad.",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver",
+      "cause_time": {
+       "source": 1,
+       "at": "2023-12-18T18:30:00-05:00",
+       "precision": "minute"
+      }
      },
      {
       "id": "volume-cper",
       "title": "Heavy trading in {{card:volume-cper.display}}",
-      "what_happened": "Trading volume in {{card:volume-cper.display}} was {{card:volume-cper.lead.detail.ratio_to_20d|times}} its average over the past month, a level matched or exceeded on only {{card:volume-cper.lead.n_as_extreme}} of the past {{card:volume-cper.lead.n_history}} days, since {{card:volume-cper.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "what_happened": "{{fact:volume-cper.volume}}; {{fact:volume-cper.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "own-way-xlv",
       "title": "{{card:own-way-xlv.display}} broke from {{card:own-way-xlv.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-xlv.display}} {{card:own-way-xlv.lead.detail.actual|dir}} {{card:own-way-xlv.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlv.lead.detail.driver}} pointed to {{card:own-way-xlv.lead.detail.expected}}, so it moved {{card:own-way-xlv.lead.detail.residual|abs_pct}} {{card:own-way-xlv.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlv.lead.n_as_extreme}} of the past {{card:own-way-xlv.lead.n_history}} days, since {{card:own-way-xlv.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "what_happened": "{{fact:own-way-xlv.move}}, while {{fact:own-way-xlv.expected}}. {{fact:own-way-xlv.gap}}; {{fact:own-way-xlv.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "own-way-xlf",
       "title": "{{card:own-way-xlf.display}} broke from {{card:own-way-xlf.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-xlf.display}} {{card:own-way-xlf.lead.detail.actual|dir}} {{card:own-way-xlf.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlf.lead.detail.driver}} pointed to {{card:own-way-xlf.lead.detail.expected}}, so it moved {{card:own-way-xlf.lead.detail.residual|abs_pct}} {{card:own-way-xlf.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlf.lead.n_as_extreme}} of the past {{card:own-way-xlf.lead.n_history}} days, since {{card:own-way-xlf.lead.detail.history_since|year}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained"
+      "what_happened": "{{fact:own-way-xlf.move}}, while {{fact:own-way-xlf.expected}}. {{fact:own-way-xlf.gap}}; {{fact:own-way-xlf.rarity}}.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "basis": "unexplained",
+      "cause_type": "none_found",
+      "channel": "",
+      "channel_sourced": false,
+      "via": [],
+      "relation_to_day": "no_day_driver"
      }
     ],
     "watch_next": "",
@@ -2902,37 +2846,35 @@
       "title": "Example story: new export rules for chips",
       "publisher": "Example News",
       "synthetic": true,
-      "published": "2023-12-19"
+      "published": "2023-12-18"
      }
     ]
    },
    "rendered": {
-    "version": "brief-draft/1",
+    "version": "brief-draft/3",
     "date": "2023-12-19",
-    "pack_hash": "sha256:27becccbb99f8a9f74760a51d3852b010d41a1663aed5460bd10912297cc554a",
+    "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
+    "written_by": "model",
+    "fallback_reason": null,
     "headline": [
      {
-      "text": "An unusual day: "
+      "text": "29 checks flagged, against about 5 expected by chance",
+      "ref": "{{fact:pack.verdict}}",
+      "facts": [
+       {
+        "path": "pack.chance.flags",
+        "value": 29,
+        "format": "int"
+       },
+       {
+        "path": "pack.chance.expected",
+        "value": 5.140000000000004,
+        "format": "about"
+       }
+      ]
      },
      {
-      "text": "29",
-      "ref": "{{pack.chance.flags}}",
-      "path": "pack.chance.flags",
-      "value": 29,
-      "format": "int"
-     },
-     {
-      "text": " flags against "
-     },
-     {
-      "text": "about 5",
-      "ref": "{{pack.chance.expected}}",
-      "path": "pack.chance.expected",
-      "value": 5.140000000000004,
-      "format": "about"
-     },
-     {
-      "text": " expected by chance, led by "
+      "text": ". "
      },
      {
       "text": "SMH",
@@ -2942,48 +2884,29 @@
       "format": "text"
      },
      {
-      "text": "."
+      "text": " led the day's flags."
      }
     ],
     "summary": [
      {
-      "text": "The S&P 500 fund SPY "
+      "text": "SPY fell 2.15%",
+      "ref": "{{fact:pack.glance.SPY.move}}",
+      "facts": [
+       {
+        "path": "pack.glance[ticker=SPY].return",
+        "value": -0.021456921397221218,
+        "format": "move"
+       }
+      ]
      },
      {
-      "text": "fell",
-      "ref": "{{pack.glance[ticker=SPY].return|dir}}",
-      "path": "pack.glance[].return",
-      "value": -0.021456921397221218,
-      "format": "dir"
-     },
-     {
-      "text": " "
-     },
-     {
-      "text": "2.15%",
-      "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
-      "path": "pack.glance[].return",
-      "value": -0.021456921397221218,
-      "format": "abs_pct"
-     },
-     {
-      "text": ". The strongest signal: "
+      "text": ". The strongest signal is "
      },
      {
       "text": "SMH",
       "ref": "{{card:own-way-smh.display}}",
       "path": "card.display",
       "value": "SMH",
-      "format": "text"
-     },
-     {
-      "text": " broke from "
-     },
-     {
-      "text": "QQQ",
-      "ref": "{{card:own-way-smh.lead.detail.driver}}",
-      "path": "card.lead.detail.driver",
-      "value": "QQQ",
       "format": "text"
      },
      {
@@ -2991,6 +2914,23 @@
      }
     ],
     "watch_next": [],
+    "day_cause": {
+     "basis": "unexplained",
+     "basis_text": "No cause found",
+     "cause_type": "none_found",
+     "channel_sourced": false,
+     "via": [],
+     "reported": [],
+     "channel": [],
+     "reading": [
+      {
+       "text": "This is a made-up market used for testing, so no news drove the day."
+      }
+     ],
+     "reading_label": "Our reading, not confirmed by a source",
+     "cause_fit": null,
+     "label": "What drove the day"
+    },
     "cards": [
      {
       "id": "own-way-smh",
@@ -2999,8 +2939,6 @@
       "subject": "SMH",
       "display": "SMH",
       "ticker": "SMH",
-      "basis": "reported",
-      "basis_text": "Cause reported by a cited source",
       "title": [
        {
         "text": "SMH",
@@ -3022,107 +2960,95 @@
       ],
       "what_happened": [
        {
-        "text": "SMH",
-        "ref": "{{card:own-way-smh.display}}",
-        "path": "card.display",
-        "value": "SMH",
-        "format": "text"
+        "text": "SMH fell 7.76%",
+        "ref": "{{fact:own-way-smh.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-smh].lead.detail.actual",
+          "value": -0.07756791282117015,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": ", while "
        },
        {
-        "text": "fell",
-        "ref": "{{card:own-way-smh.lead.detail.actual|dir}}",
-        "path": "card.lead.detail.actual",
-        "value": -0.07756791282117015,
-        "format": "dir"
+        "text": "its usual link to QQQ pointed to a 0.63% fall",
+        "ref": "{{fact:own-way-smh.expected}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-smh].lead.detail.driver",
+          "value": "QQQ",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-smh].lead.detail.expected",
+          "value": -0.0063420712181036015,
+          "format": "abs_pct"
+         }
+        ],
+        "full_text": "SMH's usual link to QQQ pointed to a 0.63% fall"
        },
        {
-        "text": " "
+        "text": ". "
        },
        {
-        "text": "7.76%",
-        "ref": "{{card:own-way-smh.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": -0.07756791282117015,
-        "format": "abs_pct"
+        "text": "SMH finished 7.12 percentage points below what its usual link to QQQ implied",
+        "ref": "{{fact:own-way-smh.gap}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-smh].lead.detail.driver",
+          "value": "QQQ",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-smh].lead.detail.residual",
+          "value": -0.07122584160306655,
+          "format": "abs_pp"
+         }
+        ]
        },
        {
-        "text": ". Its usual link to "
+        "text": "; "
        },
        {
-        "text": "QQQ",
-        "ref": "{{card:own-way-smh.lead.detail.driver}}",
-        "path": "card.lead.detail.driver",
-        "value": "QQQ",
-        "format": "text"
-       },
-       {
-        "text": " pointed to "
-       },
-       {
-        "text": "−0.63%",
-        "ref": "{{card:own-way-smh.lead.detail.expected}}",
-        "path": "card.lead.detail.expected",
-        "value": -0.0063420712181036015,
-        "format": "pct"
-       },
-       {
-        "text": ", so it moved "
-       },
-       {
-        "text": "7.12%",
-        "ref": "{{card:own-way-smh.lead.detail.residual|abs_pct}}",
-        "path": "card.lead.detail.residual",
-        "value": -0.07122584160306655,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "below",
-        "ref": "{{card:own-way-smh.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": -0.07122584160306655,
-        "format": "abovebelow"
-       },
-       {
-        "text": " what that link implied, a gap matched or exceeded on only "
-       },
-       {
-        "text": "1",
-        "ref": "{{card:own-way-smh.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 1,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:own-way-smh.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:own-way-smh.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-04-22",
-        "format": "year"
+        "text": "a gap this large came on only 1 of the past 2,520 trading days, since 2014",
+        "ref": "{{fact:own-way-smh.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-smh].lead.detail.driver",
+          "value": "QQQ",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-smh].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=own-way-smh].lead.n_as_extreme",
+          "value": 1,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=own-way-smh].lead.detail.history_since",
+          "value": "2014-04-22",
+          "format": "year"
+         }
+        ],
+        "full_text": "a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "reported",
+      "basis_text": "Cause reported by a cited source",
+      "cause_type": "government_policy",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [
        {
         "text": "In this synthetic example, a story about new export rules for chips is the cited cause "
        },
@@ -3136,7 +3062,28 @@
        {
         "text": "."
        }
-      ]
+      ],
+      "channel": [
+       {
+        "text": "In this synthetic example, the rules would cut what chip makers can sell abroad."
+       }
+      ],
+      "reading": [],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": {
+       "verdict": "fits",
+       "reason": "a cause before the open, and 65% of the move came overnight",
+       "cause": {
+        "from": "source",
+        "source": 1,
+        "label": "source 1",
+        "precision": "minute",
+        "at": "2023-12-18T18:30:00-05:00"
+       },
+       "share_after": 1.0,
+       "overnight": 0.6499999999999986
+      },
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "volume-cper",
@@ -3145,8 +3092,6 @@
       "subject": "CPER",
       "display": "CPER",
       "ticker": "CPER",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
         "text": "Heavy trading in "
@@ -3161,64 +3106,65 @@
       ],
       "what_happened": [
        {
-        "text": "Trading volume in "
+        "text": "Trading in CPER was 3.9 times its 20-day average",
+        "ref": "{{fact:volume-cper.volume}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=volume-cper].lead.detail.ratio_to_20d",
+          "value": 3.948802816461537,
+          "format": "num1"
+         },
+         {
+          "path": "pack.cards[id=volume-cper].lead.detail.avg_days",
+          "value": 20,
+          "format": "int"
+         }
+        ]
        },
        {
-        "text": "CPER",
-        "ref": "{{card:volume-cper.display}}",
-        "path": "card.display",
-        "value": "CPER",
-        "format": "text"
+        "text": "; "
        },
        {
-        "text": " was "
-       },
-       {
-        "text": "3.9×",
-        "ref": "{{card:volume-cper.lead.detail.ratio_to_20d|times}}",
-        "path": "card.lead.detail.ratio_to_20d",
-        "value": 3.948802816461537,
-        "format": "times"
-       },
-       {
-        "text": " its average over the past month, a level matched or exceeded on only "
-       },
-       {
-        "text": "1",
-        "ref": "{{card:volume-cper.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 1,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:volume-cper.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:volume-cper.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-04-22",
-        "format": "year"
+        "text": "trading this heavy came on only 1 of the past 2,520 trading days, since 2014",
+        "ref": "{{fact:volume-cper.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=volume-cper].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=volume-cper].lead.n_as_extreme",
+          "value": 1,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=volume-cper].lead.detail.history_since",
+          "value": "2014-04-22",
+          "format": "year"
+         }
+        ],
+        "full_text": "trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "own-way-xlv",
@@ -3227,8 +3173,6 @@
       "subject": "XLV",
       "display": "XLV",
       "ticker": "XLV",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
         "text": "XLV",
@@ -3250,111 +3194,104 @@
       ],
       "what_happened": [
        {
-        "text": "XLV",
-        "ref": "{{card:own-way-xlv.display}}",
-        "path": "card.display",
-        "value": "XLV",
-        "format": "text"
+        "text": "XLV rose 1.28%",
+        "ref": "{{fact:own-way-xlv.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-xlv].lead.detail.actual",
+          "value": 0.012783623774009323,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": ", while "
        },
        {
-        "text": "rose",
-        "ref": "{{card:own-way-xlv.lead.detail.actual|dir}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.012783623774009323,
-        "format": "dir"
+        "text": "its usual link to SPY pointed to a 2.20% fall",
+        "ref": "{{fact:own-way-xlv.expected}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-xlv].lead.detail.driver",
+          "value": "SPY",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-xlv].lead.detail.expected",
+          "value": -0.022028051709583597,
+          "format": "abs_pct"
+         }
+        ],
+        "full_text": "XLV's usual link to SPY pointed to a 2.20% fall"
        },
        {
-        "text": " "
+        "text": ". "
        },
        {
-        "text": "1.28%",
-        "ref": "{{card:own-way-xlv.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.012783623774009323,
-        "format": "abs_pct"
+        "text": "XLV finished 3.48 percentage points above what its usual link to SPY implied",
+        "ref": "{{fact:own-way-xlv.gap}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-xlv].lead.detail.driver",
+          "value": "SPY",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-xlv].lead.detail.residual",
+          "value": 0.034811675483592916,
+          "format": "abs_pp"
+         }
+        ]
        },
        {
-        "text": ". Its usual link to "
+        "text": "; "
        },
        {
-        "text": "SPY",
-        "ref": "{{card:own-way-xlv.lead.detail.driver}}",
-        "path": "card.lead.detail.driver",
-        "value": "SPY",
-        "format": "text"
-       },
-       {
-        "text": " pointed to "
-       },
-       {
-        "text": "−2.20%",
-        "ref": "{{card:own-way-xlv.lead.detail.expected}}",
-        "path": "card.lead.detail.expected",
-        "value": -0.022028051709583597,
-        "format": "pct"
-       },
-       {
-        "text": ", so it moved "
-       },
-       {
-        "text": "3.48%",
-        "ref": "{{card:own-way-xlv.lead.detail.residual|abs_pct}}",
-        "path": "card.lead.detail.residual",
-        "value": 0.034811675483592916,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "above",
-        "ref": "{{card:own-way-xlv.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": 0.034811675483592916,
-        "format": "abovebelow"
-       },
-       {
-        "text": " what that link implied, a gap matched or exceeded on only "
-       },
-       {
-        "text": "9",
-        "ref": "{{card:own-way-xlv.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 9,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:own-way-xlv.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:own-way-xlv.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-04-22",
-        "format": "year"
+        "text": "a gap this large came on only 9 of the past 2,520 trading days, since 2014",
+        "ref": "{{fact:own-way-xlv.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-xlv].lead.detail.driver",
+          "value": "SPY",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-xlv].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=own-way-xlv].lead.n_as_extreme",
+          "value": 9,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=own-way-xlv].lead.detail.history_since",
+          "value": "2014-04-22",
+          "format": "year"
+         }
+        ],
+        "full_text": "a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      },
      {
       "id": "own-way-xlf",
@@ -3363,8 +3300,6 @@
       "subject": "XLF",
       "display": "XLF",
       "ticker": "XLF",
-      "basis": "unexplained",
-      "basis_text": "No cause found",
       "title": [
        {
         "text": "XLF",
@@ -3386,111 +3321,104 @@
       ],
       "what_happened": [
        {
-        "text": "XLF",
-        "ref": "{{card:own-way-xlf.display}}",
-        "path": "card.display",
-        "value": "XLF",
-        "format": "text"
+        "text": "XLF rose 0.27%",
+        "ref": "{{fact:own-way-xlf.move}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-xlf].lead.detail.actual",
+          "value": 0.0026882639199363734,
+          "format": "move"
+         }
+        ]
        },
        {
-        "text": " "
+        "text": ", while "
        },
        {
-        "text": "rose",
-        "ref": "{{card:own-way-xlf.lead.detail.actual|dir}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.0026882639199363734,
-        "format": "dir"
+        "text": "its usual link to SPY pointed to a 1.74% fall",
+        "ref": "{{fact:own-way-xlf.expected}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-xlf].lead.detail.driver",
+          "value": "SPY",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-xlf].lead.detail.expected",
+          "value": -0.017431792838747188,
+          "format": "abs_pct"
+         }
+        ],
+        "full_text": "XLF's usual link to SPY pointed to a 1.74% fall"
        },
        {
-        "text": " "
+        "text": ". "
        },
        {
-        "text": "0.27%",
-        "ref": "{{card:own-way-xlf.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.0026882639199363734,
-        "format": "abs_pct"
+        "text": "XLF finished 2.01 percentage points above what its usual link to SPY implied",
+        "ref": "{{fact:own-way-xlf.gap}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-xlf].lead.detail.driver",
+          "value": "SPY",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-xlf].lead.detail.residual",
+          "value": 0.02012005675868356,
+          "format": "abs_pp"
+         }
+        ]
        },
        {
-        "text": ". Its usual link to "
+        "text": "; "
        },
        {
-        "text": "SPY",
-        "ref": "{{card:own-way-xlf.lead.detail.driver}}",
-        "path": "card.lead.detail.driver",
-        "value": "SPY",
-        "format": "text"
-       },
-       {
-        "text": " pointed to "
-       },
-       {
-        "text": "−1.74%",
-        "ref": "{{card:own-way-xlf.lead.detail.expected}}",
-        "path": "card.lead.detail.expected",
-        "value": -0.017431792838747188,
-        "format": "pct"
-       },
-       {
-        "text": ", so it moved "
-       },
-       {
-        "text": "2.01%",
-        "ref": "{{card:own-way-xlf.lead.detail.residual|abs_pct}}",
-        "path": "card.lead.detail.residual",
-        "value": 0.02012005675868356,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "above",
-        "ref": "{{card:own-way-xlf.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": 0.02012005675868356,
-        "format": "abovebelow"
-       },
-       {
-        "text": " what that link implied, a gap matched or exceeded on only "
-       },
-       {
-        "text": "25",
-        "ref": "{{card:own-way-xlf.lead.n_as_extreme}}",
-        "path": "card.lead.n_as_extreme",
-        "value": 25,
-        "format": "int"
-       },
-       {
-        "text": " of the past "
-       },
-       {
-        "text": "2,520",
-        "ref": "{{card:own-way-xlf.lead.n_history}}",
-        "path": "card.lead.n_history",
-        "value": 2520,
-        "format": "int"
-       },
-       {
-        "text": " days, since "
-       },
-       {
-        "text": "2014",
-        "ref": "{{card:own-way-xlf.lead.detail.history_since|year}}",
-        "path": "card.lead.detail.history_since",
-        "value": "2014-04-22",
-        "format": "year"
+        "text": "a gap this large came on only 25 of the past 2,520 trading days, since 2014",
+        "ref": "{{fact:own-way-xlf.rarity}}",
+        "facts": [
+         {
+          "path": "pack.cards[id=own-way-xlf].lead.detail.driver",
+          "value": "SPY",
+          "format": "text"
+         },
+         {
+          "path": "pack.cards[id=own-way-xlf].lead.n_history",
+          "value": 2520,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=own-way-xlf].lead.n_as_extreme",
+          "value": 25,
+          "format": "int"
+         },
+         {
+          "path": "pack.cards[id=own-way-xlf].lead.detail.history_since",
+          "value": "2014-04-22",
+          "format": "year"
+         }
+        ],
+        "full_text": "a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "basis": "unexplained",
+      "basis_text": "No cause found",
+      "cause_type": "none_found",
+      "channel_sourced": false,
+      "via": [],
+      "reported": [],
+      "channel": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
-      ]
+      ],
+      "reading_label": "Our reading, not confirmed by a source",
+      "cause_fit": null,
+      "relation_to_day": "no_day_driver"
      }
     ],
     "sources": [
@@ -3499,12 +3427,13 @@
       "title": "Example story: new export rules for chips",
       "publisher": "Example News",
       "synthetic": true,
-      "published": "2023-12-19"
+      "published": "2023-12-18",
+      "listed": 1
      }
     ],
     "problems": []
    },
-   "text_final": "An unusual day: 29 flags against about 5 expected by chance, led by SMH.\n\nThe S&P 500 fund SPY fell 2.15%. The strongest signal: SMH broke from QQQ. This is a made-up market used for testing.\n\n1. SMH broke from QQQ\nSMH fell 7.76%. Its usual link to QQQ pointed to −0.63%, so it moved 7.12% below what that link implied, a gap matched or exceeded on only 1 of the past 2,520 days, since 2014.\nIn this synthetic example, a story about new export rules for chips is the cited cause [1].\n[Cause reported by a cited source]\n\n2. Heavy trading in CPER\nTrading volume in CPER was 3.9× its average over the past month, a level matched or exceeded on only 1 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%. Its usual link to SPY pointed to −2.20%, so it moved 3.48% above what that link implied, a gap matched or exceeded on only 9 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%. Its usual link to SPY pointed to −1.74%, so it moved 2.01% above what that link implied, a gap matched or exceeded on only 25 of the past 2,520 days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n[1] Example News, “Example story: new export rules for chips”, https://example.com/synthetic/chip-export-rules (synthetic example)\n",
+   "text_final": "29 checks flagged, against about 5 expected by chance. SMH led the day's flags.\n\nSPY fell 2.15%. The strongest signal is SMH. This is a made-up market used for testing.\n\nWhat drove the day: Our reading, not confirmed by a source: This is a made-up market used for testing, so no news drove the day.\n[No cause found]\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while its usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large came on only 1 of the past 2,520 trading days, since 2014.\nIn this synthetic example, a story about new export rules for chips is the cited cause [1].\nOur reading, not confirmed by a source: In this synthetic example, the rules would cut what chip makers can sell abroad.\n[Cause reported by a cited source]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy came on only 1 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while its usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large came on only 9 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while its usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large came on only 25 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n[1] Example News, “Example story: new export rules for chips”, https://example.com/synthetic/chip-export-rules (synthetic example)\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -3514,11 +3443,14 @@
      "external_figure": 0,
      "date": 0,
      "time": 0,
+     "magnitude": 0,
+     "record": 0,
      "other": 0
     },
+    "unverified_names": [],
     "checked": {
-     "fields": 15,
-     "references": 50,
+     "fields": 26,
+     "references": 26,
      "cards": 4
     }
    }

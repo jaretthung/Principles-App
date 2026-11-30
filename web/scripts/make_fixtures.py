@@ -15,26 +15,26 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from mca.brief import pack_hash
-from mca.pipeline import run_day
+from mca.brief import pack_hash, sample
+from mca.pipeline import attach_timing, run_day
 from mca.report import render
-from mca.synthetic import make_panel
+from mca.stats import timing
+from mca.synthetic import intraday_sessions, make_panel
 
 OUT = Path(__file__).resolve().parents[1] / "fixtures" / "briefs.json"
 
 
 def main() -> None:
+    # The analyst's sample days, with the same synthetic 5-minute timing attached as
+    # mca.brief.sample._packs, so each pack equals the one its sample brief was rendered
+    # from and hashes the same (analyst/fixtures/rendered-briefs.json).
     panel, plants = make_panel()
-    days = [
-        plants.chip_crash,        # unusual: chip-stock crash
-        plants.stock_bond_break,  # unusual: stocks and bonds fall together
-        "2024-10-11",             # busy
-        plants.volume_spike,      # quiet, but with cards
-        plants.quiet[0],          # quiet
-    ]
     rows = []
-    for d in days:
+    for i, d in enumerate(sample.fixture_days(plants)):
         res = run_day(panel, d)
+        need = timing.tickers_needed(res.cards)
+        missing = (need[-1],) if str(d) == "2024-10-11" and need else ()
+        attach_timing(res, panel, intraday_sessions(panel, d, need, sample.GAP_SHARE[i], missing))
         pack = res.data_pack()
         rows.append({
             "date": res.date.date().isoformat(),
