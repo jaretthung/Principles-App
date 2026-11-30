@@ -69,6 +69,9 @@ test("the owner signs in with the emailed code, reads live briefs, and signs out
   await code.fill("246 810");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/days\/2024-07-16$/);
+  // A client-side navigation commits the new title a frame after the page (Next's metadata),
+  // so wait for it before axe, which would otherwise catch the page untitled in between.
+  await expect(page).toHaveTitle("Tuesday, July 16, 2024, unusual | Market Close Analyst");
   await expect(page.getByTestId("account")).toContainText(`Signed in as ${OWNER}`);
   await expect(page.locator("article.card").first()).toBeVisible();
   await expect(page.getByTestId("synthetic-note")).toHaveCount(0);
@@ -84,6 +87,8 @@ test("the owner signs in with the emailed code, reads live briefs, and signs out
   await page.goto("/days");
   await expect(page.getByTestId("day-row")).toHaveCount(fixtures.briefs.length);
   await page.getByRole("link", { name: "Quiet", exact: true }).click();
+  await expect(page).toHaveURL(/verdict=quiet/);
+  await expect(page).toHaveTitle("Trading days | Market Close Analyst");
   await expect(page.getByTestId("day-row")).toHaveCount(
     fixtures.briefs.filter((b) => b.data_pack.chance.verdict === "quiet").length,
   );
@@ -166,6 +171,7 @@ test("a live server with a setting missing shows nothing but the problem", async
   for (const path of ["/days", "/days/2024-07-16", "/sign-in"]) {
     await page.goto(`http://localhost:3102${path}`);
     await expect(page.getByTestId("config-error")).toContainText("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are not set");
+    await expect(page).toHaveTitle("Not set up | Market Close Analyst");
     await expect(page.getByTestId("day-row")).toHaveCount(0);
     await expect(page.locator("article.card")).toHaveCount(0);
     await expect(page.getByTestId("synthetic-note")).toHaveCount(0);
