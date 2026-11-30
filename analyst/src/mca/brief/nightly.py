@@ -162,12 +162,15 @@ def _keep(state: dict | None) -> dict | None:
 
 
 def run(store, day: str, client_factory, force: bool = False, now=None, model: str = writer.MODEL,
-        instruments=None) -> dict:
+        instruments=None, gist: bool | None = None) -> dict:
     """Write and save `day`'s brief (see the module docstring). `client_factory()` makes the API client, called
     only when the model is needed. Returns what happened: action (none, blocked, kept, code, template, model,
     unsaved), ok, the validator's findings, and the usage entry recorded."""
+    from .. import casestudies
     from . import send
 
+    # brief-draft/4 (each source's gist) rides on the past-case switch: off, the brief stays /3.
+    gist = casestudies.enabled() if gist is None else gist
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
     status = store.day_status(day)
     if status is None:
@@ -221,7 +224,7 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
 
     try:
         result = send.run(client_factory(), pack, month_to_date_usd=store.total_month_spend(now),
-                          instruments=instruments, model=model, reserve=reserve)
+                          instruments=instruments, model=model, reserve=reserve, gist=gist)
     except send.ReserveError as e:
         return {"date": day, "action": "blocked", "ok": False, "error": str(e)[:400],
                 "note": "the spend could not be reserved before the first paid call: nothing sent"}
@@ -242,6 +245,8 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
     end = finished()
     draft = {k: v for k, v in result["write"]["attempts"][-1]["draft"].items() if k not in ("fallback_reason",)}
     draft["written_by"] = "model"
+    if gist:
+        draft["version"] = writer.VERSION_GIST
     searches = result["research"]["searches"]
     out = _save(store, day, draft, "model", settle(usage_entry("model", now, result, finished=end)),
                 source_dates=send.source_dates(searches), searched_urls=send.searched_urls(searches))

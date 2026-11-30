@@ -48,6 +48,7 @@ from .schema import (
     READING_LABEL,
     RELATIONS,
     VERSION,
+    VERSION_GIST,
 )
 
 FIELDS = ("headline", "summary", "watch_next")
@@ -146,13 +147,14 @@ class Rendered:
     day_cause: dict | None = None              # the day's cause: reported/channel/reading segments, basis, type
     written_by: str = "model"                  # "code" for a brief code wrote (nightly.fallback_draft)
     fallback_reason: str | None = None
+    version: str = VERSION                     # VERSION_GIST when the draft says so (its sources carry gists)
 
     @property
     def ok(self) -> bool:
         return not self.problems
 
     def to_dict(self) -> dict[str, Any]:
-        return {"version": VERSION, "date": self.date, "pack_hash": self.pack_hash,
+        return {"version": self.version, "date": self.date, "pack_hash": self.pack_hash,
                 "written_by": self.written_by, "fallback_reason": self.fallback_reason, **self.fields,
                 "day_cause": self.day_cause, "cards": self.cards, "sources": self.sources, "problems": self.problems}
 
@@ -322,4 +324,5 @@ def render(draft: dict, pack: dict, pack_hash: str | None = None,
                                            else (None, "not confirmed"))
     return Rendered(date=pack.get("date"), fields=fields, cards=cards, sources=sources, problems=problems,
                     pack_hash=pack_hash, day_cause=day, written_by=draft.get("written_by") or "model",
-                    fallback_reason=draft.get("fallback_reason"))
+                    fallback_reason=draft.get("fallback_reason"),
+                    version=VERSION_GIST if draft.get("version") == VERSION_GIST else VERSION)

@@ -38,7 +38,8 @@ from typing import Any
 import pandas as pd
 
 from .brief import cost, writer
-from .brief.schema import CAUSE_TYPES, VIA
+from .brief.schema import CAUSE_TYPES, GIST_MAX, VIA
+from .brief.validate import COPY_RUN, FIGURE, copies
 from .stats.past_cases import LABEL
 
 SWITCH = "MCA_CASES"
@@ -48,14 +49,11 @@ MAX_SEARCHES = 3
 MAX_SLOTS = 6
 MONTH_LIMIT_USD = 60.00          # cases run only while month-to-date stays within this (the planner, 2026-11-30)
 MAX_PAID_PER_CASE = 2
-GIST_MAX = 200
-COPY_RUN = 8                     # a gist sharing this many words in a row with a cited passage is a quote
 BEFORE, AFTER = 1, 3             # a reported cause needs a source published from day-1 to day+3
 RESEARCHED = "researched later, with hindsight"
 FAILED = "researched, did not pass the checks"
 NOT_RESEARCHED = "not researched yet"
 BASIS = ("reported", "inferred", "unexplained")
-FIGURE = re.compile(r"\d\s*%|%\s*\d|\$\s*\d|\d\s*(?:percent|per cent|bp|basis points)\b", re.IGNORECASE)
 
 CASE_RESEARCH_SYSTEM = """\
 You research the cause of one past stock market move, long after it happened.
@@ -209,23 +207,6 @@ def slots(day_spent: float, case_high: float, done_today: int = 0) -> int:
 
 
 # ----------------------------------------------------------------------------------------------- checks
-
-def _words(t: str) -> list[str]:
-    return re.findall(r"[a-z0-9']+", (t or "").lower())
-
-
-def copies(gist: str, passages: list[str], run: int = COPY_RUN) -> bool:
-    """Whether `gist` shares `run` words in a row with any passage."""
-    g = _words(gist)
-    grams = {tuple(g[i:i + run]) for i in range(len(g) - run + 1)}
-    if not grams:
-        return False
-    for p in passages:
-        w = _words(p)
-        if any(tuple(w[i:i + run]) in grams for i in range(len(w) - run + 1)):
-            return True
-    return False
-
 
 def _iso(s: str | None) -> date | None:
     try:

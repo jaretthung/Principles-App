@@ -47,10 +47,12 @@ from .schema import (
     CAUSE_TYPES,
     DAY_CAUSE_TYPES,
     DAY_LABEL,
+    GIST_RULE,
     RELATIONS,
     TEXT_RULES,
     TIE_BREAK,
     VERSION,
+    VERSION_GIST,
     VIA,
     draft_schema,
 )
@@ -221,28 +223,34 @@ def research_request(pack: dict, *, model: str = MODEL, effort: str = "medium",
     return _with_fallbacks(body, fallbacks)
 
 
+GIST_SYSTEM = ("\n\nGive every source in `sources` a gist. " + GIST_RULE + " It is shown under the source's "
+               "title and beside the causes that cite it.")
+
+
 def write_request(pack: dict, *, model: str = MODEL, effort: str = "high",
-                  max_tokens: int = 32000, fallbacks: bool = True) -> dict:
-    """Step 2's request body: the pack, step 1's notes (a placeholder here) and the pinned draft schema."""
+                  max_tokens: int = 32000, fallbacks: bool = True, gist: bool = False) -> dict:
+    """Step 2's request body: the pack, step 1's notes (a placeholder here) and the pinned draft schema.
+    `gist`: brief-draft/4, each source with a gist."""
     _cards(pack)
+    version = VERSION_GIST if gist else VERSION
     body: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,
         "stream": True,
         "thinking": {"type": "adaptive"},
         "output_config": {"effort": effort,
-                          "format": {"type": "json_schema", "schema": api_schema(draft_schema(pack))}},
+                          "format": {"type": "json_schema", "schema": api_schema(draft_schema(pack, gist))}},
         "system": [{"type": "text", "text": WRITER_SYSTEM.format(
             text_rules=TEXT_RULES, basis="\n".join(f"- {k}: {v}" for k, v in BASIS.items()),
             cause_types="\n".join(f"- {k}: {v}" for k, v in CAUSE_TYPES.items()), tie_break=TIE_BREAK,
             via=", ".join(VIA), day_label=DAY_LABEL, day_types=", ".join(DAY_CAUSE_TYPES),
-            relations="\n".join(f"- {k}: {v}" for k, v in RELATIONS.items()))}],
+            relations="\n".join(f"- {k}: {v}" for k, v in RELATIONS.items())) + (GIST_SYSTEM if gist else "")}],
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": _pack_text(pack)},
             {"type": "text", "text": facts_text(pack)},
             # The end of what a second attempt shares with the first: the validator's errors come after it.
             {"type": "text", "text": "Research notes for this day:\n\n" + RESEARCH_NOTES, "cache_control": CACHE},
-            {"type": "text", "text": f"Write the draft brief ({VERSION}) for {pack['date']}."},
+            {"type": "text", "text": f"Write the draft brief ({version}) for {pack['date']}."},
         ]}],
     }
     return _with_fallbacks(body, fallbacks)
@@ -284,15 +292,16 @@ def build_requests(pack: dict, count_tokens: bool = False, **kw) -> dict:
     """Both calls, as they would be sent, with what code checks itself after the reply. A day with no
     cards makes no call: `template` holds its draft."""
     m = {k: kw[k] for k in ("model", "fallbacks") if k in kw}
-    pinned = draft_schema(pack)
+    gist = bool(kw.get("gist"))
+    pinned = draft_schema(pack, gist)
     head = {"dry_run": True, "sent": False, "date": pack["date"], "pack_hash": pack_hash(pack),
-            "version": VERSION}
+            "version": VERSION_GIST if gist else VERSION}
     if not _cards(pack):
         return {**head, "calls": [], "template": template_draft(pack), "schema_pinned": pinned,
                 "client_checks": [], "sizes": {}}
     calls = [
         {"step": "research", "endpoint": "POST /v1/messages", "body": research_request(pack, **m)},
-        {"step": "write", "endpoint": "POST /v1/messages", "body": write_request(pack, **m),
+        {"step": "write", "endpoint": "POST /v1/messages", "body": write_request(pack, **m, gist=gist),
          "placeholders": {RESEARCH_NOTES: "replaced by the joined text of step 1's text blocks, as plain text (their citations are not carried into a user message)"}},
     ]
     req = {**head, "calls": calls, "schema_pinned": pinned, "client_checks": client_checks(pinned),

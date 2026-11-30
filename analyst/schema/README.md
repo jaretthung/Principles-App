@@ -463,6 +463,15 @@ from `../fixtures/` after reading it.
      for the best or worst sector is no fact, and the card then leads with
      its rarity.
 
+11. **gist (brief-draft/4), behind the MCA_CASES switch.** Off, every brief
+   stays /3. On, the writer asks every source for `gist`: one sentence of at
+   most 200 characters, in our own words, saying what the source reports.
+   Validator rule gist: a /4 draft's sources each have one, with no figures,
+   and (when the writer checks its own draft) no run of 8 words copied from
+   the research step's cited passages. The rendered brief says
+   `"version": "brief-draft/4"` and carries `gist` on each source; the page
+   reads /3 and /4.
+
 ## Running a day by hand
 
 If no entry saved a trading day, or it is still incomplete the next morning
