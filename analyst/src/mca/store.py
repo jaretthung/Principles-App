@@ -481,21 +481,52 @@ class PgStore:
         return row[0] if isinstance(row[0], dict) else json.loads(row[0])
 
     def save_day(self, result, report_text: str) -> None:
+        try:
+            self._save_day(result, report_text)
+        except BaseException:
+            self.conn.rollback()   # nothing of a failed save is kept
+            raise
+
+    def _save_day(self, result, report_text: str) -> None:
         d = result.date.date()
-        # Relationships and event reactions first (each upsert commits on its own); the day's anomalies,
-        # features, analogs and briefs row last, in one transaction. So a briefs row (has_day, day_status)
-        # always means every other table was written; a crash before it leaves the day unsaved.
+        # One transaction for every table the day writes, the briefs row last: a briefs row (has_day,
+        # day_status) means every other table was written, and a crash leaves the day as it was.
+        # The day's derived rows are deleted and reinserted, so a recompute leaves no row the new run
+        # did not produce (as anomalies and analogs already were).
         rel = result.relationship_rows
-        if not rel.empty:
-            r2 = rel.rename(columns={"window": "window_days"})
-            cols = ["date", "a", "b", "window_days", "correlation", "beta", "lead_a_to_b", "lead_b_to_a"]
-            self._copy_upsert("relationships", cols, self._rows(r2, cols), ["date", "a", "b", "window_days"])
+        rx = pd.DataFrame()
         if not result.reactions.empty and "event_id" in result.reactions.columns:
             rx = result.reactions.dropna(subset=["event_id"]).copy()
             rx["event_id"] = rx["event_id"].astype(int)
-            cols = ["event_id", "ticker", "timing", "r_30m", "r_close", "r_next_day"]
-            self._copy_upsert("event_reactions", cols, self._rows(rx, cols), ["event_id", "ticker"])
         with self.conn.cursor() as cur:
+            cur.execute("delete from relationships where date = %s", (d,))
+            if not rel.empty:
+                r2 = rel.rename(columns={"window": "window_days"})
+                cols = ["date", "a", "b", "window_days", "correlation", "beta", "lead_a_to_b", "lead_b_to_a"]
+                with cur.copy(f"copy relationships ({', '.join(cols)}) from stdin") as cp:
+                    for r in self._rows(r2, cols):
+                        cp.write_row(r)
+            # Today's events, and any event the run measured (the prior session's, for r_next_day).
+            ids = sorted(set(rx["event_id"])) if not rx.empty else []
+            cur.execute("select r.event_id, r.ticker, r.r_30m from event_reactions r "
+                        "where r_30m is not null and (r.event_id = any(%s) or r.event_id in "
+                        "(select id from calendar_events where date = %s))", (ids, d))
+            # A 30-minute reaction once measured is kept: a recompute whose bars are missing (a failed
+            # fetch, or the prior session's bars, which a day's panel does not load) must not null it.
+            kept = {(e, t): v for e, t, v in cur.fetchall()}
+            cur.execute("delete from event_reactions where event_id = any(%s) or event_id in "
+                        "(select id from calendar_events where date = %s)", (ids, d))
+            if not rx.empty:
+                cols = ["event_id", "ticker", "timing", "r_30m", "r_close", "r_next_day"]
+                rows = []
+                for r in self._rows(rx, cols):
+                    r = list(r)
+                    if r[3] is None:
+                        r[3] = kept.get((r[0], r[1]))
+                    rows.append(tuple(r))
+                with cur.copy(f"copy event_reactions ({', '.join(cols)}) from stdin") as cp:
+                    for r in rows:
+                        cp.write_row(r)
             cur.execute("delete from anomalies where date = %s", (d,))
             rows = _anomaly_rows(result)
             if rows:

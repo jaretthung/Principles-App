@@ -183,13 +183,33 @@ from `../fixtures/` after reading it.
    notes. A later schedule entry recomputes an incomplete day, so it can turn
    complete the same evening. The news-coverage gap is not counted here: it
    is in `news.check`.
+   G2 adds: a non-US symbol (VIX, the FX pairs, bitcoin, which trade every
+   NYSE day) with no row for the run day; US names with no close today in the
+   bulk file (named, and held back from the checks); an FOMC page fetched
+   with no meeting parsed. A source that refuses for good (a 4xx other than
+   429) is named as possibly discontinued, delisted or renamed. An optional
+   source with no key is not a failure: `completeness.not_configured` lists
+   it (today only Finnhub earnings, when FINNHUB_API_KEY is unset), and the
+   day can still be complete.
+
+   Known gap: if the split and dividend list fails on all three entries, the
+   saved day says so, and a name that went ex-dividend that day carries the
+   dividend in its return (nothing else in the day's data shows which names
+   went ex-dividend).
 
 ## Running a day by hand
 
 If no entry saved a trading day, or it is still incomplete the next morning
 (for example a 00:15 UTC entry that GitHub started after 22:00 ET, which the
 gate skips), run the Daily close workflow by hand with that date as `date`.
-It fetches, recomputes and upserts; nothing is deleted.
+It fetches and recomputes. The day's derived rows (anomalies, analogs,
+relationships, the event reactions of the day's events) are replaced in one
+transaction with the briefs row last; prices, macro and events are upserted
+and never deleted. A 30-minute event reaction or a card timing that an
+earlier save measured is kept when the recompute has no bars for it. The last
+schedule entry (00:15 UTC) and a run by hand pass `--final`: an incomplete
+day's last log line then says nothing retries, gives this command, and names
+any reason the earlier entry also saved.
 
 ## After migration 20261129000400 is applied
 

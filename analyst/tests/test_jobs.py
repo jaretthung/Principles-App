@@ -50,7 +50,9 @@ def fake_sources(monkeypatch, panel):
         {"event_key": "CPI", "name": "Consumer Price Index", "date": panel.dates[-4], "time_et": "08:30", "source": "fred"}]))
     monkeypatch.setattr(treasury, "yield_curve", lambda y: panel.macro[["DGS10", "DGS2"]].loc[str(y)])
     monkeypatch.setattr(finnhub, "earnings", lambda *a, **k: pd.DataFrame())
-    monkeypatch.setattr(fomc, "meetings", lambda: pd.DataFrame())
+    monkeypatch.setattr(fomc, "meetings", lambda: pd.DataFrame([
+        {"event_key": "FOMC", "name": "FOMC statement", "date": panel.dates[-30], "time_et": "14:00",
+         "source": "federalreserve.gov"}]))
     monkeypatch.setattr(gdelt, "coverage", lambda topics=None: pd.DataFrame())
     monkeypatch.setattr(stooq, "history", lambda t: panel.close[t])
     monkeypatch.setattr(jobs, "today_et", lambda: panel.dates[-1].date())
@@ -387,3 +389,164 @@ def test_compare_benchmark_runs_both_ways(panel, plants):
     jobs.compare_benchmark(panel, [str(day.date())], index, log_fn=lines.append)
     text = "\n".join(lines)
     assert "SPY replaced by its index on 1 days" in text and "SPY as its index" in text and "flagged both ways" in text
+
+
+# ------------------------------------------------------------------ G2: what still read as complete
+def _booted(tmp_path, monkeypatch, **kw):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key=kw.get("finnhub_key", "x"), cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    return s, store
+
+
+def _raise(e):
+    def f(*a, **k):
+        raise e
+    return f
+
+
+@pytest.mark.parametrize("target,attr,starts", [
+    ("fred", "series", "FRED series "),
+    ("fred", "release_dates", "FRED release calendar"),
+    ("finnhub", "earnings", "Finnhub earnings"),
+    ("fomc", "meetings", "FOMC calendar"),
+])
+def test_each_failed_source_is_an_issue(tmp_path, fake_sources, panel, monkeypatch, target, attr, starts):
+    """G2-e: a mutation that drops any one of these issue lines leaves the day complete; this catches it."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    mod = {"fred": fred, "finnhub": finnhub, "fomc": fomc}[target]
+    monkeypatch.setattr(mod, attr, _raise(http.SourceError("answered 503")))
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 1
+    assert any(r.startswith(starts) for r in store.load_pack(day)["completeness"]["reasons"])
+
+
+def test_a_non_us_symbol_without_todays_row_is_an_issue(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-a(a). VIX, the FX pairs and bitcoin trade every NYSE day, so no row for the run day is late data."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    real = eodhd.history
+
+    def history(sym, key, start=None, end=None):
+        if sym.startswith("VIX."):
+            return real(sym, key, start, pd.Timestamp(day) - pd.Timedelta(days=1))
+        if sym.startswith("EURUSD."):
+            raise http.SourceError("answered 503")
+        return real(sym, key, start, end)
+
+    monkeypatch.setattr(eodhd, "history", history)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 1
+    reasons = store.load_pack(day)["completeness"]["reasons"]
+    assert any(r.startswith(f"VIX has no row for {day}") for r in reasons)
+    assert any(r.startswith("EURUSD history not fetched") for r in reasons)
+
+
+def test_a_us_name_missing_from_the_bulk_file_is_an_issue_and_held_back(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-a(b). A name with no row, or only an older row, in the bulk file has no close today."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    stocks = sorted(panel.meta[panel.meta["asset_class"] == "stock"].index)
+    gone, stale = stocks[0], stocks[1]
+    real = eodhd.bulk_last_day
+
+    def bulk(key, d=None, exchange="US", symbols=None):
+        b = real(key, d, exchange, symbols).drop(index=gone)
+        b.loc[stale, "date"] = pd.Timestamp(d) - pd.Timedelta(days=1)
+        return b
+
+    monkeypatch.setattr(eodhd, "bulk_last_day", bulk)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 1
+    pack = store.load_pack(day)
+    assert any("US names have no close today" in r and gone in r and stale in r
+               for r in pack["completeness"]["reasons"])
+    held = {q["ticker"] for q in pack["data_quality"]}
+    assert {gone, stale} <= held
+    assert all({gone, stale}.isdisjoint(c.get("members") or [c.get("subject")]) for c in pack["cards"])
+
+
+def test_an_fomc_page_with_no_meetings_parsed_is_an_issue(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-a(c). The page lists every meeting of the year, so a fetched page with none is broken."""
+    s, store = _booted(tmp_path, monkeypatch)
+    monkeypatch.setattr(fomc, "meetings", lambda: pd.DataFrame())
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 1
+    assert any(r.startswith("FOMC calendar fetched but no meeting dates parsed")
+               for r in store.load_pack(day)["completeness"]["reasons"])
+
+
+def test_an_optional_key_that_is_not_set_is_declared_not_failed(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-c. No Finnhub key: a declared state on the pack, the day still complete and green."""
+    s, store = _booted(tmp_path, monkeypatch, finnhub_key=None)
+    monkeypatch.setattr(finnhub, "earnings", _raise(AssertionError("called without a key")))
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    c = store.load_pack(day)["completeness"]
+    assert c["complete"] is True and c["reasons"] == []
+    assert c["not_configured"] == ["Finnhub earnings (FINNHUB_API_KEY not set): no earnings dates are fetched"]
+
+
+def test_a_source_that_refuses_for_good_is_named_as_such(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-c. A 4xx other than 429 will not change on a retry: say the series may be discontinued."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    real = fred.series
+    monkeypatch.setattr(fred, "series", lambda sid, key, start=None: (_raise(
+        http.ClientError("answered 400: The series does not exist."))() if sid == "DGS2" else real(sid, key, start)))
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 1
+    assert any(r.startswith("FRED series DGS2 refused by the source") and "discontinued" in r
+               for r in store.load_pack(day)["completeness"]["reasons"])
+
+
+def test_the_last_entry_says_nothing_retries_and_names_a_reason_that_recurred(tmp_path, fake_sources, panel,
+                                                                              monkeypatch):
+    """G2-d, and the planner's H note: a red last run reads as "source X down", with the by-hand command."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    monkeypatch.setattr(treasury, "yield_curve", _raise(http.SourceError("answered 503")))
+    day = panel.dates[-4].date()
+    first: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=first.append, skip_if_saved=True) == 1
+    assert "A later schedule entry recomputes the day." in first[-1] and "earlier entry" not in first[-1]
+    last: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=last.append, skip_if_saved=True, final=True) == 1
+    assert "made the earlier entry incomplete too: Treasury yield curve" in last[-1]
+    assert "Nothing retries today" in last[-1] and f"mca run --date {day}" in last[-1]
+
+
+def test_a_legacy_pack_without_completeness_is_recomputed(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-e. The two live days were saved before the completeness key: the first scheduled entry must not skip them."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    path = tmp_path / "cache" / "results" / f"{day}.json"
+    pack = json.loads(path.read_text())
+    del pack["completeness"]
+    path.write_text(json.dumps(pack))
+    assert store.day_status(day) == "incomplete"
+    logged: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append, skip_if_saved=True) == 0
+    assert logged[0] == f"{day}: saved earlier but incomplete; recomputing."
+    assert store.day_status(day) == "complete"
+
+
+def test_a_measured_timing_is_kept_when_a_recompute_has_no_bars(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-b. A card timed by an earlier save keeps that timing when the recompute finds no bars for it."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    path = tmp_path / "cache" / "results" / f"{day}.json"
+    pack = json.loads(path.read_text())
+    assert pack["cards"] and pack["cards"][0]["timing"]["status"] == "unavailable"   # no bars served
+    timed = {"applicable": True, "status": "small_move", "reason": "the move was under a quarter of a typical day's"}
+    pack["cards"][0]["timing"] = timed
+    path.write_text(json.dumps(pack))
+    jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    assert store.load_pack(day)["cards"][0]["timing"] == timed

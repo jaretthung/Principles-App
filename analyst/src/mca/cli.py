@@ -42,7 +42,7 @@ def cmd_bootstrap(a, s):
 
 def cmd_run(a, s):
     day = pd.Timestamp(a.date).date() if a.date else None
-    return jobs.run_daily(s, _store(s), day, Path(a.reports), skip_if_saved=a.skip_if_saved)
+    return jobs.run_daily(s, _store(s), day, Path(a.reports), skip_if_saved=a.skip_if_saved, final=a.final)
 
 
 def cmd_analyse(a, s):
@@ -538,6 +538,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--reports", default="reports")
     r.add_argument("--skip-if-saved", action="store_true",
                    help="do nothing if the day is already saved (scheduled runs; a manual re-run omits it)")
+    r.add_argument("--final", action="store_true",
+                   help="no later schedule entry runs today (the last entry, or a run by hand): an incomplete "
+                        "day's last log line says nothing retries")
     r.set_defaults(fn=cmd_run)
 
     an = sub.add_parser("analyse", help="analyse a stored day without fetching anything")

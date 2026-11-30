@@ -343,24 +343,68 @@ def test_pg_day_status_follows_completeness_and_the_briefs_row_is_written_last(p
     s.save_day(r, render(r))
     assert s.day_status(day) == "complete"
     assert s.load_pack(day)["completeness"] == {"complete": True, "reasons": []}
+    # A pack saved before the completeness key (the live 11-24 and 11-27) reads as incomplete, so the first
+    # scheduled entry recomputes it instead of skipping it.
+    with s.conn.cursor() as cur:
+        cur.execute("update briefs set data_pack = data_pack - 'completeness' where date = %s", (day,))
+    s.conn.commit()
+    assert s.day_status(day) == "incomplete"
+    r.completeness = {"complete": True, "reasons": []}
+    s.save_day(r, render(r))
+    assert s.day_status(day) == "complete"
     # No read transaction is left open after loading (so a migration's lock does not wait on a computation).
     s.load_panel()
     assert s.conn.info.transaction_status.name == "IDLE"
 
-    # A crash while writing the event reactions: the briefs row for a new day is never written.
+    # A crash after the relationships and reactions are written but before the briefs row: nothing of
+    # the day is kept, because every table is in the one transaction.
     other = plants.quiet[0]
     r2 = run_day(p, other, with_relationships=True)
     r2.completeness = {"complete": True, "reasons": []}
-    real = s._copy_upsert
+    assert not r2.relationship_rows.empty
 
-    def boom(table, *a, **k):
-        if table == "relationships":
-            raise RuntimeError("connection lost")
-        return real(table, *a, **k)
+    def boom(result):
+        raise RuntimeError("connection lost")
 
-    monkeypatch.setattr(s, "_copy_upsert", boom)
+    monkeypatch.setattr(st, "_analog_rows", boom)
     with pytest.raises(RuntimeError):
         s.save_day(r2, render(r2))
-    s.conn.rollback()
+    assert s.conn.info.transaction_status.name == "IDLE"
+    with s.conn.cursor() as cur:
+        cur.execute("select count(*) from relationships where date = %s", (other,))
+        assert cur.fetchone()[0] == 0
+    s.conn.commit()
     assert s.day_status(other) is None
+    s.close()
+
+
+def test_pg_a_recompute_leaves_no_stale_rows_and_keeps_a_measured_30_minute_reaction(pg_url, panel, plants):
+    """G2-b. Relationships and event reactions are the day's derived rows: a recompute replaces them, but a
+    30-minute reaction once measured is never replaced by a null (a failed fetch, or the prior session's bars,
+    which a day's panel does not load)."""
+    s = st.PgStore(pg_url)
+    _fill(s, panel, plants)
+    p = s.load_panel()
+    day = plants.quiet[0]                          # the stored CPI release is on this day
+    r = run_day(p, day, with_relationships=True)
+    assert not r.reactions.empty and r.reactions["r_30m"].isna().all()   # no intraday bars stored
+    s.save_day(r, render(r))
+    with s.conn.cursor() as cur:
+        cur.execute("insert into relationships (date, a, b, window_days, correlation) values (%s, 'OLD', 'GONE', 60, 0.5)",
+                    (day,))
+        cur.execute("update event_reactions set r_30m = 0.0123 where ticker = 'SPY'")
+        cur.execute("select count(*) from event_reactions")
+        n = cur.fetchone()[0]
+    s.conn.commit()
+    s.save_day(r, render(r))                       # the recompute, again with no bars
+    with s.conn.cursor() as cur:
+        cur.execute("select count(*) from relationships where date = %s and a = 'OLD'", (day,))
+        assert cur.fetchone()[0] == 0
+        cur.execute("select count(*) from relationships where date = %s", (day,))
+        assert cur.fetchone()[0] == len(r.relationship_rows)
+        cur.execute("select r_30m from event_reactions where ticker = 'SPY'")
+        assert [row[0] for row in cur.fetchall()] == [pytest.approx(0.0123)]
+        cur.execute("select count(*) from event_reactions")
+        assert cur.fetchone()[0] == n
+    s.conn.commit()
     s.close()
