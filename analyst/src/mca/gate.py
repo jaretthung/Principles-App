@@ -45,6 +45,7 @@ class Decision:
     args: list[str] = field(default_factory=list)   # for `mca`
     message: str = ""
     watch_args: list[str] = field(default_factory=list)   # for `mca watchdog`
+    day: str = ""             # the day the run scores, YYYY-MM-DD (for the writer step); empty when not going
 
 
 def decide(now: datetime, event: str, schedule: str | None = None, run_date: str | None = None) -> Decision:
@@ -89,13 +90,15 @@ def decide(now: datetime, event: str, schedule: str | None = None, run_date: str
                    "a later schedule entry covers today.")
     else:
         message = f"Event {event!r} does not run the daily close."
-    return Decision(go, final, args if go else [], message, ["--late-final"] if late else [])
+    day = (run_date or now.astimezone(NEW_YORK).date().isoformat()) if go else ""
+    return Decision(go, final, args if go else [], message, ["--late-final"] if late else [], day)
 
 
 def main(env=os.environ, now: datetime | None = None, out=sys.stdout) -> int:
     d = decide(now or datetime.now(UTC), env.get("GITHUB_EVENT_NAME", ""), env.get("SCHEDULE"), env.get("RUN_DATE"))
     print(d.message, file=out)
-    lines = [f"go={'true' if d.go else 'false'}", f"args={' '.join(d.args)}", f"watch_args={' '.join(d.watch_args)}"]
+    lines = [f"go={'true' if d.go else 'false'}", f"args={' '.join(d.args)}", f"watch_args={' '.join(d.watch_args)}",
+             f"day={d.day}"]
     path = env.get("GITHUB_OUTPUT")
     if path:
         with open(path, "a") as f:

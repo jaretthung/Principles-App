@@ -16,6 +16,9 @@ name: Daily close
 # they go green with it still missing: intended) (a Saturday-morning entry runs only
 # the watchdog, so a missed Friday is caught then, not Monday). Weekends and NYSE holidays exit 0
 # with a line saying so.
+# After the day is saved, the nightly writer writes its brief, only when the
+# repository variable MCA_WRITER is "on" (off by default): that step alone gets
+# the ANTHROPIC_API_KEY secret. A later entry finds the brief written and keeps it.
 on:
   schedule:
     - cron: "15 22 * * 1-5"   # 18:15 EDT (17:15 EST: gated out)
@@ -65,6 +68,17 @@ jobs:
         # The gate builds the arguments: --date when given (checked as YYYY-MM-DD), --skip-if-saved on a
         # schedule, --final on the 00:15 UTC entry and on a run by hand.
         run: .venv/bin/mca $MCA_ARGS
+      # The nightly writer (src/mca/brief/nightly.py): off unless the repository variable MCA_WRITER is
+      # "on". Only then does this step run and receive the API key; the code checks the switch again. It
+      # writes the day's brief once per stored pack (a later entry keeps it), by code when the day is
+      # incomplete, the spending guard stops it or the model's drafts fail.
+      - name: Write the brief
+        if: steps.gate.outputs.go == 'true' && vars.MCA_WRITER == 'on'
+        env:
+          MCA_WRITER: ${{ vars.MCA_WRITER }}
+          ANTHROPIC_API_KEY: ${{ vars.MCA_WRITER == 'on' && secrets.ANTHROPIC_API_KEY || '' }}
+          DAY: ${{ steps.gate.outputs.day }}
+        run: .venv/bin/mca write "$DAY" --nightly --reports reports
       - uses: actions/upload-artifact@v4
         if: steps.gate.outputs.go == 'true' && always()
         with:

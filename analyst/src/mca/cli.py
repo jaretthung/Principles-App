@@ -377,6 +377,55 @@ def cmd_write_send(a, s) -> int:
     return 0 if result["ok"] else 1
 
 
+def cmd_write_nightly(a, s) -> int:
+    """The nightly writer (brief/nightly.py): off unless MCA_WRITER is "on"; writes and saves one day's brief."""
+    import os
+
+    from .brief import nightly, send
+
+    if not nightly.enabled():
+        print(f"{nightly.SWITCH} is not 'on': the nightly writer is off. Nothing sent, nothing saved.")
+        return 0
+    if len(a.dates) != 1:
+        print("--nightly takes exactly one date.")
+        return 2
+    day = a.dates[0]
+    store = _store(s)
+
+    def client():
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            raise RuntimeError("ANTHROPIC_API_KEY is empty in the writer step")
+        import anthropic
+
+        return anthropic.Anthropic(max_retries=2)   # reads the key itself; never printed
+
+    try:
+        inst = store.instruments()
+    except Exception:  # noqa: BLE001 - names only
+        inst = None
+    out = nightly.run(store, day, client, force=a.force, model=a.model, instruments=inst)
+    rep = Path(a.reports)
+    rep.mkdir(parents=True, exist_ok=True)
+    (rep / f"writer-nightly-{day}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False, default=str) + "\n")
+    line = f"{day}: {out['action']}" + (f" ({out['note']})" if out.get("note") else "")
+    if out.get("usage", {}).get("fallback_reason"):
+        line += f": written by code because {nightly.REASONS[out['usage']['fallback_reason']]}"
+    if out.get("usage"):
+        line += f"; cost ${out['usage']['cost_usd']:.4f}"
+    print(line)
+    md = send.summary(out["result"]) if out.get("result", {}).get("sent") else line
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write(md + "\n")
+    reason = (out.get("usage") or {}).get("fallback_reason")
+    if out["action"] == "none" or reason in ("failed", "unreachable") or not out["ok"]:
+        print(f"::error::the {day} brief needs a person: {line}")
+        return 1
+    if reason:
+        print(f"::warning::{line}")
+    return 0
+
+
 def cmd_write(a, s):
     """The writer. --dry-run: build the two requests for each day, write them, and estimate the cost; nothing
     is sent. --send: one day's calls (cmd_write_send)."""
@@ -384,6 +433,8 @@ def cmd_write(a, s):
 
     if a.send:
         return cmd_write_send(a, s)
+    if a.nightly:
+        return cmd_write_nightly(a, s)
     if not a.dry_run:
         print("Give --dry-run (build and estimate, sends nothing) or --send (one day, paid; manual workflow only).")
         return 2
@@ -778,6 +829,9 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--dry-run", action="store_true", help="build the requests and stop")
     mode.add_argument("--send", action="store_true",
                       help=f"send one day's calls; needs {SEND_SWITCH}=1 and ANTHROPIC_API_KEY (manual workflow)")
+    mode.add_argument("--nightly", action="store_true",
+                      help="write and save the day's brief (daily.yml); off unless MCA_WRITER is 'on'")
+    wr.add_argument("--force", action="store_true", help="with --nightly: write again over a kept brief")
     wr.add_argument("--month-to-date", type=float, default=0.0, help="spend so far this month, USD, for the guard")
     wr.add_argument("--recompute", action="store_true",
                     help="with --send: rebuild the day's pack in memory with today's code (nothing saved)")

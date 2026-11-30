@@ -96,11 +96,12 @@ def test_main_writes_the_step_outputs(tmp_path):
     out = tmp_path / "out"
     env = {"GITHUB_EVENT_NAME": "schedule", "SCHEDULE": E00, "RUN_DATE": "", "GITHUB_OUTPUT": str(out)}
     gate.main(env, datetime(2026, 12, 8, 0, 15, tzinfo=UTC), io.StringIO())
-    assert out.read_text() == "go=true\nargs=run --reports reports --skip-if-saved --final\nwatch_args=\n"
+    assert out.read_text() == ("go=true\nargs=run --reports reports --skip-if-saved --final\nwatch_args=\n"
+                               "day=2026-12-07\n")   # 19:15 EST on the 7th
     out.unlink()
     env["GITHUB_EVENT_NAME"] = "schedule"
     gate.main(env, datetime(2026, 12, 8, 5, 1, tzinfo=UTC), io.StringIO())    # 00:01 EST
-    assert out.read_text() == "go=false\nargs=\nwatch_args=--late-final\n"
+    assert out.read_text() == "go=false\nargs=\nwatch_args=--late-final\nday=\n"
 
 
 def test_it_runs_with_the_standard_library_alone(tmp_path):
@@ -122,7 +123,11 @@ def test_daily_yml_uses_the_gate_and_its_entries():
     after = text.split("python3 -I src/mca/gate.py", 1)[1]
     steps = re.split(r"\n      - ", after)[1:]
     assert [("go == 'true'" in st, "always()" in st) for st in steps] == [
-        (False, False), (False, False), (True, False), (True, True), (False, True)]
+        (False, False), (False, False), (True, False), (True, False), (True, True), (False, True)]
+    # the writer: only when the switch is on, and only that step sees the key
+    assert "vars.MCA_WRITER == 'on'" in steps[3] and "--nightly" in steps[3]
+    assert [i for i, st in enumerate(steps) if "ANTHROPIC_API_KEY" in st] == [3]
+    assert "secrets.ANTHROPIC_API_KEY" not in text.split("Write the brief", 1)[0]
     assert "run: .venv/bin/mca $MCA_ARGS" in steps[2] and "MCA_ARGS: ${{ steps.gate.outputs.args }}" in steps[2]
     assert "run: .venv/bin/mca watchdog $WATCH_ARGS" in steps[-1]
     assert "WATCH_ARGS: ${{ steps.gate.outputs.watch_args }}" in steps[-1]

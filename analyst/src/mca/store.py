@@ -58,6 +58,24 @@ class Store(Protocol):
     def has_day(self, day) -> bool: ...
     def day_status(self, day) -> str | None: ...
     def load_pack(self, day) -> dict | None: ...
+    def save_brief(self, date, draft: dict, usage: dict | None = None) -> dict: ...
+    def brief_state(self, day) -> dict | None: ...
+    def month_spend(self, now=None) -> float: ...
+
+
+def _spent_this_month(entries, now) -> float:
+    """The cost of the writer runs in `entries` (a row's usage list) that ran in `now`'s UTC month."""
+    now = pd.Timestamp(now if now is not None else pd.Timestamp.now(tz="UTC"))
+    now = now.tz_convert("UTC") if now.tzinfo else now.tz_localize("UTC")
+    total = 0.0
+    for e in entries or []:
+        at = pd.Timestamp(e.get("at")) if e.get("at") else None
+        if at is None:
+            continue
+        at = at.tz_convert("UTC") if at.tzinfo else at.tz_localize("UTC")
+        if (at.year, at.month) == (now.year, now.month):
+            total += float(e.get("cost_usd") or 0.0)
+    return round(total, 6)
 
 
 # A brief rendered from a pack with no stored hash could not show which pack it was checked against.
@@ -309,7 +327,7 @@ class CacheStore:
         (out / f"{d}.txt").write_text(report_text)
         (out / f"{d}.json").write_text(json.dumps(pack, indent=1))  # last: its presence means the day is saved
 
-    def save_brief(self, date, draft: dict) -> dict:
+    def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None) -> dict:
         """As PgStore.save_brief, into results/<date>.brief.json beside the stored pack."""
         from .brief import render, validate
 
@@ -318,12 +336,32 @@ class CacheStore:
         hp = self.root / "results" / f"{d}.pack_hash"
         if not hp.exists():
             raise RuntimeError(_NO_HASH.format(d=d))
-        r = render(draft, pack, pack_hash=hp.read_text().strip())
+        r = render(draft, pack, pack_hash=hp.read_text().strip(), source_dates=source_dates)
         v = validate(draft, pack, r, instruments=self.instruments())
-        (self.root / "results" / f"{d}.brief.json").write_text(json.dumps(clean({
+        path = self.root / "results" / f"{d}.brief.json"
+        before = json.loads(path.read_text()).get("usage") if path.exists() else None
+        path.write_text(json.dumps(clean({
             "draft": draft, "rendered": r.to_dict(), "text_final": r.text(), "validator": v,
-            "status": "validated" if v["ok"] else "rejected"}), indent=1))
+            "status": "validated" if v["ok"] else "rejected",
+            "pack_hash": hp.read_text().strip(),
+            "usage": (before or []) + ([usage] if usage else [])}), indent=1))
         return v
+
+    def brief_state(self, day) -> dict | None:
+        """The stored brief for `day`: status, whether it was rendered from the pack stored now, its usage."""
+        d = str(pd.Timestamp(day).date())
+        path, hp = self.root / "results" / f"{d}.brief.json", self.root / "results" / f"{d}.pack_hash"
+        if not path.exists():
+            return None
+        b = json.loads(path.read_text())
+        current = hp.exists() and b.get("pack_hash") == hp.read_text().strip()
+        return {"status": b.get("status"), "rendered": bool(b.get("rendered")) and current,
+                "usage": b.get("usage") or []}
+
+    def month_spend(self, now=None) -> float:
+        """What the writer spent this UTC month, over every stored brief's usage."""
+        return round(sum(_spent_this_month(json.loads(p.read_text()).get("usage"), now)
+                         for p in (self.root / "results").glob("*.brief.json")), 6)
 
 
 # ------------------------------------------------------------- Postgres store
@@ -578,15 +616,42 @@ class PgStore:
 
 
     def has_brief_columns(self) -> bool:
-        """Whether migration 20261129000400 (briefs.draft, rendered, pack_hash) has been applied."""
-        return {"draft", "rendered", "pack_hash"} <= set(self._columns("briefs"))
+        """Whether migration 20261129000400 (briefs.draft, rendered, pack_hash, usage) has been applied."""
+        return {"draft", "rendered", "pack_hash", "usage"} <= set(self._columns("briefs"))
 
-    def save_brief(self, date, draft: dict) -> dict:
+    def brief_state(self, day) -> dict | None:
+        """The stored brief for `day`: status, whether a render for the pack stored now is there (save_day clears
+        it when the pack changes), and its usage list. None if the day has no row or the columns are missing."""
+        if not self.has_brief_columns():
+            return None
+        with self.conn.cursor() as cur:
+            cur.execute("select status, rendered is not null, usage from briefs where date = %s",
+                        (pd.Timestamp(day).date(),))
+            row = cur.fetchone()
+        self.conn.rollback()
+        if not row:
+            return None
+        usage = row[2] if isinstance(row[2], list) or row[2] is None else json.loads(row[2])
+        return {"status": row[0], "rendered": bool(row[1]), "usage": usage or []}
+
+    def month_spend(self, now=None) -> float:
+        """What the writer spent this UTC month: the cost of every usage entry that ran this month."""
+        if not self.has_brief_columns():
+            return 0.0
+        with self.conn.cursor() as cur:   # a row a trading day: small enough to read whole
+            cur.execute("select usage from briefs where usage is not null")
+            rows = cur.fetchall()
+        self.conn.rollback()
+        return round(sum(_spent_this_month(r[0] if not isinstance(r[0], str) else json.loads(r[0]), now)
+                         for r in rows), 6)
+
+    def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None) -> dict:
         """Render and validate `draft` against the stored pack for `date` and store all of it at once.
 
         draft, rendered, text_final and validator come from one render of the
         pack in the row, so they cannot disagree. Status: validated or rejected.
-        Returns the validator's findings.
+        `usage` (one writer run: written_by, cost, tokens ...) is appended to the
+        row's usage list, never replacing it. Returns the validator's findings.
         """
         from .brief import render, validate
 
@@ -602,12 +667,13 @@ class PgStore:
                 if row[1] is None:
                     raise RuntimeError(_NO_HASH.format(d=date))
                 pack = row[0] if isinstance(row[0], dict) else json.loads(row[0])
-                r = render(draft, pack, pack_hash=row[1])  # the stored hash, not a fresh one
+                r = render(draft, pack, pack_hash=row[1], source_dates=source_dates)  # the stored hash, not a fresh one
                 v = validate(draft, pack, r, instruments=instruments)
                 cur.execute("update briefs set draft = %s, rendered = %s, text_final = %s, validator = %s, status = %s, "
-                            "updated_at = now() where date = %s",
+                            "usage = coalesce(usage, '[]'::jsonb) || %s::jsonb, updated_at = now() where date = %s",
                             (json.dumps(draft), json.dumps(clean(r.to_dict())), r.text(), json.dumps(clean(v)),
-                             "validated" if v["ok"] else "rejected", date))
+                             "validated" if v["ok"] else "rejected", json.dumps(clean([usage] if usage else [])),
+                             date))
             self.conn.commit()
         except Exception:
             self.conn.rollback()  # never leave the row locked

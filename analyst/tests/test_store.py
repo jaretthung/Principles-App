@@ -507,3 +507,27 @@ def test_pg_a_recompute_deletes_only_its_own_day_and_events(pg_url, panel, plant
         assert cur.fetchall() == [(pytest.approx(0.001), pytest.approx(0.002))]
     s.conn.commit()
     s.close()
+
+
+def test_usage_is_appended_and_summed_by_month(pg_url, panel, plants):
+    """The nightly writer's record: each run appended to briefs.usage, the month's spending summed from it."""
+    from mca.brief import sample
+    from mca.pipeline import run_day
+
+    res = run_day(panel, plants.quiet[0])
+    draft = sample.sample_draft(json.loads(json.dumps(res.data_pack())))
+    s = st.PgStore(pg_url)
+    s.save_day(res, "report")
+    d = res.date.date()
+    assert s.brief_state(d) == {"status": "stats_only", "rendered": False, "usage": []}
+    s.save_brief(d, draft, usage={"at": "2026-12-02T23:30:00+00:00", "written_by": "model", "cost_usd": 1.25})
+    s.save_brief(d, draft, usage={"at": "2026-12-03T00:30:00+00:00", "written_by": "code", "cost_usd": 0.0})
+    s.save_brief(d, draft)   # a save with no run adds nothing
+    state = s.brief_state(d)
+    assert state["status"] == "validated" and state["rendered"]
+    assert [u["written_by"] for u in state["usage"]] == ["model", "code"]
+    assert s.month_spend("2026-12-15T00:00:00Z") == pytest.approx(1.25)
+    assert s.month_spend("2027-01-02T00:00:00Z") == 0.0
+    s.save_day(res, "report")   # the same pack: the render stays
+    assert s.brief_state(d)["rendered"]
+    s.close()
