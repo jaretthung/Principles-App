@@ -1,0 +1,309 @@
+import type { WrittenRow } from "./written";
+/**
+ * The shape of `briefs.data_pack`, as written by analyst/src/mca/pipeline.py.
+ * Only the fields the reading view uses are typed; the rest pass through.
+ * Any number may be null: the analyst turns NaN and infinity into null.
+ */
+
+export type Num = number | null;
+
+export type Verdict = "quiet" | "busy" | "unusual";
+export type BriefStatus = "stats_only" | "drafted" | "validated" | "rejected";
+
+export interface CheckCount {
+  tests: number;
+  flags: number;
+  expected: number;
+}
+
+export interface Chance extends CheckCount {
+  verdict: Verdict;
+  headline: string;
+  by_check: Record<string, CheckCount>;
+}
+
+export interface CheckResult {
+  check: string;
+  subject: string;
+  value: Num;
+  z: Num;
+  percentile: Num;
+  n_history: number;
+  /** Prior days at least as extreme, ties counted whole (analyst 4b8a79c). Absent in older packs. */
+  n_as_extreme?: number;
+  direction: number;
+  alpha: number;
+  flagged: boolean;
+  tail: number;
+  detail: Record<string, unknown>;
+}
+
+export interface Card {
+  /** Stable slug id from the analyst (bc4233e), e.g. "broken-pair-spy-tlt". Absent in older packs. */
+  id?: string;
+  check: string;
+  label: string;
+  subject: string;
+  /** The name to print ("SPY and TLT", "market breadth"). `subject` is an id. Absent in older packs. */
+  display?: string;
+  /** The instrument, or null (or absent) for a pair or the whole market. */
+  ticker?: string | null;
+  lead: CheckResult;
+  members: string[];
+  member_checks: { subject: string; check: string; tail: number }[];
+  grouped_because: string;
+  /** What the flagged number measures, e.g. "distance from 200-day average" (analyst 2ddbe01). */
+  flag_measures?: string;
+  split?: Split | null;
+  similar_trigger?: SimilarTrigger | null;
+}
+
+/** One day's return split into market + sector + leftover (analyst stats/decompose.py). The parts add to the return. */
+/** Whether a piece of evidence explains the flagged number, or only gives context for today (analyst 2ddbe01). */
+export type EvidenceRelation = "explains_flag" | "context";
+
+export interface Split {
+  about?: string;
+  relation?: EvidenceRelation;
+  ticker: string;
+  return: Num;
+  market: Num;
+  sector: Num;
+  leftover: Num;
+  beta_market?: Num;
+  sector_fund?: string | null;
+  beta_sector?: Num;
+}
+
+/** What followed, by horizon in trading days ("1", "5", "20", "60"), beside every ordinary day. */
+export type Outcomes = Record<string, { analogs: Outcome; ordinary: Outcome }>;
+
+/** Every past day matching a plain rule (an event study), e.g. "days when HD rose at least 3.0 typical daily moves". */
+export interface SimilarTrigger {
+  about?: string;
+  relation?: EvidenceRelation;
+  rule: string;
+  /** The most recent matching days, at most 40 (analyst pipeline.SHOWN_CASES). */
+  dates: string[];
+  outcomes: Outcomes;
+  /** Every match, the same set the outcomes summarise (analyst b7af310). */
+  n_matches?: number;
+  /** The oldest match. */
+  first_date?: string;
+  /** Each listed day's return after each horizon; null where the window had not ended by the day. */
+  cases?: { date: string; returns: Record<string, Num> }[];
+}
+
+export interface Outcome {
+  n: number;
+  median: Num;
+  p10: Num;
+  p90: Num;
+  share_up: Num;
+}
+
+export interface GlanceRow {
+  ticker: string;
+  return: Num;
+  z: Num;
+  percentile: Num;
+  n_history?: number;
+  n_as_extreme?: number;
+  history_since?: string | null;
+}
+
+export interface MacroGlance {
+  vix?: number;
+  vix_change?: number;
+  y2?: number;
+  y2_change_bp?: number;
+  y2_as_of?: string;
+  y10?: number;
+  y10_change_bp?: number;
+  y10_as_of?: string;
+  y30?: number;
+  y30_change_bp?: number;
+  y30_as_of?: string;
+}
+
+export interface DataQualityRow {
+  ticker: string;
+  return: Num;
+  reason: string;
+}
+
+export interface SectorRow {
+  sector: string;
+  ticker: string;
+  return: Num;
+  vs_spy: Num;
+  z: Num;
+  percentile: Num;
+  n_history?: number;
+  n_as_extreme?: number;
+  history_since?: string | null;
+}
+
+/** An S&P 500 member ranked by contribution = index weight x return. */
+export interface IndexDriver {
+  ticker: string;
+  weight: Num;
+  return: Num;
+  contribution: Num;
+  sector?: string | null;
+}
+
+export interface Mover {
+  ticker: string;
+  return: Num;
+  z: Num;
+  percentile: Num;
+  n_history?: number;
+  n_as_extreme?: number;
+  history_since?: string | null;
+  sector?: string | null;
+}
+
+export interface Comovement {
+  /** Groups trading as one over the past 60 days. */
+  packs_60d?: string[][];
+  /** Pairs whose 60-day correlation changed most over the past week. */
+  changes_week?: { a: string; b: string; corr_now: Num; corr_before: Num; change: Num }[];
+  /** corr(leader yesterday, follower today), kept only past a multiple-testing bar. */
+  lead_lag_250d?: { leader: string; follower: string; corr: Num; n: number }[];
+}
+
+/** A calendar event (FRED release, FOMC statement). Fields beyond these pass through. */
+export interface CalendarEvent {
+  event_key?: string | null;
+  name?: string | null;
+  date?: string | null;
+  time_et?: string | null;
+  actual?: number | string | null;
+  expected?: number | string | null;
+  source?: string | null;
+  source_url?: string | null;
+}
+
+export interface Reaction {
+  event_key?: string | null;
+  date?: string | null;
+  ticker: string;
+  timing?: string | null;
+  r_30m: Num;
+  r_close: Num;
+  r_next_day: Num;
+}
+
+export interface Analogs {
+  method?: string;
+  days: { date: string; distance: Num; features_used?: number }[];
+  outcomes_spy?: Outcomes | null;
+}
+
+export interface Edge {
+  ticker: string;
+  edge: string;
+  close?: Num;
+}
+
+export type BenchmarkState = "ok" | "gap" | "unchecked";
+
+/** One day a fund's return parted from its index's by more than the tolerance. gap = fund - index. */
+export interface BenchmarkGap {
+  date: string;
+  fund_return: Num;
+  index_return: Num;
+  gap: Num;
+}
+
+export interface BenchmarkComparison {
+  fund: string;
+  /** "members" (the index rebuilt from its members) or a FRED series id. */
+  against: string;
+  index: string;
+  state: BenchmarkState;
+  state_today?: BenchmarkState;
+  days_compared: number;
+  last_compared: string | null;
+  gaps: BenchmarkGap[];
+}
+
+/** Does SPY (and QQQ, DIA) track its index? analyst stats/benchmark.py. */
+export interface Benchmark {
+  /** Over the window from..to (about five trading days). */
+  state: BenchmarkState;
+  /** Today only. */
+  state_today?: BenchmarkState;
+  from?: string;
+  to?: string;
+  tolerance?: number;
+  note?: string | null;
+  comparisons?: BenchmarkComparison[];
+}
+
+export interface DataPack {
+  date: string;
+  chance: Chance;
+  glance: GlanceRow[];
+  macro_glance: MacroGlance;
+  cards: Card[];
+  data_quality: DataQualityRow[];
+  /** Context. Optional so a pack missing a section still renders; the page shows the section as empty. */
+  sector_table?: SectorRow[];
+  index_drivers?: IndexDriver[];
+  movers_by_rarity?: Mover[];
+  comovement?: Comovement | null;
+  events_today?: CalendarEvent[];
+  events_next?: CalendarEvent[];
+  reactions?: Reaction[];
+  features?: Record<string, Num>;
+  analogs?: Analogs | null;
+  edges?: Edge[];
+  benchmark?: Benchmark | null;
+  news?: NewsCoverage | null;
+  completeness?: Completeness | null;
+  [key: string]: unknown;
+}
+
+/** Which news-coverage topics had data for the day (analyst shape change 4). Key the display on `check`. */
+export interface NewsCoverage {
+  check?: "ran" | "partial" | "did_not_run" | string;
+  topics?: number;
+  with_data_today?: number;
+  missing_today?: string[];
+  note?: string | null;
+}
+
+/**
+ * Whether every fetch for the day succeeded (analyst shape change 5): true,
+ * false with one reason per failure, or null on a pack the daily run did not
+ * save (the reason says so).
+ */
+export interface Completeness {
+  complete: boolean | null;
+  reasons?: string[];
+  /** Optional sources with no key: not a failure. */
+  not_configured?: string[];
+}
+
+/** One row of the `briefs` table. */
+export interface Brief {
+  date: string;
+  status: BriefStatus;
+  /** "sha256:…" of the pack, computed once when it was saved (analyst brief.pack_hash). */
+  pack_hash?: string | null;
+  data_pack: DataPack;
+  /** The written brief (Phase 2), when one exists. Shown only if lib/written.ts passes it. */
+  written?: WrittenRow | null;
+}
+
+/** What the day list needs, without the whole data pack. */
+export interface BriefSummary {
+  date: string;
+  status: BriefStatus;
+  verdict: Verdict;
+  flags: number;
+  expected: number;
+  tests: number;
+}

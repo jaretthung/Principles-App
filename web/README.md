@@ -1,0 +1,378 @@
+# Reading view
+
+The web app for reading each day's brief. Built with Next.js (App Router).
+It runs in one of two modes, and you choose which:
+
+- **Fixtures:** saved synthetic briefs. No database, no keys, no sign-in. This is
+  what `npm run dev` shows, and what the tests and the demo use.
+- **Live:** the `briefs` table in Supabase. Every page needs a signed-in reader,
+  who signs in with a six-digit code sent by email.
+
+```bash
+cd web && npm ci
+```
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3000/days.
+
+## What it shows
+
+- **Trading days** (`/days`): every day with its verdict (quiet, busy, unusual),
+  how many moves were flagged, and how many chance alone would flag.
+- **A day** (`/days/YYYY-MM-DD`):
+  1. **The written brief,** when there is one: the headline and summary, and
+     a link that goes straight to the cards (moving keyboard focus there).
+  2. **Chance panel.** Every test run that day is one cell, flagged tests are
+     filled in, and an outline marks how many chance alone would flag.
+  3. **Notices, only when needed:** moves held back as suspect data, and
+     index-fund gaps. A gap today is a full notice, because it changes how
+     today's figures read. A gap only on earlier days of the window is one
+     dated line, with the detail behind a disclosure.
+  4. **Cards,** rarest first. The intro says only how flags became cards; the
+     count against chance is the panel's.
+  5. **What to watch next and the sources,** when the brief has them.
+  6. **The day at a glance:** reference figures, after the cards. Its footnote
+     holds the one definition of "robust z"; each card's "Robust z" links
+     there.
+  7. **More about the day.** Nine sections, closed by default, each with a
+     one-line hint: sectors, what moved the S&P 500, the rarest moves in the
+     S&P 500, what moved together, events and reactions, past days with similar
+     conditions, 52-week highs and lows, the next session, and how the checks
+     work. Nothing in them is a flag.
+
+  Each card reads in one order: what happened, how rare it was, why, and what
+  backs it up. The evidence is two charts, both with every number printed
+  beside them:
+  - **Where the move came from:** the market's share, the sector's share and
+    the company's own, as bars from one zero line.
+  - **Past days like this:** what followed similar past days, as the range
+    8 in 10 fell within plus the median, beside all days, on one shared scale.
+    Fewer than 10 past cases carries a plain warning.
+
+## The written brief (Phase 2)
+
+When a day has a written brief (shape `brief-draft/3`) that passes every
+check, the day page shows:
+
+- a line above the headline when **code wrote it without the model**
+  (`written_by: "code"`), with the reason from `fallback_reason`;
+- its **headline and summary** at the top, under the date, then **what drove
+  the day** (`day_cause`, under its own `label`);
+- on **each card**, its title, what happened, and a "Why" with the basis in
+  words (beside a small shape, never colour alone), above the evidence;
+- **what to watch next**, and the **sources**, at the end.
+
+A cause, the day's or a card's, is drawn in two blocks that never mix:
+
+- **What a source reported** (`reported`), with a solid rule. Every sentence
+  in it cites a source or is a fact code wrote.
+- **Our reading** (`reading`), with a dashed rule, under `reading_label`
+  ("Our reading, not confirmed by a source"). It is the writer's inference.
+- The **channel** (how the cause reached the price) goes in the reported
+  block only when `channel_sourced` is true; otherwise it opens the reading.
+- Two small labels: the **kind of cause** (`cause_type`, in plain words) and,
+  on a card, its **place in the day** (`relation_to_day`). `none_found` and
+  `no_day_driver` show no label, since the basis and the day's cause already
+  say so. `via` is data only and never shown.
+- When a card's cause timing is `unclear`, `unchecked` or `stale`, one line
+  says the timing was not confirmed, with the reason. The day's cause has no
+  such line: it is never timed against one instrument, so it would show every day.
+
+The written card is joined to the pack card by id. When a day has no written
+brief, the page is exactly the statistics-only page.
+
+- **The text is shown as given.** Each field is a list of segments whose
+  `text` the analyst's renderer already formatted. The app never reformats a
+  `value`. A value segment is a plain `<span class="seg-value">` in tabular
+  figures, so it copies as ordinary text. Its `path` is kept as `data-path`,
+  and nothing else uses it.
+- **Citations count from 1.** A segment with `format: "source"` and `value: N`
+  links to `sources[N - 1]`, as `analyst/schema/README.md` says. Its accessible
+  name is "[N] publisher: “title”", and it opens with `rel="noopener noreferrer"`.
+- **A fact is a clause code wrote** (`{text, ref, facts}`): shown as `text`, in
+  tabular figures (`seg-value seg-fact`), like any value.
+- **Sources are listed in the order a reader first meets them**, so a
+  citation's number is its place in the list. Each reads: publisher, the title
+  in quotation marks (it is a quotation), then the date. The date is shown when
+  `date_status` is "confirmed", with "(date from the link)" when it is
+  "from the link", and not at all when it is "not confirmed". A source with no
+  `date_status` (the fixtures) shows `published`.
+- **"No cause found" is an outcome, not a fault.** All three bases (reported,
+  inferred, unexplained) share one neutral style.
+- **Prose fails closed** (`lib/written.ts`). The brief is withheld, and the day
+  shows its statistics with a short notice, when any of these is true:
+  - the renderer reported problems;
+  - the validator did not pass it;
+  - it is for another day, or in an unknown shape version;
+  - it was rendered from another pack: `rendered.pack_hash` is not the stored
+    hash of the pack beside it, or the pack has no stored hash. Both are
+    stored strings, compared as they are and never recomputed;
+  - its card ids and the pack's differ either way;
+  - a segment did not render (`[?]` or an error);
+  - a citation points at no source, or a source link is not http(s);
+  - a basis, cause type or relation to the day is unknown;
+  - the day's cause is missing or unlabelled;
+  - a cause has neither reported nor read text, or a reading has no label;
+  - a reported cause came too late or after the close (`cause_fit`; the
+    validator withholds these too);
+  - it does not say who wrote it, or a source's `date_status` is unknown;
+  - the headline is empty.
+
+  The reasons go to the server log, not the page.
+- **Synthetic sources say so, one by one.** A source with `synthetic: true` is
+  tagged "Synthetic example"; the mark comes from the source, not from the file.
+- **Live mode has no written brief yet.** The `briefs` table has no column for
+  it, so the live query does not ask for one. The one place to switch it on is
+  marked `SWITCH: live written briefs` in `lib/briefs.ts`.
+
+Beside the brief, from the data pack:
+
+- **A check that did not run** (`news.check` "did_not_run" or "partial") is
+  one quiet line directly under the chance panel, in the pack's own words, and
+  again under "How the checks work", so no news flag is never read as quiet
+  news. The display keys on `check`, not on the note's wording.
+- **Completeness**: a day with `complete: false` is a notice listing each
+  reason, beside the held-back moves; `complete: null` (a pack the daily run
+  did not save) is one quiet line; a complete day shows nothing.
+- **Robust z** is defined once, under the glance table, in usual daily
+  swings: a robust standard deviation, about two days in three within it.
+
+## Rules the code keeps
+
+- **Numbers come straight from the data pack.** They are formatted in one place,
+  `lib/format.ts`: signed, with a true minus sign (U+2212), and missing values
+  shown as "n/a". No component builds number text by hand.
+- **Rarity is a count of days, not a percentage.** It reads "the most extreme of
+  the 2,520 days on record" or "as extreme on 3 of the past 2,520 days (about 1
+  in 840)", using the analyst's stored `n_as_extreme`. Tables show the same
+  count in a "Days as extreme" column. The count can never claim more days than
+  were actually counted.
+- **Direction is never shown by colour alone.** Every number has a sign, and
+  the sentence says rose or fell. Returns are shown in neutral colours. Blue
+  and orange appear only inside charts, where the side of the zero line and the
+  printed sign say the same thing.
+- **Every chart mark is linear** and starts from a zero line. There are no log
+  scales.
+- **Cards are addressed by the analyst's stable id** (e.g. `size-brk-b`), never
+  by position.
+- **A card is named by its `display`** ("SPY and TLT", "PEP"), never by its
+  `subject`, which is an id ("SPY|TLT", "PEP:200d"). `cardName()` in
+  `lib/describe.ts` falls back to a name made from the id only for older packs.
+- **One module knows where briefs come from:** `lib/briefs.ts`.
+- **Names hold up out of context.** Each card's "Why" heading and "Show N
+  more" control carry visually hidden words naming what they belong to. The
+  "Why" heading's visible word is hidden from screen readers, which hear
+  "Why: {card title}" whole; a hidden suffix beside it is read with a stray
+  space ("Why : …").
+- **A table's scroll box is a tab stop only while it overflows**
+  (`components/ScrollBox.tsx`), so the keyboard never stops on a box that does
+  nothing. Without JavaScript it stays focusable.
+
+## Data
+
+`fixtures/briefs.json` holds five days from the analyst's **synthetic** market:
+two unusual, one busy, two quiet. Each row carries the pack's `pack_hash`,
+computed once when the file is written, as the analyst does when it saves a
+pack. `analyst/tests/test_web_fixtures.py` rebuilds the file and fails if it is
+stale. To regenerate it, run this from the repo root:
+
+```bash
+analyst/.venv/bin/python web/scripts/make_fixtures.py
+```
+
+`fixtures/rendered-briefs.json` holds the written briefs for those same five
+days, and `fixtures/rendered-briefs-invalid.json` two briefs that must be
+withheld (one with renderer problems, one the validator failed). Both are
+byte-for-byte copies of the analyst's files in `analyst/fixtures/`; a unit test
+fails when a copy differs. To copy them again:
+
+```bash
+npm run fixtures:rendered
+```
+
+In fixtures mode only, `MCA_WRITTEN_SAMPLE=render_problems` or
+`validator_errors` swaps in the matching invalid brief, so the end-to-end tests
+can see a withheld day. Any other value is ignored.
+
+## Modes, and why a live site cannot fall back
+
+One setting picks the mode, and `lib/config.ts` checks it on every request:
+
+| `MCA_DATA_SOURCE` | What the app does |
+| --- | --- |
+| `fixtures` | Shows the synthetic fixtures, marked "Synthetic data" in the header. Sign-in is off. |
+| `supabase` | Reads the live `briefs` table. Every page needs a signed-in reader. |
+| unset | Fixtures under `npm run dev`. Under `next start` or a deployment: an error page. |
+| anything else | An error page. |
+
+The app fails closed. In each of these cases it shows only a short "This copy of
+the app isn't set up" page, with no briefs and no fixtures:
+
+- the setting is missing in production, or misspelt
+- `supabase` is chosen without `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`
+- Supabase settings are present while the mode is fixtures
+- a secret or service-role key is anywhere in the app's environment
+
+The Supabase settings are read on the server at request time and never sent to
+the browser. They are deliberately not `NEXT_PUBLIC_` variables.
+
+## Sign-in
+
+- **The code.** `/sign-in` asks for an email address, then for the six-digit
+  code Supabase emails to it (`signInWithOtp` with `shouldCreateUser: false`,
+  then `verifyOtp`). Sign-in never creates an account. "Sign out" is in the
+  header.
+- **One gate.** `requireReader()` in `lib/auth.ts` is the only place that
+  decides who may read. `lib/briefs.ts` calls it before every live query. It
+  checks the access token's signature with `getClaims()` on the server, and
+  sends anyone not signed in to `/sign-in?next=<the page they asked for>`.
+  `proxy.ts` only refreshes the session cookies; it grants nothing.
+- **Row level security stays the last line.** Signed-in readers may select from
+  `briefs`; anonymous requests read nothing.
+- **Nothing reveals whether an address has an account.** An unknown address,
+  sign-ups being off, and Supabase's per-address email limit all read like
+  success: "If you@example.com has an account, we've emailed it a six-digit
+  code." The per-address limit counts here because it only ever fires for
+  addresses that have an account.
+- **Plain error states:**
+  - a wrong or expired code (Supabase does not tell these apart)
+  - too many requests or tries from this connection
+  - a mistyped address or code
+  - Supabase unreachable
+
+  The real reason is logged on the server as an error code and status, never
+  the address.
+
+## Going live: the owner's checklist
+
+These steps are the owner's; nothing in the repo does them.
+
+1. **Put the code in the email.** In the Supabase dashboard, open
+   Authentication → Emails → Templates. Edit both **Magic Link** and
+   **Confirm signup**, replacing each body with:
+   ```html
+   <h2>Your sign-in code</h2>
+   <p>Enter this code to sign in to Market Close Analyst: <strong>{{ .Token }}</strong></p>
+   <p>It works once. If you didn't ask for it, ignore this email.</p>
+   ```
+   Subject: `Your sign-in code`. Without `{{ .Token }}` the email holds only a
+   link, which this app does not use.
+2. **Check the code settings.** In Authentication → Sign In / Providers →
+   Email:
+   - **Email** is enabled.
+   - **Email OTP Length** is 6.
+   - **Email OTP Expiration** is short: 600 seconds (10 minutes) is plenty.
+     It cannot exceed 86,400 seconds.
+3. **Create your account.** In Authentication → Users, choose Add user →
+   Create new user:
+   - Enter your email.
+   - Tick **Auto Confirm User**.
+   - Enter any long random password, then discard it. You will always sign in
+     with the code.
+4. **Turn off sign-ups.** In Authentication → Sign In / Providers, turn off
+   **Allow new users to sign up**. Keep **Allow anonymous sign-ins** off.
+
+   The app already never creates accounts, but anyone holding the publishable
+   key could call Supabase directly. Any signed-in user can read every brief,
+   so the only account should be yours.
+5. **Email delivery.** Supabase's built-in mailer:
+   - sends only to members of your Supabase organisation
+   - sends only a few emails an hour
+
+   Both are fine for one owner. For anyone else, or for more emails, set up
+   custom SMTP under Authentication → Emails → SMTP Settings.
+6. **Set the deployment's environment.** Set these for the production
+   environment, and only these. Never add the secret or service-role key; the
+   app refuses to start if one is present.
+
+   | Name | Value |
+   | --- | --- |
+   | `MCA_DATA_SOURCE` | `supabase` |
+   | `SUPABASE_URL` | Project URL, from the dashboard's Connect button or Project Settings → Data API |
+   | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…`, from Project Settings → API Keys |
+
+   Preview deployments without these settings show the setup page, not data.
+7. **Check that the live read works.** Do these in order:
+   1. Open the site. Any page should go to **Sign in**.
+   2. Enter your email. The page says a code is on its way, and the email
+      arrives with six digits.
+   3. Enter the code. You land on the page you first asked for. The header
+      says "Signed in as …" and there is no "Synthetic data" note.
+   4. Count the rows in **Trading days**. The number should equal the result
+      of `select count(*) from briefs;` in the SQL editor (the list shows the
+      newest 250 at most).
+   5. Open a day. It should show its cards.
+   6. Choose **Sign out**. Opening `/days` should go back to **Sign in**.
+   7. Try an address with no account. The page reads the same as for yours,
+      and no email is sent.
+
+## Tests
+
+```bash
+npm test
+```
+
+```bash
+npm run e2e
+```
+
+- `npm test` runs the unit and component tests:
+  - the formatter: sign, minus sign, n/a, and the top-of-scale and 100%
+    boundary cases
+  - the chart scales and the card sentences
+  - the evidence and context sections, including events, which the synthetic
+    data lacks
+  - the Phase 2 explanation states
+  - the written brief:
+    - that the fixture copy matches the analyst's and joins by card id
+    - the segment renderer, and that values are shown as given
+    - citations numbered from 1, including 0 and out-of-range values
+    - each basis
+    - every reason a brief is withheld, the two invalid samples, and a pack
+      hash that differs or is missing
+    - that a card prints its `display`, never its subject id
+  - sign-in:
+    - every configuration case
+    - the gate, with the Supabase client mocked
+    - every form state and error message
+    - the field markup
+    - that no file in `web/` reads a secret key
+- `npm run e2e` runs the end-to-end tests: every fixture day renders, the quiet
+  wording appears on quiet days, and the card evidence and small-sample warning
+  show where the data has them. With every section open, nothing scrolls
+  sideways at 320px, and axe (WCAG 2.1 A and AA) passes at 320px, on desktop
+  and in dark mode.
+
+  For the written brief, they check:
+  - a day's headline, and each card's own words and basis
+  - the 2023-12-19 citation, its link and accessible name, and its source
+    marked synthetic
+  - the 2024-07-16 inferred cause, and the 2024-10-11 watch-next line with its
+    value
+  - that no card heading prints a subject id
+  - that every written brief fits at 360px
+  - on two more servers of the same build (ports 3103 and 3104,
+    `MCA_WRITTEN_SAMPLE`), each invalid brief: the day reads "Statistics only"
+    with the withheld notice first, none of the prose, every card saying its
+    explanation was held back, and no reason on the page
+
+  For the fund-index check, one fixture day per state (`benchmark.spec.ts`):
+  - a gap today is a notice before the cards
+  - a gap on an earlier day only is one dated line, its detail in a closed
+    disclosure that opens from the keyboard
+  - an unchecked day says so in one quiet line
+  - on an ok day no notice shows
+
+  The same build also runs in live mode against `tests/e2e/mock-supabase.mjs`,
+  a stand-in for the few Supabase endpoints the app calls. There the tests
+  check that:
+  - every page asks for sign-in
+  - the code flow and every error state work
+  - an unknown address reads like a known one
+  - the live day list and a day render once signed in, a day with no written
+    brief, exactly as before
+  - sign-out works
+  - a live server with a missing setting shows only the setup page
