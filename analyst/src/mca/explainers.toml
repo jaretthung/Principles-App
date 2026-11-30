@@ -25,8 +25,7 @@ usually_small = false
 what = """The monthly count of jobs added or lost outside farms (nonfarm payrolls, from a survey of \
 employers), the unemployment rate (from a separate survey of households), and average hourly earnings."""
 who = "The Bureau of Labor Statistics (BLS), part of the US Department of Labor."
-when = """Usually the first Friday of the month at 8:30 a.m. ET, for the month before. Each release also \
-revises payrolls for the two months before that, and an annual benchmark revision comes early each year."""
+when = "Usually the first Friday of the month at 8:30 a.m. ET, for the month before. The two prior months' payrolls are revised, and an annual benchmark revision comes with January's data in February."
 why = """The broadest monthly read on the labor market, which is half of the Federal Reserve's mandate \
 (maximum employment, alongside stable prices), and a driver of wage growth and so of inflation."""
 watch = ["Payrolls, monthly change", "Unemployment rate", "Average hourly earnings, month on month"]
@@ -46,11 +45,9 @@ steps = [
 [CPI]
 name = "Consumer prices (CPI)"
 usually_small = false
-what = """The monthly change in the prices of a basket of goods and services that urban consumers buy, whose weights are updated periodically. \
-"Core" leaves out food and energy, whose prices swing the most, to show the underlying trend."""
+what = "The monthly change in the prices of a basket of goods and services that urban consumers buy, whose weights are updated every year. \"Core\" leaves out food and energy, whose prices swing the most, to show the underlying trend."
 who = "The Bureau of Labor Statistics (BLS)."
-when = """Around the middle of the month at 8:30 a.m. ET, for the month before. Seasonally adjusted figures \
-for recent years are revised once a year, in February."""
+when = "Around the middle of the month at 8:30 a.m. ET, for the month before. Each February, the seasonally adjusted figures for the prior five years are revised."
 why = """The first broad read on inflation each month. The Fed aims for 2% inflation, so a hotter reading can \
 mean rates stay higher for longer."""
 watch = ["Core CPI, month on month", "CPI, year on year"]
@@ -75,8 +72,7 @@ what = """The monthly change in the prices that US producers receive for their g
 demand"). It is often read as a sign of price pressure that may reach consumers later."""
 who = "The Bureau of Labor Statistics (BLS)."
 when = "Around the middle of the month at 8:30 a.m. ET, for the month before, usually within a day or two of CPI."
-why = """A read on cost pressure in the pipeline. Some of its parts (such as airfares and medical services) \
-feed into the Fed's preferred PCE price measure, so forecasters use it to refine their PCE estimates."""
+why = "A read on cost pressure in the pipeline. Some PPI components (such as airline passenger services and physician and hospital care, and the PPI inputs to portfolio-management fees) feed BEA's PCE price index, so forecasters use PPI to refine their PCE estimates."
 watch = ["PPI final demand, month on month", "PPI excluding food and energy, month on month"]
 headline = "PPIFIS"
 higher = "hotter"
@@ -120,8 +116,7 @@ usually_small = false
 what = """The growth in the inflation-adjusted value of everything the US economy produced in a quarter, \
 stated as an annual rate (the quarter's growth compounded over a year)."""
 who = "The Bureau of Economic Analysis (BEA)."
-when = """Quarterly at 8:30 a.m. ET. The advance estimate comes about a month after the quarter ends; the \
-second and third estimates follow a month apart, each revising it."""
+when = "Quarterly at 8:30 a.m. ET. The advance estimate comes near the end of the month after the quarter ends; the second and third estimates come near the end of the following two months, each revising it."
 why = """The broadest measure of growth, though markets often know much of it already from the monthly data, \
 so the advance estimate moves markets most."""
 watch = ["Real GDP, quarter on quarter at an annual rate", "Consumer spending in the quarter"]
@@ -146,9 +141,7 @@ not adjusted for prices, so part of a rise can be inflation."""
 who = "The Census Bureau, part of the US Department of Commerce."
 when = """Around the middle of the month at 8:30 a.m. ET, for the month before (the "advance" estimate, \
 revised in the next releases)."""
-why = """A timely read on consumer spending, the largest part of the US economy. The "control group" \
-forecasters watch (sales excluding auto dealers, gasoline stations, building materials and food services) is \
-closest to the goods spending in GDP."""
+why = "A timely read on consumer spending, the largest part of the US economy. The \"control group\" is an analyst convention, not a figure Census headlines; it leaves out auto dealers, gasoline stations, building materials and food services to approximate the retail data BEA uses for goods spending in GDP."
 watch = ["Retail sales, month on month", "Control group, month on month"]
 headline = "RSAFS"
 higher = "stronger"
@@ -169,7 +162,7 @@ usually_small = true
 what = """The number of people filing a first claim for unemployment benefits in the week (initial claims), \
 and the number still claiming (continuing claims)."""
 who = "The Department of Labor's Employment and Training Administration."
-when = "Every Thursday at 8:30 a.m. ET, for the week that ended the Saturday before."
+when = "Every Thursday at 8:30 a.m. ET (except in holiday weeks), for the week that ended the Saturday before. Continuing claims are for one week earlier than initial claims."
 why = """The most frequent read on layoffs. One week is noisy, so markets react most when claims break out of \
 their recent range."""
 watch = ["Initial claims", "Continuing claims"]
@@ -213,8 +206,7 @@ what = """The monthly change in the output of US factories, mines and electric a
 share of industrial capacity in use (capacity utilization), covering manufacturing, mining and utilities."""
 who = "The Federal Reserve Board (its G.17 release)."
 when = "Around the middle of the month at 9:15 a.m. ET, for the month before. An annual revision is published separately."
-why = """A read on the industrial economy. Factories are a small share of US output, so markets usually react \
-less than to jobs or inflation."""
+why = "A read on the industrial economy. Manufacturing is roughly a tenth of US GDP (about three-quarters of the industrial sector this index covers), so markets usually react less than to jobs or inflation."
 watch = ["Industrial production, month on month", "Manufacturing output, month on month", "Capacity utilization"]
 headline = "INDPRO"
 higher = "stronger"
@@ -232,7 +224,7 @@ usually_small = true
 what = """The number of new homes on which building began in the month, and the number of permits issued for \
 future building, both stated as annual rates."""
 who = "The Census Bureau, with the Department of Housing and Urban Development (the New Residential Construction release)."
-when = "Around the third week of the month at 8:30 a.m. ET, for the month before."
+when = "On the 12th working day of the month, around the third week, at 8:30 a.m. ET, for the month before."
 why = """A read on housing, the part of the economy most sensitive to mortgage rates. Permits point to the \
 building still to come. Monthly figures are noisy and often revised."""
 watch = ["Housing starts", "Building permits"]
@@ -248,14 +240,12 @@ steps = [
 [UMICH_SENTIMENT]
 name = "Consumer sentiment (University of Michigan)"
 usually_small = false
-what = """A monthly survey of how consumers feel about their finances and the economy, and the inflation they \
-expect over the next year and over the next five to ten years."""
+what = "A monthly survey of how consumers feel about their finances and the economy, and the inflation they expect over the next year and over the long run (5 to 10 years)."
 who = "The University of Michigan's Surveys of Consumers."
-when = """Twice a month at 10:00 a.m. ET: a preliminary reading around the middle of the month and a final \
-reading at its end."""
+when = "Twice a month: a preliminary reading in the first half of the month at 10:00 a.m. ET and a final reading about two weeks later."
 why = """Consumers' inflation expectations matter to the Fed, because expected inflation can feed real \
 inflation. Sentiment itself is a weak guide to spending."""
-watch = ["Sentiment index", "1-year inflation expectations", "5-to-10-year inflation expectations"]
+watch = ["Sentiment index", "1-year inflation expectations", "Long-run (5 to 10 years) inflation expectations"]
 headline = ""
 higher = ""
 words = ["inflation expectations higher than expected", "inflation expectations lower than expected"]

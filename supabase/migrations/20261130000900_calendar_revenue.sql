@@ -7,7 +7,7 @@
 
 alter table calendar_events
     add column if not exists revenue_actual   double precision,   -- reported revenue, in dollars
-    add column if not exists revenue_expected double precision;   -- the provider's estimate, in dollars
+    add column if not exists revenue_expected double precision;   -- the provider's revenue estimate, in dollars
 
 comment on column calendar_events.revenue_actual is 'Company revenue as reported (dollars); null for non-earnings rows or until reported';
-comment on column calendar_events.revenue_expected is 'Provider revenue estimate (dollars), named by source; null when none';
+comment on column calendar_events.revenue_expected is 'The provider''s revenue estimate (dollars); the provider is in source; null when none';
