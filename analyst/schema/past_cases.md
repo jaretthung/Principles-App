@@ -14,7 +14,7 @@ past case is researched later, once, with hindsight. Until then `cause` is null,
 |---|---|
 | `dates` | about 504 sessions (two years) of dates, oldest first, ending on the pack's day |
 | `closes` | adjusted closes on those dates, 4 significant figures |
-| `markers` | dates of the card's **own** past cases (relation `own`), to mark on the line |
+| `markers` | dates of the card's **own** past cases (relation `own`) that fall on the chart, to mark on the line; an older case has no marker |
 
 `closes`, every window's `pct` and `swings`, and `outcome` all come from the same series: the stored adjusted
 close (split and dividend adjusted; the raw close where no adjusted one is stored), after the stored price
@@ -42,7 +42,7 @@ Each item:
 | `group` | the industry or sector name for peers; null for own |
 | `move` | `return` (fraction), `z` (in usual daily swings), `benchmark` (ticker or null), `benchmark_return`, `net_return` (return minus the benchmark's) |
 | `market_day`, `spy_z` | true when SPY itself moved 2+ usual daily swings that day. **Show `net_return` beside `return` on a market day**: a "similar move" may just be the market's |
-| `event` | a stored event that day (`event_key`, `name`, `date`, `time_et`) or null. Null for days over ~2 years old means "not known", not "no event" |
+| `event` | a stored event that day (`event_key`, `name`, `date`, `time_et`) or null. For a fund or index, a scheduled release that day counts, except weekly ones (jobless claims). Null for days over ~2 years old means "not known", not "no event" |
 | `outcome` | `swings_1`, `swings_5`, `swings_20`: the move from the case day's close h sessions on, in its usual daily swings (null if not yet known); `follow`, `give_back` (5 sessions on); `pending` |
 | `window` | `offsets` (-5..+20), `pct` (cumulative % from the prior close), `swings`, `benchmark_pct` (the benchmark on the same sessions), `complete`, `sessions_after` |
 | `cause`, `cause_status` | null and "not researched yet" for now; filled from the research table later |

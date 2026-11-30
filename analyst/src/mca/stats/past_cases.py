@@ -27,6 +27,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ..data import fred
 from ..panel import Panel
 from . import robust
 from .analogs import move_cut
@@ -93,7 +94,8 @@ def _benchmark(p: Panel, t: str) -> str | None:
 
 def _event_on(p: Panel, t: str, day: pd.Timestamp, prev: pd.Timestamp | None, own_releases: bool) -> dict | None:
     """A stored event on `t` that could bear on `day`'s move (that day, or after the prior close), or for a fund
-    or an index (`own_releases`) a scheduled release that day."""
+    or an index (`own_releases`) a scheduled release that day. Weekly releases do not count: one falls on about
+    one session in five, so it does not set a day apart."""
     ev = p.events
     if ev is None or ev.empty or "event_key" not in ev.columns:
         return None
@@ -103,7 +105,7 @@ def _event_on(p: Panel, t: str, day: pd.Timestamp, prev: pd.Timestamp | None, ow
     when = (d == day) | ((d == prev) & (t_et == "amc")) if prev is not None else (d == day)
     on_t = (tick == t) & when
     if own_releases:
-        on_t = on_t | (tick.isna() & (d == day))
+        on_t = on_t | (tick.isna() & (d == day) & ~ev["event_key"].isin(fred.WEEKLY))
     hit = ev[on_t.fillna(False).to_numpy()]
     if hit.empty:
         return None
@@ -255,7 +257,7 @@ def _case(cache: Cache, p: Panel, c: dict, asof: pd.Timestamp, spy: _Series | No
 def chart(s: _Series, asof: pd.Timestamp, markers: list[str], n: int = CHART_SESSIONS) -> dict:
     c = s.close.loc[:asof].iloc[-n:]
     return {"dates": [str(d.date()) for d in c.index], "closes": [_sig(v) for v in c.to_numpy()],
-            "markers": markers}
+            "markers": [m for m in markers if m >= str(c.index[0].date())]}
 
 
 def for_card(p: Panel, card: dict, asof, cache: Cache, exclude=()) -> tuple[dict | None, dict | None]:

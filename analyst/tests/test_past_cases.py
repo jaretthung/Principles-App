@@ -132,7 +132,9 @@ def test_the_chart_is_two_years_of_closes_ending_on_the_pack_day_with_its_own_ca
     p, asof, _ = day
     past, ch = _nvda(day)
     assert len(ch["dates"]) == len(ch["closes"]) == pc.CHART_SESSIONS and ch["dates"][-1] == str(asof.date())
-    assert ch["markers"] == [c["date"] for c in past["items"] if c["relation"] == "own"]
+    own = [c["date"] for c in past["items"] if c["relation"] == "own"]
+    assert ch["markers"] == [d for d in own if d >= ch["dates"][0]]                # only dates on the line
+    assert ch["markers"] != own                                                     # this panel has older ones
     assert ch["closes"][-1] == pytest.approx(p.close["NVDA"][asof], rel=1e-3)
 
 
@@ -171,3 +173,14 @@ def test_built_from_a_longer_history_the_card_is_the_same_as_of_its_day(semis, d
     full = pc.for_card(semis, card, asof, pc.Cache(semis))
     assert semis.last_date() > asof
     assert json.dumps(full, sort_keys=True) == json.dumps(pc.for_card(p, card, asof, cache), sort_keys=True)
+
+
+def test_a_weekly_release_does_not_make_a_fund_day_an_event_day(semis, plants):
+    asof = plants.chip_crash
+    p0 = semis.asof(asof)
+    d = p0.dates[-30]
+    for key, want in (("JOBLESS_CLAIMS", None), ("CPI", "CPI")):
+        ev = pd.DataFrame([{"event_key": key, "name": key, "date": d, "time_et": "08:30", "ticker": None}])
+        p = replace(semis, events=ev).asof(asof)
+        got = pc._event_on(p, "XLK", d, p.dates[-31], own_releases=True)
+        assert (got or {}).get("event_key") == want
