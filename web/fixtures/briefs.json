@@ -4,7 +4,7 @@
   {
    "date": "2024-12-03",
    "status": "stats_only",
-   "pack_hash": "sha256:3416f723228827793250793345693f9c7babf4c99c92ccdb0b92e3da750f124c",
+   "pack_hash": "sha256:2b5a9c756e1f48a9f863c1e0cd08601c93723e57ee8ce36663eee2c6d48c0d20",
    "data_pack": {
     "date": "2024-12-03",
     "chance": {
@@ -327,6 +327,13 @@
        "relation": "context"
       },
       "id": "volume-ktos",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": "sector",
+       "peer_group": "Industrials",
+       "peers": 2
+      },
       "timing": {
        "applicable": false,
        "reason": "the flag is about trading volume, not a price move"
@@ -386,6 +393,13 @@
       "ticker": "XLRE",
       "display": "XLRE",
       "id": "volume-xlre",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": null,
+       "peer_group": null,
+       "peers": 0
+      },
       "timing": {
        "applicable": false,
        "reason": "the flag is about trading volume, not a price move"
@@ -448,6 +462,38 @@
        "relation": "context"
       },
       "id": "streak-jnj-200d",
+      "cause_candidates": {
+       "items": [
+        {
+         "kind": "peer_move",
+         "label": "Same-day candidate, not confirmed",
+         "ticker": "LLY",
+         "peer_by": "sector",
+         "group": "Health Care",
+         "return": -0.025970325748701728,
+         "z": -1.8766683550024796,
+         "percentile": 0.9186507936507936,
+         "n_as_extreme": 205,
+         "n_history": 2520
+        },
+        {
+         "kind": "peer_move",
+         "label": "Same-day candidate, not confirmed",
+         "ticker": "ABBV",
+         "peer_by": "sector",
+         "group": "Health Care",
+         "return": -0.03051312364588077,
+         "z": -1.8968672418182777,
+         "percentile": 0.915079365079365,
+         "n_as_extreme": 214,
+         "n_history": 2520
+        }
+       ],
+       "more": 0,
+       "peers_by": "sector",
+       "peer_group": "Health Care",
+       "peers": 7
+      },
       "timing": {
        "applicable": true,
        "status": "small_move",
@@ -938,6 +984,13 @@
        "relation": "explains_flag"
       },
       "id": "own-way-hd",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": "sector",
+       "peer_group": "Consumer Discretionary",
+       "peers": 4
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -1142,6 +1195,11 @@
       }
      }
     ],
+    "cause_candidates": {
+     "label": "Same-day candidate, not confirmed",
+     "rule": "Listed by coincidence in time and industry, not as explanations. Order: events on the card's own names; then events on same-industry S&P 500 members, rarest move first; then same-industry members among the day's rarest movers; then the day's scheduled releases. Only events after the prior close and before today's close are listed. At most 3 per card; `more` counts the rest.",
+     "cap": 3
+    },
     "sector_table": [
      {
       "sector": "Communication Services",
@@ -1874,7 +1932,7 @@
   {
    "date": "2024-10-11",
    "status": "stats_only",
-   "pack_hash": "sha256:ca5be35fd15be63ed1be255480c94587dbf202a9b30f3a22147957fc425b8216",
+   "pack_hash": "sha256:2b8c82f318397949caa26d185c9b92bf24e992ee393ef16d7cc9ce55c6c4ea3c",
    "data_pack": {
     "date": "2024-10-11",
     "chance": {
@@ -2510,6 +2568,50 @@
        "relation": "explains_flag"
       },
       "id": "size-acn",
+      "cause_candidates": {
+       "items": [
+        {
+         "kind": "peer_move",
+         "label": "Same-day candidate, not confirmed",
+         "ticker": "INTC",
+         "peer_by": "sector",
+         "group": "Information Technology",
+         "return": 0.05689737005081841,
+         "z": 3.414105288693842,
+         "percentile": 0.9936507936507937,
+         "n_as_extreme": 16,
+         "n_history": 2520
+        },
+        {
+         "kind": "peer_move",
+         "label": "Same-day candidate, not confirmed",
+         "ticker": "TXN",
+         "peer_by": "sector",
+         "group": "Information Technology",
+         "return": 0.05085318123818894,
+         "z": 3.628177002278166,
+         "percentile": 0.9888888888888889,
+         "n_as_extreme": 28,
+         "n_history": 2520
+        },
+        {
+         "kind": "peer_move",
+         "label": "Same-day candidate, not confirmed",
+         "ticker": "PLTR",
+         "peer_by": "sector",
+         "group": "Information Technology",
+         "return": 0.05857226757524003,
+         "z": 4.3370436511615535,
+         "percentile": 0.9873015873015873,
+         "n_as_extreme": 32,
+         "n_history": 2520
+        }
+       ],
+       "more": 3,
+       "peers_by": "sector",
+       "peer_group": "Information Technology",
+       "peers": 23
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -3127,6 +3229,13 @@
        "relation": "context"
       },
       "id": "streak-tmo",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": "sector",
+       "peer_group": "Health Care",
+       "peers": 7
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -3772,6 +3881,50 @@
        "relation": "explains_flag"
       },
       "id": "size-intc",
+      "cause_candidates": {
+       "items": [
+        {
+         "kind": "peer_move",
+         "label": "Same-day candidate, not confirmed",
+         "ticker": "ACN",
+         "peer_by": "sector",
+         "group": "Information Technology",
+         "return": 0.07725606114035455,
+         "z": 4.61301665375756,
+         "percentile": 0.998015873015873,
+         "n_as_extreme": 5,
+         "n_history": 2520
+        },
+        {
+         "kind": "peer_move",
+         "label": "Same-day candidate, not confirmed",
+         "ticker": "IONQ",
+         "peer_by": "sector",
+         "group": "Information Technology",
+         "return": 0.07240772253500571,
+         "z": 6.3478743201680885,
+         "percentile": 0.9968253968253968,
+         "n_as_extreme": 8,
+         "n_history": 2520
+        },
+        {
+         "kind": "peer_move",
+         "label": "Same-day candidate, not confirmed",
+         "ticker": "ORCL",
+         "peer_by": "sector",
+         "group": "Information Technology",
+         "return": 0.06272809063319507,
+         "z": 4.240903793087514,
+         "percentile": 0.9924603174603175,
+         "n_as_extreme": 19,
+         "n_history": 2520
+        }
+       ],
+       "more": 5,
+       "peers_by": "sector",
+       "peer_group": "Information Technology",
+       "peers": 25
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -4307,6 +4460,13 @@
        "relation": "explains_flag"
       },
       "id": "size-ma",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": "sector",
+       "peer_group": "Financials",
+       "peers": 8
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -4569,6 +4729,50 @@
        "relation": "explains_flag"
       },
       "id": "own-way-avgo",
+      "cause_candidates": {
+       "items": [
+        {
+         "kind": "peer_move",
+         "label": "Same-day candidate, not confirmed",
+         "ticker": "ACN",
+         "peer_by": "sector",
+         "group": "Information Technology",
+         "return": 0.07725606114035455,
+         "z": 4.61301665375756,
+         "percentile": 0.998015873015873,
+         "n_as_extreme": 5,
+         "n_history": 2520
+        },
+        {
+         "kind": "peer_move",
+         "label": "Same-day candidate, not confirmed",
+         "ticker": "IONQ",
+         "peer_by": "sector",
+         "group": "Information Technology",
+         "return": 0.07240772253500571,
+         "z": 6.3478743201680885,
+         "percentile": 0.9968253968253968,
+         "n_as_extreme": 8,
+         "n_history": 2520
+        },
+        {
+         "kind": "peer_move",
+         "label": "Same-day candidate, not confirmed",
+         "ticker": "INTC",
+         "peer_by": "sector",
+         "group": "Information Technology",
+         "return": 0.05689737005081841,
+         "z": 3.414105288693842,
+         "percentile": 0.9936507936507937,
+         "n_as_extreme": 16,
+         "n_history": 2520
+        }
+       ],
+       "more": 6,
+       "peers_by": "sector",
+       "peer_group": "Information Technology",
+       "peers": 25
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -4829,6 +5033,13 @@
        "relation": "context"
       },
       "id": "streak-pep-200d",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": "sector",
+       "peer_group": "Consumer Staples",
+       "peers": 5
+      },
       "timing": {
        "applicable": true,
        "status": "unavailable",
@@ -4842,6 +5053,11 @@
       }
      }
     ],
+    "cause_candidates": {
+     "label": "Same-day candidate, not confirmed",
+     "rule": "Listed by coincidence in time and industry, not as explanations. Order: events on the card's own names; then events on same-industry S&P 500 members, rarest move first; then same-industry members among the day's rarest movers; then the day's scheduled releases. Only events after the prior close and before today's close are listed. At most 3 per card; `more` counts the rest.",
+     "cap": 3
+    },
     "sector_table": [
      {
       "sector": "Information Technology",
@@ -5567,7 +5783,7 @@
   {
    "date": "2024-07-16",
    "status": "stats_only",
-   "pack_hash": "sha256:d422bdae8ccab681a8a3c463751fc6eac1fc7bc61915ffb4c42b0ceb5f1c9895",
+   "pack_hash": "sha256:a74f9647ad5a2435f99201e6ed73b6ca0cd3da79e1d24f07295f32e845b31995",
    "data_pack": {
     "date": "2024-07-16",
     "chance": {
@@ -5855,6 +6071,13 @@
        "b": "TLT"
       },
       "id": "broken-pair-spy-tlt",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": null,
+       "peer_group": null,
+       "peers": 0
+      },
       "timing": {
        "applicable": false,
        "reason": "the flag is about two instruments breaking their usual relationship, not one price move"
@@ -6120,6 +6343,13 @@
        "relation": "context"
       },
       "id": "volume-lqd",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": null,
+       "peer_group": null,
+       "peers": 0
+      },
       "timing": {
        "applicable": false,
        "reason": "the flag is about trading volume, not a price move"
@@ -6789,6 +7019,14 @@
        "relation": "context"
       },
       "id": "volume-xly",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": "fund_sector",
+       "peer_group": "Consumer Discretionary",
+       "peers": 4,
+       "peer_note": "the largest S&P 500 members in Consumer Discretionary by index weight, standing in for the fund's holdings, which are not stored"
+      },
       "timing": {
        "applicable": false,
        "reason": "the flag is about trading volume, not a price move"
@@ -6944,6 +7182,13 @@
        "relation": "explains_flag"
       },
       "id": "size-hyg",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": null,
+       "peer_group": null,
+       "peers": 0
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -7680,6 +7925,13 @@
        "relation": "context"
       },
       "id": "volume-jnj",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": "sector",
+       "peer_group": "Health Care",
+       "peers": 7
+      },
       "timing": {
        "applicable": false,
        "reason": "the flag is about trading volume, not a price move"
@@ -8219,6 +8471,13 @@
        "relation": "context"
       },
       "id": "streak-pm",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": "sector",
+       "peer_group": "Consumer Staples",
+       "peers": 5
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -8672,6 +8931,13 @@
        "relation": "explains_flag"
       },
       "id": "size-vix",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": null,
+       "peer_group": null,
+       "peers": 0
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -9127,6 +9393,13 @@
        "relation": "explains_flag"
       },
       "id": "size-v",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": "sector",
+       "peer_group": "Financials",
+       "peers": 8
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -9331,6 +9604,11 @@
       }
      }
     ],
+    "cause_candidates": {
+     "label": "Same-day candidate, not confirmed",
+     "rule": "Listed by coincidence in time and industry, not as explanations. Order: events on the card's own names; then events on same-industry S&P 500 members, rarest move first; then same-industry members among the day's rarest movers; then the day's scheduled releases. Only events after the prior close and before today's close are listed. At most 3 per card; `more` counts the rest.",
+     "cap": 3
+    },
     "sector_table": [
      {
       "sector": "Communication Services",
@@ -10052,7 +10330,7 @@
   {
    "date": "2024-05-07",
    "status": "stats_only",
-   "pack_hash": "sha256:911c43e2b26f0addf53fd8d11c530a4596cb881c7774ae1dd17713deb66f6190",
+   "pack_hash": "sha256:bc1a783e5c1abdf8be5e2354b527a9491add28340205e4463cc99cb9781b70d5",
    "data_pack": {
     "date": "2024-05-07",
     "chance": {
@@ -10512,6 +10790,13 @@
        "relation": "explains_flag"
       },
       "id": "size-cper",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": null,
+       "peer_group": null,
+       "peers": 0
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -10772,6 +11057,26 @@
        "relation": "context"
       },
       "id": "streak-axp",
+      "cause_candidates": {
+       "items": [
+        {
+         "kind": "peer_move",
+         "label": "Same-day candidate, not confirmed",
+         "ticker": "WFC",
+         "peer_by": "sector",
+         "group": "Financials",
+         "return": 0.023902221105599253,
+         "z": 1.341512457944228,
+         "percentile": 0.8559523809523809,
+         "n_as_extreme": 363,
+         "n_history": 2520
+        }
+       ],
+       "more": 0,
+       "peers_by": "sector",
+       "peer_group": "Financials",
+       "peers": 8
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -10976,6 +11281,11 @@
       }
      }
     ],
+    "cause_candidates": {
+     "label": "Same-day candidate, not confirmed",
+     "rule": "Listed by coincidence in time and industry, not as explanations. Order: events on the card's own names; then events on same-industry S&P 500 members, rarest move first; then same-industry members among the day's rarest movers; then the day's scheduled releases. Only events after the prior close and before today's close are listed. At most 3 per card; `more` counts the rest.",
+     "cap": 3
+    },
     "sector_table": [
      {
       "sector": "Energy",
@@ -11704,7 +12014,7 @@
   {
    "date": "2023-12-19",
    "status": "stats_only",
-   "pack_hash": "sha256:af5e5064def721e2dd54148718748011ecfac3ac4186dde846c90e792460e50f",
+   "pack_hash": "sha256:1af93b42be0fc03a59690d2d002ab1e7645b85e8d739896556dd708b95c49d6b",
    "data_pack": {
     "date": "2023-12-19",
     "chance": {
@@ -12316,6 +12626,13 @@
        "relation": "explains_flag"
       },
       "id": "own-way-smh",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": null,
+       "peer_group": null,
+       "peers": 0
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -12679,6 +12996,13 @@
        "relation": "context"
       },
       "id": "volume-cper",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": null,
+       "peer_group": null,
+       "peers": 0
+      },
       "timing": {
        "applicable": false,
        "reason": "the flag is about trading volume, not a price move"
@@ -12731,6 +13055,14 @@
       "ticker": "XLV",
       "display": "XLV",
       "id": "own-way-xlv",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": "fund_sector",
+       "peer_group": "Health Care",
+       "peers": 8,
+       "peer_note": "the largest S&P 500 members in Health Care by index weight, standing in for the fund's holdings, which are not stored"
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -12981,6 +13313,14 @@
       "ticker": "XLF",
       "display": "XLF",
       "id": "own-way-xlf",
+      "cause_candidates": {
+       "items": [],
+       "more": 0,
+       "peers_by": "fund_sector",
+       "peer_group": "Financials",
+       "peers": 9,
+       "peer_note": "the largest S&P 500 members in Financials by index weight, standing in for the fund's holdings, which are not stored"
+      },
       "timing": {
        "applicable": true,
        "status": "ok",
@@ -13185,6 +13525,11 @@
       }
      }
     ],
+    "cause_candidates": {
+     "label": "Same-day candidate, not confirmed",
+     "rule": "Listed by coincidence in time and industry, not as explanations. Order: events on the card's own names; then events on same-industry S&P 500 members, rarest move first; then same-industry members among the day's rarest movers; then the day's scheduled releases. Only events after the prior close and before today's close are listed. At most 3 per card; `more` counts the rest.",
+     "cap": 3
+    },
     "sector_table": [
      {
       "sector": "Health Care",

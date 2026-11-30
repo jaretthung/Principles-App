@@ -18,7 +18,8 @@ import pandas as pd
 from . import clock
 from .config import Settings
 from .panel import Panel
-from .stats import analogs, benchmark, checks, comovement, decompose, events, features, flags, quality, timing
+from .stats import (analogs, benchmark, candidates, checks, comovement, decompose, events, features, flags, quality,
+                    timing)
 from .stats.types import CheckResult, clean
 
 GLANCE = ["SPY", "QQQ", "IWM", "RSP", "TLT", "HYG", "GLD", "USO", "UUP", "BTC-USD", "SOXX"]
@@ -92,6 +93,7 @@ class DailyResult:
             "benchmark": self.benchmark,
             "news": self.news,
             "cards": self.cards,
+            "cause_candidates": {"label": candidates.LABEL, "rule": candidates.RULE, "cap": candidates.CAP},
             "sector_table": self.sector_table.to_dict("records"),
             "index_drivers": self.drivers.to_dict("records"),
             "movers_by_rarity": self.movers.to_dict("records"),
@@ -399,6 +401,13 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
         events_prior=ev_prior, session=session_info(asof, prior_day),
         held_back=dict(sorted((held_back or {}).items())),
     )
+    try:
+        candidates.attach(result.cards, p, asof, {"date": asof.date().isoformat(), "session": result.session,
+                                                  "events_today": ev_today, "events_prior": ev_prior},
+                          rets, result.movers, exclude=skip)
+    except Exception as e:  # noqa: BLE001 - a reporting aid must never stop the day's run
+        for c in result.cards:
+            c["cause_candidates"] = {"items": [], "more": 0, "error": f"{type(e).__name__}: {e}"[:200]}
     cm_tickers = result.comovement.get("tickers", [])
     if with_relationships and cm_tickers:
         result.relationship_rows = comovement.relationship_rows(rets, tracked_pairs(p, cm_tickers), asof, w.comovement)
