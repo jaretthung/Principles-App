@@ -606,6 +606,45 @@ def cmd_causes(a, s) -> int:
     return 0
 
 
+def cmd_learn(a, s) -> int:
+    """Score the owner's market views and principles (learn.py). Does nothing, and exits 0, while migration
+    20261129000500 is not applied or app_owner is empty. --dry-run computes everything and rolls it back."""
+    from . import learn
+    from .stats import causes
+
+    store = _store(s)
+    conn = getattr(store, "conn", None)
+    if conn is None:
+        print("learn: no database (DATABASE_URL is not set): nothing scored")
+        return 0
+    uid, why = learn.owner(conn)
+    conn.rollback()
+    if uid is None:
+        print(f"learn: {why}")
+        return 0
+    labels, _ = causes.brief_labels(store.stored_briefs())
+    out = learn.run(conn, store.load_panel(), labels, write=not a.dry_run)
+    print(json.dumps(out, indent=1))
+    Path(a.reports).mkdir(parents=True, exist_ok=True)
+    (Path(a.reports) / "learn.json").write_text(json.dumps(out, indent=1) + "\n")
+    return 0
+
+
+def cmd_alfred(a, s) -> int:
+    """Read-only probe: does each release's first print reach FRED's vintages on the release day? About 30 free
+    FRED requests; writes reports/alfred.json; nothing to the store."""
+    from .data import alfred
+
+    if not s.fred_key:
+        print("alfred: FRED_API_KEY is not set")
+        return 1
+    res = alfred.probe(s.fred_key, n=a.n)
+    print(alfred.render(res))
+    Path(a.reports).mkdir(parents=True, exist_ok=True)
+    (Path(a.reports) / "alfred.json").write_text(json.dumps(res, indent=1) + "\n")
+    return 0
+
+
 def cmd_evaluate(a, s):
     """Score drafts (DIR/<date>.draft.json, optional DIR/<date>.search_urls.json) on the fixed days. No model."""
     from .brief import evaluate
@@ -991,6 +1030,16 @@ def main(argv: list[str] | None = None) -> int:
     cs.add_argument("--reports", default="reports")
     cs.add_argument("--no-releases", action="store_true", help="brief labels only")
     cs.set_defaults(fn=cmd_causes)
+    le = sub.add_parser("learn", help="score the owner's market views and principles (needs migration "
+                                      "20261129000500 and app_owner; does nothing without them)")
+    le.add_argument("--reports", default="reports")
+    le.add_argument("--dry-run", action="store_true", help="compute everything, write nothing")
+    le.set_defaults(fn=cmd_learn)
+    al = sub.add_parser("alfred", help="probe: do release first prints reach FRED's vintages on the release day "
+                                       "(read-only, free)")
+    al.add_argument("--n", type=int, default=12, help="release dates per series")
+    al.add_argument("--reports", default="reports")
+    al.set_defaults(fn=cmd_alfred)
 
     ev = sub.add_parser("evaluate", help="score writer drafts on the fixed evaluation days (no model)")
     ev.add_argument("drafts", help="a directory of <date>.draft.json files")

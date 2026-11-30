@@ -81,6 +81,11 @@ jobs:
           ANTHROPIC_API_KEY: ${{ vars.MCA_WRITER == 'on' && secrets.ANTHROPIC_API_KEY || '' }}
           DAY: ${{ steps.gate.outputs.day }}
         run: .venv/bin/mca write "$DAY" --nightly --reports reports
+      # Score the owner's market views and principles (src/mca/learn.py), after the brief so tonight's
+      # labels count. Does nothing, and exits 0, until migration 20261129000500 is applied and app_owner set.
+      - name: Score views and principles
+        if: ${{ !cancelled() && steps.gate.outputs.go == 'true' }}
+        run: .venv/bin/mca learn --reports reports
       - uses: actions/upload-artifact@v4
         if: steps.gate.outputs.go == 'true' && always()
         with:

@@ -6,10 +6,10 @@ on:
       task:
         description: "What to run"
         type: choice
-        options: [check, db-init, bootstrap, verify, replay, calibrate, magnitude, calendar, gdelt, bulkcheck, exdiv, intraday, prices, sectors, write, evalpacks, causes]
+        options: [check, db-init, bootstrap, verify, replay, calibrate, magnitude, calendar, gdelt, bulkcheck, exdiv, intraday, prices, sectors, write, evalpacks, causes, learn, alfred]
         default: replay
       args:
-        description: "Extra arguments, e.g. '--years 25', '2020-03-16 2024-08-05 --dull 5', or for prices 'AAPL,MSFT 2026-06-20 2026-06-30', or for write '2026-11-24 2026-11-27 --dry-run --reports reports' (sends nothing) or '2026-11-24 --send --reports reports' (paid; needs the box below), or for evalpacks dates or nothing (the fixed days; read-only), or for causes nothing or '--no-releases' (read-only)"
+        description: "Extra arguments, e.g. '--years 25', '2020-03-16 2024-08-05 --dull 5', or for prices 'AAPL,MSFT 2026-06-20 2026-06-30', or for write '2026-11-24 2026-11-27 --dry-run --reports reports' (sends nothing) or '2026-11-24 --send --reports reports' (paid; needs the box below), or for evalpacks dates or nothing (the fixed days; read-only), or for causes nothing or '--no-releases' (read-only), or for learn '--dry-run' (writes nothing), or for alfred nothing (read-only probe, free FRED calls)"
         required: false
       send:
         description: "write only: allow the writer's model calls (PAID, one date, $6 cap at the high estimate). Off: no key reaches the job."

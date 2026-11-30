@@ -544,3 +544,26 @@ view is written (`clock.first_close_after` and `clock.sessions_after`):
   `closes_at`.
 
 Until the job runs, the form shows the same rule as an estimate.
+
+### What the daily job scores (`mca learn`)
+
+A step of the Daily close workflow, after the brief. It does nothing, and
+says why, until the migration is applied and `app_owner` is set; it reads
+and writes only the owner's rows, and writes each value once.
+
+- **Market views.** Dates as above, as soon as a view exists. Once the close
+  of `closes_at` is stored: `move` is the % return from the close of
+  `start_date` (for over and under, the instrument's return minus the
+  benchmark's, in percentage points), `hit` whether it went the way the view
+  said. A view on something with no stored prices is voided at its close; a
+  view whose close is still missing five sessions later is voided with the
+  reason in `outcome`.
+- **Principles, history.** `in_sample` is `history_test` as of the last close
+  at or before `created_at`, computed once. A spec the test refuses is
+  recorded as `{"error": ...}`.
+- **Principles, forward.** For each principle not retired and not revised, a
+  `predictions` row (kind "market") for each day after that last close on
+  which its conditions held, at least `min_gap` (default: the horizon)
+  sessions apart, due `horizon` sessions later; scored like a view when due.
+
+`mca learn --dry-run` computes everything and writes nothing.

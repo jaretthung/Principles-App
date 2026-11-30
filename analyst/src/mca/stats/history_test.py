@@ -182,11 +182,7 @@ def run(panel: Panel, spec: dict, asof=None, list_dates: int = 200, labels: list
     serves the brief-label series."""
     spec = validate(dict(spec))
     p = panel.asof(asof) if asof is not None else panel
-    res = Resolver(p, labels)
-    mask = pd.Series(True, index=p.dates)
-    for c in spec["conditions"]:
-        s = res.series(c["series"]).reindex(p.dates)
-        mask &= OPS[c["op"]](s, c["value"]).fillna(False)
+    mask, res = _conditions(p, spec, labels)
     if spec.get("start"):
         mask &= p.dates >= pd.Timestamp(spec["start"])
 
@@ -234,6 +230,22 @@ def run(panel: Panel, spec: dict, asof=None, list_dates: int = 200, labels: list
         "note": ("Fewer than 20 cases: treat the hit rate as a rough guide." if n < 20 else None),
         **(_label_note(res, p) if uses_labels(spec) else {}),
     }
+
+
+def _conditions(p: Panel, spec: dict, labels) -> tuple[pd.Series, Resolver]:
+    res = Resolver(p, labels)
+    mask = pd.Series(True, index=p.dates)
+    for c in spec["conditions"]:
+        s = res.series(c["series"]).reindex(p.dates)
+        mask &= OPS[c["op"]](s, c["value"]).fillna(False)
+    return mask, res
+
+
+def condition_days(panel: Panel, spec: dict, labels: list[dict] | None = None) -> pd.DatetimeIndex:
+    """The days on which every condition held at the close (no horizon, no gap): a principle's forward
+    triggers are taken from these."""
+    mask, _ = _conditions(panel, validate(dict(spec)), labels)
+    return mask.index[mask.to_numpy(dtype=bool)]
 
 
 def _label_note(res: Resolver, p: Panel) -> dict:
