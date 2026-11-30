@@ -77,7 +77,7 @@ def test_every_calendar_key_has_a_complete_entry():
     assert {sid for rows in sp.RELEASES.values() for sid, *_ in rows} <= set(ex.UNITS_WORDS)
     # "beat" and "missed" are for earnings only.
     assert [k for k in text if {"beat", "missed"} & set(text[k]["words"])] == ["EARNINGS"]
-    small = {"PPI", "JOLTS", "INDUSTRIAL_PRODUCTION", "HOUSING_STARTS", "JOBLESS_CLAIMS"}
+    small = {"PPI", "PCE", "JOLTS", "INDUSTRIAL_PRODUCTION", "HOUSING_STARTS", "JOBLESS_CLAIMS"}
     assert {k for k in text if text[k]["usually_small"]} == small
 
 

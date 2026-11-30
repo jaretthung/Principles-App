@@ -53,7 +53,7 @@ RULE = ("Outcome: the first print as published on the release day (ALFRED). Basi
 # What each surprise-table series' number is, in words, for the page.
 UNITS_WORDS = {
     "PAYEMS": "thousand jobs added, change from the month before",
-    "UNRATE": "percent of the labour force",
+    "UNRATE": "percent of the labor force",
     "CPIAUCSL": "percent change from the month before",
     "CPILFESL": "percent change from the month before",
     "PPIFIS": "percent change from the month before",
