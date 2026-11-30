@@ -12,8 +12,10 @@ Errors (the brief is rejected):
   format on a reference (rule bare_value): numbers come only from facts;
 - a number typed in prose, as digits or as number words with a unit, outside
   a reference and outside names (numbers.py). Each rejected span carries a
-  kind (pack_number, external_figure, date, time, other), counted in
-  `rejected_spans` for the evaluation harness;
+  kind (pack_number, external_figure, date, time, magnitude, record, other),
+  counted in `rejected_spans` for the evaluation harness. Size words
+  (ordinals, multiples, fractions, periods: magnitude) and record or
+  superlative words (record) are rejected in all prose, whatever the card;
 - a card's text using another card's facts or references, or any prose using
   `pack.cards` (rule cross_card);
 - a card's what_happened without its kind's lead fact (lead_fact);
@@ -26,8 +28,6 @@ Errors (the brief is rejected):
   of the move (cause_fit too_late or after_close; brief/cause.py).
 
 Warnings (shown to the owner, the brief can still publish):
-- "record", "ever", "unprecedented" in a card whose lead is not the most
-  extreme value on record (n_as_extreme 0);
 - a card's text using its split when the split is context for the flag, not
   an explanation of it;
 - alarm words on a day the verdict calls quiet;
@@ -46,9 +46,8 @@ from .numbers import pack_names, pack_values, typed_spans
 from .refs import REF, RefError, parse
 from .render import CARD_FIELDS, FIELDS, Rendered, render
 
-RECORD = re.compile(r"\b(record|ever|unprecedented|never before|all-time|highest on record|lowest on record)\b", re.I)
 ALARM = re.compile(r"\b(unusual|extraordinary|historic|shock|crash|panic|turmoil|chaos)\b", re.I)
-SPAN_KINDS = ("pack_number", "external_figure", "date", "time", "other")
+SPAN_KINDS = ("pack_number", "external_figure", "date", "time", "magnitude", "record", "other")
 # The leaves a name reference may point at: a reference to anything else is a value, and values are facts.
 NAME_LEAVES = {"display", "ticker", "label", "driver", "a", "b", "sector", "sector_fund", "name"}
 
@@ -145,12 +144,16 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
         words = attribution.unverified_names(segs, pack, known)
         if words:
             unverified.append({"where": where, "words": words})
-        for sp in typed_spans(raw, names, values):
+        for sp in typed_spans(raw, names, values, known.find):
             spans[sp["kind"]] += 1
             what = {"pack_number": "a pack value typed by hand; reference it",
                     "external_figure": "a figure not in the pack; describe it without the number, the source carries it",
                     "date": "a date; reference it with |date or |year",
                     "time": "a clock time; reference the card's timing with |time",
+                    "magnitude": "a size or rank in words (an ordinal, multiple, fraction or period); "
+                                 "a size comes only from a fact",
+                    "record": "a record or superlative claim; how extreme a move was, and over how long, "
+                              "comes only from a fact (its rarity)",
                     "other": "a typed number"}[sp["kind"]]
             errors.append({"where": where, "rule": "typed_number", "kind": sp["kind"],
                            "detail": f"“{sp['text']}”: {what}"})
@@ -160,7 +163,6 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
 
     for rc in r.cards:
         cid, pc = rc["id"], cards[rc["id"]]
-        dc = drafted.get(cid, {})
         expl_sources = [s for s in rc["explanation"] if s.get("format") == "source"]
         if rc["basis"] == "reported" and not expl_sources:
             errors.append({"where": f"cards.{cid}.explanation", "rule": "basis",
@@ -174,13 +176,6 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
                                                               "or cite the earlier cause"})
             elif fit["verdict"] != "fits":
                 warnings.append(msg)
-        if (pc.get("lead") or {}).get("n_as_extreme") != 0:
-            for f in CARD_FIELDS:
-                m = RECORD.search(REF.sub(" ", dc.get(f) or ""))
-                if m:
-                    warnings.append({"where": f"cards.{cid}.{f}", "rule": "record",
-                                     "detail": f"“{m.group(0)}”, but the lead was as extreme on "
-                                               f"{pc['lead'].get('n_as_extreme')} earlier days"})
         lead = facts.lead_name(pc)
         if lead and not any(s.get("ref", "").replace(" ", "") == "{{fact:" + lead + "}}" for s in rc["what_happened"]):
             errors.append({"where": f"cards.{cid}.what_happened", "rule": "lead_fact",

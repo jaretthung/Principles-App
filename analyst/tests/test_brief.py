@@ -271,12 +271,10 @@ def test_reported_needs_a_source_and_soft_rules_warn(pack):
     d = _draft(pack)
     d["cards"][0]["explanation"] = "Export rules were reported."  # basis stays "reported"
     d["sources"].append({"url": "https://example.com/b", "title": "B", "publisher": "Example"})
-    d["cards"][0]["title"] = "A record move"
     v = validate(d, pack)
     assert [e["rule"] for e in v["errors"]] == ["basis"]
     rules = {w["rule"] for w in v["warnings"]}
     assert "uncited_source" in rules
-    assert ("record" in rules) == (pack["cards"][0]["lead"]["n_as_extreme"] != 0)
 
 
 def test_context_evidence_warns(day_results):
@@ -645,8 +643,8 @@ def test_number_words_used_as_counts_are_typed_numbers(text, spans):
     assert [s["text"] for s in got] == spans and {s["kind"] for s in got} == {"other"}, got
 
 
-@pytest.mark.parametrize("text", ["one of the largest moves", "the second half of the session",
-                                  "a half-day session", "Magnificent Seven stocks", "after the G7 met"])
+@pytest.mark.parametrize("text", ["Magnificent Seven stocks", "after the G7 met", "quarterly results",
+                                  "the move may unfold slowly", "most sectors fell"])
 def test_ordinary_words_are_not_counts(text):
     from mca.brief.numbers import typed_spans
 
@@ -681,14 +679,60 @@ def test_alarm_words_warn_only_on_a_quiet_day(quiet_pack, pack):
     assert "quiet_day" not in {w["rule"] for w in validate(b, pack)["warnings"]}
 
 
-def test_record_words_warn_unless_the_lead_is_the_most_extreme_on_record(pack):
+@pytest.mark.parametrize("text,spans", [
+    # magnitude: ordinals, multiples, fractions, periods
+    ("the second half of the session", [("second", "magnitude"), ("half", "magnitude")]),
+    ("a half-day session", [("half", "magnitude")]), ("SPY fell twice as far", [("twice", "magnitude")]),
+    ("its losses doubled", [("doubled", "magnitude")]), ("volume tripled", [("tripled", "magnitude")]),
+    ("its gain halved", [("halved", "magnitude")]),
+    ("a threefold rise", [("threefold", "magnitude")]), ("a tenth of the move", [("tenth", "magnitude")]),
+    ("a quarter of the move", [("quarter", "magnitude")]), ("two thirds of it", [("two", "other"), ("thirds", "magnitude")]),
+    ("the first time", [("first", "magnitude")]), ("the twenty-first session", [("twenty-first", "magnitude")]),
+    ("a decade high", [("decade", "magnitude")]), ("not seen in a century", [("century", "magnitude")]),
+    # record and superlative words
+    ("one of the largest moves", [("largest", "record")]), ("a record move", [("record", "record")]),
+    ("its biggest drop ever", [("biggest", "record"), ("ever", "record")]),
+    ("the most since the spring", [("the most", "record")]), ("the least active", [("the least", "record")]),
+    ("the smallest gain", [("smallest", "record")]), ("its highest close", [("highest", "record")]),
+    ("the lowest close", [("lowest", "record")]), ("an unprecedented fall", [("unprecedented", "record")]),
+    ("never before seen", [("never before", "record")]), ("an all-time high", [("all-time", "record")]),
+    ("the worst in years", [("in years", "record")]), ("in 10 years", [("in 10 years", "record")]),
+    ("in many months", [("in many months", "record")]),
+])
+def test_size_and_record_words_are_typed_numbers(text, spans):
+    """F2. A size, a rank or a record claim in words is as typed as a digit: only a fact states it."""
+    from mca.brief.numbers import typed_spans
+
+    got = typed_spans(text, set(), {})
+    assert sorted((s["text"], s["kind"]) for s in got) == sorted(spans), got
+
+
+def test_record_words_are_errors_on_every_card_and_names_are_masked(pack):
+    """F2. A record claim is rejected whatever the card's rarity (it used to warn only when the lead was not the
+    most extreme on record); a known name with an ordinal in it is a name."""
     d = _draft(pack)
     for i, c in enumerate(pack["cards"]):
-        d["cards"][i]["title"] = "{{card:%s.display}}: a record move" % c["id"]
+        d["cards"][i]["title"] = "{{card:%s.display}}: a record move." % c["id"]
     v = validate(d, pack)
-    warned = {w["where"].split(".")[1] for w in v["warnings"] if w["rule"] == "record"}
-    assert warned == {c["id"] for c in pack["cards"] if c["lead"]["n_as_extreme"] != 0}
-    assert v["ok"]   # a warning never withholds the brief
+    hit = {e["where"].split(".")[1] for e in v["errors"] if e["rule"] == "typed_number" and e["kind"] == "record"}
+    assert hit == {c["id"] for c in pack["cards"]} and v["rejected_spans"]["record"] == len(pack["cards"])
+    assert "record" not in {w["rule"] for w in v["warnings"]}
+    from mca.brief.numbers import typed_spans
+
+    def find(t):
+        i = t.find("Fifth Third")
+        return [(i, i + 11)] if i >= 0 else []
+
+    assert typed_spans("Fifth Third fell.", set(), {}, find) == []
+    # in the validator, the names come from the instruments table (and the universe, cards and pack)
+    import pandas as pd
+
+    d = _draft(pack)
+    d["summary"] = "Shares of Fifth Third slipped. {{fact:pack.glance.SPY.move}}."
+    inst = pd.DataFrame({"name": ["Fifth Third Corp."]}, index=["FITB"])
+    assert validate(d, pack, instruments=inst)["ok"], validate(d, pack, instruments=inst)["errors"]
+    assert {(e["rule"], e.get("kind")) for e in validate(d, pack)["errors"]} == {("typed_number", "magnitude")}
+    assert [s["text"] for s in typed_spans("Fifth Third fell a second day.", set(), {}, find)] == ["second"]
 
 
 def test_warnings_never_block_and_errors_always_do(pack):

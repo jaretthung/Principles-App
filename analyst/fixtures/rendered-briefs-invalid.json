@@ -426,6 +426,8 @@
      "external_figure": 0,
      "date": 0,
      "time": 0,
+     "magnitude": 0,
+     "record": 0,
      "other": 0
     },
     "unverified_names": [],
@@ -973,6 +975,8 @@
      "external_figure": 1,
      "date": 0,
      "time": 0,
+     "magnitude": 0,
+     "record": 0,
      "other": 0
     },
     "unverified_names": [],
@@ -1576,6 +1580,8 @@
      "external_figure": 0,
      "date": 0,
      "time": 0,
+     "magnitude": 0,
+     "record": 0,
      "other": 0
     },
     "unverified_names": [],

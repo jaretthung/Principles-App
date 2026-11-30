@@ -104,7 +104,7 @@ def sample_draft(pack: dict, example_source: bool = False, inferred: bool = Fals
         cards[0]["basis"] = "inferred"
     nxt = ""
     if watch_next:
-        nxt = "{{fact:pack.verdict}}. A second day well above chance would say more than this one."
+        nxt = "{{fact:pack.verdict}}. Another day well above chance would say more than this one."
     return {"date": pack["date"], "headline": headline, "summary": summary, "cards": cards,
             "watch_next": nxt, "sources": sources}
 

@@ -254,6 +254,11 @@ def _is_source(seg: dict) -> bool:
 
 
 def _fact_sentences(segs: list[dict]) -> list[list]:
+    """The sentences with a fact (split_sentences)."""
+    return [x for x in split_sentences(segs) if any(k == "fact" for k, _ in x)]
+
+
+def split_sentences(segs: list[dict]) -> list[list]:
     """The segments sentence by sentence, as pieces: ("fact", seg), ("ref", seg) or ("text", str). Sources
     are dropped: they may stand anywhere in a fact sentence."""
     out: list[list] = [[]]
@@ -271,7 +276,7 @@ def _fact_sentences(segs: list[dict]) -> list[list]:
                 pos = m.end()
             if text[pos:]:
                 out[-1].append(("text", text[pos:]))
-    return [x for x in out if any(k == "fact" for k, _ in x)]
+    return [x for x in out if x and any(k != "text" or v.strip() for k, v in x)]
 
 
 def frame_problems(segs: list[dict]) -> list[str]:

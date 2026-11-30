@@ -23,6 +23,11 @@ writer wanted to say:
   these; the source link carries the number;
 - date: a year, or a day of a month;
 - time: a clock time ("10:35", "2 p.m.", "3pm"); timing fields are referenced with |time;
+- magnitude: a size or rank in words: an ordinal, a multiple, a fraction or a
+  period ("second", "twice", "doubled", "half", "a tenth", "a quarter", "a decade");
+- record: a record or superlative claim ("record", "ever", "unprecedented",
+  "never before", "all-time", "the most", "the least", "biggest", "largest",
+  "smallest", "highest", "lowest", "in N years");
 - other.
 
 The number-word patterns are deliberately small and will not catch every
@@ -80,6 +85,26 @@ COUNT_WORDS = re.compile(
     rf"\b(?:a\s+)?(?:{_COUNTWORD})(?:[\s-]+(?:{_COUNTWORD}|and))*"
     rf"(?=\s+of\b|\s+(?:[a-z]+\s+)?[a-z]{{2,}}s\b|\s+(?:{_COUNTWORD})\b|-(?:day|week|month|year|session|stock|name)s?\b)",
     re.I)
+
+# F2. Words that state a size or a rank without a digit: ordinals, multiples, fractions and periods used as
+# magnitudes ("the second-biggest", "twice", "doubled", "half its gain", "a tenth", "a quarter", "a decade").
+# A size comes only from a fact. Known instrument names are masked first ("First Solar", "Fifth Third").
+_ORD_UNITS = "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth"
+ORDINALS = (rf"(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-)?(?:{_ORD_UNITS})|tenth|eleventh|"
+            r"twelfth|(?:thir|four|fif|six|seven|eigh|nine)teenth|(?:twen|thir|for|fif|six|seven|eigh|nine)tieth|"
+            r"hundredth|thousandth|millionth|billionth")
+MULTIPLES = (rf"twice|thrice|doubl(?:e|ed|es|ing)|tripl(?:e|ed|es|ing)|quadrupl(?:e|ed|es|ing)|halv(?:e|ed|es|ing)|"
+             rf"(?:{_NUMWORD}|many|several)-?fold")
+FRACTION_WORDS = r"half|halves|quarters?|thirds|fourths|fifths|sixths|sevenths|eighths|ninths|tenths|hundredths"
+PERIODS = r"decades?|century|centuries|millenni(?:um|a)|generations?"
+MAGNITUDE_WORDS = re.compile(rf"\b(?:(?:{ORDINALS})s?|{MULTIPLES}|{FRACTION_WORDS}|{PERIODS})\b", re.IGNORECASE)
+# F2. Record and superlative claims: whether a move is extreme, and against how long, comes only from a fact
+# (its rarity clause). "In N years" counts with the number in words, in digits, or left out ("in years").
+RECORD_WORDS = re.compile(
+    r"\b(?:records?|ever|unprecedented|never\s+before|all-time|the\s+most|the\s+least|biggest|largest|smallest|"
+    r"highest|lowest)\b"
+    rf"|\bin\s+(?:(?:{_NUMWORD}|\d+|a|many|several|a\s+few|few)[\s-]+)*(?:years|months|weeks|decades)\b",
+    re.IGNORECASE)
 
 
 def pack_names(pack: dict) -> set[str]:
@@ -201,8 +226,10 @@ def classify(token: str, before: str, after: str, values: dict[str, list[float]]
     return "other"
 
 
-def typed_spans(text: str, names: set[str], values: dict[str, list[float]]) -> list[dict]:
-    """Numbers typed in `text` outside references and names, each with its kind."""
+def typed_spans(text: str, names: set[str], values: dict[str, list[float]], find_names=None) -> list[dict]:
+    """Numbers typed in `text` outside references and names, each with its kind. `find_names(text)`: the
+    (start, end, ...) of each instrument or company name typed in it, masked before the size and record words
+    (a name such as "First Solar" is not an ordinal)."""
     plain = REF.sub(lambda m: " " * len(m.group(0)), text or "")
     plain = _FIXED.sub(lambda m: " " * len(m.group(0)), plain)
     plain = _TENOR_NAME.sub(lambda m: " " * len(m.group(0)), plain)
@@ -218,6 +245,14 @@ def typed_spans(text: str, names: set[str], values: dict[str, list[float]]) -> l
     for m in COUNT_WORDS.finditer(plain):
         out.append({"text": m.group(0).strip(), "kind": "other", "how": "count_words"})
     plain = COUNT_WORDS.sub(lambda m: " " * len(m.group(0)), plain)
+    words = plain
+    for a, b, *_ in (find_names(plain) if find_names else []):
+        words = words[:a] + " " * (b - a) + words[b:]
+    for kind, rx in (("record", RECORD_WORDS), ("magnitude", MAGNITUDE_WORDS)):
+        for m in rx.finditer(words):
+            out.append({"text": (text or "")[m.start():m.end()].strip(), "kind": kind, "how": "words"})
+            plain = plain[:m.start()] + " " * (m.end() - m.start()) + plain[m.end():]
+        words = rx.sub(lambda m: " " * len(m.group(0)), words)
     for m in re.finditer(r"[^\s]*\d[^\s]*", plain):
         out.append({"text": m.group(0), "kind": classify(m.group(0), plain[:m.start()], plain[m.end():], values),
                     "how": "digits"})

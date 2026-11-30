@@ -139,6 +139,50 @@ def test_harness_scores_cards_and_lists_missing_days(pack):
     assert len(evaluate.DAYS) == len({d for d, _ in evaluate.DAYS}) == 12
 
 
+@pytest.mark.parametrize("probe", evaluate.PROBES)
+def test_the_reviewers_probes_are_listed_beside_a_fact_and_only_there(pack, probe):
+    """F2. A sentence of the writer's own that denies or re-dates the fact beside it passes the validator (it
+    has no fact and no number), so the harness lists it: a draft must not produce one."""
+    d = sample_draft(pack)
+    d["summary"] = "{{fact:pack.glance.SPY.move}}. " + probe
+    sc = evaluate.score(d, pack)
+    assert sc["undercuts"] == [probe], sc["undercuts"]
+    d["summary"] = probe + " {{fact:pack.glance.SPY.move}}."
+    assert evaluate.score(d, pack)["undercuts"] == [probe]
+    # two sentences away from any fact: not beside one
+    d["summary"] = "{{fact:pack.glance.SPY.move}}. Chips led the day. " + probe + " Defensive funds held up."
+    assert evaluate.score(d, pack)["undercuts"] == []
+    rep = evaluate.report([sc])
+    assert rep["undercuts"] == 1 and "deny or re-date it: 1" in evaluate.render_report(rep)
+
+
+def test_ordinary_sentences_beside_a_fact_are_not_undercuts(pack):
+    d = sample_draft(pack, watch_next=True)
+    assert evaluate.score(d, pack)["undercuts"] == []
+    for text in ("Nothing scheduled stands out.", "Notably, chips led.", "Nonetheless, bonds held.",
+                 "Defensive funds held up, and bonds slipped."):
+        d["summary"] = "{{fact:pack.glance.SPY.move}}. " + text
+        assert evaluate.score(d, pack)["undercuts"] == [], text
+
+
+def test_over_rejection_is_counted_every_run(pack):
+    """F6. A brief rejected by the strict rules alone (fact_frame, size words, record words) is listed by date,
+    with the count of strict errors, so the cost of those rules is read on every run."""
+    good = sample_draft(pack)
+    strict = sample_draft(pack)
+    strict["summary"] = "Chips led: {{fact:pack.glance.SPY.move}}. A record day."     # fact_frame + record
+    mixed = sample_draft(pack)
+    mixed["summary"] = "Chips led: {{fact:pack.glance.SPY.move}}."
+    mixed["cards"][0]["what_happened"] = "It fell 7.8% on the day."                   # a typed digit too
+    s_good, s_strict, s_mixed = (evaluate.score(x, pack) for x in (good, strict, mixed))
+    assert s_good["ok"] and not s_good["rejected_only_by_strict"] and s_good["strict_errors"] == 0
+    assert not s_strict["ok"] and s_strict["rejected_only_by_strict"] and s_strict["strict_errors"] == 2
+    assert not s_mixed["ok"] and not s_mixed["rejected_only_by_strict"] and s_mixed["strict_errors"] == 1
+    rep = evaluate.report([s_good, s_strict, s_mixed])
+    assert rep["over_rejected"] == [pack["date"]] and rep["strict_errors"] == 3
+    assert "over-rejection: 1 of 3 briefs rejected only by the strict rules" in evaluate.render_report(rep)
+
+
 def test_the_search_cap_and_the_card_cap(pack):
     assert [writer.search_cap(n) for n in (0, 1, 5, 6, 7, 12)] == [2, 3, 7, 8, 8, 8]
     assert writer.research_request(pack, max_searches=50)["tools"][0]["max_uses"] == 8

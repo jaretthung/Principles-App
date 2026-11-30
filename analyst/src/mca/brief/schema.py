@@ -22,7 +22,12 @@ VERSION = "brief-draft/1"
 
 TEXT_RULES = (
     "Prose. Never type a number, percentage, price, count, date or time, in digits or in words (\"three of the "
-    "eleven sectors\", \"a dozen stocks\", \"two days\" are typed counts). Numbers come only from facts: write "
+    "eleven sectors\", \"a dozen stocks\", \"two days\" are typed counts). Never state a size or rank in words "
+    "(an ordinal, a multiple, a fraction or a period: second, twice, doubled, half, a tenth, a quarter, a decade) "
+    "or claim a record or superlative (record, ever, unprecedented, never before, all-time, the most, the least, "
+    "biggest, largest, smallest, highest, lowest, in N years): a fact's rarity clause says how extreme a move was. "
+    "Never undercut or move a fact in the next sentence (\"Not true.\", \"Earlier in the week.\", \"That did "
+    "not happen.\"): your own sentences add context, never contradict, deny or re-date a fact. Numbers come only from facts: write "
     "{{fact:<name>}} and code writes the whole clause, its numbers and direction words included, exactly as the "
     "list of facts available for the day shows it. Use only names from that list; a fact takes no format. A sentence "
     "with a fact holds only facts, joined by a comma, semicolon or colon or the words and, as, while, but, and "

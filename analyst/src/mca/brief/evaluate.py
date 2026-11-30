@@ -7,14 +7,18 @@ against its day's pack and records, per card:
 - validator: whether the brief passed, and the errors and warnings on the card;
 - cause_fit: the verdict on a reported or timed cause (fits, too_late, unclear,
   unchecked, stale, after_close), or none;
-- rejected spans by kind (pack_number, external_figure, date, time, other);
+- rejected spans by kind (pack_number, external_figure, date, time, magnitude, record, other);
 - basis (reported, inferred, unexplained);
 
 and, per brief: the result of the checks structured outputs leaves to code
 (writer.check_stripped), sources whose URL never appeared in the research
 step's search results, and unverified names: sentences with an instrument's
 number and a capitalised word that is not a known name (a company outside the
-lists, which code cannot pair with its number; a person reads these). The report adds these up over the days.
+lists, which code cannot pair with its number; a person reads these); sentences
+beside a fact that deny or re-date it (undercuts, the reviewer's PROBES, which a
+draft must not produce); and over-rejection: whether the brief was rejected by
+the strict rules alone (fact_frame and the size and record words), so the cost
+of those rules is counted every run. The report adds these up over the days.
 
 The days are fixed so runs compare. Each is chosen for what it tests; most
 come from the committed calibration baseline (calibration/baseline/), and the
@@ -24,10 +28,12 @@ last two are the daily-run rehearsals.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
-from .render import render
+from .attribution import split_sentences
+from .render import CARD_FIELDS, FIELDS, render
 from .schema import draft_schema
 from .validate import validate
 from .writer import check_stripped
@@ -49,6 +55,38 @@ DAYS: list[tuple[str, str]] = [
 
 VERDICTS = ("fits", "too_late", "unclear", "unchecked", "stale", "after_close")
 
+# Sentences a draft must not produce: a sentence of the writer's own, beside a fact, that denies it or moves
+# it to another day. The validator cannot judge meaning (the fact's words are code's, the sentence is the
+# writer's), so the harness lists each one for a person; PROBES are the reviewer's cases, kept as a
+# regression set the pattern must catch.
+UNDERCUT = re.compile(
+    r"^\W*(?:not\b|no\b|never\b|none\b|untrue|false\b|wrong\b|incorrect|(?:that|this|it)\s+(?:is|was|did|does|has|had)"
+    r"(?:\s*n['’]t|\s+not|\s+never)\b|(?:earlier|later)\s+(?:in|that|this)\s+(?:the\s+)?(?:week|month|day)\b|"
+    r"last\s+(?:week|month)\b|yesterday\b|the\s+(?:day|session)\s+before\b|"
+    r"on\s+(?:monday|tuesday|wednesday|thursday|friday)\b)", re.IGNORECASE)
+PROBES = ("Not true.", "Earlier in the week.", "That did not happen.", "It wasn't.", "No.", "Yesterday, in fact.",
+          "None of that held.", "Later in the week.", "Wrong.")
+# The rules made strict on purpose (F1, F2): a brief rejected by these alone may be a good brief turned away.
+STRICT = {("fact_frame", None), ("typed_number", "magnitude"), ("typed_number", "record")}
+
+
+def undercuts(segs: list[dict]) -> list[str]:
+    """Sentences with no fact, next to a sentence with a fact, that start by denying or re-dating."""
+    sents = split_sentences(segs)
+    has = [any(k == "fact" for k, _ in x) for x in sents]
+    out = []
+    for i, x in enumerate(sents):
+        if has[i] or not ((i and has[i - 1]) or (i + 1 < len(sents) and has[i + 1])):
+            continue
+        plain = "".join(v if k == "text" else v.get("text", "") for k, v in x).strip()
+        if UNDERCUT.match(plain):
+            out.append(plain)
+    return out
+
+
+def _strict(e: dict) -> bool:
+    return (e["rule"], e.get("kind") if e["rule"] == "typed_number" else None) in STRICT
+
 
 def score(draft: dict, pack: dict, search_urls: set[str] | None = None, instruments=None) -> dict:
     """One brief's scores. `search_urls`: every URL the research step's searches returned (None: not known).
@@ -69,6 +107,9 @@ def score(draft: dict, pack: dict, search_urls: set[str] | None = None, instrume
             "warnings": Counter(e["rule"] for e in warns),
             "rejected_spans": Counter(e["kind"] for e in errs if e["rule"] == "typed_number"),
         }
+    texts = [r.fields[f] for f in FIELDS] + [rc[f] for rc in r.cards for f in CARD_FIELDS]
+    undercut = [u for segs in texts for u in undercuts(segs)]
+    strict = [e for e in v["errors"] if _strict(e)]
     sources = draft.get("sources") or []
     unseen = [s.get("url") for s in sources if search_urls is not None and s.get("url") not in search_urls]
     return {
@@ -83,6 +124,10 @@ def score(draft: dict, pack: dict, search_urls: set[str] | None = None, instrume
         "sources_not_in_search": unseen if search_urls is not None else None,
         "unverified_names": len(v["unverified_names"]),
         "unverified_name_words": v["unverified_names"],
+        "undercuts": undercut,
+        "strict_errors": len(strict),
+        # F6. Rejected by the strict rules alone: the over-rejection to read, one brief at a time.
+        "rejected_only_by_strict": bool(v["errors"]) and len(strict) == len(v["errors"]),
         "cards": by_card,
     }
 
@@ -112,6 +157,9 @@ def report(scores: list[dict], missing: list[str] = ()) -> dict:
         "sources": sum(s["sources"] for s in scores),
         "sources_not_in_search": sum(len(s["sources_not_in_search"] or []) for s in scores),
         "unverified_names": sum(s["unverified_names"] for s in scores),
+        "undercuts": sum(len(s["undercuts"]) for s in scores),
+        "strict_errors": sum(s["strict_errors"] for s in scores),
+        "over_rejected": [s["date"] for s in scores if s["rejected_only_by_strict"]],
         "days": scores,
     }
 
@@ -128,6 +176,10 @@ def render_report(rep: dict) -> str:
               f"schema checks left to code: {rep['stripped_check_failures']} failures",
               f"sources: {rep['sources']}, of which not in the search results: {rep['sources_not_in_search']}",
               f"sentences with a number and an unverified capitalised name: {rep['unverified_names']} (read these)",
+              f"sentences beside a fact that deny or re-date it: {rep['undercuts']} (a draft must not produce these)",
+              f"over-rejection: {len(rep['over_rejected'])} of {n} briefs rejected only by the strict rules "
+              f"(fact_frame, size words, record words; {rep['strict_errors']} errors)"
+              + (f": {', '.join(rep['over_rejected'])} (read these)" if rep["over_rejected"] else ""),
               "",
               f"{'date':<11} {'ok':<4} {'card':<26} {'basis':<12} {'cause fit':<12} {'rejected spans':<22} errors"]
     for s in rep["days"]:
