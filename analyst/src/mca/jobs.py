@@ -64,7 +64,24 @@ def build_instruments(log_fn=print) -> pd.DataFrame:
     meta["exchange"] = [exchange(t) for t in meta.index]
     log_fn(f"lookup table: {int(meta['is_sp500'].sum())} S&P 500 members, "
            f"{int(meta['index_weight'].notna().sum())} with index weights")
+    meta.attrs["members_fetched"] = True
     return meta
+
+
+def save_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> None:
+    """Upsert the lookup table. When the member list was fetched, a stored name flagged is_sp500 that is
+    no longer on it is unflagged (its row is kept): the bulk-missing check covers current members only."""
+    if meta.attrs.get("members_fetched"):
+        old = store.instruments()
+        if not old.empty and "is_sp500" in old.columns:
+            flagged = old["is_sp500"].fillna(False).astype(bool)
+            gone = old.index[flagged & ~old.index.isin(meta.index)]
+            if len(gone):
+                rows = old.loc[gone].copy()
+                rows["is_sp500"] = False
+                meta = pd.concat([meta, rows[[c for c in meta.columns if c in rows.columns]]])
+                log_fn(f"  no longer S&P 500 members, unflagged: {', '.join(sorted(gone))}")
+    store.upsert_instruments(meta)
 
 
 # ---------------------------------------------------------------- bootstrap
@@ -80,7 +97,7 @@ def bootstrap(s: Settings, store: Store, years: int = 30, tickers: list[str] | N
     start = date(today_et().year - years, 1, 1)
     member_start = date(today_et().year - member_years, 1, 1)
     meta = build_instruments(log_fn)
-    store.upsert_instruments(meta)
+    save_instruments(store, meta, log_fn)
     todo = tickers or list(meta.index)
     in_uni = meta["in_universe"].fillna(False).astype(bool)
     log_fn(f"loading daily history for {len(todo)} instruments (one EODHD call each): "
@@ -196,6 +213,11 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     issues = issues if issues is not None else []
     meta = store.instruments()
     us = [t for t in meta.index if exchange(t) == "US"]
+    # Only universe names and current S&P 500 members must have today's close: a stored name outside both
+    # (a delisted symbol, a departed member) feeds nothing, so its absence is not an issue.
+    flag = {c: (meta[c].fillna(False).astype(bool) if c in meta.columns else pd.Series(False, index=meta.index))
+            for c in ("in_universe", "is_sp500")}
+    checked = [t for t in us if flag["in_universe"].get(t, False) or flag["is_sp500"].get(t, False)]
     bulk = eodhd.bulk_last_day(s.eodhd_key, day)
     if bulk.empty or "SPY" not in bulk.index or pd.Timestamp(bulk.at["SPY", "date"]).date() != day:
         log_fn(f"{day}: no closing prices yet (market holiday, or EODHD has not posted the day)")
@@ -206,12 +228,12 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     held_back = held_back if held_back is not None else {}
     # A US name with no row, or only an older row, has no close today: it is held back from the checks.
     today_rows = have[pd.to_datetime(have["date"]).dt.date == day]
-    missing = sorted(set(us) - set(today_rows.index))
+    missing = sorted(set(checked) - set(today_rows.index))
     for t in missing:
         held_back[t] = "no close for today in the EODHD bulk file"
     if missing:
         shown = ", ".join(missing[:20]) + (f" and {len(missing) - 20} more" if len(missing) > 20 else "")
-        log_fn(f"  no close today in the bulk file for {len(missing)} of {len(us)} US names: {shown}")
+        log_fn(f"  no close today in the bulk file for {len(missing)} of {len(checked)} US names checked: {shown}")
         issues.append(f"{len(missing)} US names have no close today in the bulk file ({shown}); held back")
     # Index, currency and crypto symbols are not in the US bulk file. Each one here (FX, VIX, bitcoin)
     # trades on every NYSE day, so a missing row for the run day is never a foreign holiday.
@@ -335,14 +357,14 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
 
 def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: Path | None = None, log_fn=print,
               skip_if_saved: bool = False, final: bool = False) -> int:
-    """One day's run. Exit status:
+    """One day's run. Red means one thing: nothing will fix this today without a person. Exit status:
     0 - the day is saved complete, was already saved complete (with `skip_if_saved`), or is not a trading day;
-    1 - a trading day whose closes are not posted yet (nothing saved), or a day saved incomplete: something
-        failed or was held back. Either way the run shows red and a later schedule entry recomputes the day
-        (upserts only). An incomplete day is still saved, so it has a page with its data-quality notes.
-
-    `final`: no later schedule entry runs today (the 00:15 UTC entry, or a run by hand), so an incomplete
-    day's last log line says nothing retries and how to recompute it by hand."""
+        or, on a non-final entry, the closes are not posted yet or the day was saved incomplete: late vendor
+        data at 18:15 New York is expected and the next schedule entry retries regardless, so the run
+        prints a GitHub warning annotation (::warning::) instead of failing;
+    1 - on the final entry (`final`: the 00:15 UTC entry, or a run by hand), closes still not posted or the
+        day saved incomplete; the last log line says nothing retries and how to recompute by hand.
+    A crash exits 1 on any entry. An incomplete day is still saved, so it has a page with its data-quality notes."""
     day = day or today_et()
     if not clock.is_trading_day(day):
         log_fn(f"{day}: the market is closed (weekend or NYSE holiday); nothing to do.")
@@ -361,6 +383,9 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
     retry = (f"Nothing retries today: recompute by hand with Actions > Daily close > Run workflow, date {day} "
              f"(or `mca run --date {day}`)." if final else "A later schedule entry retries.")
     if not update_day(s, store, day, log_fn, held_back, issues, not_configured):
+        if not final:
+            log_fn(f"::warning::{day}: a trading day with no closing prices yet; nothing saved. {retry}")
+            return 0
         log_fn(f"{day}: a trading day with no closing prices yet; nothing saved. Exiting 1 so the run shows red. "
                + retry)
         return 1
@@ -386,8 +411,12 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
         again = [r for r in reasons if r in (earlier.get("reasons") or [])]
         same = (f" The same {'reason' if len(again) == 1 else f'{len(again)} reasons'} made the earlier entry "
                 f"incomplete too: {'; '.join(again)}." if again else "")
+        if not final:
+            log_fn(f"::warning::{day}: saved INCOMPLETE ({len(reasons)} issues: {'; '.join(reasons)}).{same} "
+                   "A later schedule entry recomputes the day.")
+            return 0
         log_fn(f"{day}: saved INCOMPLETE ({len(reasons)} issues: {'; '.join(reasons)}).{same} Exiting 1 so the "
-               f"run shows red. " + (retry if final else "A later schedule entry recomputes the day."))
+               f"run shows red. " + retry)
         return 1
     return 0
 

@@ -515,12 +515,15 @@ class PgStore:
                         cp.write_row(r)
             # Today's events, and any event the run measured (the prior session's, for r_next_day).
             ids = sorted(set(rx["event_id"])) if not rx.empty else []
-            cur.execute("select r.event_id, r.ticker, r.r_30m from event_reactions r "
+            cur.execute("select r.event_id, r.ticker, r.timing, r.r_30m from event_reactions r "
                         "where r_30m is not null and (r.event_id = any(%s) or r.event_id in "
                         "(select id from calendar_events where date = %s))", (ids, d))
             # A 30-minute reaction once measured is kept: a recompute whose bars are missing (a failed
             # fetch, or the prior session's bars, which a day's panel does not load) must not null it.
-            kept = {(e, t): v for e, t, v in cur.fetchall()}
+            # Only while the reacting session is the same: same event (so the same date) and the same
+            # timing, since 'post' reacts the next session and the others the event day's. A revised
+            # time_et that changes the timing drops the old value.
+            kept = {(e, t): (w, v) for e, t, w, v in cur.fetchall()}
             cur.execute("delete from event_reactions where event_id = any(%s) or event_id in "
                         "(select id from calendar_events where date = %s)", (ids, d))
             if not rx.empty:
@@ -528,8 +531,9 @@ class PgStore:
                 rows = []
                 for r in self._rows(rx, cols):
                     r = list(r)
-                    if r[3] is None:
-                        r[3] = kept.get((r[0], r[1]))
+                    old = kept.get((r[0], r[1]))
+                    if r[3] is None and old is not None and old[0] == r[2]:
+                        r[3] = old[1]
                     rows.append(tuple(r))
                 with cur.copy(f"copy event_reactions ({', '.join(cols)}) from stdin") as cp:
                     for r in rows:

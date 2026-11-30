@@ -457,3 +457,53 @@ def test_bulkcheck_names_missing_us_names_and_writes_nothing(pg_url, monkeypatch
     assert "EURUSD by history: latest row 2026-11-27" in out and "event_reactions: 0 rows" in out
     s = st.PgStore(pg_url)
     assert s.price_rows(["SPY", "XLV", "OLD"], "2000-01-01", "2030-01-01").empty     # nothing written
+
+
+def test_pg_a_30_minute_reaction_is_dropped_when_the_reacting_session_changed(pg_url, panel, plants):
+    """G3-3. The stored value is carried only while the event's timing is the same: a time_et revised from
+    before the open to after the close moves the reacting session to the next day, so the old value goes."""
+    s = st.PgStore(pg_url)
+    _fill(s, panel, plants)
+    day = plants.quiet[0]
+    r = run_day(s.load_panel(), day, with_relationships=True)
+    s.save_day(r, render(r))
+    new_timing = r.reactions.loc[r.reactions["ticker"] == "SPY", "timing"].iloc[0]
+    other = "post" if new_timing != "post" else "pre"
+    with s.conn.cursor() as cur:   # the earlier save measured it under another timing
+        cur.execute("update event_reactions set r_30m = 0.0123, timing = %s where ticker = 'SPY'", (other,))
+    s.conn.commit()
+    s.save_day(r, render(r))
+    with s.conn.cursor() as cur:
+        cur.execute("select timing, r_30m from event_reactions where ticker = 'SPY'")
+        assert cur.fetchall() == [(new_timing, None)]
+    s.conn.commit()
+    s.close()
+
+
+def test_pg_a_recompute_deletes_only_its_own_day_and_events(pg_url, panel, plants):
+    """G3-4. Recomputing day d replaces d's relationships and d's events' reactions, nothing else: the day
+    before keeps its relationships and an unrelated event keeps its reactions."""
+    s = st.PgStore(pg_url)
+    _fill(s, panel, plants)
+    day = plants.quiet[0]
+    r = run_day(s.load_panel(), day, with_relationships=True)
+    s.save_day(r, render(r))
+    before = (pd.Timestamp(day) - pd.Timedelta(days=1)).date()
+    far = (pd.Timestamp(day) - pd.Timedelta(days=40)).date()
+    with s.conn.cursor() as cur:
+        cur.execute("insert into relationships (date, a, b, window_days, correlation) values (%s, 'SPY', 'TLT', 60, -0.3)",
+                    (before,))
+        cur.execute("insert into calendar_events (event_key, name, date, time_et, source) "
+                    "values ('UNRELATED', 'Another event', %s, '10:00', 'test') returning id", (far,))
+        eid = cur.fetchone()[0]
+        cur.execute("insert into event_reactions (event_id, ticker, timing, r_30m, r_close) "
+                    "values (%s, 'SPY', 'during', 0.001, 0.002)", (eid,))
+    s.conn.commit()
+    s.save_day(r, render(r))                       # recompute d
+    with s.conn.cursor() as cur:
+        cur.execute("select count(*) from relationships where date = %s", (before,))
+        assert cur.fetchone()[0] == 1
+        cur.execute("select r_30m, r_close from event_reactions where event_id = %s", (eid,))
+        assert cur.fetchall() == [(pytest.approx(0.001), pytest.approx(0.002))]
+    s.conn.commit()
+    s.close()

@@ -568,8 +568,7 @@ def cmd_history_test(a, s):
 
 
 def cmd_sectors(a, s):
-    meta = jobs.build_instruments()
-    _store(s).upsert_instruments(meta)
+    jobs.save_instruments(_store(s), jobs.build_instruments())
     return 0
 
 
