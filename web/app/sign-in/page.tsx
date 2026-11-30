@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { readConfig } from "@/lib/config";
+import { configOrError, readConfig } from "@/lib/config";
 import { currentReader } from "@/lib/auth";
 import { safeNext } from "@/lib/auth-shared";
 import { SignInForm } from "@/components/SignInForm";
 import { signInAction } from "./actions";
 
-export const metadata: Metadata = { title: "Sign in" };
+/** The layout shows a configuration error in place of the page; the title says so too. */
+export function generateMetadata(): Metadata {
+  return { title: "error" in configOrError() ? "Not set up" : "Sign in" };
+}
 
 export default async function SignInPage({
   searchParams,

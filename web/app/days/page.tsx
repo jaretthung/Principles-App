@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { monthLabel, num, shortDate, vsChanceShort } from "@/lib/format";
 import type { BriefSummary, Verdict } from "@/lib/types";
@@ -7,7 +8,10 @@ import { STATUS_TEXT, VERDICT } from "@/lib/verdict";
 import { VerdictMark } from "@/components/VerdictMark";
 import { ScrollBox } from "@/components/ScrollBox";
 
-export const metadata: Metadata = { title: "Trading days" };
+/** The layout shows a configuration error in place of the page; the title says so too. */
+export function generateMetadata(): Metadata {
+  return { title: "error" in configOrError() ? "Not set up" : "Trading days" };
+}
 
 const FILTERS: { value: Verdict | undefined; label: string }[] = [
   { value: undefined, label: "All days" },

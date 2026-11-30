@@ -32,7 +32,10 @@ Open http://localhost:3000/days.
      "What drove the day", and a link straight to the cards (moving keyboard
      focus there).
   3. **Key numbers:** SPY, QQQ, SOXX, the 10-year yield and the VIX, from the
-     glance rows and `macro_glance`; only those present.
+     glance rows and `macro_glance`; only those present. On a wide screen
+     they sit beside the brief; on a day with no brief (every live day until
+     a written brief is stored) they are one strip, so the cards follow at
+     once instead of below an empty column.
   4. **A same-day index gap,** when SPY parted from its index today: one
      compact notice above the cards, since it changes how to read them.
   5. **Cards as tiles,** rarest first: a grid two or three across on a wide
