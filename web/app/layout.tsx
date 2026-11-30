@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { configOrError } from "@/lib/config";
 import { currentReader } from "@/lib/auth";
 import { signOutAction } from "./sign-in/actions";
+import { HIDE_WHY_SCRIPT } from "@/lib/hide-why";
 
 export const metadata: Metadata = {
   title: { default: "Market Close Analyst", template: "%s | Market Close Analyst" },
@@ -23,7 +24,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const reader = mode === "supabase" ? await currentReader() : null;
 
   return (
-    <html lang="en">
+    // suppressHydrationWarning: the script below may mark <html> before React hydrates it.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: HIDE_WHY_SCRIPT }} />
+      </head>
       <body>
         <a className="skip-link" href="#main">Skip to content</a>
         <header className="site-header">
@@ -34,6 +39,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 Synthetic data: a made-up market with planted shocks. Nothing here describes real markets.
               </p>
             )}
+            {(mode === "fixtures" || reader?.kind === "user") && <Link className="site-nav__link" href="/calls">Your calls</Link>}
             {reader?.kind === "user" && (
               <form action={signOutAction} className="account" data-testid="account">
                 <span className="account__who">

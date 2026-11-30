@@ -1,0 +1,59 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+// "Your call" in live mode, against tests/e2e/mock-supabase.mjs: the call is
+// written through the Server Action with the reader's session, and the
+// database's answer, yes or no, is shown as it is.
+
+async function expectNoA11yViolations(page: Page) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+async function signIn(page: Page, from: string) {
+  await page.goto(from);
+  await page.getByLabel("Email address").fill("owner@example.com");
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await page.getByLabel("Six-digit code").fill("246810");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("detail-panel")).toBeVisible();
+}
+
+test("a call is recorded, said back in words, and listed under Your calls", async ({ page }) => {
+  await signIn(page, "/days/2024-10-11?card=size-acn");
+  const call = page.getByTestId("your-call");
+  await expect(call.getByTestId("call-disabled")).toHaveCount(0);
+
+  // Nothing chosen: the form says what is missing, and nothing is sent.
+  await call.getByRole("button", { name: "Record my call" }).click();
+  await expect(call.getByText("Choose up, down, over or under.")).toBeVisible();
+  await expect(call.getByText(/Write the reason in a line/)).toBeVisible();
+
+  await call.getByRole("radio", { name: "Beats a benchmark" }).check();
+  await expect(call.getByLabel("Benchmark", { exact: true })).toHaveValue("SPY");
+  await call.getByRole("radio", { name: "20 sessions" }).check();
+  await call.getByLabel("Reason, in a line").fill("Results beat and the sector is strong");
+  await call.getByRole("button", { name: "Record my call" }).click();
+  await expect(call.getByTestId("call-status")).toContainText("Recorded: ACN to beat SPY over 20 sessions. It starts at the next market close.");
+  await expectNoA11yViolations(page);
+
+  await call.getByRole("link", { name: "See your calls" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Your calls" })).toBeVisible();
+  const rows = page.getByTestId("call-row");
+  await expect(rows.filter({ hasText: "ACN to beat SPY over 20 sessions" }).first()).toContainText("Starts at the next market close");
+  await expect(rows.filter({ hasText: "SMH to beat SPY over 5 sessions" })).toContainText("Hit, +1.84%");
+  await expect(rows.filter({ hasText: "TLT down over 20 sessions" })).toContainText("Waiting for the close");
+  await expectNoA11yViolations(page);
+});
+
+test("the database's refusal is shown plainly, in its own words too", async ({ page }) => {
+  await signIn(page, "/days/2024-10-11?card=size-acn");
+  const call = page.getByTestId("your-call");
+  await call.getByRole("radio", { name: "Down" }).check();
+  await call.getByLabel("Reason, in a line").fill("Signed in, but not the owner");
+  await call.getByRole("button", { name: "Record my call" }).click();
+  const alert = call.getByRole("alert");
+  await expect(alert).toContainText("The database refused this call: only the owner’s account can record calls.");
+  await expect(alert).toContainText('new row violates row-level security policy for table "market_views"');
+});

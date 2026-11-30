@@ -5,6 +5,7 @@ import { getBrief, neighbours } from "@/lib/briefs";
 import type { Card } from "@/lib/types";
 import { configOrError } from "@/lib/config";
 import { cardAnchor, cardId } from "@/lib/describe";
+import { instrumentsOf } from "@/lib/calls";
 import { checkWritten } from "@/lib/written";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
 import { longDate, num } from "@/lib/format";
@@ -47,6 +48,8 @@ export default async function DayPage({ params, searchParams }: Props) {
   if (!brief) notFound();
 
   const pack = brief.data_pack;
+  // Calls are written only on the live site; the synthetic copy shows the form switched off.
+  const liveMode = (() => { const r = configOrError(); return "config" in r && r.config.mode === "supabase"; })();
   const { chance } = pack;
   const nav_ = await neighbours(date);
   const v = VERDICT[chance.verdict];
@@ -170,7 +173,14 @@ export default async function DayPage({ params, searchParams }: Props) {
 
       {openCard >= 0 && (
         <DetailPanel key={`card-${cardParam}`} closeHref={dayHref} returnTo={cardAnchor(pack.cards[openCard]!)} label={`Card ${openCard + 1} of ${pack.cards.length}`}>
-          <CardDetail {...cardProps(pack.cards[openCard]!, openCard)} />
+          <CardDetail
+            {...cardProps(pack.cards[openCard]!, openCard)}
+            call={{
+              instruments: instrumentsOf(pack.cards[openCard]!.lead.subject),
+              benchmarks: pack.glance.map((g) => g.ticker),
+              enabled: liveMode,
+            }}
+          />
         </DetailPanel>
       )}
       {openRef && (

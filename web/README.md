@@ -83,6 +83,34 @@ Open http://localhost:3000/days.
     8 in 10 fell within plus the median, beside all days, on one shared scale.
     Fewer than 10 past cases carries a plain warning.
 
+## Your call (Phase 3b): the first write path
+
+In a card's panel, above the explanation, the owner can record a market call
+before reading why: up or down, or beating or trailing a benchmark (default
+SPY), over 1, 5, 20 or 60 sessions, with a one-line reason and, optionally,
+a cause type. "Your calls" (`/calls`) lists them newest first, each with its
+start, its close and its result, or "Starts at the next market close" /
+"Waiting for the close" until the daily job dates and scores it. A call is
+never edited or deleted, and the form says so before it is sent.
+
+- **One table, granted columns only.** The form posts to a Server Action
+  (`app/calls/actions.ts`) that inserts into `market_views` with exactly the
+  columns the database grants for insert (`lib/calls.ts`, `GRANTED_COLUMNS`),
+  less `principle_id`, which waits for the principles form. No user id, date
+  or score is ever sent; the database and the daily job fill those.
+- **The database decides.** The action runs with the signed-in reader's
+  session and the publishable key; row level security allows only the
+  owner's account (`app_owner`, migration 0500). A refusal is shown in plain
+  words with the database's own message under it. Signed out, or signed in
+  anonymously, the action refuses before any insert.
+- **On the synthetic copy** the form shows, switched off, with a note, and
+  "Your calls" says there are none.
+- **"Hide the explanation until I've written my call"** is a checkbox under
+  the form, remembered per browser (`lib/hide-why.ts`). It marks `<html>`
+  before first paint, so the why, the same-day candidates, the evidence and
+  the tiles' cause lines never flash. Recording a call, or "Show the
+  explanation", opens that card's. Without JavaScript nothing is hidden.
+
 ## The written brief (Phase 2)
 
 When a day has a written brief (shape `brief-draft/3` or `/4`) that passes every
@@ -414,4 +442,6 @@ npm run e2e
   - the live day list and a day render once signed in, a day with no written
     brief, exactly as before
   - sign-out works
+  - a call is checked, recorded and listed under "Your calls"; a refusal from
+    row level security is shown plainly (`calls-live.spec.ts`)
   - a live server with a missing setting shows only the setup page

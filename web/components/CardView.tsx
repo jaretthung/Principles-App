@@ -11,6 +11,8 @@ import { SplitBar } from "./SplitBar";
 import { Segments } from "./Segments";
 import { WrittenWhy } from "./WrittenBrief";
 import { ROBUST_Z_ID } from "./Glance";
+import { YourCall, type YourCallProps } from "./YourCall";
+import { WhyGate } from "./WhyGate";
 import type { WrittenCard, WrittenSource } from "@/lib/written";
 
 const SHOWN_MEMBERS = 8;
@@ -86,7 +88,7 @@ export function CardTile({ card, rank, written, withheld = false, date }: CardPr
  * what moved with it, where the move came from, and what followed similar
  * days. The headings start at h2, the panel's own.
  */
-export function CardDetail({ card, rank, status, written, withheld = false, date }: CardProps & { date: string }) {
+export function CardDetail({ card, rank, status, written, withheld = false, date, call }: CardProps & { date: string; call?: YourCallProps }) {
   const id = `detail-${cardId(card)}`;
   const lead = card.lead;
   const r = rarityOf(card);
@@ -122,71 +124,74 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         </>
       )}
 
-      {/* Room here for "Your call" (phase 3b): a guess before the explanation. */}
+      {/* Your call: a guess before the explanation, which can wait behind it. */}
+      {call && <YourCall {...call} />}
 
-      {written ? (
-        <WrittenWhy card={written.card} sources={written.sources} headingId={`${id}-why`} />
-      ) : (
-        <Explanation value={withheld ? { state: "held_back" } : explanationFor(cardId(card), status)} headingId={`${id}-why`} about={name} />
-      )}
+      <WhyGate>
+        {written ? (
+          <WrittenWhy card={written.card} sources={written.sources} headingId={`${id}-why`} />
+        ) : (
+          <Explanation value={withheld ? { state: "held_back" } : explanationFor(cardId(card), status)} headingId={`${id}-why`} about={name} />
+        )}
 
-      {cands && (
-        <section className="candidates" aria-labelledby={`${id}-cands`} data-testid="cause-candidates">
-          <h3 id={`${id}-cands`}>Also on this day</h3>
-          {cands.items.length === 0 && <p className="quiet-line">No same-day candidates were found.</p>}
-          {cands.items.length > 0 && <ul>
-            {cands.items.map((it, k) => (
-              <li key={k} data-kind={it.kind}>
-                <span className="candidates__label">{typeof it.label === "string" && it.label ? it.label : CANDIDATE_LABEL}:</span>{" "}
-                {candidateSentence(it)}.
-              </li>
-            ))}
-          </ul>}
-          {cands.more > 0 && <p className="quiet-line">{num(cands.more, 0)} more found, not listed.</p>}
-          {cands.peerNote && <p className="quiet-line" data-testid="peer-note">{cands.peerNote}</p>}
-        </section>
-      )}
+        {cands && (
+          <section className="candidates" aria-labelledby={`${id}-cands`} data-testid="cause-candidates">
+            <h3 id={`${id}-cands`}>Also on this day</h3>
+            {cands.items.length === 0 && <p className="quiet-line">No same-day candidates were found.</p>}
+            {cands.items.length > 0 && <ul>
+              {cands.items.map((it, k) => (
+                <li key={k} data-kind={it.kind}>
+                  <span className="candidates__label">{typeof it.label === "string" && it.label ? it.label : CANDIDATE_LABEL}:</span>{" "}
+                  {candidateSentence(it)}.
+                </li>
+              ))}
+            </ul>}
+            {cands.more > 0 && <p className="quiet-line">{num(cands.more, 0)} more found, not listed.</p>}
+            {cands.peerNote && <p className="quiet-line" data-testid="peer-note">{cands.peerNote}</p>}
+          </section>
+        )}
 
-      {others.length > 0 && (
-        <div className="members">
-          <p className="members__label">
-            Grouped with {num(others.length, 0)} related {others.length === 1 ? "move" : "moves"}: {card.grouped_because}.
-          </p>
-          <ul aria-label="Related moves">
-            {others.slice(0, SHOWN_MEMBERS).map((m) => <li key={m}>{subjectName(m)}</li>)}
-          </ul>
-          {others.length > SHOWN_MEMBERS && (
-            <details>
-              <summary>Show {num(others.length - SHOWN_MEMBERS, 0)} more<span className="visually-hidden"> related moves</span></summary>
-              <ul aria-label="More related moves">
-                {others.slice(SHOWN_MEMBERS).map((m) => <li key={m}>{subjectName(m)}</li>)}
-              </ul>
-            </details>
-          )}
-        </div>
-      )}
+        {others.length > 0 && (
+          <div className="members">
+            <p className="members__label">
+              Grouped with {num(others.length, 0)} related {others.length === 1 ? "move" : "moves"}: {card.grouped_because}.
+            </p>
+            <ul aria-label="Related moves">
+              {others.slice(0, SHOWN_MEMBERS).map((m) => <li key={m}>{subjectName(m)}</li>)}
+            </ul>
+            {others.length > SHOWN_MEMBERS && (
+              <details>
+                <summary>Show {num(others.length - SHOWN_MEMBERS, 0)} more<span className="visually-hidden"> related moves</span></summary>
+                <ul aria-label="More related moves">
+                  {others.slice(SHOWN_MEMBERS).map((m) => <li key={m}>{subjectName(m)}</li>)}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
 
-      {card.split && (
-        <SplitBar
-          split={card.split}
-          headingId={`${id}-split`}
-          context={relationOf(card, card.split) === "context"}
-          flagMeasures={typeset(card.flag_measures)}
-          otherMethodAbove={card.check === "own_way"}
-        />
-      )}
+        {card.split && (
+          <SplitBar
+            split={card.split}
+            headingId={`${id}-split`}
+            context={relationOf(card, card.split) === "context"}
+            flagMeasures={typeset(card.flag_measures)}
+            otherMethodAbove={card.check === "own_way"}
+          />
+        )}
 
-      {/* Room after this for the price chart with past cases marked, when the pack carries it. */}
-      {card.similar_trigger && (
-        <SimilarTrigger
-          trigger={card.similar_trigger}
-          subject={name}
-          check={card.check}
-          headingId={`${id}-trigger`}
-          context={relationOf(card, card.similar_trigger) === "context"}
-          flagMeasures={typeset(card.flag_measures)}
-        />
-      )}
+        {/* Room after this for the price chart with past cases marked, when the pack carries it. */}
+        {card.similar_trigger && (
+          <SimilarTrigger
+            trigger={card.similar_trigger}
+            subject={name}
+            check={card.check}
+            headingId={`${id}-trigger`}
+            context={relationOf(card, card.similar_trigger) === "context"}
+            flagMeasures={typeset(card.flag_measures)}
+          />
+        )}
+      </WhyGate>
     </article>
   );
 }

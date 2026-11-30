@@ -1,0 +1,76 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+// "Your call" on the synthetic copy: the form shows, switched off with a note,
+// and "hide the explanation until I've written my call" is remembered per browser.
+
+async function expectNoA11yViolations(page: Page) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+test("a card's panel asks for your call before the explanation; here the form is switched off", async ({ page }) => {
+  await page.goto("/days/2024-10-11?card=size-acn");
+  const panel = page.getByTestId("detail-panel");
+  const call = panel.getByTestId("your-call");
+  await expect(call.getByRole("heading", { level: 3, name: "Your call" })).toBeVisible();
+  await expect(call.getByTestId("call-disabled")).toContainText("Calls are recorded only on the live site");
+  await expect(call.getByRole("radio", { name: "Up" })).toBeDisabled();
+  await expect(call.getByRole("button", { name: "Record my call" })).toBeDisabled();
+  await expect(call.getByTestId("call-fixed")).toHaveText("A recorded call can’t be edited or deleted. To change your mind, record a new one.");
+  // The form comes before the why and what followed similar days.
+  const before = await page.evaluate(() => {
+    const c = document.querySelector('[data-testid="your-call"]')!;
+    return c.compareDocumentPosition(document.querySelector('[data-testid="why-gate"]')!) & Node.DOCUMENT_POSITION_FOLLOWING;
+  });
+  expect(before).toBeTruthy();
+  await expectNoA11yViolations(page);
+});
+
+test("the benchmark field shows only for a call against one", async ({ page }) => {
+  await page.goto("/days/2024-07-16?card=" + (await firstCardId(page, "2024-07-16")));
+  const call = page.getByTestId("your-call");
+  // A pair card offers both funds.
+  await expect(call.getByRole("group", { name: "About" }).getByRole("radio")).toHaveCount(2);
+  await expect(call.getByLabel("Benchmark", { exact: true })).toBeHidden();
+});
+
+test("hiding the explanation is remembered, hides the tiles' cause lines too, and can be undone", async ({ page }) => {
+  await page.goto("/days/2024-10-11?card=size-acn");
+  const panel = page.getByTestId("detail-panel");
+  await expect(panel.getByTestId("why-gate").getByRole("heading", { name: /^Why/ })).toBeVisible();
+  await panel.getByTestId("hide-why").check();
+  await expect(panel.getByText("The explanation is hidden until you record your call.")).toBeVisible();
+  await expect(panel.getByTestId("cause-candidates")).toBeHidden();
+  await expectNoA11yViolations(page);
+
+  // Remembered on the next visit, before anything paints, and on the tiles.
+  await page.goto("/days/2024-10-11");
+  await expect(page.getByTestId("cause-line").first()).toBeHidden();
+  await page.goto("/days/2024-10-11?card=size-acn");
+  await expect(page.getByTestId("hide-why")).toBeChecked();
+  await expect(page.getByTestId("cause-candidates")).toBeHidden();
+
+  // Shown on request, for this card.
+  await page.getByRole("button", { name: "Show the explanation" }).click();
+  await expect(page.getByTestId("cause-candidates")).toBeVisible();
+
+  // Turned off: everything is back.
+  await page.getByTestId("hide-why").uncheck();
+  await page.goto("/days/2024-10-11");
+  await expect(page.getByTestId("cause-line").first()).toBeVisible();
+});
+
+test("Your calls says there are none on the synthetic copy", async ({ page }) => {
+  await page.goto("/days");
+  await page.getByRole("link", { name: "Your calls" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Your calls" })).toBeVisible();
+  await expect(page.getByTestId("calls-off")).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+async function firstCardId(page: Page, date: string) {
+  await page.goto(`/days/${date}`);
+  return page.locator("article.tile").first().getAttribute("data-card-id");
+}

@@ -1384,3 +1384,82 @@ html:has(dialog.detail[open]) { overflow: hidden; }
 .candidates__label { font-style: italic; color: var(--ink); }
 /* The header lines up with the wider day page. */
 body:has(.day) .site-header__inner { max-width: 76rem; }
+
+/* ---------- Your call ---------- */
+.detail-card > .call { margin-top: var(--space-5); }
+.call {
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  padding: var(--space-4);
+  background: var(--paper);
+}
+.call > * + * { margin-top: var(--space-2); }
+.call h3 { font-size: var(--step-1); }
+.call__off {
+  background: var(--notice);
+  border-left: 4px solid var(--notice-rule);
+  padding: var(--space-2) var(--space-3);
+}
+.call__fields { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--space-4); }
+.call__fields:disabled { opacity: 0.6; }
+.choice { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.choice legend { font-weight: 600; margin-bottom: var(--space-2); padding: 0; }
+.choice > .field__error { flex-basis: 100%; }
+.choice__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.choice__item:has(input:checked) { border: 2px solid var(--accent); padding: 0 calc(var(--space-3) - 1px); font-weight: 600; }
+.choice__item:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.choice__item input { margin: 0; accent-color: var(--accent); }
+/* The benchmark only matters for a call against one: shown when "beats" or "trails" is chosen, no script needed. */
+.call__form:not(:has(input[name="direction"][value="over"]:checked, input[name="direction"][value="under"]:checked)) .call__bench { display: none; }
+.call__bench input { max-width: 10rem; text-transform: uppercase; }
+.call__cause > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: var(--space-1); }
+.call__cause > .choice { margin-top: var(--space-2); }
+.call__hide { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); font-size: var(--step--1); min-height: 44px; }
+.call__hide input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+.call__status:empty { display: none; }
+.call__refused { border-left: 4px solid var(--notice-rule); background: var(--notice); padding: var(--space-2) var(--space-3); font-weight: 600; }
+.call__refused .field__hint { font-weight: 400; }
+.call__saved { border-left: 4px solid var(--accent); padding: var(--space-2) var(--space-3); background: var(--surface); }
+
+/* The explanation, held back while the reader writes their call first (lib/hide-why.ts). */
+.why-gate__bar { display: none; }
+html[data-hide-why] .why-gate:not([data-open]) > .why-gate__body { display: none; }
+html[data-hide-why] .why-gate:not([data-open]) > .why-gate__bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
+  margin-top: var(--space-5); padding: var(--space-3); border: 1px dashed var(--rule-strong); border-radius: 6px;
+  color: var(--ink-2);
+}
+.why-gate__body > * + * { margin-top: var(--space-2); }
+.why-gate__body > .candidates,
+.why-gate__body > .members { margin-top: var(--space-5); }
+/* On the tiles too: the one-line cause waits with the rest. */
+html[data-hide-why] .tile .card__cause { display: none; }
+
+/* ---------- Your calls page ---------- */
+.site-nav__link { font-size: var(--step--1); font-weight: 600; }
+.calls > * + * { margin-top: var(--space-4); }
+.calls__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.call-row {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: var(--space-3) var(--space-4);
+}
+.call-row > * + * { margin-top: var(--space-1); }
+.call-row__what { font-weight: 650; font-size: var(--step-1); }
+.call-row__reason { color: var(--ink-2); }
+.call-row__reason .chip { margin-left: var(--space-2); }
+.call-row__facts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: var(--space-2) 0 0; }
+.call-row__facts dt { font-size: var(--step--1); color: var(--ink-2); }
+.call-row__facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.call-row__result--hit, .call-row__result--miss { font-weight: 650; }

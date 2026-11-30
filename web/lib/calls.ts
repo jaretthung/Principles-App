@@ -1,0 +1,172 @@
+/**
+ * "Your call": the owner's dated market view, written before reading why.
+ *
+ * One write path, into `market_views` (migration 20261129000500, explained in
+ * analyst/schema/principles_and_views.md). The browser sends only the columns
+ * the database grants for insert; user_id, created_at, the dates and every
+ * score column are the database's or the daily job's. Row level security
+ * decides who may insert; this module only checks the form so a slip gets a
+ * plain answer before the round trip, and turns a refusal into plain words.
+ *
+ * Pure: no Next or Supabase imports, so the unit tests run it directly.
+ */
+import { CAUSE_TYPE_TEXT, CAUSE_TYPES, type CauseType } from "./written";
+
+/** The columns the database grants the browser for insert on market_views (migration 0500, grant 11). */
+export const GRANTED_COLUMNS = ["instrument", "benchmark", "direction", "horizon", "reason", "cause_type", "principle_id"] as const;
+
+/**
+ * The form's fields: the granted columns, less principle_id, which waits for
+ * the principles form (there is nothing to pick from yet).
+ */
+export const FORM_FIELDS = ["instrument", "benchmark", "direction", "horizon", "reason", "cause_type"] as const;
+export type FormField = (typeof FORM_FIELDS)[number];
+
+export const DIRECTIONS = ["up", "down", "over", "under"] as const;
+export type Direction = (typeof DIRECTIONS)[number];
+export const RELATIVE: readonly Direction[] = ["over", "under"];
+
+/** Horizons offered, in market sessions (the database allows 1–252). */
+export const HORIZONS = [1, 5, 20, 60] as const;
+
+/** A cause the owner can name: the brief's kinds, less none_found (the database refuses it). */
+export const CALL_CAUSE_TYPES = CAUSE_TYPES.filter((c) => c !== "none_found") as Exclude<CauseType, "none_found">[];
+export const causeTypeText = (c: string) => CAUSE_TYPE_TEXT[c as CauseType] ?? c;
+
+export const REASON_MAX = 500;
+const TICKER = /^[A-Z0-9][A-Z0-9.^-]{0,39}$/;
+
+export interface CallRow {
+  instrument: string;
+  benchmark: string | null;
+  direction: Direction;
+  horizon: number;
+  reason: string;
+  cause_type: string | null;
+}
+
+export type CallErrors = Partial<Record<FormField, string>>;
+
+export type CallState =
+  | { status: "idle" }
+  | { status: "invalid"; errors: CallErrors }
+  | { status: "refused"; message: string; detail?: string }
+  | { status: "saved"; id: number | null; row: CallRow };
+
+export const IDLE: CallState = { status: "idle" };
+
+const text = (form: FormData, k: string) => {
+  const v = form.get(k);
+  return typeof v === "string" ? v.trim() : "";
+};
+
+/** The instrument a card's call is about: its plain tickers, in order. "PEP:200d" is PEP; "SPY|TLT" offers both. */
+export function instrumentsOf(subject: string): string[] {
+  const out = subject.split("|").map((s) => s.split(":")[0]!.trim().toUpperCase()).filter((s) => TICKER.test(s));
+  return [...new Set(out)];
+}
+
+/** Checks the form; only the granted columns come out. */
+export function parseCall(form: FormData): { ok: true; row: CallRow } | { ok: false; errors: CallErrors } {
+  const errors: CallErrors = {};
+  const instrument = text(form, "instrument").toUpperCase();
+  if (!TICKER.test(instrument)) errors.instrument = "Choose what the call is about.";
+
+  const d = text(form, "direction");
+  const direction = (DIRECTIONS as readonly string[]).includes(d) ? (d as Direction) : null;
+  if (!direction) errors.direction = "Choose up, down, over or under.";
+
+  let benchmark: string | null = null;
+  if (direction && RELATIVE.includes(direction)) {
+    benchmark = text(form, "benchmark").toUpperCase();
+    if (!TICKER.test(benchmark)) errors.benchmark = "Name the fund or index to beat, such as SPY.";
+    else if (benchmark === instrument) errors.benchmark = `Choose a benchmark other than ${instrument}.`;
+  }
+
+  const h = Number(text(form, "horizon"));
+  const horizon = (HORIZONS as readonly number[]).includes(h) ? h : null;
+  if (horizon === null) errors.horizon = "Choose how many sessions: 1, 5, 20 or 60.";
+
+  const reason = text(form, "reason");
+  if (!reason) errors.reason = "Write the reason in a line: it is what you will check the call against.";
+  else if (reason.length > REASON_MAX) errors.reason = `Keep the reason under ${REASON_MAX} characters.`;
+
+  const c = text(form, "cause_type");
+  const cause_type = c && c !== "none" ? c : null;
+  if (cause_type && !(CALL_CAUSE_TYPES as readonly string[]).includes(cause_type)) errors.cause_type = "Choose a cause from the list, or none.";
+
+  if (Object.keys(errors).length > 0 || !direction || horizon === null) return { ok: false, errors };
+  return { ok: true, row: { instrument, benchmark, direction, horizon, reason, cause_type } };
+}
+
+/** The part of a PostgREST error we read. */
+export interface DbError { code?: string | null; message?: string | null }
+
+/** The database's refusal, in plain words, with its own message kept as the detail. */
+export function refusalText(e: DbError): { message: string; detail?: string } {
+  const detail = e.message?.trim() || undefined;
+  if (e.code === "42501" || /row-level security|permission denied/i.test(detail ?? "")) {
+    return { message: "The database refused this call: only the owner’s account can record calls.", detail };
+  }
+  if (e.code === "23514") return { message: "The database refused this call: one of its values is not allowed.", detail };
+  if (e.code === "PGRST301" || e.code === "PGRST303") return { message: "Your sign-in has expired. Sign in again, then record the call.", detail };
+  return { message: "The database refused this call.", detail };
+}
+
+/** The insert client's shape: just enough of supabase-js for one insert. */
+export interface InsertClient {
+  from(table: "market_views"): {
+    insert(row: CallRow): { select(cols: string): { single(): PromiseLike<{ data: { id: number } | null; error: DbError | null }> } };
+  };
+}
+
+/** Inserts the call with only the granted columns; the database decides. */
+export async function saveCall(db: InsertClient, row: CallRow): Promise<CallState> {
+  const clean = Object.fromEntries(FORM_FIELDS.map((k) => [k, row[k]])) as unknown as CallRow;
+  const { data, error } = await db.from("market_views").insert(clean).select("id").single();
+  if (error) return { status: "refused", ...refusalText(error) };
+  return { status: "saved", id: data?.id ?? null, row: clean };
+}
+
+/** "ACN up over 5 sessions", "ACN over SPY over 20 sessions": the call in words. */
+export function callText(r: Pick<CallRow, "instrument" | "benchmark" | "direction" | "horizon">): string {
+  const span = `${r.horizon} ${r.horizon === 1 ? "session" : "sessions"}`;
+  if (r.direction === "over") return `${r.instrument} to beat ${r.benchmark} over ${span}`;
+  if (r.direction === "under") return `${r.instrument} to trail ${r.benchmark} over ${span}`;
+  return `${r.instrument} ${r.direction} over ${span}`;
+}
+
+/** A recorded call as the "Your calls" page reads it back. The score columns are the daily job's. */
+export interface CallRecord extends CallRow {
+  id: number;
+  created_at: string;
+  start_date: string | null;
+  closes_at: string | null;
+  move: number | null;
+  hit: boolean | null;
+  outcome: { units?: string; void_reason?: string } | null;
+  scored_at: string | null;
+}
+
+export const CALL_RECORD_SELECT =
+  "id,created_at,instrument,benchmark,direction,horizon,reason,cause_type,start_date,closes_at,move,hit,outcome,scored_at";
+
+/** The move as the job stored it: percent points, or basis points for a yield or spread. */
+export function callMoveText(move: number | null, units?: string): string | null {
+  if (move === null || !Number.isFinite(move)) return null;
+  const sign = move > 0 ? "+" : move < 0 ? "−" : "";
+  const abs = Math.abs(move);
+  return units === "bp" ? `${sign}${abs.toFixed(1)} bp` : `${sign}${abs.toFixed(2)}%`;
+}
+
+/** Where a call stands, in words. */
+export function callStanding(c: Pick<CallRecord, "start_date" | "closes_at" | "scored_at" | "hit">):
+  { kind: "starting" | "waiting" | "hit" | "miss" | "void"; text: string } {
+  if (c.scored_at) {
+    if (c.hit === true) return { kind: "hit", text: "Hit" };
+    if (c.hit === false) return { kind: "miss", text: "Miss" };
+    return { kind: "void", text: "Not scored" };
+  }
+  if (!c.start_date) return { kind: "starting", text: "Starts at the next market close" };
+  return { kind: "waiting", text: "Waiting for the close" };
+}

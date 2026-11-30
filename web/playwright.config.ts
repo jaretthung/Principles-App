@@ -15,7 +15,7 @@ const MOCK = 54399;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
 const narrow = { ...devices["Desktop Chrome"], viewport: { width: 320, height: 720 } };
-const LIVE_SPEC = /sign-in\.spec\.ts/;
+const LIVE_SPEC = /(sign-in|calls-live)\.spec\.ts/;
 const WITHHELD_SPEC = /withheld\.spec\.ts/;
 const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC];
 
