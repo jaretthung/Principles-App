@@ -16,6 +16,12 @@ past case is researched later, once, with hindsight. Until then `cause` is null,
 | `closes` | adjusted closes on those dates, 4 significant figures |
 | `markers` | dates of the card's **own** past cases (relation `own`), to mark on the line |
 
+`closes`, every window's `pct` and `swings`, and `outcome` all come from the same series: the stored adjusted
+close (split and dividend adjusted; the raw close where no adjusted one is stored), after the stored price
+corrections. Within one pack they agree. A window's `pct` is computed before rounding, so recomputing it from
+the rounded `closes` can differ in the second decimal. Adjusted history is as of the pack's build: a later
+dividend or split can shift an older pack's closes slightly against a newer pack's.
+
 ## `cards[i].past_cases`
 
 | field | meaning |
