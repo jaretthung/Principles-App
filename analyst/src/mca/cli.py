@@ -299,14 +299,18 @@ def cmd_draft(a, s):
 SEND_SWITCH = "MCA_WRITER_SEND"   # set to 1 only by the manual workflow's `send` input (off by default)
 
 
-def _recomputed_pack(s, store, day) -> dict | None:
-    """The day's pack as today's code builds it from stored data (jobs.recompute); nothing is saved."""
+def _recomputed_pack(s, store, day) -> tuple[dict | None, str]:
+    """The day's pack as today's code builds it from stored data (jobs.recompute), and where it came from;
+    nothing is saved. A day never saved (an evaluation day) is built from the stored prices, if they have it."""
     import datetime as dt
 
-    if store.day_status(dt.date.fromisoformat(day)) is None and store.load_pack(day) is None:
-        return None
+    saved = store.day_status(dt.date.fromisoformat(day)) is not None or store.load_pack(day) is not None
+    if not saved and store.price_rows(["SPY"], day, day).empty:
+        return None, "no stored prices for the day"
     res = jobs.recompute(s, store, pd.Timestamp(day))
-    return json.loads(json.dumps(res.data_pack()))
+    how = ("recomputed in memory from stored data with today's code" if saved else
+           "recomputed in memory with today's code from stored prices (the day was never saved)")
+    return json.loads(json.dumps(res.data_pack())), how
 
 
 def _no_facts(pack: dict) -> dict[str, list[str]]:
@@ -344,11 +348,11 @@ def cmd_write_send(a, s) -> int:
     if a.pack:
         pack, source = json.loads(Path(a.pack).read_text()), f"the pack file {a.pack}"
     elif a.recompute:
-        pack, source = _recomputed_pack(s, store, day), "recomputed in memory from stored data with today's code"
+        pack, source = _recomputed_pack(s, store, day)
     else:
         pack, source = store.load_pack(day), "the stored pack"
     if pack is None:
-        print(f"{day}: no saved data pack. Nothing sent.")
+        print(f"{day}: no data pack ({source if a.recompute else 'none saved'}). Nothing sent.")
         return 1
     print(f"{day}: pack: {source}")
     try:
@@ -389,10 +393,16 @@ def cmd_write(a, s):
     store = None if a.pack else _store(s)
     requests, packs = [], []
     for day in a.dates:
-        pack = json.loads(Path(a.pack).read_text()) if a.pack else store.load_pack(day)
+        if a.pack:
+            pack, how = json.loads(Path(a.pack).read_text()), f"the pack file {a.pack}"
+        elif a.recompute:
+            pack, how = _recomputed_pack(s, store, day)
+        else:
+            pack, how = store.load_pack(day), "the stored pack"
         if pack is None:
-            print(f"{day}: no saved data pack; skipped")
+            print(f"{day}: no data pack ({how if a.recompute else 'none saved'}); skipped")
             continue
+        print(f"{day}: pack: {how}")
         path, req = writer.dry_run(pack, a.reports, model=a.model)
         requests.append(req)
         packs.append(pack)

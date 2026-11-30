@@ -824,6 +824,20 @@ def test_the_watchdog_command_reads_only_the_day_status(tmp_path, monkeypatch, c
     assert "::error::2026-11-27: the previous NYSE trading day is not saved." in capsys.readouterr().out
 
 
+def test_the_writer_recomputes_a_day_never_saved_from_stored_prices(tmp_path, fake_sources, panel, monkeypatch):
+    """Run 2 is on an evaluation day that no daily run saved: its pack is built from the stored prices."""
+    from mca import cli
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = str(panel.dates[-6].date())
+    assert store.load_pack(day) is None
+    before = {p: p.read_bytes() for p in (tmp_path / "cache").rglob("*") if p.is_file()}
+    pack, how = cli._recomputed_pack(s, store, day)
+    assert pack["date"] == day and "never saved" in how
+    assert {p: p.read_bytes() for p in (tmp_path / "cache").rglob("*") if p.is_file()} == before
+    assert cli._recomputed_pack(s, store, "1990-01-02") == (None, "no stored prices for the day")
+
+
 def test_recompute_rebuilds_a_stored_day_in_memory_and_saves_nothing(tmp_path, fake_sources, panel, monkeypatch):
     """The writer's test runs and the evaluation packs: a stored day analysed again with today's code, read-only."""
     s, store = _booted(tmp_path, monkeypatch)
