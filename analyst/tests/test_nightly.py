@@ -54,6 +54,8 @@ def test_a_complete_day_is_written_by_the_model_once_and_kept(tmp_path, crash):
     assert state["status"] == "validated" and state["rendered"]
     assert [x["written_by"] for x in state["usage"]] == ["reserved", "model"]    # W1: reserved, then settled
     assert state["usage"][1]["settles"] == state["usage"][0]["reservation"]
+    # L1: the entry says when the calls ended, not only when the run started
+    assert pd.Timestamp(u["at"]) <= pd.Timestamp(u["finished_at"]) < pd.Timestamp(u["at"]) + pd.Timedelta(minutes=5)
     assert s.month_spend("2026-12-31T00:00:00Z") == pytest.approx(u["cost_usd"])
     assert s.month_spend("2027-01-01T00:00:00Z") == 0.0
     # a later entry of the same evening keeps it and calls nothing
@@ -326,6 +328,7 @@ def test_the_manual_send_records_its_cost_and_reads_the_month_from_the_store(tmp
     saved = json.loads((tmp_path / "rep" / f"writer-run-{day}.json").read_text())
     assert saved["month_to_date"] == {"usd": 1.25, "from": "the store's usage entries"}
     assert saved["usage"]["run"] == "manual" and saved["usage_recorded"] and saved["usage"]["cost_usd"] > 0
+    assert pd.Timestamp(saved["usage"]["finished_at"]) >= pd.Timestamp(saved["usage"]["at"])
     usage = s.brief_state(day)["usage"]
     assert [u.get("run") for u in usage] == [None, "manual"]
     # a manual entry is not a nightly brief: the nightly writer still writes the day

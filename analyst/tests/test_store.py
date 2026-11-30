@@ -587,6 +587,21 @@ def test_owner_writes_principles_and_views_but_never_scores_or_edits_them(pg_url
             with pytest.raises(err):
                 c.execute(sql, args)
 
+        # Until app_owner names an account, no account writes principles or market views.
+        as_owner()
+        refused("insert into principles (statement) values ('too early')")
+        refused("select * from app_owner")
+        c.execute("reset role")
+        c.execute("insert into app_owner (user_id) values (%s)", (me,))
+        refused("insert into app_owner (user_id) values (%s)", (other,), UniqueViolation)
+        # A real sign-in that is not the owner writes nothing either.
+        as_owner({"sub": other, "role": "authenticated"})
+        refused("insert into principles (statement) values ('not the owner')")
+        refused("insert into market_views (instrument, direction, horizon, reason) values ('SPY', 'up', 5, 'x')")
+        c.execute("reset role")
+        c.execute("set role anon")
+        refused("select public.owner_uid()")
+
         as_owner()
         pid = c.execute("insert into principles (statement, test_spec) values ('Big drops bounce', %s) returning id",
                         (spec,)).fetchone()[0]
@@ -600,6 +615,9 @@ def test_owner_writes_principles_and_views_but_never_scores_or_edits_them(pg_url
         refused("update principles set test_spec = '{}' where id = %s", (pid,))
         refused("update principles set in_sample = '{}' where id = %s", (pid,))
         refused("delete from principles where id = %s", (pid,))
+        c.execute("update principles set status = 'testing' where id = %s", (pid,))
+        refused("update principles set status = 'supported' where id = %s", (pid,))   # a verdict: code only
+        refused("update principles set status = 'revised' where id = %s", (pid,))
         c.execute("update principles set status = 'retired' where id = %s", (pid,))
         refused("insert into principles (statement, test_spec) values ('x', '[1]')", err=CheckViolation)
         # A revision is a new row; only your own principle, and only once.
@@ -608,20 +626,20 @@ def test_owner_writes_principles_and_views_but_never_scores_or_edits_them(pg_url
         refused("insert into principles (statement, supersedes_id) values ('v2b', %s)", (pid,), UniqueViolation)
         refused("insert into principles (statement, supersedes_id) values ('steal', %s)", (theirs,))
         # Views: insert-only; a relative call needs a benchmark; scores are not the owner's.
-        vid = c.execute("insert into views (instrument, direction, horizon, reason, cause_type, principle_id) "
+        vid = c.execute("insert into market_views (instrument, direction, horizon, reason, cause_type, principle_id) "
                         "values ('SPY', 'up', 5, 'oversold', 'flows', %s) returning id", (new,)).fetchone()[0]
-        c.execute("insert into views (instrument, benchmark, direction, horizon, reason) "
+        c.execute("insert into market_views (instrument, benchmark, direction, horizon, reason) "
                   "values ('SOXX', 'SPY', 'under', 20, 'tariffs')")
-        refused("insert into views (instrument, direction, horizon, reason) values ('SOXX', 'under', 5, 'x')",
+        refused("insert into market_views (instrument, direction, horizon, reason) values ('SOXX', 'under', 5, 'x')",
                 err=CheckViolation)
-        refused("insert into views (instrument, direction, horizon, reason) values ('SPY', 'up', 5, '  ')",
+        refused("insert into market_views (instrument, direction, horizon, reason) values ('SPY', 'up', 5, '  ')",
                 err=CheckViolation)
-        refused("insert into views (instrument, direction, horizon, reason, hit) values ('SPY', 'up', 5, 'x', true)")
-        refused("insert into views (instrument, direction, horizon, reason, principle_id) "
+        refused("insert into market_views (instrument, direction, horizon, reason, hit) values ('SPY', 'up', 5, 'x', true)")
+        refused("insert into market_views (instrument, direction, horizon, reason, principle_id) "
                 "values ('SPY', 'up', 5, 'x', %s)", (theirs,))
-        refused("update views set reason = 'edited' where id = %s", (vid,))
-        refused("update views set hit = true where id = %s", (vid,))
-        refused("delete from views where id = %s", (vid,))
+        refused("update market_views set reason = 'edited' where id = %s", (vid,))
+        refused("update market_views set hit = true where id = %s", (vid,))
+        refused("delete from market_views where id = %s", (vid,))
         # Scores stay code-only on the older learning tables too.
         refused("insert into principle_tests (principle_id, asof, spec, result) values (%s, '2026-01-02', '{}', '{}')",
                 (pid,))
@@ -630,19 +648,23 @@ def test_owner_writes_principles_and_views_but_never_scores_or_edits_them(pg_url
         refused("update predictions set hit = true")
         # An anonymous sign-in writes nothing.
         as_owner({"sub": me, "role": "authenticated", "is_anonymous": True})
-        refused("insert into views (instrument, direction, horizon, reason) values ('SPY', 'up', 5, 'x')")
+        refused("insert into market_views (instrument, direction, horizon, reason) values ('SPY', 'up', 5, 'x')")
 
         # The daily job (table owner) fills scores once; the fixed columns hold against it too.
         c.execute("reset role")
         c.execute("update principles set in_sample = '{\"cases\": 12}' where id = %s", (pid,))
         refused("update principles set in_sample = '{\"cases\": 13}' where id = %s", (pid,), CheckViolation)
         refused("update principles set statement = 'rewritten' where id = %s", (pid,), CheckViolation)
-        c.execute("update views set start_date = '2026-01-02', closes_at = '2026-01-09' where id = %s", (vid,))
-        refused("update views set closes_at = '2026-01-12' where id = %s", (vid,), CheckViolation)
-        c.execute("update views set move = 1.2, hit = true, outcome = '{}', scored_at = now() where id = %s", (vid,))
-        refused("update views set hit = false where id = %s", (vid,), CheckViolation)
-        refused("update views set reason = 'rewritten' where id = %s", (vid,), CheckViolation)
+        c.execute("update market_views set start_date = '2026-01-02', closes_at = '2026-01-09' where id = %s", (vid,))
+        refused("update market_views set closes_at = '2026-01-12' where id = %s", (vid,), CheckViolation)
+        c.execute("update market_views set move = 1.2, hit = true, outcome = '{}', scored_at = now() where id = %s", (vid,))
+        refused("update market_views set hit = false where id = %s", (vid,), CheckViolation)
+        refused("update market_views set reason = 'rewritten' where id = %s", (vid,), CheckViolation)
         assert c.execute("select status from principles where id = %s", (pid,)).fetchone()[0] == "retired"
+        c.execute("update principles set status = 'supported' where id = %s", (new,))   # the daily job may
+        # Nobody deletes history, the table owner included.
+        refused("delete from market_views where id = %s", (vid,), CheckViolation)
+        refused("delete from principles where id = %s", (theirs,), CheckViolation)
 
 
 def test_migration_0500_applies_over_rows_written_before_it():
@@ -663,15 +685,23 @@ def test_migration_0500_applies_over_rows_written_before_it():
             assert "principles_and_views" in last.name
             for m in before:
                 c.execute(m.read_text())
-            pid = c.execute("insert into principles (user_id, statement, test_spec) "
-                            "values (gen_random_uuid(), 'old', '[1]') returning id").fetchone()[0]
+            aid = c.execute("insert into anomalies (date, check_type, subject, alpha, flagged) "
+                            "values ('2026-11-24', 'size', 'NVDA', 0.01, true) returning id").fetchone()[0]
+            pid = c.execute("insert into principles (user_id, statement, test_spec, origin_anomaly_id) "
+                            "values (gen_random_uuid(), 'old', '[1]', %s) returning id", (aid,)).fetchone()[0]
             c.execute("insert into predictions (user_id, principle_id, trigger_date, due_date) "
                       "select user_id, id, '2026-01-02', '2026-01-09' from principles")
             c.execute(last.read_text())
-            assert c.execute("select statement from principles where id = %s", (pid,)).fetchone() == ("old",)
+            assert c.execute("select statement, origin_key from principles where id = %s",
+                             (pid,)).fetchone() == ("old", "2026-11-24|size|NVDA")
             assert c.execute("select count(*) from predictions").fetchone()[0] == 1
             with pytest.raises(psycopg.errors.CheckViolation):
                 c.execute("update principles set statement = 'edited' where id = %s", (pid,))
+            # The old array spec does not block later updates: status, the score, and a re-saved day's anomaly.
+            c.execute("update principles set status = 'testing', in_sample = '{}' where id = %s", (pid,))
+            c.execute("delete from anomalies where id = %s", (aid,))
+            assert c.execute("select origin_anomaly_id, origin_key, test_spec from principles where id = %s",
+                             (pid,)).fetchone() == (None, "2026-11-24|size|NVDA", [1])
     finally:
         with psycopg.connect(base, autocommit=True) as c:
             c.execute(f"drop database {name} with (force)")
@@ -694,3 +724,33 @@ def test_db_init_refuses_a_database_that_holds_data_unless_it_is_named(pg_url, m
     assert cli.main(["db-init", "--force", "--database", "postgres"]) == 1
     with psycopg.connect(pg_url, autocommit=True) as c:       # nothing was applied: the row is still there
         assert c.execute("select count(*) from instruments").fetchone()[0] == 1
+
+
+def test_resaving_a_day_keeps_a_principle_that_cites_one_of_its_anomalies(pg_url, panel, plants):
+    """B1: save_day deletes the day's anomalies, which sets origin_anomaly_id to null; the fixed-columns
+    trigger allows exactly that, and origin_key keeps the link by date|check_type|subject."""
+    s = st.PgStore(pg_url)
+    _fill(s, panel, plants)
+    r = _check_roundtrip(s, panel, plants)
+    with s.conn.cursor() as cur:
+        cur.execute("select id, date::text || '|' || check_type || '|' || subject from anomalies "
+                    "where flagged order by id limit 1")
+        aid, key = cur.fetchone()
+        cur.execute("insert into principles (user_id, statement, origin_anomaly_id) "
+                    "values (gen_random_uuid(), 'from a flag', %s) returning id", (aid,))
+        pid = cur.fetchone()[0]
+        cur.execute("select origin_key from principles where id = %s", (pid,))
+        assert cur.fetchone()[0] == key
+    s.conn.commit()
+    s.save_day(r, "again")                                    # refused before the fix: the whole save aborted
+    with s.conn.cursor() as cur:
+        cur.execute("select origin_anomaly_id, origin_key from principles where id = %s", (pid,))
+        assert cur.fetchone() == (None, key)
+        cur.execute("select count(*) from anomalies where date || '|' || check_type || '|' || subject = %s", (key,))
+        assert cur.fetchone()[0] == 1                         # the key still finds the re-saved anomaly
+        from psycopg.errors import CheckViolation
+        with pytest.raises(CheckViolation):                   # but it never points somewhere new
+            cur.execute("update principles set origin_anomaly_id = (select max(id) from anomalies) where id = %s",
+                        (pid,))
+    s.conn.rollback()
+    s.close()

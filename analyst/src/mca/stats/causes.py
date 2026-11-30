@@ -68,13 +68,24 @@ def next_open(day) -> pd.Timestamp:
     return clock.eastern(clock.session(d)[0])
 
 
+RUN_BOUND = pd.Timedelta(hours=2)   # the longest workflow timeout: a run started at `at` ended by at + this
+
+
+def _finished(u: dict) -> pd.Timestamp | None:
+    """When a run's model calls ended: finished_at, or for an entry written before it was stored, the latest
+    it can have ended (`at`, the run's start, plus the workflow timeout)."""
+    if u.get("finished_at"):
+        return pd.Timestamp(u["finished_at"])
+    return pd.Timestamp(u["at"]) + RUN_BOUND if u.get("at") else None
+
+
 def written_in_time(day, usage: list[dict] | None) -> bool | None:
-    """True if every model run for `day` is dated before the next open; None if the model never wrote it."""
+    """True if every model run for `day` had finished before the next open; None if the model never wrote it."""
     runs = [u for u in usage or [] if u.get("written_by") == "model"]
     if not runs:
         return None
     cutoff = next_open(day)
-    return all(u.get("at") and pd.Timestamp(u["at"]) < cutoff for u in runs)
+    return all((t := _finished(u)) is not None and t < cutoff for u in runs)
 
 
 def brief_labels(briefs) -> tuple[list[dict], dict]:

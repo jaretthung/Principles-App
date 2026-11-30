@@ -43,6 +43,7 @@ own reply), and its sources must be among the research step's search results.
 from __future__ import annotations
 
 import os
+import time
 import uuid
 from typing import Any
 
@@ -107,11 +108,15 @@ def _steps(calls: list[dict]) -> list[dict]:
 
 
 def usage_entry(written_by: str, now, result: dict | None = None, reason: str | None = None,
-                error: str | None = None, run: str = "nightly", partial=None) -> dict:
+                error: str | None = None, run: str = "nightly", partial=None, finished=None) -> dict:
     """One writer run, as stored in briefs.usage: which run (nightly, manual), who wrote it and, when the model
-    was called, what it cost. `partial`: a send.SendError, for a run that failed after paying for calls."""
+    was called, what it cost. `at` is when the run started; `finished` (stored as finished_at) when the model's
+    last call returned, which is what decides whether a brief was written before the next open.
+    `partial`: a send.SendError, for a run that failed after paying for calls."""
     e: dict[str, Any] = {"at": pd.Timestamp(now).isoformat(), "run": run, "written_by": written_by,
                          "fallback_reason": reason, "cost_usd": 0.0}
+    if finished is not None:
+        e["finished_at"] = pd.Timestamp(finished).isoformat()
     if error:
         e["error"] = error[:300]
     if partial is not None and getattr(partial, "calls", None):
@@ -207,6 +212,11 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
     def done(out: dict) -> dict:
         return {**out, "reserved_usd": reserved["cost_usd"]} if reserved else out
 
+    t0 = time.monotonic()
+
+    def finished() -> pd.Timestamp:   # `now` plus the time the calls took (L1: `at` is only the start)
+        return now + pd.Timedelta(seconds=time.monotonic() - t0)
+
     try:
         result = send.run(client_factory(), pack, month_to_date_usd=store.month_spend(now),
                           instruments=instruments, model=model, reserve=reserve)
@@ -216,19 +226,22 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
     except Exception as e:  # noqa: BLE001 - an API or network failure: code writes the brief, the error is kept
         why = f"{type(e).__name__}: {e}" if not isinstance(e, send.SendError) else str(e)
         return done({**_save(store, day, fallback_draft(pack, "unreachable"), "code",
-                             settle(usage_entry("code", now, reason="unreachable", error=why,
+                             settle(usage_entry("code", now, reason="unreachable", error=why, finished=finished(),
                                                 partial=e if isinstance(e, send.SendError) else None))),
                      "error": why})
     if not result["sent"]:
         return done({**_save(store, day, fallback_draft(pack, "guard"), "code",
-                             settle(usage_entry("code", now, result, reason="guard"))), "result": result})
+                             settle(usage_entry("code", now, result, reason="guard", finished=finished()))),
+                 "result": result})
     if not result["ok"]:
         return done({**_save(store, day, fallback_draft(pack, "failed"), "code",
-                             settle(usage_entry("code", now, result, reason="failed"))), "result": result})
+                             settle(usage_entry("code", now, result, reason="failed", finished=finished()))),
+                 "result": result})
+    end = finished()
     draft = {k: v for k, v in result["write"]["attempts"][-1]["draft"].items() if k not in ("fallback_reason",)}
     draft["written_by"] = "model"
     searches = result["research"]["searches"]
-    out = _save(store, day, draft, "model", settle(usage_entry("model", now, result)),
+    out = _save(store, day, draft, "model", settle(usage_entry("model", now, result, finished=end)),
                 source_dates=send.source_dates(searches), searched_urls=send.searched_urls(searches))
     return done({**out, "result": result})
 

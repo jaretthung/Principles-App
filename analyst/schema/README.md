@@ -423,6 +423,19 @@ from `../fixtures/` after reading it.
    guard and in the daily cap. A reader summing `usage` must do the same:
    skip a reservation whose id a later entry's `settles` names.
 
+   **One writer at a time.** Do not run a by-hand `mca write DATE --send`
+   (the manual workflow) while the nightly entries run, 18:00 to 20:30 New
+   York on weekdays (the Daily close schedule). The manual run neither
+   reserves nor reads the nightly reservation, so the two could each pay for
+   the same day.
+
+   **When a run finished.** Each usage entry from a run that called the
+   model also has `finished_at`, when its last call returned; `at` is when
+   the run started. `mca causes` counts a brief's labels only if every model
+   run for the day finished before the next open. An entry stored before
+   `finished_at` existed is taken to have finished at `at` plus two hours
+   (the longest workflow timeout).
+
 10. **What a z measures; under-the-surface facts.** The pack gains fields;
    a stored pack without them has no fact that needs them.
    - Every card's `lead.detail` adds `median` (the centre its z is measured
@@ -490,7 +503,32 @@ account, add a migration that revokes select on those two columns from the
 signed-in role (a column-level revoke, keeping the row policy), and check the
 reading view reads only `rendered`, `text_final`, `status` and `pack_hash`.
 
-## Market views: when one starts and closes (migration 20261129000500, not applied)
+## Principles and market views (migration 20261129000500, not applied)
+
+### Who the owner is
+
+Only the account named in `app_owner` may write principles and market
+views; the daily job scores only its rows. The table is empty after the
+migration, so nobody can write either table until the owner sets it, once,
+in the Supabase SQL editor (which runs as the table owner):
+
+1. Find your user id (no key or password is involved):
+
+   ```sql
+   select id, email, created_at from auth.users where not is_anonymous;
+   ```
+
+   It is also the UID column under Authentication > Users.
+2. Set it, pasting that id:
+
+   ```sql
+   insert into public.app_owner (user_id) values ('<your user id>');
+   ```
+
+The table holds at most one row. Changing the owner later is
+`update public.app_owner set user_id = '<new id>';`, again in the SQL editor.
+
+### When a market view starts and closes
 
 The daily job fills `start_date` and `closes_at` on its first run after a
 view is written (`clock.first_close_after` and `clock.sessions_after`):

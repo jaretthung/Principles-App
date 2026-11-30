@@ -50,10 +50,16 @@ def test_tiers_follow_basis_and_timing_verdict():
 
 def test_a_label_counts_only_if_every_model_run_was_before_the_next_open():
     fri = "2026-06-26"   # the next open is Monday 09:30 New York, 13:30 UTC
-    run = lambda at, by="model": {"at": at, "written_by": by}
+    def run(at, by="model", fin=None):
+        return {"at": at, "written_by": by, **({"finished_at": fin} if fin else {})}
     assert causes.next_open(fri) == pd.Timestamp("2026-06-29 09:30", tz="America/New_York")
     assert causes.written_in_time(fri, [run("2026-06-26T23:30:00+00:00")]) is True
-    assert causes.written_in_time(fri, [run("2026-06-29T13:29:00+00:00")]) is True
+    # L1: `at` is when the run started; what counts is when its calls finished.
+    assert causes.written_in_time(fri, [run("2026-06-29T13:20:00+00:00", fin="2026-06-29T13:29:59+00:00")]) is True
+    assert causes.written_in_time(fri, [run("2026-06-29T13:20:00+00:00", fin="2026-06-29T13:30:00+00:00")]) is False
+    # Without finished_at (entries stored before it), the latest it can have finished: start + the workflow timeout.
+    assert causes.written_in_time(fri, [run("2026-06-29T11:29:00+00:00")]) is True
+    assert causes.written_in_time(fri, [run("2026-06-29T11:31:00+00:00")]) is False
     assert causes.written_in_time(fri, [run("2026-06-26T23:30:00+00:00"), run("2026-06-29T13:31:00+00:00")]) is False
     assert causes.written_in_time(fri, [run("2026-06-26T23:30:00+00:00", "code")]) is None
     assert causes.written_in_time(fri, []) is None

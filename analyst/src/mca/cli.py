@@ -374,7 +374,8 @@ def cmd_write_send(a, s) -> int:
     try:
         result = send.run(client, pack, month_to_date_usd=mtd, instruments=inst, model=a.model)
     except send.SendError as e:
-        entry = nightly.usage_entry("model", now, error=str(e), run="manual", partial=e)
+        entry = nightly.usage_entry("model", now, error=str(e), run="manual", partial=e,
+                                    finished=pd.Timestamp.now(tz="UTC"))
         _record_manual(store, day, entry)
         (out / f"writer-run-{day}.json").write_text(json.dumps({"date": day, "error": str(e), "usage": entry},
                                                                indent=1, default=str) + "\n")
@@ -382,7 +383,7 @@ def cmd_write_send(a, s) -> int:
         return 1
     result["month_to_date"] = {"usd": mtd, "from": mtd_from}
     if result["sent"]:
-        result["usage"] = nightly.usage_entry("model", now, result, run="manual")
+        result["usage"] = nightly.usage_entry("model", now, result, run="manual", finished=pd.Timestamp.now(tz="UTC"))
         result["usage_recorded"] = _record_manual(store, day, result["usage"])
     result["pack_source"] = source
     result["no_facts"] = _no_facts(pack)
