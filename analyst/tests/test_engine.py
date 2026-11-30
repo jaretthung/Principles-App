@@ -411,7 +411,7 @@ def _bars_for(day, tickers, rng, level=None):
 @pytest.mark.parametrize("day", ["chip_crash", "stock_bond_break"])
 def test_no_look_ahead_in_any_tickers_later_bars_or_later_events(panel, plants, day):
     """G4-4. Every ticker's bars after the day, and the outcomes (actual and expected) of events after the day,
-    replaced with noise: the day's pack and relationship rows do not move, but for the one field named below.
+    replaced with noise: the day's pack and relationship rows do not move by a single bit.
     The day's own bars and events (and the prior session's) are the same in both panels, so the event
     reactions, which read bars, are measured. (Card timing is attached later, from the store's bars for the
     day alone: jobs.attach_timing.)"""
@@ -445,13 +445,25 @@ def test_no_look_ahead_in_any_tickers_later_bars_or_later_events(panel, plants, 
     b = run_day(noisy, d, with_relationships=True)
     pa, pb = a.data_pack(), b.data_pack()
     assert len(pa["reactions"]) and pa["events_today"] and pa["events_next"]   # the day's events were measured
-    # Known and open: the next release's consensus (`expected`) is kept for future rows by Panel.asof, as
-    # "what to watch" needs it, so a replay of an old day reads the consensus stored now. It is the one field
-    # allowed to differ; actual values after the day never reach the pack.
-    assert [e["expected"] for e in pb["events_next"]] != [e["expected"] for e in pa["events_next"]]
-    assert all(e["actual"] is None for e in pb["events_next"])                 # not known yet
-    for pk in (pa, pb):
-        pk["events_next"] = [{k: v for k, v in e.items() if k != "expected"} for e in pk["events_next"]]
+    # A replay: a later event's actual and its stored consensus (perhaps a later revision) are both blank.
+    assert all(e["actual"] is None and e["expected"] is None for e in pa["events_next"])
     dump = lambda pk: json.dumps(pk, sort_keys=True, default=str)
     assert dump(pa) == dump(pb)
     pd.testing.assert_frame_equal(a.relationship_rows, b.relationship_rows)
+
+
+def test_the_next_events_consensus_is_kept_on_the_live_day_only():
+    """G4-4. On the panel's last day (the live run) a future event's consensus is what was known that evening;
+    on a replay it may be a later revision, so it is blank. Its actual is blank on both."""
+    from mca.panel import Panel
+
+    days = pd.bdate_range("2025-06-02", "2025-06-13")
+    close = pd.DataFrame({"SPY": 100.0 + np.arange(len(days))}, index=days)
+    ev = pd.DataFrame([{"id": 1, "event_key": "CPI", "date": pd.Timestamp("2025-06-20"), "actual": 0.4,
+                        "expected": 0.3}])
+    p = Panel(close=close, volume=close * 0 + 1, events=ev)
+    live = p.asof(days[-1]).events.iloc[0]
+    replay = p.asof(days[-3]).events.iloc[0]
+    assert np.isnan(live["actual"]) and live["expected"] == 0.3
+    assert np.isnan(replay["actual"]) and np.isnan(replay["expected"])
+

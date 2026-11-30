@@ -66,6 +66,12 @@ def test_a_date_by_hand_must_be_a_calendar_date(bad):
         gate.decide(datetime(2026, 12, 7, tzinfo=UTC), "workflow_dispatch", run_date=bad)
 
 
+def test_the_saturday_entry_does_no_work_and_leaves_it_to_the_watchdog():
+    d = gate.decide(datetime(2026, 11, 28, 12, 15, tzinfo=UTC), "schedule", gate.WATCH_ENTRY)
+    assert not d.go and d.args == [] and d.watch_args == [] and "watchdog" in d.message
+    assert "covers today" not in d.message
+
+
 def test_other_events_do_not_run():
     assert not gate.decide(datetime(2026, 7, 6, 22, 15, tzinfo=UTC), "push").go
 
@@ -92,7 +98,7 @@ def test_it_runs_with_the_standard_library_alone(tmp_path):
 def test_daily_yml_uses_the_gate_and_its_entries():
     text = DAILY.read_text()
     crons = re.findall(r'-\s*cron:\s*"([^"]+)"', text)
-    assert tuple(crons) == gate.ENTRIES
+    assert tuple(crons) == (*gate.ENTRIES, gate.WATCH_ENTRY)
     assert "python3 -I src/mca/gate.py" in text
     assert "SCHEDULE: ${{ github.event.schedule }}" in text and "RUN_DATE: ${{ inputs.date }}" in text
     # The install steps run on every run; the work and its artifact wait for the gate, and take the gate's

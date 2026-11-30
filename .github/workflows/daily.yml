@@ -11,13 +11,15 @@ name: Daily close
 # exit 1 only on the last entry (--final) or on a crash. Every run, gated out
 # or not, ends with the watchdog: if the previous NYSE trading day is not
 # saved complete, an ::error:: names it and the run exits 1, so a missed or
-# late final entry turns the next run red. Weekends and NYSE holidays exit 0
+# late final entry turns the next run red (a Saturday-morning entry runs only
+# the watchdog, so a missed Friday is caught then, not Monday). Weekends and NYSE holidays exit 0
 # with a line saying so.
 on:
   schedule:
     - cron: "15 22 * * 1-5"   # 18:15 EDT (17:15 EST: gated out)
     - cron: "15 23 * * 1-5"   # 19:15 EDT / 18:15 EST
     - cron: "15 0 * * 2-6"    # 20:15 EDT / 19:15 EST, still the same New York weekday
+    - cron: "15 12 * * 6"     # Saturday morning: the watchdog only (Friday saved complete?)
   workflow_dispatch:
     inputs:
       date:

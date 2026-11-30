@@ -95,3 +95,17 @@ def index_from_members(p: Panel, min_coverage: float = 0.9) -> pd.Series:
     # Coverage judged by today's weights, so a member missing on a day counts against it.
     have = rets.notna().mul(w[cols], axis=1).sum(axis=1)
     return out[have >= min_coverage * w[cols].sum()]
+
+
+def member_coverage(p: Panel) -> pd.Series:
+    """The share of today's index weight held by members with a return each day: what index_from_members
+    renormalises over (a held-back or missing name drops out of it)."""
+    if p.meta.empty or "index_weight" not in p.meta.columns:
+        return pd.Series(dtype=float)
+    w = pd.to_numeric(p.meta["index_weight"], errors="coerce").dropna()
+    w = w[w > 0]
+    cols = [t for t in w.index if t in p.close.columns]
+    if not cols:
+        return pd.Series(dtype=float)
+    rets = p.close[cols].pct_change(fill_method=None)
+    return rets.notna().mul(w[cols], axis=1).sum(axis=1) / w[cols].sum()

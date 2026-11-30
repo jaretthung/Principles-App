@@ -11,7 +11,9 @@ late: it goes ahead whenever the New York date is still the scored day
 complete. A run by hand always goes ahead. The last entry and a run by hand
 pass --final (an incomplete day then says nothing retries). A scheduled run
 skips a day already saved complete. Every run, gated out or not, ends with
-`mca watchdog` (the previous trading day must be saved complete).
+`mca watchdog` (the previous trading day must be saved complete); a fourth
+entry, Saturday 12:15 UTC, does only that, so a missed Friday shows red on
+Saturday morning.
 
 Standard library only: the workflow runs this before installing the package.
     python3 src/mca/gate.py        (reads GITHUB_EVENT_NAME, SCHEDULE, RUN_DATE; writes GITHUB_OUTPUT)
@@ -29,6 +31,9 @@ from zoneinfo import ZoneInfo
 NEW_YORK = ZoneInfo("America/New_York")
 ENTRIES = ("15 22 * * 1-5", "15 23 * * 1-5", "15 0 * * 2-6")
 LAST_ENTRY = ENTRIES[-1]
+# Saturday morning: no work, only the watchdog, so a Friday that no entry saved complete turns red the next
+# morning rather than on Monday evening.
+WATCH_ENTRY = "15 12 * * 6"
 FIRST_HOUR, LAST_HOUR = 18, 21
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -55,8 +60,11 @@ def decide(now: datetime, event: str, schedule: str | None = None, run_date: str
     # The last entry fires at 00:15 UTC, 19:15 or 20:15 the evening before in New York; an hour before 18
     # means it started after midnight there, when the scored day is yesterday.
     late = last and hour < FIRST_HOUR
+    watch_only = scheduled and schedule == WATCH_ENTRY
     if last:
         go = not late
+    elif watch_only:
+        go = False
     elif scheduled:
         go = FIRST_HOUR <= hour <= LAST_HOUR
     else:
@@ -71,6 +79,8 @@ def decide(now: datetime, event: str, schedule: str | None = None, run_date: str
         args.append("--final")
     if go:
         message = f"New York hour {hour:02d}: running ({' '.join(args)})."
+    elif watch_only:
+        message = "The Saturday entry does no work: the watchdog step checks the previous trading day."
     elif late:
         message = (f"New York hour is {hour:02d}: the final entry started after midnight, too late to score "
                    "yesterday as tonight's run. The watchdog step says whether yesterday was saved complete.")
