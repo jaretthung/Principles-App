@@ -100,6 +100,10 @@ def resolve(ct: dict | None, pack: dict, sources: list[dict]) -> tuple[dict | No
     return {"from": "source", "source": n, "label": label, "precision": "day", "date": d.date().isoformat()}, None
 
 
+# A move's timing status, as a reader is told it (a reason never names a field or a status code).
+STATUS_WORDS = {"small_move": "the move was too small to time", "unavailable": "the move's timing is not available"}
+
+
 def _verdict(v: str, reason: str, cause: dict | None, **kw) -> dict:
     return {"verdict": v, "reason": reason, "cause": cause, **kw}
 
@@ -107,7 +111,7 @@ def _verdict(v: str, reason: str, cause: dict | None, **kw) -> dict:
 def fit(cause: dict | None, timing: dict | None, pack: dict, rules: Rules = RULES) -> dict:
     """The cause_fit verdict for one card (see the module docstring)."""
     if cause is None:
-        return _verdict("unchecked", "no cause_time given, so the timing of the cause was not checked", None)
+        return _verdict("unchecked", "no time was given for the cause, so its timing was not checked", None)
     day = pd.Timestamp(pack["date"]).normalize()
     o, c = (clock.eastern(x) for x in clock.session(day))
     sess = pack.get("session") or {}
@@ -146,9 +150,13 @@ def fit(cause: dict | None, timing: dict | None, pack: dict, rules: Rules = RULE
                                  "not then?", cause)
     if not timing or not timing.get("applicable"):
         why = (timing or {}).get("reason") or "the card has no timing"
+        if (timing or {}).get("scope") == "day":   # the day's cause: its reason says it all
+            return _verdict("unchecked", why, cause)
         return _verdict("unchecked", f"timing does not apply to this card ({why})", cause)
     if timing.get("status") != "ok":
-        return _verdict("unchecked", f"the move's timing is {timing.get('status')}: {timing.get('reason')}", cause)
+        st = timing.get("status")
+        said = STATUS_WORDS.get(st, "the move's timing could not be read")
+        return _verdict("unchecked", f"{said}: {timing.get('reason')}" if timing.get("reason") else said, cause)
 
     overnight = float(timing["shares"]["overnight"])
     if where == "before_open":

@@ -244,11 +244,21 @@ def test_a_source_the_searches_did_not_return_is_rejected(tmp_path, crash):
     out = nightly.run(s, day, lambda: _client(pack, d, 2), now="2026-12-02T23:30:00Z")
     errs = out["result"]["write"]["attempts"][0]["validator"]["errors"]
     assert [e["where"] for e in errs if e["rule"] == "source_not_searched"] == ["sources[1]"]
-    # the same source at a URL the searches returned passes that rule (a trailing slash is the same page)
-    d["sources"] = [{**d["sources"][0], "url": "https://EXAMPLE.com/a/"}]
-    out = nightly.run(s, day, lambda: _client(pack, d, 2), force=True, now="2026-12-02T23:40:00Z")
-    errs = out["result"]["write"]["attempts"][0]["validator"]["errors"]
-    assert not [e for e in errs if e["rule"] == "source_not_searched"]
+    # V2: the searched page typed another way passes, and code stores the URL the search returned
+    for typed in ("https://EXAMPLE.com/a/", "http://www.example.com/a?utm_source=x&fbclid=1", "https://example.com/A"):
+        d["sources"] = [{**d["sources"][0], "url": typed}]
+        out = nightly.run(s, day, lambda: _client(pack, d, 2), force=True, now="2026-12-02T23:40:00Z")
+        att = out["result"]["write"]["attempts"][0]
+        assert not [e for e in att["validator"]["errors"] if e["rule"] == "source_not_searched"], typed
+        assert att["draft"]["sources"][0]["url"] == "https://example.com/a"
+        assert att["sources_copied"] == [{"typed": typed, "searched": "https://example.com/a"}]
+    # another host, a subdomain, or a different page are not the searched page
+    for typed in ("https://example.org/a", "https://news.example.com/a", "https://example.com/a?id=2",
+                  "https://example.com/b"):
+        d["sources"] = [{**d["sources"][0], "url": typed}]
+        out = nightly.run(s, day, lambda: _client(pack, d, 2), force=True, now="2026-12-02T23:50:00Z")
+        errs = out["result"]["write"]["attempts"][0]["validator"]["errors"]
+        assert [e["rule"] for e in errs if e["where"] == "sources[1]"] == ["source_not_searched"], typed
 
 
 def _cli_nightly(monkeypatch, tmp_path, out):
@@ -299,12 +309,77 @@ def test_the_manual_send_records_its_cost_and_reads_the_month_from_the_store(tmp
     assert nightly.run(s, day, lambda: _client(pack), now=pd.Timestamp.now(tz="UTC"))["action"] == "model"
 
 
-def test_two_runs_of_the_same_day_give_the_same_pack(panel, plants):
-    # N9: a pack that differed between two saves of the same inputs would clear the render and pay again.
-    # (Fresh runs: other tests set the shared fixture's completeness.) Checked across processes with two
-    # PYTHONHASHSEED values too, by hand, on every planted day.
+def test_two_saves_of_the_same_day_store_the_same_pack_and_keep_the_brief(tmp_path, panel, plants):
+    # N9 / V3: a pack that differed between two saves of the same inputs would clear the render and pay again.
+    # Two fresh runs (other tests set the shared fixture's completeness), saved one after the other: the stored
+    # pack is byte-identical, its hash the same, and the brief written between the saves is kept.
+    import subprocess
+    import sys
+
     from mca.brief import pack_hash
     from mca.pipeline import run_day
 
     d = plants.chip_crash
-    assert pack_hash(run_day(panel, d).data_pack()) == pack_hash(run_day(panel, d).data_pack())
+    s = st.CacheStore(tmp_path)
+    first = run_day(panel, d)
+    first.completeness = {"complete": True, "reasons": []}
+    s.save_day(first, "report")
+    day = str(d.date())
+    stored = (tmp_path / "results" / f"{day}.json").read_bytes()
+    nightly.run(s, day, lambda: _client(s.load_pack(day)), now="2026-12-02T23:30:00Z")
+    again = run_day(panel, d)
+    again.completeness = {"complete": True, "reasons": []}
+    s.save_day(again, "report")
+    assert (tmp_path / "results" / f"{day}.json").read_bytes() == stored
+    assert s.brief_state(day)["rendered"]
+    assert nightly.run(s, day, _never, now="2026-12-03T00:20:00Z")["action"] == "kept"
+    # and in another process with another string-hash seed (set and dict order must not leak into the pack)
+    code = ("from mca.synthetic import make_panel; from mca.pipeline import run_day; from mca.brief import pack_hash;"
+            "p, pl = make_panel(); print(pack_hash(run_day(p, pl.chip_crash).data_pack()))")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                         env={"PYTHONHASHSEED": "12345", "PATH": ""})
+    assert out.stdout.strip() == pack_hash(run_day(panel, d).data_pack())
+
+
+def test_paid_attempts_for_one_day_are_capped(tmp_path, crash, monkeypatch, capsys):
+    # V1: a save that fails after every paid call stops after MAX_PAID_PER_DAY attempts; code writes the brief
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    real = s.save_brief
+
+    def broken(d, draft, **kw):
+        if draft.get("written_by") == "model":
+            raise RuntimeError("connection lost")
+        return real(d, draft, **kw)
+
+    monkeypatch.setattr(s, "save_brief", broken)
+    for i in range(nightly.MAX_PAID_PER_DAY):
+        assert nightly.run(s, day, lambda: _client(pack), now=f"2026-12-02T23:3{i}:00Z")["action"] == "unsaved"
+    out = nightly.run(s, day, _never, now="2026-12-02T23:50:00Z")
+    assert out["action"] == "code" and out["capped"] and out["usage"]["fallback_reason"] == "guard"
+    assert "2 paid nightly attempts" in out["usage"]["error"]
+    assert nightly.run(s, day, _never, now="2026-12-03T00:20:00Z")["action"] == "kept"
+    # --force, by a person, sends one more
+    assert nightly.run(s, day, lambda: _client(pack), force=True, now="2026-12-03T00:30:00Z")["action"] == "unsaved"
+    monkeypatch.setattr(nightly, "run", lambda *a, **k: out)
+    assert _cli_nightly(monkeypatch, tmp_path, out) == 1
+    assert "::error::" in capsys.readouterr().out
+
+
+def test_spend_that_could_not_be_recorded_is_named_in_the_error_and_the_summary(monkeypatch, tmp_path, capsys):
+    # V1: the store did not take the usage entry of a paid run
+    summary = tmp_path / "summary.md"
+    entry = {**nightly.usage_entry("model", "2026-12-02"), "cost_usd": 1.2345}
+    out = {"action": "unsaved", "ok": False, "recorded": False, "usage": entry, "error": "recording usage: down"}
+    from mca import cli
+
+    monkeypatch.setenv("MCA_WRITER", "on")
+    monkeypatch.setenv("MCA_CACHE_DIR", str(tmp_path))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(nightly, "run", lambda *a, **k: {"date": "2026-12-02", **out})
+    assert cli.main(["write", "2026-12-02", "--nightly", "--reports", str(tmp_path / "reports")]) == 1
+    said = capsys.readouterr().out
+    assert "::error::spend was not recorded: $1.2345" in said
+    assert "spend was not recorded: $1.2345" in summary.read_text()

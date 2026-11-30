@@ -19,7 +19,9 @@ nothing is sent (action "blocked"). For the day's stored pack:
 - a day with no cards gets the template (writer.template_draft): no model;
 - otherwise the model writes it (send.run). When the spending guard stops the
   run, the model's drafts fail the checks, or the model cannot be reached,
-  code writes it instead, labelled with the reason.
+  code writes it instead, labelled with the reason. After MAX_PAID_PER_DAY
+  paid nightly attempts for the day, nothing more is sent: code writes it
+  (reason "guard") and the run exits 1.
 
 Each run's usage entry (usage_entry) is appended to the row's list first, on
 its own (store.record_usage), and the brief is rendered, validated and saved
@@ -50,6 +52,9 @@ REASONS = {
     "unreachable": "the model could not be reached",
 }
 NOT_RESEARCHED = "This brief was written by code, so no cause was looked for."
+# Paid nightly attempts for one day before code writes the brief instead ("guard") and the run turns red: bounds a
+# save that fails after every paid call, a failure after research every entry, and anything else that repeats.
+MAX_PAID_PER_DAY = 2
 
 
 def enabled(env=None) -> bool:
@@ -163,6 +168,12 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
                      usage_entry("code", now, reason="incomplete"))
     if not pack.get("cards"):
         return _save(store, day, writer.template_draft(pack), "template", usage_entry("code", now))
+    paid = [u for u in (state or {}).get("usage") or []
+            if u.get("run", "nightly") == "nightly" and float(u.get("cost_usd") or 0) > 0]
+    if len(paid) >= MAX_PAID_PER_DAY and not force:
+        why = f"{len(paid)} paid nightly attempts for this day already: no more are sent (--force sends one)"
+        return {**_save(store, day, fallback_draft(pack, "guard"), "code",
+                        usage_entry("code", now, reason="guard", error=why)), "capped": True, "note": why}
     try:
         result = send.run(client_factory(), pack, month_to_date_usd=store.month_spend(now),
                           instruments=instruments, model=model)

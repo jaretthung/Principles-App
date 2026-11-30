@@ -445,6 +445,8 @@ def test_rendered_fixtures_are_current_and_clean():
     full = next(b["rendered"] for b in fresh["briefs"] if b["rendered"]["day_cause"]["basis"] == "reported")
     assert {"with_day", "against_day", "unrelated"} <= {c["relation_to_day"] for c in full["cards"]}
     assert any(c["channel_sourced"] for c in full["cards"]) and full["day_cause"]["channel_sourced"]
+    # a day's cause with a time: the reason says why it is not timed, naming no field
+    assert full["day_cause"]["cause_fit"]["reason"] == "the day's cause is not timed against one instrument"
     assert [s["date_status"] for s in full["sources"]] == ["confirmed", "from the link", "not confirmed"]
     code = [b["rendered"] for b in fresh["briefs"] if b["rendered"]["written_by"] == "code"]
     assert [r["fallback_reason"] for r in code] == ["guard"]

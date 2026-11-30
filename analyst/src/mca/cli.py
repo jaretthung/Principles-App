@@ -464,8 +464,20 @@ def cmd_write_nightly(a, s) -> int:
     if out["action"] == "none":   # a holiday, closes not posted, nothing saved: the watchdog owns that day
         print(f"::notice::{line}")
         return 0
+    spent = float((out.get("usage") or {}).get("cost_usd") or 0)
+    if out["action"] == "unsaved" and not out.get("recorded") and spent > 0:
+        msg = (f"spend was not recorded: ${spent:.4f} was paid for {day} and the store did not take the usage "
+               "entry; add it to this month's total by hand")
+        print(f"::error::{msg}: {out.get('error')}")
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                f.write(f"\n**{msg}.**\n")
+        return 1
     if out["action"] in ("blocked", "unsaved"):
         print(f"::error::the {day} brief was not written: {line}" + (f": {out['error']}" if out.get("error") else ""))
+        return 1
+    if out.get("capped"):
+        print(f"::error::{day}: {out['note']}; the brief was written by code")
         return 1
     if reason in ("failed", "unreachable") or not out["ok"]:
         print(f"::error::the {day} brief needs a person: {line}")

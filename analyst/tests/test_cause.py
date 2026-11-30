@@ -86,7 +86,8 @@ def test_weekend_date_is_before_the_open():
 @pytest.mark.parametrize("status", ["small_move", "unavailable"])
 def test_untimed_move_is_unchecked_never_an_error(status):
     v = _fit("2024-10-24T11:00:00-04:00", status=status)
-    assert v["verdict"] == "unchecked" and status in v["reason"]
+    assert v["verdict"] == "unchecked" and v["reason"].startswith(cause.STATUS_WORDS[status])
+    assert status not in v["reason"]   # a reader is never shown a status code
 
 
 def test_day_level_rules_need_no_bars():
