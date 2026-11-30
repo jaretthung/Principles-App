@@ -1128,6 +1128,22 @@ details.ctx > summary::marker { color: var(--accent); }
   overflow-wrap: anywhere;
 }
 .brief-sources > li + li { margin-top: var(--space-1); }
+/* brief-draft/4: a source's gist, in our words, under its title. */
+.source-gist {
+  margin: 0.15rem 0 0;
+  color: var(--ink-2);
+  max-width: 70ch;
+}
+/* The cited sources' gists under a cause: small, after the cause, never inside its reported or read block. */
+.cause-gists {
+  font-size: var(--step--1);
+  color: var(--ink-2);
+  max-width: 70ch;
+}
+.cause-gists__label { margin: 0; font-weight: 600; }
+.cause-gists ul { margin: 0.15rem 0 0; padding: 0; list-style: none; }
+.cause-gists li + li { margin-top: 0.15rem; }
+.cause-gists__n { font-variant-numeric: tabular-nums; }
 .tag {
   display: inline-block;
   font-size: var(--step--1);

@@ -1,5 +1,5 @@
 import {
-  CAUSE_TYPE_TEXT, FIT_WARNINGS, RELATION_TEXT, sourceDate, writtenByCode,
+  CAUSE_TYPE_TEXT, FIT_WARNINGS, RELATION_TEXT, gistsCited, sourceDate, writtenByCode,
   type Basis, type Cause, type Relation, type Rendered, type WrittenCard,
 } from "@/lib/written";
 import { mediumDate } from "@/lib/format";
@@ -65,6 +65,8 @@ export function BriefEnd({ brief }: { brief: Rendered }) {
                   <a href={s.url} rel="noopener noreferrer">“{s.title}”</a>
                   {d ? <>, {mediumDate(d.date)}{d.fromLink ? " (date from the link)" : ""}</> : null}
                   {s.synthetic === true && <> <span className="tag" data-testid="synthetic-source">Synthetic example</span></>}
+                  {/* brief-draft/4: what it reports, in our words; not a quote, so no quotation marks. */}
+                  {s.gist?.trim() && <p className="source-gist" data-testid="source-gist">{s.gist}</p>}
                 </li>
               );
             })}
@@ -111,6 +113,7 @@ function CauseBody({
   const reported = has(cause.reported) || channelReported;
   const reading = has(cause.reading) || channelRead;
   const fit = cause.cause_fit;
+  const gists = gistsCited([cause.reported, cause.channel, cause.reading], sources);
   const timing = timed && fit && FIT_WARNINGS.includes(fit.verdict) ? (
     <p className="cause-timing" data-testid="cause-timing">
       Timing of this cause not confirmed{fit.reason ? `: ${fit.reason}` : ""}.
@@ -143,6 +146,19 @@ function CauseBody({
         </div>
       )}
       {!reported && timing}
+      {gists.length > 0 && (
+        /* brief-draft/4: what each cited source reports, in a line. Our words, never a quote. */
+        <div className="cause-gists" data-testid="source-gists">
+          <p className="cause-gists__label">The sources, in our words</p>
+          <ul>
+            {gists.map(({ n, source }) => (
+              <li key={n}>
+                <span className="cause-gists__n">[{n}]</span> {source.publisher ? `${source.publisher}: ` : ""}{source.gist}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </>
   );
 }

@@ -82,7 +82,7 @@ Open http://localhost:3000/days.
 
 ## The written brief (Phase 2)
 
-When a day has a written brief (shape `brief-draft/3`) that passes every
+When a day has a written brief (shape `brief-draft/3` or `/4`) that passes every
 check, the day page shows:
 
 - a line above the headline when **code wrote it without the model**
@@ -92,6 +92,12 @@ check, the day page shows:
 - on **each card**, its title, what happened, and a "Why" with the basis in
   words (beside a small shape, never colour alone), above the evidence;
 - **what to watch next**, and the **sources**, at the end.
+- in a `brief-draft/4` brief, each source's **gist**: one line in our own
+  words on what it reports (never a quote, so no quotation marks). It shows
+  under the source's title, and under each cause that cites it, after the
+  reported and read blocks ("The sources, in our words"). A gist longer than
+  200 characters, or not text, withholds the brief; a source with none simply
+  shows none, as every `/3` brief does.
 
 A cause, the day's or a card's, is drawn in two blocks that never mix:
 
