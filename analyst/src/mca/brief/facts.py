@@ -45,9 +45,13 @@ FACT_REF = re.compile(r"^fact:(?P<name>\S+)$")
 
 # The lead fact of each kind of card: a card's what_happened must contain it.
 LEAD = {"size": "move", "volume": "volume", "own_way": "gap", "broken_pair": "moves", "streak_run": "run",
-        "streak_200d": "distance", "fear_gauge": "move",
-        # Until their own facts exist, these kinds lead with rarity.
-        "under_surface": "rarity", "news_spike": "rarity", "data_surprise": "rarity"}
+        "streak_200d": "distance", "fear_gauge": "move", "under_surface": "measure",
+        # Until their own facts exist, these kinds lead with rarity: news_spike's wait for its pack fields,
+        # data_surprise's for a cited consensus (the pack carries no source for `expected` yet).
+        "news_spike": "rarity", "data_surprise": "rarity"}
+# A kind whose lead has no fact on a card (a measure that rounds to zero, a tie, a stored pack without the new
+# fields) leads with its rarity instead.
+FALLBACK_LEAD = "rarity"
 # Kinds with their own measure facts; any other kind may be market-wide, with its display as the subject.
 OWN_FACTS = {"size", "volume", "own_way", "broken_pair", "streak_run", "streak_200d", "fear_gauge"}
 
@@ -459,6 +463,9 @@ def _card_builders(card: dict, pack: dict) -> dict[str, Callable[[Reader], tuple
 
         out.update(move=move, expected=expected,
                    rarity=rarity_of(lambda r: "a VIX move this far from what SPY's move implied"))
+    elif kind == "under_surface":
+        out.update(_under_surface(card, pack, base, subj))
+        out["rarity"] = rarity_of(lambda r: f"a reading this extreme in {subj()[0]}")
     else:
         # A release's history counts its past releases and a topic's its days with coverage, not trading days.
         days = {"data_surprise": "the {n} earlier releases on record",
@@ -466,6 +473,96 @@ def _card_builders(card: dict, pack: dict) -> dict[str, Callable[[Reader], tuple
                                                                                     "the past {n} trading days")
         out["rarity"] = rarity_of(lambda r: f"a reading this extreme in {subj()[0]}", days=days)
     out["group"] = group
+    return out
+
+
+def _under_surface(card: dict, pack: dict, base: str, subj: Callable) -> dict[str, Callable]:
+    """The facts of an under-the-surface card (asked only when SPY was calm): `calm` on every subject, then the
+    subject's own. Each says what it measures, and has no fact when its number rounds to zero, a fund it names
+    has no row in the pack, or the best or worst sector is a tie."""
+    L = "lead.detail"
+    part = str(card.get("subject") or "").partition(":")[2]
+    out: dict[str, Callable] = {}
+
+    def calm(r):
+        # As size.multiple: z is measured from the median day on the usual daily swing.
+        ret = r.get(card, base, f"{L}.spy_return", "dir")
+        z = r.get(card, base, f"{L}.spy_z", "num1")
+        if _zero(ret):
+            raise NoFact(f"{base}.{L}.spy_return rounds to zero: no move to compare")
+        if round(abs(z), 1) == 0 or (z > 0) != (ret > 0):
+            raise NoFact(f"{base}.{L}.spy_z is zero or on the other side of the median from the return")
+        r.used[-1] = {**r.used[-1], "value": abs(z)}
+        return f"SPY {_move(ret)}, {_num(abs(z), 1)} usual daily swings from its median day", frozenset({"SPY"})
+
+    out["calm"] = calm
+    if part == "breadth":
+        def shown(r):
+            """The share, the expected share and the gap as shown, in percent: whole numbers when the shown
+            gap is the shown share minus the shown expected share, else one decimal on all three."""
+            m = r.get(card, base, f"{L}.share_up", "portion")
+            e = r.get(card, base, f"{L}.expected_share_up", "portion")
+            g = r.get(card, base, "lead.value", "num1")
+            if not (0 <= e <= 1):
+                raise NoFact(f"{base}.{L}.expected_share_up ({e}) is not a share")
+            nd = 0 if f"{g * 100:.0f}" == f"{float(f'{m * 100:.0f}') - float(f'{e * 100:.0f}'):.0f}" else 1
+            dm, de = f"{m * 100:.{nd}f}", f"{e * 100:.{nd}f}"
+            return dm, de, f"{abs(float(dm) - float(de)):.{nd}f}", float(dm) - float(de), nd
+
+        def measure(r):
+            _, own = subj()
+            dm = shown(r)[0]
+            n = int(r.get(card, base, f"{L}.n_stocks", "int"))
+            return f"{dm}% of the {n:,} stocks checked rose", own
+
+        def expected(r):
+            _, own = subj()
+            de = shown(r)[1]
+            ret = r.get(card, base, f"{L}.spy_return", "dir")
+            lead = "an unchanged SPY" if _zero(ret) else f"SPY's {_p(ret)} {_noun(ret)}"
+            return f"{lead} usually comes with about {de}% of the stocks checked rising", own | {"SPY"}
+
+        def gap(r):
+            _, own = subj()
+            _, _, dg, signed, _ = shown(r)
+            if float(dg) == 0:
+                raise NoFact(f"{base}.lead.value rounds to zero")
+            side = "above" if signed > 0 else "below"
+            return (f"the share of stocks rising was {dg} percentage points {side} what SPY's move usually implies",
+                    own | {"SPY"})
+
+        out.update(measure=measure, expected=expected, gap=gap)
+    elif part == "equal_weight_gap":
+        def measure(r):
+            x = r.get(card, base, f"{L}.gap", "abovebelow_pct")
+            if _zero(x):
+                raise NoFact(f"{base}.{L}.gap rounds to zero")
+            return f"RSP {'beat' if x > 0 else 'lagged'} SPY by {_pp(x)} percentage points", frozenset({"RSP", "SPY"})
+
+        out["measure"] = measure
+    elif part == "sector_spread":
+        def measure(r):
+            x = r.get(card, base, f"{L}.spread", "num2")
+            best = r.get(card, base, f"{L}.best", "text", number=False)
+            worst = r.get(card, base, f"{L}.worst", "text", number=False)
+            rows = _rows(pack, "sector_table")
+            if best not in rows or worst not in rows:
+                raise NoFact(f"{best if best not in rows else worst} has no row in pack.sector_table")
+            rets = {t: row.get("return") for t, (row, _) in rows.items()}
+            if any(not isinstance(v, (int, float)) for v in (rets[best], rets[worst])):
+                raise NoFact("the best or worst sector fund has no return in pack.sector_table")
+            for t, (row, path) in ((best, rows[best]), (worst, rows[worst])):
+                r.used.append({"path": f"{path}.return", "value": row["return"], "format": "pct"})
+            shown = {t: f"{v * 100:.2f}" for t, v in rets.items() if isinstance(v, (int, float))}
+            if [t for t, v in shown.items() if v == shown[best]] != [best] or \
+                    [t for t, v in shown.items() if v == shown[worst]] != [worst]:
+                raise NoFact("a tie for the best or the worst sector fund")
+            if _zero(x):
+                raise NoFact(f"{base}.{L}.spread rounds to zero")
+            return (f"the best sector fund, {best}, finished {_pp(x)} percentage points ahead of the worst, {worst}",
+                    frozenset({best, worst}))
+
+        out["measure"] = measure
     return out
 
 
@@ -827,9 +924,18 @@ def missing(pack: dict, card_id: str) -> list[str]:
     return out
 
 
-def lead_name(card: dict) -> str | None:
-    """The card's lead fact, `<id>.<name>`, or None for a kind with no lead fact yet."""
+def lead_name(card: dict, pack: dict | None = None) -> str | None:
+    """The card's lead fact, `<id>.<name>`, or None for a kind with no lead fact yet. Given the pack, a lead
+    with no fact on this card falls back to its rarity (FALLBACK_LEAD)."""
     n = LEAD.get(card_kind(card))
+    if n and pack is not None and n != FALLBACK_LEAD:
+        b = _card_builders(card, pack).get(n)
+        try:
+            if b is None:
+                raise NoFact(f"no {n} fact for this card")
+            _build(n, card["id"], b)
+        except (NoFact, RefError):
+            n = FALLBACK_LEAD
     return f"{card['id']}.{n}" if n else None
 
 

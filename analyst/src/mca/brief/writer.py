@@ -422,7 +422,7 @@ def sizes(calls: list[dict]) -> dict:
 
 def facts_text(pack: dict) -> str:
     """The facts that exist for this pack, each as code renders it, for the writer to place in its prose."""
-    leads = {facts_mod.lead_name(c) for c in pack.get("cards") or []}
+    leads = {facts_mod.lead_name(c, pack) for c in pack.get("cards") or []}
     lines = [f"Facts available for {pack['date']}. Write {{{{fact:<name>}}}}; code puts in exactly the text shown "
              "(capitalised at the start of a sentence). A fact not listed does not exist today."]
     card = object()

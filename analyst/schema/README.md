@@ -386,6 +386,42 @@ from `../fixtures/` after reading it.
    (/2025/04/04/ or /2025-04-04/); the plain text says "(date from the link)".
    A search result's relative page age is never used.
 
+   **Validator rules added with the nightly writer.** `reading` cites no
+   source (reading_source); an `unexplained` cause leaves `reported` empty;
+   an inferred event cause gives `cause_time` when the pack holds an event of
+   its kind (EARNINGS:<ticker> for own_results, FOMC for central_bank, any
+   other non-earnings event for economic_data); with the research step's
+   searched URLs given (send, nightly), every source is one of them
+   (source_not_searched); a model reply may not set `written_by` or
+   `fallback_reason` (model_fields).
+
+10. **What a z measures; under-the-surface facts.** The pack gains fields;
+   a stored pack without them has no fact that needs them.
+   - Every card's `lead.detail` adds `median` (the centre its z is measured
+     from) and `z_days` (how many prior values the z used: up to 252, 60
+     for releases, 30 for news).
+   - A breadth card (`market:breadth`) adds `n_stocks`, the stocks with a
+     return today.
+   - A data_surprise card adds `event_key` and `unit`, as the calendar row
+     gives them. Its surprise and size facts are not built yet: the pack
+     holds no source for the consensus, and a consensus clause needs one
+     attached by code, so it still leads with its rarity.
+   - An under_surface card has `calm` ("SPY rose 0.12%, 0.4 usual daily
+     swings from its median day") and a lead `measure`:
+     - breadth: "61% of the 487 stocks checked rose", with `expected` ("SPY's
+       0.12% rise usually comes with about 52% of the stocks checked
+       rising") and `gap` ("the share of stocks rising was 9 percentage points
+       above what SPY's move usually implies"). Whole percents when the shown
+       gap equals the shown share minus the shown expected share, else one
+       decimal on all three;
+     - equal-weight gap: "RSP beat SPY by 1.20 percentage points";
+     - sector spread: "the best sector fund, XLE, finished 4.10 percentage
+       points ahead of the worst, XLK", the funds read from
+       `pack.sector_table`.
+     A measure that shows as zero, a fund with no row in the pack, or a tie
+     for the best or worst sector is no fact, and the card then leads with
+     its rarity.
+
 ## Running a day by hand
 
 If no entry saved a trading day, or it is still incomplete the next morning

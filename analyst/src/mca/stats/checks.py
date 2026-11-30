@@ -92,6 +92,9 @@ def rate(
     if r.history_since:
         d.setdefault("history_since", r.history_since)
     d.setdefault("typical", r.scale)
+    # The z's centre and how many prior values it was measured over, so a fact can say what z measures.
+    d.setdefault("median", r.median)
+    d.setdefault("z_days", int(min(spec.z_lookback, len(series.dropna().loc[:asof]) - 1)))
     return CheckResult(
         check=check, subject=subject, value=r.value, z=r.z, percentile=r.percentile,
         n_history=r.n_history, direction=direction, alpha=spec.alpha,
@@ -205,16 +208,19 @@ def check_broken_pairs(p: Panel, asof, spec: CheckSpec, rets: pd.DataFrame, skip
     return out
 
 
-def breadth_series(p: Panel, rets: pd.DataFrame, min_coverage: float = 0.5) -> pd.Series:
+def breadth_series(p: Panel, rets: pd.DataFrame, min_coverage: float = 0.5, counts: bool = False):
+    """The share of stocks that rose each day (None where under `min_coverage` of the members had a return).
+    With `counts`, also how many stocks had a return each day: (share, count)."""
     members = p.sp500_members() or [t for t in p.tickers() if p.asset_class(t) == "stock"]
     members = [m for m in members if m in rets.columns]
     if len(members) < 20:
-        return pd.Series(dtype=float)
+        empty = pd.Series(dtype=float)
+        return (empty, empty) if counts else empty
     r = rets[members]
     have = r.notna().sum(axis=1)
     up = (r > 0).sum(axis=1)
-    b = up / have
-    return b.where(have >= min_coverage * len(members))
+    b = (up / have).where(have >= min_coverage * len(members))
+    return (b, have) if counts else b
 
 
 def check_under_surface(p: Panel, asof, specs: dict[str, CheckSpec], rets: pd.DataFrame, calm_z: float = 2.0) -> list[CheckResult]:
@@ -227,13 +233,13 @@ def check_under_surface(p: Panel, asof, specs: dict[str, CheckSpec], rets: pd.Da
     out: list[CheckResult] = []
     calm = {"spy_return": float(rets.at[asof, "SPY"]), "spy_z": spy.z}
 
-    br = breadth_series(p, rets)
+    br, have = breadth_series(p, rets, counts=True)
     if np.isfinite(br.get(asof, np.nan)):
         resid, coef = rolling_ols(br, rets["SPY"].rename("x"), 250)
         expected = float(coef.at[asof, "const"] + coef.at[asof, "x"] * rets.at[asof, "SPY"])
         res = rate("under_surface", "market:breadth", resid, asof, specs["under_surface"],
                    {**calm, "measure": "share of stocks rising", "share_up": float(br.at[asof]),
-                    "expected_share_up": expected})
+                    "expected_share_up": expected, "n_stocks": int(have.at[asof])})
         if res:
             out.append(res)
 
@@ -350,7 +356,9 @@ def check_data_surprises(p: Panel, asof, spec: CheckSpec) -> list[CheckResult]:
         s = pd.Series(g["surprise"].to_numpy(), index=g["date"]).groupby(level=0).last()
         res = rate("data_surprise", f"event:{key}", s, asof, spec, {
             "actual": float(today["actual"].iloc[-1]), "expected": float(today["expected"].iloc[-1]),
-            "name": str(today.get("name", pd.Series([key])).iloc[-1]),
+            "name": str(today.get("name", pd.Series([key])).iloc[-1]), "event_key": str(key),
+            "unit": (str(today["unit"].iloc[-1]) if "unit" in today.columns and pd.notna(today["unit"].iloc[-1])
+                     else None),
         })
         if res:
             out.append(res)

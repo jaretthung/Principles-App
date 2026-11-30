@@ -389,7 +389,7 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
             errors.append({"where": f"cards.{cid}.relation_to_day", "rule": "relation_to_day",
                            "detail": f"'{rel}' with a day's cause of type '{day_type}': no_day_driver goes with a "
                                      "day_cause of none_found, and only with it"})
-        lead = facts.lead_name(pc)
+        lead = facts.lead_name(pc, pack)
         if lead and not any(s.get("ref", "").replace(" ", "") == "{{fact:" + lead + "}}" for s in rc["what_happened"]):
             errors.append({"where": f"cards.{cid}.what_happened", "rule": "lead_fact",
                            "detail": f"must state the card's lead fact {{{{fact:{lead}}}}}"})
