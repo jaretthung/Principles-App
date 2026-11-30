@@ -822,3 +822,20 @@ def test_the_watchdog_command_reads_only_the_day_status(tmp_path, monkeypatch, c
     monkeypatch.setattr(jobs, "today_et", lambda now=None: date(2026, 11, 30))
     assert cli.main(["watchdog"]) == 1
     assert "::error::2026-11-27: the previous NYSE trading day is not saved." in capsys.readouterr().out
+
+
+def test_recompute_rebuilds_a_stored_day_in_memory_and_saves_nothing(tmp_path, fake_sources, panel, monkeypatch):
+    """The writer's test runs and the evaluation packs: a stored day analysed again with today's code, read-only."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    path = tmp_path / "cache" / "results" / f"{day}.json"
+    before = {p: p.read_bytes() for p in (tmp_path / "cache").rglob("*") if p.is_file()}
+    res = jobs.recompute(s, store, pd.Timestamp(day))
+    after = {p: p.read_bytes() for p in (tmp_path / "cache").rglob("*") if p.is_file()}
+    assert after == before                                   # nothing written
+    stored = json.loads(path.read_text())
+    fresh = json.loads(json.dumps(res.data_pack()))
+    assert [c["id"] for c in fresh["cards"]] == [c["id"] for c in stored["cards"]]
+    assert fresh["completeness"] == stored["completeness"]
+    assert [c.get("timing") for c in fresh["cards"]] == [c.get("timing") for c in stored["cards"]]

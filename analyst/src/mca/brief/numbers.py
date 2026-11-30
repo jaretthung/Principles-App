@@ -107,6 +107,13 @@ RECORD_WORDS = re.compile(
     re.IGNORECASE)
 
 
+# R1. Always ordinary: an ordinal or fraction naming a period ("the third quarter", "third-quarter results",
+# "the first half", "a first look", "the second reading") and "of record" / "on the record".
+EXEMPT_WORDS = re.compile(
+    r"\b(?:first|second|third|fourth|final)[\s-]+(?:quarters?|halves|half|look|reading|estimate)\b"
+    r"|\b(?:of|on\s+the)\s+record\b", re.IGNORECASE)
+
+
 def pack_names(pack: dict) -> set[str]:
     """Strings with digits that name things in the pack: tickers, instruments, events."""
     out: set[str] = set()
@@ -245,12 +252,13 @@ def typed_spans(text: str, names: set[str], values: dict[str, list[float]], find
     for m in COUNT_WORDS.finditer(plain):
         out.append({"text": m.group(0).strip(), "kind": "other", "how": "count_words"})
     plain = COUNT_WORDS.sub(lambda m: " " * len(m.group(0)), plain)
-    words = plain
+    words = EXEMPT_WORDS.sub(lambda m: " " * len(m.group(0)), plain)
     for a, b, *_ in (find_names(plain) if find_names else []):
         words = words[:a] + " " * (b - a) + words[b:]
     for kind, rx in (("record", RECORD_WORDS), ("magnitude", MAGNITUDE_WORDS)):
         for m in rx.finditer(words):
-            out.append({"text": (text or "")[m.start():m.end()].strip(), "kind": kind, "how": "words"})
+            out.append({"text": (text or "")[m.start():m.end()].strip(), "kind": kind, "how": "words",
+                        "start": m.start(), "end": m.end()})
             plain = plain[:m.start()] + " " * (m.end() - m.start()) + plain[m.end():]
         words = rx.sub(lambda m: " " * len(m.group(0)), words)
     for m in re.finditer(r"[^\s]*\d[^\s]*", plain):

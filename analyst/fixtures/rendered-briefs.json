@@ -464,8 +464,8 @@
    "pack_hash": "sha256:00ea40a6465ff9ac35f65270128f0546c852ef12415ddd9d9d40799a97730acd",
    "draft": {
     "date": "2024-10-11",
-    "headline": "{{fact:pack.verdict}}. Leading: {{card:size-acn.display}}.",
-    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal: {{card:size-acn.display}}. This is a made-up market used for testing.",
+    "headline": "{{fact:pack.verdict}}. {{card:size-acn.display}} led the day's flags.",
+    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal is {{card:size-acn.display}}. This is a made-up market used for testing.",
     "cards": [
      {
       "id": "size-acn",
@@ -535,7 +535,7 @@
       ]
      },
      {
-      "text": ". Leading: "
+      "text": ". "
      },
      {
       "text": "ACN",
@@ -545,7 +545,7 @@
       "format": "text"
      },
      {
-      "text": "."
+      "text": " led the day's flags."
      }
     ],
     "summary": [
@@ -561,7 +561,7 @@
       ]
      },
      {
-      "text": ". The strongest signal: "
+      "text": ". The strongest signal is "
      },
      {
       "text": "ACN",
@@ -1222,7 +1222,7 @@
     "sources": [],
     "problems": []
    },
-   "text_final": "14 checks flagged, against about 5 expected by chance. Leading: ACN.\n\nSPY rose 2.58%. The strongest signal: ACN. This is a made-up market used for testing.\n\n1. ACN rose 7.73%\nACN rose 7.73%; a move this large in ACN came on only 5 of the past 2,520 trading days, since 2015. ACN's usual daily swing is about 1.66%. Of ACN's 7.73% rise, the market accounted for 3.14 points of the rise, its sector fund XLK accounted for 1.63 points of the rise, and 2.96 points were specific to ACN.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. TMO rose for 8 trading days in a row\nTMO rose for 8 trading days in a row; a run this long in TMO came on only 16 of the past 2,520 trading days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. INTC rose 5.69%\nINTC rose 5.69%; a move this large in INTC came on only 16 of the past 2,520 trading days, since 2015. INTC's usual daily swing is about 1.65%. Of INTC's 5.69% rise, the market accounted for 2.74 points of the rise, its sector fund SOXX accounted for 1.01 points of the rise, and 1.94 points were specific to INTC.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. MA rose 5.03%\nMA rose 5.03%; a move this large in MA came on only 18 of the past 2,520 trading days, since 2015. MA's usual daily swing is about 1.21%. Of MA's 5.03% rise, the market accounted for 1.63 points of the rise, its sector fund XLF accounted for 0.89 points of the rise, and 2.51 points were specific to MA.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n5. AVGO broke from SOXX\nAVGO rose 0.71%, while AVGO's usual link to SOXX pointed to a 4.10% rise. AVGO finished 3.38 percentage points below what its usual link to SOXX implied; a gap this large between AVGO and what its usual link to SOXX implied came on only 20 of the past 2,520 trading days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n6. PEP closed 30.37% above its 200-day average\nPEP closed 30.37% above its 200-day average; a distance this large between PEP and its 200-day average came on only 23 of the past 2,520 trading days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\nNext: 14 checks flagged, against about 5 expected by chance. Another day well above chance would say more than this one.\n",
+   "text_final": "14 checks flagged, against about 5 expected by chance. ACN led the day's flags.\n\nSPY rose 2.58%. The strongest signal is ACN. This is a made-up market used for testing.\n\n1. ACN rose 7.73%\nACN rose 7.73%; a move this large in ACN came on only 5 of the past 2,520 trading days, since 2015. ACN's usual daily swing is about 1.66%. Of ACN's 7.73% rise, the market accounted for 3.14 points of the rise, its sector fund XLK accounted for 1.63 points of the rise, and 2.96 points were specific to ACN.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. TMO rose for 8 trading days in a row\nTMO rose for 8 trading days in a row; a run this long in TMO came on only 16 of the past 2,520 trading days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. INTC rose 5.69%\nINTC rose 5.69%; a move this large in INTC came on only 16 of the past 2,520 trading days, since 2015. INTC's usual daily swing is about 1.65%. Of INTC's 5.69% rise, the market accounted for 2.74 points of the rise, its sector fund SOXX accounted for 1.01 points of the rise, and 1.94 points were specific to INTC.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. MA rose 5.03%\nMA rose 5.03%; a move this large in MA came on only 18 of the past 2,520 trading days, since 2015. MA's usual daily swing is about 1.21%. Of MA's 5.03% rise, the market accounted for 1.63 points of the rise, its sector fund XLF accounted for 0.89 points of the rise, and 2.51 points were specific to MA.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n5. AVGO broke from SOXX\nAVGO rose 0.71%, while AVGO's usual link to SOXX pointed to a 4.10% rise. AVGO finished 3.38 percentage points below what its usual link to SOXX implied; a gap this large between AVGO and what its usual link to SOXX implied came on only 20 of the past 2,520 trading days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n6. PEP closed 30.37% above its 200-day average\nPEP closed 30.37% above its 200-day average; a distance this large between PEP and its 200-day average came on only 23 of the past 2,520 trading days, since 2015.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\nNext: 14 checks flagged, against about 5 expected by chance. Another day well above chance would say more than this one.\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -1249,8 +1249,8 @@
    "pack_hash": "sha256:86c2aee6364ac32899a1c2289dd64dd83ac065c8acaaca419f14cfcba5365849",
    "draft": {
     "date": "2024-07-16",
-    "headline": "{{fact:pack.verdict}}. Leading: {{card:broken-pair-spy-tlt.display}}.",
-    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal: {{card:broken-pair-spy-tlt.display}}. This is a made-up market used for testing.",
+    "headline": "{{fact:pack.verdict}}. {{card:broken-pair-spy-tlt.display}} led the day's flags.",
+    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal is {{card:broken-pair-spy-tlt.display}}. This is a made-up market used for testing.",
     "cards": [
      {
       "id": "broken-pair-spy-tlt",
@@ -1334,7 +1334,7 @@
       ]
      },
      {
-      "text": ". Leading: "
+      "text": ". "
      },
      {
       "text": "SPY and TLT",
@@ -1344,7 +1344,7 @@
       "format": "text"
      },
      {
-      "text": "."
+      "text": " led the day's flags."
      }
     ],
     "summary": [
@@ -1360,7 +1360,7 @@
       ]
      },
      {
-      "text": ". The strongest signal: "
+      "text": ". The strongest signal is "
      },
      {
       "text": "SPY and TLT",
@@ -2082,7 +2082,7 @@
     "sources": [],
     "problems": []
    },
-   "text_final": "64 checks flagged, against about 5 expected by chance. Leading: SPY and TLT.\n\nSPY fell 4.42%. The strongest signal: SPY and TLT. This is a made-up market used for testing.\n\n1. SPY and TLT broke their usual pattern\nSPY and TLT usually move in opposite directions, with a correlation of −0.47 over the 60 sessions before today. SPY fell 4.42% and TLT fell 4.25%; a break this large between SPY and TLT had no match in the 2,287 earlier days on which they had a steady relationship to break, since 2010.\nIn this made-up market, the move is consistent with the rest of its group moving the same way, but no source says why.\n[Cause inferred, not confirmed by a source]\n\n2. Heavy trading in LQD\nTrading in LQD was 4.5 times its 20-day average; trading this heavy in LQD had no match in the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. Heavy trading in XLY\nTrading in XLY was 3.2 times its 20-day average; trading this heavy in XLY came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. HYG fell 2.02%\nHYG fell 2.02%; a move this large in HYG came on only 2 of the past 2,520 trading days, since 2014. HYG's usual daily swing is about 0.25%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n5. Heavy trading in JNJ\nTrading in JNJ was 3.3 times its 20-day average; trading this heavy in JNJ came on only 5 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n6. PM fell for 9 trading days in a row\nPM fell for 9 trading days in a row; a run this long in PM came on only 6 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n7. The VIX rose 18.60%\nThe VIX rose 18.60%; a move this large in the VIX came on only 6 of the past 2,520 trading days, since 2014. The VIX's usual daily swing is about 4.29%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n8. V fell 8.26%\nV fell 8.26%; a move this large in V came on only 9 of the past 2,520 trading days, since 2014. V's usual daily swing is about 1.52%. Of V's 8.26% fall, the market accounted for 5.32 points of the fall, its sector fund XLF accounted for 0.99 points of the fall, and 1.94 points were specific to V.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "64 checks flagged, against about 5 expected by chance. SPY and TLT led the day's flags.\n\nSPY fell 4.42%. The strongest signal is SPY and TLT. This is a made-up market used for testing.\n\n1. SPY and TLT broke their usual pattern\nSPY and TLT usually move in opposite directions, with a correlation of −0.47 over the 60 sessions before today. SPY fell 4.42% and TLT fell 4.25%; a break this large between SPY and TLT had no match in the 2,287 earlier days on which they had a steady relationship to break, since 2010.\nIn this made-up market, the move is consistent with the rest of its group moving the same way, but no source says why.\n[Cause inferred, not confirmed by a source]\n\n2. Heavy trading in LQD\nTrading in LQD was 4.5 times its 20-day average; trading this heavy in LQD had no match in the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. Heavy trading in XLY\nTrading in XLY was 3.2 times its 20-day average; trading this heavy in XLY came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. HYG fell 2.02%\nHYG fell 2.02%; a move this large in HYG came on only 2 of the past 2,520 trading days, since 2014. HYG's usual daily swing is about 0.25%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n5. Heavy trading in JNJ\nTrading in JNJ was 3.3 times its 20-day average; trading this heavy in JNJ came on only 5 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n6. PM fell for 9 trading days in a row\nPM fell for 9 trading days in a row; a run this long in PM came on only 6 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n7. The VIX rose 18.60%\nThe VIX rose 18.60%; a move this large in the VIX came on only 6 of the past 2,520 trading days, since 2014. The VIX's usual daily swing is about 4.29%.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n8. V fell 8.26%\nV fell 8.26%; a move this large in V came on only 9 of the past 2,520 trading days, since 2014. V's usual daily swing is about 1.52%. Of V's 8.26% fall, the market accounted for 5.32 points of the fall, its sector fund XLF accounted for 0.99 points of the fall, and 1.94 points were specific to V.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -2356,8 +2356,8 @@
    "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
    "draft": {
     "date": "2023-12-19",
-    "headline": "{{fact:pack.verdict}}. Leading: {{card:own-way-smh.display}}.",
-    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal: {{card:own-way-smh.display}}. This is a made-up market used for testing.",
+    "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
+    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal is {{card:own-way-smh.display}}. This is a made-up market used for testing.",
     "cards": [
      {
       "id": "own-way-smh",
@@ -2426,7 +2426,7 @@
       ]
      },
      {
-      "text": ". Leading: "
+      "text": ". "
      },
      {
       "text": "SMH",
@@ -2436,7 +2436,7 @@
       "format": "text"
      },
      {
-      "text": "."
+      "text": " led the day's flags."
      }
     ],
     "summary": [
@@ -2452,7 +2452,7 @@
       ]
      },
      {
-      "text": ". The strongest signal: "
+      "text": ". The strongest signal is "
      },
      {
       "text": "SMH",
@@ -2928,7 +2928,7 @@
     ],
     "problems": []
    },
-   "text_final": "29 checks flagged, against about 5 expected by chance. Leading: SMH.\n\nSPY fell 2.15%. The strongest signal: SMH. This is a made-up market used for testing.\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while SMH's usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014.\nIn this synthetic example, a story about new export rules for chips is the cited cause [1].\n[Cause reported by a cited source]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while XLV's usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while XLF's usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n[1] Example News, “Example story: new export rules for chips”, https://example.com/synthetic/chip-export-rules (synthetic example)\n",
+   "text_final": "29 checks flagged, against about 5 expected by chance. SMH led the day's flags.\n\nSPY fell 2.15%. The strongest signal is SMH. This is a made-up market used for testing.\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while SMH's usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014.\nIn this synthetic example, a story about new export rules for chips is the cited cause [1].\n[Cause reported by a cited source]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while XLV's usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while XLF's usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n[1] Example News, “Example story: new export rules for chips”, https://example.com/synthetic/chip-export-rules (synthetic example)\n",
    "validator": {
     "ok": true,
     "errors": [],

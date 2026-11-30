@@ -170,7 +170,7 @@ def test_over_rejection_is_counted_every_run(pack):
     with the count of strict errors, so the cost of those rules is read on every run."""
     good = sample_draft(pack)
     strict = sample_draft(pack)
-    strict["summary"] = "Chips led: {{fact:pack.glance.SPY.move}}. A record day."     # fact_frame + record
+    strict["summary"] = "Chips led: {{fact:pack.glance.SPY.move}}. It was a record day."   # fact_frame + record
     mixed = sample_draft(pack)
     mixed["summary"] = "Chips led: {{fact:pack.glance.SPY.move}}."
     mixed["cards"][0]["what_happened"] = "It fell 7.8% on the day."                   # a typed digit too

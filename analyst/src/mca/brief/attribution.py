@@ -36,7 +36,7 @@ from .refs import SEGMENT, SELECTOR, RefError, parse
 
 # A sentence ends at . ! or ? (and any closing quote or bracket) before a space and a capital, or at the end.
 # "U.S. stocks" stays one sentence; "the U.S. Every fund ..." splits, a false rejection accepted.
-SENT_END = re.compile(r"[.!?]+[\"”’')\]]*(?=\s+[^a-z\s]|\s*$)")
+SENT_END = re.compile(r"[.!?]+[\"”’')\]]*(?=\s+[^a-z\s]|\s*$)|\n+")   # a line break ends one too (R2: list lines)
 NAME_LEAVES = {"ticker", "display", "name"}
 CARD_NAME_PATHS = {"display", "ticker", "lead.detail.a", "lead.detail.b", "lead.detail.driver"}
 # Pack values under no ticker that still belong to one instrument.
@@ -311,10 +311,53 @@ def frame_problems(segs: list[dict]) -> list[str]:
     return out
 
 
+# R2. A sentence beside a fact sentence that leans on it ("So did gold miners.", "Same for Broadcom.",
+# "Gold miners too!", "And gold miners.") borrows the fact for something the fact is not about.
+_ELLIPTIC_START = re.compile(r"^[\W_]*(?:so|and|nor|neither|same|likewise|ditto|as\s+(?:did|was|were|do|does|is|are))\b",
+                             re.IGNORECASE)
+_ELLIPTIC_END = re.compile(r"\b(?:too|as\s+well|also|likewise)[\W_]*$", re.IGNORECASE)
+VERBS = frozenset("""is are was were be been being am has have had do does did can could will would may might must
+shall should said says say made makes make led leads lead held holds hold set sets rose rise rises fell fall falls
+took takes take came comes come went goes go saw sees see gave gives give got gets get kept keeps keep left leaves
+leave ran runs run showed shows show stands stood stand remains remain seems seem looks look means mean points
+suggests reflects explains follows matters trades moves gains drops climbs slips adds stays sent sends cut cuts hit
+hits beat beats misses reports announces sold sells bought buys paid pays won wins lost loses grew grows began
+begins""".split())  # noqa: SIM905 - a word list reads better as text
+
+
+def _has_verb(plain: str) -> bool:
+    for w in re.findall(r"[A-Za-z’']+", plain):
+        lw = w.lower()
+        if lw in VERBS or (len(lw) > 4 and lw.endswith(("ed", "ing"))):
+            return True
+    return False
+
+
+def elliptical_problems(segs: list[dict]) -> list[str]:
+    """Sentences with no fact, directly before or after a sentence with one, that lean on it: they start with
+    so/and/nor/neither/same/likewise/ditto/as did/as was, end with too/as well/also/likewise, or have no verb."""
+    sents = split_sentences(segs)
+    has = [any(k == "fact" for k, _ in x) for x in sents]
+    out = []
+    for i, x in enumerate(sents):
+        if has[i] or not ((i and has[i - 1]) or (i + 1 < len(sents) and has[i + 1])):
+            continue
+        plain = "".join(v if k == "text" else v.get("text", "") for k, v in x).strip()
+        if not plain.strip(" -*•\"“”'’.!?"):
+            continue
+        why = ("starts by leaning on the fact beside it" if _ELLIPTIC_START.match(plain) else
+               "ends by leaning on the fact beside it" if _ELLIPTIC_END.search(plain) else
+               "has no verb" if not _has_verb(plain) else None)
+        if why:
+            out.append(f"“{plain[:80]}” {why}: a sentence beside a fact must say its own thing in full, or the "
+                       "fact's clause stands alone")
+    return out
+
+
 def problems(segs: list[dict], pack: dict, names: Names, own: str | None) -> list[tuple[str, str]]:
     """(rule, detail) for each sentence that breaks the rules. `own`: the card whose text this is."""
     cards = {c["id"]: c for c in pack.get("cards", [])}
-    out = [("fact_frame", m) for m in frame_problems(segs)]
+    out = [("fact_frame", m) for m in frame_problems(segs)] + [("elliptical", m) for m in elliptical_problems(segs)]
     for sent in sentences(segs, pack, cards, names):
         evs = sent["events"]
         fs = [e for e in evs if e[0] == "fact"]

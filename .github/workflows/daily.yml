@@ -11,7 +11,9 @@ name: Daily close
 # exit 1 only on the last entry (--final) or on a crash. Every run, gated out
 # or not, ends with the watchdog: any of the last 5 NYSE trading days (from
 # 2026-11-27) not saved complete gets an ::error:: naming it and the run exits
-# 1, so a missed or late final entry keeps the runs red until it is saved (a Saturday-morning entry runs only
+# 1, so a missed or late final entry keeps the runs red until it is saved
+# (one day that cannot be repaired keeps them red for five trading days, then
+# they go green with it still missing: intended) (a Saturday-morning entry runs only
 # the watchdog, so a missed Friday is caught then, not Monday). Weekends and NYSE holidays exit 0
 # with a line saying so.
 on:

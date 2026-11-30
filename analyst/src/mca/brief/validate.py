@@ -15,7 +15,12 @@ Errors (the brief is rejected):
   kind (pack_number, external_figure, date, time, magnitude, record, other),
   counted in `rejected_spans` for the evaluation harness. Size words
   (ordinals, multiples, fractions, periods: magnitude) and record or
-  superlative words (record) are rejected in all prose, whatever the card;
+  superlative words (record) are rejected in all prose, whatever the card,
+  with three exceptions (R1): in a sentence citing a source they are the
+  source's claim (warning sourced_claim); a record word in a sentence not
+  about a move or a level (MOVE_WORDS, or a name) is a warning (record_claim);
+  and a period name ("third quarter", "first half", "second reading") or "of
+  record" is never one;
 - a card's text using another card's facts or references, or any prose using
   `pack.cards` (rule cross_card);
 - a card's what_happened without its kind's lead fact (lead_fact);
@@ -50,6 +55,33 @@ ALARM = re.compile(r"\b(unusual|extraordinary|historic|shock|crash|panic|turmoil
 SPAN_KINDS = ("pack_number", "external_figure", "date", "time", "magnitude", "record", "other")
 # The leaves a name reference may point at: a reference to anything else is a value, and values are facts.
 NAME_LEAVES = {"display", "ticker", "label", "driver", "a", "b", "sector", "sector_fund", "name"}
+
+
+_SOURCE = re.compile(r"\{\{\s*source\s*:")
+# R1b. A sentence about a move or a level: one of these words, or a name of an instrument.
+MOVE_WORDS = re.compile(
+    r"\b(?:ros[ea]|rises?|rising|f[ae]ll(?:s|ing)?|gain(?:s|ed|ing)?|los[st](?:es|ing)?|climb(?:s|ed|ing)?|"
+    r"drop(?:s|ped|ping)?|declin(?:e|es|ed|ing)|sl(?:id|ide|ides|iding)|jump(?:s|ed|ing)?|surg(?:e|es|ed|ing)|"
+    r"tumbl(?:e|es|ed|ing)|rall(?:y|ies|ied|ying)|s[au]nk|sinks?|plung(?:e|es|ed|ing)|soar(?:s|ed|ing)?|"
+    r"slump(?:s|ed|ing)?|advanc(?:e|es|ed|ing)|retreat(?:s|ed|ing)?|rebound(?:s|ed|ing)?|moves?|moved|"
+    r"days?|sessions?|close[sd]?|highs?|lows?)\b", re.IGNORECASE)
+
+
+def _sentence_at(raw: str, pos: int) -> str:
+    """The sentence of `raw` around `pos` (attribution's sentence breaks)."""
+    start, end = 0, len(raw)
+    for m in attribution.SENT_END.finditer(raw):
+        if m.end() <= pos:
+            start = m.end()
+        else:
+            end = m.end()
+            break
+    return raw[start:end]
+
+
+def _about_a_move(sent: str, known) -> bool:
+    plain = REF.sub(lambda m: m.group(0) if ".display" in m.group(0) or "ticker" in m.group(0) else " ", sent)
+    return bool(MOVE_WORDS.search(plain)) or bool(known.find(plain)) or "{{card:" in sent
 
 
 def _card_of(seg: dict, pack_ids: list[str]) -> tuple[str | None, str] | None:
@@ -145,6 +177,18 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
         if words:
             unverified.append({"where": where, "words": words})
         for sp in typed_spans(raw, names, values, known.find):
+            if sp["kind"] in ("magnitude", "record"):
+                sent = _sentence_at(raw, sp["start"])
+                if _SOURCE.search(sent):
+                    # R1a: the claim is the cited source's, not a number about the market.
+                    warnings.append({"where": where, "rule": "sourced_claim", "kind": sp["kind"],
+                                     "detail": f"“{sp['text']}” in a sentence citing a source"})
+                    continue
+                if sp["kind"] == "record" and not _about_a_move(sent, known):
+                    # R1b: a superlative about the world, not about a move or a level: shown, not blocking.
+                    warnings.append({"where": where, "rule": "record_claim", "kind": "record",
+                                     "detail": f"“{sp['text']}” with no source, in a sentence not about a move"})
+                    continue
             spans[sp["kind"]] += 1
             what = {"pack_number": "a pack value typed by hand; reference it",
                     "external_figure": "a figure not in the pack; describe it without the number, the source carries it",

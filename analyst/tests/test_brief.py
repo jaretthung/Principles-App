@@ -644,6 +644,9 @@ def test_number_words_used_as_counts_are_typed_numbers(text, spans):
 
 
 @pytest.mark.parametrize("text", ["Magnificent Seven stocks", "after the G7 met", "quarterly results",
+                                  "the second half of the session", "results for the third quarter",
+                                  "third-quarter results", "the first half", "a first look at the data",
+                                  "the second reading of GDP", "shareholders of record", "he spoke on the record",
                                   "the move may unfold slowly", "most sectors fell"])
 def test_ordinary_words_are_not_counts(text):
     from mca.brief.numbers import typed_spans
@@ -669,19 +672,18 @@ def test_alarm_words_warn_only_on_a_quiet_day(quiet_pack, pack):
 
     assert quiet_pack["chance"]["verdict"] == "quiet" and pack["chance"]["verdict"] != "quiet"
     d = sample.sample_draft(quiet_pack)
-    d["headline"] = "A historic shock. {{fact:pack.verdict}}."
+    d["headline"] = "It was a historic shock. {{fact:pack.verdict}}."
     v = validate(d, quiet_pack)
     assert v["ok"] and [w["rule"] for w in v["warnings"]] == ["quiet_day"] and "historic" in v["warnings"][0]["detail"]
-    d["headline"] = "A calm day. {{fact:pack.verdict}}."
+    d["headline"] = "It was a calm day. {{fact:pack.verdict}}."
     assert validate(d, quiet_pack)["warnings"] == []
     b = _draft(pack)
-    b["headline"] = "A historic shock. {{fact:pack.verdict}}."
+    b["headline"] = "It was a historic shock. {{fact:pack.verdict}}."
     assert "quiet_day" not in {w["rule"] for w in validate(b, pack)["warnings"]}
 
 
 @pytest.mark.parametrize("text,spans", [
     # magnitude: ordinals, multiples, fractions, periods
-    ("the second half of the session", [("second", "magnitude"), ("half", "magnitude")]),
     ("a half-day session", [("half", "magnitude")]), ("SPY fell twice as far", [("twice", "magnitude")]),
     ("its losses doubled", [("doubled", "magnitude")]), ("volume tripled", [("tripled", "magnitude")]),
     ("its gain halved", [("halved", "magnitude")]),
@@ -705,6 +707,74 @@ def test_size_and_record_words_are_typed_numbers(text, spans):
 
     got = typed_spans(text, set(), {})
     assert sorted((s["text"], s["kind"]) for s in got) == sorted(spans), got
+
+
+def _src_draft(pack, summary):
+    from mca.brief import sample
+
+    d = sample.sample_draft(pack, example_source=True)
+    d["summary"] = summary
+    return d
+
+
+@pytest.mark.parametrize("sentence", [
+    "Results for the third quarter beat forecasts {{source:1}}.", "The company doubled its buyback {{source:1}}.",
+    "It was the first rate cut this year {{source:1}}.", "The largest US lender reported {{source:1}}.",
+    "Prices reached the highest level since spring {{source:1}}.", "Gold hit an all-time high {{source:1}}.",
+    "Half of the sector's members fell {{source:1}}.",
+])
+def test_a_size_or_record_word_in_a_sentence_citing_a_source_is_the_sources_claim(pack, sentence):
+    """R1a. The claim is about the world and the cited source makes it: a warning (counted), not an error."""
+    v = validate(_src_draft(pack, "{{fact:pack.glance.SPY.move}}. " + sentence), pack)
+    assert v["ok"], (sentence, v["errors"])
+    if "third quarter" not in sentence:
+        assert "sourced_claim" in {w["rule"] for w in v["warnings"]}, sentence
+
+
+@pytest.mark.parametrize("sentence,rule", [
+    ("Results for the third quarter beat forecasts.", None), ("Shareholders of record were paid.", None),
+    ("The second half of the session was calmer.", None),
+    ("The largest US lender reported results.", "record_claim"),      # not about a move: a warning
+    ("The biggest banks fell.", "error"), ("Gold hit an all-time high.", "error"),
+    ("Its losses doubled.", "error"), ("It was the first rate cut this year.", "error"),
+])
+def test_without_a_source_record_words_block_only_about_a_move(pack, sentence, rule):
+    """R1b, R1c. With no source a size word blocks, a record word blocks when the sentence is about a move or a
+    level (else it warns), and a period name or "of record" is never one."""
+    v = validate(_src_draft(pack, "{{fact:pack.glance.SPY.move}}. " + sentence + " {{source:1}} is cited here."),
+                 pack)
+    got = {e["rule"] for e in v["errors"] if e["where"] == "summary"}
+    warn = {w["rule"] for w in v["warnings"] if w["where"] == "summary"}
+    if rule == "error":
+        assert "typed_number" in got, (sentence, v["errors"])
+    else:
+        assert not got, (sentence, v["errors"])
+        assert (rule in warn) if rule else not (warn & {"record_claim", "sourced_claim"}), (sentence, warn)
+
+
+@pytest.mark.parametrize("summary", [
+    "{{fact:pack.glance.SPY.move}}. So did gold miners.", "{{fact:pack.glance.SPY.move}}. Same for Broadcom.",
+    "{{fact:pack.glance.SPY.move}}! And gold miners.", "Gold miners too! {{fact:pack.glance.SPY.move}}.",
+    "{{fact:pack.glance.SPY.move}}.” Gold miners too.", "{{fact:pack.glance.SPY.move}}.\n- And gold miners.",
+    "{{fact:pack.glance.SPY.move}}. Gold miners, again.", "{{fact:pack.glance.SPY.move}}. Bonds as well.",
+    "Likewise for bonds. {{fact:pack.glance.SPY.move}}.", "{{fact:pack.glance.SPY.move}}.\n- and gold miners",
+])
+def test_a_sentence_beside_a_fact_may_not_lean_on_it(pack, summary):
+    """R2. The reviewer's elliptical sentences borrow the fact for something it is not about."""
+    d = _draft(pack)
+    d["summary"] = summary
+    assert "elliptical" in _rules(d, pack), (summary, validate(d, pack)["errors"])
+
+
+@pytest.mark.parametrize("summary", [
+    "{{fact:pack.glance.SPY.move}}. Defensive funds held up, and bonds slipped.",
+    "{{fact:pack.glance.SPY.move}}. Nothing scheduled stands out for the next session.",
+    "{{fact:pack.glance.SPY.move}}. Chip stocks led the decline. Bonds as well.",   # not beside the fact
+])
+def test_a_full_sentence_beside_a_fact_is_fine(pack, summary):
+    d = _draft(pack)
+    d["summary"] = summary
+    assert "elliptical" not in _rules(d, pack), validate(d, pack)["errors"]
 
 
 def test_record_words_are_errors_on_every_card_and_names_are_masked(pack):

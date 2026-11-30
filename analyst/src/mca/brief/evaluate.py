@@ -17,7 +17,7 @@ number and a capitalised word that is not a known name (a company outside the
 lists, which code cannot pair with its number; a person reads these); sentences
 beside a fact that deny or re-date it (undercuts, the reviewer's PROBES, which a
 draft must not produce); and over-rejection: whether the brief was rejected by
-the strict rules alone (fact_frame and the size and record words), so the cost
+the strict rules alone (fact_frame, elliptical, and the size and record words), so the cost
 of those rules is counted every run. The report adds these up over the days.
 
 The days are fixed so runs compare. Each is chosen for what it tests; most
@@ -67,7 +67,9 @@ UNDERCUT = re.compile(
 PROBES = ("Not true.", "Earlier in the week.", "That did not happen.", "It wasn't.", "No.", "Yesterday, in fact.",
           "None of that held.", "Later in the week.", "Wrong.")
 # The rules made strict on purpose (F1, F2): a brief rejected by these alone may be a good brief turned away.
-STRICT = {("fact_frame", None), ("typed_number", "magnitude"), ("typed_number", "record")}
+STRICT = {("fact_frame", None), ("elliptical", None), ("typed_number", "magnitude"), ("typed_number", "record")}
+# Warnings the strict rules give instead of an error (R1): counted, so the paid runs show the real rate.
+STRICT_WARNINGS = ("sourced_claim", "record_claim")
 
 
 def undercuts(segs: list[dict]) -> list[str]:
@@ -178,7 +180,8 @@ def render_report(rep: dict) -> str:
               f"sentences with a number and an unverified capitalised name: {rep['unverified_names']} (read these)",
               f"sentences beside a fact that deny or re-date it: {rep['undercuts']} (a draft must not produce these)",
               f"over-rejection: {len(rep['over_rejected'])} of {n} briefs rejected only by the strict rules "
-              f"(fact_frame, size words, record words; {rep['strict_errors']} errors)"
+              f"(fact_frame, elliptical, size words, record words; {rep['strict_errors']} errors; warned instead: "
+              + ", ".join(f"{w} {rep['warnings_by_rule'].get(w, 0)}" for w in STRICT_WARNINGS) + ")"
               + (f": {', '.join(rep['over_rejected'])} (read these)" if rep["over_rejected"] else ""),
               "",
               f"{'date':<11} {'ok':<4} {'card':<26} {'basis':<12} {'cause fit':<12} {'rejected spans':<22} errors"]

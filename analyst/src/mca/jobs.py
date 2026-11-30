@@ -387,6 +387,24 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
     return finish(s, store, res, panel, reports_dir, log_fn)
 
 
+def recompute(s: Settings, store: Store, day) -> DailyResult:
+    """A stored day analysed again with today's code, in memory: analyse() and finish()'s timing, without
+    the save. Read-only on the store (the evaluation packs and the writer's test runs use it)."""
+    panel = store.load_panel(intraday_day=day)
+    pack = store.load_pack(day) or {}
+    res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack))
+    res.completeness = pack.get("completeness") or {
+        "complete": None, "reasons": ["re-analysed from stored data; completeness not recorded"]}
+    attach_timing(res, panel, store.load_sessions(res.date, timing.tickers_needed(res.cards)))
+    old = {c.get("id"): c.get("timing") for c in pack.get("cards", [])}
+    for c in res.cards:
+        prev = old.get(c.get("id"))
+        if (c.get("timing") or {}).get("status") == "unavailable" and prev and prev.get("status") not in (
+                None, "unavailable"):
+            c["timing"] = prev
+    return res
+
+
 WATCH_DAYS = 5                  # trading days the watchdog looks back over
 WATCH_FROM = date(2026, 11, 27)  # the first day the daily job was meant to save; nothing before it is checked
 

@@ -80,14 +80,14 @@ def sample_draft(pack: dict, example_source: bool = False, inferred: bool = Fals
     headline = "{{fact:pack.verdict}}."
     if cards and ch["verdict"] != "quiet":
         first = pack["cards"][0]
-        headline += f" Leading: {{{{card:{first['id']}.display}}}}."
+        headline += f" {{{{card:{first['id']}.display}}}} led the day's flags."
     summary = ""
     if any(g.get("ticker") == "SPY" for g in pack.get("glance", [])):
         summary = "{{fact:pack.glance.SPY.move}}. "
     if ch["verdict"] == "quiet":
         summary += "Nothing today stood out from what chance alone would produce. "
     elif cards:
-        summary += f"The strongest signal: {{{{card:{pack['cards'][0]['id']}.display}}}}. "
+        summary += f"The strongest signal is {{{{card:{pack['cards'][0]['id']}.display}}}}. "
     summary += "This is a made-up market used for testing."
     sources = []
     if example_source and cards:

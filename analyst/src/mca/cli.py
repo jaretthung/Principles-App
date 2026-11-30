@@ -299,6 +299,28 @@ def cmd_draft(a, s):
 SEND_SWITCH = "MCA_WRITER_SEND"   # set to 1 only by the manual workflow's `send` input (off by default)
 
 
+def _recomputed_pack(s, store, day) -> dict | None:
+    """The day's pack as today's code builds it from stored data (jobs.recompute); nothing is saved."""
+    import datetime as dt
+
+    if store.day_status(dt.date.fromisoformat(day)) is None and store.load_pack(day) is None:
+        return None
+    res = jobs.recompute(s, store, pd.Timestamp(day))
+    return json.loads(json.dumps(res.data_pack()))
+
+
+def _no_facts(pack: dict) -> dict[str, list[str]]:
+    """Per card, the facts of its kind's catalogue that do not exist for it today, and why."""
+    from .brief import facts
+
+    out: dict[str, list[str]] = {}
+    for c in pack.get("cards") or []:
+        missing = facts.missing(pack, c["id"])
+        if missing:
+            out[c["id"]] = missing
+    return out
+
+
 def cmd_write_send(a, s) -> int:
     """One day's two model calls (brief/send.py). Needs the switch and the key in the environment; nothing is
     saved to the database. Writes reports/writer-run-<date>.json and .md, and the job summary."""
@@ -319,16 +341,24 @@ def cmd_write_send(a, s) -> int:
 
     day = a.dates[0]
     store = None if a.pack else _store(s)
-    pack = json.loads(Path(a.pack).read_text()) if a.pack else store.load_pack(day)
+    if a.pack:
+        pack, source = json.loads(Path(a.pack).read_text()), f"the pack file {a.pack}"
+    elif a.recompute:
+        pack, source = _recomputed_pack(s, store, day), "recomputed in memory from stored data with today's code"
+    else:
+        pack, source = store.load_pack(day), "the stored pack"
     if pack is None:
         print(f"{day}: no saved data pack. Nothing sent.")
         return 1
+    print(f"{day}: pack: {source}")
     try:
         inst = store.instruments() if store is not None else None
     except Exception:  # noqa: BLE001 - names only; the validator falls back to the universe and the pack
         inst = None
     client = anthropic.Anthropic(max_retries=2)   # reads ANTHROPIC_API_KEY itself; never printed
     result = send.run(client, pack, month_to_date_usd=a.month_to_date, instruments=inst, model=a.model)
+    result["pack_source"] = source
+    result["no_facts"] = _no_facts(pack)
     out = Path(a.reports)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"writer-run-{day}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False, default=str) + "\n")
@@ -739,6 +769,8 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--send", action="store_true",
                       help=f"send one day's calls; needs {SEND_SWITCH}=1 and ANTHROPIC_API_KEY (manual workflow)")
     wr.add_argument("--month-to-date", type=float, default=0.0, help="spend so far this month, USD, for the guard")
+    wr.add_argument("--recompute", action="store_true",
+                    help="with --send: rebuild the day's pack in memory with today's code (nothing saved)")
     wr.add_argument("--pack", help="a data pack JSON file instead of the stored pack (one date)")
     wr.add_argument("--model", default="claude-opus-5-5", choices=["claude-opus-5-5", "claude-sonnet-5-5"])
     wr.add_argument("--reports", default="reports")

@@ -735,6 +735,21 @@ def available(pack: dict) -> list[Fact]:
     return out
 
 
+def missing(pack: dict, card_id: str) -> list[str]:
+    """The card's catalogue facts that do not exist today, each with why ("<name>: <reason>")."""
+    out = []
+    for name, (cid, b) in catalogue(pack).items():
+        if cid != card_id:
+            continue
+        try:
+            _build(name, cid, b)
+        except NoFact as e:
+            out.append(f"{name}: {e.reason}")
+        except RefError as e:
+            out.append(f"{name}: {e}")
+    return out
+
+
 def lead_name(card: dict) -> str | None:
     """The card's lead fact, `<id>.<name>`, or None for a kind with no lead fact yet."""
     n = LEAD.get(card_kind(card))
@@ -742,4 +757,4 @@ def lead_name(card: dict) -> str | None:
 
 
 __all__ = ["FACT_REF", "LEAD", "MINUS", "Fact", "NoFact", "available", "card_kind", "catalogue", "lead_name",
-           "resolve"]
+           "missing", "resolve"]

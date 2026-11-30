@@ -200,6 +200,11 @@ def summary(result: dict) -> str:
     d = result["date"]
     L = [f"# Writer run, {d}", "",
          f"Model asked: `{result['model']}`; cards: {result['cards']}; sent: {result['sent']}"]
+    if result.get("pack_source"):
+        L.append(f"Pack: {result['pack_source']}")
+    if result.get("no_facts") is not None:
+        L += ["", "## Card facts with no value today", ""]
+        L += [f"- {x}" for v in result["no_facts"].values() for x in v] or ["- none"]
     if not result["sent"]:
         return "\n".join([*L, "", f"Nothing sent: {result.get('note')}", ""])
     final = result["write"]["attempts"][-1]

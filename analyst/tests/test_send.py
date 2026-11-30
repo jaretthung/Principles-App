@@ -191,3 +191,19 @@ def test_send_and_dry_run_are_exclusive(capsys):
 
     with pytest.raises(SystemExit):
         cli.main(["write", "2026-11-24", "--send", "--dry-run"])
+
+
+def test_the_report_names_the_pack_and_the_card_facts_with_no_value(pack):
+    from mca.brief import facts
+    from mca.cli import _no_facts
+
+    gone = _no_facts(pack)
+    for cid, items in gone.items():
+        assert items == facts.missing(pack, cid) and all(": " in x for x in items)
+    bare = {**pack, "cards": [{**pack["cards"][0], "timing": {"status": "unavailable"}}]}
+    assert any(".timing" in x or "timing" in x for x in facts.missing(bare, pack["cards"][0]["id"]))
+    good = sample_draft(pack)
+    res = send.run(FakeClient([*_research_turns(), _msg([_text(json.dumps(good))])]), pack, count_tokens=False)
+    res.update(pack_source="recomputed in memory", no_facts={"c": ["c.x: why"]})
+    md = send.summary(res)
+    assert "Pack: recomputed in memory" in md and "- c.x: why" in md
