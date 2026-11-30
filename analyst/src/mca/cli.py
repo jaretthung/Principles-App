@@ -136,11 +136,16 @@ def cmd_calibrate(a, s):
 
 
 def cmd_gdelt(a, s):
-    """Read-only GDELT probe: a few timeline requests, spaced, printing what each one returned.
-    For deciding why the runner gets no coverage; stores nothing."""
+    """Read-only GDELT probe; stores nothing. First the static GKG files (lastupdate.txt and the one GKG file it
+    names: status, sizes, seconds, topic matches, daily cost), then a few spaced DOC API timeline requests,
+    stopping at GDELT's rate notice. Exit 1 if the GKG file could not be fetched and read."""
     import time as _time
 
-    from .data import gdelt, http
+    from .data import gdelt, gkg_probe, http
+
+    print("== static files (data.gdeltproject.org)")
+    files = gkg_probe.probe(http.session(), gdelt.TOPICS)
+    print("== DOC API (api.gdeltproject.org)")
 
     qs = [("tariffs, as configured", gdelt.TOPICS["tariffs"]),
           ("tariffs, OR in parentheses", f"({gdelt.TOPICS['tariffs']})"),
@@ -159,10 +164,13 @@ def cmd_gdelt(a, s):
             body = r.text.strip().replace("\n", " ")
             kind = "JSON" if body.startswith("{") else "text"
             print(f"{label}: HTTP {r.status_code}, {kind}, {len(body)} chars, {_time.monotonic() - t0:.1f}s: "
-                  f"{body[:160]!r}")
+                  f"{gkg_probe.redact(body)[:160]!r}")
+            if kind == "text" and gdelt.RATE_NOTICE.search(body):
+                print("  GDELT's rate notice: no further DOC API request")
+                break
         except Exception as e:  # noqa: BLE001 - a probe reports every failure
-            print(f"{label}: {type(e).__name__}: {str(e)[:160]}")
-    return 0
+            print(f"{label}: {type(e).__name__}: {gkg_probe.redact(str(e))[:160]}")
+    return files
 
 
 def cmd_calendar(a, s):
@@ -548,7 +556,7 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("--reports", default="reports")
     an.set_defaults(fn=cmd_analyse)
 
-    gp = sub.add_parser("gdelt", help="probe GDELT from this machine: a few spaced requests, nothing stored")
+    gp = sub.add_parser("gdelt", help="probe GDELT from this machine: its static GKG file, then a few spaced API requests; nothing stored")
     gp.add_argument("--gap", type=float, default=8.0, help="seconds between requests (GDELT asks for 5 or more)")
     gp.set_defaults(fn=cmd_gdelt)
 
