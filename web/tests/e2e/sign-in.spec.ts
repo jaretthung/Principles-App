@@ -149,6 +149,19 @@ test("signing in from the day list lands on the day list", async ({ page }) => {
   await expect(page.getByTestId("day-row")).toHaveCount(fixtures.briefs.length);
 });
 
+test("a day with no written brief puts its cards in the first screen, not below an empty column", async ({ page }, info) => {
+  test.skip(info.project.name === "live-320", "wide screens: the story and the numbers sit side by side only there");
+  // A laptop screen. Live briefs have statistics only until a written brief is stored.
+  await page.setViewportSize({ width: 1280, height: 768 });
+  const day = fixtures.briefs.find((b) => b.data_pack.cards.length > 0)!.date;
+  await signIn(page, `/days/${day}`);
+  await expect(page).toHaveURL(new RegExp(`/days/${day}$`));
+  await expect(page.getByTestId("brief")).toHaveCount(0);
+  await expect(page.getByTestId("day-top")).not.toHaveClass(/day-top--beside/);
+  await expect(page.locator("#cards-title")).toBeInViewport();
+  await expect(page.locator("article.tile").first()).toBeInViewport({ ratio: 0.5 });
+});
+
 test("a live server with a setting missing shows nothing but the problem", async ({ page }) => {
   for (const path of ["/days", "/days/2024-07-16", "/sign-in"]) {
     await page.goto(`http://localhost:3102${path}`);

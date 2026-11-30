@@ -108,8 +108,9 @@ export default async function DayPage({ params, searchParams }: Props) {
 
       <SectionNav links={nav} />
 
-      {/* The story and the numbers side by side on wide screens. */}
-      <div className="day-top">
+      {/* The story and the numbers side by side on wide screens. With no story to sit beside,
+          the numbers are one compact strip, so the cards are not pushed below an empty column. */}
+      <div className={shown || written.state === "withheld" ? "day-top day-top--beside" : "day-top"} data-testid="day-top">
         {shown && (
           <BriefTop
             brief={written.brief}

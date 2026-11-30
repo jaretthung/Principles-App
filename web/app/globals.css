@@ -1176,17 +1176,18 @@ details.ctx > summary::marker { color: var(--accent); }
 
 .day-top > * + * { margin-top: var(--space-5); }
 @media (min-width: 62rem) {
-  /* The story on the left, the key numbers beside it: both in view at once. */
-  .day-top {
+  /* The story on the left, the key numbers beside it: both in view at once.
+     Only with a story: alone, the numbers stay a strip above the cards. */
+  .day-top--beside {
     display: grid;
     grid-template-columns: minmax(0, var(--measure)) minmax(13rem, 1fr);
     gap: var(--space-6);
     align-items: start;
   }
-  .day-top > * + * { margin-top: 0; }
-  .day-top > .keynums { grid-column: 2; grid-row: 1; position: sticky; top: 3.5rem; }
-  .day-top > .keynums dl { flex-direction: column; }
-  .day-top > .keynums dl > div { flex: none; }
+  .day-top--beside > * + * { margin-top: 0; }
+  .day-top--beside > .keynums { grid-column: 2; grid-row: 1; position: sticky; top: 3.5rem; }
+  .day-top--beside > .keynums dl { flex-direction: column; }
+  .day-top--beside > .keynums dl > div { flex: none; }
 }
 
 .day-after > * + * { margin-top: var(--space-4); }
