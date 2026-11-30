@@ -429,3 +429,47 @@ def test_rendered_fixtures_are_current_and_clean():
     statuses = {c["timing"].get("status") if c["timing"]["applicable"] else "not_applicable" for c in packs.values()}
     assert {"ok", "small_move", "unavailable", "not_applicable"} <= statuses
     assert [c["cause_fit"]["verdict"] for c in cards if c["basis"] == "reported"] == ["fits"]
+
+
+def _two_valued_cards(pack):
+    """Two cards with a numeric lead.detail.actual or return, for the cross-card tests."""
+    out = []
+    for c in pack["cards"]:
+        det = c["lead"].get("detail") or {}
+        key = next((k for k in ("actual", "return") if isinstance(det.get(k), (int, float))), None)
+        if key and c.get("ticker"):
+            out.append((c, f"lead.detail.{key}"))
+    assert len(out) >= 2, [c["id"] for c in pack["cards"]]
+    return out[:2]
+
+
+def test_a_card_cannot_cite_another_cards_values(pack):
+    """V1. One card's prose pointing at another card's value read as the first card's move."""
+    (a, _), (b, path) = _two_valued_cards(pack)
+    d = _draft(pack)
+    own = next(c for c in d["cards"] if c["id"] == a["id"])
+    own["what_happened"] = f"{{{{card:{a['id']}.display}}}} moved {{{{card:{b['id']}.{path}}}}}."
+    v = validate(d, pack)
+    assert not v["ok"]
+    assert [e["where"] for e in v["errors"] if e["rule"] == "cross_card"] == [f"cards.{a['id']}.what_happened"]
+    # pack.cards is the same route by another name
+    own["what_happened"] = f"It moved {{{{pack.cards[id={b['id']}].{path}}}}}."
+    assert [e["rule"] for e in validate(d, pack)["errors"]] == ["cross_card"]
+
+
+def test_a_value_in_the_headline_sits_beside_its_own_cards_name(pack):
+    """V1. Headline, summary and watch-next may cite any card, but the nearest name in the sentence must be that card's."""
+    (a, _), (b, path) = _two_valued_cards(pack)
+    d = _draft(pack)
+    for wrong in (f"{{{{card:{a['id']}.display}}}} moved {{{{card:{b['id']}.{path}}}}}.",   # another card's name
+                  f"{a['ticker']} moved {{{{card:{b['id']}.{path}}}}}.",                     # a typed card name
+                  f"Stocks moved {{{{card:{b['id']}.{path}}}}}.",                             # no name at all
+                  f"{{{{card:{b['id']}.display}}}} slipped. {a['ticker']} moved {{{{card:{b['id']}.{path}}}}}."):
+        d["summary"] = wrong
+        assert [e["rule"] for e in validate(d, pack)["errors"]] == ["unpaired_value"], wrong
+    for right in (f"{{{{card:{b['id']}.display}}}} moved {{{{card:{b['id']}.{path}}}}}.",
+                  f"{a['ticker']} slipped, and {{{{card:{b['id']}.display}}}} moved {{{{card:{b['id']}.{path}}}}}.",
+                  f"Moving {{{{card:{b['id']}.{path}}}}}, {{{{card:{b['id']}.display}}}} led.",
+                  f"{b['ticker']} moved {{{{card:{b['id']}.{path}}}}}."):
+        d["summary"] = right
+        assert validate(d, pack)["ok"], (right, validate(d, pack)["errors"])

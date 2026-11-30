@@ -13,6 +13,14 @@ Errors (the brief is rejected):
   `rejected_spans` for the evaluation harness;
 - a direction word ("fell", "rose", "up" ...) just before a number whose sign
   says the opposite;
+- a card's text referencing another card (`card:<other id>`, or `pack.cards`):
+  each card speaks only about itself (rule cross_card);
+- in the headline, summary and watch-next, a card's number whose nearest name
+  in the same sentence is not that card's (rule unpaired_value). The nearest
+  name is the closest card name before the number, or, if there is none, the
+  first after it; a name is a card's `.display` reference (or its pair
+  members' or driver's) or a card's display or ticker typed by hand. In a card's
+  own text a sentence with no name speaks about the card itself;
 - an explanation marked "reported" that cites no source;
 - a reported cause whose cause_time comes after today's close, or after most
   of the move (cause_fit too_late or after_close; brief/cause.py).
@@ -34,7 +42,7 @@ import re
 from typing import Any
 
 from .numbers import pack_names, pack_values, typed_spans
-from .refs import REF
+from .refs import REF, RefError, parse
 from .render import CARD_FIELDS, FIELDS, Rendered, render
 
 UP = {"rose", "rise", "rises", "rising", "gained", "gains", "gain", "climbed", "climb", "jumped", "jump", "rallied",
@@ -48,6 +56,94 @@ SIGNED_FORMATS = {"pct", "pct1", "abs_pct", "abs_pct1", "bp", "abs_bp", "num1", 
 NEAR_WORDS = 4  # how far before a number a direction word counts as describing it
 SPAN_KINDS = ("pack_number", "external_figure", "date", "time", "other")
 _BREAK = re.compile(r"[.,;:!?\u2014]|\b(?:while|but|whereas|and|as|though|although)\b", re.I)
+
+
+# References that name a card's instrument rather than give one of its values.
+NAME_PATHS = {"display", "lead.detail.a", "lead.detail.b", "lead.detail.driver"}
+_SENT_END = re.compile(r"(?<!\b[A-Z])[.!?](?=\s|$)")   # not the dots of "U.S."
+
+
+def _card_names(pack: dict) -> dict[str, set[str]]:
+    """Each name a reader could take for a card (display, ticker, pair members) -> the ids of the cards it names."""
+    owners: dict[str, set[str]] = {}
+    for c in pack.get("cards", []):
+        det = (c.get("lead") or {}).get("detail") or {}
+        for n in (c.get("display"), c.get("ticker"), det.get("a"), det.get("b"), det.get("driver")):
+            if isinstance(n, str) and n:
+                owners.setdefault(n, set()).add(c["id"])
+    return owners
+
+
+def _card_of(seg: dict, pack_ids: list[str]) -> tuple[str | None, str] | None:
+    """(card id, path) for a reference into a card; the id is None when a pack.cards selector does not say."""
+    if "ref" not in seg or "error" in seg:
+        return None
+    try:
+        ref = parse(seg["ref"])
+    except RefError:
+        return None
+    if ref.scope == "card":
+        return ref.card_id, ref.path
+    if ref.scope == "pack" and re.match(r"cards(\[|\.|$)", ref.path):
+        m = re.match(r"cards\[(?:id=([^\]]+)|(\d+))\]\.?(.*)", ref.path)
+        if not m:
+            return None, ref.path
+        cid = m[1] if m[1] else (pack_ids[int(m[2])] if int(m[2]) < len(pack_ids) else None)
+        return cid, m[3]
+    return None
+
+
+def _cross_card(segs: list[dict], own: str, pack_ids: list[str]) -> list[str]:
+    out = []
+    for s in segs:
+        c = _card_of(s, pack_ids)
+        if c is None:
+            continue
+        cid, _ = c
+        if s["ref"].replace(" ", "").startswith("{{pack.cards"):
+            out.append(f"{s['ref']}: reference a card as card:<id>, and only this card ({own})")
+        elif cid != own:
+            out.append(f"{s['ref']} is card {cid}'s; a card's text speaks only about its own card ({own})")
+    return out
+
+
+def _unpaired(segs: list[dict], owners: dict[str, set[str]], pack_ids: list[str], own: str | None) -> list[str]:
+    """A card's number whose nearest name in its sentence belongs to another card (or, outside a card, to none)."""
+    typed = sorted((n for n in owners if len(n) > 1), key=len, reverse=True)
+    name_re = re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(map(re.escape, typed)) + r")(?![A-Za-z0-9])") if typed else None
+    sentences: list[list[tuple[str, Any]]] = [[]]   # per sentence: ("name", ids) and ("value", (id, seg))
+    for s in segs:
+        c = _card_of(s, pack_ids)
+        if c is not None:
+            cid, path = c
+            if path in NAME_PATHS:
+                sentences[-1].append(("name", owners.get(s["text"], set()) | {cid}))
+            elif isinstance(s.get("value"), (int, float)) and not isinstance(s.get("value"), bool):
+                sentences[-1].append(("value", (cid, s)))
+            continue
+        if "ref" in s:
+            continue
+        for i, piece in enumerate(_SENT_END.split(s["text"])):
+            if i:
+                sentences.append([])
+            for m in (name_re.finditer(piece) if name_re else ()):
+                sentences[-1].append(("name", owners[m.group(0)]))
+    out = []
+    for sent in sentences:
+        for i, (kind, x) in enumerate(sent):
+            if kind != "value":
+                continue
+            cid, seg = x
+            near = next((n for k, n in reversed(sent[:i]) if k == "name"), None)
+            if near is None:
+                near = next((n for k, n in sent[i + 1:] if k == "name"), None)
+            if near is None and own is not None:
+                near = {own}
+            if near is None or cid not in near:
+                said = "no card's name" if near is None else "the name of " + ", ".join(sorted(near))
+                out.append(f"{seg['ref']} ({seg['text']}) is card {cid}'s, but the nearest name in its sentence "
+                           f"is {said}; put {{{{card:{cid}.display}}}} beside it")
+    return out
 
 
 def _sign_problems(segs: list[dict]) -> list[str]:
@@ -88,8 +184,16 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None) -> dict[
         for f in CARD_FIELDS:
             texts.append((f"cards.{rc['id']}.{f}", drafted.get(rc["id"], {}).get(f) or "", rc[f]))
 
+    owners, pack_ids = _card_names(pack), list(cards)
     cited: set[int] = set()
     for where, raw, segs in texts:
+        own = where.split(".")[1] if where.startswith("cards.") else None
+        crossed = _cross_card(segs, own, pack_ids) if own else []
+        for msg in crossed:
+            errors.append({"where": where, "rule": "cross_card", "detail": msg})
+        if not crossed:
+            for msg in _unpaired(segs, owners, pack_ids, own):
+                errors.append({"where": where, "rule": "unpaired_value", "detail": msg})
         for sp in typed_spans(raw, names, values):
             spans[sp["kind"]] += 1
             what = {"pack_number": "a pack value typed by hand; reference it",

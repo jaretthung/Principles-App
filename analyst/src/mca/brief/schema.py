@@ -28,7 +28,9 @@ TEXT_RULES = (
     "the sign. Clock times are references too ({{card:<id>.timing.reached.p50}} reads \"2:05 p.m. ET\" or "
     "\"overnight\"); never type a time. Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is "
     "{{source:N.published|date}}. Dates are references too: never type a year or a day. A figure that is "
-    "not in the data pack (from a news story) is described without the number; the cited source carries it."
+    "not in the data pack (from a news story) is described without the number; the cited source carries it. "
+    "A card's text references only its own card. In the headline, summary and watch-next, a card's number goes in "
+    "the same sentence as that card's name ({{card:<id>.display}}), with no other card's name between them."
 )
 
 BASIS = {

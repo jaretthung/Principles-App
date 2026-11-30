@@ -23,6 +23,13 @@ estimates), `num1`, `num2`, `times` (3.2×), `one_in` (1 in 2,520),
 value is a time with its zone), `text`, and the direction words `dir`
 (rose / fell), `updown`, `abovebelow`, which are chosen from the value's sign.
 
+A card's text references only its own card (`card:<its id>`; `pack.cards`
+is refused in prose). In the headline, summary and watch-next a card's number
+must sit beside that card's name in the same sentence: the nearest card name
+before it (or, failing that, after it) must be that card's `.display`
+reference, its pair members or driver, or its display or ticker typed by hand.
+Otherwise the validator rejects the brief (rules `cross_card`, `unpaired_value`).
+
 A card is named in prose by `{{card:<id>.display}}` ("SPY and TLT", "PEP",
 "market breadth"). Its raw `subject` ("SPY|TLT", "PEP:200d") is an id: a
 reference to it, to `lead.subject` or to `members`, or to any value with a
