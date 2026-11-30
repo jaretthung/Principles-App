@@ -211,7 +211,7 @@ describe("the written brief on the page", () => {
   it("puts each card's written text above the evidence, joined by id", () => {
     const card = packOf("2023-12-19").cards[0] as unknown as Card;
     const w = r.cards.find((c) => c.id === cardId(card))!;
-    const out = html(<CardView card={card} rank={1} status="stats_only" verdict="unusual" tests={518} written={{ card: w, sources: r.sources }} />);
+    const out = html(<CardView card={card} rank={1} status="stats_only" written={{ card: w, sources: r.sources }} />);
     expect(textOf(out)).toContain("SMH broke from QQQ");
     expect(out).toContain('data-testid="what-happened"');
     expect(out).toContain("Cause reported by a cited source");
@@ -221,7 +221,7 @@ describe("the written brief on the page", () => {
 
   it("says the explanation was held back when the brief was withheld", () => {
     const card = packOf("2023-12-19").cards[0] as unknown as Card;
-    const out = html(<CardView card={card} rank={1} status="stats_only" verdict="unusual" tests={518} withheld />);
+    const out = html(<CardView card={card} rank={1} status="stats_only" withheld />);
     expect(out).toContain('data-state="held_back"');
     expect(textOf(out)).not.toContain("SMH broke from QQQ");
   });
@@ -236,7 +236,7 @@ describe("a card's printed name", () => {
     expect(card.display).toBe("SPY and TLT");
     // A display that differs from anything the id would give shows that it is used.
     const named = { ...card, display: "stocks and bonds" };
-    const out = textOf(html(<CardView card={named} rank={1} status="stats_only" verdict="unusual" tests={518} />));
+    const out = textOf(html(<CardView card={named} rank={1} status="stats_only" />));
     expect(out).toContain("stocks and bonds");
     expect(out).not.toContain("SPY|TLT");
   });
@@ -244,7 +244,7 @@ describe("a card's printed name", () => {
   it("falls back to a name made from the id in packs written before display existed", () => {
     const card = structuredClone(packOf("2024-07-16").cards[0]) as unknown as Card;
     delete card.display;
-    const out = textOf(html(<CardView card={card} rank={1} status="stats_only" verdict="unusual" tests={518} />));
+    const out = textOf(html(<CardView card={card} rank={1} status="stats_only" />));
     expect(out).toContain("SPY and TLT");
     expect(out).not.toContain("SPY|TLT");
   });

@@ -22,29 +22,43 @@ Open http://localhost:3000/days.
 
 - **Trading days** (`/days`): every day with its verdict (quiet, busy, unusual),
   how many moves were flagged, and how many chance alone would flag.
-- **A day** (`/days/YYYY-MM-DD`):
-  1. **The written brief,** when there is one: the headline and summary, and
-     a link that goes straight to the cards (moving keyboard focus there).
-  2. **Chance panel.** Every test run that day is one cell, flagged tests are
-     filled in, and an outline marks how many chance alone would flag.
-  3. **Notices, only when needed:** moves held back as suspect data, and
-     index-fund gaps. A gap today is a full notice, because it changes how
-     today's figures read. A gap only on earlier days of the window is one
-     dated line, with the detail behind a disclosure.
-  4. **Cards,** rarest first. The intro says only how flags became cards; the
-     count against chance is the panel's.
-  5. **What to watch next and the sources,** when the brief has them.
-  6. **The day at a glance:** reference figures, after the cards. Its footnote
-     holds the one definition of "robust z"; each card's "Robust z" links
-     there.
-  7. **More about the day.** Nine sections, closed by default, each with a
-     one-line hint: sectors, what moved the S&P 500, the rarest moves in the
-     S&P 500, what moved together, events and reactions, past days with similar
-     conditions, 52-week highs and lows, the next session, and how the checks
-     work. Nothing in them is a flag.
+- **A day** (`/days/YYYY-MM-DD`), read from "what happened" to "why", with
+  detail only on request:
+  1. **The day's head:** the date, the verdict, and the count against chance
+     ("29 flags, about 5 expected by chance"), always in view. Under it a
+     sticky section nav (Story, Flags, Market, Sectors, Events) links only the
+     sections the day has.
+  2. **The written brief,** when there is one: the headline, the summary,
+     "What drove the day", and a link straight to the cards (moving keyboard
+     focus there).
+  3. **Key numbers:** SPY, QQQ, SOXX, the 10-year yield and the VIX, from the
+     glance rows and `macro_glance`; only those present.
+  4. **Cards,** rarest first, closed by default to one block: the name, the
+     move as one figure, a rarity badge, the gist (the brief's title, else the
+     plain description), and a cause line. The cause line is the brief's
+     reported cause (solid rule); else its reading, under its own label
+     (dashed); else a code-only candidate under the fixed label "Same-day
+     candidate, not confirmed" (`cause_candidates`, schema pending; a pack
+     without it shows nothing); else "No explanation yet". "Show the
+     evidence" opens everything below. A link into a card (`#card-…`) opens
+     it.
+  5. **Chance panel and notices.** The count, the comparison and the verdict
+     are always visible; the grid of every test and the table by check open
+     on request. On a quiet day, the caveat that a few rare moves turn up by
+     chance alone is said here, once. Then the notices: a check that did not
+     run, held-back moves, completeness, and index-fund gaps (a gap today is
+     a full notice; a gap only on earlier days is one dated line).
+  6. **What to watch next and the sources,** when the brief has them.
+  7. **More about the day.** Ten sections, closed by default, each with a
+     one-line hint: the day at a glance (the full table, VIX and yields, and
+     the one definition of "robust z"), sectors, what moved the S&P 500, the
+     rarest moves in the S&P 500, what moved together, events and reactions,
+     past days with similar conditions, 52-week highs and lows, the next
+     session, and how the checks work. Nothing in them is a flag. A link to
+     one (the nav, a card's "Robust z") opens it.
 
-  Each card reads in one order: what happened, how rare it was, why, and what
-  backs it up. The evidence is two charts, both with every number printed
+  Open, each card reads in one order: what happened, how rare it was, why,
+  and what backs it up. The evidence is two charts, both with every number printed
   beside them:
   - **Where the move came from:** the market's share, the sector's share and
     the company's own, as bars from one zero line.
@@ -137,7 +151,7 @@ Beside the brief, from the data pack:
 - **Completeness**: a day with `complete: false` is a notice listing each
   reason, beside the held-back moves; `complete: null` (a pack the daily run
   did not save) is one quiet line; a complete day shows nothing.
-- **Robust z** is defined once, under the glance table, in usual daily
+- **Robust z** is defined once, under the glance table (in "The day at a glance"), in usual daily
   swings: a robust standard deviation, about two days in three within it.
 
 ## Rules the code keeps

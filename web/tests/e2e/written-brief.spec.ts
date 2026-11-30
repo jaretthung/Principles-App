@@ -12,6 +12,11 @@ async function expectNoA11yViolations(page: Page) {
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
+/** Cards are closed by default (phase 3); open their evidence so role queries can see it. */
+async function openCards(page: Page) {
+  for (const s of await page.locator("details.card__more > summary").all()) await s.click();
+}
+
 async function expectNoSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -27,10 +32,12 @@ test("a day with a written brief leads with its headline, then each card's own w
 
   const cards = page.locator("article.card");
   await expect(cards).toHaveCount(r.cards.length);
+  await openCards(page);
   for (const [i, c] of r.cards.entries()) {
     const card = cards.nth(i);
     await expect(card).toHaveAttribute("data-card-id", c.id);
-    await expect(card.getByRole("heading", { level: 3 })).toHaveText(text(c.title));
+    // Closed, the card's line carries the brief's title; its heading is the display name.
+    await expect(card.getByTestId("card-takeaway")).toHaveText(text(c.title));
     await expect(card.getByTestId("what-happened")).toHaveText(text(c.what_happened));
     await expect(card.getByTestId("basis")).toHaveText(c.basis_text);
   }
@@ -65,9 +72,11 @@ test("on 2024-07-16 the first card's cause is inferred, and the pair is named in
   await page.goto("/days/2024-07-16");
   const card = page.locator("article.card").first();
   await expect(card).toHaveAttribute("data-card-id", c.id);
+  await openCards(page);
   await expect(card.getByTestId("written-why")).toHaveAttribute("data-basis", "inferred");
   await expect(card.getByTestId("basis")).toHaveText(c.basis_text);
-  await expect(card.getByRole("heading", { level: 3 })).toHaveText(text(c.title));
+  await expect(card.getByTestId("card-takeaway")).toHaveText(text(c.title));
+  await expect(card.getByRole("heading", { level: 3 })).toHaveText("SPY and TLT");
   await expect(card.getByRole("heading", { level: 4, name: `Why: ${text(c.title)}` })).toBeAttached();
   await expectNoA11yViolations(page);
 });
@@ -87,6 +96,7 @@ test("on 2023-12-19 each citation links to its source; the list is in reading or
   expect(sources.map((x) => x.date_status)).toEqual(["confirmed", "from the link", "not confirmed"]);
   await page.goto("/days/2023-12-19");
   const card = page.locator("#card-own-way-smh");
+  await openCards(page);
   await expect(card.getByTestId("basis")).toHaveText("Cause reported by a cited source");
 
   const first = sources[0]!;

@@ -54,6 +54,10 @@ for (const { because, base } of SERVERS) {
       return n.compareDocumentPosition(chance) & Node.DOCUMENT_POSITION_FOLLOWING;
     });
     expect(first).toBeTruthy();
+    // No brief, so no "Story" in the section nav.
+    const nav = page.getByRole("navigation", { name: "Sections of this day" });
+    await expect(nav.getByRole("link", { name: "Flags" })).toHaveCount(1);
+    await expect(nav.getByRole("link", { name: "Story" })).toHaveCount(0);
     await expectNoA11yViolations(page);
   });
 }

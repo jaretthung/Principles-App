@@ -259,10 +259,10 @@ describe("similar trigger and range rows", () => {
 });
 
 describe("context sections", () => {
-  it("render all nine for every fixture day, closed", () => {
+  it("render all ten (the glance first) for every fixture day, closed", () => {
     for (const b of fixtures.briefs) {
-      const html = renderToStaticMarkup(<Context pack={b.data_pack as unknown as DataPack} />);
-      expect(html.match(/<details class="ctx"/g)).toHaveLength(9);
+      const html = renderToStaticMarkup(<Context pack={b.data_pack as unknown as DataPack} date="2024-07-16" />);
+      expect(html.match(/<details class="ctx"/g)).toHaveLength(10);
       expect(html).not.toMatch(/<details[^>]* open/);
       expect(html).not.toMatch(/undefined|NaN/);
     }
@@ -270,8 +270,8 @@ describe("context sections", () => {
   it("show plain empty states when a pack has no context at all", () => {
     const base = packOf("2024-05-07");
     const bare = { date: base.date, chance: base.chance, glance: [], macro_glance: {}, cards: [], data_quality: [] } as DataPack;
-    const html = renderToStaticMarkup(<Context pack={bare} />);
-    expect(html.match(/<details class="ctx"/g)).toHaveLength(9);
+    const html = renderToStaticMarkup(<Context pack={bare} date="2024-07-16" />);
+    expect(html.match(/<details class="ctx"/g)).toHaveLength(10);
     expect(html).toContain("No sector funds in the data today.");
     expect(html).toContain("Not enough history to find similar days.");
     expect(html).toContain("Nothing scheduled in the data for the next session.");
@@ -286,7 +286,7 @@ describe("context sections", () => {
       reactions: [{ event_key: "CPI", ticker: "SPY", r_30m: -0.004, r_close: 0.002, r_next_day: null }],
       events_next: [{ event_key: "FOMC", name: "FOMC statement", date: "2024-05-08", time_et: "14:00" }],
     } as DataPack;
-    const html = renderToStaticMarkup(<Context pack={pack} />);
+    const html = renderToStaticMarkup(<Context pack={pack} date="2024-07-16" />);
     expect(html).toContain("Consumer prices");
     expect(html).toContain("actual 3.4 against 3.3 expected");
     expect(html).toContain('href="https://fred.stlouisfed.org/x"');
@@ -308,24 +308,24 @@ describe("evidence says whether it explains the flag", () => {
     throw new Error(id);
   };
   it("frames a 200-day card's split as context, naming what was flagged", () => {
-    const html = renderToStaticMarkup(<CardView card={card("streak-jnj-200d")} rank={1} status="stats_only" verdict="quiet" tests={520} />);
+    const html = renderToStaticMarkup(<CardView card={card("streak-jnj-200d")} rank={1} status="stats_only" />);
     expect(html).toContain("Today’s move, for context");
     expect(html).toContain("What was flagged: distance from 200-day average. This splits today’s one-day move, which is not what was flagged.");
     expect(html).not.toContain("Where the move came from");
   });
   it("shows a size card's split and trigger as explaining the flag", () => {
-    const html = renderToStaticMarkup(<CardView card={card("size-acn")} rank={1} status="stats_only" verdict="busy" tests={500} />);
+    const html = renderToStaticMarkup(<CardView card={card("size-acn")} rank={1} status="stats_only" />);
     expect(html).toContain("Where the move came from");
     expect(html).toContain("Past days like this");
     expect(html).not.toContain("for context");
   });
   it("labels a volume card's price trigger as context", () => {
-    const html = renderToStaticMarkup(<CardView card={card("volume-lqd")} rank={1} status="stats_only" verdict="unusual" tests={517} />);
+    const html = renderToStaticMarkup(<CardView card={card("volume-lqd")} rank={1} status="stats_only" />);
     expect(html).toContain("The price also moved sharply, for context");
     expect(html).toContain("What was flagged: today’s trading volume.");
   });
   it("names the split's different method once on a went-its-own-way card", () => {
-    const html = renderToStaticMarkup(<CardView card={card("own-way-hd")} rank={1} status="stats_only" verdict="quiet" tests={520} />);
+    const html = renderToStaticMarkup(<CardView card={card("own-way-hd")} rank={1} status="stats_only" />);
     expect(html).toContain("unexplained");
     expect(html).toContain("after the market and the sector, a slightly different method from the line above.");
     expect(html.match(/slightly different method/g)).toHaveLength(1);

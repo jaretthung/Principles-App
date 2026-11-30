@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 
-// The day page's reading order after the audit: the brief, the chance panel,
-// then straight to the cards; reference figures after them.
+// The day page's reading order (phase 3): the brief, the key numbers, the
+// cards, then the chance panel and notices; the reference sections last.
 
 const top = (page: Page, selector: string) =>
   page.locator(selector).first().evaluate((e) => e.getBoundingClientRect().top + window.scrollY);
@@ -11,12 +11,14 @@ const top = (page: Page, selector: string) =>
 test("the cards come before the reference figures, and the brief can jump straight to them", async ({ page }) => {
   await page.goto("/days/2023-12-19");
   const order = [
+    await top(page, "[data-testid=head-chance]"),
     await top(page, "[data-testid=brief]"),
-    await top(page, "#chance-title"),
+    await top(page, "[data-testid=key-numbers]"),
     await top(page, "[data-testid=cards]"),
+    await top(page, "#chance-title"),
     await top(page, "[data-testid=brief-sources]"),
-    await top(page, "#glance-title"),
     await top(page, "#context-title"),
+    await top(page, "#ctx-glance"),
   ];
   expect([...order].sort((a, b) => a - b)).toEqual(order);
 
@@ -49,7 +51,12 @@ test("on a quiet day the link names the quiet day's cards", async ({ page }) => 
 
 test("a card's robust z leads to its one definition", async ({ page }) => {
   await page.goto("/days/2023-12-19");
-  await page.locator("#card-own-way-smh").getByRole("link", { name: "Robust z" }).click();
+  const card = page.locator("#card-own-way-smh");
+  await card.getByText("Show the evidence").click();
+  // The definition sits in the closed "day at a glance": the link opens it on the way.
+  await expect(page.locator("#ctx-glance")).not.toHaveAttribute("open");
+  await card.getByRole("link", { name: "Robust z" }).click();
+  await expect(page.locator("#ctx-glance")).toHaveAttribute("open");
   await expect(page).toHaveURL(/#robust-z$/);
   const definition = page.locator("#robust-z");
   await expect(definition).toBeInViewport();
@@ -61,12 +68,13 @@ test("a card's robust z leads to its one definition", async ({ page }) => {
 test("a table is a tab stop only while it scrolls, and then scrolls by keyboard", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile-320", "narrow screens only");
   await page.goto("/days/2023-12-19");
+  await page.locator("#ctx-glance > summary").click();
   const box = page.getByRole("region", { name: "The day at a glance" });
   // It fits at 320px: no tab stop that does nothing.
   await expect(box).not.toHaveAttribute("tabindex", "0");
 
   // Made wider than the screen (as zooming in would): now reachable by Tab and scrollable with the arrow keys.
-  await page.addStyleTag({ content: "#glance-title ~ .table-scroll table { min-width: 720px; }" });
+  await page.addStyleTag({ content: "#ctx-glance .table-scroll table { min-width: 720px; }" });
   await expect(box).toHaveAttribute("tabindex", "0");
   await page.getByRole("link", { name: "Later day: Tuesday, May 7, 2024" }).focus();
   let reached = false;

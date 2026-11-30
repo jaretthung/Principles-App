@@ -70,7 +70,7 @@ for (const d of days) {
     await expect(page.locator("h1")).toBeVisible();
     await expect(page.getByTestId("test-grid").locator("span")).toHaveCount(d.tests);
     await expect(page.locator("article.card")).toHaveCount(d.cards);
-    await expect(page.locator("details.ctx")).toHaveCount(9);
+    await expect(page.locator("details.ctx")).toHaveCount(10);
     await openAll(page);
     const text = await page.locator("main").innerText();
     expect(text).not.toMatch(/undefined|NaN|\[object Object\]/);
@@ -86,14 +86,17 @@ test("a quiet day says 'within chance' on the panel and over the cards", async (
   await page.goto(`/days/${quiet.date}`);
   await expect(page.getByTestId("verdict-meaning")).toContainText("Within what chance alone produces");
   await expect(page.getByRole("heading", { level: 2, name: /within chance/ })).toBeVisible();
-  await expect(page.getByTestId("card-chance-note")).toHaveCount(quiet.cards);
+  // Said once, by the chance panel, not on every card.
+  await expect(page.getByTestId("chance-caveat")).toHaveCount(1);
+  await expect(page.getByTestId("chance-caveat")).toBeVisible();
+  await expect(page.getByTestId("cards")).not.toContainText("turn up by chance alone");
 });
 
 test("an unusual day does not use the quiet wording", async ({ page }) => {
   const unusual = days.find((d) => d.verdict === "unusual")!;
   await page.goto(`/days/${unusual.date}`);
   await expect(page.getByTestId("verdict-meaning")).toContainText("Far more flags than chance");
-  await expect(page.getByTestId("card-chance-note")).toHaveCount(0);
+  await expect(page.getByTestId("chance-caveat")).toHaveCount(0);
 });
 
 test("details open with the keyboard", async ({ page }) => {
@@ -104,10 +107,10 @@ test("details open with the keyboard", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Tests and flags by check" })).toBeVisible();
 });
 
-test("the nine context sections start closed and open with the keyboard", async ({ page }) => {
+test("the ten reference sections start closed and open with the keyboard", async ({ page }) => {
   await page.goto(`/days/${days[0]!.date}`);
   const sections = page.locator("details.ctx");
-  await expect(sections).toHaveCount(9);
+  await expect(sections).toHaveCount(10);
   expect(await sections.evaluateAll((els) => els.filter((e) => (e as HTMLDetailsElement).open).length)).toBe(0);
   await page.locator("#ctx-sectors > summary").focus();
   await page.keyboard.press("Enter");
@@ -117,6 +120,7 @@ test("the nine context sections start closed and open with the keyboard", async 
 test("a stock card shows where its move came from and what followed similar days", async ({ page }) => {
   await page.goto("/days/2024-10-11");
   const card = page.locator('[data-card-id="size-acn"]');
+  await card.getByText("Show the evidence").click();
   await expect(card.getByRole("heading", { name: "Where the move came from" })).toBeVisible();
   await expect(card.getByTestId("split-bar")).toContainText("ACN itself");
   await expect(card.getByRole("heading", { name: "Past days like this" })).toBeVisible();
@@ -127,6 +131,7 @@ test("a stock card shows where its move came from and what followed similar days
 test("a volume card's price trigger is labelled, and few past cases carry a warning", async ({ page }) => {
   await page.goto("/days/2024-07-16");
   const card = page.locator('[data-card-id="volume-lqd"]');
+  await card.getByText("Show the evidence").click();
   await expect(card.getByRole("heading", { name: "The price also moved sharply" })).toBeVisible();
   await expect(card.getByTestId("small-n")).toHaveText("Only 9 past cases. Too few to lean on, so no range is drawn.");
   await expect(card.getByTestId("range-rows")).toHaveCount(0);

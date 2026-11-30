@@ -206,6 +206,72 @@ a:hover { text-decoration-thickness: 2px; }
   color: var(--ink-2);
 }
 
+.day-head__chance {
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* ---------- Section nav: in reach while scrolling ---------- */
+
+.section-nav {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin-inline: calc(-1 * var(--space-4));
+  padding-inline: var(--space-4);
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  overflow-x: auto;
+}
+.section-nav ul {
+  display: flex;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.section-nav a {
+  display: inline-block;
+  padding-block: var(--space-2);
+  min-height: 24px;
+  white-space: nowrap;
+  font-weight: 600;
+  text-decoration: none;
+}
+.section-nav a:hover { text-decoration: underline; }
+/* A jump lands below the sticky nav, not under it. */
+h2[id], h3[id], article.card, details.ctx, #chance { scroll-margin-top: 3.25rem; }
+
+/* ---------- Key numbers ---------- */
+
+.keynums dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin: 0;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.keynums dl > div {
+  flex: 1 1 5.75rem;
+  background: var(--surface);
+  padding: var(--space-2) var(--space-3);
+}
+.keynums dt {
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+.keynums__tag { font-size: 0.75rem; }
+.keynums dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.keynums__value { font-size: var(--step-1); font-weight: 650; }
+.keynums__change,
+.keynums__note { display: block; font-size: var(--step--1); color: var(--ink-2); }
+
 .day-nav {
   display: flex;
   justify-content: space-between;
@@ -235,6 +301,9 @@ a:hover { text-decoration-thickness: 2px; }
   border-left: 3px solid var(--ink);
   padding-left: var(--space-3);
 }
+.chance-caveat { font-size: var(--step--1); color: var(--ink-2); }
+details.by-check > .test-grid,
+details.by-check > .grid-legend { margin-bottom: var(--space-3); }
 
 .test-grid {
   --cell-size: 8px;
@@ -417,7 +486,7 @@ td.n { text-align: right; white-space: nowrap; }
   padding: 0;
   counter-reset: card;
 }
-.cards > li + li { margin-top: var(--space-5); }
+.cards > li + li { margin-top: var(--space-4); }
 
 .card {
   background: var(--surface);
@@ -426,7 +495,7 @@ td.n { text-align: right; white-space: nowrap; }
   border-radius: 6px;
   padding: var(--space-4);
 }
-.card > * + * { margin-top: var(--space-3); }
+.card > * + * { margin-top: var(--space-2); }
 
 .card__head {
   display: flex;
@@ -456,10 +525,90 @@ td.n { text-align: right; white-space: nowrap; }
   font-weight: 400;
 }
 
-.card__chance-note {
+/* Closed, a card is one block: head and figures, the gist, the cause line, and the way in. */
+.card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.card__top .card__head { flex: 1 1 16rem; }
+.card__figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.card__move {
+  font-size: var(--step-1);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.badge {
+  display: inline-block;
   font-size: var(--step--1);
+  font-weight: 600;
+  padding: 0.05rem 0.5rem;
+  border-radius: 4px;
+  background: var(--cell);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.badge[data-kind="record"] { background: var(--ink); color: var(--surface); }
+.card__takeaway { max-width: 70ch; }
+
+/* The cause line keeps the brief's marks: solid for reported, dashed for a reading or a candidate. */
+.card__cause {
+  max-width: 70ch;
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--ink);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+.card__cause--reading,
+.card__cause--candidate {
+  border-left: 2px dashed var(--rule-strong);
   color: var(--ink-2);
 }
+.card__cause--none {
+  border-left: 2px solid var(--rule);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+.card__cause-label { font-weight: 600; }
+.card__cause--reading .card__cause-label,
+.card__cause--candidate .card__cause-label { font-weight: 500; font-style: italic; }
+/* Open, the full "why" below says it all, with its sources: the line would repeat it. */
+.card:has(> .card__more[open]) > .card__cause { display: none; }
+
+details.card__more {
+  border-top: 1px solid var(--rule);
+  margin-top: var(--space-3);
+}
+details.card__more > summary {
+  display: list-item;
+  cursor: pointer;
+  color: var(--accent);
+  font-size: var(--step--1);
+  padding-top: var(--space-3);
+  min-height: 24px;
+  width: fit-content;
+}
+details.card__more > summary::marker { color: var(--accent); }
+.card__body { padding-top: var(--space-3); }
+.card__body > * + * { margin-top: var(--space-3); }
+
+.cause-candidate {
+  border-left: 2px dashed var(--rule-strong);
+  padding-left: var(--space-3);
+  color: var(--ink-2);
+}
+.cause-candidate__label { font-style: italic; }
 
 .explanation {
   border-left: 2px dashed var(--rule-strong);

@@ -21,7 +21,7 @@ async function expectOnly(page: Page, testId: string | null) {
   for (const id of NOTICES) await expect(page.getByTestId(id), id).toHaveCount(id === testId ? 1 : 0);
 }
 
-test("a gap today is a notice, before the cards, with today's sentence", async ({ page }) => {
+test("a gap today is a notice, with the chance panel after the cards, with today's sentence", async ({ page }) => {
   expect(stateOf("2024-10-11")).toMatchObject({ state: "gap", state_today: "gap" });
   await page.goto("/days/2024-10-11");
   await expectOnly(page, "benchmark-gap");
@@ -32,11 +32,12 @@ test("a gap today is a notice, before the cards, with today's sentence", async (
   await expect(notice.locator("li").nth(0)).toHaveText("SPY closed 0.61% below the S&P 500 (SPY +2.58%, S&P 500 +3.19%, rebuilt from its members).");
   await expect(notice.locator("li").nth(1)).toContainText("as published by FRED (SP500))");
   await expect(notice).toContainText("The checks use SPY as a stand-in for the S&P 500");
-  const before = await page.evaluate(() => {
+  // Notices sit with the chance panel, after the cards (phase 3 order).
+  const after = await page.evaluate(() => {
     const n = document.querySelector('[data-testid="benchmark-gap"]')!;
-    return n.compareDocumentPosition(document.querySelector('[data-testid="cards"]')!) & Node.DOCUMENT_POSITION_FOLLOWING;
+    return n.compareDocumentPosition(document.querySelector("section.chance")!) & Node.DOCUMENT_POSITION_PRECEDING;
   });
-  expect(before).toBeTruthy();
+  expect(after).toBeTruthy();
   await expectNoA11yViolations(page);
 });
 

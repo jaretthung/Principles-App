@@ -8,20 +8,23 @@ import { CHECK_HELP, FEATURES, falseAlarmRate } from "@/lib/context";
 import { CHECK_LABELS } from "@/lib/describe";
 import { RangeRows } from "./RangeRows";
 import { ScrollBox } from "@/components/ScrollBox";
+import { Ctx } from "./Ctx";
+import { Glance } from "./Glance";
 
 /**
- * Background for the cards: nine sections, closed by default, each with a
+ * Background for the cards: ten sections, the day at a glance first, closed by default, each with a
  * one-line hint in its summary so a reader can skip what they do not need.
  * Nothing here is a flag. Sections with nothing to show still appear, with a
  * plain empty state, so the page has the same shape every day.
  */
-export function Context({ pack }: { pack: DataPack }) {
+export function Context({ pack, date }: { pack: DataPack; date: string }) {
   return (
-    <section className="context" aria-labelledby="context-title">
+    <section className="context" aria-labelledby="context-title" id="reference">
       <div className="context__head">
         <h2 id="context-title">More about the day</h2>
         <p>Background for the cards above. Nothing here is a flag.</p>
       </div>
+      <Glance rows={pack.glance} macro={pack.macro_glance} date={date} />
       <Sectors pack={pack} />
       <Drivers pack={pack} />
       <Movers pack={pack} />
@@ -32,18 +35,6 @@ export function Context({ pack }: { pack: DataPack }) {
       <NextSession pack={pack} />
       <ChecksRun pack={pack} />
     </section>
-  );
-}
-
-function Ctx({ id, title, hint, children }: { id: string; title: string; hint: string; children: ReactNode }) {
-  return (
-    <details className="ctx" id={`ctx-${id}`} data-testid={`ctx-${id}`}>
-      <summary>
-        <span className="ctx__title">{title}</span>
-        <span className="ctx__hint">{hint}</span>
-      </summary>
-      <div className="ctx__body">{children}</div>
-    </details>
   );
 }
 

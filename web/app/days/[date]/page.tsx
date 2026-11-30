@@ -7,7 +7,7 @@ import { cardAnchor, cardId } from "@/lib/describe";
 import { checkWritten } from "@/lib/written";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
 import { longDate, num } from "@/lib/format";
-import { STATUS_TEXT, VERDICT } from "@/lib/verdict";
+import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
 import { CardView } from "@/components/CardView";
 import { BenchmarkNotice } from "@/components/BenchmarkNotice";
 import { ChancePanel } from "@/components/ChancePanel";
@@ -15,7 +15,9 @@ import { Context } from "@/components/Context";
 import { DataQuality } from "@/components/DataQuality";
 import { Completeness } from "@/components/Completeness";
 import { NewsCoverageLine } from "@/components/NewsCoverage";
-import { Glance } from "@/components/Glance";
+import { KeyNumbers } from "@/components/KeyNumbers";
+import { OpenOnJump } from "@/components/OpenOnJump";
+import { SectionNav } from "@/components/SectionNav";
 import { VerdictMark } from "@/components/VerdictMark";
 
 type Props = { params: Promise<{ date: string }> };
@@ -52,8 +54,21 @@ export default async function DayPage({ params }: Props) {
     : written.state === "withheld" ? "Statistics only"
     : STATUS_TEXT[brief.status];
 
+  const shown = written.state === "shown";
+  const hasCards = pack.cards.length > 0;
+  const hasEvents = (pack.events_today ?? []).length > 0 || (pack.reactions ?? []).length > 0;
+  const sections = [
+    shown ? { href: "#brief-headline", label: "Story" } : null,
+    { href: "#cards-title", label: "Flags" },
+    { href: "#ctx-glance", label: "Market" },
+    (pack.sector_table ?? []).length > 0 ? { href: "#ctx-sectors", label: "Sectors" } : null,
+    hasEvents ? { href: "#ctx-events", label: "Events" } : null,
+  ].filter((x): x is { href: string; label: string } => x !== null);
+
+  // Reading order: what happened, then why, then how sure, then the reference.
   return (
     <>
+      <OpenOnJump />
       <p className="crumb"><Link href="/days">All trading days</Link></p>
 
       <div className="day-head">
@@ -62,45 +77,46 @@ export default async function DayPage({ params }: Props) {
           <VerdictMark verdict={chance.verdict} />
           <span data-testid="brief-status">{statusText}</span>
         </div>
+        {/* The count against chance, always in view; the panel below explains it. */}
+        <p className="day-head__chance" data-testid="head-chance">
+          <a href="#chance">
+            {num(chance.flags, 0)} {chance.flags === 1 ? "flag" : "flags"}, {aboutExpected(chance.expected)} expected by chance
+          </a>
+        </p>
       </div>
 
-      {written.state === "shown" && (
+      <SectionNav links={sections} />
+
+      {shown && (
         <BriefTop
           brief={written.brief}
-          jump={pack.cards.length > 0 ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to today’s rarest moves" : "Go to the flagged events" } : undefined}
+          jump={hasCards ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to today’s rarest moves" : "Go to the flagged events" } : undefined}
         />
       )}
       {written.state === "withheld" && <BriefWithheld />}
 
-      <ChancePanel chance={chance} />
-      {/* A check that did not run, so that no news flag is not read as quiet news. */}
-      <NewsCoverageLine news={pack.news} />
-
-      <DataQuality rows={pack.data_quality} />
-      <Completeness value={pack.completeness} />
-
-      <BenchmarkNotice benchmark={pack.benchmark} date={date} />
+      <KeyNumbers rows={pack.glance} macro={pack.macro_glance} date={date} />
 
       <section aria-labelledby="cards-title" data-testid="cards">
         <div className="cards-head">
           {/* tabIndex -1: the brief's "Go to" link moves focus here. */}
           <h2 id="cards-title" tabIndex={-1}>{v.cardsTitle}</h2>
           {/* The count against chance is the chance panel's; this line only says how flags became cards. */}
-          {pack.cards.length > 0 && pack.cards.length < chance.flags && (
+          {hasCards && pack.cards.length < chance.flags && (
             <p data-testid="cards-grouping-line">
               Flags that moved together share a card, and the rarest {num(pack.cards.length, 0)} are shown.
             </p>
           )}
         </div>
-        {pack.cards.length === 0 ? (
+        {!hasCards ? (
           <p className="empty">No move passed both the z-score and the percentile test today.</p>
         ) : (
           <ol className="cards">
             {pack.cards.map((c, i) => (
               <li key={cardAnchor(c)}>
                 <CardView
-                  card={c} rank={i + 1} status={brief.status} verdict={chance.verdict} tests={chance.tests}
-                  written={written.state === "shown" ? { card: written.byCard.get(cardId(c))!, sources: written.brief.sources } : undefined}
+                  card={c} rank={i + 1} status={brief.status}
+                  written={shown ? { card: written.byCard.get(cardId(c))!, sources: written.brief.sources } : undefined}
                   withheld={written.state === "withheld"}
                 />
               </li>
@@ -109,12 +125,18 @@ export default async function DayPage({ params }: Props) {
         )}
       </section>
 
-      {written.state === "shown" && <BriefEnd brief={written.brief} />}
+      <ChancePanel chance={chance} hasCards={hasCards} />
+      {/* A check that did not run, so that no news flag is not read as quiet news. */}
+      <NewsCoverageLine news={pack.news} />
 
-      {/* Reference figures, after the cards: the chance panel makes the argument, the cards carry it. */}
-      <Glance rows={pack.glance} macro={pack.macro_glance} date={date} />
+      <DataQuality rows={pack.data_quality} />
+      <Completeness value={pack.completeness} />
 
-      <Context pack={pack} />
+      <BenchmarkNotice benchmark={pack.benchmark} date={date} />
+
+      {shown && <BriefEnd brief={written.brief} />}
+
+      <Context pack={pack} date={date} />
 
       <nav className="day-nav" aria-label="Other trading days">
         {nav.older && <Link href={`/days/${nav.older}`}>Earlier day: {longDate(nav.older)}</Link>}
