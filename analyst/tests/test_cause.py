@@ -194,3 +194,46 @@ def test_schema_pins_event_keys_and_drops_the_event_form_without_events():
     assert ct["oneOf"][0]["properties"]["event"]["enum"] == ["EARNINGS:TSLA"]
     ct = schema.draft_schema(_pack())["properties"]["cards"]["items"]["properties"]["cause_time"]
     assert len(ct["oneOf"]) == 1 and "source" in ct["oneOf"][0]["properties"]
+
+
+def test_a_reading_cites_no_source_and_an_unexplained_cause_reports_nothing():
+    # N5: `reading` is our reading; an unsourced channel cites no source either
+    d = _draft("inferred")
+    d["cards"][0]["reading"] = "The timing fits the earnings {{source:1}}."
+    d["cards"][0]["reported"] = ""
+    _, v = _check(d)
+    assert [e["where"] for e in v["errors"] if e["rule"] == "reading_source"] == ["cards.size-tsla.reading"]
+    d = _draft("inferred")
+    d["cards"][0]["channel"] = "Results set the price {{source:1}}."
+    _, v = _check(d)
+    assert any(e["where"] == "cards.size-tsla.channel" and "channel_sourced" in e["detail"] for e in v["errors"])
+    # N7: nothing was reported, so `reported` is empty
+    d = _draft("unexplained")
+    d["cards"][0]["reported"] = "Earnings {{source:1}}."
+    _, v = _check(d)
+    assert [e["where"] for e in v["errors"] if e["rule"] == "basis"] == ["cards.size-tsla.reported"]
+
+
+@pytest.mark.parametrize("ct, events, needed", [
+    ("own_results", [{"event_key": "EARNINGS:TSLA", "date": "2024-10-23", "time_et": "amc"}], "EARNINGS:TSLA"),
+    ("own_results", [{"event_key": "EARNINGS:NVDA", "date": "2024-10-23", "time_et": "amc"}], None),
+    ("economic_data", [{"event_key": "CPI", "date": DAY, "time_et": "08:30"}], "CPI"),
+    ("economic_data", [{"event_key": "EARNINGS:TSLA", "date": "2024-10-23", "time_et": "amc"}], None),
+    ("central_bank", [{"event_key": "FOMC", "date": DAY, "time_et": "14:00"}], "FOMC"),
+    ("own_news", [{"event_key": "EARNINGS:TSLA", "date": "2024-10-23", "time_et": "amc"}], None),
+])
+def test_an_inferred_event_gives_its_time_when_the_pack_has_one(ct, events, needed):
+    # N7: code can time an inferred event cause only from a cause_time; when the pack holds an event of that
+    # kind, the draft must give one
+    d = _draft("inferred")
+    d["cards"][0]["cause_type"] = ct
+    pack = _pack(_timing(0.66), events_prior=events)
+    _, v = _check(d, pack)
+    errs = [e for e in v["errors"] if e["where"] == "cards.size-tsla.cause_time"]
+    if needed is None:
+        assert not errs
+    else:
+        assert len(errs) == 1 and needed in errs[0]["detail"]
+        d["cards"][0]["cause_time"] = {"event": needed}
+        _, v = _check(d, pack)
+        assert not [e for e in v["errors"] if e["where"] == "cards.size-tsla.cause_time"]

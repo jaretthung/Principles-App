@@ -31,11 +31,16 @@ Errors (the brief is rejected):
   named beside facts that are not about it (unowned_name);
 - a card's cause: every sentence of `reported` cites a source or is a fact
   sentence (unsourced_report); `reading` holds only the card's own facts
-  (reading_facts); basis "reported" cites a source in `reported`, and basis
-  "inferred" or "unexplained" has a `reading` (basis);
+  (reading_facts) and cites no source, which is what makes it our reading
+  (reading_source); basis "reported" cites a source in `reported`, basis
+  "inferred" or "unexplained" has a `reading`, and "unexplained" leaves
+  `reported` empty (basis);
 - a card's cause_type (rule cause_type): given; none_found if and only if
   basis is "unexplained"; an event (EVENT_TYPES) on a reported card has a
-  cause_time. A condition (rates_or_dollar, commodity, flows) needs no
+  cause_time, and so does an inferred one when the pack holds an event of its
+  kind (EARNINGS:<the card's ticker> for own_results, FOMC for central_bank,
+  any other non-earnings event for economic_data): code can then check its
+  timing. A condition (rates_or_dollar, commodity, flows) needs no
   cause_time, and without a source it is "inferred": the basis rule above
   already asks a reported card for a source;
 - a card's channel (rule channel): empty if and only if none_found, at most
@@ -50,7 +55,12 @@ Errors (the brief is rejected):
 - two or more pack.next_event facts in one field, where pack.next groups them
   (next_split);
 - a reported cause whose cause_time comes after today's close, or after most
-  of the move (cause_fit too_late or after_close; brief/cause.py).
+  of the move (cause_fit too_late or after_close; brief/cause.py);
+- given `searched_urls` (the URLs the research step's searches returned: send
+  and the nightly writer pass them), a source whose URL is not among them
+  (source_not_searched): an invented or injected URL is not a source;
+- given `model_draft` (a draft as the model returned it), the fields only code
+  sets: written_by and fallback_reason (model_fields).
 
 Warnings (shown to the owner, the brief can still publish):
 - a card's text using its split when the split is context for the flag, not
@@ -67,6 +77,7 @@ import re
 from typing import Any
 
 from . import attribution, facts
+from .cause import event_keys
 from .numbers import pack_names, pack_values, typed_spans
 from .refs import REF, RefError, parse
 from .render import CARD_FIELDS, DAY_FIELDS, FIELDS, Rendered, render
@@ -79,6 +90,28 @@ NAME_LEAVES = {"display", "ticker", "label", "driver", "a", "b", "sector", "sect
 
 
 _SOURCE = re.compile(r"\{\{\s*source\s*:")
+CODE_FIELDS = ("written_by", "fallback_reason")   # set by code on the stored draft, never by the model
+
+
+def _norm_url(u) -> str:
+    """A URL for comparing: no surrounding space, no fragment, no trailing slash, scheme and host lower-case."""
+    u = str(u or "").strip().split("#", 1)[0]
+    m = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*://[^/?]+)(.*)$", u)
+    if m:
+        u = m.group(1).lower() + m.group(2)
+    return u.rstrip("/")
+
+
+def _known_events(ct: str | None, keys: list[str], ticker: str | None) -> list[str]:
+    """The pack's events of the kind `ct` names: code can time a cause of that kind from one of them."""
+    earnings = [k for k in keys if k.startswith("EARNINGS:") or k.endswith("_EARNINGS")]
+    if ct == "own_results":
+        return [k for k in earnings if ticker and k in (f"EARNINGS:{ticker}", f"{ticker}_EARNINGS")]
+    if ct == "central_bank":
+        return [k for k in keys if k == "FOMC"]
+    if ct == "economic_data":
+        return [k for k in keys if k not in earnings and k != "FOMC"]
+    return []
 # R1b. A sentence about a move or a level: one of these words, or a name of an instrument.
 MOVE_WORDS = re.compile(
     r"\b(?:ros[ea]|rises?|rising|f[ae]ll(?:s|ing)?|gain(?:s|ed|ing)?|los[st](?:es|ing)?|climb(?:s|ed|ing)?|"
@@ -165,9 +198,11 @@ def _bare_values(segs: list[dict]) -> list[str]:
     return out
 
 
-def _cause_problems(rc: dict, dc: dict, where: str, own: str) -> tuple[list[dict], list[dict]]:
+def _cause_problems(rc: dict, dc: dict, where: str, own: str, events: list[str] | None = None,
+                    ticker: str | None = None) -> tuple[list[dict], list[dict]]:
     """Errors and warnings on a cause (a card's, or the day's): `where` is its prefix ("cards.<id>",
-    "day_cause"), `own` the start of the facts its reading and an unsourced channel may hold."""
+    "day_cause"), `own` the start of the facts its reading and an unsourced channel may hold, `events` the
+    pack's event keys and `ticker` the card's."""
     ct, basis = rc.get("cause_type"), rc.get("basis")
     out: list[dict] = []
     warns: list[dict] = []
@@ -185,6 +220,12 @@ def _cause_problems(rc: dict, dc: dict, where: str, own: str) -> tuple[list[dict
         if "facts" in s and not s["ref"].replace(" ", "").startswith(own):
             err("reading", "reading_facts", f"{s['ref']} is not one of its own facts: `reading` takes only "
                                             f"facts starting {own}; put others in `reported`, as fact sentences")
+    if any(s.get("format") == "source" for s in rc["reading"]):
+        err("reading", "reading_source", "`reading` is our reading and cites no source: put what a source says "
+                                         "in `reported`, with its {{source:N}}")
+    if basis == "unexplained" and rc["reported"]:
+        err("reported", "basis", "basis is 'unexplained': nothing was reported, so `reported` stays empty; say in "
+                                 "`reading` what was looked for")
     if basis == "reported" and not any(s.get("format") == "source" for s in rc["reported"]):
         err("reported", "basis", "basis is 'reported' but `reported` cites no source")
     if basis in ("inferred", "unexplained") and not rc["reading"]:
@@ -207,6 +248,13 @@ def _cause_problems(rc: dict, dc: dict, where: str, own: str) -> tuple[list[dict
     elif ct in EVENT_TYPES and basis == "reported" and dc.get("cause_time") is None:
         err("cause_time", "cause_type", f"'{ct}' is an event: a reported one gives cause_time, so code can check "
                                         "when it became public")
+    elif ct in EVENT_TYPES and basis == "inferred" and dc.get("cause_time") is None:
+        known = _known_events(ct, events or [], ticker)
+        if known:
+            err("cause_time", "cause_type",
+                f"'{ct}' is an event and the pack has {', '.join(known)}: give cause_time "
+                f"{{\"event\": \"{known[0]}\"}} (or a source's time, when the cause was another release), so code "
+                "can check the timing")
     chan = rc.get("channel") or []
     if ct is not None:
         if ct == "none_found" and chan:
@@ -239,9 +287,12 @@ def _cause_problems(rc: dict, dc: dict, where: str, own: str) -> tuple[list[dict
     return out, warns
 
 
-def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instruments=None) -> dict[str, Any]:
+def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instruments=None,
+             searched_urls=None, model_draft: bool = False) -> dict[str, Any]:
     """`instruments`: the instruments table (ticker index, a `name` column), so a company name typed by hand
-    counts as a name (attribution.py). Without it, the universe, the cards and the pack supply the names."""
+    counts as a name (attribution.py). Without it, the universe, the cards and the pack supply the names.
+    `searched_urls`: the URLs the research searches returned; given, every source must be one of them.
+    `model_draft`: the draft is the model's reply, which may not set the fields code sets (CODE_FIELDS)."""
     r = rendered or render(draft, pack)
     errors = [{"where": p["where"], "rule": "render", "detail": p["reason"] + (f" ({p['ref']})" if p.get("ref") else "")}
               for p in r.problems]
@@ -313,7 +364,7 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
         errors.append({"where": "day_cause", "rule": "day_cause",
                        "detail": "missing: say what drove the market as a whole (none_found if nothing did)"})
     else:
-        e, w = _cause_problems(r.day_cause, day_draft, "day_cause", "{{fact:pack.")
+        e, w = _cause_problems(r.day_cause, day_draft, "day_cause", "{{fact:pack.", event_keys(pack))
         errors += e
         warnings += w
         # (the reading and an unsourced channel: reading_facts above)
@@ -326,7 +377,8 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
     day_type = (r.day_cause or {}).get("cause_type")
     for rc in r.cards:
         cid, pc = rc["id"], cards[rc["id"]]
-        e, w = _cause_problems(rc, drafted.get(cid, {}), f"cards.{cid}", "{{fact:" + cid + ".")
+        e, w = _cause_problems(rc, drafted.get(cid, {}), f"cards.{cid}", "{{fact:" + cid + ".", event_keys(pack),
+                               pc.get("ticker"))
         errors += e
         warnings += w
         rel = rc.get("relation_to_day")
@@ -354,6 +406,19 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
             if m:
                 warnings.append({"where": f, "rule": "quiet_day",
                                  "detail": f"“{m.group(0)}” on a day the verdict calls quiet"})
+    if model_draft:
+        for f in CODE_FIELDS:
+            if f in draft:
+                errors.append({"where": f, "rule": "model_fields",
+                               "detail": f"`{f}` is set by code when the brief is saved, never by the writer"})
+    if searched_urls is not None:
+        seen = {_norm_url(u) for u in searched_urls}
+        for i, src in enumerate(draft.get("sources") or [], 1):
+            url = src.get("url") if isinstance(src, dict) else None
+            if _norm_url(url) not in seen:
+                errors.append({"where": f"sources[{i}]", "rule": "source_not_searched",
+                               "detail": f"{str(url)[:200]!r} is not among the research step's search results: cite "
+                                         "only pages the searches returned"})
     for i in range(1, len(r.sources) + 1):
         if i not in cited:
             warnings.append({"where": f"sources[{i}]", "rule": "uncited_source", "detail": "listed but never cited"})

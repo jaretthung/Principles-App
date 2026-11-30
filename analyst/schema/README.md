@@ -412,3 +412,16 @@ Until a day is re-saved, its row has no `pack_hash`, and `save_brief` refuses
 it ("no stored pack_hash ... re-save the day first"), so no brief can be
 stored against a pack it cannot name. Nothing is written and no row lock is
 left behind.
+
+The nightly writer checks both before it sends anything: with the columns
+missing, or the day's `pack_hash` not stored, it sends nothing and exits 1
+(action "blocked"), so no paid run goes unrecorded.
+
+**Before a second reader signs in.** The existing select grant and read
+policy on `briefs` cover the new columns, so a signed-in reader can read
+`draft` (the model's reply as sent) and `usage` (each writer run's cost,
+token counts and errors), not only the rendered brief. Today only the owner
+signs in, so 20261129000400 stays as frozen. Before anyone else gets an
+account, add a migration that revokes select on those two columns from the
+signed-in role (a column-level revoke, keeping the row policy), and check the
+reading view reads only `rendered`, `text_final`, `status` and `pack_hash`.
