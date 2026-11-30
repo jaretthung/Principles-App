@@ -267,8 +267,11 @@ def attach_timing(result: DailyResult, panel: Panel, sessions: dict[str, dict], 
 def session_info(asof, prior_day) -> dict:
     """Today's regular session and the prior trading day's close, as Eastern times with the zone."""
     o, c = clock.session(asof)
+    nxt = clock.sessions_after(asof, 1)
     out = {"open": clock.iso(o), "close": clock.iso(c), "half_day": clock.is_half_day(asof), "zone": clock.EASTERN,
-           "prior_date": None, "prior_close": None}
+           "prior_date": None, "prior_close": None,
+           # A market view written after this close and before next_close starts at next_close (clock.first_close_after).
+           "next_date": nxt.isoformat(), "next_close": clock.iso(clock.session(nxt)[1])}
     if prior_day is not None:
         out["prior_date"] = pd.Timestamp(prior_day).date().isoformat()
         out["prior_close"] = clock.iso(clock.session(prior_day)[1])
