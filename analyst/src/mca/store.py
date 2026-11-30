@@ -58,7 +58,11 @@ class Store(Protocol):
     def has_day(self, day) -> bool: ...
     def day_status(self, day) -> str | None: ...
     def load_pack(self, day) -> dict | None: ...
-    def save_brief(self, date, draft: dict, usage: dict | None = None) -> dict: ...
+    def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
+                   searched_urls=None) -> dict: ...
+    def record_usage(self, day, entry: dict) -> None: ...
+    def has_brief_columns(self) -> bool: ...
+    def stored_pack_hash(self, day) -> str | None: ...
     def brief_state(self, day) -> dict | None: ...
     def month_spend(self, now=None) -> float: ...
 
@@ -327,7 +331,25 @@ class CacheStore:
         (out / f"{d}.txt").write_text(report_text)
         (out / f"{d}.json").write_text(json.dumps(pack, indent=1))  # last: its presence means the day is saved
 
-    def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None) -> dict:
+    def has_brief_columns(self) -> bool:
+        return True   # files have no columns to migrate
+
+    def stored_pack_hash(self, day) -> str | None:
+        hp = self.root / "results" / f"{pd.Timestamp(day).date().isoformat()}.pack_hash"
+        return hp.read_text().strip() if hp.exists() else None
+
+    def record_usage(self, day, entry: dict) -> None:
+        """As PgStore.record_usage: append `entry` to the day's usage list on its own, before any save."""
+        d = str(pd.Timestamp(day).date())
+        if not (self.root / "results" / f"{d}.json").exists():
+            raise KeyError(f"no data pack stored for {d}")
+        path = self.root / "results" / f"{d}.brief.json"
+        b = json.loads(path.read_text()) if path.exists() else {}
+        b["usage"] = (b.get("usage") or []) + [clean(entry)]
+        path.write_text(json.dumps(b, indent=1))
+
+    def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
+                   searched_urls=None) -> dict:
         """As PgStore.save_brief, into results/<date>.brief.json beside the stored pack."""
         from .brief import render, validate
 
@@ -337,7 +359,7 @@ class CacheStore:
         if not hp.exists():
             raise RuntimeError(_NO_HASH.format(d=d))
         r = render(draft, pack, pack_hash=hp.read_text().strip(), source_dates=source_dates)
-        v = validate(draft, pack, r, instruments=self.instruments())
+        v = validate(draft, pack, r, instruments=self.instruments(), searched_urls=searched_urls)
         path = self.root / "results" / f"{d}.brief.json"
         before = json.loads(path.read_text()).get("usage") if path.exists() else None
         path.write_text(json.dumps(clean({
@@ -619,6 +641,32 @@ class PgStore:
         """Whether migration 20261129000400 (briefs.draft, rendered, pack_hash, usage) has been applied."""
         return {"draft", "rendered", "pack_hash", "usage"} <= set(self._columns("briefs"))
 
+    def stored_pack_hash(self, day) -> str | None:
+        """The pack_hash stored with the day's pack (None: no row, no hash, or migration 0400 not applied)."""
+        if not self.has_brief_columns():
+            return None
+        with self.conn.cursor() as cur:
+            cur.execute("select pack_hash from briefs where date = %s", (pd.Timestamp(day).date(),))
+            row = cur.fetchone()
+        self.conn.rollback()
+        return row[0] if row else None
+
+    def record_usage(self, day, entry: dict) -> None:
+        """Append one writer run's usage entry to the day's row, in its own transaction, before the brief is
+        rendered or saved: what a paid call cost is kept even when the save after it fails."""
+        if not self.has_brief_columns():
+            raise RuntimeError("briefs.usage is missing: apply migration 20261129000400 first")
+        try:
+            with self.conn.cursor() as cur:
+                cur.execute("update briefs set usage = coalesce(usage, '[]'::jsonb) || %s::jsonb where date = %s",
+                            (json.dumps(clean([entry])), pd.Timestamp(day).date()))
+                if cur.rowcount != 1:
+                    raise KeyError(f"no data pack stored for {pd.Timestamp(day).date()}")
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+
     def brief_state(self, day) -> dict | None:
         """The stored brief for `day`: status, whether a render for the pack stored now is there (save_day clears
         it when the pack changes), and its usage list. None if the day has no row or the columns are missing."""
@@ -645,7 +693,8 @@ class PgStore:
         return round(sum(_spent_this_month(r[0] if not isinstance(r[0], str) else json.loads(r[0]), now)
                          for r in rows), 6)
 
-    def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None) -> dict:
+    def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
+                   searched_urls=None) -> dict:
         """Render and validate `draft` against the stored pack for `date` and store all of it at once.
 
         draft, rendered, text_final and validator come from one render of the
@@ -668,7 +717,7 @@ class PgStore:
                     raise RuntimeError(_NO_HASH.format(d=date))
                 pack = row[0] if isinstance(row[0], dict) else json.loads(row[0])
                 r = render(draft, pack, pack_hash=row[1], source_dates=source_dates)  # the stored hash, not a fresh one
-                v = validate(draft, pack, r, instruments=instruments)
+                v = validate(draft, pack, r, instruments=instruments, searched_urls=searched_urls)
                 cur.execute("update briefs set draft = %s, rendered = %s, text_final = %s, validator = %s, status = %s, "
                             "usage = coalesce(usage, '[]'::jsonb) || %s::jsonb, updated_at = now() where date = %s",
                             (json.dumps(draft), json.dumps(clean(r.to_dict())), r.text(), json.dumps(clean(v)),

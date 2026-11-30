@@ -39,6 +39,17 @@ MAX_WRITE_ATTEMPTS = 2   # the first draft, and one rewrite after the validator 
 NEW_YORK = ZoneInfo("America/New_York")
 
 
+class SendError(RuntimeError):
+    """A failure after the run started sending: `calls` holds every call already made (each paid), and
+    `spent_usd` their cost, so the caller can record what was spent."""
+
+    def __init__(self, message: str, calls: list[dict], searches: list[dict] | None = None):
+        super().__init__(message)
+        self.calls = calls
+        self.searches = searches or []
+        self.spent_usd = round(sum(c["spend"]["total_usd"] for c in calls), 6)
+
+
 def _dump(x: Any) -> Any:
     if hasattr(x, "model_dump"):
         return x.model_dump(mode="json", exclude_none=True)
@@ -133,14 +144,22 @@ def source_dates(searches: list[dict]) -> dict[str, str | None]:
     return out
 
 
-def research(client, body: dict, count_tokens: bool = True) -> dict:
-    """Step 1: the notes (the joined text blocks of every turn), the searches, and each turn's usage."""
+def searched_urls(searches: list[dict]) -> set[str]:
+    """Every URL the searches returned: the only pages a draft may cite."""
+    return {r["url"] for s in searches for r in s.get("results") or [] if r.get("url")}
+
+
+def research(client, body: dict, count_tokens: bool = True, ledger: list | None = None) -> dict:
+    """Step 1: the notes (the joined text blocks of every turn), the searches, and each turn's usage. Each call
+    made is also appended to `ledger` as soon as it returns."""
     out: dict[str, Any] = {"count_tokens": _count(client, body) if count_tokens else None, "turns": []}
     messages = copy.deepcopy(body["messages"])
     blocks: list = []
     for _ in range(1 + MAX_RESUMES):
         msg = _stream(client, {**body, "messages": messages})
         out["turns"].append(_call_record(msg, "research"))
+        if ledger is not None:
+            ledger.append(out["turns"][-1])
         blocks += list(msg.content)
         if msg.stop_reason != "pause_turn":
             break
@@ -158,9 +177,11 @@ def _retry_text(draft: Any, problems: list[str]) -> str:
 
 
 def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True, instruments=None,
-          dates: dict[str, str | None] | None = None) -> dict:
+          dates: dict[str, str | None] | None = None, searched: set[str] | None = None,
+          ledger: list | None = None) -> dict:
     """Step 2: up to MAX_WRITE_ATTEMPTS drafts, each parsed, checked, rendered and validated. `dates`: each
-    searched url's date from the search results (source_dates), shown on the rendered sources."""
+    searched url's date from the search results (source_dates), shown on the rendered sources. `searched`:
+    the URLs the searches returned (a source must be one). Each call is appended to `ledger` as it returns."""
     body = copy.deepcopy(body)
     content = body["messages"][0]["content"]
     for blk in content:
@@ -171,6 +192,8 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
     for _ in range(MAX_WRITE_ATTEMPTS):
         msg = _stream(client, body)
         rec = _call_record(msg, "write")
+        if ledger is not None:
+            ledger.append(rec)
         problems: list[str] = []
         draft: Any = None
         if msg.stop_reason == "refusal":
@@ -185,7 +208,7 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
         if isinstance(draft, dict):
             stripped = writer.check_stripped(draft, pinned)
             r = render(draft, pack, source_dates=dates or {})
-            v = validate(draft, pack, r, instruments=instruments)
+            v = validate(draft, pack, r, instruments=instruments, searched_urls=searched, model_draft=True)
             problems += stripped + [f"{e['where']}: {e['rule']}: {e['detail']}" for e in v["errors"]]
             rec.update({"draft": draft, "stripped": stripped, "validator": v, "rendered": r.to_dict(),
                         "text": r.text()})
@@ -217,9 +240,15 @@ def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool =
         return {**head, "note": "no cards: the template draft, no model call", "template": req["template"]}
     if not pl["send"]:
         return {**head, "note": pl["note"]}
-    res = research(client, req["calls"][0]["body"], count_tokens)
-    wr = write(client, pack, req["calls"][1]["body"], res["notes"], count_tokens, instruments,
-               source_dates(res["searches"]))
+    ledger: list[dict] = []
+    res: dict = {}
+    try:
+        res = research(client, req["calls"][0]["body"], count_tokens, ledger=ledger)
+        wr = write(client, pack, req["calls"][1]["body"], res["notes"], count_tokens, instruments,
+                   source_dates(res["searches"]), searched_urls(res["searches"]), ledger=ledger)
+    except Exception as e:
+        # What was already paid is not lost: the caller records e.spent_usd.
+        raise SendError(f"{type(e).__name__}: {e}", ledger, res.get("searches")) from e
     calls = res["turns"] + wr["attempts"]
     spent = round(sum(c["spend"]["total_usd"] for c in calls), 6)
     return {**head, "sent": True, "research": res, "write": wr, "ok": wr["ok"], "spent_usd": spent,

@@ -326,11 +326,15 @@ def _no_facts(pack: dict) -> dict[str, list[str]]:
 
 
 def cmd_write_send(a, s) -> int:
-    """One day's two model calls (brief/send.py). Needs the switch and the key in the environment; nothing is
-    saved to the database. Writes reports/writer-run-<date>.json and .md, and the job summary."""
+    """One day's two model calls (brief/send.py). Needs the switch and the key in the environment. The brief is
+    not saved; what the run cost is: a usage entry (run "manual") in the report file always, and appended to the
+    day's row when a store holds the day. With a store, the month-to-date guard reads the store's total, not
+    --month-to-date. Writes reports/writer-run-<date>.json and .md, and the job summary."""
     import os
 
-    from .brief import send
+    import pandas as pd
+
+    from .brief import nightly, send
 
     if os.environ.get(SEND_SWITCH) != "1":
         print(f"--send needs {SEND_SWITCH}=1, which only the manual workflow's `send` input sets. Nothing sent.")
@@ -359,12 +363,29 @@ def cmd_write_send(a, s) -> int:
         inst = store.instruments() if store is not None else None
     except Exception:  # noqa: BLE001 - names only; the validator falls back to the universe and the pack
         inst = None
+    mtd, mtd_from = a.month_to_date, "--month-to-date"
+    if store is not None and store.has_brief_columns():
+        mtd, mtd_from = store.month_spend(), "the store's usage entries"
+    print(f"month to date: ${mtd:.4f} (from {mtd_from})")
     client = anthropic.Anthropic(max_retries=2)   # reads ANTHROPIC_API_KEY itself; never printed
-    result = send.run(client, pack, month_to_date_usd=a.month_to_date, instruments=inst, model=a.model)
-    result["pack_source"] = source
-    result["no_facts"] = _no_facts(pack)
+    now = pd.Timestamp.now(tz="UTC")
     out = Path(a.reports)
     out.mkdir(parents=True, exist_ok=True)
+    try:
+        result = send.run(client, pack, month_to_date_usd=mtd, instruments=inst, model=a.model)
+    except send.SendError as e:
+        entry = nightly.usage_entry("model", now, error=str(e), run="manual", partial=e)
+        _record_manual(store, day, entry)
+        (out / f"writer-run-{day}.json").write_text(json.dumps({"date": day, "error": str(e), "usage": entry},
+                                                               indent=1, default=str) + "\n")
+        print(f"::error::{day}: the run failed after spending ${e.spent_usd:.4f}: {e}")
+        return 1
+    result["month_to_date"] = {"usd": mtd, "from": mtd_from}
+    if result["sent"]:
+        result["usage"] = nightly.usage_entry("model", now, result, run="manual")
+        result["usage_recorded"] = _record_manual(store, day, result["usage"])
+    result["pack_source"] = source
+    result["no_facts"] = _no_facts(pack)
     (out / f"writer-run-{day}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False, default=str) + "\n")
     md = send.summary(result)
     (out / f"writer-run-{day}.md").write_text(md + "\n")
@@ -375,6 +396,28 @@ def cmd_write_send(a, s) -> int:
     if not result["sent"]:
         return 0 if result.get("template") is not None else 1
     return 0 if result["ok"] else 1
+
+
+def _record_manual(store, day, entry: dict) -> bool:
+    """Append a manual run's usage entry to the day's row, when a store holds the day; else say the month total
+    will not count it. True when recorded."""
+    why = None
+    if store is None:
+        why = "no store (--pack)"
+    elif not store.has_brief_columns():
+        why = "migration 20261129000400 is not applied"
+    elif not store.has_day(day):
+        why = "the store holds no row for the day (an evaluation day)"
+    if why is None:
+        try:
+            store.record_usage(day, entry)
+            print(f"{day}: usage entry recorded (${entry['cost_usd']:.4f})")
+            return True
+        except Exception as e:  # noqa: BLE001 - the entry is still in the report file
+            why = f"{type(e).__name__}: {e}"[:300]
+    print(f"::warning::{day}: this run's ${entry['cost_usd']:.4f} is in the report file only, not in the store's "
+          f"month total: {why}")
+    return False
 
 
 def cmd_write_nightly(a, s) -> int:
@@ -418,7 +461,13 @@ def cmd_write_nightly(a, s) -> int:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
             f.write(md + "\n")
     reason = (out.get("usage") or {}).get("fallback_reason")
-    if out["action"] == "none" or reason in ("failed", "unreachable") or not out["ok"]:
+    if out["action"] == "none":   # a holiday, closes not posted, nothing saved: the watchdog owns that day
+        print(f"::notice::{line}")
+        return 0
+    if out["action"] in ("blocked", "unsaved"):
+        print(f"::error::the {day} brief was not written: {line}" + (f": {out['error']}" if out.get("error") else ""))
+        return 1
+    if reason in ("failed", "unreachable") or not out["ok"]:
         print(f"::error::the {day} brief needs a person: {line}")
         return 1
     if reason:
@@ -832,7 +881,8 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--nightly", action="store_true",
                       help="write and save the day's brief (daily.yml); off unless MCA_WRITER is 'on'")
     wr.add_argument("--force", action="store_true", help="with --nightly: write again over a kept brief")
-    wr.add_argument("--month-to-date", type=float, default=0.0, help="spend so far this month, USD, for the guard")
+    wr.add_argument("--month-to-date", type=float, default=0.0, help="spend so far this month, USD, for the guard; used only without a store "
+                    "(with one, the store's usage entries give it)")
     wr.add_argument("--recompute", action="store_true",
                     help="with --send: rebuild the day's pack in memory with today's code (nothing saved)")
     wr.add_argument("--pack", help="a data pack JSON file instead of the stored pack (one date)")

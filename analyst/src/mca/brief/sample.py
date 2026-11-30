@@ -119,6 +119,48 @@ def sample_draft(pack: dict, example_source: bool = False, inferred: bool = Fals
             "watch_next": nxt, "sources": sources}
 
 
+# The full shape's other two sources: one dated only by its link, one with no date at all.
+LINK_DATED = "https://example.com/synthetic/{y}/{m}/{d}/funds-rebalance-holdings"
+UNDATED = "https://example.com/synthetic/rebalancing-explainer"
+RELATIONS_SHOWN = ("with_day", "against_day", "unrelated")
+
+
+def full_shape_draft(pack: dict) -> tuple[dict, dict]:
+    """The chip-crash brief with every part of the shape filled, for the reading view's fixtures: a reported
+    day's cause with a sourced channel and its time; the first card's cause reported with a sourced channel;
+    the cards' relation to the day cycling through with_day, against_day and unrelated; three sources, one
+    for each date status (confirmed by the search results, from the link, not confirmed). Returns the draft
+    and the source dates to render it with."""
+    d = sample_draft(pack, example_source=True)
+    prior = pd.Timestamp(pack["session"]["prior_date"])
+    evening = prior + pd.Timedelta(hours=18, minutes=30)
+    link = LINK_DATED.format(y=f"{prior:%Y}", m=f"{prior:%m}", d=f"{prior:%d}")
+    d["sources"] = [d["sources"][0],
+                    {"url": link, "title": "Example story: funds rebalance their holdings", "publisher": "Example Wire",
+                     "synthetic": True},
+                    {"url": UNDATED, "title": "Example explainer: how funds rebalance", "publisher": "Example Desk",
+                     "synthetic": True}]
+    d["day_cause"] = {
+        "reported": "In this synthetic example, new export rules for chips were announced the evening before "
+                    "{{source:1}}.",
+        "reading": "", "basis": "reported", "cause_type": "government_policy",
+        "channel": "In this synthetic example, the rules hit the chip makers that lead the index {{source:1}}.",
+        "channel_sourced": True, "via": ["index"],
+        "cause_time": {"source": 1, "at": clock.iso(evening), "precision": "minute"}}
+    c0 = d["cards"][0]
+    c0["channel"] = "In this synthetic example, the rules cut what chip makers can sell abroad {{source:1}}."
+    c0["channel_sourced"] = True
+    if len(d["cards"]) > 1:
+        c1 = d["cards"][1]
+        c1.update(reported="In this synthetic example, funds rebalanced their holdings that day {{source:2}}.",
+                  reading="", basis="reported", cause_type="flows",
+                  channel="In this synthetic example, the rebalancing showed up as heavy trading, as the explainer "
+                          "describes {{source:3}}.", channel_sourced=True, via=["peer"])
+    for i, c in enumerate(d["cards"]):
+        c["relation_to_day"] = RELATIONS_SHOWN[i % len(RELATIONS_SHOWN)]
+    return d, {EXAMPLE_SOURCE["url"]: pack["session"]["prior_date"]}
+
+
 def fixture_days(plants) -> list:
     """The days web/scripts/make_fixtures.py uses, in its order."""
     return [plants.chip_crash, plants.stock_bond_break, "2024-10-11", plants.volume_spike, plants.quiet[0]]
@@ -146,10 +188,10 @@ def _packs():
     return plants, out
 
 
-def _brief(draft: dict, pack: dict) -> dict:
+def _brief(draft: dict, pack: dict, source_dates=None) -> dict:
     # The hash of the pack as stored, computed once here, as save_day computes it once for a live day.
     h = pack_hash(pack)
-    r = render(draft, pack, pack_hash=h)
+    r = render(draft, pack, pack_hash=h, source_dates=source_dates)
     return {"date": pack["date"], "pack_hash": h, "draft": draft, "rendered": r.to_dict(), "text_final": r.text(),
             "validator": validate(draft, pack, r)}
 
@@ -158,9 +200,19 @@ def build_fixtures(packs=None) -> dict:
     plants, packs = packs or _packs()
     rows = []
     for i, (d, pack) in enumerate(packs):
-        # Across the five days: a cited cause, an inferred one, and a watch-next line with a value in it.
-        draft = sample_draft(pack, example_source=(str(d) == str(plants.chip_crash)),
-                             inferred=(str(d) == str(plants.stock_bond_break)), watch_next=(str(d) == "2024-10-11"))
+        # Across the five days: every part of the shape (full_shape_draft), an inferred cause, a watch-next
+        # line with a value in it, and a brief written by code (the spending guard stopped the model).
+        if str(d) == str(plants.chip_crash):
+            draft, dates = full_shape_draft(pack)
+            rows.append(_brief(draft, pack, source_dates=dates))
+            continue
+        if str(d) == str(plants.volume_spike):
+            from .nightly import fallback_draft
+
+            rows.append(_brief(fallback_draft(pack, "guard"), pack))
+            continue
+        draft = sample_draft(pack, inferred=(str(d) == str(plants.stock_bond_break)),
+                             watch_next=(str(d) == "2024-10-11"))
         rows.append(_brief(draft, pack))
     rows.sort(key=lambda x: x["date"], reverse=True)
     return {"synthetic": True, "version": VERSION, "briefs": rows}

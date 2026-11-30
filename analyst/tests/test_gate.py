@@ -126,6 +126,8 @@ def test_daily_yml_uses_the_gate_and_its_entries():
         (False, False), (False, False), (True, False), (True, False), (True, True), (False, True)]
     # the writer: only when the switch is on, and only that step sees the key
     assert "vars.MCA_WRITER == 'on'" in steps[3] and "--nightly" in steps[3]
+    # it runs when the save step failed too (the last entry's incomplete day still gets its brief by code)
+    assert "!cancelled()" in steps[3]
     assert [i for i, st in enumerate(steps) if "ANTHROPIC_API_KEY" in st] == [3]
     assert "secrets.ANTHROPIC_API_KEY" not in text.split("Write the brief", 1)[0]
     assert "run: .venv/bin/mca $MCA_ARGS" in steps[2] and "MCA_ARGS: ${{ steps.gate.outputs.args }}" in steps[2]

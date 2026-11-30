@@ -132,7 +132,7 @@ def trigger_dates(mask: pd.Series, min_gap: int = 0) -> pd.DatetimeIndex:
 
 
 def similar_move(rets: pd.Series, asof, z_cut: float = 3.0, min_gap: int = 20, min_today: float = 2.0) -> tuple[pd.DatetimeIndex, str]:
-    """Past days when this instrument moved as far, in its own typical-day units, in the same direction.
+    """Past days when this instrument moved as far, in its own usual-daily-swing units, in the same direction.
 
     Asked only when today's move was itself big (|z| >= `min_today`); a
     volume spike on a flat price day has no price trigger to compare.
@@ -144,5 +144,5 @@ def similar_move(rets: pd.Series, asof, z_cut: float = 3.0, min_gap: int = 20, m
     cut = min(max(z_cut, 0.8 * abs(today)), abs(today)) if abs(today) >= z_cut else 0.8 * abs(today)
     mask = (z <= -cut) if today < 0 else (z >= cut)
     mask.iloc[-1] = False
-    rule = f"{'fell' if today < 0 else 'rose'} at least {cut:.1f} typical daily moves"
+    rule = f"{'fell' if today < 0 else 'rose'} at least {cut:.1f} usual daily swings"
     return trigger_dates(mask, min_gap), rule

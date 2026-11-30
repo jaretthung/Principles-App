@@ -531,3 +531,29 @@ def test_usage_is_appended_and_summed_by_month(pg_url, panel, plants):
     s.save_day(res, "report")   # the same pack: the render stays
     assert s.brief_state(d)["rendered"]
     s.close()
+
+
+def test_usage_is_recorded_on_its_own_before_the_save(pg_url, panel, plants):
+    """record_usage commits the entry alone: a save that fails after it (here: a day with no stored hash)
+    leaves the cost recorded and the row unlocked. stored_pack_hash reads the hash save_day stored."""
+    from mca.brief import nightly, pack_hash, sample
+    from mca.pipeline import run_day
+
+    res = run_day(panel, plants.quiet[0])
+    pack = json.loads(json.dumps(res.data_pack()))
+    s = st.PgStore(pg_url)
+    s.save_day(res, "report")
+    d = res.date.date()
+    assert s.stored_pack_hash(d) == pack_hash(res.data_pack())
+    s.record_usage(d, nightly.usage_entry("model", "2026-12-02T23:30:00Z") | {"cost_usd": 2.5})
+    with s.conn.cursor() as cur:
+        cur.execute("update briefs set pack_hash = null where date = %s", (d,))
+    s.conn.commit()
+    assert s.stored_pack_hash(d) is None
+    with pytest.raises(RuntimeError, match="pack_hash"):
+        s.save_brief(d, sample.sample_draft(pack))
+    assert s.month_spend("2026-12-15T00:00:00Z") == pytest.approx(2.5)
+    assert [u["run"] for u in s.brief_state(d)["usage"]] == ["nightly"]
+    with pytest.raises(KeyError):
+        s.record_usage("1999-01-04", {"cost_usd": 1.0})
+    s.close()
