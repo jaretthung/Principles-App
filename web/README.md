@@ -99,7 +99,11 @@ sent.
   offers VIX ("index level, not tradable") or SPY; breadth and the
   equal-weight gap offer RSP against SPY; sector spreads, news and data
   surprises have nothing the daily job can score, so the form says so.
-  Other cards offer the tickers in their subject.
+  Other cards offer the tickers in their subject. The form also posts the
+  day and card it came from (never inserted); the action reads that day's
+  stored pack, works out what the card offers again, and refuses anything
+  else, so a hand-built request can't record a ticker the card never
+  offered. A free call's benchmark stays the reader's choice.
 - **One table, granted columns only.** The form posts to a Server Action
   (`app/calls/actions.ts`) that inserts into `market_views` with exactly the
   columns the database grants for insert (`lib/calls.ts`, `GRANTED_COLUMNS`),
@@ -119,6 +123,8 @@ sent.
   shows "Explanation hidden until you record a call." with a "Show it"
   button. Recording a call opens that card's explanation and the day's, and
   the reveal is remembered for that day. Without JavaScript nothing is hidden.
+  It is a choice in this browser, not proof: "Your record so far" says the
+  record doesn't show whether an explanation was read before a call.
 
 "Your calls" (`/calls`) lists every call newest first, each with its start,
 its close and its result ("Not started yet" and "Waiting for the close" until
