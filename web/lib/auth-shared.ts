@@ -1,0 +1,21 @@
+/**
+ * Small pieces of the sign-in flow with no server dependencies, so the proxy,
+ * the gate and the sign-in actions share them.
+ */
+
+/** The request header the proxy sets so the sign-in redirect can bring the reader back. */
+export const PATH_HEADER = "x-mca-path";
+
+/**
+ * A safe place to return to after sign-in: a path on this site only.
+ * Rejects absolute and protocol-relative URLs ("//evil.example", "/\\evil"),
+ * anything with whitespace or control characters, and the sign-in page itself.
+ */
+export function safeNext(raw: unknown): string {
+  // One leading slash, then no second slash or backslash, and no whitespace or
+  // control characters anywhere: browsers drop tabs and newlines from URLs,
+  // so "/\t/evil.example" would otherwise become "//evil.example".
+  if (typeof raw !== "string" || !/^\/(?![/\\])[^\s\\\u0000-\u001f\u007f]*$/.test(raw)) return "/days";
+  if (raw === "/sign-in" || raw.startsWith("/sign-in?") || raw.startsWith("/sign-in/")) return "/days";
+  return raw;
+}

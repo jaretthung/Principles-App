@@ -1,0 +1,432 @@
+import type { ReactNode } from "react";
+import type { CalendarEvent, DataPack, Reaction } from "@/lib/types";
+import { newsGap } from "./NewsCoverage";
+import {
+  asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, corr, mediumDate, num, pct, z,
+} from "@/lib/format";
+import { CHECK_HELP, FEATURES, falseAlarmRate } from "@/lib/context";
+import { CHECK_LABELS } from "@/lib/describe";
+import { RangeRows } from "./RangeRows";
+import { ScrollBox } from "@/components/ScrollBox";
+
+/**
+ * Background for the cards: nine sections, closed by default, each with a
+ * one-line hint in its summary so a reader can skip what they do not need.
+ * Nothing here is a flag. Sections with nothing to show still appear, with a
+ * plain empty state, so the page has the same shape every day.
+ */
+export function Context({ pack }: { pack: DataPack }) {
+  return (
+    <section className="context" aria-labelledby="context-title">
+      <div className="context__head">
+        <h2 id="context-title">More about the day</h2>
+        <p>Background for the cards above. Nothing here is a flag.</p>
+      </div>
+      <Sectors pack={pack} />
+      <Drivers pack={pack} />
+      <Movers pack={pack} />
+      <MovedTogether pack={pack} />
+      <Events pack={pack} />
+      <SimilarConditions pack={pack} />
+      <Edges pack={pack} />
+      <NextSession pack={pack} />
+      <ChecksRun pack={pack} />
+    </section>
+  );
+}
+
+function Ctx({ id, title, hint, children }: { id: string; title: string; hint: string; children: ReactNode }) {
+  return (
+    <details className="ctx" id={`ctx-${id}`} data-testid={`ctx-${id}`}>
+      <summary>
+        <span className="ctx__title">{title}</span>
+        <span className="ctx__hint">{hint}</span>
+      </summary>
+      <div className="ctx__body">{children}</div>
+    </details>
+  );
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <p className="ctx__empty">{children}</p>;
+}
+
+function Scroll({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <ScrollBox label={label} fit>
+      {children}
+    </ScrollBox>
+  );
+}
+
+/* ---------- 1. Sectors ---------- */
+
+function Sectors({ pack }: { pack: DataPack }) {
+  const rows = pack.sector_table ?? [];
+  const sorted = [...rows].sort((a, b) => (b.return ?? -Infinity) - (a.return ?? -Infinity));
+  const best = sorted[0];
+  const worst = sorted[sorted.length - 1];
+  const h = commonHistory(rows);
+  const hint = best && worst && best !== worst
+    ? `Best: ${best.sector}, ${pct(best.return)}. Worst: ${worst.sector}, ${pct(worst.return)}.`
+    : "None in the data";
+  return (
+    <Ctx id="sectors" title="Sectors" hint={hint}>
+      {rows.length === 0 ? <Empty>No sector funds in the data today.</Empty> : (
+        <>
+          <Scroll label="Sectors">
+            <table>
+              <caption className="visually-hidden">Sector funds, best to worst</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Sector</th>
+                  <th scope="col" className="n">Return</th>
+                  <th scope="col" className="n wide-only">vs S&amp;P 500</th>
+                  <th scope="col" className="n wide-only">Robust z</th>
+                  <th scope="col" className="n">Days as extreme</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map((r) => (
+                  <tr key={r.ticker}>
+                    <th scope="row">{r.sector} <span className="ticker">{r.ticker}</span></th>
+                    <td className="n">{pct(r.return)}</td>
+                    <td className="n wide-only">{pct(r.vs_spy)}</td>
+                    <td className="n wide-only">{z(r.z)}</td>
+                    <td className="n">{asExtremeCell(r, h.n)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Scroll>
+          <p className="footnote">{asExtremeNote(h.n, h.since)}</p>
+        </>
+      )}
+    </Ctx>
+  );
+}
+
+/* ---------- 2. Index drivers ---------- */
+
+function Drivers({ pack }: { pack: DataPack }) {
+  const rows = pack.index_drivers ?? [];
+  const top = rows[0];
+  return (
+    <Ctx id="drivers" title="What moved the S&P 500" hint={top ? `Largest: ${top.ticker}, ${bpOfFraction(top.contribution)}` : "None in the data"}>
+      {rows.length === 0 ? <Empty>No index weights in the data today.</Empty> : (
+        <>
+          <p>The stocks with the largest contributions to the index’s move, either way. A contribution is the stock’s weight in the index times its return.</p>
+          <Scroll label="What moved the S&P 500">
+            <table>
+              <caption className="visually-hidden">Largest contributions to the S&amp;P 500’s move</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Stock</th>
+                  <th scope="col" className="wide-only">Sector</th>
+                  <th scope="col" className="n">Weight</th>
+                  <th scope="col" className="n">Return</th>
+                  <th scope="col" className="n">Contribution</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.ticker}>
+                    <th scope="row">{r.ticker}</th>
+                    <td className="wide-only">{r.sector ?? ""}</td>
+                    <td className="n">{pct(r.weight, { sign: false })}</td>
+                    <td className="n">{pct(r.return)}</td>
+                    <td className="n">{bpOfFraction(r.contribution)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Scroll>
+          <p className="footnote">1 bp (basis point) is 0.01% of the index.</p>
+        </>
+      )}
+    </Ctx>
+  );
+}
+
+/* ---------- 3. Movers by rarity ---------- */
+
+function Movers({ pack }: { pack: DataPack }) {
+  const rows = pack.movers_by_rarity ?? [];
+  const top = rows[0];
+  const h = commonHistory(rows);
+  return (
+    <Ctx id="movers" title="Rarest moves in the S&P 500" hint={top ? `Rarest: ${top.ticker}, ${pct(top.return)}` : "None in the data"}>
+      {rows.length === 0 ? <Empty>No S&amp;P 500 members in the data today.</Empty> : (
+        <>
+          <p>Ranked by how rare the move was for that stock, not by its size, so a 3% day for a steady stock can outrank a 6% day for a jumpy one.</p>
+          <Scroll label="Rarest moves in the S&P 500">
+            <table>
+              <caption className="visually-hidden">S&amp;P 500 members ranked by how rare their move was</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Stock</th>
+                  <th scope="col" className="wide-only">Sector</th>
+                  <th scope="col" className="n">Return</th>
+                  <th scope="col" className="n wide-only">Robust z</th>
+                  <th scope="col" className="n">Days as extreme</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.ticker}>
+                    <th scope="row">{r.ticker}</th>
+                    <td className="wide-only">{r.sector ?? ""}</td>
+                    <td className="n">{pct(r.return)}</td>
+                    <td className="n wide-only">{z(r.z)}</td>
+                    <td className="n">{asExtremeCell(r, h.n)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Scroll>
+          <p className="footnote">{asExtremeNote(h.n, h.since)}</p>
+        </>
+      )}
+    </Ctx>
+  );
+}
+
+/* ---------- 4. What moved together ---------- */
+
+function MovedTogether({ pack }: { pack: DataPack }) {
+  const cm = pack.comovement ?? {};
+  const packs = (cm.packs_60d ?? []).slice(0, 6);
+  const changes = cm.changes_week ?? [];
+  const leads = (cm.lead_lag_250d ?? []).slice(0, 5);
+  const hint = packs.length
+    ? `${num(packs.length, 0)} ${packs.length === 1 ? "group" : "groups"} trading as one`
+    : changes.length ? "Correlation shifts this week" : "None in the data";
+  return (
+    <Ctx id="together" title="What moved together" hint={hint}>
+      <p className="ctx__caveat">Moving together is association, not cause.</p>
+      <h3 className="ctx__sub">Trading as one over the past 60 days</h3>
+      {packs.length === 0 ? <Empty>No groups stood out.</Empty> : (
+        <ul className="packs">
+          {packs.map((g) => (
+            <li key={g.join()}>
+              <ul className="chips" aria-label={`A group of ${g.length}`}>
+                {g.map((t) => <li key={t}>{t}</li>)}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3 className="ctx__sub">Biggest correlation shifts this week</h3>
+      {changes.length === 0 ? <Empty>No pairs to compare.</Empty> : (
+        <ul className="plain-list">
+          {changes.map((r) => (
+            <li key={`${r.a}-${r.b}`}>
+              {r.a} and {r.b}: 60-day correlation {corr(r.corr_before)} a week ago, {corr(r.corr_now)} now.
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3 className="ctx__sub">One day leading the next</h3>
+      {leads.length === 0 ? (
+        <Empty>No pair cleared the bar once the number of pairs tried is allowed for.</Empty>
+      ) : (
+        <ul className="plain-list">
+          {leads.map((r) => (
+            <li key={`${r.leader}-${r.follower}`}>
+              {r.leader} yesterday and {r.follower} today: correlation {corr(r.corr)} over {num(r.n, 0)} days.
+            </li>
+          ))}
+        </ul>
+      )}
+    </Ctx>
+  );
+}
+
+/* ---------- 5. Events and reactions ---------- */
+
+const safeUrl = (u?: string | null) => (u && /^https:\/\//.test(u) ? u : null);
+const eventName = (e: CalendarEvent) => e.name || e.event_key || "Scheduled event";
+const when = (e: CalendarEvent) => (e.time_et ? `${e.time_et} ET` : "Time not given");
+
+function EventItem({ e, withDate }: { e: CalendarEvent; withDate?: boolean }) {
+  const url = safeUrl(e.source_url);
+  const hasActual = e.actual !== null && e.actual !== undefined;
+  return (
+    <li>
+      <span className="event__when">
+        {withDate && e.date ? <>{mediumDate(e.date)}, </> : null}{when(e)}
+      </span>{" "}
+      <span className="event__name">{eventName(e)}</span>
+      {hasActual && <>: actual {String(e.actual)} against {e.expected === null || e.expected === undefined ? "n/a" : String(e.expected)} expected</>}
+      {url && <> (<a href={url} rel="noopener noreferrer">{e.source || "source"}</a>)</>}
+    </li>
+  );
+}
+
+function Events({ pack }: { pack: DataPack }) {
+  const today = pack.events_today ?? [];
+  const rx = pack.reactions ?? [];
+  const byEvent = new Map<string, Reaction[]>();
+  for (const r of rx) {
+    const k = r.event_key || "Event";
+    byEvent.set(k, [...(byEvent.get(k) ?? []), r]);
+  }
+  const hint = today.length || rx.length
+    ? `${num(today.length, 0)} ${today.length === 1 ? "release" : "releases"} today`
+    : "None in the data";
+  return (
+    <Ctx id="events" title="Events and reactions" hint={hint}>
+      {today.length === 0 ? <Empty>No scheduled releases in the data today.</Empty> : (
+        <ul className="plain-list events">{today.map((e, i) => <EventItem key={i} e={e} />)}</ul>
+      )}
+      {[...byEvent].map(([key, rows]) => (
+        <Scroll key={key} label={`How prices reacted to ${key}`}>
+          <table>
+            <caption>How prices reacted to {key}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Ticker</th>
+                <th scope="col" className="n">After 30 min</th>
+                <th scope="col" className="n">At the close</th>
+                <th scope="col" className="n">Next day</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={`${r.ticker}-${r.date ?? ""}`}>
+                  <th scope="row">{r.ticker}</th>
+                  <td className="n">{pct(r.r_30m)}</td>
+                  <td className="n">{pct(r.r_close)}</td>
+                  <td className="n">{pct(r.r_next_day)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Scroll>
+      ))}
+    </Ctx>
+  );
+}
+
+/* ---------- 6. Similar conditions ---------- */
+
+function SimilarConditions({ pack }: { pack: DataPack }) {
+  const an = pack.analogs;
+  const days = an?.days ?? [];
+  const k = days.length;
+  const used = days[0]?.features_used;
+  const features = pack.features ?? {};
+  const matched = FEATURES.filter((f) => f.key in features);
+  return (
+    <Ctx id="analogs" title="Past days with similar conditions" hint={k ? `${num(k, 0)} past days` : "None found"}>
+      {k === 0 ? <Empty>Not enough history to find similar days.</Empty> : (
+        <>
+          <p>
+            The {num(k, 0)} past days whose market conditions were closest to today’s, at least 20 trading days
+            apart{used ? <>, matched on {num(used, 0)} measures</> : null}. Closest first:
+          </p>
+          <ol className="date-list date-list--ordered">
+            {days.map((d) => <li key={d.date}><time dateTime={d.date.slice(0, 10)}>{mediumDate(d.date)}</time></li>)}
+          </ol>
+          {an?.outcomes_spy && (
+            <>
+              <h3 className="ctx__sub">What the S&amp;P 500 (SPY) did next</h3>
+              <p className="ctx__caveat">{num(k, 0)} cases is a small sample: the range says more than the median.</p>
+              <RangeRows outcomes={an.outcomes_spy} analogsLabel="Similar days" />
+            </>
+          )}
+          {matched.length > 0 && (
+            <details className="more">
+              <summary>Today’s conditions, as matched</summary>
+              <Scroll label="Today’s conditions">
+                <table>
+                  <caption className="visually-hidden">The measures used to find similar days, with today’s values</caption>
+                  <thead>
+                    <tr><th scope="col">Measure</th><th scope="col" className="n">Today</th></tr>
+                  </thead>
+                  <tbody>
+                    {matched.map((f) => (
+                      <tr key={f.key}>
+                        <th scope="row">{f.label}</th>
+                        <td className="n">{f.fmt(features[f.key] ?? null)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Scroll>
+            </details>
+          )}
+        </>
+      )}
+    </Ctx>
+  );
+}
+
+/* ---------- 7. At the edges ---------- */
+
+function Edges({ pack }: { pack: DataPack }) {
+  const rows = pack.edges ?? [];
+  const highs = rows.filter((e) => e.edge === "52-week high").map((e) => e.ticker);
+  const lows = rows.filter((e) => e.edge === "52-week low").map((e) => e.ticker);
+  const bits = [
+    highs.length ? `${num(highs.length, 0)} at 52-week highs` : "",
+    lows.length ? `${num(lows.length, 0)} at 52-week lows` : "",
+  ].filter(Boolean);
+  return (
+    <Ctx id="edges" title="At the edges" hint={bits.length ? bits.join(", ") : "None today"}>
+      <p>Closes above every close of the past year, or below every one. For information, not flags.</p>
+      <h3 className="ctx__sub">52-week highs</h3>
+      {highs.length ? <ul className="chips" aria-label="52-week highs">{highs.map((t) => <li key={t}>{t}</li>)}</ul> : <Empty>None today.</Empty>}
+      <h3 className="ctx__sub">52-week lows</h3>
+      {lows.length ? <ul className="chips" aria-label="52-week lows">{lows.map((t) => <li key={t}>{t}</li>)}</ul> : <Empty>None today.</Empty>}
+    </Ctx>
+  );
+}
+
+/* ---------- 8. Next session ---------- */
+
+function NextSession({ pack }: { pack: DataPack }) {
+  const next = pack.events_next ?? [];
+  return (
+    <Ctx id="next" title="Scheduled for the next session" hint={next.length ? `${num(next.length, 0)} scheduled` : "Nothing scheduled"}>
+      {next.length === 0 ? <Empty>Nothing scheduled in the data for the next session.</Empty> : (
+        <ul className="plain-list events">{next.map((e, i) => <EventItem key={i} e={e} withDate />)}</ul>
+      )}
+    </Ctx>
+  );
+}
+
+/* ---------- 9. Checks run ---------- */
+
+function ChecksRun({ pack }: { pack: DataPack }) {
+  const by = Object.entries(pack.chance.by_check);
+  const news = newsGap(pack.news);
+  return (
+    <Ctx id="checks" title="How the checks work" hint={`${num(by.length, 0)} checks, ${num(pack.chance.tests, 0)} tests today`}>
+      <p>
+        A test flags only when two measures agree: the robust z-score, which compares the move with the past year,
+        and its rank among the past ten years of days. Economic releases and news coverage have less history, so
+        their windows are shorter. Each check is set to flag a known share of tests on an ordinary day, which is
+        where the chance baseline comes from. Today’s flags for each check are under “Tests and flags by check” at
+        the top of the page.
+      </p>
+      <dl className="checks">
+        {by.map(([key, c]) => {
+          const rate = falseAlarmRate(c.expected, c.tests);
+          return (
+            <div key={key}>
+              <dt>{CHECK_LABELS[key] ?? key}</dt>
+              <dd>
+                {CHECK_HELP[key] ?? ""}{" "}
+                <span className="checks__count">
+                  {num(c.tests, 0)} {c.tests === 1 ? "test" : "tests"} today{rate ? `; flags about ${rate} tests on an ordinary day` : ""}.
+                </span>
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      {news && <p className="quiet-line" data-testid="checks-news-coverage">{news}</p>}
+    </Ctx>
+  );
+}

@@ -1,0 +1,33 @@
+/** The words that frame a day against chance. Kept together so the panel, list and cards agree. */
+import type { Verdict } from "./types";
+
+export const VERDICT: Record<Verdict, { label: string; meaning: string; cardsTitle: string }> = {
+  quiet: {
+    label: "Quiet",
+    meaning: "Within what chance alone produces. The cards below are today’s rarest moves, not evidence that something happened.",
+    cardsTitle: "Today’s rarest moves, within chance",
+  },
+  busy: {
+    label: "Busy",
+    meaning: "More flags than chance would produce, but not many more. Read the cards as leads.",
+    cardsTitle: "Flagged events, rarest first",
+  },
+  unusual: {
+    label: "Unusual",
+    meaning: "Far more flags than chance produces.",
+    cardsTitle: "Flagged events, rarest first",
+  },
+};
+
+export const STATUS_TEXT: Record<string, string> = {
+  stats_only: "Statistics only, no explanation yet",
+  drafted: "Explanation drafted, not yet checked",
+  validated: "Explanation checked against the numbers",
+  rejected: "Explanation held back: it failed the number check",
+};
+
+/** "about 5", or "fewer than 1" for a tiny baseline. */
+export function aboutExpected(expected: number): string {
+  if (expected < 0.5) return "fewer than 1";
+  return `about ${Math.round(expected).toLocaleString("en-US")}`;
+}
