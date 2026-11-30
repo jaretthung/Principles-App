@@ -19,6 +19,7 @@ import { ReferenceBand } from "@/components/ReferenceBand";
 import { DetailPanel } from "@/components/DetailPanel";
 import { TileRow } from "@/components/TileRow";
 import { PanelLinks } from "@/components/PanelLinks";
+import { RevealedTiles } from "@/components/WhyGate";
 import { DataQuality } from "@/components/DataQuality";
 import { Completeness } from "@/components/Completeness";
 import { NewsCoverageLine } from "@/components/NewsCoverage";
@@ -93,6 +94,7 @@ export default async function DayPage({ params, searchParams }: Props) {
   return (
     <div className="day">
       <PanelLinks />
+      <RevealedTiles date={date} />
       <p className="crumb"><Link href="/days">All trading days</Link></p>
 
       <div className="day-head">
@@ -116,6 +118,7 @@ export default async function DayPage({ params, searchParams }: Props) {
       <div className={shown || written.state === "withheld" ? "day-top day-top--beside" : "day-top"} data-testid="day-top">
         {shown && (
           <BriefTop
+            date={date}
             brief={written.brief}
             jump={hasCards ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to today’s rarest moves" : "Go to the flagged events" } : undefined}
           />
@@ -176,6 +179,8 @@ export default async function DayPage({ params, searchParams }: Props) {
           <CardDetail
             {...cardProps(pack.cards[openCard]!, openCard)}
             call={{
+              date,
+              cardId: cardId(pack.cards[openCard]!),
               instruments: instrumentsOf(pack.cards[openCard]!.lead.subject),
               benchmarks: pack.glance.map((g) => g.ticker),
               enabled: liveMode,

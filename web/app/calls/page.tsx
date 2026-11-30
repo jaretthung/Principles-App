@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listCalls } from "@/lib/calls-read";
-import { callMoveText, callStanding, callText, causeTypeText } from "@/lib/calls";
+import { MIN_SCORED, callMoveText, callStanding, callText, causeTypeText, runningRecord, type RecordLine } from "@/lib/calls";
+import { num } from "@/lib/format";
 import { mediumDate } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Your calls" };
@@ -26,6 +27,9 @@ export default async function CallsPage() {
           No calls yet. Open a flagged card on any day and record your call before reading why.
         </p>
       ) : (
+        <>
+        <RunningRecord lines={runningRecord(calls)} />
+        <h2 className="calls__heading">Every call, newest first</h2>
         <ol className="calls__list" data-testid="calls">
           {calls.map((c) => {
             const s = callStanding(c);
@@ -49,7 +53,57 @@ export default async function CallsPage() {
             );
           })}
         </ol>
+        </>
       )}
     </div>
+  );
+}
+
+/**
+ * The record so far, by horizon. The count always shows; a hit rate and the
+ * average moves wait for MIN_SCORED scored calls, since a few calls say little.
+ */
+function RunningRecord({ lines }: { lines: RecordLine[] }) {
+  const span = (h: number) => `${h} ${h === 1 ? "session" : "sessions"}`;
+  return (
+    <section aria-labelledby="record-title" className="record" data-testid="running-record">
+      <h2 id="record-title">Your record so far</h2>
+      <p className="field__hint">
+        By horizon, never blended. A hit rate shows once a horizon has {MIN_SCORED} scored calls.
+      </p>
+      <div className="table-scroll" data-fit="true">
+        <table aria-labelledby="record-title">
+          <thead>
+            <tr>
+              <th scope="col">Horizon</th>
+              <th scope="col" className="n">Calls</th>
+              <th scope="col">Hit rate</th>
+              <th scope="col" className="n">Average move on hits</th>
+              <th scope="col" className="n">Average move on misses</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => {
+              const ready = l.scored >= MIN_SCORED;
+              return (
+                <tr key={l.horizon} data-horizon={l.horizon}>
+                  <th scope="row">{span(l.horizon)}</th>
+                  <td className="n">{num(l.calls, 0)}</td>
+                  {ready ? (
+                    <>
+                      <td>{num(l.hits, 0)} of {num(l.scored, 0)} ({Math.round((100 * l.hits) / l.scored)}%)</td>
+                      <td className="n">{l.mixedUnits ? "Mixed units" : callMoveText(l.avgHit, l.units) ?? "None"}</td>
+                      <td className="n">{l.mixedUnits ? "Mixed units" : callMoveText(l.avgMiss, l.units) ?? "None"}</td>
+                    </>
+                  ) : (
+                    <td colSpan={3} className="record__wait">{num(l.scored, 0)} scored so far</td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

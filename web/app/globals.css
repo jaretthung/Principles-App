@@ -1435,15 +1435,16 @@ body:has(.day) .site-header__inner { max-width: 76rem; }
 .why-gate__bar { display: none; }
 html[data-hide-why] .why-gate:not([data-open]) > .why-gate__body { display: none; }
 html[data-hide-why] .why-gate:not([data-open]) > .why-gate__bar {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
-  margin-top: var(--space-5); padding: var(--space-3); border: 1px dashed var(--rule-strong); border-radius: 6px;
+  display: block;
+  margin-top: var(--space-4); padding: var(--space-2) var(--space-3); border: 1px dashed var(--rule-strong); border-radius: 6px;
   color: var(--ink-2);
 }
+.why-gate__bar .button--quiet { min-height: 44px; padding-block: 0; }
 .why-gate__body > * + * { margin-top: var(--space-2); }
 .why-gate__body > .candidates,
 .why-gate__body > .members { margin-top: var(--space-5); }
 /* On the tiles too: the one-line cause waits with the rest. */
-html[data-hide-why] .tile .card__cause { display: none; }
+html[data-hide-why] .tile:not([data-revealed]) .card__cause { display: none; }
 
 /* ---------- Your calls page ---------- */
 .site-nav__link { font-size: var(--step--1); font-weight: 600; }
@@ -1464,3 +1465,6 @@ html[data-hide-why] .tile .card__cause { display: none; }
 .call-row__facts dd { margin: 0; font-variant-numeric: tabular-nums; }
 .call-row__result--hit, .call-row__result--miss { font-weight: 650; }
 .site-header__end { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-5); }
+.calls__heading, .record h2 { font-size: var(--step-1); }
+.record > * + * { margin-top: var(--space-2); }
+.record__wait { color: var(--ink-2); }

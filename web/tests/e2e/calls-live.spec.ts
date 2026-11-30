@@ -44,7 +44,32 @@ test("a call is recorded, said back in words, and listed under Your calls", asyn
   await expect(rows.filter({ hasText: "ACN to beat SPY over 20 sessions" }).first()).toContainText("Not started yet");
   await expect(rows.filter({ hasText: "SMH to beat SPY over 5 sessions" })).toContainText("Hit, +1.84%");
   await expect(rows.filter({ hasText: "TLT down over 20 sessions" })).toContainText("Waiting for the close");
+  // The record by horizon: the count always, no rate below ten scored calls.
+  const record = page.getByTestId("running-record");
+  await expect(record.locator('tr[data-horizon="5"]')).toContainText("1 scored so far");
+  await expect(record.locator('tr[data-horizon="20"]')).toContainText("0 scored so far");
+  await expect(record).not.toContainText("%)");
   await expectNoA11yViolations(page);
+});
+
+test("with the explanation held back, recording a call opens that card's and the day's own", async ({ page }) => {
+  await signIn(page, "/days/2024-10-11?card=size-acn");
+  const panel = page.getByTestId("detail-panel");
+  await panel.getByTestId("hide-why").check();
+  await expect(panel.getByTestId("cause-candidates")).toBeHidden();
+  const call = panel.getByTestId("your-call");
+  await call.getByRole("radio", { name: "Up" }).check();
+  await call.getByLabel("Reason, in a line").fill("Momentum");
+  await call.getByRole("button", { name: "Record my call" }).click();
+  await expect(call.getByTestId("call-status")).toContainText("Recorded: ACN up over 5 sessions.");
+  await expect(panel.getByTestId("cause-candidates")).toBeVisible();
+  // The day's own cause opens too. (Live days have no written brief yet; calls.spec.ts shows it held back.)
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("mca.revealed"))) ?? "{}")["2024-10-11"]).toEqual(
+    expect.arrayContaining(["size-acn", "day"]),
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#card-size-acn").getByTestId("cause-line")).toBeVisible();
+  await expect(page.locator("article.tile").nth(1).getByTestId("cause-line")).toBeHidden();
 });
 
 test("the database's refusal is shown plainly, in its own words too", async ({ page }) => {

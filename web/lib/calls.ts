@@ -170,3 +170,43 @@ export function callStanding(c: Pick<CallRecord, "start_date" | "closes_at" | "s
   if (!c.start_date) return { kind: "starting", text: "Not started yet" };
   return { kind: "waiting", text: "Waiting for the close" };
 }
+
+/** No hit rate or average until a horizon has this many scored calls: below it, the count says how far along. */
+export const MIN_SCORED = 10;
+
+export interface RecordLine {
+  horizon: number;
+  calls: number;
+  /** Scored with a hit or a miss; a call the job could not score is left out. */
+  scored: number;
+  hits: number;
+  /** Average move on hits and on misses, in `units`; null when there are none or the units are mixed. */
+  avgHit: number | null;
+  avgMiss: number | null;
+  units: string;
+  mixedUnits: boolean;
+}
+
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+/** The running record, one line per horizon (never blended across horizons), shortest first. */
+export function runningRecord(calls: Pick<CallRecord, "horizon" | "hit" | "move" | "outcome">[]): RecordLine[] {
+  const by = new Map<number, typeof calls>();
+  for (const c of calls) by.set(c.horizon, [...(by.get(c.horizon) ?? []), c]);
+  return [...by.entries()].sort(([a], [b]) => a - b).map(([horizon, cs]) => {
+    const scored = cs.filter((c) => c.hit !== null);
+    const unitSet = new Set(scored.map((c) => c.outcome?.units ?? "%"));
+    const mixedUnits = unitSet.size > 1;
+    const moves = (hit: boolean) => scored.filter((c) => c.hit === hit && c.move !== null && Number.isFinite(c.move)).map((c) => c.move!);
+    return {
+      horizon,
+      calls: cs.length,
+      scored: scored.length,
+      hits: scored.filter((c) => c.hit === true).length,
+      avgHit: mixedUnits ? null : mean(moves(true)),
+      avgMiss: mixedUnits ? null : mean(moves(false)),
+      units: [...unitSet][0] ?? "%",
+      mixedUnits,
+    };
+  });
+}

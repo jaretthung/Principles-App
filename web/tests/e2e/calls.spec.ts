@@ -22,7 +22,7 @@ test("a card's panel asks for your call before the explanation; here the form is
   // The form comes before the why and what followed similar days.
   const before = await page.evaluate(() => {
     const c = document.querySelector('[data-testid="your-call"]')!;
-    return c.compareDocumentPosition(document.querySelector('[data-testid="why-gate"]')!) & Node.DOCUMENT_POSITION_FOLLOWING;
+    return c.compareDocumentPosition(document.querySelector('dialog [data-testid="why-gate"]')!) & Node.DOCUMENT_POSITION_FOLLOWING;
   });
   expect(before).toBeTruthy();
   await expectNoA11yViolations(page);
@@ -41,20 +41,27 @@ test("hiding the explanation is remembered, hides the tiles' cause lines too, an
   const panel = page.getByTestId("detail-panel");
   await expect(panel.getByTestId("why-gate").getByRole("heading", { name: /^Why/ })).toBeVisible();
   await panel.getByTestId("hide-why").check();
-  await expect(panel.getByText("The explanation is hidden until you record your call.")).toBeVisible();
+  await expect(panel.getByText("Explanation hidden until you record a call.")).toBeVisible();
   await expect(panel.getByTestId("cause-candidates")).toBeHidden();
   await expectNoA11yViolations(page);
 
-  // Remembered on the next visit, before anything paints, and on the tiles.
+  // Remembered on the next visit, before anything paints: the tiles' causes and the day's own wait too.
   await page.goto("/days/2024-10-11");
   await expect(page.getByTestId("cause-line").first()).toBeHidden();
+  await expect(page.getByTestId("day-cause")).toBeHidden();
+  await expect(page.getByTestId("brief").getByText("Explanation hidden until you record a call.")).toBeVisible();
   await page.goto("/days/2024-10-11?card=size-acn");
   await expect(page.getByTestId("hide-why")).toBeChecked();
   await expect(page.getByTestId("cause-candidates")).toBeHidden();
 
-  // Shown on request, for this card.
-  await page.getByRole("button", { name: "Show the explanation" }).click();
+  // Shown on request, for this card, and remembered.
+  await page.getByTestId("detail-panel").getByRole("button", { name: "Show it" }).click();
   await expect(page.getByTestId("cause-candidates")).toBeVisible();
+  await page.goto("/days/2024-10-11");
+  await expect(page.locator("#card-size-acn").getByTestId("cause-line")).toBeVisible();
+  await expect(page.locator("article.tile").nth(1).getByTestId("cause-line")).toBeHidden();
+  await expect(page.getByTestId("day-cause")).toBeHidden();
+  await page.goto("/days/2024-10-11?card=size-acn");
 
   // Turned off: everything is back.
   await page.getByTestId("hide-why").uncheck();

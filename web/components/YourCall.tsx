@@ -3,9 +3,12 @@ import Link from "next/link";
 import { useActionState, useEffect, useId, useState } from "react";
 import { recordCall } from "@/app/calls/actions";
 import { CALL_CAUSE_TYPES, HORIZONS, IDLE, REASON_MAX, callText, causeTypeText, type CallState } from "@/lib/calls";
-import { HIDE_WHY_KEY, setHideWhy } from "@/lib/hide-why";
+import { CALL_RECORDED, DAY_KEY, HIDE_WHY_KEY, reveal, setHideWhy, type CallRecordedDetail } from "@/lib/hide-why";
 
 export interface YourCallProps {
+  /** The day and card the call is made from: a recorded call opens their explanations. */
+  date: string;
+  cardId: string;
   /** The tickers this card's call can be about; empty when it has none. */
   instruments: string[];
   /** Funds to suggest as a benchmark. */
@@ -21,15 +24,12 @@ const DIRECTION_TEXT = [
   ["under", "Trails a benchmark"],
 ] as const;
 
-/** Announces a recorded call, so the hidden explanation can open. */
-export const CALL_RECORDED = "mca:call-recorded";
-
 /**
  * Your call: before reading why, say where it goes next. A server-rendered
  * form posting to a Server Action, so it works without JavaScript; the
  * database decides whether it is kept.
  */
-export function YourCall({ instruments, benchmarks, enabled }: YourCallProps) {
+export function YourCall({ date, cardId, instruments, benchmarks, enabled }: YourCallProps) {
   const [state, action, pending] = useActionState<CallState, FormData>(recordCall, IDLE);
   const id = useId();
   const [hide, setHide] = useState<boolean | null>(null);
@@ -37,8 +37,11 @@ export function YourCall({ instruments, benchmarks, enabled }: YourCallProps) {
     try { setHide(localStorage.getItem(HIDE_WHY_KEY) === "1"); } catch { setHide(false); }
   }, []);
   useEffect(() => {
-    if (state.status === "saved") window.dispatchEvent(new Event(CALL_RECORDED));
-  }, [state]);
+    if (state.status !== "saved") return;
+    // The call is written: this card's explanation and the day's own may show.
+    reveal(date, [cardId, DAY_KEY]);
+    window.dispatchEvent(new CustomEvent<CallRecordedDetail>(CALL_RECORDED, { detail: { date, cardId } }));
+  }, [state, date, cardId]);
 
   if (instruments.length === 0) {
     return (

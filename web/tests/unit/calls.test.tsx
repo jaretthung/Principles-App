@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  CALL_CAUSE_TYPES, FORM_FIELDS, GRANTED_COLUMNS, callMoveText, callStanding, callText, instrumentsOf,
+  CALL_CAUSE_TYPES, FORM_FIELDS, MIN_SCORED, runningRecord, GRANTED_COLUMNS, callMoveText, callStanding, callText, instrumentsOf,
   parseCall, refusalText, saveCall, type CallRow, type InsertClient,
 } from "@/lib/calls";
 
@@ -43,20 +43,20 @@ describe("a call's form", () => {
   });
 
   it("renders exactly the granted fields, named as the columns", () => {
-    const html = renderToStaticMarkup(<YourCall instruments={["SPY", "TLT"]} benchmarks={["SPY", "QQQ"]} enabled />);
+    const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" instruments={["SPY", "TLT"]} benchmarks={["SPY", "QQQ"]} enabled />);
     const names = new Set([...html.matchAll(/ name="([^"]+)"/g)].map((m) => m[1]));
     expect([...names].sort()).toEqual([...FORM_FIELDS].sort());
     expect(html).toContain("A recorded call can’t be edited or deleted");
   });
 
   it("on the synthetic copy shows the form switched off, with a note", () => {
-    const html = renderToStaticMarkup(<YourCall instruments={["ACN"]} benchmarks={[]} enabled={false} />);
+    const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" instruments={["ACN"]} benchmarks={[]} enabled={false} />);
     expect(html).toContain('data-testid="call-disabled"');
     expect(html).toMatch(/<fieldset class="call__fields" disabled=""/);
   });
 
   it("says so when a card has nothing to call", () => {
-    const html = renderToStaticMarkup(<YourCall instruments={[]} benchmarks={[]} enabled />);
+    const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" instruments={[]} benchmarks={[]} enabled />);
     expect(html).toContain("no single fund or stock");
     expect(html).not.toContain("<form");
   });
@@ -163,5 +163,23 @@ describe("reading a call back", () => {
     expect(callMoveText(1.844, "%")).toBe("+1.84%");
     expect(callMoveText(-12.34, "bp")).toBe("−12.3 bp");
     expect(callMoveText(null)).toBe(null);
+  });
+});
+
+describe("the running record", () => {
+  const scored = (horizon: number, hit: boolean, move: number, units = "%") => ({ horizon, hit, move, outcome: { units } });
+  const open = (horizon: number) => ({ horizon, hit: null, move: null, outcome: null });
+
+  it("is split by horizon, shortest first, never blended", () => {
+    const lines = runningRecord([open(20), scored(5, true, 2), scored(5, false, -1), open(5), scored(1, true, 0.5)]);
+    expect(lines.map((l) => [l.horizon, l.calls, l.scored, l.hits])).toEqual([[1, 1, 1, 1], [5, 3, 2, 1], [20, 1, 0, 0]]);
+    expect(lines[1]).toMatchObject({ avgHit: 2, avgMiss: -1, units: "%", mixedUnits: false });
+  });
+  it("leaves out a call the job could not score, and averages nothing across units", () => {
+    const [l] = runningRecord([{ horizon: 5, hit: null, move: null, outcome: { units: "%" } }, scored(5, true, 3), scored(5, true, 12, "bp")]);
+    expect(l).toMatchObject({ calls: 3, scored: 2, hits: 2, avgHit: null, mixedUnits: true });
+  });
+  it("waits for ten scored calls before a rate", () => {
+    expect(MIN_SCORED).toBe(10);
   });
 });

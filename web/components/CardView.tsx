@@ -127,7 +127,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
       {/* Your call: a guess before the explanation, which can wait behind it. */}
       {call && <YourCall {...call} />}
 
-      <WhyGate>
+      <WhyGate date={date} revealKey={cardId(card)}>
         {written ? (
           <WrittenWhy card={written.card} sources={written.sources} headingId={`${id}-why`} />
         ) : (

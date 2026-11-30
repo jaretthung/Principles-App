@@ -1,3 +1,5 @@
+import { WhyGate } from "./WhyGate";
+import { DAY_KEY } from "@/lib/hide-why";
 import {
   CAUSE_TYPE_TEXT, FIT_WARNINGS, RELATION_TEXT, gistsCited, sourceDate, writtenByCode,
   type Basis, type Cause, type Relation, type Rendered, type WrittenCard,
@@ -10,7 +12,7 @@ import { JumpLink } from "./JumpLink";
  * The top of the day: who wrote the brief (when it was code), the headline
  * and summary, what drove the day, then a way straight to the cards.
  */
-export function BriefTop({ brief, jump }: { brief: Rendered; jump?: { to: string; text: string } }) {
+export function BriefTop({ brief, jump, date }: { brief: Rendered; jump?: { to: string; text: string }; date: string }) {
   const byCode = writtenByCode(brief);
   return (
     <section className="brief" aria-labelledby="brief-headline" data-testid="brief">
@@ -19,11 +21,14 @@ export function BriefTop({ brief, jump }: { brief: Rendered; jump?: { to: string
       {brief.summary.length > 0 && (
         <p className="brief__summary"><Segments segs={brief.summary} sources={brief.sources} /></p>
       )}
-      <section className="day-cause" aria-labelledby="day-cause-title" data-testid="day-cause" data-basis={brief.day_cause.basis}>
-        <h3 id="day-cause-title" className="day-cause__head">{brief.day_cause.label}</h3>
-        {/* No timing line: the day's cause is never timed against one instrument, so it would show every day. */}
-        <CauseBody cause={brief.day_cause} sources={brief.sources} timed={false} />
-      </section>
+      {/* Held back with the cards' causes while the reader writes their call first: with few cards it gives the answer away. */}
+      <WhyGate date={date} revealKey={DAY_KEY}>
+        <section className="day-cause" aria-labelledby="day-cause-title" data-testid="day-cause" data-basis={brief.day_cause.basis}>
+          <h3 id="day-cause-title" className="day-cause__head">{brief.day_cause.label}</h3>
+          {/* No timing line: the day's cause is never timed against one instrument, so it would show every day. */}
+          <CauseBody cause={brief.day_cause} sources={brief.sources} timed={false} />
+        </section>
+      </WhyGate>
       {jump && <p className="brief__jump" data-testid="brief-jump"><JumpLink to={jump.to}>{jump.text}</JumpLink></p>}
     </section>
   );

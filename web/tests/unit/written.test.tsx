@@ -185,7 +185,7 @@ describe("the written brief on the page", () => {
   const r = row.rendered as Rendered;
 
   it("tops the day with the headline and summary", () => {
-    const out = html(<BriefTop brief={r} />);
+    const out = html(<BriefTop brief={r} date="2024-10-11" />);
     const plain = (segs: Segment[]) => segs.map((x) => x.text).join("");
     expect(out).toContain('<h2 id="brief-headline" class="brief__headline">');
     expect(textOf(out).replace(/&#x27;/g, "'")).toContain(plain(r.headline));
@@ -340,7 +340,7 @@ describe("a cause: what a source reported, and our reading, never in one block",
   it("never gives the day's cause a timing line: it is not timed against one instrument", () => {
     const r2 = rowOf("2023-12-19").rendered as Rendered;
     expect(r2.day_cause.cause_fit?.verdict).toBe("unchecked");
-    expect(html(<BriefTop brief={r2} />)).not.toContain("cause-timing");
+    expect(html(<BriefTop brief={r2} date="2024-10-11" />)).not.toContain("cause-timing");
   });
 
   it("says nothing extra about timing when the cause fits", () => {
@@ -409,7 +409,7 @@ describe("whether a brief-draft/3 brief may be shown", () => {
 describe("who wrote the brief", () => {
   const r = rowOf("2023-12-19").rendered as Rendered;
   it("says nothing when the model wrote it", () => {
-    expect(html(<BriefTop brief={r} />)).not.toContain("written-by-code");
+    expect(html(<BriefTop brief={r} date="2024-10-11" />)).not.toContain("written-by-code");
   });
   it.each([
     ["incomplete", "Written by code, without the model, because the day’s data was incomplete."],
@@ -419,7 +419,7 @@ describe("who wrote the brief", () => {
     ["something new", "Written by code, without the model."],
     [null, "Written by code, without the model."],
   ])("labels a code-written brief above its headline (%s)", (reason, text) => {
-    const out = html(<BriefTop brief={{ ...r, written_by: "code", fallback_reason: reason }} />);
+    const out = html(<BriefTop brief={{ ...r, written_by: "code", fallback_reason: reason }} date="2024-10-11" />);
     expect(out).toContain(`<p class="brief__by-code" data-testid="written-by-code">${text}</p>`);
     expect(out.indexOf("written-by-code")).toBeLessThan(out.indexOf(`id="brief-headline"`));
   });
