@@ -57,3 +57,8 @@ Aligned chart: draw each case's `pct` (or `swings`, to compare different stocks)
 
 `past_cases.example.json` is **synthetic** (`"synthetic": true`): one card from the generated test panel.
 It shows the shape only.
+
+`web/fixtures/pack-2026-11-24.real.json` is a **real** pack: 2026-11-24 (TXN, XLV), rebuilt from stored data
+by `mca evalpacks 2026-11-24 --log-packs` (Manual tasks run 46480831387, commit 7744bc3), never saved to the
+store. Use it to draw the charts and the past-case list with real dates and prices. It is a snapshot: a
+later code change can make a fresh pack differ.

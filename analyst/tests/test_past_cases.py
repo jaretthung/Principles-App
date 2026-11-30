@@ -184,3 +184,18 @@ def test_a_weekly_release_does_not_make_a_fund_day_an_event_day(semis, plants):
         p = replace(semis, events=ev).asof(asof)
         got = pc._event_on(p, "XLK", d, p.dates[-31], own_releases=True)
         assert (got or {}).get("event_key") == want
+
+
+def test_the_real_fixture_has_the_shape_the_code_builds_today(panel, plants):
+    """web/fixtures/pack-2026-11-24.real.json is a snapshot of a real pack; it must not drift from the shape."""
+    real = Path(__file__).resolve().parents[2] / "web" / "fixtures" / "pack-2026-11-24.real.json"
+    if not real.exists():
+        pytest.skip("no web/ on this branch")
+    fixture = json.loads(real.read_text())
+    pack = run_day(panel, plants.chip_crash).data_pack()
+    card = next(c for c in pack["cards"] if c.get("past_cases", {}).get("items"))
+    for c in fixture["cards"]:
+        assert set(c["past_cases"]) == set(card["past_cases"]) and set(c["chart"]) == set(card["chart"])
+        for item in c["past_cases"]["items"]:
+            assert set(item) == set(card["past_cases"]["items"][0])
+            assert set(item["window"]) == set(card["past_cases"]["items"][0]["window"])
