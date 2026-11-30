@@ -151,6 +151,8 @@ def test_brief_draft_render_and_text_are_stored_together(pg_url, panel, plants):
     r = render(draft, pack, pack_hash=h)
     assert status == "validated" and d2 == draft and val["ok"]
     assert text == r.text() and rendered == json.loads(json.dumps(r.to_dict()))
+    assert [(b["date"], b["status"], b["rendered"]) for b in s.stored_briefs()] == [
+        (str(res.date.date()), "validated", rendered)]
 
     s.save_day(res, "report")  # same pack: the brief stands
     with s.conn.cursor() as cur:
@@ -165,6 +167,7 @@ def test_brief_draft_render_and_text_are_stored_together(pg_url, panel, plants):
         assert cur.fetchone() == ("drafted", True, None, None, None)
         cur.execute("select pack_hash from briefs where date = %s", (res.date.date(),))
         assert cur.fetchone()[0] == h  # the re-saved pack is the same as the first, so is its hash
+    assert s.stored_briefs() == []   # mca causes reads only briefs rendered from the pack stored now
     s.close()
 
 
@@ -557,3 +560,118 @@ def test_usage_is_recorded_on_its_own_before_the_save(pg_url, panel, plants):
     with pytest.raises(KeyError):
         s.record_usage("1999-01-04", {"cost_usd": 1.0})
     s.close()
+
+
+def test_owner_writes_principles_and_views_but_never_scores_or_edits_them(pg_url):
+    """Migration 0500: owner rows are insert-only (status aside), scores are code-only and frozen once written."""
+    import json
+
+    import psycopg
+    from psycopg.errors import CheckViolation, InsufficientPrivilege, UniqueViolation
+
+    me, other = str(uuid.uuid4()), str(uuid.uuid4())
+    spec = json.dumps({"conditions": [{"series": "z:SPY", "op": "<", "value": -3}], "target": "SPY",
+                       "horizon": 5, "expect": "up"})
+    with psycopg.connect(pg_url, autocommit=True) as c:
+        theirs = c.execute("insert into principles (user_id, statement) values (%s, 'theirs') returning id",
+                           (other,)).fetchone()[0]
+
+        def as_owner(claims=None):
+            c.execute("reset role")
+            c.execute("set role authenticated")
+            c.execute("select set_config('request.jwt.claims', %s, false)",
+                      (json.dumps(claims or {"sub": me, "role": "authenticated"}),))
+            c.execute("select set_config('request.jwt.claim.sub', %s, false)", ((claims or {"sub": me})["sub"],))
+
+        def refused(sql, args=(), err=InsufficientPrivilege):
+            with pytest.raises(err):
+                c.execute(sql, args)
+
+        as_owner()
+        pid = c.execute("insert into principles (statement, test_spec) values ('Big drops bounce', %s) returning id",
+                        (spec,)).fetchone()[0]
+        assert c.execute("select user_id::text, status, in_sample from principles where id = %s",
+                         (pid,)).fetchone() == (me, "draft", None)
+        assert c.execute("select count(*) from principles").fetchone()[0] == 1  # not theirs
+        refused("insert into principles (user_id, statement) values (%s, 'forged')", (other,))
+        refused("insert into principles (statement, in_sample) values ('x', '{}')")
+        refused("insert into principles (statement, status) values ('x', 'supported')")
+        refused("update principles set statement = 'edited' where id = %s", (pid,))
+        refused("update principles set test_spec = '{}' where id = %s", (pid,))
+        refused("update principles set in_sample = '{}' where id = %s", (pid,))
+        refused("delete from principles where id = %s", (pid,))
+        c.execute("update principles set status = 'retired' where id = %s", (pid,))
+        refused("insert into principles (statement, test_spec) values ('x', '[1]')", err=CheckViolation)
+        # A revision is a new row; only your own principle, and only once.
+        new = c.execute("insert into principles (statement, supersedes_id) values ('v2', %s) returning id",
+                        (pid,)).fetchone()[0]
+        refused("insert into principles (statement, supersedes_id) values ('v2b', %s)", (pid,), UniqueViolation)
+        refused("insert into principles (statement, supersedes_id) values ('steal', %s)", (theirs,))
+        # Views: insert-only; a relative call needs a benchmark; scores are not the owner's.
+        vid = c.execute("insert into views (instrument, direction, horizon, reason, cause_type, principle_id) "
+                        "values ('SPY', 'up', 5, 'oversold', 'flows', %s) returning id", (new,)).fetchone()[0]
+        c.execute("insert into views (instrument, benchmark, direction, horizon, reason) "
+                  "values ('SOXX', 'SPY', 'under', 20, 'tariffs')")
+        refused("insert into views (instrument, direction, horizon, reason) values ('SOXX', 'under', 5, 'x')",
+                err=CheckViolation)
+        refused("insert into views (instrument, direction, horizon, reason) values ('SPY', 'up', 5, '  ')",
+                err=CheckViolation)
+        refused("insert into views (instrument, direction, horizon, reason, hit) values ('SPY', 'up', 5, 'x', true)")
+        refused("insert into views (instrument, direction, horizon, reason, principle_id) "
+                "values ('SPY', 'up', 5, 'x', %s)", (theirs,))
+        refused("update views set reason = 'edited' where id = %s", (vid,))
+        refused("update views set hit = true where id = %s", (vid,))
+        refused("delete from views where id = %s", (vid,))
+        # Scores stay code-only on the older learning tables too.
+        refused("insert into principle_tests (principle_id, asof, spec, result) values (%s, '2026-01-02', '{}', '{}')",
+                (pid,))
+        refused("insert into predictions (principle_id, trigger_date, due_date) values (%s, '2026-01-02', '2026-01-09')",
+                (pid,))
+        refused("update predictions set hit = true")
+        # An anonymous sign-in writes nothing.
+        as_owner({"sub": me, "role": "authenticated", "is_anonymous": True})
+        refused("insert into views (instrument, direction, horizon, reason) values ('SPY', 'up', 5, 'x')")
+
+        # The daily job (table owner) fills scores once; the fixed columns hold against it too.
+        c.execute("reset role")
+        c.execute("update principles set in_sample = '{\"cases\": 12}' where id = %s", (pid,))
+        refused("update principles set in_sample = '{\"cases\": 13}' where id = %s", (pid,), CheckViolation)
+        refused("update principles set statement = 'rewritten' where id = %s", (pid,), CheckViolation)
+        c.execute("update views set start_date = '2026-01-02', closes_at = '2026-01-09' where id = %s", (vid,))
+        refused("update views set closes_at = '2026-01-12' where id = %s", (vid,), CheckViolation)
+        c.execute("update views set move = 1.2, hit = true, outcome = '{}', scored_at = now() where id = %s", (vid,))
+        refused("update views set hit = false where id = %s", (vid,), CheckViolation)
+        refused("update views set reason = 'rewritten' where id = %s", (vid,), CheckViolation)
+        assert c.execute("select status from principles where id = %s", (pid,)).fetchone()[0] == "retired"
+
+
+def test_migration_0500_applies_over_rows_written_before_it():
+    """The live learning tables may hold rows from the front end: 0500 keeps them and still applies."""
+    import psycopg
+
+    base = os.environ.get("MCA_TEST_DATABASE_URL")
+    if not base:
+        pytest.skip("set MCA_TEST_DATABASE_URL to run the Postgres tests")
+    name = f"mca_test_{uuid.uuid4().hex[:8]}"
+    with psycopg.connect(base, autocommit=True) as c:
+        c.execute(f"create database {name}")
+    url = psycopg.conninfo.make_conninfo(base, dbname=name)
+    try:
+        with psycopg.connect(url, autocommit=True) as c:
+            c.execute((Path(__file__).parent / "supabase_shim.sql").read_text())
+            before, last = MIGRATIONS[:-1], MIGRATIONS[-1]
+            assert "principles_and_views" in last.name
+            for m in before:
+                c.execute(m.read_text())
+            pid = c.execute("insert into principles (user_id, statement, test_spec) "
+                            "values (gen_random_uuid(), 'old', '[1]') returning id").fetchone()[0]
+            c.execute("insert into predictions (user_id, principle_id, trigger_date, due_date) "
+                      "select user_id, id, '2026-01-02', '2026-01-09' from principles")
+            c.execute(last.read_text())
+            assert c.execute("select statement from principles where id = %s", (pid,)).fetchone() == ("old",)
+            assert c.execute("select count(*) from predictions").fetchone()[0] == 1
+            with pytest.raises(psycopg.errors.CheckViolation):
+                c.execute("update principles set statement = 'edited' where id = %s", (pid,))
+    finally:
+        with psycopg.connect(base, autocommit=True) as c:
+            c.execute(f"drop database {name} with (force)")
