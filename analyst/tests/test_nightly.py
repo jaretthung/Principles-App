@@ -51,7 +51,9 @@ def test_a_complete_day_is_written_by_the_model_once_and_kept(tmp_path, crash):
     assert u["written_by"] == "model" and u["cost_usd"] > 0 and u["attempts"] == 1 and u["searches"] == 1
     assert [x["step"] for x in u["steps"]] == ["research", "research", "write"]
     state = s.brief_state(day)
-    assert state["status"] == "validated" and state["rendered"] and len(state["usage"]) == 1
+    assert state["status"] == "validated" and state["rendered"]
+    assert [x["written_by"] for x in state["usage"]] == ["reserved", "model"]    # W1: reserved, then settled
+    assert state["usage"][1]["settles"] == state["usage"][0]["reservation"]
     assert s.month_spend("2026-12-31T00:00:00Z") == pytest.approx(u["cost_usd"])
     assert s.month_spend("2027-01-01T00:00:00Z") == 0.0
     # a later entry of the same evening keeps it and calls nothing
@@ -59,7 +61,7 @@ def test_a_complete_day_is_written_by_the_model_once_and_kept(tmp_path, crash):
     assert again["action"] == "kept" and again["ok"] and made == [1]
     # --force writes it again, and the usage list keeps both runs' spending
     nightly.run(s, day, factory, force=True, now="2026-12-03T00:30:00Z")
-    assert len(s.brief_state(day)["usage"]) == 2 and made == [1, 1]
+    assert [x["written_by"] for x in s.brief_state(day)["usage"]] == ["reserved", "model"] * 2 and made == [1, 1]
     assert s.month_spend("2026-12-31T00:00:00Z") == pytest.approx(2 * u["cost_usd"])
 
 
@@ -178,7 +180,8 @@ def test_a_paid_run_whose_save_fails_keeps_its_cost(tmp_path, crash, monkeypatch
     # nothing rendered, so the next entry writes it again (and the guard now counts the first run)
     monkeypatch.undo()
     again = nightly.run(s, day, lambda: _client(pack), now="2026-12-02T23:45:00Z")
-    assert again["action"] == "model" and len(s.brief_state(day)["usage"]) == 2
+    assert again["action"] == "model"
+    assert [x["written_by"] for x in s.brief_state(day)["usage"]] == ["reserved", "model", "reserved", "model"]
 
 
 def test_a_failure_after_research_records_what_was_spent(tmp_path, crash):
