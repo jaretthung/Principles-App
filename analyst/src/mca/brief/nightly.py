@@ -70,7 +70,7 @@ def fallback_draft(pack: dict, reason: str) -> dict:
     spy = "{{fact:pack.glance.SPY.move}}. " if "pack.glance.SPY.move" in have else ""
     cards = []
     for c in pack["cards"]:
-        t = card_text(c)
+        t = card_text(c, pack)
         cards.append({**t, "reported": "", "reading": NOT_RESEARCHED, "basis": "unexplained",
                       "cause_type": "none_found", "channel": "", "channel_sourced": False, "via": [],
                       "relation_to_day": "no_day_driver"})

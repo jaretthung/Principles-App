@@ -467,3 +467,30 @@ def test_the_next_events_consensus_is_kept_on_the_live_day_only():
     assert np.isnan(live["actual"]) and live["expected"] == 0.3
     assert np.isnan(replay["actual"]) and np.isnan(replay["expected"])
 
+
+
+def test_checks_store_what_their_z_measures_and_the_fields_facts_need(panel, plants):
+    """Shape change 10: median and z_days on every check; n_stocks on breadth; event_key and unit on a data
+    surprise."""
+    from dataclasses import replace
+
+    from mca.config import Thresholds, Windows
+    from mca.stats import checks
+
+    day = plants.quiet[0]
+    specs = checks.default_specs(Thresholds(), Windows())
+    rets = panel.close.pct_change(fill_method=None)
+    sized = checks.check_size(panel, day, specs["size"], rets, set())
+    assert sized and all({"median", "z_days"} <= set(r.detail) for r in sized)
+    assert {r.detail["z_days"] for r in sized} == {specs["size"].z_lookback}
+    share, have = checks.breadth_series(panel, rets, counts=True)
+    assert 20 <= int(have.at[day]) <= len(panel.tickers()) and np.isfinite(share.at[day])
+    # a release with a consensus: 14 monthly releases, the last today
+    dates = pd.date_range(end=day, periods=14, freq="28D")
+    ev = pd.DataFrame({"event_key": "CPI", "name": "CPI", "date": dates, "actual": np.linspace(0.1, 0.4, 14),
+                       "expected": 0.2, "unit": "%"})
+    got = checks.check_data_surprises(replace(panel, events=ev), dates[-1], specs["data_surprise"])
+    assert len(got) == 1
+    d = got[0].detail
+    assert d["event_key"] == "CPI" and d["unit"] == "%" and d["z_days"] == 13
+    assert d["median"] == pytest.approx(np.median((np.linspace(0.1, 0.4, 14) - 0.2)[:-1]))

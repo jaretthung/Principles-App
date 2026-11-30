@@ -33,7 +33,11 @@ INFERRED_NOTE = ("In this made-up market, the move is consistent with the rest o
                  "but no source says why.")
 
 
-def card_text(card: dict) -> dict:
+def card_text(card: dict, pack: dict | None = None) -> dict:
+    """A card's title and what_happened from its facts. `pack`: for a kind whose lead may have no fact on this
+    card (facts.lead_name falls back to rarity)."""
+    from .facts import lead_name
+
     cid, chk = card["id"], card["check"]
     det = (card.get("lead") or {}).get("detail") or {}
     r = f"card:{cid}"
@@ -66,6 +70,9 @@ def card_text(card: dict) -> dict:
     elif chk == "fear_gauge":
         title = f("move")
         what = f"{f('move')}, while {f('expected')}; {f('rarity')}."
+    elif chk == "under_surface" and pack is not None and lead_name(card, pack) == f"{cid}.measure":
+        title = f"{subj}: {{{{{r}.label}}}}"
+        what = f"{f('measure')}; {f('rarity')}."
     else:
         title = f"{subj}: {{{{{r}.label}}}}"
         what = f"{subj}: {{{{{r}.label}}}}. {f('rarity')}."
@@ -76,7 +83,7 @@ def card_text(card: dict) -> dict:
 
 def sample_draft(pack: dict, example_source: bool = False, inferred: bool = False, watch_next: bool = False) -> dict:
     ch = pack["chance"]
-    cards = [card_text(c) for c in pack.get("cards", [])]
+    cards = [card_text(c, pack) for c in pack.get("cards", [])]
     # A sentence with a fact holds only facts (attribution rule 1), so the verdict stands alone and
     # the leading card is named in a sentence of its own.
     headline = "{{fact:pack.verdict}}."

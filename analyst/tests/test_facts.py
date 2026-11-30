@@ -563,9 +563,10 @@ def test_every_lead_fact_exists_on_its_kind():
             ("under_surface", "news_spike", "data_surprise")]
     for pk in (SIZE, VOL, OWN, PAIR, RUN, DIST, FEAR, *wide):
         c = pk["cards"][0]
-        assert facts.lead_name(c) in {f.name for f in facts.available(pk)}, c["check"]
-    # the three kinds without their own facts yet lead with rarity, said of their display
-    assert facts.lead_name(wide[0]["cards"][0]) == "c1.rarity"
+        assert facts.lead_name(c, pk) in {f.name for f in facts.available(pk)}, c["check"]
+    # with no measure on the card (under_surface) or no facts of their own yet, they lead with rarity, said
+    # of their display
+    assert [facts.lead_name(w["cards"][0], w) for w in wide] == ["c1.rarity"] * 3
     assert [facts.resolve("c1.rarity", w).text for w in wide] == [
         "a reading this extreme in market breadth came on only 2 of the past 2,520 trading days, since 2014",
         "a reading this extreme in market breadth came on only 2 of the 2,520 earlier days with news coverage on "
@@ -587,3 +588,99 @@ def test_writer_lists_the_available_facts_rendered():
     assert "- {{fact:c1.move}} (lead): ABC fell 2.02%" in t and "c1.group" not in t
     body = write_request(SIZE)
     assert any(b["text"] == t for b in body["messages"][0]["content"])
+
+
+# ------------------------------------------------------------------ under the surface (asked when SPY is calm)
+CALM = {"spy_return": 0.0012, "spy_z": 0.41}
+
+
+def _under(subject, detail, value=None, **kw):
+    c = _card("under_surface", {**CALM, **detail}, cid="u1", ticker=None, subject=subject,
+              display={"market:breadth": "market breadth"}.get(subject, subject), **kw)
+    c["members"] = [subject]
+    if value is not None:
+        c["lead"]["value"] = value
+    return c
+
+
+SECTORS = [{"ticker": t, "sector": n, "return": r} for t, n, r in
+           (("XLE", "Energy", 0.021), ("XLK", "Technology", -0.020), ("XLF", "Financials", 0.004))]
+BREADTH = _pack([_under("market:breadth", {"share_up": 0.6123, "expected_share_up": 0.5187, "n_stocks": 487},
+                        value=0.0936)])
+EQW = _pack([_under("market:equal_weight_gap", {"gap": 0.0120})])
+SPREAD = _pack([_under("market:sector_spread", {"spread": 0.041, "best": "XLE", "worst": "XLK"})],
+               sector_table=SECTORS)
+
+
+def test_fact_under_surface_calm():
+    check("u1.calm", BREADTH, [({}, "SPY rose 0.12%, 0.4 usual daily swings from its median day"),
+                               ({f"{D}.spy_return": -0.0012, f"{D}.spy_z": -0.41},
+                                "SPY fell 0.12%, 0.4 usual daily swings from its median day")], f"{D}.spy_z")
+    for patch in ({f"{D}.spy_z": 0.02}, {f"{D}.spy_z": -0.41}, {f"{D}.spy_return": 0.0}):
+        p = copy.deepcopy(BREADTH)
+        for k, v in patch.items():
+            _set(p, k, v)
+        assert "u1.calm" not in {f.name for f in facts.available(p)}, patch
+
+
+def test_fact_breadth_measure_expected_and_gap():
+    check("u1.measure", BREADTH, [({}, "61% of the 487 stocks checked rose")], [f"{D}.share_up", f"{D}.n_stocks"])
+    check("u1.expected", BREADTH, [({}, "SPY's 0.12% rise usually comes with about 52% of the stocks checked rising"),
+                                   ({f"{D}.spy_return": 0.0},
+                                    "an unchanged SPY usually comes with about 52% of the stocks checked rising")],
+          f"{D}.expected_share_up")
+    above = "the share of stocks rising was 9 percentage points above what SPY's move usually implies"
+    check("u1.gap", BREADTH, [({}, above),
+                              ({"cards.0.lead.value": -0.0936, f"{D}.share_up": 0.4251},
+                               above.replace("above", "below"))], "cards.0.lead.value")
+
+
+def test_breadth_shows_one_decimal_when_whole_numbers_would_not_add_up():
+    # 61.4 - 51.6 = 9.8: whole numbers would show 61 - 52 = 9 beside a gap of 10. One decimal on all three.
+    p = copy.deepcopy(BREADTH)
+    for k, v in {f"{D}.share_up": 0.614, f"{D}.expected_share_up": 0.516, "cards.0.lead.value": 0.098}.items():
+        _set(p, k, v)
+    shown = [text(p, f"u1.{n}") for n in ("measure", "expected", "gap")]
+    assert shown[0] == "61.4% of the 487 stocks checked rose"
+    assert shown[1] == "SPY's 0.12% rise usually comes with about 51.6% of the stocks checked rising"
+    assert shown[2] == "the share of stocks rising was 9.8 percentage points above what SPY's move usually implies"
+    # a gap that shows as zero, and an expected share that is not a share, are no fact
+    for patch, gone in (({f"{D}.expected_share_up": 0.6123, "cards.0.lead.value": 0.0}, {"u1.gap"}),
+                        ({f"{D}.expected_share_up": 1.2}, {"u1.measure", "u1.expected", "u1.gap"})):
+        q = copy.deepcopy(BREADTH)
+        for k, v in patch.items():
+            _set(q, k, v)
+        assert not gone & {f.name for f in facts.available(q)}, patch
+
+
+def test_fact_equal_weight_gap():
+    check("u1.measure", EQW, [({}, "RSP beat SPY by 1.20 percentage points"),
+                              ({f"{D}.gap": -0.012}, "RSP lagged SPY by 1.20 percentage points")], f"{D}.gap")
+    p = copy.deepcopy(EQW)
+    _set(p, f"{D}.gap", 0.00004)
+    assert "u1.measure" not in {f.name for f in facts.available(p)}
+    assert facts.lead_name(p["cards"][0], p) == "u1.rarity"
+
+
+def test_fact_sector_spread():
+    want = "the best sector fund, XLE, finished 4.10 percentage points ahead of the worst, XLK"
+    check("u1.measure", SPREAD, [({}, want)], [f"{D}.best", f"{D}.spread"])
+    f = facts.resolve("u1.measure", SPREAD)
+    assert f.owners == {"XLE", "XLK"}
+    assert {"pack.sector_table[ticker=XLE].return", "pack.sector_table[ticker=XLK].return"} <= {x["path"] for x in f.facts}
+    # no fact: a fund with no row in the pack, a tie for best or worst, a spread that shows as zero
+    for patch in ({f"{D}.best": "XLU"}, {"sector_table.2.return": 0.021}, {"sector_table.2.return": -0.020},
+                  {"sector_table.0.return": None}, {f"{D}.spread": 0.00004}):
+        p = copy.deepcopy(SPREAD)
+        for k, v in patch.items():
+            _set(p, k, v)
+        assert "u1.measure" not in {x.name for x in facts.available(p)}, patch
+        assert facts.lead_name(p["cards"][0], p) == "u1.rarity"
+    assert facts.lead_name(SPREAD["cards"][0], SPREAD) == "u1.measure"
+
+
+def test_a_stored_pack_without_the_new_fields_has_no_measure():
+    p = copy.deepcopy(BREADTH)
+    _set(p, f"{D}.n_stocks", _DEL)
+    assert facts.lead_name(p["cards"][0], p) == "u1.rarity"
+    assert "u1.expected" in {f.name for f in facts.available(p)}
