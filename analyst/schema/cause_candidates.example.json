@@ -1,0 +1,112 @@
+{
+  "synthetic": true,
+  "note": "Synthetic panel (mca.synthetic), its chip-crash day; events invented for the example. Shape only: no real prices.",
+  "date": "2023-12-19",
+  "cause_candidates": {
+    "label": "Same-day candidate, not confirmed",
+    "rule": "Listed by coincidence in time and industry, not as explanations. Order: events on the card's own names; then events on same-industry S&P 500 members, rarest move first; then same-industry members among the day's rarest movers; then the day's scheduled releases. Only events after the prior close and before today's close are listed. At most 3 per card; `more` counts the rest.",
+    "cap": 3
+  },
+  "cards": [
+    {
+      "ticker": "NVDA",
+      "cause_candidates": {
+        "items": [
+          {
+            "kind": "peer_event",
+            "label": "Same-day candidate, not confirmed",
+            "event_key": "EARNINGS:AMD",
+            "name": "AMD earnings",
+            "ticker": "AMD",
+            "date": "2023-12-19",
+            "time_et": "bmo",
+            "when": "before the open on 2023-12-19",
+            "peer_by": "industry",
+            "group": "Semiconductors",
+            "return": -0.08563170333380687,
+            "z": -6.1583693138013205,
+            "percentile": 0.9964285714285714,
+            "n_as_extreme": 9,
+            "n_history": 2520
+          },
+          {
+            "kind": "peer_event",
+            "label": "Same-day candidate, not confirmed",
+            "event_key": "EARNINGS:AVGO",
+            "name": "Broadcom earnings",
+            "ticker": "AVGO",
+            "date": "2023-12-18",
+            "time_et": "amc",
+            "when": "after the close on 2023-12-18",
+            "peer_by": "industry",
+            "group": "Semiconductors",
+            "return": -0.06699965983649292,
+            "z": -5.467470010912167,
+            "percentile": 0.9964285714285714,
+            "n_as_extreme": 9,
+            "n_history": 2520
+          },
+          {
+            "kind": "peer_move",
+            "label": "Same-day candidate, not confirmed",
+            "ticker": "QCOM",
+            "peer_by": "industry",
+            "group": "Semiconductors",
+            "return": -0.07734445338241824,
+            "z": -6.115967231891031,
+            "percentile": 0.9988095238095238,
+            "n_as_extreme": 3,
+            "n_history": 2520
+          }
+        ],
+        "more": 2,
+        "peers_by": "industry",
+        "peer_group": "Semiconductors",
+        "peers": 4
+      }
+    },
+    {
+      "ticker": "XLV",
+      "cause_candidates": {
+        "items": [
+          {
+            "kind": "release",
+            "label": "Same-day candidate, not confirmed",
+            "event_key": "CPI",
+            "name": "Consumer Price Index",
+            "ticker": null,
+            "date": "2023-12-19",
+            "time_et": "08:30",
+            "when": "08:30 New York time on 2023-12-19"
+          }
+        ],
+        "more": 0,
+        "peers_by": "fund_sector",
+        "peer_group": "Health Care",
+        "peers": 8,
+        "peer_note": "the largest S&P 500 members in Health Care by index weight, standing in for the fund's holdings, which are not stored"
+      }
+    },
+    {
+      "ticker": "SPY",
+      "cause_candidates": {
+        "items": [
+          {
+            "kind": "release",
+            "label": "Same-day candidate, not confirmed",
+            "event_key": "CPI",
+            "name": "Consumer Price Index",
+            "ticker": null,
+            "date": "2023-12-19",
+            "time_et": "08:30",
+            "when": "08:30 New York time on 2023-12-19"
+          }
+        ],
+        "more": 0,
+        "peers_by": null,
+        "peer_group": null,
+        "peers": 0
+      }
+    }
+  ]
+}
