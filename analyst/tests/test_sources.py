@@ -76,6 +76,17 @@ def test_fred_release_calendar_keeps_key_releases(answer):
     assert list(df["event_key"]) == ["CPI"] and df.at[0, "time_et"] == "08:30"
 
 
+def test_fred_release_names_with_a_statistical_release_code_still_match(answer):
+    # The ALFRED probe (2026-11-30) found no INDUSTRIAL_PRODUCTION dates: FRED names it with its "G.17" code.
+    answer["payload"] = {"release_dates": [
+        {"release_id": 13, "release_name": "G.17 Industrial Production and Capacity Utilization", "date": "2025-04-16"},
+        {"release_id": 998, "release_name": "Industrial Production and Capacity Utilization Survey", "date": "2025-04-16"},
+        {"release_id": 997, "release_name": "Regional Consumer Price Index", "date": "2025-04-16"},
+    ]}
+    df = fred.release_dates("k", "2025-04-01", "2025-04-30")
+    assert list(df["event_key"]) == ["INDUSTRIAL_PRODUCTION"] and df.at[0, "time_et"] == "09:15"
+
+
 def test_treasury_csv():
     csv = 'Date,"1 Mo","3 Mo","2 Yr","10 Yr","30 Yr"\n04/04/2025,4.36,4.32,3.68,4.01,4.41\n04/03/2025,4.35,4.31,3.71,4.06,4.52\n'
     df = treasury.parse(csv)

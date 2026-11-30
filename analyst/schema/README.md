@@ -503,7 +503,7 @@ account, add a migration that revokes select on those two columns from the
 signed-in role (a column-level revoke, keeping the row policy), and check the
 reading view reads only `rendered`, `text_final`, `status` and `pack_hash`.
 
-## Principles and market views (migration 20261129000500, not applied)
+## Principles and market views (migration 20261129000500, applied 2026-11-30)
 
 ### Who the owner is
 

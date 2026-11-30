@@ -85,4 +85,7 @@ def render(res: dict) -> str:
         lags = ",".join("-" if x is None else str(x) for x in r["lag_days"])
         lines.append(f"{sid:<17}{r['event']:<23}{r['same_day']:>4}/{r['checked']:<4}  {lags:<40}"
                      f"{r['first_prints']:>12}  {r['verdict']}")
+        late = [f"{d} ({'none' if x is None else f'+{x}'})" for d, x in zip(r["releases"], r["lag_days"]) if x != 0]
+        if late:   # which release dates had no vintage that day: a calendar or a FRED question, read the dates
+            lines.append(f"{'':<17}not same day: {', '.join(late)}")
     return "\n".join(lines)

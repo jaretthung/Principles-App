@@ -44,6 +44,17 @@ def series(series_id: str, key: str, start: str | date | None = None) -> pd.Seri
     return s.sort_index()
 
 
+def _key_release(name: str | None) -> str | None:
+    """The KEY_RELEASES name this FRED release name is, or None. FRED prefixes some releases with the
+    Federal Reserve's statistical-release code ("G.17 Industrial Production and Capacity Utilization")."""
+    if not name:
+        return None
+    if name in KEY_RELEASES:
+        return name
+    code, _, rest = name.partition(" ")
+    return rest if rest in KEY_RELEASES and code[:1].isalpha() and "." in code else None
+
+
 def release_dates(key: str, start: str | date, end: str | date) -> pd.DataFrame:
     """Scheduled dates of the key releases between start and end."""
     rows, offset = [], 0
@@ -57,8 +68,8 @@ def release_dates(key: str, start: str | date, end: str | date) -> pd.DataFrame:
         offset += 1000
     out = []
     for r in rows:
-        name = r.get("release_name")
-        if name in KEY_RELEASES:
+        name = _key_release(r.get("release_name"))
+        if name:
             k, t = KEY_RELEASES[name]
             out.append({"event_key": k, "name": name, "date": pd.Timestamp(r["date"]), "time_et": t,
                         "source": "fred", "source_url": f"https://fred.stlouisfed.org/releases/calendar"})

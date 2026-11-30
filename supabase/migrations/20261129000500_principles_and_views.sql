@@ -1,4 +1,4 @@
--- The owner writes claims and views; code scores them. Draft: not applied.
+-- The owner writes claims and views; code scores them.
 --
 -- Rule: the owner authors words and specs, never scores. Every row the owner
 -- writes is fixed once written (a change is a new row linked to the old one),
