@@ -545,6 +545,22 @@ def cmd_write(a, s):
     return 0
 
 
+def _candidate_lines(pack: dict) -> list[str]:
+    """One line per card: its same-day cause candidates (stats/candidates.py), as listed in the pack."""
+    out = []
+    for c in pack.get("cards") or []:
+        cc = c.get("cause_candidates")
+        if cc is None:
+            continue
+        items = [f"{i['kind']} {i.get('event_key') or i.get('ticker')}" + (f" ({i['when']})" if i.get("when") else "")
+                 for i in cc.get("items") or []]
+        peers = f"peers: {cc.get('peers_by')} {cc.get('peer_group')} ({cc.get('peers')})" if cc.get("peers_by") else "no peers"
+        more = f" +{cc['more']} more" if cc.get("more") else ""
+        name = c.get("display") or c.get("ticker") or c.get("id")
+        out.append(f"{name}: {'; '.join(items) or 'none'}{more} | {peers}")
+    return out
+
+
 def cmd_evalpacks(a, s) -> int:
     """Each evaluation day's pack, rebuilt in memory with today's code from stored data (_recomputed_pack), to
     reports/evalpacks/<date>.json with an index. Read-only on the store: an evaluation day is never saved, so
@@ -578,6 +594,10 @@ def cmd_evalpacks(a, s) -> int:
                "facts_missing": {k: len(v) for k, v in no_facts.items()}}
         index.append(row)
         print(f"{day}: {row['cards']} cards, {row['verdict']}, timing {timing or '-'}; {how}")
+        for line in _candidate_lines(pack):
+            print(f"  {line}")
+        if a.log_packs:   # the run's artifact may be out of reach; the log is not
+            print(f"PACK {day} {json.dumps(pack, separators=(',', ':'))}")
     (out / "index.json").write_text(json.dumps({"days": index}, indent=1) + "\n")
     print(f"wrote {len(days) - missing} of {len(days)} packs to {out} (nothing saved to the store)")
     return 0 if missing < len(days) else 1
@@ -1024,6 +1044,7 @@ def main(argv: list[str] | None = None) -> int:
                                           "reports/evalpacks/ (read-only on the store)")
     ep.add_argument("dates", nargs="*", help="YYYY-MM-DD (default: the fixed evaluation days)")
     ep.add_argument("--reports", default="reports")
+    ep.add_argument("--log-packs", action="store_true", help="also print each pack as one JSON line (PACK <date> ...)")
     ep.set_defaults(fn=cmd_evalpacks)
     cs = sub.add_parser("causes", help="what followed each stored cause: brief labels and scheduled releases "
                                        "against same-size moves (read-only on the store)")

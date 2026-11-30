@@ -298,3 +298,15 @@ def test_the_high_case_prices_rereads_as_cache_reads_with_a_margin(pack):
     assert "cache-read rate" in cost.ASSUMPTIONS["rereads"]["high"]
     small = writer.build_requests(pack)
     assert small["search_cap"]["why"] is None and small["search_cap"]["used"] == writer.search_cap(len(pack["cards"]))
+
+
+def test_cause_candidates_reach_the_research_step_as_leads_never_as_causes(pack):
+    """The planner, 2026-11-30: the writer gets each card's cause_candidates as leads to search, never as facts;
+    the validator still requires a cited source for anything in `reported` (test_brief)."""
+    research, write = (c["body"] for c in writer.build_requests(pack)["calls"])
+    text = research["messages"][0]["content"][0]["text"]
+    assert text.count('"cause_candidates"') >= len(pack["cards"])            # every card's list is in the prompt
+    assert '"Same-day candidate, not confirmed"' in text or not any(c["cause_candidates"]["items"] for c in pack["cards"])
+    assert "leads to search" in writer.RESEARCH_SYSTEM and "is not a cause" in writer.RESEARCH_SYSTEM
+    system = write["system"][0]["text"] if isinstance(write["system"], list) else write["system"]
+    assert "never state one in `reported` unless a source in the research notes states it" in system

@@ -106,6 +106,12 @@ rebalancing, options expiry). Say which drivers you checked and found nothing fo
 A card's move may simply be the day's cause reaching it (a fund falling with the market on the day's news); \
 say so when the sources show it, and still look for anything specific to the card.
 
+Each card carries cause_candidates: events and moves that happened in the same window and touch the same \
+company, industry or the whole market, listed by code because they coincide in time, not because anything \
+shows they explain the move. Treat them as leads to search: check the first ones with a search where the \
+budget allows, and report what a source says about them. A candidate no source connects to the move is not \
+a cause; say "not confirmed" for it, or leave it out.
+
 Never repeat a query: each search must differ from every earlier one in what it asks. Keep to the day and the \
 cards in the pack, and stay within the search budget."""
 
@@ -153,6 +159,9 @@ the day's cause stated above it, that is still informative.
 When the basis is "reported", give cause_time: either a scheduled event from the pack (by its \
 event_key), or the cited source's own publication time as the notes give it (precision "minute" with a \
 time and its zone, or "day" with only a date). Never use a search result's page age.
+
+A card's cause_candidates are leads the research step was asked to check, never findings: do not treat one \
+as a cause, and never state one in `reported` unless a source in the research notes states it, cited.
 
 List in `sources` only sources from the research notes, with their url, title and publisher exactly as \
 given there, numbered by their order in the list; cite each one you list.
