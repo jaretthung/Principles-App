@@ -120,7 +120,7 @@ test("at 360px every written brief fits without sideways scrolling", async ({ pa
   await expectNoA11yViolations(page);
 });
 
-test("what drove the day follows the summary, with its report, channel and timing line", async ({ page }) => {
+test("what drove the day follows the summary, with its report and channel, and no timing line", async ({ page }) => {
   const r = briefOf("2023-12-19");
   const d = r.day_cause;
   expect([d.basis, d.channel_sourced, d.cause_fit?.verdict]).toEqual(["reported", true, "unchecked"]);
@@ -133,7 +133,8 @@ test("what drove the day follows the summary, with its report, channel and timin
   await expect(day.getByTestId("reported")).toContainText(text(d.reported));
   await expect(day.getByTestId("reported").getByTestId("channel")).toHaveText(text(d.channel));
   await expect(day.getByTestId("reading")).toHaveCount(0);
-  await expect(day.getByTestId("cause-timing")).toHaveText(`Timing of this cause not confirmed: ${d.cause_fit!.reason}.`);
+  // The day's cause is never timed against one instrument: no timing line, though its fit says unchecked.
+  await expect(day.getByTestId("cause-timing")).toHaveCount(0);
   const afterSummary = await page.evaluate(() => {
     const summary = document.querySelector(".brief__summary")!;
     return !!(summary.compareDocumentPosition(document.querySelector('[data-testid="day-cause"]')!) & Node.DOCUMENT_POSITION_FOLLOWING);

@@ -21,7 +21,8 @@ export function BriefTop({ brief, jump }: { brief: Rendered; jump?: { to: string
       )}
       <section className="day-cause" aria-labelledby="day-cause-title" data-testid="day-cause" data-basis={brief.day_cause.basis}>
         <h3 id="day-cause-title" className="day-cause__head">{brief.day_cause.label}</h3>
-        <CauseBody cause={brief.day_cause} sources={brief.sources} />
+        {/* No timing line: the day's cause is never timed against one instrument, so it would show every day. */}
+        <CauseBody cause={brief.day_cause} sources={brief.sources} timed={false} />
       </section>
       {jump && <p className="brief__jump" data-testid="brief-jump"><JumpLink to={jump.to}>{jump.text}</JumpLink></p>}
     </section>
@@ -97,9 +98,12 @@ const has = (segs: unknown[]) => segs.length > 0;
  * reading never share a block: the reported block has a solid rule, the
  * reading a dashed one under its label, so inference is never taken for a
  * sourced cause. The channel (how the cause reached the price) goes with the
- * reported block only when a source states it.
+ * reported block only when a source states it. A card says when its cause's
+ * timing was not confirmed; the day's cause (`timed` false) never does.
  */
-function CauseBody({ cause, sources, relation }: { cause: Cause; sources: Rendered["sources"]; relation?: Relation }) {
+function CauseBody({
+  cause, sources, relation, timed = true,
+}: { cause: Cause; sources: Rendered["sources"]; relation?: Relation; timed?: boolean }) {
   const type = CAUSE_TYPE_TEXT[cause.cause_type];
   const rel = relation ? RELATION_TEXT[relation] : null;
   const channelReported = cause.channel_sourced && has(cause.channel);
@@ -107,7 +111,7 @@ function CauseBody({ cause, sources, relation }: { cause: Cause; sources: Render
   const reported = has(cause.reported) || channelReported;
   const reading = has(cause.reading) || channelRead;
   const fit = cause.cause_fit;
-  const timing = fit && FIT_WARNINGS.includes(fit.verdict) ? (
+  const timing = timed && fit && FIT_WARNINGS.includes(fit.verdict) ? (
     <p className="cause-timing" data-testid="cause-timing">
       Timing of this cause not confirmed{fit.reason ? `: ${fit.reason}` : ""}.
     </p>

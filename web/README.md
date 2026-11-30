@@ -77,8 +77,9 @@ A cause, the day's or a card's, is drawn in two blocks that never mix:
   on a card, its **place in the day** (`relation_to_day`). `none_found` and
   `no_day_driver` show no label, since the basis and the day's cause already
   say so. `via` is data only and never shown.
-- When the cause's timing is `unclear`, `unchecked` or `stale`, one line says
-  the timing was not confirmed, with the reason.
+- When a card's cause timing is `unclear`, `unchecked` or `stale`, one line
+  says the timing was not confirmed, with the reason. The day's cause has no
+  such line: it is never timed against one instrument, so it would show every day.
 
 The written card is joined to the pack card by id. When a day has no written
 brief, the page is exactly the statistics-only page.

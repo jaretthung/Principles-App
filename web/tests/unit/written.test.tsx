@@ -318,6 +318,12 @@ describe("a cause: what a source reported, and our reading, never in one block",
     expect(textOf(out)).toContain("Timing of this cause not confirmed: the cause has no time.");
   });
 
+  it("never gives the day's cause a timing line: it is not timed against one instrument", () => {
+    const r2 = rowOf("2023-12-19").rendered as Rendered;
+    expect(r2.day_cause.cause_fit?.verdict).toBe("unchecked");
+    expect(html(<BriefTop brief={r2} />)).not.toContain("cause-timing");
+  });
+
   it("says nothing extra about timing when the cause fits", () => {
     expect(why(sourced)).not.toContain("cause-timing");
   });
