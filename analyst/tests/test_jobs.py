@@ -675,16 +675,19 @@ def test_only_universe_names_and_current_members_must_have_a_close(tmp_path, fak
     assert any("OLDCO" in r for r in store.load_pack(day)["completeness"]["reasons"])
 
 
-def test_a_rebuild_unflags_a_member_that_left_and_keeps_its_row(tmp_path, fake_sources):
-    """G3-1. is_sp500 follows the current member list when it was fetched; a failed fetch changes no flag."""
+def test_a_rebuild_unflags_a_member_that_left_and_keeps_its_row(tmp_path, fake_sources, monkeypatch):
+    """G3-1. is_sp500 follows a trusted member list; a failed fetch changes no flag; changes are logged."""
+    monkeypatch.setattr(jobs, "MEMBERS_MIN", 1)     # the synthetic list is short
     store = CacheStore(tmp_path / "cache")
     _extra(store, True)
     meta = jobs.build_instruments(lambda *_: None)
     assert "OLDCO" not in meta.index and meta.attrs["members_fetched"]
     failed = meta.copy()
     failed.attrs = {}                       # as when the member list could not be fetched
-    jobs.save_instruments(store, failed, lambda *_: None)
+    first = []
+    jobs.save_instruments(store, failed, first.append)
     assert bool(store.instruments().at["OLDCO", "is_sp500"])
+    assert any("new S&P 500 members, flagged:" in m for m in first)     # flags set are logged too
     logged = []
     jobs.save_instruments(store, meta, logged.append)
     stored = store.instruments()
@@ -692,3 +695,32 @@ def test_a_rebuild_unflags_a_member_that_left_and_keeps_its_row(tmp_path, fake_s
     assert any("unflagged: OLDCO" in m for m in logged)
     members = meta.index[meta["is_sp500"].fillna(False).astype(bool)]
     assert len(members) and stored.loc[members, "is_sp500"].astype(bool).all()
+
+
+def test_an_untrusted_member_list_clears_no_flag(tmp_path, fake_sources):
+    """A fetched list outside 480-520 names (the synthetic one is short) keeps every stored flag."""
+    store = CacheStore(tmp_path / "cache")
+    _extra(store, True)
+    meta = jobs.build_instruments(lambda *_: None)
+    uni = meta.index[meta["in_universe"].fillna(False).astype(bool)][0]
+    store.upsert_instruments(meta.loc[[uni]].assign(is_sp500=True))   # stored as a member
+    logged = []
+    jobs.save_instruments(store, meta, logged.append)
+    stored = store.instruments()
+    assert bool(stored.at["OLDCO", "is_sp500"]) and bool(stored.at[uni, "is_sp500"])
+    assert any("outside 480-520: no flag is cleared" in m for m in logged)
+
+
+def test_a_rebuild_that_would_unflag_too_many_is_refused(tmp_path, fake_sources, monkeypatch):
+    monkeypatch.setattr(jobs, "MEMBERS_MIN", 1)
+    store = CacheStore(tmp_path / "cache")
+    for i in range(jobs.MAX_UNFLAG + 1):
+        store.upsert_instruments(pd.DataFrame({"name": [f"Gone {i}"], "asset_class": ["stock"], "is_sp500": [True],
+                                               "in_universe": [False], "exchange": ["US"]}, index=[f"GONE{i}"]))
+    before = store.instruments()
+    meta = jobs.build_instruments(lambda *_: None)
+    logged = []
+    with pytest.raises(jobs.MembershipError):
+        jobs.save_instruments(store, meta, logged.append)
+    assert "refused" in logged[-1] and "GONE0" in logged[-1] and "Nothing written" in logged[-1]
+    pd.testing.assert_frame_equal(store.instruments(), before)      # nothing written

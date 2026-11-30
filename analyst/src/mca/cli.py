@@ -568,7 +568,11 @@ def cmd_history_test(a, s):
 
 
 def cmd_sectors(a, s):
-    jobs.save_instruments(_store(s), jobs.build_instruments())
+    try:
+        jobs.save_instruments(_store(s), jobs.build_instruments())
+    except jobs.MembershipError as e:
+        print(f"sectors: {e}")
+        return 1
     return 0
 
 

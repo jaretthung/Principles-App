@@ -68,20 +68,52 @@ def build_instruments(log_fn=print) -> pd.DataFrame:
     return meta
 
 
+MEMBERS_MIN, MEMBERS_MAX = 480, 520   # a fetched S&P 500 list outside this is not trusted to clear flags
+MAX_UNFLAG = 15                        # more departures than this in one rebuild is refused, not applied
+
+
+class MembershipError(RuntimeError):
+    """A rebuild would unflag more S&P 500 members than one rebuild plausibly should."""
+
+
 def save_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> None:
-    """Upsert the lookup table. When the member list was fetched, a stored name flagged is_sp500 that is
-    no longer on it is unflagged (its row is kept): the bulk-missing check covers current members only."""
-    if meta.attrs.get("members_fetched"):
-        old = store.instruments()
-        if not old.empty and "is_sp500" in old.columns:
-            flagged = old["is_sp500"].fillna(False).astype(bool)
-            gone = old.index[flagged & ~old.index.isin(meta.index)]
-            if len(gone):
-                rows = old.loc[gone].copy()
-                rows["is_sp500"] = False
-                meta = pd.concat([meta, rows[[c for c in meta.columns if c in rows.columns]]])
-                log_fn(f"  no longer S&P 500 members, unflagged: {', '.join(sorted(gone))}")
-    store.upsert_instruments(meta)
+    """Upsert the lookup table, keeping is_sp500 equal to the current member list.
+
+    Flags are cleared only when the member list was fetched and holds MEMBERS_MIN to MEMBERS_MAX names;
+    otherwise every stored flag is kept. A rebuild that would unflag more than MAX_UNFLAG names raises
+    MembershipError and writes nothing. Every flag change is logged, both ways. Rows are never deleted.
+    """
+    old = store.instruments()
+    was = (old["is_sp500"].fillna(False).astype(bool) if not old.empty and "is_sp500" in old.columns
+           else pd.Series(dtype=bool))
+    new = meta.copy()
+    new["is_sp500"] = new["is_sp500"].fillna(False).astype(bool) if "is_sp500" in new.columns else False
+    n_members = int(new["is_sp500"].sum())
+    trusted = bool(meta.attrs.get("members_fetched")) and MEMBERS_MIN <= n_members <= MEMBERS_MAX
+    if not trusted:
+        if meta.attrs.get("members_fetched"):
+            log_fn(f"  the fetched S&P 500 list has {n_members} names, outside {MEMBERS_MIN}-{MEMBERS_MAX}: "
+                   "no flag is cleared")
+        keep = [t for t in new.index if t in was.index and was[t] and not new.at[t, "is_sp500"]]
+        new.loc[keep, "is_sp500"] = True
+    else:
+        gone = was.index[was & ~was.index.isin(new.index)]
+        if len(gone):
+            rows = old.loc[gone].copy()
+            rows["is_sp500"] = False
+            new = pd.concat([new, rows[[c for c in new.columns if c in rows.columns]]])
+    before = was.reindex(new.index).fillna(False).astype(bool)
+    off = sorted(new.index[before & ~new["is_sp500"]])
+    on = sorted(new.index[~before & new["is_sp500"]])
+    if len(off) > MAX_UNFLAG:
+        log_fn(f"  refused: this rebuild would unflag {len(off)} S&P 500 members (more than {MAX_UNFLAG}): "
+               f"{', '.join(off)}. Nothing written.")
+        raise MembershipError(f"{len(off)} members would be unflagged (limit {MAX_UNFLAG})")
+    if off:
+        log_fn(f"  no longer S&P 500 members, unflagged: {', '.join(off)}")
+    if on and not was.empty:
+        log_fn(f"  new S&P 500 members, flagged: {', '.join(on)}")
+    store.upsert_instruments(new)
 
 
 # ---------------------------------------------------------------- bootstrap
