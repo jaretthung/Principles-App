@@ -133,14 +133,15 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
       {cands && (
         <section className="candidates" aria-labelledby={`${id}-cands`} data-testid="cause-candidates">
           <h3 id={`${id}-cands`}>Also on this day</h3>
-          <ul>
+          {cands.items.length === 0 && <p className="quiet-line">No same-day candidates were found.</p>}
+          {cands.items.length > 0 && <ul>
             {cands.items.map((it, k) => (
               <li key={k} data-kind={it.kind}>
                 <span className="candidates__label">{typeof it.label === "string" && it.label ? it.label : CANDIDATE_LABEL}:</span>{" "}
                 {candidateSentence(it)}.
               </li>
             ))}
-          </ul>
+          </ul>}
           {cands.more > 0 && <p className="quiet-line">{num(cands.more, 0)} more found, not listed.</p>}
           {cands.peerNote && <p className="quiet-line" data-testid="peer-note">{cands.peerNote}</p>}
         </section>

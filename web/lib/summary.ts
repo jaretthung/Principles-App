@@ -73,13 +73,15 @@ export function rarityBadge(r: Rarity, nHistory?: number): string | null {
 /** The fixed label for a code-only cause candidate. Never reworded as a cause. */
 export const CANDIDATE_LABEL = "Same-day candidate, not confirmed";
 
-/** The candidates a card carries, read defensively: older packs have none, and any other shape shows nothing. */
+/**
+ * The candidates a card carries, read defensively: null for older packs and
+ * any other shape; a list (perhaps empty) when the pack looked and says so.
+ */
 export function candidatesOf(card: Card): { items: CandidateItem[]; more: number; peerNote?: string } | null {
   const c = (card as { cause_candidates?: unknown }).cause_candidates;
   if (!c || typeof c !== "object" || !Array.isArray((c as CardCandidates).items)) return null;
   const cc = c as CardCandidates;
   const items = cc.items.filter((i) => i && typeof i === "object" && candidateSentence(i) !== null);
-  if (items.length === 0) return null;
   return {
     items,
     more: typeof cc.more === "number" && cc.more > 0 ? cc.more : 0,
@@ -121,8 +123,8 @@ const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** The first candidate, for the closed tile's cause line. */
 export function candidateText(card: Card): string | null {
-  const c = candidatesOf(card);
-  return c ? candidateSentence(c.items[0]!) : null;
+  const first = candidatesOf(card)?.items[0];
+  return first ? candidateSentence(first) : null;
 }
 
 export type CauseLine =

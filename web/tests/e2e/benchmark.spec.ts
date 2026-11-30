@@ -12,6 +12,8 @@ const stateOf = (date: string) => packs.briefs.find((b) => b.date === date)!.dat
 const NOTICES = ["benchmark-gap", "benchmark-earlier", "benchmark-unchecked"];
 
 async function expectNoA11yViolations(page: Page) {
+  // Let a detail panel finish sliding in: mid-fade, text is measured at part opacity.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
@@ -21,7 +23,7 @@ async function expectOnly(page: Page, testId: string | null) {
   for (const id of NOTICES) await expect(page.getByTestId(id), id).toHaveCount(id === testId ? 1 : 0);
 }
 
-test("a gap today is a notice, with the chance panel after the cards, with today's sentence", async ({ page }) => {
+test("a gap today is a compact notice above the cards, with today's sentence", async ({ page }) => {
   expect(stateOf("2024-10-11")).toMatchObject({ state: "gap", state_today: "gap" });
   await page.goto("/days/2024-10-11");
   await expectOnly(page, "benchmark-gap");
@@ -32,12 +34,12 @@ test("a gap today is a notice, with the chance panel after the cards, with today
   await expect(notice.locator("li").nth(0)).toHaveText("SPY closed 0.61% below the S&P 500 (SPY +2.58%, S&P 500 +3.19%, rebuilt from its members).");
   await expect(notice.locator("li").nth(1)).toContainText("as published by FRED (SP500))");
   await expect(notice).toContainText("The checks use SPY as a stand-in for the S&P 500");
-  // Notices sit with the chance panel, after the cards (phase 3 order).
-  const after = await page.evaluate(() => {
+  // A gap today changes how to read the cards, so it comes before them.
+  const before = await page.evaluate(() => {
     const n = document.querySelector('[data-testid="benchmark-gap"]')!;
-    return n.compareDocumentPosition(document.querySelector("section.chance")!) & Node.DOCUMENT_POSITION_PRECEDING;
+    return n.compareDocumentPosition(document.querySelector('[data-testid="cards"]')!) & Node.DOCUMENT_POSITION_FOLLOWING;
   });
-  expect(after).toBeTruthy();
+  expect(before).toBeTruthy();
   await expectNoA11yViolations(page);
 });
 

@@ -174,12 +174,13 @@ export default async function DayPage({ params, searchParams }: Props) {
       )}
       {openRef && (
         <DetailPanel key={`ref-${openRef.id}`} closeHref={dayHref} returnTo={`ctx-${openRef.id}`} label="More about the day">
-          <section className="detail-ref" aria-labelledby="panel-title" data-testid={`ref-${openRef.id}`}>
+          {/* The dialog is the region, named by this heading; a second region with the same name would be noise. */}
+          <div className="detail-ref" data-testid={`ref-${openRef.id}`}>
             <h2 id="panel-title" tabIndex={-1}>
               <span id={sectionTitleId(openRef.id)}>{openRef.title}</span>
             </h2>
             <div className="ctx__body">{openRef.body}</div>
-          </section>
+          </div>
         </DetailPanel>
       )}
     </div>

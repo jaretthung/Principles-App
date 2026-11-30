@@ -8,13 +8,16 @@ const text = (segs: { text: string }[]) => segs.map((s) => s.text).join("");
 const briefOf = (date: string) => written.briefs.find((b) => b.date === date)!.rendered;
 
 async function expectNoA11yViolations(page: Page) {
+  // Let a detail panel finish sliding in: mid-fade, text is measured at part opacity.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
-/** Cards are closed by default (phase 3); open their evidence so role queries can see it. */
-async function openCards(page: Page) {
-  for (const s of await page.locator("details.card__more > summary").all()) await s.click();
+/** A card's detail panel, at its own URL. */
+async function panelFor(page: Page, date: string, id: string) {
+  await page.goto(`/days/${date}?card=${id}`);
+  return page.getByTestId("detail-panel");
 }
 
 async function expectNoSidewaysScroll(page: Page) {
@@ -30,23 +33,25 @@ test("a day with a written brief leads with its headline, then each card's own w
   await expect(brief.getByRole("heading", { level: 2 })).toHaveText(text(r.headline));
   await expect(brief).toContainText(text(r.summary));
 
-  const cards = page.locator("article.card");
+  const cards = page.locator("article.tile");
   await expect(cards).toHaveCount(r.cards.length);
-  await openCards(page);
   for (const [i, c] of r.cards.entries()) {
-    const card = cards.nth(i);
-    await expect(card).toHaveAttribute("data-card-id", c.id);
-    // Closed, the card's line carries the brief's title; its heading is the display name.
-    await expect(card.getByTestId("card-takeaway")).toHaveText(text(c.title));
-    await expect(card.getByTestId("what-happened")).toHaveText(text(c.what_happened));
-    await expect(card.getByTestId("basis")).toHaveText(c.basis_text);
+    // The tile carries the brief's title as its gist; its heading is the display name.
+    await expect(cards.nth(i)).toHaveAttribute("data-card-id", c.id);
+    await expect(cards.nth(i).getByTestId("card-takeaway")).toHaveText(text(c.title));
   }
-  // "No cause found" reads as an outcome, not a fault.
-  await expect(page.getByTestId("basis").first()).toHaveText("No cause found");
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
   await expect(page.getByTestId("brief-withheld")).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("[?]");
   // A number in the prose is ordinary, copyable text in tabular figures; no placeholder ever shows.
-  const value = page.locator("#card-size-acn .seg-value").filter({ hasText: "7.73%" }).first();
+  // In each card's panel: its own words, then its basis. "No cause found" reads as an outcome, not a fault.
+  for (const c of r.cards) {
+    const panel = await panelFor(page, "2024-10-11", c.id);
+    await expect(panel.getByTestId("what-happened")).toHaveText(text(c.what_happened));
+    await expect(panel.getByTestId("basis")).toHaveText(c.basis_text);
+  }
+  await page.goto("/days/2024-10-11?card=size-acn");
+  const value = page.locator("dialog .seg-value").filter({ hasText: "7.73%" }).first();
   await expect(value).toHaveCSS("font-variant-numeric", /tabular-nums/);
   await expect(page.locator("main")).not.toContainText("[?]");
   // What to watch next carries a fact from the pack, a clause code wrote, shown as given; no sources today.
@@ -58,7 +63,7 @@ test("a day with a written brief leads with its headline, then each card's own w
   await expect(page.getByTestId("brief-sources")).toHaveCount(0);
   // The brief ends after the cards: watch-next follows the last card.
   const order = await page.evaluate(() => {
-    const last = [...document.querySelectorAll("article.card")].pop()!;
+    const last = [...document.querySelectorAll("article.tile")].pop()!;
     const w = document.querySelector('[data-testid="watch-next"]')!;
     return last.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING;
   });
@@ -70,14 +75,14 @@ test("on 2024-07-16 the first card's cause is inferred, and the pair is named in
   const c = briefOf("2024-07-16").cards[0]!;
   expect(c.basis).toBe("inferred");
   await page.goto("/days/2024-07-16");
-  const card = page.locator("article.card").first();
-  await expect(card).toHaveAttribute("data-card-id", c.id);
-  await openCards(page);
+  await expect(page.locator("article.tile").first()).toHaveAttribute("data-card-id", c.id);
+  await expect(page.locator("article.tile").first().getByRole("heading", { level: 3 })).toHaveText("SPY and TLT");
+  const card = await panelFor(page, "2024-07-16", c.id);
   await expect(card.getByTestId("written-why")).toHaveAttribute("data-basis", "inferred");
   await expect(card.getByTestId("basis")).toHaveText(c.basis_text);
   await expect(card.getByTestId("card-takeaway")).toHaveText(text(c.title));
-  await expect(card.getByRole("heading", { level: 3 })).toHaveText("SPY and TLT");
-  await expect(card.getByRole("heading", { level: 4, name: `Why: ${text(c.title)}` })).toBeAttached();
+  await expect(card.getByRole("heading", { level: 2 })).toHaveText("SPY and TLT");
+  await expect(card.getByRole("heading", { level: 3, name: `Why: ${text(c.title)}` })).toBeAttached();
   await expectNoA11yViolations(page);
 });
 
@@ -85,7 +90,7 @@ test("no card on any day prints a raw subject id", async ({ page }) => {
   for (const b of written.briefs) {
     await page.goto(`/days/${b.date}`);
     // Ids look like "SPY|TLT" or "PEP:200d"; prose uses the card's display name.
-    for (const name of await page.locator("article.card h3, article.card h4").allTextContents()) {
+    for (const name of await page.locator("article.card h2, article.card h3").allTextContents()) {
       expect(name, b.date).not.toMatch(/\||:\d+d\b/);
     }
   }
@@ -94,9 +99,7 @@ test("no card on any day prints a raw subject id", async ({ page }) => {
 test("on 2023-12-19 each citation links to its source; the list is in reading order, each dated by its status", async ({ page }) => {
   const sources = briefOf("2023-12-19").sources;
   expect(sources.map((x) => x.date_status)).toEqual(["confirmed", "from the link", "not confirmed"]);
-  await page.goto("/days/2023-12-19");
-  const card = page.locator("#card-own-way-smh");
-  await openCards(page);
+  const card = await panelFor(page, "2023-12-19", "own-way-smh");
   await expect(card.getByTestId("basis")).toHaveText("Cause reported by a cited source");
 
   const first = sources[0]!;
@@ -160,7 +163,7 @@ test("on 2023-12-19 each card says how it sat with the day, and a reported cause
     with_day: "Moved with the day’s driver", against_day: "Moved against the day’s driver", unrelated: "Apart from the day’s driver",
   };
   for (const c of r.cards) {
-    const card = page.locator(`#card-${c.id}`);
+    const card = await panelFor(page, "2023-12-19", c.id);
     await expect(card.getByTestId("relation-to-day")).toHaveText(words[c.relation_to_day]!);
     if (c.basis === "reported") {
       await expect(card.getByTestId("reported")).toHaveCSS("border-left-style", "solid");
@@ -185,16 +188,18 @@ test("a brief code wrote without the model says so above its headline, with the 
   await expectNoA11yViolations(page);
 });
 
-test("a check that did not run is said once, directly under the chance panel, and again where the checks are listed", async ({ page }) => {
+test("a check that did not run is said once, first among the notices beside the chance panel, and again where the checks are listed", async ({ page }) => {
   await page.goto("/days/2024-12-03");
   const line = page.getByTestId("news-coverage");
   await expect(line).toHaveAttribute("data-check", "did_not_run");
   await expect(line).toContainText("The news-spike check did not run today");
   await expect(line).toContainText("No news flag today does not mean news was quiet.");
-  const next = await page.evaluate(() => document.querySelector("section.chance")!.nextElementSibling?.getAttribute("data-testid"));
+  const next = await page.evaluate(() => document.querySelector("section.chance")!.nextElementSibling?.firstElementChild?.getAttribute("data-testid"));
   expect(next).toBe("news-coverage");
-  await expect(page.getByTestId("checks-news-coverage")).toHaveCount(1);
   // A fixture pack was not saved by the daily run, so its completeness was not recorded: one quiet line.
   await expect(page.getByTestId("completeness")).toHaveText("Whether all of this day’s data arrived was not recorded: not from a daily run.");
   await expectNoA11yViolations(page);
+  // Said again in "How the checks work", where every check is listed.
+  await page.goto("/days/2024-12-03?ref=checks");
+  await expect(page.getByTestId("detail-panel").getByTestId("checks-news-coverage")).toHaveCount(1);
 });
