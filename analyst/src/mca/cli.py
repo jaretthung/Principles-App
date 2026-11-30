@@ -276,7 +276,13 @@ def cmd_draft(a, s):
 
     draft, pack = json.loads(Path(a.draft).read_text()), json.loads(Path(a.pack).read_text())
     r = brief.render(draft, pack)
-    v = brief.validate(draft, pack, r)
+    # Company names typed by hand count as names when the stored instruments table is there to say so.
+    try:
+        instruments = _store(s).instruments() if s.database_url or Path(s.cache_dir).exists() else None
+    except Exception as e:  # noqa: BLE001 - a draft can be checked with no store at all
+        print(f"(no instruments table: {type(e).__name__}; names come from the universe and the pack)")
+        instruments = None
+    v = brief.validate(draft, pack, r, instruments=instruments)
     print(r.text())
     for kind in ("errors", "warnings"):
         for e in v[kind]:
@@ -342,7 +348,7 @@ def cmd_evaluate(a, s):
         u = src / f"{d}.search_urls.json"
         if u.exists():
             urls[d] = set(json.loads(u.read_text()))
-    rep = evaluate.run(drafts, packs, urls, days)
+    rep = evaluate.run(drafts, packs, urls, days, instruments=store.instruments())
     path = evaluate.write(rep, a.reports)
     print(path.read_text())
     return 0

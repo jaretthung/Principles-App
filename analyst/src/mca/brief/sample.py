@@ -33,58 +33,42 @@ INFERRED_NOTE = ("In this made-up market, the move is consistent with the rest o
                  "but no source says why.")
 
 
-def _rarity(cid: str, lead: dict) -> str:
-    """A phrase that follows a noun: "a move <rarity>", "a level <rarity>"."""
-    c = f"card:{cid}.lead"
-    if lead.get("n_as_extreme") == 0:
-        return (f"with no match in the {{{{{c}.n_history}}}} days on record, "
-                f"since {{{{{c}.detail.history_since|year}}}}")
-    return (f"matched or exceeded on only {{{{{c}.n_as_extreme}}}} of the past {{{{{c}.n_history}}}} days, "
-            f"since {{{{{c}.detail.history_since|year}}}}")
-
-
 def card_text(card: dict) -> dict:
-    cid, chk, lead = card["id"], card["check"], card["lead"]
-    det = lead.get("detail") or {}
+    cid, chk = card["id"], card["check"]
+    det = (card.get("lead") or {}).get("detail") or {}
     r = f"card:{cid}"
     d = f"{r}.lead.detail"
     subj = f"{{{{{r}.display}}}}"
-    rare = _rarity(cid, lead)
+
+    def f(name):
+        return f"{{{{fact:{cid}.{name}}}}}"
+
     if chk == "size":
-        title = f"{subj} {{{{{d}.return|move}}}}"
-        what = (f"{subj} {{{{{d}.return|move}}}}, a move {rare}. "
-                f"On a typical day it moves about {{{{{d}.typical|abs_pct}}}}.")
-        split = card.get("split") or {}
-        if split.get("relation") == "explains_flag":
-            what += (f" Of the move, the market accounted for {{{{{r}.split.market}}}}, its sector for "
-                     f"{{{{{r}.split.sector}}}} and the company for {{{{{r}.split.leftover}}}}.")
+        title = f("move")
+        what = f"{f('move')}; {f('rarity')}. {f('typical')}."
+        if (card.get("split") or {}).get("relation") == "explains_flag":
+            what += f" {f('split')}."
     elif chk == "volume":
         title = f"Heavy trading in {subj}"
-        what = (f"Trading volume in {subj} was {{{{{d}.ratio_to_20d|times}}}} its average over the past month, "
-                f"a level {rare}.")
+        what = f"{f('volume')}; {f('rarity')}."
     elif chk == "own_way":
         title = f"{subj} broke from {{{{{d}.driver}}}}"
-        what = (f"{subj} {{{{{d}.actual|move}}}}. Its usual link to {{{{{d}.driver}}}} "
-                f"pointed to {{{{{d}.expected}}}}. So {subj} moved {{{{{d}.residual|abovebelow_pct}}}} "
-                f"what that link implied, a gap {rare}.")
+        what = f"{f('move')}, while {f('expected')}. {f('gap')}; {f('rarity')}."
     elif chk == "broken_pair":
-        a, b = f"{{{{{d}.a}}}}", f"{{{{{d}.b}}}}"
-        usually = "usually move in opposite directions" if det.get("usually") == "opposite" else "usually move together"
-        title = f"{a} and {b} broke their usual pattern"
-        what = (f"{a} and {b} {usually}: their correlation over recent months is {{{{{d}.rho_60d}}}}. "
-                f"Today {a} {{{{{d}.return_a|move}}}} and {b} "
-                f"{{{{{d}.return_b|move}}}}, a break {rare}.")
+        title = f"{{{{{d}.a}}}} and {{{{{d}.b}}}} broke their usual pattern"
+        what = f"{f('usual')}. {f('moves')}; {f('rarity')}."
     elif chk == "streak" and det.get("measure") == "run length":
-        title = f"{subj} {{{{{d}.run|dir}}}} {{{{{d}.run|abs_int}}}} days in a row"
-        what = f"{subj} {{{{{d}.run|dir}}}} for {{{{{d}.run|abs_int}}}} trading days in a row, a run {rare}."
+        title = f("run")
+        what = f"{f('run')}; {f('rarity')}."
     elif chk == "streak":
-        title = f"{subj} far {{{{{d}.distance|abovebelow}}}} its 200-day average"
-        what = (f"{subj} closed {{{{{d}.distance|abovebelow_pct}}}} its 200-day average, "
-                f"a distance {rare}.")
+        title = f("distance")
+        what = f"{f('distance')}; {f('rarity')}."
+    elif chk == "fear_gauge":
+        title = f("move")
+        what = f"{f('move')}, while {f('expected')}; {f('rarity')}."
     else:
         title = f"{subj}: {{{{{r}.label}}}}"
-        what = (f"{subj}: {{{{{r}.label}}}}, {{{{{r}.lead.z|abs_num1}}}} typical moves from normal, "
-                f"a reading {rare}.")
+        what = f"{subj}: {{{{{r}.label}}}}. {f('rarity')}."
     return {"id": cid, "title": title, "what_happened": what, "explanation": SYNTHETIC_NOTE, "basis": "unexplained"}
 
 
@@ -92,14 +76,14 @@ def sample_draft(pack: dict, example_source: bool = False, inferred: bool = Fals
     ch = pack["chance"]
     cards = [card_text(c) for c in pack.get("cards", [])]
     word = {"quiet": "A quiet day", "busy": "A busy day", "unusual": "An unusual day"}[ch["verdict"]]
-    headline = f"{word}: {{{{pack.chance.flags}}}} flags against {{{{pack.chance.expected}}}} expected by chance"
+    headline = f"{word}: {{{{fact:pack.verdict}}}}"
     if cards and ch["verdict"] != "quiet":
         first = pack["cards"][0]
         headline += f", led by {{{{card:{first['id']}.display}}}}"
     headline += "."
     summary = ""
     if any(g.get("ticker") == "SPY" for g in pack.get("glance", [])):
-        summary = "The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|move}}. "
+        summary = "{{fact:pack.glance.SPY.move}}. "
     if ch["verdict"] == "quiet":
         summary += "Nothing today stood out from what chance alone would produce. "
     elif cards:
@@ -120,8 +104,7 @@ def sample_draft(pack: dict, example_source: bool = False, inferred: bool = Fals
         cards[0]["basis"] = "inferred"
     nxt = ""
     if watch_next:
-        nxt = ("On an ordinary day, {{pack.chance.expected}} flags would turn up by chance alone; "
-               "a second day well above that would say more than this one.")
+        nxt = ("Today, {{fact:pack.verdict}}; a second day well above chance would say more than this one.")
     return {"date": pack["date"], "headline": headline, "summary": summary, "cards": cards,
             "watch_next": nxt, "sources": sources}
 

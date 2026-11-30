@@ -152,7 +152,7 @@ COMBINED = {"move", "move1", "updown_pct", "higherlower_pct", "abovebelow_pct"}
 ACCEPTS: dict[str, set[str]] = {
     # A signed change in percent: shown with its sign, or with a direction word code chooses.
     "pct": {"pct", "pct1"} | WORDS | COMBINED,
-    # A magnitude that cannot be negative (a typical day's move, realised volatility).
+    # A magnitude that cannot be negative (the usual daily swing, realised volatility).
     "abs_pct": {"abs_pct", "abs_pct1", "pct", "pct1"},
     "share": {"share"},
     "portion": {"portion"} | WORDS,
@@ -208,7 +208,7 @@ DEFAULTS: list[tuple[re.Pattern, str]] = [(re.compile(p), f) for p, f in [
     (r"^pack\.features\.(breadth_\w+)$", "share"),
     (r"^pack\.features\.(spy_rvol_20d)$", "abs_pct"),
     (r"^pack\.features\.(vix_chg_1d|iwm_spy_20d|rsp_spy_20d)$", "pct"),
-    (r"^card\.lead\.detail\.typical$", "abs_pct"),   # the median absolute daily move: never negative
+    (r"^card\.lead\.detail\.typical$", "abs_pct"),   # the usual daily swing (1.4826 x MAD, a robust SD): never negative
     (r"^card\.lead\.detail\.expected$", "pct"),
     (r"\.(return|market|sector|leftover|gap|fund_return|index_return|vs_spy|residual|actual|contribution"
      r"|median|p10|p90|distance|return_a|return_b)$", "pct"),
@@ -220,7 +220,7 @@ DEFAULTS: list[tuple[re.Pattern, str]] = [(re.compile(p), f) for p, f in [
 @dataclass
 class Ref:
     raw: str          # the reference as written
-    scope: str        # "card", "pack" or "source"
+    scope: str        # "fact", "card", "pack" or "source"
     card_id: str | None
     path: str         # dotted path after the scope
     fmt: str | None
@@ -233,6 +233,10 @@ def parse(raw: str) -> Ref:
     body, fmt = m["body"].strip(), m["fmt"]
     if body.startswith("source:"):
         return Ref(raw, "source", None, body[len("source:"):], fmt)
+    if body.startswith("fact:"):
+        if not body[len("fact:"):]:
+            raise RefError(f"{raw}: write fact:<name>")
+        return Ref(raw, "fact", None, body[len("fact:"):], fmt)
     if body.startswith("card:"):
         cid, _, path = body[len("card:"):].partition(".")
         if not cid or not path:
@@ -240,7 +244,7 @@ def parse(raw: str) -> Ref:
         return Ref(raw, "card", cid, path, fmt)
     if body.startswith("pack."):
         return Ref(raw, "pack", None, body[len("pack."):], fmt)
-    raise RefError(f"{raw}: a reference starts with card:<id>., pack. or source:")
+    raise RefError(f"{raw}: a reference starts with fact:, card:<id>., pack. or source:")
 
 
 def _walk(obj: Any, path: str, where: str) -> tuple[Any, str]:
@@ -299,7 +303,9 @@ class Resolved:
 
 
 def resolve(ref: Ref, pack: dict, sources: list[dict] | None = None) -> Resolved:
-    """The value a reference points at, formatted. Raises RefError with the reason."""
+    """The value a reference points at, formatted. Raises RefError with the reason. Facts resolve in facts.py."""
+    if ref.scope == "fact":
+        raise RefError(f"{ref.raw}: a fact resolves through facts.resolve, not as a value")
     if ref.scope == "source":
         num, _, field = ref.path.partition(".")
         if not num.isdigit() or not 1 <= int(num) <= len(sources or []):

@@ -124,7 +124,8 @@ def check_volume(p: Panel, asof, spec: CheckSpec, skip: set[str], avg_window: in
         avg = v.shift(1).rolling(avg_window, min_periods=avg_window // 2).mean()
         ratio = v / avg
         lr = np.log(ratio)
-        res = rate("volume", t, lr, asof, spec, {"ratio_to_20d": float(ratio.get(asof, np.nan))})
+        res = rate("volume", t, lr, asof, spec, {"ratio_to_20d": float(ratio.get(asof, np.nan)),
+                                                                  "avg_days": avg_window})
         if res:
             out.append(res)
     return out
@@ -197,7 +198,7 @@ def check_broken_pairs(p: Panel, asof, spec: CheckSpec, rets: pd.DataFrame, skip
         r_rho = float(rho.at[asof])
         res = rate("broken_pair", f"{a}|{b}", brk, asof, spec, {
             "a": a, "b": b, "rho_60d": r_rho, "return_a": float(ra.at[asof]), "return_b": float(rb.at[asof]),
-            "usually": "together" if r_rho > 0 else "opposite",
+            "usually": "together" if r_rho > 0 else "opposite", "corr_days": window,
         })
         if res:
             out.append(res)
@@ -281,6 +282,9 @@ def check_fear_gauge(p: Panel, asof, spec: CheckSpec, rets: pd.DataFrame, window
     return [res] if res else []
 
 
+MA_DAYS = 200  # the moving average a close is measured from (the streak check's distance)
+
+
 def run_lengths(r: pd.Series) -> pd.Series:
     """Signed length of the current run of up (+) or down (-) days. Flat days end a run."""
     sgn = np.sign(r.fillna(0.0)).to_numpy()
@@ -313,10 +317,11 @@ def check_streaks(p: Panel, asof, specs: dict[str, CheckSpec], rets: pd.DataFram
             res.direction = int(np.sign(cur)) or 1
             out.append(res)
         close = p.close[t].dropna()
-        ma = close.rolling(200, min_periods=200).mean()
+        ma = close.rolling(MA_DAYS, min_periods=MA_DAYS).mean()
         dist = close / ma - 1
-        res2 = rate("streak", f"{t}:200d", dist, asof, specs["streak_dist"], {
-            "measure": "distance from 200-day average", "distance": float(dist.get(asof, np.nan)),
+        res2 = rate("streak", f"{t}:{MA_DAYS}d", dist, asof, specs["streak_dist"], {
+            "measure": f"distance from {MA_DAYS}-day average", "distance": float(dist.get(asof, np.nan)),
+            "ma_days": MA_DAYS,
         })
         if res2:
             out.append(res2)

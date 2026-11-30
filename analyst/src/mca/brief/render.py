@@ -1,9 +1,10 @@
 """Turn a draft brief and its data pack into the brief a reader sees.
 
 Code puts every number in. Each text field becomes a list of segments:
-plain text, or a rendered reference that keeps its source path and raw
-value, so the reading view can style it and show where it came from, and the
-validator can check it. `text` is the same brief as plain text.
+plain text, a fact (a clause code wrote, facts.py) with every path it read,
+or a rendered name reference that keeps its source path and raw value, so the
+reading view can style it and show where it came from, and the validator can
+check it. `text` is the same brief as plain text.
 
 Rendering collects problems instead of stopping at the first, so one pass
 reports everything wrong with a draft. A field with a problem renders the
@@ -19,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import cause as cause_mod
+from . import facts
 from .refs import REF, RefError, parse, resolve
 from .schema import BASIS, BASIS_LABEL, VERSION
 
@@ -74,14 +76,33 @@ class Rendered:
         return "\n".join(L).rstrip() + "\n"
 
 
-def segments(text: str, pack: dict, sources: list[dict], where: str, problems: list[dict]) -> list[dict]:
+def _sentence_start(out: list[dict]) -> bool:
+    before = "".join(s["text"] for s in out).rstrip()
+    return not before or before[-1] in ".!?"
+
+
+def segments(text: str, pack: dict, sources: list[dict], where: str, problems: list[dict],
+             cat: dict | None = None) -> list[dict]:
+    """A fact renders as {text, ref, facts: [{path, value, format}]}, capitalised at the start of a sentence;
+    any other reference as {text, ref, path, value, format}; a failed one as {text: "[?]", ref, error}."""
     out: list[dict] = []
     pos = 0
     for m in REF.finditer(text or ""):
         if m.start() > pos:
             out.append({"text": text[pos:m.start()]})
         try:
-            r = resolve(parse(m.group(0)), pack, sources)
+            ref = parse(m.group(0))
+            if ref.scope == "fact":
+                if ref.fmt:
+                    raise RefError(f"{m.group(0)}: a fact takes no format; code writes the whole clause")
+                f = facts.resolve(ref.path, pack, cat)
+                seg = f.segment(m.group(0))
+                if _sentence_start(out):
+                    seg["text"] = seg["text"][:1].upper() + seg["text"][1:]
+                out.append(seg)
+                pos = m.end()
+                continue
+            r = resolve(ref, pack, sources)
             out.append({"text": r.display, "ref": m.group(0), "path": r.path, "value": r.value, "format": r.fmt})
         except RefError as e:
             problems.append({"where": where, "ref": m.group(0), "reason": str(e)})
@@ -102,7 +123,8 @@ def render(draft: dict, pack: dict, pack_hash: str | None = None) -> Rendered:
     if draft.get("date") != pack.get("date"):
         problems.append({"where": "date", "ref": None,
                          "reason": f"draft is for {draft.get('date')!r}, the pack for {pack.get('date')!r}"})
-    fields = {f: segments(draft.get(f) or "", pack, sources, f, problems) for f in FIELDS}
+    cat = facts.catalogue(pack)
+    fields = {f: segments(draft.get(f) or "", pack, sources, f, problems, cat) for f in FIELDS}
 
     by_id: dict[str, dict] = {}
     for c in draft.get("cards") or []:
@@ -127,7 +149,7 @@ def render(draft: dict, pack: dict, pack_hash: str | None = None) -> Rendered:
         card = {"id": cid, "check": pc.get("check"), "label": pc.get("label"), "subject": pc.get("subject"),
                 "display": pc.get("display"), "ticker": pc.get("ticker"), "basis": basis, "basis_text": BASIS_LABEL.get(basis, "basis missing")}
         for f in CARD_FIELDS:
-            card[f] = segments(dc.get(f) or "", pack, sources, f"cards.{cid}.{f}", problems)
+            card[f] = segments(dc.get(f) or "", pack, sources, f"cards.{cid}.{f}", problems, cat)
             if not dc.get(f):
                 problems.append({"where": f"cards.{cid}.{f}", "ref": None, "reason": "empty"})
         # Does the claimed cause come before the move (brief/cause.py)? Checked for a reported cause

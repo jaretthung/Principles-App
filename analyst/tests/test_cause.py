@@ -27,7 +27,7 @@ def _timing(overnight: float, status: str = "ok") -> dict:
 
 def _pack(timing=None, events_today=(), events_prior=()) -> dict:
     card = {"id": "size-tsla", "check": "size", "subject": "TSLA", "ticker": "TSLA", "display": "TSLA",
-            "label": "Big move", "lead": {"n_as_extreme": 3}, "timing": timing}
+            "label": "Big move", "lead": {"n_as_extreme": 3, "detail": {"return": -0.05}}, "timing": timing}
     return {"date": DAY, "chance": {"verdict": "busy", "flags": 9, "expected": 5.1}, "cards": [card],
             "events_today": list(events_today), "events_prior": list(events_prior),
             "session": {"open": "2024-10-24T09:30:00-04:00", "close": "2024-10-24T16:00:00-04:00",
@@ -124,7 +124,7 @@ def test_bad_cause_times_are_problems(ct, problem):
 
 
 def _draft(basis="reported", cause_time=None) -> dict:
-    card = {"id": "size-tsla", "title": "Tesla moved", "what_happened": "A big move for {{card:size-tsla.display}}.",
+    card = {"id": "size-tsla", "title": "Tesla moved", "what_happened": "A big move: {{fact:size-tsla.move}}.",
             "explanation": "Earnings {{source:1}}." if basis != "unexplained" else "No cause found.",
             "basis": basis}
     if cause_time is not None:

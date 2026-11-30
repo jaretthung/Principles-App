@@ -1,28 +1,26 @@
 """Check a draft brief before anyone reads it.
 
-Code renders every number, so a number can only be wrong if the writer typed
-it, pointed at the wrong field, or put a wrong word beside a right one. The
-validator looks for exactly those, on the rendered brief:
+Code writes every number, inside a fact (facts.py), so a number can only be
+wrong if the writer typed it, chose the wrong fact, or framed a right fact so
+it reads as something else. The validator looks for exactly those, on the
+rendered brief:
 
 Errors (the brief is rejected):
-- anything the renderer could not do (unknown field, missing card, bad basis ...);
+- anything the renderer could not do (unknown fact or a fact that does not
+  exist today, unknown field, missing card, bad basis ...);
+- a value reference ({{card:...}} or {{pack...}} that is not a name) or any
+  format on a reference (rule bare_value): numbers come only from facts;
 - a number typed in prose, as digits or as number words with a unit, outside
-  a reference and outside names (numbers.py). Dates count: a date in prose is
-  a reference ({{pack...|date}}, or {{source:N.published}}). Each rejected
-  span carries a kind (pack_number, external_figure, date, time, other), counted in
+  a reference and outside names (numbers.py). Each rejected span carries a
+  kind (pack_number, external_figure, date, time, other), counted in
   `rejected_spans` for the evaluation harness;
-- a reference in a format its field's kind does not take (a return as a share,
-  as raw text, or as abs_pct, which drops its sign; refs.ACCEPTS): it does not render;
-- a direction word ("fell", "rose", "higher" ...) a few words before or after
-  a change (a return, a basis-point move, a share of a move, a lead value),
-  or before any other number, in the same clause, whose sign says the opposite;
-- a card's text referencing another card (`card:<other id>`), or any prose
-  using `pack.cards` (rule cross_card);
-- whose number it is (attribution.py, fail closed): in a sentence carrying an
-  instrument's number, a named instrument that owns no number in it
-  (unowned_name), a number whose instrument is not named before it
-  (unpaired_value), or a contrast word such as unlike, than, while, rest
-  (contrast);
+- a card's text using another card's facts or references, or any prose using
+  `pack.cards` (rule cross_card);
+- a card's what_happened without its kind's lead fact (lead_fact);
+- how facts sit in sentences (attribution.py): each a whole sentence or a
+  clause set off by , ; : and/as/while/but (fact_frame); one card's facts per
+  sentence, or the pack's only (mixed_facts); no instrument named beside facts
+  that are not about it (unowned_name);
 - an explanation marked "reported" that cites no source;
 - a reported cause whose cause_time comes after today's close, or after most
   of the move (cause_fit too_late or after_close; brief/cause.py).
@@ -30,8 +28,8 @@ Errors (the brief is rejected):
 Warnings (shown to the owner, the brief can still publish):
 - "record", "ever", "unprecedented" in a card whose lead is not the most
   extreme value on record (n_as_extreme 0);
-- a card's text citing its split or similar-trigger evidence when that
-  evidence is context for the flag, not an explanation of it;
+- a card's text using its split when the split is context for the flag, not
+  an explanation of it;
 - alarm words on a day the verdict calls quiet;
 - a source listed but never cited;
 - a cause whose timing is unclear, unchecked or stale (and an inferred cause
@@ -43,21 +41,16 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import attribution
+from . import attribution, facts
 from .numbers import pack_names, pack_values, typed_spans
-from .refs import CHANGE_KINDS, COMBINED, REF, WORDS, RefError, default_format, parse
+from .refs import REF, RefError, parse
 from .render import CARD_FIELDS, FIELDS, Rendered, render
 
-UP = {"rose", "rise", "rises", "rising", "gained", "gains", "gain", "climbed", "climb", "jumped", "jump", "rallied",
-      "surged", "soared", "advanced", "up", "higher", "increased", "added", "above"}
-DOWN = {"fell", "fall", "falls", "falling", "lost", "loses", "dropped", "drop", "slid", "sank", "slumped", "tumbled",
-        "plunged", "declined", "down", "lower", "decreased", "shed", "below"}
-_WORD = re.compile(r"[A-Za-z']+")
 RECORD = re.compile(r"\b(record|ever|unprecedented|never before|all-time|highest on record|lowest on record)\b", re.I)
 ALARM = re.compile(r"\b(unusual|extraordinary|historic|shock|crash|panic|turmoil|chaos)\b", re.I)
-NEAR_WORDS = 4  # how far before or after a number a direction word counts as describing it
 SPAN_KINDS = ("pack_number", "external_figure", "date", "time", "other")
-_BREAK = re.compile(r"[.,;:!?\u2014]|\b(?:while|but|whereas|and|as|though|although)\b", re.I)
+# The leaves a name reference may point at: a reference to anything else is a value, and values are facts.
+NAME_LEAVES = {"display", "ticker", "label", "driver", "a", "b", "sector", "sector_fund", "name"}
 
 
 def _card_of(seg: dict, pack_ids: list[str]) -> tuple[str | None, str] | None:
@@ -68,6 +61,9 @@ def _card_of(seg: dict, pack_ids: list[str]) -> tuple[str | None, str] | None:
         ref = parse(seg["ref"])
     except RefError:
         return None
+    if ref.scope == "fact":
+        cid = ref.path.split(".", 1)[0]
+        return (None if cid == "pack" else cid), ref.path
     if ref.scope == "card":
         return ref.card_id, ref.path
     if ref.scope == "pack" and re.match(r"cards(\[|\.|$)", ref.path):
@@ -87,6 +83,8 @@ def _cross_card(segs: list[dict], own: str | None, pack_ids: list[str]) -> list[
         if c is None:
             continue
         cid, _ = c
+        if cid is None and s["ref"].replace(" ", "").startswith("{{fact:"):
+            continue          # a pack fact
         if s["ref"].replace(" ", "").startswith("{{pack.cards"):
             out.append(f"{s['ref']}: reference a card as card:<id>" + (f", and only this card ({own})" if own else ""))
         elif own is not None and cid != own:
@@ -94,40 +92,24 @@ def _cross_card(segs: list[dict], own: str | None, pack_ids: list[str]) -> list[
     return out
 
 
-def _sign_problems(segs: list[dict]) -> list[str]:
-    """A direction word near a number, before or after it in the same clause, that disagrees with its sign.
-
-    Every numeric value is checked, whatever its format: a format that hides the sign (abs_pct, abs_int ...)
-    is exactly where a typed word could lie. Formats that write their own direction word are skipped.
-    For a level or a count (not a change), only the words before it count, and not after "to", "from",
-    "at": "rose to 5" describes the change, not the level.
-    """
+def _bare_values(segs: list[dict]) -> list[str]:
+    """References that put a value in prose: anything but a fact, a name or a source; and any format."""
     out = []
-    for i, s in enumerate(segs):
-        v = s.get("value")
-        if "path" not in s or isinstance(v, bool) or not isinstance(v, (int, float)):
+    for s in segs:
+        if "ref" not in s or "error" in s or "facts" in s or s.get("format") == "source":
             continue
-        if s.get("format") in WORDS | COMBINED or s.get("format") == "source":
+        try:
+            ref = parse(s["ref"])
+        except RefError:
             continue
-        level = default_format(s["path"], v) not in CHANGE_KINDS
-        prev = segs[i - 1]["text"] if i and "ref" not in segs[i - 1] else ""
-        nxt = segs[i + 1]["text"] if i + 1 < len(segs) and "ref" not in segs[i + 1] else ""
-        before = _WORD.findall(_BREAK.split(prev)[-1])[-NEAR_WORDS:]
-        after = _WORD.findall(_BREAK.split(nxt)[0])[:NEAR_WORDS]
-        if level:
-            # A level or a count: "rose to 5", "fell from 29" describe the change, and a word after it
-            # ("29 flags fell") describes the noun that follows, not the number.
-            after = []
-            if before and before[-1].lower() in ("to", "from", "at", "of", "near"):
-                before = []
-        for side, words in (("before", reversed(before)), ("after", after)):
-            for w in words:
-                lw = w.lower()
-                if lw in UP or lw in DOWN:
-                    if (lw in UP and v < 0) or (lw in DOWN and v > 0):
-                        out.append(f"“{w}” {side} {s['ref']} ({s['text']}), whose value is "
-                                   f"{'negative' if v < 0 else 'positive'}")
-                    break
+        if ref.scope == "source":
+            continue
+        leaf = str(s.get("path", "")).rsplit(".", 1)[-1].replace("[]", "")
+        if ref.fmt:
+            out.append(f"{s['ref']}: a reference takes no format in prose; for a number use a fact")
+        elif leaf not in NAME_LEAVES or not isinstance(s.get("value"), str):
+            out.append(f"{s['ref']} ({s['text']}) puts a value in prose; use the fact that states it "
+                       "(the facts available are listed with the pack)")
     return out
 
 
@@ -172,8 +154,8 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
                     "other": "a typed number"}[sp["kind"]]
             errors.append({"where": where, "rule": "typed_number", "kind": sp["kind"],
                            "detail": f"“{sp['text']}”: {what}"})
-        for msg in _sign_problems(segs):
-            errors.append({"where": where, "rule": "direction", "detail": msg})
+        for msg in _bare_values(segs):
+            errors.append({"where": where, "rule": "bare_value", "detail": msg})
         cited.update(s["value"] for s in segs if s.get("format") == "source")
 
     for rc in r.cards:
@@ -199,15 +181,15 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
                     warnings.append({"where": f"cards.{cid}.{f}", "rule": "record",
                                      "detail": f"“{m.group(0)}”, but the lead was as extreme on "
                                                f"{pc['lead'].get('n_as_extreme')} earlier days"})
-        for key in ("split", "similar_trigger"):
-            ev = pc.get(key) or {}
-            if ev.get("relation") != "context":
-                continue
+        lead = facts.lead_name(pc)
+        if lead and not any(s.get("ref", "").replace(" ", "") == "{{fact:" + lead + "}}" for s in rc["what_happened"]):
+            errors.append({"where": f"cards.{cid}.what_happened", "rule": "lead_fact",
+                           "detail": f"must state the card's lead fact {{{{fact:{lead}}}}}"})
+        if (pc.get("split") or {}).get("relation") == "context":
             for f in CARD_FIELDS:
-                if any(str(s.get("path", "")).startswith(f"card.{key}") and f"card:{cid}." in s.get("ref", "")
-                       for s in rc[f]):
+                if any(x["path"].startswith(f"pack.cards[id={cid}].split") for s in rc[f] for x in s.get("facts", [])):
                     warnings.append({"where": f"cards.{cid}.{f}", "rule": "context_evidence",
-                                     "detail": f"cites {key}, which describes today's move, not the flagged "
+                                     "detail": f"uses the split, which describes today's move, not the flagged "
                                                f"measure ({pc.get('flag_measures')})"})
 
     if (pack.get("chance") or {}).get("verdict") == "quiet":

@@ -12,16 +12,15 @@ def pack(day_results, plants):
 
 
 def _draft(pack):
+    from mca.brief.facts import lead_name
+
     lead = pack["cards"][0]
     return {
         "date": pack["date"],
-        "headline": "Chips broke from the market: {{card:%s.display}} {{card:%s.lead.detail.actual|move}}."
-                    % ((lead["id"],) * 2),
-        "summary": "SPY moved {{pack.glance[ticker=SPY].return}}. "
-                   "{{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance.",
+        "headline": "Chips broke from the market: {{fact:%s.move}}." % lead["id"],
+        "summary": "{{fact:pack.glance.SPY.move}}. {{fact:pack.verdict}}.",
         "cards": [{"id": c["id"], "title": "{{card:%s.display}}: {{card:%s.label}}" % (c["id"], c["id"]),
-                   "what_happened": "As extreme on {{card:%s.lead.n_as_extreme}} of {{card:%s.lead.n_history}} days "
-                                    "since {{card:%s.lead.detail.history_since|year}}." % ((c["id"],) * 3),
+                   "what_happened": "{{fact:%s}}; {{fact:%s.rarity}}." % (lead_name(c), c["id"]),
                    "explanation": "No report found." if i else "Export rules were reported {{source:1}}.",
                    "basis": "unexplained" if i else "reported"}
                   for i, c in enumerate(pack["cards"])],
@@ -36,11 +35,16 @@ def test_a_full_draft_renders_with_code_written_numbers(pack):
     head = r.fields["headline"]
     lead = pack["cards"][0]
     act = lead["lead"]["detail"]["actual"]
-    num = next(s for s in head if s.get("format") == "move")
-    assert num["text"] == f"{'fell' if act < 0 else 'rose'} {abs(act) * 100:.2f}%"
-    assert num["path"] == "card.lead.detail.actual"
-    spy = next(s for s in r.fields["summary"] if s.get("path") == "pack.glance[].return")
-    assert spy["text"].startswith((MINUS, "+")) and "-" not in spy["text"]
+    fact = next(s for s in head if "facts" in s)
+    assert fact["text"] == f"{lead['ticker']} {'fell' if act < 0 else 'rose'} {abs(act) * 100:.2f}%"
+    assert fact["facts"] == [{"path": f"pack.cards[id={lead['id']}].lead.detail.actual", "value": act, "format": "move"}]
+    # A fact at the start of a sentence is capitalised; inside one it is not.
+    spy, verdict = [s for s in r.fields["summary"] if "facts" in s]
+    assert spy["text"].startswith("SPY ") and verdict["text"][0].isdigit() and MINUS not in spy["text"]
+    d = _draft(pack)
+    d["summary"] = "{{fact:pack.macro.vix}}; {{fact:pack.macro.vix}}."
+    a, b = [s["text"] for s in render(d, pack).fields["summary"] if "facts" in s]
+    assert a.startswith("The VIX closed at ") and b.startswith("the VIX closed at ")
     assert [c["id"] for c in r.cards] == [c["id"] for c in pack["cards"]]
     text = r.text()
     assert "{{" not in text and "[1] Example" in text and "[Cause reported by a cited source]" in text
@@ -127,7 +131,9 @@ def test_timing_fields_render_by_default(pack):
     text = "".join(s["text"] for s in r.cards[0]["what_happened"])
     assert text == ("Half the fall was in place by 2:05 p.m. ET, a quarter overnight; 40% came before the open "
                     f"and the afternoon accounted for {MINUS}10%.")
-    assert validate(d, p, r)["ok"]
+    # They render, but a value in prose is a fact's job now: each reference is a bare value.
+    v = validate(d, p, r)
+    assert [e["rule"] for e in v["errors"] if e["where"] == f"cards.{cid}.what_happened"].count("bare_value") == 4
 
 
 def test_day_schema_pins_the_date_and_card_ids(pack):
@@ -223,39 +229,42 @@ def test_a_source_date_is_a_reference(pack):
     assert "only .published" in reasons and "no source 3" in reasons
 
 
-def test_direction_words_from_formats_always_match_the_sign(day_results):
-    """|dir, |updown, |abovebelow and the combined formats are chosen from the value, so they can never contradict it."""
-    from mca.brief import sample
-    from mca.brief.refs import COMBINED, WORDS
+def test_fact_direction_words_always_match_the_sign(day_results):
+    """Every fact on the fixture days: a fact's direction word is the sign of the value it read."""
+    from mca.brief import facts
 
+    up, down = {"rose", "above", "beat", "lift", "up"}, {"fell", "below", "lagged", "lower", "down"}
     n = 0
     for r in day_results.values():
-        pack = r.data_pack()
-        rendered = render(sample.sample_draft(pack), pack)
-        for c in rendered.cards:
-            for f in ("title", "what_happened"):
-                for s in c[f]:
-                    if s.get("format") in WORDS | COMBINED:
-                        n += 1
-                        up = bool(set(s["text"].split()) & {"rose", "up", "above", "higher"})
-                        assert up == (s["value"] > 0) or s["value"] == 0
-    assert n > 10
+        for f in facts.available(r.data_pack()):
+            words = set(f.text.replace(",", " ").split())
+            signed = [x["value"] for x in f.facts if x["format"] in ("move", "move1") and isinstance(x["value"], float)]
+            if len(signed) == 1 and words & (up | down) and not f.name.endswith((".split", ".expected", ".usual")):
+                n += 1
+                assert bool(words & up) == (signed[0] > 0) or round(signed[0], 4) == 0, (f.name, f.text)
+    assert n > 50
 
 
-def test_direction_words_must_match_the_sign(pack):
-    lead = pack["cards"][0]
-    cid, act = lead["id"], lead["lead"]["detail"]["actual"]
-    wrong = "rose" if act < 0 else "fell"
+def test_value_references_and_formats_are_bare_values(pack):
+    """Numbers come only from facts: a value reference or a format in prose is rejected, whatever words are near it."""
+    spy = next(g for g in pack["glance"] if g["ticker"] == "SPY")["return"]
+    wrong = "rose" if spy < 0 else "fell"
+    r = "pack.glance[ticker=SPY].return"
     d = _draft(pack)
-    d["summary"] = f"{{{{card:{cid}.display}}}} {wrong} {{{{card:{cid}.lead.detail.actual|pct1}}}}."
-    v = validate(d, pack)
-    assert [e["rule"] for e in v["errors"]] == ["direction"]
-    # A word in an earlier clause describes something else.
-    other = "fell" if act < 0 else "rose"
-    d["summary"] = f"Bonds {wrong}. {{{{card:{cid}.display}}}} moved {{{{card:{cid}.lead.detail.actual}}}}."
-    assert validate(d, pack)["ok"]
-    d["summary"] = f"{{{{card:{cid}.display}}}} {other} {{{{card:{cid}.lead.detail.actual|pct1}}}}."
-    assert validate(d, pack)["ok"]
+    for text in (f"SPY closed {{{{{r}|abs_pct}}}} higher.", f"SPY {wrong} {{{{{r}|share}}}}.",
+                 f"SPY {wrong} {{{{{r}}}}}.", f"SPY {{{{{r}|move}}}}.", "Flags fell to {{pack.chance.flags}}.",
+                 "{{pack.glance[ticker=SPY].ticker|text}} led.",
+                 "The history starts on {{card:%s.lead.detail.history_since}}." % pack["cards"][0]["id"],
+                 "The pair usually moves {{pack.edges[0].edge}}."):
+        d["summary"] = text
+        v = validate(d, pack)
+        # a format the field does not take fails to render; one it takes renders and is a bare value
+        assert {e["rule"] for e in v["errors"]} & {"bare_value", "render"} and not v["ok"], text
+    # Names stay references: a card's display, a driver, a pack row's ticker.
+    cid = pack["cards"][0]["id"]
+    d["summary"] = (f"{{{{card:{cid}.display}}}} broke from {{{{card:{cid}.lead.detail.driver}}}}; "
+                    "{{pack.glance[ticker=SPY].ticker}} was the market.")
+    assert validate(d, pack)["ok"], validate(d, pack)["errors"]
 
 
 def test_reported_needs_a_source_and_soft_rules_warn(pack):
@@ -272,16 +281,20 @@ def test_reported_needs_a_source_and_soft_rules_warn(pack):
 
 def test_context_evidence_warns(day_results):
     """On a card whose split is context (a volume, streak or 200-day flag), citing the split warns."""
+    from mca.brief import facts
+
     for r in day_results.values():
         pack = r.data_pack()
-        card = next((c for c in pack["cards"] if (c.get("split") or {}).get("relation") == "context"), None)
+        names = {f.name for f in facts.available(pack)}
+        card = next((c for c in pack["cards"] if (c.get("split") or {}).get("relation") == "context"
+                     and f"{c['id']}.split" in names), None)
         if card:
             break
     else:
         pytest.skip("no context-evidence card on the fixture days")
     d = _draft(pack)
     cid = card["id"]
-    d["cards"] = [{**c, "explanation": "Most of it was the market: {{card:%s.split.market}}." % cid, "basis": "inferred"}
+    d["cards"] = [{**c, "explanation": "Most of it was the market: {{fact:%s.split}}." % cid, "basis": "inferred"}
                   if c["id"] == cid else c for c in d["cards"]]
     v = validate(d, pack)
     assert any(w["rule"] == "context_evidence" and cid in w["where"] for w in v["warnings"])
@@ -419,7 +432,7 @@ def test_rendered_fixtures_are_current_and_clean():
         assert "{{" not in b["text_final"] and "[?]" not in b["text_final"]
     cards = [c for b in fresh["briefs"] for c in b["rendered"]["cards"]]
     assert {"reported", "inferred", "unexplained"} <= {c["basis"] for c in cards}
-    assert any(any("path" in s for s in b["rendered"]["watch_next"]) for b in fresh["briefs"])
+    assert any(any("facts" in s for s in b["rendered"]["watch_next"]) for b in fresh["briefs"])
     sources = [x for b in fresh["briefs"] for x in b["rendered"]["sources"]]
     assert sources and all(x["synthetic"] is True and "synthetic" not in (x["title"] + x["publisher"]).lower()
                            for x in sources)
@@ -431,144 +444,115 @@ def test_rendered_fixtures_are_current_and_clean():
     assert [c["cause_fit"]["verdict"] for c in cards if c["basis"] == "reported"] == ["fits"]
 
 
-def _two_valued_cards(pack):
-    """Two cards with a numeric lead.detail.actual or return, for the cross-card tests."""
-    out = []
-    for c in pack["cards"]:
-        det = c["lead"].get("detail") or {}
-        key = next((k for k in ("actual", "return") if isinstance(det.get(k), (int, float))), None)
-        if key and c.get("ticker"):
-            out.append((c, f"lead.detail.{key}"))
+def _two_cards(pack):
+    """Two cards with a ticker and a move fact, for the cross-card and composition tests."""
+    from mca.brief import facts
+
+    names = {f.name for f in facts.available(pack)}
+    out = [c for c in pack["cards"] if c.get("ticker") and f"{c['id']}.move" in names]
     assert len(out) >= 2, [c["id"] for c in pack["cards"]]
     return out[:2]
-
-
-def test_a_card_cannot_cite_another_cards_values(pack):
-    """V1. One card's prose pointing at another card's value read as the first card's move."""
-    (a, _), (b, path) = _two_valued_cards(pack)
-    d = _draft(pack)
-    own = next(c for c in d["cards"] if c["id"] == a["id"])
-    own["what_happened"] = f"{{{{card:{a['id']}.display}}}} moved {{{{card:{b['id']}.{path}}}}}."
-    v = validate(d, pack)
-    assert not v["ok"]
-    assert [e["where"] for e in v["errors"] if e["rule"] == "cross_card"] == [f"cards.{a['id']}.what_happened"]
-    # pack.cards is the same route by another name
-    own["what_happened"] = f"It moved {{{{pack.cards[id={b['id']}].{path}}}}}."
-    assert [e["rule"] for e in validate(d, pack)["errors"]] == ["cross_card"]
 
 
 def _rules(d, pack):
     return {e["rule"] for e in validate(d, pack)["errors"]}
 
 
-def test_every_value_follows_its_owners_name_in_its_sentence(pack):
-    """V1b. In a sentence with a number, every name owns a number there and every number's owner is named first."""
-    (a, apath), (b, path) = _two_valued_cards(pack)
-    A, B = f"{{{{card:{a['id']}.display}}}}", f"{{{{card:{b['id']}.display}}}}"
-    av, bv = f"{{{{card:{a['id']}.{apath}}}}}", f"{{{{card:{b['id']}.{path}}}}}"
-    d = _draft(pack)
-    for wrong, rules in ((f"{A} moved {bv}.", {"unpaired_value", "unowned_name"}),   # another card's name
-                         (f"{a['ticker']} moved {bv}.", {"unpaired_value", "unowned_name"}),  # typed by hand
-                         (f"Stocks moved {bv}.", {"unpaired_value"}),                   # no name at all
-                         (f"{B} slipped. {a['ticker']} moved {bv}.", {"unpaired_value", "unowned_name"}),
-                         (f"{a['ticker']} slipped, and {B} moved {bv}.", {"unowned_name"}),  # a name with no number
-                         (f"Moving {bv}, {B} led.", {"unpaired_value"})):               # the name after its number
-        d["summary"] = wrong
-        assert _rules(d, pack) == rules, wrong
-    for right in (f"{B} moved {bv}.", f"{b['ticker']} moved {bv}.", f"{a['ticker']} slipped. {B} moved {bv}.",
-                  f"{A} moved {av}. {B} moved {bv}."):
-        d["summary"] = right
-        assert validate(d, pack)["ok"], (right, validate(d, pack)["errors"])
-
-
-@pytest.fixture(scope="module")
-def pair_pack(panel, plants):
-    from mca.pipeline import run_day
-
-    return run_day(panel, plants.stock_bond_break, with_relationships=True).data_pack()
-
-
 def _card_draft(pack, cid, text):
+    from mca.brief.facts import lead_name
+
     d = _draft(pack)
-    next(c for c in d["cards"] if c["id"] == cid)["what_happened"] = text
+    card = next(c for c in pack["cards"] if c["id"] == cid)
+    next(c for c in d["cards"] if c["id"] == cid)["what_happened"] = "{{fact:%s}}. %s" % (lead_name(card), text)
     return d
 
 
-XLV = "{{card:own-way-xlv.lead.detail.actual}}"
-
-
-def test_x1_a_name_typed_or_referenced_must_own_the_number(pack, pair_pack):
-    """Reviewer X-1: SPY "rose" by XLV's move; member a "fell" by member b's return."""
-    assert {"own-way-xlv", "own-way-smh"} <= {c["id"] for c in pack["cards"]}
-    d = _draft(pack)
-    d["summary"] = f"SPY rose {XLV}."
-    assert {"unpaired_value", "unowned_name"} <= _rules(d, pack)
-    pair = "card:broken-pair-spy-tlt.lead.detail"
-    d = _draft(pair_pack)
-    d["headline"] = "A test day."
-    d["summary"] = f"{{{{{pair}.a}}}} fell {{{{{pair}.return_b}}}}."
-    assert _rules(d, pair_pack) == {"unpaired_value", "unowned_name"}
-    d["summary"] = f"{{{{{pair}.a}}}} moved {{{{{pair}.return_a}}}}. {{{{{pair}.b}}}} moved {{{{{pair}.return_b}}}}."
-    assert validate(d, pair_pack)["ok"], validate(d, pair_pack)["errors"]
-
-
-def test_x2_a_pack_selector_belongs_to_its_ticker_in_card_text(pack):
-    """Reviewer X-2: SMH's card citing XLV's sector-table return as SMH's move."""
-    d = _card_draft(pack, "own-way-smh",
-                    "{{card:own-way-smh.display}} moved {{pack.sector_table[ticker=XLV].return}}.")
-    assert _rules(d, pack) == {"unpaired_value", "unowned_name"}
-    d = _card_draft(pack, "own-way-smh", "It moved {{pack.sector_table[ticker=XLV].return}}.")
-    assert _rules(d, pack) == {"unpaired_value"}
-
-
-def test_x3_a_text_value_is_paired_too():
-    """Reviewer X-3: SMH "hit its low at" XLV's timing, a string value."""
-    from mca.brief import sample
-
-    pk = next(k for _, k in sample._packs()[1] if {"own-way-smh", "own-way-xlv"} <= {c["id"] for c in k["cards"]})
-    d = _draft(pk)
-    d["summary"] = "{{card:own-way-smh.display}} hit its low at {{card:own-way-xlv.timing.reached.p50}}."
-    assert _rules(d, pk) == {"unpaired_value", "unowned_name"}
-
-
-def test_x4_a_sentence_break_does_not_carry_a_name_over(pack):
-    """Reviewer X-4: a name in one sentence (after "U.S." or a closing quote) lending itself to the next."""
-    for text in ("XLV led the U.S. Every other fund gained " + XLV + ".",
-                 '"XLV held." Others gained ' + XLV + "."):
-        d = _draft(pack)
-        d["summary"] = text
-        assert {"unpaired_value", "contrast"} <= _rules(d, pack), text
-        # In XLV's own card a nameless sentence speaks for XLV, and the exclusion word still fails it.
-        assert "contrast" in _rules(_card_draft(pack, "own-way-xlv", text), pack), text
-
-
-def test_x5_contrast_and_exclusion_words_fail_the_sentence(pack):
-    """Reviewer X-5: XLV's number read as the rest of the market's, or as a peer's."""
-    for text, extra in (("Unlike XLV, the rest of the market moved " + XLV + ".", set()),
-                        ("Its chip peer gained " + XLV + ", more than XLV did.", {"unpaired_value"})):
-        d = _draft(pack)
-        d["summary"] = text
-        assert {"contrast"} | extra <= _rules(d, pack), text
-        assert "contrast" in _rules(_card_draft(pack, "own-way-xlv", text), pack), text
-
-
-def test_a_nameless_sentence_in_a_card_carries_only_that_cards_values(pack):
-    d = _card_draft(pack, "own-way-xlv", "{{card:own-way-xlv.display}} moved " + XLV + ". It was rare: "
-                    "{{card:own-way-xlv.lead.n_as_extreme}} of {{card:own-way-xlv.lead.n_history}} days.")
+def test_a_card_cannot_cite_another_cards_facts(pack):
+    """V1. One card's prose pointing at another card's fact read as the first card's move."""
+    a, b = _two_cards(pack)
+    d = _card_draft(pack, a["id"], f"{{{{fact:{b['id']}.move}}}}.")
+    v = validate(d, pack)
+    assert [e["where"] for e in v["errors"] if e["rule"] == "cross_card"] == [f"cards.{a['id']}.what_happened"]
+    # pack.cards is the same route by another name, and a value besides
+    d = _card_draft(pack, a["id"], f"It moved {{{{pack.cards[id={b['id']}].lead.detail.actual}}}}.")
+    assert {"cross_card", "bare_value"} <= _rules(d, pack)
+    # the pack's facts are every card's to use
+    d = _card_draft(pack, a["id"], "{{fact:pack.glance.SPY.move}}.")
     assert validate(d, pack)["ok"], validate(d, pack)["errors"]
-    # The driver's expected move belongs to the driver, so a nameless sentence cannot carry it.
-    d = _card_draft(pack, "own-way-xlv", "It was expected to move {{card:own-way-xlv.lead.detail.expected}}.")
-    assert _rules(d, pack) == {"unpaired_value"}
+
+
+def test_one_cards_facts_per_sentence(pack):
+    a, b = _two_cards(pack)
+    d = _draft(pack)
+    for wrong in (f"{{{{fact:{a['id']}.move}}}} and {{{{fact:{b['id']}.move}}}}.",
+                  f"{{{{fact:{a['id']}.move}}}}, as {{{{fact:pack.glance.SPY.move}}}}."):
+        d["summary"] = wrong
+        assert _rules(d, pack) == {"mixed_facts"}, wrong
+    d["summary"] = f"{{{{fact:{a['id']}.move}}}}. {{{{fact:{b['id']}.move}}}}; {{{{fact:{b['id']}.rarity}}}}."
+    assert validate(d, pack)["ok"], validate(d, pack)["errors"]
+
+
+@pytest.mark.parametrize("frame", [
+    "{{card:own-way-xlv.display}}, which {{fact:F}}, led.",      # a relative clause
+    "{{fact:F}}'s rally led.",                                     # a possessive
+    "In {{fact:F}} the story was chips.",                          # after a preposition
+    "Chips fell after {{fact:F}}.",                                # "after" is not a connective
+    "{{fact:F}} before the close.",                                # nor is "before"
+    "{{fact:F}}{{fact:pack.verdict}}.",                            # two facts with nothing between
+    "{{card:own-way-xlv.display}} {{fact:F}}.",                    # a name stuck to a fact
+    "{{fact:F}} {{card:own-way-xlv.display}} led.",                 # and after one
+    "{{fact:F}} {{fact:pack.verdict}}.",                           # two facts with a space between
+])
+def test_a_fact_is_a_sentence_or_a_set_off_clause(pack, frame):
+    d = _draft(pack)
+    d["summary"] = frame.replace("F", "own-way-xlv.move")
+    assert "fact_frame" in _rules(d, pack), frame
+
+
+@pytest.mark.parametrize("frame", [
+    "{{fact:F}}.", "Today, {{fact:F}}.", "One thing stood out: {{fact:F}}.", "Health care held up; {{fact:F}}.",
+    "Defensive funds gained, and {{fact:F}}.", "Health care led as {{fact:F}}.", "{{fact:F}}, while bonds slipped.",
+    "{{fact:F}} but the rally faded.",
+])
+def test_allowed_frames_pass(pack, frame):
+    d = _draft(pack)
+    d["summary"] = frame.replace("F", "own-way-xlv.move")
+    assert validate(d, pack)["ok"], (frame, validate(d, pack)["errors"])
+
+
+def test_a_name_beside_facts_that_are_not_about_it(pack):
+    """X-1, X-5 in fact form: SPY named beside XLV's move; XLV named beside SPY's."""
+    d = _draft(pack)
+    for wrong in ("SPY rose, and {{fact:own-way-xlv.move}}.", "Unlike XLV, {{fact:pack.glance.SPY.move}}.",
+                  "{{card:own-way-smh.display}} slipped, and {{fact:own-way-xlv.move}}."):
+        d["summary"] = wrong
+        assert _rules(d, pack) == {"unowned_name"}, wrong
+    # the driver belongs to the expected-move fact
+    d["summary"] = "SPY set the tone: {{fact:own-way-xlv.expected}}."
+    assert validate(d, pack)["ok"], validate(d, pack)["errors"]
+    # a sentence break ends a name's reach ("the U.S." does not end one)
+    d["summary"] = "SPY slipped. {{fact:own-way-xlv.move}}."
+    assert validate(d, pack)["ok"], validate(d, pack)["errors"]
+    d["summary"] = "XLV led the U.S. stocks, and {{fact:pack.glance.SPY.move}}."
+    assert _rules(d, pack) == {"unowned_name"}
+
+
+def test_the_lead_fact_is_required(pack):
+    cid = pack["cards"][0]["id"]
+    d = _draft(pack)
+    d["cards"][0]["what_happened"] = "{{fact:%s.rarity}}." % cid
+    v = validate(d, pack)
+    assert [(e["rule"], e["where"]) for e in v["errors"]] == [("lead_fact", f"cards.{cid}.what_happened")]
 
 
 def test_names_typed_by_hand_include_company_and_index_names(pack):
     d = _draft(pack)
-    d["summary"] = "The S&P 500 fund SPY moved {{pack.glance[ticker=SPY].return}}."
+    d["summary"] = "The S&P 500 fund SPY slipped: {{fact:pack.glance.SPY.move}}."
     v = validate(d, pack)
     assert v["ok"] and v["unverified_names"] == [], v
-    d["summary"] = "Acme Widgets moved {{pack.glance[ticker=SPY].return}}."
+    d["summary"] = "Acme Widgets slipped, and {{fact:pack.glance.SPY.move}}."
     v = validate(d, pack)
-    assert not v["ok"] and v["unverified_names"] == [{"where": "summary", "words": ["Widgets"]}], v
+    assert v["unverified_names"] == [{"where": "summary", "words": ["Widgets"]}], v
 
 
 # ------------------------------------------------------------------ V2: kinds, both-sided direction words
@@ -597,37 +581,6 @@ def test_a_fields_kind_decides_which_formats_it_takes(pack):
         resolve(parse("{{pack.chance.flags|pct}}"), pack)
     with pytest.raises(RefError, match="does not take"):
         resolve(parse("{{pack.chance.flags|text}}"), pack)
-
-
-def test_the_reviewers_direction_repros_are_rejected(pack):
-    """V2. Each passed the validator before the fix."""
-    spy = next(g for g in pack["glance"] if g["ticker"] == "SPY")["return"]
-    wrong_after, wrong_before = ("higher", "rose") if spy < 0 else ("lower", "fell")
-    r = "pack.glance[ticker=SPY].return"
-    d = _draft(pack)
-    for text in (f"SPY closed {{{{{r}|abs_pct}}}} {wrong_after}.",      # abs_pct on a signed field
-                 f"SPY {wrong_before} {{{{{r}|share}}}}.",               # a format the field does not take
-                 f"SPY {wrong_before} {{{{{r}|text}}}}.",                # the raw float
-                 f"SPY closed {{{{{r}}}}} {wrong_after}."):              # a direction word after the number
-        d["summary"] = text
-        v = validate(d, pack)
-        assert not v["ok"], text
-    d["summary"] = f"SPY closed {{{{{r}}}}} {wrong_after}."
-    assert [e["rule"] for e in validate(d, pack)["errors"]] == ["direction"]
-    right_after = "lower" if spy < 0 else "higher"
-    for text in (f"SPY closed {{{{{r}|higherlower_pct}}}}.", f"SPY {{{{{r}|move}}}}.",
-                 f"SPY closed {{{{{r}}}}} {right_after}, and bonds {wrong_before}."):
-        d["summary"] = text
-        assert validate(d, pack)["ok"], (text, validate(d, pack)["errors"])
-
-
-def test_a_level_reached_is_not_a_signed_change(pack):
-    """"fell to 5 flags": a direction word before "to" and a level describes the change, not the level's sign."""
-    d = _draft(pack)
-    d["summary"] = "Flags fell to {{pack.chance.flags}} against {{pack.chance.expected}} expected by chance."
-    assert validate(d, pack)["ok"], validate(d, pack)["errors"]
-    d["summary"] = "{{pack.chance.flags}} flags fell, against {{pack.chance.expected}} expected by chance."
-    assert validate(d, pack)["ok"], validate(d, pack)["errors"]
 
 
 # ------------------------------------------------------------------ V3: tenors and windows, counts in words
@@ -686,13 +639,13 @@ def test_alarm_words_warn_only_on_a_quiet_day(quiet_pack, pack):
 
     assert quiet_pack["chance"]["verdict"] == "quiet" and pack["chance"]["verdict"] != "quiet"
     d = sample.sample_draft(quiet_pack)
-    d["headline"] = "A historic shock: {{pack.chance.flags}} flags."
+    d["headline"] = "A historic shock: {{fact:pack.verdict}}."
     v = validate(d, quiet_pack)
     assert v["ok"] and [w["rule"] for w in v["warnings"]] == ["quiet_day"] and "historic" in v["warnings"][0]["detail"]
-    d["headline"] = "A calm day: {{pack.chance.flags}} flags."
+    d["headline"] = "A calm day: {{fact:pack.verdict}}."
     assert validate(d, quiet_pack)["warnings"] == []
     b = _draft(pack)
-    b["headline"] = "A historic shock: {{pack.chance.flags}} flags."
+    b["headline"] = "A historic shock: {{fact:pack.verdict}}."
     assert "quiet_day" not in {w["rule"] for w in validate(b, pack)["warnings"]}
 
 

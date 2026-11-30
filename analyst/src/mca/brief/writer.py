@@ -28,6 +28,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from . import facts as facts_mod
 from .render import pack_hash
 from .schema import BASIS, TEXT_RULES, VERSION, draft_schema
 
@@ -126,6 +127,7 @@ def write_request(pack: dict, *, model: str = CANDIDATE_MODELS[0], effort: str =
                                        basis="\n".join(f"- {k}: {v}" for k, v in BASIS.items())),
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": _pack_text(pack)},
+            {"type": "text", "text": facts_text(pack)},
             {"type": "text", "text": "Research notes for this day:\n\n" + RESEARCH_NOTES},
             {"type": "text", "text": f"Write the draft brief ({VERSION}) for {pack['date']}."},
         ]}],
@@ -263,6 +265,20 @@ def sizes(calls: list[dict]) -> dict:
         parts["total"] = parts["system"] + parts["messages"] + parts["tools"] + parts["schema"]
         out[c["step"]] = parts
     return out
+
+
+def facts_text(pack: dict) -> str:
+    """The facts that exist for this pack, each as code renders it, for the writer to place in its prose."""
+    leads = {facts_mod.lead_name(c) for c in pack.get("cards") or []}
+    lines = [f"Facts available for {pack['date']}. Write {{{{fact:<name>}}}}; code puts in exactly the text shown "
+             "(capitalised at the start of a sentence). A fact not listed does not exist today."]
+    card = object()
+    for f in facts_mod.available(pack):
+        if f.card_id != card:
+            card = f.card_id
+            lines.append(f"\nCard {f.card_id}:" if f.card_id else "\nThe pack:")
+        lines.append(f"- {{{{fact:{f.name}}}}}{' (lead)' if f.name in leads else ''}: {f.text}")
+    return "\n".join(lines)
 
 
 def _pack_text(pack: dict) -> str:

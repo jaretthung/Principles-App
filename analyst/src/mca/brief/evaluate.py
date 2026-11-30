@@ -50,10 +50,11 @@ DAYS: list[tuple[str, str]] = [
 VERDICTS = ("fits", "too_late", "unclear", "unchecked", "stale", "after_close")
 
 
-def score(draft: dict, pack: dict, search_urls: set[str] | None = None) -> dict:
-    """One brief's scores. `search_urls`: every URL the research step's searches returned (None: not known)."""
+def score(draft: dict, pack: dict, search_urls: set[str] | None = None, instruments=None) -> dict:
+    """One brief's scores. `search_urls`: every URL the research step's searches returned (None: not known).
+    `instruments`: the stored instruments table, so company names typed by hand count as names."""
     r = render(draft, pack)
-    v = validate(draft, pack, r)
+    v = validate(draft, pack, r, instruments=instruments)
     by_card: dict[str, dict] = {}
     for rc in r.cards:
         cid = rc["id"]
@@ -141,13 +142,13 @@ def render_report(rep: dict) -> str:
 
 
 def run(drafts: dict[str, dict], packs: dict[str, dict], search_urls: dict[str, set[str]] | None = None,
-        days: list[str] | None = None) -> dict:
+        days: list[str] | None = None, instruments=None) -> dict:
     """Score the drafts for `days` (default: DAYS). A day without a draft or a pack is listed as missing."""
     want = days or [d for d, _ in DAYS]
     scores, missing = [], []
     for d in want:
         if d in drafts and d in packs:
-            scores.append(score(drafts[d], packs[d], (search_urls or {}).get(d)))
+            scores.append(score(drafts[d], packs[d], (search_urls or {}).get(d), instruments))
         else:
             missing.append(d)
     return report(scores, missing)

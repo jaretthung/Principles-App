@@ -260,6 +260,24 @@ from `../fixtures/` after reading it.
    `held_back` {ticker: reason}, the names held back for a reason found before
    scoring (the screen's suspects are found again from the prices), so a
    re-analysis of the stored day holds the same names back.
+7. **facts.** Draft prose states values only through `{{fact:<name>}}`. A
+   rendered fact segment is {text, ref, facts: [{path, value, format}]}:
+   `text` is the whole clause, written by code, and `facts` lists every pack
+   path it read (a derived value such as a member count lists its source
+   path with format `count`). Value refs `{{card:…}}`/`{{pack.…}}` and formats
+   no longer appear in model prose; name-only refs (display, ticker, label,
+   driver, a, b, sector, sector_fund, name) and `{{source:N}}` do. Card
+   `lead.detail` gains `avg_days` (volume), `corr_days` (broken_pair) and
+   `ma_days` (the 200-day streak) so windows are stated from the pack.
+
+   Wording: the size check's `typical` is a robust standard deviation
+   (1.4826 × the median absolute deviation), not a typical day's move: the
+   median day moves about 0.68 of it. Any label that calls it "typical move"
+   must become **usual daily swing**, defined once in the view as a robust
+   standard deviation: about two days in three stay within it. The size
+   card's multiple is the flag's own |z|, counted from the median day
+   ("8.2 usual daily swings from its median day"), so it matches the number
+   the card shows.
 
 ## Running a day by hand
 

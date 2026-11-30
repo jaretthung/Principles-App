@@ -38,7 +38,8 @@ def test_two_calls_research_then_write(pack):
     fmt = write["output_config"]["format"]
     assert fmt["type"] == "json_schema"
     assert fmt["schema"]["properties"]["cards"]["items"]["properties"]["id"]["enum"] == [c["id"] for c in pack["cards"]]
-    assert writer.RESEARCH_NOTES in write["messages"][0]["content"][1]["text"]
+    assert write["messages"][0]["content"][1]["text"] == writer.facts_text(pack)
+    assert writer.RESEARCH_NOTES in write["messages"][0]["content"][2]["text"]
     # both carry the pack, compact, and no sampling parameters (refused on the current API version)
     for b in (research, write):
         assert json.loads(b["messages"][0]["content"][0]["text"].split("\n", 1)[1]) == json.loads(json.dumps(pack))
@@ -120,7 +121,7 @@ def test_harness_scores_cards_and_lists_missing_days(pack):
     assert rep["sources_not_in_search"] == 1   # the example source was never in the search results
     assert rep["unverified_names"] == 0
     odd = sample_draft(pack)
-    odd["summary"] = "Acme Widgets moved {{pack.glance[ticker=SPY].return}}. " + odd["summary"]
+    odd["summary"] = "Acme Widgets slipped, and {{fact:pack.glance.SPY.move}}. " + odd["summary"]
     assert evaluate.score(odd, pack)["unverified_names"] == 1
     bad = evaluate.score(typed, pack)
     first = bad["cards"][pack["cards"][0]["id"]]

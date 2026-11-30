@@ -1,0 +1,540 @@
+"""One test per fact (facts.py): its rendered text, its sign flips (exactly zero included), and the error that
+names it when a path it needs is missing. Packs are built by hand, so each expected text is exact."""
+
+import copy
+
+import pytest
+
+from mca.brief import facts
+from mca.brief.refs import MINUS, RefError
+
+DAY = "2026-11-27"
+
+
+def _card(check, detail, cid="c1", ticker="ABC", n=2520, k=2, since="2014-04-22", z=None, **kw):
+    lead = {"n_history": n, "n_as_extreme": k, "detail": {"history_since": since, **detail}}
+    if z is not None:
+        lead["z"] = z
+    return {"id": cid, "check": check, "ticker": ticker, "display": ticker, "members": [ticker], "lead": lead, **kw}
+
+
+def _pack(cards=(), **sections):
+    return {"date": DAY, "cards": list(cards), **sections}
+
+
+def _set(obj, path, value):
+    *head, last = path.split(".")
+    for k in head:
+        obj = obj[int(k)] if isinstance(obj, list) else obj[k]
+    if value is _DEL:
+        del obj[last]
+    else:
+        obj[last] = value
+
+
+_DEL = object()
+
+
+def text(pack, name):
+    return facts.resolve(name, pack).text
+
+
+def check(name, base, cases, missing):
+    """`cases`: [({path: value}, expected text)]; `missing`: a path whose removal makes the fact not exist."""
+    for patch, want in cases:
+        p = copy.deepcopy(base)
+        for path, v in patch.items():
+            _set(p, path, v)
+        assert text(p, name) == want, patch
+    for path in ([missing] if isinstance(missing, str) else missing):
+        p = copy.deepcopy(base)
+        _set(p, path, _DEL)
+        with pytest.raises(RefError, match=rf"fact {name} does not exist today: .*is missing"):
+            facts.resolve(name, p)
+        # null counts as missing, and a fact that does not exist is not offered to the writer
+        p = copy.deepcopy(base)
+        _set(p, path, None)
+        with pytest.raises(RefError, match=rf"fact {name} does not exist today"):
+            facts.resolve(name, p)
+        assert name not in {f.name for f in facts.available(p)}
+
+
+D = "cards.0.lead.detail"
+
+
+# ------------------------------------------------------------------ size
+SIZE = _pack([_card("size", {"return": -0.0202, "typical": 0.002452}, z=-8.21,
+                    split={"return": -0.0202, "market": -0.0120, "sector": 0.0010, "leftover": -0.0092,
+                           "sector_fund": "XLF", "relation": "explains_flag"},
+                    timing={"status": "ok", "move": -0.0202, "reached": {"p50": "2026-11-27T10:50:00-05:00"},
+                            "shares": {"overnight": 0.65}})])
+
+
+def test_fact_size_move():
+    check("c1.move", SIZE, [({}, "ABC fell 2.02%"), ({f"{D}.return": 0.0202}, "ABC rose 2.02%"),
+                            ({f"{D}.return": 0.0}, "ABC was unchanged"),
+                            ({f"{D}.return": 0.00004}, "ABC was unchanged")], f"{D}.return")
+
+
+def test_fact_size_typical():
+    check("c1.typical", SIZE, [({}, "ABC's usual daily swing is about 0.25%")], f"{D}.typical")
+
+
+def test_fact_size_multiple_is_the_flags_own_z():
+    # |z| is measured from the median day, so it is not |return| / typical (8.24 here): the text states z.
+    check("c1.multiple", SIZE, [({}, "ABC's fall was 8.2 usual daily swings from its median day"),
+                                ({f"{D}.return": 0.0202, "cards.0.lead.z": 8.21},
+                                 "ABC's rise was 8.2 usual daily swings from its median day")],
+          [f"{D}.return", "cards.0.lead.z"])
+    for patch, why in (({f"{D}.return": 0.0}, "no move to compare"),
+                       ({"cards.0.lead.z": -0.04}, "lead.z is zero"),
+                       ({"cards.0.lead.z": 0.04}, "other side of the median"),
+                       ({"cards.0.lead.z": 0.3}, "other side of the median")):
+        p = copy.deepcopy(SIZE)
+        for path, v in patch.items():
+            _set(p, path, v)
+        with pytest.raises(RefError, match=why):
+            facts.resolve("c1.multiple", p)
+    f = facts.resolve("c1.multiple", SIZE)
+    assert f.facts[-1] == {"path": "pack.cards[id=c1].lead.z", "value": 8.21, "format": "num1"}
+
+
+def test_fact_rarity():
+    check("c1.rarity", SIZE, [
+        ({}, "a move this large in ABC came on only 2 of the past 2,520 trading days, since 2014"),
+        ({"cards.0.lead.n_as_extreme": 0}, "a move this large in ABC had no match in the past 2,520 trading days, since 2014"),
+        ({"cards.0.lead.n_history": 600, f"{D}.history_since": "2024-01-02"},
+         "a move this large in ABC came on only 2 of the past 600 trading days, since 2024"),
+    ], ["cards.0.lead.n_history", "cards.0.lead.n_as_extreme", f"{D}.history_since"])
+
+
+def test_fact_split():
+    sp = "cards.0.split"
+    check("c1.split", SIZE, [
+        ({}, "of ABC's 2.02% fall, the market accounted for 1.20 points of the fall, its sector fund XLF added "
+             "0.10 points the other way, and 0.92 points were specific to ABC"),
+        # every sign flipped: a rise
+        ({f"{sp}.return": 0.0202, f"{sp}.market": 0.0120, f"{sp}.sector": -0.0010, f"{sp}.leftover": 0.0092},
+         "of ABC's 2.02% rise, the market accounted for 1.20 points of the rise, its sector fund XLF added "
+         "0.10 points the other way, and 0.92 points were specific to ABC"),
+        # the company's part against the move, and a part of exactly zero
+        ({f"{sp}.market": -0.0222, f"{sp}.sector": 0.0, f"{sp}.leftover": 0.0020},
+         "of ABC's 2.02% fall, the market accounted for 2.22 points of the fall, its sector fund XLF accounted for "
+         "none of it, and 0.20 points specific to ABC went the other way"),
+        ({f"{sp}.market": -0.0212, f"{sp}.leftover": 0.0},
+         "of ABC's 2.02% fall, the market accounted for 2.12 points of the fall, its sector fund XLF added 0.10 "
+         "points the other way, and none was specific to ABC"),
+        # no sector fund (an ETF measured only against the market)
+        ({f"{sp}.sector_fund": None, f"{sp}.sector": 0.0, f"{sp}.leftover": -0.0082},
+         "of ABC's 2.02% fall, the market accounted for 1.20 points of the fall, and 0.82 points were specific to ABC"),
+    ], [f"{sp}.return", f"{sp}.market", f"{sp}.leftover"])
+    p = copy.deepcopy(SIZE)
+    _set(p, f"{sp}.leftover", -0.0050)         # parts no longer add to the return
+    with pytest.raises(RefError, match="do not add to the return"):
+        facts.resolve("c1.split", p)
+    assert "c1.split" not in {f.name for f in facts.available(p)}
+    p = copy.deepcopy(SIZE)
+    for k in ("return", "market", "sector", "leftover"):
+        _set(p, f"{sp}.{k}", 0.0)
+    with pytest.raises(RefError, match="no move to split"):
+        facts.resolve("c1.split", p)
+
+
+def test_fact_timing():
+    check("c1.timing", SIZE, [
+        ({}, "half of ABC's fall was in place by 10:50 a.m. ET"),
+        ({"cards.0.timing.move": 0.03}, "half of ABC's rise was in place by 10:50 a.m. ET"),
+        ({"cards.0.timing.reached.p50": "overnight"}, "half of ABC's fall was already in place at the open"),
+    ], ["cards.0.timing.reached.p50", "cards.0.timing.status"])
+    p = copy.deepcopy(SIZE)
+    p["cards"][0]["timing"]["status"] = "small_move"
+    with pytest.raises(RefError, match="not 'ok'"):
+        facts.resolve("c1.timing", p)
+
+
+def test_fact_open_share():
+    t = "cards.0.timing"
+    check("c1.open_share", SIZE, [
+        ({}, "65% of ABC's fall came before the open"),
+        ({f"{t}.move": 0.01}, "65% of ABC's rise came before the open"),
+        ({f"{t}.shares.overnight": -0.2}, "before the open, ABC moved the other way, by 20% of ABC's fall"),
+        ({f"{t}.shares.overnight": 0.0}, "none of ABC's fall came before the open"),
+    ], f"{t}.shares.overnight")
+
+
+def test_fact_group():
+    p = copy.deepcopy(SIZE)
+    p["cards"][0]["members"] = ["ABC", "DEF", "GHI"]
+    assert text(p, "c1.group") == "ABC was one of 3 instruments flagged together"
+    assert facts.resolve("c1.group", p).facts == [{"path": "pack.cards[id=c1].members", "value": 3, "format": "count"}]
+    with pytest.raises(RefError, match="flagged alone"):
+        facts.resolve("c1.group", SIZE)
+
+
+# ------------------------------------------------------------------ volume
+VOL = _pack([_card("volume", {"ratio_to_20d": 3.9488, "avg_days": 20}, k=1)])
+
+
+def test_fact_volume():
+    check("c1.volume", VOL, [({}, "trading in ABC was 3.9 times its 20-day average"),
+                             ({f"{D}.avg_days": 30, f"{D}.ratio_to_20d": 0.42}, "trading in ABC was 0.4 times its 30-day average")],
+          [f"{D}.ratio_to_20d", f"{D}.avg_days"])
+    assert text(VOL, "c1.rarity") == "trading this heavy in ABC came on only 1 of the past 2,520 trading days, since 2014"
+
+
+# ------------------------------------------------------------------ own_way
+OWN = _pack([_card("own_way", {"driver": "QQQ", "actual": -0.0776, "expected": -0.0063, "residual": -0.0713},
+                   ticker="SMH", k=1)],
+            glance=[{"ticker": "QQQ", "return": -0.0055}])
+
+
+def test_fact_own_way_move():
+    check("c1.move", OWN, [({}, "SMH fell 7.76%"), ({f"{D}.actual": 0.0776}, "SMH rose 7.76%"),
+                           ({f"{D}.actual": 0.0}, "SMH was unchanged")], f"{D}.actual")
+
+
+def test_fact_own_way_expected():
+    check("c1.expected", OWN, [({}, "SMH's usual link to QQQ pointed to a 0.63% fall"),
+                               ({f"{D}.expected": 0.0063}, "SMH's usual link to QQQ pointed to a 0.63% rise"),
+                               ({f"{D}.expected": 0.0}, "SMH's usual link to QQQ pointed to no change")],
+          [f"{D}.expected", f"{D}.driver"])
+    assert facts.resolve("c1.expected", OWN).owners == {"SMH", "QQQ"}
+
+
+def test_fact_own_way_gap():
+    check("c1.gap", OWN, [
+        ({}, "SMH finished 7.13 percentage points below what its usual link to QQQ implied"),
+        ({f"{D}.residual": 0.0713}, "SMH finished 7.13 percentage points above what its usual link to QQQ implied"),
+        ({f"{D}.residual": 0.0}, "SMH finished in line with what its usual link to QQQ implied"),
+    ], [f"{D}.residual", f"{D}.driver"])
+
+
+def test_fact_own_way_driver_move():
+    check("c1.driver_move", OWN, [({}, "QQQ fell 0.55%"), ({"glance.0.return": 0.0055}, "QQQ rose 0.55%"),
+                                  ({"glance.0.return": 0.0}, "QQQ was unchanged")], "glance.0.return")
+    p = copy.deepcopy(OWN)
+    p["glance"] = []
+    p["sector_table"] = [{"ticker": "QQQ", "return": 0.01}]
+    assert text(p, "c1.driver_move") == "QQQ rose 1.00%"
+    assert facts.resolve("c1.driver_move", p).facts[-1]["path"] == "pack.sector_table[ticker=QQQ].return"
+    p["glance"] = [{"ticker": "QQQ", "return": 0.5}, {"ticker": "QQQ", "return": -0.5}]   # ambiguous: skipped
+    assert text(p, "c1.driver_move") == "QQQ rose 1.00%"
+    p["glance"], p["sector_table"] = [], []
+    with pytest.raises(RefError, match="in none of glance, sector_table and movers_by_rarity"):
+        facts.resolve("c1.driver_move", p)
+
+
+def test_fact_own_way_rarity_and_timing():
+    p = copy.deepcopy(OWN)
+    p["cards"][0]["timing"] = {"status": "ok", "move": -0.07, "reached": {"p50": "overnight"}, "shares": {"overnight": 0.65}}
+    assert text(p, "c1.rarity") == ("a gap this large between SMH and what its usual link to QQQ implied came on "
+                                    "only 1 of the past 2,520 trading days, since 2014")
+    assert text(p, "c1.timing") == ("half of SMH's fall beyond what its usual link to QQQ implied was already in "
+                                    "place at the open")
+    p["cards"][0]["timing"]["move"] = 0.02
+    assert text(p, "c1.open_share") == "65% of SMH's rise beyond what its usual link to QQQ implied came before the open"
+
+
+# ------------------------------------------------------------------ broken_pair
+PAIR = _pack([_card("broken_pair", {"a": "SPY", "b": "TLT", "return_a": -0.0442, "return_b": -0.0425,
+                                    "rho_60d": -0.466, "corr_days": 60, "usually": "opposite"},
+                    ticker=None, n=2287, k=0, since="2010-04-30")])
+
+
+def test_fact_pair_moves():
+    check("c1.moves", PAIR, [({}, "SPY fell 4.42% and TLT fell 4.25%"),
+                             ({f"{D}.return_a": 0.0442, f"{D}.return_b": 0.0}, "SPY rose 4.42% and TLT was unchanged")],
+          [f"{D}.return_a", f"{D}.return_b"])
+    assert facts.resolve("c1.moves", PAIR).owners == {"SPY", "TLT"}
+
+
+def test_fact_pair_usual():
+    check("c1.usual", PAIR, [
+        ({}, f"SPY and TLT usually move in opposite directions, with a correlation of {MINUS}0.47 over the 60 "
+             "sessions before today"),
+        ({f"{D}.rho_60d": 0.61}, "SPY and TLT usually move together, with a correlation of 0.61 over the 60 sessions "
+                                 "before today"),
+        ({f"{D}.rho_60d": 0.0}, "SPY and TLT had no correlation over the 60 sessions before today"),
+    ], [f"{D}.rho_60d", f"{D}.corr_days"])
+
+
+def test_fact_pair_rarity():
+    check("c1.rarity", PAIR, [
+        ({}, "a break this large between SPY and TLT had no match in the 2,287 earlier days on which they had a "
+             "steady relationship to break, since 2010"),
+        ({"cards.0.lead.n_as_extreme": 3}, "a break this large between SPY and TLT came on only 3 of the 2,287 "
+                                           "earlier days on which they had a steady relationship to break, since 2010"),
+    ], "cards.0.lead.n_history")
+
+
+# ------------------------------------------------------------------ streaks
+RUN = _pack([_card("streak", {"measure": "run length", "run": -9, "ended_run": 0}, ticker="PM", k=6,
+                   split={"return": -0.0397, "market": -0.0346, "sector": 0.0007, "leftover": -0.0058,
+                          "sector_fund": "XLP", "relation": "context"})])
+
+
+def test_fact_streak_run():
+    check("c1.run", RUN, [({}, "PM fell for 9 trading days in a row"), ({f"{D}.run": 4}, "PM rose for 4 trading days in a row"),
+                          ({f"{D}.run": 1}, "PM rose for 1 trading day in a row"),
+                          ({f"{D}.run": 0}, "PM was unchanged today, so it is on no run")], f"{D}.run")
+    assert text(RUN, "c1.rarity") == "a run this long in PM came on only 6 of the past 2,520 trading days, since 2014"
+
+
+def test_fact_streak_ended():
+    check("c1.ended", RUN, [({f"{D}.ended_run": 5, f"{D}.run": 1}, "PM's run of 5 down days ended today"),
+                            ({f"{D}.ended_run": 3, f"{D}.run": -1}, "PM's run of 3 up days ended today"),
+                            ({f"{D}.ended_run": 1, f"{D}.run": 0}, "PM's run of 1 day ended today")], f"{D}.ended_run")
+    with pytest.raises(RefError, match="no run ended today"):
+        facts.resolve("c1.ended", RUN)
+
+
+def test_fact_streak_today():
+    check("c1.today", RUN, [({}, "PM fell 3.97% today"), ({"cards.0.split.return": 0.0397}, "PM rose 3.97% today"),
+                            ({"cards.0.split.return": 0.0}, "PM was unchanged today")], "cards.0.split.return")
+
+
+DIST = _pack([_card("streak", {"measure": "distance from 200-day average", "distance": 0.3037, "ma_days": 200},
+                    ticker="PEP", k=23, since="2015-02-13")])
+
+
+def test_fact_streak_distance():
+    check("c1.distance", DIST, [({}, "PEP closed 30.37% above its 200-day average"),
+                                ({f"{D}.distance": -0.3037}, "PEP closed 30.37% below its 200-day average"),
+                                ({f"{D}.distance": 0.0}, "PEP closed at its 200-day average"),
+                                ({f"{D}.ma_days": 100}, "PEP closed 30.37% above its 100-day average")],
+          [f"{D}.distance", f"{D}.ma_days"])
+    assert text(DIST, "c1.rarity") == ("a distance this large between PEP and its 200-day average came on only 23 of "
+                                       "the past 2,520 trading days, since 2015")
+
+
+# ------------------------------------------------------------------ fear gauge
+FEAR = _pack([_card("fear_gauge", {"vix": 29.094, "vix_change_pct": 0.1099, "expected_change_pct": 0.0401,
+                                   "spy_return": -0.0215}, ticker="VIX")])
+
+
+def test_fact_fear_move():
+    check("c1.move", FEAR, [({}, "the VIX rose 11.0% to 29.09"), ({f"{D}.vix_change_pct": -0.08}, "the VIX fell 8.0% to 29.09"),
+                            ({f"{D}.vix_change_pct": 0.0}, "the VIX was unchanged at 29.09")],
+          [f"{D}.vix_change_pct", f"{D}.vix"])
+
+
+def test_fact_fear_expected():
+    check("c1.expected", FEAR, [
+        ({}, "SPY's 2.15% fall would usually lift the VIX by about 4.0%"),
+        ({f"{D}.spy_return": 0.0215, f"{D}.expected_change_pct": -0.03}, "SPY's 2.15% rise would usually lower the VIX by about 3.0%"),
+        ({f"{D}.spy_return": 0.0, f"{D}.expected_change_pct": 0.0}, "an unchanged SPY would usually leave the VIX about unchanged"),
+    ], [f"{D}.spy_return", f"{D}.expected_change_pct"])
+
+
+# ------------------------------------------------------------------ the pack
+PACK = _pack(
+    chance={"tests": 514, "flags": 29, "expected": 5.14,
+            "by_check": {"size": {"tests": 106, "flags": 18, "expected": 1.06}}},
+    glance=[{"ticker": "SPY", "return": -0.0215, "n_history": 2520, "n_as_extreme": 104, "history_since": "2014-04-22"}],
+    movers_by_rarity=[{"ticker": "ASML", "return": -0.0916, "n_history": 2520, "n_as_extreme": 1, "history_since": "2014-04-22"}],
+    sector_table=[{"ticker": "XLV", "sector": "Health Care", "return": 0.0128, "vs_spy": 0.0342}],
+    index_drivers=[{"ticker": "TSM", "weight": 0.0507, "return": -0.0708, "contribution": -0.0036}],
+    edges=[{"ticker": "USO", "edge": "52-week low", "close": 112.9}],
+    macro_glance={"vix": 29.094, "vix_change": 3.028, "y10": 4.25, "y10_change_bp": 3.4, "y10_as_of": DAY},
+    features={"spy_ret_5d": 0.0077, "spy_dist_200d": -0.0425, "curve_2s10s": 0.5478, "hy_oas": 3.773},
+    events_today=[{"event_key": "CPI", "name": "CPI", "date": DAY, "time_et": "08:30", "actual": 0.3, "prior": 0.2,
+                   "unit": "%"}],
+    events_prior=[{"event_key": "EARNINGS:NVDA", "name": "NVDA earnings (Q3 2026)", "date": "2026-11-26",
+                   "time_et": "amc", "ticker": "NVDA", "actual": 0.81, "unit": "EPS"}],
+    reactions=[{"event_key": "CPI", "ticker": "SPY", "timing": "pre", "r_30m": 0.004, "r_close": -0.0215,
+                "r_next_day": None}],
+    events_next=[{"event_key": "JOBS", "name": "the jobs report", "date": "2026-12-04", "time_et": "08:30"}],
+    session={"half_day": True, "close": "2026-11-27T13:00:00-05:00"},
+    news={"check": "partial", "topics": 10, "with_data_today": 7},
+    held_back={"AAA": "suspect", "BBB": "suspect"},
+)
+
+
+def test_fact_pack_verdict_and_tests():
+    check("pack.verdict", PACK, [({}, "29 checks flagged, against about 5 expected by chance"),
+                                 ({"chance.flags": 1, "chance.expected": 0.2}, "1 check flagged, against fewer than 1 expected by chance"),
+                                 ({"chance.flags": 0}, "0 checks flagged, against about 5 expected by chance")],
+          ["chance.flags", "chance.expected"])
+    check("pack.tests", PACK, [({}, "514 checks ran"), ({"chance.tests": 1}, "1 check ran")], "chance.tests")
+
+
+def test_fact_pack_by_check():
+    check("pack.by_check.size", PACK, [({}, "18 of the 106 one-day move checks flagged, against about 1 expected"),
+                                       ({"chance.by_check.size.flags": 0}, "0 of the 106 one-day move checks flagged, against about 1 expected")],
+          "chance.by_check.size.flags")
+
+
+def test_fact_pack_glance_and_movers():
+    check("pack.glance.SPY.move", PACK, [({}, "SPY fell 2.15%"), ({"glance.0.return": 0.0215}, "SPY rose 2.15%"),
+                                         ({"glance.0.return": 0.0}, "SPY was unchanged")], "glance.0.return")
+    check("pack.glance.SPY.rarity", PACK, [({}, "a move this large in SPY came on only 104 of the past 2,520 trading days, since 2014")],
+          "glance.0.n_as_extreme")
+    check("pack.mover.ASML.move", PACK, [({}, "ASML fell 9.16%"), ({"movers_by_rarity.0.return": 0.0}, "ASML was unchanged")],
+          "movers_by_rarity.0.return")
+    check("pack.mover.ASML.rarity", PACK, [({}, "a move this large in ASML came on only 1 of the past 2,520 trading days, since 2014")],
+          "movers_by_rarity.0.history_since")
+    assert facts.resolve("pack.glance.SPY.move", PACK).facts == [
+        {"path": "pack.glance[ticker=SPY].return", "value": -0.0215, "format": "move"}]
+
+
+def test_fact_pack_sector():
+    check("pack.sector.XLV.move", PACK, [({}, "the Health Care fund XLV rose 1.28%"),
+                                         ({"sector_table.0.return": -0.0128}, "the Health Care fund XLV fell 1.28%")],
+          ["sector_table.0.return", "sector_table.0.sector"])
+    check("pack.sector.XLV.vs_spy", PACK, [({}, "XLV beat SPY by 3.42 percentage points"),
+                                           ({"sector_table.0.vs_spy": -0.0342}, "XLV lagged SPY by 3.42 percentage points"),
+                                           ({"sector_table.0.vs_spy": 0.0}, "XLV matched SPY")], "sector_table.0.vs_spy")
+
+
+def test_fact_pack_index_driver():
+    i = "index_drivers.0"
+    check("pack.index_driver.TSM", PACK, [
+        ({}, "TSM fell 7.08% and, at 5.1% of the index, took 0.36 percentage points off the S&P 500"),
+        ({f"{i}.return": 0.0708, f"{i}.contribution": 0.0036},
+         "TSM rose 7.08% and, at 5.1% of the index, added 0.36 percentage points to the S&P 500"),
+        ({f"{i}.return": 0.0, f"{i}.contribution": 0.0},
+         "TSM was unchanged and, at 5.1% of the index, made no difference to the S&P 500"),
+    ], [f"{i}.return", f"{i}.weight", f"{i}.contribution"])
+
+
+def test_fact_pack_edge():
+    check("pack.edge.USO", PACK, [({}, "USO closed at a 52-week low"), ({"edges.0.edge": "52-week high"}, "USO closed at a 52-week high")],
+          "edges.0.edge")
+
+
+def test_fact_pack_macro():
+    check("pack.macro.vix", PACK, [({}, "the VIX closed at 29.09, up 3.03 points"),
+                                   ({"macro_glance.vix_change": -3.028}, "the VIX closed at 29.09, down 3.03 points"),
+                                   ({"macro_glance.vix_change": 0.0}, "the VIX closed at 29.09, unchanged")],
+          ["macro_glance.vix", "macro_glance.vix_change"])
+    check("pack.macro.y10", PACK, [
+        ({}, "the 10-year Treasury yield ended at 4.25%, up 3 bp"),
+        ({"macro_glance.y10_change_bp": -3.4}, "the 10-year Treasury yield ended at 4.25%, down 3 bp"),
+        ({"macro_glance.y10_change_bp": 0.3}, "the 10-year Treasury yield ended at 4.25%, unchanged"),
+        ({"macro_glance.y10_as_of": "2026-11-26"}, "the 10-year Treasury yield ended at 4.25%, up 3 bp, as of November 26, 2026"),
+    ], ["macro_glance.y10", "macro_glance.y10_change_bp"])
+
+
+def test_fact_pack_features():
+    check("pack.features.spy_5d", PACK, [({}, "SPY rose 0.77% over the past 5 sessions"),
+                                         ({"features.spy_ret_5d": -0.0077}, "SPY fell 0.77% over the past 5 sessions"),
+                                         ({"features.spy_ret_5d": 0.0}, "SPY was unchanged over the past 5 sessions")],
+          "features.spy_ret_5d")
+    check("pack.features.spy_200d", PACK, [({}, "SPY closed 4.25% below its 200-day average"),
+                                           ({"features.spy_dist_200d": 0.0425}, "SPY closed 4.25% above its 200-day average"),
+                                           ({"features.spy_dist_200d": 0.0}, "SPY closed at its 200-day average")],
+          "features.spy_dist_200d")
+    check("pack.features.curve", PACK, [({}, "the 10-year yield sits 0.55 percentage points above the 2-year"),
+                                        ({"features.curve_2s10s": -0.3}, "the 10-year yield sits 0.30 percentage points below the 2-year"),
+                                        ({"features.curve_2s10s": 0.0}, "the 10-year yield sits level with the 2-year")],
+          "features.curve_2s10s")
+    check("pack.features.hy_oas", PACK, [({}, "high-yield bond spreads stand at 377 bp")], "features.hy_oas")
+
+
+def test_fact_pack_event_time():
+    check("pack.event.CPI.time", PACK, [({}, "CPI was scheduled for 8:30 a.m. ET"),
+                                        ({"events_today.0.time_et": "bmo"}, "CPI was scheduled for before the open")],
+          "events_today.0.time_et")
+    assert text(PACK, "pack.event.EARNINGS:NVDA.time") == ("NVDA earnings (Q3 2026) was scheduled for after the close "
+                                                           "on November 26, 2026")
+
+
+def test_fact_pack_event_value():
+    check("pack.event.CPI.value", PACK, [
+        ({}, "CPI came in at 0.30%, against 0.20% the month before"),
+        ({"events_today.0.actual": -0.1, "events_today.0.prior": None}, f"CPI came in at {MINUS}0.10%"),
+        ({"events_today.0.actual": 0.0}, "CPI came in at 0.00%, against 0.20% the month before"),
+        ({"events_today.0.event_key": "CPI", "events_today.0.unit": None}, "CPI came in at 0.30, against 0.20 the month before"),
+    ], "events_today.0.actual")
+    assert text(PACK, "pack.event.EARNINGS:NVDA.value") == "NVDA earnings (Q3 2026) reported earnings per share of 0.81"
+    p = copy.deepcopy(PACK)
+    p["events_today"][0]["event_key"] = "NEW_RELEASE"
+    assert text(p, "pack.event.NEW_RELEASE.value") == "CPI came in at 0.30%, against 0.20% previously"
+
+
+def test_fact_pack_event_reaction():
+    r = "reactions.0"
+    check("pack.event.CPI.reaction.SPY.30m", PACK, [
+        ({}, "SPY rose 0.40% from the close before CPI to 30 minutes into the session that followed it"),
+        ({f"{r}.timing": "during", f"{r}.r_30m": -0.004}, "SPY fell 0.40% from the close before CPI to 30 minutes after it"),
+        ({f"{r}.r_30m": 0.0}, "SPY was unchanged from the close before CPI to 30 minutes into the session that followed it"),
+    ], f"{r}.r_30m")
+    p = copy.deepcopy(PACK)
+    p["reactions"][0]["timing"] = "post"
+    with pytest.raises(RefError, match="no 30-minute window"):
+        facts.resolve("pack.event.CPI.reaction.SPY.30m", p)
+    check("pack.event.CPI.reaction.SPY.day", PACK, [
+        ({}, "SPY fell 2.15% from the close before CPI to the close of the first session that traded on it")], f"{r}.r_close")
+    with pytest.raises(RefError, match="r_next_day is missing"):     # a window not closed yet
+        facts.resolve("pack.event.CPI.reaction.SPY.next_day", PACK)
+
+
+def test_fact_pack_next_event():
+    check("pack.next_event.JOBS", PACK, [
+        ({}, "the next scheduled release is the jobs report on Friday, December 4, 2026, at 8:30 a.m. ET"),
+        ({"events_next.0.time_et": "amc"}, "the next scheduled release is the jobs report on Friday, December 4, 2026, after the close"),
+    ], ["events_next.0.time_et", "events_next.0.date"])
+
+
+def test_fact_pack_session_news_held_back():
+    check("pack.session.early_close", PACK, [({}, "the market closed early, at 1:00 p.m. ET")], "session.close")
+    p = copy.deepcopy(PACK)
+    p["session"]["half_day"] = False
+    with pytest.raises(RefError, match="a full session"):
+        facts.resolve("pack.session.early_close", p)
+    check("pack.news.coverage", PACK, [({}, "news coverage came back for 7 of 10 topics"),
+                                       ({"news.check": "did_not_run", "news.with_data_today": 0}, "news coverage came back for 0 of 10 topics")],
+          ["news.with_data_today", "news.topics"])
+    p["news"]["check"] = "ran"
+    with pytest.raises(RefError, match="every topic"):
+        facts.resolve("pack.news.coverage", p)
+    assert text(PACK, "pack.held_back") == "2 names were held back for data problems: AAA, BBB"
+    p["held_back"] = {"AAA": "x"}
+    assert text(p, "pack.held_back") == "1 name was held back for a data problem: AAA"
+    p["held_back"] = {}
+    with pytest.raises(RefError, match="nothing was held back"):
+        facts.resolve("pack.held_back", p)
+
+
+# ------------------------------------------------------------------ names, leads, the writer's list
+def test_unknown_facts_and_formats_are_errors():
+    with pytest.raises(RefError, match="no card 'nope'"):
+        facts.resolve("nope.move", SIZE)
+    with pytest.raises(RefError, match="no such fact"):
+        facts.resolve("c1.gap", SIZE)
+    with pytest.raises(RefError, match="no such fact"):
+        facts.resolve("pack.glance.QQQ.move", PACK)
+    from mca.brief import render
+
+    d = {"date": DAY, "headline": "{{fact:c1.move|pct}}", "summary": "x", "watch_next": "", "sources": [],
+         "cards": [{"id": "c1", "title": "t", "what_happened": "w", "explanation": "e", "basis": "unexplained"}]}
+    r = render(d, SIZE)
+    assert any("a fact takes no format" in p["reason"] for p in r.problems)
+
+
+def test_every_lead_fact_exists_on_its_kind():
+    wide = [_pack([{**_card(k, {}, ticker=None), "display": "market breadth"}]) for k in
+            ("under_surface", "news_spike", "data_surprise")]
+    for pk in (SIZE, VOL, OWN, PAIR, RUN, DIST, FEAR, *wide):
+        c = pk["cards"][0]
+        assert facts.lead_name(c) in {f.name for f in facts.available(pk)}, c["check"]
+    # the three kinds without their own facts yet lead with rarity, said of their display
+    assert facts.lead_name(wide[0]["cards"][0]) == "c1.rarity"
+    assert facts.resolve("c1.rarity", wide[0]).text == \
+        "a reading this extreme in market breadth came on only 2 of the past 2,520 trading days, since 2014"
+
+
+def test_every_fact_lists_the_paths_it_read():
+    for pk in (SIZE, VOL, OWN, PAIR, RUN, DIST, FEAR, PACK):
+        for f in facts.available(pk):
+            assert f.facts and all(set(x) == {"path", "value", "format"} and x["path"].startswith("pack.")
+                                   for x in f.facts), f.name
+
+
+def test_writer_lists_the_available_facts_rendered():
+    from mca.brief.writer import facts_text, write_request
+
+    t = facts_text(SIZE)
+    assert "- {{fact:c1.move}} (lead): ABC fell 2.02%" in t and "c1.group" not in t
+    body = write_request(SIZE)
+    assert any(b["text"] == t for b in body["messages"][0]["content"])

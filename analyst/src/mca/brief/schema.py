@@ -2,7 +2,7 @@
 
 The writer is given one day's data pack and returns a draft through a tool
 whose input schema is `draft_schema(pack)`. Every text field is prose with
-references (see refs.py) where numbers go; code renders them. The schema for
+facts (see facts.py) where numbers go; code writes them. The schema for
 a given day lists that day's card ids, so a draft cannot name a card that
 does not exist. `DRAFT_SCHEMA` is the same schema without the day's values,
 for the reading view and for documentation.
@@ -21,26 +21,22 @@ from typing import Any
 VERSION = "brief-draft/1"
 
 TEXT_RULES = (
-    "Prose. Never type a number, percentage, price, count or date, in digits or in words (\"three of the eleven "
-    "sectors\", \"a dozen stocks\", \"two days\" are typed counts): write a reference instead. A tenor or window "
-    "(10-year, 3-month, 200-day) is a name only directly before its noun (yield, note, bill, average, correlation): "
-    "never \"a 20-day high\" or \"a 5-year record\". A reference is "
-    "{{card:<id>.<path>}} for a card's field or {{pack.<path>}} for any other field of the data pack, "
-    "optionally with a format after '|' (pct, share, portion, bp, int, abs_int, num1, times, one_in, date, "
-    "year, time, dir, updown, abovebelow, move, higherlower_pct, abovebelow_pct, updown_pct; abs_pct only for a size "
-    "that cannot be negative). A field takes only the formats of its kind. For a change, let code write the direction "
-    "word: |move (\"fell 2.15%\"), |higherlower_pct (\"2.15% lower\"), |abovebelow_pct, |updown_pct, |dir; a typed "
-    "direction word beside any number must match its sign. Clock times are references too ({{card:<id>.timing.reached.p50}} reads \"2:05 p.m. ET\" or "
-    "\"overnight\"); never type a time. Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is "
-    "{{source:N.published|date}}. Dates are references too: never type a year or a day. A figure that is "
-    "not in the data pack (from a news story) is described without the number; the cited source carries it. "
-    "A card's text references only its own card. Every number belongs to one instrument (a pair's return_a to member "
-    "a, return_b to member b, an own-way card's expected move to its driver, a pack row's value to its ticker). In a "
-    "sentence with a number: name each number's instrument before the number; name no instrument that has no number "
-    "in that sentence; and use no comparison or exclusion word (unlike, except, other than, rather than, not, whereas, "
-    "while, than, versus, peer, rest, others, every other, itself): give each instrument its own sentence. In a "
-    "card's text, a sentence that names no instrument speaks for that card and may carry only the card's own numbers. "
-    "Name an instrument whose ticker is one letter by its reference ({{card:<id>.display}}), never typed by hand."
+    "Prose. Never type a number, percentage, price, count, date or time, in digits or in words (\"three of the "
+    "eleven sectors\", \"a dozen stocks\", \"two days\" are typed counts). Numbers come only from facts: write "
+    "{{fact:<name>}} and code writes the whole clause, its numbers and direction words included, exactly as the "
+    "list of facts available for the day shows it. Use only names from that list; a fact takes no format. Set each "
+    "fact off as a whole sentence, or as a clause after or before a comma, semicolon or colon, or the words and, as, "
+    "while, but; never inside a possessive, a relative clause or after a preposition (not \"HYG, which "
+    "{{fact:...}}\", \"in {{fact:...}}\", \"{{fact:...}}'s\", \"after {{fact:...}}\"). One sentence holds one "
+    "card's facts, or the pack's facts only, and names no instrument its facts are not about. A card's what_happened "
+    "states its lead fact (marked lead in the list); a card's text uses only its own facts and the pack's. Name an "
+    "instrument by hand or with a name reference ({{card:<id>.display}}, {{card:<id>.lead.detail.driver}}, "
+    "{{pack.<path>.ticker}}); every other {{card:...}} or {{pack...}} reference, and any format, is an error. Name an "
+    "instrument whose ticker is one letter by its reference, never typed by hand. A tenor or window (10-year, 3-month, "
+    "200-day) is a name only directly before its noun (yield, note, bill, average, correlation): never \"a 20-day "
+    "high\". Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is "
+    "{{source:N.published}}. A figure that is not in the data pack (from a news story) is described without the "
+    "number; the cited source carries it."
 )
 
 BASIS = {

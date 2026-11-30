@@ -1,24 +1,18 @@
-"""Whose number is it? Each number in prose belongs to an instrument, and the prose must name it (V1b).
+"""Where facts sit in prose, and whose they are.
 
-A reference resolves to a value code wrote, so the number itself is right. What
-can still be wrong is whose number the reader takes it to be: "SPY rose +1.28%"
-with XLV's return. Matching each number to the nearest name kept leaking, so
-the rule fails closed. In any sentence that carries an owned value:
+Code writes every number, inside a fact (facts.py), so the number and its
+direction word are right and the fact names its own instrument. What prose
+can still get wrong is the frame around a fact: wrapping it so it reads as
+something else ("unlike TLT, which {{fact}}", "{{fact}}'s", "in {{fact}}"), or
+putting two cards' facts side by side so the reader compares them. The rules,
+per sentence:
 
-1. every instrument the sentence names must own at least one value in it;
-2. every value's owner must be named before the value, in that sentence;
-3. no contrast or exclusion word (unlike, except, than, while, versus, rest,
-   others, peer, itself, not ...): comparisons go in separate sentences.
-
-In a card's own text, a sentence that names no instrument speaks for the card
-itself, and may then carry only the card's own values.
-
-Ownership is per field. A card's values belong to its instrument (a pair's to
-both members); a pair's `return_a` to member a and `return_b` to member b; an
-own-way card's `expected` to its driver. In the pack, a value under a record
-with a `ticker` (glance, sector_table, movers ...) or under a key that is a
-ticker belongs to that ticker. Other pack values (the day's flag count, a
-feature) belong to no instrument and are not checked here.
+1. a fact is a whole sentence, or a clause set off by , ; : or by "and", "as",
+   "while" or "but" (rule fact_frame);
+2. one sentence holds one card's facts, or the pack's facts only (mixed_facts);
+3. an instrument named in a sentence with facts that belong to instruments is
+   one of those instruments (unowned_name): "SPY fell" beside HYG's fact names
+   SPY with no number of its own.
 
 A name is a name reference (a card's `.display` or `.ticker`, a pair member, a
 driver, a pack record's `.ticker`) or a ticker, instrument or company name typed
@@ -35,8 +29,9 @@ from typing import Any
 
 from .refs import SEGMENT, SELECTOR, RefError, parse
 
-CONTRAST = re.compile(r"\b(?:unlike|except|other\s+than|rather\s+than|not|\w+n't|whereas|while|than|versus|vs\.?"
-                      r"|peers?|rest|others|every\s+other|itself)\b", re.I)
+# What may set a fact off from the rest of its sentence.
+CONNECTIVE_BEFORE = re.compile(r"(?:^|[,;:]|(?:^|[\s,;:])(?:and|as|while|but))\s*$", re.I)
+CONNECTIVE_AFTER = re.compile(r"^\s*(?:$|[.!?,;:]|(?:and|as|while|but)(?:\s|$))", re.I)
 # A sentence ends at . ! or ? (and any closing quote or bracket) before a space and a capital, or at the end.
 # "U.S. stocks" stays one sentence; "the U.S. Every fund ..." splits, a false rejection accepted.
 SENT_END = re.compile(r"[.!?]+[\"”’')\]]*(?=\s+[^a-z\s]|\s*$)")
@@ -47,7 +42,7 @@ PACK_OWNERS = [(re.compile(r"^macro_glance\.vix(_change)?$"), "VIX")]
 _SUFFIX = re.compile(r"(?:,?\s+(?:Inc\.?|Incorporated|Corporation|Corp\.?|Company|Co\.?|Holdings?|Group|plc|PLC|"
                      r"Ltd\.?|Limited|N\.V\.|S\.A\.|AG|SE|L\.P\.|Class\s+[A-C]|\(The\)))+$")
 _CAP_WORD = re.compile(r"\b[A-Z][A-Za-z&.\-]*[A-Za-z]")
-ALLOWED_CAPS = {"I", "ET", "US", "U.S", "Fed", "Treasury", "Treasuries", "Q1", "Q2", "Q3", "Q4"}
+ALLOWED_CAPS = {"I", "ET", "US", "U.S", "Fed", "Treasury", "Q1", "Q2", "Q3", "Q4"}
 
 
 def card_ident(card: dict) -> frozenset[str]:
@@ -56,17 +51,6 @@ def card_ident(card: dict) -> frozenset[str]:
     if card.get("check") == "broken_pair" and isinstance(det.get("a"), str) and isinstance(det.get("b"), str):
         return frozenset({det["a"], det["b"]})
     return frozenset({card.get("ticker") or card.get("display") or card.get("id")})
-
-
-def _field_owner(card: dict, path: str) -> frozenset[str]:
-    det = (card.get("lead") or {}).get("detail") or {}
-    if path == "lead.detail.return_a" and isinstance(det.get("a"), str):
-        return frozenset({det["a"]})
-    if path == "lead.detail.return_b" and isinstance(det.get("b"), str):
-        return frozenset({det["b"]})
-    if path == "lead.detail.expected" and isinstance(det.get("driver"), str):
-        return frozenset({det["driver"]})
-    return card_ident(card)
 
 
 def _pack_owner(pack: dict, path: str, tickers: set[str]) -> frozenset[str] | None:
@@ -187,13 +171,18 @@ class Names:
         return set(self.tickers)
 
 
-def _event(seg: dict, pack: dict, cards: dict[str, dict], tickers: set[str]):
-    """("name", instruments) | ("value", instruments, seg) | None for a reference segment."""
+def _event(seg: dict, pack: dict, cards: dict[str, dict], tickers: set[str], fact_owner=None):
+    """("name", instruments) | ("fact", card id or None, instruments, seg) | None for a reference segment."""
     if "ref" not in seg or "error" in seg:
         return None
     try:
         ref = parse(seg["ref"])
     except RefError:
+        return None
+    if ref.scope == "fact":
+        cid, owners = fact_owner(ref.path) if fact_owner else (None, frozenset())
+        return ("fact", cid, owners, seg)
+    if ref.fmt:
         return None
     if ref.scope == "card":
         card = cards.get(ref.card_id)
@@ -202,24 +191,39 @@ def _event(seg: dict, pack: dict, cards: dict[str, dict], tickers: set[str]):
         if ref.path in CARD_NAME_PATHS:
             ident = card_ident(card) if ref.path == "display" else frozenset({seg.get("value")})
             return ("name", ident)
-        return ("value", _field_owner(card, ref.path), seg)
+        return None
     if ref.scope == "pack":
         owner = _pack_owner(pack, ref.path, tickers)
-        if owner is None:
-            return None
-        if ref.path.rsplit(".", 1)[-1] in NAME_LEAVES:
+        if owner is not None and ref.path.rsplit(".", 1)[-1] in NAME_LEAVES:
             return ("name", owner)
-        return ("value", owner, seg)
     return None
 
 
-def sentences(segs: list[dict], pack: dict, cards: dict[str, dict], names: Names) -> list[dict]:
-    """Split rendered segments into sentences of events: names (referenced or typed) and owned values."""
+def _fact_owner(pack: dict):
+    from . import facts
+
+    cat = facts.catalogue(pack)
+    memo: dict[str, tuple[str | None, frozenset[str]]] = {}
+
+    def owner(name: str):
+        if name not in memo:
+            try:
+                f = facts.resolve(name, pack, cat)
+                memo[name] = (f.card_id, f.owners)
+            except RefError:
+                memo[name] = (None, frozenset())
+        return memo[name]
+    return owner
+
+
+def sentences(segs: list[dict], pack: dict, cards: dict[str, dict], names: Names, fact_owner=None) -> list[dict]:
+    """Split rendered segments into sentences of events: names (referenced or typed) and facts."""
     out = [{"events": [], "plain": ""}]
     tickers = names.tickers_set
+    fact_owner = fact_owner or _fact_owner(pack)
     for s in segs:
         if "ref" in s:
-            ev = _event(s, pack, cards, tickers)
+            ev = _event(s, pack, cards, tickers, fact_owner)
             if ev:
                 out[-1]["events"].append(ev)
             continue
@@ -236,51 +240,76 @@ def sentences(segs: list[dict], pack: dict, cards: dict[str, dict], names: Names
     return [x for x in out if x["events"] or x["plain"].strip()]
 
 
-def problems(segs: list[dict], pack: dict, names: Names, own: str | None) -> list[tuple[str, str]]:
-    """(rule, detail) for each sentence that breaks the rule. `own`: the card whose text this is."""
-    cards = {c["id"]: c for c in pack.get("cards", [])}
-    own_ident = card_ident(cards[own]) if own in cards else None
+def frame_problems(segs: list[dict]) -> list[str]:
+    """Each fact set off as a sentence or a clause: the text just before it ends a sentence, or ends with
+    , ; : and/as/while/but; the text just after it ends the sentence, or starts with one of those."""
     out = []
+    for i, s in enumerate(segs):
+        if "facts" not in s:
+            continue
+        prev = segs[i - 1] if i else None
+        nxt = segs[i + 1] if i + 1 < len(segs) else None
+        if prev is not None and "ref" in prev:
+            out.append(f"{s['ref']} follows {prev['ref']} with nothing between: set it off with , ; : or "
+                       "\"and\", \"as\", \"while\", \"but\"")
+        elif prev is not None:
+            t = prev["text"]
+            tail = "" if t.rstrip().endswith((".", "!", "?")) else SENT_END.split(t)[-1]
+            if not tail.strip() and t == tail and i >= 2 and "ref" in segs[i - 2]:
+                out.append(f"{s['ref']} follows {segs[i - 2]['ref']} with only a space between: set it off with "
+                           ", ; : or \"and\", \"as\", \"while\", \"but\"")
+            elif tail.strip() and not CONNECTIVE_BEFORE.search(tail):
+                out.append(f"“{tail.strip()[-40:]} {s['ref']}”: a fact is a whole sentence or a clause set off by "
+                           ", ; : or \"and\", \"as\", \"while\", \"but\"; never inside a possessive, a relative "
+                           "clause or after a preposition")
+        if nxt is not None and "ref" in nxt:
+            if "facts" in nxt:
+                continue          # reported once, as the next fact's "follows"
+            out.append(f"{nxt['ref']} follows {s['ref']} with nothing between: set it off with , ; : or "
+                       "\"and\", \"as\", \"while\", \"but\"")
+        elif nxt is not None and not nxt["text"].strip() and i + 2 < len(segs):
+            if "facts" not in segs[i + 2]:   # fact, space, fact: reported once, as the next fact's "follows"
+                out.append(f"{segs[i + 2]['ref']} follows {s['ref']} with only a space between: set it off with "
+                           ", ; : or \"and\", \"as\", \"while\", \"but\"")
+        elif nxt is not None and not CONNECTIVE_AFTER.search(nxt["text"]):
+            out.append(f"“{s['ref']}{nxt['text'][:40]}”: after a fact comes the end of the sentence, or , ; : or "
+                       "\"and\", \"as\", \"while\", \"but\" (no possessive, no \"after\" or \"before\")")
+    return out
+
+
+def problems(segs: list[dict], pack: dict, names: Names, own: str | None) -> list[tuple[str, str]]:
+    """(rule, detail) for each sentence that breaks the rules. `own`: the card whose text this is."""
+    cards = {c["id"]: c for c in pack.get("cards", [])}
+    out = [("fact_frame", m) for m in frame_problems(segs)]
     for sent in sentences(segs, pack, cards, names):
         evs = sent["events"]
-        values = [e for e in evs if e[0] == "value"]
-        if not values:
+        fs = [e for e in evs if e[0] == "fact"]
+        if not fs:
             continue
         said = sent["plain"].strip()
-        m = CONTRAST.search(sent["plain"])
-        if m:
-            out.append(("contrast", f"“{m.group(0)}” in a sentence with an instrument's number (“{said[:80]}”): "
-                                    "give each instrument's numbers in their own sentence, without comparison words"))
-        named_all = frozenset().union(*(e[1] for e in evs if e[0] == "name"))
-        owners = frozenset().union(*(e[1] for e in values))
-        if own_ident is not None and not named_all:
-            for _k, who, seg in values:
-                if who != own_ident:
-                    out.append(("unpaired_value", f"{seg['ref']} ({seg['text']}) is {', '.join(sorted(who))}'s; "
-                                                  "a sentence that names no instrument speaks for the card itself"))
+        whose = {e[1] for e in fs}
+        if len(whose) > 1:
+            out.append(("mixed_facts", f"one sentence holds {' and '.join(sorted(w or 'the pack' for w in whose))}'s "
+                                       f"facts ({', '.join(e[3]['ref'] for e in fs)}): one card's facts per sentence, "
+                                       "or the pack's only"))
+        owners = frozenset().union(*(e[2] for e in fs))
+        if not owners:
             continue
-        before: frozenset[str] = frozenset()
-        for e in evs:
-            if e[0] == "name":
-                before |= e[1]
-            elif not e[1] <= before:
-                missing = sorted(e[1] - before)
-                out.append(("unpaired_value", f"{e[2]['ref']} ({e[2]['text']}) is {', '.join(missing)}'s, but "
-                                              f"{' and '.join(missing)} is not named before it in its sentence"))
-        extra = sorted(named_all - owners)
+        named = frozenset().union(*(e[1] for e in evs if e[0] == "name"))
+        extra = sorted(named - owners)
         if extra:
-            out.append(("unowned_name", f"{', '.join(extra)} is named in a sentence with numbers that are not "
-                                        f"{'its' if len(extra) == 1 else 'theirs'} (“{said[:80]}”): one "
-                                        "instrument's numbers per sentence"))
+            out.append(("unowned_name", f"{', '.join(extra)} is named in a sentence whose facts are about "
+                                        f"{', '.join(sorted(owners))} (“{said[:80]}”): give "
+                                        f"{'it' if len(extra) == 1 else 'them'} a sentence of {'its' if len(extra) == 1 else 'their'} own"))
     return out
 
 
 def unverified_names(segs: list[dict], pack: dict, names: Names) -> list[str]:
-    """Capitalised words, not the first of their sentence and not a known name, in sentences with an owned value."""
+    """Capitalised words, not the first of their sentence and not a known name, in sentences with a fact."""
     cards = {c["id"]: c for c in pack.get("cards", [])}
     out = []
     for sent in sentences(segs, pack, cards, names):
-        if not any(e[0] == "value" for e in sent["events"]):
+        if not any(e[0] == "fact" for e in sent["events"]):
             continue
         plain = sent["plain"]
         known = names.find(plain)
