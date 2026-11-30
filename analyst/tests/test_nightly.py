@@ -383,3 +383,33 @@ def test_spend_that_could_not_be_recorded_is_named_in_the_error_and_the_summary(
     said = capsys.readouterr().out
     assert "::error::spend was not recorded: $1.2345" in said
     assert "spend was not recorded: $1.2345" in summary.read_text()
+
+
+def test_evalpacks_writes_the_packs_and_never_writes_to_the_store(tmp_path, crash, monkeypatch, capsys):
+    """mca evalpacks: each evaluation day rebuilt in memory (jobs.recompute) to reports/evalpacks/, read-only."""
+    from mca import cli, jobs
+
+    s = _saved(tmp_path / "cache", crash)
+    day = str(crash.date.date())
+
+    class ReadOnly:
+        def __init__(self, inner):
+            self.inner = inner
+
+        def __getattr__(self, name):
+            if name.startswith(("save", "upsert", "record")):
+                raise AssertionError(f"evalpacks called store.{name}")
+            return getattr(self.inner, name)
+
+    monkeypatch.setattr(cli, "_store", lambda settings: ReadOnly(s))
+    monkeypatch.setattr(jobs, "recompute", lambda settings, store, d: crash)
+    before = sorted((p.name, p.read_bytes()) for p in (tmp_path / "cache" / "results").iterdir())
+    assert cli.main(["evalpacks", day, "1999-01-04", "--reports", str(tmp_path / "rep")]) == 0
+    out = tmp_path / "rep" / "evalpacks"
+    index = json.loads((out / "index.json").read_text())["days"]
+    assert [d["date"] for d in index] == [day, "1999-01-04"]
+    assert index[0]["cards"] == len(crash.data_pack()["cards"]) and index[0]["pack_hash"].startswith("sha256:")
+    assert index[1]["pack"] is None and "no stored prices" in index[1]["how"]
+    assert json.loads((out / f"{day}.json").read_text())["date"] == day
+    assert sorted((p.name, p.read_bytes()) for p in (tmp_path / "cache" / "results").iterdir()) == before
+    assert "nothing saved to the store" in capsys.readouterr().out

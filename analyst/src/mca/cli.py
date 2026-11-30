@@ -542,6 +542,44 @@ def cmd_write(a, s):
     return 0
 
 
+def cmd_evalpacks(a, s) -> int:
+    """Each evaluation day's pack, rebuilt in memory with today's code from stored data (_recomputed_pack), to
+    reports/evalpacks/<date>.json with an index. Read-only on the store: an evaluation day is never saved, so
+    it never shows in the reading view. A pack file feeds `mca write DATE --pack FILE`."""
+    from .brief import evaluate, pack_hash
+
+    store = _store(s)
+    days = a.dates or [d for d, _ in evaluate.DAYS]
+    why = dict(evaluate.DAYS)
+    out = Path(a.reports) / "evalpacks"
+    out.mkdir(parents=True, exist_ok=True)
+    index, missing = [], 0
+    for day in days:
+        pack, how = _recomputed_pack(s, store, day)
+        if pack is None:
+            print(f"{day}: no pack ({how})")
+            index.append({"date": day, "pack": None, "how": how, "why": why.get(day)})
+            missing += 1
+            continue
+        path = out / f"{day}.json"
+        path.write_text(json.dumps(pack, indent=1) + "\n")
+        timing: dict[str, int] = {}
+        for c in pack.get("cards") or []:
+            t = c.get("timing") or {}
+            k = t.get("status") if t.get("applicable") else "not_applicable"
+            timing[k] = timing.get(k, 0) + 1
+        no_facts = _no_facts(pack)
+        row = {"date": day, "pack": path.name, "how": how, "why": why.get(day), "pack_hash": pack_hash(pack),
+               "verdict": (pack.get("chance") or {}).get("verdict"), "cards": len(pack.get("cards") or []),
+               "timing": timing, "complete": (pack.get("completeness") or {}).get("complete"),
+               "facts_missing": {k: len(v) for k, v in no_facts.items()}}
+        index.append(row)
+        print(f"{day}: {row['cards']} cards, {row['verdict']}, timing {timing or '-'}; {how}")
+    (out / "index.json").write_text(json.dumps({"days": index}, indent=1) + "\n")
+    print(f"wrote {len(days) - missing} of {len(days)} packs to {out} (nothing saved to the store)")
+    return 0 if missing < len(days) else 1
+
+
 def cmd_evaluate(a, s):
     """Score drafts (DIR/<date>.draft.json, optional DIR/<date>.search_urls.json) on the fixed days. No model."""
     from .brief import evaluate
@@ -901,6 +939,12 @@ def main(argv: list[str] | None = None) -> int:
     wr.add_argument("--model", default="claude-opus-5-5", choices=["claude-opus-5-5", "claude-sonnet-5-5"])
     wr.add_argument("--reports", default="reports")
     wr.set_defaults(fn=cmd_write)
+    ep = sub.add_parser("evalpacks", help="the evaluation days' packs, rebuilt in memory from stored data, to "
+                                          "reports/evalpacks/ (read-only on the store)")
+    ep.add_argument("dates", nargs="*", help="YYYY-MM-DD (default: the fixed evaluation days)")
+    ep.add_argument("--reports", default="reports")
+    ep.set_defaults(fn=cmd_evalpacks)
+
     ev = sub.add_parser("evaluate", help="score writer drafts on the fixed evaluation days (no model)")
     ev.add_argument("drafts", help="a directory of <date>.draft.json files")
     ev.add_argument("--days", help="comma-separated dates instead of the fixed list")
