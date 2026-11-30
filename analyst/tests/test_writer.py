@@ -269,8 +269,12 @@ def test_the_cost_table_caps_cards_and_halves_token_prices_in_batch(pack):
 
 
 
-def test_the_search_cap_is_lowered_until_the_high_estimate_fits_the_daily_cap(pack):
+def test_the_search_cap_is_lowered_until_the_high_estimate_fits_the_daily_cap(pack, monkeypatch):
     big = cost.scaled_pack(pack, 8)
+    full = writer.build_requests(big)
+    assert full["search_cap"] == {"formula": 18, "used": 18, "why": None}   # the full cap fits today's prices
+    high = cost.estimate(full, writer.MODEL)["high"]["usd"]["total"]
+    monkeypatch.setattr(cost, "DAILY_CAP_USD", high - 0.2)                  # a cap the full cap does not fit
     req = writer.build_requests(big)
     sc = req["search_cap"]
     assert sc["formula"] == 18 and 10 <= sc["used"] < 18 and "daily cap" in sc["why"]
@@ -278,5 +282,19 @@ def test_the_search_cap_is_lowered_until_the_high_estimate_fits_the_daily_cap(pa
     assert cost.estimate(req, writer.MODEL)["high"]["usd"]["total"] <= cost.DAILY_CAP_USD
     req["calls"][0]["body"]["tools"][0]["max_uses"] += 1     # one more would not fit
     assert cost.estimate(req, writer.MODEL)["high"]["usd"]["total"] > cost.DAILY_CAP_USD
+
+
+def test_the_high_case_prices_rereads_as_cache_reads_with_a_margin(pack):
+    req = writer.build_requests(pack)
+    e = cost.estimate(req, writer.MODEL)
+    s, r = e["high"]["searches"], cost.ASSUMPTIONS["tokens_per_search"]["high"]
+    base = req["sizes"]["research"]["total"] / cost.ASSUMPTIONS["chars_per_token"]["high"] + cost.TOOL_SYSTEM_TOKENS
+    first = base + s * r
+    reread = sum(base + i * r for i in range(s + 1)) - first
+    p = cost.PRICES[writer.MODEL]
+    research_usd = (2 * first * p["input"] + reread * p["cache_read"]) / 1e6   # first reads and one miss, fresh
+    write_usd = e["high"]["usd"]["input"] - research_usd
+    assert 0 < write_usd < 1.0, write_usd     # what is left is the write step's uncached input
+    assert "cache-read rate" in cost.ASSUMPTIONS["rereads"]["high"]
     small = writer.build_requests(pack)
     assert small["search_cap"]["why"] is None and small["search_cap"]["used"] == writer.search_cap(len(pack["cards"]))

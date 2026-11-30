@@ -18,7 +18,10 @@ spend plus today's high estimate would pass MONTHLY_GUARD_USD (`plan`). Both are
 runaway protection, not cost targets (the owner, 2026-11-30: functionality first).
 Recorded spend is priced at the rates of the model that actually served each
 call (a refusal fallback may serve), and at the dearest known rates when that
-model has no price here (`spend`).
+model has no price here (`spend`). When a day's high estimate would pass the
+daily cap, the writer lowers its search cap until it fits (writer._fit_searches)
+rather than write no brief. Every run records the estimate beside the measured
+cost (the run report and briefs.usage), so a drift between them shows.
 """
 
 from __future__ import annotations
@@ -46,9 +49,12 @@ ASSUMPTIONS: dict[str, dict[str, Any]] = {
                  "why": "the research step may stop early; it cannot search more than max_uses"},
     "tokens_per_search": {"low": 2000, "high": 8000,
                           "why": "search-result text kept in context after dynamic filtering"},
-    "rereads": {"low": "results read once", "high": "the whole context re-read after every search",
-                "why": "results count as input again while the model keeps searching within the turn; "
-                       "low assumes the server's own caching makes the re-reads cheap"},
+    "rereads": {"low": "results read once",
+                "high": "the whole context re-read after every search, at the cache-read rate; each search's "
+                        "results read fresh the first time, and the whole context once more fresh (a cache miss)",
+                "why": "results count as input again while the model keeps searching within the turn; paid run 2 "
+                       "(2025-04-04) measured those re-reads as cache reads (260,270 cache-read tokens against "
+                       "105 fresh), so the high case prices them so, with the first reads and one miss as margin"},
     "research_output": {"low": 2000, "high": 12000, "why": "thinking plus the notes"},
     "notes_into_write": {"low": 1500, "high": 6000, "why": "step 1's notes as step 2 reads them"},
     "write_output_per_card": {"low": 350, "high": 700, "why": "one card's prose and references, as JSON"},
@@ -79,10 +85,13 @@ def estimate(request: dict, model: str, batch: bool = False) -> dict:
         searches = n_cards if case == "low" else max_uses
         r = A["tokens_per_search"][case]
         base = tok["research"] + TOOL_SYSTEM_TOKENS
+        first = base + searches * r      # everything read once, fresh
+        reread = 0.0
         if case == "low":
-            research_in = base + searches * r
-        else:  # the turn resumes after each search with everything so far, priced as fresh input
-            research_in = sum(base + i * r for i in range(searches + 1))
+            research_in = first
+        else:  # the turn resumes after each search with everything so far: re-reads from the cache, one miss
+            reread = sum(base + i * r for i in range(searches + 1)) - first
+            research_in = 2 * first
         research_out = A["research_output"][case]
         notes = A["notes_into_write"][case]
         write_in = tok["write"] + notes
@@ -91,9 +100,9 @@ def estimate(request: dict, model: str, batch: bool = False) -> dict:
         k = A["write_attempts"][case]
         # Attempt 1 writes the cached prefix (instructions, pack, facts, notes) at 1.25x; a rewrite reads it.
         prefix = cached["write"] + notes
-        input_usd = (research_in + (write_in - prefix) * k) * p["input"] / 1e6
+        input_usd = (research_in + (write_in - prefix) * k) * p["input"] / 1e6 + reread * p["cache_read"] / 1e6
         cache_usd = (prefix * CACHE_WRITE * p["input"] + prefix * (k - 1) * p["cache_read"]) / 1e6
-        tokens_in, tokens_out = research_in + write_in * k, research_out + write_out * k
+        tokens_in, tokens_out = research_in + reread + write_in * k, research_out + write_out * k
         usd = {
             "input": input_usd,
             "cache": cache_usd,
