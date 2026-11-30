@@ -279,3 +279,24 @@ def test_gdelt_coverage_stops_after_two_failures_in_a_row_and_names_the_rest(mon
     monkeypatch.setattr(gdelt, "timeline", timeline)
     cov = gdelt.coverage({"a": "A", "b": "B", "c": "C", "d": "D"})
     assert tried == ["A", "B", "C"] and list(cov.columns) == ["a"] and cov.attrs["missing"] == ["b", "c", "d"]
+
+
+def test_a_release_listed_twice_in_a_month_keeps_its_first_date_when_events_are_read():
+    from mca.store import build_panel
+
+    ev = pd.DataFrame([
+        {"event_key": "HOUSING_STARTS", "date": "2026-10-17", "time_et": "08:30"},
+        {"event_key": "HOUSING_STARTS", "date": "2026-10-27", "time_et": "08:30"},   # no HOUST vintage that day
+        {"event_key": "HOUSING_STARTS", "date": "2026-11-18", "time_et": "08:30"},
+        {"event_key": "HOUSING_STARTS", "date": "2026-11-25", "time_et": "08:30"},
+        {"event_key": "JOBLESS_CLAIMS", "date": "2026-11-13", "time_et": "08:30"},   # weekly: every date kept
+        {"event_key": "JOBLESS_CLAIMS", "date": "2026-11-20", "time_et": "08:30"},
+    ])
+    kept = fred.one_per_month(ev)
+    assert [(k, str(d)[:10]) for k, d in zip(kept["event_key"], kept["date"])] == [
+        ("HOUSING_STARTS", "2026-10-17"), ("HOUSING_STARTS", "2026-11-18"),
+        ("JOBLESS_CLAIMS", "2026-11-13"), ("JOBLESS_CLAIMS", "2026-11-20")]
+    prices = pd.DataFrame([{"date": "2026-11-18", "ticker": "SPY", "close": 1.0, "adj_close": 1.0, "volume": 1}])
+    p = build_panel(prices, pd.DataFrame(), pd.DataFrame(), ev)
+    assert sorted(str(d)[:10] for d in p.events.loc[p.events["event_key"] == "HOUSING_STARTS", "date"]) == [
+        "2026-10-17", "2026-11-18"]
