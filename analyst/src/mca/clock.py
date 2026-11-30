@@ -50,6 +50,8 @@ def is_half_day(day) -> bool:
     """NYSE early closes (13:00): the day after Thanksgiving, and July 3 and December 24
     when they fall Monday to Thursday (on a Friday the exchange is shut for the holiday)."""
     d = pd.Timestamp(day).date()
+    if not is_trading_day(d):   # a holiday, a weekend or a one-off closure has no session at all
+        return False
     if d == _thanksgiving(d.year) + timedelta(days=1):
         return True
     return (d.month, d.day) in ((7, 3), (12, 24)) and d.weekday() <= 3

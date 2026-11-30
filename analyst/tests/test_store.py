@@ -58,26 +58,6 @@ def test_cache_store_roundtrip(tmp_path, panel, plants):
     assert (tmp_path / "results" / f"{plants.chip_crash.date()}.json").exists()
 
 
-@pytest.fixture()
-def pg_url():
-    base = os.environ.get("MCA_TEST_DATABASE_URL")
-    if not base:
-        pytest.skip("set MCA_TEST_DATABASE_URL to run the Postgres tests")
-    import psycopg
-
-    name = f"mca_test_{uuid.uuid4().hex[:8]}"
-    with psycopg.connect(base, autocommit=True) as c:
-        c.execute(f"create database {name}")
-    url = psycopg.conninfo.make_conninfo(base, dbname=name)
-    with psycopg.connect(url, autocommit=True) as c:
-        c.execute((Path(__file__).parent / "supabase_shim.sql").read_text())
-        for m in MIGRATIONS:
-            c.execute(m.read_text())
-    yield url
-    with psycopg.connect(base, autocommit=True) as c:
-        c.execute(f"drop database {name} with (force)")
-
-
 def test_pg_store_roundtrip(pg_url, panel, plants):
     s = st.PgStore(pg_url)
     _fill(s, panel, plants)

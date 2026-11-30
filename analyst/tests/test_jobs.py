@@ -561,3 +561,85 @@ def test_a_measured_timing_is_kept_when_a_recompute_has_no_bars(tmp_path, fake_s
     path.write_text(json.dumps(pack))
     jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
     assert store.load_pack(day)["cards"][0]["timing"] == timed
+
+
+def _session_bars(panel, day, t):
+    """Flat 5-minute bars at the day's close, Eastern wall clock, as eodhd.intraday returns them."""
+    c = float(panel.close[t].loc[pd.Timestamp(day)])
+    ts = pd.date_range(pd.Timestamp(day) + pd.Timedelta(hours=9, minutes=30), periods=78, freq="5min")
+    return pd.DataFrame({"open": c, "high": c, "low": c, "close": c, "volume": 1000.0}, index=ts)
+
+
+def test_the_daily_run_measures_30_minute_reactions_from_the_days_bars(tmp_path, fake_sources, panel, monkeypatch):
+    """I. run_daily loads the panel with the run day's bars (load_panel(intraday_day=day)). Loaded with the default
+    (the last stored day's bars), a recompute of an earlier day after a later one was saved measures the
+    pre-market CPI's 30-minute reaction from nothing."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()   # the fake FRED calendar puts CPI at 08:30 on this day
+    monkeypatch.setattr(eodhd, "intraday", lambda sym, key, d, interval="5m": _session_bars(
+        panel, d, sym.rsplit(".", 1)[0]) if sym.rsplit(".", 1)[0] in panel.close.columns else pd.DataFrame())
+    jobs.run_daily(s, store, panel.dates[-3].date(), None, log_fn=lambda *_: None)   # a later day saved first
+    jobs.run_daily(s, store, day, None, log_fn=lambda *_: None)                      # then the day recomputed
+    rx = [r for r in store.load_pack(day)["reactions"] if r["event_key"] == "CPI" and r["ticker"] == "SPY"]
+    assert len(rx) == 1 and rx[0]["r_30m"] is not None and np.isfinite(rx[0]["r_30m"])
+    prior = float(panel.close["SPY"].loc[:pd.Timestamp(day)].iloc[-2])
+    assert rx[0]["r_30m"] == pytest.approx(float(panel.close["SPY"].loc[pd.Timestamp(day)]) / prior - 1)
+
+
+def test_a_split_or_dividend_re_fetches_that_history_on_the_new_basis(tmp_path, fake_sources, panel, monkeypatch):
+    """V5. The re-fetch branch when it works: the name's whole stored history is replaced by the adjusted one,
+    other names are untouched, and the day is complete."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    t, other = sorted(panel.meta[panel.meta["asset_class"] == "stock"].index)[:2]
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
+        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": [t]})})
+    real = eodhd.history
+    starts = {}
+
+    def history(sym, key, start=None, end=None):
+        b = real(sym, key, start, end)
+        if sym.rsplit(".", 1)[0] == t and end is None:   # the re-fetch: every past close on the new basis
+            starts[t] = start
+            b = real(sym, key, start, pd.Timestamp(day))
+            b[["adj_close"]] = b[["adj_close"]] * 0.97
+        return b
+
+    monkeypatch.setattr(eodhd, "history", history)
+    before = store.load_panel().close[other].copy()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "complete"
+    assert str(starts[t]).startswith(str(day.year - (30 if panel.meta.at[t, "in_universe"] else 11)))
+    p = store.load_panel()
+    old = panel.close[t].loc[:pd.Timestamp(day) - pd.Timedelta(days=1)].dropna()
+    assert np.allclose(p.close[t].reindex(old.index), old * 0.97)
+    pd.testing.assert_series_equal(p.close[other].loc[before.index], before, check_freq=False)
+    assert t not in set(store.load_pack(day)["held_back"])
+
+
+def test_the_daily_run_on_postgres(pg_url, tmp_path, fake_sources, panel, monkeypatch):
+    """V5. run_daily end to end against PgStore: the day is saved complete in one go, and a second scheduled
+    entry finds it saved and stops."""
+    from mca.store import PgStore
+
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = PgStore(pg_url)
+    tickers = ["SPY", "QQQ", "IWM", "TLT", "HYG", "GLD", "UUP", "USO", "SOXX", "XLK", "NVDA", "AMD", "AAPL"]
+    jobs.bootstrap(s, store, years=20, tickers=tickers, log_fn=lambda *_: None)
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "complete"
+    pack = store.load_pack(day)
+    assert pack["date"] == str(day) and pack["completeness"]["complete"] is True
+    with store.conn.cursor() as cur:
+        cur.execute("select count(*) from anomalies where date = %s", (day,))
+        assert cur.fetchone()[0] > 0
+        cur.execute("select count(*) from event_reactions r join calendar_events e on e.id = r.event_id "
+                    "where e.date = %s", (day,))
+        assert cur.fetchone()[0] > 0
+    store.conn.commit()
+    logged: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append, skip_if_saved=True) == 0
+    assert any("already saved" in m or "saved earlier" in m for m in logged), logged
+    store.close()

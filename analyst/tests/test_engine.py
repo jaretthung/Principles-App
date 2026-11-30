@@ -53,7 +53,9 @@ def test_quiet_days_stay_near_chance(day_results, plants):
         assert r.chance.verdict == "quiet"
 
 
-def test_expected_by_chance_is_tests_times_alpha(day_results, plants):
+def test_expected_count_is_the_sum_of_each_tests_alpha(day_results, plants):
+    """Arithmetic only: "expected by chance" adds up each test's alpha. Whether the alphas are honest (ordinary
+    days flag about that many) is the calibration baseline's job (calibration/), not this test's."""
     r = day_results[plants.quiet[0]]
     assert r.chance.expected == pytest.approx(sum(x.alpha for x in r.results))
     assert r.chance.tests == len(r.results)
@@ -69,6 +71,50 @@ def test_no_look_ahead(panel, plants):
     mutated.close.loc[mutated.close.index > d] *= 3.0
     b = run_day(mutated, d).data_pack()
     assert json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
+
+
+@pytest.mark.parametrize("day", ["chip_crash", "stock_bond_break"])
+def test_no_look_ahead_with_random_noise_after_the_day(panel, plants, day):
+    """V5. Replace everything after the day (prices, volume, macro, news, bars) with random noise: the day's pack,
+    relationship rows and timings do not move by a single bit."""
+    d = getattr(plants, day)
+    a = run_day(panel, d, with_relationships=True)
+    rng = np.random.default_rng(7)
+    noisy = panel.asof(panel.dates[-1])
+    later = noisy.close.index > d
+    noisy.close = panel.close.copy()
+    noisy.close.loc[later] = rng.lognormal(4, 1, size=noisy.close.loc[later].shape)
+    noisy.volume = panel.volume.copy()
+    noisy.volume.loc[noisy.volume.index > d] = rng.integers(1, 10**8, size=noisy.volume.loc[noisy.volume.index > d].shape)
+    if not panel.macro.empty:
+        noisy.macro = panel.macro.copy()
+        m = noisy.macro.index > d
+        noisy.macro.loc[m] = rng.normal(0, 50, size=noisy.macro.loc[m].shape)
+    if not panel.news_volume.empty:
+        noisy.news_volume = panel.news_volume.copy()
+        m = noisy.news_volume.index > d
+        noisy.news_volume.loc[m] = rng.random(size=noisy.news_volume.loc[m].shape)
+    nxt = panel.dates[panel.dates > d][0]
+    idx = pd.date_range(nxt + pd.Timedelta(hours=9, minutes=30), periods=78, freq="5min")
+    noisy.intraday = {**panel.intraday, "SPY": pd.DataFrame({c: rng.lognormal(4, 1, 78) for c in
+                                                             ("open", "high", "low", "close", "volume")}, index=idx)}
+    b = run_day(noisy, d, with_relationships=True)
+    dump = lambda r: json.dumps(r.data_pack(), sort_keys=True, default=str)  # noqa: E731
+    assert dump(a) == dump(b)
+    pd.testing.assert_frame_equal(a.relationship_rows, b.relationship_rows)
+
+
+def test_edges_leave_out_a_held_back_name(panel, plants):
+    """I. A held-back name is never listed at a 52-week high or low: by edges() itself, and in the day's pack."""
+    from mca.pipeline import run_day as rd
+
+    d = plants.chip_crash
+    p = panel.asof(d)
+    listed = set(decompose.edges(p, d)["ticker"])
+    assert listed
+    t = sorted(listed)[0]
+    assert t not in set(decompose.edges(p, d, exclude={t})["ticker"])
+    assert t not in {e["ticker"] for e in rd(panel, d, held_back={t: "test"}).data_pack()["edges"]}
 
 
 def test_split_parts_add_up(panel, plants):

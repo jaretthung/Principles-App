@@ -673,3 +673,44 @@ def test_a_count_in_words_fails_the_brief(pack):
     d["summary"] = "Three of the eleven sector funds rose."
     v = validate(d, pack)
     assert [e["rule"] for e in v["errors"]] == ["typed_number", "typed_number"], v["errors"]
+
+
+# ------------------------------------------------------------------ V5: the soft rules
+@pytest.fixture(scope="module")
+def quiet_pack(day_results, plants):
+    return day_results[plants.quiet[0]].data_pack()
+
+
+def test_alarm_words_warn_only_on_a_quiet_day(quiet_pack, pack):
+    from mca.brief import sample
+
+    assert quiet_pack["chance"]["verdict"] == "quiet" and pack["chance"]["verdict"] != "quiet"
+    d = sample.sample_draft(quiet_pack)
+    d["headline"] = "A historic shock: {{pack.chance.flags}} flags."
+    v = validate(d, quiet_pack)
+    assert v["ok"] and [w["rule"] for w in v["warnings"]] == ["quiet_day"] and "historic" in v["warnings"][0]["detail"]
+    d["headline"] = "A calm day: {{pack.chance.flags}} flags."
+    assert validate(d, quiet_pack)["warnings"] == []
+    b = _draft(pack)
+    b["headline"] = "A historic shock: {{pack.chance.flags}} flags."
+    assert "quiet_day" not in {w["rule"] for w in validate(b, pack)["warnings"]}
+
+
+def test_record_words_warn_unless_the_lead_is_the_most_extreme_on_record(pack):
+    d = _draft(pack)
+    for i, c in enumerate(pack["cards"]):
+        d["cards"][i]["title"] = "{{card:%s.display}}: a record move" % c["id"]
+    v = validate(d, pack)
+    warned = {w["where"].split(".")[1] for w in v["warnings"] if w["rule"] == "record"}
+    assert warned == {c["id"] for c in pack["cards"] if c["lead"]["n_as_extreme"] != 0}
+    assert v["ok"]   # a warning never withholds the brief
+
+
+def test_warnings_never_block_and_errors_always_do(pack):
+    d = _draft(pack)
+    d["sources"].append({"url": "https://example.com/b", "title": "B", "publisher": "Example"})
+    v = validate(d, pack)
+    assert v["ok"] and "uncited_source" in {w["rule"] for w in v["warnings"]}
+    d["summary"] = "SPY fell 2.1% on the day."
+    v = validate(d, pack)
+    assert not v["ok"] and v["errors"]

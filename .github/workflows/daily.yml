@@ -36,18 +36,15 @@ jobs:
       TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
     steps:
+      # The gate is src/mca/gate.py (tested in tests/test_gate.py): standard library only, so it runs
+      # before the package is installed, and a gated-out run spends seconds.
+      - uses: actions/checkout@v4
       - name: Only between 6 and 10 pm Eastern
         id: gate
-        working-directory: .
-        run: |
-          h=$(TZ=America/New_York date +%H)
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || { [ "$h" -ge 18 ] && [ "$h" -le 21 ]; }; then
-            echo "go=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "New York hour is $h, outside 18-21; another schedule entry covers today."
-          fi
-      - uses: actions/checkout@v4
-        if: steps.gate.outputs.go == 'true'
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          RUN_DATE: ${{ inputs.date }}
+        run: python3 -I src/mca/gate.py
       - uses: astral-sh/setup-uv@v5
         if: steps.gate.outputs.go == 'true'
       - run: uv sync --locked --python 3.12
@@ -55,20 +52,10 @@ jobs:
       - name: Fetch, measure, compare, save
         if: steps.gate.outputs.go == 'true'
         env:
-          RUN_DATE: ${{ inputs.date }}
-        run: |
-          # The 00:15 UTC entry is the last; a run by hand has none after it either.
-          final=--final
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" != "15 0 * * 2-6" ]; then
-            final=
-          fi
-          if [ -n "$RUN_DATE" ]; then
-            .venv/bin/mca run --date "$RUN_DATE" --reports reports $final
-          elif [ "${{ github.event_name }}" = "schedule" ]; then
-            .venv/bin/mca run --reports reports --skip-if-saved $final
-          else
-            .venv/bin/mca run --reports reports $final
-          fi
+          MCA_ARGS: ${{ steps.gate.outputs.args }}
+        # The gate builds the arguments: --date when given (checked as YYYY-MM-DD), --skip-if-saved on a
+        # schedule, --final on the 00:15 UTC entry and on a run by hand.
+        run: .venv/bin/mca $MCA_ARGS
       - uses: actions/upload-artifact@v4
         if: steps.gate.outputs.go == 'true' && always()
         with:
