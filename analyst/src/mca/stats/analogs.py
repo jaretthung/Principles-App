@@ -137,7 +137,14 @@ def similar_move(rets: pd.Series, asof, z_cut: float = 3.0, min_gap: int = 20, m
     Asked only when today's move was itself big (|z| >= `min_today`); a
     volume spike on a flat price day has no price trigger to compare.
     """
-    z = robust.rolling_robust_z(rets).loc[:asof]
+    return similar_move_z(robust.rolling_robust_z(rets), asof, z_cut, min_gap, min_today)
+
+
+def similar_move_z(z: pd.Series, asof, z_cut: float = 3.0, min_gap: int = 20,
+                   min_today: float = 2.0) -> tuple[pd.DatetimeIndex, str]:
+    """similar_move on robust z computed once for many days: rolling_robust_z is causal, so
+    slicing it at `asof` gives the same values as computing it on the history up to `asof`."""
+    z = z.loc[:asof]
     today = z.iloc[-1]
     if not np.isfinite(today) or abs(today) < min_today:
         return pd.DatetimeIndex([]), ""

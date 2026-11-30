@@ -22,6 +22,18 @@ Series names:
   z:<TICKER>              one-day return in robust-z units (usual daily swings)
   macro:<SERIES>          level of a macro series (e.g. macro:VIXCLS)
   macro_chg_bp:<SERIES>   one-day change in basis points (yields, spreads)
+
+Brief labels (counted labels only, as mca causes counts them: from briefs the
+model wrote before the next session opened). Each is 2 on a day with a strong
+label (a reported cause whose timing fits, or no cause found), 1 with a weak
+one, 0 on a day with a counted brief but no such label, and empty (no case,
+never "no") on a day with no counted brief. So `>= 2` is strong labels only,
+`>= 1` includes weak ones:
+  cause:<cause_type>              the day's cause is of this kind
+  via:<path>                      the day's cause travelled by this path
+  card_cause:<TICKER>:<cause_type>  a card on TICKER has a cause of this kind
+  relation:<TICKER>:<relation>    a card on TICKER moved with_day, against_day, ...
+  surprise:<EVENT>                not yet: needs the surprise table
 """
 
 from __future__ import annotations
@@ -48,10 +60,52 @@ class SpecError(ValueError):
     pass
 
 
+LABEL_KINDS = ("cause", "via", "card_cause", "relation")
+
+
+def _label_enums() -> dict[str, list[str]]:
+    from ..brief import DRAFT_SCHEMA
+
+    card = DRAFT_SCHEMA["properties"]["cards"]["items"]["properties"]
+    return {"cause_type": card["cause_type"]["enum"], "via": card["via"]["items"]["enum"],
+            "relation": card["relation_to_day"]["enum"]}
+
+
 @dataclass
 class Resolver:
     panel: Panel
+    labels: list[dict] | None = None      # causes.brief_labels output; late ones are dropped here
     _features: pd.DataFrame | None = None
+
+    def label_series(self, kind: str, arg: str) -> pd.Series:
+        if self.labels is None:
+            raise SpecError(f"'{kind}:' needs the stored brief labels; run it through mca history-test")
+        enums = _label_enums()
+        parts = arg.split(":")
+        if kind in ("card_cause", "relation") and len(parts) != 2:
+            raise SpecError(f"'{kind}:' needs a ticker and a value, e.g. {kind}:NVDA:...")
+        value = parts[-1]
+        allowed = enums["via"] if kind == "via" else enums["relation"] if kind == "relation" else enums["cause_type"]
+        if value not in allowed:
+            raise SpecError(f"unknown {kind} value '{value}'. Known: {', '.join(allowed)}")
+        ticker = parts[0] if len(parts) == 2 else None
+        counted = [x for x in self.labels if x["source"] == "brief" and not x["late"]]
+        out = pd.Series(np.nan, index=self.panel.dates)
+        days = pd.DatetimeIndex(sorted({x["date"] for x in counted})).intersection(out.index)
+        out[days] = 0.0
+        for x in counted:
+            day_row = x["relation"] == "day"
+            if kind == "cause":
+                hit = day_row and x["cause_type"] == value
+            elif kind == "via":
+                hit = day_row and value in x["via"].split("+")
+            elif kind == "card_cause":
+                hit = not day_row and x["instrument"] == ticker and x["cause_type"] == value
+            else:
+                hit = not day_row and x["instrument"] == ticker and x["relation"] == value
+            if hit and x["date"] in out.index:
+                out[x["date"]] = max(out[x["date"]], 1.0 if x["tier"] == "weak" else 2.0)
+        return out
 
     def features(self) -> pd.DataFrame:
         if self._features is None:
@@ -64,6 +118,10 @@ class Resolver:
         kind, arg = name.split(":", 1)
         p = self.panel
         idx = p.dates
+        if kind in LABEL_KINDS:
+            return self.label_series(kind, arg)
+        if kind == "surprise":
+            raise SpecError("surprise:<EVENT> needs the surprise table (first prints from ALFRED), not built yet")
         if kind == "feature":
             f = self.features()
             if arg not in f.columns:
@@ -115,11 +173,16 @@ def validate(spec: dict) -> dict:
     return spec
 
 
-def run(panel: Panel, spec: dict, asof=None, list_dates: int = 200) -> dict:
-    """Run a history test. Only data up to `asof` (default: latest) is used."""
+def uses_labels(spec: dict) -> bool:
+    return any(str(c.get("series", "")).split(":", 1)[0] in LABEL_KINDS for c in spec.get("conditions") or [])
+
+
+def run(panel: Panel, spec: dict, asof=None, list_dates: int = 200, labels: list[dict] | None = None) -> dict:
+    """Run a history test. Only data up to `asof` (default: latest) is used. `labels` (causes.brief_labels)
+    serves the brief-label series."""
     spec = validate(dict(spec))
     p = panel.asof(asof) if asof is not None else panel
-    res = Resolver(p)
+    res = Resolver(p, labels)
     mask = pd.Series(True, index=p.dates)
     for c in spec["conditions"]:
         s = res.series(c["series"]).reindex(p.dates)
@@ -169,4 +232,15 @@ def run(panel: Panel, spec: dict, asof=None, list_dates: int = 200) -> dict:
         "dates": [d.date().isoformat() for d in dates[-list_dates:]],
         "pending": [d.date().isoformat() for d in pending],  # triggered, window not closed yet
         "note": ("Fewer than 20 cases: treat the hit rate as a rough guide." if n < 20 else None),
+        **(_label_note(res, p) if uses_labels(spec) else {}),
     }
+
+
+def _label_note(res: Resolver, p: Panel) -> dict:
+    """Brief labels start when the writer started: say how few days they cover."""
+    days = sorted({x["date"] for x in res.labels or [] if x["source"] == "brief" and not x["late"]
+                   and x["date"] in p.dates})
+    return {"label_days": len(days), "labels_from": days[0].date().isoformat() if days else None,
+            "label_note": (f"Brief labels cover {len(days)} days" + (f" from {days[0].date()}" if days else "")
+                           + ": judge this principle on its forward record; the ordinary-day rate is over all "
+                             "days, labelled or not.")}

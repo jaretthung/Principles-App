@@ -580,6 +580,29 @@ def cmd_evalpacks(a, s) -> int:
     return 0 if missing < len(days) else 1
 
 
+def cmd_causes(a, s) -> int:
+    """What followed each stored cause (stats/causes.py): brief labels and scheduled releases, from stored briefs
+    and closes. Read-only on the store. Prints the table; writes reports/causes.json."""
+    from .stats import causes
+
+    store = _store(s)
+    panel = store.load_panel()
+    labels, seen = causes.brief_labels(store.stored_briefs())
+    if not a.no_releases:
+        labels += causes.release_labels(panel.events)
+    t = causes.table(labels, panel)
+    print(causes.render(t, seen))
+    out = Path(a.reports)
+    out.mkdir(parents=True, exist_ok=True)
+    keys = ("source", "version", "cause_type", "via", "relation", "on", "direction", "size")
+    late = [{k: (str(v.date()) if k == "date" else v) for k, v in r.items()} for r in t["late"]]
+    (out / "causes.json").write_text(json.dumps(clean({
+        "asof": t["asof"], "seen": seen, "chance": t["chance"], "unmeasured": t["unmeasured"],
+        "cells": [{**dict(zip(keys, k)), **v} for k, v in t["cells"].items()], "late": late}), indent=1) + "\n")
+    print(f"wrote {out / 'causes.json'} (nothing saved to the store)")
+    return 0
+
+
 def cmd_evaluate(a, s):
     """Score drafts (DIR/<date>.draft.json, optional DIR/<date>.search_urls.json) on the fixed days. No model."""
     from .brief import evaluate
@@ -818,7 +841,13 @@ def cmd_prices(a, s):
 
 def cmd_history_test(a, s):
     spec = json.loads(Path(a.spec).read_text() if Path(a.spec).exists() else a.spec)
-    res = history_test.run(_store(s).load_panel(), spec, a.asof)
+    store = _store(s)
+    labels = None
+    if history_test.uses_labels(spec):
+        from .stats import causes
+
+        labels, _ = causes.brief_labels(store.stored_briefs())
+    res = history_test.run(store.load_panel(), spec, a.asof, labels=labels)
     print(json.dumps(res, indent=1, default=str))
     return 0
 
@@ -944,6 +973,11 @@ def main(argv: list[str] | None = None) -> int:
     ep.add_argument("dates", nargs="*", help="YYYY-MM-DD (default: the fixed evaluation days)")
     ep.add_argument("--reports", default="reports")
     ep.set_defaults(fn=cmd_evalpacks)
+    cs = sub.add_parser("causes", help="what followed each stored cause: brief labels and scheduled releases "
+                                       "against same-size moves (read-only on the store)")
+    cs.add_argument("--reports", default="reports")
+    cs.add_argument("--no-releases", action="store_true", help="brief labels only")
+    cs.set_defaults(fn=cmd_causes)
 
     ev = sub.add_parser("evaluate", help="score writer drafts on the fixed evaluation days (no model)")
     ev.add_argument("drafts", help="a directory of <date>.draft.json files")

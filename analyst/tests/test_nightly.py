@@ -413,3 +413,16 @@ def test_evalpacks_writes_the_packs_and_never_writes_to_the_store(tmp_path, cras
     assert json.loads((out / f"{day}.json").read_text())["date"] == day
     assert sorted((p.name, p.read_bytes()) for p in (tmp_path / "cache" / "results").iterdir()) == before
     assert "nothing saved to the store" in capsys.readouterr().out
+
+
+def test_cache_store_lists_only_briefs_rendered_from_the_stored_pack(tmp_path, crash):
+    """stored_briefs (read by mca causes) as PgStore: a brief whose pack has since changed is left out."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = json.loads((tmp_path / "results" / f"{day}.json").read_text())
+    s.save_brief(day, sample_draft(pack), usage={"at": "2026-12-02T23:30:00+00:00", "written_by": "model"})
+    got = s.stored_briefs()
+    assert [(b["date"], b["status"], b["usage"][0]["written_by"]) for b in got] == [(day, "validated", "model")]
+    assert got[0]["rendered"]["pack_hash"] == s.stored_pack_hash(day)
+    (tmp_path / "results" / f"{day}.pack_hash").write_text("sha256:other")
+    assert s.stored_briefs() == []

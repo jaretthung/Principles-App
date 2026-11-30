@@ -65,6 +65,7 @@ class Store(Protocol):
     def stored_pack_hash(self, day) -> str | None: ...
     def brief_state(self, day) -> dict | None: ...
     def month_spend(self, now=None) -> float: ...
+    def stored_briefs(self) -> list[dict]: ...
 
 
 def _spent_this_month(entries, now) -> float:
@@ -385,6 +386,16 @@ class CacheStore:
         return round(sum(_spent_this_month(json.loads(p.read_text()).get("usage"), now)
                          for p in (self.root / "results").glob("*.brief.json")), 6)
 
+    def stored_briefs(self) -> list[dict]:
+        """Every stored rendered brief: date, rendered, usage, status (read-only; for mca causes)."""
+        out = []
+        for p in sorted((self.root / "results").glob("*.brief.json")):
+            b, d = json.loads(p.read_text()), p.name.split(".")[0]
+            if b.get("rendered") and b.get("pack_hash") == self.stored_pack_hash(d):   # as PgStore: current only
+                out.append({"date": d, "rendered": b["rendered"], "usage": b.get("usage") or [],
+                            "status": b.get("status")})
+        return out
+
 
 # ------------------------------------------------------------- Postgres store
 class PgStore:
@@ -692,6 +703,17 @@ class PgStore:
         self.conn.rollback()
         return round(sum(_spent_this_month(r[0] if not isinstance(r[0], str) else json.loads(r[0]), now)
                          for r in rows), 6)
+
+    def stored_briefs(self) -> list[dict]:
+        """Every stored rendered brief: date, rendered, usage, status (read-only; for mca causes)."""
+        if not self.has_brief_columns():
+            return []
+        with self.conn.cursor() as cur:   # a row a trading day
+            cur.execute("select date, rendered, usage, status from briefs where rendered is not null order by date")
+            rows = cur.fetchall()
+        self.conn.rollback()
+        load = lambda v: json.loads(v) if isinstance(v, str) else v
+        return [{"date": str(d), "rendered": load(r), "usage": load(u) or [], "status": st} for d, r, u, st in rows]
 
     def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
                    searched_urls=None) -> dict:
