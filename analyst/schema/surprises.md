@@ -1,0 +1,35 @@
+# `surprises` in the data pack (for the web page)
+
+How far each of the day's tracked releases landed from a naive proxy, in typical surprises. It is built by
+`analyst/src/mca/surprises.py`. It is not scored, it is not a consensus forecast, and the brief's writer does not
+get it (`writer.NOT_FOR_MODEL_TOP`). Show it beside the day's events and their stored reactions (`reactions`,
+joined on `event_key`).
+
+| field | meaning |
+|---|---|
+| `version` | `surprises/1` |
+| `label`, `rule` | the section's title, and one line on the method to show as its note |
+| `proxy_note` | "naive proxy, not a consensus forecast": **always show it next to the proxy** |
+| `items` | one row per series of each tracked release on the day |
+| `missing` | the same keys as an item's first six, plus `reason`. The reasons: "no vintage dated the release day" (FRED was late), "too few earlier prints for the proxy", "fetch failed: ...", "not fetched (stored data only)" |
+| `note` | "no tracked release today", or null |
+
+Each item:
+
+| field | meaning |
+|---|---|
+| `event_key` | JOBS, CPI, PPI, GDP, PCE, RETAIL_SALES, JOBLESS_CLAIMS, JOLTS, INDUSTRIAL_PRODUCTION or HOUSING_STARTS |
+| `series`, `name`, `units` | the FRED series and what its headline is. For example, PAYEMS is "Payrolls, monthly change" in thousands |
+| `stat` | `level`, `change` (in units) or `mom` (% month on month) |
+| `observed`, `released` | the period the release is for, and the release day |
+| `first_print` | the headline as published that day. A change is against the prior period as published that same day |
+| `proxy`, `proxy_rule` | for a level, "previous first print"; for a change, "mean of the last 3 first prints" |
+| `surprise` | `first_print` minus `proxy`, in `units` |
+| `direction` | "above the proxy", "below the proxy" or "at the proxy". **Use only these words for the sign**, never "good", "bad", "beat" or "miss" |
+| `typical` | the median absolute surprise over earlier releases (from about 8 years of vintages); null below 12 |
+| `size` | `surprise` / `typical`: "1.8 typical surprises"; null when `typical` is |
+| `n_history` | how many earlier surprises `typical` is from |
+
+UMICH_SENTIMENT is not tracked: FRED does not always carry the preliminary print on its release day. The daily
+run and evaluation packs read ALFRED, one request per series. `mca analyse` fetches nothing and keeps what the
+day's run stored.
