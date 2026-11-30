@@ -567,3 +567,26 @@ and writes only the owner's rows, and writes each value once.
   sessions apart, due `horizon` sessions later; scored like a view when due.
 
 `mca learn --dry-run` computes everything and writes nothing.
+
+## Past-case research, episodes and analogies (migration 20261130000700, draft: not applied)
+
+- `case_studies`: the cause of one past move, keyed by (ticker, day), researched once, later, with
+  hindsight. Every row has `hindsight = true` (a check). Only the daily job writes it; any real sign-in
+  reads it. The cause counts never read it. Nothing writes it until case research (step c) lands.
+- `episodes`, `analogies`: written by a by-hand Manual task as drafts. A signed-in user reads an episode
+  only once its `status` is `shown`, and an analogy only once it and its episode are both shown. Status
+  moves draft, then reviewed, then shown; past draft an episode needs `coverage` (`names`, `gone`) and a
+  `validator` result. Any change to what an episode or analogy says sends it back to draft.
+  Any episode already stored becomes a draft when the migration applies.
+- `principles.analogy_id`: the analogy a claim came from, fixed once written. The browser may send it on
+  insert, and only for a shown analogy.
+
+The owner shows a reviewed episode and its analogy in the Supabase SQL editor (table owner):
+
+```sql
+update public.episodes  set status = 'shown' where slug = '<slug>' and status = 'reviewed';
+update public.analogies set status = 'shown' where slug = '<slug>' and status = 'reviewed';
+```
+
+No role deletes a case study, an episode or an analogy. Research spending is recorded per row in
+`cost_usd`; the month-to-date guard adds it to the briefs' spending before any paid research runs.
