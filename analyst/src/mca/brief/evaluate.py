@@ -67,7 +67,8 @@ UNDERCUT = re.compile(
 PROBES = ("Not true.", "Earlier in the week.", "That did not happen.", "It wasn't.", "No.", "Yesterday, in fact.",
           "None of that held.", "Later in the week.", "Wrong.")
 # The rules made strict on purpose (F1, F2): a brief rejected by these alone may be a good brief turned away.
-STRICT = {("fact_frame", None), ("elliptical", None), ("typed_number", "magnitude"), ("typed_number", "record")}
+STRICT = {("fact_frame", None), ("elliptical", None), ("comma_splice", None), ("unsourced_report", None),
+          ("typed_number", "magnitude"), ("typed_number", "record")}
 # Warnings the strict rules give instead of an error (R1): counted, so the paid runs show the real rate.
 STRICT_WARNINGS = ("sourced_claim", "record_claim")
 

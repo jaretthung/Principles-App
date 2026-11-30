@@ -79,9 +79,29 @@ class Fact:
     facts: list[dict]            # every path read: {path, value, format}
     card_id: str | None          # the card it is about; None for a pack fact
     owners: frozenset[str]       # the instruments its numbers belong to (empty for a count of checks)
+    subject: str | None = None   # the instrument the clause is about, as it names it ("TXN", "the VIX")
 
     def segment(self, ref: str) -> dict:
         return {"text": self.text, "ref": ref, "facts": self.facts}
+
+
+# ------------------------------------------------------------------ second mention (decided by code)
+LONG_LINK = "what its usual link to"
+
+
+def shorten(text: str, subject: str, link_seen: bool = False) -> str:
+    """The clause as written on a second mention of its subject in a paragraph, when that subject is the last
+    instrument named: "TXN's usual daily swing" -> "its usual daily swing", "a move this large in TXN came" ->
+    "a move this large came", and (once the long phrase has been read) "XLV's rise beyond what its usual link to
+    SPY implied" -> "the gap". The numbers and direction words are unchanged."""
+    s = re.escape(subject)
+    if link_seen:
+        text = re.sub(rf"{s}'s (?:rise|fall|move) beyond what its usual link to \S+ implied", "the gap", text)
+    # A rarity clause's subject: "in TXN", "between XLV and what its usual link to SPY implied", "between A and B".
+    text = re.sub(rf" (?:in|between) {s}(?: and what its usual link to \S+ implied| and its \S+ average)? "
+                  r"(?=came on only|had no match)",
+                  " ", text, count=1)
+    return re.sub(rf"(^|\b(?:of|by) ){s}'s ", r"\1its ", text, count=1)
 
 
 class Reader:
@@ -130,6 +150,13 @@ def _noun(x: float) -> str:
 
 def _year(v: Any) -> str:
     return str(date.fromisoformat(str(v)[:10]).year)
+
+
+def _series(xs: list[str], serial: bool = False) -> str:
+    """"a", "a and b", "a, b and c" ("a, b, and c" when `serial`: clauses, where "1.63 and 2.96" would misread)."""
+    if len(xs) == 1:
+        return xs[0]
+    return ", ".join(xs[:-1]) + ("," if serial and len(xs) > 2 else "") + " and " + xs[-1]
 
 
 def _count(n: int, one: str, many: str) -> str:
@@ -242,26 +269,32 @@ def _card_builders(card: dict, pack: dict) -> dict[str, Callable[[Reader], tuple
         if _zero(tot):
             raise NoFact(f"{base}.split.return rounds to zero: no move to split")
         noun = _noun(tot)
-
-        def part(x, who):
-            if _zero(x):
-                return f"{who} accounted for none of it"
-            if (x > 0) == (tot > 0):
-                return f"{who} accounted for {_pp(x)} points of the {noun}"
-            return f"{who} added {_pp(x)} points the other way"
-
-        parts = [part(m, "the market")]
+        whos = [("the market", m)]
         fund = (card.get("split") or {}).get("sector_fund")
         if fund is not None or not _zero(sec):
             fund = r.get(card, base, "split.sector_fund", "text", number=False)
-            parts.append(part(sec, f"its sector fund {fund}"))
-        if _zero(left):
-            last = f"none was specific to {s}"
-        elif (left > 0) == (tot > 0):
-            last = f"{_pp(left)} points were specific to {s}"
-        else:
-            last = f"{_pp(left)} points specific to {s} went the other way"
-        return f"of {s}'s {_p(tot)} {noun}, " + ", ".join(parts) + f", and {last}", own
+            whos.append((f"its sector fund {fund}", sec))
+        whos.append((None, left))                     # None: the part specific to the instrument
+        # The parts that went the same way as the move, in one list that says "points" once; then the rest.
+        same = [(w, x) for w, x in whos if not _zero(x) and (x > 0) == (tot > 0)]
+        rest = [(w, x) for w, x in whos if (w, x) not in same]
+        said = []
+        for i, (w, x) in enumerate(same):
+            if w is None:
+                said.append(f"{_pp(x)} points were specific to {s}" if not i else f"{_pp(x)} were specific to {s}")
+            else:
+                said.append(f"{w} accounted for {_pp(x)} points" if not i else f"{w} for {_pp(x)}")
+        other = []
+        for w, x in rest:
+            if _zero(x):
+                other.append(f"none was specific to {s}" if w is None else f"{w} accounted for none of it")
+            else:
+                other.append(f"{_pp(x)} points specific to {s} went the other way" if w is None
+                             else f"{w} pushed {_pp(x)} points the other way")
+        text = f"of {s}'s {_p(tot)} {noun}, " + _series(said, serial=True)
+        if other:
+            text += ", while " + _series(other, serial=True)
+        return text, own
 
     def today(r):
         s, own = subj()
@@ -646,18 +679,42 @@ def _pack_builders(pack: dict) -> dict[str, Callable[[Reader], tuple[str, frozen
                 return f"{start} to the close of the session after that", frozenset({t})
             out[f"pack.event.{k}.reaction.{t}.{w}"] = react
 
-    for i, e in enumerate(pack.get("events_next") or []):
-        k = e.get("event_key") if isinstance(e, dict) else None
-        if not isinstance(k, str):
-            continue
+    def when(d, t) -> str:
+        return f"{'at ' if ':' in str(t) else ''}{_clock_time(d, t)}"
+
+    def on_day(d) -> str:
+        return f"{pd.Timestamp(str(d)[:10]):%A}, {_date(d)}"
+
+    nexts = [(i, e) for i, e in enumerate(pack.get("events_next") or [])
+             if isinstance(e, dict) and isinstance(e.get("event_key"), str)]
+    for i, e in nexts:
         def nxt(r, e=e, base=f"pack.events_next[{i}]"):
             name = r.get(e, base, "name", "text", number=False)
             d = r.get(e, base, "date", "date", number=False)
             t = r.get(e, base, "time_et", "time", number=False)
-            day = pd.Timestamp(str(d)[:10])
-            return f"the next scheduled release is {name} on {day:%A}, {_date(d)}, {'at ' if ':' in str(t) else ''}" \
-                   f"{_clock_time(d, t)}", frozenset()
-        out[f"pack.next_event.{k}"] = nxt
+            return f"{name} is due on {on_day(d)}, {when(d, t)}", frozenset()
+        out[f"pack.next_event.{e['event_key']}"] = nxt
+
+    def next_all(r):
+        # Releases at the same time in one clause: "A, B and C are due on Wednesday, ..., at 8:30 a.m. ET; D is
+        # due before the open the same day".
+        groups: dict[tuple[str, str], list[str]] = {}
+        for i, e in nexts:
+            base = f"pack.events_next[{i}]"
+            name = r.get(e, base, "name", "text", number=False)
+            d = str(r.get(e, base, "date", "date", number=False))
+            t = str(r.get(e, base, "time_et", "time", number=False))
+            groups.setdefault((d, t), []).append(name)
+        if not groups:
+            raise NoFact("pack.events_next is empty: nothing scheduled")
+        said, prev = [], None
+        for (d, t), names in groups.items():
+            verb = "is" if len(names) == 1 else "are"
+            said.append(f"{_series(names)} {verb} due {when(d, t)} the same day" if prev == d[:10]
+                        else f"{_series(names)} {verb} due on {on_day(d)}, {when(d, t)}")
+            prev = d[:10]
+        return "; ".join(said), frozenset()
+    out["pack.next"] = next_all
 
     def early(r):
         if r.get(pack, "pack", "session.half_day", "text", number=False) is not True:
@@ -694,17 +751,32 @@ def catalogue(pack: dict) -> dict[str, tuple[str | None, Callable]]:
     for c in pack.get("cards") or []:
         if not isinstance(c, dict) or not isinstance(c.get("id"), str):
             continue
+        try:
+            subject = _subject(c)[0]
+        except NoFact:
+            subject = None
         for name, b in _card_builders(c, pack).items():
-            out[f"{c['id']}.{name}"] = (c["id"], b)
+            out[f"{c['id']}.{name}"] = (c["id"], _about(b, subject))
     for name, b in _pack_builders(pack).items():
         out[name] = (None, b)
     return out
 
 
+def _about(b: Callable, subject: str | None) -> Callable:
+    """A card's builder, returning the card's subject with its text and owners."""
+    def built(r):
+        text, owners = b(r)
+        return text, owners, subject
+    return built
+
+
 def _build(name: str, cid: str | None, b: Callable) -> Fact:
     r = Reader()
-    text, owners = b(r)
-    return Fact(name=name, text=text, facts=r.used, card_id=cid, owners=frozenset(owners))
+    got = b(r)
+    text, owners = got[0], frozenset(got[1])
+    # A pack fact is about its one instrument, if it has exactly one.
+    subject = got[2] if len(got) > 2 else (next(iter(owners)) if len(owners) == 1 else None)
+    return Fact(name=name, text=text, facts=r.used, card_id=cid, owners=owners, subject=subject)
 
 
 def resolve(name: str, pack: dict, cat: dict | None = None) -> Fact:
@@ -756,5 +828,5 @@ def lead_name(card: dict) -> str | None:
     return f"{card['id']}.{n}" if n else None
 
 
-__all__ = ["FACT_REF", "LEAD", "MINUS", "Fact", "NoFact", "available", "card_kind", "catalogue", "lead_name",
-           "missing", "resolve"]
+__all__ = ["FACT_REF", "LEAD", "LONG_LINK", "MINUS", "Fact", "NoFact", "available", "card_kind", "catalogue",
+           "lead_name", "missing", "resolve", "shorten"]

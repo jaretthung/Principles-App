@@ -4,7 +4,7 @@ The reading view needs rendered briefs to build against before the writer
 exists. `sample_draft(pack)` writes one in code, in the shape the writer will
 return (schema.py): plain sentences with references wherever a number goes,
 chosen by each card's check. The synthetic market has no news, so every
-explanation says so ("unexplained"), except on the chip-crash day, where one
+card's reading says so ("unexplained"), except on the chip-crash day, where one
 card carries an example source, clearly marked synthetic, so the view has a
 citation to show.
 
@@ -69,7 +69,8 @@ def card_text(card: dict) -> dict:
     else:
         title = f"{subj}: {{{{{r}.label}}}}"
         what = f"{subj}: {{{{{r}.label}}}}. {f('rarity')}."
-    return {"id": cid, "title": title, "what_happened": what, "explanation": SYNTHETIC_NOTE, "basis": "unexplained"}
+    return {"id": cid, "title": title, "what_happened": what, "reported": "", "reading": SYNTHETIC_NOTE,
+            "basis": "unexplained"}
 
 
 def sample_draft(pack: dict, example_source: bool = False, inferred: bool = False, watch_next: bool = False) -> dict:
@@ -91,8 +92,9 @@ def sample_draft(pack: dict, example_source: bool = False, inferred: bool = Fals
     summary += "This is a made-up market used for testing."
     sources = []
     if example_source and cards:
-        cards[0]["explanation"] = ("In this synthetic example, a story about new export rules for chips "
-                                   "is the cited cause {{source:1}}.")
+        cards[0]["reported"] = ("In this synthetic example, a story about new export rules for chips "
+                                "is the cited cause {{source:1}}.")
+        cards[0]["reading"] = ""
         cards[0]["basis"] = "reported"
         # The story ran the evening before (18:30 Eastern on the prior trading day), so the move it
         # explains can start at the open: the cause-fit check reads it as before the open.
@@ -100,7 +102,7 @@ def sample_draft(pack: dict, example_source: bool = False, inferred: bool = Fals
         sources = [{**EXAMPLE_SOURCE, "published": pack["session"]["prior_date"]}]
         cards[0]["cause_time"] = {"source": 1, "at": clock.iso(evening), "precision": "minute"}
     if inferred and cards:
-        cards[0]["explanation"] = INFERRED_NOTE
+        cards[0]["reading"] = INFERRED_NOTE
         cards[0]["basis"] = "inferred"
     nxt = ""
     if watch_next:

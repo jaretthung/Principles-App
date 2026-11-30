@@ -21,7 +21,8 @@ def _draft(pack):
         "summary": "{{fact:pack.glance.SPY.move}}. {{fact:pack.verdict}}.",
         "cards": [{"id": c["id"], "title": "{{card:%s.display}}: {{card:%s.label}}" % (c["id"], c["id"]),
                    "what_happened": "{{fact:%s}}; {{fact:%s.rarity}}." % (lead_name(c), c["id"]),
-                   "explanation": "No report found." if i else "Export rules were reported {{source:1}}.",
+                   "reported": "" if i else "Export rules were reported {{source:1}}.",
+                   "reading": "No report found." if i else "",
                    "basis": "unexplained" if i else "reported"}
                   for i, c in enumerate(pack["cards"])],
         "watch_next": "",
@@ -120,7 +121,8 @@ def test_timing_fields_render_by_default(pack):
     assert default_format("card.timing.reached.p50", "x") == "time"
     assert default_format("card.timing.shares.afternoon", 0.1) == "portion"
     d = {"date": p["date"], "headline": "x", "summary": "x", "watch_next": "", "sources": [],
-         "cards": [{"id": c["id"], "title": "t", "what_happened": "w", "explanation": "e", "basis": "unexplained"}
+         "cards": [{"id": c["id"], "title": "t", "what_happened": "w", "reported": "", "reading": "e",
+                    "basis": "unexplained"}
                    for c in p["cards"]]}
     d["cards"][0]["what_happened"] = (f"Half the fall was in place by {{{{card:{cid}.timing.reached.p50}}}}, "
                                       f"a quarter {{{{card:{cid}.timing.reached.p25}}}}; "
@@ -269,10 +271,10 @@ def test_value_references_and_formats_are_bare_values(pack):
 
 def test_reported_needs_a_source_and_soft_rules_warn(pack):
     d = _draft(pack)
-    d["cards"][0]["explanation"] = "Export rules were reported."  # basis stays "reported"
+    d["cards"][0]["reported"] = "Export rules were reported."  # basis stays "reported"
     d["sources"].append({"url": "https://example.com/b", "title": "B", "publisher": "Example"})
     v = validate(d, pack)
-    assert [e["rule"] for e in v["errors"]] == ["basis"]
+    assert [e["rule"] for e in v["errors"]] == ["unsourced_report", "basis"]
     rules = {w["rule"] for w in v["warnings"]}
     assert "uncited_source" in rules
 
@@ -292,7 +294,7 @@ def test_context_evidence_warns(day_results):
         pytest.skip("no context-evidence card on the fixture days")
     d = _draft(pack)
     cid = card["id"]
-    d["cards"] = [{**c, "explanation": "Most of it was the market: {{fact:%s.split}}." % cid, "basis": "inferred"}
+    d["cards"] = [{**c, "reading": "Most of it was the market: {{fact:%s.split}}." % cid, "basis": "inferred"}
                   if c["id"] == cid else c for c in d["cards"]]
     v = validate(d, pack)
     assert any(w["rule"] == "context_evidence" and cid in w["where"] for w in v["warnings"])
@@ -813,3 +815,135 @@ def test_warnings_never_block_and_errors_always_do(pack):
     d["summary"] = "SPY fell 2.1% on the day."
     v = validate(d, pack)
     assert not v["ok"] and v["errors"]
+
+
+# --- the cause in two fields, comma splices, short forms, next events, source order (run 1's review) ---
+
+def _fact_names(pack):
+    from mca.brief import facts
+
+    return {f.name for f in facts.available(pack)}
+
+
+@pytest.mark.parametrize("frame", ["{{fact:F}}, {{fact:R}}.", "{{fact:F}}; {{fact:R}}, {{fact:M}}."])
+def test_a_comma_alone_between_two_facts_is_a_splice(pack, frame):
+    d = _draft(pack)
+    d["summary"] = (frame.replace("F", "own-way-xlv.move").replace("R", "own-way-xlv.rarity")
+                    .replace("M", "own-way-xlv.gap"))
+    assert _rules(d, pack) == {"comma_splice"}, frame
+
+
+@pytest.mark.parametrize("frame", ["{{fact:F}}, {{fact:R}} and {{fact:M}}.", "{{fact:F}}, {{fact:R}}, and {{fact:M}}."])
+def test_a_list_of_facts_ending_in_and_is_not_a_splice(pack, frame):
+    d = _draft(pack)
+    d["summary"] = (frame.replace("F", "own-way-xlv.move").replace("R", "own-way-xlv.rarity")
+                    .replace("M", "own-way-xlv.gap"))
+    assert validate(d, pack)["ok"], (frame, validate(d, pack)["errors"])
+
+
+def test_every_reported_sentence_cites_a_source_or_is_a_fact(pack):
+    d = _draft(pack)
+    c = d["cards"][0]
+    c["reported"] = ("Export rules were reported {{source:1}}. Medtronic reported before the open, slightly short "
+                     "of forecasts. {{fact:pack.verdict}}.")
+    v = validate(d, pack)
+    errs = [e for e in v["errors"] if e["rule"] == "unsourced_report"]
+    assert len(errs) == 1 and "Medtronic" in errs[0]["detail"] and errs[0]["where"] == f"cards.{c['id']}.reported"
+    # moved to the reading, the same sentence is fine there
+    c["reported"] = "Export rules were reported {{source:1}}. {{fact:pack.verdict}}."
+    c["reading"] = "Medtronic reported before the open, and no coverage tied it to the move."
+    assert validate(d, pack)["ok"], validate(d, pack)["errors"]
+
+
+def test_the_reading_holds_only_the_cards_own_facts(pack):
+    d = _draft(pack)
+    c = d["cards"][1]
+    c["reading"] = "{{fact:pack.verdict}}. The move fits the group's."
+    assert "reading_facts" in _rules(d, pack)
+    c["reading"] = f"{{{{fact:{c['id']}.rarity}}}}. The move fits the group's."
+    assert "reading_facts" not in _rules(d, pack)
+
+
+def test_an_inferred_or_unexplained_card_needs_a_reading(pack):
+    d = _draft(pack)
+    c = d["cards"][1]
+    c.update(reading="", reported="Export rules were reported {{source:1}}.", basis="inferred")
+    v = validate(d, pack)
+    assert any(e["rule"] == "basis" and e["where"] == f"cards.{c['id']}.reading" for e in v["errors"])
+    c.update(reported="", reading="")
+    r = render(d, pack)
+    assert any("both empty" in p["reason"] for p in r.problems)
+
+
+def test_the_reading_is_shown_under_its_label(pack):
+    from mca.brief.schema import READING_LABEL
+
+    d = _draft(pack)
+    r = render(d, pack)
+    assert r.ok, r.problems
+    lines = r.text().splitlines()
+    assert f"{READING_LABEL}: No report found." in lines
+    assert "Export rules were reported [1]." in lines
+    assert all(c["reading_label"] == READING_LABEL for c in r.to_dict()["cards"])
+
+
+def test_a_second_mention_in_a_paragraph_is_short_and_prose_resets_it(pack):
+    names = _fact_names(pack)
+    cid = next(c["id"] for c in pack["cards"] if f"{c['id']}.rarity" in names and f"{c['id']}.move" in names
+               and c.get("ticker"))
+    t = next(c["ticker"] for c in pack["cards"] if c["id"] == cid)
+    d = _draft(pack)
+    card = next(c for c in d["cards"] if c["id"] == cid)
+    from mca.brief.facts import lead_name
+
+    lead = lead_name(next(c for c in pack["cards"] if c["id"] == cid))
+    card["what_happened"] = f"{{{{fact:{lead}}}}}; {{{{fact:{cid}.rarity}}}}."
+    r = render(d, pack)
+    segs = next(c for c in r.cards if c["id"] == cid)["what_happened"]
+    rar = next(s for s in segs if s.get("ref", "").endswith(".rarity}}"))
+    assert f" in {t} " in rar["full_text"] or f"between {t}" in rar["full_text"]
+    assert t not in rar["text"].split(" came")[0] and rar["text"].startswith("a ")
+    # the writer's own words in between: the next mention is in full again
+    card["what_happened"] = f"{{{{fact:{cid}.move}}}}. The fund led its group. {{{{fact:{cid}.rarity}}}}."
+    r = render(d, pack)
+    segs = next(c for c in r.cards if c["id"] == cid)["what_happened"]
+    rar = next(s for s in segs if s.get("ref", "").endswith(".rarity}}"))
+    assert "full_text" not in rar and t in rar["text"]
+
+
+def test_two_next_event_facts_in_a_field_must_be_the_grouped_fact(pack):
+    import copy
+
+    pack = copy.deepcopy(pack)
+    pack["events_next"] = [{"event_key": "GDP", "name": "GDP", "date": "2026-12-02", "time_et": "08:30"},
+                           {"event_key": "JOBLESS_CLAIMS", "name": "jobless claims", "date": "2026-12-02",
+                            "time_et": "08:30"}]
+    nexts = sorted(n for n in _fact_names(pack) if n.startswith("pack.next_event."))
+    d = _draft(pack)
+    d["watch_next"] = f"{{{{fact:{nexts[0]}}}}}. {{{{fact:{nexts[1]}}}}}."
+    assert "next_split" in _rules(d, pack)
+    d["watch_next"] = "{{fact:pack.next}}."
+    assert validate(d, pack)["ok"], validate(d, pack)["errors"]
+    assert render(d, pack).text().count("are due on Wednesday, December 2, 2026, at 8:30 a.m. ET") == 1
+
+
+def test_sources_are_numbered_in_the_order_the_reader_meets_them(pack):
+    d = _draft(pack)
+    d["sources"] = [{"url": "https://example.com/a", "title": "A", "publisher": "P1"},
+                    {"url": "https://example.com/b", "title": "B", "publisher": "P2"},
+                    {"url": "https://example.com/c", "title": "C", "publisher": "P3"}]
+    d["cards"][0]["reported"] = "Export rules were reported {{source:2}}. A second story agreed {{source:1}}."
+    d["cards"][0]["cause_time"] = {"source": 2, "at": pack["date"], "precision": "day"}
+    r = render(d, pack, source_dates={"https://example.com/b": "2026-11-24"})
+    assert [s["url"][-1] for s in r.sources] == ["b", "a", "c"] and [s["listed"] for s in r.sources] == [2, 1, 3]
+    cites = [s for s in r.cards[0]["reported"] if s.get("format") == "source"]
+    assert [(s["text"], s["value"]) for s in cites] == [("[1]", 1), ("[2]", 2)]
+    assert r.cards[0]["cause_fit"]["cause"]["source"] == 1
+    assert [(s["date"], s["date_status"]) for s in r.sources] == [
+        ("2026-11-24", "confirmed"), (None, "not confirmed"), (None, "not confirmed")]
+    text = r.text()
+    assert "[1] P2, “B”, November 24, 2026, https://example.com/b" in text
+    assert "[2] P1, “A”, https://example.com/a" in text
+    v = validate(d, pack, r)
+    assert [w for w in v["warnings"] if w["rule"] == "uncited_source"] == [
+        {"where": "sources[3]", "rule": "uncited_source", "detail": "listed but never cited"}]

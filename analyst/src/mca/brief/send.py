@@ -25,7 +25,8 @@ from __future__ import annotations
 
 import copy
 import json
-from datetime import datetime
+import re
+from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -93,6 +94,45 @@ def _searches(blocks: list) -> list[dict]:
     return out
 
 
+_MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov",
+                                       "dec"), 1)}
+
+
+def page_date(page_age: Any) -> str | None:
+    """A search result's page age as an ISO date, when it is a date ("November 24, 2026", "24 Nov 2026",
+    "2026-11-24T..."); None for a relative age ("5 days ago") or anything else."""
+    if not isinstance(page_age, str):
+        return None
+    t = page_age.strip()
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", t)
+    if m:
+        y, mo, d = map(int, m.groups())
+    else:
+        m = (re.match(r"^([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\b", t)
+             or re.match(r"^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?,?\s+(\d{4})\b", t))
+        if not m:
+            return None
+        a, b, y = m.groups()
+        mon, d = (a, b) if a[0].isalpha() else (b, a)
+        if mon.lower() not in _MONTHS:
+            return None
+        mo, d, y = _MONTHS[mon.lower()], int(d), int(y)
+    try:
+        return date(y, mo, d).isoformat()
+    except ValueError:
+        return None
+
+
+def source_dates(searches: list[dict]) -> dict[str, str | None]:
+    """url -> the date its search result gave (None when it gave only a relative age, or none)."""
+    out: dict[str, str | None] = {}
+    for s in searches:
+        for r in s.get("results") or []:
+            if r.get("url"):
+                out[r["url"]] = out.get(r["url"]) or page_date(r.get("page_age"))
+    return out
+
+
 def research(client, body: dict, count_tokens: bool = True) -> dict:
     """Step 1: the notes (the joined text blocks of every turn), the searches, and each turn's usage."""
     out: dict[str, Any] = {"count_tokens": _count(client, body) if count_tokens else None, "turns": []}
@@ -117,8 +157,10 @@ def _retry_text(draft: Any, problems: list[str]) -> str:
             "\n\nRejected draft:\n" + (json.dumps(draft, ensure_ascii=False) if not isinstance(draft, str) else draft))
 
 
-def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True, instruments=None) -> dict:
-    """Step 2: up to MAX_WRITE_ATTEMPTS drafts, each parsed, checked, rendered and validated."""
+def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True, instruments=None,
+          dates: dict[str, str | None] | None = None) -> dict:
+    """Step 2: up to MAX_WRITE_ATTEMPTS drafts, each parsed, checked, rendered and validated. `dates`: each
+    searched url's date from the search results (source_dates), shown on the rendered sources."""
     body = copy.deepcopy(body)
     content = body["messages"][0]["content"]
     for blk in content:
@@ -142,7 +184,7 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
                 draft = text
         if isinstance(draft, dict):
             stripped = writer.check_stripped(draft, pinned)
-            r = render(draft, pack)
+            r = render(draft, pack, source_dates=dates or {})
             v = validate(draft, pack, r, instruments=instruments)
             problems += stripped + [f"{e['where']}: {e['rule']}: {e['detail']}" for e in v["errors"]]
             rec.update({"draft": draft, "stripped": stripped, "validator": v, "rendered": r.to_dict(),
@@ -175,7 +217,8 @@ def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool =
     if not pl["send"]:
         return {**head, "note": pl["note"]}
     res = research(client, req["calls"][0]["body"], count_tokens)
-    wr = write(client, pack, req["calls"][1]["body"], res["notes"], count_tokens, instruments)
+    wr = write(client, pack, req["calls"][1]["body"], res["notes"], count_tokens, instruments,
+               source_dates(res["searches"]))
     calls = res["turns"] + wr["attempts"]
     spent = round(sum(c["spend"]["total_usd"] for c in calls), 6)
     return {**head, "sent": True, "research": res, "write": wr, "ok": wr["ok"], "spent_usd": spent,
@@ -213,21 +256,25 @@ def summary(result: dict) -> str:
           (final.get("text") or str(final.get("draft"))[:4000]).rstrip(), "```", ""]
     urls = {r["url"]: r for s in result["research"]["searches"] for r in s.get("results", [])}
     draft = final.get("draft") if isinstance(final.get("draft"), dict) else {}
-    sources = draft.get("sources") or []
+    rendered = final.get("rendered") or {}
+    sources = rendered.get("sources") or draft.get("sources") or []
     L += ["## Cards: the cause proposed and its sources", ""]
     for c in draft.get("cards") or []:
         ct = c.get("cause_time") or {}
-        L.append(f"- **{c.get('id')}**, basis `{c.get('basis')}`: {c.get('explanation')}")
+        L.append(f"- **{c.get('id')}**, basis `{c.get('basis')}`")
+        L.append(f"  - reported: {c.get('reported') or '(empty)'}")
+        L.append(f"  - reading: {c.get('reading') or '(empty)'}")
         if ct:
             at = ct.get("at") or ct.get("event")
             L.append(f"  - cause_time: {at} ({ct.get('precision', 'event')}); same day as {d}: "
                      f"{_same_day(ct.get('at'), d) if ct.get('at') else 'scheduled event'}")
     if sources:
-        L += ["", "Sources cited:"]
+        L += ["", "Sources, numbered as rendered:"]
         for i, s in enumerate(sources, 1):
             age = (urls.get(s.get("url")) or {}).get("page_age")
-            L.append(f"{i}. {s.get('publisher')}, “{s.get('title')}”, {s.get('url')} (search page age: {age}; "
-                     f"in the search results: {s.get('url') in urls})")
+            when = s.get("date") or f"date {s.get('date_status', 'not confirmed')}"
+            L.append(f"{i}. {s.get('publisher')}, “{s.get('title')}”, {s.get('url')} ({when}; search page age: "
+                     f"{age}; in the search results: {s.get('url') in urls})")
     first = result["write"]["attempts"][0]
     L += ["", "## Validator, first attempt", ""] + ([f"- {p}" for p in first["problems"]] or ["- none"])
     L += ["", "## Searches", ""]

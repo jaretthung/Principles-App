@@ -223,6 +223,11 @@ def test_a_day_with_no_cards_needs_no_model(pack):
     assert validate(req["template"], quiet)["ok"]
     assert cost.estimate(req, "claude-opus-5-5")["high"]["usd"]["total"] == 0
     assert cost.plan(req, "claude-opus-5-5", 0.0) == {"send": False, "template": True, "high_usd": 0.0, "note": None}
+    # the template names what is scheduled next with the grouped fact, when there is anything
+    busy = {**quiet, "events_next": [{"event_key": "GDP", "name": "GDP", "date": "2026-12-02", "time_et": "08:30"}]}
+    t = writer.build_requests(busy)["template"]
+    assert t["watch_next"] == "{{fact:pack.next}}." and validate(t, busy)["ok"]
+    assert "GDP is due on Wednesday, December 2, 2026" in render(t, busy).text()
 
 
 def test_the_daily_cap_and_the_monthly_guard(pack, monkeypatch):

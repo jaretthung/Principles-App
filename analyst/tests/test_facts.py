@@ -111,22 +111,26 @@ def test_fact_rarity():
 def test_fact_split():
     sp = "cards.0.split"
     check("c1.split", SIZE, [
-        ({}, "of ABC's 2.02% fall, the market accounted for 1.20 points of the fall, its sector fund XLF added "
-             "0.10 points the other way, and 0.92 points were specific to ABC"),
+        ({}, "of ABC's 2.02% fall, the market accounted for 1.20 points and 0.92 were specific to ABC, while its "
+             "sector fund XLF pushed 0.10 points the other way"),
         # every sign flipped: a rise
         ({f"{sp}.return": 0.0202, f"{sp}.market": 0.0120, f"{sp}.sector": -0.0010, f"{sp}.leftover": 0.0092},
-         "of ABC's 2.02% rise, the market accounted for 1.20 points of the rise, its sector fund XLF added "
-         "0.10 points the other way, and 0.92 points were specific to ABC"),
+         "of ABC's 2.02% rise, the market accounted for 1.20 points and 0.92 were specific to ABC, while its "
+         "sector fund XLF pushed 0.10 points the other way"),
         # the company's part against the move, and a part of exactly zero
         ({f"{sp}.market": -0.0222, f"{sp}.sector": 0.0, f"{sp}.leftover": 0.0020},
-         "of ABC's 2.02% fall, the market accounted for 2.22 points of the fall, its sector fund XLF accounted for "
-         "none of it, and 0.20 points specific to ABC went the other way"),
+         "of ABC's 2.02% fall, the market accounted for 2.22 points, while its sector fund XLF accounted for "
+         "none of it and 0.20 points specific to ABC went the other way"),
         ({f"{sp}.market": -0.0212, f"{sp}.leftover": 0.0},
-         "of ABC's 2.02% fall, the market accounted for 2.12 points of the fall, its sector fund XLF added 0.10 "
-         "points the other way, and none was specific to ABC"),
+         "of ABC's 2.02% fall, the market accounted for 2.12 points, while its sector fund XLF pushed 0.10 "
+         "points the other way and none was specific to ABC"),
+        # all three the same way: "points" said once, and a serial comma so "1.63 and 2.96" cannot misread
+        ({f"{sp}.sector": -0.0030, f"{sp}.leftover": -0.0052},
+         ("of ABC's 2.02% fall, the market accounted for 1.20 points, its sector fund XLF for 0.30, and 0.52 were "
+          "specific to ABC")),
         # no sector fund (an ETF measured only against the market)
         ({f"{sp}.sector_fund": None, f"{sp}.sector": 0.0, f"{sp}.leftover": -0.0082},
-         "of ABC's 2.02% fall, the market accounted for 1.20 points of the fall, and 0.82 points were specific to ABC"),
+         "of ABC's 2.02% fall, the market accounted for 1.20 points and 0.82 were specific to ABC"),
     ], [f"{sp}.return", f"{sp}.market", f"{sp}.leftover"])
     p = copy.deepcopy(SIZE)
     _set(p, f"{sp}.leftover", -0.0050)         # parts no longer add to the return
@@ -471,9 +475,47 @@ def test_fact_pack_event_reaction():
 
 def test_fact_pack_next_event():
     check("pack.next_event.JOBS", PACK, [
-        ({}, "the next scheduled release is the jobs report on Friday, December 4, 2026, at 8:30 a.m. ET"),
-        ({"events_next.0.time_et": "amc"}, "the next scheduled release is the jobs report on Friday, December 4, 2026, after the close"),
+        ({}, "the jobs report is due on Friday, December 4, 2026, at 8:30 a.m. ET"),
+        ({"events_next.0.time_et": "amc"}, "the jobs report is due on Friday, December 4, 2026, after the close"),
     ], ["events_next.0.time_et", "events_next.0.date"])
+
+
+def test_fact_pack_next_groups_the_events_due_at_the_same_time():
+    p = copy.deepcopy(PACK)
+    jobs = p["events_next"][0]
+    p["events_next"] = [jobs, {**jobs, "event_key": "JOLTS", "name": "job openings"},
+                        {**jobs, "event_key": "EARNINGS:DE", "name": "DE earnings", "time_et": "bmo"},
+                        {**jobs, "event_key": "GDP", "name": "GDP", "date": "2026-12-07"}]
+    f = facts.resolve("pack.next", p)
+    assert f.text == ("the jobs report and job openings are due on Friday, December 4, 2026, at 8:30 a.m. ET; "
+                      "DE earnings is due before the open the same day; GDP is due on Monday, December 7, 2026, "
+                      "at 8:30 a.m. ET")
+    assert len([x for x in f.facts if x["path"].endswith(".name")]) == 4
+    assert facts.resolve("pack.next", PACK).text == "the jobs report is due on Friday, December 4, 2026, at 8:30 a.m. ET"
+    p["events_next"] = []
+    with pytest.raises(RefError, match="nothing scheduled"):
+        facts.resolve("pack.next", p)
+
+
+def test_a_second_mention_of_the_last_instrument_named_is_short():
+    sh = facts.shorten
+    assert sh("TXN's usual daily swing is about 2.02%", "TXN") == "its usual daily swing is about 2.02%"
+    assert sh("a move this large in TXN came on only 5 of the past 2,520 trading days, since 2016", "TXN") == \
+        "a move this large came on only 5 of the past 2,520 trading days, since 2016"
+    assert sh("a run this long in TXN had no match in the past 2,520 trading days, since 2016", "TXN") == \
+        "a run this long had no match in the past 2,520 trading days, since 2016"
+    assert sh("half of TXN's fall was in place by 9:40 a.m. ET", "TXN") == "half of its fall was in place by 9:40 a.m. ET"
+    long = "16% of XLV's rise beyond what its usual link to SPY implied came before the open"
+    assert sh(long, "XLV") == "16% of its rise beyond what its usual link to SPY implied came before the open"
+    assert sh(long, "XLV", link_seen=True) == "16% of the gap came before the open"
+    assert sh("a gap this large between XLV and what its usual link to SPY implied came on only 7 of", "XLV") == \
+        "a gap this large came on only 7 of"
+    assert sh("a break this large between SPY and TLT came on only 3", "SPY and TLT") == "a break this large came on only 3"
+    assert sh("a distance this large between JNJ and its 200-day average came on only 11", "JNJ") == \
+        "a distance this large came on only 11"
+    # another instrument's name, or a clause that does not start with the subject, is left alone
+    assert sh("XLV rose 2.95%", "XLV") == "XLV rose 2.95%"
+    assert sh("TXN's usual daily swing", "TX") == "TXN's usual daily swing"
 
 
 def test_fact_pack_session_news_held_back():
@@ -507,7 +549,8 @@ def test_unknown_facts_and_formats_are_errors():
     from mca.brief import render
 
     d = {"date": DAY, "headline": "{{fact:c1.move|pct}}", "summary": "x", "watch_next": "", "sources": [],
-         "cards": [{"id": "c1", "title": "t", "what_happened": "w", "explanation": "e", "basis": "unexplained"}]}
+         "cards": [{"id": "c1", "title": "t", "what_happened": "w", "reported": "", "reading": "e",
+                   "basis": "unexplained"}]}
     r = render(d, SIZE)
     assert any("a fact takes no format" in p["reason"] for p in r.problems)
 

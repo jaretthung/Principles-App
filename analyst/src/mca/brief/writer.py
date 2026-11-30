@@ -82,7 +82,14 @@ verify.
 If you find nothing that explains a card, write "no cause found" for it. Do not guess. A card can be a \
 real flag with no reason anyone has reported; that is a valid finding.
 
-Keep to the cards in the pack, and stay within the search budget."""
+When a card is a sector, an index, a fund or a cross-asset move (a sector beating the market, a bond fund, \
+the dollar, a commodity), stories that only say "X is up today as the sector rallies" restate the move. \
+Spend searches on what could drive it instead: a rates or Treasury yield move, the dollar, oil or another \
+commodity, a policy or regulatory headline, a central bank speaker, positioning or flows (rotation, \
+rebalancing, options expiry). Say which drivers you checked and found nothing for.
+
+Never repeat a query: each search must differ from every earlier one in what it asks. Keep to the cards in \
+the pack, and stay within the search budget."""
 
 WRITER_SYSTEM = """\
 You write the daily market brief from one trading day's data pack and the research notes gathered for it.
@@ -97,6 +104,14 @@ For each card, choose its basis:
 Use "reported" only when a source in the research notes states the cause, and cite it. Use "inferred" \
 when the data and sources are consistent with a cause that no source states. Use "unexplained" when \
 nothing explains it, and say so plainly; that is a valid answer.
+
+Each card's cause has two fields. `reported` is what the sources and the data say: every sentence in it \
+cites a source with {{{{source:N}}}} or is a fact sentence, with no exceptions (a company's results, a \
+scheduled event, another stock's move: each needs its source, or its fact). `reading` is yours: what the \
+evidence is consistent with, why one explanation fits better than another, and what the research did not \
+find ("No news about Texas Instruments itself turned up in the research."). It is shown under "Our \
+reading, not confirmed by a source", needs no source, and holds only the card's own facts; pack facts go \
+in `reported`.
 
 When the basis is "reported", give cause_time: either a scheduled event from the pack (by its \
 event_key), or the cited source's own publication time as the notes give it (precision "minute" with a \
@@ -191,7 +206,7 @@ def template_draft(pack: dict) -> dict:
     return {"version": VERSION, "date": pack["date"],
             "headline": "{{fact:pack.verdict}}.",
             "summary": spy + "No check flagged anything beyond what chance alone would produce.",
-            "watch_next": ("{{fact:pack.next_event}}." if "pack.next_event" in have
+            "watch_next": ("{{fact:pack.next}}." if "pack.next" in have
                            else "Nothing scheduled stands out for the next session."),
             "cards": [], "sources": []}
 

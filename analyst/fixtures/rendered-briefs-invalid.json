@@ -1,6 +1,6 @@
 {
  "synthetic": true,
- "version": "brief-draft/1",
+ "version": "brief-draft/2",
  "invalid": true,
  "briefs": [
   {
@@ -15,21 +15,24 @@
       "id": "volume-cper",
       "title": "Heavy trading in {{card:volume-cper.display}}",
       "what_happened": "{{fact:volume-cper.volume}}; {{fact:volume-cper.rarity}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      },
      {
       "id": "own-way-xlv",
       "title": "{{card:own-way-xlv.display}} broke from {{card:own-way-xlv.lead.detail.driver}}",
       "what_happened": "{{fact:own-way-xlv.move}}, while {{fact:own-way-xlv.expected}}. {{fact:own-way-xlv.gap}}; {{fact:own-way-xlv.rarity}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      },
      {
       "id": "own-way-xlf",
       "title": "{{card:own-way-xlf.display}} broke from {{card:own-way-xlf.lead.detail.driver}}",
       "what_happened": "{{fact:own-way-xlf.move}}, while {{fact:own-way-xlf.expected}}. {{fact:own-way-xlf.gap}}; {{fact:own-way-xlf.rarity}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      }
     ],
@@ -37,7 +40,7 @@
     "sources": []
    },
    "rendered": {
-    "version": "brief-draft/1",
+    "version": "brief-draft/2",
     "date": "2023-12-19",
     "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
     "headline": [
@@ -123,7 +126,7 @@
         "text": "; "
        },
        {
-        "text": "trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014",
+        "text": "trading this heavy came on only 1 of the past 2,520 trading days, since 2014",
         "ref": "{{fact:volume-cper.rarity}}",
         "facts": [
          {
@@ -141,17 +144,20 @@
           "value": "2014-04-22",
           "format": "year"
          }
-        ]
+        ],
+        "full_text": "trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "reported": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ],
+      "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": null
      },
      {
@@ -198,7 +204,7 @@
         "text": ", while "
        },
        {
-        "text": "XLV's usual link to SPY pointed to a 2.20% fall",
+        "text": "its usual link to SPY pointed to a 2.20% fall",
         "ref": "{{fact:own-way-xlv.expected}}",
         "facts": [
          {
@@ -211,7 +217,8 @@
           "value": -0.022028051709583597,
           "format": "abs_pct"
          }
-        ]
+        ],
+        "full_text": "XLV's usual link to SPY pointed to a 2.20% fall"
        },
        {
         "text": ". "
@@ -236,7 +243,7 @@
         "text": "; "
        },
        {
-        "text": "a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014",
+        "text": "a gap this large came on only 9 of the past 2,520 trading days, since 2014",
         "ref": "{{fact:own-way-xlv.rarity}}",
         "facts": [
          {
@@ -259,17 +266,20 @@
           "value": "2014-04-22",
           "format": "year"
          }
-        ]
+        ],
+        "full_text": "a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "reported": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ],
+      "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": null
      },
      {
@@ -316,7 +326,7 @@
         "text": ", while "
        },
        {
-        "text": "XLF's usual link to SPY pointed to a 1.74% fall",
+        "text": "its usual link to SPY pointed to a 1.74% fall",
         "ref": "{{fact:own-way-xlf.expected}}",
         "facts": [
          {
@@ -329,7 +339,8 @@
           "value": -0.017431792838747188,
           "format": "abs_pct"
          }
-        ]
+        ],
+        "full_text": "XLF's usual link to SPY pointed to a 1.74% fall"
        },
        {
         "text": ". "
@@ -354,7 +365,7 @@
         "text": "; "
        },
        {
-        "text": "a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014",
+        "text": "a gap this large came on only 25 of the past 2,520 trading days, since 2014",
         "ref": "{{fact:own-way-xlf.rarity}}",
         "facts": [
          {
@@ -377,17 +388,20 @@
           "value": "2014-04-22",
           "format": "year"
          }
-        ]
+        ],
+        "full_text": "a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "reported": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ],
+      "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": null
      }
     ],
@@ -405,7 +419,7 @@
      }
     ]
    },
-   "text_final": "A day led by [?].\n\nSPY fell 2.15%. The strongest signal is SMH. This is a made-up market used for testing.\n\n1. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. XLV broke from SPY\nXLV rose 1.28%, while XLV's usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLF broke from SPY\nXLF rose 0.27%, while XLF's usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "A day led by [?].\n\nSPY fell 2.15%. The strongest signal is SMH. This is a made-up market used for testing.\n\n1. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy came on only 1 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. XLV broke from SPY\nXLV rose 1.28%, while its usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large came on only 9 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLF broke from SPY\nXLF rose 0.27%, while its usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large came on only 25 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": false,
     "errors": [
@@ -432,7 +446,7 @@
     },
     "unverified_names": [],
     "checked": {
-     "fields": 12,
+     "fields": 15,
      "references": 18,
      "cards": 3
     }
@@ -451,28 +465,32 @@
       "id": "own-way-smh",
       "title": "{{card:own-way-smh.display}} broke from {{card:own-way-smh.lead.detail.driver}}",
       "what_happened": "{{fact:own-way-smh.move}}, while {{fact:own-way-smh.expected}}. {{fact:own-way-smh.gap}}; {{fact:own-way-smh.rarity}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      },
      {
       "id": "volume-cper",
       "title": "Heavy trading in {{card:volume-cper.display}}",
       "what_happened": "{{fact:volume-cper.volume}}; {{fact:volume-cper.rarity}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      },
      {
       "id": "own-way-xlv",
       "title": "{{card:own-way-xlv.display}} broke from {{card:own-way-xlv.lead.detail.driver}}",
       "what_happened": "{{fact:own-way-xlv.move}}, while {{fact:own-way-xlv.expected}}. {{fact:own-way-xlv.gap}}; {{fact:own-way-xlv.rarity}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      },
      {
       "id": "own-way-xlf",
       "title": "{{card:own-way-xlf.display}} broke from {{card:own-way-xlf.lead.detail.driver}}",
       "what_happened": "{{fact:own-way-xlf.move}}, while {{fact:own-way-xlf.expected}}. {{fact:own-way-xlf.gap}}; {{fact:own-way-xlf.rarity}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      }
     ],
@@ -480,7 +498,7 @@
     "sources": []
    },
    "rendered": {
-    "version": "brief-draft/1",
+    "version": "brief-draft/2",
     "date": "2023-12-19",
     "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
     "headline": [
@@ -565,7 +583,7 @@
         "text": ", while "
        },
        {
-        "text": "SMH's usual link to QQQ pointed to a 0.63% fall",
+        "text": "its usual link to QQQ pointed to a 0.63% fall",
         "ref": "{{fact:own-way-smh.expected}}",
         "facts": [
          {
@@ -578,7 +596,8 @@
           "value": -0.0063420712181036015,
           "format": "abs_pct"
          }
-        ]
+        ],
+        "full_text": "SMH's usual link to QQQ pointed to a 0.63% fall"
        },
        {
         "text": ". "
@@ -603,7 +622,7 @@
         "text": "; "
        },
        {
-        "text": "a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014",
+        "text": "a gap this large came on only 1 of the past 2,520 trading days, since 2014",
         "ref": "{{fact:own-way-smh.rarity}}",
         "facts": [
          {
@@ -626,17 +645,20 @@
           "value": "2014-04-22",
           "format": "year"
          }
-        ]
+        ],
+        "full_text": "a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "reported": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ],
+      "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": null
      },
      {
@@ -681,7 +703,7 @@
         "text": "; "
        },
        {
-        "text": "trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014",
+        "text": "trading this heavy came on only 1 of the past 2,520 trading days, since 2014",
         "ref": "{{fact:volume-cper.rarity}}",
         "facts": [
          {
@@ -699,17 +721,20 @@
           "value": "2014-04-22",
           "format": "year"
          }
-        ]
+        ],
+        "full_text": "trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "reported": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ],
+      "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": null
      },
      {
@@ -756,7 +781,7 @@
         "text": ", while "
        },
        {
-        "text": "XLV's usual link to SPY pointed to a 2.20% fall",
+        "text": "its usual link to SPY pointed to a 2.20% fall",
         "ref": "{{fact:own-way-xlv.expected}}",
         "facts": [
          {
@@ -769,7 +794,8 @@
           "value": -0.022028051709583597,
           "format": "abs_pct"
          }
-        ]
+        ],
+        "full_text": "XLV's usual link to SPY pointed to a 2.20% fall"
        },
        {
         "text": ". "
@@ -794,7 +820,7 @@
         "text": "; "
        },
        {
-        "text": "a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014",
+        "text": "a gap this large came on only 9 of the past 2,520 trading days, since 2014",
         "ref": "{{fact:own-way-xlv.rarity}}",
         "facts": [
          {
@@ -817,17 +843,20 @@
           "value": "2014-04-22",
           "format": "year"
          }
-        ]
+        ],
+        "full_text": "a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "reported": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ],
+      "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": null
      },
      {
@@ -874,7 +903,7 @@
         "text": ", while "
        },
        {
-        "text": "XLF's usual link to SPY pointed to a 1.74% fall",
+        "text": "its usual link to SPY pointed to a 1.74% fall",
         "ref": "{{fact:own-way-xlf.expected}}",
         "facts": [
          {
@@ -887,7 +916,8 @@
           "value": -0.017431792838747188,
           "format": "abs_pct"
          }
-        ]
+        ],
+        "full_text": "XLF's usual link to SPY pointed to a 1.74% fall"
        },
        {
         "text": ". "
@@ -912,7 +942,7 @@
         "text": "; "
        },
        {
-        "text": "a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014",
+        "text": "a gap this large came on only 25 of the past 2,520 trading days, since 2014",
         "ref": "{{fact:own-way-xlf.rarity}}",
         "facts": [
          {
@@ -935,24 +965,27 @@
           "value": "2014-04-22",
           "format": "year"
          }
-        ]
+        ],
+        "full_text": "a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "reported": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ],
+      "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": null
      }
     ],
     "sources": [],
     "problems": []
    },
-   "text_final": "29 checks flagged, against about 5 expected by chance. SMH led the day's flags.\n\nChip stocks fell 7.8% after a 25 basis point surprise. This is a made-up market.\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while SMH's usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while XLV's usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while XLF's usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "29 checks flagged, against about 5 expected by chance. SMH led the day's flags.\n\nChip stocks fell 7.8% after a 25 basis point surprise. This is a made-up market.\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while its usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large came on only 1 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy came on only 1 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while its usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large came on only 9 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while its usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large came on only 25 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": false,
     "errors": [
@@ -981,7 +1014,7 @@
     },
     "unverified_names": [],
     "checked": {
-     "fields": 15,
+     "fields": 19,
      "references": 23,
      "cards": 4
     }
@@ -1000,7 +1033,8 @@
       "id": "own-way-smh",
       "title": "{{card:own-way-smh.display}} broke from {{card:own-way-smh.lead.detail.driver}}",
       "what_happened": "{{fact:own-way-smh.move}}, while {{fact:own-way-smh.expected}}. {{fact:own-way-smh.gap}}; {{fact:own-way-smh.rarity}}.",
-      "explanation": "In this synthetic example, a story about new export rules for chips is the cited cause {{source:1}}.",
+      "reported": "In this synthetic example, a story about new export rules for chips is the cited cause {{source:1}}.",
+      "reading": "",
       "basis": "reported",
       "cause_time": {
        "source": 1,
@@ -1012,21 +1046,24 @@
       "id": "volume-cper",
       "title": "Heavy trading in {{card:volume-cper.display}}",
       "what_happened": "{{fact:volume-cper.volume}}; {{fact:volume-cper.rarity}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      },
      {
       "id": "own-way-xlv",
       "title": "{{card:own-way-xlv.display}} broke from {{card:own-way-xlv.lead.detail.driver}}",
       "what_happened": "{{fact:own-way-xlv.move}}, while {{fact:own-way-xlv.expected}}. {{fact:own-way-xlv.gap}}; {{fact:own-way-xlv.rarity}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      },
      {
       "id": "own-way-xlf",
       "title": "{{card:own-way-xlf.display}} broke from {{card:own-way-xlf.lead.detail.driver}}",
       "what_happened": "{{fact:own-way-xlf.move}}, while {{fact:own-way-xlf.expected}}. {{fact:own-way-xlf.gap}}; {{fact:own-way-xlf.rarity}}.",
-      "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reported": "",
+      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      }
     ],
@@ -1042,7 +1079,7 @@
     ]
    },
    "rendered": {
-    "version": "brief-draft/1",
+    "version": "brief-draft/2",
     "date": "2023-12-19",
     "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
     "headline": [
@@ -1148,7 +1185,7 @@
         "text": ", while "
        },
        {
-        "text": "SMH's usual link to QQQ pointed to a 0.63% fall",
+        "text": "its usual link to QQQ pointed to a 0.63% fall",
         "ref": "{{fact:own-way-smh.expected}}",
         "facts": [
          {
@@ -1161,7 +1198,8 @@
           "value": -0.0063420712181036015,
           "format": "abs_pct"
          }
-        ]
+        ],
+        "full_text": "SMH's usual link to QQQ pointed to a 0.63% fall"
        },
        {
         "text": ". "
@@ -1186,7 +1224,7 @@
         "text": "; "
        },
        {
-        "text": "a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014",
+        "text": "a gap this large came on only 1 of the past 2,520 trading days, since 2014",
         "ref": "{{fact:own-way-smh.rarity}}",
         "facts": [
          {
@@ -1209,13 +1247,14 @@
           "value": "2014-04-22",
           "format": "year"
          }
-        ]
+        ],
+        "full_text": "a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "reported": [
        {
         "text": "In this synthetic example, a story about new export rules for chips is the cited cause "
        },
@@ -1230,6 +1269,8 @@
         "text": "."
        }
       ],
+      "reading": [],
+      "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": {
        "verdict": "after_close",
        "reason": "the cause came after today's close, so it cannot explain today's move",
@@ -1284,7 +1325,7 @@
         "text": "; "
        },
        {
-        "text": "trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014",
+        "text": "trading this heavy came on only 1 of the past 2,520 trading days, since 2014",
         "ref": "{{fact:volume-cper.rarity}}",
         "facts": [
          {
@@ -1302,17 +1343,20 @@
           "value": "2014-04-22",
           "format": "year"
          }
-        ]
+        ],
+        "full_text": "trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "reported": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ],
+      "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": null
      },
      {
@@ -1359,7 +1403,7 @@
         "text": ", while "
        },
        {
-        "text": "XLV's usual link to SPY pointed to a 2.20% fall",
+        "text": "its usual link to SPY pointed to a 2.20% fall",
         "ref": "{{fact:own-way-xlv.expected}}",
         "facts": [
          {
@@ -1372,7 +1416,8 @@
           "value": -0.022028051709583597,
           "format": "abs_pct"
          }
-        ]
+        ],
+        "full_text": "XLV's usual link to SPY pointed to a 2.20% fall"
        },
        {
         "text": ". "
@@ -1397,7 +1442,7 @@
         "text": "; "
        },
        {
-        "text": "a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014",
+        "text": "a gap this large came on only 9 of the past 2,520 trading days, since 2014",
         "ref": "{{fact:own-way-xlv.rarity}}",
         "facts": [
          {
@@ -1420,17 +1465,20 @@
           "value": "2014-04-22",
           "format": "year"
          }
-        ]
+        ],
+        "full_text": "a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "reported": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ],
+      "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": null
      },
      {
@@ -1477,7 +1525,7 @@
         "text": ", while "
        },
        {
-        "text": "XLF's usual link to SPY pointed to a 1.74% fall",
+        "text": "its usual link to SPY pointed to a 1.74% fall",
         "ref": "{{fact:own-way-xlf.expected}}",
         "facts": [
          {
@@ -1490,7 +1538,8 @@
           "value": -0.017431792838747188,
           "format": "abs_pct"
          }
-        ]
+        ],
+        "full_text": "XLF's usual link to SPY pointed to a 1.74% fall"
        },
        {
         "text": ". "
@@ -1515,7 +1564,7 @@
         "text": "; "
        },
        {
-        "text": "a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014",
+        "text": "a gap this large came on only 25 of the past 2,520 trading days, since 2014",
         "ref": "{{fact:own-way-xlf.rarity}}",
         "facts": [
          {
@@ -1538,17 +1587,20 @@
           "value": "2014-04-22",
           "format": "year"
          }
-        ]
+        ],
+        "full_text": "a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014"
        },
        {
         "text": "."
        }
       ],
-      "explanation": [
+      "reported": [],
+      "reading": [
        {
         "text": "This is a made-up market used for testing, so there is no news to explain it."
        }
       ],
+      "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": null
      }
     ],
@@ -1558,12 +1610,13 @@
       "title": "Example story: new export rules for chips",
       "publisher": "Example News",
       "synthetic": true,
-      "published": "2023-12-18"
+      "published": "2023-12-18",
+      "listed": 1
      }
     ],
     "problems": []
    },
-   "text_final": "29 checks flagged, against about 5 expected by chance. SMH led the day's flags.\n\nSPY fell 2.15%. The strongest signal is SMH. This is a made-up market used for testing.\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while SMH's usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014.\nIn this synthetic example, a story about new export rules for chips is the cited cause [1].\n[Cause reported by a cited source]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while XLV's usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while XLF's usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n[1] Example News, “Example story: new export rules for chips”, https://example.com/synthetic/chip-export-rules (synthetic example)\n",
+   "text_final": "29 checks flagged, against about 5 expected by chance. SMH led the day's flags.\n\nSPY fell 2.15%. The strongest signal is SMH. This is a made-up market used for testing.\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while its usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large came on only 1 of the past 2,520 trading days, since 2014.\nIn this synthetic example, a story about new export rules for chips is the cited cause [1].\n[Cause reported by a cited source]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy came on only 1 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while its usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large came on only 9 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while its usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large came on only 25 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n[1] Example News, “Example story: new export rules for chips”, https://example.com/synthetic/chip-export-rules (synthetic example)\n",
    "validator": {
     "ok": false,
     "errors": [
@@ -1586,7 +1639,7 @@
     },
     "unverified_names": [],
     "checked": {
-     "fields": 15,
+     "fields": 19,
      "references": 26,
      "cards": 4
     }

@@ -137,7 +137,7 @@ displaying with it.
       "pack_hash": "sha256:…",     // the stored hash of the pack (briefs.pack_hash)
       "draft": { ... },            // the draft as written (shape 1), kept so a brief can be re-rendered
       "rendered": {
-        "version": "brief-draft/1",
+        "version": "brief-draft/2",
         "date": "2024-12-03",
         "pack_hash": "sha256:…",   // the pack this was rendered from; must equal the stored one
         "headline":   [Segment],   // one sentence
@@ -150,10 +150,12 @@ displaying with it.
             "display": "KTOS",     // the name prose uses ("SPY and TLT" for a pair)
             "ticker": "KTOS",      // null for a pair or the whole market (also null in the pack)
             "basis": "unexplained",           // reported | inferred | unexplained
-            "basis_text": "No cause found",   // the label to show beside the explanation
+            "basis_text": "No cause found",   // the label to show beside the cause
             "title":         [Segment],
             "what_happened": [Segment],
-            "explanation":   [Segment],
+            "reported":      [Segment],   // may be []: every sentence cites a source or is a fact
+            "reading":       [Segment],   // may be []: the writer's reading, shown under reading_label
+            "reading_label": "Our reading, not confirmed by a source",
             "cause_fit": {         // null unless basis is reported (or inferred with a cause_time)
               "verdict": "fits",   // fits | too_late | unclear | unchecked | stale | after_close
               "reason": "a cause before the open, and 65% of the move came overnight",
@@ -164,6 +166,8 @@ displaying with it.
           }
         ],
         "sources": [{"url": "...", "title": "...", "publisher": "...", "published": "2023-12-19",
+                     "listed": 1,           // its number in the draft; the list is in first-cited order
+                     "date": "2023-12-19", "date_status": "confirmed",   // live briefs only (shape change 8)
                      "synthetic": true}],   // synthetic: fixtures only
         "problems": []             // renderer problems; never publish a brief with any
       },
@@ -194,7 +198,7 @@ segment links to `sources[value - 1]`.
 **Cause-fit verdicts.** `too_late` and `after_close` on a `reported` card are
 validator errors (the brief is withheld). `unclear`, `unchecked` (no
 cause_time, or the move could not be timed) and `stale` (public before the
-prior close) are warnings: show the brief, and say beside the explanation that
+prior close) are warnings: show the brief, and say beside the cause that
 the timing of the cause was not confirmed, with `reason`.
 
 **Pack sections used here.** `session` {open, close, half_day, zone,
@@ -278,6 +282,37 @@ from `../fixtures/` after reading it.
    card's multiple is the flag's own |z|, counted from the median day
    ("8.2 usual daily swings from its median day"), so it matches the number
    the card shows.
+
+8. **cause split, wording, source order (brief-draft/2).** A draft card's
+   `explanation` is replaced by two fields. `reported`: every sentence cites a
+   source or is a fact sentence (validator rule unsourced_report). `reading`:
+   the writer's own inference and negative findings, holding only the card's
+   own facts (reading_facts), shown under the fixed label
+   "Our reading, not confirmed by a source" (`reading_label` on each rendered
+   card; the plain text prints it before the reading). Either may be empty,
+   not both; basis "reported" needs a source in `reported`, and "inferred"
+   or "unexplained" needs a `reading`. Rendered cards carry `reported` and
+   `reading` segments in place of `explanation`.
+
+   Code shortens a fact's second mention of its instrument in a paragraph, when
+   that instrument is the last one named ("its usual daily swing", "a move this
+   large came on only ...", "the gap" for the long own-way phrase). The segment
+   then carries `full_text` with the long form; `text` is what is shown.
+
+   Sources are numbered in the order the reader first meets them (headline,
+   summary, each card's title, what_happened, reported, reading, then watch
+   next); a never-cited source comes last. `sources` is in that order, each
+   with `listed` (its number in the draft). A citation segment's `value` is
+   the rendered number. On a live brief each source has `date` (ISO, when the
+   search result gave a date) and `date_status` ("confirmed" or "not
+   confirmed": the search gave only a relative age, so no date is shown).
+   Titles are shown as given, in quotation marks after the publisher.
+
+   New fact `pack.next`: every scheduled next event, those at the same time in
+   one clause. Two or more `pack.next_event.*` facts in one field are an error
+   (next_split). The split fact says "points" once; two facts joined by a bare
+   comma are an error unless the facts form a list ending in "and"
+   (comma_splice).
 
 ## Running a day by hand
 

@@ -13,6 +13,8 @@ per sentence:
    can attach its number to another subject ("Broadcom, Micron and {{fact}}"),
    and no list of names can close that; the model's prose goes in sentences of
    its own;
+   Two facts are joined by ; or : or and/as/while/but (with or without a
+   comma); a bare comma only inside a list that ends in "and" (comma_splice);
 2. one sentence holds one card's facts, or the pack's facts only (mixed_facts);
 3. an instrument named in a sentence with facts that belong to instruments is
    one of those instruments (unowned_name). Rule 1 already keeps names out of
@@ -258,9 +260,9 @@ def _fact_sentences(segs: list[dict]) -> list[list]:
     return [x for x in split_sentences(segs) if any(k == "fact" for k, _ in x)]
 
 
-def split_sentences(segs: list[dict]) -> list[list]:
-    """The segments sentence by sentence, as pieces: ("fact", seg), ("ref", seg) or ("text", str). Sources
-    are dropped: they may stand anywhere in a fact sentence."""
+def split_sentences(segs: list[dict], keep_sources: bool = False) -> list[list]:
+    """The segments sentence by sentence, as pieces: ("fact", seg), ("ref", seg), ("source", seg) or
+    ("text", str). Sources are dropped unless `keep_sources`: they may stand anywhere in a fact sentence."""
     out: list[list] = [[]]
     for s in segs:
         if "facts" in s:
@@ -268,6 +270,8 @@ def split_sentences(segs: list[dict]) -> list[list]:
         elif "ref" in s:
             if not _is_source(s):
                 out[-1].append(("ref", s))
+            elif keep_sources:
+                out[-1].append(("source", s))
         else:
             text, pos = s["text"], 0
             for m in SENT_END.finditer(text):
@@ -308,6 +312,30 @@ def frame_problems(segs: list[dict]) -> list[str]:
         tail = "".join(v for k, v in pieces[last + 1:] if k == "text")
         if not _END.match(tail):
             out.append(f"“{pieces[last][1]['ref']}{tail[:40]}”: {_RULE}")
+    return out
+
+
+_BARE_COMMA = re.compile(r"^\s*,\s*$")
+_AND = re.compile(r"^\s*,?\s*and\s+$", re.IGNORECASE)
+
+
+def comma_splice_problems(segs: list[dict]) -> list[str]:
+    """Two facts with only a comma between them, unless the sentence's facts are a list ending in "and"
+    ("{{fact:a}}, {{fact:b}} and {{fact:c}}"): each fact is a clause, and a comma alone cannot join two."""
+    out = []
+    for sent in _fact_sentences(segs):
+        joins, cur, seen = [], "", False
+        for k, v in sent:
+            if k == "fact":
+                if seen:
+                    joins.append((cur, v["ref"]))
+                cur, seen = "", True
+            elif k == "text":
+                cur += v
+        bare = [ref for between, ref in joins if _BARE_COMMA.match(between)]
+        if bare and not (joins and _AND.match(joins[-1][0])):
+            out.append(f"{bare[0]} follows another fact with only a comma between them (a comma splice): join two "
+                       "facts with ; or : or and, while, as, but, or give each a sentence of its own")
     return out
 
 
@@ -358,6 +386,7 @@ def problems(segs: list[dict], pack: dict, names: Names, own: str | None) -> lis
     """(rule, detail) for each sentence that breaks the rules. `own`: the card whose text this is."""
     cards = {c["id"]: c for c in pack.get("cards", [])}
     out = [("fact_frame", m) for m in frame_problems(segs)] + [("elliptical", m) for m in elliptical_problems(segs)]
+    out += [("comma_splice", m) for m in comma_splice_problems(segs)]
     for sent in sentences(segs, pack, cards, names):
         evs = sent["events"]
         fs = [e for e in evs if e[0] == "fact"]

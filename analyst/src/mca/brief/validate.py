@@ -25,10 +25,16 @@ Errors (the brief is rejected):
   `pack.cards` (rule cross_card);
 - a card's what_happened without its kind's lead fact (lead_fact);
 - how facts sit in sentences (attribution.py): a sentence with a fact holds
-  only facts joined by , ; : and/as/while/but, and sources (fact_frame); one card's facts per
-  sentence, or the pack's only (mixed_facts); no instrument named beside facts
-  that are not about it (unowned_name);
-- an explanation marked "reported" that cites no source;
+  only facts joined by , ; : and/as/while/but, and sources (fact_frame); a bare
+  comma between two facts only in a list ending in "and" (comma_splice); one
+  card's facts per sentence, or the pack's only (mixed_facts); no instrument
+  named beside facts that are not about it (unowned_name);
+- a card's cause: every sentence of `reported` cites a source or is a fact
+  sentence (unsourced_report); `reading` holds only the card's own facts
+  (reading_facts); basis "reported" cites a source in `reported`, and basis
+  "inferred" or "unexplained" has a `reading` (basis);
+- two or more pack.next_event facts in one field, where pack.next groups them
+  (next_split);
 - a reported cause whose cause_time comes after today's close, or after most
   of the move (cause_fit too_late or after_close; brief/cause.py).
 
@@ -204,13 +210,33 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
         for msg in _bare_values(segs):
             errors.append({"where": where, "rule": "bare_value", "detail": msg})
         cited.update(s["value"] for s in segs if s.get("format") == "source")
+        nexts = [s["ref"] for s in segs if s.get("ref", "").replace(" ", "").startswith("{{fact:pack.next_event.")]
+        if len(nexts) > 1:
+            errors.append({"where": where, "rule": "next_split",
+                           "detail": f"{len(nexts)} next-event facts ({', '.join(nexts)}): use {{{{fact:pack.next}}}}, "
+                                     "which groups the events due at the same time in one clause"})
 
     for rc in r.cards:
         cid, pc = rc["id"], cards[rc["id"]]
-        expl_sources = [s for s in rc["explanation"] if s.get("format") == "source"]
-        if rc["basis"] == "reported" and not expl_sources:
-            errors.append({"where": f"cards.{cid}.explanation", "rule": "basis",
-                           "detail": "basis is 'reported' but the explanation cites no source"})
+        for sent in attribution.split_sentences(rc["reported"], keep_sources=True):
+            if not any(k in ("fact", "source") for k, _ in sent):
+                plain = "".join(v if k == "text" else v.get("text", "") for k, v in sent).strip()
+                errors.append({"where": f"cards.{cid}.reported", "rule": "unsourced_report",
+                               "detail": f"“{plain[:100]}” cites no source and is not a fact: every sentence in "
+                                         "`reported` carries a {{source:N}} or is a fact sentence; put inference "
+                                         "and what the research did not find in `reading`"})
+        for s in rc["reading"]:
+            if "facts" in s and not s["ref"].replace(" ", "").startswith("{{fact:" + cid + "."):
+                errors.append({"where": f"cards.{cid}.reading", "rule": "reading_facts",
+                               "detail": f"{s['ref']} is not one of this card's facts: `reading` takes only the "
+                                         "card's own facts; put pack facts in `reported`, as fact sentences"})
+        if rc["basis"] == "reported" and not any(s.get("format") == "source" for s in rc["reported"]):
+            errors.append({"where": f"cards.{cid}.reported", "rule": "basis",
+                           "detail": "basis is 'reported' but `reported` cites no source"})
+        if rc["basis"] in ("inferred", "unexplained") and not rc["reading"]:
+            errors.append({"where": f"cards.{cid}.reading", "rule": "basis",
+                           "detail": f"basis is '{rc['basis']}': say in `reading` what the evidence is consistent "
+                                     "with, or that no cause was found"})
         fit = rc.get("cause_fit")
         if fit:
             msg = {"where": f"cards.{cid}.cause_time", "rule": "cause_time", "verdict": fit["verdict"],

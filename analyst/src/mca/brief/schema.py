@@ -8,9 +8,12 @@ does not exist. `DRAFT_SCHEMA` is the same schema without the day's values,
 for the reading view and for documentation.
 
 A draft covers every card, in any order (the renderer uses the pack's order).
-`basis` says how the explanation is known, so the reader can tell a cause a
-source reports from one the writer inferred, and "unexplained" is a valid
-answer: a flag can be real and still have no reason anyone has found.
+A card's cause is in two fields: `reported`, where every sentence cites a
+source or is a fact sentence, and `reading`, the writer's own inference and
+negative findings, shown under READING_LABEL. `basis` says how the cause is
+known, so the reader can tell a cause a source reports from one the writer
+inferred, and "unexplained" is a valid answer: a flag can be real and still
+have no reason anyone has found.
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-VERSION = "brief-draft/1"
+VERSION = "brief-draft/2"   # 2: a card's explanation is split into reported and reading
 
 TEXT_RULES = (
     "Prose. Never type a number, percentage, price, count, date or time, in digits or in words (\"three of the "
@@ -38,7 +41,11 @@ TEXT_RULES = (
     "with a fact holds only facts, joined by a comma, semicolon or colon or the words and, as, while, but, and "
     "{{source:N}}: no other word before, between or after them (\"{{fact:...}}.\", \"{{fact:...}}, and "
     "{{fact:...}}.\"; not \"Today, {{fact:...}}.\", \"Chips led: {{fact:...}}.\"). Put your own words in a "
-    "sentence of their own, with no fact in it. One sentence holds one "
+    "sentence of their own, with no fact in it. Two facts are joined by a semicolon, a colon, or and, as, while, "
+    "but; a bare comma only inside a list that ends in and (\"{{fact:a}}, {{fact:b}} and {{fact:c}}\"), never "
+    "alone between two facts (\"{{fact:a}}, {{fact:b}}.\" is a comma splice). Code shortens a fact's second "
+    "mention of its instrument itself (\"its usual daily swing\"); write each fact by name all the same. "
+    "One sentence holds one "
     "card's facts, or the pack's facts only, and names no instrument its facts are not about. A card's what_happened "
     "states its lead fact (marked lead in the list); a card's text uses only its own facts and the pack's. Name an "
     "instrument by hand or with a name reference ({{card:<id>.display}}, {{card:<id>.lead.detail.driver}}, "
@@ -55,7 +62,9 @@ BASIS = {
     "inferred": "consistent with the data and sources, but no source states it",
     "unexplained": "no cause found; say so plainly",
 }
-# What a reader sees beside each explanation.
+# The heading code puts over a card's `reading`.
+READING_LABEL = "Our reading, not confirmed by a source"
+# What a reader sees beside each card's cause.
 BASIS_LABEL = {
     "reported": "Cause reported by a cited source",
     "inferred": "Cause inferred, not confirmed by a source",
@@ -66,7 +75,7 @@ _TEXT = {"type": "string", "minLength": 1, "description": TEXT_RULES}
 
 # When the cause was public, as data (not prose), so code can check it came before the move.
 CAUSE_TIME: dict[str, Any] = {
-    "description": "When the cause in the explanation became public. Give it whenever basis is 'reported' "
+    "description": "When the cause in `reported` (or `reading`) became public. Give it whenever basis is 'reported' "
                    "(and may for 'inferred'); omit it for 'unexplained'. Either a scheduled event in the data pack "
                    "(events_today or events_prior), or the cited source's own time: precision 'minute' with a time "
                    "and its zone, or 'day' if the source gives only a date. Never a search result's page age.",
@@ -100,22 +109,36 @@ DRAFT_SCHEMA: dict[str, Any] = {
             "items": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["id", "title", "what_happened", "explanation", "basis"],
+                "required": ["id", "title", "what_happened", "reported", "reading", "basis"],
                 "properties": {
                     "id": {"type": "string", "description": "The card's id from the data pack."},
                     "title": {**_TEXT, "maxLength": 160},
                     "what_happened": {**_TEXT, "maxLength": 1200,
                                       "description": "What the flag measured and how rare it was. " + TEXT_RULES},
-                    "explanation": {**_TEXT, "maxLength": 1500,
-                                    "description": "Why, with sources. Evidence whose relation is 'context' "
-                                                   "describes today's move, not the flagged measure. " + TEXT_RULES},
+                    "reported": {"type": "string", "maxLength": 1500,
+                                 "description": "What the sources and the data say about the cause. Every "
+                                                "sentence cites a source ({{source:N}}) or is a fact sentence; "
+                                                "no exceptions. Put anything you cannot source in `reading`. "
+                                                "Empty if no source bears on the card. Evidence whose relation "
+                                                "is 'context' describes today's move, not the flagged measure. "
+                                                + TEXT_RULES},
+                    "reading": {"type": "string", "maxLength": 1200,
+                                "description": f"Your own reading of the cause, shown under \"{READING_LABEL}\": "
+                                               "what the evidence is consistent with, and what the research did "
+                                               "not find (\"No news about Texas Instruments itself turned up in "
+                                               "the research.\"). No source needed. Facts here are only this "
+                                               "card's own; no pack facts and no other instrument's. Empty if "
+                                               "`reported` says it all; never empty when basis is 'inferred' or "
+                                               "'unexplained'. " + TEXT_RULES},
                     "basis": {"enum": list(BASIS), "description": "; ".join(f"{k}: {v}" for k, v in BASIS.items())},
                     "cause_time": CAUSE_TIME,
                 },
             },
         },
         "watch_next": {"type": "string", "maxLength": 800,
-                       "description": "What is scheduled next, from events_next; empty if nothing. " + TEXT_RULES},
+                       "description": "What is scheduled next, from events_next; empty if nothing. For two or "
+                                      "more events use {{fact:pack.next}}, which groups those at the same time "
+                                      "in one clause; never two pack.next_event facts. " + TEXT_RULES},
         "sources": {
             "type": "array",
             "items": {

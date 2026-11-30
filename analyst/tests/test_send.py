@@ -207,3 +207,28 @@ def test_the_report_names_the_pack_and_the_card_facts_with_no_value(pack):
     res.update(pack_source="recomputed in memory", no_facts={"c": ["c.x: why"]})
     md = send.summary(res)
     assert "Pack: recomputed in memory" in md and "- c.x: why" in md
+
+
+@pytest.mark.parametrize("age,want", [
+    ("November 24, 2026", "2026-11-24"), ("Nov 24, 2026", "2026-11-24"), ("24 November 2026", "2026-11-24"),
+    ("2026-11-24T21:05:00Z", "2026-11-24"), ("5 days ago", None), ("2 hours ago", None), (None, None),
+    ("Nov 31, 2026", None), ("yesterday", None),
+])
+def test_a_page_age_is_a_date_only_when_it_says_one(age, want):
+    assert send.page_date(age) == want
+
+
+def test_a_source_shows_the_date_the_search_gave_or_none(pack):
+    good = sample_draft(pack, example_source=True)
+    url = good["sources"][0]["url"]
+    search = NS(type="server_tool_use", name="web_search", id="s1", input={"query": "chip export rules"})
+    for age, want in (("November 23, 2026", ("2026-11-23", "confirmed")), ("5 days ago", (None, "not confirmed"))):
+        result = NS(type="web_search_tool_result", tool_use_id="s1",
+                    content=[NS(url=url, title="Example", page_age=age)])
+        turns = [_msg([search, result, _text("notes")]), _msg([_text(json.dumps(good))])]
+        res = send.run(FakeClient(turns), pack, count_tokens=False)
+        src = res["write"]["attempts"][-1]["rendered"]["sources"][0]
+        assert (src["date"], src["date_status"]) == want
+        md = send.summary(res)
+        assert "Sources, numbered as rendered" in md and (want[0] or "date not confirmed") in md
+        assert "  - reported: In this synthetic example" in md and "  - reading: (empty)" in md
