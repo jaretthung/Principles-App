@@ -23,7 +23,7 @@ export function Explanation({ value, headingId, about }: { value: E; headingId: 
   return (
     <div className={`explanation ${isNoCause ? "explanation--no-cause" : "explanation--prose"}`} data-state={value.state}>
       <div className="explanation__head">
-        <h4 id={headingId} className="visually-hidden">Explanation{about ? `: ${about}` : ""}</h4>
+        <h3 id={headingId} className="visually-hidden">Explanation{about ? `: ${about}` : ""}</h3>
         <span className="chip">{TIMING_TEXT[value.timing]}</span>
       </div>
       {isNoCause ? (

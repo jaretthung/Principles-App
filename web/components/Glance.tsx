@@ -1,21 +1,26 @@
 import type { GlanceRow, MacroGlance } from "@/lib/types";
 import { asExtremeCell, asExtremeNote, bp, commonHistory, delta, level, num, pct, z } from "@/lib/format";
 import { ScrollBox } from "@/components/ScrollBox";
+import { section, type Section } from "./Ctx";
 
 const YIELDS = [["y2", "2-year"], ["y10", "10-year"], ["y30", "30-year"]] as const;
 
 /** The id of the one definition of "robust z"; cards link to it. */
 export const ROBUST_Z_ID = "robust-z";
 
-export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroGlance; date: string }) {
+/** The day at a glance: every fund's move, the VIX and yields, and the one definition of robust z. */
+export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroGlance; date: string }): Section {
   const h = commonHistory(rows);
-  return (
-    // One name, said once: a heading (so heading navigation finds the table),
-    // with the scroll region and the table labelled by it. The section itself
-    // stays unnamed, or a screen reader would hear "The day at a glance" twice
-    // as a region before reaching the table.
-    <section className="section">
-      <h2 id="glance-title">The day at a glance</h2>
+  const spy = rows.find((r) => r.ticker === "SPY");
+  const hint = [
+    spy ? `SPY ${pct(spy.return)}` : null,
+    `${num(rows.length, 0)} ${rows.length === 1 ? "fund" : "funds"}`,
+    macro.vix !== undefined ? "VIX and Treasury yields" : null,
+  ].filter(Boolean).join(", ");
+  // Named once, by the panel's heading (id "glance-title"): the scroll region
+  // and the table are labelled by it, not named again.
+  return section("glance", "The day at a glance", hint, (
+    <>
       <ScrollBox labelledBy="glance-title" fit>
         <table aria-labelledby="glance-title">
           <thead>
@@ -67,6 +72,6 @@ export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroG
           );
         })}
       </dl>
-    </section>
-  );
+    </>
+  ));
 }

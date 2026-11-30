@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import fixtures from "@/fixtures/briefs.json";
+import rendered from "@/fixtures/rendered-briefs.json";
+import type { CandidateItem, Card, DataPack } from "@/lib/types";
+import { CANDIDATE_LABEL, candidateSentence, candidateText, causeLine, moveText, rarityBadge } from "@/lib/summary";
+import { rarity, MINUS } from "@/lib/format";
+import type { Rendered } from "@/lib/written";
+import { CardDetail, CardTile } from "@/components/CardView";
+import { KeyNumbers } from "@/components/KeyNumbers";
+
+const packOf = (date: string) => fixtures.briefs.find((b) => b.date === date)!.data_pack as unknown as DataPack;
+const cardsOf = (date: string) => packOf(date).cards as unknown as Card[];
+const byCheck = (date: string, check: string) => cardsOf(date).find((c) => c.check === check)!;
+
+describe("the move, as one short figure", () => {
+  it("a size card shows its return", () => {
+    const c = byCheck("2024-10-11", "size");
+    expect(moveText(c.lead)).toMatch(/^[+−]\d+\.\d\d%$/);
+  });
+  it("a volume card shows its ratio to usual volume", () => {
+    expect(moveText(byCheck("2024-12-03", "volume").lead)).toMatch(/^\d+(\.\d)?× usual volume$/);
+  });
+  it("a broken pair shows both returns", () => {
+    expect(moveText(byCheck("2024-07-16", "broken_pair").lead)).toMatch(/^SPY [+−][\d.]+%, TLT [+−][\d.]+%$/);
+  });
+  it("a streak shows its run or its distance from the 200-day average", () => {
+    for (const d of ["2024-12-03", "2024-10-11", "2024-07-16"]) {
+      const t = moveText(byCheck(d, "streak").lead);
+      expect(t).toMatch(/^(\d+ days (up|down)|[+−][\d.]+% vs 200-day)$/);
+    }
+  });
+  it("an unknown check has no figure rather than a made-up one", () => {
+    expect(moveText({ check: "new_check", subject: "X", value: 1, z: 1, percentile: 0.9, tail: 1 } as never)).toBeNull();
+  });
+});
+
+describe("the rarity badge", () => {
+  it("is a short form of the rarity sentence", () => {
+    expect(rarityBadge({ kind: "record", text: "x" })).toBe("Rarest on record");
+    expect(rarityBadge({ kind: "count", atLeast: 3, oneIn: 840, text: "x" })).toBe("About 1 in 840 days");
+    expect(rarityBadge({ kind: "count", atLeast: 1, text: "x" }, 2500)).toBe("1 of 2,500 days");
+    expect(rarityBadge(rarity({ percentile: 0.987, n_history: 500 }))).toBe("Bigger than 98.7% of days");
+    expect(rarityBadge({ kind: "unknown", text: "Rarity not available" })).toBeNull();
+  });
+});
+
+describe("the cause line", () => {
+  const brief = (rendered as unknown as { briefs: { date: string; rendered: Rendered }[] }).briefs.find((b) => b.date === "2023-12-19")!.rendered;
+  const cards = cardsOf("2023-12-19");
+
+  it("prefers the written brief's reported cause, without its citation marks", () => {
+    const w = brief.cards.find((c) => c.reported.length > 0)!;
+    const card = cards.find((c) => c.id === w.id)!;
+    const line = causeLine(card, w);
+    expect(line.kind).toBe("reported");
+    if (line.kind === "reported") expect(line.segs.every((s) => s.format !== "source")).toBe(true);
+  });
+  it("shows a reading only under its own label", () => {
+    const w = brief.cards.find((c) => c.reported.length === 0 && c.reading.length > 0);
+    if (!w) return;
+    const line = causeLine(cards.find((c) => c.id === w.id)!, w);
+    expect(line).toMatchObject({ kind: "reading", label: w.reading_label });
+  });
+  it("with no written brief and no candidate, says there is no explanation yet", () => {
+    expect(causeLine(cards[0]!)).toEqual({ kind: "none", label: "No explanation yet" });
+    expect(causeLine(cards[0]!, undefined, true)).toEqual({ kind: "none", label: "Explanation held back" });
+  });
+  it("a missing cause_candidates field renders nothing, so older packs are unchanged", () => {
+    const old = { ...cards[0]!, cause_candidates: undefined } as Card;
+    expect(candidateText(old)).toBeNull();
+    const html = renderToStaticMarkup(<CardDetail card={old} rank={1} status="stats_only" date="2023-12-19" />)
+      + renderToStaticMarkup(<CardTile card={old} rank={1} status="stats_only" date="2023-12-19" />);
+    expect(html).not.toContain(CANDIDATE_LABEL);
+    expect(html).not.toContain("cause-candidates");
+  });
+
+  const LABEL = "Same-day candidate, not confirmed";
+  const withCands = (cc: unknown) => ({ ...cards[0]!, cause_candidates: cc }) as unknown as Card;
+  const peerEvent = {
+    kind: "peer_event", label: LABEL, event_key: "EARNINGS:AMD", name: "AMD earnings", ticker: "AMD",
+    date: "2023-12-19", time_et: "bmo", when: "before the open on 2023-12-19", peer_by: "industry", group: "Semiconductors",
+    return: -0.0856, z: -6.2, percentile: 0.996, n_as_extreme: 9, n_history: 2520,
+  };
+  const peerMove = { kind: "peer_move", label: LABEL, ticker: "QCOM", peer_by: "industry", group: "Semiconductors", return: -0.0773, z: -6.1, percentile: 0.999, n_as_extreme: 3, n_history: 2520 };
+  const release = { kind: "release", label: LABEL, event_key: "CPI", name: "Consumer Price Index", ticker: null, date: "2023-12-19", time_et: "08:30", when: "08:30 New York time on 2023-12-19" };
+
+  it("each candidate is plain words: what and when, and a peer's move and rarity", () => {
+    expect(candidateSentence(peerEvent as CandidateItem)).toBe(
+      `AMD earnings, before the open on 2023-12-19. AMD ${MINUS}8.56% that day, as extreme on 9 of the past 2,520 days (about 1 in 280)`,
+    );
+    expect(candidateSentence(peerMove as CandidateItem)).toBe(
+      `QCOM ${MINUS}7.73% that day, as extreme on 3 of the past 2,520 days (about 1 in 840); among the day’s rarest S&P 500 moves (Semiconductors)`,
+    );
+    expect(candidateSentence(release as CandidateItem)).toBe("Consumer Price Index, 08:30 New York time on 2023-12-19");
+  });
+
+  it("the tile's line shows the first candidate under its fixed label; the panel lists each, labelled, with no causal words", () => {
+    const card = withCands({ items: [peerEvent, peerMove, release], more: 2, peers_by: "industry", peer_group: "Semiconductors", peers: 4 });
+    expect(causeLine(card)).toMatchObject({ kind: "candidate", label: LABEL });
+    const tile = renderToStaticMarkup(<CardTile card={card} rank={1} status="stats_only" date="2023-12-19" />);
+    expect(tile.match(/Same-day candidate, not confirmed:/g)).toHaveLength(1);
+    const panel = renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" />);
+    expect(panel.match(/Same-day candidate, not confirmed:/g)).toHaveLength(3);
+    expect(panel).toContain("2 more found, not listed.");
+    expect(panel).not.toMatch(/\b(because|caused|driven by)\b/i);
+    expect(panel).not.toContain('data-testid="peer-note"');
+  });
+
+  it("a fund card shows its peer note", () => {
+    const note = "Peers are the sector’s largest S&P 500 members, standing in for the fund’s holdings, which are not stored.";
+    const card = withCands({ items: [release], more: 0, peers_by: "fund_sector", peer_group: "Health Care", peers: 10, peer_note: note });
+    const panel = renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" />);
+    expect(panel).toContain('data-testid="peer-note"');
+    expect(panel).toContain("standing in for the fund’s holdings");
+  });
+
+  it("an empty, malformed or older-shaped field renders nothing", () => {
+    for (const v of [null, [], [{ text: "x" }], "text", { items: [] }, { items: [{}] }, { items: "x" }, { items: [{ kind: "peer_move", label: LABEL }] }]) {
+      expect(candidateText(withCands(v))).toBeNull();
+    }
+  });
+});
+
+describe("key numbers", () => {
+  const pack = packOf("2024-07-16");
+  it("shows SPY, QQQ, SOXX, the 10-year and the VIX, in that order", () => {
+    const html = renderToStaticMarkup(<KeyNumbers rows={pack.glance} macro={pack.macro_glance} date={pack.date} />);
+    const keys = [...html.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]);
+    expect(keys).toEqual(["SPY", "QQQ", "SOXX", "y10", "vix"]);
+    expect(html).toContain(" bp");
+  });
+  it("shows only what the pack has, and nothing when it has none", () => {
+    const rows = pack.glance.filter((g) => g.ticker === "QQQ");
+    const html = renderToStaticMarkup(<KeyNumbers rows={rows} macro={{}} date={pack.date} />);
+    expect([...html.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1])).toEqual(["QQQ"]);
+    expect(renderToStaticMarkup(<KeyNumbers rows={[]} macro={{}} date={pack.date} />)).toBe("");
+  });
+  it("uses the minus sign, as everywhere else", () => {
+    const rows = [{ ...pack.glance[0]!, return: -0.0123 }];
+    expect(renderToStaticMarkup(<KeyNumbers rows={rows} macro={{}} date={pack.date} />)).toContain(`${MINUS}1.23%`);
+  });
+});
+
+describe("citation marks in the closed line", () => {
+  it("go without leaving a space before the full stop", async () => {
+    const { withoutCitations } = await import("@/lib/summary");
+    const out = withoutCitations([{ text: "the cited cause " }, { text: "[1]", format: "source", value: 1 }, { text: "." }]);
+    expect(out.map((s) => s.text).join("")).toBe("the cited cause.");
+  });
+});

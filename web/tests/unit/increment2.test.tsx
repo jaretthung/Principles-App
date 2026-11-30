@@ -9,8 +9,13 @@ import { falseAlarmRate } from "@/lib/context";
 import { RangeRows, ticks } from "@/components/RangeRows";
 import { SplitBar } from "@/components/SplitBar";
 import { SimilarTrigger } from "@/components/SimilarTrigger";
-import { Context } from "@/components/Context";
-import { CardView } from "@/components/CardView";
+import { referenceSections } from "@/components/Context";
+
+/** The reference sections as markup, each as its tile's title and hint followed by its panel body. */
+function Context({ pack, date }: { pack: DataPack; date: string }) {
+  return <>{referenceSections(pack, date).map((s) => <section key={s.id} className="ctx-test"><h2>{s.title}</h2><p>{s.hint}</p>{s.body}</section>)}</>;
+}
+import { CardDetail as CardView } from "@/components/CardView";
 import { relationOf } from "@/lib/describe";
 import type { Card, DataPack, Outcomes } from "@/lib/types";
 import fixtures from "@/fixtures/briefs.json";
@@ -39,27 +44,27 @@ describe("benchmark notice", () => {
   });
   const g = (date: string, gap: number) => ({ date, fund_return: -0.0031, index_return: -0.0031 - gap, gap });
   it("shows nothing when the funds tracked their indexes", () => {
-    expect(renderToStaticMarkup(<BenchmarkNotice benchmark={{ state: "ok", state_today: "ok", comparisons: [cmp([], "ok")] }} date="2024-12-03" />)).toBe("");
-    expect(renderToStaticMarkup(<BenchmarkNotice benchmark={null} date="2024-12-03" />)).toBe("");
+    expect(renderToStaticMarkup(<BenchmarkNotice benchmark={{ state: "ok", state_today: "ok", comparisons: [cmp([], "ok")] }} place="notices" date="2024-12-03" />)).toBe("");
+    expect(renderToStaticMarkup(<BenchmarkNotice benchmark={null} place="notices" date="2024-12-03" />)).toBe("");
   });
   it("says quietly when the check has not run", () => {
-    const html = renderToStaticMarkup(<BenchmarkNotice benchmark={{ state: "unchecked", comparisons: [] }} date="2024-12-03" />);
+    const html = renderToStaticMarkup(<BenchmarkNotice benchmark={{ state: "unchecked", comparisons: [] }} place="notices" date="2024-12-03" />);
     expect(html).toContain("Benchmark not yet checked");
   });
   it("states today's gap in words, with true minus signs", () => {
     const html = renderToStaticMarkup(
-      <BenchmarkNotice benchmark={{ state: "gap", state_today: "gap", from: "2024-11-27", to: "2024-12-03", comparisons: [cmp([g("2024-11-28", 0.0078), g("2024-12-03", 0.0063)])] }} date="2024-12-03" />,
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "gap", from: "2024-11-27", to: "2024-12-03", comparisons: [cmp([g("2024-11-28", 0.0078), g("2024-12-03", 0.0063)])] }} place="top" date="2024-12-03" />,
     );
     expect(html).toContain("SPY parted from its index today");
     expect(html).toContain(`SPY closed 0.63% above the S&amp;P 500 (SPY ${MINUS}0.31%, S&amp;P 500 ${MINUS}0.94%, rebuilt from its members).`);
     expect(html).toContain("The checks use SPY as a stand-in for the S&amp;P 500, so figures that lean on it carry this gap.");
-    expect(html).toContain("Earlier, between Wed, Nov 27 and Tue, Dec 3:");
+    expect(html).toContain("Earlier gaps, between Wed, Nov 27 and Tue, Dec 3");
     expect(html).toContain("Nov 28, 2024</time>: SPY closed 0.78% above");
     expect(html).not.toMatch(/\s-\d/);
   });
   it("dates an earlier gap so it is not read as today's", () => {
     const html = renderToStaticMarkup(
-      <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", from: "2024-11-27", to: "2024-12-03", comparisons: [cmp([g("2024-11-29", -0.0085)])] }} date="2024-12-03" />,
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", from: "2024-11-27", to: "2024-12-03", comparisons: [cmp([g("2024-11-29", -0.0085)])] }} place="notices" date="2024-12-03" />,
     );
     expect(html).toContain('<p class="benchmark-earlier__title">SPY matched its index today; it parted on Nov 29.</p>');
     expect(html).toMatch(/<details><summary>Show the earlier gap<\/summary><p>Earlier, between Wed, Nov 27 and Tue, Dec 3:<\/p>/);
@@ -70,19 +75,19 @@ describe("benchmark notice", () => {
   it("names each fund and each earlier day, and says when today was not checked", () => {
     const qqq = { ...cmp([g("2024-11-28", 0.004)]), fund: "QQQ", index: "Nasdaq-100" };
     const two = renderToStaticMarkup(
-      <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", comparisons: [cmp([g("2024-11-27", 0.005), g("2024-11-29", -0.0085)]), qqq] }} date="2024-12-03" />,
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", comparisons: [cmp([g("2024-11-27", 0.005), g("2024-11-29", -0.0085)]), qqq] }} place="notices" date="2024-12-03" />,
     );
     expect(two).toContain("The index funds matched their indexes today; earlier, SPY parted on Nov 27 and Nov 29; QQQ parted on Nov 28.");
     expect(two).toContain("Show the 3 earlier gaps");
     const unchecked = renderToStaticMarkup(
-      <BenchmarkNotice benchmark={{ state: "gap", state_today: "unchecked", comparisons: [cmp([g("2024-11-29", -0.0085)])] }} date="2024-12-03" />,
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "unchecked", comparisons: [cmp([g("2024-11-29", -0.0085)])] }} place="notices" date="2024-12-03" />,
     );
     expect(unchecked).toContain("SPY was not checked against its index today; it parted on Nov 29.");
   });
   it("counts a gap measured two ways (members and FRED) as one fund's one gap, and lists both", () => {
     const fred = (gaps: ReturnType<typeof g>[]) => ({ ...cmp(gaps), against: "SP500" });
     const today = renderToStaticMarkup(
-      <BenchmarkNotice benchmark={{ state: "gap", state_today: "gap", comparisons: [cmp([g("2024-12-03", 0.0063)]), fred([g("2024-12-03", 0.0061)])] }} date="2024-12-03" />,
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "gap", comparisons: [cmp([g("2024-12-03", 0.0063)]), fred([g("2024-12-03", 0.0061)])] }} place="top" date="2024-12-03" />,
     );
     expect(today).toContain("SPY parted from its index today");
     expect(today).toContain("The checks use SPY as a stand-in for the S&amp;P 500, so figures that lean on it carry this gap.");
@@ -90,7 +95,7 @@ describe("benchmark notice", () => {
     expect(today).toContain("as published by FRED (SP500)).");
     expect(today.match(/<li>/g)).toHaveLength(2);
     const earlier = renderToStaticMarkup(
-      <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", comparisons: [cmp([g("2024-11-29", -0.0057)]), fred([g("2024-11-29", -0.0057)])] }} date="2024-12-03" />,
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", comparisons: [cmp([g("2024-11-29", -0.0057)]), fred([g("2024-11-29", -0.0057)])] }} place="notices" date="2024-12-03" />,
     );
     expect(earlier).toContain("SPY matched its index today; it parted on Nov 29.");
     expect(earlier).toContain("<summary>Show the earlier gap</summary>");
@@ -100,12 +105,12 @@ describe("benchmark notice", () => {
     const spy = (against: string) => ({ ...cmp([], "unchecked"), against, state_today: "unchecked" as const });
     const ok = (fund: string) => ({ ...cmp([], "ok"), fund, against: "FRED", state_today: "ok" as const });
     const html = renderToStaticMarkup(
-      <BenchmarkNotice benchmark={{ state: "unchecked", state_today: "unchecked", comparisons: [spy("members"), spy("SP500"), ok("QQQ"), ok("DIA")] }} date="2024-05-07" />,
+      <BenchmarkNotice benchmark={{ state: "unchecked", state_today: "unchecked", comparisons: [spy("members"), spy("SP500"), ok("QQQ"), ok("DIA")] }} place="notices" date="2024-05-07" />,
     );
     expect(html).toContain("Benchmark not yet checked: it is not known yet whether SPY tracked its index today. QQQ and DIA matched theirs.");
     // SPY counts as checked when either of its comparisons ran.
     const half = renderToStaticMarkup(
-      <BenchmarkNotice benchmark={{ state: "unchecked", state_today: "unchecked", comparisons: [spy("members"), { ...spy("SP500"), state: "ok", state_today: "ok" }, ok("QQQ")] }} date="2024-05-07" />,
+      <BenchmarkNotice benchmark={{ state: "unchecked", state_today: "unchecked", comparisons: [spy("members"), { ...spy("SP500"), state: "ok", state_today: "ok" }, ok("QQQ")] }} place="notices" date="2024-05-07" />,
     );
     expect(half).toContain("whether SPY and the other index funds");
   });
@@ -259,19 +264,19 @@ describe("similar trigger and range rows", () => {
 });
 
 describe("context sections", () => {
-  it("render all nine for every fixture day, closed", () => {
+  it("render all ten, the day at a glance first, for every fixture day", () => {
     for (const b of fixtures.briefs) {
-      const html = renderToStaticMarkup(<Context pack={b.data_pack as unknown as DataPack} />);
-      expect(html.match(/<details class="ctx"/g)).toHaveLength(9);
-      expect(html).not.toMatch(/<details[^>]* open/);
+      const html = renderToStaticMarkup(<Context pack={b.data_pack as unknown as DataPack} date="2024-07-16" />);
+      expect(html.match(/<section class="ctx-test"/g)).toHaveLength(10);
+      expect(referenceSections(b.data_pack as unknown as DataPack, b.date)[0]!.id).toBe("glance");
       expect(html).not.toMatch(/undefined|NaN/);
     }
   });
   it("show plain empty states when a pack has no context at all", () => {
     const base = packOf("2024-05-07");
     const bare = { date: base.date, chance: base.chance, glance: [], macro_glance: {}, cards: [], data_quality: [] } as DataPack;
-    const html = renderToStaticMarkup(<Context pack={bare} />);
-    expect(html.match(/<details class="ctx"/g)).toHaveLength(9);
+    const html = renderToStaticMarkup(<Context pack={bare} date="2024-07-16" />);
+    expect(html.match(/<section class="ctx-test"/g)).toHaveLength(10);
     expect(html).toContain("No sector funds in the data today.");
     expect(html).toContain("Not enough history to find similar days.");
     expect(html).toContain("Nothing scheduled in the data for the next session.");
@@ -286,7 +291,7 @@ describe("context sections", () => {
       reactions: [{ event_key: "CPI", ticker: "SPY", r_30m: -0.004, r_close: 0.002, r_next_day: null }],
       events_next: [{ event_key: "FOMC", name: "FOMC statement", date: "2024-05-08", time_et: "14:00" }],
     } as DataPack;
-    const html = renderToStaticMarkup(<Context pack={pack} />);
+    const html = renderToStaticMarkup(<Context pack={pack} date="2024-07-16" />);
     expect(html).toContain("Consumer prices");
     expect(html).toContain("actual 3.4 against 3.3 expected");
     expect(html).toContain('href="https://fred.stlouisfed.org/x"');
@@ -308,24 +313,24 @@ describe("evidence says whether it explains the flag", () => {
     throw new Error(id);
   };
   it("frames a 200-day card's split as context, naming what was flagged", () => {
-    const html = renderToStaticMarkup(<CardView card={card("streak-jnj-200d")} rank={1} status="stats_only" verdict="quiet" tests={520} />);
+    const html = renderToStaticMarkup(<CardView card={card("streak-jnj-200d")} rank={1} status="stats_only" date="2024-07-16" />);
     expect(html).toContain("Today’s move, for context");
     expect(html).toContain("What was flagged: distance from 200-day average. This splits today’s one-day move, which is not what was flagged.");
     expect(html).not.toContain("Where the move came from");
   });
   it("shows a size card's split and trigger as explaining the flag", () => {
-    const html = renderToStaticMarkup(<CardView card={card("size-acn")} rank={1} status="stats_only" verdict="busy" tests={500} />);
+    const html = renderToStaticMarkup(<CardView card={card("size-acn")} rank={1} status="stats_only" date="2024-07-16" />);
     expect(html).toContain("Where the move came from");
     expect(html).toContain("Past days like this");
     expect(html).not.toContain("for context");
   });
   it("labels a volume card's price trigger as context", () => {
-    const html = renderToStaticMarkup(<CardView card={card("volume-lqd")} rank={1} status="stats_only" verdict="unusual" tests={517} />);
+    const html = renderToStaticMarkup(<CardView card={card("volume-lqd")} rank={1} status="stats_only" date="2024-07-16" />);
     expect(html).toContain("The price also moved sharply, for context");
     expect(html).toContain("What was flagged: today’s trading volume.");
   });
   it("names the split's different method once on a went-its-own-way card", () => {
-    const html = renderToStaticMarkup(<CardView card={card("own-way-hd")} rank={1} status="stats_only" verdict="quiet" tests={520} />);
+    const html = renderToStaticMarkup(<CardView card={card("own-way-hd")} rank={1} status="stats_only" date="2024-07-16" />);
     expect(html).toContain("unexplained");
     expect(html).toContain("after the market and the sector, a slightly different method from the line above.");
     expect(html.match(/slightly different method/g)).toHaveLength(1);

@@ -1,0 +1,183 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import packs from "../../fixtures/briefs.json" with { type: "json" };
+
+// The day page as tiles: what happened first, why next, detail in a panel with its own URL.
+
+const packOf = (date: string) => packs.briefs.find((b) => b.date === date)!.data_pack;
+
+async function expectNoA11yViolations(page: Page) {
+  // Let the panel finish sliding in: mid-fade, text is measured at part opacity.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+test("cards are tiles: name, move, rarity, gist and cause, and nothing more until opened", async ({ page }) => {
+  await page.goto("/days/2023-12-19");
+  const tiles = page.locator("article.tile");
+  await expect(tiles).toHaveCount(packOf("2023-12-19").cards.length);
+  const first = tiles.first();
+  await expect(first.getByRole("heading", { level: 3 })).toHaveText("SMH");
+  await expect(first.getByRole("link")).toHaveCount(1);
+  await expect(first.getByTestId("card-move")).toBeVisible();
+  await expect(first.getByTestId("rarity-badge")).toBeVisible();
+  await expect(first.getByTestId("card-takeaway")).toBeVisible();
+  await expect(first.getByTestId("cause-line")).toHaveAttribute("data-kind", "reported");
+  await expect(page.getByTestId("split-bar")).toHaveCount(0);
+  await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+});
+
+test("a tile opens its card in a panel with its own URL; Escape closes it and focus returns to the tile", async ({ page }) => {
+  await page.goto("/days/2023-12-19");
+  const link = page.locator("#card-own-way-xlv a.tile__link");
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/days\/2023-12-19\?card=own-way-xlv$/);
+  const panel = page.getByRole("dialog", { name: "XLV" });
+  await expect(panel).toBeVisible();
+  await expect(page.locator("#panel-title")).toBeFocused();
+  await expect(panel.getByTestId("what-happened")).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+  await expect(link).toBeFocused();
+  // Back after closing does not reopen it: closing went back, not forward.
+  await page.goBack();
+  await expect(page).not.toHaveURL(/card=/);
+});
+
+test("a card's URL works on its own: refresh, share, and the browser's Back", async ({ page }) => {
+  await page.goto("/days/2023-12-19?card=volume-cper");
+  await expect(page.getByRole("dialog", { name: "CPER" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("dialog", { name: "CPER" })).toBeVisible();
+  // Reached from outside, Close stays on the day.
+  await page.getByTestId("detail-close").click();
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+
+  await page.locator("#card-own-way-smh a.tile__link").click();
+  await expect(page).toHaveURL(/card=own-way-smh/);
+  await page.goBack();
+  await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+  // An unknown card opens nothing.
+  await page.goto("/days/2023-12-19?card=nope");
+  await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+});
+
+test.describe("without JavaScript", () => {
+  // Reduced motion: without JavaScript, Playwright's "stable" check never settles on the
+  // panel's slide-in (a real browser settles in 200 ms), and this also covers the no-slide path.
+  test.use({ javaScriptEnabled: false, contextOptions: { reducedMotion: "reduce" } });
+  test("a card's URL is a plain page with the panel open and a Close link", async ({ page }) => {
+    await page.goto("/days/2023-12-19?card=own-way-smh");
+    const panel = page.getByTestId("detail-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByTestId("what-happened")).toBeVisible();
+    await expect(page.getByTestId("detail-close")).toHaveAttribute("href", "/days/2023-12-19");
+    await page.getByTestId("detail-close").click();
+    await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+  });
+});
+
+test("reference sections are tiles that open in the same panel", async ({ page }) => {
+  await page.goto("/days/2024-07-16");
+  await expect(page.locator(".ref-tiles > li")).toHaveCount(10);
+  await page.locator("#ctx-sectors a").focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\?ref=sectors$/);
+  const panel = page.getByRole("dialog", { name: "Sectors" });
+  await expect(panel.getByRole("heading", { level: 2, name: "Sectors" })).toBeVisible();
+  await expect(panel.getByRole("region", { name: "Sectors" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#ctx-sectors a")).toBeFocused();
+});
+
+test("on a phone the tiles are one swiped row with a count, and arrow keys move along it", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile-320", "narrow screens only");
+  await page.goto("/days/2024-07-16");
+  const n = packOf("2024-07-16").cards.length;
+  await expect(page.getByTestId("tiles-count")).toHaveText(`1 of ${n}`);
+  const links = page.locator("a.tile__link");
+  await links.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(links.nth(1)).toBeFocused();
+  await expect(page.getByTestId("tiles-count")).toHaveText(`2 of ${n}`);
+  await page.keyboard.press("ArrowLeft");
+  await expect(links.first()).toBeFocused();
+  // Every tile is in the tab order: nothing is out of reach.
+  for (let i = 1; i < n; i++) await page.keyboard.press("Tab");
+  await expect(links.nth(n - 1)).toBeFocused();
+  await expect(links.nth(n - 1)).toBeInViewport();
+});
+
+test("the count against chance, the story and the key numbers are never behind a click", async ({ page }) => {
+  for (const b of packs.briefs) {
+    await page.goto(`/days/${b.date}`);
+    const { flags } = b.data_pack.chance;
+    await expect(page.getByTestId("head-chance")).toBeVisible();
+    await expect(page.getByTestId("head-chance")).toContainText(`${flags} flag`);
+    await expect(page.getByTestId("brief")).toBeVisible();
+    await expect(page.getByTestId("key-numbers")).toBeVisible();
+    await expect(page.locator("#chance-title")).toBeVisible();
+    await expect(page.getByTestId("verdict-meaning")).toBeVisible();
+    await expect(page.getByTestId("test-grid")).toBeHidden();
+  }
+});
+
+test("key numbers show only what the pack has", async ({ page }) => {
+  await page.goto("/days/2024-07-16");
+  const strip = page.getByTestId("key-numbers");
+  await expect(strip.locator("dl > div")).toHaveCount(5);
+  await expect(strip).toContainText("S&P 500");
+  await expect(strip).toContainText("10-year yield");
+  await expect(strip).toContainText("VIX");
+});
+
+test("the section nav links only sections the day has, stays in reach, and opens reference sections", async ({ page }) => {
+  await page.goto("/days/2023-12-19");
+  const nav = page.getByRole("navigation", { name: "Sections of this day" });
+  const pack = packOf("2023-12-19");
+  const hasEvents = (pack.events_today ?? []).length + (pack.reactions ?? []).length > 0;
+  const expected = ["Story", "Flags", "Market", ...((pack.sector_table ?? []).length ? ["Sectors"] : []), ...(hasEvents ? ["Events"] : [])];
+  await expect(nav.getByRole("link")).toHaveText(expected);
+
+  await nav.getByRole("link", { name: "Flags" }).click();
+  await expect(nav).toBeInViewport();
+  const [navBottom, targetTop] = await page.evaluate(() => [
+    document.querySelector(".section-nav")!.getBoundingClientRect().bottom,
+    document.querySelector("#cards-title")!.getBoundingClientRect().top,
+  ]);
+  expect(targetTop).toBeGreaterThanOrEqual(navBottom - 1);
+
+  await nav.getByRole("link", { name: "Market" }).click();
+  await expect(page.getByRole("dialog", { name: "The day at a glance" })).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("same-day candidates sit under their fixed label, and fund cards carry the peer note", async ({ page }) => {
+  const cards = packs.briefs.flatMap((b) => b.data_pack.cards.map((c) => ({ date: b.date, c: c as { id: string; cause_candidates?: { items: unknown[]; peer_note?: string } } })));
+  const withItems = cards.find((x) => (x.c.cause_candidates?.items.length ?? 0) > 0)!;
+  await page.goto(`/days/${withItems.date}?card=${withItems.c.id}`);
+  const box = page.getByTestId("detail-panel").getByTestId("cause-candidates");
+  await expect(box.locator("li")).toHaveCount(withItems.c.cause_candidates!.items.length);
+  for (const li of await box.locator("li").all()) await expect(li).toContainText("Same-day candidate, not confirmed:");
+  await expect(box).not.toContainText(/because|caused|driven by/i);
+
+  const fund = cards.find((x) => x.c.cause_candidates?.peer_note)!;
+  await page.goto(`/days/${fund.date}?card=${fund.c.id}`);
+  await expect(page.getByTestId("detail-panel").getByTestId("peer-note")).toHaveText(fund.c.cause_candidates!.peer_note!);
+});
+
+test("a gap between SPY and its index today is a compact notice above the cards", async ({ page }) => {
+  await page.goto("/days/2024-10-11");
+  const before = await page.evaluate(() => {
+    const n = document.querySelector('[data-testid="benchmark-gap"]')!;
+    return n.compareDocumentPosition(document.querySelector('[data-testid="cards"]')!) & Node.DOCUMENT_POSITION_FOLLOWING;
+  });
+  expect(before).toBeTruthy();
+});

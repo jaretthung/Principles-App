@@ -3,12 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  CAUSE_TYPES, CAUSE_TYPE_TEXT, KNOWN_VERSION, RELATIONS, RELATION_TEXT, checkWritten, citedSource, sourceDate,
+  CAUSE_TYPES, CAUSE_TYPE_TEXT, GIST_MAX, KNOWN_VERSIONS, RELATIONS, RELATION_TEXT, checkWritten, citedSource, sourceDate,
   type Rendered, type Segment, type WrittenCard, type WrittenRow,
 } from "@/lib/written";
 import { Segments } from "@/components/Segments";
 import { BriefEnd, BriefTop, WrittenWhy } from "@/components/WrittenBrief";
-import { CardView } from "@/components/CardView";
+import { CardDetail, CardTile } from "@/components/CardView";
 import { cardId } from "@/lib/describe";
 import type { Card } from "@/lib/types";
 import packs from "@/fixtures/briefs.json";
@@ -173,7 +173,7 @@ describe("basis", () => {
     const out = html(<WrittenWhy card={{ ...base, basis, basis_text: words }} sources={[]} headingId="w" />);
     expect(out).toContain(`data-basis="${basis}"`);
     // Each card's "Why" heading names its card, for a screen reader's list of headings.
-    expect(out).toContain('<h4 id="w" class="why__head"><span aria-hidden="true">Why</span><span class="visually-hidden">Why: SMH broke from QQQ</span></h4>');
+    expect(out).toContain('<h3 id="w" class="why__head"><span aria-hidden="true">Why</span><span class="visually-hidden">Why: SMH broke from QQQ</span></h3>');
     expect(out).toMatch(new RegExp(`<p class="basis"[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*</svg>${words}</p>`));
     // "No cause found" is an honest outcome, not an error: no alert, no warning style.
     expect(out).not.toMatch(/role="alert"|notice|field__error/);
@@ -208,11 +208,30 @@ describe("the written brief on the page", () => {
     expect(html(<BriefEnd brief={real} />)).not.toContain("Synthetic example");
   });
 
+  it("shows a /4 source's gist under its title, as plain text, and under each cause that cites it", () => {
+    const gist = "The US tightened rules on selling advanced chips to China.";
+    const v4: Rendered = { ...r, version: "brief-draft/4", sources: r.sources.map((s, i) => (i === 0 ? { ...s, gist } : s)) };
+    const end = html(<BriefEnd brief={v4} />);
+    expect(end).toContain(`<p class="source-gist" data-testid="source-gist">${gist}</p>`);
+    expect(end).not.toContain(`“${gist}”`);
+    expect(html(<BriefEnd brief={r} />)).not.toContain("source-gist");
+
+    // A cause that cites source 1 lists its gist once, numbered as the text cites it.
+    const citing = v4.cards.find((c) => [c.reported, c.channel, c.reading].flat().some((s) => s.format === "source" && s.value === 1))!;
+    const why = html(<WrittenWhy card={citing} sources={v4.sources} headingId="w" />);
+    expect(textOf(why)).toContain(`The sources, in our words[1] ${v4.sources[0]!.publisher}: ${gist}`);
+    expect(why.match(/cause-gists__n/g)).toHaveLength(1);
+    // Without gists (every stored /3 brief), nothing extra.
+    expect(html(<WrittenWhy card={citing} sources={r.sources} headingId="w" />)).not.toContain("source-gists");
+  });
+
   it("puts each card's written text above the evidence, joined by id", () => {
     const card = packOf("2023-12-19").cards[0] as unknown as Card;
     const w = r.cards.find((c) => c.id === cardId(card))!;
-    const out = html(<CardView card={card} rank={1} status="stats_only" verdict="unusual" tests={518} written={{ card: w, sources: r.sources }} />);
+    const out = html(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" written={{ card: w, sources: r.sources }} />);
     expect(textOf(out)).toContain("SMH broke from QQQ");
+    // The tile carries the brief's title too, as plain text.
+    expect(textOf(html(<CardTile card={card} rank={1} status="stats_only" date="2023-12-19" written={{ card: w, sources: r.sources }} />))).toContain("SMH broke from QQQ");
     expect(out).toContain('data-testid="what-happened"');
     expect(out).toContain("Cause reported by a cited source");
     expect(out).not.toContain("No explanation yet");
@@ -221,7 +240,7 @@ describe("the written brief on the page", () => {
 
   it("says the explanation was held back when the brief was withheld", () => {
     const card = packOf("2023-12-19").cards[0] as unknown as Card;
-    const out = html(<CardView card={card} rank={1} status="stats_only" verdict="unusual" tests={518} withheld />);
+    const out = html(<CardDetail card={card} rank={1} status="stats_only" date="2024-07-16" withheld />);
     expect(out).toContain('data-state="held_back"');
     expect(textOf(out)).not.toContain("SMH broke from QQQ");
   });
@@ -236,7 +255,7 @@ describe("a card's printed name", () => {
     expect(card.display).toBe("SPY and TLT");
     // A display that differs from anything the id would give shows that it is used.
     const named = { ...card, display: "stocks and bonds" };
-    const out = textOf(html(<CardView card={named} rank={1} status="stats_only" verdict="unusual" tests={518} />));
+    const out = textOf(html(<CardDetail card={named} rank={1} status="stats_only" date="2024-07-16" />));
     expect(out).toContain("stocks and bonds");
     expect(out).not.toContain("SPY|TLT");
   });
@@ -244,7 +263,7 @@ describe("a card's printed name", () => {
   it("falls back to a name made from the id in packs written before display existed", () => {
     const card = structuredClone(packOf("2024-07-16").cards[0]) as unknown as Card;
     delete card.display;
-    const out = textOf(html(<CardView card={card} rank={1} status="stats_only" verdict="unusual" tests={518} />));
+    const out = textOf(html(<CardDetail card={card} rank={1} status="stats_only" date="2024-07-16" />));
     expect(out).toContain("SPY and TLT");
     expect(out).not.toContain("SPY|TLT");
   });
@@ -338,10 +357,21 @@ describe("whether a brief-draft/3 brief may be shown", () => {
     return w.state === "withheld" ? w.reasons.join("; ") : w.state;
   };
 
-  it("knows only brief-draft/3", () => {
-    expect(KNOWN_VERSION).toBe("brief-draft/3");
+  it("knows brief-draft/3 and /4, and no other", () => {
+    expect(KNOWN_VERSIONS).toEqual(["brief-draft/3", "brief-draft/4"]);
     expect(reasons((r) => { r.version = "brief-draft/1"; })).toMatch(/shape version "brief-draft\/1" is not known/);
-    expect(reasons((r) => { r.version = "brief-draft/4"; })).toMatch(/is not known/);
+    expect(reasons((r) => { r.version = "brief-draft/5"; })).toMatch(/is not known/);
+    expect(reasons((r) => { r.version = "brief-draft/4"; })).toBe("shown");
+  });
+
+  it("reads /4 with or without a gist on each source, and withholds a gist that is not one short line", () => {
+    const v4 = (gist: unknown) => (r: Rendered) => { r.version = "brief-draft/4"; (r.sources[0] as { gist?: unknown }).gist = gist; };
+    expect(reasons(v4("Chip export rules were tightened."))).toBe("shown");
+    expect(reasons(v4(null))).toBe("shown");
+    expect(reasons(v4("x".repeat(GIST_MAX)))).toBe("shown");
+    expect(reasons(v4("x".repeat(GIST_MAX + 1)))).toMatch(/source 1 has a gist that is not one short line/);
+    expect(reasons(v4("  "))).toMatch(/gist/);
+    expect(reasons(v4(42))).toMatch(/gist/);
   });
 
   it.each([

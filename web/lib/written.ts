@@ -24,7 +24,10 @@
  *   - it does not say who wrote it.
  */
 
-export const KNOWN_VERSION = "brief-draft/3";
+/** The shapes this page reads. /4 is /3 plus `gist` on each source; stored briefs stay /3. */
+export const KNOWN_VERSIONS = ["brief-draft/3", "brief-draft/4"] as const;
+/** At most this long: the analyst's validator holds a gist to it (analyst/schema, brief-draft/4). */
+export const GIST_MAX = 200;
 
 export interface Segment {
   text: string;
@@ -116,6 +119,12 @@ export interface WrittenSource {
   date_status?: DateStatus | null;
   /** Set on test fixtures only; a live brief never sets it. */
   synthetic?: boolean;
+  /**
+   * brief-draft/4: one sentence in our own words on what the source reports.
+   * Never a quote (the validator refuses one that copies 8 words running), so
+   * it is shown as plain text, not in quotation marks.
+   */
+  gist?: string | null;
 }
 
 export const DATE_STATUSES = ["confirmed", "from the link", "not confirmed"] as const;
@@ -167,6 +176,26 @@ export const isCitation = (s: Segment) => s.format === "source";
 export function citedSource(s: Segment, sources: WrittenSource[]): WrittenSource | undefined {
   const n = s.value;
   return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= sources.length ? sources[n - 1] : undefined;
+}
+
+/**
+ * The sources these runs of text cite that carry a gist (brief-draft/4), each
+ * once, in the order a reader meets them, with the number the text shows.
+ */
+export function gistsCited(runs: (Segment[] | undefined)[], sources: WrittenSource[]): { n: number; source: WrittenSource & { gist: string } }[] {
+  const seen = new Set<number>();
+  const out: { n: number; source: WrittenSource & { gist: string } }[] = [];
+  for (const segs of runs) {
+    for (const s of Array.isArray(segs) ? segs : []) {
+      if (!isCitation(s)) continue;
+      const src = citedSource(s, sources);
+      const n = s.value as number;
+      if (!src || seen.has(n) || typeof src.gist !== "string" || !src.gist.trim()) continue;
+      seen.add(n);
+      out.push({ n, source: src as WrittenSource & { gist: string } });
+    }
+  }
+  return out;
 }
 
 const isHttp = (url: unknown) => typeof url === "string" && /^https?:\/\/[^\s]+$/i.test(url);
@@ -223,7 +252,7 @@ export function checkWritten(
   if (!Array.isArray(r.problems) || r.problems.length > 0) reasons.push("the renderer reported problems");
   if (row.validator?.ok !== true) reasons.push("the validator did not pass it");
   if (r.date !== date || row.date !== date) reasons.push("it is for another day");
-  if (r.version !== KNOWN_VERSION) reasons.push(`its shape version ${JSON.stringify(r.version)} is not known`);
+  if (!(KNOWN_VERSIONS as readonly unknown[]).includes(r.version)) reasons.push(`its shape version ${JSON.stringify(r.version)} is not known`);
   if (typeof packHash !== "string" || !HASH.test(packHash)) reasons.push("the pack has no stored hash");
   else if (r.pack_hash !== packHash) reasons.push("rendered.pack_hash differs from the pack's");
 
@@ -232,6 +261,9 @@ export function checkWritten(
   sources.forEach((s, i) => {
     if (!isHttp(s?.url)) reasons.push(`source ${i + 1} is not a web link`);
     if (typeof s?.title !== "string" || !s.title.trim()) reasons.push(`source ${i + 1} has no title`);
+    if (s?.gist != null && (typeof s.gist !== "string" || !s.gist.trim() || s.gist.length > GIST_MAX)) {
+      reasons.push(`source ${i + 1} has a gist that is not one short line`);
+    }
   });
 
   reasons.push(...segmentProblems("headline", r.headline, sources));

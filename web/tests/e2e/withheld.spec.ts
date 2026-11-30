@@ -12,6 +12,8 @@ const SERVERS = [
 ] as const;
 
 async function expectNoA11yViolations(page: Page) {
+  // Let a detail panel finish sliding in: mid-fade, text is measured at part opacity.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
@@ -41,11 +43,15 @@ for (const { because, base } of SERVERS) {
     // The reason is for the owner's log, not the reader.
     await expect(main).not.toContainText(/validator|renderer|pack_hash/i);
 
-    // The statistics are all there: every card of the pack, each saying its explanation was held back.
-    const cards = page.locator("article.card");
+    // The statistics are all there: every card of the pack as a tile. Its one-line cause is a
+    // same-day candidate under its label when the pack has one, otherwise the explanation held back.
+    const cards = page.locator("article.tile");
     await expect(cards).toHaveCount(pack.cards.length);
-    for (let i = 0; i < pack.cards.length; i++) {
-      await expect(cards.nth(i).locator('[data-state="held_back"]')).toHaveCount(1);
+    for (const [i, c] of pack.cards.entries()) {
+      const line = cards.nth(i).getByTestId("cause-line");
+      const hasCandidate = ((c as { cause_candidates?: { items?: unknown[] } }).cause_candidates?.items?.length ?? 0) > 0;
+      if (hasCandidate) await expect(line).toHaveAttribute("data-kind", "candidate");
+      else await expect(line).toHaveText("Explanation held back");
     }
     // The notice comes first, before the chance panel.
     const first = await page.evaluate(() => {
@@ -54,7 +60,19 @@ for (const { because, base } of SERVERS) {
       return n.compareDocumentPosition(chance) & Node.DOCUMENT_POSITION_FOLLOWING;
     });
     expect(first).toBeTruthy();
+    // No brief, so no "Story" in the section nav.
+    const nav = page.getByRole("navigation", { name: "Sections of this day" });
+    await expect(nav.getByRole("link", { name: "Flags" })).toHaveCount(1);
+    await expect(nav.getByRole("link", { name: "Story" })).toHaveCount(0);
     await expectNoA11yViolations(page);
+
+    // Opened, each card says its explanation was held back, and shows no written words.
+    for (const c of pack.cards) {
+      await page.goto(`${base}/days/${b.date}?card=${c.id}`);
+      const panel = page.getByTestId("detail-panel");
+      await expect(panel.locator('[data-state="held_back"]')).toHaveCount(1);
+      await expect(panel.getByTestId("written-why")).toHaveCount(0);
+    }
   });
 }
 

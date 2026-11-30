@@ -35,7 +35,11 @@ function uncheckedText(comparisons: BenchmarkComparison[]): string {
  * against the level FRED publishes), so one gap can be measured twice: every
  * measurement is listed, but headings and counts are of funds and fund-days.
  */
-export function BenchmarkNotice({ benchmark, date }: { benchmark?: Benchmark | null; date: string }) {
+export function BenchmarkNotice({ benchmark, date, place }: {
+  benchmark?: Benchmark | null; date: string;
+  /** "top": only a gap today, above the cards, since it changes how SPY reads. "notices": everything else. */
+  place: "top" | "notices";
+}) {
   if (!benchmark) return null;
   const rows = (benchmark.comparisons ?? []).flatMap((c) => c.gaps.map((g) => ({ c, g })));
   const today = rows.filter((r) => r.g.date.slice(0, 10) === date);
@@ -43,6 +47,8 @@ export function BenchmarkNotice({ benchmark, date }: { benchmark?: Benchmark | n
     .filter((r) => r.g.date.slice(0, 10) < date)
     .sort((a, b) => a.g.date.localeCompare(b.g.date));
   const todayState = benchmark.state_today ?? benchmark.state;
+
+  if ((place === "top") !== (today.length > 0)) return null;
 
   if (today.length === 0 && earlier.length === 0) {
     if (todayState !== "unchecked") return null;
@@ -97,7 +103,7 @@ export function BenchmarkNotice({ benchmark, date }: { benchmark?: Benchmark | n
   const todayFunds = fundsOf(today);
   const oneToday = todayFunds.length === 1 ? today[0]!.c : null;
   return (
-    <section className="notice" aria-labelledby="bm-title" data-testid="benchmark-gap">
+    <section className="notice notice--compact" aria-labelledby="bm-title" data-testid="benchmark-gap">
       <h2 id="bm-title">{oneToday ? `${oneToday.fund} parted from its index today` : "Index funds parted from their indexes today"}</h2>
       <ul>
         {today.map(({ c, g }) => <li key={`${c.fund}-${c.against}`}>{gapSentence(c, g)}.</li>)}
@@ -108,10 +114,10 @@ export function BenchmarkNotice({ benchmark, date }: { benchmark?: Benchmark | n
           : "The checks use these funds as stand-ins for their indexes, so figures that lean on them carry these gaps."}
       </p>
       {earlier.length > 0 && (
-        <>
-          <p>Earlier, {windowText}:</p>
+        <details>
+          <summary>Earlier gaps, {windowText}</summary>
           {earlierList}
-        </>
+        </details>
       )}
     </section>
   );

@@ -22,28 +22,56 @@ Open http://localhost:3000/days.
 
 - **Trading days** (`/days`): every day with its verdict (quiet, busy, unusual),
   how many moves were flagged, and how many chance alone would flag.
-- **A day** (`/days/YYYY-MM-DD`):
-  1. **The written brief,** when there is one: the headline and summary, and
-     a link that goes straight to the cards (moving keyboard focus there).
-  2. **Chance panel.** Every test run that day is one cell, flagged tests are
-     filled in, and an outline marks how many chance alone would flag.
-  3. **Notices, only when needed:** moves held back as suspect data, and
-     index-fund gaps. A gap today is a full notice, because it changes how
-     today's figures read. A gap only on earlier days of the window is one
-     dated line, with the detail behind a disclosure.
-  4. **Cards,** rarest first. The intro says only how flags became cards; the
-     count against chance is the panel's.
-  5. **What to watch next and the sources,** when the brief has them.
-  6. **The day at a glance:** reference figures, after the cards. Its footnote
-     holds the one definition of "robust z"; each card's "Robust z" links
-     there.
-  7. **More about the day.** Nine sections, closed by default, each with a
-     one-line hint: sectors, what moved the S&P 500, the rarest moves in the
-     S&P 500, what moved together, events and reactions, past days with similar
-     conditions, 52-week highs and lows, the next session, and how the checks
-     work. Nothing in them is a flag.
+- **A day** (`/days/YYYY-MM-DD`), read from "what happened" to "why", with
+  detail only on request:
+  1. **The day's head:** the date, the verdict, and the count against chance
+     ("29 flags, about 5 expected by chance"), always in view. Under it a
+     sticky section nav (Story, Flags, Market, Sectors, Events) links only the
+     sections the day has.
+  2. **The written brief,** when there is one: the headline, the summary,
+     "What drove the day", and a link straight to the cards (moving keyboard
+     focus there).
+  3. **Key numbers:** SPY, QQQ, SOXX, the 10-year yield and the VIX, from the
+     glance rows and `macro_glance`; only those present.
+  4. **A same-day index gap,** when SPY parted from its index today: one
+     compact notice above the cards, since it changes how to read them.
+  5. **Cards as tiles,** rarest first: a grid two or three across on a wide
+     screen; on a phone one scroll-snapped row with a count ("2 of 8"), the
+     arrow keys moving along it and every tile in the tab order. A tile shows
+     only the name, the move as one figure, a rarity badge, the gist (the
+     brief's title, else the plain description) and a cause line. The cause
+     line is the brief's reported cause (solid rule); else its reading, under
+     its own label (dashed); else the first same-day candidate under the
+     fixed label "Same-day candidate, not confirmed" (`cause_candidates`,
+     `analyst/schema/cause_candidates.md`); else "No explanation yet". The
+     name is the tile's one link; its hit area covers the tile.
+  6. **The detail panel.** A tile opens its card at its own URL,
+     `/days/YYYY-MM-DD?card=<id>`: a side panel on a wide screen, a
+     full-screen sheet on a phone. The page is server-rendered with the panel
+     open (a native `<dialog>`), so refresh, sharing, Back and the brief's
+     links work, and without JavaScript it is a plain page with a Close link.
+     With JavaScript the panel is modal: focus moves to its heading, Escape or
+     Close goes back to the day and focus returns to the tile. Under
+     `prefers-reduced-motion` it appears without sliding.
+  7. **Chance panel and notices,** side by side on a wide screen. The count,
+     the comparison and the verdict are always visible; the grid of every test
+     and the table by check open on request. On a quiet day, the caveat that a
+     few rare moves turn up by chance alone is said here, once. Then the
+     notices: a check that did not run, held-back moves, completeness, and
+     earlier index-fund gaps (one dated line).
+  8. **What to watch next and the sources,** when the brief has them.
+  9. **More about the day.** Ten tiles, each with a one-line hint, opening in
+     the same panel at `?ref=<id>`: the day at a glance (the full table, VIX
+     and yields, and the one definition of "robust z"), sectors, what moved
+     the S&P 500, the rarest moves in the S&P 500, what moved together,
+     events and reactions, past days with similar conditions, 52-week highs
+     and lows, the next session, and how the checks work. Nothing in them is
+     a flag. The nav's Market, Sectors and Events, and a card's "Robust z",
+     open them.
 
-  Each card reads in one order: what happened, how rare it was, why, and what
+  In the panel, each card reads in one order: what happened, how rare it was,
+  why (the brief's cause, then "Also on this day": up to three same-day
+  candidates, each under its label, and a fund card's peer note), and what
   backs it up. The evidence is two charts, both with every number printed
   beside them:
   - **Where the move came from:** the market's share, the sector's share and
@@ -54,7 +82,7 @@ Open http://localhost:3000/days.
 
 ## The written brief (Phase 2)
 
-When a day has a written brief (shape `brief-draft/3`) that passes every
+When a day has a written brief (shape `brief-draft/3` or `/4`) that passes every
 check, the day page shows:
 
 - a line above the headline when **code wrote it without the model**
@@ -64,6 +92,12 @@ check, the day page shows:
 - on **each card**, its title, what happened, and a "Why" with the basis in
   words (beside a small shape, never colour alone), above the evidence;
 - **what to watch next**, and the **sources**, at the end.
+- in a `brief-draft/4` brief, each source's **gist**: one line in our own
+  words on what it reports (never a quote, so no quotation marks). It shows
+  under the source's title, and under each cause that cites it, after the
+  reported and read blocks ("The sources, in our words"). A gist longer than
+  200 characters, or not text, withholds the brief; a source with none simply
+  shows none, as every `/3` brief does.
 
 A cause, the day's or a card's, is drawn in two blocks that never mix:
 
@@ -137,7 +171,7 @@ Beside the brief, from the data pack:
 - **Completeness**: a day with `complete: false` is a notice listing each
   reason, beside the held-back moves; `complete: null` (a pack the daily run
   did not save) is one quiet line; a complete day shows nothing.
-- **Robust z** is defined once, under the glance table, in usual daily
+- **Robust z** is defined once, under the glance table (in "The day at a glance"), in usual daily
   swings: a robust standard deviation, about two days in three within it.
 
 ## Rules the code keeps
@@ -342,8 +376,10 @@ npm run e2e
     - that no file in `web/` reads a secret key
 - `npm run e2e` runs the end-to-end tests: every fixture day renders, the quiet
   wording appears on quiet days, and the card evidence and small-sample warning
-  show where the data has them. With every section open, nothing scrolls
-  sideways at 320px, and axe (WCAG 2.1 A and AA) passes at 320px, on desktop
+  show where the data has them. The tiles open their panels by click, keyboard
+  and URL, with and without JavaScript; Escape returns focus to the tile. With
+  every card and reference panel open in turn, nothing scrolls sideways at
+  320px, and axe (WCAG 2.1 A and AA) passes at 320px, on desktop
   and in dark mode.
 
   For the written brief, they check:
@@ -360,7 +396,7 @@ npm run e2e
     explanation was held back, and no reason on the page
 
   For the fund-index check, one fixture day per state (`benchmark.spec.ts`):
-  - a gap today is a notice before the cards
+  - a gap today is a compact notice above the cards
   - a gap on an earlier day only is one dated line, its detail in a closed
     disclosure that opens from the keyboard
   - an unchecked day says so in one quiet line

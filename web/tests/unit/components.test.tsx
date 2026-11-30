@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DataQuality } from "@/components/DataQuality";
 import { Explanation } from "@/components/Explanation";
-import { CardView } from "@/components/CardView";
+import { CardDetail, CardTile } from "@/components/CardView";
 import { Glance } from "@/components/Glance";
+import { ChancePanel } from "@/components/ChancePanel";
+import { KeyNumbers } from "@/components/KeyNumbers";
 import { NewsCoverageLine, newsGap } from "@/components/NewsCoverage";
 import { Completeness } from "@/components/Completeness";
 import type { DataPack } from "@/lib/types";
 import { MINUS } from "@/lib/format";
-import type { Card } from "@/lib/types";
+import type { Card, Chance } from "@/lib/types";
 import fixtures from "@/fixtures/briefs.json";
 
 describe("data-quality notice", () => {
@@ -48,16 +50,36 @@ describe("explanation slot: every Phase 2 state has a place", () => {
 describe("cards", () => {
   const quiet = fixtures.briefs.find((b) => b.data_pack.chance.verdict === "quiet")!;
   const card = quiet.data_pack.cards[0] as unknown as Card;
-  it("a quiet day's card carries the chance note", () => {
-    const html = renderToStaticMarkup(<CardView card={card} rank={1} status="stats_only" verdict="quiet" tests={517} />);
-    expect(html).toContain("turn up by chance alone");
-  });
-  it("an unusual day's card does not", () => {
-    const html = renderToStaticMarkup(<CardView card={card} rank={1} status="stats_only" verdict="unusual" tests={517} />);
+  it("no longer repeats the chance caveat on every card: the chance panel says it once", () => {
+    const html = renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date={quiet.date} />)
+      + renderToStaticMarkup(<CardTile card={card} rank={1} status="stats_only" date={quiet.date} />);
     expect(html).not.toContain("turn up by chance alone");
   });
+  it("the chance panel says it once on a quiet day with cards, and keeps the count and verdict outside the disclosure", () => {
+    const html = renderToStaticMarkup(<ChancePanel chance={quiet.data_pack.chance as unknown as Chance} hasCards />);
+    expect(html.match(/turn up by chance alone/g)).toHaveLength(1);
+    const beforeDetails = html.slice(0, html.indexOf("<details"));
+    expect(beforeDetails).toContain("expected by chance");
+    expect(beforeDetails).toContain('data-testid="verdict-meaning"');
+    expect(html.slice(html.indexOf("<details"))).toContain('data-testid="test-grid"');
+  });
+  it("not on a busy or unusual day", () => {
+    const busy = fixtures.briefs.find((b) => b.data_pack.chance.verdict !== "quiet")!;
+    const html = renderToStaticMarkup(<ChancePanel chance={busy.data_pack.chance as unknown as Chance} hasCards />);
+    expect(html).not.toContain("turn up by chance alone");
+  });
+  it("as a tile: name linked to the card's own URL, move, badge, gist and cause line, and nothing else interactive", () => {
+    const html = renderToStaticMarkup(<CardTile card={card} rank={1} status="stats_only" date={quiet.date} />);
+    expect(html).toContain(`href="/days/${quiet.date}?card=${card.id}"`);
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toContain('data-testid="rarity-badge"');
+    expect(html).toContain('data-testid="card-takeaway"');
+    expect(html).toContain('data-testid="cause-line" data-kind="none"');
+    expect(html).toContain("No explanation yet");
+    expect(html).not.toContain("split-bar");
+  });
   it("is keyed by a stable id, not its position", () => {
-    const html = renderToStaticMarkup(<CardView card={card} rank={3} status="stats_only" verdict="quiet" tests={517} />);
+    const html = renderToStaticMarkup(<CardTile card={card} rank={3} status="stats_only" date={quiet.date} />);
     expect(card.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     expect(html).toContain(`data-card-id="${card.id}"`);
     expect(html).toContain(`id="card-${card.id}"`);
@@ -65,14 +87,15 @@ describe("cards", () => {
 });
 
 describe("the day at a glance", () => {
-  it("is a heading-led table, named once: one region, not two", () => {
+  it("is a reference section whose panel heading names the table once: one region, not two", () => {
     const pack = fixtures.briefs[0]!.data_pack as unknown as DataPack;
-    const html = renderToStaticMarkup(<Glance rows={pack.glance} macro={pack.macro_glance} date={pack.date} />);
-    expect(html).toContain('<h2 id="glance-title">The day at a glance</h2>');
+    const s = Glance({ rows: pack.glance, macro: pack.macro_glance, date: pack.date });
+    expect([s.id, s.title]).toEqual(["glance", "The day at a glance"]);
+    expect(s.hint).toMatch(/^SPY [+−]/);
+    const html = renderToStaticMarkup(<>{s.body}</>);
     expect(html).toMatch(/<table aria-labelledby="glance-title">/);
     expect(html.match(/aria-labelledby="glance-title"/g)).toHaveLength(2); // the scroll region and the table
     expect(html.match(/role="region"/g)).toHaveLength(1);
-    expect(html).toMatch(/^<section class="section"><h2/);
     expect(html).toContain('<th scope="col">Ticker</th>');
     expect(html).toContain('<th scope="row">SPY</th>');
   });
@@ -80,13 +103,13 @@ describe("the day at a glance", () => {
 
 describe("names that hold up out of context, and one definition of robust z", () => {
   const card = fixtures.briefs.find((b) => b.date === "2023-12-19")!.data_pack.cards[0] as unknown as Card;
-  const html = renderToStaticMarkup(<CardView card={card} rank={1} status="stats_only" verdict="unusual" tests={518} />);
+  const html = renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" />);
 
   it("links each card's robust z to the glance footnote, where it is defined once", () => {
-    expect(html).toContain('<a href="#robust-z" class="term">Robust z</a>');
+    expect(html).toContain('<a href="/days/2023-12-19?ref=glance#robust-z" class="term" data-panel-link="">Robust z</a>');
     expect(html).not.toContain("freak day");
     const pack = fixtures.briefs[0]!.data_pack as unknown as DataPack;
-    const glance = renderToStaticMarkup(<Glance rows={pack.glance} macro={pack.macro_glance} date={pack.date} />);
+    const glance = renderToStaticMarkup(<>{Glance({ rows: pack.glance, macro: pack.macro_glance, date: pack.date }).body}</>);
     // The usual daily swing is a robust standard deviation, not a typical day's move (analyst shape change 7).
     expect(glance).toMatch(/<p class="footnote" id="robust-z">Robust z: how far the day’s move was from its median day, counted in usual daily swings\. A usual daily swing is a robust standard deviation: about two days in three stay within it\./);
     expect(glance).not.toMatch(/typical (daily )?move/);
