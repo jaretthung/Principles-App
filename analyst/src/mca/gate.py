@@ -2,11 +2,16 @@
 
 GitHub schedules in UTC and often starts runs late, so .github/workflows/daily.yml
 has three entries an hour apart ("15 22", "15 23" and "15 0" UTC), which cover
-both daylight-saving offsets. A scheduled run goes ahead only when it starts
-between 18:00 and 21:59 in New York; a run by hand always goes ahead. The
-"15 0" entry is the last of the evening, and a run by hand has none after it
-either, so both pass --final (an incomplete day then says nothing retries).
-A scheduled run skips a day already saved complete.
+both daylight-saving offsets. An earlier entry goes ahead only when it starts
+between 18:00 and 21:59 in New York (a later entry covers the day otherwise).
+The "15 0" entry is the last of the evening and is never gated out for being
+late: it goes ahead whenever the New York date is still the scored day
+(through 23:59), and starting after midnight it does nothing and passes
+--late-final to the watchdog, which turns the run red if that day is not saved
+complete. A run by hand always goes ahead. The last entry and a run by hand
+pass --final (an incomplete day then says nothing retries). A scheduled run
+skips a day already saved complete. Every run, gated out or not, ends with
+`mca watchdog` (the previous trading day must be saved complete).
 
 Standard library only: the workflow runs this before installing the package.
     python3 src/mca/gate.py        (reads GITHUB_EVENT_NAME, SCHEDULE, RUN_DATE; writes GITHUB_OUTPUT)
@@ -34,6 +39,7 @@ class Decision:
     final: bool
     args: list[str] = field(default_factory=list)   # for `mca`
     message: str = ""
+    watch_args: list[str] = field(default_factory=list)   # for `mca watchdog`
 
 
 def decide(now: datetime, event: str, schedule: str | None = None, run_date: str | None = None) -> Decision:
@@ -45,11 +51,17 @@ def decide(now: datetime, event: str, schedule: str | None = None, run_date: str
         date.fromisoformat(run_date)  # a real calendar date (2026-11-31 is refused)
     hour = now.astimezone(NEW_YORK).hour
     scheduled = event == "schedule"
-    if scheduled:
+    last = scheduled and schedule == LAST_ENTRY
+    # The last entry fires at 00:15 UTC, 19:15 or 20:15 the evening before in New York; an hour before 18
+    # means it started after midnight there, when the scored day is yesterday.
+    late = last and hour < FIRST_HOUR
+    if last:
+        go = not late
+    elif scheduled:
         go = FIRST_HOUR <= hour <= LAST_HOUR
     else:
         go = event == "workflow_dispatch"
-    final = not scheduled or schedule == LAST_ENTRY
+    final = not scheduled or last
     args = ["run", "--reports", "reports"]
     if run_date:
         args += ["--date", run_date]
@@ -59,18 +71,21 @@ def decide(now: datetime, event: str, schedule: str | None = None, run_date: str
         args.append("--final")
     if go:
         message = f"New York hour {hour:02d}: running ({' '.join(args)})."
+    elif late:
+        message = (f"New York hour is {hour:02d}: the final entry started after midnight, too late to score "
+                   "yesterday as tonight's run. The watchdog step says whether yesterday was saved complete.")
     elif scheduled:
         message = (f"New York hour is {hour:02d}, outside {FIRST_HOUR}-{LAST_HOUR}; "
-                   "another schedule entry covers today.")
+                   "a later schedule entry covers today.")
     else:
         message = f"Event {event!r} does not run the daily close."
-    return Decision(go, final, args if go else [], message)
+    return Decision(go, final, args if go else [], message, ["--late-final"] if late else [])
 
 
 def main(env=os.environ, now: datetime | None = None, out=sys.stdout) -> int:
     d = decide(now or datetime.now(UTC), env.get("GITHUB_EVENT_NAME", ""), env.get("SCHEDULE"), env.get("RUN_DATE"))
     print(d.message, file=out)
-    lines = [f"go={'true' if d.go else 'false'}", f"args={' '.join(d.args)}"]
+    lines = [f"go={'true' if d.go else 'false'}", f"args={' '.join(d.args)}", f"watch_args={' '.join(d.watch_args)}"]
     path = env.get("GITHUB_OUTPUT")
     if path:
         with open(path, "a") as f:

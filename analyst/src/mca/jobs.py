@@ -387,6 +387,25 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
     return finish(s, store, res, panel, reports_dir, log_fn)
 
 
+def watchdog(store: Store, now: datetime | None = None, log_fn=print, late_final: bool = False) -> int:
+    """Every Daily close run ends with this, whatever its gate decided: is the previous NYSE trading day (before
+    today's New York date) saved complete? If not, print a GitHub ::error:: naming the day and the by-hand
+    command, and return 1, so a missed or incomplete day turns the next run red. `late_final`: this run is
+    the last schedule entry and started after midnight in New York, so it did not finalise yesterday."""
+    today = today_et(now)
+    prev = clock.previous_trading_day(today)
+    st = store.day_status(prev)
+    if st == "complete":
+        log_fn(f"Watchdog: {prev}, the previous trading day, is saved complete.")
+        return 0
+    what = "not saved" if st is None else "saved incomplete"
+    late = ("The final schedule entry started after midnight in New York, too late to finalise it. "
+            if late_final and prev == today - timedelta(days=1) else "")
+    log_fn(f"::error::{prev}: the previous NYSE trading day is {what}. {late}Run Actions > Daily close > Run "
+           f"workflow with date {prev} (or `mca run --date {prev}`). Exiting 1 so this run shows red.")
+    return 1
+
+
 def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: Path | None = None, log_fn=print,
               skip_if_saved: bool = False, final: bool = False) -> int:
     """One day's run. Red means one thing: nothing will fix this today without a person. Exit status:

@@ -2,13 +2,17 @@ name: Daily close
 
 # After 6 pm US/Eastern on weekdays, once Treasury has posted the day's yields.
 # GitHub schedules in UTC and often starts scheduled runs late, so three
-# entries an hour apart cover both daylight-saving offsets, and the gate lets
-# through any run that starts between 18:00 and 21:59 in New York. The first
-# run to save the day does the work; later ones find it saved and stop. Red
-# means a person is needed: closes not posted yet, or a day saved incomplete,
-# exit 0 with a ::warning:: annotation on an earlier entry (the next one
-# retries) and exit 1 only on the last entry (--final) or on a crash.
-# Weekends and NYSE holidays exit 0 with a line saying so.
+# entries an hour apart cover both daylight-saving offsets. The gate lets an
+# earlier entry through between 18:00 and 21:59 in New York, and the last
+# entry (00:15 UTC) whenever it starts before midnight there. The first run to
+# save the day does the work; later ones find it saved and stop. Red means a
+# person is needed: closes not posted yet, or a day saved incomplete, exit 0
+# with a ::warning:: annotation on an earlier entry (the next one retries) and
+# exit 1 only on the last entry (--final) or on a crash. Every run, gated out
+# or not, ends with the watchdog: if the previous NYSE trading day is not
+# saved complete, an ::error:: names it and the run exits 1, so a missed or
+# late final entry turns the next run red. Weekends and NYSE holidays exit 0
+# with a line saying so.
 on:
   schedule:
     - cron: "15 22 * * 1-5"   # 18:15 EDT (17:15 EST: gated out)
@@ -39,18 +43,17 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
     steps:
       # The gate is src/mca/gate.py (tested in tests/test_gate.py): standard library only, so it runs
-      # before the package is installed, and a gated-out run spends seconds.
+      # before the package is installed.
       - uses: actions/checkout@v4
-      - name: Only between 6 and 10 pm Eastern
+      - name: Only between 6 pm and midnight Eastern (6 to 10 pm for the earlier entries)
         id: gate
         env:
           SCHEDULE: ${{ github.event.schedule }}
           RUN_DATE: ${{ inputs.date }}
         run: python3 -I src/mca/gate.py
+      # Installed on every run: the watchdog below needs the package even when the gate says no.
       - uses: astral-sh/setup-uv@v5
-        if: steps.gate.outputs.go == 'true'
       - run: uv sync --locked --python 3.12
-        if: steps.gate.outputs.go == 'true'
       - name: Fetch, measure, compare, save
         if: steps.gate.outputs.go == 'true'
         env:
@@ -65,3 +68,10 @@ jobs:
           path: analyst/reports/
           if-no-files-found: ignore
           retention-days: 30
+      # Last, on every run (gated out, failed or not): the previous NYSE trading day must be saved
+      # complete. Last rather than first, so a run by hand that repairs that day ends green.
+      - name: Watchdog, the previous trading day is saved complete
+        if: always()
+        env:
+          WATCH_ARGS: ${{ steps.gate.outputs.watch_args }}
+        run: .venv/bin/mca watchdog $WATCH_ARGS

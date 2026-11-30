@@ -4,7 +4,7 @@ import io
 import re
 import subprocess
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -19,19 +19,38 @@ E22, E23, E00 = gate.ENTRIES
     (datetime(2026, 7, 6, 22, 15, tzinfo=UTC), E22, True),     # 18:15 EDT
     (datetime(2026, 12, 7, 22, 15, tzinfo=UTC), E22, False),   # 17:15 EST: gated out
     (datetime(2026, 12, 7, 23, 15, tzinfo=UTC), E23, True),    # 18:15 EST
+    (datetime(2026, 7, 7, 2, 0, tzinfo=UTC), E23, False),      # 22:00 EDT: an earlier entry stops at 22:00
     (datetime(2026, 12, 8, 0, 15, tzinfo=UTC), E00, True),     # 19:15 EST, still Monday in New York
-    (datetime(2026, 7, 7, 1, 59, tzinfo=UTC), E00, True),      # 21:59 EDT: a late start still runs
-    (datetime(2026, 7, 7, 2, 0, tzinfo=UTC), E00, False),      # 22:00 EDT: too late, the closes are old news
-    (datetime(2026, 12, 8, 3, 5, tzinfo=UTC), E00, False),     # 22:05 EST
+    (datetime(2026, 7, 7, 1, 59, tzinfo=UTC), E00, True),      # 21:59 EDT
+    (datetime(2026, 7, 7, 2, 0, tzinfo=UTC), E00, True),       # 22:00 EDT: the last entry is never gated out late
+    (datetime(2026, 12, 8, 3, 5, tzinfo=UTC), E00, True),      # 22:05 EST
 ])
-def test_a_scheduled_run_goes_only_between_6_and_10_pm_new_york(now, entry, go):
+def test_a_scheduled_run_goes_in_its_window(now, entry, go):
     d = gate.decide(now, "schedule", entry)
     assert d.go is go, d.message
     assert d.final is (entry == E00)
+    assert d.watch_args == []
     if go:
         assert d.args == ["run", "--reports", "reports", "--skip-if-saved", *(["--final"] if entry == E00 else [])]
     else:
-        assert d.args == [] and "another schedule entry covers today" in d.message
+        assert d.args == [] and "a later schedule entry covers today" in d.message
+
+
+@pytest.mark.parametrize("midnight", [datetime(2026, 12, 8, 5, 0, tzinfo=UTC),    # 00:00 EST, Tuesday
+                                      datetime(2026, 7, 7, 4, 0, tzinfo=UTC)])    # 00:00 EDT, Tuesday
+def test_the_last_entry_runs_to_midnight_new_york_then_hands_the_day_to_the_watchdog(midnight):
+    """Minute by minute across midnight in New York, in winter and in summer."""
+    for m in range(-30, 31):
+        now = midnight + timedelta(minutes=m)
+        d = gate.decide(now, "schedule", E00)
+        if m < 0:      # 23:30 to 23:59: still the scored day, so it runs as the final entry
+            assert d.go and d.final and "--final" in d.args and d.watch_args == [], (now, d.message)
+        else:          # 00:00 onwards: never "another entry covers today"; the watchdog judges yesterday
+            assert not d.go and d.args == [] and d.watch_args == ["--late-final"], (now, d.message)
+            assert "after midnight" in d.message and "covers today" not in d.message
+    # The earlier entries keep their 18:00 to 21:59 window at any start time, and never pass --late-final.
+    for m in range(-30, 31):
+        assert gate.decide(midnight + timedelta(minutes=m), "schedule", E23).watch_args == []
 
 
 def test_a_run_by_hand_always_goes_and_is_final():
@@ -55,7 +74,11 @@ def test_main_writes_the_step_outputs(tmp_path):
     out = tmp_path / "out"
     env = {"GITHUB_EVENT_NAME": "schedule", "SCHEDULE": E00, "RUN_DATE": "", "GITHUB_OUTPUT": str(out)}
     gate.main(env, datetime(2026, 12, 8, 0, 15, tzinfo=UTC), io.StringIO())
-    assert out.read_text() == "go=true\nargs=run --reports reports --skip-if-saved --final\n"
+    assert out.read_text() == "go=true\nargs=run --reports reports --skip-if-saved --final\nwatch_args=\n"
+    out.unlink()
+    env["GITHUB_EVENT_NAME"] = "schedule"
+    gate.main(env, datetime(2026, 12, 8, 5, 1, tzinfo=UTC), io.StringIO())    # 00:01 EST
+    assert out.read_text() == "go=false\nargs=\nwatch_args=--late-final\n"
 
 
 def test_it_runs_with_the_standard_library_alone(tmp_path):
@@ -72,9 +95,13 @@ def test_daily_yml_uses_the_gate_and_its_entries():
     assert tuple(crons) == gate.ENTRIES
     assert "python3 -I src/mca/gate.py" in text
     assert "SCHEDULE: ${{ github.event.schedule }}" in text and "RUN_DATE: ${{ inputs.date }}" in text
-    # Every step after the gate waits for it, and the run step takes the gate's arguments, nothing typed.
+    # The install steps run on every run; the work and its artifact wait for the gate, and take the gate's
+    # arguments, nothing typed; the watchdog is the last step and runs always.
     after = text.split("python3 -I src/mca/gate.py", 1)[1]
     steps = re.split(r"\n      - ", after)[1:]
-    assert steps and all("steps.gate.outputs.go == 'true'" in st for st in steps)
-    assert "run: .venv/bin/mca $MCA_ARGS" in after and "MCA_ARGS: ${{ steps.gate.outputs.args }}" in after
+    assert [("go == 'true'" in st, "always()" in st) for st in steps] == [
+        (False, False), (False, False), (True, False), (True, True), (False, True)]
+    assert "run: .venv/bin/mca $MCA_ARGS" in steps[2] and "MCA_ARGS: ${{ steps.gate.outputs.args }}" in steps[2]
+    assert "run: .venv/bin/mca watchdog $WATCH_ARGS" in steps[-1]
+    assert "WATCH_ARGS: ${{ steps.gate.outputs.watch_args }}" in steps[-1]
     assert "TZ=America/New_York" not in text   # the old shell gate is gone

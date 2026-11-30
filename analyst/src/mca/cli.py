@@ -46,6 +46,10 @@ def cmd_run(a, s):
     return jobs.run_daily(s, _store(s), day, Path(a.reports), skip_if_saved=a.skip_if_saved, final=a.final)
 
 
+def cmd_watchdog(a, s):
+    return jobs.watchdog(_store(s), late_final=a.late_final)
+
+
 def cmd_analyse(a, s):
     jobs.analyse(s, _store(s), pd.Timestamp(a.date), Path(a.reports))
     return 0
@@ -622,6 +626,12 @@ def main(argv: list[str] | None = None) -> int:
                    help="no later schedule entry runs today (the last entry, or a run by hand): an incomplete "
                         "day's last log line says nothing retries")
     r.set_defaults(fn=cmd_run)
+
+    wd = sub.add_parser("watchdog", help="exit 1 with an ::error:: if the previous NYSE trading day is not saved "
+                                         "complete (the last step of every Daily close run; read-only)")
+    wd.add_argument("--late-final", action="store_true",
+                    help="this run is the last schedule entry and started after midnight in New York")
+    wd.set_defaults(fn=cmd_watchdog)
 
     an = sub.add_parser("analyse", help="analyse a stored day without fetching anything")
     an.add_argument("date")

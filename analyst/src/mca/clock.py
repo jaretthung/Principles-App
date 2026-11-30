@@ -129,3 +129,11 @@ def nyse_holidays(year: int) -> set[date]:
 def is_trading_day(day) -> bool:
     d = pd.Timestamp(day).date()
     return d.weekday() < 5 and d not in nyse_holidays(d.year)
+
+
+def previous_trading_day(day) -> date:
+    """The last NYSE trading day strictly before `day`."""
+    d = pd.Timestamp(day).date() - timedelta(days=1)
+    while not is_trading_day(d):
+        d -= timedelta(days=1)
+    return d

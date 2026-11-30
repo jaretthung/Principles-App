@@ -396,3 +396,62 @@ def test_a_held_back_name_reaches_no_part_of_the_day(panel, plants, held):
     both = mine.merge(held_rows, on=key, how="left", suffixes=("_free", "_held"))
     same = (both["correlation_free"] - both["correlation_held"]).abs() < 1e-12
     assert not same.any(), both[same]
+
+
+def _bars_for(day, tickers, rng, level=None):
+    idx = pd.date_range(pd.Timestamp(day) + pd.Timedelta(hours=9, minutes=30), periods=78, freq="5min")
+    out = {}
+    for t in tickers:
+        px = (level[t] if level is not None else rng.lognormal(4, 1)) * np.cumprod(1 + rng.normal(0, 0.001, 78))
+        out[t] = pd.DataFrame({"open": px, "high": px * 1.001, "low": px * 0.999, "close": px,
+                               "volume": rng.integers(1, 10**6, 78).astype(float)}, index=idx)
+    return out
+
+
+@pytest.mark.parametrize("day", ["chip_crash", "stock_bond_break"])
+def test_no_look_ahead_in_any_tickers_later_bars_or_later_events(panel, plants, day):
+    """G4-4. Every ticker's bars after the day, and the outcomes (actual and expected) of events after the day,
+    replaced with noise: the day's pack and relationship rows do not move, but for the one field named below.
+    The day's own bars and events (and the prior session's) are the same in both panels, so the event
+    reactions, which read bars, are measured. (Card timing is attached later, from the store's bars for the
+    day alone: jobs.attach_timing.)"""
+    from dataclasses import replace as dc_replace
+
+    d = pd.Timestamp(getattr(plants, day))
+    rng = np.random.default_rng(11)
+    tickers = list(panel.close.columns)
+    prev, nxt, nxt2 = panel.dates[panel.dates < d][-1], *panel.dates[panel.dates > d][:2]
+    today_bars = _bars_for(d, tickers, rng, level=panel.close.loc[prev])
+    ev = pd.DataFrame([
+        {"id": 1, "event_key": "CPI", "name": "Consumer Price Index", "date": d, "time_et": "08:30",
+         "actual": 0.4, "expected": 0.3, "prior": 0.2, "unit": "%"},
+        {"id": 2, "event_key": "FOMC", "name": "FOMC decision", "date": d, "time_et": "14:00",
+         "actual": 4.5, "expected": 4.5, "prior": 4.75, "unit": "%"},
+        {"id": 3, "event_key": "NVDA_EARNINGS", "name": "NVDA earnings", "date": prev, "time_et": "amc",
+         "actual": 0.8, "expected": 0.7, "prior": None, "unit": "USD"},
+        {"id": 4, "event_key": "JOBS", "name": "Employment Situation", "date": nxt, "time_et": "08:30",
+         "actual": 150.0, "expected": 180.0, "prior": 200.0, "unit": "K"},
+        {"id": 5, "event_key": "PPI", "name": "Producer Price Index", "date": nxt2, "time_et": "08:30",
+         "actual": 0.1, "expected": 0.2, "prior": 0.3, "unit": "%"},
+    ])
+    base = dc_replace(panel, events=ev, intraday={t: b.copy() for t, b in today_bars.items()})
+    noisy_bars = {t: pd.concat([today_bars[t], _bars_for(nxt, [t], rng)[t], _bars_for(nxt2, [t], rng)[t]])
+                  for t in tickers}
+    noisy_ev = ev.copy()
+    later = pd.to_datetime(noisy_ev["date"]) > d
+    noisy_ev.loc[later, ["actual", "expected"]] = rng.normal(0, 1000, size=(int(later.sum()), 2))
+    noisy = dc_replace(base, events=noisy_ev, intraday=noisy_bars)
+    a = run_day(base, d, with_relationships=True)
+    b = run_day(noisy, d, with_relationships=True)
+    pa, pb = a.data_pack(), b.data_pack()
+    assert len(pa["reactions"]) and pa["events_today"] and pa["events_next"]   # the day's events were measured
+    # Known and open: the next release's consensus (`expected`) is kept for future rows by Panel.asof, as
+    # "what to watch" needs it, so a replay of an old day reads the consensus stored now. It is the one field
+    # allowed to differ; actual values after the day never reach the pack.
+    assert [e["expected"] for e in pb["events_next"]] != [e["expected"] for e in pa["events_next"]]
+    assert all(e["actual"] is None for e in pb["events_next"])                 # not known yet
+    for pk in (pa, pb):
+        pk["events_next"] = [{k: v for k, v in e.items() if k != "expected"} for e in pk["events_next"]]
+    dump = lambda pk: json.dumps(pk, sort_keys=True, default=str)
+    assert dump(pa) == dump(pb)
+    pd.testing.assert_frame_equal(a.relationship_rows, b.relationship_rows)

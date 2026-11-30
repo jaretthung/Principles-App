@@ -1,7 +1,7 @@
 """The jobs end to end, with every provider replaced by synthetic answers."""
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 
 import numpy as np
 import pandas as pd
@@ -724,3 +724,57 @@ def test_a_rebuild_that_would_unflag_too_many_is_refused(tmp_path, fake_sources,
         jobs.save_instruments(store, meta, logged.append)
     assert "refused" in logged[-1] and "GONE0" in logged[-1] and "Nothing written" in logged[-1]
     pd.testing.assert_frame_equal(store.instruments(), before)      # nothing written
+
+
+class _Status:
+    def __init__(self, statuses):
+        self.statuses, self.asked = statuses, []
+
+    def day_status(self, day):
+        self.asked.append(day)
+        return self.statuses.get(day)
+
+
+@pytest.mark.parametrize("now,prev", [
+    (datetime(2026, 11, 30, 23, 15, tzinfo=UTC), date(2026, 11, 27)),   # Monday evening: Friday (a half day)
+    (datetime(2026, 11, 28, 5, 0, tzinfo=UTC), date(2026, 11, 27)),     # Saturday 00:00 in New York: Friday
+    (datetime(2026, 11, 27, 22, 15, tzinfo=UTC), date(2026, 11, 25)),   # Friday: Thanksgiving is skipped
+    (datetime(2026, 12, 1, 0, 15, tzinfo=UTC), date(2026, 11, 27)),     # 19:15 EST Monday: still Monday there
+])
+def test_the_watchdog_checks_the_previous_nyse_trading_day(now, prev):
+    lines = []
+    store = _Status({prev: "complete"})
+    assert jobs.watchdog(store, now, lines.append) == 0
+    assert store.asked == [prev] and lines == [f"Watchdog: {prev}, the previous trading day, is saved complete."]
+
+
+@pytest.mark.parametrize("status,what", [(None, "not saved"), ("incomplete", "saved incomplete")])
+def test_a_missing_or_incomplete_previous_day_turns_the_run_red(status, what):
+    lines = []
+    now = datetime(2026, 11, 30, 23, 15, tzinfo=UTC)
+    assert jobs.watchdog(_Status({date(2026, 11, 27): status}), now, lines.append) == 1
+    assert lines == [f"::error::2026-11-27: the previous NYSE trading day is {what}. Run Actions > Daily close > "
+                     "Run workflow with date 2026-11-27 (or `mca run --date 2026-11-27`). Exiting 1 so this run "
+                     "shows red."]
+
+
+def test_a_late_final_entry_is_named_only_when_it_was_yesterdays():
+    tue_0001 = datetime(2026, 12, 1, 5, 1, tzinfo=UTC)      # 00:01 EST Tuesday: Monday was not finalised
+    lines = []
+    assert jobs.watchdog(_Status({}), tue_0001, lines.append, late_final=True) == 1
+    assert "2026-11-30" in lines[0] and "final schedule entry started after midnight" in lines[0]
+    # yesterday saved complete by an earlier entry: a late final entry is no reason for red
+    assert jobs.watchdog(_Status({date(2026, 11, 30): "complete"}), tue_0001, lines.append, late_final=True) == 0
+    # Saturday 00:01 after Good Friday: the day checked is Thursday, so the late entry is not named
+    lines = []
+    assert jobs.watchdog(_Status({}), datetime(2026, 4, 4, 4, 1, tzinfo=UTC), lines.append, late_final=True) == 1
+    assert "2026-04-02" in lines[0] and "after midnight" not in lines[0]
+
+
+def test_the_watchdog_command_reads_only_the_day_status(tmp_path, monkeypatch, capsys):
+    from mca import cli
+    monkeypatch.setenv("MCA_CACHE_DIR", str(tmp_path))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(jobs, "today_et", lambda now=None: date(2026, 11, 30))
+    assert cli.main(["watchdog"]) == 1
+    assert "::error::2026-11-27: the previous NYSE trading day is not saved." in capsys.readouterr().out
