@@ -9,7 +9,7 @@
    "draft": {
     "date": "2023-12-19",
     "headline": "A day led by {{card:no-such-card.display}}.",
-    "summary": "The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|dir}} {{pack.glance[ticker=SPY].return|abs_pct}}. The strongest signal: {{card:own-way-smh.display}} broke from {{card:own-way-smh.lead.detail.driver}}. This is a made-up market used for testing.",
+    "summary": "The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|move}}. The strongest signal: {{card:own-way-smh.display}} broke from {{card:own-way-smh.lead.detail.driver}}. This is a made-up market used for testing.",
     "cards": [
      {
       "id": "volume-cper",
@@ -21,14 +21,14 @@
      {
       "id": "own-way-xlv",
       "title": "{{card:own-way-xlv.display}} broke from {{card:own-way-xlv.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-xlv.display}} {{card:own-way-xlv.lead.detail.actual|dir}} {{card:own-way-xlv.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlv.lead.detail.driver}} pointed to {{card:own-way-xlv.lead.detail.expected}}. So {{card:own-way-xlv.display}} moved {{card:own-way-xlv.lead.detail.residual|abs_pct}} {{card:own-way-xlv.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlv.lead.n_as_extreme}} of the past {{card:own-way-xlv.lead.n_history}} days, since {{card:own-way-xlv.lead.detail.history_since|year}}.",
+      "what_happened": "{{card:own-way-xlv.display}} {{card:own-way-xlv.lead.detail.actual|move}}. Its usual link to {{card:own-way-xlv.lead.detail.driver}} pointed to {{card:own-way-xlv.lead.detail.expected}}. So {{card:own-way-xlv.display}} moved {{card:own-way-xlv.lead.detail.residual|abovebelow_pct}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlv.lead.n_as_extreme}} of the past {{card:own-way-xlv.lead.n_history}} days, since {{card:own-way-xlv.lead.detail.history_since|year}}.",
       "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      },
      {
       "id": "own-way-xlf",
       "title": "{{card:own-way-xlf.display}} broke from {{card:own-way-xlf.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-xlf.display}} {{card:own-way-xlf.lead.detail.actual|dir}} {{card:own-way-xlf.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlf.lead.detail.driver}} pointed to {{card:own-way-xlf.lead.detail.expected}}. So {{card:own-way-xlf.display}} moved {{card:own-way-xlf.lead.detail.residual|abs_pct}} {{card:own-way-xlf.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlf.lead.n_as_extreme}} of the past {{card:own-way-xlf.lead.n_history}} days, since {{card:own-way-xlf.lead.detail.history_since|year}}.",
+      "what_happened": "{{card:own-way-xlf.display}} {{card:own-way-xlf.lead.detail.actual|move}}. Its usual link to {{card:own-way-xlf.lead.detail.driver}} pointed to {{card:own-way-xlf.lead.detail.expected}}. So {{card:own-way-xlf.display}} moved {{card:own-way-xlf.lead.detail.residual|abovebelow_pct}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlf.lead.n_as_extreme}} of the past {{card:own-way-xlf.lead.n_history}} days, since {{card:own-way-xlf.lead.detail.history_since|year}}.",
       "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      }
@@ -58,21 +58,11 @@
       "text": "The S&P 500 fund SPY "
      },
      {
-      "text": "fell",
-      "ref": "{{pack.glance[ticker=SPY].return|dir}}",
+      "text": "fell 2.15%",
+      "ref": "{{pack.glance[ticker=SPY].return|move}}",
       "path": "pack.glance[].return",
       "value": -0.021456921397221218,
-      "format": "dir"
-     },
-     {
-      "text": " "
-     },
-     {
-      "text": "2.15%",
-      "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
-      "path": "pack.glance[].return",
-      "value": -0.021456921397221218,
-      "format": "abs_pct"
+      "format": "move"
      },
      {
       "text": ". The strongest signal: "
@@ -223,21 +213,11 @@
         "text": " "
        },
        {
-        "text": "rose",
-        "ref": "{{card:own-way-xlv.lead.detail.actual|dir}}",
+        "text": "rose 1.28%",
+        "ref": "{{card:own-way-xlv.lead.detail.actual|move}}",
         "path": "card.lead.detail.actual",
         "value": 0.012783623774009323,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "1.28%",
-        "ref": "{{card:own-way-xlv.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.012783623774009323,
-        "format": "abs_pct"
+        "format": "move"
        },
        {
         "text": ". Its usual link to "
@@ -273,21 +253,11 @@
         "text": " moved "
        },
        {
-        "text": "3.48%",
-        "ref": "{{card:own-way-xlv.lead.detail.residual|abs_pct}}",
+        "text": "3.48% above",
+        "ref": "{{card:own-way-xlv.lead.detail.residual|abovebelow_pct}}",
         "path": "card.lead.detail.residual",
         "value": 0.034811675483592916,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "above",
-        "ref": "{{card:own-way-xlv.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": 0.034811675483592916,
-        "format": "abovebelow"
+        "format": "abovebelow_pct"
        },
        {
         "text": " what that link implied, a gap matched or exceeded on only "
@@ -370,21 +340,11 @@
         "text": " "
        },
        {
-        "text": "rose",
-        "ref": "{{card:own-way-xlf.lead.detail.actual|dir}}",
+        "text": "rose 0.27%",
+        "ref": "{{card:own-way-xlf.lead.detail.actual|move}}",
         "path": "card.lead.detail.actual",
         "value": 0.0026882639199363734,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "0.27%",
-        "ref": "{{card:own-way-xlf.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.0026882639199363734,
-        "format": "abs_pct"
+        "format": "move"
        },
        {
         "text": ". Its usual link to "
@@ -420,21 +380,11 @@
         "text": " moved "
        },
        {
-        "text": "2.01%",
-        "ref": "{{card:own-way-xlf.lead.detail.residual|abs_pct}}",
+        "text": "2.01% above",
+        "ref": "{{card:own-way-xlf.lead.detail.residual|abovebelow_pct}}",
         "path": "card.lead.detail.residual",
         "value": 0.02012005675868356,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "above",
-        "ref": "{{card:own-way-xlf.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": 0.02012005675868356,
-        "format": "abovebelow"
+        "format": "abovebelow_pct"
        },
        {
         "text": " what that link implied, a gap matched or exceeded on only "
@@ -518,7 +468,7 @@
     "unverified_names": [],
     "checked": {
      "fields": 12,
-     "references": 37,
+     "references": 32,
      "cards": 3
     }
    },
@@ -535,7 +485,7 @@
      {
       "id": "own-way-smh",
       "title": "{{card:own-way-smh.display}} broke from {{card:own-way-smh.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-smh.display}} {{card:own-way-smh.lead.detail.actual|dir}} {{card:own-way-smh.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-smh.lead.detail.driver}} pointed to {{card:own-way-smh.lead.detail.expected}}. So {{card:own-way-smh.display}} moved {{card:own-way-smh.lead.detail.residual|abs_pct}} {{card:own-way-smh.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-smh.lead.n_as_extreme}} of the past {{card:own-way-smh.lead.n_history}} days, since {{card:own-way-smh.lead.detail.history_since|year}}.",
+      "what_happened": "{{card:own-way-smh.display}} {{card:own-way-smh.lead.detail.actual|move}}. Its usual link to {{card:own-way-smh.lead.detail.driver}} pointed to {{card:own-way-smh.lead.detail.expected}}. So {{card:own-way-smh.display}} moved {{card:own-way-smh.lead.detail.residual|abovebelow_pct}} what that link implied, a gap matched or exceeded on only {{card:own-way-smh.lead.n_as_extreme}} of the past {{card:own-way-smh.lead.n_history}} days, since {{card:own-way-smh.lead.detail.history_since|year}}.",
       "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      },
@@ -549,14 +499,14 @@
      {
       "id": "own-way-xlv",
       "title": "{{card:own-way-xlv.display}} broke from {{card:own-way-xlv.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-xlv.display}} {{card:own-way-xlv.lead.detail.actual|dir}} {{card:own-way-xlv.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlv.lead.detail.driver}} pointed to {{card:own-way-xlv.lead.detail.expected}}. So {{card:own-way-xlv.display}} moved {{card:own-way-xlv.lead.detail.residual|abs_pct}} {{card:own-way-xlv.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlv.lead.n_as_extreme}} of the past {{card:own-way-xlv.lead.n_history}} days, since {{card:own-way-xlv.lead.detail.history_since|year}}.",
+      "what_happened": "{{card:own-way-xlv.display}} {{card:own-way-xlv.lead.detail.actual|move}}. Its usual link to {{card:own-way-xlv.lead.detail.driver}} pointed to {{card:own-way-xlv.lead.detail.expected}}. So {{card:own-way-xlv.display}} moved {{card:own-way-xlv.lead.detail.residual|abovebelow_pct}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlv.lead.n_as_extreme}} of the past {{card:own-way-xlv.lead.n_history}} days, since {{card:own-way-xlv.lead.detail.history_since|year}}.",
       "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      },
      {
       "id": "own-way-xlf",
       "title": "{{card:own-way-xlf.display}} broke from {{card:own-way-xlf.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-xlf.display}} {{card:own-way-xlf.lead.detail.actual|dir}} {{card:own-way-xlf.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlf.lead.detail.driver}} pointed to {{card:own-way-xlf.lead.detail.expected}}. So {{card:own-way-xlf.display}} moved {{card:own-way-xlf.lead.detail.residual|abs_pct}} {{card:own-way-xlf.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlf.lead.n_as_extreme}} of the past {{card:own-way-xlf.lead.n_history}} days, since {{card:own-way-xlf.lead.detail.history_since|year}}.",
+      "what_happened": "{{card:own-way-xlf.display}} {{card:own-way-xlf.lead.detail.actual|move}}. Its usual link to {{card:own-way-xlf.lead.detail.driver}} pointed to {{card:own-way-xlf.lead.detail.expected}}. So {{card:own-way-xlf.display}} moved {{card:own-way-xlf.lead.detail.residual|abovebelow_pct}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlf.lead.n_as_extreme}} of the past {{card:own-way-xlf.lead.n_history}} days, since {{card:own-way-xlf.lead.detail.history_since|year}}.",
       "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      }
@@ -650,21 +600,11 @@
         "text": " "
        },
        {
-        "text": "fell",
-        "ref": "{{card:own-way-smh.lead.detail.actual|dir}}",
+        "text": "fell 7.76%",
+        "ref": "{{card:own-way-smh.lead.detail.actual|move}}",
         "path": "card.lead.detail.actual",
         "value": -0.07756791282117015,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "7.76%",
-        "ref": "{{card:own-way-smh.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": -0.07756791282117015,
-        "format": "abs_pct"
+        "format": "move"
        },
        {
         "text": ". Its usual link to "
@@ -700,21 +640,11 @@
         "text": " moved "
        },
        {
-        "text": "7.12%",
-        "ref": "{{card:own-way-smh.lead.detail.residual|abs_pct}}",
+        "text": "7.12% below",
+        "ref": "{{card:own-way-smh.lead.detail.residual|abovebelow_pct}}",
         "path": "card.lead.detail.residual",
         "value": -0.07122584160306655,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "below",
-        "ref": "{{card:own-way-smh.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": -0.07122584160306655,
-        "format": "abovebelow"
+        "format": "abovebelow_pct"
        },
        {
         "text": " what that link implied, a gap matched or exceeded on only "
@@ -880,21 +810,11 @@
         "text": " "
        },
        {
-        "text": "rose",
-        "ref": "{{card:own-way-xlv.lead.detail.actual|dir}}",
+        "text": "rose 1.28%",
+        "ref": "{{card:own-way-xlv.lead.detail.actual|move}}",
         "path": "card.lead.detail.actual",
         "value": 0.012783623774009323,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "1.28%",
-        "ref": "{{card:own-way-xlv.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.012783623774009323,
-        "format": "abs_pct"
+        "format": "move"
        },
        {
         "text": ". Its usual link to "
@@ -930,21 +850,11 @@
         "text": " moved "
        },
        {
-        "text": "3.48%",
-        "ref": "{{card:own-way-xlv.lead.detail.residual|abs_pct}}",
+        "text": "3.48% above",
+        "ref": "{{card:own-way-xlv.lead.detail.residual|abovebelow_pct}}",
         "path": "card.lead.detail.residual",
         "value": 0.034811675483592916,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "above",
-        "ref": "{{card:own-way-xlv.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": 0.034811675483592916,
-        "format": "abovebelow"
+        "format": "abovebelow_pct"
        },
        {
         "text": " what that link implied, a gap matched or exceeded on only "
@@ -1027,21 +937,11 @@
         "text": " "
        },
        {
-        "text": "rose",
-        "ref": "{{card:own-way-xlf.lead.detail.actual|dir}}",
+        "text": "rose 0.27%",
+        "ref": "{{card:own-way-xlf.lead.detail.actual|move}}",
         "path": "card.lead.detail.actual",
         "value": 0.0026882639199363734,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "0.27%",
-        "ref": "{{card:own-way-xlf.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.0026882639199363734,
-        "format": "abs_pct"
+        "format": "move"
        },
        {
         "text": ". Its usual link to "
@@ -1077,21 +977,11 @@
         "text": " moved "
        },
        {
-        "text": "2.01%",
-        "ref": "{{card:own-way-xlf.lead.detail.residual|abs_pct}}",
+        "text": "2.01% above",
+        "ref": "{{card:own-way-xlf.lead.detail.residual|abovebelow_pct}}",
         "path": "card.lead.detail.residual",
         "value": 0.02012005675868356,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "above",
-        "ref": "{{card:own-way-xlf.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": 0.02012005675868356,
-        "format": "abovebelow"
+        "format": "abovebelow_pct"
        },
        {
         "text": " what that link implied, a gap matched or exceeded on only "
@@ -1166,7 +1056,7 @@
     "unverified_names": [],
     "checked": {
      "fields": 15,
-     "references": 48,
+     "references": 42,
      "cards": 4
     }
    },
@@ -1178,12 +1068,12 @@
    "draft": {
     "date": "2023-12-19",
     "headline": "An unusual day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:own-way-smh.display}}.",
-    "summary": "The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|dir}} {{pack.glance[ticker=SPY].return|abs_pct}}. The strongest signal: {{card:own-way-smh.display}} broke from {{card:own-way-smh.lead.detail.driver}}. This is a made-up market used for testing.",
+    "summary": "The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|move}}. The strongest signal: {{card:own-way-smh.display}} broke from {{card:own-way-smh.lead.detail.driver}}. This is a made-up market used for testing.",
     "cards": [
      {
       "id": "own-way-smh",
       "title": "{{card:own-way-smh.display}} broke from {{card:own-way-smh.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-smh.display}} {{card:own-way-smh.lead.detail.actual|dir}} {{card:own-way-smh.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-smh.lead.detail.driver}} pointed to {{card:own-way-smh.lead.detail.expected}}. So {{card:own-way-smh.display}} moved {{card:own-way-smh.lead.detail.residual|abs_pct}} {{card:own-way-smh.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-smh.lead.n_as_extreme}} of the past {{card:own-way-smh.lead.n_history}} days, since {{card:own-way-smh.lead.detail.history_since|year}}.",
+      "what_happened": "{{card:own-way-smh.display}} {{card:own-way-smh.lead.detail.actual|move}}. Its usual link to {{card:own-way-smh.lead.detail.driver}} pointed to {{card:own-way-smh.lead.detail.expected}}. So {{card:own-way-smh.display}} moved {{card:own-way-smh.lead.detail.residual|abovebelow_pct}} what that link implied, a gap matched or exceeded on only {{card:own-way-smh.lead.n_as_extreme}} of the past {{card:own-way-smh.lead.n_history}} days, since {{card:own-way-smh.lead.detail.history_since|year}}.",
       "explanation": "In this synthetic example, a story about new export rules for chips is the cited cause {{source:1}}.",
       "basis": "reported",
       "cause_time": {
@@ -1202,14 +1092,14 @@
      {
       "id": "own-way-xlv",
       "title": "{{card:own-way-xlv.display}} broke from {{card:own-way-xlv.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-xlv.display}} {{card:own-way-xlv.lead.detail.actual|dir}} {{card:own-way-xlv.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlv.lead.detail.driver}} pointed to {{card:own-way-xlv.lead.detail.expected}}. So {{card:own-way-xlv.display}} moved {{card:own-way-xlv.lead.detail.residual|abs_pct}} {{card:own-way-xlv.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlv.lead.n_as_extreme}} of the past {{card:own-way-xlv.lead.n_history}} days, since {{card:own-way-xlv.lead.detail.history_since|year}}.",
+      "what_happened": "{{card:own-way-xlv.display}} {{card:own-way-xlv.lead.detail.actual|move}}. Its usual link to {{card:own-way-xlv.lead.detail.driver}} pointed to {{card:own-way-xlv.lead.detail.expected}}. So {{card:own-way-xlv.display}} moved {{card:own-way-xlv.lead.detail.residual|abovebelow_pct}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlv.lead.n_as_extreme}} of the past {{card:own-way-xlv.lead.n_history}} days, since {{card:own-way-xlv.lead.detail.history_since|year}}.",
       "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      },
      {
       "id": "own-way-xlf",
       "title": "{{card:own-way-xlf.display}} broke from {{card:own-way-xlf.lead.detail.driver}}",
-      "what_happened": "{{card:own-way-xlf.display}} {{card:own-way-xlf.lead.detail.actual|dir}} {{card:own-way-xlf.lead.detail.actual|abs_pct}}. Its usual link to {{card:own-way-xlf.lead.detail.driver}} pointed to {{card:own-way-xlf.lead.detail.expected}}. So {{card:own-way-xlf.display}} moved {{card:own-way-xlf.lead.detail.residual|abs_pct}} {{card:own-way-xlf.lead.detail.residual|abovebelow}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlf.lead.n_as_extreme}} of the past {{card:own-way-xlf.lead.n_history}} days, since {{card:own-way-xlf.lead.detail.history_since|year}}.",
+      "what_happened": "{{card:own-way-xlf.display}} {{card:own-way-xlf.lead.detail.actual|move}}. Its usual link to {{card:own-way-xlf.lead.detail.driver}} pointed to {{card:own-way-xlf.lead.detail.expected}}. So {{card:own-way-xlf.display}} moved {{card:own-way-xlf.lead.detail.residual|abovebelow_pct}} what that link implied, a gap matched or exceeded on only {{card:own-way-xlf.lead.n_as_extreme}} of the past {{card:own-way-xlf.lead.n_history}} days, since {{card:own-way-xlf.lead.detail.history_since|year}}.",
       "explanation": "This is a made-up market used for testing, so there is no news to explain it.",
       "basis": "unexplained"
      }
@@ -1269,21 +1159,11 @@
       "text": "The S&P 500 fund SPY "
      },
      {
-      "text": "fell",
-      "ref": "{{pack.glance[ticker=SPY].return|dir}}",
+      "text": "fell 2.15%",
+      "ref": "{{pack.glance[ticker=SPY].return|move}}",
       "path": "pack.glance[].return",
       "value": -0.021456921397221218,
-      "format": "dir"
-     },
-     {
-      "text": " "
-     },
-     {
-      "text": "2.15%",
-      "ref": "{{pack.glance[ticker=SPY].return|abs_pct}}",
-      "path": "pack.glance[].return",
-      "value": -0.021456921397221218,
-      "format": "abs_pct"
+      "format": "move"
      },
      {
       "text": ". The strongest signal: "
@@ -1351,21 +1231,11 @@
         "text": " "
        },
        {
-        "text": "fell",
-        "ref": "{{card:own-way-smh.lead.detail.actual|dir}}",
+        "text": "fell 7.76%",
+        "ref": "{{card:own-way-smh.lead.detail.actual|move}}",
         "path": "card.lead.detail.actual",
         "value": -0.07756791282117015,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "7.76%",
-        "ref": "{{card:own-way-smh.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": -0.07756791282117015,
-        "format": "abs_pct"
+        "format": "move"
        },
        {
         "text": ". Its usual link to "
@@ -1401,21 +1271,11 @@
         "text": " moved "
        },
        {
-        "text": "7.12%",
-        "ref": "{{card:own-way-smh.lead.detail.residual|abs_pct}}",
+        "text": "7.12% below",
+        "ref": "{{card:own-way-smh.lead.detail.residual|abovebelow_pct}}",
         "path": "card.lead.detail.residual",
         "value": -0.07122584160306655,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "below",
-        "ref": "{{card:own-way-smh.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": -0.07122584160306655,
-        "format": "abovebelow"
+        "format": "abovebelow_pct"
        },
        {
         "text": " what that link implied, a gap matched or exceeded on only "
@@ -1601,21 +1461,11 @@
         "text": " "
        },
        {
-        "text": "rose",
-        "ref": "{{card:own-way-xlv.lead.detail.actual|dir}}",
+        "text": "rose 1.28%",
+        "ref": "{{card:own-way-xlv.lead.detail.actual|move}}",
         "path": "card.lead.detail.actual",
         "value": 0.012783623774009323,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "1.28%",
-        "ref": "{{card:own-way-xlv.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.012783623774009323,
-        "format": "abs_pct"
+        "format": "move"
        },
        {
         "text": ". Its usual link to "
@@ -1651,21 +1501,11 @@
         "text": " moved "
        },
        {
-        "text": "3.48%",
-        "ref": "{{card:own-way-xlv.lead.detail.residual|abs_pct}}",
+        "text": "3.48% above",
+        "ref": "{{card:own-way-xlv.lead.detail.residual|abovebelow_pct}}",
         "path": "card.lead.detail.residual",
         "value": 0.034811675483592916,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "above",
-        "ref": "{{card:own-way-xlv.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": 0.034811675483592916,
-        "format": "abovebelow"
+        "format": "abovebelow_pct"
        },
        {
         "text": " what that link implied, a gap matched or exceeded on only "
@@ -1748,21 +1588,11 @@
         "text": " "
        },
        {
-        "text": "rose",
-        "ref": "{{card:own-way-xlf.lead.detail.actual|dir}}",
+        "text": "rose 0.27%",
+        "ref": "{{card:own-way-xlf.lead.detail.actual|move}}",
         "path": "card.lead.detail.actual",
         "value": 0.0026882639199363734,
-        "format": "dir"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "0.27%",
-        "ref": "{{card:own-way-xlf.lead.detail.actual|abs_pct}}",
-        "path": "card.lead.detail.actual",
-        "value": 0.0026882639199363734,
-        "format": "abs_pct"
+        "format": "move"
        },
        {
         "text": ". Its usual link to "
@@ -1798,21 +1628,11 @@
         "text": " moved "
        },
        {
-        "text": "2.01%",
-        "ref": "{{card:own-way-xlf.lead.detail.residual|abs_pct}}",
+        "text": "2.01% above",
+        "ref": "{{card:own-way-xlf.lead.detail.residual|abovebelow_pct}}",
         "path": "card.lead.detail.residual",
         "value": 0.02012005675868356,
-        "format": "abs_pct"
-       },
-       {
-        "text": " "
-       },
-       {
-        "text": "above",
-        "ref": "{{card:own-way-xlf.lead.detail.residual|abovebelow}}",
-        "path": "card.lead.detail.residual",
-        "value": 0.02012005675868356,
-        "format": "abovebelow"
+        "format": "abovebelow_pct"
        },
        {
         "text": " what that link implied, a gap matched or exceeded on only "
@@ -1889,7 +1709,7 @@
     "unverified_names": [],
     "checked": {
      "fields": 15,
-     "references": 53,
+     "references": 46,
      "cards": 4
     }
    },

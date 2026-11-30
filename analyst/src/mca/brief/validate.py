@@ -11,8 +11,11 @@ Errors (the brief is rejected):
   a reference ({{pack...|date}}, or {{source:N.published}}). Each rejected
   span carries a kind (pack_number, external_figure, date, time, other), counted in
   `rejected_spans` for the evaluation harness;
-- a direction word ("fell", "rose", "up" ...) just before a number whose sign
-  says the opposite;
+- a reference in a format its field's kind does not take (a return as a share,
+  as raw text, or as abs_pct, which drops its sign; refs.ACCEPTS): it does not render;
+- a direction word ("fell", "rose", "higher" ...) a few words before or after
+  a change (a return, a basis-point move, a share of a move, a lead value),
+  or before any other number, in the same clause, whose sign says the opposite;
 - a card's text referencing another card (`card:<other id>`), or any prose
   using `pack.cards` (rule cross_card);
 - whose number it is (attribution.py, fail closed): in a sentence carrying an
@@ -42,7 +45,7 @@ from typing import Any
 
 from . import attribution
 from .numbers import pack_names, pack_values, typed_spans
-from .refs import REF, RefError, parse
+from .refs import CHANGE_KINDS, COMBINED, REF, WORDS, RefError, default_format, parse
 from .render import CARD_FIELDS, FIELDS, Rendered, render
 
 UP = {"rose", "rise", "rises", "rising", "gained", "gains", "gain", "climbed", "climb", "jumped", "jump", "rallied",
@@ -52,8 +55,7 @@ DOWN = {"fell", "fall", "falls", "falling", "lost", "loses", "dropped", "drop", 
 _WORD = re.compile(r"[A-Za-z']+")
 RECORD = re.compile(r"\b(record|ever|unprecedented|never before|all-time|highest on record|lowest on record)\b", re.I)
 ALARM = re.compile(r"\b(unusual|extraordinary|historic|shock|crash|panic|turmoil|chaos)\b", re.I)
-SIGNED_FORMATS = {"pct", "pct1", "abs_pct", "abs_pct1", "bp", "abs_bp", "num1", "num2", "abs_num1", "abs_int"}
-NEAR_WORDS = 4  # how far before a number a direction word counts as describing it
+NEAR_WORDS = 4  # how far before or after a number a direction word counts as describing it
 SPAN_KINDS = ("pack_number", "external_figure", "date", "time", "other")
 _BREAK = re.compile(r"[.,;:!?\u2014]|\b(?:while|but|whereas|and|as|though|although)\b", re.I)
 
@@ -93,25 +95,39 @@ def _cross_card(segs: list[dict], own: str | None, pack_ids: list[str]) -> list[
 
 
 def _sign_problems(segs: list[dict]) -> list[str]:
-    """A direction word in the few words before a number that disagrees with the number's sign."""
+    """A direction word near a number, before or after it in the same clause, that disagrees with its sign.
+
+    Every numeric value is checked, whatever its format: a format that hides the sign (abs_pct, abs_int ...)
+    is exactly where a typed word could lie. Formats that write their own direction word are skipped.
+    For a level or a count (not a change), only the words before it count, and not after "to", "from",
+    "at": "rose to 5" describes the change, not the level.
+    """
     out = []
-    before: list[str] = []
-    for s in segs:
-        if "path" in s and s.get("format") in SIGNED_FORMATS and isinstance(s.get("value"), (int, float)):
-            v = s["value"]
-            for w in reversed(before[-NEAR_WORDS:]):
+    for i, s in enumerate(segs):
+        v = s.get("value")
+        if "path" not in s or isinstance(v, bool) or not isinstance(v, (int, float)):
+            continue
+        if s.get("format") in WORDS | COMBINED or s.get("format") == "source":
+            continue
+        level = default_format(s["path"], v) not in CHANGE_KINDS
+        prev = segs[i - 1]["text"] if i and "ref" not in segs[i - 1] else ""
+        nxt = segs[i + 1]["text"] if i + 1 < len(segs) and "ref" not in segs[i + 1] else ""
+        before = _WORD.findall(_BREAK.split(prev)[-1])[-NEAR_WORDS:]
+        after = _WORD.findall(_BREAK.split(nxt)[0])[:NEAR_WORDS]
+        if level:
+            # A level or a count: "rose to 5", "fell from 29" describe the change, and a word after it
+            # ("29 flags fell") describes the noun that follows, not the number.
+            after = []
+            if before and before[-1].lower() in ("to", "from", "at", "of", "near"):
+                before = []
+        for side, words in (("before", reversed(before)), ("after", after)):
+            for w in words:
                 lw = w.lower()
                 if lw in UP or lw in DOWN:
                     if (lw in UP and v < 0) or (lw in DOWN and v > 0):
-                        out.append(f"“{w}” before {s['ref']} ({s['text']}), whose value is "
+                        out.append(f"“{w}” {side} {s['ref']} ({s['text']}), whose value is "
                                    f"{'negative' if v < 0 else 'positive'}")
                     break
-            before = []
-        else:
-            # A new clause starts after punctuation or a contrast word; words before it describe something else.
-            clause = _BREAK.split(s["text"])
-            words = _WORD.findall(clause[-1])
-            before = (before + words if len(clause) == 1 else words)[-NEAR_WORDS:]
     return out
 
 

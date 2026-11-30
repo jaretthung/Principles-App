@@ -15,8 +15,8 @@ def _draft(pack):
     lead = pack["cards"][0]
     return {
         "date": pack["date"],
-        "headline": "Chips broke from the market: {{card:%s.display}} {{card:%s.lead.detail.actual|dir}} "
-                    "{{card:%s.lead.detail.actual|abs_pct}}." % ((lead["id"],) * 3),
+        "headline": "Chips broke from the market: {{card:%s.display}} {{card:%s.lead.detail.actual|move}}."
+                    % ((lead["id"],) * 2),
         "summary": "SPY moved {{pack.glance[ticker=SPY].return}}. "
                    "{{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance.",
         "cards": [{"id": c["id"], "title": "{{card:%s.display}}: {{card:%s.label}}" % (c["id"], c["id"]),
@@ -36,10 +36,9 @@ def test_a_full_draft_renders_with_code_written_numbers(pack):
     head = r.fields["headline"]
     lead = pack["cards"][0]
     act = lead["lead"]["detail"]["actual"]
-    word = next(s for s in head if s.get("format") == "dir")
-    assert word["text"] == ("fell" if act < 0 else "rose")
-    num = next(s for s in head if s.get("format") == "abs_pct")
-    assert num["text"] == f"{abs(act) * 100:.2f}%" and num["path"] == "card.lead.detail.actual"
+    num = next(s for s in head if s.get("format") == "move")
+    assert num["text"] == f"{'fell' if act < 0 else 'rose'} {abs(act) * 100:.2f}%"
+    assert num["path"] == "card.lead.detail.actual"
     spy = next(s for s in r.fields["summary"] if s.get("path") == "pack.glance[].return")
     assert spy["text"].startswith((MINUS, "+")) and "-" not in spy["text"]
     assert [c["id"] for c in r.cards] == [c["id"] for c in pack["cards"]]
@@ -122,12 +121,12 @@ def test_timing_fields_render_by_default(pack):
     d["cards"][0]["what_happened"] = (f"Half the fall was in place by {{{{card:{cid}.timing.reached.p50}}}}, "
                                       f"a quarter {{{{card:{cid}.timing.reached.p25}}}}; "
                                       f"{{{{card:{cid}.timing.shares.overnight}}}} came before the open and the "
-                                      f"afternoon added {{{{card:{cid}.timing.shares.afternoon}}}}.")
+                                      f"afternoon accounted for {{{{card:{cid}.timing.shares.afternoon}}}}.")
     r = render(d, p)
     assert r.ok, r.problems
     text = "".join(s["text"] for s in r.cards[0]["what_happened"])
     assert text == ("Half the fall was in place by 2:05 p.m. ET, a quarter overnight; 40% came before the open "
-                    f"and the afternoon added {MINUS}10%.")
+                    f"and the afternoon accounted for {MINUS}10%.")
     assert validate(d, p, r)["ok"]
 
 
@@ -225,8 +224,9 @@ def test_a_source_date_is_a_reference(pack):
 
 
 def test_direction_words_from_formats_always_match_the_sign(day_results):
-    """|dir, |updown and |abovebelow are chosen from the value, so they can never contradict it."""
+    """|dir, |updown, |abovebelow and the combined formats are chosen from the value, so they can never contradict it."""
     from mca.brief import sample
+    from mca.brief.refs import COMBINED, WORDS
 
     n = 0
     for r in day_results.values():
@@ -235,9 +235,9 @@ def test_direction_words_from_formats_always_match_the_sign(day_results):
         for c in rendered.cards:
             for f in ("title", "what_happened"):
                 for s in c[f]:
-                    if s.get("format") in ("dir", "updown", "abovebelow"):
+                    if s.get("format") in WORDS | COMBINED:
                         n += 1
-                        up = s["text"] in ("rose", "up", "above")
+                        up = bool(set(s["text"].split()) & {"rose", "up", "above", "higher"})
                         assert up == (s["value"] > 0) or s["value"] == 0
     assert n > 10
 
@@ -247,14 +247,14 @@ def test_direction_words_must_match_the_sign(pack):
     cid, act = lead["id"], lead["lead"]["detail"]["actual"]
     wrong = "rose" if act < 0 else "fell"
     d = _draft(pack)
-    d["summary"] = f"{{{{card:{cid}.display}}}} {wrong} {{{{card:{cid}.lead.detail.actual|abs_pct}}}}."
+    d["summary"] = f"{{{{card:{cid}.display}}}} {wrong} {{{{card:{cid}.lead.detail.actual|pct1}}}}."
     v = validate(d, pack)
     assert [e["rule"] for e in v["errors"]] == ["direction"]
     # A word in an earlier clause describes something else.
     other = "fell" if act < 0 else "rose"
     d["summary"] = f"Bonds {wrong}. {{{{card:{cid}.display}}}} moved {{{{card:{cid}.lead.detail.actual}}}}."
     assert validate(d, pack)["ok"]
-    d["summary"] = f"{{{{card:{cid}.display}}}} {other} {{{{card:{cid}.lead.detail.actual|abs_pct}}}}."
+    d["summary"] = f"{{{{card:{cid}.display}}}} {other} {{{{card:{cid}.lead.detail.actual|pct1}}}}."
     assert validate(d, pack)["ok"]
 
 
@@ -569,3 +569,62 @@ def test_names_typed_by_hand_include_company_and_index_names(pack):
     d["summary"] = "Acme Widgets moved {{pack.glance[ticker=SPY].return}}."
     v = validate(d, pack)
     assert not v["ok"] and v["unverified_names"] == [{"where": "summary", "words": ["Widgets"]}], v
+
+
+# ------------------------------------------------------------------ V2: kinds, both-sided direction words
+@pytest.mark.parametrize("fmt,value,want", [
+    ("move", -0.0215, "fell 2.15%"), ("move", 0.0215, "rose 2.15%"), ("move", 0.0, "was unchanged"),
+    ("move1", -0.0216, "fell 2.2%"), ("updown_pct", -0.0215, "down 2.15%"), ("updown_pct", 0.01, "up 1.00%"),
+    ("higherlower_pct", -0.0215, "2.15% lower"), ("higherlower_pct", 0.0215, "2.15% higher"),
+    ("abovebelow_pct", -0.032, "3.20% below"), ("abovebelow_pct", 0.032, "3.20% above"),
+])
+def test_combined_formats_write_their_own_direction_word(fmt, value, want):
+    assert FORMATS[fmt](value, fmt) == want
+
+
+def test_a_fields_kind_decides_which_formats_it_takes(pack):
+    """V2. A signed return cannot be shown as a share, as raw text, or without its sign."""
+    cid = pack["cards"][0]["id"]
+    act = f"card:{cid}.lead.detail.actual"
+    for fmt in ("share", "text", "abs_pct", "abs_pct1", "yield", "one_in"):
+        with pytest.raises(RefError, match="does not take"):
+            resolve(parse(f"{{{{{act}|{fmt}}}}}"), pack)
+    for fmt in ("pct", "pct1", "dir", "move", "higherlower_pct", "abovebelow_pct", "updown_pct"):
+        resolve(parse(f"{{{{{act}|{fmt}}}}}"), pack)
+    # a magnitude that cannot be negative keeps abs_pct; a count takes no percent
+    assert resolve(parse(f"{{{{card:{cid}.lead.detail.typical|abs_pct}}}}"), pack).fmt == "abs_pct"
+    with pytest.raises(RefError, match="does not take"):
+        resolve(parse("{{pack.chance.flags|pct}}"), pack)
+    with pytest.raises(RefError, match="does not take"):
+        resolve(parse("{{pack.chance.flags|text}}"), pack)
+
+
+def test_the_reviewers_direction_repros_are_rejected(pack):
+    """V2. Each passed the validator before the fix."""
+    spy = next(g for g in pack["glance"] if g["ticker"] == "SPY")["return"]
+    wrong_after, wrong_before = ("higher", "rose") if spy < 0 else ("lower", "fell")
+    r = "pack.glance[ticker=SPY].return"
+    d = _draft(pack)
+    for text in (f"SPY closed {{{{{r}|abs_pct}}}} {wrong_after}.",      # abs_pct on a signed field
+                 f"SPY {wrong_before} {{{{{r}|share}}}}.",               # a format the field does not take
+                 f"SPY {wrong_before} {{{{{r}|text}}}}.",                # the raw float
+                 f"SPY closed {{{{{r}}}}} {wrong_after}."):              # a direction word after the number
+        d["summary"] = text
+        v = validate(d, pack)
+        assert not v["ok"], text
+    d["summary"] = f"SPY closed {{{{{r}}}}} {wrong_after}."
+    assert [e["rule"] for e in validate(d, pack)["errors"]] == ["direction"]
+    right_after = "lower" if spy < 0 else "higher"
+    for text in (f"SPY closed {{{{{r}|higherlower_pct}}}}.", f"SPY {{{{{r}|move}}}}.",
+                 f"SPY closed {{{{{r}}}}} {right_after}, and bonds {wrong_before}."):
+        d["summary"] = text
+        assert validate(d, pack)["ok"], (text, validate(d, pack)["errors"])
+
+
+def test_a_level_reached_is_not_a_signed_change(pack):
+    """"fell to 5 flags": a direction word before "to" and a level describes the change, not the level's sign."""
+    d = _draft(pack)
+    d["summary"] = "Flags fell to {{pack.chance.flags}} against {{pack.chance.expected}} expected by chance."
+    assert validate(d, pack)["ok"], validate(d, pack)["errors"]
+    d["summary"] = "{{pack.chance.flags}} flags fell, against {{pack.chance.expected}} expected by chance."
+    assert validate(d, pack)["ok"], validate(d, pack)["errors"]

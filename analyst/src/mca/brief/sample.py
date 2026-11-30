@@ -51,8 +51,8 @@ def card_text(card: dict) -> dict:
     subj = f"{{{{{r}.display}}}}"
     rare = _rarity(cid, lead)
     if chk == "size":
-        title = f"{subj} {{{{{d}.return|dir}}}} {{{{{d}.return|abs_pct}}}}"
-        what = (f"{subj} {{{{{d}.return|dir}}}} {{{{{d}.return|abs_pct}}}}, a move {rare}. "
+        title = f"{subj} {{{{{d}.return|move}}}}"
+        what = (f"{subj} {{{{{d}.return|move}}}}, a move {rare}. "
                 f"On a typical day it moves about {{{{{d}.typical|abs_pct}}}}.")
         split = card.get("split") or {}
         if split.get("relation") == "explains_flag":
@@ -64,22 +64,22 @@ def card_text(card: dict) -> dict:
                 f"a level {rare}.")
     elif chk == "own_way":
         title = f"{subj} broke from {{{{{d}.driver}}}}"
-        what = (f"{subj} {{{{{d}.actual|dir}}}} {{{{{d}.actual|abs_pct}}}}. Its usual link to {{{{{d}.driver}}}} "
-                f"pointed to {{{{{d}.expected}}}}. So {subj} moved {{{{{d}.residual|abs_pct}}}} "
-                f"{{{{{d}.residual|abovebelow}}}} what that link implied, a gap {rare}.")
+        what = (f"{subj} {{{{{d}.actual|move}}}}. Its usual link to {{{{{d}.driver}}}} "
+                f"pointed to {{{{{d}.expected}}}}. So {subj} moved {{{{{d}.residual|abovebelow_pct}}}} "
+                f"what that link implied, a gap {rare}.")
     elif chk == "broken_pair":
         a, b = f"{{{{{d}.a}}}}", f"{{{{{d}.b}}}}"
         usually = "usually move in opposite directions" if det.get("usually") == "opposite" else "usually move together"
         title = f"{a} and {b} broke their usual pattern"
         what = (f"{a} and {b} {usually}: their correlation over recent months is {{{{{d}.rho_60d}}}}. "
-                f"Today {a} {{{{{d}.return_a|dir}}}} {{{{{d}.return_a|abs_pct}}}} and {b} "
-                f"{{{{{d}.return_b|dir}}}} {{{{{d}.return_b|abs_pct}}}}, a break {rare}.")
+                f"Today {a} {{{{{d}.return_a|move}}}} and {b} "
+                f"{{{{{d}.return_b|move}}}}, a break {rare}.")
     elif chk == "streak" and det.get("measure") == "run length":
         title = f"{subj} {{{{{d}.run|dir}}}} {{{{{d}.run|abs_int}}}} days in a row"
         what = f"{subj} {{{{{d}.run|dir}}}} for {{{{{d}.run|abs_int}}}} trading days in a row, a run {rare}."
     elif chk == "streak":
         title = f"{subj} far {{{{{d}.distance|abovebelow}}}} its 200-day average"
-        what = (f"{subj} closed {{{{{d}.distance|abs_pct}}}} {{{{{d}.distance|abovebelow}}}} its 200-day average, "
+        what = (f"{subj} closed {{{{{d}.distance|abovebelow_pct}}}} its 200-day average, "
                 f"a distance {rare}.")
     else:
         title = f"{subj}: {{{{{r}.label}}}}"
@@ -99,8 +99,7 @@ def sample_draft(pack: dict, example_source: bool = False, inferred: bool = Fals
     headline += "."
     summary = ""
     if any(g.get("ticker") == "SPY" for g in pack.get("glance", [])):
-        summary = ("The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|dir}} "
-                   "{{pack.glance[ticker=SPY].return|abs_pct}}. ")
+        summary = "The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|move}}. "
     if ch["verdict"] == "quiet":
         summary += "Nothing today stood out from what chance alone would produce. "
     elif cards:

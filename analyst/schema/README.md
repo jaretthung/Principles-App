@@ -15,13 +15,25 @@ numbers go; the writer never types a number or a date.
 | `{{source:N}}` | entry N (from 1) of the draft's `sources` |
 
 An optional `|format` picks how code writes the value: `pct` (+1.23%, with a
-real minus sign), `abs_pct`, `pct1`, `share` (99.9%), `yield` (4.25%), `bp`,
+real minus sign), `pct1`, `share` (99.9%), `yield` (4.25%), `bp`, `abs_bp`,
 `int`, `abs_int`, `about` (about 5: the default for expected counts, which are
-estimates), `num1`, `num2`, `times` (3.2×), `one_in` (1 in 2,520),
+estimates), `num1`, `num2`, `abs_num1`, `times` (3.2×), `one_in` (1 in 2,520),
 `portion` (a part of a whole that can be negative: 62%, −20%),
 `date` (June 26, 2026), `year`, `time` (2:05 p.m. ET, or "overnight"; the
-value is a time with its zone), `text`, and the direction words `dir`
-(rose / fell), `updown`, `abovebelow`, which are chosen from the value's sign.
+value is a time with its zone), `text`, the direction words `dir`
+(rose / fell), `updown`, `abovebelow`, and the combined formats that write a
+signed percent with its direction word: `move` ("fell 2.15%"), `move1`,
+`updown_pct` ("down 2.15%"), `higherlower_pct` ("2.15% lower"),
+`abovebelow_pct` ("2.15% below"). `abs_pct` is only for a size that cannot be
+negative (a typical day's move).
+
+A field's kind (its default format) decides which formats it takes
+(`refs.ACCEPTS`): a return takes `pct`, `pct1`, the direction words and the
+combined formats, never `share`, `text` or `abs_pct`; a count never a percent.
+A reference in a format its field does not take does not render. A field with
+no default (a lead's `value`) takes any number format but `abs_pct`. A typed
+direction word a few words before or after a change (or before any other
+number), in the same clause, must match its sign.
 
 A card's text references only its own card (`card:<its id>`; `pack.cards`
 is refused in prose; rule `cross_card`).
