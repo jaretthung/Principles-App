@@ -63,11 +63,12 @@ def _zip(lines):
 def _session(answers):
     sent = []
 
-    def get(url, timeout=None):
+    def get(url, timeout=None, stream=False):
         sent.append(url)
-        code, body = answers[url]
+        code, body = answers.get(url, (404, ""))
         raw = body if isinstance(body, bytes) else body.encode()
-        return types.SimpleNamespace(status_code=code, content=raw, text=raw.decode("utf-8", "replace"))
+        return types.SimpleNamespace(status_code=code, content=raw, text=raw.decode("utf-8", "replace"),
+                                     headers={"Content-Length": str(len(raw))})
 
     return types.SimpleNamespace(get=get), sent
 
@@ -82,7 +83,7 @@ def test_probe_reports_sizes_matches_and_the_daily_cost():
     assert gkg_probe.probe(s, gdelt.TOPICS, lines.append, clock=lambda: next(ticks)) == 0
     text = "\n".join(lines)
     assert sent == [gkg_probe.LAST_UPDATE, gkg]                    # two requests, nothing else
-    assert "lastupdate.txt: HTTP 200" in text and "GKG download: HTTP 200" in text and "md5 matches" in text
+    assert "lastupdate.txt: HTTP 200" in text and "gkg.csv.zip: HTTP 200" in text and "md5 matches" in text
     assert "3 GKG records" in text and "tariffs: 1 (33.33%); 1 / 0 / 1 / 0; TAX_TARIFFS 1" in text
     assert "estimate for 96 files a day" in text and "minutes" in text and "2,880 files" in text
 
@@ -93,3 +94,28 @@ def test_probe_stops_on_a_refusal_and_keeps_no_address():
     assert gkg_probe.probe(s, gdelt.TOPICS, lines.append) == 1
     assert sent == [gkg_probe.LAST_UPDATE] and "HTTP 429" in lines[0]
     assert "@" not in "\n".join(lines) and "<address>" in "\n".join(lines)
+
+
+def test_a_missing_slot_falls_back_to_the_ones_before_it():
+    """The runner got 404 for the file lastupdate.txt named; the probe then tries the three slots before it."""
+    data = _zip(LINES)
+    base = "http://data.gdeltproject.org/gdeltv2/"
+    named, before = base + "20261130020000.gkg.csv.zip", base + "20261130013000.gkg.csv.zip"
+    assert gkg_probe.earlier_slots(named, 3) == [base + "20261130014500.gkg.csv.zip", before,
+                                                 base + "20261130011500.gkg.csv.zip"]
+    export = base + "20261130020000.export.CSV.zip"
+    s, sent = _session({gkg_probe.LAST_UPDATE: (200, f"9 aa {export}\n10 bb {named}\n"), export: (200, "x" * 9),
+                        before: (200, data)})
+    lines = []
+    assert gkg_probe.probe(s, gdelt.TOPICS, lines.append) == 0
+    text = "\n".join(lines)
+    assert sent == [gkg_probe.LAST_UPDATE, export, named, base + "20261130014500.gkg.csv.zip", before]
+    assert "export file: HTTP 200, Content-Length 9" in text and "trying the 3 slots before it" in text
+    assert "md5" not in text and "3 GKG records" in text      # the md5 listed is for the named file only
+
+
+def test_a_refusal_of_the_file_is_not_retried():
+    named = "http://data.gdeltproject.org/gdeltv2/20261130020000.gkg.csv.zip"
+    s, sent = _session({gkg_probe.LAST_UPDATE: (200, f"10 bb {named}\n"), named: (403, "Forbidden")})
+    assert gkg_probe.probe(s, gdelt.TOPICS, lambda _: None) == 1
+    assert sent == [gkg_probe.LAST_UPDATE, named]

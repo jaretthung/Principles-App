@@ -19,6 +19,7 @@ import time
 import zipfile
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 
 LAST_UPDATE = "http://data.gdeltproject.org/gdeltv2/lastupdate.txt"
 FILES_PER_DAY = 96
@@ -118,6 +119,32 @@ def count_topics(lines: list[str], topics: dict[str, str]) -> tuple[int, dict[st
     return n, out
 
 
+EARLIER_SLOTS = 3
+_STAMP = re.compile(r"(\d{14})(\.gkg\.csv\.zip)$")
+
+
+def earlier_slots(url: str, n: int) -> list[str]:
+    """The same file's URL for the n 15-minute slots before it (GDELT names files YYYYMMDDHHMMSS)."""
+    m = _STAMP.search(url)
+    if not m:
+        return []
+    t = datetime.strptime(m.group(1), "%Y%m%d%H%M%S").replace(tzinfo=UTC)
+    return [url[:m.start()] + (t - timedelta(minutes=15 * k)).strftime("%Y%m%d%H%M%S") + m.group(2)
+            for k in range(1, n + 1)]
+
+
+def _status(session, url: str) -> str:
+    """HTTP status and listed length of a file, without downloading its body."""
+    try:
+        r = session.get(url, timeout=60, stream=True)
+    except Exception as e:  # noqa: BLE001
+        return f"{type(e).__name__}"
+    try:
+        return f"HTTP {r.status_code}, Content-Length {r.headers.get('Content-Length', '?')}"
+    finally:
+        getattr(r, "close", lambda: None)()
+
+
 def probe(session, topics: dict[str, str], out=print, clock=time.monotonic) -> int:
     """Fetch lastupdate.txt and the GKG file it names; print status, sizes, seconds, topic matches, daily cost.
     Returns 0 when the file came back and was read, 1 otherwise."""
@@ -135,20 +162,33 @@ def probe(session, topics: dict[str, str], out=print, clock=time.monotonic) -> i
     if "gkg" not in files:
         out(f"  no GKG file named: {redact(r.text.strip())[:200]!r}")
         return 1
+    for kind in ("export", "mentions"):          # the two other files named: status and size only
+        if kind in files:
+            out(f"{kind} file: {_status(session, files[kind][2])}")
     size, md5, url = files["gkg"]
     out(f"GKG file: {url.rsplit('/', 1)[-1]} ({size:,} bytes listed)")
-    t1 = clock()
-    try:
-        g = session.get(url, timeout=120)
-    except Exception as e:  # noqa: BLE001
-        out(f"GKG download: {type(e).__name__}: {redact(str(e))[:160]}")
-        return 1
-    dl = clock() - t1
-    out(f"GKG download: HTTP {g.status_code}, {len(g.content):,} bytes compressed, {dl:.1f}s")
-    if g.status_code != 200:
+    g, dl = None, 0.0
+    for i, u in enumerate([url, *earlier_slots(url, EARLIER_SLOTS)]):
+        t1 = clock()
+        try:
+            g = session.get(u, timeout=120)
+        except Exception as e:  # noqa: BLE001
+            out(f"GKG download {u.rsplit('/', 1)[-1]}: {type(e).__name__}: {redact(str(e))[:160]}")
+            return 1
+        dl = clock() - t1
+        out(f"GKG download {u.rsplit('/', 1)[-1]}: HTTP {g.status_code}, {len(g.content):,} bytes compressed, "
+            f"{dl:.1f}s")
+        if g.status_code == 200:
+            break
         out(f"  body: {redact(g.text.strip())[:160]!r}")
+        if g.status_code != 404:                  # a refusal (429, 403, ...) is the answer; a 404 may be one slot
+            return 1
+        if i == 0:
+            out(f"  trying the {EARLIER_SLOTS} slots before it")
+    if g is None or g.status_code != 200:
         return 1
-    out(f"  md5 {'matches' if hashlib.md5(g.content).hexdigest() == md5 else 'DOES NOT match'} lastupdate.txt")
+    if u == url:
+        out(f"  md5 {'matches' if hashlib.md5(g.content).hexdigest() == md5 else 'DOES NOT match'} lastupdate.txt")
     t2 = clock()
     try:
         with zipfile.ZipFile(io.BytesIO(g.content)) as z:
