@@ -103,18 +103,32 @@ def reactions_for(p: Panel, event: dict, panel_tickers: list[str] | None = None)
     return rows
 
 
+def closes_on(p: Panel, event: dict) -> list[pd.Timestamp]:
+    """The sessions whose closes end the event's windows: the reacting session (30m and close) and the
+    one after it (next_day). Before or during the session the event's own day reacts; after the close,
+    the next session."""
+    sp = _session_positions(p.dates, event["date"], timing(event.get("time_et")))
+    if sp is None:
+        return []
+    return [p.dates[i] for i in (sp[1], sp[1] + 1) if i < len(p.dates)]
+
+
 def todays_reactions(p: Panel, asof) -> pd.DataFrame:
-    """Reactions for events whose windows touch today: today's events and the prior session's."""
+    """Reactions for the events with a window that closes today: an event before or during today's session
+    (its 30m and close windows), one before or during the prior session (its next_day window), and one after
+    the prior session's close (its close window) or the close before that (its next_day window). An event
+    whose windows all closed earlier belongs to those days' packs, not today's."""
     ev = p.events
     if ev.empty:
         return pd.DataFrame()
     asof = pd.Timestamp(asof).normalize()
     pos = p.dates.searchsorted(asof)
     lo = p.dates[max(0, pos - 2)]
-    ev = ev[(pd.to_datetime(ev["date"]).dt.normalize() >= lo) & (pd.to_datetime(ev["date"]).dt.normalize() <= asof)]
+    d = pd.to_datetime(ev["date"]).dt.normalize()
     rows: list[dict] = []
-    for e in ev.to_dict("records"):
-        rows += reactions_for(p, e)
+    for e in ev[(d >= lo) & (d <= asof)].to_dict("records"):
+        if asof in closes_on(p, e):
+            rows += reactions_for(p, e)
     return pd.DataFrame(rows)
 
 

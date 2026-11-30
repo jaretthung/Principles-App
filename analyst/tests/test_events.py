@@ -126,3 +126,20 @@ def test_a_30_minute_reaction_reads_only_the_reacting_sessions_bars():
     p.intraday = {"SPY": day_bars(idx[1], 500.0)}                          # only another day's bars
     (row,) = events.reactions_for(p, p.events.iloc[0].to_dict(), ["SPY"])
     assert np.isnan(row["r_30m"])
+
+
+def test_a_reaction_is_in_a_days_pack_only_when_one_of_its_windows_closes_that_day():
+    # Fri 2026-11-20 .. Tue 2026-11-24 (the case the owner read on the 24th: Friday's 10:00 UMICH).
+    idx = pd.DatetimeIndex(["2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24"])
+    close = pd.DataFrame({"SPY": [715.87, 689.81, 722.29, 725.0]}, index=idx)
+    ev = pd.DataFrame([
+        {"id": 1, "event_key": "UMICH_SENTIMENT", "date": idx[1], "time_et": "10:00"},     # Friday, in session
+        {"id": 2, "event_key": "XYZ_EARNINGS", "date": idx[1], "time_et": "amc"},         # Friday, after the close
+        {"id": 3, "event_key": "CPI", "date": idx[3], "time_et": "08:30"},                # Tuesday, before the open
+    ])
+    p = Panel(close=close, volume=pd.DataFrame(index=idx), events=ev)
+    on = lambda day: sorted(set(events.todays_reactions(p.asof(day), day)["event_key"]))
+    assert on("2026-11-20") == ["UMICH_SENTIMENT"]                 # its close window
+    assert on("2026-11-23") == ["UMICH_SENTIMENT", "XYZ_EARNINGS"]  # UMICH next_day; earnings close
+    assert on("2026-11-24") == ["CPI", "XYZ_EARNINGS"]             # not UMICH: its windows closed on 11-20 and 11-23
+    assert [str(x.date()) for x in events.closes_on(p, ev.iloc[0].to_dict())] == ["2026-11-20", "2026-11-23"]
