@@ -434,20 +434,32 @@ def test_rendered_fixtures_are_current_and_clean():
     diffs = _fixture_diffs(path, json.loads(json.dumps(fresh)))
     assert not diffs, f"fixtures are stale; regenerate them (see the docstring): {diffs[:10]}"
     for b in fresh["briefs"]:
-        assert b["validator"]["ok"] and not b["validator"]["warnings"], (b["date"], b["validator"])
+        # The one warning a clean brief may carry: a reported cause whose timing code could not check (a
+        # condition with no single time, or the day's cause, which is not timed against one instrument).
+        other = [w for w in b["validator"]["warnings"] if (w["rule"], w.get("verdict")) != ("cause_time", "unchecked")]
+        assert b["validator"]["ok"] and not other, (b["date"], b["validator"])
         assert "{{" not in b["text_final"] and "[?]" not in b["text_final"]
     cards = [c for b in fresh["briefs"] for c in b["rendered"]["cards"]]
     assert {"reported", "inferred", "unexplained"} <= {c["basis"] for c in cards}
+    # every part of the shape the reading view shows (sample.full_shape_draft), and a brief written by code
+    full = next(b["rendered"] for b in fresh["briefs"] if b["rendered"]["day_cause"]["basis"] == "reported")
+    assert {"with_day", "against_day", "unrelated"} <= {c["relation_to_day"] for c in full["cards"]}
+    assert any(c["channel_sourced"] for c in full["cards"]) and full["day_cause"]["channel_sourced"]
+    assert [s["date_status"] for s in full["sources"]] == ["confirmed", "from the link", "not confirmed"]
+    code = [b["rendered"] for b in fresh["briefs"] if b["rendered"]["written_by"] == "code"]
+    assert [r["fallback_reason"] for r in code] == ["guard"]
     assert any(any("facts" in s for s in b["rendered"]["watch_next"]) for b in fresh["briefs"])
     sources = [x for b in fresh["briefs"] for x in b["rendered"]["sources"]]
     assert sources and all(x["synthetic"] is True and "synthetic" not in (x["title"] + x["publisher"]).lower()
                            for x in sources)
     assert not any("|" in b["text_final"] for b in fresh["briefs"])
-    # Synthetic bars give the fixtures each timing status, and the reported cause a checked verdict.
+    # Synthetic bars give the fixtures each timing status, and the reported event cause a checked verdict
+    # (the reported condition, flows, has no single time: unchecked).
     packs = {c["id"]: c for _, pk in sample._packs()[1] for c in pk["cards"]}
     statuses = {c["timing"].get("status") if c["timing"]["applicable"] else "not_applicable" for c in packs.values()}
     assert {"ok", "small_move", "unavailable", "not_applicable"} <= statuses
-    assert [c["cause_fit"]["verdict"] for c in cards if c["basis"] == "reported"] == ["fits"]
+    assert sorted((c["cause_type"], c["cause_fit"]["verdict"]) for c in cards if c["basis"] == "reported") == [
+        ("flows", "unchecked"), ("government_policy", "fits")]
 
 
 def _two_cards(pack):

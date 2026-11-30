@@ -4,14 +4,15 @@
  "briefs": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:110091e46305e279bfd38ac2f1e5fffda04bbbe2be9769f61bfbc1054de1582c",
+   "pack_hash": "sha256:a1a1373e0d0753ae92259ca1f28a4c5ad3da70a989407192d631fcae36dc3d12",
    "draft": {
+    "version": "brief-draft/3",
     "date": "2024-12-03",
     "headline": "{{fact:pack.verdict}}.",
-    "summary": "{{fact:pack.glance.SPY.move}}. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.",
+    "summary": "{{fact:pack.glance.SPY.move}}. This brief was written by code because the spending guard stopped the model run.",
     "day_cause": {
      "reported": "",
-     "reading": "This is a made-up market used for testing, so no news drove the day.",
+     "reading": "This brief was written by code, so the day's cause was not looked for.",
      "basis": "unexplained",
      "cause_type": "none_found",
      "channel": "",
@@ -24,7 +25,7 @@
       "title": "Heavy trading in {{card:volume-ktos.display}}",
       "what_happened": "{{fact:volume-ktos.volume}}; {{fact:volume-ktos.rarity}}.",
       "reported": "",
-      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reading": "This brief was written by code, so no cause was looked for.",
       "basis": "unexplained",
       "cause_type": "none_found",
       "channel": "",
@@ -37,7 +38,7 @@
       "title": "Heavy trading in {{card:volume-xlre.display}}",
       "what_happened": "{{fact:volume-xlre.volume}}; {{fact:volume-xlre.rarity}}.",
       "reported": "",
-      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reading": "This brief was written by code, so no cause was looked for.",
       "basis": "unexplained",
       "cause_type": "none_found",
       "channel": "",
@@ -50,7 +51,7 @@
       "title": "{{fact:streak-jnj-200d.distance}}",
       "what_happened": "{{fact:streak-jnj-200d.distance}}; {{fact:streak-jnj-200d.rarity}}.",
       "reported": "",
-      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reading": "This brief was written by code, so no cause was looked for.",
       "basis": "unexplained",
       "cause_type": "none_found",
       "channel": "",
@@ -63,7 +64,7 @@
       "title": "{{card:own-way-hd.display}} broke from {{card:own-way-hd.lead.detail.driver}}",
       "what_happened": "{{fact:own-way-hd.move}}, while {{fact:own-way-hd.expected}}. {{fact:own-way-hd.gap}}; {{fact:own-way-hd.rarity}}.",
       "reported": "",
-      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
+      "reading": "This brief was written by code, so no cause was looked for.",
       "basis": "unexplained",
       "cause_type": "none_found",
       "channel": "",
@@ -73,14 +74,16 @@
      }
     ],
     "watch_next": "",
-    "sources": []
+    "sources": [],
+    "written_by": "code",
+    "fallback_reason": "guard"
    },
    "rendered": {
     "version": "brief-draft/3",
     "date": "2024-12-03",
-    "pack_hash": "sha256:110091e46305e279bfd38ac2f1e5fffda04bbbe2be9769f61bfbc1054de1582c",
-    "written_by": "model",
-    "fallback_reason": null,
+    "pack_hash": "sha256:a1a1373e0d0753ae92259ca1f28a4c5ad3da70a989407192d631fcae36dc3d12",
+    "written_by": "code",
+    "fallback_reason": "guard",
     "headline": [
      {
       "text": "6 checks flagged, against about 5 expected by chance",
@@ -115,7 +118,7 @@
       ]
      },
      {
-      "text": ". Nothing today stood out from what chance alone would produce. This is a made-up market used for testing."
+      "text": ". This brief was written by code because the spending guard stopped the model run."
      }
     ],
     "watch_next": [],
@@ -129,7 +132,7 @@
      "channel": [],
      "reading": [
       {
-       "text": "This is a made-up market used for testing, so no news drove the day."
+       "text": "This brief was written by code, so the day's cause was not looked for."
       }
      ],
      "reading_label": "Our reading, not confirmed by a source",
@@ -211,7 +214,7 @@
       "channel": [],
       "reading": [
        {
-        "text": "This is a made-up market used for testing, so there is no news to explain it."
+        "text": "This brief was written by code, so no cause was looked for."
        }
       ],
       "reading_label": "Our reading, not confirmed by a source",
@@ -292,7 +295,7 @@
       "channel": [],
       "reading": [
        {
-        "text": "This is a made-up market used for testing, so there is no news to explain it."
+        "text": "This brief was written by code, so no cause was looked for."
        }
       ],
       "reading_label": "Our reading, not confirmed by a source",
@@ -384,7 +387,7 @@
       "channel": [],
       "reading": [
        {
-        "text": "This is a made-up market used for testing, so there is no news to explain it."
+        "text": "This brief was written by code, so no cause was looked for."
        }
       ],
       "reading_label": "Our reading, not confirmed by a source",
@@ -511,7 +514,7 @@
       "channel": [],
       "reading": [
        {
-        "text": "This is a made-up market used for testing, so there is no news to explain it."
+        "text": "This brief was written by code, so no cause was looked for."
        }
       ],
       "reading_label": "Our reading, not confirmed by a source",
@@ -522,7 +525,7 @@
     "sources": [],
     "problems": []
    },
-   "text_final": "6 checks flagged, against about 5 expected by chance.\n\nSPY fell 0.58%. Nothing today stood out from what chance alone would produce. This is a made-up market used for testing.\n\nWhat drove the day: Our reading, not confirmed by a source: This is a made-up market used for testing, so no news drove the day.\n[No cause found]\n\n1. Heavy trading in KTOS\nTrading in KTOS was 4.2 times its 20-day average; trading this heavy had no match in the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. Heavy trading in XLRE\nTrading in XLRE was 3.2 times its 20-day average; trading this heavy came on only 9 of the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. JNJ closed 51.01% below its 200-day average\nJNJ closed 51.01% below its 200-day average; a distance this large came on only 11 of the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. HD broke from XLY\nHD rose 5.44%, while its usual link to XLY pointed to a 0.63% fall. HD finished 6.07 percentage points above what its usual link to XLY implied; a gap this large came on only 13 of the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "6 checks flagged, against about 5 expected by chance.\n\nSPY fell 0.58%. This brief was written by code because the spending guard stopped the model run.\n\nWhat drove the day: Our reading, not confirmed by a source: This brief was written by code, so the day's cause was not looked for.\n[No cause found]\n\n1. Heavy trading in KTOS\nTrading in KTOS was 4.2 times its 20-day average; trading this heavy had no match in the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This brief was written by code, so no cause was looked for.\n[No cause found]\n\n2. Heavy trading in XLRE\nTrading in XLRE was 3.2 times its 20-day average; trading this heavy came on only 9 of the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This brief was written by code, so no cause was looked for.\n[No cause found]\n\n3. JNJ closed 51.01% below its 200-day average\nJNJ closed 51.01% below its 200-day average; a distance this large came on only 11 of the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This brief was written by code, so no cause was looked for.\n[No cause found]\n\n4. HD broke from XLY\nHD rose 5.44%, while its usual link to XLY pointed to a 0.63% fall. HD finished 6.07 percentage points above what its usual link to XLY implied; a gap this large came on only 13 of the past 2,520 trading days, since 2015.\nOur reading, not confirmed by a source: This brief was written by code, so no cause was looked for.\n[No cause found]\n",
    "validator": {
     "ok": true,
     "errors": [],
@@ -546,7 +549,7 @@
   },
   {
    "date": "2024-10-11",
-   "pack_hash": "sha256:00ea40a6465ff9ac35f65270128f0546c852ef12415ddd9d9d40799a97730acd",
+   "pack_hash": "sha256:2f26a6398c90126743a561a58b9f74f504447879369b2e0f8b8a4ddb539c96c9",
    "draft": {
     "date": "2024-10-11",
     "headline": "{{fact:pack.verdict}}. {{card:size-acn.display}} led the day's flags.",
@@ -646,7 +649,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2024-10-11",
-    "pack_hash": "sha256:00ea40a6465ff9ac35f65270128f0546c852ef12415ddd9d9d40799a97730acd",
+    "pack_hash": "sha256:2f26a6398c90126743a561a58b9f74f504447879369b2e0f8b8a4ddb539c96c9",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -1450,7 +1453,7 @@
   },
   {
    "date": "2024-07-16",
-   "pack_hash": "sha256:86c2aee6364ac32899a1c2289dd64dd83ac065c8acaaca419f14cfcba5365849",
+   "pack_hash": "sha256:2e67e2fce1578aeeb7aecc8e273f3a9b1b2497926df40359a7e2907072e93a96",
    "draft": {
     "date": "2024-07-16",
     "headline": "{{fact:pack.verdict}}. {{card:broken-pair-spy-tlt.display}} led the day's flags.",
@@ -1578,7 +1581,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2024-07-16",
-    "pack_hash": "sha256:86c2aee6364ac32899a1c2289dd64dd83ac065c8acaaca419f14cfcba5365849",
+    "pack_hash": "sha256:2e67e2fce1578aeeb7aecc8e273f3a9b1b2497926df40359a7e2907072e93a96",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -2462,7 +2465,7 @@
   },
   {
    "date": "2024-05-07",
-   "pack_hash": "sha256:002a640ac4d4bb4de352da39957a9c9f7b4c9c6a1e90d1407572e6287d0ab437",
+   "pack_hash": "sha256:3864d88badc4820ef6705a9b0464a6c60136fdec8fd1148484288fbaf0e18706",
    "draft": {
     "date": "2024-05-07",
     "headline": "{{fact:pack.verdict}}.",
@@ -2510,7 +2513,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2024-05-07",
-    "pack_hash": "sha256:002a640ac4d4bb4de352da39957a9c9f7b4c9c6a1e90d1407572e6287d0ab437",
+    "pack_hash": "sha256:3864d88badc4820ef6705a9b0464a6c60136fdec8fd1148484288fbaf0e18706",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -2766,19 +2769,26 @@
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
+   "pack_hash": "sha256:97a1937853ca6e06a9e6583665202e08301d2749a4258554460496503dc80033",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
     "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal is {{card:own-way-smh.display}}. This is a made-up market used for testing.",
     "day_cause": {
-     "reported": "",
-     "reading": "This is a made-up market used for testing, so no news drove the day.",
-     "basis": "unexplained",
-     "cause_type": "none_found",
-     "channel": "",
-     "channel_sourced": false,
-     "via": []
+     "reported": "In this synthetic example, new export rules for chips were announced the evening before {{source:1}}.",
+     "reading": "",
+     "basis": "reported",
+     "cause_type": "government_policy",
+     "channel": "In this synthetic example, the rules hit the chip makers that lead the index {{source:1}}.",
+     "channel_sourced": true,
+     "via": [
+      "index"
+     ],
+     "cause_time": {
+      "source": 1,
+      "at": "2023-12-18T18:30:00-05:00",
+      "precision": "minute"
+     }
     },
     "cards": [
      {
@@ -2789,10 +2799,10 @@
       "reading": "",
       "basis": "reported",
       "cause_type": "government_policy",
-      "channel": "In this synthetic example, the rules would cut what chip makers can sell abroad.",
-      "channel_sourced": false,
+      "channel": "In this synthetic example, the rules cut what chip makers can sell abroad {{source:1}}.",
+      "channel_sourced": true,
       "via": [],
-      "relation_to_day": "no_day_driver",
+      "relation_to_day": "with_day",
       "cause_time": {
        "source": 1,
        "at": "2023-12-18T18:30:00-05:00",
@@ -2803,14 +2813,16 @@
       "id": "volume-cper",
       "title": "Heavy trading in {{card:volume-cper.display}}",
       "what_happened": "{{fact:volume-cper.volume}}; {{fact:volume-cper.rarity}}.",
-      "reported": "",
-      "reading": "This is a made-up market used for testing, so there is no news to explain it.",
-      "basis": "unexplained",
-      "cause_type": "none_found",
-      "channel": "",
-      "channel_sourced": false,
-      "via": [],
-      "relation_to_day": "no_day_driver"
+      "reported": "In this synthetic example, funds rebalanced their holdings that day {{source:2}}.",
+      "reading": "",
+      "basis": "reported",
+      "cause_type": "flows",
+      "channel": "In this synthetic example, the rebalancing showed up as heavy trading, as the explainer describes {{source:3}}.",
+      "channel_sourced": true,
+      "via": [
+       "peer"
+      ],
+      "relation_to_day": "against_day"
      },
      {
       "id": "own-way-xlv",
@@ -2823,7 +2835,7 @@
       "channel": "",
       "channel_sourced": false,
       "via": [],
-      "relation_to_day": "no_day_driver"
+      "relation_to_day": "unrelated"
      },
      {
       "id": "own-way-xlf",
@@ -2836,7 +2848,7 @@
       "channel": "",
       "channel_sourced": false,
       "via": [],
-      "relation_to_day": "no_day_driver"
+      "relation_to_day": "with_day"
      }
     ],
     "watch_next": "",
@@ -2847,13 +2859,25 @@
       "publisher": "Example News",
       "synthetic": true,
       "published": "2023-12-18"
+     },
+     {
+      "url": "https://example.com/synthetic/2023/12/18/funds-rebalance-holdings",
+      "title": "Example story: funds rebalance their holdings",
+      "publisher": "Example Wire",
+      "synthetic": true
+     },
+     {
+      "url": "https://example.com/synthetic/rebalancing-explainer",
+      "title": "Example explainer: how funds rebalance",
+      "publisher": "Example Desk",
+      "synthetic": true
      }
     ]
    },
    "rendered": {
     "version": "brief-draft/3",
     "date": "2023-12-19",
-    "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
+    "pack_hash": "sha256:97a1937853ca6e06a9e6583665202e08301d2749a4258554460496503dc80033",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -2915,20 +2939,56 @@
     ],
     "watch_next": [],
     "day_cause": {
-     "basis": "unexplained",
-     "basis_text": "No cause found",
-     "cause_type": "none_found",
-     "channel_sourced": false,
-     "via": [],
-     "reported": [],
-     "channel": [],
-     "reading": [
+     "basis": "reported",
+     "basis_text": "Cause reported by a cited source",
+     "cause_type": "government_policy",
+     "channel_sourced": true,
+     "via": [
+      "index"
+     ],
+     "reported": [
       {
-       "text": "This is a made-up market used for testing, so no news drove the day."
+       "text": "In this synthetic example, new export rules for chips were announced the evening before "
+      },
+      {
+       "text": "[1]",
+       "ref": "{{source:1}}",
+       "path": "source",
+       "value": 1,
+       "format": "source"
+      },
+      {
+       "text": "."
       }
      ],
+     "channel": [
+      {
+       "text": "In this synthetic example, the rules hit the chip makers that lead the index "
+      },
+      {
+       "text": "[1]",
+       "ref": "{{source:1}}",
+       "path": "source",
+       "value": 1,
+       "format": "source"
+      },
+      {
+       "text": "."
+      }
+     ],
+     "reading": [],
      "reading_label": "Our reading, not confirmed by a source",
-     "cause_fit": null,
+     "cause_fit": {
+      "verdict": "unchecked",
+      "reason": "timing does not apply to this card (the day's cause is not timed against one instrument)",
+      "cause": {
+       "from": "source",
+       "source": 1,
+       "label": "source 1",
+       "precision": "minute",
+       "at": "2023-12-18T18:30:00-05:00"
+      }
+     },
      "label": "What drove the day"
     },
     "cards": [
@@ -3046,7 +3106,7 @@
       "basis": "reported",
       "basis_text": "Cause reported by a cited source",
       "cause_type": "government_policy",
-      "channel_sourced": false,
+      "channel_sourced": true,
       "via": [],
       "reported": [
        {
@@ -3065,7 +3125,17 @@
       ],
       "channel": [
        {
-        "text": "In this synthetic example, the rules would cut what chip makers can sell abroad."
+        "text": "In this synthetic example, the rules cut what chip makers can sell abroad "
+       },
+       {
+        "text": "[1]",
+        "ref": "{{source:1}}",
+        "path": "source",
+        "value": 1,
+        "format": "source"
+       },
+       {
+        "text": "."
        }
       ],
       "reading": [],
@@ -3083,7 +3153,7 @@
        "share_after": 1.0,
        "overnight": 0.6499999999999986
       },
-      "relation_to_day": "no_day_driver"
+      "relation_to_day": "with_day"
      },
      {
       "id": "volume-cper",
@@ -3150,21 +3220,51 @@
         "text": "."
        }
       ],
-      "basis": "unexplained",
-      "basis_text": "No cause found",
-      "cause_type": "none_found",
-      "channel_sourced": false,
-      "via": [],
-      "reported": [],
-      "channel": [],
-      "reading": [
+      "basis": "reported",
+      "basis_text": "Cause reported by a cited source",
+      "cause_type": "flows",
+      "channel_sourced": true,
+      "via": [
+       "peer"
+      ],
+      "reported": [
        {
-        "text": "This is a made-up market used for testing, so there is no news to explain it."
+        "text": "In this synthetic example, funds rebalanced their holdings that day "
+       },
+       {
+        "text": "[2]",
+        "ref": "{{source:2}}",
+        "path": "source",
+        "value": 2,
+        "format": "source"
+       },
+       {
+        "text": "."
        }
       ],
+      "channel": [
+       {
+        "text": "In this synthetic example, the rebalancing showed up as heavy trading, as the explainer describes "
+       },
+       {
+        "text": "[3]",
+        "ref": "{{source:3}}",
+        "path": "source",
+        "value": 3,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ],
+      "reading": [],
       "reading_label": "Our reading, not confirmed by a source",
-      "cause_fit": null,
-      "relation_to_day": "no_day_driver"
+      "cause_fit": {
+       "verdict": "unchecked",
+       "reason": "no cause_time given, so the timing of the cause was not checked",
+       "cause": null
+      },
+      "relation_to_day": "against_day"
      },
      {
       "id": "own-way-xlv",
@@ -3291,7 +3391,7 @@
       ],
       "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": null,
-      "relation_to_day": "no_day_driver"
+      "relation_to_day": "unrelated"
      },
      {
       "id": "own-way-xlf",
@@ -3418,7 +3518,7 @@
       ],
       "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": null,
-      "relation_to_day": "no_day_driver"
+      "relation_to_day": "with_day"
      }
     ],
     "sources": [
@@ -3428,16 +3528,49 @@
       "publisher": "Example News",
       "synthetic": true,
       "published": "2023-12-18",
-      "listed": 1
+      "listed": 1,
+      "date": "2023-12-18",
+      "date_status": "confirmed"
+     },
+     {
+      "url": "https://example.com/synthetic/2023/12/18/funds-rebalance-holdings",
+      "title": "Example story: funds rebalance their holdings",
+      "publisher": "Example Wire",
+      "synthetic": true,
+      "listed": 2,
+      "date": "2023-12-18",
+      "date_status": "from the link"
+     },
+     {
+      "url": "https://example.com/synthetic/rebalancing-explainer",
+      "title": "Example explainer: how funds rebalance",
+      "publisher": "Example Desk",
+      "synthetic": true,
+      "listed": 3,
+      "date": null,
+      "date_status": "not confirmed"
      }
     ],
     "problems": []
    },
-   "text_final": "29 checks flagged, against about 5 expected by chance. SMH led the day's flags.\n\nSPY fell 2.15%. The strongest signal is SMH. This is a made-up market used for testing.\n\nWhat drove the day: Our reading, not confirmed by a source: This is a made-up market used for testing, so no news drove the day.\n[No cause found]\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while its usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large came on only 1 of the past 2,520 trading days, since 2014.\nIn this synthetic example, a story about new export rules for chips is the cited cause [1].\nOur reading, not confirmed by a source: In this synthetic example, the rules would cut what chip makers can sell abroad.\n[Cause reported by a cited source]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy came on only 1 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while its usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large came on only 9 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while its usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large came on only 25 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n[1] Example News, “Example story: new export rules for chips”, https://example.com/synthetic/chip-export-rules (synthetic example)\n",
+   "text_final": "29 checks flagged, against about 5 expected by chance. SMH led the day's flags.\n\nSPY fell 2.15%. The strongest signal is SMH. This is a made-up market used for testing.\n\nWhat drove the day: In this synthetic example, new export rules for chips were announced the evening before [1]. In this synthetic example, the rules hit the chip makers that lead the index [1].\n[Cause reported by a cited source]\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while its usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large came on only 1 of the past 2,520 trading days, since 2014.\nIn this synthetic example, a story about new export rules for chips is the cited cause [1]. In this synthetic example, the rules cut what chip makers can sell abroad [1].\n[Cause reported by a cited source]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy came on only 1 of the past 2,520 trading days, since 2014.\nIn this synthetic example, funds rebalanced their holdings that day [2]. In this synthetic example, the rebalancing showed up as heavy trading, as the explainer describes [3].\n[Cause reported by a cited source]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while its usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large came on only 9 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while its usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large came on only 25 of the past 2,520 trading days, since 2014.\nOur reading, not confirmed by a source: This is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n[1] Example News, “Example story: new export rules for chips”, December 18, 2023, https://example.com/synthetic/chip-export-rules (synthetic example)\n[2] Example Wire, “Example story: funds rebalance their holdings”, December 18, 2023 (date from the link), https://example.com/synthetic/2023/12/18/funds-rebalance-holdings (synthetic example)\n[3] Example Desk, “Example explainer: how funds rebalance”, https://example.com/synthetic/rebalancing-explainer (synthetic example)\n",
    "validator": {
     "ok": true,
     "errors": [],
-    "warnings": [],
+    "warnings": [
+     {
+      "where": "day_cause.cause_time",
+      "rule": "cause_time",
+      "verdict": "unchecked",
+      "detail": "timing does not apply to this card (the day's cause is not timed against one instrument)"
+     },
+     {
+      "where": "cards.volume-cper.cause_time",
+      "rule": "cause_time",
+      "verdict": "unchecked",
+      "detail": "no cause_time given, so the timing of the cause was not checked"
+     }
+    ],
     "rejected_spans": {
      "pack_number": 0,
      "external_figure": 0,
@@ -3450,7 +3583,7 @@
     "unverified_names": [],
     "checked": {
      "fields": 26,
-     "references": 26,
+     "references": 31,
      "cards": 4
     }
    }
