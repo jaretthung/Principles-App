@@ -16,7 +16,7 @@ Statement by statement
 2. alter table principles. The existing table is kept, so its rows and the links from principle_tests and predictions stay. It adds:
    - supersedes_id: the principle this one revises. unique (a principle is revised once, the chain stays linear); on delete restrict; not self.
    - in_sample (jsonb): the history score, computed once by the daily job as of the last close at or before created_at.
-   - origin_key (text, date|check_type|subject): which anomaly the claim came from. Survives a re-save of that day (anomaly ids change on every re-save). Filled from origin_anomaly_id on insert when not sent; filled for existing rows by the migration.
+   - origin_key (text, date|check_type|subject): which anomaly the claim came from. Survives a re-save of that day (anomaly ids change on every re-save). Filled from origin_anomaly_id on insert; filled for existing rows by the migration. After migration 20261130000600 (a one-line follow-up, applied after 0500) the browser cannot send it at all: the database always fills it.
 3. principles_on_insert (BEFORE INSERT): test_spec must be a JSON object; fills origin_key.
    - A trigger, not a NOT VALID check: Postgres re-checks those on every update, so an older row with another spec could never be updated again (not even by a re-save's on delete set null). The spec never changes after insert, so an insert check is complete.
 4. principles_keep_fixed (BEFORE UPDATE):
@@ -46,7 +46,7 @@ Statement by statement
    - insert own rows on principles and market_views only if user_id = owner_uid() and the sign-in is not anonymous;
    - update own rows on principles (the grant limits it to status);
    - no delete policy.
-11. Grants: revoke all on the five tables from anon and authenticated; select to authenticated; insert on principles (statement, mechanism, conditions, prediction, test_spec, confidence, type, origin_date, origin_anomaly_id, origin_key, supersedes_id); update (status) on principles; insert on market_views (instrument, benchmark, direction, horizon, reason, cause_type, principle_id).
+11. Grants: revoke all on the five tables from anon and authenticated; select to authenticated; insert on principles (statement, mechanism, conditions, prediction, test_spec, confidence, type, origin_date, origin_anomaly_id, origin_key, supersedes_id; 0600 removes origin_key); update (status) on principles; insert on market_views (instrument, benchmark, direction, horizon, reason, cause_type, principle_id).
 
 Decisions taken (planner, 10:26 and reviewer)
 a. One principles table (existing rows kept). b. in_sample written by the daily job. c. start_date/closes_at by the daily job, rule as above. d. principle_tests, predictions, principle_versions read-only for the owner; predictions.followed waits for its own insert path. e/B2. owner status limited to draft, testing, retired. f. table named market_views. g. db-init refuses a database holding instruments unless --force --database <name>.
@@ -57,7 +57,7 @@ What the front end needs
 Screen 1: a principle form (no model).
 - Claim (statement), required. Mechanism (optional, one line).
 - Test spec from controls, never typed JSON: 1–3 condition rows (series picker: prices, macro, brief labels with "strong only" / "strong or weak"; op; number), target, benchmark for over/under, horizon 1–252 (default 5), expect up/down/over/under. Writes {conditions, target, benchmark, horizon, expect}.
-- Confidence (optional, 0–1). Optional origin: origin_anomaly_id when started from a flag (origin_key fills itself).
+- Confidence (optional, 0–1). Optional origin: origin_anomaly_id when started from a flag (origin_key fills itself; do not send it).
 - Insert into principles with only the granted columns. Only the owner's account can insert; anyone else gets a permission error.
 - Revise: same form prefilled, inserts a new row with supersedes_id = old id. Show "revised" on any row another row supersedes (derived).
 - Read back: in_sample (empty: "scored after tonight's run"), forward record from predictions, side by side, never blended; show label_note when present.

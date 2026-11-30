@@ -611,6 +611,7 @@ def test_owner_writes_principles_and_views_but_never_scores_or_edits_them(pg_url
         refused("insert into principles (user_id, statement) values (%s, 'forged')", (other,))
         refused("insert into principles (statement, in_sample) values ('x', '{}')")
         refused("insert into principles (statement, status) values ('x', 'supported')")
+        refused("insert into principles (statement, origin_key) values ('x', '2026-11-24|size|NVDA')")  # 0600
         refused("update principles set statement = 'edited' where id = %s", (pid,))
         refused("update principles set test_spec = '{}' where id = %s", (pid,))
         refused("update principles set in_sample = '{}' where id = %s", (pid,))
@@ -681,8 +682,8 @@ def test_migration_0500_applies_over_rows_written_before_it():
     try:
         with psycopg.connect(url, autocommit=True) as c:
             c.execute((Path(__file__).parent / "supabase_shim.sql").read_text())
-            before, last = MIGRATIONS[:-1], MIGRATIONS[-1]
-            assert "principles_and_views" in last.name
+            i = next(i for i, m in enumerate(MIGRATIONS) if "principles_and_views" in m.name)
+            before, last, after = MIGRATIONS[:i], MIGRATIONS[i], MIGRATIONS[i + 1:]
             for m in before:
                 c.execute(m.read_text())
             aid = c.execute("insert into anomalies (date, check_type, subject, alpha, flagged) "
@@ -692,6 +693,8 @@ def test_migration_0500_applies_over_rows_written_before_it():
             c.execute("insert into predictions (user_id, principle_id, trigger_date, due_date) "
                       "select user_id, id, '2026-01-02', '2026-01-09' from principles")
             c.execute(last.read_text())
+            for m in after:
+                c.execute(m.read_text())
             assert c.execute("select statement, origin_key from principles where id = %s",
                              (pid,)).fetchone() == ("old", "2026-11-24|size|NVDA")
             assert c.execute("select count(*) from predictions").fetchone()[0] == 1
