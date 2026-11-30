@@ -39,3 +39,15 @@ def test_probe_reads_the_calendar_and_each_series_and_survives_one_failing(monke
     assert res["series"]["UNRATE"]["verdict"] == "no release dates in FRED's calendar"   # no JOBS dates here
     assert ("series/observations", "CPIAUCSL", 4) in calls
     assert "CPIAUCSL" in alfred.render(res)
+
+
+def test_the_report_names_the_release_dates_that_had_no_vintage_that_day():
+    d = pd.Timestamp
+    row = {"event": "HOUSING_STARTS", "first_prints": 24,
+           **alfred.compare([d("2026-10-17").date(), d("2026-11-18").date(), d("2026-11-26").date()],
+                            [d("2026-10-17").date(), d("2026-12-11").date()])}
+    text = alfred.render({"asof": "2026-11-30", "n": 3, "series": {"HOUST": row}})
+    assert "not same day: 2026-11-18 (+23), 2026-11-26 (+15)" in text and "2026-10-17 (" not in text
+    same = alfred.render({"asof": "2026-11-30", "n": 1, "series": {"HOUST": {
+        "event": "HOUSING_STARTS", "first_prints": 1, **alfred.compare([d("2026-10-17").date()], [d("2026-10-17").date()])}}})
+    assert "not same day" not in same

@@ -140,6 +140,11 @@ def similar_move(rets: pd.Series, asof, z_cut: float = 3.0, min_gap: int = 20, m
     return similar_move_z(robust.rolling_robust_z(rets), asof, z_cut, min_gap, min_today)
 
 
+def move_cut(today: float, z_cut: float = 3.0) -> float:
+    """The size (in usual daily swings) a past move needs to count as similar to `today`'s."""
+    return min(max(z_cut, 0.8 * abs(today)), abs(today)) if abs(today) >= z_cut else 0.8 * abs(today)
+
+
 def similar_move_z(z: pd.Series, asof, z_cut: float = 3.0, min_gap: int = 20,
                    min_today: float = 2.0) -> tuple[pd.DatetimeIndex, str]:
     """similar_move on robust z computed once for many days: rolling_robust_z is causal, so
@@ -148,7 +153,7 @@ def similar_move_z(z: pd.Series, asof, z_cut: float = 3.0, min_gap: int = 20,
     today = z.iloc[-1]
     if not np.isfinite(today) or abs(today) < min_today:
         return pd.DatetimeIndex([]), ""
-    cut = min(max(z_cut, 0.8 * abs(today)), abs(today)) if abs(today) >= z_cut else 0.8 * abs(today)
+    cut = move_cut(today, z_cut)
     mask = (z <= -cut) if today < 0 else (z >= cut)
     mask.iloc[-1] = False
     rule = f"{'fell' if today < 0 else 'rose'} at least {cut:.1f} usual daily swings"

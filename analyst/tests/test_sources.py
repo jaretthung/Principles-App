@@ -76,6 +76,17 @@ def test_fred_release_calendar_keeps_key_releases(answer):
     assert list(df["event_key"]) == ["CPI"] and df.at[0, "time_et"] == "08:30"
 
 
+def test_fred_release_names_with_a_statistical_release_code_still_match(answer):
+    # The ALFRED probe (2026-11-30) found no INDUSTRIAL_PRODUCTION dates: FRED names it with its "G.17" code.
+    answer["payload"] = {"release_dates": [
+        {"release_id": 13, "release_name": "G.17 Industrial Production and Capacity Utilization", "date": "2025-04-16"},
+        {"release_id": 998, "release_name": "Industrial Production and Capacity Utilization Survey", "date": "2025-04-16"},
+        {"release_id": 997, "release_name": "Regional Consumer Price Index", "date": "2025-04-16"},
+    ]}
+    df = fred.release_dates("k", "2025-04-01", "2025-04-30")
+    assert list(df["event_key"]) == ["INDUSTRIAL_PRODUCTION"] and df.at[0, "time_et"] == "09:15"
+
+
 def test_treasury_csv():
     csv = 'Date,"1 Mo","3 Mo","2 Yr","10 Yr","30 Yr"\n04/04/2025,4.36,4.32,3.68,4.01,4.41\n04/03/2025,4.35,4.31,3.71,4.06,4.52\n'
     df = treasury.parse(csv)
@@ -268,3 +279,24 @@ def test_gdelt_coverage_stops_after_two_failures_in_a_row_and_names_the_rest(mon
     monkeypatch.setattr(gdelt, "timeline", timeline)
     cov = gdelt.coverage({"a": "A", "b": "B", "c": "C", "d": "D"})
     assert tried == ["A", "B", "C"] and list(cov.columns) == ["a"] and cov.attrs["missing"] == ["b", "c", "d"]
+
+
+def test_a_release_listed_twice_in_a_month_keeps_its_first_date_when_events_are_read():
+    from mca.store import build_panel
+
+    ev = pd.DataFrame([
+        {"event_key": "HOUSING_STARTS", "date": "2026-10-17", "time_et": "08:30"},
+        {"event_key": "HOUSING_STARTS", "date": "2026-10-27", "time_et": "08:30"},   # no HOUST vintage that day
+        {"event_key": "HOUSING_STARTS", "date": "2026-11-18", "time_et": "08:30"},
+        {"event_key": "HOUSING_STARTS", "date": "2026-11-25", "time_et": "08:30"},
+        {"event_key": "JOBLESS_CLAIMS", "date": "2026-11-13", "time_et": "08:30"},   # weekly: every date kept
+        {"event_key": "JOBLESS_CLAIMS", "date": "2026-11-20", "time_et": "08:30"},
+    ])
+    kept = fred.one_per_month(ev)
+    assert [(k, str(d)[:10]) for k, d in zip(kept["event_key"], kept["date"])] == [
+        ("HOUSING_STARTS", "2026-10-17"), ("HOUSING_STARTS", "2026-11-18"),
+        ("JOBLESS_CLAIMS", "2026-11-13"), ("JOBLESS_CLAIMS", "2026-11-20")]
+    prices = pd.DataFrame([{"date": "2026-11-18", "ticker": "SPY", "close": 1.0, "adj_close": 1.0, "volume": 1}])
+    p = build_panel(prices, pd.DataFrame(), pd.DataFrame(), ev)
+    assert sorted(str(d)[:10] for d in p.events.loc[p.events["event_key"] == "HOUSING_STARTS", "date"]) == [
+        "2026-10-17", "2026-11-18"]

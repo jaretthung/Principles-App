@@ -18,8 +18,8 @@ import pandas as pd
 from . import clock
 from .config import Settings
 from .panel import Panel
-from .stats import (analogs, benchmark, candidates, checks, comovement, decompose, events, features, flags, quality,
-                    timing)
+from .stats import (analogs, benchmark, candidates, checks, comovement, decompose, events, features, flags,
+                    past_cases, quality, timing)
 from .stats.types import CheckResult, clean
 
 GLANCE = ["SPY", "QQQ", "IWM", "RSP", "TLT", "HYG", "GLD", "USO", "UUP", "BTC-USD", "SOXX"]
@@ -267,8 +267,11 @@ def attach_timing(result: DailyResult, panel: Panel, sessions: dict[str, dict], 
 def session_info(asof, prior_day) -> dict:
     """Today's regular session and the prior trading day's close, as Eastern times with the zone."""
     o, c = clock.session(asof)
+    nxt = clock.sessions_after(asof, 1)
     out = {"open": clock.iso(o), "close": clock.iso(c), "half_day": clock.is_half_day(asof), "zone": clock.EASTERN,
-           "prior_date": None, "prior_close": None}
+           "prior_date": None, "prior_close": None,
+           # A market view written after this close and before next_close starts at next_close (clock.first_close_after).
+           "next_date": nxt.isoformat(), "next_close": clock.iso(clock.session(nxt)[1])}
     if prior_day is not None:
         out["prior_date"] = pd.Timestamp(prior_day).date().isoformat()
         out["prior_close"] = clock.iso(clock.session(prior_day)[1])
@@ -408,6 +411,12 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
     except Exception as e:  # noqa: BLE001 - a reporting aid must never stop the day's run
         for c in result.cards:
             c["cause_candidates"] = {"items": [], "more": 0, "error": f"{type(e).__name__}: {e}"[:200]}
+    try:
+        past_cases.attach(result.cards, p, asof, exclude=skip)
+    except Exception as e:  # noqa: BLE001 - as above
+        for c in result.cards:
+            c.pop("chart", None)
+            c["past_cases"] = {"label": past_cases.LABEL, "items": [], "error": f"{type(e).__name__}: {e}"[:200]}
     cm_tickers = result.comovement.get("tickers", [])
     if with_relationships and cm_tickers:
         result.relationship_rows = comovement.relationship_rows(rets, tracked_pairs(p, cm_tickers), asof, w.comovement)

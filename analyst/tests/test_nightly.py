@@ -444,7 +444,16 @@ def test_evalpacks_writes_the_packs_and_never_writes_to_the_store(tmp_path, cras
     assert index[1]["pack"] is None and "no stored prices" in index[1]["how"]
     assert json.loads((out / f"{day}.json").read_text())["date"] == day
     assert sorted((p.name, p.read_bytes()) for p in (tmp_path / "cache" / "results").iterdir()) == before
-    assert "nothing saved to the store" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "nothing saved to the store" in said and "PACK " not in said
+    pack = crash.data_pack()
+    first = pack["cards"][0]
+    assert f"  {first.get('display') or first.get('ticker')}: " in said      # each card's candidates, one line
+    assert said.count(" | ") >= len(pack["cards"])
+    # --log-packs: the pack itself in the log, one line, the same as the file
+    assert cli.main(["evalpacks", day, "--reports", str(tmp_path / "rep2"), "--log-packs"]) == 0
+    line = next(x for x in capsys.readouterr().out.splitlines() if x.startswith(f"PACK {day} "))
+    assert json.loads(line.split(" ", 2)[2]) == json.loads((tmp_path / "rep2" / "evalpacks" / f"{day}.json").read_text())
 
 
 def test_cache_store_lists_only_briefs_rendered_from_the_stored_pack(tmp_path, crash):

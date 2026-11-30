@@ -340,3 +340,12 @@ def test_a_view_closes_horizon_sessions_after_its_start():
     assert str(clock.sessions_after("2026-11-25", 5)) == "2026-12-03"
     assert str(clock.sessions_after("2026-12-24", 1)) == "2026-12-28"
     assert str(clock.sessions_after("2026-11-25", 0)) == "2026-11-25"
+
+
+def test_the_pack_says_which_close_a_view_written_after_this_close_starts_at():
+    from mca.pipeline import session_info
+
+    s = session_info(pd.Timestamp("2026-11-25"), pd.Timestamp("2026-11-24"))
+    assert s["next_date"] == "2026-11-27" and s["next_close"] == "2026-11-27T13:00:00-05:00"   # Thanksgiving; half day
+    for written in ("2026-11-25T21:00:00Z", "2026-11-27T17:59:00Z"):      # after the close; before the next one
+        assert str(clock.first_close_after(written)) == s["next_date"]

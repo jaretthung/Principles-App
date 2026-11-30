@@ -44,6 +44,37 @@ def series(series_id: str, key: str, start: str | date | None = None) -> pd.Seri
     return s.sort_index()
 
 
+# Releases FRED lists more than once a month though the agency publishes once: the ALFRED probe (runs
+# 46466596997, 46468885686) found HOUSING_STARTS dated on the 17th-19th, when HOUST gets its new vintage, and
+# again on the 22nd-27th, when it does not. The month's first date is the release; later ones are dropped
+# when events are read (one_per_month), so stored rows need no edit.
+ONE_PER_MONTH = ("HOUSING_STARTS",)
+# Released every week: on about one session in five, so a day "with" one is not set apart by it.
+WEEKLY = ("JOBLESS_CLAIMS",)
+
+
+def one_per_month(events: pd.DataFrame) -> pd.DataFrame:
+    """`events` without the later dates of a ONE_PER_MONTH release within a calendar month."""
+    if events.empty or "event_key" not in events.columns:
+        return events
+    d = pd.to_datetime(events["date"])
+    month = d.dt.to_period("M")
+    first = d.groupby([events["event_key"], month]).transform("min")
+    later = events["event_key"].isin(ONE_PER_MONTH) & (d > first)
+    return events[~later.to_numpy()]
+
+
+def _key_release(name: str | None) -> str | None:
+    """The KEY_RELEASES name this FRED release name is, or None. FRED prefixes some releases with the
+    Federal Reserve's statistical-release code ("G.17 Industrial Production and Capacity Utilization")."""
+    if not name:
+        return None
+    if name in KEY_RELEASES:
+        return name
+    code, _, rest = name.partition(" ")
+    return rest if rest in KEY_RELEASES and code[:1].isalpha() and "." in code else None
+
+
 def release_dates(key: str, start: str | date, end: str | date) -> pd.DataFrame:
     """Scheduled dates of the key releases between start and end."""
     rows, offset = [], 0
@@ -57,8 +88,8 @@ def release_dates(key: str, start: str | date, end: str | date) -> pd.DataFrame:
         offset += 1000
     out = []
     for r in rows:
-        name = r.get("release_name")
-        if name in KEY_RELEASES:
+        name = _key_release(r.get("release_name"))
+        if name:
             k, t = KEY_RELEASES[name]
             out.append({"event_key": k, "name": name, "date": pd.Timestamp(r["date"]), "time_et": t,
                         "source": "fred", "source_url": f"https://fred.stlouisfed.org/releases/calendar"})

@@ -40,10 +40,14 @@ def test_two_calls_research_then_write(pack):
     assert fmt["schema"]["properties"]["cards"]["items"]["properties"]["id"]["enum"] == [c["id"] for c in pack["cards"]]
     assert write["messages"][0]["content"][1]["text"] == writer.facts_text(pack)
     assert writer.RESEARCH_NOTES in write["messages"][0]["content"][2]["text"]
-    # research reads the cards' part of the pack; write the whole pack; both compact
+    # research reads the cards' part of the pack; write the whole pack; both compact, both without the
+    # page-only card keys (chart, past cases)
     first = lambda b: json.loads(b["messages"][0]["content"][0]["text"].split("\n", 1)[1])
-    assert first(write) == json.loads(json.dumps(pack))
-    assert first(research) == json.loads(json.dumps({k: pack[k] for k in writer.RESEARCH_KEYS if k in pack}))
+    view = writer.model_view(pack)
+    assert {k for c in pack["cards"] for k in c} - {k for c in view["cards"] for k in c} == set(writer.NOT_FOR_MODEL)
+    assert {k: v for k, v in view.items() if k != "cards"} == {k: v for k, v in pack.items() if k != "cards"}
+    assert first(write) == json.loads(json.dumps(view))
+    assert first(research) == json.loads(json.dumps({k: view[k] for k in writer.RESEARCH_KEYS if k in view}))
     assert "glance" in pack and "glance" not in first(research) and first(research)["cards"] == first(write)["cards"]
     # no sampling parameters (refused on the current API version)
     for b in (research, write):
@@ -298,3 +302,15 @@ def test_the_high_case_prices_rereads_as_cache_reads_with_a_margin(pack):
     assert "cache-read rate" in cost.ASSUMPTIONS["rereads"]["high"]
     small = writer.build_requests(pack)
     assert small["search_cap"]["why"] is None and small["search_cap"]["used"] == writer.search_cap(len(pack["cards"]))
+
+
+def test_cause_candidates_reach_the_research_step_as_leads_never_as_causes(pack):
+    """The planner, 2026-11-30: the writer gets each card's cause_candidates as leads to search, never as facts;
+    the validator still requires a cited source for anything in `reported` (test_brief)."""
+    research, write = (c["body"] for c in writer.build_requests(pack)["calls"])
+    text = research["messages"][0]["content"][0]["text"]
+    assert text.count('"cause_candidates"') >= len(pack["cards"])            # every card's list is in the prompt
+    assert '"Same-day candidate, not confirmed"' in text or not any(c["cause_candidates"]["items"] for c in pack["cards"])
+    assert "leads to search" in writer.RESEARCH_SYSTEM and "is not a cause" in writer.RESEARCH_SYSTEM
+    system = write["system"][0]["text"] if isinstance(write["system"], list) else write["system"]
+    assert "never state one in `reported` unless a source in the research notes states it" in system

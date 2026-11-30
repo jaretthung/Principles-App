@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from . import corrections
+from .data import fred
 from .panel import Panel
 from .stats.types import clean
 
@@ -160,6 +161,7 @@ def build_panel(prices: pd.DataFrame, macro: pd.DataFrame, meta: pd.DataFrame, e
     if not events.empty:
         events = events.copy()
         events["date"] = pd.to_datetime(events["date"])
+        events = fred.one_per_month(events)
     return Panel(close=close, volume=volume.reindex(close.index), macro=mac, meta=meta,
                  events=events, news_volume=news.dropna(how="all"), corrections=notes)
 
