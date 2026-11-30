@@ -154,7 +154,7 @@ describe("the record-a-call action", () => {
 
 describe("reading a call back", () => {
   it("says where it stands", () => {
-    expect(callStanding({ start_date: null, closes_at: null, scored_at: null, hit: null }).text).toBe("Starts at the next market close");
+    expect(callStanding({ start_date: null, closes_at: null, scored_at: null, hit: null }).text).toBe("Not started yet");
     expect(callStanding({ start_date: "2026-11-30", closes_at: "2026-12-29", scored_at: null, hit: null }).text).toBe("Waiting for the close");
     expect(callStanding({ start_date: "a", closes_at: "b", scored_at: "c", hit: true }).kind).toBe("hit");
     expect(callStanding({ start_date: "a", closes_at: "b", scored_at: "c", hit: false }).kind).toBe("miss");

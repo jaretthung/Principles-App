@@ -167,6 +167,6 @@ export function callStanding(c: Pick<CallRecord, "start_date" | "closes_at" | "s
     if (c.hit === false) return { kind: "miss", text: "Miss" };
     return { kind: "void", text: "Not scored" };
   }
-  if (!c.start_date) return { kind: "starting", text: "Starts at the next market close" };
+  if (!c.start_date) return { kind: "starting", text: "Not started yet" };
   return { kind: "waiting", text: "Waiting for the close" };
 }

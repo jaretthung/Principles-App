@@ -39,14 +39,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 Synthetic data: a made-up market with planted shocks. Nothing here describes real markets.
               </p>
             )}
-            {(mode === "fixtures" || reader?.kind === "user") && <Link className="site-nav__link" href="/calls">Your calls</Link>}
-            {reader?.kind === "user" && (
-              <form action={signOutAction} className="account" data-testid="account">
-                <span className="account__who">
-                  Signed in{reader.email ? <> as <span className="account__email">{reader.email}</span></> : null}
-                </span>
-                <button type="submit" className="button button--quiet">Sign out</button>
-              </form>
+            {(mode === "fixtures" || reader?.kind === "user") && (
+              <div className="site-header__end">
+                <Link className="site-nav__link" href="/calls">Your calls</Link>
+                {reader?.kind === "user" && (
+                  <form action={signOutAction} className="account" data-testid="account">
+                    <span className="account__who">
+                      Signed in{reader.email ? <> as <span className="account__email">{reader.email}</span></> : null}
+                    </span>
+                    <button type="submit" className="button button--quiet">Sign out</button>
+                  </form>
+                )}
+              </div>
             )}
           </div>
         </header>
