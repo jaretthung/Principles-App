@@ -33,7 +33,7 @@ export default async function CallsPage() {
         <ol className="calls__list" data-testid="calls">
           {calls.map((c) => {
             const s = callStanding(c);
-            const move = callMoveText(c.move, c.outcome?.units);
+            const move = callMoveText(c.move, c.outcome?.units, c.benchmark);
             return (
               <li key={c.id} className="call-row" data-testid="call-row" data-standing={s.kind}>
                 <p className="call-row__what">{callText(c)}</p>
@@ -63,6 +63,9 @@ export default async function CallsPage() {
  * The record so far, by horizon. The count always shows; a hit rate and the
  * average moves wait for MIN_SCORED scored calls, since a few calls say little.
  */
+/** Shown when a horizon has both kinds of call: a % move and a difference from a benchmark don't average. */
+const MIXED = "Not averaged: up/down and benchmark calls differ";
+
 function RunningRecord({ lines }: { lines: RecordLine[] }) {
   const span = (h: number) => `${h} ${h === 1 ? "session" : "sessions"}`;
   return (
@@ -92,8 +95,8 @@ function RunningRecord({ lines }: { lines: RecordLine[] }) {
                   {ready ? (
                     <>
                       <td>{num(l.hits, 0)} of {num(l.scored, 0)} ({Math.round((100 * l.hits) / l.scored)}%)</td>
-                      <td className="n">{l.mixedUnits ? "Mixed units" : callMoveText(l.avgHit, l.units) ?? "None"}</td>
-                      <td className="n">{l.mixedUnits ? "Mixed units" : callMoveText(l.avgMiss, l.units) ?? "None"}</td>
+                      <td className="n">{l.mixedUnits ? MIXED : callMoveText(l.avgHit, l.units) ?? "None"}</td>
+                      <td className="n">{l.mixedUnits ? MIXED : callMoveText(l.avgMiss, l.units) ?? "None"}</td>
                     </>
                   ) : (
                     <td colSpan={3} className="record__wait">{num(l.scored, 0)} scored so far</td>

@@ -86,13 +86,20 @@ Open http://localhost:3000/days.
 ## Your call (Phase 3b): the first write path
 
 In a card's panel, above the explanation, the owner can record a market call
-before reading why: up or down, or beating or trailing a benchmark (default
-SPY), over 1, 5, 20 or 60 sessions, with a one-line reason and, optionally,
-a cause type. "Your calls" (`/calls`) lists them newest first, each with its
-start, its close and its result, or "Starts at the next market close" /
-"Waiting for the close" until the daily job dates and scores it. A call is
-never edited or deleted, and the form says so before it is sent.
+before reading why: up or down, or beating or trailing a benchmark, over 1, 5,
+20 or 60 sessions, with a one-line reason and, optionally, a cause type. The
+confirmation says when the call starts: "the close of <date>" from the pack's
+`session.next_close` while that close is ahead, otherwise "the next market
+close". A call is never edited or deleted, and the form says so before it is
+sent.
 
+- **What a call can be about** follows the card's check
+  (`callTargetOf`, from analyst/schema/principles_and_views.md, "For the
+  forms"): a pair card offers only "A beats or trails B"; the fear gauge
+  offers VIX ("index level, not tradable") or SPY; breadth and the
+  equal-weight gap offer RSP against SPY; sector spreads, news and data
+  surprises have nothing the daily job can score, so the form says so.
+  Other cards offer the tickers in their subject.
 - **One table, granted columns only.** The form posts to a Server Action
   (`app/calls/actions.ts`) that inserts into `market_views` with exactly the
   columns the database grants for insert (`lib/calls.ts`, `GRANTED_COLUMNS`),
@@ -105,11 +112,22 @@ never edited or deleted, and the form says so before it is sent.
   anonymously, the action refuses before any insert.
 - **On the synthetic copy** the form shows, switched off, with a note, and
   "Your calls" says there are none.
-- **"Hide the explanation until I've written my call"** is a checkbox under
+- **"Hide the explanation until I've written my call"** is a checkbox above
   the form, remembered per browser (`lib/hide-why.ts`). It marks `<html>`
-  before first paint, so the why, the same-day candidates, the evidence and
-  the tiles' cause lines never flash. Recording a call, or "Show the
-  explanation", opens that card's. Without JavaScript nothing is hidden.
+  before first paint, so the why, the same-day candidates, the evidence, the
+  tiles' cause lines and the day's "What drove the day" never flash; each
+  shows "Explanation hidden until you record a call." with a "Show it"
+  button. Recording a call opens that card's explanation and the day's, and
+  the reveal is remembered for that day. Without JavaScript nothing is hidden.
+
+"Your calls" (`/calls`) lists every call newest first, each with its start,
+its close and its result ("Not started yet" and "Waiting for the close" until
+the daily job dates and scores it). The move is in percentage points: "+1.84%"
+for up or down, "+1.84 pts vs SPY" against a benchmark. Above the list, the
+**running record** has one row per horizon, never blended: it always shows
+how many calls, and no hit rate or average until a horizon has 10 scored
+calls ("3 scored so far"). Averages are left out where up/down and benchmark
+calls are mixed, since their units differ.
 
 ## The written brief (Phase 2)
 
@@ -426,6 +444,11 @@ npm run e2e
     with the withheld notice first, none of the prose, every card saying its
     explanation was held back, and no reason on the page
 
+  For "Your call" on the synthetic copy (`calls.spec.ts`): the form shows,
+  switched off, above the explanation; a pair card offers only a call against
+  the other fund; hiding the explanation hides the cause lines and the day's
+  cause until "Show it", for that card only.
+
   For the fund-index check, one fixture day per state (`benchmark.spec.ts`):
   - a gap today is a compact notice above the cards
   - a gap on an earlier day only is one dated line, its detail in a closed
@@ -442,6 +465,8 @@ npm run e2e
   - the live day list and a day render once signed in, a day with no written
     brief, exactly as before
   - sign-out works
-  - a call is checked, recorded and listed under "Your calls"; a refusal from
-    row level security is shown plainly (`calls-live.spec.ts`)
+  - a call is checked, recorded and listed under "Your calls", with the
+    running record per horizon and moves in percentage points; recording one
+    reveals that card's explanation and the day's; a refusal from row level
+    security is shown plainly (`calls-live.spec.ts`)
   - a live server with a missing setting shows only the setup page

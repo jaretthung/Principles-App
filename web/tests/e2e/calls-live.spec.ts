@@ -42,7 +42,7 @@ test("a call is recorded, said back in words, and listed under Your calls", asyn
   await expect(page.getByRole("heading", { level: 1, name: "Your calls" })).toBeVisible();
   const rows = page.getByTestId("call-row");
   await expect(rows.filter({ hasText: "ACN to beat SPY over 20 sessions" }).first()).toContainText("Not started yet");
-  await expect(rows.filter({ hasText: "SMH to beat SPY over 5 sessions" })).toContainText("Hit, +1.84%");
+  await expect(rows.filter({ hasText: "SMH to beat SPY over 5 sessions" })).toContainText("Hit, +1.84 pts vs SPY");
   await expect(rows.filter({ hasText: "TLT down over 20 sessions" })).toContainText("Waiting for the close");
   // The record by horizon: the count always, no rate below ten scored calls.
   const record = page.getByTestId("running-record");

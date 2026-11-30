@@ -296,6 +296,8 @@ export interface DataPack {
   benchmark?: Benchmark | null;
   news?: NewsCoverage | null;
   completeness?: Completeness | null;
+  /** The pack's session: next_close is the close a call written after this day's close starts at. */
+  session?: { next_date?: string; next_close?: string; half_day?: boolean } | null;
   [key: string]: unknown;
 }
 

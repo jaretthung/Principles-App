@@ -5,7 +5,7 @@ import { getBrief, neighbours } from "@/lib/briefs";
 import type { Card } from "@/lib/types";
 import { configOrError } from "@/lib/config";
 import { cardAnchor, cardId } from "@/lib/describe";
-import { instrumentsOf } from "@/lib/calls";
+import { callTargetOf } from "@/lib/calls";
 import { checkWritten } from "@/lib/written";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
 import { longDate, num } from "@/lib/format";
@@ -181,7 +181,9 @@ export default async function DayPage({ params, searchParams }: Props) {
             call={{
               date,
               cardId: cardId(pack.cards[openCard]!),
-              instruments: instrumentsOf(pack.cards[openCard]!.lead.subject),
+              target: callTargetOf(pack.cards[openCard]!.check, pack.cards[openCard]!.lead.subject),
+              startsAt: pack.session?.next_date && pack.session.next_close
+                ? { date: pack.session.next_date, close: pack.session.next_close } : null,
               benchmarks: pack.glance.map((g) => g.ticker),
               enabled: liveMode,
             }}

@@ -60,10 +60,44 @@ const text = (form: FormData, k: string) => {
   return typeof v === "string" ? v.trim() : "";
 };
 
-/** The instrument a card's call is about: its plain tickers, in order. "PEP:200d" is PEP; "SPY|TLT" offers both. */
+/** The plain tickers in a subject, in order: "PEP:200d" is PEP; "SPY|TLT" is both. */
 export function instrumentsOf(subject: string): string[] {
+  if (subject.startsWith("market:")) return [];
   const out = subject.split("|").map((s) => s.split(":")[0]!.trim().toUpperCase()).filter((s) => TICKER.test(s));
   return [...new Set(out)];
+}
+
+/** What a card's call can be about (analyst/schema/principles_and_views.md, "For the forms", (g)). */
+export interface CallTarget {
+  instruments: string[];
+  /** A word on an instrument, shown beside it: VIX is an index level, not something you can trade. */
+  notes?: Record<string, string>;
+  /** The benchmark to start from, and whether only a call against it makes sense. */
+  benchmark?: string;
+  relativeOnly?: boolean;
+}
+
+const NO_TARGET: CallTarget = { instruments: [] };
+
+export function callTargetOf(check: string, subject: string): CallTarget {
+  switch (check) {
+    case "broken_pair": {
+      const [a, b] = instrumentsOf(subject);
+      return a && b ? { instruments: [a], benchmark: b, relativeOnly: true } : NO_TARGET;
+    }
+    case "fear_gauge":
+      return { instruments: ["VIX", "SPY"], notes: { VIX: "index level, not tradable" } };
+    case "under_surface":
+      return subject === "market:breadth" || subject === "market:equal_weight_gap"
+        ? { instruments: ["RSP"], benchmark: "SPY", relativeOnly: true }
+        : NO_TARGET;
+    case "news_spike":
+    case "data_surprise":
+    case "sector_spread":
+      return NO_TARGET;
+    default:
+      return { instruments: instrumentsOf(subject) };
+  }
 }
 
 /** Checks the form; only the granted columns come out. */
@@ -144,19 +178,23 @@ export interface CallRecord extends CallRow {
   closes_at: string | null;
   move: number | null;
   hit: boolean | null;
-  outcome: { units?: string; void_reason?: string } | null;
+  outcome: { units?: string; void_reason?: string; [k: string]: unknown } | null;
   scored_at: string | null;
 }
 
 export const CALL_RECORD_SELECT =
   "id,created_at,instrument,benchmark,direction,horizon,reason,cause_type,start_date,closes_at,move,hit,outcome,scored_at";
 
-/** The move as the job stored it: percent points, or basis points for a yield or spread. */
-export function callMoveText(move: number | null, units?: string): string | null {
+/** Units the daily job writes: up and down in %, a call against a benchmark in points of difference. */
+export const RELATIVE_UNITS = "percentage points (target minus benchmark)";
+
+/** The move as the job stored it, in percentage points: "+1.84%", or "+1.84 pts vs SPY" against a benchmark. */
+export function callMoveText(move: number | null, units?: string, benchmark?: string | null): string | null {
   if (move === null || !Number.isFinite(move)) return null;
-  const sign = move > 0 ? "+" : move < 0 ? "−" : "";
-  const abs = Math.abs(move);
-  return units === "bp" ? `${sign}${abs.toFixed(1)} bp` : `${sign}${abs.toFixed(2)}%`;
+  const sign = move > 0 ? "+" : move < 0 ? "\u2212" : "";
+  const abs = Math.abs(move).toFixed(2);
+  if (units?.startsWith("percentage points")) return `${sign}${abs} pts${benchmark ? ` vs ${benchmark}` : " vs its benchmark"}`;
+  return `${sign}${abs}%`;
 }
 
 /** Where a call stands, in words. */

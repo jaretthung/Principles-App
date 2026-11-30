@@ -28,12 +28,18 @@ test("a card's panel asks for your call before the explanation; here the form is
   await expectNoA11yViolations(page);
 });
 
-test("the benchmark field shows only for a call against one", async ({ page }) => {
-  await page.goto("/days/2024-07-16?card=" + (await firstCardId(page, "2024-07-16")));
+test("the benchmark field shows only for a call against one; a pair card offers only that", async ({ page }) => {
+  await page.goto("/days/2024-10-11?card=size-acn");
   const call = page.getByTestId("your-call");
-  // A pair card offers both funds.
-  await expect(call.getByRole("group", { name: "About" }).getByRole("radio")).toHaveCount(2);
   await expect(call.getByLabel("Benchmark", { exact: true })).toBeHidden();
+  await expect(call.getByRole("radio", { name: "Up" })).toBeVisible();
+
+  const pair = await firstCardId(page, "2024-07-16");
+  await page.goto(`/days/2024-07-16?card=${pair}`);
+  const pairCall = page.getByTestId("your-call");
+  await expect(pairCall.getByRole("group", { name: "SPY from here" }).getByRole("radio")).toHaveCount(2);
+  await expect(pairCall.getByRole("radio", { name: "Up" })).toHaveCount(0);
+  await expect(pairCall.getByLabel("Benchmark", { exact: true })).toHaveValue("TLT");
 });
 
 test("hiding the explanation is remembered, hides the tiles' cause lines too, and can be undone", async ({ page }) => {

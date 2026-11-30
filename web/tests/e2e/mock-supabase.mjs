@@ -58,7 +58,7 @@ const GRANTED = ["instrument", "benchmark", "direction", "horizon", "reason", "c
 const views = [
   { id: 1, created_at: "2026-11-02T21:30:00Z", instrument: "SMH", benchmark: "SPY", direction: "over", horizon: 5, reason: "Chips led the tape",
     cause_type: "peer_read_through", principle_id: null, start_date: "2026-11-03", closes_at: "2026-11-10", move: 1.84, hit: true,
-    outcome: { units: "%" }, scored_at: "2026-11-10T22:00:00Z" },
+    outcome: { units: "percentage points (target minus benchmark)" }, scored_at: "2026-11-10T22:00:00Z" },
   { id: 2, created_at: "2026-11-27T21:30:00Z", instrument: "TLT", benchmark: null, direction: "down", horizon: 20, reason: "Yields keep rising",
     cause_type: null, principle_id: null, start_date: "2026-11-30", closes_at: "2026-12-29", move: null, hit: null, outcome: null, scored_at: null },
 ];

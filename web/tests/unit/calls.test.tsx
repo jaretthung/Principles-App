@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  CALL_CAUSE_TYPES, FORM_FIELDS, MIN_SCORED, runningRecord, GRANTED_COLUMNS, callMoveText, callStanding, callText, instrumentsOf,
+  CALL_CAUSE_TYPES, FORM_FIELDS, MIN_SCORED, runningRecord, GRANTED_COLUMNS, callMoveText, callStanding, callText, callTargetOf, instrumentsOf,
   parseCall, refusalText, saveCall, type CallRow, type InsertClient,
 } from "@/lib/calls";
 
@@ -43,20 +43,20 @@ describe("a call's form", () => {
   });
 
   it("renders exactly the granted fields, named as the columns", () => {
-    const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" instruments={["SPY", "TLT"]} benchmarks={["SPY", "QQQ"]} enabled />);
+    const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" target={{ instruments: ["VIX", "SPY"], notes: { VIX: "index level, not tradable" } }} benchmarks={["SPY", "QQQ"]} enabled />);
     const names = new Set([...html.matchAll(/ name="([^"]+)"/g)].map((m) => m[1]));
     expect([...names].sort()).toEqual([...FORM_FIELDS].sort());
     expect(html).toContain("A recorded call can’t be edited or deleted");
   });
 
   it("on the synthetic copy shows the form switched off, with a note", () => {
-    const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" instruments={["ACN"]} benchmarks={[]} enabled={false} />);
+    const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" target={{ instruments: ["ACN"] }} benchmarks={[]} enabled={false} />);
     expect(html).toContain('data-testid="call-disabled"');
     expect(html).toMatch(/<fieldset class="call__fields" disabled=""/);
   });
 
   it("says so when a card has nothing to call", () => {
-    const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" instruments={[]} benchmarks={[]} enabled />);
+    const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" target={{ instruments: [] }} benchmarks={[]} enabled />);
     expect(html).toContain("no single fund or stock");
     expect(html).not.toContain("<form");
   });
@@ -92,6 +92,26 @@ describe("checking a call", () => {
     expect(instrumentsOf("PEP:200d")).toEqual(["PEP"]);
     expect(instrumentsOf("SPY|TLT")).toEqual(["SPY", "TLT"]);
     expect(instrumentsOf("tariff headlines")).toEqual([]);
+    expect(instrumentsOf("market:breadth")).toEqual([]);
+  });
+  it("offers each kind of card what the daily job can score", () => {
+    expect(callTargetOf("size", "ACN")).toEqual({ instruments: ["ACN"] });
+    expect(callTargetOf("streak", "PEP:200d")).toEqual({ instruments: ["PEP"] });
+    expect(callTargetOf("broken_pair", "SPY|TLT")).toEqual({ instruments: ["SPY"], benchmark: "TLT", relativeOnly: true });
+    expect(callTargetOf("fear_gauge", "VIX")).toEqual({ instruments: ["VIX", "SPY"], notes: { VIX: "index level, not tradable" } });
+    expect(callTargetOf("under_surface", "market:breadth")).toEqual({ instruments: ["RSP"], benchmark: "SPY", relativeOnly: true });
+    expect(callTargetOf("under_surface", "market:equal_weight_gap")).toMatchObject({ instruments: ["RSP"] });
+    for (const [check, subject] of [["under_surface", "market:sector_spread"], ["news_spike", "tariffs"], ["data_surprise", "CPI"], ["sector_spread", "XLK|XLE"]]) {
+      expect(callTargetOf(check!, subject!).instruments, check).toEqual([]);
+    }
+  });
+  it("names VIX as an index level, and a pair card offers only a call against the other fund", () => {
+    const vix = renderToStaticMarkup(<YourCall date="d" cardId="c" target={callTargetOf("fear_gauge", "VIX")} benchmarks={[]} enabled />);
+    expect(vix).toContain("VIX (index level, not tradable)");
+    const pair = renderToStaticMarkup(<YourCall date="d" cardId="c" target={callTargetOf("broken_pair", "SPY|TLT")} benchmarks={[]} enabled />);
+    expect(pair).not.toContain('value="up"');
+    expect(pair).toContain('value="over"');
+    expect(pair).toMatch(/aria-describedby="[^"]*" name="benchmark" value="TLT"/);
   });
   it("says the call in words", () => {
     expect(callText({ instrument: "ACN", benchmark: null, direction: "up", horizon: 1 })).toBe("ACN up over 1 session");
@@ -159,9 +179,9 @@ describe("reading a call back", () => {
     expect(callStanding({ start_date: "a", closes_at: "b", scored_at: "c", hit: true }).kind).toBe("hit");
     expect(callStanding({ start_date: "a", closes_at: "b", scored_at: "c", hit: false }).kind).toBe("miss");
   });
-  it("prints the move in its units, with a true minus sign", () => {
+  it("prints the move in percentage points, against the benchmark when there is one, with a true minus sign", () => {
     expect(callMoveText(1.844, "%")).toBe("+1.84%");
-    expect(callMoveText(-12.34, "bp")).toBe("−12.3 bp");
+    expect(callMoveText(-0.5, "percentage points (target minus benchmark)", "SPY")).toBe("−0.50 pts vs SPY");
     expect(callMoveText(null)).toBe(null);
   });
 });
@@ -176,7 +196,7 @@ describe("the running record", () => {
     expect(lines[1]).toMatchObject({ avgHit: 2, avgMiss: -1, units: "%", mixedUnits: false });
   });
   it("leaves out a call the job could not score, and averages nothing across units", () => {
-    const [l] = runningRecord([{ horizon: 5, hit: null, move: null, outcome: { units: "%" } }, scored(5, true, 3), scored(5, true, 12, "bp")]);
+    const [l] = runningRecord([{ horizon: 5, hit: null, move: null, outcome: { units: "%" } }, scored(5, true, 3), scored(5, true, 1.2, "percentage points (target minus benchmark)")]);
     expect(l).toMatchObject({ calls: 3, scored: 2, hits: 2, avgHit: null, mixedUnits: true });
   });
   it("waits for ten scored calls before a rate", () => {

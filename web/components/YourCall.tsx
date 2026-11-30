@@ -2,15 +2,18 @@
 import Link from "next/link";
 import { useActionState, useEffect, useId, useState } from "react";
 import { recordCall } from "@/app/calls/actions";
-import { CALL_CAUSE_TYPES, HORIZONS, IDLE, REASON_MAX, callText, causeTypeText, type CallState } from "@/lib/calls";
+import { CALL_CAUSE_TYPES, HORIZONS, IDLE, REASON_MAX, callText, causeTypeText, type CallState, type CallTarget } from "@/lib/calls";
+import { mediumDate } from "@/lib/format";
 import { CALL_RECORDED, DAY_KEY, HIDE_WHY_KEY, reveal, setHideWhy, type CallRecordedDetail } from "@/lib/hide-why";
 
 export interface YourCallProps {
   /** The day and card the call is made from: a recorded call opens their explanations. */
   date: string;
   cardId: string;
-  /** The tickers this card's call can be about; empty when it has none. */
-  instruments: string[];
+  /** What this card's call can be about; no instruments when it has none. */
+  target: CallTarget;
+  /** The close a call written now would start at, from the pack, while it is still ahead. */
+  startsAt?: { date: string; close: string } | null;
   /** Funds to suggest as a benchmark. */
   benchmarks: string[];
   /** False on the synthetic copy: the form shows, disabled, with a note. */
@@ -29,7 +32,8 @@ const DIRECTION_TEXT = [
  * form posting to a Server Action, so it works without JavaScript; the
  * database decides whether it is kept.
  */
-export function YourCall({ date, cardId, instruments, benchmarks, enabled }: YourCallProps) {
+export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled }: YourCallProps) {
+  const { instruments } = target;
   const [state, action, pending] = useActionState<CallState, FormData>(recordCall, IDLE);
   const id = useId();
   const [hide, setHide] = useState<boolean | null>(null);
@@ -54,7 +58,12 @@ export function YourCall({ date, cardId, instruments, benchmarks, enabled }: You
 
   const errors = state.status === "invalid" ? state.errors : {};
   const first = instruments[0]!;
-  const defaultBench = instruments[1] ?? (first === "SPY" ? "" : "SPY");
+  const defaultBench = target.benchmark ?? (first === "SPY" ? "" : "SPY");
+  const directions = target.relativeOnly ? DIRECTION_TEXT.filter(([v]) => v === "over" || v === "under") : DIRECTION_TEXT;
+  const name = (t: string) => (target.notes?.[t] ? `${t} (${target.notes[t]})` : t);
+  // Said at the moment of saving: the pack's next close while it is ahead, else "the next market close".
+  const startText = () =>
+    startsAt && Date.now() < Date.parse(startsAt.close) ? `the close of ${mediumDate(startsAt.date)}` : "the next market close";
   const err = (k: keyof typeof errors) =>
     errors[k] ? <p className="field__error" id={`${id}-${k}-error`}>{errors[k]}</p> : null;
   const described = (k: keyof typeof errors, hint?: string) =>
@@ -88,7 +97,7 @@ export function YourCall({ date, cardId, instruments, benchmarks, enabled }: You
               <legend>About</legend>
               {instruments.map((t, i) => (
                 <label key={t} className="choice__item">
-                  <input type="radio" name="instrument" value={t} defaultChecked={i === 0} /> {t}
+                  <input type="radio" name="instrument" value={t} defaultChecked={i === 0} /> {name(t)}
                 </label>
               ))}
               {err("instrument")}
@@ -96,8 +105,8 @@ export function YourCall({ date, cardId, instruments, benchmarks, enabled }: You
           )}
 
           <fieldset className="choice" aria-describedby={described("direction")}>
-            <legend>{instruments.length === 1 ? `${first} from here` : "Direction"}</legend>
-            {DIRECTION_TEXT.map(([v, label]) => (
+            <legend>{instruments.length === 1 ? `${name(first)} from here` : "Direction"}</legend>
+            {directions.map(([v, label]) => (
               <label key={v} className="choice__item">
                 <input type="radio" name="direction" value={v} /> {label}
               </label>
@@ -167,7 +176,7 @@ export function YourCall({ date, cardId, instruments, benchmarks, enabled }: You
         )}
         {state.status === "saved" && (
           <p className="call__saved">
-            Recorded: {callText(state.row)}. It starts at the next market close.{" "}
+            Recorded: {callText(state.row)}. It starts at {startText()}.{" "}
             <Link href="/calls">See your calls</Link>
           </p>
         )}
