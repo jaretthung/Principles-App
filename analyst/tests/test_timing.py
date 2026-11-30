@@ -30,6 +30,16 @@ def test_eastern_accepts_a_time_with_a_zone():
     assert clock.iso(pd.Timestamp("2026-03-09 14:00", tz="UTC")) == "2026-03-09T10:00:00-04:00"
 
 
+def test_a_closed_day_is_never_a_half_day(monkeypatch):
+    """I. is_half_day says no on any day the exchange is shut, also a one-off closure on a half-day date."""
+    from datetime import date
+
+    for d in ("2026-11-26", "2026-12-25", "2026-07-03", "2021-12-24", "2026-11-28"):  # holidays and a Saturday
+        assert clock.is_half_day(d) is False, d
+    monkeypatch.setattr(clock, "SPECIAL_CLOSURES", clock.SPECIAL_CLOSURES | {date(2026, 11, 27)})
+    assert not clock.is_trading_day("2026-11-27") and clock.is_half_day("2026-11-27") is False
+
+
 @pytest.mark.parametrize("day, half", [
     ("2026-11-27", True), ("2025-11-28", True), ("2024-11-29", True),   # day after Thanksgiving
     ("2026-12-24", True), ("2024-12-24", True), ("2021-12-24", False),  # 2021: a Friday, closed

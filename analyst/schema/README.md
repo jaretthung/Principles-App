@@ -8,6 +8,16 @@ Two JSON shapes cross from the analyst to the reading view.
 `src/mca/brief/schema.py`). Every text field is prose with references where
 numbers go; the writer never types a number or a date.
 
+A typed number is rejected (rule `typed_number`, brief/numbers.py) whether in
+digits or in words: with a unit ("three percent") or as a count ("three of the
+eleven sectors", "a dozen stocks", "two days", "a three-day run"; "one",
+fractions and "Magnificent Seven" are left alone). Index names, filing forms
+and names in the pack keep their digits. A Treasury tenor or one of the
+method's windows (`10-year`, `3-month`, `200-day`) is a name only directly
+before its noun (yield, Treasury, note, bond, bill, rate, average, moving
+average, correlation, window; "the 2-year and 10-year notes" too); "a 20-day
+high", "a 5-year record" or a bare "the 10-year" is a typed number.
+
 | reference | points at |
 |---|---|
 | `{{card:<id>.<path>}}` | a field of the card with that id, e.g. `{{card:size-acn.lead.detail.return}}` |
@@ -15,13 +25,65 @@ numbers go; the writer never types a number or a date.
 | `{{source:N}}` | entry N (from 1) of the draft's `sources` |
 
 An optional `|format` picks how code writes the value: `pct` (+1.23%, with a
-real minus sign), `abs_pct`, `pct1`, `share` (99.9%), `yield` (4.25%), `bp`,
+real minus sign), `pct1`, `share` (99.9%), `yield` (4.25%), `bp`, `abs_bp`,
 `int`, `abs_int`, `about` (about 5: the default for expected counts, which are
-estimates), `num1`, `num2`, `times` (3.2×), `one_in` (1 in 2,520),
+estimates), `num1`, `num2`, `abs_num1`, `times` (3.2×), `one_in` (1 in 2,520),
 `portion` (a part of a whole that can be negative: 62%, −20%),
 `date` (June 26, 2026), `year`, `time` (2:05 p.m. ET, or "overnight"; the
-value is a time with its zone), `text`, and the direction words `dir`
-(rose / fell), `updown`, `abovebelow`, which are chosen from the value's sign.
+value is a time with its zone), `text`, the direction words `dir`
+(rose / fell), `updown`, `abovebelow`, and the combined formats that write a
+signed percent with its direction word: `move` ("fell 2.15%"), `move1`,
+`updown_pct` ("down 2.15%"), `higherlower_pct` ("2.15% lower"),
+`abovebelow_pct` ("2.15% below"). `abs_pct` is only for a size that cannot be
+negative (a typical day's move).
+
+A field's kind (its default format) decides which formats it takes
+(`refs.ACCEPTS`): a return takes `pct`, `pct1`, the direction words and the
+combined formats, never `share`, `text` or `abs_pct`; a count never a percent.
+A reference in a format its field does not take does not render. A field with
+no default (a lead's `value`) takes any number format but `abs_pct`. A typed
+direction word a few words before or after a change (or before any other
+number), in the same clause, must match its sign.
+
+A card's text references only its own card (`card:<its id>`; `pack.cards`
+is refused in prose; rule `cross_card`).
+
+**Whose number is it (fail closed).** Every value belongs to an instrument,
+per field: a card's values to its instrument (a broken pair's to both
+members), a pair's `return_a` to member a and `return_b` to member b, an
+own-way card's `expected` to its driver; in the pack, a value under a record
+with a `ticker` (`glance[ticker=SPY].return`, `sector_table[ticker=XLV].return`)
+or under a key that is a ticker belongs to that ticker, and
+`macro_glance.vix` to VIX. Other pack values (the flag count, a feature)
+belong to no instrument. Text values (a time, a label) count like numbers. In
+any sentence that carries an owned value:
+
+1. every instrument named in the sentence must own a value in it (rule
+   `unowned_name`), and every value's owner must be named *before* the value in
+   that sentence (rule `unpaired_value`). A name is a name reference
+   (`.display`, `.ticker`, a pair's `a`/`b`, a driver, a pack record's
+   `.ticker`) or a ticker, fund, index or company name typed by hand, from the
+   universe, the day's cards and pack and the stored instruments table ("SPY",
+   "the S&P 500", "Health Care", "Apple"). A name after its value does not count.
+2. no contrast or exclusion word anywhere in it (rule `contrast`): unlike,
+   except, other than, rather than, not (and words ending in n't), whereas,
+   while, than, versus/vs, peer(s), rest, others, every other, itself.
+   Comparisons go in separate sentences, one instrument's numbers each.
+
+In a card's own text, a sentence that names no instrument speaks for that card
+and may carry only the card's own values (not its driver's `expected`, not a
+member's return). Sentences end at `.`, `!` or `?` (and any closing quote or
+bracket) followed by a space and a non-lower-case character; "the U.S. Every
+fund" therefore splits, a false rejection accepted.
+
+Known limits, which code cannot close: a company or instrument outside those
+lists, or an implied subject ("the fund", "chipmakers"), is not recognised as
+a name. The validator lists the capitalised words, other than a sentence's
+first word and a few fixed ones (ET, U.S., Fed, Treasury ...), in sentences
+with an owned value as `unverified_names` (not an error), and the writer's
+evaluation harness counts them per brief for a person to read. Tickers of one
+letter (V, F, C) are not matched when typed, so the writer names those by
+reference (`{{card:<id>.display}}`) only.
 
 A card is named in prose by `{{card:<id>.display}}` ("SPY and TLT", "PEP",
 "market breadth"). Its raw `subject` ("SPY|TLT", "PEP:200d") is an id: a
@@ -31,15 +93,27 @@ reference to it, to `lead.subject` or to `members`, or to any value with a
 Each source may carry `"synthetic": true`, in test fixtures only; a live
 brief never sets it. Titles and publishers do not say "(synthetic)".
 
+**Cause time.** A card may carry `cause_time`, when its cause became public, as
+data: `{"event": "<event_key>"}` (an event in the pack's `events_today` or
+`events_prior`; the schema for a day lists the keys), or
+`{"source": N, "at": "2024-10-23T16:05:00-04:00", "precision": "minute"}`
+(`"precision": "day"` with a date when the source gives only a date). Give it
+whenever `basis` is `reported`. Code compares it with the card's `timing` and
+the pack's `session` (`src/mca/brief/cause.py`; cut-offs in
+`stats/timing.py` RULES) and puts the verdict on the rendered card.
+
 ## 2. The rendered brief (what the reading view shows)
 
 Sample data: `../fixtures/rendered-briefs.json`, built from the synthetic
 market for the five days `web/fixtures/briefs.json` uses (hand-written drafts,
 no model). Across the five: a cited cause, an inferred one, unexplained ones,
 and a watch-next line with a value in it. Beside it,
-`../fixtures/rendered-briefs-invalid.json` holds two briefs that must be
+`../fixtures/rendered-briefs-invalid.json` holds three briefs that must be
 withheld (`withheld_because`: `render_problems`, a non-empty `problems` list;
-`validator_errors`, rendered cleanly but `validator.ok` false). Regenerate both
+`validator_errors`, rendered cleanly but `validator.ok` false;
+`cause_after_close`, a reported cause timed after the close). The fixture
+packs carry synthetic 5-minute timing, so cards show each timing status (ok,
+small_move, unavailable, not applicable). Regenerate both
 with
 `python -c "from mca.brief import sample; sample.write_fixtures('fixtures/rendered-briefs.json')"`
 from `analyst/`; tests fail if either goes stale (floats are compared within
@@ -63,12 +137,20 @@ displaying with it.
       "pack_hash": "sha256:…",     // the stored hash of the pack (briefs.pack_hash)
       "draft": { ... },            // the draft as written (shape 1), kept so a brief can be re-rendered
       "rendered": {
-        "version": "brief-draft/1",
+        "version": "brief-draft/3",
         "date": "2024-12-03",
         "pack_hash": "sha256:…",   // the pack this was rendered from; must equal the stored one
         "headline":   [Segment],   // one sentence
         "summary":    [Segment],
         "watch_next": [Segment],   // may be []
+        "written_by": "model",     // or "code" (the nightly writer's fallback); then fallback_reason says why
+        "fallback_reason": null,
+        "day_cause": {             // what drove the day, shown after the summary under its label
+          "label": "What drove the day", "basis": "reported", "basis_text": "…",
+          "cause_type": "government_policy", "channel_sourced": false, "via": ["rates"],
+          "reported": [Segment], "channel": [Segment], "reading": [Segment],
+          "reading_label": "Our reading, not confirmed by a source", "cause_fit": {…}
+        },
         "cards": [                 // the data pack's order, one per pack card
           {
             "id": "volume-ktos",   // the pack card's id: join on it for the evidence panels
@@ -76,18 +158,35 @@ displaying with it.
             "display": "KTOS",     // the name prose uses ("SPY and TLT" for a pair)
             "ticker": "KTOS",      // null for a pair or the whole market (also null in the pack)
             "basis": "unexplained",           // reported | inferred | unexplained
-            "basis_text": "No cause found",   // the label to show beside the explanation
+            "basis_text": "No cause found",   // the label to show beside the cause
             "title":         [Segment],
             "what_happened": [Segment],
-            "explanation":   [Segment]
+            "reported":      [Segment],   // may be []: every sentence cites a source or is a fact
+            "channel":       [Segment],   // one sentence: how the cause reached the card; [] for none_found
+            "channel_sourced": false,     // true: show it with `reported`; false: with the reading
+            "reading":       [Segment],   // may be []: the writer's reading, shown under reading_label
+            "reading_label": "Our reading, not confirmed by a source",
+            "cause_type": "none_found",   // one of the 13 types below
+            "relation_to_day": "no_day_driver",   // with_day | against_day | unrelated | no_day_driver
+            "via": [],                    // data only, never shown as text: rates, dollar, oil, credit,
+                                          // volatility, peer, index
+            "cause_fit": {         // null unless basis is reported (or inferred with a cause_time)
+              "verdict": "fits",   // fits | too_late | unclear | unchecked | stale | after_close
+              "reason": "a cause before the open, and 65% of the move came overnight",
+              "cause": {"from": "source", "source": 1, "label": "source 1", "precision": "minute",
+                        "at": "2023-12-18T18:30:00-05:00"},   // or "date" for day precision
+              "share_after": 1.0, "overnight": 0.65          // when the timing was checked
+            }
           }
         ],
         "sources": [{"url": "...", "title": "...", "publisher": "...", "published": "2023-12-19",
+                     "listed": 1,           // its number in the draft; the list is in first-cited order
+                     "date": "2023-12-19", "date_status": "confirmed",   // live briefs only (shape change 8)
                      "synthetic": true}],   // synthetic: fixtures only
         "problems": []             // renderer problems; never publish a brief with any
       },
       "text_final": "...",         // the same brief as plain text, from the same render
-      "validator": {"ok": true, "errors": [], "warnings": [], "checked": {...}}
+      "validator": {"ok": true, "errors": [], "warnings": [], "unverified_names": [], "checked": {...}}
     }
   ]
 }
@@ -109,3 +208,207 @@ A **Segment** is either plain text or a value code wrote:
 Joining every segment's `text` gives the plain sentence. A value segment can
 be styled or given a tooltip from `path` and `value`; a `format: "source"`
 segment links to `sources[value - 1]`.
+
+**Cause-fit verdicts.** `too_late` and `after_close` on a `reported` card are
+validator errors (the brief is withheld). `unclear`, `unchecked` (no
+cause_time, or the move could not be timed) and `stale` (public before the
+prior close) are warnings: show the brief, and say beside the cause that
+the timing of the cause was not confirmed, with `reason`.
+
+**Pack sections used here.** `session` {open, close, half_day, zone,
+prior_date, prior_close} (Eastern times with the zone); `events_prior` (the
+prior trading day's calendar events, e.g. earnings after that close); `news`
+{topics, with_data_today, missing_today, note} says which news-coverage topics
+had no data for the day, so a quiet news-spike check is not read as "nothing
+spiked" when a topic was never fetched.
+
+## Shape changes since 66bb00c
+
+A running list for the reading view, newest last. Regenerate `web/fixtures`
+from `../fixtures/` after reading it.
+
+1. **d6cf0df: cause fit.** Draft cards take `cause_time` (above). Rendered
+   cards gain `cause_fit` {verdict, reason, cause, share_after, overnight},
+   null unless the basis is reported (or inferred with a cause_time). The pack
+   gains `session` {open, close, half_day, zone, prior_date, prior_close} and
+   `events_prior` (the prior trading day's events). The fixture packs now carry
+   card `timing` in every status: ok, small_move, unavailable, and not
+   applicable. The invalid fixtures gain a third brief, `withheld_because`:
+   `cause_after_close`.
+2. **92f8697: held-back tickers.** A `data_quality` row can now come from a
+   failed history re-fetch after a split or dividend. Its `reason` says so,
+   and its `return` may be null. Held-back names are left out of the checks,
+   as before.
+3. **324ae6d: screen = ranked set.** `data_quality` can list S&P 500 members
+   outside the universe. `index_drivers`, `movers_by_rarity` and `edges` never
+   list a held-back name.
+4. **news check status.** `news` gains `check`: "ran",
+   "partial" or "did_not_run". Key the display on it, not on the note's
+   wording. On "did_not_run", the note reads "The news-spike check did not
+   run today: … No news flag today does not mean news was quiet." Show it
+   wherever the checks are listed, so that the absence of a news flag is
+   never read as quiet news.
+5. **completeness (G).** The pack gains `completeness` {complete, reasons}.
+   `complete` is true only when every fetch for the day succeeded and nothing
+   was held back. It is false with one reason per failure (a FRED series, the
+   split and dividend list, an intraday request ...), and null with a note on
+   a pack not made by the daily run. Show `reasons` with the data-quality
+   notes. A later schedule entry recomputes an incomplete day, so it can turn
+   complete the same evening. The news-coverage gap is not counted here: it
+   is in `news.check`.
+   G2 adds: a non-US symbol (VIX, the FX pairs, bitcoin, which trade every
+   NYSE day) with no row for the run day; US names with no close today in the
+   bulk file (named, and held back from the checks); an FOMC page fetched
+   with no meeting parsed. A source that refuses for good (a 4xx other than
+   429) is named as possibly discontinued, delisted or renamed. An optional
+   source with no key is not a failure: `completeness.not_configured` lists
+   it (today only Finnhub earnings, when FINNHUB_API_KEY is unset), and the
+   day can still be complete.
+
+   Known gap: if the split and dividend list fails on all three entries, the
+   saved day says so, and a name that went ex-dividend that day carries the
+   dividend in its return (nothing else in the day's data shows which names
+   went ex-dividend).
+6. **held back everywhere (H).** A held-back name (from the screen or found
+   before scoring) now reaches no part of the day: not the cards or their
+   splits, `glance`, `sector_table`, `index_drivers`, `movers_by_rarity`,
+   `comovement`, `features` (breadth), `reactions`, `benchmark`, `edges`, nor
+   the relationship rows. Its row in those lists may be missing or carry a
+   null return; show "held back" from `data_quality`. The pack gains
+   `held_back` {ticker: reason}, the names held back for a reason found before
+   scoring (the screen's suspects are found again from the prices), so a
+   re-analysis of the stored day holds the same names back.
+7. **facts.** Draft prose states values only through `{{fact:<name>}}`. A
+   rendered fact segment is {text, ref, facts: [{path, value, format}]}:
+   `text` is the whole clause, written by code, and `facts` lists every pack
+   path it read (a derived value such as a member count lists its source
+   path with format `count`). Value refs `{{card:…}}`/`{{pack.…}}` and formats
+   no longer appear in model prose; name-only refs (display, ticker, label,
+   driver, a, b, sector, sector_fund, name) and `{{source:N}}` do. Card
+   `lead.detail` gains `avg_days` (volume), `corr_days` (broken_pair) and
+   `ma_days` (the 200-day streak) so windows are stated from the pack.
+
+   Wording: the size check's `typical` is a robust standard deviation
+   (1.4826 × the median absolute deviation), not a typical day's move: the
+   median day moves about 0.68 of it. Any label that calls it "typical move"
+   must become **usual daily swing**, defined once in the view as a robust
+   standard deviation: about two days in three stay within it. The size
+   card's multiple is the flag's own |z|, counted from the median day
+   ("8.2 usual daily swings from its median day"), so it matches the number
+   the card shows.
+
+8. **cause split, wording, source order (brief-draft/2).** A draft card's
+   `explanation` is replaced by two fields. `reported`: every sentence cites a
+   source or is a fact sentence (validator rule unsourced_report). `reading`:
+   the writer's own inference and negative findings, holding only the card's
+   own facts (reading_facts), shown under the fixed label
+   "Our reading, not confirmed by a source" (`reading_label` on each rendered
+   card; the plain text prints it before the reading). Either may be empty,
+   not both; basis "reported" needs a source in `reported`, and "inferred"
+   or "unexplained" needs a `reading`. Rendered cards carry `reported` and
+   `reading` segments in place of `explanation`.
+
+   Code shortens a fact's second mention of its instrument in a paragraph, when
+   that instrument is the last one named ("its usual daily swing", "a move this
+   large came on only ...", "the gap" for the long own-way phrase). The segment
+   then carries `full_text` with the long form; `text` is what is shown.
+
+   Sources are numbered in the order the reader first meets them (headline,
+   summary, each card's title, what_happened, reported, reading, then watch
+   next); a never-cited source comes last. `sources` is in that order, each
+   with `listed` (its number in the draft). A citation segment's `value` is
+   the rendered number. On a live brief each source has `date` (ISO, when the
+   search result gave a date) and `date_status` ("confirmed" or "not
+   confirmed": the search gave only a relative age, so no date is shown).
+   Titles are shown as given, in quotation marks after the publisher.
+
+   New fact `pack.next`: every scheduled next event, those at the same time in
+   one clause. Two or more `pack.next_event.*` facts in one field are an error
+   (next_split). The split fact says "points" once; two facts joined by a bare
+   comma are an error unless the facts form a list ending in "and"
+   (comma_splice).
+
+9. **cause type, channel, via (brief-draft/3).** Each draft card adds
+   `cause_type`, `channel` and `channel_sourced` (required) and `via`
+   (optional), and each rendered card carries them, so causes can be counted
+   across days and joined in the app to what followed.
+
+   `cause_type`, one per card, the main cause:
+   - about the company: `own_results`, `own_news`, `deal`, `analyst_rating`,
+     `peer_read_through`;
+   - about the market: `economic_data`, `central_bank`, `government_policy`,
+     `geopolitical`, `rates_or_dollar`, `commodity`, `flows`;
+   - `none_found`.
+
+   Rules (validator rule cause_type): `none_found` if and only if basis is
+   `unexplained`. The first nine are events: a reported one gives `cause_time`.
+   `rates_or_dollar`, `commodity` and `flows` are conditions with no single
+   time; one with no source is `inferred`. Tie-break: when a data release, a
+   central bank, a policy or a geopolitical event moved yields, the dollar or
+   a commodity, and that move hit the card, the type is the origin (one of the
+   four) and the path goes in `via`; `rates_or_dollar` and `commodity` only
+   when no origin was found or sourced. There is no secondary type.
+
+   `channel` (rule channel): one sentence on how the cause reached the card;
+   empty if and only if `none_found`. With `channel_sourced` it cites the
+   source that states it and is read after `reported`; without it, it cites
+   nothing, takes only the card's own facts, and is shown with the reading
+   under `reading_label`. The plain text prints it that way.
+
+   `via` (rule via): zero or more of rates, dollar, oil, credit, volatility,
+   peer, index, each once; empty for `none_found`. Checked only against the
+   list; never rendered as text.
+
+   Code also shortens a clause led by its instrument inside a sentence ("XLU
+   fell 5.56% and it beat SPY by ..."); a sentence still starts with the name.
+
+   **The day's cause.** A draft adds `day_cause` (required), before the
+   cards: what drove the market as a whole, with the same fields and rules as
+   a card's cause (reported, reading, basis, cause_type, channel,
+   channel_sourced, via, cause_time), only the market types
+   (`economic_data` to `flows`, or `none_found`), and the pack's facts only
+   (rules day_cause, day_facts). The rendered brief carries `day_cause`
+   (segments like a card's cause, plus `label`: "What drove the day", and its
+   `cause_fit`, which can only say after_close, stale or unchecked: the day
+   is timed against no single instrument), shown after the summary.
+
+   Each card adds `relation_to_day` (required): `with_day`, `against_day`,
+   `unrelated`, or `no_day_driver`, which goes with a day_cause of
+   `none_found` and only with it (rule relation_to_day). Stored for counting.
+
+   **Who wrote it.** The rendered brief carries `written_by` ("model", or
+   "code" for a brief the nightly writer wrote without the model) and
+   `fallback_reason` (null, or incomplete, guard, failed, unreachable). The
+   reading view should label a code-written brief.
+
+   **Source dates.** `date_status` takes a third value, "from the link": the
+   search gave no date, and the date is the one in the link's path
+   (/2025/04/04/ or /2025-04-04/); the plain text says "(date from the link)".
+   A search result's relative page age is never used.
+
+## Running a day by hand
+
+If no entry saved a trading day, or it is still incomplete the next morning
+(for example a 00:15 UTC entry that GitHub started after 22:00 ET, which the
+gate skips), run the Daily close workflow by hand with that date as `date`.
+It fetches and recomputes. The day's derived rows (anomalies, analogs,
+relationships, the event reactions of the day's events) are replaced in one
+transaction with the briefs row last; prices, macro and events are upserted
+and never deleted. A 30-minute event reaction or a card timing that an
+earlier save measured is kept when the recompute has no bars for it. The last
+schedule entry (00:15 UTC) and a run by hand pass `--final`: an incomplete
+day's last log line then says nothing retries, gives this command, and names
+any reason the earlier entry also saved.
+
+## After migration 20261129000400 is applied
+
+The owner applies it, with a lock timeout and outside 18:00 to 19:00 ET.
+Then re-save each day saved before it, once: 2026-11-24 and 2026-11-27. Run
+the Daily close workflow by hand for each date. The re-save stores the pack
+hash, and for 11-24 it also fills the 30-minute event reactions the first run
+missed. It is idempotent.
+
+Until a day is re-saved, its row has no `pack_hash`, and `save_brief` refuses
+it ("no stored pack_hash ... re-save the day first"), so no brief can be
+stored against a pack it cannot name. Nothing is written and no row lock is
+left behind.

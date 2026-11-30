@@ -10,15 +10,15 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
+from . import clock
 from .config import Settings
 from .data import eodhd, finnhub, fomc, fred, gdelt, sp500, stooq, tiingo, treasury
-from .data.http import SourceError
+from .data.http import ClientError, SourceError
 from .panel import MACRO_SERIES
 from .pipeline import DailyResult, attach_timing, run_day
 from .report import render
-from .stats import benchmark
+from .stats import benchmark, quality, timing
 from .stats import events as ev_stats
-from .stats import quality, timing
 from .store import Store, macro_long, prices_long
 from .universe import BY_TICKER, universe_meta
 
@@ -26,8 +26,9 @@ log = logging.getLogger(__name__)
 ET = ZoneInfo("America/New_York")
 
 
-def today_et() -> date:
-    return datetime.now(ET).date()
+def today_et(now: datetime | None = None) -> date:
+    """The New York date: the 00:15 UTC schedule entry falls on the previous New York evening."""
+    return (now or datetime.now(ET)).astimezone(ET).date()
 
 
 def symbol(ticker: str) -> str:
@@ -63,7 +64,56 @@ def build_instruments(log_fn=print) -> pd.DataFrame:
     meta["exchange"] = [exchange(t) for t in meta.index]
     log_fn(f"lookup table: {int(meta['is_sp500'].sum())} S&P 500 members, "
            f"{int(meta['index_weight'].notna().sum())} with index weights")
+    meta.attrs["members_fetched"] = True
     return meta
+
+
+MEMBERS_MIN, MEMBERS_MAX = 480, 520   # a fetched S&P 500 list outside this is not trusted to clear flags
+MAX_UNFLAG = 15                        # more departures than this in one rebuild is refused, not applied
+
+
+class MembershipError(RuntimeError):
+    """A rebuild would unflag more S&P 500 members than one rebuild plausibly should."""
+
+
+def save_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> None:
+    """Upsert the lookup table, keeping is_sp500 equal to the current member list.
+
+    Flags are cleared only when the member list was fetched and holds MEMBERS_MIN to MEMBERS_MAX names;
+    otherwise every stored flag is kept. A rebuild that would unflag more than MAX_UNFLAG names raises
+    MembershipError and writes nothing. Every flag change is logged, both ways. Rows are never deleted.
+    """
+    old = store.instruments()
+    was = (old["is_sp500"].fillna(False).astype(bool) if not old.empty and "is_sp500" in old.columns
+           else pd.Series(dtype=bool))
+    new = meta.copy()
+    new["is_sp500"] = new["is_sp500"].fillna(False).astype(bool) if "is_sp500" in new.columns else False
+    n_members = int(new["is_sp500"].sum())
+    trusted = bool(meta.attrs.get("members_fetched")) and MEMBERS_MIN <= n_members <= MEMBERS_MAX
+    if not trusted:
+        if meta.attrs.get("members_fetched"):
+            log_fn(f"  the fetched S&P 500 list has {n_members} names, outside {MEMBERS_MIN}-{MEMBERS_MAX}: "
+                   "no flag is cleared")
+        keep = [t for t in new.index if t in was.index and was[t] and not new.at[t, "is_sp500"]]
+        new.loc[keep, "is_sp500"] = True
+    else:
+        gone = was.index[was & ~was.index.isin(new.index)]
+        if len(gone):
+            rows = old.loc[gone].copy()
+            rows["is_sp500"] = False
+            new = pd.concat([new, rows[[c for c in new.columns if c in rows.columns]]])
+    before = was.reindex(new.index).fillna(False).astype(bool)
+    off = sorted(new.index[before & ~new["is_sp500"]])
+    on = sorted(new.index[~before & new["is_sp500"]])
+    if len(off) > MAX_UNFLAG:
+        log_fn(f"  refused: this rebuild would unflag {len(off)} S&P 500 members (more than {MAX_UNFLAG}): "
+               f"{', '.join(off)}. Nothing written.")
+        raise MembershipError(f"{len(off)} members would be unflagged (limit {MAX_UNFLAG})")
+    if off:
+        log_fn(f"  no longer S&P 500 members, unflagged: {', '.join(off)}")
+    if on and not was.empty:
+        log_fn(f"  new S&P 500 members, flagged: {', '.join(on)}")
+    store.upsert_instruments(new)
 
 
 # ---------------------------------------------------------------- bootstrap
@@ -79,7 +129,7 @@ def bootstrap(s: Settings, store: Store, years: int = 30, tickers: list[str] | N
     start = date(today_et().year - years, 1, 1)
     member_start = date(today_et().year - member_years, 1, 1)
     meta = build_instruments(log_fn)
-    store.upsert_instruments(meta)
+    save_instruments(store, meta, log_fn)
     todo = tickers or list(meta.index)
     in_uni = meta["in_universe"].fillna(False).astype(bool)
     log_fn(f"loading daily history for {len(todo)} instruments (one EODHD call each): "
@@ -105,13 +155,17 @@ def bootstrap(s: Settings, store: Store, years: int = 30, tickers: list[str] | N
     update_events(s, store, today_et() - timedelta(days=730), today_et() + timedelta(days=90), set(meta.index), log_fn)
 
 
-def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: bool = False) -> None:
+def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: bool = False,
+                 issues: list[str] | None = None) -> None:
+    """`issues` collects what failed (GDELT is left out: its gap is reported in the pack's news section)."""
+    issues = issues if issues is not None else []
     frames = []
     for sid in MACRO_SERIES:
         try:
             frames.append(macro_long(fred.series(sid, s.fred_key, start).to_frame(sid), "fred"))
         except SourceError as e:
             log_fn(f"  FRED {sid}: {e}")
+            issues.append(_failed(f"FRED series {sid}", e))
     # FRED holds the long history; Treasury adds the same-day value, so recent years suffice.
     this_year = today_et().year
     for y in range(max(start.year, this_year - 1), this_year + 1):
@@ -119,6 +173,7 @@ def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: boo
             frames.append(macro_long(treasury.yield_curve(y), "treasury"))
         except SourceError as e:
             log_fn(f"  Treasury {y}: {e}")
+            issues.append(f"Treasury yield curve {y} not fetched ({e})")
     if news:
         try:
             cov = gdelt.coverage()
@@ -127,6 +182,8 @@ def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: boo
             if cov.attrs.get("missing"):
                 log_fn(f"  GDELT: no coverage for {len(cov.attrs['missing'])} of {len(gdelt.TOPICS)} topics after "
                        f"retries: {', '.join(cov.attrs['missing'])} (the day still runs; the pack names them)")
+            if cov.attrs.get("refused"):
+                log_fn(f"  GDELT: {cov.attrs['refused']}; no further GDELT request this run")
         except SourceError as e:
             log_fn(f"  GDELT: {e}")
     if frames:
@@ -134,30 +191,65 @@ def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: boo
         store.upsert_macro(pd.concat(frames, ignore_index=True).drop_duplicates(["series", "date"], keep="last"))
 
 
-def update_events(s: Settings, store: Store, start: date, end: date, tickers: set[str], log_fn=print) -> None:
+def update_events(s: Settings, store: Store, start: date, end: date, tickers: set[str], log_fn=print,
+                  issues: list[str] | None = None, not_configured: list[str] | None = None) -> None:
+    """`not_configured` collects optional sources with no key: a declared state, not a failure."""
+    issues = issues if issues is not None else []
+    not_configured = not_configured if not_configured is not None else []
     frames = []
-    for name, fn in (
-        ("FRED release calendar", lambda: fred.release_dates(s.fred_key, start, end)),
-        ("Finnhub earnings", lambda: finnhub.earnings(s.finnhub_key, start, end, tickers)),
-        ("FOMC calendar", fomc.meetings),
-    ):
+    calls = [("FRED release calendar", lambda: fred.release_dates(s.fred_key, start, end))]
+    if s.finnhub_key:
+        calls.append(("Finnhub earnings", lambda: finnhub.earnings(s.finnhub_key, start, end, tickers)))
+    else:
+        not_configured.append("Finnhub earnings (FINNHUB_API_KEY not set): no earnings dates are fetched")
+        log_fn("  Finnhub earnings: not configured (FINNHUB_API_KEY not set); earnings dates are not fetched")
+    calls.append(("FOMC calendar", fomc.meetings))
+    for name, fn in calls:
         try:
             df = fn()
             if df.empty and name == "FOMC calendar":
-                log_fn("  warning: no FOMC dates parsed; the Fed page layout may have changed")
+                # The page lists every meeting of the year, so a fetched page with none parsed is broken.
+                log_fn("  FOMC calendar: the page was fetched but no meeting dates parsed (layout changed?)")
+                issues.append("FOMC calendar fetched but no meeting dates parsed (the Fed page layout may have "
+                              "changed)")
             frames.append(df)
         except SourceError as e:
             log_fn(f"  {name}: {e}")
+            issues.append(_failed(name, e))
     frames = [f for f in frames if not f.empty]
     if frames:
         store.upsert_events(pd.concat(frames, ignore_index=True))
 
 
+def _failed(what: str, e: Exception) -> str:
+    """An issue's wording. A 4xx other than 429 will not change on a retry: the source no longer has it."""
+    if isinstance(e, ClientError):
+        return f"{what} refused by the source ({e}); it may be discontinued, delisted or renamed"
+    return f"{what} not fetched ({e})"
+
+
 # -------------------------------------------------------------------- daily
-def update_day(s: Settings, store: Store, day: date, log_fn=print) -> bool:
-    """Fetch one trading day. Returns False if the day has no closing prices (holiday, or not posted yet)."""
+def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: dict[str, str] | None = None,
+               issues: list[str] | None = None, not_configured: list[str] | None = None) -> bool:
+    """Fetch one trading day. Returns False if the day has no closing prices (holiday, or not posted yet).
+
+    `held_back` collects tickers whose history could not be re-fetched after a
+    split or dividend (ticker -> reason): their stored adjusted closes are on
+    the old basis, so today's return would include the dividend drop or the
+    split. The caller holds them back from the checks and lists them in the
+    pack's data_quality section.
+
+    `issues` collects every fetch that failed; a day with any is saved as
+    incomplete, so a later schedule entry recomputes it (run_daily).
+    """
+    issues = issues if issues is not None else []
     meta = store.instruments()
     us = [t for t in meta.index if exchange(t) == "US"]
+    # Only universe names and current S&P 500 members must have today's close: a stored name outside both
+    # (a delisted symbol, a departed member) feeds nothing, so its absence is not an issue.
+    flag = {c: (meta[c].fillna(False).astype(bool) if c in meta.columns else pd.Series(False, index=meta.index))
+            for c in ("in_universe", "is_sp500")}
+    checked = [t for t in us if flag["in_universe"].get(t, False) or flag["is_sp500"].get(t, False)]
     bulk = eodhd.bulk_last_day(s.eodhd_key, day)
     if bulk.empty or "SPY" not in bulk.index or pd.Timestamp(bulk.at["SPY", "date"]).date() != day:
         log_fn(f"{day}: no closing prices yet (market holiday, or EODHD has not posted the day)")
@@ -165,44 +257,84 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print) -> bool:
     have = bulk[bulk.index.isin(us)]
     rows = [prices_long(t, pd.DataFrame([r[["open", "high", "low", "close", "adj_close", "volume"]]],
                                         index=[pd.Timestamp(r["date"])])) for t, r in have.iterrows()]
-    # Index, currency and crypto symbols are not in the US bulk file.
+    held_back = held_back if held_back is not None else {}
+    # A US name with no row, or only an older row, has no close today: it is held back from the checks.
+    today_rows = have[pd.to_datetime(have["date"]).dt.date == day]
+    missing = sorted(set(checked) - set(today_rows.index))
+    for t in missing:
+        held_back[t] = "no close for today in the EODHD bulk file"
+    if missing:
+        shown = ", ".join(missing[:20]) + (f" and {len(missing) - 20} more" if len(missing) > 20 else "")
+        log_fn(f"  no close today in the bulk file for {len(missing)} of {len(checked)} US names checked: {shown}")
+        issues.append(f"{len(missing)} US names have no close today in the bulk file ({shown}); held back")
+    # Index, currency and crypto symbols are not in the US bulk file. Each one here (FX, VIX, bitcoin)
+    # trades on every NYSE day, so a missing row for the run day is never a foreign holiday.
     for t in meta.index:
         if exchange(t) != "US":
             try:
-                rows.append(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, day - timedelta(days=7), day)))
+                h = eodhd.history(symbol(t), s.eodhd_key, day - timedelta(days=7), day)
             except SourceError as e:
                 log_fn(f"  {t}: {e}")
+                issues.append(_failed(f"{t} history", e))
+                continue
+            rows.append(prices_long(t, h))
+            last = h.index.max().date() if len(h) else None
+            if last != day:
+                log_fn(f"  {t}: no row for {day} yet (latest {last})")
+                issues.append(f"{t} has no row for {day} from EODHD (latest {last}); it trades every NYSE day, so "
+                              "the row is late or missing")
     store.upsert_prices(pd.concat(rows, ignore_index=True))
-    log_fn(f"{day}: {len(have)} US closes from the bulk file")
+    log_fn(f"{day}: {len(today_rows)} US closes from the bulk file")
 
-    # A split or dividend changes every past adjusted close, so re-fetch those histories.
+    # A split or dividend changes every past adjusted close, so re-fetch those histories,
+    # one ticker at a time: one failure must not leave the others on the old basis.
     try:
         acts = eodhd.corporate_actions(s.eodhd_key, day)
-        hit = set()
-        for df in acts.values():
-            if not df.empty and "code" in df.columns:
-                hit |= set(df["code"]) & set(us)
-        in_uni = meta["in_universe"].fillna(False).astype(bool)
-        for t in sorted(hit):
-            first = date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
-            store.upsert_prices(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first)))
-        if hit:
-            log_fn(f"  re-fetched history after splits or dividends: {', '.join(sorted(hit))}")
     except SourceError as e:
-        log_fn(f"  corporate actions: {e}")
+        # Adjustment changes past rows only (today's adjusted close equals its close), so nothing in today's
+        # bulk file shows which names went ex-dividend. Splits still meet the suspect-move screen; a dividend
+        # drop stays in the return. The day is saved incomplete and the next schedule entry tries again.
+        acts = {}
+        log_fn(f"  corporate actions: {e} (no split or dividend re-fetch today)")
+        issues.append(f"split and dividend list not fetched ({e}): a name going ex-dividend today has the "
+                      "dividend in its return")
+    hit = set()
+    for df in acts.values():
+        if not df.empty and "code" in df.columns:
+            hit |= set(df["code"]) & set(us)
+    in_uni = meta["in_universe"].fillna(False).astype(bool)
+    done = []
+    for t in sorted(hit):
+        first = date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
+        try:
+            store.upsert_prices(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first)))
+            done.append(t)
+        except SourceError as e:
+            held_back[t] = f"history not re-fetched after a split or dividend ({e}); adjusted closes are on the old basis"
+            issues.append(f"{t} held back: history not re-fetched after a split or dividend")
+            log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}")
+    if done:
+        log_fn(f"  re-fetched history after splits or dividends: {', '.join(done)}")
+    if held_back:
+        log_fn(f"  held back from today's checks: {', '.join(sorted(held_back))}")
 
-    update_macro(s, store, day - timedelta(days=30), log_fn, news=True)
-    update_events(s, store, day - timedelta(days=7), day + timedelta(days=30), set(meta.index), log_fn)
+    update_macro(s, store, day - timedelta(days=30), log_fn, news=True, issues=issues)
+    update_events(s, store, day - timedelta(days=7), day + timedelta(days=30), set(meta.index), log_fn, issues=issues,
+                  not_configured=not_configured)
     return True
 
 
-def fetch_intraday(s: Settings, store: Store, day: date, tickers: list[str], log_fn=print) -> None:
+def fetch_intraday(s: Settings, store: Store, day: date, tickers: list[str], log_fn=print,
+                   issues: list[str] | None = None) -> None:
+    """A request that fails is an issue; a ticker with no bars served yet is not (its card says "unavailable")."""
+    issues = issues if issues is not None else []
     got, empty = [], []
     for t in dict.fromkeys(tickers):
         try:
             bars = eodhd.intraday(symbol(t), s.eodhd_key, day)
         except SourceError as e:
             log_fn(f"  intraday {t}: {e}")
+            issues.append(f"intraday bars for {t} not fetched ({e})")
             continue
         store.upsert_intraday(t, bars)
         (got if len(bars) else empty).append(f"{t} {len(bars)}" if len(bars) else t)
@@ -214,8 +346,18 @@ def fetch_intraday(s: Settings, store: Store, day: date, tickers: list[str], log
 
 def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path | None = None,
            log_fn=print) -> DailyResult:
-    """Time each card's move from stored bars, then write the report and save the day."""
+    """Time each card's move from stored bars, then write the report and save the day.
+
+    A card timed by an earlier save keeps that timing when this run has no bars for it (a failed or
+    unserved fetch): stored bars are never deleted, so a timing once measured is not replaced by
+    "unavailable"."""
     attach_timing(res, panel, store.load_sessions(res.date, timing.tickers_needed(res.cards)))
+    old = {c.get("id"): c.get("timing") for c in (store.load_pack(res.date.date()) or {}).get("cards", [])}
+    for c in res.cards:
+        prev = old.get(c.get("id"))
+        if (c.get("timing") or {}).get("status") == "unavailable" and prev and prev.get("status") not in (
+                None, "unavailable"):
+            c["timing"] = prev
     text = render(res)
     store.save_day(res, text)
     if reports_dir:
@@ -225,29 +367,144 @@ def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path
     return res
 
 
+def stored_held_back(pack: dict) -> dict[str, str]:
+    """The names the run that saved `pack` held back. A pack saved before `held_back` was stored lists them in
+    data_quality with the screen's suspects; holding all of those back again is safe (the screen finds its own)."""
+    if isinstance(pack.get("held_back"), dict):
+        return dict(pack["held_back"])
+    return {r["ticker"]: r.get("reason") or "held back by the run that saved the day"
+            for r in pack.get("data_quality") or [] if isinstance(r, dict) and r.get("ticker")}
+
+
 def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log_fn=print) -> DailyResult:
     """Analyse a stored day without fetching anything (timing uses whatever bars are stored)."""
-    panel = store.load_panel()
-    res = run_day(panel, day, s, with_relationships=True)
+    panel = store.load_panel(intraday_day=day)
+    pack = store.load_pack(day) or {}
+    res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack))
+    # Nothing is fetched here, so the day is only as complete as the run that fetched it said.
+    old = pack.get("completeness")
+    res.completeness = old or {"complete": None, "reasons": ["re-analysed from stored data; completeness not recorded"]}
     return finish(s, store, res, panel, reports_dir, log_fn)
 
 
-def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: Path | None = None, log_fn=print) -> int:
-    day = day or today_et()
-    if not update_day(s, store, day, log_fn):
+def recompute(s: Settings, store: Store, day) -> DailyResult:
+    """A stored day analysed again with today's code, in memory: analyse() and finish()'s timing, without
+    the save. Read-only on the store (the evaluation packs and the writer's test runs use it)."""
+    panel = store.load_panel(intraday_day=day)
+    pack = store.load_pack(day) or {}
+    res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack))
+    res.completeness = pack.get("completeness") or {
+        "complete": None, "reasons": ["re-analysed from stored data; completeness not recorded"]}
+    attach_timing(res, panel, store.load_sessions(res.date, timing.tickers_needed(res.cards)))
+    old = {c.get("id"): c.get("timing") for c in pack.get("cards", [])}
+    for c in res.cards:
+        prev = old.get(c.get("id"))
+        if (c.get("timing") or {}).get("status") == "unavailable" and prev and prev.get("status") not in (
+                None, "unavailable"):
+            c["timing"] = prev
+    return res
+
+
+WATCH_DAYS = 5                  # trading days the watchdog looks back over
+WATCH_FROM = date(2026, 11, 27)  # the first day the daily job was meant to save; nothing before it is checked
+
+
+def watchdog(store: Store, now: datetime | None = None, log_fn=print, late_final: bool = False,
+             since: date = WATCH_FROM) -> int:
+    """Every Daily close run ends with this, whatever its gate decided: are the last WATCH_DAYS NYSE trading
+    days (before today's New York date, and not before `since`) saved complete? For each that is not, print
+    a GitHub ::error:: naming the day and the by-hand command, and return 1, so a missed or incomplete day
+    keeps the runs red for a week, not only the next one. `late_final`: this run is the last schedule entry
+    and started after midnight in New York, so it did not finalise yesterday."""
+    today = today_et(now)
+    prev = clock.previous_trading_day(today)
+    days, d = [], today
+    for _ in range(WATCH_DAYS):
+        d = clock.previous_trading_day(d)
+        if d < since:
+            break
+        days.append(d)
+    if not days:
+        log_fn(f"Watchdog: no trading day to check before {today} and from {since}.")
         return 0
-    panel = store.load_panel()
+    bad = [(d, st) for d in days if (st := store.day_status(d)) != "complete"]
+    if not bad:
+        log_fn(f"Watchdog: {prev}, the previous trading day, is saved complete." if days == [prev] else
+               f"Watchdog: the last {len(days)} trading days, {days[-1]} to {prev}, are saved complete.")
+        return 0
+    for d, st in bad:
+        what = "not saved" if st is None else "saved incomplete"
+        which = "the previous NYSE trading day" if d == prev else f"a NYSE trading day in the last {WATCH_DAYS}"
+        late = ("The final schedule entry started after midnight in New York, too late to finalise it. "
+                if late_final and d == prev and prev == today - timedelta(days=1) else "")
+        log_fn(f"::error::{d}: {which} is {what}. {late}Run Actions > Daily close > Run workflow with date {d} "
+               f"(or `mca run --date {d}`). Exiting 1 so this run shows red.")
+    return 1
+
+
+def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: Path | None = None, log_fn=print,
+              skip_if_saved: bool = False, final: bool = False) -> int:
+    """One day's run. Red means one thing: nothing will fix this today without a person. Exit status:
+    0 - the day is saved complete, was already saved complete (with `skip_if_saved`), or is not a trading day;
+        or, on a non-final entry, the closes are not posted yet or the day was saved incomplete: late vendor
+        data at 18:15 New York is expected and the next schedule entry retries regardless, so the run
+        prints a GitHub warning annotation (::warning::) instead of failing;
+    1 - on the final entry (`final`: the 00:15 UTC entry, or a run by hand), closes still not posted or the
+        day saved incomplete; the last log line says nothing retries and how to recompute by hand.
+    A crash exits 1 on any entry. An incomplete day is still saved, so it has a page with its data-quality notes."""
+    day = day or today_et()
+    if not clock.is_trading_day(day):
+        log_fn(f"{day}: the market is closed (weekend or NYSE holiday); nothing to do.")
+        return 0
+    if skip_if_saved:
+        st = store.day_status(day)
+        if st == "complete":
+            log_fn(f"{day}: already saved complete by an earlier run; nothing to do.")
+            return 0
+        if st == "incomplete":
+            log_fn(f"{day}: saved earlier but incomplete; recomputing.")
+    held_back: dict[str, str] = {}
+    issues: list[str] = []
+    not_configured: list[str] = []
+    earlier = (store.load_pack(day) or {}).get("completeness") or {}
+    retry = (f"Nothing retries today: recompute by hand with Actions > Daily close > Run workflow, date {day} "
+             f"(or `mca run --date {day}`)." if final else "A later schedule entry retries.")
+    if not update_day(s, store, day, log_fn, held_back, issues, not_configured):
+        if not final:
+            log_fn(f"::warning::{day}: a trading day with no closing prices yet; nothing saved. {retry}")
+            return 0
+        log_fn(f"{day}: a trading day with no closing prices yet; nothing saved. Exiting 1 so the run shows red. "
+               + retry)
+        return 1
+    panel = store.load_panel(intraday_day=day)
     # Intraday bars for the 30-minute event reactions, before the analysis needs them.
     d = pd.Timestamp(day)
     has_events = not panel.events.empty and (pd.to_datetime(panel.events["date"]).dt.normalize() == d).any()
     if has_events:
-        fetch_intraday(s, store, day, ev_stats.REACTION_PANEL, log_fn)
-        panel = store.load_panel()
-    res = run_day(panel, day, s, with_relationships=True)
+        fetch_intraday(s, store, day, ev_stats.REACTION_PANEL, log_fn, issues)
+        panel = store.load_panel(intraday_day=day)
+    res = run_day(panel, day, s, with_relationships=True, held_back=held_back)
     # Bars for every card's instrument and each own_way driver, fetched before the
     # day is saved so the stored pack carries each card's timing.
-    fetch_intraday(s, store, day, timing.tickers_needed(res.cards), log_fn)
+    fetch_intraday(s, store, day, timing.tickers_needed(res.cards), log_fn, issues)
+    res.completeness = {"complete": not issues, "reasons": list(dict.fromkeys(issues))}
+    if not_configured:
+        res.completeness["not_configured"] = not_configured
     finish(s, store, res, panel, reports_dir, log_fn)
+    if issues:
+        reasons = res.completeness["reasons"]
+        # A reason an earlier entry also saved is likely a source that is down or a series that is gone,
+        # not a code failure: say so plainly.
+        again = [r for r in reasons if r in (earlier.get("reasons") or [])]
+        same = (f" The same {'reason' if len(again) == 1 else f'{len(again)} reasons'} made the earlier entry "
+                f"incomplete too: {'; '.join(again)}." if again else "")
+        if not final:
+            log_fn(f"::warning::{day}: saved INCOMPLETE ({len(reasons)} issues: {'; '.join(reasons)}).{same} "
+                   "A later schedule entry recomputes the day.")
+            return 0
+        log_fn(f"{day}: saved INCOMPLETE ({len(reasons)} issues: {'; '.join(reasons)}).{same} Exiting 1 so the "
+               f"run shows red. " + retry)
+        return 1
     return 0
 
 

@@ -143,11 +143,18 @@ def report(rows: list[dict], known: list[dict], holdout: int = 250, n_boot: int 
     return out
 
 
+HINDSIGHT = ("Caveat: every day is scored on today's universe (today's S&P 500 members, today's largest stocks, "
+             "today's weights drifted back). Companies that left the index, failed or were bought are missing, "
+             "and today's winners are over-represented in the past, so these rates describe the engine on the "
+             "stocks that survived, not exactly what it would have said at the time.")
+
+
 def render(rep: dict) -> str:
     L = [f"CALIBRATION  {rep['from']} to {rep['to']}, {rep['days']} ordinary days (known shock days excluded)", "=" * 72]
     o = rep["overall"]
     L.append(f"All checks: {o['flags']} flags against {o['expected']:.0f} expected by chance, "
              f"ratio {o['ratio']:.2f} (1.00 means the stated rates hold).")
+    L.append(HINDSIGHT)
     L.append("")
     L.append("1. PER CHECK: realised flag rate against its nominal rate (95% interval by resampling days)")
     L.append(f"   {'check':<16} {'tests':>8} {'flags':>6} {'expected':>8} {'ratio':>6}  {'95% interval':<13} days flagged")
@@ -312,4 +319,58 @@ def render_detail(det: dict, ow: dict | None) -> str:
         L.append("   size_control is the same rule on the same names' raw returns.")
     L.append("")
     L.append("Caveat: the universe is today's members, so older days score names chosen with hindsight (not measured).")
+    return "\n".join(L)
+
+
+# ------------------------------------------------------------- magnitude route
+# Index funds and the VIX: a size or streak flag on one of these is about the market as a whole.
+MARKET_SUBJECTS = {"SPY", "QQQ", "DIA", "IWM", "RSP", "VIX"}
+MARKET_CHECKS = {"under_surface", "fear_gauge"}
+
+
+def _market_wide(check: str, subject: str) -> bool:
+    return check in MARKET_CHECKS or str(subject).startswith("market:") or str(subject).split(":")[0] in MARKET_SUBJECTS
+
+
+def magnitude_report(rows: list[dict], known: list[dict], bars=(6, 8, 10, 12, 15)) -> dict[str, Any]:
+    """What a second route to "unusual" would do: a day is also unusual when one flag, market-wide
+    only or any, has |z| at least `bar`. Replayed over stored calibration rows; nothing is re-scored."""
+    known_dates = {k["date"] for k in known}
+    rows = [r for r in rows if r["date"] not in known_dates]  # known shock days are scored apart, never "ordinary"
+    out: dict[str, Any] = {"days": len(rows), "known": [k["date"] for k in known], "routes": {}}
+    for scope in ("market_wide", "any"):
+        for bar in bars:
+            def fires(r):
+                return any(abs(z) >= bar and (scope == "any" or _market_wide(c, s)) for c, s, z, _ in r["flagged"])
+            extra = [r for r in rows if r["verdict"] != "unusual" and fires(r)]
+            out["routes"][f"{scope}>={bar}"] = {
+                "extra_unusual_days": len(extra),
+                "from_quiet": sum(r["verdict"] == "quiet" for r in extra),
+                "from_busy": sum(r["verdict"] == "busy" for r in extra),
+                "extra_dates": [r["date"] for r in extra][:30],
+                "known_unusual": {k["date"]: (k["verdict"] == "unusual" or fires(k)) for k in known},
+                "known_by_route_alone": {k["date"]: fires(k) for k in known},
+            }
+    base = sum(r["verdict"] == "unusual" for r in rows)
+    out["unusual_now"] = base
+    out["top_market_z"] = sorted(
+        ([r["date"], c, s, z] for r in rows for c, s, z, _ in r["flagged"] if _market_wide(c, s)),
+        key=lambda x: -abs(x[3]))[:25]
+    out["known_flags"] = {k["date"]: sorted(([c, s, z] for c, s, z, _ in k["flagged"]), key=lambda x: -abs(x[2]))[:12]
+                          for k in known}
+    return out
+
+
+def render_magnitude(m: dict) -> str:
+    L = [f"MAGNITUDE ROUTE over {m['days']} stored ordinary days ({m['unusual_now']} unusual now); "
+         f"known days {', '.join(m['known'])}",
+         f"   {'route':<18} {'extra unusual':>13} {'from quiet':>10} {'from busy':>9}  known days unusual"]
+    for k, v in m["routes"].items():
+        kn = ", ".join(f"{d} {'yes' if ok else 'no'}" for d, ok in v["known_unusual"].items())
+        L.append(f"   {k:<18} {v['extra_unusual_days']:>13} {v['from_quiet']:>10} {v['from_busy']:>9}  {kn}")
+    L.append("\nlargest market-wide |z| on ordinary days:")
+    L += [f"   {d} {c} {s} z {z:+.1f}" for d, c, s, z in m["top_market_z"]]
+    L.append("\nknown days, largest flags:")
+    for d, fl in m["known_flags"].items():
+        L.append(f"   {d}: " + "; ".join(f"{c} {s} z {z:+.1f}" for c, s, z in fl))
     return "\n".join(L)

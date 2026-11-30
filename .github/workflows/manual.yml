@@ -6,11 +6,26 @@ on:
       task:
         description: "What to run"
         type: choice
-        options: [check, db-init, bootstrap, verify, replay, calibrate, exdiv, intraday, prices, sectors]
+        options: [check, db-init, bootstrap, verify, replay, calibrate, magnitude, calendar, gdelt, bulkcheck, exdiv, intraday, prices, sectors, write]
         default: replay
       args:
-        description: "Extra arguments, e.g. '--years 25', '2020-03-16 2024-08-05 --dull 5', or for prices 'AAPL,MSFT 2026-06-20 2026-06-30'"
+        description: "Extra arguments, e.g. '--years 25', '2020-03-16 2024-08-05 --dull 5', or for prices 'AAPL,MSFT 2026-06-20 2026-06-30', or for write '2026-11-24 2026-11-27 --dry-run --reports reports' (sends nothing) or '2026-11-24 --send --reports reports' (paid; needs the box below)"
         required: false
+      send:
+        description: "write only: allow the writer's model calls (PAID, one date, $6 cap at the high estimate). Off: no key reaches the job."
+        type: boolean
+        default: false
+
+# Shared with daily.yml: a manual task never writes alongside the scheduled run.
+# GitHub keeps one pending run per group, so a newly queued run replaces one still
+# waiting (not one running); a replaced scheduled entry is covered by the next.
+concurrency:
+  group: daily-close
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read   # magnitude: download an earlier run's calibration artifact
 
 jobs:
   task:
@@ -33,11 +48,26 @@ jobs:
         env:
           TASK: ${{ inputs.task }}
           ARGS: ${{ inputs.args }}
+          GH_TOKEN: ${{ github.token }}
+          # The model key and the send switch reach only a write task with the send box ticked.
+          ANTHROPIC_API_KEY: ${{ inputs.task == 'write' && inputs.send && secrets.ANTHROPIC_API_KEY || '' }}
+          MCA_WRITER_SEND: ${{ inputs.task == 'write' && inputs.send && '1' || '' }}
         run: |
           # ARGS is split into words on purpose; only you can type it.
           # shellcheck disable=SC2086
           case "$TASK" in
             replay) .venv/bin/mca replay $ARGS --reports reports ;;
+            magnitude)
+              # ARGS: the run id of a calibrate run. Replays its stored rows (read-only), and prints
+              # its calibration files gzipped and base64-encoded so they can be committed as a baseline.
+              mkdir -p reports/in
+              gh run download "$ARGS" --repo "$GITHUB_REPOSITORY" -D reports/in
+              .venv/bin/mca magnitude "$(find reports/in -name calibration.json | head -1)" --reports reports
+              for x in $(find reports/in -name 'calibration*' | sort); do
+                echo "=== FILE $(basename "$x") $(sha256sum "$x" | cut -c1-64)"
+                gzip -9cn "$x" | base64 -w 150
+                echo "=== END"
+              done ;;
             *)      .venv/bin/mca "$TASK" $ARGS ;;
           esac
       - uses: actions/upload-artifact@v4

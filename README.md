@@ -101,6 +101,17 @@ check results are stored without their detail.
   changes, the job warns and carries on.
 - **Similar story** analogs (the episode library) are Phase 2, since they are
   Claude's job.
+- **Ex-dividend days without the split and dividend list.** If EODHD's
+  list of the day's splits and dividends fails on all three schedule
+  entries, the saved day says so (incomplete, with the reason), and a name
+  that went ex-dividend that day carries the dividend drop in its return.
+  There is no per-ticker dividend detector to catch it.
+- **A 30-minute reaction is kept across recomputes** only while the event's
+  timing label (before the open, during the session, after the close) is
+  unchanged, since that fixes the reacting session. Known gap: an event
+  during the session whose time is revised to another time in the same
+  session keeps its label, so the old value (measured from the old time) is
+  kept; `event_reactions` stores no event time to tell the two apart.
 
 ## Next: Phase 2
 

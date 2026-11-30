@@ -92,15 +92,75 @@ def test_finnhub_earnings(answer):
     assert list(df["event_key"]) == ["EARNINGS:NVDA"] and df.at[0, "time_et"] == "amc"
 
 
-def test_gdelt_timeline_daily_mean(answer, monkeypatch):
-    import json
+class _FakeGdelt:
+    """GDELT's session and clock: answers in order, the queries sent, and when each was sent."""
 
-    monkeypatch.setattr(gdelt, "MIN_INTERVAL", 0)
-    answer["payload"] = json.dumps({"timeline": [{"series": "Volume Intensity", "data": [
-        {"date": "20250403T000000Z", "value": 0.2}, {"date": "20250403T120000Z", "value": 0.4},
-        {"date": "20250404T000000Z", "value": 1.1}]}]})
+    def __init__(self, monkeypatch, answers):
+        import types
+
+        self.answers, self.queries, self.sent, self.now = list(answers), [], [], 1000.0
+        monkeypatch.setattr(gdelt, "_last_call", 0.0)
+        monkeypatch.setattr(gdelt.time, "monotonic", lambda: self.now)
+        monkeypatch.setattr(gdelt.time, "sleep", self.sleep)
+
+        def get(url, params=None, timeout=None):
+            self.queries.append(params["query"])
+            self.sent.append(self.now)
+            code, text = self.answers.pop(0)
+            return types.SimpleNamespace(status_code=code, text=text)
+
+        monkeypatch.setattr(http, "session", lambda: types.SimpleNamespace(get=get))
+
+    def sleep(self, sec):
+        self.now += sec
+
+
+NOTICE = "Please limit requests to one every 5 seconds or contact the GDELT team for larger queries."
+OK = __import__("json").dumps({"timeline": [{"series": "Volume Intensity", "data": [
+    {"date": "20250403T000000Z", "value": 0.2}, {"date": "20250403T120000Z", "value": 0.4},
+    {"date": "20250404T000000Z", "value": 1.1}]}]})
+
+
+def test_gdelt_timeline_daily_mean(monkeypatch):
+    _FakeGdelt(monkeypatch, [(200, OK)])
     s = gdelt.timeline("tariff")
     assert s.loc["2025-04-03"] == pytest.approx(0.3) and s.loc["2025-04-04"] == 1.1
+
+
+def test_gdelt_or_queries_go_in_parentheses():
+    assert gdelt.query_text("tariff OR tariffs") == "(tariff OR tariffs)"
+    assert gdelt.query_text("(tariff OR tariffs)") == "(tariff OR tariffs)"
+    assert gdelt.query_text('"export controls" chips') == '"export controls" chips'
+    assert gdelt.query_text("Oregon orchards") == "Oregon orchards"   # OR only as a word
+    assert all(gdelt.query_text(q).startswith("(") for q in gdelt.TOPICS.values() if " OR " in q)
+
+
+def test_gdelt_every_attempt_waits_its_turn(monkeypatch):
+    """A retry is a request too: at least MIN_INTERVAL (5.5 s) after the one before, whatever it answered."""
+    f = _FakeGdelt(monkeypatch, [(503, "busy"), (429, "slow"), (200, OK)])
+    gdelt.timeline("tariff OR tariffs")
+    assert f.queries == ["(tariff OR tariffs)"] * 3
+    assert all(b - a >= gdelt.MIN_INTERVAL for a, b in zip(f.sent, f.sent[1:]))
+    assert gdelt.MIN_INTERVAL >= 5.5
+
+
+def test_gdelt_rate_notice_stops_every_request(monkeypatch):
+    """The first 429 with GDELT's rate notice ends the run's GDELT requests: one request, every topic named."""
+    f = _FakeGdelt(monkeypatch, [(429, NOTICE)] * 10)
+    with pytest.raises(gdelt.RateLimited):
+        gdelt.timeline("inflation")
+    assert len(f.sent) == 1
+    f.sent.clear()
+    cov = gdelt.coverage()
+    assert len(f.sent) == 1 and cov.empty
+    assert cov.attrs["missing"] == list(gdelt.TOPICS) and "rate notice" in cov.attrs["refused"]
+
+
+def test_gdelt_a_plain_failure_is_retried_then_named(monkeypatch):
+    f = _FakeGdelt(monkeypatch, [(503, "busy")] * 3 + [(200, OK)] * 9)
+    cov = gdelt.coverage()
+    assert len(f.sent) == 3 + 9 and cov.attrs["missing"] == ["tariffs"] and cov.attrs["refused"] is None
+    assert list(cov.columns) == list(gdelt.TOPICS)[1:]
 
 
 def test_sp500_members():
@@ -138,11 +198,11 @@ def test_fomc_calendar():
     assert set(df["time_et"]) == {"14:00"}
 
 
-def test_gdelt_slow_down_notice_is_an_error(answer, monkeypatch):
-    monkeypatch.setattr(gdelt, "MIN_INTERVAL", 0)
-    answer["payload"] = "Please limit requests to one every 5 seconds"
-    with pytest.raises(http.SourceError):
+def test_gdelt_slow_down_notice_is_an_error_even_with_200(monkeypatch):
+    f = _FakeGdelt(monkeypatch, [(200, "Please limit requests to one every 5 seconds")])
+    with pytest.raises(gdelt.RateLimited) as e:
         gdelt.timeline("tariff")
+    assert len(f.sent) == 1 and "Please" not in str(e.value)   # the notice's text (it names a person) is not kept
 
 
 def test_tiingo_parses_adjusted_closes_and_sends_key_in_header(monkeypatch):

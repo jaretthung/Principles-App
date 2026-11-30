@@ -50,6 +50,8 @@ def is_half_day(day) -> bool:
     """NYSE early closes (13:00): the day after Thanksgiving, and July 3 and December 24
     when they fall Monday to Thursday (on a Friday the exchange is shut for the holiday)."""
     d = pd.Timestamp(day).date()
+    if not is_trading_day(d):   # a holiday, a weekend or a one-off closure has no session at all
+        return False
     if d == _thanksgiving(d.year) + timedelta(days=1):
         return True
     return (d.month, d.day) in ((7, 3), (12, 24)) and d.weekday() <= 3
@@ -65,3 +67,73 @@ def session(day) -> tuple[pd.Timestamp, pd.Timestamp]:
     c = session_close(d)
     return (d + pd.Timedelta(hours=OPEN.hour, minutes=OPEN.minute),
             d + pd.Timedelta(hours=c.hour, minutes=c.minute))
+
+
+# ------------------------------------------------------------- NYSE calendar
+# One-off closures (September 11, national days of mourning, Hurricane Sandy), beside the
+# rules below. `mca calendar` found these rules agree with every stored SPY date from 2000.
+SPECIAL_CLOSURES = frozenset({
+    date(2001, 9, 11), date(2001, 9, 12), date(2001, 9, 13), date(2001, 9, 14), date(2004, 6, 11), date(2007, 1, 2), date(2012, 10, 29), date(2012, 10, 30),
+    date(2018, 12, 5), date(2025, 1, 9),
+})
+
+
+def _easter(year: int) -> date:
+    """Gregorian Easter Sunday (anonymous Gregorian algorithm)."""
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = b // 4, b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    return date(year, month, (h + l - 7 * m + 114) % 31 + 1)
+
+
+def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
+    """The n-th `weekday` (Monday 0) of a month; n = -1 for the last."""
+    if n > 0:
+        first = date(year, month, 1)
+        return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * (n - 1))
+    nxt = date(year + (month == 12), month % 12 + 1, 1)
+    last = nxt - timedelta(days=1)
+    return last - timedelta(days=(last.weekday() - weekday) % 7)
+
+
+def _observed(d: date) -> date:
+    """A Saturday holiday is observed on the Friday, a Sunday one on the Monday."""
+    return d - timedelta(days=1) if d.weekday() == 5 else d + timedelta(days=1) if d.weekday() == 6 else d
+
+
+def nyse_holidays(year: int) -> set[date]:
+    """Full-day NYSE closures in `year` (the exchange's current rules, plus SPECIAL_CLOSURES)."""
+    out = {
+        _nth_weekday(year, 1, 0, 3),   # Martin Luther King Jr. Day
+        _nth_weekday(year, 2, 0, 3),   # Washington's Birthday
+        _easter(year) - timedelta(days=2),  # Good Friday
+        _nth_weekday(year, 5, 0, -1),  # Memorial Day
+        _observed(date(year, 7, 4)),
+        _nth_weekday(year, 9, 0, 1),   # Labor Day
+        _thanksgiving(year),
+        _observed(date(year, 12, 25)),
+    }
+    if date(year, 1, 1).weekday() != 5:  # New Year's on a Saturday is not moved back into December
+        out.add(_observed(date(year, 1, 1)))
+    if year >= 2022:
+        out.add(_observed(date(year, 6, 19)))  # Juneteenth
+    return out | {d for d in SPECIAL_CLOSURES if d.year == year}
+
+
+def is_trading_day(day) -> bool:
+    d = pd.Timestamp(day).date()
+    return d.weekday() < 5 and d not in nyse_holidays(d.year)
+
+
+def previous_trading_day(day) -> date:
+    """The last NYSE trading day strictly before `day`."""
+    d = pd.Timestamp(day).date() - timedelta(days=1)
+    while not is_trading_day(d):
+        d -= timedelta(days=1)
+    return d

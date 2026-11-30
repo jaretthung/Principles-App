@@ -1,27 +1,64 @@
 """Check a draft brief before anyone reads it.
 
-Code renders every number, so a number can only be wrong if the writer typed
-it, pointed at the wrong field, or put a wrong word beside a right one. The
-validator looks for exactly those, on the rendered brief:
+Code writes every number, inside a fact (facts.py), so a number can only be
+wrong if the writer typed it, chose the wrong fact, or framed a right fact so
+it reads as something else. The validator looks for exactly those, on the
+rendered brief:
 
 Errors (the brief is rejected):
-- anything the renderer could not do (unknown field, missing card, bad basis ...);
+- anything the renderer could not do (unknown fact or a fact that does not
+  exist today, unknown field, missing card, bad basis ...);
+- a value reference ({{card:...}} or {{pack...}} that is not a name) or any
+  format on a reference (rule bare_value): numbers come only from facts;
 - a number typed in prose, as digits or as number words with a unit, outside
-  a reference and outside names (numbers.py). Dates count: a date in prose is
-  a reference ({{pack...|date}}, or {{source:N.published}}). Each rejected
-  span carries a kind (pack_number, external_figure, date, time, other), counted in
-  `rejected_spans` for the evaluation harness;
-- a direction word ("fell", "rose", "up" ...) just before a number whose sign
-  says the opposite;
-- an explanation marked "reported" that cites no source.
+  a reference and outside names (numbers.py). Each rejected span carries a
+  kind (pack_number, external_figure, date, time, magnitude, record, other),
+  counted in `rejected_spans` for the evaluation harness. Size words
+  (ordinals, multiples, fractions, periods: magnitude) and record or
+  superlative words (record) are rejected in all prose, whatever the card,
+  with three exceptions (R1): in a sentence citing a source they are the
+  source's claim (warning sourced_claim); a record word in a sentence not
+  about a move or a level (MOVE_WORDS, or a name) is a warning (record_claim);
+  and a period name ("third quarter", "first half", "second reading") or "of
+  record" is never one;
+- a card's text using another card's facts or references, or any prose using
+  `pack.cards` (rule cross_card);
+- a card's what_happened without its kind's lead fact (lead_fact);
+- how facts sit in sentences (attribution.py): a sentence with a fact holds
+  only facts joined by , ; : and/as/while/but, and sources (fact_frame); a bare
+  comma between two facts only in a list ending in "and" (comma_splice); one
+  card's facts per sentence, or the pack's only (mixed_facts); no instrument
+  named beside facts that are not about it (unowned_name);
+- a card's cause: every sentence of `reported` cites a source or is a fact
+  sentence (unsourced_report); `reading` holds only the card's own facts
+  (reading_facts); basis "reported" cites a source in `reported`, and basis
+  "inferred" or "unexplained" has a `reading` (basis);
+- a card's cause_type (rule cause_type): given; none_found if and only if
+  basis is "unexplained"; an event (EVENT_TYPES) on a reported card has a
+  cause_time. A condition (rates_or_dollar, commodity, flows) needs no
+  cause_time, and without a source it is "inferred": the basis rule above
+  already asks a reported card for a source;
+- a card's channel (rule channel): empty if and only if none_found, at most
+  one sentence; with channel_sourced it cites a source, without it cites none
+  and holds only the card's own facts (it is shown with the reading);
+- `via` only from VIA, each once, and empty for none_found (rule via);
+- the day's cause (day_cause): given (rule day_cause), checked by the same
+  rules as a card's cause (only the market types), and holding the pack's
+  facts only (day_facts, and reading_facts for its reading); each card's
+  relation_to_day given, and no_day_driver if and only if the day's cause is
+  none_found (rule relation_to_day);
+- two or more pack.next_event facts in one field, where pack.next groups them
+  (next_split);
+- a reported cause whose cause_time comes after today's close, or after most
+  of the move (cause_fit too_late or after_close; brief/cause.py).
 
 Warnings (shown to the owner, the brief can still publish):
-- "record", "ever", "unprecedented" in a card whose lead is not the most
-  extreme value on record (n_as_extreme 0);
-- a card's text citing its split or similar-trigger evidence when that
-  evidence is context for the flag, not an explanation of it;
+- a card's text using its split when the split is context for the flag, not
+  an explanation of it;
 - alarm words on a day the verdict calls quiet;
-- a source listed but never cited.
+- a source listed but never cited;
+- a cause whose timing is unclear, unchecked or stale (and an inferred cause
+  that is too late), so the reading view can say the timing was not confirmed.
 """
 
 from __future__ import annotations
@@ -29,47 +66,182 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from . import attribution, facts
 from .numbers import pack_names, pack_values, typed_spans
-from .refs import REF
-from .render import CARD_FIELDS, FIELDS, Rendered, render
+from .refs import REF, RefError, parse
+from .render import CARD_FIELDS, DAY_FIELDS, FIELDS, Rendered, render
+from .schema import CAUSE_TYPES, EVENT_TYPES, RELATIONS, VIA
 
-UP = {"rose", "rise", "rises", "rising", "gained", "gains", "gain", "climbed", "climb", "jumped", "jump", "rallied",
-      "surged", "soared", "advanced", "up", "higher", "increased", "added", "above"}
-DOWN = {"fell", "fall", "falls", "falling", "lost", "loses", "dropped", "drop", "slid", "sank", "slumped", "tumbled",
-        "plunged", "declined", "down", "lower", "decreased", "shed", "below"}
-_WORD = re.compile(r"[A-Za-z']+")
-RECORD = re.compile(r"\b(record|ever|unprecedented|never before|all-time|highest on record|lowest on record)\b", re.I)
 ALARM = re.compile(r"\b(unusual|extraordinary|historic|shock|crash|panic|turmoil|chaos)\b", re.I)
-SIGNED_FORMATS = {"pct", "pct1", "abs_pct", "abs_pct1", "bp", "abs_bp", "num1", "num2", "abs_num1", "abs_int"}
-NEAR_WORDS = 4  # how far before a number a direction word counts as describing it
-SPAN_KINDS = ("pack_number", "external_figure", "date", "time", "other")
-_BREAK = re.compile(r"[.,;:!?\u2014]|\b(?:while|but|whereas|and|as|though|although)\b", re.I)
+SPAN_KINDS = ("pack_number", "external_figure", "date", "time", "magnitude", "record", "other")
+# The leaves a name reference may point at: a reference to anything else is a value, and values are facts.
+NAME_LEAVES = {"display", "ticker", "label", "driver", "a", "b", "sector", "sector_fund", "name"}
 
 
-def _sign_problems(segs: list[dict]) -> list[str]:
-    """A direction word in the few words before a number that disagrees with the number's sign."""
-    out = []
-    before: list[str] = []
-    for s in segs:
-        if "path" in s and s.get("format") in SIGNED_FORMATS and isinstance(s.get("value"), (int, float)):
-            v = s["value"]
-            for w in reversed(before[-NEAR_WORDS:]):
-                lw = w.lower()
-                if lw in UP or lw in DOWN:
-                    if (lw in UP and v < 0) or (lw in DOWN and v > 0):
-                        out.append(f"“{w}” before {s['ref']} ({s['text']}), whose value is "
-                                   f"{'negative' if v < 0 else 'positive'}")
-                    break
-            before = []
+_SOURCE = re.compile(r"\{\{\s*source\s*:")
+# R1b. A sentence about a move or a level: one of these words, or a name of an instrument.
+MOVE_WORDS = re.compile(
+    r"\b(?:ros[ea]|rises?|rising|f[ae]ll(?:s|ing)?|gain(?:s|ed|ing)?|los[st](?:es|ing)?|climb(?:s|ed|ing)?|"
+    r"drop(?:s|ped|ping)?|declin(?:e|es|ed|ing)|sl(?:id|ide|ides|iding)|jump(?:s|ed|ing)?|surg(?:e|es|ed|ing)|"
+    r"tumbl(?:e|es|ed|ing)|rall(?:y|ies|ied|ying)|s[au]nk|sinks?|plung(?:e|es|ed|ing)|soar(?:s|ed|ing)?|"
+    r"slump(?:s|ed|ing)?|advanc(?:e|es|ed|ing)|retreat(?:s|ed|ing)?|rebound(?:s|ed|ing)?|moves?|moved|"
+    r"days?|sessions?|close[sd]?|highs?|lows?)\b", re.IGNORECASE)
+
+
+def _sentence_at(raw: str, pos: int) -> str:
+    """The sentence of `raw` around `pos` (attribution's sentence breaks)."""
+    start, end = 0, len(raw)
+    for m in attribution.SENT_END.finditer(raw):
+        if m.end() <= pos:
+            start = m.end()
         else:
-            # A new clause starts after punctuation or a contrast word; words before it describe something else.
-            clause = _BREAK.split(s["text"])
-            words = _WORD.findall(clause[-1])
-            before = (before + words if len(clause) == 1 else words)[-NEAR_WORDS:]
+            end = m.end()
+            break
+    return raw[start:end]
+
+
+def _about_a_move(sent: str, known) -> bool:
+    plain = REF.sub(lambda m: m.group(0) if ".display" in m.group(0) or "ticker" in m.group(0) else " ", sent)
+    return bool(MOVE_WORDS.search(plain)) or bool(known.find(plain)) or "{{card:" in sent
+
+
+def _card_of(seg: dict, pack_ids: list[str]) -> tuple[str | None, str] | None:
+    """(card id, path) for a reference into a card; the id is None when a pack.cards selector does not say."""
+    if "ref" not in seg or "error" in seg:
+        return None
+    try:
+        ref = parse(seg["ref"])
+    except RefError:
+        return None
+    if ref.scope == "fact":
+        cid = ref.path.split(".", 1)[0]
+        return (None if cid == "pack" else cid), ref.path
+    if ref.scope == "card":
+        return ref.card_id, ref.path
+    if ref.scope == "pack" and re.match(r"cards(\[|\.|$)", ref.path):
+        m = re.match(r"cards\[(?:id=([^\]]+)|(\d+))\]\.?(.*)", ref.path)
+        if not m:
+            return None, ref.path
+        cid = m[1] if m[1] else (pack_ids[int(m[2])] if int(m[2]) < len(pack_ids) else None)
+        return cid, m[3]
+    return None
+
+
+def _cross_card(segs: list[dict], own: str | None, pack_ids: list[str]) -> list[str]:
+    """pack.cards in any prose; in a card's text, any other card."""
+    out = []
+    for s in segs:
+        c = _card_of(s, pack_ids)
+        if c is None:
+            continue
+        cid, _ = c
+        if cid is None and s["ref"].replace(" ", "").startswith("{{fact:"):
+            continue          # a pack fact
+        if s["ref"].replace(" ", "").startswith("{{pack.cards"):
+            out.append(f"{s['ref']}: reference a card as card:<id>" + (f", and only this card ({own})" if own else ""))
+        elif own is not None and cid != own:
+            out.append(f"{s['ref']} is card {cid}'s; a card's text speaks only about its own card ({own})")
     return out
 
 
-def validate(draft: dict, pack: dict, rendered: Rendered | None = None) -> dict[str, Any]:
+def _bare_values(segs: list[dict]) -> list[str]:
+    """References that put a value in prose: anything but a fact, a name or a source; and any format."""
+    out = []
+    for s in segs:
+        if "ref" not in s or "error" in s or "facts" in s or s.get("format") == "source":
+            continue
+        try:
+            ref = parse(s["ref"])
+        except RefError:
+            continue
+        if ref.scope == "source":
+            continue
+        leaf = str(s.get("path", "")).rsplit(".", 1)[-1].replace("[]", "")
+        if ref.fmt:
+            out.append(f"{s['ref']}: a reference takes no format in prose; for a number use a fact")
+        elif leaf not in NAME_LEAVES or not isinstance(s.get("value"), str):
+            out.append(f"{s['ref']} ({s['text']}) puts a value in prose; use the fact that states it "
+                       "(the facts available are listed with the pack)")
+    return out
+
+
+def _cause_problems(rc: dict, dc: dict, where: str, own: str) -> tuple[list[dict], list[dict]]:
+    """Errors and warnings on a cause (a card's, or the day's): `where` is its prefix ("cards.<id>",
+    "day_cause"), `own` the start of the facts its reading and an unsourced channel may hold."""
+    ct, basis = rc.get("cause_type"), rc.get("basis")
+    out: list[dict] = []
+    warns: list[dict] = []
+
+    def err(field, rule, detail):
+        out.append({"where": f"{where}.{field}", "rule": rule, "detail": detail})
+
+    for sent in attribution.split_sentences(rc["reported"], keep_sources=True):
+        if not any(k in ("fact", "source") for k, _ in sent):
+            plain = "".join(v if k == "text" else v.get("text", "") for k, v in sent).strip()
+            err("reported", "unsourced_report",
+                f"“{plain[:100]}” cites no source and is not a fact: every sentence in `reported` carries a "
+                "{{source:N}} or is a fact sentence; put inference and what the research did not find in `reading`")
+    for s in rc["reading"]:
+        if "facts" in s and not s["ref"].replace(" ", "").startswith(own):
+            err("reading", "reading_facts", f"{s['ref']} is not one of its own facts: `reading` takes only "
+                                            f"facts starting {own}; put others in `reported`, as fact sentences")
+    if basis == "reported" and not any(s.get("format") == "source" for s in rc["reported"]):
+        err("reported", "basis", "basis is 'reported' but `reported` cites no source")
+    if basis in ("inferred", "unexplained") and not rc["reading"]:
+        err("reading", "basis", f"basis is '{basis}': say in `reading` what the evidence is consistent with, or "
+                                "that no cause was found")
+    fit = rc.get("cause_fit")
+    if fit:
+        msg = {"where": f"{where}.cause_time", "rule": "cause_time", "verdict": fit["verdict"], "detail": fit["reason"]}
+        if fit["verdict"] in ("too_late", "after_close") and basis == "reported":
+            out.append({**msg, "detail": fit["reason"] + "; downgrade the basis to inferred or unexplained, "
+                                                         "or cite the earlier cause"})
+        elif fit["verdict"] != "fits":
+            warns.append(msg)
+
+    if ct is None:
+        err("cause_type", "cause_type", f"missing: one of {list(CAUSE_TYPES)}")
+    elif (ct == "none_found") != (basis == "unexplained"):
+        err("cause_type", "cause_type", f"cause_type '{ct}' with basis '{basis}': none_found goes with "
+                                        "'unexplained', and only with it")
+    elif ct in EVENT_TYPES and basis == "reported" and dc.get("cause_time") is None:
+        err("cause_time", "cause_type", f"'{ct}' is an event: a reported one gives cause_time, so code can check "
+                                        "when it became public")
+    chan = rc.get("channel") or []
+    if ct is not None:
+        if ct == "none_found" and chan:
+            err("channel", "channel", "a card with no cause found has no channel; leave it empty")
+        elif ct != "none_found" and not chan:
+            err("channel", "channel", "say in one sentence how the cause reached this card")
+    if chan:
+        n = len(attribution.split_sentences(chan, keep_sources=True))
+        if n > 1:
+            err("channel", "channel", f"{n} sentences: the channel is one sentence")
+        cites = any(s.get("format") == "source" for s in chan)
+        if rc.get("channel_sourced") and not cites:
+            err("channel", "channel", "channel_sourced is true but the channel cites no source")
+        if not rc.get("channel_sourced"):
+            if cites:
+                err("channel", "channel", "the channel cites a source: set channel_sourced, or drop the citation")
+            for s in chan:
+                if "facts" in s and not s["ref"].replace(" ", "").startswith(own):
+                    err("channel", "reading_facts", f"{s['ref']} is not one of its own facts: an unsourced "
+                                                    "channel is shown with the reading and takes only facts "
+                                                    f"starting {own}")
+    via = rc.get("via") or []
+    bad = [v for v in via if v not in VIA]
+    if bad:
+        err("via", "via", f"{bad}: via takes only {list(VIA)}")
+    if len(set(via)) < len(via):
+        err("via", "via", "a path listed twice")
+    if via and ct == "none_found":
+        err("via", "via", "a card with no cause found has no path; leave via empty")
+    return out, warns
+
+
+def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instruments=None) -> dict[str, Any]:
+    """`instruments`: the instruments table (ticker index, a `name` column), so a company name typed by hand
+    counts as a name (attribution.py). Without it, the universe, the cards and the pack supply the names."""
     r = rendered or render(draft, pack)
     errors = [{"where": p["where"], "rule": "render", "detail": p["reason"] + (f" ({p['ref']})" if p.get("ref") else "")}
               for p in r.problems]
@@ -80,48 +252,100 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None) -> dict[
     drafted = {c.get("id"): c for c in draft.get("cards") or []}
 
     texts: list[tuple[str, str, list[dict]]] = [(f, draft.get(f) or "", r.fields[f]) for f in FIELDS]
+    day_draft = draft.get("day_cause") if isinstance(draft.get("day_cause"), dict) else {}
+    if r.day_cause:
+        for f in DAY_FIELDS:
+            texts.append((f"day_cause.{f}", day_draft.get(f) or "", r.day_cause[f]))
     for rc in r.cards:
         for f in CARD_FIELDS:
             texts.append((f"cards.{rc['id']}.{f}", drafted.get(rc["id"], {}).get(f) or "", rc[f]))
 
+    pack_ids = list(cards)
+    known = attribution.Names(pack, instruments)
+    unverified: list[dict] = []
     cited: set[int] = set()
     for where, raw, segs in texts:
-        for sp in typed_spans(raw, names, values):
+        own = where.split(".")[1] if where.startswith("cards.") else None
+        crossed = _cross_card(segs, own, pack_ids)
+        for msg in crossed:
+            errors.append({"where": where, "rule": "cross_card", "detail": msg})
+        if not crossed:
+            for rule, msg in attribution.problems(segs, pack, known, own):
+                errors.append({"where": where, "rule": rule, "detail": msg})
+        words = attribution.unverified_names(segs, pack, known)
+        if words:
+            unverified.append({"where": where, "words": words})
+        for sp in typed_spans(raw, names, values, known.find):
+            if sp["kind"] in ("magnitude", "record"):
+                sent = _sentence_at(raw, sp["start"])
+                if _SOURCE.search(sent):
+                    # R1a: the claim is the cited source's, not a number about the market.
+                    warnings.append({"where": where, "rule": "sourced_claim", "kind": sp["kind"],
+                                     "detail": f"“{sp['text']}” in a sentence citing a source"})
+                    continue
+                if sp["kind"] == "record" and not _about_a_move(sent, known):
+                    # R1b: a superlative about the world, not about a move or a level: shown, not blocking.
+                    warnings.append({"where": where, "rule": "record_claim", "kind": "record",
+                                     "detail": f"“{sp['text']}” with no source, in a sentence not about a move"})
+                    continue
             spans[sp["kind"]] += 1
             what = {"pack_number": "a pack value typed by hand; reference it",
                     "external_figure": "a figure not in the pack; describe it without the number, the source carries it",
                     "date": "a date; reference it with |date or |year",
                     "time": "a clock time; reference the card's timing with |time",
+                    "magnitude": "a size or rank in words (an ordinal, multiple, fraction or period); "
+                                 "a size comes only from a fact",
+                    "record": "a record or superlative claim; how extreme a move was, and over how long, "
+                              "comes only from a fact (its rarity)",
                     "other": "a typed number"}[sp["kind"]]
             errors.append({"where": where, "rule": "typed_number", "kind": sp["kind"],
                            "detail": f"“{sp['text']}”: {what}"})
-        for msg in _sign_problems(segs):
-            errors.append({"where": where, "rule": "direction", "detail": msg})
+        for msg in _bare_values(segs):
+            errors.append({"where": where, "rule": "bare_value", "detail": msg})
         cited.update(s["value"] for s in segs if s.get("format") == "source")
+        nexts = [s["ref"] for s in segs if s.get("ref", "").replace(" ", "").startswith("{{fact:pack.next_event.")]
+        if len(nexts) > 1:
+            errors.append({"where": where, "rule": "next_split",
+                           "detail": f"{len(nexts)} next-event facts ({', '.join(nexts)}): use {{{{fact:pack.next}}}}, "
+                                     "which groups the events due at the same time in one clause"})
 
+    if r.day_cause is None:
+        errors.append({"where": "day_cause", "rule": "day_cause",
+                       "detail": "missing: say what drove the market as a whole (none_found if nothing did)"})
+    else:
+        e, w = _cause_problems(r.day_cause, day_draft, "day_cause", "{{fact:pack.")
+        errors += e
+        warnings += w
+        # (the reading and an unsourced channel: reading_facts above)
+        for f in ("reported", "channel") if r.day_cause["channel_sourced"] else ("reported",):
+            for s in r.day_cause[f]:
+                if "facts" in s and not s["ref"].replace(" ", "").startswith("{{fact:pack."):
+                    errors.append({"where": f"day_cause.{f}", "rule": "day_facts",
+                                   "detail": f"{s['ref']} is a card's fact: the day's cause holds the pack's facts "
+                                             "only"})
+    day_type = (r.day_cause or {}).get("cause_type")
     for rc in r.cards:
         cid, pc = rc["id"], cards[rc["id"]]
-        dc = drafted.get(cid, {})
-        expl_sources = [s for s in rc["explanation"] if s.get("format") == "source"]
-        if rc["basis"] == "reported" and not expl_sources:
-            errors.append({"where": f"cards.{cid}.explanation", "rule": "basis",
-                           "detail": "basis is 'reported' but the explanation cites no source"})
-        if (pc.get("lead") or {}).get("n_as_extreme") != 0:
+        e, w = _cause_problems(rc, drafted.get(cid, {}), f"cards.{cid}", "{{fact:" + cid + ".")
+        errors += e
+        warnings += w
+        rel = rc.get("relation_to_day")
+        if rel is None:
+            errors.append({"where": f"cards.{cid}.relation_to_day", "rule": "relation_to_day",
+                           "detail": f"missing: one of {list(RELATIONS)}"})
+        elif day_type is not None and (rel == "no_day_driver") != (day_type == "none_found"):
+            errors.append({"where": f"cards.{cid}.relation_to_day", "rule": "relation_to_day",
+                           "detail": f"'{rel}' with a day's cause of type '{day_type}': no_day_driver goes with a "
+                                     "day_cause of none_found, and only with it"})
+        lead = facts.lead_name(pc)
+        if lead and not any(s.get("ref", "").replace(" ", "") == "{{fact:" + lead + "}}" for s in rc["what_happened"]):
+            errors.append({"where": f"cards.{cid}.what_happened", "rule": "lead_fact",
+                           "detail": f"must state the card's lead fact {{{{fact:{lead}}}}}"})
+        if (pc.get("split") or {}).get("relation") == "context":
             for f in CARD_FIELDS:
-                m = RECORD.search(REF.sub(" ", dc.get(f) or ""))
-                if m:
-                    warnings.append({"where": f"cards.{cid}.{f}", "rule": "record",
-                                     "detail": f"“{m.group(0)}”, but the lead was as extreme on "
-                                               f"{pc['lead'].get('n_as_extreme')} earlier days"})
-        for key in ("split", "similar_trigger"):
-            ev = pc.get(key) or {}
-            if ev.get("relation") != "context":
-                continue
-            for f in CARD_FIELDS:
-                if any(str(s.get("path", "")).startswith(f"card.{key}") and f"card:{cid}." in s.get("ref", "")
-                       for s in rc[f]):
+                if any(x["path"].startswith(f"pack.cards[id={cid}].split") for s in rc[f] for x in s.get("facts", [])):
                     warnings.append({"where": f"cards.{cid}.{f}", "rule": "context_evidence",
-                                     "detail": f"cites {key}, which describes today's move, not the flagged "
+                                     "detail": f"uses the split, which describes today's move, not the flagged "
                                                f"measure ({pc.get('flag_measures')})"})
 
     if (pack.get("chance") or {}).get("verdict") == "quiet":
@@ -136,5 +360,8 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None) -> dict[
 
     return {"ok": not errors, "errors": errors, "warnings": warnings,
             "rejected_spans": spans,
+            # For a person to read: capitalised words in sentences with a number that code could not match to
+            # a known instrument (a company outside the lists, or not a name at all).
+            "unverified_names": unverified,
             "checked": {"fields": len(texts), "references": sum(1 for _, _, segs in texts for s in segs if "ref" in s),
                         "cards": len(r.cards)}}

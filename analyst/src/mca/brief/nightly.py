@@ -1,0 +1,149 @@
+"""The nightly writer: one brief for each day the daily job saves, by the model when it can, by code when not.
+
+`mca write DATE --nightly` runs after the day is saved (daily.yml). It is off
+unless the repository variable MCA_WRITER equals "on" (SWITCH); off, it sends
+nothing and exits 0, so merging the code changes nothing until the owner turns
+it on.
+
+For the day's stored pack:
+
+- a brief already written for this pack (its render is there, and a usage
+  entry says who wrote it) is kept, unless --force. save_day clears the render
+  when the pack changes, so a repaired day is written again;
+- a day saved incomplete gets a brief written by code (fallback_draft), and
+  the model is not asked;
+- a day with no cards gets the template (writer.template_draft): no model;
+- otherwise the model writes it (send.run). When the spending guard stops the
+  run, the model's drafts fail the checks, or the model cannot be reached,
+  code writes it instead, labelled with the reason.
+
+Every brief is rendered and validated against the stored pack and saved with
+one usage entry (usage_entry), appended to the row's list: the month-to-date
+guard sums their cost (store.month_spend). A brief written by code carries
+`written_by: "code"` and its `fallback_reason` in the draft and the render.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+import pandas as pd
+
+from . import facts as facts_mod
+from . import writer
+
+SWITCH = "MCA_WRITER"
+REASONS = {
+    "incomplete": "the day's data is not complete, so the model was not asked",
+    "guard": "the spending guard stopped the model run",
+    "failed": "the model's drafts did not pass the checks",
+    "unreachable": "the model could not be reached",
+}
+NOT_RESEARCHED = "This brief was written by code, so no cause was looked for."
+
+
+def enabled(env=None) -> bool:
+    return (env if env is not None else os.environ).get(SWITCH, "").strip() == "on"
+
+
+def fallback_draft(pack: dict, reason: str) -> dict:
+    """The brief written by code alone, for a day with cards the model did not write: each card's lead facts,
+    no cause, and the reason in the summary. It renders and validates like any draft."""
+    from .sample import card_text
+
+    if reason not in REASONS:
+        raise ValueError(f"unknown fallback reason {reason!r}")
+    if not pack.get("cards"):
+        d = writer.template_draft(pack)
+        return {**d, "written_by": "code", "fallback_reason": reason}
+    have = {f.name for f in facts_mod.available(pack)}
+    spy = "{{fact:pack.glance.SPY.move}}. " if "pack.glance.SPY.move" in have else ""
+    cards = []
+    for c in pack["cards"]:
+        t = card_text(c)
+        cards.append({**t, "reported": "", "reading": NOT_RESEARCHED, "basis": "unexplained",
+                      "cause_type": "none_found", "channel": "", "channel_sourced": False, "via": [],
+                      "relation_to_day": "no_day_driver"})
+    return {"version": writer.VERSION, "date": pack["date"],
+            "headline": "{{fact:pack.verdict}}.",
+            "summary": spy + f"This brief was written by code because {REASONS[reason]}.",
+            "day_cause": writer.unresearched_day_cause(),
+            "cards": cards,
+            "watch_next": "{{fact:pack.next}}." if "pack.next" in have else "",
+            "sources": [], "written_by": "code", "fallback_reason": reason}
+
+
+def usage_entry(written_by: str, now, result: dict | None = None, reason: str | None = None,
+                error: str | None = None) -> dict:
+    """One writer run, as stored in briefs.usage: who wrote it and, when the model was called, what it cost."""
+    e: dict[str, Any] = {"at": pd.Timestamp(now).isoformat(), "written_by": written_by,
+                         "fallback_reason": reason, "cost_usd": 0.0}
+    if error:
+        e["error"] = error[:300]
+    if result:
+        e["model_requested"] = result.get("model")
+        e["estimate_usd"] = result.get("estimate")
+        if result.get("sent"):
+            calls = result["research"]["turns"] + result["write"]["attempts"]
+            e["served_models"] = result.get("served_models")
+            e["cost_usd"] = result.get("spent_usd", 0.0)
+            e["attempts"] = len(result["write"]["attempts"])
+            e["searches"] = len(result["research"]["searches"])
+            e["steps"] = [{"step": c["step"], "model": c["model"], "stop_reason": c.get("stop_reason"),
+                           "input": c["usage"].get("input_tokens"),
+                           "cache_write": c["usage"].get("cache_creation_input_tokens"),
+                           "cache_read": c["usage"].get("cache_read_input_tokens"),
+                           "output": c["usage"].get("output_tokens"),
+                           "searches": ((c["usage"].get("server_tool_use") or {}).get("web_search_requests")),
+                           "usd": c["spend"]["total_usd"]} for c in calls]
+        else:
+            e["plan"] = result.get("plan")
+    return e
+
+
+def run(store, day: str, client_factory, force: bool = False, now=None, model: str = writer.MODEL,
+        instruments=None) -> dict:
+    """Write and save `day`'s brief (see the module docstring). `client_factory()` makes the API client, called
+    only when the model is needed. Returns what happened: action (kept, code, template, model), ok, the
+    validator's findings, and the usage entry saved."""
+    from . import send
+
+    now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
+    status = store.day_status(day)
+    if status is None:
+        return {"date": day, "action": "none", "ok": False, "note": "the day is not saved: nothing to write"}
+    state = store.brief_state(day)
+    if state and state["rendered"] and state["usage"] and not force:
+        last = state["usage"][-1]
+        return {"date": day, "action": "kept", "ok": state["status"] == "validated",
+                "note": f"a brief for this pack was written already (by {last.get('written_by')}, "
+                        f"{state['status']}); --force writes it again"}
+    pack = store.load_pack(day)
+    if status != "complete":
+        return _save(store, day, fallback_draft(pack, "incomplete"), "code",
+                     usage_entry("code", now, reason="incomplete"))
+    if not pack.get("cards"):
+        return _save(store, day, writer.template_draft(pack), "template", usage_entry("code", now))
+    try:
+        result = send.run(client_factory(), pack, month_to_date_usd=store.month_spend(now),
+                          instruments=instruments, model=model)
+    except Exception as e:  # noqa: BLE001 - an API or network failure: code writes the brief, the error is kept
+        why = f"{type(e).__name__}: {e}"
+        return {**_save(store, day, fallback_draft(pack, "unreachable"), "code",
+                        usage_entry("code", now, reason="unreachable", error=why)), "error": why}
+    if not result["sent"]:
+        return {**_save(store, day, fallback_draft(pack, "guard"), "code",
+                        usage_entry("code", now, result, reason="guard")), "result": result}
+    if not result["ok"]:
+        return {**_save(store, day, fallback_draft(pack, "failed"), "code",
+                        usage_entry("code", now, result, reason="failed")), "result": result}
+    draft = result["write"]["attempts"][-1]["draft"]
+    out = _save(store, day, draft, "model", usage_entry("model", now, result),
+                source_dates=send.source_dates(result["research"]["searches"]))
+    return {**out, "result": result}
+
+
+def _save(store, day, draft: dict, action: str, usage: dict, source_dates=None) -> dict:
+    v = store.save_brief(day, draft, usage=usage, source_dates=source_dates)
+    return {"date": day, "action": action, "ok": v["ok"], "validator": v, "usage": usage}

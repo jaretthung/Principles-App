@@ -26,7 +26,9 @@ def suspect_moves(p: Panel, asof, confirmed: set[str] | None = None) -> pd.DataF
     if asof not in rets.index:
         return pd.DataFrame(columns=["ticker", "return", "reason"])
     rows = []
-    for t in p.tickers():
+    # Every name the day's tables rank: the universe and the S&P 500 members (index drivers and
+    # movers rank all members, so a vendor split error on a non-universe member must be caught too).
+    for t in dict.fromkeys([*p.tickers(), *p.sp500_members()]):
         r = rets.at[asof, t] if t in rets.columns else np.nan
         if not np.isfinite(r) or t in confirmed:
             continue
@@ -90,6 +92,22 @@ def index_from_members(p: Panel, min_coverage: float = 0.9) -> pd.Series:
     rets = close.pct_change(fill_method=None)
     live = drifted.where(rets.notna())
     out = (rets * live).sum(axis=1, min_count=1) / live.sum(axis=1)
-    # Coverage judged by today's weights, so a member missing on a day counts against it.
+    # Coverage judged by today's weights over the whole index, so a member missing on a day, or with no
+    # price column at all, counts against it.
     have = rets.notna().mul(w[cols], axis=1).sum(axis=1)
-    return out[have >= min_coverage * w[cols].sum()]
+    return out[have >= min_coverage * w.sum()]
+
+
+def member_coverage(p: Panel) -> pd.Series:
+    """The share of today's index weight held by members with a return each day: what index_from_members
+    renormalises over (a held-back or missing name drops out of it). Measured against the whole index's
+    weight, so a member with no price column counts as missing."""
+    if p.meta.empty or "index_weight" not in p.meta.columns:
+        return pd.Series(dtype=float)
+    w = pd.to_numeric(p.meta["index_weight"], errors="coerce").dropna()
+    w = w[w > 0]
+    cols = [t for t in w.index if t in p.close.columns]
+    if not cols:
+        return pd.Series(dtype=float)
+    rets = p.close[cols].pct_change(fill_method=None)
+    return rets.notna().mul(w[cols], axis=1).sum(axis=1) / w.sum()

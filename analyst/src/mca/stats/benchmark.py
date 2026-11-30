@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 
 from ..panel import Panel
-from .quality import index_from_members
+from .quality import index_from_members, member_coverage
 
 # fund -> (FRED series, index name)
 TWINS = {"SPY": ("SP500", "S&P 500"), "QQQ": ("NASDAQ100", "Nasdaq-100"), "DIA": ("DJIA", "Dow Jones Industrial Average")}
@@ -53,11 +53,24 @@ def _compare(fund: str, fund_ret: pd.Series, index_ret: pd.Series, days: pd.Date
             "gaps": gaps}
 
 
+def _covered(c: dict, day: str) -> str:
+    w = (c.get("weight_covered") or {}).get(day)
+    return f", {w:.0%} of the index weight" if w is not None else ""
+
+
 def _line(c: dict, g: dict) -> str:
     way = "below" if g["gap"] < 0 else "above"
-    src = "rebuilt from its members" if c["against"] == "members" else f"FRED {c['against']}"
+    src = ("rebuilt from its members" + _covered(c, g["date"]) if c["against"] == "members"
+           else f"FRED {c['against']}")
     return (f"{c['fund']} closed {abs(g['gap']):.2%} {way} the {c['index']} on {g['date']} "
             f"({c['fund']} {g['fund_return']:+.2%}, index {g['index_return']:+.2%}, {src})")
+
+
+def _members_coverage(p: Panel, members_from: Panel | None, asof, days) -> dict[str, float]:
+    """Per day compared: the share of the index weight whose members had a return (the rebuild's base)."""
+    src = members_from if members_from is not None else p
+    cov = member_coverage(src)
+    return {d.date().isoformat(): round(float(cov[d]), 4) for d in days if d in cov.index and np.isfinite(cov[d])}
 
 
 def _members_return(p: Panel, members_from: Panel | None, asof, window: int) -> pd.Series:
@@ -90,7 +103,9 @@ def check(p: Panel, asof, window: int = 5, tolerance: float = 0.005, members_fro
     if p.has("SPY") and len(days):
         members = _members_return(p, members_from, asof, window)
         spy = p.close["SPY"].loc[:asof].dropna().pct_change(fill_method=None)
-        comparisons.append(_compare("SPY", spy, members, days, asof, "members", "S&P 500", tolerance))
+        c = _compare("SPY", spy, members, days, asof, "members", "S&P 500", tolerance)
+        c["weight_covered"] = _members_coverage(p, members_from, asof, days)
+        comparisons.append(c)
     for fund, (series, name) in TWINS.items():
         if not p.has(fund) or not len(days):
             continue
@@ -118,7 +133,10 @@ def check(p: Panel, asof, window: int = 5, tolerance: float = 0.005, members_fro
     note = None
     if state == "unchecked":
         others = [f"{c['fund']} vs FRED {c['against']}" for c in comparisons if c["fund"] != "SPY" and c["state"] == "ok"]
-        note = ("Benchmark not checked for this day: SPY's member rebuild lacked coverage and FRED's S&P 500 "
+        w = next(((c.get("weight_covered") or {}).get(today) for c in spy if c["against"] == "members"), None)
+        lacked = (f"covered only {w:.0%} of the index weight (90% needed)" if w is not None
+                  else "lacked coverage")
+        note = (f"Benchmark not checked for this day: SPY's member rebuild {lacked} and FRED's S&P 500 "
                 "level is not posted." + (f" Compared and in line: {', '.join(others)}." if others else ""))
     elif state == "ok":
         later = [f"{c['fund']} vs FRED {c['against']}" for c in comparisons if c["state"] == "unchecked"]

@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -42,7 +43,11 @@ def cmd_bootstrap(a, s):
 
 def cmd_run(a, s):
     day = pd.Timestamp(a.date).date() if a.date else None
-    return jobs.run_daily(s, _store(s), day, Path(a.reports))
+    return jobs.run_daily(s, _store(s), day, Path(a.reports), skip_if_saved=a.skip_if_saved, final=a.final)
+
+
+def cmd_watchdog(a, s):
+    return jobs.watchdog(_store(s), late_final=a.late_final)
 
 
 def cmd_analyse(a, s):
@@ -135,13 +140,153 @@ def cmd_calibrate(a, s):
     return 0
 
 
+def cmd_gdelt(a, s):
+    """Read-only GDELT probe; stores nothing. First the static GKG files (lastupdate.txt and the one GKG file it
+    names: status, sizes, seconds, topic matches, daily cost), then a few spaced DOC API timeline requests,
+    stopping at GDELT's rate notice. Exit 1 if the GKG file could not be fetched and read."""
+    import time as _time
+
+    from .data import gdelt, gkg_probe, http
+
+    print("== static files (data.gdeltproject.org)")
+    files = gkg_probe.probe(http.session(), gdelt.TOPICS)
+    print("== DOC API (api.gdeltproject.org)")
+
+    qs = [("tariffs, as configured", gdelt.TOPICS["tariffs"]),
+          ("tariffs, OR in parentheses", f"({gdelt.TOPICS['tariffs']})"),
+          ("inflation, no OR", gdelt.TOPICS["inflation"]),
+          ("all topics in one query", "(" + " OR ".join(f"({q})" if " OR " in q else q
+                                                        for q in gdelt.TOPICS.values()) + ")")]
+    print(f"{len(gdelt.TOPICS)} topics; queries with an OR: "
+          f"{', '.join(k for k, q in gdelt.TOPICS.items() if ' OR ' in q) or 'none'}")
+    for i, (label, q) in enumerate(qs):
+        if i:
+            _time.sleep(a.gap)
+        t0 = _time.monotonic()
+        try:
+            r = http.session().get(gdelt.URL, params={"query": q, "mode": "timelinevol", "format": "json",
+                                                      "timespan": "3months"}, timeout=60)
+            body = r.text.strip().replace("\n", " ")
+            kind = "JSON" if body.startswith("{") else "text"
+            print(f"{label}: HTTP {r.status_code}, {kind}, {len(body)} chars, {_time.monotonic() - t0:.1f}s: "
+                  f"{gkg_probe.redact(body)[:160]!r}")
+            if kind == "text" and gdelt.RATE_NOTICE.search(body):
+                print("  GDELT's rate notice: no further DOC API request")
+                break
+        except Exception as e:  # noqa: BLE001 - a probe reports every failure
+            print(f"{label}: {type(e).__name__}: {gkg_probe.redact(str(e))[:160]}")
+    return files
+
+
+def cmd_bulkcheck(a, s):
+    """Read-only: which stored US names have no row for the day in EODHD's bulk file, and do the
+    non-US instruments have a row by history? Prints the denominators, every missing name with what it
+    looks like, and the stored event_reactions r_30m count. Writes nothing. Exit 1 if an in-universe
+    name or a current S&P 500 member is missing."""
+    from .data import eodhd, sp500
+
+    day = pd.Timestamp(a.date).date()
+    store = _store(s)
+    meta = store.instruments()
+    us = [t for t in meta.index if jobs.exchange(t) == "US"]
+    flag = lambda c: meta[c].fillna(False).astype(bool) if c in meta.columns else pd.Series(False, meta.index)
+    uni, spx = set(meta.index[flag("in_universe")]), set(meta.index[flag("is_sp500")])
+    try:
+        current = set(sp500.parse_members(http_get_text(sp500.MEMBERS_URL)).index)
+    except Exception as e:  # noqa: BLE001 - a probe reports every failure
+        print(f"current S&P 500 list: not fetched ({type(e).__name__}); 'current member' column unknown")
+        current = None
+    print(f"stored US instruments: {len(us)} ({len(set(us) & uni)} in_universe, {len(set(us) & spx)} flagged "
+          f"is_sp500, {len(set(us) - uni - spx)} neither)"
+          + (f"; current S&P 500 list: {len(current)} names, {len(spx - current)} flagged but no longer listed, "
+             f"{len(current - set(meta.index))} listed but not stored" if current is not None else ""))
+    bulk = eodhd.bulk_last_day(s.eodhd_key, day)
+    print(f"bulk file for {day}: {len(bulk)} rows; SPY dated "
+          f"{pd.Timestamp(bulk.at['SPY', 'date']).date() if 'SPY' in bulk.index else 'absent'}")
+    dated = {t: pd.Timestamp(bulk.at[t, "date"]).date() for t in us if t in bulk.index}
+    missing = sorted(t for t in us if dated.get(t) != day)
+    last = store.price_rows(missing, str(day - timedelta(days=400)), str(day)) if missing else pd.DataFrame()
+    last_by = (pd.to_datetime(last["date"]).groupby(last["ticker"]).max().dt.date.to_dict()
+               if not last.empty else {})
+    print(f"US names with no row dated {day}: {len(missing)} "
+          f"({len(set(missing) & uni)} in_universe, {len(set(missing) & spx)} flagged is_sp500)")
+    for t in missing:
+        kind = "in_universe" if t in uni else "is_sp500" if t in spx else "neither"
+        now = "" if current is None else ("; on the current S&P list" if t in current else "; NOT on the current S&P list")
+        row = f"bulk row dated {dated[t]}" if t in dated else "no bulk row"
+        print(f"  {t} ({kind}; {meta.at[t, 'name'] if 'name' in meta.columns else ''}): {row}; "
+              f"last stored close {last_by.get(t, 'none in 400 days')}{now}")
+    for t in [t for t in meta.index if jobs.exchange(t) != "US"]:
+        try:
+            h = eodhd.history(jobs.symbol(t), s.eodhd_key, day - timedelta(days=7), day)
+            got = h.index.max().date() if len(h) else None
+            print(f"  {t} by history: latest row {got}{'' if got == day else '  <- no row for the day'}")
+        except Exception as e:  # noqa: BLE001
+            print(f"  {t} by history: {type(e).__name__}: {str(e)[:120]}")
+    conn = getattr(store, "conn", None)
+    if conn is not None:
+        with conn.cursor() as cur:
+            cur.execute("select count(*), count(r_30m), count(distinct event_id) from event_reactions")
+            n, filled, events = cur.fetchone()
+        conn.rollback()
+        print(f"event_reactions: {n} rows over {events} events; r_30m filled on {filled}")
+    bad = [t for t in missing if t in uni or (current is not None and t in current) or (current is None and t in spx)]
+    return 1 if bad else 0
+
+
+def http_get_text(url: str) -> str:
+    from .data import http
+
+    return http.get(url, expect="text")
+
+
+def cmd_calendar(a, s):
+    """Check clock.is_trading_day against the dates SPY has stored closes for (read-only).
+    Exit 1 on any disagreement: the daily job trusts the calendar to skip closed days."""
+    from . import clock
+
+    start, end = a.start, a.end or str(jobs.today_et() - pd.Timedelta(days=1))
+    rows = _store(s).price_rows(["SPY"], start, end)
+    have = set(pd.to_datetime(rows["date"]).dt.date) if not rows.empty else set()
+    if not have:
+        print("no stored SPY closes in the span")
+        return 1
+    span = pd.date_range(min(have), max(have), freq="D").date
+    called_closed = sorted(d for d in have if not clock.is_trading_day(d))
+    missing = sorted(d for d in span if clock.is_trading_day(d) and d not in have)
+    print(f"SPY closes {min(have)} to {max(have)}: {len(have)} days stored, "
+          f"{sum(clock.is_trading_day(d) for d in span)} trading days by the calendar")
+    print(f"  stored but the calendar says closed: {', '.join(map(str, called_closed)) or 'none'}")
+    print(f"  calendar says open but no SPY close: {', '.join(map(str, missing)) or 'none'}")
+    return 1 if called_closed or missing else 0
+
+
+def cmd_magnitude(a, s):
+    """Replay a stored calibration.json for a second route to "unusual" by magnitude (read-only)."""
+    from . import calibration
+
+    data = json.loads(Path(a.file).read_text())
+    m = calibration.magnitude_report(data["days"], data.get("known", []))
+    print(calibration.render_magnitude(m))
+    out = Path(a.reports)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "magnitude.json").write_text(json.dumps(clean(m), indent=1))
+    return 0
+
+
 def cmd_draft(a, s):
     """Render and validate a draft brief against its data pack (both JSON files). Exit 1 on errors."""
     from . import brief
 
     draft, pack = json.loads(Path(a.draft).read_text()), json.loads(Path(a.pack).read_text())
     r = brief.render(draft, pack)
-    v = brief.validate(draft, pack, r)
+    # Company names typed by hand count as names when the stored instruments table is there to say so.
+    try:
+        instruments = _store(s).instruments() if s.database_url or Path(s.cache_dir).exists() else None
+    except Exception as e:  # noqa: BLE001 - a draft can be checked with no store at all
+        print(f"(no instruments table: {type(e).__name__}; names come from the universe and the pack)")
+        instruments = None
+    v = brief.validate(draft, pack, r, instruments=instruments)
     print(r.text())
     for kind in ("errors", "warnings"):
         for e in v[kind]:
@@ -149,6 +294,215 @@ def cmd_draft(a, s):
     print(f"\n{'OK' if v['ok'] else 'REJECTED'}: {len(v['errors'])} errors, {len(v['warnings'])} warnings, "
           f"{v['checked']['references']} references in {v['checked']['fields']} fields")
     return 0 if v["ok"] else 1
+
+
+SEND_SWITCH = "MCA_WRITER_SEND"   # set to 1 only by the manual workflow's `send` input (off by default)
+
+
+def _recomputed_pack(s, store, day) -> tuple[dict | None, str]:
+    """The day's pack as today's code builds it from stored data (jobs.recompute), and where it came from;
+    nothing is saved. A day never saved (an evaluation day) is built from the stored prices, if they have it."""
+    import datetime as dt
+
+    saved = store.day_status(dt.date.fromisoformat(day)) is not None or store.load_pack(day) is not None
+    if not saved and store.price_rows(["SPY"], day, day).empty:
+        return None, "no stored prices for the day"
+    res = jobs.recompute(s, store, pd.Timestamp(day))
+    how = ("recomputed in memory from stored data with today's code" if saved else
+           "recomputed in memory with today's code from stored prices (the day was never saved)")
+    return json.loads(json.dumps(res.data_pack())), how
+
+
+def _no_facts(pack: dict) -> dict[str, list[str]]:
+    """Per card, the facts of its kind's catalogue that do not exist for it today, and why."""
+    from .brief import facts
+
+    out: dict[str, list[str]] = {}
+    for c in pack.get("cards") or []:
+        missing = facts.missing(pack, c["id"])
+        if missing:
+            out[c["id"]] = missing
+    return out
+
+
+def cmd_write_send(a, s) -> int:
+    """One day's two model calls (brief/send.py). Needs the switch and the key in the environment; nothing is
+    saved to the database. Writes reports/writer-run-<date>.json and .md, and the job summary."""
+    import os
+
+    from .brief import send
+
+    if os.environ.get(SEND_SWITCH) != "1":
+        print(f"--send needs {SEND_SWITCH}=1, which only the manual workflow's `send` input sets. Nothing sent.")
+        return 2
+    if len(a.dates) != 1:
+        print("--send takes exactly one date. Nothing sent.")
+        return 2
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        print("::error::ANTHROPIC_API_KEY is empty: the repository secret is missing under that name. Nothing sent.")
+        return 2
+    import anthropic
+
+    day = a.dates[0]
+    store = None if a.pack else _store(s)
+    if a.pack:
+        pack, source = json.loads(Path(a.pack).read_text()), f"the pack file {a.pack}"
+    elif a.recompute:
+        pack, source = _recomputed_pack(s, store, day)
+    else:
+        pack, source = store.load_pack(day), "the stored pack"
+    if pack is None:
+        print(f"{day}: no data pack ({source if a.recompute else 'none saved'}). Nothing sent.")
+        return 1
+    print(f"{day}: pack: {source}")
+    try:
+        inst = store.instruments() if store is not None else None
+    except Exception:  # noqa: BLE001 - names only; the validator falls back to the universe and the pack
+        inst = None
+    client = anthropic.Anthropic(max_retries=2)   # reads ANTHROPIC_API_KEY itself; never printed
+    result = send.run(client, pack, month_to_date_usd=a.month_to_date, instruments=inst, model=a.model)
+    result["pack_source"] = source
+    result["no_facts"] = _no_facts(pack)
+    out = Path(a.reports)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"writer-run-{day}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False, default=str) + "\n")
+    md = send.summary(result)
+    (out / f"writer-run-{day}.md").write_text(md + "\n")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write(md + "\n")
+    print(md)
+    if not result["sent"]:
+        return 0 if result.get("template") is not None else 1
+    return 0 if result["ok"] else 1
+
+
+def cmd_write_nightly(a, s) -> int:
+    """The nightly writer (brief/nightly.py): off unless MCA_WRITER is "on"; writes and saves one day's brief."""
+    import os
+
+    from .brief import nightly, send
+
+    if not nightly.enabled():
+        print(f"{nightly.SWITCH} is not 'on': the nightly writer is off. Nothing sent, nothing saved.")
+        return 0
+    if len(a.dates) != 1:
+        print("--nightly takes exactly one date.")
+        return 2
+    day = a.dates[0]
+    store = _store(s)
+
+    def client():
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            raise RuntimeError("ANTHROPIC_API_KEY is empty in the writer step")
+        import anthropic
+
+        return anthropic.Anthropic(max_retries=2)   # reads the key itself; never printed
+
+    try:
+        inst = store.instruments()
+    except Exception:  # noqa: BLE001 - names only
+        inst = None
+    out = nightly.run(store, day, client, force=a.force, model=a.model, instruments=inst)
+    rep = Path(a.reports)
+    rep.mkdir(parents=True, exist_ok=True)
+    (rep / f"writer-nightly-{day}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False, default=str) + "\n")
+    line = f"{day}: {out['action']}" + (f" ({out['note']})" if out.get("note") else "")
+    if out.get("usage", {}).get("fallback_reason"):
+        line += f": written by code because {nightly.REASONS[out['usage']['fallback_reason']]}"
+    if out.get("usage"):
+        line += f"; cost ${out['usage']['cost_usd']:.4f}"
+    print(line)
+    md = send.summary(out["result"]) if out.get("result", {}).get("sent") else line
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write(md + "\n")
+    reason = (out.get("usage") or {}).get("fallback_reason")
+    if out["action"] == "none" or reason in ("failed", "unreachable") or not out["ok"]:
+        print(f"::error::the {day} brief needs a person: {line}")
+        return 1
+    if reason:
+        print(f"::warning::{line}")
+    return 0
+
+
+def cmd_write(a, s):
+    """The writer. --dry-run: build the two requests for each day, write them, and estimate the cost; nothing
+    is sent. --send: one day's calls (cmd_write_send)."""
+    from .brief import cost, writer
+
+    if a.send:
+        return cmd_write_send(a, s)
+    if a.nightly:
+        return cmd_write_nightly(a, s)
+    if not a.dry_run:
+        print("Give --dry-run (build and estimate, sends nothing) or --send (one day, paid; manual workflow only).")
+        return 2
+    if a.pack and len(a.dates) > 1:
+        print("--pack goes with one date")
+        return 2
+    store = None if a.pack else _store(s)
+    requests, packs = [], []
+    for day in a.dates:
+        if a.pack:
+            pack, how = json.loads(Path(a.pack).read_text()), f"the pack file {a.pack}"
+        elif a.recompute:
+            pack, how = _recomputed_pack(s, store, day)
+        else:
+            pack, how = store.load_pack(day), "the stored pack"
+        if pack is None:
+            print(f"{day}: no data pack ({how if a.recompute else 'none saved'}); skipped")
+            continue
+        print(f"{day}: pack: {how}")
+        path, req = writer.dry_run(pack, a.reports, model=a.model)
+        requests.append(req)
+        packs.append(pack)
+        if not req["calls"]:
+            print(f"{day}: no cards: the template draft, no model call (wrote {path})")
+            continue
+        z = req["sizes"]
+        print(f"{day}: {len(pack.get('cards') or [])} cards; wrote {path} (sent nothing)")
+        for step, parts in z.items():
+            print(f"  {step:<9} " + ", ".join(f"{k} {v:,} chars" for k, v in parts.items()))
+        print(f"  {len(req['client_checks'])} schema constraints left to code after the reply")
+    if not requests:
+        return 1
+    rep = cost.report(requests)
+    with_cards = [(r, p) for r, p in zip(requests, packs) if r["calls"]]
+    if with_cards:
+        rep["table_from"] = with_cards[0][0]["date"]
+        rep["table"] = cost.table(with_cards[0][1])
+    out = Path(a.reports)
+    (out / "writer-cost.json").write_text(json.dumps(rep, indent=1))
+    text = cost.render(rep)
+    (out / "writer-cost.txt").write_text(text + "\n")
+    print()
+    print(text)
+    return 0
+
+
+def cmd_evaluate(a, s):
+    """Score drafts (DIR/<date>.draft.json, optional DIR/<date>.search_urls.json) on the fixed days. No model."""
+    from .brief import evaluate
+
+    src = Path(a.drafts)
+    store = _store(s)
+    days = a.days.split(",") if a.days else [d for d, _ in evaluate.DAYS]
+    drafts, packs, urls = {}, {}, {}
+    for d in days:
+        f = src / f"{d}.draft.json"
+        if f.exists():
+            drafts[d] = json.loads(f.read_text())
+            pk = store.load_pack(d)
+            if pk is not None:
+                packs[d] = pk
+        u = src / f"{d}.search_urls.json"
+        if u.exists():
+            urls[d] = set(json.loads(u.read_text()))
+    rep = evaluate.run(drafts, packs, urls, days, instruments=store.instruments())
+    path = evaluate.write(rep, a.reports)
+    print(path.read_text())
+    return 0
 
 
 def cmd_exdiv(a, s):
@@ -245,6 +599,22 @@ def cmd_intraday(a, s):
                         extra = (f"half {t['reached']['p50']}, overnight {t['shares']['overnight']:.0%}, "
                                  f"{t['path']['shape']}, {t['bars']}/{t['bars_expected']} bars")
                     print(f"  {c['id']:<28} {c['check']:<12} {str(c.get('display')):<18} timing {how}: {extra}")
+                # Stored event reactions whose window touches the date (the events a run of it scores),
+                # with how many 5-minute bars each panel ticker has on the event's own day.
+                rx = q("select e.event_key, e.date, e.time_et, r.ticker, r.timing, r.r_30m, r.r_close, "
+                       "(select count(*) from prices_intraday i where i.ticker = r.ticker and i.ts >= e.date "
+                       " and i.ts < e.date + 1) bars_that_day "
+                       "from event_reactions r join calendar_events e on e.id = r.event_id "
+                       "where e.date between %(d)s::date - 4 and %(d)s::date order by e.date, e.event_key, r.ticker",
+                       {"d": a.brief})
+                print(f"  event_reactions rows for events {a.brief} and the 4 days before: {len(rx)}")
+                for (k, d, tm), g in rx.groupby(["event_key", "date", "time_et"], dropna=False, sort=False):
+                    r30 = g["r_30m"].dropna()
+                    tm = tm if isinstance(tm, str) else ''
+                    print(f"    {d} {k} {tm} ({g['timing'].iloc[0]}): {len(g)} tickers, r_30m set for {len(r30)}, "
+                          f"bars that day {int(g['bars_that_day'].min())}-{int(g['bars_that_day'].max())}"
+                          + (f"; r_30m {', '.join(f'{t} {v:+.4f}' for t, v in zip(g.loc[r30.index, 'ticker'], r30))}"
+                             if len(r30) else ""))
     else:
         print("no DATABASE_URL: the local cache is not checked")
     if a.time:
@@ -355,8 +725,11 @@ def cmd_history_test(a, s):
 
 
 def cmd_sectors(a, s):
-    meta = jobs.build_instruments()
-    _store(s).upsert_instruments(meta)
+    try:
+        jobs.save_instruments(_store(s), jobs.build_instruments())
+    except jobs.MembershipError as e:
+        print(f"sectors: {e}")
+        return 1
     return 0
 
 
@@ -394,12 +767,40 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run", help="the daily job: fetch today's data, analyse, save, write the report")
     r.add_argument("--date", help="YYYY-MM-DD (default: today, US/Eastern)")
     r.add_argument("--reports", default="reports")
+    r.add_argument("--skip-if-saved", action="store_true",
+                   help="do nothing if the day is already saved (scheduled runs; a manual re-run omits it)")
+    r.add_argument("--final", action="store_true",
+                   help="no later schedule entry runs today (the last entry, or a run by hand): an incomplete "
+                        "day's last log line says nothing retries")
     r.set_defaults(fn=cmd_run)
+
+    wd = sub.add_parser("watchdog", help="exit 1 with an ::error:: if the previous NYSE trading day is not saved "
+                                         "complete (the last step of every Daily close run; read-only)")
+    wd.add_argument("--late-final", action="store_true",
+                    help="this run is the last schedule entry and started after midnight in New York")
+    wd.set_defaults(fn=cmd_watchdog)
 
     an = sub.add_parser("analyse", help="analyse a stored day without fetching anything")
     an.add_argument("date")
     an.add_argument("--reports", default="reports")
     an.set_defaults(fn=cmd_analyse)
+
+    gp = sub.add_parser("gdelt", help="probe GDELT from this machine: its static GKG file, then a few spaced API requests; nothing stored")
+    gp.add_argument("--gap", type=float, default=8.0, help="seconds between requests (GDELT asks for 5 or more)")
+    gp.set_defaults(fn=cmd_gdelt)
+
+    bc = sub.add_parser("bulkcheck", help="stored US names against a day's EODHD bulk file, and the non-US rows (read-only)")
+    bc.add_argument("--date", required=True, help="YYYY-MM-DD, a trading day")
+    bc.set_defaults(fn=cmd_bulkcheck)
+    cal = sub.add_parser("calendar", help="check the NYSE calendar against stored SPY dates (read-only)")
+    cal.add_argument("--start", default="2000-01-01")
+    cal.add_argument("--end")
+    cal.set_defaults(fn=cmd_calendar)
+
+    mg = sub.add_parser("magnitude", help="replay a stored calibration.json for a magnitude route to unusual")
+    mg.add_argument("file")
+    mg.add_argument("--reports", default="reports")
+    mg.set_defaults(fn=cmd_magnitude)
 
     rp = sub.add_parser("replay", help="Phase 1's gate: replay known days and dull days")
     rp.add_argument("dates", nargs="*", help=f"default: {', '.join(jobs.KNOWN_DAYS)}")
@@ -421,6 +822,28 @@ def main(argv: list[str] | None = None) -> int:
     dr.add_argument("draft")
     dr.add_argument("pack")
     dr.set_defaults(fn=cmd_draft)
+    wr = sub.add_parser("write", help="the Phase 2 writer: --dry-run builds the two requests and estimates "
+                                      "the cost (sends nothing); --send runs one day's calls (paid)")
+    wr.add_argument("dates", nargs="+")
+    mode = wr.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="build the requests and stop")
+    mode.add_argument("--send", action="store_true",
+                      help=f"send one day's calls; needs {SEND_SWITCH}=1 and ANTHROPIC_API_KEY (manual workflow)")
+    mode.add_argument("--nightly", action="store_true",
+                      help="write and save the day's brief (daily.yml); off unless MCA_WRITER is 'on'")
+    wr.add_argument("--force", action="store_true", help="with --nightly: write again over a kept brief")
+    wr.add_argument("--month-to-date", type=float, default=0.0, help="spend so far this month, USD, for the guard")
+    wr.add_argument("--recompute", action="store_true",
+                    help="with --send: rebuild the day's pack in memory with today's code (nothing saved)")
+    wr.add_argument("--pack", help="a data pack JSON file instead of the stored pack (one date)")
+    wr.add_argument("--model", default="claude-opus-5-5", choices=["claude-opus-5-5", "claude-sonnet-5-5"])
+    wr.add_argument("--reports", default="reports")
+    wr.set_defaults(fn=cmd_write)
+    ev = sub.add_parser("evaluate", help="score writer drafts on the fixed evaluation days (no model)")
+    ev.add_argument("drafts", help="a directory of <date>.draft.json files")
+    ev.add_argument("--days", help="comma-separated dates instead of the fixed list")
+    ev.add_argument("--reports", default="reports")
+    ev.set_defaults(fn=cmd_evaluate)
     ed = sub.add_parser("exdiv", help="the benchmark check on SPY's ex-dividend days (read-only)")
     ed.add_argument("--years", type=float, default=2.0)
     ed.set_defaults(fn=cmd_exdiv)

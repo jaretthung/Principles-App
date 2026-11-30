@@ -256,6 +256,11 @@ def render(res: DailyResult) -> str:
             L.append(f"  {q['ticker']} {pct(q['return'])}: {q['reason']}")
         L.append("")
 
+    news = pack.get("news") or {}
+    if news.get("note"):
+        L.append(("NEWS CHECK DID NOT RUN: " if news.get("check") == "did_not_run" else "NEWS CHECK PARTIAL: ")
+                 + news["note"])
+        L.append("")
     L.append("CHECKS RUN")
     L += ["  " + x for x in _table(
         [[CHECK_LABELS.get(k, k), str(v["tests"]), str(v["flags"]), num(v["expected"])] for k, v in ch["by_check"].items()],

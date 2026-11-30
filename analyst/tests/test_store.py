@@ -58,26 +58,6 @@ def test_cache_store_roundtrip(tmp_path, panel, plants):
     assert (tmp_path / "results" / f"{plants.chip_crash.date()}.json").exists()
 
 
-@pytest.fixture()
-def pg_url():
-    base = os.environ.get("MCA_TEST_DATABASE_URL")
-    if not base:
-        pytest.skip("set MCA_TEST_DATABASE_URL to run the Postgres tests")
-    import psycopg
-
-    name = f"mca_test_{uuid.uuid4().hex[:8]}"
-    with psycopg.connect(base, autocommit=True) as c:
-        c.execute(f"create database {name}")
-    url = psycopg.conninfo.make_conninfo(base, dbname=name)
-    with psycopg.connect(url, autocommit=True) as c:
-        c.execute((Path(__file__).parent / "supabase_shim.sql").read_text())
-        for m in MIGRATIONS:
-            c.execute(m.read_text())
-    yield url
-    with psycopg.connect(base, autocommit=True) as c:
-        c.execute(f"drop database {name} with (force)")
-
-
 def test_pg_store_roundtrip(pg_url, panel, plants):
     s = st.PgStore(pg_url)
     _fill(s, panel, plants)
@@ -197,9 +177,42 @@ def test_cache_store_saves_a_brief(tmp_path, panel, plants):
     s.save_day(res, "report")
     v = s.save_brief(res.date, sample.sample_draft(json.loads(json.dumps(res.data_pack()))))
     out = json.loads((tmp_path / "results" / f"{res.date.date()}.brief.json").read_text())
-    assert v["ok"] and out["status"] == "validated" and out["text_final"].startswith("A quiet day")
+    assert v["ok"] and out["status"] == "validated" and "expected by chance" in out["text_final"].splitlines()[0]
     stored = (tmp_path / "results" / f"{res.date.date()}.pack_hash").read_text().strip()
     assert stored.startswith("sha256:") and out["rendered"]["pack_hash"] == stored
+
+
+def test_a_pack_without_a_stored_hash_takes_no_brief(pg_url, tmp_path, panel, plants):
+    """V4. A brief rendered from a pack with no stored hash could not show which pack it was checked against."""
+    from mca.brief import sample
+    from mca.pipeline import run_day
+
+    res = run_day(panel, plants.quiet[0])
+    draft = sample.sample_draft(json.loads(json.dumps(res.data_pack())))
+    s = st.PgStore(pg_url)
+    s.save_day(res, "report")
+    with s.conn.cursor() as cur:
+        cur.execute("update briefs set pack_hash = null, draft = null where date = %s", (res.date.date(),))
+    s.conn.commit()
+    with pytest.raises(RuntimeError, match="no stored pack_hash"):
+        s.save_brief(res.date.date(), draft)
+    import psycopg
+
+    assert s.conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE   # no row lock left behind
+    with s.conn.cursor() as cur:
+        cur.execute("select draft, rendered, status from briefs where date = %s", (res.date.date(),))
+        assert cur.fetchone()[:2] == (None, None)
+    s.conn.commit()
+    s.save_day(res, "report")   # re-saving the day stores the hash; then the brief saves
+    assert s.save_brief(res.date.date(), draft)["ok"]
+    s.close()
+
+    c = st.CacheStore(tmp_path)
+    c.save_day(res, "report")
+    (tmp_path / "results" / f"{res.date.date()}.pack_hash").unlink()
+    with pytest.raises(RuntimeError, match="no stored pack_hash"):
+        c.save_brief(res.date, draft)
+    assert not (tmp_path / "results" / f"{res.date.date()}.brief.json").exists()
 
 
 def test_save_day_works_before_the_brief_migration(panel, plants):
@@ -254,6 +267,7 @@ def test_intraday_coverage_command_reads_the_tables(pg_url, panel, plants, monke
     assert "'n': 2" in out and t in out and "flagged rows in anomalies" in out
     assert f"BRIEF {day.date()}" in out and "verdict" in out and "timing" in out
     assert "'bars': 2" in out and "'briefs': 1" in out and "section digests" in out
+    assert "event_reactions rows for events" in out
 
 
 def _fake_intraday(panel):
@@ -321,4 +335,199 @@ def test_pg_load_sessions(pg_url, panel, plants, monkeypatch):
     assert len(sess[t]["bars"]) == 78 and sess[t]["close"] == pytest.approx(
         float(panel.close.loc[plants.chip_crash, t]))
     assert sess["NOPE"] == {"bars": sess["NOPE"]["bars"], "open": None, "close": None} and sess["NOPE"]["bars"].empty
+    s.close()
+
+
+def test_pg_day_status_follows_completeness_and_the_briefs_row_is_written_last(pg_url, panel, plants, monkeypatch):
+    """G: has_day / day_status on Postgres; a day is complete only when its saved pack says so, and a crash
+    before the briefs row leaves the day unsaved (so the next entry recomputes it)."""
+    s = st.PgStore(pg_url)
+    _fill(s, panel, plants)
+    p = s.load_panel()
+    day = plants.chip_crash
+    assert s.day_status(day) is None and not s.has_day(day)
+    r = run_day(p, day, with_relationships=True)
+    s.save_day(r, render(r))                       # straight from run_day: completeness not recorded
+    assert s.has_day(day) and s.day_status(day) == "incomplete"
+    r.completeness = {"complete": False, "reasons": ["Treasury yield curve 2024 not fetched (500)"]}
+    s.save_day(r, render(r))
+    assert s.day_status(day) == "incomplete"
+    r.completeness = {"complete": True, "reasons": []}
+    s.save_day(r, render(r))
+    assert s.day_status(day) == "complete"
+    assert s.load_pack(day)["completeness"] == {"complete": True, "reasons": []}
+    # A pack saved before the completeness key (the live 11-24 and 11-27) reads as incomplete, so the first
+    # scheduled entry recomputes it instead of skipping it.
+    with s.conn.cursor() as cur:
+        cur.execute("update briefs set data_pack = data_pack - 'completeness' where date = %s", (day,))
+    s.conn.commit()
+    assert s.day_status(day) == "incomplete"
+    r.completeness = {"complete": True, "reasons": []}
+    s.save_day(r, render(r))
+    assert s.day_status(day) == "complete"
+    # No read transaction is left open after loading (so a migration's lock does not wait on a computation).
+    s.load_panel()
+    assert s.conn.info.transaction_status.name == "IDLE"
+
+    # A crash after the relationships and reactions are written but before the briefs row: nothing of
+    # the day is kept, because every table is in the one transaction.
+    other = plants.quiet[0]
+    r2 = run_day(p, other, with_relationships=True)
+    r2.completeness = {"complete": True, "reasons": []}
+    assert not r2.relationship_rows.empty
+
+    def boom(result):
+        raise RuntimeError("connection lost")
+
+    monkeypatch.setattr(st, "_analog_rows", boom)
+    with pytest.raises(RuntimeError):
+        s.save_day(r2, render(r2))
+    assert s.conn.info.transaction_status.name == "IDLE"
+    with s.conn.cursor() as cur:
+        cur.execute("select count(*) from relationships where date = %s", (other,))
+        assert cur.fetchone()[0] == 0
+    s.conn.commit()
+    assert s.day_status(other) is None
+    s.close()
+
+
+def test_pg_a_recompute_leaves_no_stale_rows_and_keeps_a_measured_30_minute_reaction(pg_url, panel, plants):
+    """G2-b. Relationships and event reactions are the day's derived rows: a recompute replaces them, but a
+    30-minute reaction once measured is never replaced by a null (a failed fetch, or the prior session's bars,
+    which a day's panel does not load)."""
+    s = st.PgStore(pg_url)
+    _fill(s, panel, plants)
+    p = s.load_panel()
+    day = plants.quiet[0]                          # the stored CPI release is on this day
+    r = run_day(p, day, with_relationships=True)
+    assert not r.reactions.empty and r.reactions["r_30m"].isna().all()   # no intraday bars stored
+    s.save_day(r, render(r))
+    with s.conn.cursor() as cur:
+        cur.execute("insert into relationships (date, a, b, window_days, correlation) values (%s, 'OLD', 'GONE', 60, 0.5)",
+                    (day,))
+        cur.execute("update event_reactions set r_30m = 0.0123 where ticker = 'SPY'")
+        cur.execute("select count(*) from event_reactions")
+        n = cur.fetchone()[0]
+    s.conn.commit()
+    s.save_day(r, render(r))                       # the recompute, again with no bars
+    with s.conn.cursor() as cur:
+        cur.execute("select count(*) from relationships where date = %s and a = 'OLD'", (day,))
+        assert cur.fetchone()[0] == 0
+        cur.execute("select count(*) from relationships where date = %s", (day,))
+        assert cur.fetchone()[0] == len(r.relationship_rows)
+        cur.execute("select r_30m from event_reactions where ticker = 'SPY'")
+        assert [row[0] for row in cur.fetchall()] == [pytest.approx(0.0123)]
+        cur.execute("select count(*) from event_reactions")
+        assert cur.fetchone()[0] == n
+    s.conn.commit()
+    s.close()
+
+
+def test_bulkcheck_names_missing_us_names_and_writes_nothing(pg_url, monkeypatch, capsys):
+    """Read-only: an in-universe name with no bulk row for the day fails it; a departed member does not."""
+    from mca import cli
+    from mca.data import eodhd
+
+    s = st.PgStore(pg_url)
+    meta = pd.DataFrame({"name": ["SPDR S&P 500", "Health Care fund", "Old Co", "Gone Inc", "Euro"],
+                         "asset_class": ["etf", "etf", "stock", "stock", "fx"],
+                         "is_sp500": [False, False, True, True, False], "in_universe": [True, True, False, False, True],
+                         "exchange": ["US", "US", "US", "US", "FOREX"]},
+                        index=["SPY", "XLV", "OLD", "GONE", "EURUSD"])
+    s.upsert_instruments(meta)
+    s.close()
+    day = pd.Timestamp("2026-11-27")
+    bulk = pd.DataFrame({"date": [day, day - pd.Timedelta(days=30)], "close": [1.0, 2.0]}, index=["SPY", "OLD"])
+    monkeypatch.setattr(eodhd, "bulk_last_day", lambda key, d: bulk)
+    monkeypatch.setattr(eodhd, "history", lambda sym, key, a, b: pd.DataFrame({"close": [1.0]}, index=[day]))
+    monkeypatch.setattr(cli, "http_get_text", lambda url: "<table id='constituents'><tr><th>Symbol</th>"
+                        "<th>Security</th><th>GICS Sector</th><th>GICS Sub-Industry</th></tr></table>")
+    from mca.data import sp500
+
+    monkeypatch.setattr(sp500,
+                        "parse_members", lambda html: pd.DataFrame(index=pd.Index([], name="ticker")))
+    monkeypatch.setenv("DATABASE_URL", pg_url)
+    assert cli.main(["bulkcheck", "--date", "2026-11-27"]) == 1          # XLV is in the universe
+    out = capsys.readouterr().out
+    assert "stored US instruments: 4 (2 in_universe, 2 flagged is_sp500, 0 neither)" in out
+    assert "2 flagged but no longer listed" in out
+    assert "US names with no row dated 2026-11-27: 3 (1 in_universe, 2 flagged is_sp500)" in out
+    assert "OLD (is_sp500; Old Co): bulk row dated 2026-10-28" in out and "NOT on the current S&P list" in out
+    assert "GONE (is_sp500; Gone Inc): no bulk row" in out and "XLV (in_universe" in out
+    assert "EURUSD by history: latest row 2026-11-27" in out and "event_reactions: 0 rows" in out
+    s = st.PgStore(pg_url)
+    assert s.price_rows(["SPY", "XLV", "OLD"], "2000-01-01", "2030-01-01").empty     # nothing written
+
+
+def test_pg_a_30_minute_reaction_is_dropped_when_the_reacting_session_changed(pg_url, panel, plants):
+    """G3-3. The stored value is carried only while the event's timing is the same: a time_et revised from
+    before the open to after the close moves the reacting session to the next day, so the old value goes."""
+    s = st.PgStore(pg_url)
+    _fill(s, panel, plants)
+    day = plants.quiet[0]
+    r = run_day(s.load_panel(), day, with_relationships=True)
+    s.save_day(r, render(r))
+    new_timing = r.reactions.loc[r.reactions["ticker"] == "SPY", "timing"].iloc[0]
+    other = "post" if new_timing != "post" else "pre"
+    with s.conn.cursor() as cur:   # the earlier save measured it under another timing
+        cur.execute("update event_reactions set r_30m = 0.0123, timing = %s where ticker = 'SPY'", (other,))
+    s.conn.commit()
+    s.save_day(r, render(r))
+    with s.conn.cursor() as cur:
+        cur.execute("select timing, r_30m from event_reactions where ticker = 'SPY'")
+        assert cur.fetchall() == [(new_timing, None)]
+    s.conn.commit()
+    s.close()
+
+
+def test_pg_a_recompute_deletes_only_its_own_day_and_events(pg_url, panel, plants):
+    """G3-4. Recomputing day d replaces d's relationships and d's events' reactions, nothing else: the day
+    before keeps its relationships and an unrelated event keeps its reactions."""
+    s = st.PgStore(pg_url)
+    _fill(s, panel, plants)
+    day = plants.quiet[0]
+    r = run_day(s.load_panel(), day, with_relationships=True)
+    s.save_day(r, render(r))
+    before = (pd.Timestamp(day) - pd.Timedelta(days=1)).date()
+    far = (pd.Timestamp(day) - pd.Timedelta(days=40)).date()
+    with s.conn.cursor() as cur:
+        cur.execute("insert into relationships (date, a, b, window_days, correlation) values (%s, 'SPY', 'TLT', 60, -0.3)",
+                    (before,))
+        cur.execute("insert into calendar_events (event_key, name, date, time_et, source) "
+                    "values ('UNRELATED', 'Another event', %s, '10:00', 'test') returning id", (far,))
+        eid = cur.fetchone()[0]
+        cur.execute("insert into event_reactions (event_id, ticker, timing, r_30m, r_close) "
+                    "values (%s, 'SPY', 'during', 0.001, 0.002)", (eid,))
+    s.conn.commit()
+    s.save_day(r, render(r))                       # recompute d
+    with s.conn.cursor() as cur:
+        cur.execute("select count(*) from relationships where date = %s", (before,))
+        assert cur.fetchone()[0] == 1
+        cur.execute("select r_30m, r_close from event_reactions where event_id = %s", (eid,))
+        assert cur.fetchall() == [(pytest.approx(0.001), pytest.approx(0.002))]
+    s.conn.commit()
+    s.close()
+
+
+def test_usage_is_appended_and_summed_by_month(pg_url, panel, plants):
+    """The nightly writer's record: each run appended to briefs.usage, the month's spending summed from it."""
+    from mca.brief import sample
+    from mca.pipeline import run_day
+
+    res = run_day(panel, plants.quiet[0])
+    draft = sample.sample_draft(json.loads(json.dumps(res.data_pack())))
+    s = st.PgStore(pg_url)
+    s.save_day(res, "report")
+    d = res.date.date()
+    assert s.brief_state(d) == {"status": "stats_only", "rendered": False, "usage": []}
+    s.save_brief(d, draft, usage={"at": "2026-12-02T23:30:00+00:00", "written_by": "model", "cost_usd": 1.25})
+    s.save_brief(d, draft, usage={"at": "2026-12-03T00:30:00+00:00", "written_by": "code", "cost_usd": 0.0})
+    s.save_brief(d, draft)   # a save with no run adds nothing
+    state = s.brief_state(d)
+    assert state["status"] == "validated" and state["rendered"]
+    assert [u["written_by"] for u in state["usage"]] == ["model", "code"]
+    assert s.month_spend("2026-12-15T00:00:00Z") == pytest.approx(1.25)
+    assert s.month_spend("2027-01-02T00:00:00Z") == 0.0
+    s.save_day(res, "report")   # the same pack: the render stays
+    assert s.brief_state(d)["rendered"]
     s.close()

@@ -87,6 +87,12 @@ def _date(v: Any) -> str:
     return f"{d:%B} {d.day}, {d.year}"
 
 
+def _worded(x: float, nd: int, up: str, down: str, zero: str) -> str:
+    if round(abs(x) * 100, nd) == 0:
+        return zero
+    return (up if x > 0 else down).format(_pct(x, nd, False))
+
+
 def _num_or_raise(v: Any, fmt: str) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
         raise RefError(f"format {fmt!r} needs a number, got {v!r}")
@@ -127,11 +133,51 @@ FORMATS = {
     "dir": _numeric(lambda x: "rose" if x > 0 else ("fell" if x < 0 else "was unchanged")),
     "updown": _numeric(lambda x: "up" if x > 0 else ("down" if x < 0 else "flat")),
     "abovebelow": _numeric(lambda x: "above" if x > 0 else ("below" if x < 0 else "at")),
+    # A signed percent with its direction word, chosen from the sign: the only way to show a change
+    # without its sign, so no typed word can contradict it.
+    "move": _numeric(lambda x: _worded(x, 2, "rose {}", "fell {}", "was unchanged")),
+    "move1": _numeric(lambda x: _worded(x, 1, "rose {}", "fell {}", "was unchanged")),
+    "updown_pct": _numeric(lambda x: _worded(x, 2, "up {}", "down {}", "flat")),
+    "higherlower_pct": _numeric(lambda x: _worded(x, 2, "{} higher", "{} lower", "unchanged")),
+    "abovebelow_pct": _numeric(lambda x: _worded(x, 2, "{} above", "{} below", "at")),
     "date": lambda v, fmt: _date(v),
     "time": _time,
     "year": lambda v, fmt: str(date.fromisoformat(str(v)[:10]).year),
     "text": lambda v, fmt: str(v),
 }
+
+# What each kind of field may be shown as. A field's kind is its default format (DEFAULTS).
+WORDS = {"dir", "updown", "abovebelow"}           # a direction word alone, from the sign
+COMBINED = {"move", "move1", "updown_pct", "higherlower_pct", "abovebelow_pct"}
+ACCEPTS: dict[str, set[str]] = {
+    # A signed change in percent: shown with its sign, or with a direction word code chooses.
+    "pct": {"pct", "pct1"} | WORDS | COMBINED,
+    # A magnitude that cannot be negative (the usual daily swing, realised volatility).
+    "abs_pct": {"abs_pct", "abs_pct1", "pct", "pct1"},
+    "share": {"share"},
+    "portion": {"portion"} | WORDS,
+    "yield": {"yield"},
+    "bp": {"bp", "abs_bp"} | WORDS,
+    "int": {"int", "abs_int"} | WORDS,
+    "about": {"about"},
+    "num1": {"num1", "num2", "abs_num1", "times"} | WORDS,
+    "num2": {"num1", "num2", "abs_num1"} | WORDS,
+    "one_in": {"one_in"},
+    "date": {"date", "year"},
+    "time": {"time"},
+    "text": {"text"},
+}
+# A field with no default (a card lead's `value`) may be a return: no format that drops its sign.
+AMBIGUOUS_REFUSES = {"abs_pct", "abs_pct1", "text", "date", "year", "time"}
+# Kinds that are changes, whose sign a direction word describes; the others are levels and counts.
+CHANGE_KINDS = {"pct", "bp", "portion", None}
+
+
+def accepts(kind: str | None, fmt: str) -> bool:
+    if kind is None:
+        return fmt not in AMBIGUOUS_REFUSES
+    return fmt in ACCEPTS.get(kind, {kind})
+
 
 # The default format by field, matched against the normalised path
 # (`card.lead.detail.residual`, `pack.glance[].return`); first match wins.
@@ -162,6 +208,7 @@ DEFAULTS: list[tuple[re.Pattern, str]] = [(re.compile(p), f) for p, f in [
     (r"^pack\.features\.(breadth_\w+)$", "share"),
     (r"^pack\.features\.(spy_rvol_20d)$", "abs_pct"),
     (r"^pack\.features\.(vix_chg_1d|iwm_spy_20d|rsp_spy_20d)$", "pct"),
+    (r"^card\.lead\.detail\.typical$", "abs_pct"),   # the usual daily swing (1.4826 x MAD, a robust SD): never negative
     (r"^card\.lead\.detail\.expected$", "pct"),
     (r"\.(return|market|sector|leftover|gap|fund_return|index_return|vs_spy|residual|actual|contribution"
      r"|median|p10|p90|distance|return_a|return_b)$", "pct"),
@@ -173,7 +220,7 @@ DEFAULTS: list[tuple[re.Pattern, str]] = [(re.compile(p), f) for p, f in [
 @dataclass
 class Ref:
     raw: str          # the reference as written
-    scope: str        # "card", "pack" or "source"
+    scope: str        # "fact", "card", "pack" or "source"
     card_id: str | None
     path: str         # dotted path after the scope
     fmt: str | None
@@ -186,6 +233,10 @@ def parse(raw: str) -> Ref:
     body, fmt = m["body"].strip(), m["fmt"]
     if body.startswith("source:"):
         return Ref(raw, "source", None, body[len("source:"):], fmt)
+    if body.startswith("fact:"):
+        if not body[len("fact:"):]:
+            raise RefError(f"{raw}: write fact:<name>")
+        return Ref(raw, "fact", None, body[len("fact:"):], fmt)
     if body.startswith("card:"):
         cid, _, path = body[len("card:"):].partition(".")
         if not cid or not path:
@@ -193,7 +244,7 @@ def parse(raw: str) -> Ref:
         return Ref(raw, "card", cid, path, fmt)
     if body.startswith("pack."):
         return Ref(raw, "pack", None, body[len("pack."):], fmt)
-    raise RefError(f"{raw}: a reference starts with card:<id>., pack. or source:")
+    raise RefError(f"{raw}: a reference starts with fact:, card:<id>., pack. or source:")
 
 
 def _walk(obj: Any, path: str, where: str) -> tuple[Any, str]:
@@ -252,7 +303,9 @@ class Resolved:
 
 
 def resolve(ref: Ref, pack: dict, sources: list[dict] | None = None) -> Resolved:
-    """The value a reference points at, formatted. Raises RefError with the reason."""
+    """The value a reference points at, formatted. Raises RefError with the reason. Facts resolve in facts.py."""
+    if ref.scope == "fact":
+        raise RefError(f"{ref.raw}: a fact resolves through facts.resolve, not as a value")
     if ref.scope == "source":
         num, _, field = ref.path.partition(".")
         if not num.isdigit() or not 1 <= int(num) <= len(sources or []):
@@ -283,7 +336,12 @@ def resolve(ref: Ref, pack: dict, sources: list[dict] | None = None) -> Resolved
         raise RefError(f"{ref.raw}: points at a {'record' if isinstance(value, dict) else 'list'}, not a value")
     if RAW_ID.search(norm) or (isinstance(value, str) and "|" in value):
         raise RefError(f"{ref.raw}: {value!r} is an id, not a name; reference the card's .display (or .ticker)")
-    fmt = ref.fmt or default_format(norm, value)
+    kind = default_format(norm, value)
+    fmt = ref.fmt or kind
+    if ref.fmt and ref.fmt in FORMATS and not accepts(kind, ref.fmt):
+        allowed = sorted(ACCEPTS.get(kind, {kind})) if kind else sorted(set(FORMATS) - AMBIGUOUS_REFUSES)
+        raise RefError(f"{ref.raw}: {norm} is a {kind or 'field with no default format'} kind and does not take "
+                       f"|{ref.fmt}; it takes {', '.join('|' + a for a in allowed)}")
     if fmt is None:
         raise RefError(f"{ref.raw}: {norm} has no default format; add one, e.g. |pct or |times")
     if fmt not in FORMATS:

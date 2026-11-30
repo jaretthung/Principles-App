@@ -2,15 +2,23 @@
 
 The writer is given one day's data pack and returns a draft through a tool
 whose input schema is `draft_schema(pack)`. Every text field is prose with
-references (see refs.py) where numbers go; code renders them. The schema for
+facts (see facts.py) where numbers go; code writes them. The schema for
 a given day lists that day's card ids, so a draft cannot name a card that
 does not exist. `DRAFT_SCHEMA` is the same schema without the day's values,
 for the reading view and for documentation.
 
 A draft covers every card, in any order (the renderer uses the pack's order).
-`basis` says how the explanation is known, so the reader can tell a cause a
-source reports from one the writer inferred, and "unexplained" is a valid
-answer: a flag can be real and still have no reason anyone has found.
+A card's cause is in two fields: `reported`, where every sentence cites a
+source or is a fact sentence, and `reading`, the writer's own inference and
+negative findings, shown under READING_LABEL. `basis` says how the cause is
+known, so the reader can tell a cause a source reports from one the writer
+inferred, and "unexplained" is a valid answer: a flag can be real and still
+have no reason anyone has found.
+
+`cause_type` names the kind of cause (CAUSE_TYPES), so causes can be counted
+across days and joined to what followed; `channel` is one sentence on how the
+cause reached the card, shown with the reading unless `channel_sourced`; `via`
+lists the market paths it took (VIA), as data only.
 """
 
 from __future__ import annotations
@@ -18,17 +26,40 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-VERSION = "brief-draft/1"
+VERSION = "brief-draft/3"   # 2: a card's cause in reported and reading; 3: cause_type, channel, via, day_cause
 
 TEXT_RULES = (
-    "Prose. Never type a number, percentage, price, count or date: write a reference instead, "
-    "{{card:<id>.<path>}} for a card's field or {{pack.<path>}} for any other field of the data pack, "
-    "optionally with a format after '|' (pct, abs_pct, share, portion, bp, int, abs_int, num1, times, one_in, date, "
-    "year, time, dir, updown, abovebelow). Use |dir, |updown or |abovebelow for direction words so they always match "
-    "the sign. Clock times are references too ({{card:<id>.timing.reached.p50}} reads \"2:05 p.m. ET\" or "
-    "\"overnight\"); never type a time. Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is "
-    "{{source:N.published|date}}. Dates are references too: never type a year or a day. A figure that is "
-    "not in the data pack (from a news story) is described without the number; the cited source carries it."
+    "Prose. Never type a number, percentage, price, count, date or time, in digits or in words (\"three of the "
+    "eleven sectors\", \"a dozen stocks\", \"two days\" are typed counts). Never state a size or rank in words "
+    "of a market move (an ordinal, a multiple, a fraction or a period: second, twice, doubled, half, a tenth, a "
+    "quarter, a decade) or claim a record or superlative (record, ever, unprecedented, never before, all-time, the most, the least, "
+    "biggest, largest, smallest, highest, lowest, in N years): a fact's rarity clause says how extreme a move was. "
+    "Never write a sentence beside a fact that leans on it: none that starts with so, and, nor, neither, same, "
+    "likewise, ditto, as did, as was, or ends with too, as well, also, likewise, or has no verb (\"So did gold "
+    "miners.\", \"Same for Broadcom.\", \"And gold miners.\", \"Gold miners too!\"); say it in full or not at "
+    "all. Size and record words (an ordinal, a multiple, a fraction, a superlative) are allowed only in a "
+    "sentence that cites the source making the claim, or for a period (the third quarter, the first half). "
+    "Never undercut or move a fact in the next sentence (\"Not true.\", \"Earlier in the week.\", \"That did "
+    "not happen.\"): your own sentences add context, never contradict, deny or re-date a fact. Numbers come only from facts: write "
+    "{{fact:<name>}} and code writes the whole clause, its numbers and direction words included, exactly as the "
+    "list of facts available for the day shows it. Use only names from that list; a fact takes no format. A sentence "
+    "with a fact holds only facts, joined by a comma, semicolon or colon or the words and, as, while, but, and "
+    "{{source:N}}: no other word before, between or after them (\"{{fact:...}}.\", \"{{fact:...}}, and "
+    "{{fact:...}}.\"; not \"Today, {{fact:...}}.\", \"Chips led: {{fact:...}}.\"). Put your own words in a "
+    "sentence of their own, with no fact in it. Two facts are joined by a semicolon, a colon, or and, as, while, "
+    "but; a bare comma only inside a list that ends in and (\"{{fact:a}}, {{fact:b}} and {{fact:c}}\"), never "
+    "alone between two facts (\"{{fact:a}}, {{fact:b}}.\" is a comma splice). Code shortens a fact's second "
+    "mention of its instrument itself (\"its usual daily swing\"); write each fact by name all the same. "
+    "One sentence holds one "
+    "card's facts, or the pack's facts only, and names no instrument its facts are not about. A card's what_happened "
+    "states its lead fact (marked lead in the list); a card's text uses only its own facts and the pack's. Name an "
+    "instrument by hand or with a name reference ({{card:<id>.display}}, {{card:<id>.lead.detail.driver}}, "
+    "{{pack.<path>.ticker}}); every other {{card:...}} or {{pack...}} reference, and any format, is an error. Name an "
+    "instrument whose ticker is one letter by its reference, never typed by hand. A tenor or window (10-year, 3-month, "
+    "200-day) is a name only directly before its noun (yield, note, bill, average, correlation): never \"a 20-day "
+    "high\". Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is "
+    "{{source:N.published}}. A figure that is not in the data pack (from a news story) is described without the "
+    "number; the cited source carries it."
 )
 
 BASIS = {
@@ -36,7 +67,46 @@ BASIS = {
     "inferred": "consistent with the data and sources, but no source states it",
     "unexplained": "no cause found; say so plainly",
 }
-# What a reader sees beside each explanation.
+# What kind of cause a card has, so causes can be counted and compared across days. The first five are
+# about the company itself or a peer, the next seven about the market; none_found is the unexplained card.
+# Events (the first nine) happen at a time a source can give; the next three are conditions with no single time.
+CAUSE_TYPES = {
+    "own_results": "the company's own results or guidance",
+    "own_news": "other news about the company itself (a product, a recall, management, a lawsuit, a filing)",
+    "deal": "a merger, acquisition, stake, spin-off or financing involving the company",
+    "analyst_rating": "an analyst's rating or price-target change",
+    "peer_read_through": "a peer's or supplier's or customer's results or news, read across to this company",
+    "economic_data": "an economic release (jobs, inflation, activity)",
+    "central_bank": "a central bank decision, minutes or speaker",
+    "government_policy": "a government or regulator's policy: tariffs, taxes, rules, spending",
+    "geopolitical": "a war, conflict, election or diplomatic event",
+    "rates_or_dollar": "a move in yields or the dollar with no origin found or sourced",
+    "commodity": "a move in oil, metals or farm goods with no origin found or sourced",
+    "flows": "positioning or flows: rotation, rebalancing, options expiry, index changes, margin calls",
+    "none_found": "no cause found (basis unexplained)",
+}
+EVENT_TYPES = tuple(list(CAUSE_TYPES)[:9])          # an event: a reported card needs its cause_time
+CONDITION_TYPES = ("rates_or_dollar", "commodity", "flows")
+# How the cause reached the card, as data; checked only against this list, never rendered as a fact.
+VIA = ("rates", "dollar", "oil", "credit", "volatility", "peer", "index")
+TIE_BREAK = ("When a data release, a central bank, a policy or a geopolitical event moved yields, the dollar or "
+             "a commodity, and that move hit the card, the type is the origin (economic_data, central_bank, "
+             "government_policy or geopolitical) and the path goes in `via`; rates_or_dollar and commodity "
+             "only when no origin was found or sourced.")
+# The day's cause is about the whole market: only the market types.
+DAY_CAUSE_TYPES = ("economic_data", "central_bank", "government_policy", "geopolitical", "rates_or_dollar",
+                   "commodity", "flows", "none_found")
+# How a card's move relates to the day's cause, stored for counting.
+RELATIONS = {
+    "with_day": "moved the way the day's cause pushed the market",
+    "against_day": "moved against the day's cause",
+    "unrelated": "moved for a reason unrelated to the day's cause",
+    "no_day_driver": "the day has no cause found (day_cause is none_found)",
+}
+DAY_LABEL = "What drove the day"
+# The heading code puts over a card's `reading`.
+READING_LABEL = "Our reading, not confirmed by a source"
+# What a reader sees beside each card's cause.
 BASIS_LABEL = {
     "reported": "Cause reported by a cited source",
     "inferred": "Cause inferred, not confirmed by a source",
@@ -45,39 +115,117 @@ BASIS_LABEL = {
 
 _TEXT = {"type": "string", "minLength": 1, "description": TEXT_RULES}
 
+# When the cause was public, as data (not prose), so code can check it came before the move.
+CAUSE_TIME: dict[str, Any] = {
+    "description": "When the cause in `reported` (or `reading`) became public. Give it whenever basis is 'reported' "
+                   "(and may for 'inferred'); omit it for 'unexplained'. Either a scheduled event in the data pack "
+                   "(events_today or events_prior), or the cited source's own time: precision 'minute' with a time "
+                   "and its zone, or 'day' if the source gives only a date. Never a search result's page age.",
+    "oneOf": [
+        {"type": "object", "additionalProperties": False, "required": ["event"],
+         "properties": {"event": {"type": "string", "description": "event_key of an event in the data pack"}}},
+        {"type": "object", "additionalProperties": False, "required": ["source", "at", "precision"],
+         "properties": {
+             "source": {"type": "integer", "minimum": 1, "description": "N of the cited source in `sources`"},
+             "at": {"type": "string", "description": "ISO 8601: a time with its zone for precision 'minute' "
+                                                     "(e.g. 2024-10-23T16:05:00-04:00), a date for 'day'"},
+             "precision": {"enum": ["minute", "day"]}}},
+    ],
+}
+
+def _cause_props(types, channel_example: str) -> dict[str, Any]:
+    return {
+        "basis": {"enum": list(BASIS), "description": "; ".join(f"{k}: {v}" for k, v in BASIS.items())},
+        "cause_type": {"enum": list(types),
+                       "description": "The kind of cause: " + "; ".join(f"{k}: {v}" for k, v in CAUSE_TYPES.items()
+                                                                        if k in types)
+                                      + ". none_found if and only if basis is 'unexplained'. " + TIE_BREAK
+                                      + " One type only: the main cause."},
+        "channel": {"type": "string", "maxLength": 300,
+                    "description": f"One sentence: how the cause reached it ({channel_example}). Shown with "
+                                   "`reading` unless channel_sourced, when it cites the source that states it. "
+                                   "Empty only for none_found. " + TEXT_RULES},
+        "channel_sourced": {"type": "boolean",
+                            "description": "True only when a cited source states the channel; the channel then "
+                                           "cites it with {{source:N}}."},
+        "via": {"type": "array", "items": {"enum": list(VIA)},
+                "description": "Optional: the market paths the cause travelled by, zero or more of "
+                               + ", ".join(VIA) + ". Empty for none_found."},
+        "cause_time": copy.deepcopy(CAUSE_TIME),
+    }
+
+
 DRAFT_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": VERSION,
     "title": "Draft brief for one trading day",
     "type": "object",
     "additionalProperties": False,
-    "required": ["date", "headline", "summary", "cards", "watch_next", "sources"],
+    "required": ["date", "headline", "summary", "day_cause", "cards", "watch_next", "sources"],
     "properties": {
         "date": {"type": "string", "description": "The data pack's date, copied exactly."},
-        "headline": {**_TEXT, "maxLength": 240, "description": "One sentence on the day. " + TEXT_RULES},
+        "headline": {**_TEXT, "maxLength": 240, "description": "One or two short sentences on the day. " + TEXT_RULES},
         "summary": {**_TEXT, "maxLength": 1500,
                     "description": "Two to four sentences. On a quiet day, say it was quiet. " + TEXT_RULES},
+        "day_cause": {
+            "type": "object",
+            "additionalProperties": False,
+            "description": f"Before the cards: what drove the market as a whole today, shown under \"{DAY_LABEL}\". "
+                           "Same fields as a card's cause; only the market cause types; its text uses the pack's "
+                           "facts only, never a card's.",
+            "required": ["reported", "reading", "basis", "cause_type", "channel", "channel_sourced"],
+            "properties": {
+                "reported": {"type": "string", "maxLength": 1500,
+                             "description": "What the sources and the pack's facts say drove the day. Every "
+                                            "sentence cites a source or is a fact sentence. " + TEXT_RULES},
+                "reading": {"type": "string", "maxLength": 1200,
+                            "description": f"Your own reading of the day's cause, shown under \"{READING_LABEL}\"; "
+                                           "never empty when basis is 'inferred' or 'unexplained'. " + TEXT_RULES},
+                **_cause_props(DAY_CAUSE_TYPES, "\"The tariffs raised the odds of a slowdown, which hit every "
+                                                "stock tied to growth.\""),
+            },
+        },
         "cards": {
             "type": "array",
             "description": "One entry per card in the data pack.",
             "items": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["id", "title", "what_happened", "explanation", "basis"],
+                "required": ["id", "title", "what_happened", "reported", "reading", "basis", "cause_type", "channel",
+                             "channel_sourced", "relation_to_day"],
                 "properties": {
                     "id": {"type": "string", "description": "The card's id from the data pack."},
                     "title": {**_TEXT, "maxLength": 160},
                     "what_happened": {**_TEXT, "maxLength": 1200,
                                       "description": "What the flag measured and how rare it was. " + TEXT_RULES},
-                    "explanation": {**_TEXT, "maxLength": 1500,
-                                    "description": "Why, with sources. Evidence whose relation is 'context' "
-                                                   "describes today's move, not the flagged measure. " + TEXT_RULES},
-                    "basis": {"enum": list(BASIS), "description": "; ".join(f"{k}: {v}" for k, v in BASIS.items())},
+                    "reported": {"type": "string", "maxLength": 1500,
+                                 "description": "What the sources and the data say about the cause. Every "
+                                                "sentence cites a source ({{source:N}}) or is a fact sentence; "
+                                                "no exceptions. Put anything you cannot source in `reading`. "
+                                                "Empty if no source bears on the card. Evidence whose relation "
+                                                "is 'context' describes today's move, not the flagged measure. "
+                                                + TEXT_RULES},
+                    "reading": {"type": "string", "maxLength": 1200,
+                                "description": f"Your own reading of the cause, shown under \"{READING_LABEL}\": "
+                                               "what the evidence is consistent with, and what the research did "
+                                               "not find (\"No news about Texas Instruments itself turned up in "
+                                               "the research.\"). No source needed. Facts here are only this "
+                                               "card's own; no pack facts and no other instrument's. Empty if "
+                                               "`reported` says it all; never empty when basis is 'inferred' or "
+                                               "'unexplained'. " + TEXT_RULES},
+                    **_cause_props(CAUSE_TYPES, "\"Higher yields cut the value of distant profits, which "
+                                                "weighs most on software stocks.\""),
+                    "relation_to_day": {"enum": list(RELATIONS),
+                                        "description": "How this card's move relates to day_cause: "
+                                                       + "; ".join(f"{k}: {v}" for k, v in RELATIONS.items())
+                                                       + "."},
                 },
             },
         },
         "watch_next": {"type": "string", "maxLength": 800,
-                       "description": "What is scheduled next, from events_next; empty if nothing. " + TEXT_RULES},
+                       "description": "What is scheduled next, from events_next; empty if nothing. For two or "
+                                      "more events use {{fact:pack.next}}, which groups those at the same time "
+                                      "in one clause; never two pack.next_event facts. " + TEXT_RULES},
         "sources": {
             "type": "array",
             "items": {
@@ -106,4 +254,12 @@ def draft_schema(pack: dict) -> dict[str, Any]:
     cards = s["properties"]["cards"]
     cards["items"]["properties"]["id"]["enum"] = ids
     cards["minItems"] = cards["maxItems"] = len(ids)
+    from .cause import event_keys
+
+    keys = event_keys(pack)
+    for ct in (cards["items"]["properties"]["cause_time"], s["properties"]["day_cause"]["properties"]["cause_time"]):
+        if keys:
+            ct["oneOf"][0]["properties"]["event"]["enum"] = keys
+        else:
+            ct["oneOf"] = ct["oneOf"][1:]  # no events in the pack: only a source's time
     return s

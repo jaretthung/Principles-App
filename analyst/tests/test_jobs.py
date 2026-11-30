@@ -1,7 +1,7 @@
 """The jobs end to end, with every provider replaced by synthetic answers."""
 
 import json
-from datetime import timedelta
+from datetime import UTC, date, datetime
 
 import numpy as np
 import pandas as pd
@@ -50,7 +50,9 @@ def fake_sources(monkeypatch, panel):
         {"event_key": "CPI", "name": "Consumer Price Index", "date": panel.dates[-4], "time_et": "08:30", "source": "fred"}]))
     monkeypatch.setattr(treasury, "yield_curve", lambda y: panel.macro[["DGS10", "DGS2"]].loc[str(y)])
     monkeypatch.setattr(finnhub, "earnings", lambda *a, **k: pd.DataFrame())
-    monkeypatch.setattr(fomc, "meetings", lambda: pd.DataFrame())
+    monkeypatch.setattr(fomc, "meetings", lambda: pd.DataFrame([
+        {"event_key": "FOMC", "name": "FOMC statement", "date": panel.dates[-30], "time_et": "14:00",
+         "source": "federalreserve.gov"}]))
     monkeypatch.setattr(gdelt, "coverage", lambda topics=None: pd.DataFrame())
     monkeypatch.setattr(stooq, "history", lambda t: panel.close[t])
     monkeypatch.setattr(jobs, "today_et", lambda: panel.dates[-1].date())
@@ -93,6 +95,8 @@ def test_daily_run_saves_when_news_topics_never_recover(tmp_path, fake_sources, 
     assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append) == 0
     pack = json.loads((tmp_path / "cache" / "results" / f"{day}.json").read_text())
     assert pack["news"]["missing_today"] == list(gdelt.TOPICS) and "did not run" in pack["news"]["note"]
+    assert pack["news"]["check"] == "did_not_run"
+    assert "NEWS CHECK DID NOT RUN" in (tmp_path / "reports" / f"{day}.txt").read_text()
     assert any("GDELT: no coverage for" in str(m) for m in logged)
 
 
@@ -100,9 +104,135 @@ def test_holiday_is_a_clean_no_op(tmp_path, fake_sources, panel, monkeypatch):
     s = Settings(eodhd_key="x", cache_dir=tmp_path)
     store = CacheStore(tmp_path / "cache")
     store.upsert_instruments(jobs.build_instruments(lambda *_: None))
+
+    def never(*a, **k):
+        raise AssertionError("no fetch on a closed day")
+
+    monkeypatch.setattr(eodhd, "bulk_last_day", never)
+    logged = []
+    for closed in (date(2026, 11, 26), date(2026, 11, 28), date(2026, 7, 3)):  # Thanksgiving, a Saturday, July 4 observed
+        assert jobs.run_daily(s, store, closed, tmp_path, log_fn=logged.append) == 0
+    assert all("market is closed" in m for m in logged)
+    assert not (tmp_path / "cache" / "results").exists()
+
+
+def test_trading_day_without_closes_warns_then_fails_on_the_last_entry(tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    store.upsert_instruments(jobs.build_instruments(lambda *_: None))
     monkeypatch.setattr(eodhd, "bulk_last_day", lambda *a, **k: pd.DataFrame(columns=["date"]))
-    assert jobs.run_daily(s, store, panel.dates[-1].date() + timedelta(days=1), tmp_path, log_fn=lambda *_: None) == 0
-    assert not (tmp_path / "results").exists()
+    logged = []
+    # G3-2. Not posted yet on a non-final entry: expected, the next entry retries; a warning, not red.
+    assert jobs.run_daily(s, store, date(2026, 11, 27), tmp_path, log_fn=logged.append) == 0
+    assert any(m.startswith("::warning::") and "no closing prices yet" in m for m in logged)
+    logged.clear()
+    assert jobs.run_daily(s, store, date(2026, 11, 27), tmp_path, log_fn=logged.append, final=True) == 1
+    assert any("no closing prices yet" in m and "shows red" in m and "Nothing retries today" in m for m in logged)
+    assert not any(m.startswith("::warning::") for m in logged)
+    assert not (tmp_path / "cache" / "results").exists()
+
+
+def test_a_second_scheduled_run_finds_the_day_saved(tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)  # synthetic dates ignore NYSE holidays
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=lambda *_: None, skip_if_saved=True) == 0
+    assert store.has_day(day)
+    monkeypatch.setattr(eodhd, "bulk_last_day", lambda *a, **k: (_ for _ in ()).throw(AssertionError("refetched")))
+    logged = []
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append, skip_if_saved=True) == 0
+    assert logged == [f"{day}: already saved complete by an earlier run; nothing to do."]
+
+
+def test_an_incomplete_save_goes_red_and_the_next_entry_recomputes_it(tmp_path, fake_sources, panel, monkeypatch):
+    """G: a degraded save is saved (it has a page) but marked incomplete and exits 1; --skip-if-saved
+    recomputes it on the next entry, and only a complete day is skipped."""
+    from mca.data.http import SourceError
+
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    ok_actions = eodhd.corporate_actions
+    monkeypatch.setattr(eodhd, "corporate_actions",
+                        lambda *a, **k: (_ for _ in ()).throw(SourceError("EODHD: 503")))
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append, skip_if_saved=True) == 0
+    assert store.day_status(day) == "incomplete"
+    c = store.load_pack(day)["completeness"]
+    assert c["complete"] is False and any("split and dividend list not fetched" in r for r in c["reasons"])
+    assert any("saved INCOMPLETE" in m for m in logged)
+    # The next entry: the source answers again, the day is recomputed and saved complete.
+    monkeypatch.setattr(eodhd, "corporate_actions", ok_actions)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append, skip_if_saved=True) == 0
+    assert logged[0] == f"{day}: saved earlier but incomplete; recomputing."
+    assert store.day_status(day) == "complete" and store.load_pack(day)["completeness"] == {"complete": True,
+                                                                                              "reasons": []}
+    # Only now is the day skipped.
+    monkeypatch.setattr(eodhd, "bulk_last_day", lambda *a, **k: (_ for _ in ()).throw(AssertionError("refetched")))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None, skip_if_saved=True) == 0
+
+
+def test_a_failed_macro_or_intraday_fetch_marks_the_day_incomplete(tmp_path, fake_sources, panel, monkeypatch):
+    from mca.data.http import SourceError
+
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    monkeypatch.setattr(treasury, "yield_curve", lambda y: (_ for _ in ()).throw(SourceError("Treasury: 500")))
+    monkeypatch.setattr(eodhd, "intraday", lambda *a, **k: (_ for _ in ()).throw(SourceError("EODHD: 429")))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    reasons = store.load_pack(day)["completeness"]["reasons"]
+    assert any(r.startswith("Treasury yield curve") for r in reasons)
+    assert any(r.startswith("intraday bars for") for r in reasons)
+
+
+def test_the_00_15_utc_entry_scores_the_new_york_day():
+    from datetime import UTC, datetime
+
+    # Tuesday 00:15 UTC is Monday evening in New York, in winter (UTC-5) and summer (UTC-4).
+    assert jobs.today_et(datetime(2026, 12, 1, 0, 15, tzinfo=UTC)) == date(2026, 11, 30)
+    assert jobs.today_et(datetime(2026, 7, 7, 0, 15, tzinfo=UTC)) == date(2026, 7, 6)
+    assert jobs.today_et(datetime(2026, 11, 30, 23, 15, tzinfo=UTC)) == date(2026, 11, 30)
+
+
+def test_one_failed_history_refetch_holds_that_ticker_back(tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    stocks = sorted(panel.meta[panel.meta["asset_class"] == "stock"].index)[:3]
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
+        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": stocks})})
+    real = eodhd.history
+    fetched = []
+
+    def history(sym, key, start=None, end=None):
+        t = sym.rsplit(".", 1)[0]
+        if t == stocks[0] and end is None:
+            raise jobs.SourceError("HTTP 502")
+        fetched.append(t)
+        return real(sym, key, start, end)
+
+    monkeypatch.setattr(eodhd, "history", history)
+    logged = []
+    # Saved, but incomplete (a name is held back): a warning, and a later entry retries the re-fetch.
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append) == 0
+    assert logged[-1].startswith("::warning::") and "saved INCOMPLETE" in logged[-1]
+    assert store.day_status(day) == "incomplete"
+    assert set(stocks[1:]) <= set(fetched)  # the failure did not stop the others
+    pack = json.loads((tmp_path / "cache" / "results" / f"{day}.json").read_text())
+    held = [q for q in pack["data_quality"] if q["ticker"] == stocks[0]]
+    assert len(held) == 1 and "not re-fetched" in held[0]["reason"]
+    assert any(f"held back from today's checks: {stocks[0]}" in m for m in logged)
+    assert all(stocks[0] not in (c.get("members") or [c.get("subject")]) for c in pack["cards"])
 
 
 def test_verify_passes_when_sources_agree(tmp_path, fake_sources):
@@ -265,3 +395,461 @@ def test_compare_benchmark_runs_both_ways(panel, plants):
     jobs.compare_benchmark(panel, [str(day.date())], index, log_fn=lines.append)
     text = "\n".join(lines)
     assert "SPY replaced by its index on 1 days" in text and "SPY as its index" in text and "flagged both ways" in text
+
+
+# ------------------------------------------------------------------ G2: what still read as complete
+def _booted(tmp_path, monkeypatch, **kw):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key=kw.get("finnhub_key", "x"), cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    return s, store
+
+
+def _raise(e):
+    def f(*a, **k):
+        raise e
+    return f
+
+
+@pytest.mark.parametrize("target,attr,starts", [
+    ("fred", "series", "FRED series "),
+    ("fred", "release_dates", "FRED release calendar"),
+    ("finnhub", "earnings", "Finnhub earnings"),
+    ("fomc", "meetings", "FOMC calendar"),
+])
+def test_each_failed_source_is_an_issue(tmp_path, fake_sources, panel, monkeypatch, target, attr, starts):
+    """G2-e: a mutation that drops any one of these issue lines leaves the day complete; this catches it."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    mod = {"fred": fred, "finnhub": finnhub, "fomc": fomc}[target]
+    monkeypatch.setattr(mod, attr, _raise(http.SourceError("answered 503")))
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert any(r.startswith(starts) for r in store.load_pack(day)["completeness"]["reasons"])
+
+
+def test_a_non_us_symbol_without_todays_row_is_an_issue(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-a(a). VIX, the FX pairs and bitcoin trade every NYSE day, so no row for the run day is late data."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    real = eodhd.history
+
+    def history(sym, key, start=None, end=None):
+        if sym.startswith("VIX."):
+            return real(sym, key, start, pd.Timestamp(day) - pd.Timedelta(days=1))
+        if sym.startswith("EURUSD."):
+            raise http.SourceError("answered 503")
+        return real(sym, key, start, end)
+
+    monkeypatch.setattr(eodhd, "history", history)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    reasons = store.load_pack(day)["completeness"]["reasons"]
+    assert any(r.startswith(f"VIX has no row for {day}") for r in reasons)
+    assert any(r.startswith("EURUSD history not fetched") for r in reasons)
+
+
+def test_a_us_name_missing_from_the_bulk_file_is_an_issue_and_held_back(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-a(b). A name with no row, or only an older row, in the bulk file has no close today."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    stocks = sorted(panel.meta[panel.meta["asset_class"] == "stock"].index)
+    gone, stale = stocks[0], stocks[1]
+    real = eodhd.bulk_last_day
+
+    def bulk(key, d=None, exchange="US", symbols=None):
+        b = real(key, d, exchange, symbols).drop(index=gone)
+        b.loc[stale, "date"] = pd.Timestamp(d) - pd.Timedelta(days=1)
+        return b
+
+    monkeypatch.setattr(eodhd, "bulk_last_day", bulk)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    pack = store.load_pack(day)
+    assert any("US names have no close today" in r and gone in r and stale in r
+               for r in pack["completeness"]["reasons"])
+    held = {q["ticker"] for q in pack["data_quality"]}
+    assert {gone, stale} <= held
+    assert all({gone, stale}.isdisjoint(c.get("members") or [c.get("subject")]) for c in pack["cards"])
+    # H. The day is saved with its held-back set, and a re-analysis holds the same names back.
+    assert {gone, stale} <= set(pack["held_back"])
+    jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    assert {gone, stale} <= {q["ticker"] for q in store.load_pack(day)["data_quality"]}
+    # A pack saved before held_back was stored: the names come from its data_quality.
+    path = tmp_path / "cache" / "results" / f"{day}.json"
+    old = json.loads(path.read_text())
+    del old["held_back"]
+    path.write_text(json.dumps(old))
+    jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    assert {gone, stale} <= set(store.load_pack(day)["held_back"])
+
+
+def test_an_fomc_page_with_no_meetings_parsed_is_an_issue(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-a(c). The page lists every meeting of the year, so a fetched page with none is broken."""
+    s, store = _booted(tmp_path, monkeypatch)
+    monkeypatch.setattr(fomc, "meetings", lambda: pd.DataFrame())
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert any(r.startswith("FOMC calendar fetched but no meeting dates parsed")
+               for r in store.load_pack(day)["completeness"]["reasons"])
+
+
+def test_an_optional_key_that_is_not_set_is_declared_not_failed(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-c. No Finnhub key: a declared state on the pack, the day still complete and green."""
+    s, store = _booted(tmp_path, monkeypatch, finnhub_key=None)
+    monkeypatch.setattr(finnhub, "earnings", _raise(AssertionError("called without a key")))
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    c = store.load_pack(day)["completeness"]
+    assert c["complete"] is True and c["reasons"] == []
+    assert c["not_configured"] == ["Finnhub earnings (FINNHUB_API_KEY not set): no earnings dates are fetched"]
+
+
+def test_a_source_that_refuses_for_good_is_named_as_such(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-c. A 4xx other than 429 will not change on a retry: say the series may be discontinued."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    real = fred.series
+    monkeypatch.setattr(fred, "series", lambda sid, key, start=None: (_raise(
+        http.ClientError("answered 400: The series does not exist."))() if sid == "DGS2" else real(sid, key, start)))
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert any(r.startswith("FRED series DGS2 refused by the source") and "discontinued" in r
+               for r in store.load_pack(day)["completeness"]["reasons"])
+
+
+def test_the_last_entry_says_nothing_retries_and_names_a_reason_that_recurred(tmp_path, fake_sources, panel,
+                                                                              monkeypatch):
+    """G2-d, and the planner's H note: a red last run reads as "source X down", with the by-hand command."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    monkeypatch.setattr(treasury, "yield_curve", _raise(http.SourceError("answered 503")))
+    day = panel.dates[-4].date()
+    first: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=first.append, skip_if_saved=True) == 0   # G3-2
+    assert first[-1].startswith("::warning::") and "shows red" not in first[-1]
+    assert "A later schedule entry recomputes the day." in first[-1] and "earlier entry" not in first[-1]
+    last: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=last.append, skip_if_saved=True, final=True) == 1
+    assert "made the earlier entry incomplete too: Treasury yield curve" in last[-1] and "shows red" in last[-1]
+    assert not last[-1].startswith("::warning::")
+    assert "Nothing retries today" in last[-1] and f"mca run --date {day}" in last[-1]
+
+
+def test_a_legacy_pack_without_completeness_is_recomputed(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-e. The two live days were saved before the completeness key: the first scheduled entry must not skip them."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    path = tmp_path / "cache" / "results" / f"{day}.json"
+    pack = json.loads(path.read_text())
+    del pack["completeness"]
+    path.write_text(json.dumps(pack))
+    assert store.day_status(day) == "incomplete"
+    logged: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append, skip_if_saved=True) == 0
+    assert logged[0] == f"{day}: saved earlier but incomplete; recomputing."
+    assert store.day_status(day) == "complete"
+
+
+def test_a_measured_timing_is_kept_when_a_recompute_has_no_bars(tmp_path, fake_sources, panel, monkeypatch):
+    """G2-b. A card timed by an earlier save keeps that timing when the recompute finds no bars for it."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    path = tmp_path / "cache" / "results" / f"{day}.json"
+    pack = json.loads(path.read_text())
+    assert pack["cards"] and pack["cards"][0]["timing"]["status"] == "unavailable"   # no bars served
+    timed = {"applicable": True, "status": "small_move", "reason": "the move was under a quarter of a typical day's"}
+    pack["cards"][0]["timing"] = timed
+    path.write_text(json.dumps(pack))
+    jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    assert store.load_pack(day)["cards"][0]["timing"] == timed
+
+
+def _session_bars(panel, day, t):
+    """Flat 5-minute bars at the day's close, Eastern wall clock, as eodhd.intraday returns them."""
+    c = float(panel.close[t].loc[pd.Timestamp(day)])
+    ts = pd.date_range(pd.Timestamp(day) + pd.Timedelta(hours=9, minutes=30), periods=78, freq="5min")
+    return pd.DataFrame({"open": c, "high": c, "low": c, "close": c, "volume": 1000.0}, index=ts)
+
+
+def test_the_daily_run_measures_30_minute_reactions_from_the_days_bars(tmp_path, fake_sources, panel, monkeypatch):
+    """I. run_daily loads the panel with the run day's bars (load_panel(intraday_day=day)). Loaded with the default
+    (the last stored day's bars), a recompute of an earlier day after a later one was saved measures the
+    pre-market CPI's 30-minute reaction from nothing."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()   # the fake FRED calendar puts CPI at 08:30 on this day
+    monkeypatch.setattr(eodhd, "intraday", lambda sym, key, d, interval="5m": _session_bars(
+        panel, d, sym.rsplit(".", 1)[0]) if sym.rsplit(".", 1)[0] in panel.close.columns else pd.DataFrame())
+    jobs.run_daily(s, store, panel.dates[-3].date(), None, log_fn=lambda *_: None)   # a later day saved first
+    jobs.run_daily(s, store, day, None, log_fn=lambda *_: None)                      # then the day recomputed
+    rx = [r for r in store.load_pack(day)["reactions"] if r["event_key"] == "CPI" and r["ticker"] == "SPY"]
+    assert len(rx) == 1 and rx[0]["r_30m"] is not None and np.isfinite(rx[0]["r_30m"])
+    prior = float(panel.close["SPY"].loc[:pd.Timestamp(day)].iloc[-2])
+    assert rx[0]["r_30m"] == pytest.approx(float(panel.close["SPY"].loc[pd.Timestamp(day)]) / prior - 1)
+
+
+def test_a_split_or_dividend_re_fetches_that_history_on_the_new_basis(tmp_path, fake_sources, panel, monkeypatch):
+    """V5. The re-fetch branch when it works: the name's whole stored history is replaced by the adjusted one,
+    other names are untouched, and the day is complete."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    t, other = sorted(panel.meta[panel.meta["asset_class"] == "stock"].index)[:2]
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
+        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": [t]})})
+    real = eodhd.history
+    starts = {}
+
+    def history(sym, key, start=None, end=None):
+        b = real(sym, key, start, end)
+        if sym.rsplit(".", 1)[0] == t and end is None:   # the re-fetch: every past close on the new basis
+            starts[t] = start
+            b = real(sym, key, start, pd.Timestamp(day))
+            b[["adj_close"]] = b[["adj_close"]] * 0.97
+        return b
+
+    monkeypatch.setattr(eodhd, "history", history)
+    before = store.load_panel().close[other].copy()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "complete"
+    assert str(starts[t]).startswith(str(day.year - (30 if panel.meta.at[t, "in_universe"] else 11)))
+    p = store.load_panel()
+    old = panel.close[t].loc[:pd.Timestamp(day) - pd.Timedelta(days=1)].dropna()
+    assert np.allclose(p.close[t].reindex(old.index), old * 0.97)
+    pd.testing.assert_series_equal(p.close[other].loc[before.index], before, check_freq=False)
+    assert t not in set(store.load_pack(day)["held_back"])
+
+
+def test_the_daily_run_on_postgres(pg_url, tmp_path, fake_sources, panel, monkeypatch):
+    """V5. run_daily end to end against PgStore: the day is saved complete in one go, and a second scheduled
+    entry finds it saved and stops."""
+    from mca.store import PgStore
+
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = PgStore(pg_url)
+    tickers = ["SPY", "QQQ", "IWM", "TLT", "HYG", "GLD", "UUP", "USO", "SOXX", "XLK", "NVDA", "AMD", "AAPL"]
+    jobs.bootstrap(s, store, years=20, tickers=tickers, log_fn=lambda *_: None)
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "complete"
+    pack = store.load_pack(day)
+    assert pack["date"] == str(day) and pack["completeness"]["complete"] is True
+    with store.conn.cursor() as cur:
+        cur.execute("select count(*) from anomalies where date = %s", (day,))
+        assert cur.fetchone()[0] > 0
+        cur.execute("select count(*) from event_reactions r join calendar_events e on e.id = r.event_id "
+                    "where e.date = %s", (day,))
+        assert cur.fetchone()[0] > 0
+    store.conn.commit()
+    logged: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append, skip_if_saved=True) == 0
+    assert any("already saved" in m or "saved earlier" in m for m in logged), logged
+    store.close()
+
+
+def _extra(store, is_sp500):
+    """A stored US stock outside the universe (a departed member or a delisted symbol): not in the bulk file."""
+    store.upsert_instruments(pd.DataFrame({"name": ["Old Co"], "asset_class": ["stock"], "sector": ["Industrials"],
+                                           "is_sp500": [is_sp500], "in_universe": [False], "exchange": ["US"]},
+                                          index=["OLDCO"]))
+
+
+def test_only_universe_names_and_current_members_must_have_a_close(tmp_path, fake_sources, panel, monkeypatch):
+    """G3-1. A stored US name that is neither in the universe nor a current member may be absent from the
+    bulk file: not an issue, the day is complete. Flagged as a current member, the same absence is one."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    _extra(store, False)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "complete"
+    assert "OLDCO" not in {q["ticker"] for q in store.load_pack(day)["data_quality"]}
+    _extra(store, True)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "incomplete"
+    assert any("OLDCO" in r for r in store.load_pack(day)["completeness"]["reasons"])
+
+
+def test_a_rebuild_unflags_a_member_that_left_and_keeps_its_row(tmp_path, fake_sources, monkeypatch):
+    """G3-1. is_sp500 follows a trusted member list; a failed fetch changes no flag; changes are logged."""
+    monkeypatch.setattr(jobs, "MEMBERS_MIN", 1)     # the synthetic list is short
+    store = CacheStore(tmp_path / "cache")
+    _extra(store, True)
+    meta = jobs.build_instruments(lambda *_: None)
+    assert "OLDCO" not in meta.index and meta.attrs["members_fetched"]
+    failed = meta.copy()
+    failed.attrs = {}                       # as when the member list could not be fetched
+    first = []
+    jobs.save_instruments(store, failed, first.append)
+    assert bool(store.instruments().at["OLDCO", "is_sp500"])
+    assert any("new S&P 500 members, flagged:" in m for m in first)     # flags set are logged too
+    logged = []
+    jobs.save_instruments(store, meta, logged.append)
+    stored = store.instruments()
+    assert not bool(stored.at["OLDCO", "is_sp500"]) and stored.at["OLDCO", "name"] == "Old Co"   # row kept
+    assert any("unflagged: OLDCO" in m for m in logged)
+    members = meta.index[meta["is_sp500"].fillna(False).astype(bool)]
+    assert len(members) and stored.loc[members, "is_sp500"].astype(bool).all()
+
+
+def test_an_untrusted_member_list_clears_no_flag(tmp_path, fake_sources):
+    """A fetched list outside 480-520 names (the synthetic one is short) keeps every stored flag."""
+    store = CacheStore(tmp_path / "cache")
+    _extra(store, True)
+    meta = jobs.build_instruments(lambda *_: None)
+    uni = meta.index[meta["in_universe"].fillna(False).astype(bool)][0]
+    store.upsert_instruments(meta.loc[[uni]].assign(is_sp500=True))   # stored as a member
+    logged = []
+    jobs.save_instruments(store, meta, logged.append)
+    stored = store.instruments()
+    assert bool(stored.at["OLDCO", "is_sp500"]) and bool(stored.at[uni, "is_sp500"])
+    assert any("outside 480-520: no flag is cleared" in m for m in logged)
+
+
+def test_a_rebuild_that_would_unflag_too_many_is_refused(tmp_path, fake_sources, monkeypatch):
+    monkeypatch.setattr(jobs, "MEMBERS_MIN", 1)
+    store = CacheStore(tmp_path / "cache")
+    for i in range(jobs.MAX_UNFLAG + 1):
+        store.upsert_instruments(pd.DataFrame({"name": [f"Gone {i}"], "asset_class": ["stock"], "is_sp500": [True],
+                                               "in_universe": [False], "exchange": ["US"]}, index=[f"GONE{i}"]))
+    before = store.instruments()
+    meta = jobs.build_instruments(lambda *_: None)
+    logged = []
+    with pytest.raises(jobs.MembershipError):
+        jobs.save_instruments(store, meta, logged.append)
+    assert "refused" in logged[-1] and "GONE0" in logged[-1] and "Nothing written" in logged[-1]
+    pd.testing.assert_frame_equal(store.instruments(), before)      # nothing written
+
+
+class _Status:
+    def __init__(self, statuses):
+        self.statuses, self.asked = statuses, []
+
+    def day_status(self, day):
+        self.asked.append(day)
+        return self.statuses.get(day)
+
+
+@pytest.mark.parametrize("now,prev", [
+    (datetime(2026, 11, 30, 23, 15, tzinfo=UTC), date(2026, 11, 27)),   # Monday evening: Friday (a half day)
+    (datetime(2026, 11, 28, 5, 0, tzinfo=UTC), date(2026, 11, 27)),     # Saturday 00:00 in New York: Friday
+    (datetime(2026, 11, 27, 22, 15, tzinfo=UTC), date(2026, 11, 25)),   # Friday: Thanksgiving is skipped
+    (datetime(2026, 12, 1, 0, 15, tzinfo=UTC), date(2026, 11, 27)),     # 19:15 EST Monday: still Monday there
+])
+def test_the_watchdog_checks_the_previous_nyse_trading_day(now, prev):
+    lines = []
+    store = _Status({prev: "complete"})
+    assert jobs.watchdog(store, now, lines.append, since=prev) == 0
+    assert store.asked == [prev] and lines == [f"Watchdog: {prev}, the previous trading day, is saved complete."]
+
+
+@pytest.mark.parametrize("status,what", [(None, "not saved"), ("incomplete", "saved incomplete")])
+def test_a_missing_or_incomplete_previous_day_turns_the_run_red(status, what):
+    lines = []
+    now = datetime(2026, 11, 30, 23, 15, tzinfo=UTC)
+    assert jobs.watchdog(_Status({date(2026, 11, 27): status}), now, lines.append) == 1
+    assert lines == [f"::error::2026-11-27: the previous NYSE trading day is {what}. Run Actions > Daily close > "
+                     "Run workflow with date 2026-11-27 (or `mca run --date 2026-11-27`). Exiting 1 so this run "
+                     "shows red."]
+
+
+def test_a_late_final_entry_is_named_only_when_it_was_yesterdays():
+    tue_0001 = datetime(2026, 12, 1, 5, 1, tzinfo=UTC)      # 00:01 EST Tuesday: Monday was not finalised
+    lines = []
+    assert jobs.watchdog(_Status({}), tue_0001, lines.append, late_final=True) == 1
+    assert "2026-11-30" in lines[0] and "final schedule entry started after midnight" in lines[0]
+    # yesterday saved complete by an earlier entry: a late final entry is no reason for red
+    assert jobs.watchdog(_Status({date(2026, 11, 30): "complete", date(2026, 11, 27): "complete"}), tue_0001, lines.append, late_final=True) == 0
+    # Saturday 00:01 after Good Friday: the day checked is Thursday, so the late entry is not named
+    lines = []
+    assert jobs.watchdog(_Status({}), datetime(2026, 4, 4, 4, 1, tzinfo=UTC), lines.append, late_final=True,
+                         since=date(2026, 4, 2)) == 1
+    assert "2026-04-02" in lines[0] and "after midnight" not in lines[0]
+    # Tuesday 00:01 with Monday and Friday both missing: only Monday's line names the late entry
+    lines = []
+    assert jobs.watchdog(_Status({}), tue_0001, lines.append, late_final=True) == 1
+    assert [("after midnight" in x) for x in lines] == [True, False]
+    assert "2026-11-30" in lines[0] and "2026-11-27" in lines[1]
+    # Monday 00:01: the day checked is Friday, not yesterday (Sunday), so the late entry is not named
+    lines = []
+    assert jobs.watchdog(_Status({}), datetime(2026, 12, 7, 5, 1, tzinfo=UTC), lines.append, late_final=True,
+                         since=date(2026, 12, 4)) == 1
+    assert lines and "2026-12-04" in lines[0] and "after midnight" not in lines[0]
+
+
+def test_the_watchdog_scans_the_last_five_trading_days_and_names_each_bad_one():
+    """F3. A day missed earlier in the week keeps every run red until it is saved, not only the next run."""
+    now = datetime(2026, 12, 8, 23, 15, tzinfo=UTC)          # Tuesday 18:15 EST
+    week = [date(2026, 12, 7), date(2026, 12, 4), date(2026, 12, 3), date(2026, 12, 2), date(2026, 12, 1)]
+    store = _Status({d: "complete" for d in week})
+    lines = []
+    assert jobs.watchdog(store, now, lines.append) == 0
+    assert store.asked == week
+    assert lines == ["Watchdog: the last 5 trading days, 2026-12-01 to 2026-12-07, are saved complete."]
+    store = _Status({date(2026, 12, 7): "complete", date(2026, 12, 4): "complete", date(2026, 12, 3): None,
+                     date(2026, 12, 2): "complete", date(2026, 12, 1): "incomplete", date(2026, 11, 30): None})
+    lines = []
+    assert jobs.watchdog(store, now, lines.append) == 1
+    assert store.asked == week                                # a sixth day back is not checked
+    assert lines == [
+        ("::error::2026-12-03: a NYSE trading day in the last 5 is not saved. Run Actions > Daily close > Run "
+         "workflow with date 2026-12-03 (or `mca run --date 2026-12-03`). Exiting 1 so this run shows red."),
+        ("::error::2026-12-01: a NYSE trading day in the last 5 is saved incomplete. Run Actions > Daily close > "
+         "Run workflow with date 2026-12-01 (or `mca run --date 2026-12-01`). Exiting 1 so this run shows red.")]
+
+
+def test_the_watchdog_checks_nothing_before_the_first_day_the_job_saved():
+    store, lines = _Status({}), []
+    # Tuesday 2026-12-01: Monday and Friday 11-27; Thanksgiving is closed and 11-25 is before 11-27
+    assert jobs.watchdog(store, datetime(2026, 12, 1, 23, 15, tzinfo=UTC), lines.append) == 1
+    assert store.asked == [date(2026, 11, 30), date(2026, 11, 27)] and len(lines) == 2
+    # Friday 11-27 itself: the previous trading day is 11-25, before the first, so nothing is checked
+    store, lines = _Status({}), []
+    assert jobs.watchdog(store, datetime(2026, 11, 27, 22, 15, tzinfo=UTC), lines.append) == 0
+    assert store.asked == [] and lines == ["Watchdog: no trading day to check before 2026-11-27 and from 2026-11-27."]
+    assert jobs.WATCH_FROM == date(2026, 11, 27) and jobs.WATCH_DAYS == 5
+
+
+def test_the_watchdog_command_reads_only_the_day_status(tmp_path, monkeypatch, capsys):
+    from mca import cli
+    monkeypatch.setenv("MCA_CACHE_DIR", str(tmp_path))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(jobs, "today_et", lambda now=None: date(2026, 11, 30))
+    assert cli.main(["watchdog"]) == 1
+    assert "::error::2026-11-27: the previous NYSE trading day is not saved." in capsys.readouterr().out
+
+
+def test_the_writer_recomputes_a_day_never_saved_from_stored_prices(tmp_path, fake_sources, panel, monkeypatch):
+    """Run 2 is on an evaluation day that no daily run saved: its pack is built from the stored prices."""
+    from mca import cli
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = str(panel.dates[-6].date())
+    assert store.load_pack(day) is None
+    before = {p: p.read_bytes() for p in (tmp_path / "cache").rglob("*") if p.is_file()}
+    pack, how = cli._recomputed_pack(s, store, day)
+    assert pack["date"] == day and "never saved" in how
+    assert {p: p.read_bytes() for p in (tmp_path / "cache").rglob("*") if p.is_file()} == before
+    assert cli._recomputed_pack(s, store, "1990-01-02") == (None, "no stored prices for the day")
+
+
+def test_recompute_rebuilds_a_stored_day_in_memory_and_saves_nothing(tmp_path, fake_sources, panel, monkeypatch):
+    """The writer's test runs and the evaluation packs: a stored day analysed again with today's code, read-only."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    path = tmp_path / "cache" / "results" / f"{day}.json"
+    before = {p: p.read_bytes() for p in (tmp_path / "cache").rglob("*") if p.is_file()}
+    res = jobs.recompute(s, store, pd.Timestamp(day))
+    after = {p: p.read_bytes() for p in (tmp_path / "cache").rglob("*") if p.is_file()}
+    assert after == before                                   # nothing written
+    stored = json.loads(path.read_text())
+    fresh = json.loads(json.dumps(res.data_pack()))
+    assert [c["id"] for c in fresh["cards"]] == [c["id"] for c in stored["cards"]]
+    assert fresh["completeness"] == stored["completeness"]
+    assert [c.get("timing") for c in fresh["cards"]] == [c.get("timing") for c in stored["cards"]]

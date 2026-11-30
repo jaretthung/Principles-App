@@ -4,7 +4,7 @@ The reading view needs rendered briefs to build against before the writer
 exists. `sample_draft(pack)` writes one in code, in the shape the writer will
 return (schema.py): plain sentences with references wherever a number goes,
 chosen by each card's check. The synthetic market has no news, so every
-explanation says so ("unexplained"), except on the chip-crash day, where one
+card's reading says so ("unexplained"), except on the chip-crash day, where one
 card carries an example source, clearly marked synthetic, so the view has a
 citation to show.
 
@@ -18,6 +18,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pandas as pd
+
+from .. import clock
 from .render import pack_hash, render
 from .schema import VERSION
 from .validate import validate
@@ -30,93 +33,89 @@ INFERRED_NOTE = ("In this made-up market, the move is consistent with the rest o
                  "but no source says why.")
 
 
-def _rarity(cid: str, lead: dict) -> str:
-    """A phrase that follows a noun: "a move <rarity>", "a level <rarity>"."""
-    c = f"card:{cid}.lead"
-    if lead.get("n_as_extreme") == 0:
-        return (f"more extreme than on any of the {{{{{c}.n_history}}}} days on record, "
-                f"since {{{{{c}.detail.history_since|year}}}}")
-    return (f"matched or exceeded on only {{{{{c}.n_as_extreme}}}} of the past {{{{{c}.n_history}}}} days, "
-            f"since {{{{{c}.detail.history_since|year}}}}")
-
-
 def card_text(card: dict) -> dict:
-    cid, chk, lead = card["id"], card["check"], card["lead"]
-    det = lead.get("detail") or {}
+    cid, chk = card["id"], card["check"]
+    det = (card.get("lead") or {}).get("detail") or {}
     r = f"card:{cid}"
     d = f"{r}.lead.detail"
     subj = f"{{{{{r}.display}}}}"
-    rare = _rarity(cid, lead)
+
+    def f(name):
+        return f"{{{{fact:{cid}.{name}}}}}"
+
     if chk == "size":
-        title = f"{subj} {{{{{d}.return|dir}}}} {{{{{d}.return|abs_pct}}}}"
-        what = (f"{subj} {{{{{d}.return|dir}}}} {{{{{d}.return|abs_pct}}}}, a move {rare}. "
-                f"On a typical day it moves about {{{{{d}.typical|abs_pct}}}}.")
-        split = card.get("split") or {}
-        if split.get("relation") == "explains_flag":
-            what += (f" Of the move, the market accounted for {{{{{r}.split.market}}}}, its sector for "
-                     f"{{{{{r}.split.sector}}}} and the company itself for {{{{{r}.split.leftover}}}}.")
+        title = f("move")
+        what = f"{f('move')}; {f('rarity')}. {f('typical')}."
+        if (card.get("split") or {}).get("relation") == "explains_flag":
+            what += f" {f('split')}."
     elif chk == "volume":
         title = f"Heavy trading in {subj}"
-        what = (f"Trading volume in {subj} was {{{{{d}.ratio_to_20d|times}}}} its average over the past month, "
-                f"a level {rare}.")
+        what = f"{f('volume')}; {f('rarity')}."
     elif chk == "own_way":
         title = f"{subj} broke from {{{{{d}.driver}}}}"
-        what = (f"{subj} {{{{{d}.actual|dir}}}} {{{{{d}.actual|abs_pct}}}}. Its usual link to {{{{{d}.driver}}}} "
-                f"pointed to {{{{{d}.expected}}}}, so it moved {{{{{d}.residual|abs_pct}}}} "
-                f"{{{{{d}.residual|abovebelow}}}} what that link implied, a gap {rare}.")
+        what = f"{f('move')}, while {f('expected')}. {f('gap')}; {f('rarity')}."
     elif chk == "broken_pair":
-        a, b = f"{{{{{d}.a}}}}", f"{{{{{d}.b}}}}"
-        usually = "usually move in opposite directions" if det.get("usually") == "opposite" else "usually move together"
-        title = f"{a} and {b} broke their usual pattern"
-        what = (f"{a} and {b} {usually}: their correlation over recent months is {{{{{d}.rho_60d}}}}. "
-                f"Today {a} {{{{{d}.return_a|dir}}}} {{{{{d}.return_a|abs_pct}}}} and {b} "
-                f"{{{{{d}.return_b|dir}}}} {{{{{d}.return_b|abs_pct}}}}, a break {rare}.")
+        title = f"{{{{{d}.a}}}} and {{{{{d}.b}}}} broke their usual pattern"
+        what = f"{f('usual')}. {f('moves')}; {f('rarity')}."
     elif chk == "streak" and det.get("measure") == "run length":
-        title = f"{subj} {{{{{d}.run|dir}}}} {{{{{d}.run|abs_int}}}} days in a row"
-        what = f"{subj} {{{{{d}.run|dir}}}} for {{{{{d}.run|abs_int}}}} trading days in a row, a run {rare}."
+        title = f("run")
+        what = f"{f('run')}; {f('rarity')}."
     elif chk == "streak":
-        title = f"{subj} far {{{{{d}.distance|abovebelow}}}} its 200-day average"
-        what = (f"{subj} closed {{{{{d}.distance|abs_pct}}}} {{{{{d}.distance|abovebelow}}}} its 200-day average, "
-                f"a distance {rare}.")
+        title = f("distance")
+        what = f"{f('distance')}; {f('rarity')}."
+    elif chk == "fear_gauge":
+        title = f("move")
+        what = f"{f('move')}, while {f('expected')}; {f('rarity')}."
     else:
-        title = f"{{{{{r}.label}}}}: {subj}"
-        what = (f"{{{{{r}.label}}}} for {subj}: {{{{{r}.lead.z|abs_num1}}}} typical moves from normal, "
-                f"a reading {rare}.")
-    return {"id": cid, "title": title, "what_happened": what, "explanation": SYNTHETIC_NOTE, "basis": "unexplained"}
+        title = f"{subj}: {{{{{r}.label}}}}"
+        what = f"{subj}: {{{{{r}.label}}}}. {f('rarity')}."
+    return {"id": cid, "title": title, "what_happened": what, "reported": "", "reading": SYNTHETIC_NOTE,
+            "basis": "unexplained", "cause_type": "none_found", "channel": "", "channel_sourced": False, "via": [],
+            "relation_to_day": "no_day_driver"}
 
 
 def sample_draft(pack: dict, example_source: bool = False, inferred: bool = False, watch_next: bool = False) -> dict:
     ch = pack["chance"]
     cards = [card_text(c) for c in pack.get("cards", [])]
-    word = {"quiet": "A quiet day", "busy": "A busy day", "unusual": "An unusual day"}[ch["verdict"]]
-    headline = f"{word}: {{{{pack.chance.flags}}}} flags against {{{{pack.chance.expected}}}} expected by chance"
+    # A sentence with a fact holds only facts (attribution rule 1), so the verdict stands alone and
+    # the leading card is named in a sentence of its own.
+    headline = "{{fact:pack.verdict}}."
     if cards and ch["verdict"] != "quiet":
         first = pack["cards"][0]
-        headline += f", led by {{{{card:{first['id']}.display}}}}"
-    headline += "."
+        headline += f" {{{{card:{first['id']}.display}}}} led the day's flags."
     summary = ""
     if any(g.get("ticker") == "SPY" for g in pack.get("glance", [])):
-        summary = ("The S&P 500 fund SPY {{pack.glance[ticker=SPY].return|dir}} "
-                   "{{pack.glance[ticker=SPY].return|abs_pct}}. ")
+        summary = "{{fact:pack.glance.SPY.move}}. "
     if ch["verdict"] == "quiet":
         summary += "Nothing today stood out from what chance alone would produce. "
     elif cards:
-        summary += f"The strongest signal: {cards[0]['title']}. "
+        summary += f"The strongest signal is {{{{card:{pack['cards'][0]['id']}.display}}}}. "
     summary += "This is a made-up market used for testing."
     sources = []
     if example_source and cards:
-        cards[0]["explanation"] = ("In this synthetic example, a story about new export rules for chips "
-                                   "is the cited cause {{source:1}}.")
+        cards[0]["reported"] = ("In this synthetic example, a story about new export rules for chips "
+                                "is the cited cause {{source:1}}.")
+        cards[0]["reading"] = ""
         cards[0]["basis"] = "reported"
-        sources = [{**EXAMPLE_SOURCE, "published": pack["date"]}]
+        cards[0]["cause_type"] = "government_policy"
+        cards[0]["channel"] = "In this synthetic example, the rules would cut what chip makers can sell abroad."
+        # The story ran the evening before (18:30 Eastern on the prior trading day), so the move it
+        # explains can start at the open: the cause-fit check reads it as before the open.
+        evening = pd.Timestamp(pack["session"]["prior_date"]) + pd.Timedelta(hours=18, minutes=30)
+        sources = [{**EXAMPLE_SOURCE, "published": pack["session"]["prior_date"]}]
+        cards[0]["cause_time"] = {"source": 1, "at": clock.iso(evening), "precision": "minute"}
     if inferred and cards:
-        cards[0]["explanation"] = INFERRED_NOTE
+        cards[0]["reading"] = INFERRED_NOTE
         cards[0]["basis"] = "inferred"
+        cards[0]["cause_type"] = "peer_read_through"
+        cards[0]["channel"] = "In this made-up market, the group's move would carry the stock with it."
+        cards[0]["via"] = ["peer"]
     nxt = ""
     if watch_next:
-        nxt = ("On an ordinary day, {{pack.chance.expected}} flags would turn up by chance alone; "
-               "a second day well above that would say more than this one.")
-    return {"date": pack["date"], "headline": headline, "summary": summary, "cards": cards,
+        nxt = "{{fact:pack.verdict}}. Another day well above chance would say more than this one."
+    day = {"reported": "", "reading": "This is a made-up market used for testing, so no news drove the day.",
+           "basis": "unexplained", "cause_type": "none_found", "channel": "", "channel_sourced": False, "via": []}
+    return {"date": pack["date"], "headline": headline, "summary": summary, "day_cause": day, "cards": cards,
             "watch_next": nxt, "sources": sources}
 
 
@@ -125,12 +124,26 @@ def fixture_days(plants) -> list:
     return [plants.chip_crash, plants.stock_bond_break, "2024-10-11", plants.volume_spike, plants.quiet[0]]
 
 
+# How much of each fixture day's move is in place at the open (synthetic bars): the chip crash gaps
+# down on news from the evening before; the stock-bond break happens during the session.
+GAP_SHARE = {0: 0.65, 1: 0.2, 2: 0.4, 3: 0.3, 4: 0.45}
+
+
 def _packs():
-    from ..pipeline import run_day
-    from ..synthetic import make_panel
+    from ..pipeline import attach_timing, run_day
+    from ..stats import timing
+    from ..synthetic import intraday_sessions, make_panel
 
     panel, plants = make_panel()
-    return plants, [(d, run_day(panel, d).data_pack()) for d in fixture_days(plants)]
+    out = []
+    for i, d in enumerate(fixture_days(plants)):
+        res = run_day(panel, d)
+        need = timing.tickers_needed(res.cards)
+        # One instrument on 2024-10-11 gets no bars, so the fixtures show "unavailable" too.
+        missing = (need[-1],) if str(d) == "2024-10-11" and need else ()
+        attach_timing(res, panel, intraday_sessions(panel, d, need, GAP_SHARE[i], missing))
+        out.append((d, res.data_pack()))
+    return plants, out
 
 
 def _brief(draft: dict, pack: dict) -> dict:
@@ -154,8 +167,9 @@ def build_fixtures(packs=None) -> dict:
 
 
 def build_invalid_fixtures(packs=None) -> dict:
-    """Two briefs that must be withheld, for the reading view's withheld path: one the renderer
-    could not finish (problems), one that rendered but fails the validator (ok false)."""
+    """Briefs that must be withheld, for the reading view's withheld path: one the renderer could not
+    finish (problems), one that rendered but fails the validator (ok false), and one whose reported
+    cause came after the close (a cause_time error)."""
     plants, packs = packs or _packs()
     pack = dict(packs)[plants.chip_crash]
     broken = sample_draft(pack)
@@ -163,8 +177,12 @@ def build_invalid_fixtures(packs=None) -> dict:
     broken["cards"] = broken["cards"][1:]                       # the first card is not written
     typed = sample_draft(pack)
     typed["summary"] = "Chip stocks fell 7.8% after a 25 basis point surprise. This is a made-up market."
+    # A reported cause timed after the day's close: it cannot explain the move (cause_fit after_close).
+    late = sample_draft(pack, example_source=True)
+    nxt = pd.Timestamp(pack["date"]) + pd.Timedelta(days=1, hours=8)
+    late["cards"][0]["cause_time"] = {"source": 1, "at": clock.iso(nxt), "precision": "minute"}
     rows = []
-    for why, d in (("render_problems", broken), ("validator_errors", typed)):
+    for why, d in (("render_problems", broken), ("validator_errors", typed), ("cause_after_close", late)):
         b = _brief(d, pack)
         b["withheld_because"] = why
         rows.append(b)

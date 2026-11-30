@@ -105,10 +105,15 @@ class Panel:
         if not ev.empty and "date" in ev.columns:
             # Scheduled events are known in advance, so future rows stay (for
             # "what to watch tomorrow"), but their outcomes are not known yet.
+            # On a replay (a day before the panel's last), a future event's
+            # stored consensus may be a later revision, so it is blanked too;
+            # on the live day it is what was known that evening.
             ev = ev.copy()
             future = pd.to_datetime(ev["date"]).dt.normalize() > d
             if "actual" in ev.columns:
                 ev.loc[future, "actual"] = np.nan
+            if "expected" in ev.columns and d < self.close.index[-1]:
+                ev.loc[future, "expected"] = np.nan
         return replace(
             self,
             close=self.close.loc[:d],
@@ -116,6 +121,9 @@ class Panel:
             macro=self.macro.loc[:d] if not self.macro.empty else self.macro,
             events=ev,
             news_volume=self.news_volume.loc[:d] if not self.news_volume.empty else self.news_volume,
+            # Bars after `asof` are the future too (a panel loaded later holds a later day's bars).
+            intraday={t: b[b.index.normalize() <= d] for t, b in self.intraday.items()
+                      if len(b) and (b.index.normalize() <= d).any()},
         )
 
     # ---------------------------------------------------------------- helpers

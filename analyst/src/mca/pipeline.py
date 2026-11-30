@@ -6,6 +6,7 @@ the brief must come from it, which is what the validator will check.
 
 from __future__ import annotations
 
+import copy
 import re
 import time
 from dataclasses import dataclass, field
@@ -14,6 +15,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from . import clock
 from .config import Settings
 from .panel import Panel
 from .stats import analogs, benchmark, checks, comovement, decompose, events, features, flags, quality, timing
@@ -67,6 +69,13 @@ class DailyResult:
     timings: dict = field(default_factory=dict)
     benchmark: dict = field(default_factory=dict)
     news: dict = field(default_factory=dict)
+    events_prior: list[dict] = field(default_factory=list)
+    session: dict = field(default_factory=dict)
+    # Set by the daily run: complete only when nothing failed or was held back (see jobs.run_daily).
+    completeness: dict = field(default_factory=lambda: {"complete": None, "reasons": ["not from a daily run"]})
+    # Tickers held back for a reason found before scoring (ticker -> reason), saved so a re-analysis holds them
+    # back too. The screen's own suspects are found again from the prices, so they are not listed here.
+    held_back: dict = field(default_factory=dict)
 
     def data_pack(self) -> dict[str, Any]:
         """Everything the brief may cite, JSON-safe."""
@@ -89,6 +98,8 @@ class DailyResult:
             "comovement": self.comovement,
             "events_today": self.events_today,
             "events_next": self.events_next,
+            "events_prior": self.events_prior,
+            "session": self.session,
             "reactions": self.reactions.to_dict("records") if not self.reactions.empty else [],
             "features": self.features,
             "analogs": {
@@ -99,6 +110,8 @@ class DailyResult:
             },
             "edges": self.edges.to_dict("records") if not self.edges.empty else [],
             "data_quality": self.suspects.to_dict("records") if not self.suspects.empty else [],
+            "completeness": self.completeness,
+            "held_back": self.held_back,
         })
 
 
@@ -236,7 +249,9 @@ def attach_timing(result: DailyResult, panel: Panel, sessions: dict[str, dict], 
     bars gets status "unavailable" with the reason; nothing is filled in.
     """
     day = result.date
-    p = panel.asof(day)
+    held = set(result.suspects["ticker"]) if not result.suspects.empty else set()
+    p = hold_back(panel.asof(day), held, day)
+    sessions = {t: v for t, v in sessions.items() if t not in held}  # a held-back name's bars time nothing
     need = timing.tickers_needed(result.cards)
     cols = [t for t in need if t in p.close.columns]
     rets = p.close[cols].iloc[-(typical_window + 2):].pct_change(fill_method=None)
@@ -247,6 +262,17 @@ def attach_timing(result: DailyResult, panel: Panel, sessions: dict[str, dict], 
         c["timing"] = timing.for_card(c, day, sessions, returns, typical)
 
 
+def session_info(asof, prior_day) -> dict:
+    """Today's regular session and the prior trading day's close, as Eastern times with the zone."""
+    o, c = clock.session(asof)
+    out = {"open": clock.iso(o), "close": clock.iso(c), "half_day": clock.is_half_day(asof), "zone": clock.EASTERN,
+           "prior_date": None, "prior_close": None}
+    if prior_day is not None:
+        out["prior_date"] = pd.Timestamp(prior_day).date().isoformat()
+        out["prior_close"] = clock.iso(clock.session(prior_day)[1])
+    return out
+
+
 def news_status(p: Panel, asof) -> dict:
     """Which news topics have a coverage value for the day, so a brief never reads a quiet news-spike
     check as "no topic spiked" when a topic was never fetched."""
@@ -255,15 +281,53 @@ def news_status(p: Panel, asof) -> dict:
     nv = p.news_volume
     have = [t for t in TOPICS if not nv.empty and t in nv.columns and asof in nv.index and pd.notna(nv.at[asof, t])]
     missing = [t for t in TOPICS if t not in have]
-    note = None
+    note, check = None, "ran"
     if len(missing) == len(TOPICS):
-        note = "No news-coverage data for this day; the news-spike check did not run."
+        check = "did_not_run"
+        note = (f"The news-spike check did not run today: no news-coverage data came back for any of the "
+                f"{len(TOPICS)} topics. No news flag today does not mean news was quiet.")
     elif missing:
-        note = f"No news-coverage data for {', '.join(missing)}; the news-spike check covers the other topics."
-    return {"topics": len(TOPICS), "with_data_today": len(have), "missing_today": missing, "note": note}
+        check = "partial"
+        note = (f"The news-spike check ran on {len(have)} of {len(TOPICS)} topics; no news-coverage data came back "
+                f"for {', '.join(missing)}, so a spike there would not show.")
+    return {"check": check, "topics": len(TOPICS), "with_data_today": len(have), "missing_today": missing,
+            "note": note}
 
 
-def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False) -> DailyResult:
+def hold_back(p: Panel, tickers, day) -> Panel:
+    """A copy of `p` in which `tickers` have no price, volume or bars on `day`: held-back data reaches nothing.
+
+    Built without re-running Panel.__post_init__, which would drop `day` if SPY were among them.
+    """
+    cols = [t for t in tickers if t in p.close.columns]
+    if not cols and not any(t in p.intraday for t in tickers):
+        return p
+    day = pd.Timestamp(day).normalize()
+    q = copy.copy(p)
+    q.close = p.close.copy()
+    if day in q.close.index:
+        q.close.loc[day, cols] = np.nan
+    if not p.volume.empty:
+        q.volume = p.volume.copy()
+        vcols = [t for t in cols if t in q.volume.columns]
+        if day in q.volume.index and vcols:
+            q.volume.loc[day, vcols] = np.nan
+    gone = set(tickers)
+    q.intraday = {t: (b[b.index.normalize() != day] if t in gone else b) for t, b in p.intraday.items()}
+    q.intraday = {t: b for t, b in q.intraday.items() if len(b)}
+    return q
+
+
+def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False,
+            held_back: dict[str, str] | None = None) -> DailyResult:
+    """`held_back`: tickers to keep out of the checks for a reason found before scoring
+    (ticker -> reason, e.g. a failed history re-fetch); listed in data_quality with the screen's.
+
+    One held-back set (the screen's suspects and `held_back`) and one panel with their day blanked
+    (hold_back) feed every part of the day: checks, cards and their splits, the glance, sector table,
+    drivers, movers, co-movement and relationship rows, features and breadth, event reactions, the
+    benchmark check and edges.
+    """
     s = settings or Settings()
     th, w = s.thresholds, s.windows
     asof = pd.Timestamp(asof).normalize()
@@ -273,7 +337,15 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
 
     rets = p.returns()
     sus = quality.suspect_moves(p, asof)
+    extra = [{"ticker": t, "return": float(rets.at[asof, t]) if t in rets.columns and asof in rets.index
+              and np.isfinite(rets.at[asof, t]) else None, "reason": why}
+             for t, why in sorted((held_back or {}).items()) if t not in set(sus["ticker"])]
+    if extra:
+        sus = pd.DataFrame([*sus.to_dict("records"), *extra], columns=["ticker", "return", "reason"])
     skip = set(sus["ticker"]) if not sus.empty else set()
+    p = hold_back(p, skip, asof)
+    full = hold_back(panel, skip, asof)
+    rets = p.returns()
     tm["quality"] = time.perf_counter() - t0
 
     results = checks.run_all(p, asof, th, w, skip)
@@ -286,7 +358,7 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
     tm["cards"] = time.perf_counter() - t0
 
     try:
-        bench = benchmark.check(p, asof, members_from=panel)
+        bench = benchmark.check(p, asof, members_from=full)
     except Exception as e:  # noqa: BLE001 - a reporting check must never stop the day's run
         bench = {"state": "unchecked", "lines": [], "comparisons": [],
                  "note": f"Benchmark check failed ({type(e).__name__}); nothing was compared."}
@@ -298,27 +370,34 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
     tm["analogs"] = time.perf_counter() - t0
 
     ev = p.events
-    ev_today, ev_next = [], []
+    ev_today, ev_next, ev_prior = [], [], []
+    prior_day = p.dates[p.dates < asof][-1] if (p.dates < asof).any() else None
     if not ev.empty:
         d = pd.to_datetime(ev["date"]).dt.normalize()
         ev_today = ev[d == asof].to_dict("records")
         later = d[d > asof]
         if not later.empty:
             ev_next = ev[d == later.min()].to_dict("records")
+        # The prior trading day's events: an earnings report after that close (or on a holiday
+        # between) is a cause a brief can point at for today's move.
+        if prior_day is not None:
+            ev_prior = ev[(d >= prior_day) & (d < asof)].to_dict("records")
 
     result = DailyResult(
         date=asof, chance=chance, results=results, clusters=clusters, cards=cards,
         glance=_glance(p, rets, asof), macro_glance=_macro_glance(p, asof),
         sector_table=decompose.sector_table(p, asof, rets),
-        drivers=decompose.index_drivers(p, asof, rets),
-        movers=decompose.movers_by_rarity(p, asof, rets),
+        drivers=decompose.index_drivers(p, asof, rets, exclude=skip),
+        movers=decompose.movers_by_rarity(p, asof, rets, exclude=skip),
         comovement=comovement.summary(rets, list(rets.columns), asof),
         events_today=ev_today, events_next=ev_next,
         reactions=events.todays_reactions(p, asof),
         features=feat.loc[asof].to_dict() if asof in feat.index else {},
         analog_days=analog_days, analog_outcomes=analog_out,
-        edges=decompose.edges(p, asof),
+        edges=decompose.edges(p, asof, exclude=skip),
         suspects=sus, benchmark=bench, news=news_status(p, asof),
+        events_prior=ev_prior, session=session_info(asof, prior_day),
+        held_back=dict(sorted((held_back or {}).items())),
     )
     cm_tickers = result.comovement.get("tickers", [])
     if with_relationships and cm_tickers:
