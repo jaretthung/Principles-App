@@ -25,7 +25,7 @@ const idsOf = (date: string) => (packOf(date).cards as unknown as Card[]).map(ca
 const rowOf = (date: string): WrittenRow => structuredClone(file.briefs.find((b) => b.date === date)!);
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 /** What a reader sees: the markup with its tags removed. */
-const textOf = (markup: string) => markup.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
+const textOf = (markup: string) => markup.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 
 describe("the sample written briefs", () => {
   it.each(["rendered-briefs.json", "rendered-briefs-invalid.json"])(
@@ -99,7 +99,7 @@ describe("whether a written brief may be shown", () => {
     ["a segment rendered as [?]", (r: WrittenRow) => { r.rendered!.summary.push({ text: "[?]", ref: "{{pack.x}}", error: "no such field" }); }, /did not render/],
     ["a segment carries an error", (r: WrittenRow) => { r.rendered!.cards[0]!.what_happened[0] = { text: "+1.00%", error: "bad" }; }, /did not render/],
     ["a citation counts from 0", (r: WrittenRow) => { citations(r)[0]!.value = 0; }, /cites a source that is not listed/],
-    ["a citation points past the last source", (r: WrittenRow) => { citations(r)[0]!.value = 2; }, /cites a source that is not listed/],
+    ["a citation points past the last source", (r: WrittenRow) => { citations(r)[0]!.value = r.rendered!.sources.length + 1; }, /cites a source that is not listed/],
     ["a source link is not a web link", (r: WrittenRow) => { r.rendered!.sources[0]!.url = "javascript:alert(1)"; }, /not a web link/],
     ["a card's basis is unknown", (r: WrittenRow) => { (r.rendered!.cards[0] as { basis: string }).basis = "guessed"; }, /unknown basis/],
     ["a card has no basis label", (r: WrittenRow) => { r.rendered!.cards[0]!.basis_text = " "; }, /no basis label/],
@@ -254,29 +254,42 @@ describe("a card's printed name", () => {
 
 describe("a cause: what a source reported, and our reading, never in one block", () => {
   const r = rowOf("2023-12-19").rendered as Rendered;
-  const sourced = r.cards[0]!; // reported, with an unsourced channel
+  const sourced = r.cards[0]!; // reported, with a channel a source states
   const why = (card: WrittenCard) => html(<WrittenWhy card={card} sources={r.sources} headingId="w" />);
   const block = (out: string, testid: string) => {
     const m = out.match(new RegExp(`<div class="[^"]*" data-testid="${testid}">(.*?)</div>`));
     return m ? textOf(m[1]!) : null;
   };
 
-  it("puts the reported text in its own block, and the unsourced channel under the reading label", () => {
+  it("reads a sourced channel with the reported text, with no reading block", () => {
+    expect(sourced.channel_sourced).toBe(true);
     const out = why(sourced);
     const reported = block(out, "reported")!;
+    expect(reported).toContain(textOf(html(<Segments segs={sourced.reported} sources={r.sources} />)));
+    expect(reported).toContain(textOf(html(<Segments segs={sourced.channel} sources={r.sources} />)));
+    expect(out).not.toContain('data-testid="reading"');
+  });
+
+  it("puts an unsourced channel under the reading label, after the reported text (an edited copy)", () => {
+    const card = { ...sourced, channel_sourced: false, channel: [{ text: "The rules would cut what chip makers sell abroad." }] };
+    const out = why(card);
+    const reported = block(out, "reported")!;
     const reading = block(out, "reading")!;
-    expect(reported).toContain("is the cited cause");
     expect(reported).not.toContain("Our reading");
+    expect(reported).not.toContain("chip makers sell abroad");
     expect(reading.startsWith("Our reading, not confirmed by a source")).toBe(true);
-    expect(reading).toContain("the rules would cut what chip makers can sell abroad");
+    expect(reading).toContain("The rules would cut what chip makers sell abroad.");
     expect(out.indexOf('data-testid="reported"')).toBeLessThan(out.indexOf('data-testid="reading"'));
   });
 
-  it("reads a sourced channel with the reported text, not under the reading label", () => {
-    const card = { ...sourced, channel_sourced: true, channel: [{ text: "Exports are a third of sales " }, { text: "[1]", ref: "{{source:1}}", path: "source", value: 1, format: "source" }, { text: "." }] };
-    const out = why(card);
-    expect(block(out, "reported")).toContain("Exports are a third of sales");
-    expect(out).not.toContain('data-testid="reading"');
+  it("puts an inferred card's unsourced channel and its reading under the label (2024-07-16)", () => {
+    const c = (rowOf("2024-07-16").rendered as Rendered).cards[0]!;
+    expect([c.basis, c.channel_sourced]).toEqual(["inferred", false]);
+    const out = why(c);
+    expect(out).not.toContain('data-testid="reported"');
+    const reading = block(out, "reading")!;
+    expect(reading).toContain(c.channel.map((x) => x.text).join(""));
+    expect(reading).toContain(c.reading.map((x) => x.text).join(""));
   });
 
   it("shows a reading alone, under its label, when nothing was reported", () => {
@@ -331,11 +344,11 @@ describe("whether a brief-draft/3 brief may be shown", () => {
     ["a cause type is unknown", (r: Rendered) => { (r.cards[0] as { cause_type: string }).cause_type = "vibes"; }, /unknown cause type/],
     ["the day's cause type is unknown", (r: Rendered) => { (r.day_cause as { cause_type: string }).cause_type = "x"; }, /day's cause has an unknown cause type/],
     ["a relation to the day is unknown", (r: Rendered) => { (r.cards[0] as { relation_to_day: string }).relation_to_day = "sideways"; }, /unknown relation/],
-    ["a cause has neither reported nor read text", (r: Rendered) => { r.cards[1]!.reading = []; }, /neither reported nor read/],
-    ["a reading has no label", (r: Rendered) => { r.cards[1]!.reading_label = ""; }, /reading with no label/],
-    ["an unsourced channel has no reading label", (r: Rendered) => { r.cards[0]!.reading_label = " "; }, /reading with no label/],
+    ["a cause has neither reported nor read text", (r: Rendered) => { r.cards[2]!.reading = []; }, /neither reported nor read/],
+    ["a reading has no label", (r: Rendered) => { r.cards[2]!.reading_label = ""; }, /reading with no label/],
+    ["an unsourced channel has no reading label", (r: Rendered) => { r.cards[0]!.channel_sourced = false; r.cards[0]!.reading_label = " "; }, /reading with no label/],
     ["a channel segment did not render", (r: Rendered) => { r.cards[0]!.channel.push({ text: "[?]", error: "x" }); }, /channel\[\d\] did not render/],
-    ["a reading cites no source", (r: Rendered) => { r.cards[1]!.reading.push({ text: "[3]", value: 3, format: "source" }); }, /cites a source that is not listed/],
+    ["a reading cites no source", (r: Rendered) => { r.cards[2]!.reading.push({ text: "[9]", value: 9, format: "source" }); }, /cites a source that is not listed/],
     ["a fact segment did not render", (r: Rendered) => { r.cards[0]!.what_happened[0] = { text: "[?]", ref: "{{fact:x}}", facts: [] }; }, /did not render/],
     ["a reported cause came after the close", (r: Rendered) => { r.cards[0]!.cause_fit = { verdict: "after_close", reason: "x" }; }, /came after the close/],
     ["a reported cause came too late", (r: Rendered) => { r.cards[0]!.cause_fit = { verdict: "too_late", reason: "x" }; }, /came too late/],

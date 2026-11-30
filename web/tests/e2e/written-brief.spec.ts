@@ -82,27 +82,30 @@ test("no card on any day prints a raw subject id", async ({ page }) => {
   }
 });
 
-test("on 2023-12-19 the cited cause links to its source, which is listed and marked synthetic", async ({ page }) => {
-  const source = briefOf("2023-12-19").sources[0]!;
+test("on 2023-12-19 each citation links to its source; the list is in reading order, each dated by its status", async ({ page }) => {
+  const sources = briefOf("2023-12-19").sources;
+  expect(sources.map((x) => x.date_status)).toEqual(["confirmed", "from the link", "not confirmed"]);
   await page.goto("/days/2023-12-19");
   const card = page.locator("#card-own-way-smh");
   await expect(card.getByTestId("basis")).toHaveText("Cause reported by a cited source");
 
-  const cite = card.getByRole("link", { name: `[1] ${source.publisher}: “${source.title}”` });
+  const first = sources[0]!;
+  const cite = card.getByRole("link", { name: `[1] ${first.publisher}: “${first.title}”` }).first();
   await expect(cite).toHaveText("[1]");
-  await expect(cite).toHaveAttribute("href", source.url);
+  await expect(cite).toHaveAttribute("href", first.url);
   await expect(cite).toHaveAttribute("rel", "noopener noreferrer");
 
   const list = page.getByTestId("brief-sources");
   await expect(list.getByRole("heading", { level: 2, name: "Sources" })).toBeVisible();
-  const item = list.getByRole("listitem");
-  await expect(item).toHaveCount(1);
-  // Publisher, then the title as a quotation, then the date (a fixture source has no date_status).
-  await expect(item).toContainText(`${source.publisher}, “${source.title}”, Dec 18, 2023`);
-  await expect(item.getByTestId("synthetic-source")).toHaveText("Synthetic example");
-  await expect(item.getByRole("link")).toHaveAttribute("rel", "noopener noreferrer");
-  // The list is numbered from 1, the same numbers the citations use.
-  await expect(list.locator("ol > li").first()).toHaveAttribute("id", "source-1");
+  const items = list.locator("ol > li");
+  await expect(items).toHaveCount(3);
+  // Publisher, the title as a quotation, then the date as its status allows.
+  await expect(items.nth(0)).toHaveText(`${first.publisher}, “${first.title}”, Dec 18, 2023 Synthetic example`);
+  await expect(items.nth(1)).toHaveText(`${sources[1]!.publisher}, “${sources[1]!.title}”, Dec 18, 2023 (date from the link) Synthetic example`);
+  await expect(items.nth(2)).toHaveText(`${sources[2]!.publisher}, “${sources[2]!.title}” Synthetic example`);
+  await expect(items.first().getByRole("link")).toHaveAttribute("rel", "noopener noreferrer");
+  // Numbered from 1, the same numbers the citations use.
+  await expect(items.first()).toHaveAttribute("id", "source-1");
   await expectNoA11yViolations(page);
 });
 
@@ -117,32 +120,57 @@ test("at 360px every written brief fits without sideways scrolling", async ({ pa
   await expectNoA11yViolations(page);
 });
 
-test("what drove the day follows the summary, and our reading never looks like a sourced cause", async ({ page }) => {
+test("what drove the day follows the summary, with its report, channel and timing line", async ({ page }) => {
   const r = briefOf("2023-12-19");
+  const d = r.day_cause;
+  expect([d.basis, d.channel_sourced, d.cause_fit?.verdict]).toEqual(["reported", true, "unchecked"]);
   await page.goto("/days/2023-12-19");
   const day = page.getByTestId("day-cause");
-  await expect(day.getByRole("heading", { level: 3, name: r.day_cause.label })).toBeVisible();
-  await expect(day.getByTestId("basis")).toHaveText(r.day_cause.basis_text);
-  await expect(day.getByTestId("reading")).toContainText(r.day_cause.reading_label);
-  await expect(day.getByTestId("reading")).toContainText(text(r.day_cause.reading));
+  await expect(day.getByRole("heading", { level: 3, name: d.label })).toBeVisible();
+  await expect(day.getByTestId("basis")).toHaveText(d.basis_text);
+  await expect(day.getByTestId("cause-type")).toHaveText("Kind of cause: Government policy");
+  // A sourced channel is read with the report; nothing here is our reading.
+  await expect(day.getByTestId("reported")).toContainText(text(d.reported));
+  await expect(day.getByTestId("reported").getByTestId("channel")).toHaveText(text(d.channel));
+  await expect(day.getByTestId("reading")).toHaveCount(0);
+  await expect(day.getByTestId("cause-timing")).toHaveText(`Timing of this cause not confirmed: ${d.cause_fit!.reason}.`);
   const afterSummary = await page.evaluate(() => {
     const summary = document.querySelector(".brief__summary")!;
     return !!(summary.compareDocumentPosition(document.querySelector('[data-testid="day-cause"]')!) & Node.DOCUMENT_POSITION_FOLLOWING);
   });
   expect(afterSummary).toBe(true);
+  await expectNoA11yViolations(page);
+});
 
-  // The first card has a reported cause and an unsourced channel: two blocks, drawn differently.
-  const c = r.cards[0]!;
-  const card = page.locator(`#card-${c.id}`);
-  const reported = card.getByTestId("reported");
-  const reading = card.getByTestId("reading");
-  await expect(reported).toContainText(text(c.reported));
-  await expect(reported).not.toContainText(c.reading_label);
-  await expect(reading.locator(".cause-reading__label")).toHaveText(c.reading_label);
-  await expect(reading.getByTestId("channel")).toHaveText(text(c.channel));
-  await expect(reported).toHaveCSS("border-left-style", "solid");
-  await expect(reading).toHaveCSS("border-left-style", "dashed");
-  await expect(card.getByTestId("cause-type")).toHaveText("Kind of cause: Government policy");
+test("on 2023-12-19 each card says how it sat with the day, and a reported cause never looks like our reading", async ({ page }) => {
+  const r = briefOf("2023-12-19");
+  await page.goto("/days/2023-12-19");
+  const words: Record<string, string> = {
+    with_day: "Moved with the day’s driver", against_day: "Moved against the day’s driver", unrelated: "Apart from the day’s driver",
+  };
+  for (const c of r.cards) {
+    const card = page.locator(`#card-${c.id}`);
+    await expect(card.getByTestId("relation-to-day")).toHaveText(words[c.relation_to_day]!);
+    if (c.basis === "reported") {
+      await expect(card.getByTestId("reported")).toHaveCSS("border-left-style", "solid");
+      await expect(card.getByTestId("reported")).not.toContainText(c.reading_label);
+    } else {
+      await expect(card.getByTestId("reported")).toHaveCount(0);
+      await expect(card.getByTestId("reading")).toHaveCSS("border-left-style", "dashed");
+      await expect(card.getByTestId("reading").locator(".cause-reading__label")).toHaveText(c.reading_label);
+    }
+    // A reported cause whose timing was not checked (a flows cause) says so; one that fits says nothing more.
+    await expect(card.getByTestId("cause-timing")).toHaveCount(c.cause_fit?.verdict === "unchecked" ? 1 : 0);
+  }
+  await expectNoA11yViolations(page);
+});
+
+test("a brief code wrote without the model says so above its headline, with the reason", async ({ page }) => {
+  const r = briefOf("2024-12-03");
+  expect([r.written_by, r.fallback_reason]).toEqual(["code", "guard"]);
+  await page.goto("/days/2024-12-03");
+  await expect(page.getByTestId("written-by-code")).toHaveText("Written by code, without the model, because a spending or safety limit stopped the model.");
+  await expect(page.getByTestId("brief").getByRole("heading", { level: 2 })).toHaveText(text(r.headline));
   await expectNoA11yViolations(page);
 });
 
