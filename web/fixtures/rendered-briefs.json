@@ -2980,7 +2980,7 @@
      "reading_label": "Our reading, not confirmed by a source",
      "cause_fit": {
       "verdict": "unchecked",
-      "reason": "timing does not apply to this card (the day's cause is not timed against one instrument)",
+      "reason": "the day's cause is not timed against one instrument",
       "cause": {
        "from": "source",
        "source": 1,
@@ -3261,7 +3261,7 @@
       "reading_label": "Our reading, not confirmed by a source",
       "cause_fit": {
        "verdict": "unchecked",
-       "reason": "no cause_time given, so the timing of the cause was not checked",
+       "reason": "no time was given for the cause, so its timing was not checked",
        "cause": null
       },
       "relation_to_day": "against_day"
@@ -3562,13 +3562,13 @@
       "where": "day_cause.cause_time",
       "rule": "cause_time",
       "verdict": "unchecked",
-      "detail": "timing does not apply to this card (the day's cause is not timed against one instrument)"
+      "detail": "the day's cause is not timed against one instrument"
      },
      {
       "where": "cards.volume-cper.cause_time",
       "rule": "cause_time",
       "verdict": "unchecked",
-      "detail": "no cause_time given, so the timing of the cause was not checked"
+      "detail": "no time was given for the cause, so its timing was not checked"
      }
     ],
     "rejected_spans": {
