@@ -27,8 +27,14 @@ Each run's usage entry (usage_entry) is appended to the row's list first, on
 its own (store.record_usage), and the brief is rendered, validated and saved
 after: a save that fails after a paid call still leaves its cost recorded
 (action "unsaved"), and a failure after research was paid records what was
-spent (send.SendError). The month-to-date guard sums the entries' cost
-(store.month_spend). A brief written by code carries `written_by: "code"` and
+spent (send.SendError). Before the first paid call, the run reserves the
+plan's high estimate in an entry of its own (reservation_entry); if that cannot
+be written, nothing is sent (action "blocked", exit 1). The entry written after
+the run settles the reservation; one never settled (a run that died mid-call)
+counts as spent at the reserved amount. The month-to-date guard and the per-day
+cap both read the entries through store.effective_usage. After
+MAX_PAID_PER_DAY paid attempts, a day repaired later still needs a by-hand
+--force run for a model brief. A brief written by code carries `written_by: "code"` and
 its `fallback_reason` in the draft and the render; a model draft is stored
 with `written_by: "model"` (the validator rejects either field in the model's
 own reply), and its sources must be among the research step's search results.
@@ -37,10 +43,12 @@ own reply), and its sources must be among the research step's search results.
 from __future__ import annotations
 
 import os
+import uuid
 from typing import Any
 
 import pandas as pd
 
+from ..store import effective_usage
 from . import facts as facts_mod
 from . import writer
 
@@ -126,12 +134,21 @@ def usage_entry(written_by: str, now, result: dict | None = None, reason: str | 
     return e
 
 
+def reservation_entry(now, head: dict, rid: str) -> dict:
+    """Spend reserved at the plan's high estimate before the first paid call, in its own transaction. The
+    entry written after the run settles it (`settles` = rid); unsettled, it counts as spent (store.effective_usage)."""
+    high = float((head.get("estimate") or {}).get("high") or 0.0)
+    return {"at": pd.Timestamp(now).isoformat(), "run": "nightly", "written_by": "reserved", "reservation": rid,
+            "cost_usd": round(high, 6), "estimate_usd": head.get("estimate"), "model_requested": head.get("model")}
+
+
 def _keep(state: dict | None) -> dict | None:
     """The last nightly entry, when the stored brief for this pack is kept: a model brief, or code's for any
-    reason but "unreachable" (the next entry tries the model again)."""
+    reason but "unreachable" (the next entry tries the model again). Reservations are not runs: a run that
+    died after reserving is judged by the entry before it."""
     if not state or not state["rendered"]:
         return None
-    nightly = [u for u in state["usage"] if u.get("run", "nightly") == "nightly"]
+    nightly = [u for u in state["usage"] if u.get("run", "nightly") == "nightly" and not u.get("reservation")]
     if not nightly or nightly[-1].get("fallback_reason") == "unreachable":
         return None
     return nightly[-1]
@@ -168,32 +185,52 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
                      usage_entry("code", now, reason="incomplete"))
     if not pack.get("cards"):
         return _save(store, day, writer.template_draft(pack), "template", usage_entry("code", now))
-    paid = [u for u in (state or {}).get("usage") or []
+    paid = [u for u in effective_usage((state or {}).get("usage"))
             if u.get("run", "nightly") == "nightly" and float(u.get("cost_usd") or 0) > 0]
     if len(paid) >= MAX_PAID_PER_DAY and not force:
         why = f"{len(paid)} paid nightly attempts for this day already: no more are sent (--force sends one)"
         return {**_save(store, day, fallback_draft(pack, "guard"), "code",
                         usage_entry("code", now, reason="guard", error=why)), "capped": True, "note": why}
+    # W1: reserve before paying. The reservation is written on its own before the first paid call; if it
+    # cannot be written nothing is sent. Every entry after the run settles it.
+    rid = uuid.uuid4().hex
+    reserved: dict = {}
+
+    def reserve(head: dict) -> None:
+        entry = reservation_entry(now, head, rid)
+        store.record_usage(day, entry)
+        reserved.update(entry)
+
+    def settle(entry: dict) -> dict:
+        return {**entry, "settles": rid} if reserved else entry
+
+    def done(out: dict) -> dict:
+        return {**out, "reserved_usd": reserved["cost_usd"]} if reserved else out
+
     try:
         result = send.run(client_factory(), pack, month_to_date_usd=store.month_spend(now),
-                          instruments=instruments, model=model)
+                          instruments=instruments, model=model, reserve=reserve)
+    except send.ReserveError as e:
+        return {"date": day, "action": "blocked", "ok": False, "error": str(e)[:400],
+                "note": "the spend could not be reserved before the first paid call: nothing sent"}
     except Exception as e:  # noqa: BLE001 - an API or network failure: code writes the brief, the error is kept
         why = f"{type(e).__name__}: {e}" if not isinstance(e, send.SendError) else str(e)
-        return {**_save(store, day, fallback_draft(pack, "unreachable"), "code",
-                        usage_entry("code", now, reason="unreachable", error=why,
-                                    partial=e if isinstance(e, send.SendError) else None)), "error": why}
+        return done({**_save(store, day, fallback_draft(pack, "unreachable"), "code",
+                             settle(usage_entry("code", now, reason="unreachable", error=why,
+                                                partial=e if isinstance(e, send.SendError) else None))),
+                     "error": why})
     if not result["sent"]:
-        return {**_save(store, day, fallback_draft(pack, "guard"), "code",
-                        usage_entry("code", now, result, reason="guard")), "result": result}
+        return done({**_save(store, day, fallback_draft(pack, "guard"), "code",
+                             settle(usage_entry("code", now, result, reason="guard"))), "result": result})
     if not result["ok"]:
-        return {**_save(store, day, fallback_draft(pack, "failed"), "code",
-                        usage_entry("code", now, result, reason="failed")), "result": result}
+        return done({**_save(store, day, fallback_draft(pack, "failed"), "code",
+                             settle(usage_entry("code", now, result, reason="failed"))), "result": result})
     draft = {k: v for k, v in result["write"]["attempts"][-1]["draft"].items() if k not in ("fallback_reason",)}
     draft["written_by"] = "model"
     searches = result["research"]["searches"]
-    out = _save(store, day, draft, "model", usage_entry("model", now, result),
+    out = _save(store, day, draft, "model", settle(usage_entry("model", now, result)),
                 source_dates=send.source_dates(searches), searched_urls=send.searched_urls(searches))
-    return {**out, "result": result}
+    return done({**out, "result": result})
 
 
 def _save(store, day, draft: dict, action: str, usage: dict, **kw) -> dict:

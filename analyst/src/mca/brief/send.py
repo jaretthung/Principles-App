@@ -150,18 +150,16 @@ def searched_urls(searches: list[dict]) -> set[str]:
 
 
 def copy_searched_urls(draft: dict, searched: set[str]) -> tuple[dict, list[dict]]:
-    """Each source's URL replaced by the searched URL it matches (validate.norm_url: no scheme, "www.",
-    tracking parameters or trailing slash), so the stored URL is one the search returned, copied by code. A
-    source matching none is left as typed, and the validator rejects it. Returns the draft and the swaps."""
-    from .validate import norm_url
+    """Each source's URL replaced by the searched URL it matches (validate.match_searched: no scheme, "www.",
+    tracking parameters or trailing slash; the path's case only when that names one page), so the stored URL
+    is one the search returned, copied by code. A source matching none is left as typed, and the validator
+    rejects it. Returns the draft and the swaps."""
+    from .validate import match_searched
 
-    by_norm: dict[str, str] = {}
-    for u in sorted(searched):
-        by_norm.setdefault(norm_url(u), u)
     swaps, sources = [], []
     for src in draft.get("sources") or []:
         if isinstance(src, dict) and isinstance(src.get("url"), str):
-            hit = by_norm.get(norm_url(src["url"]))
+            hit = match_searched(src["url"], searched)
             if hit is not None and hit != src["url"]:
                 swaps.append({"typed": src["url"], "searched": hit})
                 src = {**src, "url": hit}
@@ -247,10 +245,15 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
     return out
 
 
+class ReserveError(RuntimeError):
+    """The spend could not be reserved before the first paid call: nothing was sent."""
+
+
 def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool = True, instruments=None,
-        model: str = writer.MODEL) -> dict:
+        model: str = writer.MODEL, reserve=None) -> dict:
     """The day's two calls and everything recorded. Refuses (sends nothing) on a day with no cards or when
-    cost.plan says no."""
+    cost.plan says no. `reserve(head)`, when given, is called once the plan says send and before the first
+    paid call (head carries the estimate); if it raises, nothing is sent and ReserveError is raised."""
     req = writer.build_requests(pack, count_tokens=count_tokens, model=model)
     est = cost.estimate(req, model)
     pl = cost.plan(req, model, month_to_date_usd)
@@ -262,6 +265,11 @@ def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool =
         return {**head, "note": "no cards: the template draft, no model call", "template": req["template"]}
     if not pl["send"]:
         return {**head, "note": pl["note"]}
+    if reserve is not None:
+        try:
+            reserve(head)
+        except Exception as e:
+            raise ReserveError(f"{type(e).__name__}: {e}") from e
     ledger: list[dict] = []
     res: dict = {}
     try:

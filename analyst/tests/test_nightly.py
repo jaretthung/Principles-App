@@ -1,6 +1,7 @@
 """The nightly writer (brief/nightly.py) on a file store and a fake client: no network, no key."""
 
 import json
+import os
 
 import pandas as pd
 import pytest
@@ -261,6 +262,25 @@ def test_a_source_the_searches_did_not_return_is_rejected(tmp_path, crash):
         assert [e["rule"] for e in errs if e["where"] == "sources[1]"] == ["source_not_searched"], typed
 
 
+def test_path_case_matches_exactly_first_and_folds_only_to_one_page():
+    """W3: two searched URLs that differ only in the path's case are two pages."""
+    from mca.brief.send import copy_searched_urls
+    from mca.brief.validate import match_searched
+
+    two = {"https://example.com/Report", "https://example.com/report"}
+    assert match_searched("https://www.example.com/Report/", two) == "https://example.com/Report"
+    assert match_searched("http://example.com/report?utm_source=x", two) == "https://example.com/report"
+    assert match_searched("https://example.com/REPORT", two) is None          # names neither page
+    assert match_searched("https://example.com/REPORT", {"https://example.com/Report"}) == "https://example.com/Report"
+    assert match_searched("https://example.com/report", {"https://example.com/Report",
+                                                         "http://www.example.com/Report"}) == "http://www.example.com/Report"
+    assert match_searched(None, two) is None
+    d, swaps = copy_searched_urls({"sources": [{"url": "https://example.com/REPORT"},
+                                               {"url": "https://EXAMPLE.com/Report"}]}, two)
+    assert [x["url"] for x in d["sources"]] == ["https://example.com/REPORT", "https://example.com/Report"]
+    assert swaps == [{"typed": "https://EXAMPLE.com/Report", "searched": "https://example.com/Report"}]
+
+
 def _cli_nightly(monkeypatch, tmp_path, out):
     from mca import cli
 
@@ -334,11 +354,17 @@ def test_two_saves_of_the_same_day_store_the_same_pack_and_keep_the_brief(tmp_pa
     assert s.brief_state(day)["rendered"]
     assert nightly.run(s, day, _never, now="2026-12-03T00:20:00Z")["action"] == "kept"
     # and in another process with another string-hash seed (set and dict order must not leak into the pack)
-    code = ("from mca.synthetic import make_panel; from mca.pipeline import run_day; from mca.brief import pack_hash;"
-            "p, pl = make_panel(); print(pack_hash(run_day(p, pl.chip_crash).data_pack()))")
+    # The child keeps this environment (so it imports this checkout's mca) with only the seed changed.
+    code = ("import mca; from mca.synthetic import make_panel; from mca.pipeline import run_day;"
+            "from mca.brief import pack_hash; p, pl = make_panel();"
+            "print(mca.__file__); print(pack_hash(run_day(p, pl.chip_crash).data_pack()))")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
-                         env={"PYTHONHASHSEED": "12345", "PATH": ""})
-    assert out.stdout.strip() == pack_hash(run_day(panel, d).data_pack())
+                         env={**os.environ, "PYTHONHASHSEED": "12345"})
+    child_mca, child_hash = out.stdout.split()
+    import mca
+
+    assert child_mca == mca.__file__ and os.environ.get("PYTHONHASHSEED") != "12345"
+    assert child_hash == pack_hash(run_day(panel, d).data_pack())
 
 
 def test_paid_attempts_for_one_day_are_capped(tmp_path, crash, monkeypatch, capsys):
@@ -426,3 +452,83 @@ def test_cache_store_lists_only_briefs_rendered_from_the_stored_pack(tmp_path, c
     assert got[0]["rendered"]["pack_hash"] == s.stored_pack_hash(day)
     (tmp_path / "results" / f"{day}.pack_hash").write_text("sha256:other")
     assert s.stored_briefs() == []
+
+
+def test_spend_is_reserved_before_paying_and_settled_after(tmp_path, crash):
+    """W1: a reservation at the plan's high estimate is written before the first call; the run's entry settles it."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    seen_at_first_call = []
+    client = _client(pack)
+    first = client.beta.messages.stream
+
+    def stream(**kw):
+        if not seen_at_first_call:
+            seen_at_first_call.append([u.get("written_by") for u in s.brief_state(day)["usage"]])
+        return first(**kw)
+
+    client.beta.messages.stream = stream
+    out = nightly.run(s, day, lambda: client, now="2026-12-02T23:30:00Z")
+    assert out["action"] == "model" and seen_at_first_call == [["reserved"]]
+    usage = s.brief_state(day)["usage"]
+    res, run = usage
+    assert res["written_by"] == "reserved" and res["cost_usd"] == pytest.approx(out["result"]["estimate"]["high"])
+    assert run["settles"] == res["reservation"] and out["reserved_usd"] == res["cost_usd"]
+    assert res["cost_usd"] > run["cost_usd"] > 0
+    assert s.month_spend("2026-12-15T00:00:00Z") == pytest.approx(run["cost_usd"])   # not both
+
+
+def test_a_reservation_that_cannot_be_written_sends_nothing(tmp_path, crash, monkeypatch, capsys):
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    client = _client(pack)
+    real = s.record_usage
+
+    def refuse(d, entry):
+        if entry.get("reservation"):
+            raise RuntimeError("database down")
+        return real(d, entry)
+
+    monkeypatch.setattr(s, "record_usage", refuse)
+    out = nightly.run(s, day, lambda: client, now="2026-12-02T23:30:00Z")
+    assert out["action"] == "blocked" and "could not be reserved" in out["note"] and "database down" in out["error"]
+    assert client.sent == [] and s.brief_state(day) is None
+    monkeypatch.setattr(nightly, "run", lambda *a, **k: out)
+    assert _cli_nightly(monkeypatch, tmp_path, out) == 1
+    assert "::error::" in capsys.readouterr().out
+
+
+def test_a_run_that_died_after_reserving_counts_as_spent_and_is_tried_again(tmp_path, crash):
+    """An unsettled reservation counts at its amount in the month guard and the per-day cap, and is not a run."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    # A code brief from an unreachable night, then a run that reserved and died.
+    assert nightly.run(s, day, lambda: (_ for _ in ()).throw(RuntimeError("no network")),
+                       now="2026-12-02T23:30:00Z")["usage"]["fallback_reason"] == "unreachable"
+    head = {"estimate": {"low": 0.4, "high": 1.5}, "model": "m"}
+    s.record_usage(day, nightly.reservation_entry("2026-12-02T23:40:00Z", head, "dead1"))
+    assert s.month_spend("2026-12-15T00:00:00Z") == pytest.approx(1.5)
+    out = nightly.run(s, day, lambda: _client(pack), now="2026-12-02T23:50:00Z")   # not "kept": tried again
+    assert out["action"] == "model"
+    assert s.month_spend("2026-12-15T00:00:00Z") == pytest.approx(1.5 + out["usage"]["cost_usd"])
+    # On another day, two runs that died after reserving are two paid attempts: the cap sends nothing more.
+    s2 = _saved(tmp_path / "other", crash)
+    for rid in ("dead2", "dead3"):
+        s2.record_usage(day, nightly.reservation_entry("2026-12-02T23:40:00Z", head, rid))
+    capped = nightly.run(s2, day, _never, now="2026-12-03T00:10:00Z")
+    assert capped["action"] == "code" and capped["capped"] and "2 paid nightly attempts" in capped["note"]
+
+
+def test_no_reservation_when_the_plan_sends_nothing(tmp_path, crash, monkeypatch):
+    from mca.brief import cost
+
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    monkeypatch.setattr(cost, "plan", lambda *a, **k: {"send": False, "note": "over the month's cap"})
+    out = nightly.run(s, day, lambda: _client(pack), now="2026-12-02T23:30:00Z")
+    assert out["usage"]["fallback_reason"] == "guard" and "settles" not in out["usage"]
+    assert [u["written_by"] for u in s.brief_state(day)["usage"]] == ["code"] and "reserved_usd" not in out

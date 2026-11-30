@@ -466,8 +466,10 @@ def cmd_write_nightly(a, s) -> int:
         return 0
     spent = float((out.get("usage") or {}).get("cost_usd") or 0)
     if out["action"] == "unsaved" and not out.get("recorded") and spent > 0:
+        held = out.get("reserved_usd")
         msg = (f"spend was not recorded: ${spent:.4f} was paid for {day} and the store did not take the usage "
-               "entry; add it to this month's total by hand")
+               "entry; " + (f"the ${held:.4f} reserved before the run counts in its place" if held
+                            else "add it to this month's total by hand"))
         print(f"::error::{msg}: {out.get('error')}")
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:

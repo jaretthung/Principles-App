@@ -68,12 +68,21 @@ class Store(Protocol):
     def stored_briefs(self) -> list[dict]: ...
 
 
+def effective_usage(entries) -> list[dict]:
+    """The usage entries that count as spending: every entry except a reservation that a later entry settled
+    (it carries `settles` = the reservation's id). A reservation never settled (a run that died mid-call)
+    counts at its reserved amount, in the per-day cap and the month guard alike."""
+    entries = list(entries or [])
+    settled = {e.get("settles") for e in entries if e.get("settles")}
+    return [e for e in entries if not (e.get("reservation") and e["reservation"] in settled)]
+
+
 def _spent_this_month(entries, now) -> float:
     """The cost of the writer runs in `entries` (a row's usage list) that ran in `now`'s UTC month."""
     now = pd.Timestamp(now if now is not None else pd.Timestamp.now(tz="UTC"))
     now = now.tz_convert("UTC") if now.tzinfo else now.tz_localize("UTC")
     total = 0.0
-    for e in entries or []:
+    for e in effective_usage(entries):
         at = pd.Timestamp(e.get("at")) if e.get("at") else None
         if at is None:
             continue

@@ -97,18 +97,34 @@ _TRACKING = re.compile(r"^(?:utm_\w*|fbclid|gclid|ref)$", re.IGNORECASE)
 _URL = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:)?//([^/?#]+)([^?#]*)(?:\?([^#]*))?", re.IGNORECASE)
 
 
-def norm_url(u) -> str:
+def norm_url(u, fold_case: bool = True) -> str:
     """A URL as compared with the searched ones: the host exactly, lower-cased, with or without a leading
-    "www."; the scheme, the fragment, a trailing slash, the case of the path and tracking parameters (utm_*,
-    fbclid, gclid, ref) ignored; other query parameters kept, in order of name."""
+    "www."; the scheme, the fragment, a trailing slash and tracking parameters (utm_*, fbclid, gclid, ref)
+    ignored; other query parameters kept, in order of name. `fold_case`: the path's case ignored too."""
     u = str(u or "").strip()
     m = _URL.match(u)
     if not m:
-        return u.split("#", 1)[0].rstrip("/").lower()
+        u = u.split("#", 1)[0].rstrip("/")
+        return u.lower() if fold_case else u
     host = m.group(1).lower()
     host = host.removeprefix("www.")
+    path = m.group(2).rstrip("/")
     keep = sorted(kv for kv in (m.group(3) or "").split("&") if kv and not _TRACKING.match(kv.split("=", 1)[0]))
-    return host + m.group(2).rstrip("/").lower() + ("?" + "&".join(keep) if keep else "")
+    return host + (path.lower() if fold_case else path) + ("?" + "&".join(keep) if keep else "")
+
+
+def match_searched(url, searched) -> str | None:
+    """The searched URL a cited one names, or None. A match with the path's case kept wins; failing that,
+    a match ignoring the path's case counts only if it names one page (two searched URLs that differ only in
+    the path's case are different pages, and a cited URL matching neither exactly names neither)."""
+    if not isinstance(url, str):
+        return None
+    exact = sorted(u for u in searched if norm_url(u, fold_case=False) == norm_url(url, fold_case=False))
+    if exact:
+        return exact[0]          # the same page: they differ only in scheme, www, tracking or a trailing slash
+    folded = sorted(u for u in searched if norm_url(u) == norm_url(url))
+    pages = {norm_url(u, fold_case=False) for u in folded}
+    return folded[0] if len(pages) == 1 else None
 
 
 def _known_events(ct: str | None, keys: list[str], ticker: str | None) -> list[str]:
@@ -421,10 +437,9 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
                 errors.append({"where": f, "rule": "model_fields",
                                "detail": f"`{f}` is set by code when the brief is saved, never by the writer"})
     if searched_urls is not None:
-        seen = {norm_url(u) for u in searched_urls}
         for i, src in enumerate(draft.get("sources") or [], 1):
             url = src.get("url") if isinstance(src, dict) else None
-            if norm_url(url) not in seen:
+            if match_searched(url, searched_urls) is None:
                 errors.append({"where": f"sources[{i}]", "rule": "source_not_searched",
                                "detail": f"{str(url)[:200]!r} is not among the research step's search results: cite "
                                          "only pages the searches returned"})

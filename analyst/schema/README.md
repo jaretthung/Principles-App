@@ -409,7 +409,19 @@ from `../fixtures/` after reading it.
    day (usage entries with a cost), nothing more is sent: code writes the
    brief (reason "guard") and the run exits 1. A paid run whose usage entry
    the store did not take exits 1 with an error naming the amount, also in
-   the job summary.
+   the job summary. A day capped this way and repaired later (a new pack)
+   still has its two paid attempts: a model brief for it needs a by-hand
+   `mca write DATE --nightly --force`.
+
+   **Reserve before paying.** Before the first paid call the nightly run
+   appends a usage entry of its own, `written_by: "reserved"`, with
+   `reservation` (an id) and `cost_usd` at the plan's high estimate. If the
+   store does not take it, nothing is sent (action "blocked", exit 1). The
+   entry the run writes afterwards carries `settles` (the same id), and a
+   settled reservation no longer counts. A reservation never settled (the
+   run died mid-call) counts as spent at its amount, in the month-to-date
+   guard and in the daily cap. A reader summing `usage` must do the same:
+   skip a reservation whose id a later entry's `settles` names.
 
 10. **What a z measures; under-the-surface facts.** The pack gains fields;
    a stored pack without them has no fact that needs them.
