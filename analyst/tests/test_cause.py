@@ -127,10 +127,14 @@ def _draft(basis="reported", cause_time=None) -> dict:
     card = {"id": "size-tsla", "title": "Tesla moved", "what_happened": "{{fact:size-tsla.move}}.",
             "reported": "Earnings {{source:1}}." if basis != "unexplained" else "",
             "reading": {"reported": "", "inferred": "The timing fits the earnings."}.get(basis, "No cause found."),
-            "basis": basis}
+            "basis": basis, "cause_type": "none_found" if basis == "unexplained" else "own_results",
+            "channel": "" if basis == "unexplained" else "Results set the price.", "channel_sourced": False,
+            "relation_to_day": "no_day_driver"}
     if cause_time is not None:
         card["cause_time"] = cause_time
     return {"date": DAY, "headline": "A busy day.", "summary": "Tesla moved.", "cards": [card], "watch_next": "",
+            "day_cause": {"reported": "", "reading": "Nothing drove the day.", "basis": "unexplained",
+                          "cause_type": "none_found", "channel": "", "channel_sourced": False},
             "sources": [{"url": "https://example.com/a", "title": "A", "publisher": "P"}]}
 
 
@@ -150,9 +154,18 @@ def test_too_late_reported_cause_is_an_error_and_inferred_a_warning():
 
 
 def test_reported_cause_without_a_time_is_an_unchecked_warning_on_the_card():
-    r, v = _check(_draft("reported"))
+    # A condition (flows) has no single time: a reported one may leave cause_time out, and is unchecked.
+    d = _draft("reported")
+    d["cards"][0]["cause_type"] = "flows"
+    r, v = _check(d)
     assert v["ok"] and r.cards[0]["cause_fit"]["verdict"] == "unchecked"
     assert [w["verdict"] for w in v["warnings"] if w["rule"] == "cause_time"] == ["unchecked"]
+
+
+def test_a_reported_event_without_a_time_is_an_error():
+    _, v = _check(_draft("reported"))       # own_results: an event, so code must be able to time it
+    assert [e["rule"] for e in v["errors"]] == ["cause_type"]
+    assert v["errors"][0]["where"] == "cards.size-tsla.cause_time"
 
 
 def test_fitting_cause_is_clean_and_inferred_without_a_time_is_not_checked():

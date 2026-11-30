@@ -19,7 +19,7 @@ workflow's off-by-default `send` input).
 Levers on cost (each a constant here, so they can be read and changed):
 - research reads only what explains the cards (`research_pack`): the cards,
   the session and the day's and prior day's events with their reactions;
-- the search cap is min(cards + 2, MAX_SEARCHES); at most MAX_CARDS cards;
+- the search cap is min(2 x cards + 2, MAX_SEARCHES); at most MAX_CARDS cards;
 - a day with no cards needs no model: `template_draft` writes it from facts;
 - the stable prefix (instructions, pack, facts, notes) carries cache_control,
   so a second write attempt reads it from the cache;
@@ -42,12 +42,23 @@ from typing import Any
 
 from . import facts as facts_mod
 from .render import pack_hash
-from .schema import BASIS, TEXT_RULES, VERSION, draft_schema
+from .schema import (
+    BASIS,
+    CAUSE_TYPES,
+    DAY_CAUSE_TYPES,
+    DAY_LABEL,
+    RELATIONS,
+    TEXT_RULES,
+    TIE_BREAK,
+    VERSION,
+    VIA,
+    draft_schema,
+)
 
 CANDIDATE_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5")
 MODEL = CANDIDATE_MODELS[0]               # the one setting to change for the other candidate
 MAX_CARDS = 8                             # also the pipeline's cap (config.max_cards), checked again here
-MAX_SEARCHES = 8                          # the research step's hard cap on web searches
+MAX_SEARCHES = 20                         # the research step's hard cap on web searches
 CACHE = {"type": "ephemeral"}             # 5 minutes: a rewrite follows the first attempt within minutes
 # What the research step reads: what explains the cards, not the whole pack.
 RESEARCH_KEYS = ("date", "session", "cards", "events_today", "events_prior", "reactions", "news")
@@ -68,7 +79,11 @@ brief will explain, ranked by rarity), each card's timing (how much of the move 
 reached), the session times, and the scheduled events for that day and the day before, with how the \
 market moved after them.
 
-For each card, search for reporting that explains the flagged move. Prefer primary sources (company \
+Start with the day itself, in a section headed "day": what moved the whole market today and why. Look at \
+what the index, Treasury yields, the dollar and oil did and what news, data or policy drove them; spend a \
+search or two on it before the cards. If nothing explains the day, say so.
+
+Then, for each card, search for reporting that explains the flagged move. Prefer primary sources (company \
 releases, filings, agency statements) and established news organisations. Look for what became public \
 before or during the move; a story published after the close cannot be its cause, but say so if it is \
 all you find.
@@ -88,8 +103,11 @@ Spend searches on what could drive it instead: a rates or Treasury yield move, t
 commodity, a policy or regulatory headline, a central bank speaker, positioning or flows (rotation, \
 rebalancing, options expiry). Say which drivers you checked and found nothing for.
 
-Never repeat a query: each search must differ from every earlier one in what it asks. Keep to the cards in \
-the pack, and stay within the search budget."""
+A card's move may simply be the day's cause reaching it (a fund falling with the market on the day's news); \
+say so when the sources show it, and still look for anything specific to the card.
+
+Never repeat a query: each search must differ from every earlier one in what it asks. Keep to the day and the \
+cards in the pack, and stay within the search budget."""
 
 WRITER_SYSTEM = """\
 You write the daily market brief from one trading day's data pack and the research notes gathered for it.
@@ -113,6 +131,25 @@ find ("No news about Texas Instruments itself turned up in the research."). It i
 reading, not confirmed by a source", needs no source, and holds only the card's own facts; pack facts go \
 in `reported`.
 
+Give each card a cause_type, the kind of its main cause, so causes can be compared across days:
+{cause_types}
+Use none_found when, and only when, the basis is "unexplained". {tie_break} Choose one type: the main cause.
+
+`channel` is one sentence on how the cause reached this card: why tariffs on China hit a chip maker, why \
+higher yields weigh on a utility. It is shown with your reading, so it needs no source; set channel_sourced \
+only when a cited source states the channel itself, and then cite it in the sentence. Leave it empty for \
+none_found. `via` lists, as data, the market paths the cause took (zero or more of {via}); leave it empty \
+when none applies.
+
+`day_cause` comes before the cards, shown under "{day_label}": what drove the market as a whole today, from \
+the research notes' "day" section. It has the same fields as a card's cause (reported, reading, basis, \
+cause_type, channel, channel_sourced, via, cause_time), takes only the market types ({day_types}), and its \
+text uses only the pack's facts, never a card's. Then give each card its relation_to_day:
+{relations}
+A card's reading may refer to the day's cause in your own words ("it held up while the market fell on the \
+day's cause"), never as a fact about the card. A card with nothing specific found stays none_found; with \
+the day's cause stated above it, that is still informative.
+
 When the basis is "reported", give cause_time: either a scheduled event from the pack (by its \
 event_key), or the cited source's own publication time as the notes give it (precision "minute" with a \
 time and its zone, or "day" with only a date). Never use a search result's page age.
@@ -130,7 +167,8 @@ def research_pack(pack: dict) -> dict:
 
 
 def search_cap(n_cards: int) -> int:
-    return min(n_cards + 2, MAX_SEARCHES)
+    """Two searches a card (one on the card, one on what could drive it) and two on the day's cause."""
+    return min(2 * n_cards + 2, MAX_SEARCHES)
 
 
 def _cards(pack: dict) -> list[dict]:
@@ -177,7 +215,10 @@ def write_request(pack: dict, *, model: str = MODEL, effort: str = "high",
         "output_config": {"effort": effort,
                           "format": {"type": "json_schema", "schema": api_schema(draft_schema(pack))}},
         "system": [{"type": "text", "text": WRITER_SYSTEM.format(
-            text_rules=TEXT_RULES, basis="\n".join(f"- {k}: {v}" for k, v in BASIS.items()))}],
+            text_rules=TEXT_RULES, basis="\n".join(f"- {k}: {v}" for k, v in BASIS.items()),
+            cause_types="\n".join(f"- {k}: {v}" for k, v in CAUSE_TYPES.items()), tie_break=TIE_BREAK,
+            via=", ".join(VIA), day_label=DAY_LABEL, day_types=", ".join(DAY_CAUSE_TYPES),
+            relations="\n".join(f"- {k}: {v}" for k, v in RELATIONS.items()))}],
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": _pack_text(pack)},
             {"type": "text", "text": facts_text(pack)},
@@ -196,6 +237,15 @@ def count_tokens_request(body: dict) -> dict:
     return {"endpoint": "POST /v1/messages/count_tokens", "body": {k: body[k] for k in keep if k in body}}
 
 
+UNRESEARCHED = "This brief was written by code, so the day's cause was not looked for."
+
+
+def unresearched_day_cause() -> dict:
+    """The day's cause in a brief code writes: none found, because nothing was looked for."""
+    return {"reported": "", "reading": UNRESEARCHED, "basis": "unexplained", "cause_type": "none_found",
+            "channel": "", "channel_sourced": False, "via": []}
+
+
 def template_draft(pack: dict) -> dict:
     """The draft for a day with no cards, written by code from the pack's facts: no model, no search, and
     nothing a model could get wrong. It renders and validates like any draft."""
@@ -206,6 +256,7 @@ def template_draft(pack: dict) -> dict:
     return {"version": VERSION, "date": pack["date"],
             "headline": "{{fact:pack.verdict}}.",
             "summary": spy + "No check flagged anything beyond what chance alone would produce.",
+            "day_cause": unresearched_day_cause(),
             "watch_next": ("{{fact:pack.next}}." if "pack.next" in have
                            else "Nothing scheduled stands out for the next session."),
             "cards": [], "sources": []}
@@ -226,12 +277,32 @@ def build_requests(pack: dict, count_tokens: bool = False, **kw) -> dict:
         {"step": "write", "endpoint": "POST /v1/messages", "body": write_request(pack, **m),
          "placeholders": {RESEARCH_NOTES: "replaced by the joined text of step 1's text blocks, as plain text (their citations are not carried into a user message)"}},
     ]
+    req = {**head, "calls": calls, "schema_pinned": pinned, "client_checks": client_checks(pinned),
+           "sizes": sizes(calls)}
+    if "max_searches" not in kw:
+        _fit_searches(req, m.get("model", MODEL))
     for c in calls:
         c["headers"] = _headers(c["body"])
         if count_tokens:
             c["count_tokens"] = count_tokens_request(c["body"])
-    return {**head, "calls": calls, "schema_pinned": pinned, "client_checks": client_checks(pinned),
-            "sizes": sizes(calls)}
+    return req
+
+
+def _fit_searches(req: dict, model: str) -> None:
+    """Lower the search cap, one search at a time, until the day's high cost estimate is within the owner's
+    daily cap (cost.DAILY_CAP_USD), never below one search per card plus two. Recorded in `search_cap`."""
+    from . import cost
+
+    tool = req["calls"][0]["body"]["tools"][0]
+    n = len(_cards({"cards": req["schema_pinned"]["properties"]["cards"]["items"]["properties"]["id"]["enum"]}))
+    asked = tool["max_uses"]
+    floor = min(asked, n + 2)
+    while tool["max_uses"] > floor and cost.estimate(req, model)["high"]["usd"]["total"] > cost.DAILY_CAP_USD:
+        tool["max_uses"] -= 1
+    req["search_cap"] = {"formula": asked, "used": tool["max_uses"],
+                         "why": None if tool["max_uses"] == asked else
+                         f"lowered from {asked} so the high estimate stays within the ${cost.DAILY_CAP_USD:.2f} "
+                         "daily cap"}
 
 
 def dry_run(pack: dict, out_dir: str | Path, **kw) -> tuple[Path, dict]:

@@ -137,12 +137,20 @@ displaying with it.
       "pack_hash": "sha256:…",     // the stored hash of the pack (briefs.pack_hash)
       "draft": { ... },            // the draft as written (shape 1), kept so a brief can be re-rendered
       "rendered": {
-        "version": "brief-draft/2",
+        "version": "brief-draft/3",
         "date": "2024-12-03",
         "pack_hash": "sha256:…",   // the pack this was rendered from; must equal the stored one
         "headline":   [Segment],   // one sentence
         "summary":    [Segment],
         "watch_next": [Segment],   // may be []
+        "written_by": "model",     // or "code" (the nightly writer's fallback); then fallback_reason says why
+        "fallback_reason": null,
+        "day_cause": {             // what drove the day, shown after the summary under its label
+          "label": "What drove the day", "basis": "reported", "basis_text": "…",
+          "cause_type": "government_policy", "channel_sourced": false, "via": ["rates"],
+          "reported": [Segment], "channel": [Segment], "reading": [Segment],
+          "reading_label": "Our reading, not confirmed by a source", "cause_fit": {…}
+        },
         "cards": [                 // the data pack's order, one per pack card
           {
             "id": "volume-ktos",   // the pack card's id: join on it for the evidence panels
@@ -154,8 +162,14 @@ displaying with it.
             "title":         [Segment],
             "what_happened": [Segment],
             "reported":      [Segment],   // may be []: every sentence cites a source or is a fact
+            "channel":       [Segment],   // one sentence: how the cause reached the card; [] for none_found
+            "channel_sourced": false,     // true: show it with `reported`; false: with the reading
             "reading":       [Segment],   // may be []: the writer's reading, shown under reading_label
             "reading_label": "Our reading, not confirmed by a source",
+            "cause_type": "none_found",   // one of the 13 types below
+            "relation_to_day": "no_day_driver",   // with_day | against_day | unrelated | no_day_driver
+            "via": [],                    // data only, never shown as text: rates, dollar, oil, credit,
+                                          // volatility, peer, index
             "cause_fit": {         // null unless basis is reported (or inferred with a cause_time)
               "verdict": "fits",   // fits | too_late | unclear | unchecked | stale | after_close
               "reason": "a cause before the open, and 65% of the move came overnight",
@@ -313,6 +327,64 @@ from `../fixtures/` after reading it.
    (next_split). The split fact says "points" once; two facts joined by a bare
    comma are an error unless the facts form a list ending in "and"
    (comma_splice).
+
+9. **cause type, channel, via (brief-draft/3).** Each draft card adds
+   `cause_type`, `channel` and `channel_sourced` (required) and `via`
+   (optional), and each rendered card carries them, so causes can be counted
+   across days and joined in the app to what followed.
+
+   `cause_type`, one per card, the main cause:
+   - about the company: `own_results`, `own_news`, `deal`, `analyst_rating`,
+     `peer_read_through`;
+   - about the market: `economic_data`, `central_bank`, `government_policy`,
+     `geopolitical`, `rates_or_dollar`, `commodity`, `flows`;
+   - `none_found`.
+
+   Rules (validator rule cause_type): `none_found` if and only if basis is
+   `unexplained`. The first nine are events: a reported one gives `cause_time`.
+   `rates_or_dollar`, `commodity` and `flows` are conditions with no single
+   time; one with no source is `inferred`. Tie-break: when a data release, a
+   central bank, a policy or a geopolitical event moved yields, the dollar or
+   a commodity, and that move hit the card, the type is the origin (one of the
+   four) and the path goes in `via`; `rates_or_dollar` and `commodity` only
+   when no origin was found or sourced. There is no secondary type.
+
+   `channel` (rule channel): one sentence on how the cause reached the card;
+   empty if and only if `none_found`. With `channel_sourced` it cites the
+   source that states it and is read after `reported`; without it, it cites
+   nothing, takes only the card's own facts, and is shown with the reading
+   under `reading_label`. The plain text prints it that way.
+
+   `via` (rule via): zero or more of rates, dollar, oil, credit, volatility,
+   peer, index, each once; empty for `none_found`. Checked only against the
+   list; never rendered as text.
+
+   Code also shortens a clause led by its instrument inside a sentence ("XLU
+   fell 5.56% and it beat SPY by ..."); a sentence still starts with the name.
+
+   **The day's cause.** A draft adds `day_cause` (required), before the
+   cards: what drove the market as a whole, with the same fields and rules as
+   a card's cause (reported, reading, basis, cause_type, channel,
+   channel_sourced, via, cause_time), only the market types
+   (`economic_data` to `flows`, or `none_found`), and the pack's facts only
+   (rules day_cause, day_facts). The rendered brief carries `day_cause`
+   (segments like a card's cause, plus `label`: "What drove the day", and its
+   `cause_fit`, which can only say after_close, stale or unchecked: the day
+   is timed against no single instrument), shown after the summary.
+
+   Each card adds `relation_to_day` (required): `with_day`, `against_day`,
+   `unrelated`, or `no_day_driver`, which goes with a day_cause of
+   `none_found` and only with it (rule relation_to_day). Stored for counting.
+
+   **Who wrote it.** The rendered brief carries `written_by` ("model", or
+   "code" for a brief the nightly writer wrote without the model) and
+   `fallback_reason` (null, or incomplete, guard, failed, unreachable). The
+   reading view should label a code-written brief.
+
+   **Source dates.** `date_status` takes a third value, "from the link": the
+   search gave no date, and the date is the one in the link's path
+   (/2025/04/04/ or /2025-04-04/); the plain text says "(date from the link)".
+   A search result's relative page age is never used.
 
 ## Running a day by hand
 

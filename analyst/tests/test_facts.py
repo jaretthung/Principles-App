@@ -515,6 +515,9 @@ def test_a_second_mention_of_the_last_instrument_named_is_short():
         "a distance this large came on only 11"
     # another instrument's name, or a clause that does not start with the subject, is left alone
     assert sh("XLV rose 2.95%", "XLV") == "XLV rose 2.95%"
+    # inside a sentence, a clause led by its subject says "it"
+    assert sh("XLU beat SPY by 0.29 percentage points", "XLU", mid_sentence=True) == "it beat SPY by 0.29 percentage points"
+    assert sh("XLU's usual daily swing", "XLU", mid_sentence=True) == "its usual daily swing"
     assert sh("TXN's usual daily swing", "TX") == "TXN's usual daily swing"
 
 
@@ -550,7 +553,7 @@ def test_unknown_facts_and_formats_are_errors():
 
     d = {"date": DAY, "headline": "{{fact:c1.move|pct}}", "summary": "x", "watch_next": "", "sources": [],
          "cards": [{"id": "c1", "title": "t", "what_happened": "w", "reported": "", "reading": "e",
-                   "basis": "unexplained"}]}
+                   "basis": "unexplained", "cause_type": "none_found", "channel": "", "channel_sourced": False}]}
     r = render(d, SIZE)
     assert any("a fact takes no format" in p["reason"] for p in r.problems)
 

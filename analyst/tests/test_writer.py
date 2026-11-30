@@ -31,7 +31,7 @@ def test_two_calls_research_then_write(pack):
     assert [c["step"] for c in req["calls"]] == ["research", "write"]
     # step 1: the web-search tool, no output schema
     assert research["tools"] == [{"type": "web_search_20260209", "name": "web_search",
-                                  "max_uses": min(len(pack["cards"]) + 2, 8)}]
+                                  "max_uses": min(2 * len(pack["cards"]) + 2, 20)}]
     assert "format" not in research["output_config"]
     # step 2: no tools (no forced tool choice either); the pinned schema through structured outputs
     assert "tools" not in write and "tool_choice" not in write and "tool_choice" not in research
@@ -184,8 +184,8 @@ def test_over_rejection_is_counted_every_run(pack):
 
 
 def test_the_search_cap_and_the_card_cap(pack):
-    assert [writer.search_cap(n) for n in (0, 1, 5, 6, 7, 12)] == [2, 3, 7, 8, 8, 8]
-    assert writer.research_request(pack, max_searches=50)["tools"][0]["max_uses"] == 8
+    assert [writer.search_cap(n) for n in (0, 1, 5, 8, 9, 12)] == [2, 4, 12, 18, 20, 20]
+    assert writer.research_request(pack, max_searches=50)["tools"][0]["max_uses"] == 20
     big = {**pack, "cards": [dict(pack["cards"][0], id=f"x{i}") for i in range(9)]}
     with pytest.raises(ValueError, match="at most 8"):
         writer.build_requests(big)
@@ -263,7 +263,20 @@ def test_the_cost_table_caps_cards_and_halves_token_prices_in_batch(pack):
     assert by[(10, "claude-opus-5-5", False)] == {**by[(15, "claude-opus-5-5", False)], "cards_flagged": 10}
     for m in ("claude-opus-5-5", "claude-sonnet-5-5"):
         std, bat = by[(5, m, False)], by[(5, m, True)]
-        assert bat["high_usd"] < std["high_usd"] and std["searches_cap"] == 7
+        assert bat["high_usd"] < std["high_usd"] and std["searches_cap"] == 12   # 2 x 5 cards + 2
     # the owner's target: an 8-card day on Opus 5.5 is under the daily cap at the high end
     assert by[(10, "claude-opus-5-5", False)]["high_share_of_cap"] < 1
 
+
+
+def test_the_search_cap_is_lowered_until_the_high_estimate_fits_the_daily_cap(pack):
+    big = cost.scaled_pack(pack, 8)
+    req = writer.build_requests(big)
+    sc = req["search_cap"]
+    assert sc["formula"] == 18 and 10 <= sc["used"] < 18 and "daily cap" in sc["why"]
+    assert req["calls"][0]["body"]["tools"][0]["max_uses"] == sc["used"]
+    assert cost.estimate(req, writer.MODEL)["high"]["usd"]["total"] <= cost.DAILY_CAP_USD
+    req["calls"][0]["body"]["tools"][0]["max_uses"] += 1     # one more would not fit
+    assert cost.estimate(req, writer.MODEL)["high"]["usd"]["total"] > cost.DAILY_CAP_USD
+    small = writer.build_requests(pack)
+    assert small["search_cap"]["why"] is None and small["search_cap"]["used"] == writer.search_cap(len(pack["cards"]))

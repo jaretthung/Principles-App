@@ -70,7 +70,8 @@ def card_text(card: dict) -> dict:
         title = f"{subj}: {{{{{r}.label}}}}"
         what = f"{subj}: {{{{{r}.label}}}}. {f('rarity')}."
     return {"id": cid, "title": title, "what_happened": what, "reported": "", "reading": SYNTHETIC_NOTE,
-            "basis": "unexplained"}
+            "basis": "unexplained", "cause_type": "none_found", "channel": "", "channel_sourced": False, "via": [],
+            "relation_to_day": "no_day_driver"}
 
 
 def sample_draft(pack: dict, example_source: bool = False, inferred: bool = False, watch_next: bool = False) -> dict:
@@ -96,6 +97,8 @@ def sample_draft(pack: dict, example_source: bool = False, inferred: bool = Fals
                                 "is the cited cause {{source:1}}.")
         cards[0]["reading"] = ""
         cards[0]["basis"] = "reported"
+        cards[0]["cause_type"] = "government_policy"
+        cards[0]["channel"] = "In this synthetic example, the rules would cut what chip makers can sell abroad."
         # The story ran the evening before (18:30 Eastern on the prior trading day), so the move it
         # explains can start at the open: the cause-fit check reads it as before the open.
         evening = pd.Timestamp(pack["session"]["prior_date"]) + pd.Timedelta(hours=18, minutes=30)
@@ -104,10 +107,15 @@ def sample_draft(pack: dict, example_source: bool = False, inferred: bool = Fals
     if inferred and cards:
         cards[0]["reading"] = INFERRED_NOTE
         cards[0]["basis"] = "inferred"
+        cards[0]["cause_type"] = "peer_read_through"
+        cards[0]["channel"] = "In this made-up market, the group's move would carry the stock with it."
+        cards[0]["via"] = ["peer"]
     nxt = ""
     if watch_next:
         nxt = "{{fact:pack.verdict}}. Another day well above chance would say more than this one."
-    return {"date": pack["date"], "headline": headline, "summary": summary, "cards": cards,
+    day = {"reported": "", "reading": "This is a made-up market used for testing, so no news drove the day.",
+           "basis": "unexplained", "cause_type": "none_found", "channel": "", "channel_sourced": False, "via": []}
+    return {"date": pack["date"], "headline": headline, "summary": summary, "day_cause": day, "cards": cards,
             "watch_next": nxt, "sources": sources}
 
 

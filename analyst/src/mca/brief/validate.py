@@ -33,6 +33,20 @@ Errors (the brief is rejected):
   sentence (unsourced_report); `reading` holds only the card's own facts
   (reading_facts); basis "reported" cites a source in `reported`, and basis
   "inferred" or "unexplained" has a `reading` (basis);
+- a card's cause_type (rule cause_type): given; none_found if and only if
+  basis is "unexplained"; an event (EVENT_TYPES) on a reported card has a
+  cause_time. A condition (rates_or_dollar, commodity, flows) needs no
+  cause_time, and without a source it is "inferred": the basis rule above
+  already asks a reported card for a source;
+- a card's channel (rule channel): empty if and only if none_found, at most
+  one sentence; with channel_sourced it cites a source, without it cites none
+  and holds only the card's own facts (it is shown with the reading);
+- `via` only from VIA, each once, and empty for none_found (rule via);
+- the day's cause (day_cause): given (rule day_cause), checked by the same
+  rules as a card's cause (only the market types), and holding the pack's
+  facts only (day_facts, and reading_facts for its reading); each card's
+  relation_to_day given, and no_day_driver if and only if the day's cause is
+  none_found (rule relation_to_day);
 - two or more pack.next_event facts in one field, where pack.next groups them
   (next_split);
 - a reported cause whose cause_time comes after today's close, or after most
@@ -55,7 +69,8 @@ from typing import Any
 from . import attribution, facts
 from .numbers import pack_names, pack_values, typed_spans
 from .refs import REF, RefError, parse
-from .render import CARD_FIELDS, FIELDS, Rendered, render
+from .render import CARD_FIELDS, DAY_FIELDS, FIELDS, Rendered, render
+from .schema import CAUSE_TYPES, EVENT_TYPES, RELATIONS, VIA
 
 ALARM = re.compile(r"\b(unusual|extraordinary|historic|shock|crash|panic|turmoil|chaos)\b", re.I)
 SPAN_KINDS = ("pack_number", "external_figure", "date", "time", "magnitude", "record", "other")
@@ -150,6 +165,80 @@ def _bare_values(segs: list[dict]) -> list[str]:
     return out
 
 
+def _cause_problems(rc: dict, dc: dict, where: str, own: str) -> tuple[list[dict], list[dict]]:
+    """Errors and warnings on a cause (a card's, or the day's): `where` is its prefix ("cards.<id>",
+    "day_cause"), `own` the start of the facts its reading and an unsourced channel may hold."""
+    ct, basis = rc.get("cause_type"), rc.get("basis")
+    out: list[dict] = []
+    warns: list[dict] = []
+
+    def err(field, rule, detail):
+        out.append({"where": f"{where}.{field}", "rule": rule, "detail": detail})
+
+    for sent in attribution.split_sentences(rc["reported"], keep_sources=True):
+        if not any(k in ("fact", "source") for k, _ in sent):
+            plain = "".join(v if k == "text" else v.get("text", "") for k, v in sent).strip()
+            err("reported", "unsourced_report",
+                f"“{plain[:100]}” cites no source and is not a fact: every sentence in `reported` carries a "
+                "{{source:N}} or is a fact sentence; put inference and what the research did not find in `reading`")
+    for s in rc["reading"]:
+        if "facts" in s and not s["ref"].replace(" ", "").startswith(own):
+            err("reading", "reading_facts", f"{s['ref']} is not one of its own facts: `reading` takes only "
+                                            f"facts starting {own}; put others in `reported`, as fact sentences")
+    if basis == "reported" and not any(s.get("format") == "source" for s in rc["reported"]):
+        err("reported", "basis", "basis is 'reported' but `reported` cites no source")
+    if basis in ("inferred", "unexplained") and not rc["reading"]:
+        err("reading", "basis", f"basis is '{basis}': say in `reading` what the evidence is consistent with, or "
+                                "that no cause was found")
+    fit = rc.get("cause_fit")
+    if fit:
+        msg = {"where": f"{where}.cause_time", "rule": "cause_time", "verdict": fit["verdict"], "detail": fit["reason"]}
+        if fit["verdict"] in ("too_late", "after_close") and basis == "reported":
+            out.append({**msg, "detail": fit["reason"] + "; downgrade the basis to inferred or unexplained, "
+                                                         "or cite the earlier cause"})
+        elif fit["verdict"] != "fits":
+            warns.append(msg)
+
+    if ct is None:
+        err("cause_type", "cause_type", f"missing: one of {list(CAUSE_TYPES)}")
+    elif (ct == "none_found") != (basis == "unexplained"):
+        err("cause_type", "cause_type", f"cause_type '{ct}' with basis '{basis}': none_found goes with "
+                                        "'unexplained', and only with it")
+    elif ct in EVENT_TYPES and basis == "reported" and dc.get("cause_time") is None:
+        err("cause_time", "cause_type", f"'{ct}' is an event: a reported one gives cause_time, so code can check "
+                                        "when it became public")
+    chan = rc.get("channel") or []
+    if ct is not None:
+        if ct == "none_found" and chan:
+            err("channel", "channel", "a card with no cause found has no channel; leave it empty")
+        elif ct != "none_found" and not chan:
+            err("channel", "channel", "say in one sentence how the cause reached this card")
+    if chan:
+        n = len(attribution.split_sentences(chan, keep_sources=True))
+        if n > 1:
+            err("channel", "channel", f"{n} sentences: the channel is one sentence")
+        cites = any(s.get("format") == "source" for s in chan)
+        if rc.get("channel_sourced") and not cites:
+            err("channel", "channel", "channel_sourced is true but the channel cites no source")
+        if not rc.get("channel_sourced"):
+            if cites:
+                err("channel", "channel", "the channel cites a source: set channel_sourced, or drop the citation")
+            for s in chan:
+                if "facts" in s and not s["ref"].replace(" ", "").startswith(own):
+                    err("channel", "reading_facts", f"{s['ref']} is not one of its own facts: an unsourced "
+                                                    "channel is shown with the reading and takes only facts "
+                                                    f"starting {own}")
+    via = rc.get("via") or []
+    bad = [v for v in via if v not in VIA]
+    if bad:
+        err("via", "via", f"{bad}: via takes only {list(VIA)}")
+    if len(set(via)) < len(via):
+        err("via", "via", "a path listed twice")
+    if via and ct == "none_found":
+        err("via", "via", "a card with no cause found has no path; leave via empty")
+    return out, warns
+
+
 def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instruments=None) -> dict[str, Any]:
     """`instruments`: the instruments table (ticker index, a `name` column), so a company name typed by hand
     counts as a name (attribution.py). Without it, the universe, the cards and the pack supply the names."""
@@ -163,6 +252,10 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
     drafted = {c.get("id"): c for c in draft.get("cards") or []}
 
     texts: list[tuple[str, str, list[dict]]] = [(f, draft.get(f) or "", r.fields[f]) for f in FIELDS]
+    day_draft = draft.get("day_cause") if isinstance(draft.get("day_cause"), dict) else {}
+    if r.day_cause:
+        for f in DAY_FIELDS:
+            texts.append((f"day_cause.{f}", day_draft.get(f) or "", r.day_cause[f]))
     for rc in r.cards:
         for f in CARD_FIELDS:
             texts.append((f"cards.{rc['id']}.{f}", drafted.get(rc["id"], {}).get(f) or "", rc[f]))
@@ -216,36 +309,34 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
                            "detail": f"{len(nexts)} next-event facts ({', '.join(nexts)}): use {{{{fact:pack.next}}}}, "
                                      "which groups the events due at the same time in one clause"})
 
+    if r.day_cause is None:
+        errors.append({"where": "day_cause", "rule": "day_cause",
+                       "detail": "missing: say what drove the market as a whole (none_found if nothing did)"})
+    else:
+        e, w = _cause_problems(r.day_cause, day_draft, "day_cause", "{{fact:pack.")
+        errors += e
+        warnings += w
+        # (the reading and an unsourced channel: reading_facts above)
+        for f in ("reported", "channel") if r.day_cause["channel_sourced"] else ("reported",):
+            for s in r.day_cause[f]:
+                if "facts" in s and not s["ref"].replace(" ", "").startswith("{{fact:pack."):
+                    errors.append({"where": f"day_cause.{f}", "rule": "day_facts",
+                                   "detail": f"{s['ref']} is a card's fact: the day's cause holds the pack's facts "
+                                             "only"})
+    day_type = (r.day_cause or {}).get("cause_type")
     for rc in r.cards:
         cid, pc = rc["id"], cards[rc["id"]]
-        for sent in attribution.split_sentences(rc["reported"], keep_sources=True):
-            if not any(k in ("fact", "source") for k, _ in sent):
-                plain = "".join(v if k == "text" else v.get("text", "") for k, v in sent).strip()
-                errors.append({"where": f"cards.{cid}.reported", "rule": "unsourced_report",
-                               "detail": f"“{plain[:100]}” cites no source and is not a fact: every sentence in "
-                                         "`reported` carries a {{source:N}} or is a fact sentence; put inference "
-                                         "and what the research did not find in `reading`"})
-        for s in rc["reading"]:
-            if "facts" in s and not s["ref"].replace(" ", "").startswith("{{fact:" + cid + "."):
-                errors.append({"where": f"cards.{cid}.reading", "rule": "reading_facts",
-                               "detail": f"{s['ref']} is not one of this card's facts: `reading` takes only the "
-                                         "card's own facts; put pack facts in `reported`, as fact sentences"})
-        if rc["basis"] == "reported" and not any(s.get("format") == "source" for s in rc["reported"]):
-            errors.append({"where": f"cards.{cid}.reported", "rule": "basis",
-                           "detail": "basis is 'reported' but `reported` cites no source"})
-        if rc["basis"] in ("inferred", "unexplained") and not rc["reading"]:
-            errors.append({"where": f"cards.{cid}.reading", "rule": "basis",
-                           "detail": f"basis is '{rc['basis']}': say in `reading` what the evidence is consistent "
-                                     "with, or that no cause was found"})
-        fit = rc.get("cause_fit")
-        if fit:
-            msg = {"where": f"cards.{cid}.cause_time", "rule": "cause_time", "verdict": fit["verdict"],
-                   "detail": fit["reason"]}
-            if fit["verdict"] in ("too_late", "after_close") and rc["basis"] == "reported":
-                errors.append({**msg, "detail": fit["reason"] + "; downgrade the basis to inferred or unexplained, "
-                                                              "or cite the earlier cause"})
-            elif fit["verdict"] != "fits":
-                warnings.append(msg)
+        e, w = _cause_problems(rc, drafted.get(cid, {}), f"cards.{cid}", "{{fact:" + cid + ".")
+        errors += e
+        warnings += w
+        rel = rc.get("relation_to_day")
+        if rel is None:
+            errors.append({"where": f"cards.{cid}.relation_to_day", "rule": "relation_to_day",
+                           "detail": f"missing: one of {list(RELATIONS)}"})
+        elif day_type is not None and (rel == "no_day_driver") != (day_type == "none_found"):
+            errors.append({"where": f"cards.{cid}.relation_to_day", "rule": "relation_to_day",
+                           "detail": f"'{rel}' with a day's cause of type '{day_type}': no_day_driver goes with a "
+                                     "day_cause of none_found, and only with it"})
         lead = facts.lead_name(pc)
         if lead and not any(s.get("ref", "").replace(" ", "") == "{{fact:" + lead + "}}" for s in rc["what_happened"]):
             errors.append({"where": f"cards.{cid}.what_happened", "rule": "lead_fact",

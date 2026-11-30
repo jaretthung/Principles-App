@@ -16,6 +16,10 @@ number, and `sources` is in that order (a listed source never cited comes
 last). A source's date is shown only when the search results confirmed it
 (`source_dates`); otherwise its `date_status` is "not confirmed".
 
+A card carries its cause_type, channel_sourced and via as given; its channel
+renders like any text field and is read after `reported` when sourced and with
+the reading when not (text()).
+
 Rendering collects problems instead of stopping at the first, so one pass
 reports everything wrong with a draft. A field with a problem renders the
 bad reference as "[?]" and is listed in `problems`; a brief with any problem
@@ -28,12 +32,23 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
+from urllib.parse import urlparse
 
 from . import cause as cause_mod
 from . import facts
 from .refs import REF, RefError, _date, parse, resolve
-from .schema import BASIS, BASIS_LABEL, READING_LABEL, VERSION
+from .schema import (
+    BASIS,
+    BASIS_LABEL,
+    CAUSE_TYPES,
+    DAY_CAUSE_TYPES,
+    DAY_LABEL,
+    READING_LABEL,
+    RELATIONS,
+    VERSION,
+)
 
 FIELDS = ("headline", "summary", "watch_next")
 HASH_PREFIX = "sha256:"
@@ -51,8 +66,73 @@ def pack_hash(pack: dict) -> str:
     """
     text = json.dumps(pack, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     return HASH_PREFIX + hashlib.sha256(text.encode("utf-8")).hexdigest()
-CARD_FIELDS = ("title", "what_happened", "reported", "reading")
+# Reading order: an unsourced channel cites nothing, so its place among them does not change the numbering.
+CARD_FIELDS = ("title", "what_happened", "reported", "channel", "reading")
 CAUSE_FIELDS = ("reported", "reading")
+OPTIONAL_FIELDS = ("reported", "channel", "reading")
+DAY_FIELDS = ("reported", "channel", "reading")
+# The day's cause is timed against no single instrument: only after the close or before the prior close count.
+_DAY_TIMING = {"applicable": False, "reason": "the day's cause is not timed against one instrument"}
+_LINK_DATE = re.compile(r"(?<!\d)((?:19|20)\d{2})([/-])(\d{2})\2(\d{2})(?!\d)")
+
+
+def link_date(url: str | None) -> str | None:
+    """The date in a link's path (/2025/04/04/, /2025-04-04/), as ISO; None when there is none."""
+    m = _LINK_DATE.search(urlparse(url or "").path)
+    if not m:
+        return None
+    try:
+        return date(int(m[1]), int(m[3]), int(m[4])).isoformat()
+    except ValueError:
+        return None
+
+
+def _cause(c: dict, where: str, pack: dict, sources: list, problems: list, cat: dict, types, timing) -> dict:
+    """The fields a card and the day's cause share: basis, cause_type, channel, via, the reported, channel
+    and reading segments, and the cause_fit of its cause_time."""
+    basis = c.get("basis")
+    if basis not in BASIS:
+        problems.append({"where": f"{where}.basis", "ref": None, "reason": f"basis must be one of {list(BASIS)}"})
+    out = {"basis": basis, "basis_text": BASIS_LABEL.get(basis, "basis missing"), "cause_type": c.get("cause_type"),
+           "channel_sourced": bool(c.get("channel_sourced")), "via": list(c.get("via") or [])}
+    if c.get("cause_type") is not None and c["cause_type"] not in types:
+        problems.append({"where": f"{where}.cause_type", "ref": None, "reason": f"cause_type must be one of {list(types)}"})
+    for f in DAY_FIELDS:
+        out[f] = segments(c.get(f) or "", pack, sources, f"{where}.{f}", problems, cat)
+    if not any(c.get(f) for f in CAUSE_FIELDS):
+        problems.append({"where": f"{where}.reported", "ref": None,
+                         "reason": "reported and reading are both empty: say what is known, or that nothing is"})
+    out["reading_label"] = READING_LABEL
+    # Does the claimed cause come before the move (brief/cause.py)? Checked for a reported cause
+    # always, for an inferred one when it gives a time; an unexplained one has no cause to time.
+    ct = c.get("cause_time")
+    cause, why = cause_mod.resolve(ct, pack, sources)
+    if why:
+        problems.append({"where": f"{where}.cause_time", "ref": None, "reason": why})
+    if ct is not None and basis == "unexplained":
+        problems.append({"where": f"{where}.cause_time", "ref": None,
+                         "reason": "an unexplained cause has nothing to time; drop cause_time"})
+    out["cause_fit"] = (cause_mod.fit(cause, timing, pack)
+                        if basis == "reported" or (basis == "inferred" and ct is not None) else None)
+    return out
+
+
+def _t(segs) -> str:
+    return "".join(s["text"] for s in segs)
+
+
+def _cause_lines(c: dict, lead: str = "") -> list[str]:
+    """A cause's lines in the plain text: reported (with a sourced channel), the reading (with an unsourced
+    channel) under READING_LABEL, then the basis label."""
+    sourced = c["channel"] if c.get("channel_sourced") else []
+    reading = " ".join(x for x in (_t(c["reading"]), "" if sourced else _t(c["channel"])) if x)
+    out = []
+    if c["reported"] or sourced:
+        out.append(lead + " ".join(x for x in (_t(c["reported"]), _t(sourced)) if x))
+        lead = ""
+    if reading:
+        out.append(f"{lead}{READING_LABEL}: {reading}")
+    return [*out, f"[{c['basis_text']}]"]
 
 
 @dataclass
@@ -63,32 +143,32 @@ class Rendered:
     sources: list[dict]
     problems: list[dict] = field(default_factory=list)  # {where, ref, reason}
     pack_hash: str | None = None               # the stored hash of the pack this was rendered from
+    day_cause: dict | None = None              # the day's cause: reported/channel/reading segments, basis, type
+    written_by: str = "model"                  # "code" for a brief code wrote (nightly.fallback_draft)
+    fallback_reason: str | None = None
 
     @property
     def ok(self) -> bool:
         return not self.problems
 
     def to_dict(self) -> dict[str, Any]:
-        return {"version": VERSION, "date": self.date, "pack_hash": self.pack_hash, **self.fields,
-                "cards": self.cards, "sources": self.sources, "problems": self.problems}
+        return {"version": VERSION, "date": self.date, "pack_hash": self.pack_hash,
+                "written_by": self.written_by, "fallback_reason": self.fallback_reason, **self.fields,
+                "day_cause": self.day_cause, "cards": self.cards, "sources": self.sources, "problems": self.problems}
 
     def text(self) -> str:
-        def t(segs):
-            return "".join(s["text"] for s in segs)
-
-        L = [t(self.fields["headline"]), "", t(self.fields["summary"]), ""]
+        L = [_t(self.fields["headline"]), "", _t(self.fields["summary"]), ""]
+        if self.day_cause:
+            L += [*_cause_lines(self.day_cause, f"{DAY_LABEL}: "), ""]
         for i, c in enumerate(self.cards, 1):
-            L += [f"{i}. {t(c['title'])}", t(c["what_happened"])]
-            if c["reported"]:
-                L.append(t(c["reported"]))
-            if c["reading"]:
-                L.append(f"{READING_LABEL}: {t(c['reading'])}")
-            L += [f"[{c['basis_text']}]", ""]
+            L += [f"{i}. {_t(c['title'])}", _t(c["what_happened"]), *_cause_lines(c), ""]
         if self.fields["watch_next"]:
-            L += ["Next: " + t(self.fields["watch_next"]), ""]
+            L += ["Next: " + _t(self.fields["watch_next"]), ""]
         for i, s in enumerate(self.sources, 1):
             note = " (synthetic example)" if s.get("synthetic") else ""
-            when = f"{_date(s['date'])}, " if s.get("date") else ""
+            when = ""
+            if s.get("date"):
+                when = f"{_date(s['date'])}{' (date from the link)' if s.get('date_status') == 'from the link' else ''}, "
             L.append(f"[{i}] {s.get('publisher', '')}, “{s.get('title', '')}”, {when}{s.get('url', '')}{note}")
         return "\n".join(L).rstrip() + "\n"
 
@@ -127,7 +207,7 @@ def segments(text: str, pack: dict, sources: list[dict], where: str, problems: l
                 f = facts.resolve(ref.path, pack, cat)
                 seg = f.segment(m.group(0))
                 if f.subject and f.subject == last:
-                    short = facts.shorten(seg["text"], f.subject, link_seen)
+                    short = facts.shorten(seg["text"], f.subject, link_seen, mid_sentence=not _sentence_start(out))
                     if short != seg["text"]:
                         seg["full_text"], seg["text"] = seg["text"], short
                 link_seen = link_seen or facts.LONG_LINK in f.text
@@ -154,12 +234,14 @@ def segments(text: str, pack: dict, sources: list[dict], where: str, problems: l
     return out
 
 
-def _renumber(fields: dict[str, list[dict]], cards: list[dict], sources: list[dict]) -> list[dict]:
+def _renumber(fields: dict[str, list[dict]], cards: list[dict], sources: list[dict],
+              day: dict | None = None) -> list[dict]:
     """Number sources by first appearance in reading order; rewrite each citation and return the sources in
     that order (any never cited last, in their listed order). Each source keeps its listed number as `listed`."""
     order: list[int] = []
-    paragraphs = [fields["headline"], fields["summary"]] + [c[f] for c in cards for f in CARD_FIELDS] + \
-        [fields["watch_next"]]
+    day_fields = [day[f] for f in DAY_FIELDS] if day else []
+    paragraphs = [fields["headline"], fields["summary"], *day_fields] + \
+        [c[f] for c in cards for f in CARD_FIELDS] + [fields["watch_next"]]
     for segs in paragraphs:
         for s in segs:
             if s.get("format") == "source" and isinstance(s.get("value"), int) and s["value"] not in order:
@@ -171,7 +253,7 @@ def _renumber(fields: dict[str, list[dict]], cards: list[dict], sources: list[di
             if s.get("format") == "source" and s.get("value") in new:
                 s["value"] = new[s["value"]]
                 s["text"] = f"[{s['value']}]"
-    for c in cards:
+    for c in [*cards, *([day] if day else [])]:
         cause = (c.get("cause_fit") or {}).get("cause") or {}
         if cause.get("from") == "source" and cause.get("source") in new:
             cause["source"] = new[cause["source"]]
@@ -210,39 +292,34 @@ def render(draft: dict, pack: dict, pack_hash: str | None = None,
         if dc is None:
             problems.append({"where": f"cards.{cid}", "ref": None, "reason": "card not written"})
             continue
-        basis = dc.get("basis")
-        if basis not in BASIS:
-            problems.append({"where": f"cards.{cid}.basis", "ref": None, "reason": f"basis must be one of {list(BASIS)}"})
         card = {"id": cid, "check": pc.get("check"), "label": pc.get("label"), "subject": pc.get("subject"),
-                "display": pc.get("display"), "ticker": pc.get("ticker"), "basis": basis, "basis_text": BASIS_LABEL.get(basis, "basis missing")}
-        for f in CARD_FIELDS:
+                "display": pc.get("display"), "ticker": pc.get("ticker")}
+        for f in ("title", "what_happened"):
             card[f] = segments(dc.get(f) or "", pack, sources, f"cards.{cid}.{f}", problems, cat)
-            if not dc.get(f) and f not in CAUSE_FIELDS:
+            if not dc.get(f):
                 problems.append({"where": f"cards.{cid}.{f}", "ref": None, "reason": "empty"})
-        if not any(dc.get(f) for f in CAUSE_FIELDS):
-            problems.append({"where": f"cards.{cid}.reported", "ref": None,
-                             "reason": "reported and reading are both empty: say what is known, or that nothing is"})
-        card["reading_label"] = READING_LABEL
-        # Does the claimed cause come before the move (brief/cause.py)? Checked for a reported cause
-        # always, for an inferred one when it gives a time; an unexplained card has no cause to time.
-        ct = dc.get("cause_time")
-        cause, why = cause_mod.resolve(ct, pack, sources)
-        if why:
-            problems.append({"where": f"cards.{cid}.cause_time", "ref": None, "reason": why})
-        if ct is not None and basis == "unexplained":
-            problems.append({"where": f"cards.{cid}.cause_time", "ref": None,
-                             "reason": "an unexplained card has no cause to time; drop cause_time"})
-        card["cause_fit"] = (cause_mod.fit(cause, pc.get("timing"), pack)
-                             if basis == "reported" or (basis == "inferred" and ct is not None) else None)
+        card.update(_cause(dc, f"cards.{cid}", pack, sources, problems, cat, CAUSE_TYPES, pc.get("timing")))
+        rel = dc.get("relation_to_day")
+        if rel is not None and rel not in RELATIONS:
+            problems.append({"where": f"cards.{cid}.relation_to_day", "ref": None,
+                             "reason": f"relation_to_day must be one of {list(RELATIONS)}"})
+        card["relation_to_day"] = rel
         cards.append(card)
 
     for f in ("headline", "summary"):
         if not draft.get(f):
             problems.append({"where": f, "ref": None, "reason": "empty"})
-    sources = _renumber(fields, cards, sources)
+    dc = draft.get("day_cause")
+    day = _cause(dc, "day_cause", pack, sources, problems, cat, DAY_CAUSE_TYPES, _DAY_TIMING) \
+        if isinstance(dc, dict) else None
+    if day is not None:
+        day["label"] = DAY_LABEL
+    sources = _renumber(fields, cards, sources, day)
     if source_dates is not None:
         for s in sources:
-            d = source_dates.get(s.get("url"))
-            s["date"], s["date_status"] = (d, "confirmed") if d else (None, "not confirmed")
+            d, ln = source_dates.get(s.get("url")), link_date(s.get("url"))
+            s["date"], s["date_status"] = ((d, "confirmed") if d else (ln, "from the link") if ln
+                                           else (None, "not confirmed"))
     return Rendered(date=pack.get("date"), fields=fields, cards=cards, sources=sources, problems=problems,
-                    pack_hash=pack_hash)
+                    pack_hash=pack_hash, day_cause=day, written_by=draft.get("written_by") or "model",
+                    fallback_reason=draft.get("fallback_reason"))

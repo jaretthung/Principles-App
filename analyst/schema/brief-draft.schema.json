@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "brief-draft/2",
+  "$id": "brief-draft/3",
   "title": "Draft brief for one trading day",
   "type": "object",
   "additionalProperties": false,
@@ -8,6 +8,7 @@
     "date",
     "headline",
     "summary",
+    "day_cause",
     "cards",
     "watch_next",
     "sources"
@@ -29,6 +30,120 @@
       "description": "Two to four sentences. On a quiet day, say it was quiet. Prose. Never type a number, percentage, price, count, date or time, in digits or in words (\"three of the eleven sectors\", \"a dozen stocks\", \"two days\" are typed counts). Never state a size or rank in words of a market move (an ordinal, a multiple, a fraction or a period: second, twice, doubled, half, a tenth, a quarter, a decade) or claim a record or superlative (record, ever, unprecedented, never before, all-time, the most, the least, biggest, largest, smallest, highest, lowest, in N years): a fact's rarity clause says how extreme a move was. Never write a sentence beside a fact that leans on it: none that starts with so, and, nor, neither, same, likewise, ditto, as did, as was, or ends with too, as well, also, likewise, or has no verb (\"So did gold miners.\", \"Same for Broadcom.\", \"And gold miners.\", \"Gold miners too!\"); say it in full or not at all. Size and record words (an ordinal, a multiple, a fraction, a superlative) are allowed only in a sentence that cites the source making the claim, or for a period (the third quarter, the first half). Never undercut or move a fact in the next sentence (\"Not true.\", \"Earlier in the week.\", \"That did not happen.\"): your own sentences add context, never contradict, deny or re-date a fact. Numbers come only from facts: write {{fact:<name>}} and code writes the whole clause, its numbers and direction words included, exactly as the list of facts available for the day shows it. Use only names from that list; a fact takes no format. A sentence with a fact holds only facts, joined by a comma, semicolon or colon or the words and, as, while, but, and {{source:N}}: no other word before, between or after them (\"{{fact:...}}.\", \"{{fact:...}}, and {{fact:...}}.\"; not \"Today, {{fact:...}}.\", \"Chips led: {{fact:...}}.\"). Put your own words in a sentence of their own, with no fact in it. Two facts are joined by a semicolon, a colon, or and, as, while, but; a bare comma only inside a list that ends in and (\"{{fact:a}}, {{fact:b}} and {{fact:c}}\"), never alone between two facts (\"{{fact:a}}, {{fact:b}}.\" is a comma splice). Code shortens a fact's second mention of its instrument itself (\"its usual daily swing\"); write each fact by name all the same. One sentence holds one card's facts, or the pack's facts only, and names no instrument its facts are not about. A card's what_happened states its lead fact (marked lead in the list); a card's text uses only its own facts and the pack's. Name an instrument by hand or with a name reference ({{card:<id>.display}}, {{card:<id>.lead.detail.driver}}, {{pack.<path>.ticker}}); every other {{card:...}} or {{pack...}} reference, and any format, is an error. Name an instrument whose ticker is one letter by its reference, never typed by hand. A tenor or window (10-year, 3-month, 200-day) is a name only directly before its noun (yield, note, bill, average, correlation): never \"a 20-day high\". Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is {{source:N.published}}. A figure that is not in the data pack (from a news story) is described without the number; the cited source carries it.",
       "maxLength": 1500
     },
+    "day_cause": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Before the cards: what drove the market as a whole today, shown under \"What drove the day\". Same fields as a card's cause; only the market cause types; its text uses the pack's facts only, never a card's.",
+      "required": [
+        "reported",
+        "reading",
+        "basis",
+        "cause_type",
+        "channel",
+        "channel_sourced"
+      ],
+      "properties": {
+        "reported": {
+          "type": "string",
+          "maxLength": 1500,
+          "description": "What the sources and the pack's facts say drove the day. Every sentence cites a source or is a fact sentence. Prose. Never type a number, percentage, price, count, date or time, in digits or in words (\"three of the eleven sectors\", \"a dozen stocks\", \"two days\" are typed counts). Never state a size or rank in words of a market move (an ordinal, a multiple, a fraction or a period: second, twice, doubled, half, a tenth, a quarter, a decade) or claim a record or superlative (record, ever, unprecedented, never before, all-time, the most, the least, biggest, largest, smallest, highest, lowest, in N years): a fact's rarity clause says how extreme a move was. Never write a sentence beside a fact that leans on it: none that starts with so, and, nor, neither, same, likewise, ditto, as did, as was, or ends with too, as well, also, likewise, or has no verb (\"So did gold miners.\", \"Same for Broadcom.\", \"And gold miners.\", \"Gold miners too!\"); say it in full or not at all. Size and record words (an ordinal, a multiple, a fraction, a superlative) are allowed only in a sentence that cites the source making the claim, or for a period (the third quarter, the first half). Never undercut or move a fact in the next sentence (\"Not true.\", \"Earlier in the week.\", \"That did not happen.\"): your own sentences add context, never contradict, deny or re-date a fact. Numbers come only from facts: write {{fact:<name>}} and code writes the whole clause, its numbers and direction words included, exactly as the list of facts available for the day shows it. Use only names from that list; a fact takes no format. A sentence with a fact holds only facts, joined by a comma, semicolon or colon or the words and, as, while, but, and {{source:N}}: no other word before, between or after them (\"{{fact:...}}.\", \"{{fact:...}}, and {{fact:...}}.\"; not \"Today, {{fact:...}}.\", \"Chips led: {{fact:...}}.\"). Put your own words in a sentence of their own, with no fact in it. Two facts are joined by a semicolon, a colon, or and, as, while, but; a bare comma only inside a list that ends in and (\"{{fact:a}}, {{fact:b}} and {{fact:c}}\"), never alone between two facts (\"{{fact:a}}, {{fact:b}}.\" is a comma splice). Code shortens a fact's second mention of its instrument itself (\"its usual daily swing\"); write each fact by name all the same. One sentence holds one card's facts, or the pack's facts only, and names no instrument its facts are not about. A card's what_happened states its lead fact (marked lead in the list); a card's text uses only its own facts and the pack's. Name an instrument by hand or with a name reference ({{card:<id>.display}}, {{card:<id>.lead.detail.driver}}, {{pack.<path>.ticker}}); every other {{card:...}} or {{pack...}} reference, and any format, is an error. Name an instrument whose ticker is one letter by its reference, never typed by hand. A tenor or window (10-year, 3-month, 200-day) is a name only directly before its noun (yield, note, bill, average, correlation): never \"a 20-day high\". Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is {{source:N.published}}. A figure that is not in the data pack (from a news story) is described without the number; the cited source carries it."
+        },
+        "reading": {
+          "type": "string",
+          "maxLength": 1200,
+          "description": "Your own reading of the day's cause, shown under \"Our reading, not confirmed by a source\"; never empty when basis is 'inferred' or 'unexplained'. Prose. Never type a number, percentage, price, count, date or time, in digits or in words (\"three of the eleven sectors\", \"a dozen stocks\", \"two days\" are typed counts). Never state a size or rank in words of a market move (an ordinal, a multiple, a fraction or a period: second, twice, doubled, half, a tenth, a quarter, a decade) or claim a record or superlative (record, ever, unprecedented, never before, all-time, the most, the least, biggest, largest, smallest, highest, lowest, in N years): a fact's rarity clause says how extreme a move was. Never write a sentence beside a fact that leans on it: none that starts with so, and, nor, neither, same, likewise, ditto, as did, as was, or ends with too, as well, also, likewise, or has no verb (\"So did gold miners.\", \"Same for Broadcom.\", \"And gold miners.\", \"Gold miners too!\"); say it in full or not at all. Size and record words (an ordinal, a multiple, a fraction, a superlative) are allowed only in a sentence that cites the source making the claim, or for a period (the third quarter, the first half). Never undercut or move a fact in the next sentence (\"Not true.\", \"Earlier in the week.\", \"That did not happen.\"): your own sentences add context, never contradict, deny or re-date a fact. Numbers come only from facts: write {{fact:<name>}} and code writes the whole clause, its numbers and direction words included, exactly as the list of facts available for the day shows it. Use only names from that list; a fact takes no format. A sentence with a fact holds only facts, joined by a comma, semicolon or colon or the words and, as, while, but, and {{source:N}}: no other word before, between or after them (\"{{fact:...}}.\", \"{{fact:...}}, and {{fact:...}}.\"; not \"Today, {{fact:...}}.\", \"Chips led: {{fact:...}}.\"). Put your own words in a sentence of their own, with no fact in it. Two facts are joined by a semicolon, a colon, or and, as, while, but; a bare comma only inside a list that ends in and (\"{{fact:a}}, {{fact:b}} and {{fact:c}}\"), never alone between two facts (\"{{fact:a}}, {{fact:b}}.\" is a comma splice). Code shortens a fact's second mention of its instrument itself (\"its usual daily swing\"); write each fact by name all the same. One sentence holds one card's facts, or the pack's facts only, and names no instrument its facts are not about. A card's what_happened states its lead fact (marked lead in the list); a card's text uses only its own facts and the pack's. Name an instrument by hand or with a name reference ({{card:<id>.display}}, {{card:<id>.lead.detail.driver}}, {{pack.<path>.ticker}}); every other {{card:...}} or {{pack...}} reference, and any format, is an error. Name an instrument whose ticker is one letter by its reference, never typed by hand. A tenor or window (10-year, 3-month, 200-day) is a name only directly before its noun (yield, note, bill, average, correlation): never \"a 20-day high\". Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is {{source:N.published}}. A figure that is not in the data pack (from a news story) is described without the number; the cited source carries it."
+        },
+        "basis": {
+          "enum": [
+            "reported",
+            "inferred",
+            "unexplained"
+          ],
+          "description": "reported: a cited source states this cause; inferred: consistent with the data and sources, but no source states it; unexplained: no cause found; say so plainly"
+        },
+        "cause_type": {
+          "enum": [
+            "economic_data",
+            "central_bank",
+            "government_policy",
+            "geopolitical",
+            "rates_or_dollar",
+            "commodity",
+            "flows",
+            "none_found"
+          ],
+          "description": "The kind of cause: economic_data: an economic release (jobs, inflation, activity); central_bank: a central bank decision, minutes or speaker; government_policy: a government or regulator's policy: tariffs, taxes, rules, spending; geopolitical: a war, conflict, election or diplomatic event; rates_or_dollar: a move in yields or the dollar with no origin found or sourced; commodity: a move in oil, metals or farm goods with no origin found or sourced; flows: positioning or flows: rotation, rebalancing, options expiry, index changes, margin calls; none_found: no cause found (basis unexplained). none_found if and only if basis is 'unexplained'. When a data release, a central bank, a policy or a geopolitical event moved yields, the dollar or a commodity, and that move hit the card, the type is the origin (economic_data, central_bank, government_policy or geopolitical) and the path goes in `via`; rates_or_dollar and commodity only when no origin was found or sourced. One type only: the main cause."
+        },
+        "channel": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "One sentence: how the cause reached it (\"The tariffs raised the odds of a slowdown, which hit every stock tied to growth.\"). Shown with `reading` unless channel_sourced, when it cites the source that states it. Empty only for none_found. Prose. Never type a number, percentage, price, count, date or time, in digits or in words (\"three of the eleven sectors\", \"a dozen stocks\", \"two days\" are typed counts). Never state a size or rank in words of a market move (an ordinal, a multiple, a fraction or a period: second, twice, doubled, half, a tenth, a quarter, a decade) or claim a record or superlative (record, ever, unprecedented, never before, all-time, the most, the least, biggest, largest, smallest, highest, lowest, in N years): a fact's rarity clause says how extreme a move was. Never write a sentence beside a fact that leans on it: none that starts with so, and, nor, neither, same, likewise, ditto, as did, as was, or ends with too, as well, also, likewise, or has no verb (\"So did gold miners.\", \"Same for Broadcom.\", \"And gold miners.\", \"Gold miners too!\"); say it in full or not at all. Size and record words (an ordinal, a multiple, a fraction, a superlative) are allowed only in a sentence that cites the source making the claim, or for a period (the third quarter, the first half). Never undercut or move a fact in the next sentence (\"Not true.\", \"Earlier in the week.\", \"That did not happen.\"): your own sentences add context, never contradict, deny or re-date a fact. Numbers come only from facts: write {{fact:<name>}} and code writes the whole clause, its numbers and direction words included, exactly as the list of facts available for the day shows it. Use only names from that list; a fact takes no format. A sentence with a fact holds only facts, joined by a comma, semicolon or colon or the words and, as, while, but, and {{source:N}}: no other word before, between or after them (\"{{fact:...}}.\", \"{{fact:...}}, and {{fact:...}}.\"; not \"Today, {{fact:...}}.\", \"Chips led: {{fact:...}}.\"). Put your own words in a sentence of their own, with no fact in it. Two facts are joined by a semicolon, a colon, or and, as, while, but; a bare comma only inside a list that ends in and (\"{{fact:a}}, {{fact:b}} and {{fact:c}}\"), never alone between two facts (\"{{fact:a}}, {{fact:b}}.\" is a comma splice). Code shortens a fact's second mention of its instrument itself (\"its usual daily swing\"); write each fact by name all the same. One sentence holds one card's facts, or the pack's facts only, and names no instrument its facts are not about. A card's what_happened states its lead fact (marked lead in the list); a card's text uses only its own facts and the pack's. Name an instrument by hand or with a name reference ({{card:<id>.display}}, {{card:<id>.lead.detail.driver}}, {{pack.<path>.ticker}}); every other {{card:...}} or {{pack...}} reference, and any format, is an error. Name an instrument whose ticker is one letter by its reference, never typed by hand. A tenor or window (10-year, 3-month, 200-day) is a name only directly before its noun (yield, note, bill, average, correlation): never \"a 20-day high\". Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is {{source:N.published}}. A figure that is not in the data pack (from a news story) is described without the number; the cited source carries it."
+        },
+        "channel_sourced": {
+          "type": "boolean",
+          "description": "True only when a cited source states the channel; the channel then cites it with {{source:N}}."
+        },
+        "via": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "rates",
+              "dollar",
+              "oil",
+              "credit",
+              "volatility",
+              "peer",
+              "index"
+            ]
+          },
+          "description": "Optional: the market paths the cause travelled by, zero or more of rates, dollar, oil, credit, volatility, peer, index. Empty for none_found."
+        },
+        "cause_time": {
+          "description": "When the cause in `reported` (or `reading`) became public. Give it whenever basis is 'reported' (and may for 'inferred'); omit it for 'unexplained'. Either a scheduled event in the data pack (events_today or events_prior), or the cited source's own time: precision 'minute' with a time and its zone, or 'day' if the source gives only a date. Never a search result's page age.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "event"
+              ],
+              "properties": {
+                "event": {
+                  "type": "string",
+                  "description": "event_key of an event in the data pack"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "at",
+                "precision"
+              ],
+              "properties": {
+                "source": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "N of the cited source in `sources`"
+                },
+                "at": {
+                  "type": "string",
+                  "description": "ISO 8601: a time with its zone for precision 'minute' (e.g. 2024-10-23T16:05:00-04:00), a date for 'day'"
+                },
+                "precision": {
+                  "enum": [
+                    "minute",
+                    "day"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
     "cards": {
       "type": "array",
       "description": "One entry per card in the data pack.",
@@ -41,7 +156,11 @@
           "what_happened",
           "reported",
           "reading",
-          "basis"
+          "basis",
+          "cause_type",
+          "channel",
+          "channel_sourced",
+          "relation_to_day"
         ],
         "properties": {
           "id": {
@@ -77,6 +196,48 @@
               "unexplained"
             ],
             "description": "reported: a cited source states this cause; inferred: consistent with the data and sources, but no source states it; unexplained: no cause found; say so plainly"
+          },
+          "cause_type": {
+            "enum": [
+              "own_results",
+              "own_news",
+              "deal",
+              "analyst_rating",
+              "peer_read_through",
+              "economic_data",
+              "central_bank",
+              "government_policy",
+              "geopolitical",
+              "rates_or_dollar",
+              "commodity",
+              "flows",
+              "none_found"
+            ],
+            "description": "The kind of cause: own_results: the company's own results or guidance; own_news: other news about the company itself (a product, a recall, management, a lawsuit, a filing); deal: a merger, acquisition, stake, spin-off or financing involving the company; analyst_rating: an analyst's rating or price-target change; peer_read_through: a peer's or supplier's or customer's results or news, read across to this company; economic_data: an economic release (jobs, inflation, activity); central_bank: a central bank decision, minutes or speaker; government_policy: a government or regulator's policy: tariffs, taxes, rules, spending; geopolitical: a war, conflict, election or diplomatic event; rates_or_dollar: a move in yields or the dollar with no origin found or sourced; commodity: a move in oil, metals or farm goods with no origin found or sourced; flows: positioning or flows: rotation, rebalancing, options expiry, index changes, margin calls; none_found: no cause found (basis unexplained). none_found if and only if basis is 'unexplained'. When a data release, a central bank, a policy or a geopolitical event moved yields, the dollar or a commodity, and that move hit the card, the type is the origin (economic_data, central_bank, government_policy or geopolitical) and the path goes in `via`; rates_or_dollar and commodity only when no origin was found or sourced. One type only: the main cause."
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "One sentence: how the cause reached it (\"Higher yields cut the value of distant profits, which weighs most on software stocks.\"). Shown with `reading` unless channel_sourced, when it cites the source that states it. Empty only for none_found. Prose. Never type a number, percentage, price, count, date or time, in digits or in words (\"three of the eleven sectors\", \"a dozen stocks\", \"two days\" are typed counts). Never state a size or rank in words of a market move (an ordinal, a multiple, a fraction or a period: second, twice, doubled, half, a tenth, a quarter, a decade) or claim a record or superlative (record, ever, unprecedented, never before, all-time, the most, the least, biggest, largest, smallest, highest, lowest, in N years): a fact's rarity clause says how extreme a move was. Never write a sentence beside a fact that leans on it: none that starts with so, and, nor, neither, same, likewise, ditto, as did, as was, or ends with too, as well, also, likewise, or has no verb (\"So did gold miners.\", \"Same for Broadcom.\", \"And gold miners.\", \"Gold miners too!\"); say it in full or not at all. Size and record words (an ordinal, a multiple, a fraction, a superlative) are allowed only in a sentence that cites the source making the claim, or for a period (the third quarter, the first half). Never undercut or move a fact in the next sentence (\"Not true.\", \"Earlier in the week.\", \"That did not happen.\"): your own sentences add context, never contradict, deny or re-date a fact. Numbers come only from facts: write {{fact:<name>}} and code writes the whole clause, its numbers and direction words included, exactly as the list of facts available for the day shows it. Use only names from that list; a fact takes no format. A sentence with a fact holds only facts, joined by a comma, semicolon or colon or the words and, as, while, but, and {{source:N}}: no other word before, between or after them (\"{{fact:...}}.\", \"{{fact:...}}, and {{fact:...}}.\"; not \"Today, {{fact:...}}.\", \"Chips led: {{fact:...}}.\"). Put your own words in a sentence of their own, with no fact in it. Two facts are joined by a semicolon, a colon, or and, as, while, but; a bare comma only inside a list that ends in and (\"{{fact:a}}, {{fact:b}} and {{fact:c}}\"), never alone between two facts (\"{{fact:a}}, {{fact:b}}.\" is a comma splice). Code shortens a fact's second mention of its instrument itself (\"its usual daily swing\"); write each fact by name all the same. One sentence holds one card's facts, or the pack's facts only, and names no instrument its facts are not about. A card's what_happened states its lead fact (marked lead in the list); a card's text uses only its own facts and the pack's. Name an instrument by hand or with a name reference ({{card:<id>.display}}, {{card:<id>.lead.detail.driver}}, {{pack.<path>.ticker}}); every other {{card:...}} or {{pack...}} reference, and any format, is an error. Name an instrument whose ticker is one letter by its reference, never typed by hand. A tenor or window (10-year, 3-month, 200-day) is a name only directly before its noun (yield, note, bill, average, correlation): never \"a 20-day high\". Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is {{source:N.published}}. A figure that is not in the data pack (from a news story) is described without the number; the cited source carries it."
+          },
+          "channel_sourced": {
+            "type": "boolean",
+            "description": "True only when a cited source states the channel; the channel then cites it with {{source:N}}."
+          },
+          "via": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "rates",
+                "dollar",
+                "oil",
+                "credit",
+                "volatility",
+                "peer",
+                "index"
+              ]
+            },
+            "description": "Optional: the market paths the cause travelled by, zero or more of rates, dollar, oil, credit, volatility, peer, index. Empty for none_found."
           },
           "cause_time": {
             "description": "When the cause in `reported` (or `reading`) became public. Give it whenever basis is 'reported' (and may for 'inferred'); omit it for 'unexplained'. Either a scheduled event in the data pack (events_today or events_prior), or the cited source's own time: precision 'minute' with a time and its zone, or 'day' if the source gives only a date. Never a search result's page age.",
@@ -121,6 +282,15 @@
                 }
               }
             ]
+          },
+          "relation_to_day": {
+            "enum": [
+              "with_day",
+              "against_day",
+              "unrelated",
+              "no_day_driver"
+            ],
+            "description": "How this card's move relates to day_cause: with_day: moved the way the day's cause pushed the market; against_day: moved against the day's cause; unrelated: moved for a reason unrelated to the day's cause; no_day_driver: the day has no cause found (day_cause is none_found)."
           }
         }
       }

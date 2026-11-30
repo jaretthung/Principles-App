@@ -210,6 +210,7 @@ def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool =
     est = cost.estimate(req, model)
     pl = cost.plan(req, model, month_to_date_usd)
     head = {"date": pack["date"], "model": model, "pack_hash": req["pack_hash"], "cards": len(pack.get("cards") or []),
+            "search_cap": req.get("search_cap"),
             "estimate": {k: est[k]["usd"]["total"] for k in ("low", "high")} if req["calls"] else None,
             "plan": pl, "sent": False}
     if not req["calls"]:
@@ -258,11 +259,15 @@ def summary(result: dict) -> str:
     draft = final.get("draft") if isinstance(final.get("draft"), dict) else {}
     rendered = final.get("rendered") or {}
     sources = rendered.get("sources") or draft.get("sources") or []
-    L += ["## Cards: the cause proposed and its sources", ""]
-    for c in draft.get("cards") or []:
+    L += ["## The day's cause and each card's: as drafted", ""]
+    day = draft.get("day_cause") if isinstance(draft.get("day_cause"), dict) else {}
+    for c in [{"id": "day_cause", **day}, *(draft.get("cards") or [])]:
         ct = c.get("cause_time") or {}
-        L.append(f"- **{c.get('id')}**, basis `{c.get('basis')}`")
+        rel = f", relation_to_day `{c.get('relation_to_day')}`" if c.get("id") != "day_cause" else ""
+        L.append(f"- **{c.get('id')}**, basis `{c.get('basis')}`, cause_type `{c.get('cause_type')}`{rel}, "
+                 f"via {c.get('via') or []}")
         L.append(f"  - reported: {c.get('reported') or '(empty)'}")
+        L.append(f"  - channel{' (sourced)' if c.get('channel_sourced') else ''}: {c.get('channel') or '(empty)'}")
         L.append(f"  - reading: {c.get('reading') or '(empty)'}")
         if ct:
             at = ct.get("at") or ct.get("event")
@@ -272,11 +277,17 @@ def summary(result: dict) -> str:
         L += ["", "Sources, numbered as rendered:"]
         for i, s in enumerate(sources, 1):
             age = (urls.get(s.get("url")) or {}).get("page_age")
-            when = s.get("date") or f"date {s.get('date_status', 'not confirmed')}"
+            st = s.get("date_status", "not confirmed")
+            when = (f"{s['date']}, {'date from the link' if st == 'from the link' else 'date confirmed'}"
+                    if s.get("date") else "date not confirmed")
             L.append(f"{i}. {s.get('publisher')}, “{s.get('title')}”, {s.get('url')} ({when}; search page age: "
                      f"{age}; in the search results: {s.get('url') in urls})")
     first = result["write"]["attempts"][0]
     L += ["", "## Validator, first attempt", ""] + ([f"- {p}" for p in first["problems"]] or ["- none"])
+    sc = result.get("search_cap") or {}
+    if sc:
+        L += ["", f"Search cap: {sc.get('used')} (formula {sc.get('formula')}"
+                  + (f"; {sc['why']}" if sc.get("why") else "") + ")"]
     L += ["", "## Searches", ""]
     for s in result["research"]["searches"]:
         L.append(f"- {s.get('query')!r}: {len(s.get('results') or [])} results" +

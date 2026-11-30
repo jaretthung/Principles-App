@@ -89,11 +89,12 @@ class Fact:
 LONG_LINK = "what its usual link to"
 
 
-def shorten(text: str, subject: str, link_seen: bool = False) -> str:
+def shorten(text: str, subject: str, link_seen: bool = False, mid_sentence: bool = False) -> str:
     """The clause as written on a second mention of its subject in a paragraph, when that subject is the last
     instrument named: "TXN's usual daily swing" -> "its usual daily swing", "a move this large in TXN came" ->
-    "a move this large came", and (once the long phrase has been read) "XLV's rise beyond what its usual link to
-    SPY implied" -> "the gap". The numbers and direction words are unchanged."""
+    "a move this large came", and (once the long phrase has been read) "XLV's rise beyond what its usual link
+    to SPY implied" -> "the gap". Inside a sentence (after "and", "while" ...), a clause that starts with its
+    subject starts with "it": "XLU beat SPY" -> "it beat SPY"; a sentence still starts with the name. The numbers and direction words are unchanged."""
     s = re.escape(subject)
     if link_seen:
         text = re.sub(rf"{s}'s (?:rise|fall|move) beyond what its usual link to \S+ implied", "the gap", text)
@@ -101,7 +102,10 @@ def shorten(text: str, subject: str, link_seen: bool = False) -> str:
     text = re.sub(rf" (?:in|between) {s}(?: and what its usual link to \S+ implied| and its \S+ average)? "
                   r"(?=came on only|had no match)",
                   " ", text, count=1)
-    return re.sub(rf"(^|\b(?:of|by) ){s}'s ", r"\1its ", text, count=1)
+    text = re.sub(rf"(^|\b(?:of|by) ){s}'s ", r"\1its ", text, count=1)
+    if mid_sentence:
+        text = re.sub(rf"^{s} (?=[a-z])", "it ", text, count=1)
+    return text
 
 
 class Reader:
@@ -551,8 +555,9 @@ def _pack_builders(pack: dict) -> dict[str, Callable[[Reader], tuple[str, frozen
         def vs_spy(r, row=row, base=base, t=t):
             x = r.get(row, base, "vs_spy", "abs_pp")
             if _zero(x):
-                return f"{t} matched SPY", frozenset({t, "SPY"})
-            return f"{t} {'beat' if x > 0 else 'lagged'} SPY by {_pp(x)} percentage points", frozenset({t, "SPY"})
+                return f"{t} matched SPY", frozenset({t, "SPY"}), t
+            return (f"{t} {'beat' if x > 0 else 'lagged'} SPY by {_pp(x)} percentage points", frozenset({t, "SPY"}),
+                    t)
         out[f"pack.sector.{t}.move"] = sec_move
         out[f"pack.sector.{t}.vs_spy"] = vs_spy
     for t, (row, base) in _rows(pack, "index_drivers").items():

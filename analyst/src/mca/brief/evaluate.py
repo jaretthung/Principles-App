@@ -8,7 +8,8 @@ against its day's pack and records, per card:
 - cause_fit: the verdict on a reported or timed cause (fits, too_late, unclear,
   unchecked, stale, after_close), or none;
 - rejected spans by kind (pack_number, external_figure, date, time, magnitude, record, other);
-- basis (reported, inferred, unexplained);
+- basis (reported, inferred, unexplained), cause_type, and whether the
+  channel was sourced;
 
 and, per brief: the result of the checks structured outputs leaves to code
 (writer.check_stripped), sources whose URL never appeared in the research
@@ -33,8 +34,8 @@ from collections import Counter
 from pathlib import Path
 
 from .attribution import split_sentences
-from .render import CARD_FIELDS, FIELDS, render
-from .schema import draft_schema
+from .render import CARD_FIELDS, DAY_FIELDS, FIELDS, render
+from .schema import CAUSE_TYPES, draft_schema
 from .validate import validate
 from .writer import check_stripped
 
@@ -105,12 +106,16 @@ def score(draft: dict, pack: dict, search_urls: set[str] | None = None, instrume
         by_card[cid] = {
             "check": rc.get("check"),
             "basis": rc.get("basis"),
+            "cause_type": rc.get("cause_type"),
+            "relation_to_day": rc.get("relation_to_day"),
+            "channel_sourced": rc.get("channel_sourced"),
             "cause_fit": (rc.get("cause_fit") or {}).get("verdict"),
             "errors": Counter(e["rule"] for e in errs),
             "warnings": Counter(e["rule"] for e in warns),
             "rejected_spans": Counter(e["kind"] for e in errs if e["rule"] == "typed_number"),
         }
-    texts = [r.fields[f] for f in FIELDS] + [rc[f] for rc in r.cards for f in CARD_FIELDS]
+    texts = [r.fields[f] for f in FIELDS] + [r.day_cause[f] for f in DAY_FIELDS if r.day_cause] + \
+        [rc[f] for rc in r.cards for f in CARD_FIELDS]
     undercut = [u for segs in texts for u in undercuts(segs)]
     strict = [e for e in v["errors"] if _strict(e)]
     sources = draft.get("sources") or []
@@ -118,6 +123,7 @@ def score(draft: dict, pack: dict, search_urls: set[str] | None = None, instrume
     return {
         "date": pack["date"],
         "ok": v["ok"],
+        "day_cause": {k: (r.day_cause or {}).get(k) for k in ("basis", "cause_type", "channel_sourced")},
         "render_problems": len(r.problems),
         "errors": Counter(e["rule"] for e in v["errors"]),
         "warnings": Counter(e["rule"] for e in v["warnings"]),
@@ -139,6 +145,9 @@ def report(scores: list[dict], missing: list[str] = ()) -> dict:
     """Totals over the scored days. `missing`: fixed days with no draft (shown, never silently dropped)."""
     cards = [c for s in scores for c in s["cards"].values()]
     basis = Counter(c["basis"] for c in cards)
+    types = Counter(c.get("cause_type") or "missing" for c in cards)
+    rels = Counter(c.get("relation_to_day") or "missing" for c in cards)
+    days = Counter((s["day_cause"] or {}).get("cause_type") or "missing" for s in scores)
     fit = Counter(c["cause_fit"] or "none" for c in cards)
     spans: Counter = Counter()
     for s in scores:
@@ -153,6 +162,10 @@ def report(scores: list[dict], missing: list[str] = ()) -> dict:
         "briefs_ok": sum(s["ok"] for s in scores),
         "cards": len(cards),
         "basis_mix": {b: basis.get(b, 0) for b in ("reported", "inferred", "unexplained")},
+        "cause_type_mix": {k: types.get(k, 0) for k in (*CAUSE_TYPES, "missing") if types.get(k)},
+        "channels_sourced": sum(bool(c.get("channel_sourced")) for c in cards),
+        "relation_mix": dict(rels),
+        "day_cause_mix": dict(days),
         "cause_fit": {k: fit.get(k, 0) for k in (*VERDICTS, "none")},
         "rejected_spans": dict(spans),
         "errors_by_rule": dict(errors), "warnings_by_rule": dict(warnings),
@@ -174,6 +187,10 @@ def render_report(rep: dict) -> str:
     if rep["days_missing"]:
         lines.append(f"NOT SCORED (no draft): {', '.join(rep['days_missing'])}")
     lines += ["", "basis:     " + ", ".join(f"{k} {v}" for k, v in rep["basis_mix"].items()),
+              "cause type: " + (", ".join(f"{k} {v}" for k, v in rep["cause_type_mix"].items()) or "none")
+              + f"; channels sourced {rep['channels_sourced']}",
+              "day's cause: " + (", ".join(f"{k} {v}" for k, v in rep["day_cause_mix"].items()) or "none")
+              + "; cards vs the day: " + (", ".join(f"{k} {v}" for k, v in rep["relation_mix"].items()) or "none"),
               "cause fit: " + ", ".join(f"{k} {v}" for k, v in rep["cause_fit"].items() if v),
               "rejected spans: " + (", ".join(f"{k} {v}" for k, v in rep["rejected_spans"].items() if v) or "none"),
               f"schema checks left to code: {rep['stripped_check_failures']} failures",

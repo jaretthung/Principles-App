@@ -23,8 +23,14 @@ def _draft(pack):
                    "what_happened": "{{fact:%s}}; {{fact:%s.rarity}}." % (lead_name(c), c["id"]),
                    "reported": "" if i else "Export rules were reported {{source:1}}.",
                    "reading": "No report found." if i else "",
-                   "basis": "unexplained" if i else "reported"}
+                   "basis": "unexplained" if i else "reported",
+                   "cause_type": "none_found" if i else "government_policy",
+                   "channel": "" if i else "Export rules cut what the company can sell abroad.",
+                   "channel_sourced": False, "via": [], "relation_to_day": "no_day_driver",
+                   **({} if i else {"cause_time": {"source": 1, "at": pack["date"], "precision": "day"}})}
                   for i, c in enumerate(pack["cards"])],
+        "day_cause": {"reported": "", "reading": "Nothing drove the day.", "basis": "unexplained",
+                      "cause_type": "none_found", "channel": "", "channel_sourced": False},
         "watch_next": "",
         "sources": [{"url": "https://example.com/a", "title": "A", "publisher": "Example"}],
     }
@@ -122,7 +128,7 @@ def test_timing_fields_render_by_default(pack):
     assert default_format("card.timing.shares.afternoon", 0.1) == "portion"
     d = {"date": p["date"], "headline": "x", "summary": "x", "watch_next": "", "sources": [],
          "cards": [{"id": c["id"], "title": "t", "what_happened": "w", "reported": "", "reading": "e",
-                    "basis": "unexplained"}
+                    "basis": "unexplained", "cause_type": "none_found", "channel": "", "channel_sourced": False}
                    for c in p["cards"]]}
     d["cards"][0]["what_happened"] = (f"Half the fall was in place by {{{{card:{cid}.timing.reached.p50}}}}, "
                                       f"a quarter {{{{card:{cid}.timing.reached.p25}}}}; "
@@ -947,3 +953,170 @@ def test_sources_are_numbered_in_the_order_the_reader_meets_them(pack):
     v = validate(d, pack, r)
     assert [w for w in v["warnings"] if w["rule"] == "uncited_source"] == [
         {"where": "sources[3]", "rule": "uncited_source", "detail": "listed but never cited"}]
+
+
+def _errs_at(v, field):
+    return [(e["rule"], e["where"].split(".")[-1]) for e in v["errors"] if e["where"].endswith(field)]
+
+
+def test_cause_type_goes_with_the_basis_and_a_reported_event_is_timed(pack):
+    from mca.brief.validate import validate
+
+    d = _draft(pack)
+    assert validate(d, pack)["ok"], validate(d, pack)["errors"]
+    rendered = render(d, pack).cards[0]
+    assert (rendered["cause_type"], rendered["channel_sourced"], rendered["via"]) == ("government_policy", False, [])
+    # none_found only with unexplained, and unexplained only with none_found
+    d["cards"][0]["cause_type"] = "none_found"
+    assert ("cause_type", "cause_type") in _errs_at(validate(d, pack), "cause_type")
+    d = _draft(pack)
+    d["cards"][1]["cause_type"] = "flows"
+    v = validate(d, pack)
+    assert ("cause_type", "cause_type") in _errs_at(v, "cause_type") and not v["ok"]
+    # an event reported with no time cannot be checked against the move; a condition can be
+    d = _draft(pack)
+    del d["cards"][0]["cause_time"]
+    assert [e["rule"] for e in validate(d, pack)["errors"]] == ["cause_type"]
+    d["cards"][0]["cause_type"] = "rates_or_dollar"
+    assert validate(d, pack)["ok"], validate(d, pack)["errors"]
+    # missing, or not on the list
+    d = _draft(pack)
+    del d["cards"][0]["cause_type"]
+    assert any(e["rule"] == "cause_type" and "missing" in e["detail"] for e in validate(d, pack)["errors"])
+    d["cards"][0]["cause_type"] = "vibes"
+    assert any(e["rule"] == "render" and e["where"].endswith("cause_type") for e in validate(d, pack)["errors"])
+
+
+def test_channel_is_one_sentence_shown_with_the_reading_unless_sourced(pack):
+    from mca.brief.validate import validate
+
+    d = _draft(pack)
+    text = render(d, pack).text()
+    assert "Our reading, not confirmed by a source: Export rules cut what the company can sell abroad." in text
+    # empty only for none_found
+    d["cards"][0]["channel"] = ""
+    assert ("channel", "channel") in _errs_at(validate(d, pack), "channel")
+    d = _draft(pack)
+    d["cards"][1]["channel"] = "Nothing reached it."
+    assert ("channel", "channel") in _errs_at(validate(d, pack), "channel")
+    # one sentence
+    d = _draft(pack)
+    d["cards"][0]["channel"] = "Rules cut sales. Margins fell."
+    assert any("2 sentences" in e["detail"] for e in validate(d, pack)["errors"])
+    # a source in an unsourced channel, or a sourced channel with none
+    d["cards"][0]["channel"] = "Rules cut sales abroad {{source:1}}."
+    assert any("set channel_sourced" in e["detail"] for e in validate(d, pack)["errors"])
+    d["cards"][0]["channel_sourced"] = True
+    v = validate(d, pack)
+    assert v["ok"], v["errors"]
+    lines = render(d, pack).text().splitlines()
+    assert "Export rules were reported [1]. Rules cut sales abroad [1]." in lines
+    d["cards"][0]["channel"] = "Rules cut sales abroad."
+    assert any("cites no source" in e["detail"] for e in validate(d, pack)["errors"])
+    # an unsourced channel takes only the card's own facts, like the reading
+    d["cards"][0]["channel_sourced"] = False
+    d["cards"][0]["channel"] = "{{fact:pack.glance.SPY.move}}."
+    assert ("reading_facts", "channel") in _errs_at(validate(d, pack), "channel")
+
+
+def test_via_is_checked_against_its_list_only(pack):
+    from mca.brief.validate import validate
+
+    d = _draft(pack)
+    d["cards"][0]["via"] = ["rates", "dollar"]
+    assert validate(d, pack)["ok"]
+    d["cards"][0]["via"] = ["rates", "rates"]
+    assert ("via", "via") in _errs_at(validate(d, pack), "via")
+    d["cards"][0]["via"] = ["mood"]
+    assert ("via", "via") in _errs_at(validate(d, pack), "via")
+    d = _draft(pack)
+    d["cards"][1]["via"] = ["oil"]
+    assert ("via", "via") in _errs_at(validate(d, pack), "via")
+    # data only: no text of the brief names a path
+    d = _draft(pack)
+    d["cards"][0]["via"] = ["oil"]
+    assert "oil" not in render(d, pack).text()
+
+
+def test_the_writer_prompt_carries_the_cause_types_and_the_tie_break(pack):
+    from mca.brief.schema import CAUSE_TYPES, TIE_BREAK, VIA
+    from mca.brief.writer import build_requests
+
+    ct = DRAFT_SCHEMA["properties"]["cards"]["items"]["properties"]["cause_type"]
+    assert ct["enum"] == list(CAUSE_TYPES) and TIE_BREAK in ct["description"]
+    system = "".join(b["text"] for b in build_requests(pack)["calls"][1]["body"]["system"])
+    assert TIE_BREAK in system and ", ".join(VIA) in system
+    assert all(f"- {k}: " in system for k in CAUSE_TYPES)
+
+
+@pytest.mark.parametrize("url, want", [
+    ("https://www.cnn.com/2025/04/04/business/china-us-tariffs/index.html", "2025-04-04"),
+    ("https://www.bloomberg.com/news/articles/2025-04-04/copper-set-for-weekly-slide", "2025-04-04"),
+    ("https://www.nbclosangeles.com/news/business/money-report/china-to-impose/3670218/", None),
+    ("https://example.com/2025/13/40/x", None),
+    ("https://example.com/a?d=2025-04-04", None),     # the query string is not the link's path
+])
+def test_the_date_in_a_link(url, want):
+    from mca.brief.render import link_date
+
+    assert link_date(url) == want
+
+
+def test_a_source_shows_the_date_from_its_link_when_search_gave_none(pack):
+    d = _draft(pack)
+    d["sources"] = [{"url": "https://www.cnn.com/2025/04/04/business/x/index.html", "title": "A", "publisher": "CNN"}]
+    r = render(d, pack, source_dates={})
+    assert (r.sources[0]["date"], r.sources[0]["date_status"]) == ("2025-04-04", "from the link")
+    assert "CNN, “A”, April 4, 2025 (date from the link), https://www.cnn.com" in r.text()
+    r = render(d, pack, source_dates={d["sources"][0]["url"]: "2025-04-03"})   # the search's own date wins
+    assert (r.sources[0]["date"], r.sources[0]["date_status"]) == ("2025-04-03", "confirmed")
+    d["sources"][0]["url"] = "https://example.com/story"
+    assert render(d, pack, source_dates={}).sources[0]["date_status"] == "not confirmed"
+
+
+def test_the_day_cause_comes_before_the_cards_and_follows_the_cause_rules(pack):
+    from mca.brief.validate import validate
+
+    d = _draft(pack)
+    d["day_cause"] = {"reported": "China announced retaliatory tariffs {{source:1}}.", "reading": "",
+                      "basis": "reported", "cause_type": "government_policy",
+                      "channel": "The tariffs raised the odds of a slowdown.", "channel_sourced": False,
+                      "via": ["rates"], "cause_time": {"source": 1, "at": pack["date"], "precision": "day"}}
+    for c in d["cards"]:
+        c["relation_to_day"] = "with_day"
+    v = validate(d, pack)
+    assert v["ok"], v["errors"]
+    r = render(d, pack)
+    lines = r.text().splitlines()
+    assert lines[4] == "What drove the day: China announced retaliatory tariffs [1]."
+    assert lines[5] == "Our reading, not confirmed by a source: The tariffs raised the odds of a slowdown."
+    assert lines[6] == "[Cause reported by a cited source]" and lines[8].startswith("1. ")
+    assert r.to_dict()["day_cause"]["cause_type"] == "government_policy"
+    assert r.day_cause["cause_fit"]["verdict"] == "unchecked"
+    # a company type, or a card's fact, is not the day's
+    bad = {**d, "day_cause": {**d["day_cause"], "cause_type": "own_results"}}
+    assert any(e["where"] == "day_cause.cause_type" for e in validate(bad, pack)["errors"])
+    cid = pack["cards"][0]["id"]
+    bad = {**d, "day_cause": {**d["day_cause"], "reported": f"{{{{fact:{cid}.move}}}}. Tariffs {{{{source:1}}}}."}}
+    assert "day_facts" in {e["rule"] for e in validate(bad, pack)["errors"]}
+    # the shared rules: an event reported without a time, an unsourced reported sentence
+    bad = {**d, "day_cause": {k: v for k, v in d["day_cause"].items() if k != "cause_time"}}
+    assert [e["rule"] for e in validate(bad, pack)["errors"]] == ["cause_type"]
+    bad = {**d, "day_cause": {**d["day_cause"], "reported": "Tariffs were announced."}}
+    assert {"unsourced_report", "basis"} <= {e["rule"] for e in validate(bad, pack)["errors"]}
+    # missing
+    bad = {k: v for k, v in d.items() if k != "day_cause"}
+    assert "day_cause" in {e["rule"] for e in validate(bad, pack)["errors"]}
+
+
+def test_each_card_says_how_it_relates_to_the_day(pack):
+    from mca.brief.validate import validate
+
+    d = _draft(pack)                       # the day's cause is none_found, every card no_day_driver
+    assert validate(d, pack)["ok"]
+    d["cards"][0]["relation_to_day"] = "with_day"
+    assert "relation_to_day" in {e["rule"] for e in validate(d, pack)["errors"]}
+    del d["cards"][0]["relation_to_day"]
+    assert any("missing" in e["detail"] for e in validate(d, pack)["errors"] if e["rule"] == "relation_to_day")
+    d["cards"][0]["relation_to_day"] = "sideways"
+    assert any(e["where"].endswith("relation_to_day") and e["rule"] == "render" for e in validate(d, pack)["errors"])
