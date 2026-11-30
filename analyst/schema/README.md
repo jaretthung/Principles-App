@@ -282,3 +282,8 @@ Then re-save each day saved before it, once: 2026-11-24 and 2026-11-27. Run
 the Daily close workflow by hand for each date. The re-save stores the pack
 hash, and for 11-24 it also fills the 30-minute event reactions the first run
 missed. It is idempotent.
+
+Until a day is re-saved, its row has no `pack_hash`, and `save_brief` refuses
+it ("no stored pack_hash ... re-save the day first"), so no brief can be
+stored against a pack it cannot name. Nothing is written and no row lock is
+left behind.

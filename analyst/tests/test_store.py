@@ -202,6 +202,39 @@ def test_cache_store_saves_a_brief(tmp_path, panel, plants):
     assert stored.startswith("sha256:") and out["rendered"]["pack_hash"] == stored
 
 
+def test_a_pack_without_a_stored_hash_takes_no_brief(pg_url, tmp_path, panel, plants):
+    """V4. A brief rendered from a pack with no stored hash could not show which pack it was checked against."""
+    from mca.brief import sample
+    from mca.pipeline import run_day
+
+    res = run_day(panel, plants.quiet[0])
+    draft = sample.sample_draft(json.loads(json.dumps(res.data_pack())))
+    s = st.PgStore(pg_url)
+    s.save_day(res, "report")
+    with s.conn.cursor() as cur:
+        cur.execute("update briefs set pack_hash = null, draft = null where date = %s", (res.date.date(),))
+    s.conn.commit()
+    with pytest.raises(RuntimeError, match="no stored pack_hash"):
+        s.save_brief(res.date.date(), draft)
+    import psycopg
+
+    assert s.conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE   # no row lock left behind
+    with s.conn.cursor() as cur:
+        cur.execute("select draft, rendered, status from briefs where date = %s", (res.date.date(),))
+        assert cur.fetchone()[:2] == (None, None)
+    s.conn.commit()
+    s.save_day(res, "report")   # re-saving the day stores the hash; then the brief saves
+    assert s.save_brief(res.date.date(), draft)["ok"]
+    s.close()
+
+    c = st.CacheStore(tmp_path)
+    c.save_day(res, "report")
+    (tmp_path / "results" / f"{res.date.date()}.pack_hash").unlink()
+    with pytest.raises(RuntimeError, match="no stored pack_hash"):
+        c.save_brief(res.date, draft)
+    assert not (tmp_path / "results" / f"{res.date.date()}.brief.json").exists()
+
+
 def test_save_day_works_before_the_brief_migration(panel, plants):
     """The live database runs the daily job before 20261129000400 is applied."""
     import psycopg
