@@ -61,6 +61,15 @@ export function YourCall({ instruments, benchmarks, enabled }: YourCallProps) {
     <section className="call" aria-labelledby={`${id}-title`} data-testid="your-call">
       <h3 id={`${id}-title`}>Your call</h3>
       <p className="quiet-line">Before reading why: where does it go from here?</p>
+      {hide !== null && (
+        <label className="call__hide">
+          <input
+            type="checkbox" checked={hide} data-testid="hide-why"
+            onChange={(e) => { setHide(e.target.checked); setHideWhy(e.target.checked); }}
+          />{" "}
+          Hide the explanation until I’ve written my call
+        </label>
+      )}
       {!enabled && (
         <p className="call__off" data-testid="call-disabled">
           Calls are recorded only on the live site. This copy shows synthetic data, so the form is switched off.
@@ -144,15 +153,6 @@ export function YourCall({ instruments, benchmarks, enabled }: YourCallProps) {
           <button type="submit" className="button button--primary">{pending ? "Recording…" : "Record my call"}</button>
         </fieldset>
 
-        {hide !== null && (
-          <label className="call__hide">
-            <input
-              type="checkbox" checked={hide} data-testid="hide-why"
-              onChange={(e) => { setHide(e.target.checked); setHideWhy(e.target.checked); }}
-            />{" "}
-            Hide the explanation until I’ve written my call
-          </label>
-        )}
       </form>
 
       <div aria-live="polite" className="call__status" data-testid="call-status">
