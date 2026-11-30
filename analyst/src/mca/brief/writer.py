@@ -61,6 +61,7 @@ MAX_CARDS = 8                             # also the pipeline's cap (config.max_
 MAX_SEARCHES = 20                         # the research step's hard cap on web searches
 CACHE = {"type": "ephemeral"}             # 5 minutes: a rewrite follows the first attempt within minutes
 # What the research step reads: what explains the cards, not the whole pack.
+NOT_FOR_MODEL = ("chart", "past_cases")   # card keys for the page only (model_view)
 RESEARCH_KEYS = ("date", "session", "cards", "events_today", "events_prior", "reactions", "news")
 WEB_SEARCH_TOOL = "web_search_20260209"   # the current version, with dynamic filtering of results
 RESEARCH_NOTES = "<<RESEARCH_NOTES>>"     # step 2's placeholder for step 1's text
@@ -170,9 +171,17 @@ On a day the pack's verdict calls quiet, say it was quiet; do not use alarm word
 record, a first or the biggest: a card's rarity fact says how extreme it was. Write one entry per card in the pack."""
 
 
+def model_view(pack: dict) -> dict:
+    """The pack as the model sees it: each card without NOT_FOR_MODEL (the chart and the past cases' windows
+    are for the page; about 20 KB a card the model has no use for, and past outcomes invite "history says")."""
+    return {**pack, "cards": [{k: v for k, v in c.items() if k not in NOT_FOR_MODEL}
+                              for c in pack.get("cards") or []]} if "cards" in pack else pack
+
+
 def research_pack(pack: dict) -> dict:
     """The research step's input: the cards and what can explain them (RESEARCH_KEYS), nothing else."""
-    return {k: pack[k] for k in RESEARCH_KEYS if k in pack}
+    view = model_view(pack)
+    return {k: view[k] for k in RESEARCH_KEYS if k in view}
 
 
 def search_cap(n_cards: int) -> int:
@@ -444,7 +453,7 @@ def facts_text(pack: dict) -> str:
 
 
 def _pack_text(pack: dict) -> str:
-    return f"Data pack for {pack['date']}:\n" + json.dumps(pack, separators=(",", ":"), ensure_ascii=False)
+    return f"Data pack for {pack['date']}:\n" + json.dumps(model_view(pack), separators=(",", ":"), ensure_ascii=False)
 
 
 def _with_fallbacks(body: dict, on: bool) -> dict:

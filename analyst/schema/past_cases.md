@@ -1,0 +1,53 @@
+# `past_cases` and `chart` in the data pack (for the web page)
+
+Code-only, no model: `analyst/src/mca/stats/past_cases.py`. Every card about one stored instrument (a card
+with a `ticker`) carries both. Pair and market cards carry neither. The writer strips both before any model
+call (`writer.model_view`).
+
+**These are single past cases, not a rate or a forecast.** Show the case's `label` with it. The cause of a
+past case is researched later, once, with hindsight. Until then `cause` is null, and the page shows
+`cause_status` ("not researched yet") while still showing the price window and the outcome.
+
+## `cards[i].chart`
+
+| field | meaning |
+|---|---|
+| `dates` | about 504 sessions (two years) of dates, oldest first, ending on the pack's day |
+| `closes` | adjusted closes on those dates, 4 significant figures |
+| `markers` | dates of the card's **own** past cases (relation `own`), to mark on the line |
+
+## `cards[i].past_cases`
+
+| field | meaning |
+|---|---|
+| `label` | "Past case, researched later with hindsight" |
+| `rule` | how cases were chosen, one paragraph: show it in a "how chosen" note |
+| `units` | what `pct`, `swings` and `swings_h` mean: show it as the chart's axis note |
+| `items` | up to 6 cases, own first (largest move first), then peers |
+| `today` | today's window: the same shape as a case's `window`, offsets -5..0 |
+| `note` | why `items` is empty, or null |
+
+Each item:
+
+| field | meaning |
+|---|---|
+| `ticker`, `date` | the instrument and the day of the past move |
+| `relation` | `own`, `industry_peer`, `sector_peer`, or `fund_stand_in` (a sector fund's largest members standing in for its holdings) |
+| `group` | the industry or sector name for peers; null for own |
+| `move` | `return` (fraction), `z` (in usual daily swings), `benchmark` (ticker or null), `benchmark_return`, `net_return` (return minus the benchmark's) |
+| `market_day`, `spy_z` | true when SPY itself moved 2+ usual daily swings that day. **Show `net_return` beside `return` on a market day**: a "similar move" may just be the market's |
+| `event` | a stored event that day (`event_key`, `name`, `date`, `time_et`) or null. Null for days over ~2 years old means "not known", not "no event" |
+| `outcome` | `swings_1`, `swings_5`, `swings_20`: the move from the case day's close h sessions on, in its usual daily swings (null if not yet known); `follow`, `give_back` (5 sessions on); `pending` |
+| `window` | `offsets` (-5..+20), `pct` (cumulative % from the prior close), `swings`, `benchmark_pct` (the benchmark on the same sessions), `complete`, `sessions_after` |
+| `cause`, `cause_status` | null and "not researched yet" for now; filled from the research table later |
+
+Windows use only closes up to the pack's day. A case under 20 sessions old has `complete: false`, and later
+days' packs carry a longer window. A stored pack is never rewritten.
+
+Aligned chart: draw each case's `pct` (or `swings`, to compare different stocks) against `offsets`, with
+`today` on the same axes. On a market day, also draw `benchmark_pct`.
+
+## Example
+
+`past_cases.example.json` is **synthetic** (`"synthetic": true`): one card from the generated test panel.
+It shows the shape only.

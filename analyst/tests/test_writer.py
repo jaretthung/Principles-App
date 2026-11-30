@@ -40,10 +40,14 @@ def test_two_calls_research_then_write(pack):
     assert fmt["schema"]["properties"]["cards"]["items"]["properties"]["id"]["enum"] == [c["id"] for c in pack["cards"]]
     assert write["messages"][0]["content"][1]["text"] == writer.facts_text(pack)
     assert writer.RESEARCH_NOTES in write["messages"][0]["content"][2]["text"]
-    # research reads the cards' part of the pack; write the whole pack; both compact
+    # research reads the cards' part of the pack; write the whole pack; both compact, both without the
+    # page-only card keys (chart, past cases)
     first = lambda b: json.loads(b["messages"][0]["content"][0]["text"].split("\n", 1)[1])
-    assert first(write) == json.loads(json.dumps(pack))
-    assert first(research) == json.loads(json.dumps({k: pack[k] for k in writer.RESEARCH_KEYS if k in pack}))
+    view = writer.model_view(pack)
+    assert {k for c in pack["cards"] for k in c} - {k for c in view["cards"] for k in c} == set(writer.NOT_FOR_MODEL)
+    assert {k: v for k, v in view.items() if k != "cards"} == {k: v for k, v in pack.items() if k != "cards"}
+    assert first(write) == json.loads(json.dumps(view))
+    assert first(research) == json.loads(json.dumps({k: view[k] for k in writer.RESEARCH_KEYS if k in view}))
     assert "glance" in pack and "glance" not in first(research) and first(research)["cards"] == first(write)["cards"]
     # no sampling parameters (refused on the current API version)
     for b in (research, write):
