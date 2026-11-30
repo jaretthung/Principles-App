@@ -99,3 +99,17 @@ def test_the_section_covers_only_the_days_tracked_releases_and_lists_gaps():
     assert sp.build(DAY, [{"event_key": "FOMC"}], fetch)["note"] == "no tracked release today"
     off = sp.build(DAY, ev, None)
     assert off["items"] == [] and {m["reason"] for m in off["missing"]} == {"not fetched (stored data only)"}
+
+
+def test_the_release_revises_last_periods_print_and_the_table_says_by_how_much():
+    levels = [100.0 + 2 * k for k in range(30)]
+    rows = _monthly(levels, revise_by=1.0)
+    out = sp.build(DAY, [{"event_key": "HOUSING_STARTS"}], lambda sid, day: rows)
+    (item,) = out["items"]
+    # A level: last month was first printed at levels[-2] and is revised up by 1 in today's release.
+    assert item["previous"] == levels[-2] and item["previous_now"] == levels[-2] + 1 and item["revision"] == 1.0
+    ch = sp.build(DAY, [{"event_key": "JOBS"}], lambda sid, day: rows)["items"]
+    payems = next(i for i in ch if i["series"] == "PAYEMS")
+    # A change: last month's first-printed change was +1 (against a revised prior); as published today it is
+    # levels[-2] + 1 - (levels[-3] + 1) = +2.
+    assert payems["previous"] == 1.0 and payems["previous_now"] == 2.0 and payems["revision"] == 1.0

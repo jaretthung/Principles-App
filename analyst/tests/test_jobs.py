@@ -906,7 +906,7 @@ def test_the_daily_pack_carries_conditions_and_surprises_and_a_reanalysis_keeps_
     assert sorted(calls["surprises"]) == [("CPIAUCSL", str(day)), ("CPILFESL", str(day))]
     assert [i["series"] for i in sur["items"]] == ["CPIAUCSL", "CPILFESL"]
     assert sur["items"][0]["first_print"] == pytest.approx(0.2) and sur["items"][0]["released"] == str(day)
-    assert not {"conditions", "surprises"} & set(writer.model_view(store.load_pack(day)))   # not in the facts
+    assert not {"conditions", "surprises", "event_explainers"} & set(writer.model_view(store.load_pack(day)))   # not in the facts
     # A series the store holds no row for is fetched from two years back; a stored one from the usual 30 days.
     first = pd.Timestamp(jobs.today_et() - pd.Timedelta(days=jobs.FIRST_SIGHT_DAYS))
     assert pd.Timestamp(starts["T10Y3M"][0]) <= first and pd.Timestamp(starts["DGS2"][0]) > first
@@ -915,3 +915,10 @@ def test_the_daily_pack_carries_conditions_and_surprises_and_a_reanalysis_keeps_
     jobs.analyse(s, store, day, log_fn=lambda *_: None)
     assert len(calls["alfred"]) == n and store.load_pack(day)["conditions"] == cond
     assert len(calls["surprises"]) == 2 and store.load_pack(day)["surprises"] == sur
+    # The event explainers follow the surprises read from ALFRED, and a re-analysis rebuilds the same ones.
+    ex = store.load_pack(day)["event_explainers"]
+    cpi = next(i for i in ex["items"] if i["event_key"] == "CPI")
+    assert cpi["id"] == f"cpi-{day}" and cpi["status"] == "pass" and cpi["expectations"]["basis"] == "proxy"
+    assert [r["series"] for r in cpi["outcome"]["rows"]] == ["CPIAUCSL", "CPILFESL"]
+    assert cpi["outcome"]["rows"][1]["first_print"] == sur["items"][1]["first_print"]
+    assert ex == json.loads(json.dumps(ex)) and store.load_pack(day)["event_explainers"] == ex

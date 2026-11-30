@@ -15,7 +15,7 @@ from .config import Settings
 from .data import eodhd, finnhub, fomc, fred, gdelt, sp500, stooq, tiingo, treasury
 from .data.http import ClientError, SourceError
 from .panel import MACRO_SERIES
-from .pipeline import DailyResult, attach_timing, run_day
+from .pipeline import DailyResult, attach_timing, rebuild_explainers, run_day
 from .report import render
 from .stats import benchmark, quality, timing
 from .stats import events as ev_stats
@@ -406,6 +406,7 @@ def attach_alfred(s: Settings, res: DailyResult, panel, log_fn=print) -> None:
         failed = [m["series"] for m in sec.get("missing", []) if m["reason"].startswith("fetch failed")]
         if failed:
             log_fn(f"  {name}: ALFRED failed for {', '.join(failed)} (listed in the pack)")
+    rebuild_explainers(res, panel)   # the outcomes and verdicts follow the surprises just read
 
 
 def stored_held_back(pack: dict) -> dict[str, str]:
@@ -426,6 +427,7 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
     for sec in ("conditions", "surprises"):
         if pack.get(sec):
             setattr(res, sec, pack[sec])
+    rebuild_explainers(res, panel)   # from the stored surprises: the same outcomes, today's code
     # Nothing is fetched here, so the day is only as complete as the run that fetched it said.
     old = pack.get("completeness")
     res.completeness = old or {"complete": None, "reasons": ["re-analysed from stored data; completeness not recorded"]}
