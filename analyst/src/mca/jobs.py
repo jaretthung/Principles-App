@@ -155,14 +155,23 @@ def bootstrap(s: Settings, store: Store, years: int = 30, tickers: list[str] | N
     update_events(s, store, today_et() - timedelta(days=730), today_et() + timedelta(days=90), set(meta.index), log_fn)
 
 
+FIRST_SIGHT_DAYS = 730
+
+
 def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: bool = False,
                  issues: list[str] | None = None) -> None:
-    """`issues` collects what failed (GDELT is left out: its gap is reported in the pack's news section)."""
+    """`issues` collects what failed (GDELT is left out: its gap is reported in the pack's news section).
+
+    A series the store holds no row for (one just added to MACRO_SERIES) is fetched from FIRST_SIGHT_DAYS back,
+    once: the conditions panel's 12-month change needs a year of history, and no backfill run is needed."""
     issues = issues if issues is not None else []
     frames = []
+    stored = store.macro_stored(MACRO_SERIES)
+    first_sight = min(start, today_et() - timedelta(days=FIRST_SIGHT_DAYS))
     for sid in MACRO_SERIES:
         try:
-            frames.append(macro_long(fred.series(sid, s.fred_key, start).to_frame(sid), "fred"))
+            since = start if sid in stored else first_sight
+            frames.append(macro_long(fred.series(sid, s.fred_key, since).to_frame(sid), "fred"))
         except SourceError as e:
             log_fn(f"  FRED {sid}: {e}")
             issues.append(_failed(f"FRED series {sid}", e))
@@ -376,6 +385,24 @@ def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path
     return res
 
 
+def attach_conditions(s: Settings, res: DailyResult, panel, log_fn=print) -> None:
+    """The conditions panel with its revised series read from ALFRED as of the day (about 10 free requests).
+    Without a FRED key the pack keeps run_day's panel, revised series listed as not fetched. A failed series is
+    listed in the panel; it never makes the day incomplete (the panel is not scored)."""
+    if not s.fred_key:
+        return
+    from . import conditions
+
+    try:
+        res.conditions = conditions.build(panel, res.date, conditions.alfred_fetch(s.fred_key))
+    except Exception as e:  # noqa: BLE001 - a reporting aid must never stop the day's save
+        log_fn(f"  conditions panel: revised series not read ({type(e).__name__})")
+        return
+    failed = [m["series"] for m in res.conditions.get("missing", []) if m["reason"].startswith("fetch failed")]
+    if failed:
+        log_fn(f"  conditions panel: ALFRED failed for {', '.join(failed)} (listed in the panel)")
+
+
 def stored_held_back(pack: dict) -> dict[str, str]:
     """The names the run that saved `pack` held back. A pack saved before `held_back` was stored lists them in
     data_quality with the screen's suspects; holding all of those back again is safe (the screen finds its own)."""
@@ -390,6 +417,9 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
     panel = store.load_panel(intraday_day=day)
     pack = store.load_pack(day) or {}
     res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack))
+    # Nothing is fetched here: the stored panel's revised series (read from ALFRED by the run that saved it) stay.
+    if pack.get("conditions"):
+        res.conditions = pack["conditions"]
     # Nothing is fetched here, so the day is only as complete as the run that fetched it said.
     old = pack.get("completeness")
     res.completeness = old or {"complete": None, "reasons": ["re-analysed from stored data; completeness not recorded"]}
@@ -404,6 +434,7 @@ def recompute(s: Settings, store: Store, day) -> DailyResult:
     res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack))
     res.completeness = pack.get("completeness") or {
         "complete": None, "reasons": ["re-analysed from stored data; completeness not recorded"]}
+    attach_conditions(s, res, panel)   # ALFRED as of the day: the same values the day's own run read
     attach_timing(res, panel, store.load_sessions(res.date, timing.tickers_needed(res.cards)))
     old = {c.get("id"): c.get("timing") for c in pack.get("cards", [])}
     for c in res.cards:
@@ -493,6 +524,7 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
         fetch_intraday(s, store, day, ev_stats.REACTION_PANEL, log_fn, issues)
         panel = store.load_panel(intraday_day=day)
     res = run_day(panel, day, s, with_relationships=True, held_back=held_back)
+    attach_conditions(s, res, panel, log_fn)
     # Bars for every card's instrument and each own_way driver, fetched before the
     # day is saved so the stored pack carries each card's timing.
     fetch_intraday(s, store, day, timing.tickers_needed(res.cards), log_fn, issues)
