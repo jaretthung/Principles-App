@@ -40,6 +40,8 @@ test("a call is recorded, said back in words, and listed under Your calls", asyn
 
   await call.getByRole("link", { name: "See your calls" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Your calls" })).toBeVisible();
+  // A client-side navigation commits the title a frame after the page; wait before axe.
+  await expect(page).toHaveTitle("Your calls | Market Close Analyst");
   const rows = page.getByTestId("call-row");
   await expect(rows.filter({ hasText: "ACN to beat SPY over 20 sessions" }).first()).toContainText("Not started yet");
   await expect(rows.filter({ hasText: "SMH to beat SPY over 5 sessions" })).toContainText("Hit, +1.84 pts vs SPY");

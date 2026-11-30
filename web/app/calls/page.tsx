@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { configOrError } from "@/lib/config";
 import { listCalls } from "@/lib/calls-read";
 import { MIN_SCORED, callMoveText, callStanding, callText, causeTypeText, runningRecord, type RecordLine } from "@/lib/calls";
 import { num } from "@/lib/format";
 import { mediumDate } from "@/lib/format";
 
-export const metadata: Metadata = { title: "Your calls" };
+/** The layout shows a configuration error in place of the page; the title says so too. */
+export function generateMetadata(): Metadata {
+  return { title: "error" in configOrError() ? "Not set up" : "Your calls" };
+}
 
 /** Every call the reader has recorded, newest first. Read only: a call is never edited or deleted. */
 export default async function CallsPage() {

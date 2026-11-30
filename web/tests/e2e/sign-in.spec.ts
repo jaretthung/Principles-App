@@ -168,7 +168,7 @@ test("a day with no written brief puts its cards in the first screen, not below 
 });
 
 test("a live server with a setting missing shows nothing but the problem", async ({ page }) => {
-  for (const path of ["/days", "/days/2024-07-16", "/sign-in"]) {
+  for (const path of ["/days", "/days/2024-07-16", "/sign-in", "/calls"]) {
     await page.goto(`http://localhost:3102${path}`);
     await expect(page.getByTestId("config-error")).toContainText("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are not set");
     await expect(page).toHaveTitle("Not set up | Market Close Analyst");

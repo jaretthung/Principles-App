@@ -79,6 +79,7 @@ test("Your calls says there are none on the synthetic copy", async ({ page }) =>
   await page.goto("/days");
   await page.getByRole("link", { name: "Your calls" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Your calls" })).toBeVisible();
+  await expect(page).toHaveTitle("Your calls | Market Close Analyst");
   await expect(page.getByTestId("calls-off")).toBeVisible();
   await expectNoA11yViolations(page);
 });
