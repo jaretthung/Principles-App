@@ -17,8 +17,8 @@ Errors (the brief is rejected):
 - a card's text using another card's facts or references, or any prose using
   `pack.cards` (rule cross_card);
 - a card's what_happened without its kind's lead fact (lead_fact);
-- how facts sit in sentences (attribution.py): each a whole sentence or a
-  clause set off by , ; : and/as/while/but (fact_frame); one card's facts per
+- how facts sit in sentences (attribution.py): a sentence with a fact holds
+  only facts joined by , ; : and/as/while/but, and sources (fact_frame); one card's facts per
   sentence, or the pack's only (mixed_facts); no instrument named beside facts
   that are not about it (unowned_name);
 - an explanation marked "reported" that cites no source;

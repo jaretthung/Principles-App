@@ -177,7 +177,7 @@ def test_cache_store_saves_a_brief(tmp_path, panel, plants):
     s.save_day(res, "report")
     v = s.save_brief(res.date, sample.sample_draft(json.loads(json.dumps(res.data_pack()))))
     out = json.loads((tmp_path / "results" / f"{res.date.date()}.brief.json").read_text())
-    assert v["ok"] and out["status"] == "validated" and out["text_final"].startswith("A quiet day")
+    assert v["ok"] and out["status"] == "validated" and "expected by chance" in out["text_final"].splitlines()[0]
     stored = (tmp_path / "results" / f"{res.date.date()}.pack_hash").read_text().strip()
     assert stored.startswith("sha256:") and out["rendered"]["pack_hash"] == stored
 

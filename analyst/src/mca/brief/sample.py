@@ -75,19 +75,19 @@ def card_text(card: dict) -> dict:
 def sample_draft(pack: dict, example_source: bool = False, inferred: bool = False, watch_next: bool = False) -> dict:
     ch = pack["chance"]
     cards = [card_text(c) for c in pack.get("cards", [])]
-    word = {"quiet": "A quiet day", "busy": "A busy day", "unusual": "An unusual day"}[ch["verdict"]]
-    headline = f"{word}: {{{{fact:pack.verdict}}}}"
+    # A sentence with a fact holds only facts (attribution rule 1), so the verdict stands alone and
+    # the leading card is named in a sentence of its own.
+    headline = "{{fact:pack.verdict}}."
     if cards and ch["verdict"] != "quiet":
         first = pack["cards"][0]
-        headline += f", led by {{{{card:{first['id']}.display}}}}"
-    headline += "."
+        headline += f" Leading: {{{{card:{first['id']}.display}}}}."
     summary = ""
     if any(g.get("ticker") == "SPY" for g in pack.get("glance", [])):
         summary = "{{fact:pack.glance.SPY.move}}. "
     if ch["verdict"] == "quiet":
         summary += "Nothing today stood out from what chance alone would produce. "
     elif cards:
-        summary += f"The strongest signal: {cards[0]['title']}. "
+        summary += f"The strongest signal: {{{{card:{pack['cards'][0]['id']}.display}}}}. "
     summary += "This is a made-up market used for testing."
     sources = []
     if example_source and cards:
@@ -104,7 +104,7 @@ def sample_draft(pack: dict, example_source: bool = False, inferred: bool = Fals
         cards[0]["basis"] = "inferred"
     nxt = ""
     if watch_next:
-        nxt = ("Today, {{fact:pack.verdict}}; a second day well above chance would say more than this one.")
+        nxt = "{{fact:pack.verdict}}. A second day well above chance would say more than this one."
     return {"date": pack["date"], "headline": headline, "summary": summary, "cards": cards,
             "watch_next": nxt, "sources": sources}
 

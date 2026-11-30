@@ -53,6 +53,22 @@ def test_the_last_entry_runs_to_midnight_new_york_then_hands_the_day_to_the_watc
         assert gate.decide(midnight + timedelta(minutes=m), "schedule", E23).watch_args == []
 
 
+@pytest.mark.parametrize("day", [datetime(2026, 12, 8, tzinfo=UTC), datetime(2026, 7, 7, tzinfo=UTC)])
+def test_the_final_entry_is_late_at_every_new_york_hour_before_18(day):
+    """F5. GitHub can start the final entry many hours late. Any New York hour from 00 to 17 is after
+    midnight of the scored day (not only 00 to 05), so it never runs as the final entry and hands the day to
+    the watchdog; 18 to 23 is still the scored evening."""
+    for h in range(24):
+        for minute in (0, 59):
+            ny = day.astimezone(gate.NEW_YORK).replace(hour=h, minute=minute)
+            d = gate.decide(ny, "schedule", E00)
+            if h < gate.FIRST_HOUR:
+                assert not d.go and d.args == [] and d.watch_args == ["--late-final"], (ny, d.message)
+                assert "after midnight" in d.message
+            else:
+                assert d.go and "--final" in d.args and d.watch_args == [], (ny, d.message)
+
+
 def test_a_run_by_hand_always_goes_and_is_final():
     noon = datetime(2026, 12, 7, 17, 0, tzinfo=UTC)
     assert gate.decide(noon, "workflow_dispatch").args == ["run", "--reports", "reports", "--final"]

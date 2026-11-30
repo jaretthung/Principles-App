@@ -22,8 +22,8 @@ fact and the path (`resolve`). The writer's instructions list the available
 facts already rendered (writer.py), so it can only pick from what is true.
 
 The validator (validate.py, attribution.py) then checks how facts are placed:
-each fact is a whole sentence or a clause set off by , ; : or by "and", "as",
-"while", "but"; one sentence holds one card's facts, or pack facts only; and a
+a sentence with a fact holds only facts, joined by , ; : or by "and", "as",
+"while", "but", and {{source:N}}; one sentence holds one card's facts, or pack facts only; and a
 card's what_happened carries its kind's lead fact (LEAD).
 """
 

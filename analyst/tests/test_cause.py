@@ -124,7 +124,7 @@ def test_bad_cause_times_are_problems(ct, problem):
 
 
 def _draft(basis="reported", cause_time=None) -> dict:
-    card = {"id": "size-tsla", "title": "Tesla moved", "what_happened": "A big move: {{fact:size-tsla.move}}.",
+    card = {"id": "size-tsla", "title": "Tesla moved", "what_happened": "{{fact:size-tsla.move}}.",
             "explanation": "Earnings {{source:1}}." if basis != "unexplained" else "No cause found.",
             "basis": basis}
     if cause_time is not None:

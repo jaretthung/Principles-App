@@ -7,12 +7,16 @@ something else ("unlike TLT, which {{fact}}", "{{fact}}'s", "in {{fact}}"), or
 putting two cards' facts side by side so the reader compares them. The rules,
 per sentence:
 
-1. a fact is a whole sentence, or a clause set off by , ; : or by "and", "as",
-   "while" or "but" (rule fact_frame);
+1. a sentence that holds a fact holds nothing but facts, the fixed connectives
+   between them (, ; : and "and", "as", "while", "but") and {{source:N}}: no
+   model words before, between or after (rule fact_frame). A word beside a fact
+   can attach its number to another subject ("Broadcom, Micron and {{fact}}"),
+   and no list of names can close that; the model's prose goes in sentences of
+   its own;
 2. one sentence holds one card's facts, or the pack's facts only (mixed_facts);
 3. an instrument named in a sentence with facts that belong to instruments is
-   one of those instruments (unowned_name): "SPY fell" beside HYG's fact names
-   SPY with no number of its own.
+   one of those instruments (unowned_name). Rule 1 already keeps names out of
+   fact sentences; this stays as a second check.
 
 A name is a name reference (a card's `.display` or `.ticker`, a pair member, a
 driver, a pack record's `.ticker`) or a ticker, instrument or company name typed
@@ -25,13 +29,11 @@ words in such sentences for a person to read.
 from __future__ import annotations
 
 import re
+from itertools import pairwise
 from typing import Any
 
 from .refs import SEGMENT, SELECTOR, RefError, parse
 
-# What may set a fact off from the rest of its sentence.
-CONNECTIVE_BEFORE = re.compile(r"(?:^|[,;:]|(?:^|[\s,;:])(?:and|as|while|but))\s*$", re.I)
-CONNECTIVE_AFTER = re.compile(r"^\s*(?:$|[.!?,;:]|(?:and|as|while|but)(?:\s|$))", re.I)
 # A sentence ends at . ! or ? (and any closing quote or bracket) before a space and a capital, or at the end.
 # "U.S. stocks" stays one sentence; "the U.S. Every fund ..." splits, a false rejection accepted.
 SENT_END = re.compile(r"[.!?]+[\"”’')\]]*(?=\s+[^a-z\s]|\s*$)")
@@ -240,40 +242,67 @@ def sentences(segs: list[dict], pack: dict, cards: dict[str, dict], names: Names
     return [x for x in out if x["events"] or x["plain"].strip()]
 
 
+# Between two facts: a connective and nothing else. After the last: the end of the sentence.
+_JOIN = re.compile(r"^\s*(?:[,;:]\s*(?:(?:and|as|while|but)\s+)?|(?:and|as|while|but)\s+)$", re.IGNORECASE)
+_END = re.compile(r"^\s*(?:[.!?]+[\"”’')\]]*)?\s*$")
+_RULE = ("a sentence with a fact holds only facts, joined by , ; : or \"and\", \"as\", \"while\", \"but\", "
+         "and {{source:N}}: put your own words in a sentence of their own")
+
+
+def _is_source(seg: dict) -> bool:
+    return seg.get("ref", "").replace(" ", "").startswith("{{source:")
+
+
+def _fact_sentences(segs: list[dict]) -> list[list]:
+    """The segments sentence by sentence, as pieces: ("fact", seg), ("ref", seg) or ("text", str). Sources
+    are dropped: they may stand anywhere in a fact sentence."""
+    out: list[list] = [[]]
+    for s in segs:
+        if "facts" in s:
+            out[-1].append(("fact", s))
+        elif "ref" in s:
+            if not _is_source(s):
+                out[-1].append(("ref", s))
+        else:
+            text, pos = s["text"], 0
+            for m in SENT_END.finditer(text):
+                out[-1].append(("text", text[pos:m.end()]))
+                out.append([])
+                pos = m.end()
+            if text[pos:]:
+                out[-1].append(("text", text[pos:]))
+    return [x for x in out if any(k == "fact" for k, _ in x)]
+
+
 def frame_problems(segs: list[dict]) -> list[str]:
-    """Each fact set off as a sentence or a clause: the text just before it ends a sentence, or ends with
-    , ; : and/as/while/but; the text just after it ends the sentence, or starts with one of those."""
+    """Each sentence with a fact: nothing before the first fact, a connective alone between facts, the end of
+    the sentence after the last, and no other reference anywhere in it."""
     out = []
-    for i, s in enumerate(segs):
-        if "facts" not in s:
+    for sent in _fact_sentences(segs):
+        # merge neighbouring text pieces (a dropped source splits them)
+        pieces: list = []
+        for k, v in sent:
+            if k == "text" and pieces and pieces[-1][0] == "text":
+                pieces[-1] = ("text", pieces[-1][1] + v)
+            else:
+                pieces.append((k, v))
+        refs = [v["ref"] for k, v in pieces if k == "ref"]
+        if refs:
+            out.append(f"{', '.join(refs)} in a sentence with a fact: {_RULE}")
             continue
-        prev = segs[i - 1] if i else None
-        nxt = segs[i + 1] if i + 1 < len(segs) else None
-        if prev is not None and "ref" in prev:
-            out.append(f"{s['ref']} follows {prev['ref']} with nothing between: set it off with , ; : or "
-                       "\"and\", \"as\", \"while\", \"but\"")
-        elif prev is not None:
-            t = prev["text"]
-            tail = "" if t.rstrip().endswith((".", "!", "?")) else SENT_END.split(t)[-1]
-            if not tail.strip() and t == tail and i >= 2 and "ref" in segs[i - 2]:
-                out.append(f"{s['ref']} follows {segs[i - 2]['ref']} with only a space between: set it off with "
-                           ", ; : or \"and\", \"as\", \"while\", \"but\"")
-            elif tail.strip() and not CONNECTIVE_BEFORE.search(tail):
-                out.append(f"“{tail.strip()[-40:]} {s['ref']}”: a fact is a whole sentence or a clause set off by "
-                           ", ; : or \"and\", \"as\", \"while\", \"but\"; never inside a possessive, a relative "
-                           "clause or after a preposition")
-        if nxt is not None and "ref" in nxt:
-            if "facts" in nxt:
-                continue          # reported once, as the next fact's "follows"
-            out.append(f"{nxt['ref']} follows {s['ref']} with nothing between: set it off with , ; : or "
-                       "\"and\", \"as\", \"while\", \"but\"")
-        elif nxt is not None and not nxt["text"].strip() and i + 2 < len(segs):
-            if "facts" not in segs[i + 2]:   # fact, space, fact: reported once, as the next fact's "follows"
-                out.append(f"{segs[i + 2]['ref']} follows {s['ref']} with only a space between: set it off with "
-                           ", ; : or \"and\", \"as\", \"while\", \"but\"")
-        elif nxt is not None and not CONNECTIVE_AFTER.search(nxt["text"]):
-            out.append(f"“{s['ref']}{nxt['text'][:40]}”: after a fact comes the end of the sentence, or , ; : or "
-                       "\"and\", \"as\", \"while\", \"but\" (no possessive, no \"after\" or \"before\")")
+        facts_at = [i for i, (k, _) in enumerate(pieces) if k == "fact"]
+        first, last = facts_at[0], facts_at[-1]
+        lead = "".join(v for k, v in pieces[:first] if k == "text")
+        if lead.strip():
+            out.append(f"“{lead.strip()[-40:]} {pieces[first][1]['ref']}”: {_RULE}")
+        for a, b in pairwise(facts_at):
+            between = "".join(v for k, v in pieces[a + 1:b] if k == "text")
+            if not _JOIN.match(between):
+                what = "nothing" if not between.strip() else f"“{between.strip()[:40]}”"
+                out.append(f"{pieces[b][1]['ref']} follows {pieces[a][1]['ref']} with {what} between: {_RULE}")
+        tail = "".join(v for k, v in pieces[last + 1:] if k == "text")
+        if not _END.match(tail):
+            out.append(f"“{pieces[last][1]['ref']}{tail[:40]}”: {_RULE}")
     return out
 
 

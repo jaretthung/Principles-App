@@ -744,7 +744,7 @@ class _Status:
 def test_the_watchdog_checks_the_previous_nyse_trading_day(now, prev):
     lines = []
     store = _Status({prev: "complete"})
-    assert jobs.watchdog(store, now, lines.append) == 0
+    assert jobs.watchdog(store, now, lines.append, since=prev) == 0
     assert store.asked == [prev] and lines == [f"Watchdog: {prev}, the previous trading day, is saved complete."]
 
 
@@ -764,11 +764,55 @@ def test_a_late_final_entry_is_named_only_when_it_was_yesterdays():
     assert jobs.watchdog(_Status({}), tue_0001, lines.append, late_final=True) == 1
     assert "2026-11-30" in lines[0] and "final schedule entry started after midnight" in lines[0]
     # yesterday saved complete by an earlier entry: a late final entry is no reason for red
-    assert jobs.watchdog(_Status({date(2026, 11, 30): "complete"}), tue_0001, lines.append, late_final=True) == 0
+    assert jobs.watchdog(_Status({date(2026, 11, 30): "complete", date(2026, 11, 27): "complete"}), tue_0001, lines.append, late_final=True) == 0
     # Saturday 00:01 after Good Friday: the day checked is Thursday, so the late entry is not named
     lines = []
-    assert jobs.watchdog(_Status({}), datetime(2026, 4, 4, 4, 1, tzinfo=UTC), lines.append, late_final=True) == 1
+    assert jobs.watchdog(_Status({}), datetime(2026, 4, 4, 4, 1, tzinfo=UTC), lines.append, late_final=True,
+                         since=date(2026, 4, 2)) == 1
     assert "2026-04-02" in lines[0] and "after midnight" not in lines[0]
+    # Tuesday 00:01 with Monday and Friday both missing: only Monday's line names the late entry
+    lines = []
+    assert jobs.watchdog(_Status({}), tue_0001, lines.append, late_final=True) == 1
+    assert [("after midnight" in x) for x in lines] == [True, False]
+    assert "2026-11-30" in lines[0] and "2026-11-27" in lines[1]
+    # Monday 00:01: the day checked is Friday, not yesterday (Sunday), so the late entry is not named
+    lines = []
+    assert jobs.watchdog(_Status({}), datetime(2026, 12, 7, 5, 1, tzinfo=UTC), lines.append, late_final=True,
+                         since=date(2026, 12, 4)) == 1
+    assert lines and "2026-12-04" in lines[0] and "after midnight" not in lines[0]
+
+
+def test_the_watchdog_scans_the_last_five_trading_days_and_names_each_bad_one():
+    """F3. A day missed earlier in the week keeps every run red until it is saved, not only the next run."""
+    now = datetime(2026, 12, 8, 23, 15, tzinfo=UTC)          # Tuesday 18:15 EST
+    week = [date(2026, 12, 7), date(2026, 12, 4), date(2026, 12, 3), date(2026, 12, 2), date(2026, 12, 1)]
+    store = _Status({d: "complete" for d in week})
+    lines = []
+    assert jobs.watchdog(store, now, lines.append) == 0
+    assert store.asked == week
+    assert lines == ["Watchdog: the last 5 trading days, 2026-12-01 to 2026-12-07, are saved complete."]
+    store = _Status({date(2026, 12, 7): "complete", date(2026, 12, 4): "complete", date(2026, 12, 3): None,
+                     date(2026, 12, 2): "complete", date(2026, 12, 1): "incomplete", date(2026, 11, 30): None})
+    lines = []
+    assert jobs.watchdog(store, now, lines.append) == 1
+    assert store.asked == week                                # a sixth day back is not checked
+    assert lines == [
+        ("::error::2026-12-03: a NYSE trading day in the last 5 is not saved. Run Actions > Daily close > Run "
+         "workflow with date 2026-12-03 (or `mca run --date 2026-12-03`). Exiting 1 so this run shows red."),
+        ("::error::2026-12-01: a NYSE trading day in the last 5 is saved incomplete. Run Actions > Daily close > "
+         "Run workflow with date 2026-12-01 (or `mca run --date 2026-12-01`). Exiting 1 so this run shows red.")]
+
+
+def test_the_watchdog_checks_nothing_before_the_first_day_the_job_saved():
+    store, lines = _Status({}), []
+    # Tuesday 2026-12-01: Monday and Friday 11-27; Thanksgiving is closed and 11-25 is before 11-27
+    assert jobs.watchdog(store, datetime(2026, 12, 1, 23, 15, tzinfo=UTC), lines.append) == 1
+    assert store.asked == [date(2026, 11, 30), date(2026, 11, 27)] and len(lines) == 2
+    # Friday 11-27 itself: the previous trading day is 11-25, before the first, so nothing is checked
+    store, lines = _Status({}), []
+    assert jobs.watchdog(store, datetime(2026, 11, 27, 22, 15, tzinfo=UTC), lines.append) == 0
+    assert store.asked == [] and lines == ["Watchdog: no trading day to check before 2026-11-27 and from 2026-11-27."]
+    assert jobs.WATCH_FROM == date(2026, 11, 27) and jobs.WATCH_DAYS == 5
 
 
 def test_the_watchdog_command_reads_only_the_day_status(tmp_path, monkeypatch, capsys):

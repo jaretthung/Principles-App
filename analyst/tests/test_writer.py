@@ -175,7 +175,7 @@ def test_a_day_with_no_cards_needs_no_model(pack):
     assert req["calls"] == [] and req["template"]["cards"] == []
     r = render(req["template"], quiet)
     head = "".join(seg["text"] for seg in r.fields["headline"])
-    assert r.problems == [] and head.startswith("A quiet day: ") and "{{" not in head, r.problems
+    assert r.problems == [] and "expected by chance" in head and "{{" not in head, r.problems
     assert validate(req["template"], quiet)["ok"]
     assert cost.estimate(req, "claude-opus-5-5")["high"]["usd"]["total"] == 0
     assert cost.plan(req, "claude-opus-5-5", 0.0) == {"send": False, "template": True, "high_usd": 0.0, "note": None}

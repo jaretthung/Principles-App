@@ -24,10 +24,11 @@ TEXT_RULES = (
     "Prose. Never type a number, percentage, price, count, date or time, in digits or in words (\"three of the "
     "eleven sectors\", \"a dozen stocks\", \"two days\" are typed counts). Numbers come only from facts: write "
     "{{fact:<name>}} and code writes the whole clause, its numbers and direction words included, exactly as the "
-    "list of facts available for the day shows it. Use only names from that list; a fact takes no format. Set each "
-    "fact off as a whole sentence, or as a clause after or before a comma, semicolon or colon, or the words and, as, "
-    "while, but; never inside a possessive, a relative clause or after a preposition (not \"HYG, which "
-    "{{fact:...}}\", \"in {{fact:...}}\", \"{{fact:...}}'s\", \"after {{fact:...}}\"). One sentence holds one "
+    "list of facts available for the day shows it. Use only names from that list; a fact takes no format. A sentence "
+    "with a fact holds only facts, joined by a comma, semicolon or colon or the words and, as, while, but, and "
+    "{{source:N}}: no other word before, between or after them (\"{{fact:...}}.\", \"{{fact:...}}, and "
+    "{{fact:...}}.\"; not \"Today, {{fact:...}}.\", \"Chips led: {{fact:...}}.\"). Put your own words in a "
+    "sentence of their own, with no fact in it. One sentence holds one "
     "card's facts, or the pack's facts only, and names no instrument its facts are not about. A card's what_happened "
     "states its lead fact (marked lead in the list); a card's text uses only its own facts and the pack's. Name an "
     "instrument by hand or with a name reference ({{card:<id>.display}}, {{card:<id>.lead.detail.driver}}, "
@@ -80,7 +81,7 @@ DRAFT_SCHEMA: dict[str, Any] = {
     "required": ["date", "headline", "summary", "cards", "watch_next", "sources"],
     "properties": {
         "date": {"type": "string", "description": "The data pack's date, copied exactly."},
-        "headline": {**_TEXT, "maxLength": 240, "description": "One sentence on the day. " + TEXT_RULES},
+        "headline": {**_TEXT, "maxLength": 240, "description": "One or two short sentences on the day. " + TEXT_RULES},
         "summary": {**_TEXT, "maxLength": 1500,
                     "description": "Two to four sentences. On a quiet day, say it was quiet. " + TEXT_RULES},
         "cards": {

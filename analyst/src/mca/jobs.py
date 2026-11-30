@@ -387,22 +387,40 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
     return finish(s, store, res, panel, reports_dir, log_fn)
 
 
-def watchdog(store: Store, now: datetime | None = None, log_fn=print, late_final: bool = False) -> int:
-    """Every Daily close run ends with this, whatever its gate decided: is the previous NYSE trading day (before
-    today's New York date) saved complete? If not, print a GitHub ::error:: naming the day and the by-hand
-    command, and return 1, so a missed or incomplete day turns the next run red. `late_final`: this run is
-    the last schedule entry and started after midnight in New York, so it did not finalise yesterday."""
+WATCH_DAYS = 5                  # trading days the watchdog looks back over
+WATCH_FROM = date(2026, 11, 27)  # the first day the daily job was meant to save; nothing before it is checked
+
+
+def watchdog(store: Store, now: datetime | None = None, log_fn=print, late_final: bool = False,
+             since: date = WATCH_FROM) -> int:
+    """Every Daily close run ends with this, whatever its gate decided: are the last WATCH_DAYS NYSE trading
+    days (before today's New York date, and not before `since`) saved complete? For each that is not, print
+    a GitHub ::error:: naming the day and the by-hand command, and return 1, so a missed or incomplete day
+    keeps the runs red for a week, not only the next one. `late_final`: this run is the last schedule entry
+    and started after midnight in New York, so it did not finalise yesterday."""
     today = today_et(now)
     prev = clock.previous_trading_day(today)
-    st = store.day_status(prev)
-    if st == "complete":
-        log_fn(f"Watchdog: {prev}, the previous trading day, is saved complete.")
+    days, d = [], today
+    for _ in range(WATCH_DAYS):
+        d = clock.previous_trading_day(d)
+        if d < since:
+            break
+        days.append(d)
+    if not days:
+        log_fn(f"Watchdog: no trading day to check before {today} and from {since}.")
         return 0
-    what = "not saved" if st is None else "saved incomplete"
-    late = ("The final schedule entry started after midnight in New York, too late to finalise it. "
-            if late_final and prev == today - timedelta(days=1) else "")
-    log_fn(f"::error::{prev}: the previous NYSE trading day is {what}. {late}Run Actions > Daily close > Run "
-           f"workflow with date {prev} (or `mca run --date {prev}`). Exiting 1 so this run shows red.")
+    bad = [(d, st) for d in days if (st := store.day_status(d)) != "complete"]
+    if not bad:
+        log_fn(f"Watchdog: {prev}, the previous trading day, is saved complete." if days == [prev] else
+               f"Watchdog: the last {len(days)} trading days, {days[-1]} to {prev}, are saved complete.")
+        return 0
+    for d, st in bad:
+        what = "not saved" if st is None else "saved incomplete"
+        which = "the previous NYSE trading day" if d == prev else f"a NYSE trading day in the last {WATCH_DAYS}"
+        late = ("The final schedule entry started after midnight in New York, too late to finalise it. "
+                if late_final and d == prev and prev == today - timedelta(days=1) else "")
+        log_fn(f"::error::{d}: {which} is {what}. {late}Run Actions > Daily close > Run workflow with date {d} "
+               f"(or `mca run --date {d}`). Exiting 1 so this run shows red.")
     return 1
 
 

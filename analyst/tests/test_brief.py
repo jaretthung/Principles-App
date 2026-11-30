@@ -17,7 +17,7 @@ def _draft(pack):
     lead = pack["cards"][0]
     return {
         "date": pack["date"],
-        "headline": "Chips broke from the market: {{fact:%s.move}}." % lead["id"],
+        "headline": "{{fact:%s.move}}." % lead["id"],
         "summary": "{{fact:pack.glance.SPY.move}}. {{fact:pack.verdict}}.",
         "cards": [{"id": c["id"], "title": "{{card:%s.display}}: {{card:%s.label}}" % (c["id"], c["id"]),
                    "what_happened": "{{fact:%s}}; {{fact:%s.rarity}}." % (lead_name(c), c["id"]),
@@ -502,22 +502,50 @@ def test_one_cards_facts_per_sentence(pack):
     "{{card:own-way-xlv.display}} {{fact:F}}.",                    # a name stuck to a fact
     "{{fact:F}} {{card:own-way-xlv.display}} led.",                 # and after one
     "{{fact:F}} {{fact:pack.verdict}}.",                           # two facts with a space between
+    # F1: any model word in a fact sentence can attach the fact's number to another subject
+    "European stocks and {{fact:F}}.",
+    "Broadcom, Micron and {{fact:F}}.",
+    "Nvidia did the same: {{fact:F}}.",
+    "{{fact:F}}, and so did gold miners.",
+    "{{fact:F}}, a tenth of the Nasdaq's drop.",
+    "Headline: {{fact:F}}.",
+    "Today, {{fact:F}}.", "One thing stood out: {{fact:F}}.", "Health care held up; {{fact:F}}.",
+    "Defensive funds gained, and {{fact:F}}.", "Health care led as {{fact:F}}.", "{{fact:F}}, while bonds slipped.",
+    "{{fact:F}} but the rally faded.",
 ])
-def test_a_fact_is_a_sentence_or_a_set_off_clause(pack, frame):
+def test_a_fact_sentence_holds_only_facts_and_connectives(pack, frame):
     d = _draft(pack)
     d["summary"] = frame.replace("F", "own-way-xlv.move")
     assert "fact_frame" in _rules(d, pack), frame
 
 
 @pytest.mark.parametrize("frame", [
-    "{{fact:F}}.", "Today, {{fact:F}}.", "One thing stood out: {{fact:F}}.", "Health care held up; {{fact:F}}.",
-    "Defensive funds gained, and {{fact:F}}.", "Health care led as {{fact:F}}.", "{{fact:F}}, while bonds slipped.",
-    "{{fact:F}} but the rally faded.",
+    "{{fact:F}}.", "{{fact:F}}; {{fact:R}}.", "{{fact:F}}, and {{fact:R}}.", "{{fact:F}} as {{fact:R}}.",
+    "{{fact:F}}, while {{fact:R}}.", "{{fact:F}} but {{fact:R}}.", "{{fact:F}}: {{fact:R}}.",
+    "{{fact:F}}. Defensive funds held up, and bonds slipped.",
 ])
-def test_allowed_frames_pass(pack, frame):
+def test_allowed_fact_sentences_pass(pack, frame):
     d = _draft(pack)
-    d["summary"] = frame.replace("F", "own-way-xlv.move")
+    d["summary"] = frame.replace("F", "own-way-xlv.move").replace("R", "own-way-xlv.rarity")
     assert validate(d, pack)["ok"], (frame, validate(d, pack)["errors"])
+
+
+@pytest.mark.parametrize("frame", [
+    "{{fact:F}} so {{fact:R}}.", "{{fact:F}} after {{fact:R}}.", "{{fact:F}}, so {{fact:R}}.",
+    "{{fact:F}} and then {{fact:R}}.", "{{fact:F}} {{fact:R}}.", "{{fact:F}}, but sharply {{fact:R}}.",
+])
+def test_only_the_four_connectives_join_two_facts(pack, frame):
+    d = _draft(pack)
+    d["summary"] = frame.replace("F", "own-way-xlv.move").replace("R", "own-way-xlv.rarity")
+    assert _rules(d, pack) == {"fact_frame"}, frame
+
+
+def test_a_source_may_stand_in_a_fact_sentence(pack):
+    d = _draft(pack)
+    if not d.get("sources"):
+        pytest.skip("the sample draft cites no source")
+    d["summary"] = "{{fact:own-way-xlv.move}} {{source:1}}."
+    assert "fact_frame" not in _rules(d, pack)
 
 
 def test_a_name_beside_facts_that_are_not_about_it(pack):
@@ -526,15 +554,16 @@ def test_a_name_beside_facts_that_are_not_about_it(pack):
     for wrong in ("SPY rose, and {{fact:own-way-xlv.move}}.", "Unlike XLV, {{fact:pack.glance.SPY.move}}.",
                   "{{card:own-way-smh.display}} slipped, and {{fact:own-way-xlv.move}}."):
         d["summary"] = wrong
-        assert _rules(d, pack) == {"unowned_name"}, wrong
-    # the driver belongs to the expected-move fact
+        # F1 rejects any word beside a fact; unowned_name still names the stray instrument.
+        assert _rules(d, pack) == {"unowned_name", "fact_frame"}, wrong
+    # the driver belongs to the expected-move fact (fact_frame alone: the name is owned)
     d["summary"] = "SPY set the tone: {{fact:own-way-xlv.expected}}."
-    assert validate(d, pack)["ok"], validate(d, pack)["errors"]
+    assert _rules(d, pack) == {"fact_frame"}
     # a sentence break ends a name's reach ("the U.S." does not end one)
     d["summary"] = "SPY slipped. {{fact:own-way-xlv.move}}."
     assert validate(d, pack)["ok"], validate(d, pack)["errors"]
     d["summary"] = "XLV led the U.S. stocks, and {{fact:pack.glance.SPY.move}}."
-    assert _rules(d, pack) == {"unowned_name"}
+    assert _rules(d, pack) == {"unowned_name", "fact_frame"}
 
 
 def test_the_lead_fact_is_required(pack):
@@ -547,12 +576,15 @@ def test_the_lead_fact_is_required(pack):
 
 def test_names_typed_by_hand_include_company_and_index_names(pack):
     d = _draft(pack)
-    d["summary"] = "The S&P 500 fund SPY slipped: {{fact:pack.glance.SPY.move}}."
+    d["summary"] = "The S&P 500 fund SPY slipped. {{fact:pack.glance.SPY.move}}."
     v = validate(d, pack)
     assert v["ok"] and v["unverified_names"] == [], v
+    # F1 rejects the sentence (words beside a fact); the unknown name is still listed for a reader of the
+    # rejected draft. A valid draft has no words beside its facts, so nothing to list.
     d["summary"] = "Acme Widgets slipped, and {{fact:pack.glance.SPY.move}}."
     v = validate(d, pack)
     assert v["unverified_names"] == [{"where": "summary", "words": ["Widgets"]}], v
+    assert {e["rule"] for e in v["errors"]} == {"fact_frame"}
 
 
 # ------------------------------------------------------------------ V2: kinds, both-sided direction words
@@ -639,13 +671,13 @@ def test_alarm_words_warn_only_on_a_quiet_day(quiet_pack, pack):
 
     assert quiet_pack["chance"]["verdict"] == "quiet" and pack["chance"]["verdict"] != "quiet"
     d = sample.sample_draft(quiet_pack)
-    d["headline"] = "A historic shock: {{fact:pack.verdict}}."
+    d["headline"] = "A historic shock. {{fact:pack.verdict}}."
     v = validate(d, quiet_pack)
     assert v["ok"] and [w["rule"] for w in v["warnings"]] == ["quiet_day"] and "historic" in v["warnings"][0]["detail"]
-    d["headline"] = "A calm day: {{fact:pack.verdict}}."
+    d["headline"] = "A calm day. {{fact:pack.verdict}}."
     assert validate(d, quiet_pack)["warnings"] == []
     b = _draft(pack)
-    b["headline"] = "A historic shock: {{fact:pack.verdict}}."
+    b["headline"] = "A historic shock. {{fact:pack.verdict}}."
     assert "quiet_day" not in {w["rule"] for w in validate(b, pack)["warnings"]}
 
 

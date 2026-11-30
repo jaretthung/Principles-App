@@ -129,3 +129,21 @@ def test_the_member_rebuild_states_the_weight_it_covered():
     assert members["weight_covered"][str(q.dates[-1].date())] == pytest.approx(covered, abs=1e-4)
     assert covered < 0.9 and b["state_today"] == "unchecked"
     assert f"SPY's member rebuild covered only {covered:.0%} of the index weight (90% needed)" in b["note"]
+
+
+def test_a_member_with_no_price_column_counts_against_coverage():
+    """F4. Coverage is measured against the whole index's weight: a member that holds 15% of it and has no
+    price column at all is missing, not left out of the sum, so the rebuild does not vote."""
+    from mca.stats.quality import index_from_members, member_coverage
+
+    p = _panel()
+    w = pd.to_numeric(p.meta["index_weight"], errors="coerce").dropna()
+    meta = pd.concat([p.meta, pd.DataFrame({"asset_class": ["stock"], "index_weight": [0.15 / 0.85 * w.sum()]},
+                                           index=["ZZZ"])])
+    q = Panel(close=p.close, volume=p.volume, meta=meta, macro=p.macro)
+    assert "ZZZ" not in q.close.columns
+    cov = member_coverage(q).dropna()
+    assert cov.iloc[1:].round(6).eq(0.85).all()
+    assert index_from_members(q).empty and not index_from_members(p).empty
+    members = next(c for c in benchmark.check(q, q.dates[-1])["comparisons"] if c["against"] == "members")
+    assert members["state"] == "unchecked"

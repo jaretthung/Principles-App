@@ -9,9 +9,9 @@ name: Daily close
 # person is needed: closes not posted yet, or a day saved incomplete, exit 0
 # with a ::warning:: annotation on an earlier entry (the next one retries) and
 # exit 1 only on the last entry (--final) or on a crash. Every run, gated out
-# or not, ends with the watchdog: if the previous NYSE trading day is not
-# saved complete, an ::error:: names it and the run exits 1, so a missed or
-# late final entry turns the next run red (a Saturday-morning entry runs only
+# or not, ends with the watchdog: any of the last 5 NYSE trading days (from
+# 2026-11-27) not saved complete gets an ::error:: naming it and the run exits
+# 1, so a missed or late final entry keeps the runs red until it is saved (a Saturday-morning entry runs only
 # the watchdog, so a missed Friday is caught then, not Monday). Weekends and NYSE holidays exit 0
 # with a line saying so.
 on:
@@ -72,7 +72,7 @@ jobs:
           retention-days: 30
       # Last, on every run (gated out, failed or not): the previous NYSE trading day must be saved
       # complete. Last rather than first, so a run by hand that repairs that day ends green.
-      - name: Watchdog, the previous trading day is saved complete
+      - name: Watchdog, the last 5 trading days are saved complete
         if: always()
         env:
           WATCH_ARGS: ${{ steps.gate.outputs.watch_args }}

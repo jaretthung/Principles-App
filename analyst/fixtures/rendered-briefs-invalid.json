@@ -5,11 +5,11 @@
  "briefs": [
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:37ef0b2037d10e1aebea694df4abe2d015dba39eed81a176a7e0ae3a86ca1828",
+   "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
    "draft": {
     "date": "2023-12-19",
     "headline": "A day led by {{card:no-such-card.display}}.",
-    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal: {{card:own-way-smh.display}} broke from {{card:own-way-smh.lead.detail.driver}}. This is a made-up market used for testing.",
+    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal: {{card:own-way-smh.display}}. This is a made-up market used for testing.",
     "cards": [
      {
       "id": "volume-cper",
@@ -39,7 +39,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2023-12-19",
-    "pack_hash": "sha256:37ef0b2037d10e1aebea694df4abe2d015dba39eed81a176a7e0ae3a86ca1828",
+    "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
     "headline": [
      {
       "text": "A day led by "
@@ -73,16 +73,6 @@
       "ref": "{{card:own-way-smh.display}}",
       "path": "card.display",
       "value": "SMH",
-      "format": "text"
-     },
-     {
-      "text": " broke from "
-     },
-     {
-      "text": "QQQ",
-      "ref": "{{card:own-way-smh.lead.detail.driver}}",
-      "path": "card.lead.detail.driver",
-      "value": "QQQ",
       "format": "text"
      },
      {
@@ -415,7 +405,7 @@
      }
     ]
    },
-   "text_final": "A day led by [?].\n\nSPY fell 2.15%. The strongest signal: SMH broke from QQQ. This is a made-up market used for testing.\n\n1. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. XLV broke from SPY\nXLV rose 1.28%, while XLV's usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLF broke from SPY\nXLF rose 0.27%, while XLF's usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "A day led by [?].\n\nSPY fell 2.15%. The strongest signal: SMH. This is a made-up market used for testing.\n\n1. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. XLV broke from SPY\nXLV rose 1.28%, while XLV's usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLF broke from SPY\nXLF rose 0.27%, while XLF's usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": false,
     "errors": [
@@ -441,7 +431,7 @@
     "unverified_names": [],
     "checked": {
      "fields": 12,
-     "references": 19,
+     "references": 18,
      "cards": 3
     }
    },
@@ -449,10 +439,10 @@
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:37ef0b2037d10e1aebea694df4abe2d015dba39eed81a176a7e0ae3a86ca1828",
+   "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
    "draft": {
     "date": "2023-12-19",
-    "headline": "An unusual day: {{fact:pack.verdict}}, led by {{card:own-way-smh.display}}.",
+    "headline": "{{fact:pack.verdict}}. Leading: {{card:own-way-smh.display}}.",
     "summary": "Chip stocks fell 7.8% after a 25 basis point surprise. This is a made-up market.",
     "cards": [
      {
@@ -490,11 +480,8 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2023-12-19",
-    "pack_hash": "sha256:37ef0b2037d10e1aebea694df4abe2d015dba39eed81a176a7e0ae3a86ca1828",
+    "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
     "headline": [
-     {
-      "text": "An unusual day: "
-     },
      {
       "text": "29 checks flagged, against about 5 expected by chance",
       "ref": "{{fact:pack.verdict}}",
@@ -512,7 +499,7 @@
       ]
      },
      {
-      "text": ", led by "
+      "text": ". Leading: "
      },
      {
       "text": "SMH",
@@ -963,7 +950,7 @@
     "sources": [],
     "problems": []
    },
-   "text_final": "An unusual day: 29 checks flagged, against about 5 expected by chance, led by SMH.\n\nChip stocks fell 7.8% after a 25 basis point surprise. This is a made-up market.\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while SMH's usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while XLV's usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while XLF's usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
+   "text_final": "29 checks flagged, against about 5 expected by chance. Leading: SMH.\n\nChip stocks fell 7.8% after a 25 basis point surprise. This is a made-up market.\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while SMH's usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while XLV's usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while XLF's usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n",
    "validator": {
     "ok": false,
     "errors": [
@@ -999,11 +986,11 @@
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:37ef0b2037d10e1aebea694df4abe2d015dba39eed81a176a7e0ae3a86ca1828",
+   "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
    "draft": {
     "date": "2023-12-19",
-    "headline": "An unusual day: {{fact:pack.verdict}}, led by {{card:own-way-smh.display}}.",
-    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal: {{card:own-way-smh.display}} broke from {{card:own-way-smh.lead.detail.driver}}. This is a made-up market used for testing.",
+    "headline": "{{fact:pack.verdict}}. Leading: {{card:own-way-smh.display}}.",
+    "summary": "{{fact:pack.glance.SPY.move}}. The strongest signal: {{card:own-way-smh.display}}. This is a made-up market used for testing.",
     "cards": [
      {
       "id": "own-way-smh",
@@ -1053,11 +1040,8 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2023-12-19",
-    "pack_hash": "sha256:37ef0b2037d10e1aebea694df4abe2d015dba39eed81a176a7e0ae3a86ca1828",
+    "pack_hash": "sha256:e0c1a6931ca91f7745e27aafc5c4984c73b8e9a35ed3a8e379c12258bd536a60",
     "headline": [
-     {
-      "text": "An unusual day: "
-     },
      {
       "text": "29 checks flagged, against about 5 expected by chance",
       "ref": "{{fact:pack.verdict}}",
@@ -1075,7 +1059,7 @@
       ]
      },
      {
-      "text": ", led by "
+      "text": ". Leading: "
      },
      {
       "text": "SMH",
@@ -1108,16 +1092,6 @@
       "ref": "{{card:own-way-smh.display}}",
       "path": "card.display",
       "value": "SMH",
-      "format": "text"
-     },
-     {
-      "text": " broke from "
-     },
-     {
-      "text": "QQQ",
-      "ref": "{{card:own-way-smh.lead.detail.driver}}",
-      "path": "card.lead.detail.driver",
-      "value": "QQQ",
       "format": "text"
      },
      {
@@ -1585,7 +1559,7 @@
     ],
     "problems": []
    },
-   "text_final": "An unusual day: 29 checks flagged, against about 5 expected by chance, led by SMH.\n\nSPY fell 2.15%. The strongest signal: SMH broke from QQQ. This is a made-up market used for testing.\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while SMH's usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014.\nIn this synthetic example, a story about new export rules for chips is the cited cause [1].\n[Cause reported by a cited source]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while XLV's usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while XLF's usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n[1] Example News, “Example story: new export rules for chips”, https://example.com/synthetic/chip-export-rules (synthetic example)\n",
+   "text_final": "29 checks flagged, against about 5 expected by chance. Leading: SMH.\n\nSPY fell 2.15%. The strongest signal: SMH. This is a made-up market used for testing.\n\n1. SMH broke from QQQ\nSMH fell 7.76%, while SMH's usual link to QQQ pointed to a 0.63% fall. SMH finished 7.12 percentage points below what its usual link to QQQ implied; a gap this large between SMH and what its usual link to QQQ implied came on only 1 of the past 2,520 trading days, since 2014.\nIn this synthetic example, a story about new export rules for chips is the cited cause [1].\n[Cause reported by a cited source]\n\n2. Heavy trading in CPER\nTrading in CPER was 3.9 times its 20-day average; trading this heavy in CPER came on only 1 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n3. XLV broke from SPY\nXLV rose 1.28%, while XLV's usual link to SPY pointed to a 2.20% fall. XLV finished 3.48 percentage points above what its usual link to SPY implied; a gap this large between XLV and what its usual link to SPY implied came on only 9 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n4. XLF broke from SPY\nXLF rose 0.27%, while XLF's usual link to SPY pointed to a 1.74% fall. XLF finished 2.01 percentage points above what its usual link to SPY implied; a gap this large between XLF and what its usual link to SPY implied came on only 25 of the past 2,520 trading days, since 2014.\nThis is a made-up market used for testing, so there is no news to explain it.\n[No cause found]\n\n[1] Example News, “Example story: new export rules for chips”, https://example.com/synthetic/chip-export-rules (synthetic example)\n",
    "validator": {
     "ok": false,
     "errors": [
@@ -1607,7 +1581,7 @@
     "unverified_names": [],
     "checked": {
      "fields": 15,
-     "references": 27,
+     "references": 26,
      "cards": 4
     }
    },

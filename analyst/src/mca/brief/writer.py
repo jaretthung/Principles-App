@@ -187,7 +187,7 @@ def template_draft(pack: dict) -> dict:
     have = {f.name for f in facts_mod.available(pack)}
     spy = "{{fact:pack.glance.SPY.move}}. " if "pack.glance.SPY.move" in have else ""
     return {"version": VERSION, "date": pack["date"],
-            "headline": "A quiet day: {{fact:pack.verdict}}",
+            "headline": "{{fact:pack.verdict}}.",
             "summary": spy + "No check flagged anything beyond what chance alone would produce.",
             "watch_next": ("{{fact:pack.next_event}}." if "pack.next_event" in have
                            else "Nothing scheduled stands out for the next session."),
