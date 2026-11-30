@@ -29,8 +29,13 @@ TEXT_RULES = (
     "\"overnight\"); never type a time. Cite sources as {{source:N}}, N counting from 1 in `sources`; a source's date is "
     "{{source:N.published|date}}. Dates are references too: never type a year or a day. A figure that is "
     "not in the data pack (from a news story) is described without the number; the cited source carries it. "
-    "A card's text references only its own card. In the headline, summary and watch-next, a card's number goes in "
-    "the same sentence as that card's name ({{card:<id>.display}}), with no other card's name between them."
+    "A card's text references only its own card. Every number belongs to one instrument (a pair's return_a to member "
+    "a, return_b to member b, an own-way card's expected move to its driver, a pack row's value to its ticker). In a "
+    "sentence with a number: name each number's instrument before the number; name no instrument that has no number "
+    "in that sentence; and use no comparison or exclusion word (unlike, except, other than, rather than, not, whereas, "
+    "while, than, versus, peer, rest, others, every other, itself): give each instrument its own sentence. In a "
+    "card's text, a sentence that names no instrument speaks for that card and may carry only the card's own numbers. "
+    "Name an instrument whose ticker is one letter by its reference ({{card:<id>.display}}), never typed by hand."
 )
 
 BASIS = {

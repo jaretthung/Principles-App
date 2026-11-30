@@ -24,11 +24,44 @@ value is a time with its zone), `text`, and the direction words `dir`
 (rose / fell), `updown`, `abovebelow`, which are chosen from the value's sign.
 
 A card's text references only its own card (`card:<its id>`; `pack.cards`
-is refused in prose). In the headline, summary and watch-next a card's number
-must sit beside that card's name in the same sentence: the nearest card name
-before it (or, failing that, after it) must be that card's `.display`
-reference, its pair members or driver, or its display or ticker typed by hand.
-Otherwise the validator rejects the brief (rules `cross_card`, `unpaired_value`).
+is refused in prose; rule `cross_card`).
+
+**Whose number is it (fail closed).** Every value belongs to an instrument,
+per field: a card's values to its instrument (a broken pair's to both
+members), a pair's `return_a` to member a and `return_b` to member b, an
+own-way card's `expected` to its driver; in the pack, a value under a record
+with a `ticker` (`glance[ticker=SPY].return`, `sector_table[ticker=XLV].return`)
+or under a key that is a ticker belongs to that ticker, and
+`macro_glance.vix` to VIX. Other pack values (the flag count, a feature)
+belong to no instrument. Text values (a time, a label) count like numbers. In
+any sentence that carries an owned value:
+
+1. every instrument named in the sentence must own a value in it (rule
+   `unowned_name`), and every value's owner must be named *before* the value in
+   that sentence (rule `unpaired_value`). A name is a name reference
+   (`.display`, `.ticker`, a pair's `a`/`b`, a driver, a pack record's
+   `.ticker`) or a ticker, fund, index or company name typed by hand, from the
+   universe, the day's cards and pack and the stored instruments table ("SPY",
+   "the S&P 500", "Health Care", "Apple"). A name after its value does not count.
+2. no contrast or exclusion word anywhere in it (rule `contrast`): unlike,
+   except, other than, rather than, not (and words ending in n't), whereas,
+   while, than, versus/vs, peer(s), rest, others, every other, itself.
+   Comparisons go in separate sentences, one instrument's numbers each.
+
+In a card's own text, a sentence that names no instrument speaks for that card
+and may carry only the card's own values (not its driver's `expected`, not a
+member's return). Sentences end at `.`, `!` or `?` (and any closing quote or
+bracket) followed by a space and a non-lower-case character; "the U.S. Every
+fund" therefore splits, a false rejection accepted.
+
+Known limits, which code cannot close: a company or instrument outside those
+lists, or an implied subject ("the fund", "chipmakers"), is not recognised as
+a name. The validator lists the capitalised words, other than a sentence's
+first word and a few fixed ones (ET, U.S., Fed, Treasury ...), in sentences
+with an owned value as `unverified_names` (not an error), and the writer's
+evaluation harness counts them per brief for a person to read. Tickers of one
+letter (V, F, C) are not matched when typed, so the writer names those by
+reference (`{{card:<id>.display}}`) only.
 
 A card is named in prose by `{{card:<id>.display}}` ("SPY and TLT", "PEP",
 "market breadth"). Its raw `subject` ("SPY|TLT", "PEP:200d") is an id: a
@@ -113,7 +146,7 @@ displaying with it.
         "problems": []             // renderer problems; never publish a brief with any
       },
       "text_final": "...",         // the same brief as plain text, from the same render
-      "validator": {"ok": true, "errors": [], "warnings": [], "checked": {...}}
+      "validator": {"ok": true, "errors": [], "warnings": [], "unverified_names": [], "checked": {...}}
     }
   ]
 }

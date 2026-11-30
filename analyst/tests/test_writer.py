@@ -118,6 +118,10 @@ def test_harness_scores_cards_and_lists_missing_days(pack):
     assert rep["days_missing"] == ["2099-01-02"] and rep["briefs_ok"] == 1
     assert sum(rep["basis_mix"].values()) == rep["cards"] == len(pack["cards"])
     assert rep["sources_not_in_search"] == 1   # the example source was never in the search results
+    assert rep["unverified_names"] == 0
+    odd = sample_draft(pack)
+    odd["summary"] = "Acme Widgets moved {{pack.glance[ticker=SPY].return}}. " + odd["summary"]
+    assert evaluate.score(odd, pack)["unverified_names"] == 1
     bad = evaluate.score(typed, pack)
     first = bad["cards"][pack["cards"][0]["id"]]
     assert not bad["ok"] and sum(first["rejected_spans"].values()) >= 1 and first["errors"]["typed_number"] >= 1

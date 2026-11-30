@@ -37,7 +37,7 @@ def _rarity(cid: str, lead: dict) -> str:
     """A phrase that follows a noun: "a move <rarity>", "a level <rarity>"."""
     c = f"card:{cid}.lead"
     if lead.get("n_as_extreme") == 0:
-        return (f"more extreme than on any of the {{{{{c}.n_history}}}} days on record, "
+        return (f"with no match in the {{{{{c}.n_history}}}} days on record, "
                 f"since {{{{{c}.detail.history_since|year}}}}")
     return (f"matched or exceeded on only {{{{{c}.n_as_extreme}}}} of the past {{{{{c}.n_history}}}} days, "
             f"since {{{{{c}.detail.history_since|year}}}}")
@@ -57,7 +57,7 @@ def card_text(card: dict) -> dict:
         split = card.get("split") or {}
         if split.get("relation") == "explains_flag":
             what += (f" Of the move, the market accounted for {{{{{r}.split.market}}}}, its sector for "
-                     f"{{{{{r}.split.sector}}}} and the company itself for {{{{{r}.split.leftover}}}}.")
+                     f"{{{{{r}.split.sector}}}} and the company for {{{{{r}.split.leftover}}}}.")
     elif chk == "volume":
         title = f"Heavy trading in {subj}"
         what = (f"Trading volume in {subj} was {{{{{d}.ratio_to_20d|times}}}} its average over the past month, "
@@ -65,7 +65,7 @@ def card_text(card: dict) -> dict:
     elif chk == "own_way":
         title = f"{subj} broke from {{{{{d}.driver}}}}"
         what = (f"{subj} {{{{{d}.actual|dir}}}} {{{{{d}.actual|abs_pct}}}}. Its usual link to {{{{{d}.driver}}}} "
-                f"pointed to {{{{{d}.expected}}}}, so it moved {{{{{d}.residual|abs_pct}}}} "
+                f"pointed to {{{{{d}.expected}}}}. So {subj} moved {{{{{d}.residual|abs_pct}}}} "
                 f"{{{{{d}.residual|abovebelow}}}} what that link implied, a gap {rare}.")
     elif chk == "broken_pair":
         a, b = f"{{{{{d}.a}}}}", f"{{{{{d}.b}}}}"
@@ -82,8 +82,8 @@ def card_text(card: dict) -> dict:
         what = (f"{subj} closed {{{{{d}.distance|abs_pct}}}} {{{{{d}.distance|abovebelow}}}} its 200-day average, "
                 f"a distance {rare}.")
     else:
-        title = f"{{{{{r}.label}}}}: {subj}"
-        what = (f"{{{{{r}.label}}}} for {subj}: {{{{{r}.lead.z|abs_num1}}}} typical moves from normal, "
+        title = f"{subj}: {{{{{r}.label}}}}"
+        what = (f"{subj}: {{{{{r}.label}}}}, {{{{{r}.lead.z|abs_num1}}}} typical moves from normal, "
                 f"a reading {rare}.")
     return {"id": cid, "title": title, "what_happened": what, "explanation": SYNTHETIC_NOTE, "basis": "unexplained"}
 

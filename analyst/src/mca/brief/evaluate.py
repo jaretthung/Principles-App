@@ -11,8 +11,10 @@ against its day's pack and records, per card:
 - basis (reported, inferred, unexplained);
 
 and, per brief: the result of the checks structured outputs leaves to code
-(writer.check_stripped), and sources whose URL never appeared in the research
-step's search results. The report adds these up over the days.
+(writer.check_stripped), sources whose URL never appeared in the research
+step's search results, and unverified names: sentences with an instrument's
+number and a capitalised word that is not a known name (a company outside the
+lists, which code cannot pair with its number; a person reads these). The report adds these up over the days.
 
 The days are fixed so runs compare. Each is chosen for what it tests; most
 come from the committed calibration baseline (calibration/baseline/), and the
@@ -78,6 +80,8 @@ def score(draft: dict, pack: dict, search_urls: set[str] | None = None) -> dict:
         "stripped_checks": check_stripped(draft, draft_schema(pack)),
         "sources": len(sources),
         "sources_not_in_search": unseen if search_urls is not None else None,
+        "unverified_names": len(v["unverified_names"]),
+        "unverified_name_words": v["unverified_names"],
         "cards": by_card,
     }
 
@@ -106,14 +110,15 @@ def report(scores: list[dict], missing: list[str] = ()) -> dict:
         "stripped_check_failures": sum(len(s["stripped_checks"]) for s in scores),
         "sources": sum(s["sources"] for s in scores),
         "sources_not_in_search": sum(len(s["sources_not_in_search"] or []) for s in scores),
+        "unverified_names": sum(s["unverified_names"] for s in scores),
         "days": scores,
     }
 
 
 def render_report(rep: dict) -> str:
     n = rep["days_scored"]
-    lines = [(f"WRITER EVALUATION: {n} days scored, {rep['briefs_ok']} of {n} briefs passed the validator, "
-              f"{rep['cards']} cards")]
+    lines = [f"WRITER EVALUATION: {n} days scored, {rep['briefs_ok']} of {n} briefs passed the validator, "
+             f"{rep['cards']} cards"]
     if rep["days_missing"]:
         lines.append(f"NOT SCORED (no draft): {', '.join(rep['days_missing'])}")
     lines += ["", "basis:     " + ", ".join(f"{k} {v}" for k, v in rep["basis_mix"].items()),
@@ -121,6 +126,7 @@ def render_report(rep: dict) -> str:
               "rejected spans: " + (", ".join(f"{k} {v}" for k, v in rep["rejected_spans"].items() if v) or "none"),
               f"schema checks left to code: {rep['stripped_check_failures']} failures",
               f"sources: {rep['sources']}, of which not in the search results: {rep['sources_not_in_search']}",
+              f"sentences with a number and an unverified capitalised name: {rep['unverified_names']} (read these)",
               "",
               f"{'date':<11} {'ok':<4} {'card':<26} {'basis':<12} {'cause fit':<12} {'rejected spans':<22} errors"]
     for s in rep["days"]:

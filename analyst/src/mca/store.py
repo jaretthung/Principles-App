@@ -312,7 +312,7 @@ class CacheStore:
         pack = json.loads((self.root / "results" / f"{d}.json").read_text())
         hp = self.root / "results" / f"{d}.pack_hash"
         r = render(draft, pack, pack_hash=hp.read_text().strip() if hp.exists() else None)
-        v = validate(draft, pack, r)
+        v = validate(draft, pack, r, instruments=self.instruments())
         (self.root / "results" / f"{d}.brief.json").write_text(json.dumps(clean({
             "draft": draft, "rendered": r.to_dict(), "text_final": r.text(), "validator": v,
             "status": "validated" if v["ok"] else "rejected"}), indent=1))
@@ -581,6 +581,7 @@ class PgStore:
 
         if not self.has_brief_columns():
             raise RuntimeError("briefs.draft / rendered / pack_hash are missing: apply migration 20261129000400 first")
+        instruments = self.instruments()  # company names typed by hand count as names (attribution.py)
         with self.conn.cursor() as cur:
             cur.execute("select data_pack, pack_hash from briefs where date = %s for update", (date,))
             row = cur.fetchone()
@@ -588,7 +589,7 @@ class PgStore:
                 raise KeyError(f"no data pack stored for {date}")
             pack = row[0] if isinstance(row[0], dict) else json.loads(row[0])
             r = render(draft, pack, pack_hash=row[1])  # the stored hash, not a fresh one
-            v = validate(draft, pack, r)
+            v = validate(draft, pack, r, instruments=instruments)
             cur.execute("update briefs set draft = %s, rendered = %s, text_final = %s, validator = %s, status = %s, "
                         "updated_at = now() where date = %s",
                         (json.dumps(draft), json.dumps(clean(r.to_dict())), r.text(), json.dumps(clean(v)),
