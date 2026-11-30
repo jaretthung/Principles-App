@@ -311,12 +311,22 @@ def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path
     return res
 
 
+def stored_held_back(pack: dict) -> dict[str, str]:
+    """The names the run that saved `pack` held back. A pack saved before `held_back` was stored lists them in
+    data_quality with the screen's suspects; holding all of those back again is safe (the screen finds its own)."""
+    if isinstance(pack.get("held_back"), dict):
+        return dict(pack["held_back"])
+    return {r["ticker"]: r.get("reason") or "held back by the run that saved the day"
+            for r in pack.get("data_quality") or [] if isinstance(r, dict) and r.get("ticker")}
+
+
 def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log_fn=print) -> DailyResult:
     """Analyse a stored day without fetching anything (timing uses whatever bars are stored)."""
     panel = store.load_panel(intraday_day=day)
-    res = run_day(panel, day, s, with_relationships=True)
+    pack = store.load_pack(day) or {}
+    res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack))
     # Nothing is fetched here, so the day is only as complete as the run that fetched it said.
-    old = (store.load_pack(day) or {}).get("completeness")
+    old = pack.get("completeness")
     res.completeness = old or {"complete": None, "reasons": ["re-analysed from stored data; completeness not recorded"]}
     return finish(s, store, res, panel, reports_dir, log_fn)
 

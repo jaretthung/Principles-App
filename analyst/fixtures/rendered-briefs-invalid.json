@@ -5,7 +5,7 @@
  "briefs": [
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:1baf26ddff4896aa2da8750de2c69acaf26851f52d2f29e5f69f3109c3243279",
+   "pack_hash": "sha256:75795076a04247fe89c36fa5116dc5632db5ff089d1881c5961dbc98a137d6d2",
    "draft": {
     "date": "2023-12-19",
     "headline": "A day led by {{card:no-such-card.display}}.",
@@ -39,7 +39,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2023-12-19",
-    "pack_hash": "sha256:1baf26ddff4896aa2da8750de2c69acaf26851f52d2f29e5f69f3109c3243279",
+    "pack_hash": "sha256:75795076a04247fe89c36fa5116dc5632db5ff089d1881c5961dbc98a137d6d2",
     "headline": [
      {
       "text": "A day led by "
@@ -476,7 +476,7 @@
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:1baf26ddff4896aa2da8750de2c69acaf26851f52d2f29e5f69f3109c3243279",
+   "pack_hash": "sha256:75795076a04247fe89c36fa5116dc5632db5ff089d1881c5961dbc98a137d6d2",
    "draft": {
     "date": "2023-12-19",
     "headline": "An unusual day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:own-way-smh.display}}.",
@@ -517,7 +517,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2023-12-19",
-    "pack_hash": "sha256:1baf26ddff4896aa2da8750de2c69acaf26851f52d2f29e5f69f3109c3243279",
+    "pack_hash": "sha256:75795076a04247fe89c36fa5116dc5632db5ff089d1881c5961dbc98a137d6d2",
     "headline": [
      {
       "text": "An unusual day: "
@@ -1064,7 +1064,7 @@
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:1baf26ddff4896aa2da8750de2c69acaf26851f52d2f29e5f69f3109c3243279",
+   "pack_hash": "sha256:75795076a04247fe89c36fa5116dc5632db5ff089d1881c5961dbc98a137d6d2",
    "draft": {
     "date": "2023-12-19",
     "headline": "An unusual day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:own-way-smh.display}}.",
@@ -1118,7 +1118,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2023-12-19",
-    "pack_hash": "sha256:1baf26ddff4896aa2da8750de2c69acaf26851f52d2f29e5f69f3109c3243279",
+    "pack_hash": "sha256:75795076a04247fe89c36fa5116dc5632db5ff089d1881c5961dbc98a137d6d2",
     "headline": [
      {
       "text": "An unusual day: "

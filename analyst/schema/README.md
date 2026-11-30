@@ -251,6 +251,15 @@ from `../fixtures/` after reading it.
    saved day says so, and a name that went ex-dividend that day carries the
    dividend in its return (nothing else in the day's data shows which names
    went ex-dividend).
+6. **held back everywhere (H).** A held-back name (from the screen or found
+   before scoring) now reaches no part of the day: not the cards or their
+   splits, `glance`, `sector_table`, `index_drivers`, `movers_by_rarity`,
+   `comovement`, `features` (breadth), `reactions`, `benchmark`, `edges`, nor
+   the relationship rows. Its row in those lists may be missing or carry a
+   null return; show "held back" from `data_quality`. The pack gains
+   `held_back` {ticker: reason}, the names held back for a reason found before
+   scoring (the screen's suspects are found again from the prices), so a
+   re-analysis of the stored day holds the same names back.
 
 ## Running a day by hand
 

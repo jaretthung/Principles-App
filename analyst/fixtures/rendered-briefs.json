@@ -4,7 +4,7 @@
  "briefs": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:55f44953642c2fee30e45b447356bea3b2438503353e7de52d6e7fa7d24edcbd",
+   "pack_hash": "sha256:0375382017ff3645fd9f79bc24a10e52a2e8966cfafdd0bdc9b0a69f14af0ee0",
    "draft": {
     "date": "2024-12-03",
     "headline": "A quiet day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance.",
@@ -45,7 +45,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2024-12-03",
-    "pack_hash": "sha256:55f44953642c2fee30e45b447356bea3b2438503353e7de52d6e7fa7d24edcbd",
+    "pack_hash": "sha256:0375382017ff3645fd9f79bc24a10e52a2e8966cfafdd0bdc9b0a69f14af0ee0",
     "headline": [
      {
       "text": "A quiet day: "
@@ -487,7 +487,7 @@
   },
   {
    "date": "2024-10-11",
-   "pack_hash": "sha256:bce009f79629f1011a1b25bb2693986acab07d43f02e506dbe978a7133b31024",
+   "pack_hash": "sha256:d24bf60b3f1664e1abf38bda3fa6401afe241df43b1d1b84eccde69108147cff",
    "draft": {
     "date": "2024-10-11",
     "headline": "A busy day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:size-acn.display}}.",
@@ -542,7 +542,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2024-10-11",
-    "pack_hash": "sha256:bce009f79629f1011a1b25bb2693986acab07d43f02e506dbe978a7133b31024",
+    "pack_hash": "sha256:d24bf60b3f1664e1abf38bda3fa6401afe241df43b1d1b84eccde69108147cff",
     "headline": [
      {
       "text": "A busy day: "
@@ -1363,7 +1363,7 @@
   },
   {
    "date": "2024-07-16",
-   "pack_hash": "sha256:720894988391873d5ae08c0d85180a0007e859fb0ac1af48fe27f5c6dd362360",
+   "pack_hash": "sha256:728861f328b5ef9d7aa5f849e847858ce6b4baa603f807e30645c5f00aff68b5",
    "draft": {
     "date": "2024-07-16",
     "headline": "An unusual day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:broken-pair-spy-tlt.display}}.",
@@ -1432,7 +1432,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2024-07-16",
-    "pack_hash": "sha256:720894988391873d5ae08c0d85180a0007e859fb0ac1af48fe27f5c6dd362360",
+    "pack_hash": "sha256:728861f328b5ef9d7aa5f849e847858ce6b4baa603f807e30645c5f00aff68b5",
     "headline": [
      {
       "text": "An unusual day: "
@@ -2331,7 +2331,7 @@
   },
   {
    "date": "2024-05-07",
-   "pack_hash": "sha256:48acda2c56290cabb017cf1758b6f6151e9a2b5b45be7dfff2299bc542921446",
+   "pack_hash": "sha256:08b04c5736d4673cd5c4fafb0b69899d901d213b47fae2a6c10bd1a6ff8d411c",
    "draft": {
     "date": "2024-05-07",
     "headline": "A quiet day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance.",
@@ -2358,7 +2358,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2024-05-07",
-    "pack_hash": "sha256:48acda2c56290cabb017cf1758b6f6151e9a2b5b45be7dfff2299bc542921446",
+    "pack_hash": "sha256:08b04c5736d4673cd5c4fafb0b69899d901d213b47fae2a6c10bd1a6ff8d411c",
     "headline": [
      {
       "text": "A quiet day: "
@@ -2634,7 +2634,7 @@
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:1baf26ddff4896aa2da8750de2c69acaf26851f52d2f29e5f69f3109c3243279",
+   "pack_hash": "sha256:75795076a04247fe89c36fa5116dc5632db5ff089d1881c5961dbc98a137d6d2",
    "draft": {
     "date": "2023-12-19",
     "headline": "An unusual day: {{pack.chance.flags}} flags against {{pack.chance.expected}} expected by chance, led by {{card:own-way-smh.display}}.",
@@ -2688,7 +2688,7 @@
    "rendered": {
     "version": "brief-draft/1",
     "date": "2023-12-19",
-    "pack_hash": "sha256:1baf26ddff4896aa2da8750de2c69acaf26851f52d2f29e5f69f3109c3243279",
+    "pack_hash": "sha256:75795076a04247fe89c36fa5116dc5632db5ff089d1881c5961dbc98a137d6d2",
     "headline": [
      {
       "text": "An unusual day: "

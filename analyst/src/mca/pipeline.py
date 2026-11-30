@@ -6,6 +6,7 @@ the brief must come from it, which is what the validator will check.
 
 from __future__ import annotations
 
+import copy
 import re
 import time
 from dataclasses import dataclass, field
@@ -72,6 +73,9 @@ class DailyResult:
     session: dict = field(default_factory=dict)
     # Set by the daily run: complete only when nothing failed or was held back (see jobs.run_daily).
     completeness: dict = field(default_factory=lambda: {"complete": None, "reasons": ["not from a daily run"]})
+    # Tickers held back for a reason found before scoring (ticker -> reason), saved so a re-analysis holds them
+    # back too. The screen's own suspects are found again from the prices, so they are not listed here.
+    held_back: dict = field(default_factory=dict)
 
     def data_pack(self) -> dict[str, Any]:
         """Everything the brief may cite, JSON-safe."""
@@ -107,6 +111,7 @@ class DailyResult:
             "edges": self.edges.to_dict("records") if not self.edges.empty else [],
             "data_quality": self.suspects.to_dict("records") if not self.suspects.empty else [],
             "completeness": self.completeness,
+            "held_back": self.held_back,
         })
 
 
@@ -244,7 +249,9 @@ def attach_timing(result: DailyResult, panel: Panel, sessions: dict[str, dict], 
     bars gets status "unavailable" with the reason; nothing is filled in.
     """
     day = result.date
-    p = panel.asof(day)
+    held = set(result.suspects["ticker"]) if not result.suspects.empty else set()
+    p = hold_back(panel.asof(day), held, day)
+    sessions = {t: v for t, v in sessions.items() if t not in held}  # a held-back name's bars time nothing
     need = timing.tickers_needed(result.cards)
     cols = [t for t in need if t in p.close.columns]
     rets = p.close[cols].iloc[-(typical_window + 2):].pct_change(fill_method=None)
@@ -287,10 +294,40 @@ def news_status(p: Panel, asof) -> dict:
             "note": note}
 
 
+def hold_back(p: Panel, tickers, day) -> Panel:
+    """A copy of `p` in which `tickers` have no price, volume or bars on `day`: held-back data reaches nothing.
+
+    Built without re-running Panel.__post_init__, which would drop `day` if SPY were among them.
+    """
+    cols = [t for t in tickers if t in p.close.columns]
+    if not cols and not any(t in p.intraday for t in tickers):
+        return p
+    day = pd.Timestamp(day).normalize()
+    q = copy.copy(p)
+    q.close = p.close.copy()
+    if day in q.close.index:
+        q.close.loc[day, cols] = np.nan
+    if not p.volume.empty:
+        q.volume = p.volume.copy()
+        vcols = [t for t in cols if t in q.volume.columns]
+        if day in q.volume.index and vcols:
+            q.volume.loc[day, vcols] = np.nan
+    gone = set(tickers)
+    q.intraday = {t: (b[b.index.normalize() != day] if t in gone else b) for t, b in p.intraday.items()}
+    q.intraday = {t: b for t, b in q.intraday.items() if len(b)}
+    return q
+
+
 def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False,
             held_back: dict[str, str] | None = None) -> DailyResult:
     """`held_back`: tickers to keep out of the checks for a reason found before scoring
-    (ticker -> reason, e.g. a failed history re-fetch); listed in data_quality with the screen's."""
+    (ticker -> reason, e.g. a failed history re-fetch); listed in data_quality with the screen's.
+
+    One held-back set (the screen's suspects and `held_back`) and one panel with their day blanked
+    (hold_back) feed every part of the day: checks, cards and their splits, the glance, sector table,
+    drivers, movers, co-movement and relationship rows, features and breadth, event reactions, the
+    benchmark check and edges.
+    """
     s = settings or Settings()
     th, w = s.thresholds, s.windows
     asof = pd.Timestamp(asof).normalize()
@@ -306,6 +343,9 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
     if extra:
         sus = pd.DataFrame([*sus.to_dict("records"), *extra], columns=["ticker", "return", "reason"])
     skip = set(sus["ticker"]) if not sus.empty else set()
+    p = hold_back(p, skip, asof)
+    full = hold_back(panel, skip, asof)
+    rets = p.returns()
     tm["quality"] = time.perf_counter() - t0
 
     results = checks.run_all(p, asof, th, w, skip)
@@ -318,7 +358,7 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
     tm["cards"] = time.perf_counter() - t0
 
     try:
-        bench = benchmark.check(p, asof, members_from=panel)
+        bench = benchmark.check(p, asof, members_from=full)
     except Exception as e:  # noqa: BLE001 - a reporting check must never stop the day's run
         bench = {"state": "unchecked", "lines": [], "comparisons": [],
                  "note": f"Benchmark check failed ({type(e).__name__}); nothing was compared."}
@@ -357,6 +397,7 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
         edges=decompose.edges(p, asof, exclude=skip),
         suspects=sus, benchmark=bench, news=news_status(p, asof),
         events_prior=ev_prior, session=session_info(asof, prior_day),
+        held_back=dict(sorted((held_back or {}).items())),
     )
     cm_tickers = result.comovement.get("tickers", [])
     if with_relationships and cm_tickers:

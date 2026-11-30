@@ -292,3 +292,61 @@ def test_news_section_names_topics_without_data(panel, plants):
     assert st["missing_today"] == [topics[-1]] and st["with_data_today"] == len(topics) - 1
     assert topics[-1] in st["note"] and st["check"] == "partial" and "would not show" in st["note"]
     assert news_status(panel, d)["check"] == "did_not_run"
+
+
+def _floats(o, skip=("data_quality", "held_back")):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k not in skip:
+                yield from _floats(v, skip)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _floats(v, skip)
+    elif isinstance(o, float):
+        yield o
+
+
+def _records_of(o, t):
+    """Every dict in the pack that is about ticker t."""
+    if isinstance(o, dict):
+        if t in (o.get("ticker"), o.get("a"), o.get("b"), o.get("sector_fund"), o.get("driver")):
+            yield o
+        for k, v in o.items():
+            if k not in ("data_quality", "held_back"):
+                yield from _records_of(v, t)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _records_of(v, t)
+
+
+@pytest.mark.parametrize("held", ["XLV", "SMH", "SPY"])
+def test_a_held_back_name_reaches_no_part_of_the_day(panel, plants, held):
+    """H. One held-back set and one blanked panel: today's move of a held-back name appears nowhere in the
+    pack (cards, splits, glance, sector table, drivers, movers, co-movement, features, reactions, benchmark,
+    edges) and in no relationship row; it is listed in data_quality and held_back."""
+    from mca.pipeline import run_day
+
+    d = plants.chip_crash
+    r_today = float(panel.close[held].pct_change(fill_method=None).loc[d])
+    res = run_day(panel, d, with_relationships=True, held_back={held: "test: held back"})
+    pack = res.data_pack()
+    assert pack["held_back"] == {held: "test: held back"}
+    assert held in {q["ticker"] for q in pack["data_quality"]}
+    assert not any(abs(x - r_today) < 1e-12 for x in _floats(pack)), "today's return leaked"
+    for rec in _records_of(pack, held):
+        for k in ("return", "return_a" if rec.get("a") == held else "", "return_b" if rec.get("b") == held else ""):
+            assert rec.get(k) is None, (k, rec)
+    assert all(held not in (c.get("members") or []) and c.get("ticker") != held for c in pack["cards"])
+    # without the hold the same day does show it
+    free_res = run_day(panel, d, with_relationships=True)
+    assert any(abs(x - r_today) < 1e-12 for x in _floats(free_res.data_pack()))
+    # Relationship rows hold correlations over a window ending today: for a held-back name, today's
+    # return must not enter them, so each differs from the unheld run's (or is missing).
+    key = ["a", "b", "window"]
+    held_rows = res.relationship_rows
+    free_rows = free_res.relationship_rows
+    mine = free_rows[(free_rows["a"] == held) | (free_rows["b"] == held)]
+    assert held == "XLV" or not mine.empty     # XLV is in no tracked pair on this panel
+    both = mine.merge(held_rows, on=key, how="left", suffixes=("_free", "_held"))
+    same = (both["correlation_free"] - both["correlation_held"]).abs() < 1e-12
+    assert not same.any(), both[same]

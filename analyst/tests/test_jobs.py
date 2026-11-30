@@ -467,6 +467,17 @@ def test_a_us_name_missing_from_the_bulk_file_is_an_issue_and_held_back(tmp_path
     held = {q["ticker"] for q in pack["data_quality"]}
     assert {gone, stale} <= held
     assert all({gone, stale}.isdisjoint(c.get("members") or [c.get("subject")]) for c in pack["cards"])
+    # H. The day is saved with its held-back set, and a re-analysis holds the same names back.
+    assert {gone, stale} <= set(pack["held_back"])
+    jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    assert {gone, stale} <= {q["ticker"] for q in store.load_pack(day)["data_quality"]}
+    # A pack saved before held_back was stored: the names come from its data_quality.
+    path = tmp_path / "cache" / "results" / f"{day}.json"
+    old = json.loads(path.read_text())
+    del old["held_back"]
+    path.write_text(json.dumps(old))
+    jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    assert {gone, stale} <= set(store.load_pack(day)["held_back"])
 
 
 def test_an_fomc_page_with_no_meetings_parsed_is_an_issue(tmp_path, fake_sources, panel, monkeypatch):
