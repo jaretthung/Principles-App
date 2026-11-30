@@ -46,8 +46,13 @@ and row-level-security tests (CI does this automatically).
    connection string (GitHub's runners cannot reach the direct, IPv6-only one).
 3. **GitHub secrets.** Add `EODHD_API_KEY`, `FRED_API_KEY`, `FINNHUB_API_KEY`,
    `TIINGO_API_KEY` and `DATABASE_URL` under Settings > Secrets and variables > Actions.
-4. **Create the tables.** Actions > Manual tasks > `db-init`. (Or paste
-   `supabase/migrations/*.sql` into the Supabase SQL editor.)
+4. **Create the tables.** Actions > Manual tasks > `db-init`, on the new,
+   empty database only. (Or paste `supabase/migrations/*.sql` into the
+   Supabase SQL editor.) Nobody runs `db-init` against the live database
+   after that: it applies every file in `supabase/migrations`, including ones
+   the owner has not applied yet. It refuses a database that holds rows in
+   `instruments` unless `--force --database <name>` names that database.
+   Later migrations are applied by hand, one at a time.
 5. **Load history.** Manual tasks > `bootstrap`. About 600 EODHD calls,
    well inside the 100,000 a day limit.
 6. **Phase 0 gate.** Manual tasks > `verify`. This compares five tickers'

@@ -874,6 +874,16 @@ def cmd_db_init(a, s):
         if exists and not a.force:
             print("tables already exist; nothing to do")
             return 0
+        # db-init re-applies every file in supabase/migrations, including ones the owner has not applied. A
+        # database holding market data is the live one (or a copy of it): refused unless it is named.
+        rows = c.execute("select count(*) from instruments").fetchone()[0] if exists else 0
+        name = c.execute("select current_database()").fetchone()[0]
+        if rows and a.database != name:
+            print(f"::error::refused: this database holds {rows} instruments, and db-init would apply every "
+                  "migration file, including ones not yet applied. Apply a migration by hand in the Supabase SQL "
+                  "editor instead. To run it anyway against this database, pass --force --database "
+                  "<its name> (the name is not printed here).")
+            return 1
         for m in sorted((ROOT / "supabase" / "migrations").glob("*.sql")):
             print(f"applying {m.name}")
             c.execute(m.read_text())
@@ -1020,6 +1030,7 @@ def main(argv: list[str] | None = None) -> int:
 
     di = sub.add_parser("db-init", help="create the tables in DATABASE_URL (or use the Supabase CLI)")
     di.add_argument("--force", action="store_true")
+    di.add_argument("--database", help="the connected database's name: needed to run against one holding data")
     di.set_defaults(fn=cmd_db_init)
 
     a = p.parse_args(argv)

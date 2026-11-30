@@ -310,3 +310,27 @@ def test_cli_history_test_loads_labels_only_when_the_spec_uses_them(planted, mon
     assert cli.main(["history-test", json.dumps({**spec, "conditions": [{"series": "z:AAA", "op": "<",
                                                                           "value": -5}]})]) == 0
     assert calls == ["stored_briefs"]
+
+
+@pytest.mark.parametrize("written, start", [
+    ("2026-11-25 15:59:59", "2026-11-25"),          # before the close: that close
+    ("2026-11-25 16:00:00", "2026-11-27"),          # at the close: not strictly after; Thanksgiving next
+    ("2026-11-25 07:00", "2026-11-25"),             # before the open
+    ("2026-11-27 12:59", "2026-11-27"),             # half day closes at 13:00
+    ("2026-11-27 13:00", "2026-11-30"),
+    ("2026-11-28 10:00", "2026-11-30"),             # Saturday
+    ("2026-12-24 15:00", "2026-12-28"),             # after the half-day close, Christmas next
+    ("2026-11-25T20:59:59Z", "2026-11-25"),         # UTC, winter: 16:00 New York is 21:00Z
+    ("2026-11-25T21:00:00Z", "2026-11-27"),
+    ("2026-06-01T19:59:59Z", "2026-06-01"),         # summer: 16:00 New York is 20:00Z
+    ("2026-06-01T20:00:00Z", "2026-06-02"),
+])
+def test_a_view_starts_at_the_first_close_strictly_after_it_was_written(written, start):
+    assert str(clock.first_close_after(written)) == start
+
+
+def test_a_view_closes_horizon_sessions_after_its_start():
+    assert str(clock.sessions_after("2026-11-25", 1)) == "2026-11-27"
+    assert str(clock.sessions_after("2026-11-25", 5)) == "2026-12-03"
+    assert str(clock.sessions_after("2026-12-24", 1)) == "2026-12-28"
+    assert str(clock.sessions_after("2026-11-25", 0)) == "2026-11-25"

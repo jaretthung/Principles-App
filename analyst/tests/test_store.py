@@ -675,3 +675,22 @@ def test_migration_0500_applies_over_rows_written_before_it():
     finally:
         with psycopg.connect(base, autocommit=True) as c:
             c.execute(f"drop database {name} with (force)")
+
+
+def test_db_init_refuses_a_database_that_holds_data_unless_it_is_named(pg_url, monkeypatch, capsys):
+    """db-init applies every migration file; against the live database that would apply unapplied ones."""
+    import psycopg
+
+    from mca import cli
+
+    monkeypatch.setenv("DATABASE_URL", pg_url)
+    assert cli.main(["db-init"]) == 0 and "nothing to do" in capsys.readouterr().out
+    with psycopg.connect(pg_url, autocommit=True) as c:
+        c.execute("insert into instruments (ticker, asset_class) values ('SPY', 'equity_index')")
+        name = c.execute("select current_database()").fetchone()[0]
+    assert cli.main(["db-init", "--force"]) == 1
+    out = capsys.readouterr().out
+    assert "::error::refused" in out and "1 instruments" in out and name not in out
+    assert cli.main(["db-init", "--force", "--database", "postgres"]) == 1
+    with psycopg.connect(pg_url, autocommit=True) as c:       # nothing was applied: the row is still there
+        assert c.execute("select count(*) from instruments").fetchone()[0] == 1

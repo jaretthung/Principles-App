@@ -131,6 +131,29 @@ def is_trading_day(day) -> bool:
     return d.weekday() < 5 and d not in nyse_holidays(d.year)
 
 
+def first_close_after(ts) -> date:
+    """The session whose close is the first NYSE close strictly after `ts` (a time with a zone, or a zone-less
+    New York time): a market view's start. Written before that day's close (16:00, or 13:00 on a half day),
+    the view starts at that close; written at the close or after it, or on a day with no session, at the next
+    session's close. So a view never starts at a close its writer could already see."""
+    t = eastern(ts)
+    d = t.tz_localize(None).normalize()
+    while not is_trading_day(d) or t >= eastern(session(d)[1]):
+        d += timedelta(days=1)
+        t = max(t, eastern(d))   # any time on a later day is before that day's close
+    return d.date()
+
+
+def sessions_after(day, n: int) -> date:
+    """The trading day `n` sessions after `day` (a view's closes_at is sessions_after(start, horizon))."""
+    d = pd.Timestamp(day).date()
+    for _ in range(n):
+        d += timedelta(days=1)
+        while not is_trading_day(d):
+            d += timedelta(days=1)
+    return d
+
+
 def previous_trading_day(day) -> date:
     """The last NYSE trading day strictly before `day`."""
     d = pd.Timestamp(day).date() - timedelta(days=1)

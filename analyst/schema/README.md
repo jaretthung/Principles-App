@@ -489,3 +489,20 @@ signs in, so 20261129000400 stays as frozen. Before anyone else gets an
 account, add a migration that revokes select on those two columns from the
 signed-in role (a column-level revoke, keeping the row policy), and check the
 reading view reads only `rendered`, `text_final`, `status` and `pack_hash`.
+
+## Market views: when one starts and closes (migration 20261129000500, not applied)
+
+The daily job fills `start_date` and `closes_at` on its first run after a
+view is written (`clock.first_close_after` and `clock.sessions_after`):
+
+- A view starts at the first NYSE close strictly after its `created_at`.
+  Written before that day's close (16:00 New York, 13:00 on a half day such
+  as the day after Thanksgiving or December 24), it starts at that close.
+  Written at the close or later, or on a weekend or holiday, it starts at the
+  next session's close. So a view never starts at a close its writer could
+  already see.
+- `closes_at` is the trading day `horizon` sessions after `start_date`.
+- The move is measured from the close of `start_date` to the close of
+  `closes_at`.
+
+Until the job runs, the form shows the same rule as an estimate.
