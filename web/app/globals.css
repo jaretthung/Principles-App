@@ -525,15 +525,6 @@ td.n { text-align: right; white-space: nowrap; }
   font-weight: 400;
 }
 
-/* Closed, a card is one block: head and figures, the gist, the cause line, and the way in. */
-.card__top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-}
-.card__top .card__head { flex: 1 1 16rem; }
 .card__figures {
   display: flex;
   flex-wrap: wrap;
@@ -583,33 +574,6 @@ td.n { text-align: right; white-space: nowrap; }
 .card__cause-label { font-weight: 600; }
 .card__cause--reading .card__cause-label,
 .card__cause--candidate .card__cause-label { font-weight: 500; font-style: italic; }
-/* Open, the full "why" below says it all, with its sources: the line would repeat it. */
-.card:has(> .card__more[open]) > .card__cause { display: none; }
-
-details.card__more {
-  border-top: 1px solid var(--rule);
-  margin-top: var(--space-3);
-}
-details.card__more > summary {
-  display: list-item;
-  cursor: pointer;
-  color: var(--accent);
-  font-size: var(--step--1);
-  padding-top: var(--space-3);
-  min-height: 24px;
-  width: fit-content;
-}
-details.card__more > summary::marker { color: var(--accent); }
-.card__body { padding-top: var(--space-3); }
-.card__body > * + * { margin-top: var(--space-3); }
-
-.cause-candidate {
-  border-left: 2px dashed var(--rule-strong);
-  padding-left: var(--space-3);
-  color: var(--ink-2);
-}
-.cause-candidate__label { font-style: italic; }
-
 .explanation {
   border-left: 2px dashed var(--rule-strong);
   padding-left: var(--space-3);
@@ -698,7 +662,7 @@ thead th.n { white-space: normal; }
   padding-top: var(--space-3);
 }
 .evidence > * + * { margin-top: var(--space-2); }
-.evidence h4 { font-size: var(--step-0); font-weight: 650; margin: 0; line-height: 1.3; }
+.evidence h3 { font-size: var(--step-0); font-weight: 650; margin: 0; line-height: 1.3; }
 
 /* A chart track: marks are positioned in % of its width, from a zero line. */
 .track {
@@ -1181,3 +1145,217 @@ details.ctx > summary::marker { color: var(--accent); }
 /* The definition a card's "Robust z" link lands on. */
 #robust-z:target { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .benchmark-earlier details > * + * { margin-top: var(--space-1); }
+
+/* ---------- The day page: wide, with tiles ---------- */
+
+/* The day page uses the width; prose keeps its measure. */
+.page:has(> .day) { max-width: 76rem; }
+.day > * + * { margin-top: var(--space-6); }
+.day-head,
+.brief,
+.brief-withheld,
+.brief-end,
+.cards-head,
+.context__head { max-width: var(--measure); }
+
+.day-top > * + * { margin-top: var(--space-5); }
+@media (min-width: 62rem) {
+  /* The story on the left, the key numbers beside it: both in view at once. */
+  .day-top {
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure)) minmax(13rem, 17rem);
+    gap: var(--space-6);
+    align-items: start;
+  }
+  .day-top > * + * { margin-top: 0; }
+  .day-top > .keynums { grid-column: 2; grid-row: 1; position: sticky; top: 3.5rem; }
+  .day-top > .keynums dl { flex-direction: column; }
+  .day-top > .keynums dl > div { flex: none; }
+}
+
+.day-after > * + * { margin-top: var(--space-4); }
+@media (min-width: 62rem) {
+  .day-after {
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure)) minmax(13rem, 1fr);
+    gap: var(--space-6);
+    align-items: start;
+  }
+  .day-after > * + * { margin-top: 0; }
+}
+.day-notices > * + * { margin-top: var(--space-3); }
+.notice--compact { padding: var(--space-3) var(--space-4); }
+.notice--compact h2 { font-size: var(--step-0); }
+
+/* ---------- Card tiles ---------- */
+
+.tiles {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: var(--space-4);
+}
+.tiles > li { display: flex; }
+.tiles__count { display: none; }
+
+.tile {
+  position: relative;
+  flex: 1;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 4px 14px rgb(15 23 42 / 0.06);
+  transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+}
+.tile:hover,
+.tile:focus-within {
+  transform: translateY(-2px);
+  box-shadow: 0 2px 4px rgb(15 23 42 / 0.08), 0 10px 24px rgb(15 23 42 / 0.12);
+}
+.tile__name { font-size: var(--step-1); }
+.tile__link { color: var(--ink); text-decoration: none; }
+.tile__link:hover { text-decoration: underline; }
+/* The name's link covers the tile; its focus ring is drawn round the whole tile. */
+.tile__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+.tile__link:focus-visible { outline: none; }
+.tile__link:focus-visible::after { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tile .card__takeaway,
+.tile .card__cause {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+@media (max-width: 40rem) {
+  /* One row, swiped sideways, each tile snapping into place; the next one peeks in. */
+  .tiles__count {
+    display: block;
+    margin-top: var(--space-2);
+    font-size: var(--step--1);
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .tiles {
+    display: flex;
+    gap: var(--space-3);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    margin-inline: calc(-1 * var(--space-4));
+    padding: var(--space-2) var(--space-4) var(--space-4);
+    scroll-padding-inline: var(--space-4);
+    margin-top: var(--space-2);
+  }
+  .tiles > li { flex: 0 0 86%; scroll-snap-align: start; }
+}
+
+/* ---------- Reference tiles ---------- */
+
+.ref-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-3);
+}
+.ref-tile {
+  display: block;
+  height: 100%;
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  text-decoration: none;
+  transition: transform 160ms ease-out, border-color 160ms ease-out;
+}
+.ref-tile:hover { border-color: var(--rule-strong); transform: translateY(-1px); }
+.ref-tile__title { display: block; font-weight: 650; color: var(--accent); }
+.ref-tile:hover .ref-tile__title { text-decoration: underline; }
+.ref-tile__hint {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--step--1);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- The detail panel ---------- */
+
+dialog.detail {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(44rem, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: -12px 0 40px rgb(15 23 42 / 0.18);
+  z-index: 20;
+}
+dialog.detail::backdrop { background: rgb(10 15 25 / 0.45); }
+html:has(dialog.detail[open]) { overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  dialog.detail[open] { animation: panel-in 200ms ease-out; }
+  @media (max-width: 40rem) {
+    dialog.detail[open] { animation-name: sheet-in; }
+  }
+}
+@keyframes panel-in { from { transform: translateX(2rem); opacity: 0; } }
+@keyframes sheet-in { from { transform: translateY(2rem); opacity: 0; } }
+
+.detail__bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--step--1);
+}
+.detail__label { color: var(--ink-2); }
+.detail__close {
+  display: inline-block;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.detail__body { padding: var(--space-5) var(--space-4) var(--space-7); }
+.detail__body h2 { font-size: var(--step-2); }
+.detail-card { border-top-width: 3px; }
+.detail-ref > * + * { margin-top: var(--space-4); }
+.detail-card h2:focus,
+.detail-ref h2:focus { outline: none; }
+
+.candidates > * + * { margin-top: var(--space-2); }
+.candidates h3 { font-size: var(--step-0); font-weight: 650; }
+.candidates ul { margin: 0; padding: 0; list-style: none; }
+.candidates li {
+  border-left: 2px dashed var(--rule-strong);
+  padding-left: var(--space-3);
+  color: var(--ink-2);
+}
+.candidates li + li { margin-top: var(--space-2); }
+.candidates__label { font-style: italic; color: var(--ink); }
+/* The header lines up with the wider day page. */
+body:has(.day) .site-header__inner { max-width: 76rem; }

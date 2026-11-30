@@ -2,25 +2,30 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getBrief, neighbours } from "@/lib/briefs";
+import type { Card } from "@/lib/types";
 import { configOrError } from "@/lib/config";
 import { cardAnchor, cardId } from "@/lib/describe";
 import { checkWritten } from "@/lib/written";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
 import { longDate, num } from "@/lib/format";
 import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
-import { CardView } from "@/components/CardView";
+import { CardDetail, CardTile } from "@/components/CardView";
 import { BenchmarkNotice } from "@/components/BenchmarkNotice";
 import { ChancePanel } from "@/components/ChancePanel";
-import { Context } from "@/components/Context";
+import { referenceSections } from "@/components/Context";
+import { sectionTitleId } from "@/components/Ctx";
+import { ReferenceBand } from "@/components/ReferenceBand";
+import { DetailPanel } from "@/components/DetailPanel";
+import { TileRow } from "@/components/TileRow";
+import { PanelLinks } from "@/components/PanelLinks";
 import { DataQuality } from "@/components/DataQuality";
 import { Completeness } from "@/components/Completeness";
 import { NewsCoverageLine } from "@/components/NewsCoverage";
 import { KeyNumbers } from "@/components/KeyNumbers";
-import { OpenOnJump } from "@/components/OpenOnJump";
 import { SectionNav } from "@/components/SectionNav";
 import { VerdictMark } from "@/components/VerdictMark";
 
-type Props = { params: Promise<{ date: string }> };
+type Props = { params: Promise<{ date: string }>; searchParams: Promise<{ card?: string | string[]; ref?: string | string[] }> };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -33,15 +38,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${longDate(date)}, ${VERDICT[brief.data_pack.chance.verdict].label.toLowerCase()}` };
 }
 
-export default async function DayPage({ params }: Props) {
+export default async function DayPage({ params, searchParams }: Props) {
   const { date } = await params;
+  const sp = await searchParams;
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   if (!ISO_DATE.test(date)) notFound();
   const brief = await getBrief(date);
   if (!brief) notFound();
 
   const pack = brief.data_pack;
   const { chance } = pack;
-  const nav = await neighbours(date);
+  const nav_ = await neighbours(date);
   const v = VERDICT[chance.verdict];
   // The written brief, if any, joined to the pack's cards by id. Fails closed: see lib/written.ts.
   const written = checkWritten(brief.written, date, pack.cards.map(cardId), brief.pack_hash);
@@ -57,18 +64,32 @@ export default async function DayPage({ params }: Props) {
   const shown = written.state === "shown";
   const hasCards = pack.cards.length > 0;
   const hasEvents = (pack.events_today ?? []).length > 0 || (pack.reactions ?? []).length > 0;
-  const sections = [
+  const dayHref = `/days/${date}`;
+  const sections = referenceSections(pack, date);
+  const cardProps = (c: Card, i: number) => ({
+    card: c, rank: i + 1, status: brief.status, date,
+    written: shown ? { card: written.byCard.get(cardId(c))!, sources: written.brief.sources } : undefined,
+    withheld: written.state === "withheld",
+  });
+
+  // At most one panel, from the URL. An unknown id opens nothing.
+  const cardParam = one(sp.card);
+  const refParam = cardParam ? undefined : one(sp.ref);
+  const openCard = cardParam ? pack.cards.findIndex((c) => cardId(c) === cardParam) : -1;
+  const openRef = refParam ? sections.find((s) => s.id === refParam) : undefined;
+
+  const nav = [
     shown ? { href: "#brief-headline", label: "Story" } : null,
     { href: "#cards-title", label: "Flags" },
-    { href: "#ctx-glance", label: "Market" },
-    (pack.sector_table ?? []).length > 0 ? { href: "#ctx-sectors", label: "Sectors" } : null,
-    hasEvents ? { href: "#ctx-events", label: "Events" } : null,
+    { href: `${dayHref}?ref=glance`, label: "Market" },
+    (pack.sector_table ?? []).length > 0 ? { href: `${dayHref}?ref=sectors`, label: "Sectors" } : null,
+    hasEvents ? { href: `${dayHref}?ref=events`, label: "Events" } : null,
   ].filter((x): x is { href: string; label: string } => x !== null);
 
   // Reading order: what happened, then why, then how sure, then the reference.
   return (
-    <>
-      <OpenOnJump />
+    <div className="day">
+      <PanelLinks />
       <p className="crumb"><Link href="/days">All trading days</Link></p>
 
       <div className="day-head">
@@ -85,19 +106,24 @@ export default async function DayPage({ params }: Props) {
         </p>
       </div>
 
-      <SectionNav links={sections} />
+      <SectionNav links={nav} />
 
-      {shown && (
-        <BriefTop
-          brief={written.brief}
-          jump={hasCards ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to today’s rarest moves" : "Go to the flagged events" } : undefined}
-        />
-      )}
-      {written.state === "withheld" && <BriefWithheld />}
+      {/* The story and the numbers side by side on wide screens. */}
+      <div className="day-top">
+        {shown && (
+          <BriefTop
+            brief={written.brief}
+            jump={hasCards ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to today’s rarest moves" : "Go to the flagged events" } : undefined}
+          />
+        )}
+        {written.state === "withheld" && <BriefWithheld />}
+        <KeyNumbers rows={pack.glance} macro={pack.macro_glance} date={date} />
+      </div>
 
-      <KeyNumbers rows={pack.glance} macro={pack.macro_glance} date={date} />
+      {/* A gap today changes how SPY reads, so it comes before the cards. */}
+      <BenchmarkNotice benchmark={pack.benchmark} date={date} place="top" />
 
-      <section aria-labelledby="cards-title" data-testid="cards">
+      <section aria-labelledby="cards-title" data-testid="cards" className="day-cards">
         <div className="cards-head">
           {/* tabIndex -1: the brief's "Go to" link moves focus here. */}
           <h2 id="cards-title" tabIndex={-1}>{v.cardsTitle}</h2>
@@ -111,37 +137,51 @@ export default async function DayPage({ params }: Props) {
         {!hasCards ? (
           <p className="empty">No move passed both the z-score and the percentile test today.</p>
         ) : (
-          <ol className="cards">
+          <TileRow count={pack.cards.length} label={v.cardsTitle}>
             {pack.cards.map((c, i) => (
               <li key={cardAnchor(c)}>
-                <CardView
-                  card={c} rank={i + 1} status={brief.status}
-                  written={shown ? { card: written.byCard.get(cardId(c))!, sources: written.brief.sources } : undefined}
-                  withheld={written.state === "withheld"}
-                />
+                <CardTile {...cardProps(c, i)} />
               </li>
             ))}
-          </ol>
+          </TileRow>
         )}
       </section>
 
-      <ChancePanel chance={chance} hasCards={hasCards} />
-      {/* A check that did not run, so that no news flag is not read as quiet news. */}
-      <NewsCoverageLine news={pack.news} />
-
-      <DataQuality rows={pack.data_quality} />
-      <Completeness value={pack.completeness} />
-
-      <BenchmarkNotice benchmark={pack.benchmark} date={date} />
+      <div className="day-after">
+        <ChancePanel chance={chance} hasCards={hasCards} />
+        <div className="day-notices">
+          {/* A check that did not run, so that no news flag is not read as quiet news. */}
+          <NewsCoverageLine news={pack.news} />
+          <DataQuality rows={pack.data_quality} />
+          <Completeness value={pack.completeness} />
+          <BenchmarkNotice benchmark={pack.benchmark} date={date} place="notices" />
+        </div>
+      </div>
 
       {shown && <BriefEnd brief={written.brief} />}
 
-      <Context pack={pack} date={date} />
+      <ReferenceBand sections={sections} date={date} />
 
       <nav className="day-nav" aria-label="Other trading days">
-        {nav.older && <Link href={`/days/${nav.older}`}>Earlier day: {longDate(nav.older)}</Link>}
-        {nav.newer && <Link className="day-nav__newer" href={`/days/${nav.newer}`}>Later day: {longDate(nav.newer)}</Link>}
+        {nav_.older && <Link href={`/days/${nav_.older}`}>Earlier day: {longDate(nav_.older)}</Link>}
+        {nav_.newer && <Link className="day-nav__newer" href={`/days/${nav_.newer}`}>Later day: {longDate(nav_.newer)}</Link>}
       </nav>
-    </>
+
+      {openCard >= 0 && (
+        <DetailPanel key={`card-${cardParam}`} closeHref={dayHref} returnTo={cardAnchor(pack.cards[openCard]!)} label={`Card ${openCard + 1} of ${pack.cards.length}`}>
+          <CardDetail {...cardProps(pack.cards[openCard]!, openCard)} />
+        </DetailPanel>
+      )}
+      {openRef && (
+        <DetailPanel key={`ref-${openRef.id}`} closeHref={dayHref} returnTo={`ctx-${openRef.id}`} label="More about the day">
+          <section className="detail-ref" aria-labelledby="panel-title" data-testid={`ref-${openRef.id}`}>
+            <h2 id="panel-title" tabIndex={-1}>
+              <span id={sectionTitleId(openRef.id)}>{openRef.title}</span>
+            </h2>
+            <div className="ctx__body">{openRef.body}</div>
+          </section>
+        </DetailPanel>
+      )}
+    </div>
   );
 }

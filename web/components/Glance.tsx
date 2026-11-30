@@ -1,14 +1,15 @@
 import type { GlanceRow, MacroGlance } from "@/lib/types";
 import { asExtremeCell, asExtremeNote, bp, commonHistory, delta, level, num, pct, z } from "@/lib/format";
 import { ScrollBox } from "@/components/ScrollBox";
-import { Ctx } from "./Ctx";
+import { section, type Section } from "./Ctx";
 
 const YIELDS = [["y2", "2-year"], ["y10", "10-year"], ["y30", "30-year"]] as const;
 
 /** The id of the one definition of "robust z"; cards link to it. */
 export const ROBUST_Z_ID = "robust-z";
 
-export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroGlance; date: string }) {
+/** The day at a glance: every fund's move, the VIX and yields, and the one definition of robust z. */
+export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroGlance; date: string }): Section {
   const h = commonHistory(rows);
   const spy = rows.find((r) => r.ticker === "SPY");
   const hint = [
@@ -16,10 +17,10 @@ export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroG
     `${num(rows.length, 0)} ${rows.length === 1 ? "fund" : "funds"}`,
     macro.vix !== undefined ? "VIX and Treasury yields" : null,
   ].filter(Boolean).join(", ");
-  return (
-    // Named once, by the summary's title: the scroll region and the table
-    // are labelled by it, so heading-less reading still finds the table.
-    <Ctx id="glance" title="The day at a glance" titleId="glance-title" hint={hint}>
+  // Named once, by the panel's heading (id "glance-title"): the scroll region
+  // and the table are labelled by it, not named again.
+  return section("glance", "The day at a glance", hint, (
+    <>
       <ScrollBox labelledBy="glance-title" fit>
         <table aria-labelledby="glance-title">
           <thead>
@@ -71,6 +72,6 @@ export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroG
           );
         })}
       </dl>
-    </Ctx>
-  );
+    </>
+  ));
 }

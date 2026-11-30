@@ -154,10 +154,10 @@ export function WrittenWhy({ card, sources, headingId }: { card: WrittenCard; so
       {/* Out of context (a screen reader's list of headings) every card's "Why" would read the same. */}
       {/* The visible word is hidden from screen readers, which hear the whole name instead:
           a hidden suffix beside it would be read as "Why : …", with a stray space. */}
-      <h4 id={headingId} className="why__head">
+      <h3 id={headingId} className="why__head">
         <span aria-hidden="true">Why</span>
         <span className="visually-hidden">{`Why: ${card.title.map((s) => s.text).join("")}`}</span>
-      </h4>
+      </h3>
       <CauseBody cause={card} sources={sources} relation={card.relation_to_day} />
     </div>
   );

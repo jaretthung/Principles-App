@@ -43,11 +43,11 @@ export function SimilarTrigger({
 
   return (
     <section className="evidence" aria-labelledby={headingId} data-testid="similar-trigger">
-      <h4 id={headingId}>
+      <h3 id={headingId}>
         {check === "volume"
           ? `The price also moved sharply${context ? ", for context" : ""}`
           : context ? "Past days with a move like today’s, for context" : "Past days like this"}
-      </h4>
+      </h3>
       {context && (
         <p className="evidence__context" data-testid="trigger-context">
           {flagMeasures ? <>What was flagged: {flagMeasures}. </> : null}These past days match today’s one-day move,

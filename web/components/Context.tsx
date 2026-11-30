@@ -8,34 +8,28 @@ import { CHECK_HELP, FEATURES, falseAlarmRate } from "@/lib/context";
 import { CHECK_LABELS } from "@/lib/describe";
 import { RangeRows } from "./RangeRows";
 import { ScrollBox } from "@/components/ScrollBox";
-import { Ctx } from "./Ctx";
+import { section, type Section } from "./Ctx";
 import { Glance } from "./Glance";
 
 /**
- * Background for the cards: ten sections, the day at a glance first, closed by default, each with a
- * one-line hint in its summary so a reader can skip what they do not need.
- * Nothing here is a flag. Sections with nothing to show still appear, with a
- * plain empty state, so the page has the same shape every day.
+ * Background for the cards: ten sections, the day at a glance first, each
+ * with a one-line hint so a reader can skip what they do not need. Nothing
+ * here is a flag. Sections with nothing to show still appear, with a plain
+ * empty state, so the page has the same shape every day.
  */
-export function Context({ pack, date }: { pack: DataPack; date: string }) {
-  return (
-    <section className="context" aria-labelledby="context-title" id="reference">
-      <div className="context__head">
-        <h2 id="context-title">More about the day</h2>
-        <p>Background for the cards above. Nothing here is a flag.</p>
-      </div>
-      <Glance rows={pack.glance} macro={pack.macro_glance} date={date} />
-      <Sectors pack={pack} />
-      <Drivers pack={pack} />
-      <Movers pack={pack} />
-      <MovedTogether pack={pack} />
-      <Events pack={pack} />
-      <SimilarConditions pack={pack} />
-      <Edges pack={pack} />
-      <NextSession pack={pack} />
-      <ChecksRun pack={pack} />
-    </section>
-  );
+export function referenceSections(pack: DataPack, date: string): Section[] {
+  return [
+    Glance({ rows: pack.glance, macro: pack.macro_glance, date }),
+    Sectors({ pack }),
+    Drivers({ pack }),
+    Movers({ pack }),
+    MovedTogether({ pack }),
+    Events({ pack }),
+    SimilarConditions({ pack }),
+    Edges({ pack }),
+    NextSession({ pack }),
+    ChecksRun({ pack }),
+  ];
 }
 
 function Empty({ children }: { children: ReactNode }) {
@@ -52,7 +46,7 @@ function Scroll({ label, children }: { label: string; children: ReactNode }) {
 
 /* ---------- 1. Sectors ---------- */
 
-function Sectors({ pack }: { pack: DataPack }) {
+function Sectors({ pack }: { pack: DataPack }): Section {
   const rows = pack.sector_table ?? [];
   const sorted = [...rows].sort((a, b) => (b.return ?? -Infinity) - (a.return ?? -Infinity));
   const best = sorted[0];
@@ -61,8 +55,8 @@ function Sectors({ pack }: { pack: DataPack }) {
   const hint = best && worst && best !== worst
     ? `Best: ${best.sector}, ${pct(best.return)}. Worst: ${worst.sector}, ${pct(worst.return)}.`
     : "None in the data";
-  return (
-    <Ctx id="sectors" title="Sectors" hint={hint}>
+  return section("sectors", "Sectors", hint, (
+    <>
       {rows.length === 0 ? <Empty>No sector funds in the data today.</Empty> : (
         <>
           <Scroll label="Sectors">
@@ -93,17 +87,17 @@ function Sectors({ pack }: { pack: DataPack }) {
           <p className="footnote">{asExtremeNote(h.n, h.since)}</p>
         </>
       )}
-    </Ctx>
-  );
+    </>
+  ));
 }
 
 /* ---------- 2. Index drivers ---------- */
 
-function Drivers({ pack }: { pack: DataPack }) {
+function Drivers({ pack }: { pack: DataPack }): Section {
   const rows = pack.index_drivers ?? [];
   const top = rows[0];
-  return (
-    <Ctx id="drivers" title="What moved the S&P 500" hint={top ? `Largest: ${top.ticker}, ${bpOfFraction(top.contribution)}` : "None in the data"}>
+  return section("drivers", "What moved the S&P 500", top ? `Largest: ${top.ticker}, ${bpOfFraction(top.contribution)}` : "None in the data", (
+    <>
       {rows.length === 0 ? <Empty>No index weights in the data today.</Empty> : (
         <>
           <p>The stocks with the largest contributions to the index’s move, either way. A contribution is the stock’s weight in the index times its return.</p>
@@ -135,18 +129,18 @@ function Drivers({ pack }: { pack: DataPack }) {
           <p className="footnote">1 bp (basis point) is 0.01% of the index.</p>
         </>
       )}
-    </Ctx>
-  );
+    </>
+  ));
 }
 
 /* ---------- 3. Movers by rarity ---------- */
 
-function Movers({ pack }: { pack: DataPack }) {
+function Movers({ pack }: { pack: DataPack }): Section {
   const rows = pack.movers_by_rarity ?? [];
   const top = rows[0];
   const h = commonHistory(rows);
-  return (
-    <Ctx id="movers" title="Rarest moves in the S&P 500" hint={top ? `Rarest: ${top.ticker}, ${pct(top.return)}` : "None in the data"}>
+  return section("movers", "Rarest moves in the S&P 500", top ? `Rarest: ${top.ticker}, ${pct(top.return)}` : "None in the data", (
+    <>
       {rows.length === 0 ? <Empty>No S&amp;P 500 members in the data today.</Empty> : (
         <>
           <p>Ranked by how rare the move was for that stock, not by its size, so a 3% day for a steady stock can outrank a 6% day for a jumpy one.</p>
@@ -178,13 +172,13 @@ function Movers({ pack }: { pack: DataPack }) {
           <p className="footnote">{asExtremeNote(h.n, h.since)}</p>
         </>
       )}
-    </Ctx>
-  );
+    </>
+  ));
 }
 
 /* ---------- 4. What moved together ---------- */
 
-function MovedTogether({ pack }: { pack: DataPack }) {
+function MovedTogether({ pack }: { pack: DataPack }): Section {
   const cm = pack.comovement ?? {};
   const packs = (cm.packs_60d ?? []).slice(0, 6);
   const changes = cm.changes_week ?? [];
@@ -192,8 +186,8 @@ function MovedTogether({ pack }: { pack: DataPack }) {
   const hint = packs.length
     ? `${num(packs.length, 0)} ${packs.length === 1 ? "group" : "groups"} trading as one`
     : changes.length ? "Correlation shifts this week" : "None in the data";
-  return (
-    <Ctx id="together" title="What moved together" hint={hint}>
+  return section("together", "What moved together", hint, (
+    <>
       <p className="ctx__caveat">Moving together is association, not cause.</p>
       <h3 className="ctx__sub">Trading as one over the past 60 days</h3>
       {packs.length === 0 ? <Empty>No groups stood out.</Empty> : (
@@ -229,8 +223,8 @@ function MovedTogether({ pack }: { pack: DataPack }) {
           ))}
         </ul>
       )}
-    </Ctx>
-  );
+    </>
+  ));
 }
 
 /* ---------- 5. Events and reactions ---------- */
@@ -254,7 +248,7 @@ function EventItem({ e, withDate }: { e: CalendarEvent; withDate?: boolean }) {
   );
 }
 
-function Events({ pack }: { pack: DataPack }) {
+function Events({ pack }: { pack: DataPack }): Section {
   const today = pack.events_today ?? [];
   const rx = pack.reactions ?? [];
   const byEvent = new Map<string, Reaction[]>();
@@ -265,8 +259,8 @@ function Events({ pack }: { pack: DataPack }) {
   const hint = today.length || rx.length
     ? `${num(today.length, 0)} ${today.length === 1 ? "release" : "releases"} today`
     : "None in the data";
-  return (
-    <Ctx id="events" title="Events and reactions" hint={hint}>
+  return section("events", "Events and reactions", hint, (
+    <>
       {today.length === 0 ? <Empty>No scheduled releases in the data today.</Empty> : (
         <ul className="plain-list events">{today.map((e, i) => <EventItem key={i} e={e} />)}</ul>
       )}
@@ -295,21 +289,21 @@ function Events({ pack }: { pack: DataPack }) {
           </table>
         </Scroll>
       ))}
-    </Ctx>
-  );
+    </>
+  ));
 }
 
 /* ---------- 6. Similar conditions ---------- */
 
-function SimilarConditions({ pack }: { pack: DataPack }) {
+function SimilarConditions({ pack }: { pack: DataPack }): Section {
   const an = pack.analogs;
   const days = an?.days ?? [];
   const k = days.length;
   const used = days[0]?.features_used;
   const features = pack.features ?? {};
   const matched = FEATURES.filter((f) => f.key in features);
-  return (
-    <Ctx id="analogs" title="Past days with similar conditions" hint={k ? `${num(k, 0)} past days` : "None found"}>
+  return section("analogs", "Past days with similar conditions", k ? `${num(k, 0)} past days` : "None found", (
+    <>
       {k === 0 ? <Empty>Not enough history to find similar days.</Empty> : (
         <>
           <p>
@@ -349,13 +343,13 @@ function SimilarConditions({ pack }: { pack: DataPack }) {
           )}
         </>
       )}
-    </Ctx>
-  );
+    </>
+  ));
 }
 
 /* ---------- 7. At the edges ---------- */
 
-function Edges({ pack }: { pack: DataPack }) {
+function Edges({ pack }: { pack: DataPack }): Section {
   const rows = pack.edges ?? [];
   const highs = rows.filter((e) => e.edge === "52-week high").map((e) => e.ticker);
   const lows = rows.filter((e) => e.edge === "52-week low").map((e) => e.ticker);
@@ -363,37 +357,37 @@ function Edges({ pack }: { pack: DataPack }) {
     highs.length ? `${num(highs.length, 0)} at 52-week highs` : "",
     lows.length ? `${num(lows.length, 0)} at 52-week lows` : "",
   ].filter(Boolean);
-  return (
-    <Ctx id="edges" title="At the edges" hint={bits.length ? bits.join(", ") : "None today"}>
+  return section("edges", "At the edges", bits.length ? bits.join(", ") : "None today", (
+    <>
       <p>Closes above every close of the past year, or below every one. For information, not flags.</p>
       <h3 className="ctx__sub">52-week highs</h3>
       {highs.length ? <ul className="chips" aria-label="52-week highs">{highs.map((t) => <li key={t}>{t}</li>)}</ul> : <Empty>None today.</Empty>}
       <h3 className="ctx__sub">52-week lows</h3>
       {lows.length ? <ul className="chips" aria-label="52-week lows">{lows.map((t) => <li key={t}>{t}</li>)}</ul> : <Empty>None today.</Empty>}
-    </Ctx>
-  );
+    </>
+  ));
 }
 
 /* ---------- 8. Next session ---------- */
 
-function NextSession({ pack }: { pack: DataPack }) {
+function NextSession({ pack }: { pack: DataPack }): Section {
   const next = pack.events_next ?? [];
-  return (
-    <Ctx id="next" title="Scheduled for the next session" hint={next.length ? `${num(next.length, 0)} scheduled` : "Nothing scheduled"}>
+  return section("next", "Scheduled for the next session", next.length ? `${num(next.length, 0)} scheduled` : "Nothing scheduled", (
+    <>
       {next.length === 0 ? <Empty>Nothing scheduled in the data for the next session.</Empty> : (
         <ul className="plain-list events">{next.map((e, i) => <EventItem key={i} e={e} withDate />)}</ul>
       )}
-    </Ctx>
-  );
+    </>
+  ));
 }
 
 /* ---------- 9. Checks run ---------- */
 
-function ChecksRun({ pack }: { pack: DataPack }) {
+function ChecksRun({ pack }: { pack: DataPack }): Section {
   const by = Object.entries(pack.chance.by_check);
   const news = newsGap(pack.news);
-  return (
-    <Ctx id="checks" title="How the checks work" hint={`${num(by.length, 0)} checks, ${num(pack.chance.tests, 0)} tests today`}>
+  return section("checks", "How the checks work", `${num(by.length, 0)} checks, ${num(pack.chance.tests, 0)} tests today`, (
+    <>
       <p>
         A test flags only when two measures agree: the robust z-score, which compares the move with the past year,
         and its rank among the past ten years of days. Economic releases and news coverage have less history, so
@@ -418,6 +412,6 @@ function ChecksRun({ pack }: { pack: DataPack }) {
         })}
       </dl>
       {news && <p className="quiet-line" data-testid="checks-news-coverage">{news}</p>}
-    </Ctx>
-  );
+    </>
+  ));
 }

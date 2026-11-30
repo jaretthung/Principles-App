@@ -2,8 +2,8 @@
  * The closed card: one line a reader can scan, made from numbers and text the
  * page already shows when the card is open. Nothing here is a new statistic.
  */
-import type { Card, CheckResult } from "./types";
-import { num, pct, type Rarity } from "./format";
+import type { CandidateItem, Card, CardCandidates, CheckResult } from "./types";
+import { num, pct, rarity, type Rarity } from "./format";
 import { isCitation, type Segment, type WrittenCard } from "./written";
 
 const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -73,22 +73,56 @@ export function rarityBadge(r: Rarity, nHistory?: number): string | null {
 /** The fixed label for a code-only cause candidate. Never reworded as a cause. */
 export const CANDIDATE_LABEL = "Same-day candidate, not confirmed";
 
+/** The candidates a card carries, read defensively: older packs have none, and any other shape shows nothing. */
+export function candidatesOf(card: Card): { items: CandidateItem[]; more: number; peerNote?: string } | null {
+  const c = (card as { cause_candidates?: unknown }).cause_candidates;
+  if (!c || typeof c !== "object" || !Array.isArray((c as CardCandidates).items)) return null;
+  const cc = c as CardCandidates;
+  const items = cc.items.filter((i) => i && typeof i === "object" && candidateSentence(i) !== null);
+  if (items.length === 0) return null;
+  return {
+    items,
+    more: typeof cc.more === "number" && cc.more > 0 ? cc.more : 0,
+    peerNote: typeof cc.peer_note === "string" && cc.peer_note.trim() ? cc.peer_note : undefined,
+  };
+}
+
 /**
- * A code-only cause candidate (the analyst's per-card `cause_candidates`,
- * schema pending). Read defensively: only a non-empty text is shown, as text.
+ * One candidate as plain words: what and when, and for a peer, its move and
+ * how rare that was. Says nothing about one thing producing another.
  */
-export function candidateText(card: Card): string | null {
-  const list = (card as Card & { cause_candidates?: unknown }).cause_candidates;
-  if (!Array.isArray(list) || list.length === 0) return null;
-  const c = list[0];
-  if (typeof c === "string") return c.trim() || null;
-  if (c && typeof c === "object") {
-    for (const k of ["text", "headline", "title", "summary"]) {
-      const v = (c as Record<string, unknown>)[k];
-      if (typeof v === "string" && v.trim()) return v.trim();
+export function candidateSentence(i: CandidateItem): string | null {
+  const name = typeof i.name === "string" && i.name.trim() ? i.name.trim() : null;
+  const when = typeof i.when === "string" && i.when.trim() ? i.when.trim() : null;
+  const event = name ? (when ? `${name}, ${when}` : name) : null;
+  const ret = typeof i.return === "number" && Number.isFinite(i.return) ? i.return : null;
+  const peer = i.ticker && ret !== null ? `${i.ticker} ${pct(ret)} that day` : null;
+  const rare = peer && typeof i.n_history === "number" && i.n_history > 0 && typeof i.n_as_extreme === "number"
+    ? lowerFirst(rarity({ percentile: i.percentile ?? null, n_history: i.n_history, n_as_extreme: i.n_as_extreme }).text)
+    : null;
+  const peerPart = peer ? (rare ? `${peer}, ${rare}` : peer) : null;
+  switch (i.kind) {
+    case "own_event":
+    case "release":
+      return event;
+    case "peer_event":
+      return event ? (peerPart ? `${event}. ${peerPart}` : event) : null;
+    case "peer_move": {
+      if (!peerPart) return null;
+      const group = typeof i.group === "string" && i.group ? ` (${i.group})` : "";
+      return `${peerPart}; among the day’s rarest S&P 500 moves${group}`;
     }
+    default:
+      return event ?? peerPart;
   }
-  return null;
+}
+
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** The first candidate, for the closed tile's cause line. */
+export function candidateText(card: Card): string | null {
+  const c = candidatesOf(card);
+  return c ? candidateSentence(c.items[0]!) : null;
 }
 
 export type CauseLine =
@@ -124,4 +158,9 @@ export function causeLine(card: Card, written?: WrittenCard, withheld = false): 
   if (cand) return { kind: "candidate", label: CANDIDATE_LABEL, text: cand };
   if (written) return { kind: "none", label: written.basis_text || "No cause found" };
   return { kind: "none", label: withheld ? "Explanation held back" : "No explanation yet" };
+}
+
+/** Written segments as plain text, citation marks removed: for a tile, whose only link is its name. */
+export function plainText(segs: Segment[]): string {
+  return withoutCitations(segs).map((s) => s.text).join("");
 }

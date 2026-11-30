@@ -56,6 +56,39 @@ export interface Card {
   flag_measures?: string;
   split?: Split | null;
   similar_trigger?: SimilarTrigger | null;
+  /** Same-day coincidences, code-only (analyst/schema/cause_candidates.md). Absent in older packs. */
+  cause_candidates?: CardCandidates | null;
+}
+
+/** One same-day candidate: an event or a peer's move. Never an explanation. */
+export interface CandidateItem {
+  kind: "own_event" | "peer_event" | "peer_move" | "release" | string;
+  /** "Same-day candidate, not confirmed": shown word for word on every item. */
+  label: string;
+  event_key?: string;
+  name?: string;
+  ticker?: string | null;
+  date?: string;
+  time_et?: string | null;
+  /** Ready to show: "before the open on 2023-12-19". */
+  when?: string;
+  peer_by?: string | null;
+  group?: string | null;
+  return?: number | null;
+  z?: number | null;
+  percentile?: number | null;
+  n_as_extreme?: number | null;
+  n_history?: number | null;
+}
+
+export interface CardCandidates {
+  items: CandidateItem[];
+  more: number;
+  peers_by: string | null;
+  peer_group: string | null;
+  peers: number;
+  /** Funds only: the peers stand in for holdings that are not stored. */
+  peer_note?: string;
 }
 
 /** One day's return split into market + sector + leftover (analyst stats/decompose.py). The parts add to the return. */

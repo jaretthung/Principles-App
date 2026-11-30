@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import fixtures from "@/fixtures/briefs.json";
 import rendered from "@/fixtures/rendered-briefs.json";
-import type { Card, DataPack } from "@/lib/types";
-import { CANDIDATE_LABEL, candidateText, causeLine, moveText, rarityBadge } from "@/lib/summary";
+import type { CandidateItem, Card, DataPack } from "@/lib/types";
+import { CANDIDATE_LABEL, candidateSentence, candidateText, causeLine, moveText, rarityBadge } from "@/lib/summary";
 import { rarity, MINUS } from "@/lib/format";
 import type { Rendered } from "@/lib/written";
-import { CardView } from "@/components/CardView";
+import { CardDetail, CardTile } from "@/components/CardView";
 import { KeyNumbers } from "@/components/KeyNumbers";
 
 const packOf = (date: string) => fixtures.briefs.find((b) => b.date === date)!.data_pack as unknown as DataPack;
@@ -67,21 +67,57 @@ describe("the cause line", () => {
     expect(causeLine(cards[0]!, undefined, true)).toEqual({ kind: "none", label: "Explanation held back" });
   });
   it("a missing cause_candidates field renders nothing, so older packs are unchanged", () => {
-    expect(candidateText(cards[0]!)).toBeNull();
-    const html = renderToStaticMarkup(<CardView card={cards[0]!} rank={1} status="stats_only" />);
+    const old = { ...cards[0]!, cause_candidates: undefined } as Card;
+    expect(candidateText(old)).toBeNull();
+    const html = renderToStaticMarkup(<CardDetail card={old} rank={1} status="stats_only" date="2023-12-19" />)
+      + renderToStaticMarkup(<CardTile card={old} rank={1} status="stats_only" date="2023-12-19" />);
     expect(html).not.toContain(CANDIDATE_LABEL);
-    expect(html).not.toContain("cause-candidate");
+    expect(html).not.toContain("cause-candidates");
   });
-  it("a code-only candidate shows under the fixed label, as text, and never as a cause", () => {
-    const card = { ...cards[0]!, cause_candidates: [{ text: "Company raised its forecast" }] } as Card;
-    expect(causeLine(card)).toEqual({ kind: "candidate", label: "Same-day candidate, not confirmed", text: "Company raised its forecast" });
-    const html = renderToStaticMarkup(<CardView card={card} rank={1} status="stats_only" />);
-    expect(html.match(/Same-day candidate, not confirmed:/g)).toHaveLength(2); // the line, and the open card
-    expect(html).not.toMatch(/Reported:/);
+
+  const LABEL = "Same-day candidate, not confirmed";
+  const withCands = (cc: unknown) => ({ ...cards[0]!, cause_candidates: cc }) as unknown as Card;
+  const peerEvent = {
+    kind: "peer_event", label: LABEL, event_key: "EARNINGS:AMD", name: "AMD earnings", ticker: "AMD",
+    date: "2023-12-19", time_et: "bmo", when: "before the open on 2023-12-19", peer_by: "industry", group: "Semiconductors",
+    return: -0.0856, z: -6.2, percentile: 0.996, n_as_extreme: 9, n_history: 2520,
+  };
+  const peerMove = { kind: "peer_move", label: LABEL, ticker: "QCOM", peer_by: "industry", group: "Semiconductors", return: -0.0773, z: -6.1, percentile: 0.999, n_as_extreme: 3, n_history: 2520 };
+  const release = { kind: "release", label: LABEL, event_key: "CPI", name: "Consumer Price Index", ticker: null, date: "2023-12-19", time_et: "08:30", when: "08:30 New York time on 2023-12-19" };
+
+  it("each candidate is plain words: what and when, and a peer's move and rarity", () => {
+    expect(candidateSentence(peerEvent as CandidateItem)).toBe(
+      `AMD earnings, before the open on 2023-12-19. AMD ${MINUS}8.56% that day, as extreme on 9 of the past 2,520 days (about 1 in 280)`,
+    );
+    expect(candidateSentence(peerMove as CandidateItem)).toBe(
+      `QCOM ${MINUS}7.73% that day, as extreme on 3 of the past 2,520 days (about 1 in 840); among the day’s rarest S&P 500 moves (Semiconductors)`,
+    );
+    expect(candidateSentence(release as CandidateItem)).toBe("Consumer Price Index, 08:30 New York time on 2023-12-19");
   });
-  it("an empty or malformed candidate list renders nothing", () => {
-    for (const v of [[], [{}], [{ text: "  " }], "text", null, [42]]) {
-      expect(candidateText({ ...cards[0]!, cause_candidates: v } as unknown as Card)).toBeNull();
+
+  it("the tile's line shows the first candidate under its fixed label; the panel lists each, labelled, with no causal words", () => {
+    const card = withCands({ items: [peerEvent, peerMove, release], more: 2, peers_by: "industry", peer_group: "Semiconductors", peers: 4 });
+    expect(causeLine(card)).toMatchObject({ kind: "candidate", label: LABEL });
+    const tile = renderToStaticMarkup(<CardTile card={card} rank={1} status="stats_only" date="2023-12-19" />);
+    expect(tile.match(/Same-day candidate, not confirmed:/g)).toHaveLength(1);
+    const panel = renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" />);
+    expect(panel.match(/Same-day candidate, not confirmed:/g)).toHaveLength(3);
+    expect(panel).toContain("2 more found, not listed.");
+    expect(panel).not.toMatch(/\b(because|caused|driven by)\b/i);
+    expect(panel).not.toContain('data-testid="peer-note"');
+  });
+
+  it("a fund card shows its peer note", () => {
+    const note = "Peers are the sector’s largest S&P 500 members, standing in for the fund’s holdings, which are not stored.";
+    const card = withCands({ items: [release], more: 0, peers_by: "fund_sector", peer_group: "Health Care", peers: 10, peer_note: note });
+    const panel = renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" />);
+    expect(panel).toContain('data-testid="peer-note"');
+    expect(panel).toContain("standing in for the fund’s holdings");
+  });
+
+  it("an empty, malformed or older-shaped field renders nothing", () => {
+    for (const v of [null, [], [{ text: "x" }], "text", { items: [] }, { items: [{}] }, { items: "x" }, { items: [{ kind: "peer_move", label: LABEL }] }]) {
+      expect(candidateText(withCands(v))).toBeNull();
     }
   });
 });

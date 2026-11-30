@@ -8,7 +8,7 @@ import {
 } from "@/lib/written";
 import { Segments } from "@/components/Segments";
 import { BriefEnd, BriefTop, WrittenWhy } from "@/components/WrittenBrief";
-import { CardView } from "@/components/CardView";
+import { CardDetail, CardTile } from "@/components/CardView";
 import { cardId } from "@/lib/describe";
 import type { Card } from "@/lib/types";
 import packs from "@/fixtures/briefs.json";
@@ -173,7 +173,7 @@ describe("basis", () => {
     const out = html(<WrittenWhy card={{ ...base, basis, basis_text: words }} sources={[]} headingId="w" />);
     expect(out).toContain(`data-basis="${basis}"`);
     // Each card's "Why" heading names its card, for a screen reader's list of headings.
-    expect(out).toContain('<h4 id="w" class="why__head"><span aria-hidden="true">Why</span><span class="visually-hidden">Why: SMH broke from QQQ</span></h4>');
+    expect(out).toContain('<h3 id="w" class="why__head"><span aria-hidden="true">Why</span><span class="visually-hidden">Why: SMH broke from QQQ</span></h3>');
     expect(out).toMatch(new RegExp(`<p class="basis"[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*</svg>${words}</p>`));
     // "No cause found" is an honest outcome, not an error: no alert, no warning style.
     expect(out).not.toMatch(/role="alert"|notice|field__error/);
@@ -211,8 +211,10 @@ describe("the written brief on the page", () => {
   it("puts each card's written text above the evidence, joined by id", () => {
     const card = packOf("2023-12-19").cards[0] as unknown as Card;
     const w = r.cards.find((c) => c.id === cardId(card))!;
-    const out = html(<CardView card={card} rank={1} status="stats_only" written={{ card: w, sources: r.sources }} />);
+    const out = html(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" written={{ card: w, sources: r.sources }} />);
     expect(textOf(out)).toContain("SMH broke from QQQ");
+    // The tile carries the brief's title too, as plain text.
+    expect(textOf(html(<CardTile card={card} rank={1} status="stats_only" date="2023-12-19" written={{ card: w, sources: r.sources }} />))).toContain("SMH broke from QQQ");
     expect(out).toContain('data-testid="what-happened"');
     expect(out).toContain("Cause reported by a cited source");
     expect(out).not.toContain("No explanation yet");
@@ -221,7 +223,7 @@ describe("the written brief on the page", () => {
 
   it("says the explanation was held back when the brief was withheld", () => {
     const card = packOf("2023-12-19").cards[0] as unknown as Card;
-    const out = html(<CardView card={card} rank={1} status="stats_only" withheld />);
+    const out = html(<CardDetail card={card} rank={1} status="stats_only" date="2024-07-16" withheld />);
     expect(out).toContain('data-state="held_back"');
     expect(textOf(out)).not.toContain("SMH broke from QQQ");
   });
@@ -236,7 +238,7 @@ describe("a card's printed name", () => {
     expect(card.display).toBe("SPY and TLT");
     // A display that differs from anything the id would give shows that it is used.
     const named = { ...card, display: "stocks and bonds" };
-    const out = textOf(html(<CardView card={named} rank={1} status="stats_only" />));
+    const out = textOf(html(<CardDetail card={named} rank={1} status="stats_only" date="2024-07-16" />));
     expect(out).toContain("stocks and bonds");
     expect(out).not.toContain("SPY|TLT");
   });
@@ -244,7 +246,7 @@ describe("a card's printed name", () => {
   it("falls back to a name made from the id in packs written before display existed", () => {
     const card = structuredClone(packOf("2024-07-16").cards[0]) as unknown as Card;
     delete card.display;
-    const out = textOf(html(<CardView card={card} rank={1} status="stats_only" />));
+    const out = textOf(html(<CardDetail card={card} rank={1} status="stats_only" date="2024-07-16" />));
     expect(out).toContain("SPY and TLT");
     expect(out).not.toContain("SPY|TLT");
   });
