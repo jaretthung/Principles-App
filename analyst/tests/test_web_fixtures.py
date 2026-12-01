@@ -52,7 +52,14 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     spec.loader.exec_module(mod)
     out = tmp_path / "briefs.json"
     monkeypatch.setattr(mod, "OUT", out)
+    monkeypatch.setattr(mod, "EARNINGS_OUT", tmp_path / "past-case-earnings.json")
     mod.main()
+    earn_committed = json.loads((FIXTURE.parent / "past-case-earnings.json").read_text())
+    earn_fresh = json.loads((tmp_path / "past-case-earnings.json").read_text())
+    assert not same_up_to_float_noise(earn_committed, earn_fresh), "web/fixtures/past-case-earnings.json is stale"
+    got = {(i["event"] or {}).get("earnings", {}).get("direction") for i in earn_fresh["card"]["past_cases"]["items"]
+           if (i["event"] or {}).get("earnings")}
+    assert got == {"beat", "missed"}      # each planted report reaches its case
     committed, fresh = json.loads(FIXTURE.read_text()), json.loads(out.read_text())
     hashes = _mask_hashes(committed)
     _mask_hashes(fresh)

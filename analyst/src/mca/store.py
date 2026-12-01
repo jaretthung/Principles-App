@@ -72,7 +72,7 @@ class Store(Protocol):
     def cases_done(self) -> set[tuple[str, str]]: ...
     def case_research(self) -> dict[tuple[str, str], dict]: ...
     def save_case(self, row: dict) -> None: ...
-    def research_ledger(self, now=None) -> list[dict]: ...
+    def research_ledger(self, now=None, all_time: bool = False) -> list[dict]: ...
     def research_spend(self, now=None) -> float: ...
     def total_month_spend(self, now=None) -> float: ...
 
@@ -458,10 +458,10 @@ class CacheStore:
         c[k] = {**clean(row), "hindsight": True}
         (self.root / "case_studies.json").write_text(json.dumps(c, indent=1))
 
-    def research_ledger(self, now=None) -> list[dict]:
+    def research_ledger(self, now=None, all_time: bool = False) -> list[dict]:
         return [e for p in (self.root / "results").glob("*.brief.json")
                 for e in effective_usage(json.loads(p.read_text()).get("usage"))
-                if e.get("run") in RESEARCH_RUNS and _this_month(e.get("at"), now)]
+                if e.get("run") in RESEARCH_RUNS and (all_time or _this_month(e.get("at"), now))]
 
     def research_spend(self, now=None) -> float:
         return round(sum(float(v.get("cost_usd") or 0) for v in self._cases().values()
@@ -819,10 +819,13 @@ class PgStore:
         if not self.has_case_table():
             return {}
         load = lambda v: json.loads(v) if isinstance(v, str) else v
-        rows = self._query("select ticker, day, research, sources, validator, research_version, researched_at "
-                           "from case_studies")
+        # superseded_at arrives with migration 20261201001000; until then no case is superseded.
+        sup = "superseded_at" if "superseded_at" in self._columns("case_studies") else "null"
+        rows = self._query("select ticker, day, research, sources, validator, research_version, researched_at, "
+                           f"{sup} from case_studies")
         return {(t, str(d)): {"research": load(r), "sources": load(src), "validator": load(v), "research_version": rv,
-                              "researched_at": str(at)} for t, d, r, src, v, rv, at in rows}
+                              "researched_at": str(at), "superseded_at": str(su) if su is not None else None}
+                for t, d, r, src, v, rv, at, su in rows}
 
     def save_case(self, row: dict) -> None:
         """Insert one case's research. Written once: a case already stored is never updated (the reviewer,
@@ -840,13 +843,15 @@ class PgStore:
             self.conn.rollback()
             raise
 
-    def research_ledger(self, now=None) -> list[dict]:
-        """This month's research usage entries (run cases or episodes), over every day's row."""
+    def research_ledger(self, now=None, all_time: bool = False) -> list[dict]:
+        """This month's research usage entries (run cases or episodes), over every day's row; all_time: every
+        month's."""
         if not self.has_brief_columns():
             return []
         load = lambda v: json.loads(v) if isinstance(v, str) else v
         return [e for (u,) in self._query("select usage from briefs where usage is not null")
-                for e in effective_usage(load(u)) if e.get("run") in RESEARCH_RUNS and _this_month(e.get("at"), now)]
+                for e in effective_usage(load(u))
+                if e.get("run") in RESEARCH_RUNS and (all_time or _this_month(e.get("at"), now))]
 
     def research_spend(self, now=None) -> float:
         """This month's research cost as the research tables record it (case_studies, episodes, analogies)."""

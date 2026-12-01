@@ -129,17 +129,21 @@ def _change(v: pd.Series, i: int, back: int, kind: str) -> float | None:
     return _r(b - a)
 
 
-def as_of(rows: list[dict], day: pd.Timestamp) -> pd.DataFrame:
-    """ALFRED rows (date, value, realtime_start, realtime_end) -> the value current at `day` for each date,
-    with the date it became current. Missing values ('.') are dropped."""
+def vintages(rows: list[dict]) -> pd.DataFrame:
+    """ALFRED rows (date, value, realtime_start, realtime_end) as a frame; missing values ('.') dropped."""
     if not rows:
-        return pd.DataFrame(columns=["date", "value", "known_from"])
+        return pd.DataFrame(columns=["date", "value", "rs", "re"])
     df = pd.DataFrame(rows)
-    df["date"] = pd.to_datetime(df["date"])
-    df["rs"] = pd.to_datetime(df["realtime_start"])
-    df["re"] = pd.to_datetime(df["realtime_end"].replace("9999-12-31", "2262-04-11"))
-    live = df[(df["rs"] <= day) & (df["re"] >= day) & ~df["value"].isin([".", ""])].copy()
-    live["value"] = live["value"].astype(float)
+    df = df[~df["value"].isin([".", ""])]
+    return pd.DataFrame({"date": pd.to_datetime(df["date"]), "value": df["value"].astype(float),
+                         "rs": pd.to_datetime(df["realtime_start"]),
+                         "re": pd.to_datetime(df["realtime_end"].replace("9999-12-31", "2262-04-11"))})
+
+
+def as_of(rows: list[dict] | pd.DataFrame, day: pd.Timestamp) -> pd.DataFrame:
+    """The value current at `day` for each date, with the date it became current (`known_from`)."""
+    df = rows if isinstance(rows, pd.DataFrame) else vintages(rows)
+    live = df[(df["rs"] <= day) & (df["re"] >= day)]
     live = live.sort_values(["date", "rs"]).groupby("date").tail(1)
     return live.rename(columns={"rs": "known_from"})[["date", "value", "known_from"]].reset_index(drop=True)
 

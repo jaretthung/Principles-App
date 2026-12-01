@@ -189,7 +189,7 @@ def test_only_the_major_releases_make_a_fund_day_an_event_day(semis, plants):
 # Keys added after the real fixture was captured (run 46480831387); empty again once evalpacks re-runs and the
 # fixture is refreshed. The snapshot is never edited by hand.
 ADDED_SINCE_FIXTURE = {"item": {"swing_note", "benchmark_check", "benchmark_gap"},
-                       "move": {"index_return", "net_of_index"}}
+                       "move": {"index_return", "net_of_index"}, "chart": {"history"}}
 
 
 def test_the_real_fixture_has_the_shape_the_code_builds_today(panel, plants):
@@ -201,7 +201,7 @@ def test_the_real_fixture_has_the_shape_the_code_builds_today(panel, plants):
     pack = run_day(panel, plants.chip_crash).data_pack()
     card = next(c for c in pack["cards"] if c.get("past_cases", {}).get("items"))
     for c in fixture["cards"]:
-        assert set(c["past_cases"]) == set(card["past_cases"]) and set(c["chart"]) == set(card["chart"])
+        assert set(c["past_cases"]) == set(card["past_cases"]) and set(c["chart"]) | ADDED_SINCE_FIXTURE["chart"] == set(card["chart"])
         for item in c["past_cases"]["items"]:
             built = card["past_cases"]["items"][0]
             assert set(item) | ADDED_SINCE_FIXTURE["item"] == set(built)
@@ -298,3 +298,80 @@ def test_a_case_day_in_a_calm_stretch_carries_the_swing_note(panel, plants):
     assert pc._swing_note(cache, "NVDA", s, just_above, asof) is None
     short = pc.Cache(p.asof(p.dates[pc.SWING_MIN]))                      # too little history: no note
     assert short.calm_cut("NVDA", p.dates[pc.SWING_MIN]) is None
+
+
+def _earnings_case(panel, plants, time_et, on_prior=False, actual=1.10, expected=1.00):
+    """A past case on XLV's gap day with a stored earnings report (that day, or the prior session)."""
+    p, asof, cache, d = _gap_day(panel, plants)
+    prev = p.dates[p.dates.get_loc(d) - 1]
+    ev = pd.DataFrame([{"event_key": "EARNINGS:XLV", "name": "XLV earnings (Q3 2026)", "date": prev if on_prior else d,
+                        "time_et": time_et, "ticker": "XLV", "actual": actual, "expected": expected}])
+    p = replace(p, events=ev)
+    s = cache.get("XLV")
+    event = pc._event_on(p, "XLV", d, prev, own_releases=False)
+    c = {"ticker": "XLV", "date": d, "z": float(s.z[d]), "relation": "own", "group": None, "event": event}
+    return pc._case(cache, p, c, asof, cache.get("SPY")), d
+
+
+def test_an_earnings_past_case_carries_eps_against_finnhubs_estimate_and_the_reaction(panel, plants):
+    case, d = _earnings_case(panel, plants, "bmo")
+    e = case["event"]["earnings"]
+    assert (e["eps_actual"], e["eps_estimate"], e["direction"]) == (1.10, 1.00, "beat")
+    assert e["label"] == "beat Finnhub's estimate" and e["source"] == "Finnhub earnings calendar"
+    assert e["estimate_note"] == "Finnhub's EPS estimate" and e["missing"] is None
+    r = e["reaction"]
+    assert r["session"] == str(d.date()) and "before the open" in r["note"]
+    assert r["return"] == case["move"]["return"] and r["net_return"] == case["move"]["net_return"]
+    # Missed, and in line within half a cent (the explainers' rule).
+    assert _earnings_case(panel, plants, "bmo", actual=0.90)[0]["event"]["earnings"]["direction"] == "missed"
+    assert _earnings_case(panel, plants, "bmo", actual=1.004)[0]["event"]["earnings"]["direction"] == "inline"
+    # No estimate stored: no direction, and the page is told why.
+    e = _earnings_case(panel, plants, "bmo", expected=None)[0]["event"]["earnings"]
+    assert e["direction"] is None and e["label"] is None and e["missing"] == "no estimate stored for this report"
+
+
+def test_an_earnings_reaction_is_the_first_session_after_the_report(panel, plants):
+    # After the prior close: the case day reacted.
+    case, d = _earnings_case(panel, plants, "amc", on_prior=True)
+    r = case["event"]["earnings"]["reaction"]
+    assert r["session"] == str(d.date()) and "after the prior close" in r["note"]
+    # During the session (Finnhub's dmh is stored as 12:00).
+    r = _earnings_case(panel, plants, "12:00")[0]["event"]["earnings"]["reaction"]
+    assert "during the session" in r["note"] and r["return"] is not None
+    # After the case day's own close: that day's move came first, so it is not the reaction.
+    r = _earnings_case(panel, plants, "amc")[0]["event"]["earnings"]["reaction"]
+    assert r["session"] is None and r["return"] is None and "came before the report" in r["note"]
+
+
+def test_a_release_past_case_has_no_earnings_fields(panel, plants):
+    p, _, _, d = _gap_day(panel, plants)
+    ev = pd.DataFrame([{"event_key": "CPI", "name": "CPI", "date": d, "time_et": "08:30", "ticker": None,
+                        "actual": 0.3, "expected": None}])
+    got = pc._event_on(replace(p, events=ev), "XLV", d, None, own_releases=True)
+    assert got["event_key"] == "CPI" and "earnings" not in got
+
+
+def test_the_long_chart_is_the_whole_history_weekly_with_every_similar_day_marked(day):
+    p, asof, cache = day
+    past, ch = _nvda(day)
+    h, s = ch["history"], cache.get("NVDA")
+    assert h["freq"] == "weekly" and len(h["dates"]) == len(h["closes"])
+    assert h["dates"][0] == str(s.close.index[0].date()) or h["dates"][0] <= str(s.close.index[6].date())
+    assert h["dates"][-1] == str(asof.date()) and h["closes"][-1] == pytest.approx(p.close["NVDA"][asof], rel=1e-3)
+    assert all(b > a for a, b in pairwise(h["dates"]))
+    days = pd.to_datetime(h["dates"])
+    assert (days.to_period("W-FRI").value_counts() == 1).all()                    # one point a week
+    # Every own similar-move day before today is marked, more than the cases shown; the shown ones name their case.
+    similar = pc._candidates(cache, "NVDA", s.z[asof], asof, "own", None)
+    assert [m["date"] for m in h["markers"]] == sorted(str(c["date"].date()) for c in similar)
+    shown = {c["date"] for c in past["items"] if c["relation"] == "own"}
+    assert len(h["markers"]) > len(shown) and shown
+    assert {m["case"] for m in h["markers"] if m["case"]} == {f"NVDA:{d}" for d in shown}
+    for m in h["markers"]:
+        assert m["point"] in h["dates"] and m["point"] >= m["date"]               # the week's point on the line
+        assert (pd.Timestamp(m["point"]) - pd.Timestamp(m["date"])).days < 7
+    # A small move has no similar days, but still the long line.
+    small = next(t for t in ("XLU", "XLP", "XLV", "TLT", "GLD")
+                 if cache.get(t) is not None and abs(cache.get(t).z[asof]) < pc.MIN_TODAY)
+    _, ch2 = pc.for_card(p, {"ticker": small, "members": [small]}, asof, cache)
+    assert ch2["history"]["markers"] == [] and ch2["history"]["dates"]

@@ -1,4 +1,4 @@
--- Draft: not applied. A case study is written once. Applies after 20261130000700.
+-- Applied 2026-12-01. A case study is written once. Applies after 20261130000700.
 --
 -- The reviewer, 2026-11-30: the daily job must never update a case_studies row once written. A case is
 -- researched once, with hindsight, and paid for once; changing one later would rewrite what the page has

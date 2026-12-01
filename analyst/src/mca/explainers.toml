@@ -1,0 +1,336 @@
+# Event explainers: the static teaching text (glossary and textbook chains), one entry per calendar key.
+#
+# The owner learns from this text, so every line is fact-checked by the reviewer before it ships: the
+# definitions, the publishers, the release timing and the chain directions. Code (explainers.py) adds
+# nothing to it; it only pairs each step with the day's numbers.
+#
+# Fields:
+#   name      plain name for the page; the code appends the period when the data gives one
+#   what, who, when, why    the glossary text
+#   watch     the one to four numbers inside the release that markets look at first
+#   headline  the series the explainer's direction comes from (a surprise-table series), or "" for none
+#   higher    what a higher headline means: stronger, weaker, hotter, cooler, or "" (no reading)
+#   words     the words for a reading against a sourced consensus (stage 2), higher then lower; the pack
+#             itself only ever says "above the proxy" or "below the proxy" for macro releases
+#   chain_if  the case every sign below is written for: a headline ABOVE what was expected. A reading
+#             below reverses every sign. Every chain is "usually, not always".
+#   usually_small  true when markets rarely move much on this release (a fact about its importance)
+#   steps     the chain, in order. A step's `instrument` is a panel ticker or a yield series (DGS2,
+#             DGS10); `sign` is +1 (rises), -1 (falls) or 0 (no fixed direction: shown, never judged).
+#             A step with no instrument is words only.
+
+[JOBS]
+name = "Jobs report (Employment Situation)"
+usually_small = false
+what = """The monthly count of jobs added or lost outside farms (nonfarm payrolls, from a survey of \
+employers), the unemployment rate (from a separate survey of households), and average hourly earnings."""
+who = "The Bureau of Labor Statistics (BLS), part of the US Department of Labor."
+when = "Usually the first Friday of the month at 8:30 a.m. ET, for the month before. The two prior months' payrolls are revised, and an annual benchmark revision comes with January's data in February."
+why = """The broadest monthly read on the labor market, which is half of the Federal Reserve's mandate \
+(maximum employment, alongside stable prices), and a driver of wage growth and so of inflation."""
+watch = ["Payrolls, monthly change", "Unemployment rate", "Average hourly earnings, month on month"]
+headline = "PAYEMS"
+higher = "stronger"
+words = ["stronger than expected", "weaker than expected"]
+chain_if = "more jobs were added than expected (a stronger labor market)"
+steps = [
+  { text = "The economy is seen running hotter than thought" },
+  { text = "The market prices fewer or later rate cuts; the 2-year Treasury yield, the most sensitive to the Fed's path, rises", instrument = "DGS2", sign = 1 },
+  { text = "Long Treasury bond prices fall (bond prices move opposite to yields)", instrument = "TLT", sign = -1 },
+  { text = "The dollar firms, as higher US yields draw money in", instrument = "UUP", sign = 1 },
+  { text = "Gold, which pays no interest, usually falls as yields rise", instrument = "GLD", sign = -1 },
+  { text = "Stocks have no fixed direction: stronger growth helps profits, but fewer rate cuts can weigh on prices when inflation is the worry", instrument = "SPY", sign = 0 },
+]
+
+[CPI]
+name = "Consumer prices (CPI)"
+usually_small = false
+what = "The monthly change in the prices of a basket of goods and services that urban consumers buy, whose weights are updated every year. \"Core\" leaves out food and energy, whose prices swing the most, to show the underlying trend."
+who = "The Bureau of Labor Statistics (BLS)."
+when = "Around the middle of the month at 8:30 a.m. ET, for the month before. Each February, the seasonally adjusted figures for the prior five years are revised."
+why = """The first broad read on inflation each month. The Fed aims for 2% inflation, so a hotter reading can \
+mean rates stay higher for longer."""
+watch = ["Core CPI, month on month", "CPI, year on year"]
+headline = "CPILFESL"
+higher = "hotter"
+words = ["hotter than expected", "cooler than expected"]
+chain_if = "prices rose faster than expected (a hotter reading)"
+steps = [
+  { text = "Inflation looks stickier than thought" },
+  { text = "The market prices fewer rate cuts or more hikes; the 2-year Treasury yield rises", instrument = "DGS2", sign = 1 },
+  { text = "Long Treasury bond prices fall", instrument = "TLT", sign = -1 },
+  { text = "The dollar firms", instrument = "UUP", sign = 1 },
+  { text = "Gold usually falls as yields rise", instrument = "GLD", sign = -1 },
+  { text = "Growth stocks, whose value rests on profits far in the future, are often hit harder by higher yields", instrument = "QQQ", sign = -1 },
+  { text = "Stocks overall usually fall", instrument = "SPY", sign = -1 },
+]
+
+[PPI]
+name = "Producer prices (PPI)"
+usually_small = true
+what = """The monthly change in the prices that US producers receive for their goods and services ("final \
+demand"). It is often read as a sign of price pressure that may reach consumers later."""
+who = "The Bureau of Labor Statistics (BLS)."
+when = "Around the middle of the month at 8:30 a.m. ET, for the month before, usually within a day or two of CPI."
+why = "A read on cost pressure in the pipeline. Some PPI components (such as airline passenger services and physician and hospital care, and the PPI inputs to portfolio-management fees) feed BEA's PCE price index, so forecasters use PPI to refine their PCE estimates."
+watch = ["PPI final demand, month on month", "PPI excluding food and energy, month on month"]
+headline = "PPIFIS"
+higher = "hotter"
+words = ["hotter than expected", "cooler than expected"]
+chain_if = "producer prices rose faster than expected (a hotter reading)"
+steps = [
+  { text = "Price pressure looks stronger in the pipeline; usually a smaller market reaction than CPI" },
+  { text = "The 2-year Treasury yield rises", instrument = "DGS2", sign = 1 },
+  { text = "Long Treasury bond prices fall", instrument = "TLT", sign = -1 },
+  { text = "The dollar firms", instrument = "UUP", sign = 1 },
+  { text = "Stocks have no fixed direction on PPI alone", instrument = "SPY", sign = 0 },
+]
+
+[PCE]
+name = "Spending and PCE prices (Personal Income and Outlays)"
+usually_small = true
+what = """Households' income and spending for the month, and the change in the prices of what they buy (the \
+PCE price index). Core PCE leaves out food and energy."""
+who = "The Bureau of Economic Analysis (BEA), part of the US Department of Commerce."
+when = "Near the end of the month at 8:30 a.m. ET, for the month before."
+why = """The Fed states its 2% inflation goal in terms of the PCE price index, and it watches core PCE as a \
+better guide to where inflation is heading. It surprises less often than CPI, because forecasters can estimate it from the CPI \
+and PPI already published."""
+watch = ["Core PCE prices, month on month", "Personal spending, month on month"]
+headline = "PCEPILFE"
+higher = "hotter"
+words = ["hotter than expected", "cooler than expected"]
+chain_if = "core PCE prices rose faster than expected (a hotter reading)"
+steps = [
+  { text = "Inflation looks stickier, on the Fed's own preferred measure; usually a smaller reaction than CPI" },
+  { text = "The 2-year Treasury yield rises", instrument = "DGS2", sign = 1 },
+  { text = "Long Treasury bond prices fall", instrument = "TLT", sign = -1 },
+  { text = "The dollar firms", instrument = "UUP", sign = 1 },
+  { text = "Gold usually falls", instrument = "GLD", sign = -1 },
+  { text = "Stocks usually fall", instrument = "SPY", sign = -1 },
+]
+
+[GDP]
+name = "Economic growth (GDP)"
+usually_small = false
+what = """The growth in the inflation-adjusted value of everything the US economy produced in a quarter, \
+stated as an annual rate (the quarter's growth compounded over a year)."""
+who = "The Bureau of Economic Analysis (BEA)."
+when = "Quarterly at 8:30 a.m. ET. The advance estimate comes near the end of the month after the quarter ends; the second and third estimates come near the end of the following two months, each revising it."
+why = """The broadest measure of growth, though markets often know much of it already from the monthly data, \
+so the advance estimate moves markets most."""
+watch = ["Real GDP, quarter on quarter at an annual rate", "Consumer spending in the quarter"]
+headline = "A191RL1Q225SBEA"
+higher = "stronger"
+words = ["stronger than expected", "weaker than expected"]
+chain_if = "the economy grew faster than expected (a stronger reading)"
+steps = [
+  { text = "Growth looks firmer than thought" },
+  { text = "Treasury yields rise, the 2-year on fewer rate cuts", instrument = "DGS2", sign = 1 },
+  { text = "and the 10-year on stronger growth", instrument = "DGS10", sign = 1 },
+  { text = "Long Treasury bond prices fall", instrument = "TLT", sign = -1 },
+  { text = "Small companies, which depend more on the US economy, may do better", instrument = "IWM", sign = 0 },
+  { text = "Stocks overall have no fixed direction: better growth against higher yields", instrument = "SPY", sign = 0 },
+]
+
+[RETAIL_SALES]
+name = "Retail sales"
+usually_small = false
+what = """The monthly change in sales at stores, online sellers and restaurants. It is measured in dollars and \
+not adjusted for prices, so part of a rise can be inflation."""
+who = "The Census Bureau, part of the US Department of Commerce."
+when = """Around the middle of the month at 8:30 a.m. ET, for the month before (the "advance" estimate, \
+revised in the next releases)."""
+why = "A timely read on consumer spending, the largest part of the US economy. The \"control group\" is an analyst convention, not a figure Census headlines; it leaves out auto dealers, gasoline stations, building materials and food services to approximate the retail data BEA uses for goods spending in GDP."
+watch = ["Retail sales, month on month", "Control group, month on month"]
+headline = "RSAFS"
+higher = "stronger"
+words = ["stronger than expected", "weaker than expected"]
+chain_if = "sales grew faster than expected (a stronger reading)"
+steps = [
+  { text = "Consumer demand looks firmer than thought" },
+  { text = "The 2-year Treasury yield rises", instrument = "DGS2", sign = 1 },
+  { text = "Long Treasury bond prices fall", instrument = "TLT", sign = -1 },
+  { text = "The dollar firms", instrument = "UUP", sign = 1 },
+  { text = "Consumer discretionary stocks may rise, but the fund is heavily weighted to a few very large companies, so it often moves on them rather than on retail sales", instrument = "XLY", sign = 0 },
+  { text = "Stocks overall have no fixed direction", instrument = "SPY", sign = 0 },
+]
+
+[JOBLESS_CLAIMS]
+name = "Weekly jobless claims"
+usually_small = true
+what = """The number of people filing a first claim for unemployment benefits in the week (initial claims), \
+and the number still claiming (continuing claims)."""
+who = "The Department of Labor's Employment and Training Administration."
+when = "Every Thursday at 8:30 a.m. ET (except in holiday weeks), for the week that ended the Saturday before. Continuing claims are for one week earlier than initial claims."
+why = """The most frequent read on layoffs. One week is noisy, so markets react most when claims break out of \
+their recent range."""
+watch = ["Initial claims", "Continuing claims"]
+headline = "ICSA"
+higher = "weaker"
+words = ["higher than expected (weaker)", "lower than expected (stronger)"]
+chain_if = "more people filed claims than expected (a weaker labor market)"
+steps = [
+  { text = "Layoffs look higher than thought; one week alone is weak evidence" },
+  { text = "The market prices more or earlier rate cuts; the 2-year Treasury yield falls", instrument = "DGS2", sign = -1 },
+  { text = "Long Treasury bond prices rise", instrument = "TLT", sign = 1 },
+  { text = "The dollar softens", instrument = "UUP", sign = -1 },
+  { text = "Stocks have no fixed direction", instrument = "SPY", sign = 0 },
+]
+
+[JOLTS]
+name = "Job openings and labor turnover (JOLTS)"
+usually_small = true
+what = """The number of job openings at the end of the month, with hires, quits and layoffs. The quits rate \
+shows how confident workers are about finding another job."""
+who = "The Bureau of Labor Statistics (BLS)."
+when = "Usually early in the month at 10:00 a.m. ET, for the month two months before (about five weeks' lag)."
+why = """A read on labor demand: many openings for each unemployed person points to wage pressure, and falling \
+quits point to a cooling labor market."""
+watch = ["Job openings", "Quits rate"]
+headline = "JTSJOL"
+higher = "stronger"
+words = ["stronger than expected", "weaker than expected"]
+chain_if = "there were more openings than expected (stronger demand for workers)"
+steps = [
+  { text = "Demand for workers looks firmer; JOLTS is a month older than the jobs report, so reactions are usually small" },
+  { text = "The 2-year Treasury yield rises", instrument = "DGS2", sign = 1 },
+  { text = "Long Treasury bond prices fall", instrument = "TLT", sign = -1 },
+  { text = "Stocks have no fixed direction", instrument = "SPY", sign = 0 },
+]
+
+[INDUSTRIAL_PRODUCTION]
+name = "Industrial production"
+usually_small = true
+what = """The monthly change in the output of US factories, mines and electric and gas utilities, with the \
+share of industrial capacity in use (capacity utilization), covering manufacturing, mining and utilities."""
+who = "The Federal Reserve Board (its G.17 release)."
+when = "Around the middle of the month at 9:15 a.m. ET, for the month before. An annual revision is published separately."
+why = "A read on the industrial economy. Manufacturing is roughly a tenth of US GDP (about three-quarters of the industrial sector this index covers), so markets usually react less than to jobs or inflation."
+watch = ["Industrial production, month on month", "Manufacturing output, month on month", "Capacity utilization"]
+headline = "INDPRO"
+higher = "stronger"
+words = ["stronger than expected", "weaker than expected"]
+chain_if = "output grew faster than expected (a stronger reading)"
+steps = [
+  { text = "Industry looks firmer than thought; usually a small market reaction" },
+  { text = "Industrial stocks may do better", instrument = "XLI", sign = 0 },
+  { text = "The 2-year Treasury yield rises slightly", instrument = "DGS2", sign = 1 },
+]
+
+[HOUSING_STARTS]
+name = "Housing starts and building permits"
+usually_small = true
+what = """The number of new homes on which building began in the month, and the number of permits issued for \
+future building, both stated as annual rates."""
+who = "The Census Bureau, with the Department of Housing and Urban Development (the New Residential Construction release)."
+when = "On the 12th working day of the month, around the third week, at 8:30 a.m. ET, for the month before."
+why = """A read on housing, the part of the economy most sensitive to mortgage rates. Permits point to the \
+building still to come. Monthly figures are noisy and often revised."""
+watch = ["Housing starts", "Building permits"]
+headline = "HOUST"
+higher = "stronger"
+words = ["stronger than expected", "weaker than expected"]
+chain_if = "more homes were started than expected (a stronger reading)"
+steps = [
+  { text = "Housing activity looks firmer than thought; usually a small market reaction" },
+  { text = "Homebuilders' shares usually do better (no homebuilder fund is in the panel, so this step is words only)" },
+]
+
+[UMICH_SENTIMENT]
+name = "Consumer sentiment (University of Michigan)"
+usually_small = false
+what = "A monthly survey of how consumers feel about their finances and the economy, and the inflation they expect over the next year and over the long run (5 to 10 years)."
+who = "The University of Michigan's Surveys of Consumers."
+when = "Twice a month: a preliminary reading in the first half of the month at 10:00 a.m. ET and a final reading about two weeks later."
+why = """Consumers' inflation expectations matter to the Fed, because expected inflation can feed real \
+inflation. Sentiment itself is a weak guide to spending."""
+watch = ["Sentiment index", "1-year inflation expectations", "Long-run (5 to 10 years) inflation expectations"]
+headline = ""
+higher = ""
+words = ["inflation expectations higher than expected", "inflation expectations lower than expected"]
+chain_if = "1-year inflation expectations came in above the prior reading or forecast"
+steps = [
+  { text = "Higher inflation expectations: the Fed may worry inflation is taking hold" },
+  { text = "The 2-year Treasury yield rises", instrument = "DGS2", sign = 1 },
+  { text = "The sentiment index itself has no fixed market direction, and it never sets the 2-year yield's expected move" },
+]
+
+[FOMC]
+name = "Fed rate decision (FOMC)"
+usually_small = false
+what = """The Federal Reserve's rate-setting committee, the Federal Open Market Committee, sets the target range \
+for the federal funds rate (the rate at which banks lend reserves to each other overnight) and explains it in a statement."""
+who = "The Federal Reserve's Federal Open Market Committee."
+when = """Eight scheduled meetings a year. The statement comes at 2:00 p.m. ET on the last day and the Chair's \
+press conference at 2:30 p.m. Projections of future rates ("the dots") come in March, June, September and \
+December; the minutes three weeks after each meeting."""
+why = """The policy rate anchors every other interest rate. Markets move on how the decision, the statement and \
+the projections compare with what futures already priced, not on the decision alone."""
+watch = ["The target range", "The statement's wording on future moves", "The Chair's press conference", "The dots (in projection months)"]
+headline = ""
+higher = ""
+words = ["more hawkish than expected", "more dovish than expected"]
+chain_if = "the Fed was more hawkish than priced (a higher path of rates)"
+steps = [
+  { text = "The expected path of rates moves up" },
+  { text = "The 2-year Treasury yield rises", instrument = "DGS2", sign = 1 },
+  { text = "The dollar firms", instrument = "UUP", sign = 1 },
+  { text = "Long bond prices have no fixed direction: the short end rises most, and long yields may rise less or even fall if markets expect slower growth", instrument = "TLT", sign = 0 },
+  { text = "Growth stocks fall most", instrument = "QQQ", sign = -1 },
+  { text = "Gold usually falls", instrument = "GLD", sign = -1 },
+  { text = "Stocks overall usually fall", instrument = "SPY", sign = -1 },
+]
+
+[EARNINGS]
+name = "Quarterly results"
+usually_small = false
+what = """A company's results for the quarter: its profit per share (earnings per share, EPS), its revenue, and \
+often guidance on what it expects for the next quarter or year."""
+who = "The company itself."
+when = """Each quarter, usually before the market opens or after it closes. Companies usually headline \
+"adjusted" EPS, which leaves out items they consider one-off; it can differ from EPS under accounting rules \
+(GAAP)."""
+why = """A stock's price reflects expected future profits, so what moves it is the result against analysts' \
+estimates, the guidance against estimates, and how far the stock had already run up into the report."""
+watch = ["EPS against the estimate", "Revenue against the estimate", "Guidance for the next quarter or year"]
+headline = ""
+higher = "stronger"
+words = ["beat", "missed"]
+chain_if = "EPS beat the estimate"
+steps = [
+  { text = "Profits look better than analysts thought" },
+  { text = "The stock usually rises, though guidance often matters more (a beat with lowered guidance often falls)", instrument = "$stock", sign = 1 },
+  { text = "A company with a large index weight can move its sector fund the same way", instrument = "$sector", sign = 0 },
+]
+
+# Not calendar keys: terms the page links to.
+[GUIDANCE]
+name = "Guidance"
+usually_small = false
+what = """A company's own forecast of its revenue or profit for the next quarter or year, given with its \
+results. Raised, maintained, lowered or withdrawn guidance often moves a stock more than the quarter itself."""
+who = "The company."
+when = "Usually with quarterly results."
+why = "It is the company's own view of what comes next, against which analysts reset their estimates."
+watch = ["Next quarter's revenue range", "Full-year EPS range"]
+headline = ""
+higher = ""
+words = ["raised", "lowered"]
+chain_if = ""
+steps = []
+
+[FED_SPEECH]
+name = "Fed speech"
+usually_small = false
+what = """A speech or interview by a Federal Reserve official. The Chair's words carry the most weight; voting \
+members' views on the next meetings are watched for shifts."""
+who = "Federal Reserve officials."
+when = "Unscheduled or on the Fed's public calendar; not during the blackout period, from the second Saturday before each meeting to the day after it."
+why = "Officials use speeches to signal where policy may go before a meeting."
+watch = ["Any change in view on the next rate move"]
+headline = ""
+higher = ""
+words = ["more hawkish", "more dovish"]
+chain_if = ""
+steps = []
