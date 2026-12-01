@@ -588,6 +588,10 @@ export interface NewsCoverage {
   with_data_today?: number;
   missing_today?: string[];
   note?: string | null;
+  /** Topics GKG has no theme for: not measured at all (analyst/schema/news_gkg.md). */
+  not_covered?: string[];
+  /** GDELT's terms ask for a citation and a link wherever its numbers are shown. */
+  citation?: { text?: string | null; url?: string | null } | null;
 }
 
 /**

@@ -144,3 +144,60 @@ def timing_from(add: pd.DataFrame, year: int | None) -> pd.DataFrame:
     early = pd.to_datetime(x["date"]).dt.year < int(year)
     x["time_et"] = x["time_et"].astype(object).where(~early, None)
     return x
+
+
+MIN_REPORTS = 10              # a name-decade needs this many reports with prices to claim a session
+MIN_GAP = 0.15                # implied_wins - flipped_wins at or above this keeps the decade's timings
+
+
+def _decade(d) -> str:
+    return f"{pd.Timestamp(d).year // 10 * 10}s"
+
+
+def timing_rule(add: pd.DataFrame, fetched: pd.DataFrame, closes: pd.DataFrame | None, year: int | None,
+                min_reports: int = MIN_REPORTS, min_gap: float = MIN_GAP) -> tuple[pd.DataFrame, dict]:
+    """Keep a row's timing (bmo/amc) only where the prices support it; the date, EPS and estimate stay.
+
+    Per name and decade, from every report fetched for that name (`fetched`, not only the rows to add):
+    - a report before `year` (--timing-from) has its timing left not known, whatever the evidence;
+    - a name with no price history: every timing not known;
+    - a decade with fewer than `min_reports` reports that prices can judge: not known (not enough evidence);
+    - a decade where implied_wins - flipped_wins < `min_gap`: not known (the timing does not pick the session
+      that moved);
+    - otherwise kept.
+    Returns (rows with time_et nulled where not kept, per name {decade: {kept, reason, reports, implied_wins,
+    flipped_wins}}). Nothing is fetched and nothing is written here."""
+    if add is None or add.empty:
+        return add, {}
+    check = timing_check(fetched, closes) if closes is not None else {"names": {}}
+    x = add.copy()
+    x["time_et"] = x["time_et"].astype(object)
+    decisions: dict = {}
+    for t in sorted(x["ticker"].unique()):
+        rows = x["ticker"] == t
+        per = check["names"].get(t)
+        out: dict = {}
+        for dec in sorted({_decade(d) for d in x.loc[rows, "date"]}):
+            start = int(dec[:4])
+            s = (per or {}).get(dec) or {}
+            info = {"reports": s.get("reports", 0), "implied_wins": s.get("implied_wins"),
+                    "flipped_wins": s.get("flipped_wins")}
+            if year is not None and start + 9 < int(year):
+                kept, why = False, f"before --timing-from {year}"
+            elif per is None:
+                kept, why = False, "no price history for this name"
+            elif info["reports"] < min_reports:
+                kept, why = False, f"fewer than {min_reports} reports with prices ({info['reports']})"
+            elif info["implied_wins"] - info["flipped_wins"] < min_gap:
+                kept, why = False, (f"timing does not pick the session that moved (implied {info['implied_wins']} "
+                                    f"vs flipped {info['flipped_wins']}, gap under {min_gap})")
+            else:
+                kept, why = True, (f"implied {info['implied_wins']} vs flipped {info['flipped_wins']} "
+                                   f"over {info['reports']} reports")
+            out[dec] = {"kept": kept, "reason": why, **info}
+            if not kept:
+                x.loc[rows & (x["date"].map(_decade) == dec), "time_et"] = None
+        decisions[t] = out
+    if year is not None:                       # a decade straddling the year: rows before it are not known too
+        x.loc[pd.to_datetime(x["date"]).dt.year < int(year), "time_et"] = None
+    return x, decisions

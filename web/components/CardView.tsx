@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { BriefStatus, Card } from "@/lib/types";
+import type { BriefStatus, Card, NewsCoverage } from "@/lib/types";
 import { COUNTED_DAYS, cardAnchor, cardId, cardName, describe, relationOf, subjectName, typeset } from "@/lib/describe";
 import { num, rarity, z, type Rarity } from "@/lib/format";
 import { CANDIDATE_LABEL, candidateSentence, candidatesOf, causeLine, moveText, plainText, rarityBadge, type CauseLine } from "@/lib/summary";
@@ -15,6 +15,7 @@ import { WrittenWhy } from "./WrittenBrief";
 import { ROBUST_Z_ID } from "./Glance";
 import { YourCall, type YourCallProps } from "./YourCall";
 import { WhyGate } from "./WhyGate";
+import { NewsCitation, citationOf } from "./NewsCoverage";
 import { sourcesCited, type WrittenCard, type WrittenSource } from "@/lib/written";
 
 const SHOWN_MEMBERS = 8;
@@ -25,7 +26,12 @@ export interface CardProps {
   status: BriefStatus;
   written?: { card: WrittenCard; sources: WrittenSource[] };
   withheld?: boolean;
+  /** The pack's news section: a news-spike card cites where its coverage numbers come from. */
+  news?: NewsCoverage | null;
 }
+
+/** A news-spike card's figures are GDELT's; its terms ask for a citation wherever they are shown. */
+const citesNews = (card: Card, news: NewsCoverage | null | undefined) => card.check === "news_spike" && citationOf(news) !== null;
 
 function rarityOf(card: Card): Rarity {
   const lead = card.lead;
@@ -71,7 +77,7 @@ function reportedBy(card: WrittenCard, sources: WrittenSource[]): string | null 
  * area covers the tile; nothing else in the tile is interactive, so the
  * tile reads as one control and never nests links.
  */
-export function CardTile({ card, rank, written, withheld = false, date }: CardProps & { date: string }) {
+export function CardTile({ card, rank, written, withheld = false, date, news }: CardProps & { date: string }) {
   const id = cardAnchor(card);
   const r = rarityOf(card);
   const name = cardName(card);
@@ -91,6 +97,8 @@ export function CardTile({ card, rank, written, withheld = false, date }: CardPr
       </p>
       <CauseLineView line={line} />
       {from && <p className="card__sources" data-testid="tile-sources">{from}</p>}
+      {/* Plain text here: the tile's name is its one link. The panel links it. */}
+      {citesNews(card, news) && <p className="card__sources" data-testid="tile-news-citation"><NewsCitation news={news} link={false} /></p>}
       <Figures card={card} r={r} />
     </article>
   );
@@ -108,7 +116,7 @@ export function CardTile({ card, rank, written, withheld = false, date }: CardPr
  * it back, and the evidence waits quietly behind a second gate that opens
  * with the first. History stays in view: it is a base rate for the call.
  */
-export function CardDetail({ card, rank, status, written, withheld = false, date, call, caseParam, studies }: CardProps & {
+export function CardDetail({ card, rank, status, written, withheld = false, date, call, caseParam, studies, news }: CardProps & {
   date: string;
   call?: YourCallProps;
   /** ?case=: the past case chosen on the chart. */
@@ -204,6 +212,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             </p>
           </>
         )}
+        {citesNews(card, news) && <p className="card__sources" data-testid="card-news-citation"><NewsCitation news={news} />.</p>}
       </section>
 
       {/* Your call. With the explanation held back, it is the way to open it. */}
