@@ -96,6 +96,7 @@ export default async function DayPage({ params, searchParams }: Props) {
 
   const nav = [
     shown ? { href: "#brief-headline", label: "Story" } : null,
+    explainers && explainers.items.length > 0 ? { href: "#events-title", label: "Events today" } : null,
     { href: "#cards-title", label: "Flags" },
     { href: `${dayHref}?ref=glance`, label: "Market" },
     (pack.sector_table ?? []).length > 0 ? { href: `${dayHref}?ref=sectors`, label: "Sectors" } : null,

@@ -26,8 +26,8 @@ Open http://localhost:3000/days.
   detail only on request:
   1. **The day's head:** the date, the verdict, and the count against chance
      ("29 flags, about 5 expected by chance"), always in view. Under it a
-     sticky section nav (Story, Flags, Market, Sectors, Events) links only the
-     sections the day has.
+     sticky section nav (Story, Events today, Flags, Market, Sectors, Events)
+     links only the sections the day has.
   2. **The written brief,** when there is one: the headline, the summary,
      "What drove the day", and a link straight to the cards (moving keyboard
      focus there).
@@ -38,7 +38,16 @@ Open http://localhost:3000/days.
      once instead of below an empty column.
   4. **A same-day index gap,** when SPY parted from its index today: one
      compact notice above the cards, since it changes how to read them.
-  5. **Cards as tiles,** rarest first: a grid two or three across on a wide
+  5. **Events today,** when the pack has `event_explainers`
+     (`analyst/schema/event_explainers.md`): one row per scheduled release or
+     tracked company result, with the pack's label and what came out, and the
+     day's moves once, folded. A row opens the event in the panel at
+     `?event=<id>`: what it is, how it came out against its basis, the usual
+     chain in general (the size guard first when the pack gives one, and the
+     proxy note before today's verdicts), each step with today's move, and the
+     caveat. A pending report shows no moves; a withheld event shows only why.
+     On a day no event reacted, one quiet line stands in its place.
+  6. **Cards as tiles,** rarest first: a grid two or three across on a wide
      screen; on a phone one scroll-snapped row with a count ("2 of 8"), the
      arrow keys moving along it and every tile in the tab order. A tile shows
      only the name, the move as one figure, a rarity badge, the gist (the
@@ -48,7 +57,7 @@ Open http://localhost:3000/days.
      fixed label "Same-day candidate, not confirmed" (`cause_candidates`,
      `analyst/schema/cause_candidates.md`); else "No explanation yet". The
      name is the tile's one link; its hit area covers the tile.
-  6. **The detail panel.** A tile opens its card at its own URL,
+  7. **The detail panel.** A tile opens its card at its own URL,
      `/days/YYYY-MM-DD?card=<id>`: a side panel on a wide screen, a
      full-screen sheet on a phone. The page is server-rendered with the panel
      open (a native `<dialog>`), so refresh, sharing, Back and the brief's
@@ -56,14 +65,14 @@ Open http://localhost:3000/days.
      With JavaScript the panel is modal: focus moves to its heading, Escape or
      Close goes back to the day and focus returns to the tile. Under
      `prefers-reduced-motion` it appears without sliding.
-  7. **Chance panel and notices,** side by side on a wide screen. The count,
+  8. **Chance panel and notices,** side by side on a wide screen. The count,
      the comparison and the verdict are always visible; the grid of every test
      and the table by check open on request. On a quiet day, the caveat that a
      few rare moves turn up by chance alone is said here, once. Then the
      notices: a check that did not run, held-back moves, completeness, and
      earlier index-fund gaps (one dated line).
-  8. **What to watch next and the sources,** when the brief has them.
-  9. **More about the day.** Ten tiles, each with a one-line hint, opening in
+  9. **What to watch next and the sources,** when the brief has them.
+  10. **More about the day.** Ten tiles, each with a one-line hint, opening in
      the same panel at `?ref=<id>`: the day at a glance (the full table, VIX
      and yields, and the one definition of "robust z"), sectors, what moved
      the S&P 500, the rarest moves in the S&P 500, what moved together,
@@ -508,4 +517,8 @@ npm run e2e
     running record per horizon and moves in percentage points; recording one
     reveals that card's explanation and the day's; a refusal from row level
     security is shown plainly (`calls-live.spec.ts`)
+  - Events today: the band above the flags with its nav link, an event opened
+    by keyboard at its own URL with Escape returning focus, a pending and a
+    withheld event, and a day with none (`events-live.spec.ts`, on the mock's
+    2024-12-03, which serves the analyst's `fixtures/event-explainers.json`)
   - a live server with a missing setting shows only the setup page
