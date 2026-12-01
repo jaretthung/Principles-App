@@ -22,12 +22,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const mode = "config" in result ? result.config.mode : null;
   // For the header only. Access is decided where data is read (lib/auth.ts).
   const reader = mode === "supabase" ? await currentReader() : null;
+  const user = reader?.kind === "user" ? reader : null;
+  // Calls are the owner's: an invited reader, or an account without access, has none to list.
+  const showCalls = mode === "fixtures" || user?.access === "owner";
 
   return (
     // suppressHydrationWarning: the script below may mark <html> before React hydrates it.
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: HIDE_WHY_SCRIPT }} />
+        {/* Hiding the explanations until a call is written makes no sense for a reader who can't write one. */}
+        {user?.access !== "reader" && <script dangerouslySetInnerHTML={{ __html: HIDE_WHY_SCRIPT }} />}
       </head>
       <body>
         <a className="skip-link" href="#main">Skip to content</a>
@@ -39,14 +43,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 Synthetic data: a made-up market with planted shocks. Nothing here describes real markets.
               </p>
             )}
-            {(mode === "fixtures" || reader?.kind === "user") && (
+            {(mode === "fixtures" || user) && (
               <div className="site-header__end">
-                <Link className="site-nav__link" href="/calls">Your calls</Link>
-                {reader?.kind === "user" && (
+                {showCalls && <Link className="site-nav__link" href="/calls">Your calls</Link>}
+                {user && (
                   <form action={signOutAction} className="account" data-testid="account">
                     <span className="account__who">
-                      Signed in{reader.email ? <> as <span className="account__email">{reader.email}</span></> : null}
+                      Signed in{user.email ? <> as <span className="account__email">{user.email}</span></> : null}
                     </span>
+                    {user.access === "reader" && (
+                      <span className="account__role" data-testid="reader-badge">Invited reader</span>
+                    )}
                     <button type="submit" className="button button--quiet">Sign out</button>
                   </form>
                 )}

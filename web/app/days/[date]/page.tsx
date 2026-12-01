@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getBrief, neighbours } from "@/lib/briefs";
 import { readCaseStudies } from "@/lib/case-studies";
 import type { Card } from "@/lib/types";
+import { currentReader, isInvitedReader } from "@/lib/auth";
 import { configOrError } from "@/lib/config";
 import { cardAnchor, cardId } from "@/lib/describe";
 import { callTargetOf } from "@/lib/calls";
@@ -206,6 +207,7 @@ export default async function DayPage({ params, searchParams }: Props) {
                 ? { date: pack.session.next_date, close: pack.session.next_close } : null,
               benchmarks: pack.glance.map((g) => g.ticker),
               enabled: liveMode,
+              readerOnly: isInvitedReader(await currentReader()),
             }}
           />
         </DetailPanel>

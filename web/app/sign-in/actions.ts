@@ -1,7 +1,9 @@
 "use server";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient, createStatelessClient } from "@/lib/supabase/server";
-import { readConfig } from "@/lib/config";
+import { googleOrigin, readConfig } from "@/lib/config";
+import { CALLBACK_PATH, NEXT_COOKIE, safeNext } from "@/lib/auth-shared";
 import { requestCode, verifyCode, INITIAL, type SignInState } from "@/lib/sign-in";
 
 /**
@@ -30,4 +32,32 @@ export async function signOutAction(): Promise<void> {
     await db.auth.signOut({ scope: "local" });
   }
   redirect("/sign-in?signed_out=1");
+}
+
+/**
+ * "Continue with Google". Asks Supabase for Google's sign-in address with
+ * PKCE: the cookie client stores the code verifier in this browser's
+ * cookies, and /auth/callback trades the returned code for a session with
+ * it. The return address is built from SITE_URL only (googleOrigin), never
+ * from the request; on a preview, or with SITE_URL unset, there is no Google
+ * sign-in and this goes back to the sign-in page.
+ */
+export async function googleAction(form: FormData): Promise<void> {
+  const origin = googleOrigin();
+  if (!origin) redirect("/sign-in");
+  const db = await createClient();
+  const { data, error } = await db.auth.signInWithOAuth({
+    provider: "google",
+    // select_account: someone with several Google accounts picks the invited one,
+    // rather than being signed in silently with whichever is current.
+    options: { redirectTo: `${origin}${CALLBACK_PATH}`, queryParams: { prompt: "select_account" } },
+  });
+  if (error || !data?.url) {
+    console.warn(`[sign-in] google: ${error?.code ?? "no url"} (${error?.status ?? "no status"})`);
+    redirect("/sign-in?google=failed");
+  }
+  (await cookies()).set(NEXT_COOKIE, safeNext(form.get("next")), {
+    httpOnly: true, sameSite: "lax", secure: origin.startsWith("https:"), path: CALLBACK_PATH, maxAge: 600,
+  });
+  redirect(data.url);
 }

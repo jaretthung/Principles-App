@@ -19,3 +19,16 @@ export function safeNext(raw: unknown): string {
   if (raw === "/sign-in" || raw.startsWith("/sign-in?") || raw.startsWith("/sign-in/")) return "/days";
   return raw;
 }
+
+/**
+ * The cookie that carries the path to come back to across Google sign-in.
+ * Sent only to /auth/callback, httpOnly, for ten minutes; the callback reads
+ * it through safeNext and deletes it. Keeping it out of the return address
+ * means that address is always exactly `${origin}/auth/callback`, as listed
+ * in Supabase's allowed return addresses.
+ */
+export const NEXT_COOKIE = "mca-google-next";
+export const CALLBACK_PATH = "/auth/callback";
+
+/** What the sign-in page says when Google sign-in comes back without a session. */
+export const GOOGLE_FAILED = "Google sign-in didn’t finish. Try again, or use a code by email if your account has one.";

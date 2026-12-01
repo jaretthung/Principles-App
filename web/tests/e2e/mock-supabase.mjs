@@ -38,10 +38,26 @@
 // Events today band and panel run end to end; the dates inside are the
 // fixture's. Every other day keeps its own, with no event that reacted.
 //
+// Google sign-in (PKCE), and the access check of migration 20261201001200:
+//
+//   GET  /auth/v1/authorize  provider=google only, and only back to an allowed
+//                          return address (ALLOWED_REDIRECTS, like Supabase's
+//                          list); a code_challenge is required. Draws a stand-in
+//                          for Google's account chooser: the owner, an invited
+//                          reader, an account that isn't invited, one whose
+//                          access check fails, and "Cancel".
+//   GET  /mock-google/choose  picks one and goes back with ?code= (or ?error=).
+//   POST /auth/v1/token?grant_type=pkce  trades the code once, and only with
+//                          the verifier whose S256 hash is the challenge.
+//   POST /rest/v1/rpc/my_access  owner, reader or none for the caller;
+//                          flaky@example.com gets a 500, as a failed check.
+//   An account that isn't the owner or an invited reader reads no rows, and
+//   only the owner records calls, as the policies of 1200 and 0300 do.
+//
 // Error bodies follow Supabase Auth's shape ({ error_code, msg }).
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54399);
 const OWNER = "owner@example.com";
@@ -63,18 +79,35 @@ const NEVER_SELECTED = ["model", "usage", "cost_usd", "validator"];
 const inList = (v) => (v && v.startsWith("in.(") ? v.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")) : null);
 
 const tokens = new Map(); // access token -> user
-const user = { id: "00000000-0000-4000-8000-000000000001", aud: "authenticated", role: "authenticated", email: OWNER,
-  email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: { provider: "email" }, user_metadata: {}, identities: [],
-  created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", is_anonymous: false };
+const account = (n, email, access, provider) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, aud: "authenticated",
+  role: "authenticated", email, email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: { provider }, user_metadata: {},
+  identities: [], created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", is_anonymous: false, access });
+const user = account(1, OWNER, "owner", "email");
+// The stand-in for Google's chooser; access is what my_access() answers for each.
+const GOOGLE_ACCOUNTS = {
+  owner: user,
+  reader: account(2, "reader@example.com", "reader", "google"),
+  stranger: account(3, "stranger@example.com", "none", "google"),
+  flaky: account(4, "flaky@example.com", "fails", "google"),
+};
+const ALLOWED_REDIRECTS = (process.env.MOCK_ALLOWED_REDIRECTS ?? "http://localhost:3101/auth/callback").split(",");
+const flows = new Map(); // flow id -> { redirectTo, challenge }
+const codes = new Map(); // one-time code -> { user, challenge }
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-function accessToken() {
+function accessToken(u = user) {
   const now = Math.floor(Date.now() / 1000);
-  const t = [b64({ alg: "HS256", typ: "JWT" }), b64({ sub: user.id, email: OWNER, role: "authenticated", aud: "authenticated",
+  const t = [b64({ alg: "HS256", typ: "JWT" }), b64({ sub: u.id, email: u.email, role: "authenticated", aud: "authenticated",
     iat: now, exp: now + 3600, session_id: randomUUID(), is_anonymous: false, aal: "aal1" }), "mock-signature"].join(".");
-  tokens.set(t, user);
+  tokens.set(t, u);
   return t;
 }
+const publicUser = ({ access, ...u }) => u;
+/** The caller's account, if signed in. */
+const caller = (req) => tokens.get((req.headers.authorization ?? "").replace(/^Bearer /, ""));
+/** May read the shared tables: the owner or an invited reader (can_read()). */
+const canRead = (u) => u && (u.access === "owner" || u.access === "reader");
+const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function send(res, status, body, headers = {}) {
   res.writeHead(status, { "content-type": "application/json", ...headers });
@@ -124,12 +157,69 @@ createServer(async (req, res) => {
     if (email !== OWNER || token !== CODE) return authError(res, 403, "otp_expired", "Token has expired or is invalid");
     const now = Math.floor(Date.now() / 1000);
     return send(res, 200, { access_token: accessToken(), token_type: "bearer", expires_in: 3600, expires_at: now + 3600,
-      refresh_token: randomUUID(), user });
+      refresh_token: randomUUID(), user: publicUser(user) });
   }
 
   if (req.method === "GET" && path === "/auth/v1/user") {
     const u = tokens.get(bearer(req));
-    return u ? send(res, 200, u) : authError(res, 403, "bad_jwt", "invalid JWT");
+    return u ? send(res, 200, publicUser(u)) : authError(res, 403, "bad_jwt", "invalid JWT");
+  }
+
+  if (req.method === "GET" && path === "/auth/v1/authorize") {
+    const q = url.searchParams;
+    const redirectTo = q.get("redirect_to") ?? "";
+    if (q.get("provider") !== "google") return authError(res, 400, "validation_failed", "Unsupported provider");
+    // Supabase sends a return address that isn't on the list to the Site URL instead; failing loudly here
+    // makes a wrong address a test failure rather than a silent detour.
+    if (!ALLOWED_REDIRECTS.includes(redirectTo)) return authError(res, 400, "validation_failed", `redirect_to not allowed: ${redirectTo}`);
+    if (!q.get("code_challenge") || q.get("code_challenge_method") !== "s256") {
+      return authError(res, 400, "validation_failed", "PKCE code_challenge (s256) required");
+    }
+    const flow = randomUUID();
+    flows.set(flow, { redirectTo, challenge: q.get("code_challenge") });
+    const links = Object.entries(GOOGLE_ACCOUNTS)
+      .map(([k, u]) => `<li><a href="/mock-google/choose?flow=${flow}&amp;as=${k}">${escapeHtml(u.email)}</a></li>`).join("");
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    return res.end(`<!doctype html><html lang="en"><title>Choose an account</title><main><h1>Choose an account</h1>
+      <p>prompt=${escapeHtml(q.get("prompt") ?? "")}</p><ul>${links}</ul>
+      <p><a href="/mock-google/choose?flow=${flow}&amp;as=cancel">Cancel</a></p></main></html>`);
+  }
+
+  if (req.method === "GET" && path === "/mock-google/choose") {
+    const f = flows.get(url.searchParams.get("flow") ?? "");
+    if (!f) return authError(res, 400, "flow_state_not_found", "No such flow");
+    flows.delete(url.searchParams.get("flow"));
+    const back = new URL(f.redirectTo);
+    const who = GOOGLE_ACCOUNTS[url.searchParams.get("as") ?? ""];
+    if (!who) {
+      back.searchParams.set("error", "access_denied");
+      back.searchParams.set("error_description", "<b>The user cancelled</b>");
+    } else {
+      const code = randomUUID();
+      codes.set(code, { user: who, challenge: f.challenge });
+      back.searchParams.set("code", code);
+    }
+    res.writeHead(302, { location: back.toString() });
+    return res.end();
+  }
+
+  if (req.method === "POST" && path === "/auth/v1/token" && url.searchParams.get("grant_type") === "pkce") {
+    const { auth_code, code_verifier } = await body(req);
+    const c = codes.get(auth_code);
+    codes.delete(auth_code); // once only, right or wrong
+    if (!c) return authError(res, 404, "flow_state_not_found", "invalid flow state, no valid flow state found");
+    const hashed = createHash("sha256").update(String(code_verifier ?? "")).digest("base64url");
+    if (hashed !== c.challenge) return authError(res, 403, "bad_code_verifier", "code challenge does not match previously saved code verifier");
+    const now = Math.floor(Date.now() / 1000);
+    return send(res, 200, { access_token: accessToken(c.user), token_type: "bearer", expires_in: 3600, expires_at: now + 3600,
+      refresh_token: randomUUID(), user: publicUser(c.user) });
+  }
+
+  if (req.method === "POST" && path === "/rest/v1/rpc/my_access") {
+    const u = caller(req);
+    if (!u) return send(res, 401, { code: "42501", message: "permission denied for function my_access", details: null, hint: null });
+    if (u.access === "fails") return send(res, 500, { code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null });
+    return send(res, 200, u.access);
   }
 
   if (req.method === "POST" && path === "/auth/v1/logout") {
@@ -142,7 +232,8 @@ createServer(async (req, res) => {
     if (!tokens.has(bearer(req))) {
       return send(res, 401, { code: "42501", message: "permission denied for table briefs", details: null, hint: null });
     }
-    let rows = [...briefs].sort((a, b) => b.date.localeCompare(a.date));
+    let rows = canRead(caller(req)) ? [...briefs] : [];
+    rows = rows.sort((a, b) => b.date.localeCompare(a.date));
     const date = url.searchParams.get("date");
     if (date) rows = rows.filter((b) => `eq.${b.date}` === date);
     const verdict = url.searchParams.get("data_pack->chance->>verdict");
@@ -178,7 +269,7 @@ createServer(async (req, res) => {
     if (tickers?.includes("ACN")) {
       return send(res, 400, { code: "42703", message: "column case_studies.superseded_at does not exist", details: null, hint: null });
     }
-    const rows = caseStudies
+    const rows = (canRead(caller(req)) ? caseStudies : [])
       .filter((r) => (!tickers || tickers.includes(r.ticker)) && (!days || days.includes(r.day)))
       .map((r) => Object.fromEntries(cols.map((c) => (c === "ok:validator_ok" ? ["ok", r.validator ? r.validator.ok === true : null] : [c, r[c] ?? null]))));
     return send(res, 200, rows, { "content-range": `0-${Math.max(rows.length - 1, 0)}/*` });
@@ -189,13 +280,14 @@ createServer(async (req, res) => {
       return send(res, 401, { code: "42501", message: "permission denied for table market_views", details: null, hint: null });
     }
     if (req.method === "GET") {
-      const rows = [...views].sort((a, b) => b.created_at.localeCompare(a.created_at));
+      // Reads are per user: the calls here are all the owner's.
+      const rows = caller(req) === user ? [...views].sort((a, b) => b.created_at.localeCompare(a.created_at)) : [];
       return send(res, 200, rows, { "content-range": `0-${Math.max(rows.length - 1, 0)}/*` });
     }
     const row = await body(req);
     const extra = Object.keys(row).filter((k) => !GRANTED.includes(k));
     if (extra.length) return send(res, 401, { code: "42501", message: `permission denied for table market_views (${extra.join(", ")})`, details: null, hint: null });
-    if (String(row.reason ?? "").includes("not the owner")) {
+    if (caller(req) !== user || String(row.reason ?? "").includes("not the owner")) {
       return send(res, 403, { code: "42501", message: 'new row violates row-level security policy for table "market_views"', details: null, hint: null });
     }
     const saved = { id: views.length + 1, created_at: new Date().toISOString(), principle_id: null, ...row,
