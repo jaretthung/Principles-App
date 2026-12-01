@@ -6,7 +6,7 @@
   {
    "case": "ordinary",
    "date": "2023-12-19",
-   "pack_hash": "sha256:1fedd0bab39e574ed8be60eec9037da60d1c3969feff27142d61977fbc18eca1",
+   "pack_hash": "sha256:be802fdda69ef64c092a2961287713f6944897ff60083bcfbee502c6a87f266f",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -190,7 +190,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:1fedd0bab39e574ed8be60eec9037da60d1c3969feff27142d61977fbc18eca1",
+    "pack_hash": "sha256:be802fdda69ef64c092a2961287713f6944897ff60083bcfbee502c6a87f266f",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -1427,7 +1427,7 @@
       "ai_spending",
       "bank_stress"
      ],
-     "note": "The news-spike check did not run today: no news-coverage data came back for any of the 5 topics. No news flag today does not mean news was quiet. recession, export_controls, taiwan, ai_spending, bank_stress are not measured at all (no news theme of their own), so no flag there means nothing.",
+     "note": "The news-spike check did not run today: no news-coverage data came back for any of the 5 topics. No news flag today does not mean news was quiet. recession, export controls, Taiwan, AI spending and bank stress are not measured at all (no news theme of their own), so no flag there means nothing.",
      "citation": {
       "text": "The GDELT Project",
       "url": "https://www.gdeltproject.org/"
@@ -15598,7 +15598,7 @@
   {
    "case": "guard",
    "date": "2023-12-19",
-   "pack_hash": "sha256:1f9e204a1311b2eafbea56f5acad49fe5d3a640355355152fca336fa1229b639",
+   "pack_hash": "sha256:316d96f4fd922540059764da2320408a0f4a0d44e40a3e0edc7b61c84ba93db0",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -15782,7 +15782,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:1f9e204a1311b2eafbea56f5acad49fe5d3a640355355152fca336fa1229b639",
+    "pack_hash": "sha256:316d96f4fd922540059764da2320408a0f4a0d44e40a3e0edc7b61c84ba93db0",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -17033,7 +17033,7 @@
       "ai_spending",
       "bank_stress"
      ],
-     "note": "The news-spike check did not run today: no news-coverage data came back for any of the 5 topics. No news flag today does not mean news was quiet. recession, export_controls, taiwan, ai_spending, bank_stress are not measured at all (no news theme of their own), so no flag there means nothing.",
+     "note": "The news-spike check did not run today: no news-coverage data came back for any of the 5 topics. No news flag today does not mean news was quiet. recession, export controls, Taiwan, AI spending and bank stress are not measured at all (no news theme of their own), so no flag there means nothing.",
      "citation": {
       "text": "The GDELT Project",
       "url": "https://www.gdeltproject.org/"
