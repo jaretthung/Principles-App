@@ -1,0 +1,217 @@
+{
+  "synthetic": true,
+  "note": "Synthetic case_studies rows for the CPER past cases on 2024-05-07, one per state the page shows, stored as the table stores them (analyst casestudies.row), including the model, usage and cost columns the page must never select. CPER 2016-05-09 has no row (not researched yet). Every source is invented: example.com links, no real reporting.",
+  "rows": [
+    {
+      "ticker": "CPER",
+      "day": "2024-02-23",
+      "research": {
+        "basis": "reported",
+        "reported": "Copper futures fell after a group of smelters said it would restart idled output sooner than expected [1].",
+        "reading": "A firmer dollar that week likely added to the drop; a later review of the quarter also puts the restart at the centre [2].",
+        "cause_type": "commodity",
+        "via": [
+          "commodity"
+        ]
+      },
+      "sources": [
+        {
+          "url": "https://example.com/synthetic/smelters-restart-output",
+          "title": "Smelters to restart idled output sooner than planned",
+          "publisher": "Example Wire",
+          "date": "2024-02-23",
+          "date_from": "search results",
+          "gist": "A group of smelters said it would bring idled output back earlier than it had planned.",
+          "later": false,
+          "in_window": true
+        },
+        {
+          "url": "https://example.com/synthetic/copper-quarter-review",
+          "title": "What moved copper this quarter",
+          "publisher": "Example Markets Review",
+          "date": "2024-04-02",
+          "date_from": "search results",
+          "gist": "A look back at the quarter that names the smelter restart as the main turn in prices.",
+          "later": true,
+          "in_window": false
+        }
+      ],
+      "validator": {
+        "ok": true,
+        "errors": [],
+        "counts": {
+          "in_window": 1,
+          "later": 1
+        }
+      },
+      "model": "synthetic-model",
+      "usage": {
+        "steps": [],
+        "searches": 2
+      },
+      "cost_usd": 0.42,
+      "research_version": "case/1",
+      "researched_at": "2026-11-30T23:10:00+00:00",
+      "hindsight": true,
+      "superseded_at": null,
+      "superseded_reason": null
+    },
+    {
+      "ticker": "CPER",
+      "day": "2023-12-19",
+      "research": {
+        "basis": "inferred",
+        "reported": "",
+        "reading": "The whole market fell hard that day as hopes of early rate cuts faded, and copper fell with it; no source ties copper's drop to its own news [1].",
+        "cause_type": "rates_or_dollar",
+        "via": []
+      },
+      "sources": [
+        {
+          "url": "https://example.com/synthetic/stocks-slide-rate-hopes-fade",
+          "title": "Stocks slide as rate-cut hopes fade",
+          "publisher": "Example Wire",
+          "date": "2023-12-19",
+          "date_from": "search results",
+          "gist": "Shares fell broadly as traders pushed back their bets on early rate cuts.",
+          "later": false,
+          "in_window": true
+        }
+      ],
+      "validator": {
+        "ok": true,
+        "errors": [],
+        "counts": {
+          "in_window": 1,
+          "later": 0
+        }
+      },
+      "model": "synthetic-model",
+      "usage": {
+        "steps": [],
+        "searches": 1
+      },
+      "cost_usd": 0.31,
+      "research_version": "case/1",
+      "researched_at": "2026-11-30T23:12:00+00:00",
+      "hindsight": true,
+      "superseded_at": null,
+      "superseded_reason": null
+    },
+    {
+      "ticker": "CPER",
+      "day": "2024-04-26",
+      "research": {
+        "basis": "unexplained",
+        "reported": "",
+        "reading": "No report from that week explains the move, and nothing scheduled fell on that day.",
+        "cause_type": "none_found",
+        "via": []
+      },
+      "sources": [],
+      "validator": {
+        "ok": true,
+        "errors": [],
+        "counts": {
+          "in_window": 0,
+          "later": 0
+        }
+      },
+      "model": "synthetic-model",
+      "usage": {
+        "steps": [],
+        "searches": 3
+      },
+      "cost_usd": 0.28,
+      "research_version": "case/1",
+      "researched_at": "2026-11-30T23:14:00+00:00",
+      "hindsight": true,
+      "superseded_at": null,
+      "superseded_reason": null
+    },
+    {
+      "ticker": "CPER",
+      "day": "2019-09-23",
+      "research": {
+        "basis": "reported",
+        "reported": "This text failed its checks and must never appear on the page [1].",
+        "reading": "",
+        "cause_type": "commodity",
+        "via": []
+      },
+      "sources": [
+        {
+          "url": "https://example.com/synthetic/failed",
+          "title": "A source the checks could not confirm",
+          "publisher": "Example Wire",
+          "date": null,
+          "gist": "Not shown.",
+          "later": false,
+          "in_window": false
+        }
+      ],
+      "validator": {
+        "ok": false,
+        "errors": [
+          "a reported cause needs a cited source published from day-1 to day+3"
+        ],
+        "counts": {
+          "in_window": 0,
+          "later": 0
+        }
+      },
+      "model": "synthetic-model",
+      "usage": {
+        "steps": [],
+        "searches": 2
+      },
+      "cost_usd": 0.35,
+      "research_version": "case/1",
+      "researched_at": "2026-11-30T23:16:00+00:00",
+      "hindsight": true,
+      "superseded_at": null,
+      "superseded_reason": null
+    },
+    {
+      "ticker": "CPER",
+      "day": "2018-03-29",
+      "research": {
+        "basis": "reported",
+        "reported": "This text was withdrawn as wrong and must never appear on the page [1].",
+        "reading": "",
+        "cause_type": "government_policy",
+        "via": []
+      },
+      "sources": [
+        {
+          "url": "https://example.com/synthetic/withdrawn",
+          "title": "A source about a different week",
+          "publisher": "Example Wire",
+          "date": "2018-03-29",
+          "gist": "Not shown.",
+          "later": false,
+          "in_window": true
+        }
+      ],
+      "validator": {
+        "ok": true,
+        "errors": [],
+        "counts": {
+          "in_window": 1,
+          "later": 0
+        }
+      },
+      "model": "synthetic-model",
+      "usage": {
+        "steps": [],
+        "searches": 2
+      },
+      "cost_usd": 0.33,
+      "research_version": "case/1",
+      "researched_at": "2026-11-30T23:18:00+00:00",
+      "hindsight": true,
+      "superseded_at": "2026-12-01T09:00:00+00:00",
+      "superseded_reason": "The cited report was about a tariff decision the week before, not this day."
+    }
+  ]
+}

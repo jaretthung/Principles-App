@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getBrief, neighbours } from "@/lib/briefs";
+import { readCaseStudies } from "@/lib/case-studies";
 import type { Card } from "@/lib/types";
 import { configOrError } from "@/lib/config";
 import { cardAnchor, cardId } from "@/lib/describe";
@@ -80,6 +81,8 @@ export default async function DayPage({ params, searchParams }: Props) {
   const cardParam = one(sp.card);
   const refParam = cardParam ? undefined : one(sp.ref);
   const openCard = cardParam ? pack.cards.findIndex((c) => cardId(c) === cardParam) : -1;
+  // The open card's past cases, researched later: read only for the card on screen.
+  const studies = await readCaseStudies(openCard >= 0 ? pack.cards[openCard]!.past_cases?.items ?? [] : []);
   const openRef = refParam ? sections.find((s) => s.id === refParam) : undefined;
 
   const nav = [
@@ -179,6 +182,7 @@ export default async function DayPage({ params, searchParams }: Props) {
           <CardDetail
             {...cardProps(pack.cards[openCard]!, openCard)}
             caseParam={one(sp.case)}
+            studies={studies}
             call={{
               date,
               cardId: cardId(pack.cards[openCard]!),
