@@ -5,7 +5,7 @@
  * Pure: the words for every state, and the chart's geometry, so the unit
  * tests read them directly and the server renders the chart with no script.
  */
-import type { CaseEvent, CaseWindow, PastCase } from "./types";
+import type { CaseEarnings, CaseEvent, CaseWindow, PastCase } from "./types";
 import { NA, delta, longDate, mediumDate, num, pct } from "./format";
 
 /** A case's id in the URL (?case=): ticker and day, e.g. "TXN-2018-01-24". */
@@ -32,13 +32,51 @@ export const EVENT_HISTORY_DAYS = 730;
 
 const daysBetween = (a: string, b: string) => (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
 
+export interface EarningsLines {
+  /** "EPS $1.10 against Finnhub's EPS estimate of $1.00: beat Finnhub's estimate." The verdict is the pack's label, as given. */
+  eps: string;
+  /** Which session could first react, from the pack. */
+  reaction: string | null;
+  /** What the EPS figures are (adjusted or GAAP is not stated). */
+  note: string | null;
+  source: { name: string; url: string | null } | null;
+}
+
 export type EventLine =
-  | { kind: "event"; text: string; eps?: string }
+  | { kind: "event"; text: string; earnings?: EarningsLines }
   | { kind: "none"; text: string }
   | { kind: "unknown"; text: string };
 
 const money = (x: number) => (x < 0 ? `−$${num(-x, 2)}` : `$${num(x, 2)}`);
-const DIRECTION_TEXT: Record<string, string> = { beat: "beat", missed: "missed", inline: "in line" };
+const capitalise = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const stop = (t: string) => (/[.!?]$/.test(t) ? t : `${t}.`);
+
+/** "before the open", "after the close", "at 10:00 ET". */
+export function whenText(time: string | null | undefined): string | null {
+  if (!time) return null;
+  const t = time.trim().toLowerCase();
+  if (t === "bmo") return "before the open";
+  if (t === "amc") return "after the close";
+  return /^\d{1,2}:\d{2}$/.test(t) ? `at ${t} ET` : null;
+}
+
+function earningsLines(e: CaseEarnings): EarningsLines {
+  const estimate = e.estimate_note || "the estimate";
+  const has = (x: number | null | undefined): x is number => typeof x === "number" && Number.isFinite(x);
+  let eps: string;
+  if (has(e.eps_actual) && has(e.eps_estimate)) eps = `EPS ${money(e.eps_actual)} against ${estimate} of ${money(e.eps_estimate)}`;
+  else if (has(e.eps_actual)) eps = `EPS ${money(e.eps_actual)}; no ${estimate} stored`;
+  else if (has(e.eps_estimate)) eps = `${capitalise(estimate)} ${money(e.eps_estimate)}; no reported EPS stored`;
+  else eps = "No EPS figures stored";
+  eps = e.label ? `${eps}: ${stop(e.label)}` : stop(eps);
+  if (!e.label && e.missing) eps = `${eps} ${stop(capitalise(e.missing))}`;
+  return {
+    eps,
+    reaction: e.reaction?.note ? stop(capitalise(e.reaction.note)) : null,
+    note: e.eps_note ? stop(e.eps_note) : null,
+    source: e.source ? { name: e.source, url: e.source_url ?? null } : null,
+  };
+}
 
 /** What was on the case's day, from the pack. `asOf` is the pack's day. */
 export function eventLine(event: CaseEvent | null, caseDate: string, asOf: string): EventLine {
@@ -47,13 +85,9 @@ export function eventLine(event: CaseEvent | null, caseDate: string, asOf: strin
       ? { kind: "unknown", text: "Not known: the event data does not reach back that far." }
       : { kind: "none", text: "No scheduled event or company result stored for that day." };
   }
-  const when = event.time_et ? ` (${event.time_et} ET)` : "";
-  const line: EventLine = { kind: "event", text: `${event.name}${when}` };
-  if (typeof event.eps_actual === "number" && typeof event.eps_estimate === "number") {
-    const dir = event.direction ? DIRECTION_TEXT[event.direction] ?? event.direction : null;
-    const source = event.estimate_source ? ` (${event.estimate_source})` : "";
-    line.eps = `EPS ${money(event.eps_actual)} against ${money(event.eps_estimate)} expected${dir ? `: ${dir}` : ""}${source}`;
-  }
+  const when = [event.date && event.date !== caseDate ? mediumDate(event.date) : null, whenText(event.time_et)].filter(Boolean).join(", ");
+  const line: EventLine = { kind: "event", text: stop(when ? `${event.name}, ${when}` : event.name) };
+  if (event.earnings) line.earnings = earningsLines(event.earnings);
   return line;
 }
 
@@ -73,12 +107,22 @@ export function outcomeWords(c: PastCase): string {
   return "Over the next 5 sessions it neither kept going nor gave the move back.";
 }
 
-/** The day's move: "fell 8.50% (10.9 usual daily swings)"; on a market day, net of its benchmark too. */
+/**
+ * The day's move: "fell 8.50% (10.9 usual daily swings)", with the pack's
+ * note when the swings overstate it. On a market day, net of its benchmark too;
+ * when the benchmark itself traded away from its holdings that day, net of the
+ * index instead.
+ */
 export function moveLine(c: PastCase): string {
   const r = c.move.return;
   const verb = r < 0 ? "fell" : "rose";
-  const base = `${verb} ${pct(Math.abs(r), { sign: false })} (${num(Math.abs(c.move.z), 1)} usual daily swings)`;
-  if (c.market_day && c.move.benchmark && typeof c.move.net_return === "number") {
+  const swings = `${num(Math.abs(c.move.z), 1)} usual daily swings${c.swing_note ? `; ${c.swing_note}` : ""}`;
+  const base = `${verb} ${pct(Math.abs(r), { sign: false })} (${swings})`;
+  if (!c.market_day || !c.move.benchmark) return base;
+  if (typeof c.move.net_of_index === "number") {
+    return `${base}; the whole market moved hard that day, and ${c.move.benchmark} traded away from its index, so net of the index it was ${pct(c.move.net_of_index)}`;
+  }
+  if (typeof c.move.net_return === "number") {
     return `${base}; the whole market moved hard that day, so net of ${c.move.benchmark} it was ${pct(c.move.net_return)}`;
   }
   return base;
@@ -208,4 +252,103 @@ export function valueText(v: number | null | undefined, unit: Unit): string {
   if (typeof v !== "number" || !Number.isFinite(v)) return NA;
   const body = Number(v.toFixed(2)) === 0 ? "0.00" : delta(v, 2);
   return unit === "pct" ? `${body}%` : body;
+}
+
+// ---------- The long chart: the whole stored history, weekly, with every similar day marked ----------
+
+export interface HistoryScale {
+  log: boolean;
+  x: (i: number) => number;
+  y: (v: number) => number;
+  ticks: number[];
+  /** Index of the first week of each labelled year. */
+  years: { i: number; year: number }[];
+}
+
+const MANTISSAS = [[1, 2, 5], [1], [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8]];
+
+/** Round price ticks between lo and hi, about three to seven of them, for a log axis. */
+export function logTicks(lo: number, hi: number): number[] {
+  const kLo = Math.floor(Math.log10(lo));
+  const kHi = Math.ceil(Math.log10(hi));
+  const pick = (ms: number[]) => {
+    const out: number[] = [];
+    for (let k = kLo; k <= kHi; k++) for (const m of ms) {
+      const t = Number((m * 10 ** k).toPrecision(6));
+      if (t >= lo && t <= hi) out.push(t);
+    }
+    return out;
+  };
+  const base = pick(MANTISSAS[0]!);
+  if (base.length > 7) return pick(MANTISSAS[1]!);
+  if (base.length < 3) return pick(MANTISSAS[2]!);
+  return base;
+}
+
+/**
+ * A log price scale when every close is positive (years of prices differ by
+ * multiples, and equal moves should look equal), else a plain one.
+ */
+export function historyScale(dates: string[], closes: number[]): HistoryScale {
+  const ok = closes.filter((v) => Number.isFinite(v));
+  const log = ok.length > 0 && ok.every((v) => v > 0);
+  let lo = Math.min(...ok);
+  let hi = Math.max(...ok);
+  if (!(hi > lo)) { lo = lo * 0.9 - 1e-9; hi = hi * 1.1 + 1e-9; }
+  const f = log ? Math.log10 : (v: number) => v;
+  // A little room above and below the line.
+  const pad = (f(hi) - f(lo)) * 0.06;
+  const fLo = f(lo) - pad;
+  const fHi = f(hi) + pad;
+  const n = Math.max(dates.length - 1, 1);
+  const first = Number(dates[0]?.slice(0, 4));
+  const last = Number(dates[dates.length - 1]?.slice(0, 4));
+  const span = Math.max(last - first, 1);
+  const step = [1, 2, 5, 10, 20].find((st) => span / st <= 6) ?? 25;
+  const years: { i: number; year: number }[] = [];
+  let seen = -1;
+  dates.forEach((d, i) => {
+    const y = Number(d.slice(0, 4));
+    if (y !== seen) {
+      seen = y;
+      // The first year always, at the left edge; then every step-th year, not crowding it.
+      if (i === 0) years.push({ i, year: y });
+      else if (y % step === 0 && y - first >= step / 2) years.push({ i, year: y });
+    }
+  });
+  let ticks: number[];
+  if (log) ticks = logTicks(lo, hi);
+  else {
+    const st = niceStep(hi - lo);
+    ticks = [];
+    for (let t = Math.ceil(lo / st) * st; t <= hi; t += st) ticks.push(Number(t.toFixed(6)));
+  }
+  return {
+    log,
+    x: (i) => (i / n) * PLOT,
+    y: (v) => ((fHi - f(v)) / (fHi - fLo)) * PLOT,
+    ticks,
+    years,
+  };
+}
+
+/** The line through the weekly closes. */
+export function historyPath(closes: number[], s: HistoryScale): string {
+  let d = "";
+  let pen = false;
+  closes.forEach((v, i) => {
+    if (!Number.isFinite(v) || (s.log && v <= 0)) { pen = false; return; }
+    d += `${pen ? "L" : "M"}${s.x(i).toFixed(1)},${s.y(v).toFixed(1)}`;
+    pen = true;
+  });
+  return d;
+}
+
+/** A marker's case id ("TXN:2018-01-24") as the list's key ("TXN-2018-01-24"). */
+export const markerCaseKey = (id: string | null) => (id ? id.replace(":", "-") : null);
+
+/** "$1,234", "$12.5", "$0.85": a price tick. */
+export function priceText(v: number): string {
+  const digits = v >= 100 ? 0 : v >= 10 ? 1 : 2;
+  return `$${v.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: digits })}`;
 }

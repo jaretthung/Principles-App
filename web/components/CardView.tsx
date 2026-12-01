@@ -165,7 +165,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
       {(card.past_cases || card.similar_trigger) && (
         <div className="card__history" data-testid="card-history">
           {card.past_cases && (
-            <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam} />
+            <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam}
+              history={card.chart?.history} ticker={card.ticker} />
           )}
           {card.similar_trigger && (
             <SimilarTrigger
