@@ -1,7 +1,7 @@
 {
  "synthetic": true,
  "version": "brief-draft/5",
- "note": "Synthetic: the chip-crash sample day's pack with a made-up day of event explainers (dated 2026-02-25) attached, and brief-draft/5 drafts written in code. Each row is stored as the nightly writer stores it (rendered = the page's values, consensus.recompute). Cases: CPI with a validated consensus; jobs and jobless claims on code's proxy (the claims consensus is refused, a validator warning); FOMC with a sourced tone; ADI with sourced guidance; the guard row's session moved far more than the releases (code.guard on CPI, the pack's guard on FOMC).",
+ "note": "Synthetic: the chip-crash sample day's pack with a made-up day of event explainers (dated 2026-02-25) attached, and brief-draft/5 drafts written in code. Each row is stored as the nightly writer stores it (rendered = the page's values, consensus.recompute; the independent check's answers simulated in code: every claim supported, no paragraph flagged). Cases: CPI with a validated consensus; jobs and jobless claims on code's proxy (the claims consensus is refused, a validator warning); FOMC with a sourced tone; ADI with sourced guidance; the guard row's session moved far more than the releases (code.guard on CPI, the pack's guard on FOMC).",
  "briefs": [
   {
    "case": "ordinary",
@@ -160,7 +160,7 @@
       "fomc_tone": {
        "direction": "hawkish",
        "source": 3,
-       "quote": "investors read the Fed's statement as hawkish"
+       "quote": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
       },
       "what_happened": "In this made-up market, the Fed held rates and signalled patience on cuts {{source:3}}.",
       "why_it_mattered": "The statement read hawkish to the story's author {{source:3}}."
@@ -171,7 +171,7 @@
       "guidance": {
        "direction": "raised",
        "source": 4,
-       "quote": "ADI raised its outlook for the next quarter"
+       "quote": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."
       },
       "fomc_tone": null,
       "what_happened": "In this made-up market, ADI reported its quarter and raised its outlook {{source:4}}.",
@@ -190,11 +190,11 @@
     },
     {
      "url": "https://example.com/synthetic/fed-statement",
-     "text": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
+     "text": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead. Officials spoke after the close."
     },
     {
      "url": "https://example.com/synthetic/adi-results",
-     "text": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."
+     "text": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range. The shares were not traded yet."
     }
    ],
    "rendered": {
@@ -1065,7 +1065,7 @@
        "fomc_tone": {
         "direction": "hawkish",
         "source": 3,
-        "quote": "investors read the Fed's statement as hawkish"
+        "quote": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
        }
       }
      },
@@ -1113,7 +1113,7 @@
        "guidance": {
         "direction": "raised",
         "source": 4,
-        "quote": "ADI raised its outlook for the next quarter"
+        "quote": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."
        },
        "fomc_tone": null
       }
@@ -1150,14 +1150,14 @@
       "fomc_tone": {
        "direction": "hawkish",
        "source": 3,
-       "quote": "investors read the Fed's statement as hawkish"
+       "quote": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
       }
      },
      "earnings-adi-2026-02-24": {
       "guidance": {
        "direction": "raised",
        "source": 4,
-       "quote": "ADI raised its outlook for the next quarter"
+       "quote": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."
       }
      }
     },
@@ -1175,6 +1175,11 @@
      "fields": 36,
      "references": 35,
      "cards": 4
+    },
+    "withheld_explainers": [],
+    "verifier": {
+     "ok": true,
+     "model": "claude-haiku-5-5"
     }
    },
    "data_pack": {
@@ -15736,7 +15741,7 @@
       "fomc_tone": {
        "direction": "hawkish",
        "source": 3,
-       "quote": "investors read the Fed's statement as hawkish"
+       "quote": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
       },
       "what_happened": "In this made-up market, the Fed held rates and signalled patience on cuts {{source:3}}.",
       "why_it_mattered": "The statement read hawkish to the story's author {{source:3}}."
@@ -15747,7 +15752,7 @@
       "guidance": {
        "direction": "raised",
        "source": 4,
-       "quote": "ADI raised its outlook for the next quarter"
+       "quote": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."
       },
       "fomc_tone": null,
       "what_happened": "In this made-up market, ADI reported its quarter and raised its outlook {{source:4}}.",
@@ -15766,11 +15771,11 @@
     },
     {
      "url": "https://example.com/synthetic/fed-statement",
-     "text": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
+     "text": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead. Officials spoke after the close."
     },
     {
      "url": "https://example.com/synthetic/adi-results",
-     "text": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."
+     "text": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range. The shares were not traded yet."
     }
    ],
    "rendered": {
@@ -16655,7 +16660,7 @@
        "fomc_tone": {
         "direction": "hawkish",
         "source": 3,
-        "quote": "investors read the Fed's statement as hawkish"
+        "quote": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
        }
       }
      },
@@ -16703,7 +16708,7 @@
        "guidance": {
         "direction": "raised",
         "source": 4,
-        "quote": "ADI raised its outlook for the next quarter"
+        "quote": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."
        },
        "fomc_tone": null
       }
@@ -16740,14 +16745,14 @@
       "fomc_tone": {
        "direction": "hawkish",
        "source": 3,
-       "quote": "investors read the Fed's statement as hawkish"
+       "quote": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
       }
      },
      "earnings-adi-2026-02-24": {
       "guidance": {
        "direction": "raised",
        "source": 4,
-       "quote": "ADI raised its outlook for the next quarter"
+       "quote": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."
       }
      }
     },
@@ -16765,6 +16770,11 @@
      "fields": 36,
      "references": 35,
      "cards": 4
+    },
+    "withheld_explainers": [],
+    "verifier": {
+     "ok": true,
+     "model": "claude-haiku-5-5"
     }
    },
    "data_pack": {

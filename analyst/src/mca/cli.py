@@ -353,10 +353,17 @@ def cmd_write_send(a, s) -> int:
     if not os.environ.get("ANTHROPIC_API_KEY"):
         print("::error::ANTHROPIC_API_KEY is empty: the repository secret is missing under that name. Nothing sent.")
         return 2
-    import anthropic
-
     day = a.dates[0]
     store = None if a.pack else _store(s)
+    # The daily cap counts the day's spend so far, which only a store holds: without one every run would be checked
+    # as if nothing were spent (the reviewer, 2026-12-01), so a paid run needs it.
+    if store is None or not store.has_brief_columns():
+        why = "--pack runs without a store" if store is None else "migration 20261129000400 is not applied"
+        print(f"::error::{day}: --send needs the store's record of the day's spend, and {why}: the daily cap could "
+              "not count earlier runs. Nothing sent.")
+        return 2
+    import anthropic
+
     if a.pack:
         pack, source = json.loads(Path(a.pack).read_text()), f"the pack file {a.pack}"
     elif a.recompute:

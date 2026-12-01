@@ -127,6 +127,21 @@ EXAMPLE_URL = "https://example.com/synthetic/"
 GIST = "A made-up story, used to show how a source is tied to an event."
 
 
+TONE_SENTENCE = "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
+GUIDE_SENTENCE = "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."
+
+
+def all_supported(payload: dict) -> dict:
+    """The independent check's answers for a fixture, written in code (no model is called): every claim
+    supported, no paragraph flagged. A real run's answers come from verify.run."""
+    from . import verify
+
+    return {"model": verify.MODEL, "ok": True, "ids": payload["ids"], "call": None, "error": None,
+            "claims": {c["id"]: "supported" for c in payload["claims"]},
+            "paragraphs": {p["id"]: {"compares_with_expectation": False, "contradicts_direction": False}
+                           for p in payload["paragraphs"]}}
+
+
 def v5_draft(pack: dict, cpi_consensus: float) -> tuple[dict, list[dict]]:
     """A brief-draft/5 over `pack` (a sample day carrying explainers_example's section), and the research's cited
     passages. The cases: core CPI with a consensus the passage confirms; the jobs report on code's proxy (no
@@ -149,11 +164,10 @@ def v5_draft(pack: dict, cpi_consensus: float) -> tuple[dict, list[dict]]:
                 # The claims quote below says 225,000; its own passage says 230,000, so it is refused.
                 {"url": EXAMPLE_URL + "claims-preview",
                  "text": "In this made-up story, forecasters looked for about 230,000 claims."},
-                # The tone and the guidance each need a quote from their own source that states them.
-                {"url": EXAMPLE_URL + "fed-statement",
-                 "text": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."},
-                {"url": EXAMPLE_URL + "adi-results",
-                 "text": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."}]
+                # The tone and the guidance each need a quote from their own source that states them, in whole
+                # sentences.
+                {"url": EXAMPLE_URL + "fed-statement", "text": TONE_SENTENCE + " Officials spoke after the close."},
+                {"url": EXAMPLE_URL + "adi-results", "text": GUIDE_SENTENCE + " The shares were not traded yet."}]
 
     def ex(key, what, why, consensus=None, guidance=None, fomc_tone=None):
         return {"event": ids[key], "consensus": consensus, "guidance": guidance, "fomc_tone": fomc_tone,
@@ -171,19 +185,19 @@ def v5_draft(pack: dict, cpi_consensus: float) -> tuple[dict, list[dict]]:
                       "quote": "forecasters looked for about 225,000 claims"}),
         ex("FOMC", "In this made-up market, the Fed held rates and signalled patience on cuts {{source:3}}.",
            "The statement read hawkish to the story's author {{source:3}}.",
-           fomc_tone={"direction": "hawkish", "source": 3,
-                      "quote": "investors read the Fed's statement as hawkish"}),
+           fomc_tone={"direction": "hawkish", "source": 3, "quote": TONE_SENTENCE}),
         ex("EARNINGS:ADI", "In this made-up market, ADI reported its quarter and raised its outlook {{source:4}}.",
            "The stock rose the next session {{source:4}}.",
-           guidance={"direction": "raised", "source": 4, "quote": "ADI raised its outlook for the next quarter"}),
+           guidance={"direction": "raised", "source": 4, "quote": GUIDE_SENTENCE}),
     ]
     return d, passages
 
 
 def v5_brief(pack: dict, cpi_consensus: float, case: str) -> dict:
     """One fixture row as the nightly writer stores it: the draft, the rendered brief with the page's values
-    (consensus.recompute, as store.save_brief does), the validator's findings and the pack it was rendered from."""
-    from . import consensus
+    (consensus.recompute, as store.save_brief does), the validator's findings with the independent check's answers
+    applied (simulated: all_supported) and the pack it was rendered from."""
+    from . import consensus, verify
     from .render import pack_hash, render
     from .validate import validate
 
@@ -191,7 +205,9 @@ def v5_brief(pack: dict, cpi_consensus: float, case: str) -> dict:
     h = pack_hash(pack)
     r = render(draft, pack, pack_hash=h)
     v = validate(draft, pack, r, passages=passages)
-    rendered = consensus.recompute(r.to_dict(), pack, v.get("sourced"))
+    checked = all_supported(verify.items(draft, pack, r.to_dict(), v.get("sourced"), passages))
+    v = verify.apply(v, checked, pack, [e["event"] for e in r.explainers or []])
+    rendered = consensus.recompute(r.to_dict(), pack, v.get("sourced"), v.get("withheld_explainers"))
     return {"case": case, "date": pack["date"], "pack_hash": h, "draft": draft, "passages": passages,
             "rendered": rendered, "text_final": r.text(), "validator": v, "data_pack": pack}
 
@@ -215,7 +231,8 @@ def v5_fixtures(packs=None) -> dict:
     return {"synthetic": True, "version": VERSION_EXPLAINERS,
             "note": "Synthetic: the chip-crash sample day's pack with a made-up day of event explainers (dated "
                     "2026-02-25) attached, and brief-draft/5 drafts written in code. Each row is stored as the "
-                    "nightly writer stores it (rendered = the page's values, consensus.recompute). Cases: CPI with "
+                    "nightly writer stores it (rendered = the page's values, consensus.recompute; the independent "
+                    "check's answers simulated in code: every claim supported, no paragraph flagged). Cases: CPI with "
                     "a validated consensus; jobs and jobless claims on code's proxy (the claims consensus is refused, "
                     "a validator warning); FOMC with a sourced tone; ADI with sourced guidance; the guard row's "
                     "session moved far more than the releases (code.guard on CPI, the pack's guard on FOMC).",

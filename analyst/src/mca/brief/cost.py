@@ -32,7 +32,10 @@ PRICES_READ = "2026-11-29"
 PRICES = {  # USD per million tokens
     "claude-opus-5-5": {"input": 4.0, "output": 20.0, "cache_read": 0.20},
     "claude-sonnet-5-5": {"input": 2.0, "output": 10.0, "cache_read": 0.10},
+    # The independent check's model (verify.MODEL), prompts of 100K tokens or fewer (its are far smaller).
+    "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01},
 }
+WRITER_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5")   # the brief's writer candidates (the tables)
 WEB_SEARCH_PER_1000 = 10.0   # USD; a search that errors is not billed
 CACHE_WRITE = 1.25           # x input, 5-minute entries
 BATCH = 0.5                  # x token prices on the Message Batches API
@@ -74,6 +77,13 @@ ASSUMPTIONS: dict[str, dict[str, Any]] = {
     "notes_per_explainer": {"low": 250, "high": 1000, "why": "those notes as step 2 reads them"},
     "write_output_per_explainer": {"low": 250, "high": 600,
                                    "why": "what_happened, why_it_mattered, consensus/guidance/tone, as JSON"},
+    # The independent check (verify.py), one call per brief-draft/5 brief: its instructions, each accepted claim's
+    # sentences and each written paragraph in; one short answer per item out (max_tokens at the high end).
+    "verify_input": {"low": 600, "high": 1000,
+                     "why": "tokens per explainer (its claims' sentences and its two paragraphs), and the same again "
+                            "once for the instructions"},
+    "verify_output": {"low": 300, "high": "verify.MAX_TOKENS",
+                      "why": "thinking plus one short answer per item; high: the call's max_tokens"},
     "write_attempts": {"low": 1, "high": 2,
                        "why": "high: one rewrite after the validator rejects the first draft"},
 }
@@ -124,6 +134,14 @@ def estimate(request: dict, model: str, batch: bool = False) -> dict:
             "output": tokens_out * p["output"] / 1e6,
             "web_search": searches * WEB_SEARCH_PER_1000 / 1000,
         }
+        if n_ex:
+            from .verify import MAX_TOKENS, MODEL as VERIFY_MODEL
+
+            vp = PRICES[VERIFY_MODEL]
+            v_in = A["verify_input"][case] * (n_ex + 1)
+            v_out = A["verify_output"]["low"] if case == "low" else MAX_TOKENS
+            usd["verify"] = (v_in * vp["input"] + v_out * vp["output"]) / 1e6
+            tokens_in, tokens_out = tokens_in + v_in, tokens_out + v_out
         usd["total"] = sum(usd.values())
         out[case] = {"tokens_in": round(tokens_in), "tokens_out": round(tokens_out), "searches": searches,
                      "usd": {k2: round(v, 4) for k2, v in usd.items()},
@@ -197,7 +215,7 @@ def scaled_pack(pack: dict, n: int) -> dict:
     return {**pack, "cards": cards}
 
 
-def table(pack: dict, sizes=(5, 10, 15), models=tuple(PRICES)) -> list[dict]:
+def table(pack: dict, sizes=(5, 10, 15), models=WRITER_MODELS) -> list[dict]:
     """The owner's table: each card count, each model, standard and batch, with the share of the daily cap."""
     from .writer import build_requests
 
@@ -214,7 +232,7 @@ def table(pack: dict, sizes=(5, 10, 15), models=tuple(PRICES)) -> list[dict]:
     return rows
 
 
-def report(requests: list[dict], models=tuple(PRICES)) -> dict:
+def report(requests: list[dict], models=WRITER_MODELS) -> dict:
     rows = [estimate(r, m) for r in requests if r["calls"] for m in models]   # a template day costs nothing
     return {"prices_read": PRICES_READ, "prices": PRICES, "web_search_per_1000": WEB_SEARCH_PER_1000,
             "assumptions": ASSUMPTIONS, "rows": rows}

@@ -220,13 +220,34 @@ def test_the_send_command_runs_one_day_and_writes_the_artifact(tmp_path, monkeyp
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-a-key")
     summary = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    p = tmp_path / "pack.json"
-    p.write_text(json.dumps(pack))
-    assert cli.main(["write", pack["date"], "--send", "--pack", str(p), "--reports", str(tmp_path)]) == 0
+    # The day held by a store (the cache directory): its record of the day's spend is what the daily cap counts.
+    monkeypatch.setenv("MCA_CACHE_DIR", str(tmp_path))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    (tmp_path / "results").mkdir()
+    (tmp_path / "results" / f"{pack['date']}.json").write_text(json.dumps(pack))
+    assert cli.main(["write", pack["date"], "--send", "--reports", str(tmp_path)]) == 0
     saved = json.loads((tmp_path / f"writer-run-{pack['date']}.json").read_text())
     assert saved["ok"] and saved["sent"] and len(fake.sent) == 3
     assert "## The brief" in summary.read_text() == (tmp_path / f"writer-run-{pack['date']}.md").read_text()
     assert "sk-test-not-a-key" not in capsys.readouterr().out + summary.read_text() + json.dumps(saved)
+
+
+def test_a_paid_run_with_no_store_is_refused_before_anything_is_sent(tmp_path, monkeypatch, capsys, pack):
+    # D (the reviewer, 2026-12-01): with --pack there is no record of the day's spend, so the daily cap would
+    # count $0 spent however many runs came before.
+    import anthropic
+
+    from mca import cli
+
+    fake = FakeClient([])
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: fake)
+    monkeypatch.setenv("MCA_WRITER_SEND", "1")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-a-key")
+    p = tmp_path / "pack.json"
+    p.write_text(json.dumps(pack))
+    assert cli.main(["write", pack["date"], "--send", "--pack", str(p), "--reports", str(tmp_path)]) == 2
+    assert "needs the store's record of the day's spend" in capsys.readouterr().out
+    assert fake.sent == [] and not list(tmp_path.glob("writer-run-*"))
 
 
 def test_send_and_dry_run_are_exclusive(capsys):
