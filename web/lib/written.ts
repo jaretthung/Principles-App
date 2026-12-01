@@ -205,7 +205,7 @@ export function gistsCited(runs: (Segment[] | undefined)[], sources: WrittenSour
   );
 }
 
-const isHttp = (url: unknown) => typeof url === "string" && /^https?:\/\/[^\s]+$/i.test(url);
+export const isHttp = (url: unknown): url is string => typeof url === "string" && /^https?:\/\/[^\s]+$/i.test(url);
 
 function segmentProblems(where: string, segs: unknown, sources: WrittenSource[]): string[] {
   if (!Array.isArray(segs)) return [`${where} is not a list of segments`];

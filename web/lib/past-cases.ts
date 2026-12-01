@@ -244,10 +244,11 @@ export type CauseState =
 /**
  * Which state a case's cause is in (the pack's attach_research): withdrawn
  * whatever its checks found; shown only when its checks passed; otherwise the
- * status, never the research. The pack itself never carries a cause now; one
- * that does is read the same way.
+ * status, never the research. The case_studies row is the only source: a
+ * cause the pack itself carries is ignored, since it could not follow a later
+ * withdrawal, and with no row (or a failed read) the case is not researched.
  */
-export function causeState(c: PastCase, study: CaseStudy | null | undefined): CauseState {
+export function causeState(study: CaseStudy | null | undefined): CauseState {
   if (study) {
     if (study.superseded_at) {
       const r = typeof study.superseded_reason === "string" ? study.superseded_reason.trim() : "";
@@ -255,10 +256,6 @@ export function causeState(c: PastCase, study: CaseStudy | null | undefined): Ca
     }
     if (study.ok !== true) return { state: "failed" };
     const cause = researchedCause(study.research, study.sources, study.researched_at);
-    return cause ? { state: "researched", cause } : { state: "unreadable" };
-  }
-  if (isObj(c.cause)) {
-    const cause = researchedCause(c.cause, c.cause.sources, c.cause.researched_at);
     return cause ? { state: "researched", cause } : { state: "unreadable" };
   }
   return { state: "none" };
