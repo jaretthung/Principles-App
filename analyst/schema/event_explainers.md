@@ -41,6 +41,7 @@ chain steps, with the caveat. The older `reactions` rows stay in the pack for th
 | `label`, `rule` | the section's title, and one line on the method |
 | `caveat` | "fits or not, this does not show the release caused the move": **show it with every verdict** |
 | `flat_swings` | 0.5: a move under half a usual daily swing is `flat` |
+| `guard` | the size guard's settings: `{index: "SPY", index_swings: 4, surprise_size: 2, stock_net_swings: 2}` (explainers.toml `[_guard]`) |
 | `day_moves` | `{label, window, rows: [{instrument, instrument_name, kind, move, units, swings}]}` |
 | `items` | the explainers, macro and FOMC first, then company results |
 | `more_earnings` | company results on the day not shown |
@@ -66,6 +67,7 @@ chain steps, with the caveat. The older `reactions` rows stay in the pack for th
 | `chain` | `{if, note, caveat, steps, instruments, pending?}` |
 | `positioning` | earnings only: the stock's move over the 20 sessions before the report, `{sessions, move, units, swings, note}`. `swings` is in usual swings over that span |
 | `shared_with` | the ids of the other explainers on the same session. Their moves cannot be told apart, so the page should say so |
+| `guard` | null on an ordinary day; otherwise the size guard, below. **Print `guard.text` once at the top of the chain** |
 
 ### `outcome`
 
@@ -131,7 +133,31 @@ Each step:
 | `expected` | for today's reading: `up`, `down`, `little change` (in line), `no fixed direction`, or null (no reading) |
 | `observed` | `{move, units, swings}`, or null (pending, or no price). `swings` is the move over the usual daily swing (robust, from the 252 sessions before) |
 | `verdict` | `fits`, `against`, `flat` (\|swings\| < 0.5), or `not_judged` |
-| `verdict_reason` | for `not_judged`: "no fixed direction", "in line: no move expected either way", "mixed reading: not judged", "no move", or the basis's note |
+| `verdict_reason` | for `not_judged`: "no fixed direction", "in line: no move expected either way", "mixed reading: not judged", "no move", the basis's note, or `guard.text` |
+
+### `guard`: a day far larger than the release
+
+On a session where SPY moved more than `index_swings` (4) usual daily swings, a release of ordinary size likely
+did not drive the day (2025-04-04: a jobs report on a tariff selloff). Then:
+
+- a macro release or FOMC whose own surprise is under `surprise_size` (2) typical surprises, or has no size
+  (FOMC, or no sourced reading), is not judged: `fired` is true, the steps keep today's moves, and every step
+  that would have read `fits`, `against` or `flat` reads `not_judged` with `guard.text` as its reason
+  ("not judged: the day's move is far larger than a release of this size usually makes, so another cause likely
+  dominates"). Steps not judged for another reason keep that reason;
+- a release whose surprise is 2 or more typical surprises is judged as usual (a big CPI shock can itself make a
+  4-swing day): `fired` is false and `text` says so, with the caveat;
+- company results use the stock's own move net of SPY, in the stock's usual swings, in place of the surprise:
+  under `stock_net_swings` (2) the guard fires; a stock's own large move on its result is judged.
+
+| field | meaning |
+|---|---|
+| `fired` | true: no verdicts; false: judged as usual |
+| `text` | the sentence to print once at the top of the chain |
+| `index`, `index_move`, `index_swings_over` | SPY's move `{move, units, swings}` and the threshold it passed |
+| `measure`, `value`, `under` | `surprise_size` (the headline's size in typical surprises, or null) or `stock_net_swings`, its value, and the threshold |
+
+The page places the brief's reported cause for the day above the Events band.
 
 For earnings, `$stock` is the company's own ticker and `$sector` is its sector fund (sign 0, shown). Guidance is
 not read by code in stage 1, and the chain's note says it often matters more.

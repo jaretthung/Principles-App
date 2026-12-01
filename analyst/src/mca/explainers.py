@@ -77,8 +77,18 @@ EPS_NOTE = eps.EPS_NOTE
 @cache
 def text() -> dict:
     """The static glossary and chains (explainers.toml)."""
+    return {k: v for k, v in _toml().items() if not k.startswith("_")}
+
+
+@cache
+def _toml() -> dict:
     with open(Path(__file__).with_name("explainers.toml"), "rb") as f:
         return tomllib.load(f)
+
+
+def guard_settings() -> dict:
+    """The size guard's index, thresholds and words (explainers.toml [_guard])."""
+    return dict(_toml()["_guard"])
 
 
 def calendar_keys() -> list[str]:
@@ -180,6 +190,18 @@ class _Moves:
         return {"move": _r(raw * 100, 1 if inst in YIELDS else 2), "units": "bp" if inst in YIELDS else "%",
                 "swings": _r(swings)}
 
+    def net_swings(self, inst: str, index: str, base: int, react: int) -> float | None:
+        """The ticker's move net of the index's (both in %), in the ticker's usual swings over the span."""
+        a, i = self.level(inst), self.level(index)
+        if a is None or i is None or react >= len(self.p.dates) or react <= base:
+            return None
+        a0, a1, i0, i1 = (_num(x) for x in (a.iloc[base], a.iloc[react], i.iloc[base], i.iloc[react]))
+        if None in (a0, a1, i0, i1) or a0 == 0 or i0 == 0:
+            return None
+        sc = self.scale(inst)
+        unit = _num(sc.get(self.p.dates[react])) if sc is not None else None
+        return _r(((a1 / a0 - 1) - (i1 / i0 - 1)) / (unit * math.sqrt(react - base))) if unit else None
+
     def name(self, inst: str) -> str:
         if inst in YIELDS:
             return YIELDS[inst]
@@ -196,6 +218,37 @@ def verdict(expected: int, swings: float | None) -> tuple[str, str | None]:
     if abs(swings) < FLAT_SWINGS:
         return "flat", None
     return ("fits" if (swings > 0) == (expected > 0) else "against"), None
+
+
+def guard(kind: str, part: dict, mv: _Moves, sp) -> dict | None:
+    """The size guard, or None when the index's move on the reacting session is within its usual range. On a day
+    the index moved more than G["index_swings"] usual swings, a release whose own surprise is small (under
+    G["surprise_size"] typical surprises, or with no size) is not judged: so large a day likely has another cause.
+    For company results the stock's own move net of the index stands in for the surprise. Applied to `part`."""
+    G = guard_settings()
+    if sp is None:
+        return None
+    idx = mv.move(G["index"], *sp)
+    if not idx or idx["swings"] is None or abs(idx["swings"]) <= G["index_swings"]:
+        return None
+    out = {"index": G["index"], "index_move": idx, "index_swings_over": G["index_swings"]}
+    if kind == "earnings":
+        net = mv.net_swings(part["ticker"], G["index"], *sp)
+        own_large = net is not None and abs(net) >= G["stock_net_swings"]
+        out |= {"measure": "stock_net_swings", "value": net, "under": G["stock_net_swings"]}
+        words = (G["held_earnings"], G["fired_earnings"])
+    else:
+        size = _num((part.get("expectations") or {}).get("size"))
+        own_large = size is not None and abs(size) >= G["surprise_size"]
+        out |= {"measure": "surprise_size", "value": size, "under": G["surprise_size"]}
+        words = (G["held"], G["fired"])
+    out["fired"] = not own_large
+    out["text"] = words[1] if out["fired"] else f"{words[0]}; {CAVEAT}"
+    if out["fired"]:
+        for st in part["chain"]["steps"]:
+            if st.get("verdict") in ("fits", "against", "flat"):
+                st["verdict"], st["verdict_reason"] = "not_judged", words[1]
+    return out
 
 
 def _sector_fund(p, ticker: str) -> str | None:
@@ -390,7 +443,7 @@ def build(p, asof, events_today: list[dict], events_prior: list[dict], surprises
     if len(p.dates) and p.dates[-1] > asof:
         p = p.asof(asof)
     mv = _Moves(p)
-    T = text()
+    T, G = text(), guard_settings()
     found = _events(p, asof, events_today or [], events_prior or [])
     macro = [x for x in found if not str(x[0]["event_key"]).startswith("EARNINGS:")]
     prio = _priority(p, cards or [])
@@ -415,6 +468,7 @@ def build(p, asof, events_today: list[dict], events_prior: list[dict], surprises
         part = _earnings(entry, e, mv, sp, p) if kind == "earnings" else _macro(key, entry, e, surprises or {}, mv, sp)
         if state == "pending":
             part["chain"]["pending"] = "reacts on the next session"
+        part["guard"] = guard(kind, part, mv, sp)
         items.append(base | {"status": "pass", "withheld_reason": None, "glossary": _glossary(gkey, entry)} | part)
     sessions: dict[str | None, list[str]] = {}
     for it in items:
@@ -423,6 +477,7 @@ def build(p, asof, events_today: list[dict], events_prior: list[dict], surprises
         it["shared_with"] = [i for i in sessions.get(it["session"], []) if i != it["id"]] if it["session"] else []
     return {"version": VERSION, "label": LABEL, "rule": RULE, "asof": str(asof.date()),
             "flat_swings": FLAT_SWINGS, "caveat": CAVEAT,
+            "guard": {k: G[k] for k in ("index", "index_swings", "surprise_size", "stock_net_swings")},
             "day_moves": {"label": DAY_MOVES_LABEL, "window": "prior close to today's close", "rows": day_moves(p, asof, mv)},
             "items": items, "more_earnings": more,
             "note": None if items else "no event reacted today"}

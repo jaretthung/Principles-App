@@ -804,6 +804,39 @@ def cmd_fredterms(a, s) -> int:
     return 0
 
 
+def cmd_gkg(a, s) -> int:
+    """News coverage by GKG theme (data/gkg.py) for UTC days START..END: 24 files a day. Dry run unless --write,
+    which inserts the shares as macro series 'news:<topic>' (source gdelt_gkg) and never changes a stored value;
+    it refuses while any stored 'news:' row has another source. Writes reports/gkg.json."""
+    from .data import gkg
+    from .store import macro_long
+
+    store = None
+    if a.write:
+        store = _store(s)
+        if not (hasattr(store, "insert_macro_if_absent") and hasattr(store, "macro_sources")):
+            print("gkg: --write needs Store.insert_macro_if_absent (INSERT ... ON CONFLICT DO NOTHING) and "
+                  "Store.macro_sources, which this version does not have; see analyst/schema/news_gkg.md. "
+                  "Nothing fetched.")
+            return 2
+        other = gkg.foreign_sources(store.macro_sources("news:"))
+        if other:
+            print(f"gkg: --write refused: stored news series come from another source ({other}); GKG shares are a "
+                  "different measure and are not added beside them. Nothing fetched.")
+            return 2
+    days = pd.date_range(a.start, a.end or a.start, freq="D")
+    cov = gkg.coverage(list(days))
+    res = {"days": cov.attrs["days"], "refused": cov.attrs["refused"], "not_covered": cov.attrs["not_covered"],
+           "values": {str(d.date()): {t: round(float(v), 4) for t, v in r.items()} for d, r in cov.iterrows()},
+           "written": 0, "citation": dict(gkg.CITATION)}
+    if store is not None and not cov.empty:
+        res["written"] = store.insert_macro_if_absent(macro_long(cov.rename(columns=lambda c: f"news:{c}"), gkg.SOURCE))
+    print(json.dumps(res, indent=1))
+    Path(a.reports).mkdir(parents=True, exist_ok=True)
+    (Path(a.reports) / "gkg.json").write_text(json.dumps(res, indent=1) + "\n")
+    return 0
+
+
 def cmd_evaluate(a, s):
     """Score drafts (DIR/<date>.draft.json, optional DIR/<date>.search_urls.json) on the fixed days. No model."""
     from .brief import evaluate
@@ -1216,6 +1249,14 @@ def main(argv: list[str] | None = None) -> int:
                                           "API terms page (about 3 free calls a series)")
     ft.add_argument("--reports", default="reports")
     ft.set_defaults(fn=cmd_fredterms)
+    gk = sub.add_parser("gkg", help="news coverage by GDELT GKG theme for UTC days (24 files a day, free; dry run "
+                                    "unless --write)")
+    gk.add_argument("start", help="first UTC day, YYYY-MM-DD")
+    gk.add_argument("end", nargs="?", default=None, help="last UTC day (default: start)")
+    gk.add_argument("--write", action="store_true", help="insert as macro series news:<topic>; never changes a "
+                                                         "stored value")
+    gk.add_argument("--reports", default="reports")
+    gk.set_defaults(fn=cmd_gkg)
 
     ev = sub.add_parser("evaluate", help="score writer drafts on the fixed evaluation days (no model)")
     ev.add_argument("drafts", help="a directory of <date>.draft.json files")
