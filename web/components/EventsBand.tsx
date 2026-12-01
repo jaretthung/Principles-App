@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { EventExplainers } from "@/lib/types";
 import { num } from "@/lib/format";
 import {
-  NO_EVENTS_TEXT, capFirst, eventHref, headlineOutcome, moveText, rowState, swingsText,
+  DIRECTION_WORDS, NO_EVENTS_TEXT, capFirst, eventHref, headlineOutcome, moveText, readEvent, rowState, swingsText, type EventReading,
 } from "@/lib/events";
 
 /**
@@ -11,7 +11,11 @@ import {
  * moves are shown here once: every event on the day shares them, so they
  * never sit under one event.
  */
-export function EventsBand({ section, date }: { section: EventExplainers; date: string }) {
+export function EventsBand({ section, date, readings }: {
+  section: EventExplainers; date: string;
+  /** Each event as read with the written brief (brief-draft/5), by id; the pack's own reading without one. */
+  readings?: Map<string, EventReading>;
+}) {
   const items = section.items;
   // One quiet line where the band would be, so an absent band is never read as missing data.
   if (items.length === 0) {
@@ -26,8 +30,11 @@ export function EventsBand({ section, date }: { section: EventExplainers; date: 
       <ul className="events-list" data-testid="events-list">
           {items.map((e) => {
             const state = rowState(e);
-            const outcome = headlineOutcome(e);
-            const label = e.direction?.label;
+            const r = readings?.get(e.id) ?? readEvent(e, section);
+            const outcome = headlineOutcome(e, r.consensus);
+            const label = r.direction?.label;
+            const sourced = r.guidance ? `guidance ${DIRECTION_WORDS[r.guidance.direction]!.toLowerCase()}`
+              : r.tone ? `tone, as the news read it: ${DIRECTION_WORDS[r.tone.direction]!.toLowerCase()}` : null;
             return (
               <li key={e.id} className="event-row" data-state={state} data-testid="event-row" data-event={e.id}>
                 <Link id={`event-${e.id}`} className="event-row__name" href={eventHref(date, e)} scroll={false} data-panel-link="">{e.name}</Link>
@@ -37,12 +44,16 @@ export function EventsBand({ section, date }: { section: EventExplainers; date: 
                 </span>
                 {state === "withheld" ? (
                   <span className="event-row__line">Not shown: {e.withheld_reason ?? "it did not pass the checks"}.</span>
-                ) : (label || outcome) && (
+                ) : (label || outcome || sourced) && (
                   <span className="event-row__line">
                     {label && <span className="event-row__label" data-testid="event-label">{capFirst(label)}</span>}
                     {label && outcome && ": "}
                     {outcome && <span className="event-row__outcome" data-testid="event-outcome">{outcome}</span>}
-                    {e.expectations?.basis === "proxy" && e.expectations.note && (
+                    {sourced && (
+                      /* What code accepted from the news (brief-draft/5): a company's guidance, the Fed's tone. */
+                      <span className="event-row__sourced" data-testid="event-sourced">{label || outcome ? `; ${sourced}` : capFirst(sourced)}</span>
+                    )}
+                    {r.basis === "proxy" && e.expectations?.note && (
                       <span className="event-row__basis"> ({e.expectations.note})</span>
                     )}
                   </span>

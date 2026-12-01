@@ -151,27 +151,34 @@ function CauseBody({
         </div>
       )}
       {!reported && timing}
-      {cited.length > 0 && (
-        /* The news behind this cause: each cited source, linked, with its gist in our words when it has one (brief-draft/4). */
-        <div className="cause-sources" data-testid="cause-sources">
-          <p className="cause-sources__label">{reported ? "What was reported" : "Sources"}</p>
-          <ul>
-            {cited.map(({ n, source }) => {
-              const d = sourceDate(source);
-              return (
-                <li key={n} data-testid="cause-source">
-                  <span className="cause-sources__n">[{n}]</span>{" "}
-                  {source.publisher ? `${source.publisher}: ` : ""}
-                  <a href={source.url} rel="noopener noreferrer">“{source.title}”</a>
-                  {d ? <>, {mediumDate(d.date)}{d.fromLink ? " (date from the link)" : ""}</> : null}
-                  {source.gist?.trim() && <span className="cause-sources__gist" data-testid="cause-source-gist">{source.gist}</span>}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
+      {cited.length > 0 && <CitedSources cited={cited} label={reported ? "What was reported" : "Sources"} />}
     </>
+  );
+}
+
+/**
+ * Cited sources: each linked, with its date when known and its gist in our
+ * words when it has one (brief-draft/4). Under a cause and in an event's panel.
+ */
+export function CitedSources({ cited, label }: { cited: ReturnType<typeof sourcesCited>; label: string }) {
+  return (
+    <div className="cause-sources" data-testid="cause-sources">
+      <p className="cause-sources__label">{label}</p>
+      <ul>
+        {cited.map(({ n, source }) => {
+          const d = sourceDate(source);
+          return (
+            <li key={n} data-testid="cause-source">
+              <span className="cause-sources__n">[{n}]</span>{" "}
+              {source.publisher ? `${source.publisher}: ` : ""}
+              <a href={source.url} rel="noopener noreferrer">“{source.title}”</a>
+              {d ? <>, {mediumDate(d.date)}{d.fromLink ? " (date from the link)" : ""}</> : null}
+              {source.gist?.trim() && <span className="cause-sources__gist" data-testid="cause-source-gist">{source.gist}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
