@@ -251,3 +251,73 @@ def test_the_dry_run_prints_the_timing_decisions_and_writes_nothing(monkeypatch,
     res = json.loads((tmp_path / "earnbackfill.json").read_text())
     assert res["written"] == 0 and res["timing_from"] == 2000 and res["timing"]["AAA"]["2010s"]["kept"]
     assert 0 < res["timed"] < res["to_add"]
+    assert res["names"]["AAA"]["timed"] < 1.0                          # per-name share after the rule
+
+
+def test_missing_benchmark_prices_are_named_as_such():
+    fetched, closes = _history()
+    out, dec = ec.timing_rule(fetched, fetched, closes.drop(columns="SPY"), 2000)
+    assert out["time_et"].isna().all()
+    assert dec["AAA"]["2010s"]["reason"] == "no SPY prices to measure the move against"
+    assert ec.timing_rule(fetched, fetched, None, 2000)[1]["AAA"]["2010s"]["reason"].startswith("no SPY")
+
+
+def test_names_fetches_exactly_those_tracked_names_and_refuses_others(monkeypatch, capsys, tmp_path):
+    from mca import cli
+    from mca.data import earnhist
+
+    class Store:
+        def instruments(self):
+            return pd.DataFrame({"asset_class": ["stock"] * 3, "in_universe": [True] * 3}, index=["AAA", "BBB", "CCC"])
+
+        def stored_events(self):
+            return pd.DataFrame(columns=["event_key", "date", "source", "ticker"])
+
+        def price_rows(self, tickers, start, end):
+            return pd.DataFrame(columns=["ticker", "date", "adj_close"])
+
+    asked = []
+    monkeypatch.setattr(cli, "_store", lambda s: Store())
+    monkeypatch.setattr(cli.jobs, "today_et", lambda: pd.Timestamp("2026-12-01").date())
+    monkeypatch.setattr(eb, "PAUSE", 0)
+    monkeypatch.setattr(earnhist, "av_fetch", lambda t, key: asked.append(t) or {"quarterlyEarnings": []})
+    a = type("A", (), {"write": False, "compare": False, "asof": None, "limit": 25, "timing_from": 2000,
+                       "names": "CCC,AAA", "reports": str(tmp_path)})()
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 0
+    assert asked == ["CCC", "AAA"]
+    asked.clear()
+    a.names = "AAA,AAA, AAA,CCC"                                         # a repeated name is fetched once
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 0
+    assert asked == ["AAA", "CCC"]
+    a.names = "AAA,ZZZ"
+    asked.clear()
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 2
+    assert "ZZZ" in capsys.readouterr().out and asked == []
+    a.names, a.compare = "AAA", True
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 2
+    assert "cannot be combined with --names" in capsys.readouterr().out and asked == []
+
+
+def test_a_decade_with_a_gap_but_a_weak_implied_share_is_not_known():
+    # TSM 2020s on 2026-12-01: implied 0.50 vs flipped 0.286 -> the gap passes (0.214), the floor (0.6) fails.
+    add = _av([("TSM", "2021-04-15", "bmo", 1.0, 1.0), ("TSM", "2012-04-15", "bmo", 1.0, 1.0)])
+    check = {"names": {"TSM": {"2020s": {"reports": 28, "non_session": 0, "implied_wins": 0.5, "flipped_wins": 0.286},
+                               "2010s": {"reports": 40, "non_session": 0, "implied_wins": 0.8, "flipped_wins": 0.3}}}}
+    closes = pd.DataFrame({"TSM": [1.0], "SPY": [1.0]}, index=[pd.Timestamp("2021-01-04")])
+    orig = ec.timing_check
+    try:
+        ec.timing_check = lambda fetched, closes: check
+        out, dec = ec.timing_rule(add, add, closes, 2000)
+    finally:
+        ec.timing_check = orig
+    assert not dec["TSM"]["2020s"]["kept"] and "only 0.5 of reports" in dec["TSM"]["2020s"]["reason"]
+    assert dec["TSM"]["2010s"]["kept"]
+    assert out["time_et"].tolist() == [None, "bmo"]
+
+
+def test_repeated_reports_would_inflate_n_so_names_are_deduped_before_fetching():
+    # The rule's n counts reports; fetching a name twice would double it. Deduping --names keeps n as fetched once.
+    fetched, closes = _history()
+    once = ec.timing_rule(fetched, fetched, closes, 2000)[1]["AAA"]["2010s"]["reports"]
+    twice = ec.timing_rule(fetched, pd.concat([fetched, fetched]), closes, 2000)[1]["AAA"]["2010s"]["reports"]
+    assert twice == 2 * once                                           # why the CLI must fetch each name once
