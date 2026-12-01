@@ -160,10 +160,10 @@ export interface CodeStep {
  * Each accepted value is null when there was none or it was refused.
  */
 export interface ExplainerCode {
-  /** "consensus" when a consensus was validated; otherwise the pack's basis. */
+  /** "consensus" or "tone" when code read the event against a value it accepted; otherwise the pack's basis. */
   basis: string;
   direction?: { word: string | null; label?: string | null; reading?: string | null; threshold?: string | null } | null;
-  /** Against a validated consensus; null otherwise, when the pack's chain stands. */
+  /** Against an accepted consensus or tone; null otherwise, when the pack's chain stands. */
   steps?: CodeStep[] | null;
   consensus?: AcceptedConsensus | null;
   guidance?: AcceptedGuidance | null;

@@ -95,6 +95,9 @@ export const PROXY_TODAY_TEXT =
 /** In place of the proxy's note, when a consensus code accepted is the basis. */
 export const CONSENSUS_TODAY_TEXT =
   "That is the general rule. Today is read against the consensus forecast quoted above: the verdicts below say how prices moved against the usual direction, given how the release came in against that forecast.";
+/** In place of the proxy's note, when the Fed's tone that code accepted is the basis. */
+export const TONE_TODAY_TEXT =
+  "That is the general rule. Today is read against the news’s reading of the Fed’s tone, quoted above: the verdicts below say how prices moved against the usual direction, given that tone. A tone has no size, so a day that moved far more than usual is not judged.";
 /** Where the band would be, on a day no event reacted, when the pack gives no reason. */
 export const NO_EVENTS_TEXT = "No scheduled release or tracked company result reacted today";
 
@@ -220,12 +223,14 @@ export function readEvent(
   let flatSwings = section.flat_swings ?? 0.5;
   let consensus: AcceptedConsensus | null = null;
 
-  if (code?.basis === "consensus" && code.consensus && code.direction?.label) {
+  // A basis code read from the news: a consensus, or the Fed's tone. Each needs its accepted value.
+  const sourced = (code?.basis === "consensus" && code.consensus) || (code?.basis === "tone" && code.fomc_tone);
+  if (code && sourced && code.direction?.label) {
     const joined = joinSteps(packSteps, code.steps);
-    // Without a chain there is nothing to join, and the consensus still reads the headline.
+    // Without a chain there is nothing to join, and the value still reads the headline.
     if (joined || (!e.chain && code.steps == null)) {
-      basis = "consensus";
-      consensus = code.consensus;
+      basis = code.basis;
+      consensus = code.basis === "consensus" ? code.consensus ?? null : null;
       direction = { word: code.direction.word ?? null, label: code.direction.label, reading: null, threshold: code.direction.threshold ?? null };
       steps = joined ?? packSteps;
       guard = code.guard ?? null;
@@ -245,6 +250,7 @@ export function readEvent(
 export function basisTag(r: Pick<EventReading, "basis">, e: EventExplainer): string | null {
   switch (r.basis) {
     case "consensus": return "read against the consensus";
+    case "tone": return "read against the news’s reading of the Fed’s tone";
     case "proxy": return "read against the proxy";
     case "provider_estimate": return `read against ${e.expectations?.note ?? "the provider’s estimate"}`;
     default: return null;
