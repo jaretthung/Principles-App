@@ -189,10 +189,12 @@ def research(client, body: dict, count_tokens: bool = True, ledger: list | None 
     return out
 
 
-def cited_passages(blocks: list) -> list[str]:
-    """The cited text of every citation in the research turns: what a gist must not copy."""
-    return [c.cited_text for b in blocks for c in (getattr(b, "citations", None) or [])
-            if getattr(c, "cited_text", None)]
+def cited_passages(blocks: list) -> list[dict]:
+    """Every citation in the research turns as {url, text}: the page it came from (a web search result
+    location's url, or None) and its cited text. A gist must not copy any text (validate.copies); a quote is
+    checked against its own source's passages only (validate.passages_for)."""
+    return [{"url": getattr(c, "url", None), "text": c.cited_text}
+            for b in blocks for c in (getattr(b, "citations", None) or []) if getattr(c, "cited_text", None)]
 
 
 def _retry_text(draft: Any, problems: list[str]) -> str:
@@ -203,7 +205,7 @@ def _retry_text(draft: Any, problems: list[str]) -> str:
 
 def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True, instruments=None,
           dates: dict[str, str | None] | None = None, searched: set[str] | None = None,
-          ledger: list | None = None, gist: bool = False, passages: list[str] | None = None) -> dict:
+          ledger: list | None = None, gist: bool = False, passages: list | None = None) -> dict:
     """Step 2: up to MAX_WRITE_ATTEMPTS drafts, each parsed, checked, rendered and validated. `dates`: each
     searched url's date from the search results (source_dates), shown on the rendered sources. `searched`:
     the URLs the searches returned (a source must be one). Each call is appended to `ledger` as it returns."""

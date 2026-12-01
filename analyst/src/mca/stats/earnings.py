@@ -9,8 +9,11 @@ EPS_INLINE = 0.005       # EPS within half a cent of the estimate: in line (equa
 THRESHOLD = "in line within half a cent"
 SOURCE = ("Finnhub earnings calendar", "https://finnhub.io/docs/api/earnings-calendar")
 ESTIMATE_NOTE = "Finnhub's EPS estimate"
-EPS_NOTE = ("EPS as Finnhub reports it. Finnhub does not say whether it is adjusted or GAAP; companies usually "
-            "headline adjusted EPS, and estimates are usually on the same basis.")
+# Finnhub's earnings-calendar docs (https://finnhub.io/docs/api/earnings-calendar, read 2026-12-01): "EPS and Revenue
+# in this endpoint are non-GAAP, which means they are adjusted ... Estimates are sourced from both sell-side and
+# buy-side analysts."
+EPS_NOTE = ("Adjusted (non-GAAP) EPS, as Finnhub reports it; Finnhub's estimate is on the same basis, from sell-side "
+            "and buy-side analysts.")
 LABELS = {"beat": "beat Finnhub's estimate", "missed": "missed Finnhub's estimate",
           "inline": "matched Finnhub's estimate", None: None}
 

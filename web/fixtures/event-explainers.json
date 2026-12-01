@@ -120,6 +120,12 @@
   "asof": "2026-02-25",
   "flat_swings": 0.5,
   "caveat": "fits or not, this does not show the release caused the move",
+  "guard": {
+   "index": "SPY",
+   "index_swings": 4.0,
+   "surprise_size": 2.0,
+   "stock_net_swings": 2.0
+  },
   "day_moves": {
    "label": "The day's moves (every event on the day shares them)",
    "window": "prior close to today's close",
@@ -399,6 +405,7 @@
       "SPY"
      ]
     },
+    "guard": null,
     "shared_with": [
      "jobs-2026-02-25",
      "jobless-claims-2026-02-25",
@@ -576,6 +583,7 @@
       "SPY"
      ]
     },
+    "guard": null,
     "shared_with": [
      "cpi-2026-02-25",
      "jobless-claims-2026-02-25",
@@ -723,6 +731,7 @@
       "SPY"
      ]
     },
+    "guard": null,
     "shared_with": [
      "cpi-2026-02-25",
      "jobs-2026-02-25",
@@ -884,6 +893,7 @@
       "SPY"
      ]
     },
+    "guard": null,
     "shared_with": [
      "cpi-2026-02-25",
      "jobs-2026-02-25",
@@ -947,7 +957,7 @@
      "headline": "EPS",
      "eps_actual": 2.1,
      "eps_estimate": 1.95,
-     "eps_note": "EPS as Finnhub reports it. Finnhub does not say whether it is adjusted or GAAP; companies usually headline adjusted EPS, and estimates are usually on the same basis.",
+     "eps_note": "Adjusted (non-GAAP) EPS, as Finnhub reports it; Finnhub's estimate is on the same basis, from sell-side and buy-side analysts.",
      "revenue_actual": null,
      "revenue_estimate": null,
      "revenue_note": "not stored yet (the calendar table has no revenue columns)",
@@ -1019,6 +1029,7 @@
      "swings": -1.21,
      "note": "the 20 sessions before the report, in usual swings over that span"
     },
+    "guard": null,
     "shared_with": [
      "cpi-2026-02-25",
      "jobs-2026-02-25",
@@ -1060,7 +1071,7 @@
      "headline": "EPS",
      "eps_actual": null,
      "eps_estimate": 1.21,
-     "eps_note": "EPS as Finnhub reports it. Finnhub does not say whether it is adjusted or GAAP; companies usually headline adjusted EPS, and estimates are usually on the same basis.",
+     "eps_note": "Adjusted (non-GAAP) EPS, as Finnhub reports it; Finnhub's estimate is on the same basis, from sell-side and buy-side analysts.",
      "revenue_actual": null,
      "revenue_estimate": null,
      "revenue_note": "not stored yet (the calendar table has no revenue columns)",
@@ -1125,6 +1136,7 @@
      "pending": "reacts on the next session"
     },
     "positioning": null,
+    "guard": null,
     "shared_with": []
    }
   ],

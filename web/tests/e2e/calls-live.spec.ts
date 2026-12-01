@@ -51,6 +51,8 @@ test("a call is recorded, said back in words, and listed under Your calls", asyn
   await expect(record.locator('tr[data-horizon="5"]')).toContainText("1 scored so far");
   await expect(record.locator('tr[data-horizon="20"]')).toContainText("0 scored so far");
   await expect(record).not.toContainText("%)");
+  // Hiding the explanation is a choice in this browser, not proof: the record says so.
+  await expect(page.getByTestId("record-caveat")).toHaveText("The record doesn’t show whether you had read a card’s explanation before you made the call.");
   await expectNoA11yViolations(page);
 });
 

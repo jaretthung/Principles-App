@@ -69,7 +69,7 @@ def test_the_writer_rejects_a_copied_gist_and_the_rewrite_passes(pack):
     copied = _draft(pack, "It would restrict exports of advanced chips to more countries, the department said.")
     client = FakeClient([*_turns(), _msg([_text(json.dumps(copied))]), _msg([_text(json.dumps(_draft(pack, GOOD)))])])
     res = send.run(client, pack, gist=True, count_tokens=False)
-    assert res["research"]["passages"] == [PASSAGE]
+    assert res["research"]["passages"] == [{"url": None, "text": PASSAGE}]
     first, last = res["write"]["attempts"]
     assert any("copies" in p for p in first["problems"]) and res["ok"]
     assert last["rendered"]["version"] == VERSION_GIST and last["rendered"]["sources"][0]["gist"] == GOOD
@@ -100,3 +100,23 @@ def test_the_nightly_brief_is_4_whatever_the_past_case_switch_says(tmp_path, day
     out = nightly.run(s, day, lambda r=replies: FakeClient(r), gist=False)
     b = json.loads((s.root / "results" / f"{day}.brief.json").read_text())
     assert out["ok"] and b["rendered"]["version"] == VERSION and b["draft"].get("version") != VERSION_GIST
+
+
+def test_each_cited_passage_keeps_its_page_and_a_quote_is_checked_against_its_own_source_only():
+    from mca.brief.validate import copies, passages_for
+
+    def cite(url, text):
+        return NS(type="text", text="x", citations=[NS(url=url, cited_text=text)])
+
+    got = send.cited_passages([cite("https://www.example.com/a?utm_source=x", "Economists expected 180,000 jobs."),
+                               cite("https://example.com/b", "Payrolls rose by 250,000."),
+                               NS(type="text", text="no citation", citations=None)])
+    assert got == [{"url": "https://www.example.com/a?utm_source=x", "text": "Economists expected 180,000 jobs."},
+                   {"url": "https://example.com/b", "text": "Payrolls rose by 250,000."}]
+    # The same page with or without www, scheme or tracking: its own passage, never the other page's.
+    assert passages_for(got, "http://example.com/a/") == ["Economists expected 180,000 jobs."]
+    assert passages_for(got, "https://example.com/b") == ["Payrolls rose by 250,000."]
+    assert passages_for(got, "https://example.com/c") == [] and passages_for([{"url": None, "text": "t"}], "x") == []
+    # The gist check reads every passage, whatever its page; plain strings still work.
+    assert copies("economists expected 180,000 jobs in the month", got, run=3)
+    assert copies("economists expected 180,000 jobs", ["Economists expected 180,000 jobs."], run=3)
