@@ -535,6 +535,8 @@ export interface EventExplainer {
   chain?: ExplainerChain | null;
   positioning?: (ExplainerMove & { sessions: number; note?: string | null }) | null;
   shared_with?: string[];
+  /** The size guard: null on an ordinary day; `text` is printed once at the top of the chain. */
+  guard?: { fired?: boolean; text?: string | null } | null;
 }
 
 export interface EventExplainers {

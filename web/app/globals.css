@@ -1658,6 +1658,12 @@ html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources)
 /* ---------- Events today: what was released, how it came out, opening into the panel ---------- */
 .events-band { margin-top: var(--space-5); }
 .events-none { margin-top: var(--space-3); }
+/* The size guard: a notice about the whole chain, so it takes the notice rule. */
+.event-guard {
+  border-left: 4px solid var(--notice-rule);
+  padding-left: var(--space-3);
+  max-width: 70ch;
+}
 .events-band__head > * + * { margin-top: var(--space-1); }
 .events-band__sub { color: var(--ink-2); }
 .events-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; border-top: 1px solid var(--rule); }

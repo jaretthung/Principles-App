@@ -24,7 +24,11 @@ export const capFirst = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s
 /** A pack number as written: thousands grouped, up to 3 decimals, a true minus. */
 export function plainNumber(v: number | null | undefined): string {
   if (typeof v !== "number" || !Number.isFinite(v)) return NA;
-  const body = Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 3 });
+  // Decimals shrink as the number grows, so a computed value never shows more
+  // precision than the release does: 0.21, 178.3, 203,510.
+  const a = Math.abs(v);
+  const digits = a >= 1000 ? 0 : a >= 100 ? 1 : 2;
+  const body = a.toLocaleString("en-US", { maximumFractionDigits: digits });
   return v < 0 ? `${MINUS}${body}` : body;
 }
 
@@ -101,11 +105,12 @@ export function swingsText(m: ExplainerMove | null | undefined): string | null {
   return `${delta(m.swings, 1)} usual daily ${Math.abs(m.swings) === 1 ? "swing" : "swings"}`;
 }
 
-/** The usual direction when the headline comes in higher. */
+/** Which way today's reading points this step, as a sentence; null with no reading. */
 export function usuallyText(expected: string | null | undefined): string | null {
   if (!expected) return null;
-  if (expected === "little change") return "little change";
-  return expected;
+  if (expected === "no fixed direction") return "This step has no fixed direction.";
+  if (expected === "little change") return "Today’s reading points to little change.";
+  return `Today’s reading points ${expected}.`;
 }
 
 /** A step's verdict in words; the caveat goes with every chain that shows one. */

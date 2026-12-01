@@ -53,6 +53,8 @@ export function EventDetail({ e, section }: { e: EventExplainer; section: EventE
           {e.chain && (
             <section aria-labelledby="event-chain" data-testid="event-chain">
               <h3 id="event-chain">The usual chain, in general</h3>
+              {/* The size guard: once, at the top of the chain, as the pack gives it. */}
+              {e.guard?.text?.trim() && <p className="event-guard" data-testid="event-guard">{e.guard.text.trim()}</p>}
               <p data-testid="event-rule">If {e.chain.if} ({e.chain.note ?? "usually, not always"}):</p>
               {e.expectations?.basis === "proxy" && (
                 <p className="event-caveat" data-testid="event-proxy-note">
@@ -65,7 +67,7 @@ export function EventDetail({ e, section }: { e: EventExplainer; section: EventE
                     <span className="event-step__text">{s.text}</span>
                     {s.instrument && (
                       <span className="event-step__today">
-                        {usuallyText(s.expected) && <>Today’s reading points {usuallyText(s.expected)}. </>}
+                        {usuallyText(s.expected) && <>{usuallyText(s.expected)} </>}
                         {s.observed ? (
                           <>
                             {s.instrument_name ?? s.instrument} moved <span className="num">{moveText(s.observed)}</span>
