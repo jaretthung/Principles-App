@@ -58,6 +58,33 @@ test("a click on a case's line chooses it", async ({ page }) => {
   await expect(page).toHaveURL(/[?&]case=CPER-2024-04-26/);
 });
 
+test("the whole history marks every similar day; a case's marker, clicked, chooses that case", async ({ page }) => {
+  await page.goto("/days/2024-05-07?card=size-cper");
+  const cases = page.getByTestId("past-cases");
+  const history = cases.getByTestId("price-history");
+  await expect(history.getByRole("img", { name: /CPER since 2010, each week’s close adjusted for splits and dividends, on a log scale/ })).toBeVisible();
+  await expect(history.locator(".pc-hit--mark")).toHaveCount(6);
+  await expect(cases).toHaveAttribute("data-live", "");
+  // A marker is a dot drawn as a zero-length path, so its box is empty: click where it is painted.
+  const at = await history.locator('.pc-hit--mark[data-pick="3"]').evaluate((el) => {
+    el.scrollIntoView({ block: "center" });
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await page.mouse.click(at.x, at.y);
+  await expect(cases.getByRole("radio", { name: /CPER Mar 29, 2018/ })).toBeChecked();
+  await expect(chosen(page)).toHaveAttribute("data-case", "CPER-2018-03-29");
+  await expect(page).toHaveURL(/[?&]case=CPER-2018-03-29/);
+
+  // Every marked day is in a table, so none is reachable only by pointer.
+  await history.getByText("All 14 similar days on this chart").click();
+  const table = history.getByTestId("history-markers");
+  await expect(table.getByRole("row")).toHaveCount(1 + 14);
+  await expect(table.getByRole("row").filter({ hasText: "Yes, as a case" })).toHaveCount(6);
+  await expectNoA11yViolations(page);
+  await expectNoSidewaysScroll(page);
+});
+
 test("the paths switch between % and usual daily swings, and each case's numbers are in a table", async ({ page }) => {
   await page.goto("/days/2024-05-07?card=size-cper&case=CPER-2018-03-29");
   const cases = page.getByTestId("past-cases");

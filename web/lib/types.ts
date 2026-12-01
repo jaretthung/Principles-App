@@ -69,6 +69,25 @@ export interface CardChart {
   closes: number[];
   /** Dates of the card's own past cases that fall on the chart. */
   markers: string[];
+  /** The whole stored history, weekly, with every earlier similar-move day marked. */
+  history?: PriceHistory | null;
+}
+
+/** A day the instrument moved about as far, the same way. `case` ("TICKER:YYYY-MM-DD") when it is a shown past case. */
+export interface HistoryMarker {
+  date: string;
+  /** The week's date on the line, where the marker sits. */
+  point: string;
+  z: number;
+  case: string | null;
+}
+
+export interface PriceHistory {
+  freq: string;
+  units: string;
+  dates: string[];
+  closes: number[];
+  markers: HistoryMarker[];
 }
 
 /** A price path around a day: cumulative % from the prior close at each session offset. */
@@ -81,18 +100,46 @@ export interface CaseWindow {
   sessions_after: number;
 }
 
-/** The day's event on a past case. On earnings days within about two years, the EPS against the estimate. */
+/** EPS against Finnhub's estimate on a past case's earnings day, from the stored calendar row. */
+export interface CaseEarnings {
+  eps_actual: number | null;
+  eps_estimate: number | null;
+  direction: "beat" | "missed" | "inline" | null | string;
+  /** Printed as given ("beat Finnhub's estimate"); the page never decides beat or miss. */
+  label: string | null;
+  threshold?: string | null;
+  source?: string | null;
+  source_url?: string | null;
+  estimate_note?: string | null;
+  eps_note?: string | null;
+  /** Why there is no direction, or null. */
+  missing?: string | null;
+  reaction?: {
+    session: string | null;
+    return: number | null;
+    net_return: number | null;
+    benchmark: string | null;
+    note: string | null;
+  } | null;
+}
+
+/** The day's event on a past case; on an earnings day, its EPS against the estimate. */
 export interface CaseEvent {
   event_key: string;
   name: string;
   date: string;
+  /** "HH:MM", or "bmo" / "amc" for a report before the open / after the close. */
   time_et?: string | null;
-  eps_actual?: number | null;
-  eps_estimate?: number | null;
-  /** "beat" | "missed" | "inline", against the source named in `estimate_source`. */
-  direction?: string | null;
-  estimate_source?: string | null;
-  reaction?: string | null;
+  earnings?: CaseEarnings | null;
+}
+
+export interface BenchmarkGapRow {
+  date: string;
+  offset: number;
+  fund_return: number | null;
+  index_return: number | null;
+  gap: number | null;
+  against?: string | null;
 }
 
 export interface PastCase {
@@ -101,9 +148,30 @@ export interface PastCase {
   relation: "own" | "industry_peer" | "sector_peer" | "fund_stand_in" | string;
   group: string | null;
   date: string;
-  move: { return: number; z: number; benchmark: string | null; benchmark_return: number | null; net_return: number | null };
+  move: {
+    return: number;
+    z: number;
+    benchmark: string | null;
+    benchmark_return: number | null;
+    net_return: number | null;
+    /** Only on a benchmark-gap case day: the index's return, and the move net of it. */
+    index_return?: number | null;
+    net_of_index?: number | null;
+  };
   market_day: boolean;
   spy_z?: number | null;
+  /** "unusually calm before this day, so the size in swings overstates it", or null. */
+  swing_note?: string | null;
+  benchmark_check?: {
+    fund: string;
+    state: "gap" | "ok" | "unchecked" | string;
+    days_compared?: number | null;
+    tolerance?: number | null;
+    gaps?: BenchmarkGapRow[];
+    lines?: string[];
+  } | null;
+  /** The benchmark traded away from its holdings on a day in the window: show benchmark_check.lines. */
+  benchmark_gap?: boolean | null;
   /** Null on a day over about two years old means "not known", not "no event". */
   event: CaseEvent | null;
   outcome: {

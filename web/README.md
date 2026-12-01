@@ -91,7 +91,15 @@ Open http://localhost:3000/days.
     day (or "not known" for days older than the event data, never "none"),
     what came next in swings, why it moved (the pack's cause, a researched one
     only when its checks passed, or "not researched yet"), and its path in a
-    table.
+    table. Above that, the instrument's whole price history (`chart.history`,
+    each week's close adjusted for splits and dividends, on a log scale when
+    every close is above zero) marks every past day
+    that moved about as far the same way; the six cases' markers are larger and
+    a click on one chooses that case. Every marked day is also listed in a
+    table under the chart. An earnings day prints the pack's verdict against
+    the estimate as given (never recomputed), which session first could react,
+    and the source. A day the benchmark traded away from its index shows the
+    move net of the index and says why.
   - **What usually followed days like this (all matching days):** directly
     under the chart, as the summary of the same idea: what followed every day
     that matched the rule, as the range 8 in 10 fell within plus the median,
