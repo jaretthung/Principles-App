@@ -1,5 +1,6 @@
 import type { NewsCoverage as N } from "@/lib/types";
 import { isHttp } from "@/lib/written";
+import { andList } from "@/lib/format";
 
 const FALLBACK: Record<string, string> = {
   did_not_run: "The news-spike check did not run today. No news flag today does not mean news was quiet.",
@@ -49,4 +50,19 @@ export function NewsCitation({ news, link = true }: { news: N | null | undefined
       Source: {link && c.url ? <a href={c.url} rel="noopener noreferrer">{c.text}</a> : c.text}
     </span>
   );
+}
+
+/** Proper nouns among the pack's topic keys; every other word is shown as the pack writes it. */
+const WORD: Record<string, string> = { ai: "AI", taiwan: "Taiwan", us: "US", fed: "Fed" };
+const topicLabel = (key: string) => key.split("_").map((w) => WORD[w] ?? w).join(" ");
+
+/**
+ * "News topics not measured: recession, export controls and Taiwan." from the
+ * pack's `not_covered`, so that no flag on them is not read as quiet news.
+ * Null when the list is empty or missing.
+ */
+export function notCoveredText(news: N | null | undefined): string | null {
+  const keys = (news?.not_covered ?? []).filter((k): k is string => typeof k === "string" && k.trim().length > 0);
+  if (keys.length === 0) return null;
+  return `News topics not measured: ${andList(keys.map((k) => topicLabel(k.trim())))}.`;
 }

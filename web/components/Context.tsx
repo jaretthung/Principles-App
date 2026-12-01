@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { CalendarEvent, DataPack, Reaction } from "@/lib/types";
-import { NewsCitation, citationOf, newsGap } from "./NewsCoverage";
+import { NewsCitation, citationOf, newsGap, notCoveredText } from "./NewsCoverage";
 import {
   asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, corr, mediumDate, num, pct, z,
 } from "@/lib/format";
@@ -386,6 +386,8 @@ function NextSession({ pack }: { pack: DataPack }): Section {
 function ChecksRun({ pack }: { pack: DataPack }): Section {
   const by = Object.entries(pack.chance.by_check);
   const news = newsGap(pack.news);
+  // Topics with no measure at all. When the note printed above already says so, it is said once.
+  const notCovered = news && /not measured/i.test(news) ? null : notCoveredText(pack.news);
   return section("checks", "How the checks work", `${num(by.length, 0)} checks, ${num(pack.chance.tests, 0)} tests today`, (
     <>
       <p>
@@ -418,6 +420,7 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
           {news}{!("news_spike" in pack.chance.by_check) && citationOf(pack.news) && <> <NewsCitation news={pack.news} />.</>}
         </p>
       )}
+      {notCovered && <p className="quiet-line" data-testid="news-not-covered">{notCovered}</p>}
     </>
   ));
 }

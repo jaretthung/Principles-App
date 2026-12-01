@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CardDetail, CardTile } from "@/components/CardView";
-import { NewsCitation, NewsCoverageLine, citationOf } from "@/components/NewsCoverage";
+import { NewsCitation, NewsCoverageLine, citationOf, notCoveredText } from "@/components/NewsCoverage";
 import { referenceSections } from "@/components/Context";
 import type { Card, DataPack, NewsCoverage } from "@/lib/types";
 import fixtures from "@/fixtures/briefs.json";
@@ -65,5 +65,33 @@ describe("the GDELT citation", () => {
     const html = body(without);
     expect(html.match(/data-testid="news-citation"/g)).toHaveLength(1);
     expect(html).toMatch(/data-testid="checks-news-coverage"[^]*news-citation/);
+  });
+});
+
+describe("topics the news check does not measure", () => {
+  const body = (news: NewsCoverage) => {
+    const pack = { ...(brief.data_pack as unknown as DataPack), news };
+    return renderToStaticMarkup(<>{referenceSections(pack, brief.date).find((s) => s.id === "checks")!.body}</>);
+  };
+  const keys = ["recession", "export_controls", "taiwan", "ai_spending", "bank_stress"];
+
+  it("one quiet line from the pack's list, under how the checks work", () => {
+    expect(notCoveredText({ not_covered: keys })).toBe(
+      "News topics not measured: recession, export controls, Taiwan, AI spending and bank stress.",
+    );
+    const html = body({ check: "ran", not_covered: keys });
+    expect(html.match(/data-testid="news-not-covered"/g)).toHaveLength(1);
+  });
+
+  it("nothing when the list is empty or missing", () => {
+    expect(notCoveredText({ not_covered: [] })).toBeNull();
+    expect(notCoveredText({ check: "ran" })).toBeNull();
+    expect(body({ check: "ran", not_covered: [] })).not.toContain("news-not-covered");
+  });
+
+  it("said once: not again when the note printed there already says it", () => {
+    const html = body({ check: "partial", note: "Some topics are not measured at all: recession, taiwan.", not_covered: keys });
+    expect(html).toContain("not measured at all");
+    expect(html).not.toContain("news-not-covered");
   });
 });

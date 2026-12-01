@@ -277,6 +277,11 @@ Beside the brief, from the data pack:
   plain in the tile, whose name is its one link), on the news-coverage line,
   and once under "How the checks work". It is a link only when the url is
   http(s), plain text otherwise, and absent when the pack has none.
+- **Topics not measured** (`news.not_covered`): one quiet line under "How
+  the checks work", "News topics not measured: recession, export controls,
+  …", from the pack's list, so no flag on them is not read as quiet news.
+  Nothing when the list is empty, and not repeated when the note printed there
+  already says it.
 - **Completeness**: a day with `complete: false` is a notice listing each
   reason, beside the held-back moves; `complete: null` (a pack the daily run
   did not save) is one quiet line; a complete day shows nothing.
