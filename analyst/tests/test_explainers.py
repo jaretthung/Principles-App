@@ -273,6 +273,8 @@ def test_a_backfilled_result_names_its_own_source():
     assert adi["direction"]["label"] == "beat Alpha Vantage's estimate"
     assert adi["expectations"]["source"] == "Alpha Vantage earnings history"
     assert adi["expectations"]["note"] == "Alpha Vantage's EPS estimate" and "adjusted or GAAP" in adi["outcome"]["eps_note"]
+    # Guidance is shown when a source states it (brief-draft/5), never scored: the note no longer says code ignores it.
+    assert adi["chain"]["note"] == "usually, not always; guidance often matters more"
 
 
 def test_a_threshold_is_written_no_more_precisely_than_a_release():

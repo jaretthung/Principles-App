@@ -898,3 +898,51 @@ def test_a_claim_about_another_subject_or_period_passes_codes_gate_and_the_verif
     item = next(i for i in full["event_explainers"]["items"] if i["id"] == event)
     assert claim["subject"] == (item.get("name") or event) and passage in claim["source_text"]["quoted"]
     assert v["sourced"] == {} and any(w["rule"] == f"{key}_unverified" for w in v["warnings"])
+
+
+@pytest.fixture(scope="module")
+def fomc_pack(full):
+    pack = copy.deepcopy(full)
+    fomc = next(i for i in pack["event_explainers"]["items"] if i["id"] == "fomc-x")
+    fomc["guard"] = None
+    fomc["chain"] = {"steps": [{"text": "The expected path of rates moves up", "instrument": None},
+                               {"text": "2-year up", "instrument": "DGS2", "sign": 1, "observed": {"swings": 1.5}},
+                               {"text": "long bonds", "instrument": "TLT", "sign": 0, "observed": {"swings": 1.0}},
+                               {"text": "stocks fall", "instrument": "SPY", "sign": -1, "observed": {"swings": -1.2}}]}
+    return pack
+
+
+def _fomc_code(pack, tone, passages):
+    from mca.brief import consensus
+
+    _, r, v = _checked(pack, [_ex("fomc-x", fomc_tone=tone)], passages)
+    return consensus.recompute(r.to_dict(), pack, v["sourced"])["explainers"][0]["code"]
+
+
+def test_an_accepted_tone_judges_the_fomc_chain_on_a_basis_of_its_own(fomc_pack):
+    hawk = _fomc_code(fomc_pack, TONE, _ps(fomc_pack, TONE_P))
+    assert hawk["basis"] == "tone" and hawk["direction"]["word"] == "hawkish" and "consensus" not in hawk
+    steps = {s["instrument"]: s for s in hawk["steps"]}
+    assert set(steps) == {"DGS2", "TLT", "SPY"}                             # the words-only step is left out
+    assert steps["DGS2"]["expected"] == "up" and steps["SPY"]["expected"] == "down"
+    assert steps["DGS2"]["verdict"] == "fits" and steps["SPY"]["verdict"] == "fits"
+    assert steps["TLT"]["verdict"] == "not_judged"
+    dove_p = "Investors read the statement as dovish, with officials signalling more cuts next year."
+    dove = _fomc_code(fomc_pack, {"direction": "dovish", "source": 1, "quote": dove_p}, _ps(fomc_pack, dove_p))
+    assert dove["direction"]["word"] == "dovish"
+    assert {s["instrument"]: s["verdict"] for s in dove["steps"]}["DGS2"] == "against"
+    same_p = "The Fed held rates steady, as widely expected."
+    same = _fomc_code(fomc_pack, {"direction": "as_expected", "source": 1, "quote": same_p}, _ps(fomc_pack, same_p))
+    assert same["direction"]["word"] == "inline" and {s["verdict"] for s in same["steps"]} == {"not_judged"}
+    # A tone the gate refused (or the verifier dropped) leaves the pack's own: not judged.
+    gone = _fomc_code(fomc_pack, {**TONE, "quote": "zqx"}, _ps(fomc_pack, TONE_P))
+    assert gone["basis"] == "none" and gone["steps"] is None
+
+
+def test_the_packs_guard_overrides_a_tone_which_has_no_size(fomc_pack):
+    pack = copy.deepcopy(fomc_pack)
+    next(i for i in pack["event_explainers"]["items"] if i["id"] == "fomc-x")["guard"] = {"fired": True}
+    code = _fomc_code(pack, TONE, _ps(pack, TONE_P))
+    assert code["guard"]["fired"] and code["guard"]["measure"] == "fomc_tone" and code["guard"]["value"] is None
+    assert {s["verdict"] for s in code["steps"]} == {"not_judged"}
+

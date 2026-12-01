@@ -571,6 +571,40 @@ def outside_errors(draft: dict, pack: dict, sourced: dict[str, dict] | None) -> 
     return errors, relied
 
 
+TONE_SIGN = {"hawkish": 1, "dovish": -1, "as_expected": 0}
+
+
+def _judge(code: dict, item: dict, r: int, size: float | None, measure: str) -> None:
+    """code.steps: each pack step with an instrument judged again for reading `r` (+1, -1, 0 in line), the pack
+    step's fields kept; the guard fires when the pack has one and the surprise is not large enough (or has no
+    size)."""
+    from ..explainers import CAVEAT, FLAT_SWINGS, guard_settings, verdict
+
+    G, g = guard_settings(), item.get("guard")
+    fired = g is not None and (size is None or abs(size) < G["surprise_size"])
+    steps = []
+    for st in (item.get("chain") or {}).get("steps") or []:
+        if not st.get("instrument"):
+            continue
+        sign, obs = int(st.get("sign") or 0), st.get("observed") or {}
+        if sign == 0:
+            v, why = "not_judged", "no fixed direction"
+        elif r == 0:
+            v, why = "not_judged", "in line: no move expected either way"
+        else:
+            v, why = verdict(sign * r, obs.get("swings"))
+            if fired and v in ("fits", "against", "flat"):
+                v, why = "not_judged", G["fired"]
+        # The pack's step as it is (text, instrument_name, kind, sign, observed), judged again.
+        steps.append({**st, "expected": None if sign == 0 or r == 0 else ("up" if sign * r > 0 else "down"),
+                      "verdict": v, "verdict_reason": why})
+    code["steps"] = steps
+    code["flat_swings"] = FLAT_SWINGS
+    if g is not None:
+        code["guard"] = {**g, "fired": fired, "measure": measure, "value": size,
+                         "text": G["fired"] if fired else f"{G['held']}; {CAVEAT}"}
+
+
 def recompute(rendered: dict, pack: dict, sourced: dict[str, dict] | None, withheld: list | None = None) -> dict:
     """The page's values for each written explainer: against a validated consensus, code's direction and step
     verdicts again (the pack's moves, the same rules as explainers.py; each step keeps the pack step's fields, and
@@ -579,7 +613,6 @@ def recompute(rendered: dict, pack: dict, sourced: dict[str, dict] | None, withh
     each explainer, so a refused one is stored nowhere in the render. An event in `withheld` (verify.apply) loses its
     written explainer: the page shows code's own rendering of it. Returns `rendered` with `code` on each
     explainer."""
-    from ..explainers import CAVEAT, FLAT_SWINGS, guard_settings, verdict
     from ..explainers import text as glossary
     from .render import EXPLAINER_DATA
 
@@ -600,44 +633,35 @@ def recompute(rendered: dict, pack: dict, sourced: dict[str, dict] | None, withh
                 got[k] = {**acc, "source": r.get("source")}
         code: dict = {"basis": (item.get("expectations") or {}).get("basis"), "direction": item.get("direction"),
                       "steps": None, "guidance": got.get("guidance"), "fomc_tone": got.get("fomc_tone")}
-        c = got.get("consensus")
-        r = reading(item, c["value"]) if c else None
-        if c and r is not None and (item.get("direction") or {}).get("word") != "mixed":
-            words = (glossary().get(_key(item)) or {}).get("words") or ["above", "below"]
-            code["basis"] = "consensus"
-            code["consensus"] = c
-            code["direction"] = {"word": {1: "above", -1: "below", 0: "inline"}[r],
-                                 "label": {1: words[0], -1: words[1], 0: "in line with expectations"}[r]}
-            G, g = guard_settings(), item.get("guard")
-            size = None
-            exp = item.get("expectations") or {}
-            if isinstance(exp.get("surprise"), int | float) and exp.get("size"):
-                typical = abs(exp["surprise"] / exp["size"])
-                act = next((x.get("first_print") for x in (item.get("outcome") or {}).get("rows") or []
-                            if x.get("series") == (item.get("outcome") or {}).get("headline")), None)
-                size = (float(act) - float(c["value"])) / typical if act is not None and typical else None
-            fired = g is not None and (size is None or abs(size) < G["surprise_size"])
-            steps = []
-            for st in (item.get("chain") or {}).get("steps") or []:
-                if not st.get("instrument"):
-                    continue
-                sign, obs = int(st.get("sign") or 0), st.get("observed") or {}
-                if sign == 0:
-                    v, why = "not_judged", "no fixed direction"
-                elif r == 0:
-                    v, why = "not_judged", "in line: no move expected either way"
-                else:
-                    v, why = verdict(sign * r, obs.get("swings"))
-                    if fired and v in ("fits", "against", "flat"):
-                        v, why = "not_judged", G["fired"]
-                # The pack's step as it is (text, instrument_name, kind, sign, observed), judged again.
-                steps.append({**st, "expected": None if sign == 0 or r == 0 else ("up" if sign * r > 0 else "down"),
-                              "verdict": v, "verdict_reason": why})
-            code["steps"] = steps
-            code["flat_swings"] = FLAT_SWINGS
-            if g is not None:
-                code["guard"] = {**g, "fired": fired, "measure": "consensus_surprise_size", "value": size,
-                                 "text": G["fired"] if fired else f"{G['held']}; {CAVEAT}"}
+        c, tone = got.get("consensus"), got.get("fomc_tone")
+        exp = item.get("expectations") or {}
+        if c and item.get("kind") == "release":
+            r = reading(item, c["value"])
+            if r is not None and (item.get("direction") or {}).get("word") != "mixed":
+                words = (glossary().get(_key(item)) or {}).get("words") or ["above", "below"]
+                size = None
+                if isinstance(exp.get("surprise"), int | float) and exp.get("size"):
+                    typical = abs(exp["surprise"] / exp["size"])
+                    act = next((x.get("first_print") for x in (item.get("outcome") or {}).get("rows") or []
+                                if x.get("series") == (item.get("outcome") or {}).get("headline")), None)
+                    size = (float(act) - float(c["value"])) / typical if act is not None and typical else None
+                code["basis"] = "consensus"
+                code["consensus"] = c
+                code["direction"] = {"word": {1: "above", -1: "below", 0: "inline"}[r],
+                                     "label": {1: words[0], -1: words[1], 0: "in line with expectations"}[r]}
+                _judge(code, item, r, size, "consensus_surprise_size")
+        elif tone and item.get("kind") == "fomc" and tone.get("direction") in TONE_SIGN:
+            # The planner, 2026-12-01: an accepted (and verified) tone judges the FOMC chain, whose signs are for a
+            # hawkish surprise (explainers.toml [FOMC]): hawkish +1, dovish -1, as expected in line (not judged).
+            # A basis of its own, "tone": words in the news, not a number; there is no size, so the pack's guard
+            # (the session far larger than the event) still overrides whenever it is set.
+            r = TONE_SIGN[tone["direction"]]
+            words = (glossary().get(_key(item)) or {}).get("words") or ["more hawkish than expected",
+                                                                        "more dovish than expected"]
+            code["basis"] = "tone"
+            code["direction"] = {"word": {1: "hawkish", -1: "dovish", 0: "inline"}[r],
+                                 "label": {1: words[0], -1: words[1], 0: "as expected"}[r]}
+            _judge(code, item, r, None, "fomc_tone")
         ex["code"] = code
         out.append(ex)
     if "explainers" in rendered:

@@ -979,7 +979,7 @@
     },
     "chain": {
      "if": "EPS beat the estimate",
-     "note": "usually, not always; guidance is not read by code yet, and often matters more",
+     "note": "usually, not always; guidance often matters more",
      "caveat": "fits or not, this does not show the release caused the move",
      "steps": [
       {
@@ -1099,7 +1099,7 @@
     },
     "chain": {
      "if": "EPS beat the estimate",
-     "note": "usually, not always; guidance is not read by code yet, and often matters more",
+     "note": "usually, not always; guidance often matters more",
      "caveat": "fits or not, this does not show the release caused the move",
      "steps": [
       {

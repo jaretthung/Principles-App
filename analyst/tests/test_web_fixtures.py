@@ -130,6 +130,13 @@ def _check_v5(f):
     assert guard["guard"]["fired"] and {s["verdict"] for s in guard["steps"]} == {"not_judged"}    # guard fired
     fomc = next(i for i in rows["guard"]["data_pack"]["event_explainers"]["items"] if i["event_key"] == "FOMC")
     assert fomc["guard"]["fired"]
+    # FOMC judged against its accepted tone (basis "tone"); in the guard row the pack's guard overrides.
+    tones = {k: next(e["code"] for e in rows[k]["rendered"]["explainers"] if e["event"].startswith("fomc"))
+             for k in ("ordinary", "guard")}
+    for t in tones.values():
+        assert t["basis"] == "tone" and t["direction"]["word"] == "hawkish" and t["steps"]
+    assert {s["verdict"] for s in tones["ordinary"]["steps"]} - {"not_judged"}
+    assert tones["guard"]["guard"]["fired"] and {s["verdict"] for s in tones["guard"]["steps"]} == {"not_judged"}
 
 
 def test_mask_hashes_checks_form_and_dates():

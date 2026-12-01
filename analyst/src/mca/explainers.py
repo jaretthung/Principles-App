@@ -385,7 +385,8 @@ def _earnings(entry: dict, e: dict, mv: _Moves, sp, p) -> dict:
     subs = {"$stock": tk if p.has(tk) else None, "$sector": _sector_fund(p, tk)}
     why = "no EPS against an estimate yet" if r is None else None
     out["chain"] = _chain(entry, r, why, mv, sp, subs)
-    out["chain"]["note"] = CHAIN_NOTE + "; guidance is not read by code yet, and often matters more"
+    # Guidance is shown when a source states it (brief-draft/5), never scored: the verdicts stay on the EPS surprise.
+    out["chain"]["note"] = CHAIN_NOTE + "; guidance often matters more"
     out["positioning"] = _run_up(mv, tk, sp)
     return out
 

@@ -6,7 +6,7 @@
   {
    "case": "ordinary",
    "date": "2023-12-19",
-   "pack_hash": "sha256:1fa5ee2b6cb6571dd6ff1c43252ae539a4447e8c8c9c307da7d9305bfd3df625",
+   "pack_hash": "sha256:faeac33f24f3a6eaa7758a508c7014f2e1d0f6fc845d660a63a74a6a03360cef",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -200,7 +200,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:1fa5ee2b6cb6571dd6ff1c43252ae539a4447e8c8c9c307da7d9305bfd3df625",
+    "pack_hash": "sha256:faeac33f24f3a6eaa7758a508c7014f2e1d0f6fc845d660a63a74a6a03360cef",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -1054,19 +1054,110 @@
        }
       ],
       "code": {
-       "basis": "none",
+       "basis": "tone",
        "direction": {
-        "word": null,
-        "reading": null,
-        "threshold": null
+        "word": "hawkish",
+        "label": "more hawkish than expected"
        },
-       "steps": null,
+       "steps": [
+        {
+         "text": "The 2-year Treasury yield rises",
+         "instrument": "DGS2",
+         "instrument_name": "2-year Treasury yield",
+         "kind": "yield",
+         "sign": 1,
+         "expected": "up",
+         "observed": {
+          "move": 12.0,
+          "units": "bp",
+          "swings": 2.59
+         },
+         "verdict": "fits",
+         "verdict_reason": null
+        },
+        {
+         "text": "The dollar firms",
+         "instrument": "UUP",
+         "instrument_name": "UUP",
+         "kind": "price",
+         "sign": 1,
+         "expected": "up",
+         "observed": {
+          "move": -1.0,
+          "units": "%",
+          "swings": -1.05
+         },
+         "verdict": "against",
+         "verdict_reason": null
+        },
+        {
+         "text": "Long bond prices have no fixed direction: the short end rises most, and long yields may rise less or even fall if markets expect slower growth",
+         "instrument": "TLT",
+         "instrument_name": "TLT",
+         "kind": "price",
+         "sign": 0,
+         "expected": null,
+         "observed": {
+          "move": -1.6,
+          "units": "%",
+          "swings": -1.57
+         },
+         "verdict": "not_judged",
+         "verdict_reason": "no fixed direction"
+        },
+        {
+         "text": "Growth stocks fall most",
+         "instrument": "QQQ",
+         "instrument_name": "QQQ",
+         "kind": "price",
+         "sign": -1,
+         "expected": "down",
+         "observed": {
+          "move": -1.5,
+          "units": "%",
+          "swings": -1.48
+         },
+         "verdict": "fits",
+         "verdict_reason": null
+        },
+        {
+         "text": "Gold usually falls",
+         "instrument": "GLD",
+         "instrument_name": "GLD",
+         "kind": "price",
+         "sign": -1,
+         "expected": "down",
+         "observed": {
+          "move": 0.2,
+          "units": "%",
+          "swings": 0.21
+         },
+         "verdict": "flat",
+         "verdict_reason": null
+        },
+        {
+         "text": "Stocks overall usually fall",
+         "instrument": "SPY",
+         "instrument_name": "SPY",
+         "kind": "price",
+         "sign": -1,
+         "expected": "down",
+         "observed": {
+          "move": -1.2,
+          "units": "%",
+          "swings": -1.33
+         },
+         "verdict": "fits",
+         "verdict_reason": null
+        }
+       ],
        "guidance": null,
        "fomc_tone": {
         "direction": "hawkish",
         "source": 3,
         "quote": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
-       }
+       },
+       "flat_swings": 0.5
       }
      },
      {
@@ -15578,7 +15669,7 @@
        },
        "chain": {
         "if": "EPS beat the estimate",
-        "note": "usually, not always; guidance is not read by code yet, and often matters more",
+        "note": "usually, not always; guidance often matters more",
         "caveat": "fits or not, this does not show the release caused the move",
         "steps": [
          {
@@ -15698,7 +15789,7 @@
        },
        "chain": {
         "if": "EPS beat the estimate",
-        "note": "usually, not always; guidance is not read by code yet, and often matters more",
+        "note": "usually, not always; guidance often matters more",
         "caveat": "fits or not, this does not show the release caused the move",
         "steps": [
          {
@@ -15757,7 +15848,7 @@
   {
    "case": "guard",
    "date": "2023-12-19",
-   "pack_hash": "sha256:1b78155cebbd8c1c20217af2f400a233aa2c3d781280dcd23159044ac41a5566",
+   "pack_hash": "sha256:25836883d28ad60b2c180282f36c2c7e25dceda6666af9a9f190afdd9308f4a1",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -15951,7 +16042,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:1b78155cebbd8c1c20217af2f400a233aa2c3d781280dcd23159044ac41a5566",
+    "pack_hash": "sha256:25836883d28ad60b2c180282f36c2c7e25dceda6666af9a9f190afdd9308f4a1",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -16819,18 +16910,123 @@
        }
       ],
       "code": {
-       "basis": "none",
+       "basis": "tone",
        "direction": {
-        "word": null,
-        "reading": null,
-        "threshold": null
+        "word": "hawkish",
+        "label": "more hawkish than expected"
        },
-       "steps": null,
+       "steps": [
+        {
+         "text": "The 2-year Treasury yield rises",
+         "instrument": "DGS2",
+         "instrument_name": "2-year Treasury yield",
+         "kind": "yield",
+         "sign": 1,
+         "expected": "up",
+         "observed": {
+          "move": 12.0,
+          "units": "bp",
+          "swings": 2.59
+         },
+         "verdict": "not_judged",
+         "verdict_reason": "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
+        },
+        {
+         "text": "The dollar firms",
+         "instrument": "UUP",
+         "instrument_name": "UUP",
+         "kind": "price",
+         "sign": 1,
+         "expected": "up",
+         "observed": {
+          "move": -1.0,
+          "units": "%",
+          "swings": -1.05
+         },
+         "verdict": "not_judged",
+         "verdict_reason": "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
+        },
+        {
+         "text": "Long bond prices have no fixed direction: the short end rises most, and long yields may rise less or even fall if markets expect slower growth",
+         "instrument": "TLT",
+         "instrument_name": "TLT",
+         "kind": "price",
+         "sign": 0,
+         "expected": null,
+         "observed": {
+          "move": -1.6,
+          "units": "%",
+          "swings": -1.57
+         },
+         "verdict": "not_judged",
+         "verdict_reason": "no fixed direction"
+        },
+        {
+         "text": "Growth stocks fall most",
+         "instrument": "QQQ",
+         "instrument_name": "QQQ",
+         "kind": "price",
+         "sign": -1,
+         "expected": "down",
+         "observed": {
+          "move": -7.0,
+          "units": "%",
+          "swings": -6.9
+         },
+         "verdict": "not_judged",
+         "verdict_reason": "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
+        },
+        {
+         "text": "Gold usually falls",
+         "instrument": "GLD",
+         "instrument_name": "GLD",
+         "kind": "price",
+         "sign": -1,
+         "expected": "down",
+         "observed": {
+          "move": 0.2,
+          "units": "%",
+          "swings": 0.21
+         },
+         "verdict": "not_judged",
+         "verdict_reason": "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
+        },
+        {
+         "text": "Stocks overall usually fall",
+         "instrument": "SPY",
+         "instrument_name": "SPY",
+         "kind": "price",
+         "sign": -1,
+         "expected": "down",
+         "observed": {
+          "move": -6.0,
+          "units": "%",
+          "swings": -6.67
+         },
+         "verdict": "not_judged",
+         "verdict_reason": "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
+        }
+       ],
        "guidance": null,
        "fomc_tone": {
         "direction": "hawkish",
         "source": 3,
         "quote": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
+       },
+       "flat_swings": 0.5,
+       "guard": {
+        "index": "SPY",
+        "index_move": {
+         "move": -6.0,
+         "units": "%",
+         "swings": -6.67
+        },
+        "index_swings_over": 4.0,
+        "measure": "fomc_tone",
+        "value": null,
+        "under": 2.0,
+        "fired": true,
+        "text": "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
        }
       }
      },
@@ -31395,7 +31591,7 @@
        },
        "chain": {
         "if": "EPS beat the estimate",
-        "note": "usually, not always; guidance is not read by code yet, and often matters more",
+        "note": "usually, not always; guidance often matters more",
         "caveat": "fits or not, this does not show the release caused the move",
         "steps": [
          {
@@ -31528,7 +31724,7 @@
        },
        "chain": {
         "if": "EPS beat the estimate",
-        "note": "usually, not always; guidance is not read by code yet, and often matters more",
+        "note": "usually, not always; guidance often matters more",
         "caveat": "fits or not, this does not show the release caused the move",
         "steps": [
          {

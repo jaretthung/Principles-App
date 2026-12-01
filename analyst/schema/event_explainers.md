@@ -186,8 +186,9 @@ day's section (attached to the chip-crash sample pack), each stored as the night
 the page's values from `consensus.recompute`), with its `data_pack` and the research's `passages`
 (`mca.brief.sample_explainers.v5_fixtures`). Cases: CPI against a validated consensus (`code.basis` "consensus",
 steps judged); jobs and jobless claims on code's proxy, the claims consensus refused (a `consensus_refused`
-warning); FOMC with a sourced tone; ADI with sourced guidance; and a `guard` row whose session moved far more than
-the releases (CPI's `code.guard.fired`, steps `not_judged`; the pack's FOMC guard fired). The same test checks it.
+warning); FOMC with a sourced hawkish tone (`code.basis` "tone", steps judged against it); ADI with sourced
+guidance (shown, not scored); and a `guard` row whose session moved far more than
+the releases (CPI's `code.guard.fired`, steps `not_judged`; FOMC's `code.guard.fired` too). The same test checks it.
 
 ## The static text
 
@@ -316,8 +317,14 @@ and the chain directions.
 8. **The rest stays as today:** no model-typed numbers, gists in the model's own words, and `about` must name an
    existing id.
 
-The renderer then recomputes direction and verdicts against a validated consensus. The page shows the rendered
-values when present. The stored render keeps only accepted data: the writer's raw `consensus`, `guidance` and
+The renderer then recomputes direction and verdicts against a validated consensus (`code.basis` "consensus"). An
+FOMC with an accepted, verified tone is judged against the tone (`code.basis` "tone", the planner 2026-12-01): the
+[FOMC] chain is signed for a hawkish surprise (2-year yield up, the dollar up, QQQ, gold and SPY down; long bonds
+no fixed direction), so hawkish reads +1, dovish −1 and as expected in line (every step not judged). "tone" is a
+basis of its own, words in the news rather than a number, so the page can say so; it has no size, so the pack's
+guard, when set, always overrides (`code.guard.measure` "fomc_tone", `value` null). A tone dropped by the gate or
+the verifier leaves the steps not judged. An accepted guidance is shown, never scored: company results stay judged
+on the EPS surprise net of SPY. The page shows the rendered values when present. The stored render keeps only accepted data: the writer's raw `consensus`, `guidance` and
 `fomc_tone` are removed from each explainer, and what was accepted is under its `code` (numbered as the render
 numbers its sources, with its quote), so a refused value is in no column the page reads.
 
