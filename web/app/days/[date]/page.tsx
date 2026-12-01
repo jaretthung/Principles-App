@@ -174,7 +174,7 @@ export default async function DayPage({ params, searchParams }: Props) {
       </section>
 
       <div className="day-after">
-        <ChancePanel chance={chance} hasCards={hasCards} />
+        <ChancePanel chance={chance} hasCards={hasCards} news={pack.news} />
         <div className="day-notices">
           {/* A check that did not run, so that no news flag is not read as quiet news. */}
           <NewsCoverageLine news={pack.news} />
