@@ -30,7 +30,7 @@ import { SectionNav } from "@/components/SectionNav";
 import { VerdictMark } from "@/components/VerdictMark";
 import { EventsBand } from "@/components/EventsBand";
 import { EventDetail } from "@/components/EventDetail";
-import { explainersOf, isEventId } from "@/lib/events";
+import { explainersOf, isEventId, readEvent } from "@/lib/events";
 
 type Props = {
   params: Promise<{ date: string }>;
@@ -63,7 +63,10 @@ export default async function DayPage({ params, searchParams }: Props) {
   const nav_ = await neighbours(date);
   const v = VERDICT[chance.verdict];
   // The written brief, if any, joined to the pack's cards by id. Fails closed: see lib/written.ts.
-  const written = checkWritten(brief.written, date, pack.cards.map(cardId), brief.pack_hash);
+  const explainers = explainersOf(pack);
+  // brief-draft/5 writes only about the events code built (status pass); see lib/written.ts.
+  const eventIds = (explainers?.items ?? []).filter((e) => e.status === "pass").map((e) => e.id);
+  const written = checkWritten(brief.written, date, pack.cards.map(cardId), brief.pack_hash, eventIds);
   if (written.state === "withheld") {
     // For the owner, in the server log. The reader sees only that it was withheld.
     console.warn(`[brief] ${date}: written brief withheld: ${written.reasons.join("; ")}`);
@@ -87,7 +90,10 @@ export default async function DayPage({ params, searchParams }: Props) {
 
   // At most one panel, from the URL. An unknown id opens nothing.
   const cardParam = one(sp.card);
-  const explainers = explainersOf(pack);
+  // Each event as the page reads it: with the writer's words and what code accepted when the brief passed.
+  const readings = new Map((explainers?.items ?? []).map((e) => [e.id, readEvent(e, explainers!, shown ? {
+    explainer: written.byEvent.get(e.id), refused: written.refused.get(e.id),
+  } : undefined)]));
   const eventParam = cardParam ? undefined : one(sp.event);
   const openEvent = isEventId(eventParam) ? explainers?.items.find((e) => e.id === eventParam) : undefined;
   const refParam = cardParam || openEvent ? undefined : one(sp.ref);
@@ -147,7 +153,7 @@ export default async function DayPage({ params, searchParams }: Props) {
 
       {/* What was released today and how it came out: the news a reader has before a call, so never held back.
           On a day no event reacted, one quiet line in its place. */}
-      {explainers && <EventsBand section={explainers} date={date} />}
+      {explainers && <EventsBand section={explainers} date={date} readings={readings} />}
 
       <section aria-labelledby="cards-title" data-testid="cards" className="day-cards">
         <div className="cards-head">
@@ -215,7 +221,8 @@ export default async function DayPage({ params, searchParams }: Props) {
       {openEvent && explainers && (
         <DetailPanel key={`event-${openEvent.id}`} closeHref={dayHref} returnTo={`event-${openEvent.id}`}
           label={`Event ${explainers.items.indexOf(openEvent) + 1} of ${explainers.items.length}`}>
-          <EventDetail e={openEvent} section={explainers} />
+          <EventDetail e={openEvent} section={explainers} reading={readings.get(openEvent.id)}
+            sources={shown ? written.brief.sources : []} />
         </DetailPanel>
       )}
       {openRef && (

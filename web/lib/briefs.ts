@@ -57,6 +57,22 @@ async function fixtureWritten(date: string): Promise<WrittenRow | null> {
   return (mod.default as unknown as { briefs: WrittenRow[] }).briefs.find((b) => b.date === date) ?? null;
 }
 
+/**
+ * brief-draft/5 (web/fixtures/rendered-briefs-v5.json, the analyst's): a
+ * sample day with event explainers and the brief written over them. Each row
+ * carries its own pack, so MCA_WRITTEN_SAMPLE=v5_ordinary or v5_guard swaps in
+ * that pack, its stored hash and its brief for the row's date. Fixtures mode
+ * only, for the end-to-end tests.
+ */
+const V5_SAMPLES: Record<string, string> = { v5_ordinary: "ordinary", v5_guard: "guard" };
+async function fixtureV5(date: string): Promise<(WrittenRow & { data_pack: Brief["data_pack"] }) | null> {
+  const which = V5_SAMPLES[process.env.MCA_WRITTEN_SAMPLE?.trim() ?? ""];
+  if (!which) return null;
+  const mod = await import("@/fixtures/rendered-briefs-v5.json");
+  const rows = (mod.default as unknown as { briefs: (WrittenRow & { case?: string; data_pack: Brief["data_pack"] })[] }).briefs;
+  return rows.find((b) => b.date === date && b.case === which) ?? null;
+}
+
 /*
  * Live written briefs (migration 0400: `rendered`, `validator`, `pack_hash` on
  * `briefs`). The row is passed through as stored; lib/written.ts decides
@@ -123,7 +139,13 @@ export async function getBrief(date: string): Promise<Brief | null> {
     };
   }
   const brief = (await fixtureBriefs()).find((b) => b.date === date);
-  return brief ? { ...brief, written: await fixtureWritten(date) } : null;
+  if (!brief) return null;
+  const v5 = await fixtureV5(date);
+  if (v5) {
+    const { data_pack, ...written } = v5;
+    return { ...brief, data_pack, pack_hash: v5.pack_hash ?? null, written };
+  }
+  return { ...brief, written: await fixtureWritten(date) };
 }
 
 /** The trading days either side of `date` that have briefs. */

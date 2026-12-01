@@ -199,6 +199,31 @@ check, the day page shows:
   reported and read blocks ("The sources, in our words"). A gist longer than
   200 characters, or not text, withholds the brief; a source with none simply
   shows none, as every `/3` brief does.
+- in a `brief-draft/5` brief, the writer's words on **the day's events**
+  (`explainers`, `analyst/schema/event_explainers.md`, stage 2), in each
+  event's panel:
+  - **"What the news said"** first: what happened and why it mattered, every
+    sentence citing a source, then those sources with their gists;
+  - what code accepted, read from each explainer's `code` only (the writer's
+    own `consensus`, `guidance` and `fomc_tone` are never read; a stored one
+    withholds the brief): the **consensus forecast**, its quote word for word
+    in quotation marks with its citation; a company's **guidance**; the
+    **Fed's tone**, as the news read it. Guidance and tone also show in the
+    band's row;
+  - against a consensus, code's label ("Hotter than expected") and its
+    recomputed verdicts, joined to the pack's chain by instrument (words-only
+    steps skipped, each instrument once, in order). A chain that doesn't join,
+    or no accepted consensus, leaves the pack's own reading (the proxy);
+  - every judged verdict says what it is read against ("read against the
+    consensus", "the proxy", or the provider's estimate), and a fired guard
+    makes every step "not judged", enforced by the page as well as by code;
+  - a value the validator refused (`<key>_refused` in its warnings) gets one
+    quiet line saying it couldn't be matched to its source, never the value.
+
+  An explainer for an event the pack doesn't have (or withheld), one written
+  twice, words that fail to render, an accepted value that isn't whole (a
+  listed source, a quote of at most 25 words, a number, a known direction), or
+  a source `about` something not in the brief withholds the whole brief.
 
 A cause, the day's or a card's, is drawn in two blocks that never mix:
 
@@ -621,4 +646,9 @@ npm run e2e
     by keyboard at its own URL with Escape returning focus, a pending and a
     withheld event, and a day with none (`events-live.spec.ts`, on the mock's
     2024-12-03, which serves the analyst's `fixtures/event-explainers.json`)
+  - brief-draft/5: the band and the CPI, claims, FOMC and ADI panels with the
+    writer's words and what code accepted, and the guard's day
+    (`brief-v5.spec.ts`, on ports 3105 and 3106, which serve
+    `fixtures/rendered-briefs-v5.json` through `MCA_WRITTEN_SAMPLE=v5_ordinary`
+    or `v5_guard`)
   - a live server with a missing setting shows only the setup page

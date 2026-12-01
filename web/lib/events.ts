@@ -8,7 +8,8 @@
  * words never say "expected", "consensus", "beat" or "missed"; only the
  * pack's text does, and only where the schema lets it.
  */
-import type { DataPack, EventExplainer, EventExplainers, ExplainerMove, OutcomeRow } from "./types";
+import type { ChainStep, DataPack, EventExplainer, EventExplainers, ExplainerDirection, ExplainerMove, OutcomeRow } from "./types";
+import type { AcceptedConsensus, AcceptedGuidance, AcceptedTone, CodeStep, Segment, WrittenExplainer } from "./written";
 import { MINUS, NA, andList, delta } from "./format";
 
 /** The section, when the pack has one that built. Null: no section (older packs) or it failed. */
@@ -68,7 +69,7 @@ export function previousText(r: OutcomeRow): string {
  * "Core CPI, m/m: 0.4% (previous 0.3%)", "EPS $2.10; Finnhub's EPS estimate
  * $1.95". Null when the pack gives no number (FOMC, a release code did not read).
  */
-export function headlineOutcome(e: EventExplainer): string | null {
+export function headlineOutcome(e: EventExplainer, consensus?: { value: number; units: string } | null): string | null {
   if (e.status !== "pass" || !e.outcome) return null;
   if (e.kind === "earnings") {
     const est = e.expectations?.basis === "provider_estimate" && typeof e.outcome.eps_estimate === "number"
@@ -78,7 +79,8 @@ export function headlineOutcome(e: EventExplainer): string | null {
   }
   const r = headlineRow(e);
   if (!r || typeof r.first_print !== "number") return null;
-  return `${r.name}: ${withUnits(r.first_print, r.units)} (previous ${previousText(r)})`;
+  const forecast = consensus ? `consensus ${withUnits(consensus.value, consensus.units)}, ` : "";
+  return `${r.name}: ${withUnits(r.first_print, r.units)} (${forecast}previous ${previousText(r)})`;
 }
 
 export type RowState = "withheld" | "pending" | "reacted";
@@ -90,6 +92,9 @@ export const USUALLY_SMALL_TEXT = "Markets rarely move much on this release.";
 /** Between the general rule and today's verdicts, when today is read against a proxy. */
 export const PROXY_TODAY_TEXT =
   "That is the general rule. Today is read against a naive proxy, not a consensus forecast, so the verdicts below say only how prices moved against the usual direction, not how today compared with what anyone forecast.";
+/** In place of the proxy's note, when a consensus code accepted is the basis. */
+export const CONSENSUS_TODAY_TEXT =
+  "That is the general rule. Today is read against the consensus forecast quoted above: the verdicts below say how prices moved against the usual direction, given how the release came in against that forecast.";
 /** Where the band would be, on a day no event reacted, when the pack gives no reason. */
 export const NO_EVENTS_TEXT = "No scheduled release or tracked company result reacted today";
 
@@ -140,3 +145,121 @@ export function sharedText(e: EventExplainer, all: EventExplainer[]): string | n
 export const eventHref = (date: string, e: Pick<EventExplainer, "id">) => `/days/${date}?event=${encodeURIComponent(e.id)}`;
 /** An id from the URL, only in the schema's form. */
 export const isEventId = (v: string | undefined | null): v is string => typeof v === "string" && /^[a-z0-9-]{1,120}$/.test(v);
+
+/**
+ * brief-draft/5: one event as the page reads it, from the pack's explainer and
+ * what code accepted from the writer (`code`, consensus.recompute). Numbers and
+ * directions come from code only: the writer's own words are shown as words.
+ *
+ * A validated consensus replaces the proxy only when it is whole: a value, a
+ * label, and recomputed steps that join the pack's chain instrument by
+ * instrument. Anything less falls back to the pack's own reading (stage 1).
+ */
+export interface EventReading {
+  /** The basis the direction and verdicts are read against. */
+  basis: string | null;
+  direction: ExplainerDirection | null;
+  /** The pack's chain steps, with code's verdicts when read against a consensus. */
+  steps: ChainStep[];
+  guard: EventExplainer["guard"];
+  flatSwings: number;
+  consensus: AcceptedConsensus | null;
+  guidance: AcceptedGuidance | null;
+  tone: AcceptedTone | null;
+  /** Sourced values the validator refused ("consensus", "guidance", "fomc_tone"). */
+  refused: string[];
+  words: { what_happened: Segment[]; why_it_mattered: Segment[] } | null;
+}
+
+/**
+ * The pack's steps with code's verdicts, or null when they cannot be joined.
+ * Words-only steps are skipped; the rest pair by order and must name the same
+ * instrument, each once (code.steps leaves words-only steps out).
+ */
+export function joinSteps(pack: ChainStep[], code: CodeStep[] | null | undefined): ChainStep[] | null {
+  if (!Array.isArray(code)) return null;
+  const withInstrument = pack.filter((s) => s.instrument);
+  if (withInstrument.length !== code.length) return null;
+  const seen = new Set<string>();
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    const ins = withInstrument[i]!.instrument!;
+    if (!c || c.instrument !== ins || seen.has(ins)) return null;
+    seen.add(ins);
+  }
+  let k = 0;
+  return pack.map((s) => {
+    if (!s.instrument) return s;
+    const c = code[k++]!;
+    // The move, its name and its words stay the pack's; only the reading of it is code's against the consensus.
+    return { ...s, expected: c.expected ?? null, verdict: c.verdict, verdict_reason: c.verdict_reason ?? null };
+  });
+}
+
+const JUDGED = ["fits", "against", "flat"];
+
+/** A fired guard: every judged step reads not judged, with the guard's words. Enforced here as well as by code. */
+export function guarded(steps: ChainStep[], guard: EventExplainer["guard"]): ChainStep[] {
+  if (!guard?.fired) return steps;
+  return steps.map((s) => (s.instrument && JUDGED.includes(s.verdict ?? "")
+    ? { ...s, verdict: "not_judged", verdict_reason: guard.text?.trim() || "the day's move is far larger than this release usually makes" }
+    : s));
+}
+
+export function readEvent(
+  e: EventExplainer, section: Pick<EventExplainers, "flat_swings">,
+  written?: { explainer?: WrittenExplainer; refused?: string[] },
+): EventReading {
+  const w = written?.explainer;
+  const code = w?.code ?? null;
+  const packSteps = e.chain?.steps ?? [];
+  let basis = e.expectations?.basis ?? null;
+  let direction = e.direction ?? null;
+  let steps = packSteps;
+  let guard = e.guard ?? null;
+  let flatSwings = section.flat_swings ?? 0.5;
+  let consensus: AcceptedConsensus | null = null;
+
+  if (code?.basis === "consensus" && code.consensus && code.direction?.label) {
+    const joined = joinSteps(packSteps, code.steps);
+    // Without a chain there is nothing to join, and the consensus still reads the headline.
+    if (joined || (!e.chain && code.steps == null)) {
+      basis = "consensus";
+      consensus = code.consensus;
+      direction = { word: code.direction.word ?? null, label: code.direction.label, reading: null, threshold: code.direction.threshold ?? null };
+      steps = joined ?? packSteps;
+      guard = code.guard ?? null;
+      if (typeof code.flat_swings === "number") flatSwings = code.flat_swings;
+    }
+  }
+  return {
+    basis, direction, steps: guarded(steps, guard), guard, flatSwings, consensus,
+    guidance: code?.guidance ?? null,
+    tone: code?.fomc_tone ?? null,
+    refused: written?.refused ?? [],
+    words: w ? { what_happened: w.what_happened, why_it_mattered: w.why_it_mattered } : null,
+  };
+}
+
+/** What each verdict is read against, said with it; null when nothing is judged against anything. */
+export function basisTag(r: Pick<EventReading, "basis">, e: EventExplainer): string | null {
+  switch (r.basis) {
+    case "consensus": return "read against the consensus";
+    case "proxy": return "read against the proxy";
+    case "provider_estimate": return `read against ${e.expectations?.note ?? "the provider’s estimate"}`;
+    default: return null;
+  }
+}
+
+/** Guidance and the FOMC's tone in words: "Raised", "Not given", "Hawkish", "As expected". */
+export const DIRECTION_WORDS: Record<string, string> = {
+  raised: "Raised", maintained: "Maintained", lowered: "Lowered", withdrawn: "Withdrawn", not_given: "Not given",
+  hawkish: "Hawkish", dovish: "Dovish", as_expected: "As expected",
+};
+
+/** Why a sourced value is missing: the validator refused it. The value itself is never named. */
+export const REFUSED_TEXT: Record<string, string> = {
+  consensus: "A forecast in the news couldn’t be matched word for word to its source, so it isn’t used.",
+  guidance: "Guidance in the news couldn’t be matched word for word to its source, so it isn’t shown.",
+  fomc_tone: "A reading of the Fed’s tone in the news couldn’t be matched word for word to its source, so it isn’t shown.",
+};
