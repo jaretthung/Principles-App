@@ -62,8 +62,8 @@ def test_timing_check_picks_the_session_the_timing_implies():
               ("BBB", "2026-11-20", None, 1, 1), ("ZZZ", "2026-11-19", "bmo", 1, 1)])
     r = ec.timing_check(av, closes)
     assert r["untimed"] == 1 and r["no_prices"] == 1
-    assert r["names"]["AAA"]["2020s"] == {"reports": 1, "implied_wins": 1.0, "flipped_wins": 0.0}
-    assert r["names"]["BBB"]["2020s"] == {"reports": 1, "implied_wins": 1.0, "flipped_wins": 0.0}
+    assert r["names"]["AAA"]["2020s"] == {"reports": 1, "non_session": 0, "implied_wins": 1.0, "flipped_wins": 0.0}
+    assert r["names"]["BBB"]["2020s"] == {"reports": 1, "non_session": 0, "implied_wins": 1.0, "flipped_wins": 0.0}
     assert r["decades"]["2020s"]["reports"] == 2
 
 
@@ -82,6 +82,18 @@ def test_real_timings_beat_their_flip_and_default_filled_ones_do_not():
     r = ec.timing_check(_av(rows), 100 * (1 + rets).cumprod())["names"]["AAA"]
     assert r["2010s"]["implied_wins"] > 0.9 and r["2010s"]["implied_wins"] - r["2010s"]["flipped_wins"] > 0.5
     assert abs(r["2000s"]["implied_wins"] - r["2000s"]["flipped_wins"]) < 0.25
+
+
+def test_a_report_dated_on_a_non_session_day_is_counted_apart_and_left_out_of_the_shares():
+    # Sat 2026-11-21: before the open and after the close both point at Mon 11-23 against Fri 11-20.
+    closes = _closes(("2026-11-10", "2026-11-27"), {"AAA": {"2026-11-18": 0.08, "2026-11-23": 0.05}})
+    av = _av([("AAA", "2026-11-17", "amc", 1, 1), ("AAA", "2026-11-21", "bmo", 1, 1),
+              ("AAA", "2026-11-22", "amc", 1, 1), ("AAA", "2027-03-01", "bmo", 1, 1)])     # the last: no prices
+    r = ec.timing_check(av, closes)
+    assert r["names"]["AAA"]["2020s"] == {"reports": 1, "non_session": 2, "implied_wins": 1.0, "flipped_wins": 0.0}
+    assert r["decades"]["2020s"]["non_session"] == 2 and r["no_prices"] == 1
+    only = ec.timing_check(av.iloc[[1]], closes)["names"]["AAA"]["2020s"]
+    assert only == {"reports": 0, "non_session": 1, "implied_wins": None, "flipped_wins": None}
 
 
 def test_timing_from_keeps_numbers_and_leaves_earlier_times_not_known():

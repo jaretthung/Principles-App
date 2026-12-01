@@ -136,7 +136,9 @@ first), writes nothing, and reports in `reports/earnbackfill_compare.json`:
   where the session the stated timing implies (before the open: the report date; after the close: the next
   session) moves more, net of SPY, than the session before it (`implied_wins`), and the same share with the
   timing flipped (`flipped_wins`). Real timings: `implied_wins` well above `flipped_wins`. Timings filled in by
-  default: the two about equal. Reports with no timing or no prices are counted (`untimed`, `no_prices`).
+  default: the two about equal. Reports with no timing or no prices are counted (`untimed`, `no_prices`). A
+  report dated on a day with no session (a weekend, a holiday) points both timings at the same pair of sessions,
+  so it is counted per decade as `non_session` and left out of both shares.
 
 `--timing-from YYYY` (with or without `--write`) keeps every report's date, EPS and estimate but leaves the time
 not known for reports before that year, for when the check supports timing only from some year on.

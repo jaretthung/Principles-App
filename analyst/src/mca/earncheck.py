@@ -10,7 +10,9 @@ session. So before --write, two checks:
    (before the open: the report date; after the close: the next session) should usually move more, net of SPY,
    than the session before it. For each name and decade: the share of reports where the session the stated
    timing implies moves more than the session before it, and the same share with the timing flipped. Real
-   timings should win clearly; timings filled in by default look like a coin flip.
+   timings should win clearly; timings filled in by default look like a coin flip. A report dated on a day with
+   no session (a weekend, a holiday) points both timings at the same sessions, so it is counted as `non_session`
+   and left out of both shares.
 
 Neither check writes anything. `timing_from` supports storing timing only from a year the check supports:
 earlier rows keep their EPS and estimate, and their time becomes "not known".
@@ -103,6 +105,14 @@ def timing_check(fetched: pd.DataFrame, closes: pd.DataFrame, bench: str = BENCH
             no_prices += 1
             continue
         net = (rets[t] - rets[bench]).dropna()
+        if d not in net.index:
+            # Not a session (a weekend or holiday, or no price that day): before the open and after the close
+            # point at the same pair of sessions, so the report cannot tell the two timings apart.
+            if len(net) and net.index[0] < d < net.index[-1]:
+                rows.append({"ticker": t, "decade": f"{d.year // 10 * 10}s", "non_session": True})
+            else:
+                no_prices += 1
+            continue
         res = {}
         for name, tm in (("implied", timing), ("flipped", flip[timing])):
             pair = _reaction(net.index, d, tm)
@@ -110,14 +120,16 @@ def timing_check(fetched: pd.DataFrame, closes: pd.DataFrame, bench: str = BENCH
         if res["implied"] is None or res["flipped"] is None:
             no_prices += 1
             continue
-        rows.append({"ticker": t, "decade": f"{d.year // 10 * 10}s", **res})
+        rows.append({"ticker": t, "decade": f"{d.year // 10 * 10}s", "non_session": False, **res})
     if not rows:
         return {**empty, "untimed": untimed, "no_prices": no_prices}
     df = pd.DataFrame(rows)
 
     def share(g):
-        return {"reports": len(g), "implied_wins": round(float(g["implied"].mean()), 3),
-                "flipped_wins": round(float(g["flipped"].mean()), 3)}
+        ok = g[~g["non_session"]]
+        return {"reports": len(ok), "non_session": int(g["non_session"].sum()),
+                "implied_wins": round(float(ok["implied"].mean()), 3) if len(ok) else None,
+                "flipped_wins": round(float(ok["flipped"].mean()), 3) if len(ok) else None}
 
     names = {t: {dec: share(gd) for dec, gd in g.groupby("decade")} for t, g in df.groupby("ticker")}
     decades = {dec: share(g) for dec, g in df.groupby("decade")}
