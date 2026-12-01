@@ -2,7 +2,9 @@ name: Daily close
 
 # After 6 pm US/Eastern on weekdays, once Treasury has posted the day's yields.
 # GitHub schedules in UTC and often starts scheduled runs late, so three
-# entries an hour apart cover both daylight-saving offsets. The gate lets an
+# entries an hour apart cover both daylight-saving offsets. An entry that starts
+# after its window but before 18:00 New York time the next day catches up the
+# day it was due for (src/mca/gate.py). The gate lets an
 # earlier entry through between 18:00 and 21:59 in New York, and the last
 # entry (00:15 UTC) whenever it starts before midnight there. The first run to
 # save the day does the work; later ones find it saved and stop. Red means a
@@ -62,11 +64,14 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --locked --python 3.12
       - name: Fetch, measure, compare, save
+        id: work
         if: steps.gate.outputs.go == 'true'
         env:
           MCA_ARGS: ${{ steps.gate.outputs.args }}
         # The gate builds the arguments: --date when given (checked as YYYY-MM-DD), --skip-if-saved on a
-        # schedule, --final on the 00:15 UTC entry and on a run by hand.
+        # schedule, --final on the 00:15 UTC entry and on a run by hand. A late entry's catch-up passes
+        # --date D --skip-if-saved; this step then outputs saved_before, and when D was already saved
+        # complete the steps below are skipped (no brief, no cases, no spend).
         run: .venv/bin/mca $MCA_ARGS
       # The nightly writer (src/mca/brief/nightly.py): off unless the repository variable MCA_WRITER is
       # "on". Only then does this step run and receive the API key; the code checks the switch again. It
@@ -75,7 +80,7 @@ jobs:
       # failed (the last entry exits 1 on a day saved incomplete, and that day still gets its brief by code);
       # a day not saved at all is the watchdog's, and the writer exits 0 on it.
       - name: Write the brief
-        if: ${{ !cancelled() && steps.gate.outputs.go == 'true' && vars.MCA_WRITER == 'on' }}
+        if: ${{ !cancelled() && steps.gate.outputs.go == 'true' && !(steps.gate.outputs.catchup == 'true' && steps.work.outputs.saved_before == 'true') && vars.MCA_WRITER == 'on' }}
         env:
           MCA_WRITER: ${{ vars.MCA_WRITER }}
           ANTHROPIC_API_KEY: ${{ vars.MCA_WRITER == 'on' && secrets.ANTHROPIC_API_KEY || '' }}
@@ -87,7 +92,7 @@ jobs:
       # and stays within the day's cap after the brief and the month limit for cases. Cases wait for the
       # day's kept brief, so with MCA_WRITER off the step says so in the log and sends nothing.
       - name: Research past cases
-        if: ${{ !cancelled() && steps.gate.outputs.go == 'true' && vars.MCA_CASES == 'on' }}
+        if: ${{ !cancelled() && steps.gate.outputs.go == 'true' && !(steps.gate.outputs.catchup == 'true' && steps.work.outputs.saved_before == 'true') && vars.MCA_CASES == 'on' }}
         env:
           MCA_CASES: ${{ vars.MCA_CASES }}
           MCA_WRITER: ${{ vars.MCA_WRITER }}
@@ -97,7 +102,7 @@ jobs:
       # Score the owner's market views and principles (src/mca/learn.py), after the brief so tonight's
       # labels count. Does nothing, and exits 0, until migration 20261129000500 is applied and app_owner set.
       - name: Score views and principles
-        if: ${{ !cancelled() && steps.gate.outputs.go == 'true' }}
+        if: ${{ !cancelled() && steps.gate.outputs.go == 'true' && !(steps.gate.outputs.catchup == 'true' && steps.work.outputs.saved_before == 'true') }}
         run: .venv/bin/mca learn --reports reports
       - uses: actions/upload-artifact@v4
         if: steps.gate.outputs.go == 'true' && always()

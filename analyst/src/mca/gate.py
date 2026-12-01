@@ -15,6 +15,16 @@ skips a day already saved complete. Every run, gated out or not, ends with
 entry, Saturday 12:15 UTC, does only that, so a missed Friday shows red on
 Saturday morning.
 
+Catch-up: GitHub has started entries more than 12 hours late (2026-11-30's ran
+the next morning). Each entry's due time is the latest moment at or before the
+start that its cron string names, and its day D is the New York date of that
+moment. An entry that starts after its window (an earlier entry after 21:59 on
+D, or any entry after D in New York) but before 18:00 New York time the next
+day runs D: `--date D --skip-if-saved`, plus `--final` for the 00:15 entry only.
+It outputs catchup=true, and the workflow then does nothing more (no brief, no
+cases) when D was already saved complete. Past that cutoff the rules above
+apply unchanged.
+
 Standard library only: the workflow runs this before installing the package.
     python3 src/mca/gate.py        (reads GITHUB_EVENT_NAME, SCHEDULE, RUN_DATE; writes GITHUB_OUTPUT)
 """
@@ -25,7 +35,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 NEW_YORK = ZoneInfo("America/New_York")
@@ -46,6 +56,44 @@ class Decision:
     message: str = ""
     watch_args: list[str] = field(default_factory=list)   # for `mca watchdog`
     day: str = ""             # the day the run scores, YYYY-MM-DD (for the writer step); empty when not going
+    catchup: bool = False     # a late entry running its due day D; nothing more is done if D was saved already
+
+
+def due(now: datetime, schedule: str) -> datetime:
+    """The latest moment at or before `now` that the cron string `schedule` names ("M H * * DOW", DOW a range
+    or list in cron's 0 = Sunday numbering), in UTC."""
+    minute, hour, _, _, dow = schedule.split()
+    days = set()
+    for part in dow.split(","):
+        a, _, b = part.partition("-")
+        days.update(range(int(a), int(b or a) + 1))
+    days = {d % 7 for d in days}
+    t = now.astimezone(UTC).replace(hour=int(hour), minute=int(minute), second=0, microsecond=0)
+    for back in range(8):
+        c = t - timedelta(days=back)
+        if c <= now and (c.isoweekday() % 7) in days:
+            return c
+    raise ValueError(f"no due time for {schedule!r} in the week before {now.isoformat()}")
+
+
+def catch_up(now: datetime, schedule: str) -> Decision | None:
+    """A late start of one of the evening entries, before 18:00 New York time the day after its due day: run
+    that day. None when the entry is not late or is past the cutoff (the usual rules then apply)."""
+    if schedule not in ENTRIES:
+        return None
+    d = due(now, schedule).astimezone(NEW_YORK).date()
+    ny = now.astimezone(NEW_YORK)
+    late = ny.date() > d or (schedule != LAST_ENTRY and ny.hour > LAST_HOUR)
+    cutoff = datetime.combine(d + timedelta(days=1), time(FIRST_HOUR), NEW_YORK)
+    if not late or now >= cutoff:
+        return None
+    final = schedule == LAST_ENTRY
+    args = ["run", "--reports", "reports", "--date", d.isoformat(), "--skip-if-saved", *(["--final"] if final else [])]
+    hours = (now - due(now, schedule)).total_seconds() / 3600
+    message = (f"The {schedule!r} entry for {d} started {hours:.1f} hours late (New York {ny:%Y-%m-%d %H:%M}), "
+               f"before 18:00 the next day: catching up {d} ({' '.join(args)}). A day already saved complete is "
+               "left as it is, with nothing more done.")
+    return Decision(True, final, args, message, [], d.isoformat(), True)
 
 
 def decide(now: datetime, event: str, schedule: str | None = None, run_date: str | None = None) -> Decision:
@@ -57,6 +105,8 @@ def decide(now: datetime, event: str, schedule: str | None = None, run_date: str
         date.fromisoformat(run_date)  # a real calendar date (2026-11-31 is refused)
     hour = now.astimezone(NEW_YORK).hour
     scheduled = event == "schedule"
+    if scheduled and run_date is None and (c := catch_up(now, schedule or "")) is not None:
+        return c
     last = scheduled and schedule == LAST_ENTRY
     # The last entry fires at 00:15 UTC, 19:15 or 20:15 the evening before in New York; an hour before 18
     # means it started after midnight there, when the scored day is yesterday.
@@ -83,22 +133,33 @@ def decide(now: datetime, event: str, schedule: str | None = None, run_date: str
     elif watch_only:
         message = "The Saturday entry does no work: the watchdog step checks the previous trading day."
     elif late:
-        message = (f"New York hour is {hour:02d}: the final entry started after midnight, too late to score "
-                   "yesterday as tonight's run. The watchdog step says whether yesterday was saved complete.")
+        message = (f"New York hour is {hour:02d}: the final entry started after midnight, past 18:00 the day after "
+                   f"its due day {_due_day(now, schedule)}, too late to catch it up. The watchdog step says "
+                   "whether that day was saved complete.")
+    elif scheduled and hour < FIRST_HOUR:
+        message = (f"New York hour is {hour:02d}, before {FIRST_HOUR}:00; a later schedule entry covers today.")
     elif scheduled:
-        message = (f"New York hour is {hour:02d}, outside {FIRST_HOUR}-{LAST_HOUR}; "
-                   "a later schedule entry covers today.")
+        message = (f"New York hour is {hour:02d}, after {LAST_HOUR}:59: this entry for {_due_day(now, schedule)} "
+                   "started past 18:00 the day after, too late to catch it up. The watchdog step says whether "
+                   "that day was saved complete.")
     else:
         message = f"Event {event!r} does not run the daily close."
     day = (run_date or now.astimezone(NEW_YORK).date().isoformat()) if go else ""
     return Decision(go, final, args if go else [], message, ["--late-final"] if late else [], day)
 
 
+def _due_day(now: datetime, schedule: str | None) -> str:
+    try:
+        return due(now, schedule or "").astimezone(NEW_YORK).date().isoformat()
+    except ValueError:
+        return "its due day"
+
+
 def main(env=os.environ, now: datetime | None = None, out=sys.stdout) -> int:
     d = decide(now or datetime.now(UTC), env.get("GITHUB_EVENT_NAME", ""), env.get("SCHEDULE"), env.get("RUN_DATE"))
     print(d.message, file=out)
     lines = [f"go={'true' if d.go else 'false'}", f"args={' '.join(d.args)}", f"watch_args={' '.join(d.watch_args)}",
-             f"day={d.day}"]
+             f"day={d.day}", f"catchup={'true' if d.catchup else 'false'}"]
     path = env.get("GITHUB_OUTPUT")
     if path:
         with open(path, "a") as f:

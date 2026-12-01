@@ -172,6 +172,32 @@ def test_a_second_scheduled_run_finds_the_day_saved(tmp_path, fake_sources, pane
     assert logged == [f"{day}: already saved complete by an earlier run; nothing to do."]
 
 
+def test_a_catch_up_says_whether_its_day_was_saved_before(tmp_path, fake_sources, panel, monkeypatch):
+    """The gate's catch-up (`run --date D --skip-if-saved`) writes saved_before to GITHUB_OUTPUT; daily.yml then
+    skips the brief, cases and scoring for a day already saved complete (test_gate.py checks the conditions)."""
+    from types import SimpleNamespace as NS
+
+    from mca import cli
+
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path / "cache")
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    monkeypatch.setattr(cli, "_store", lambda s: store)
+    monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    day = panel.dates[-4].date()
+    out = tmp_path / "out"
+    a = NS(date=str(day), reports=str(tmp_path / "reports"), skip_if_saved=True, final=False)
+    assert cli.cmd_run(a, s, env={"GITHUB_OUTPUT": str(out)}) == 0 and store.has_day(day)
+    assert out.read_text() == "saved_before=false\n"
+    monkeypatch.setattr(eodhd, "bulk_last_day", lambda *a, **k: (_ for _ in ()).throw(AssertionError("refetched")))
+    out.unlink()
+    assert cli.cmd_run(a, s, env={"GITHUB_OUTPUT": str(out)}) == 0
+    assert out.read_text() == "saved_before=true\n"
+    # Outside Actions nothing is written.
+    out.unlink()
+    assert cli.cmd_run(a, s, env={}) == 0 and not out.exists()
+
+
 def test_an_incomplete_save_goes_red_and_the_next_entry_recomputes_it(tmp_path, fake_sources, panel, monkeypatch):
     """G: a degraded save is saved (it has a page) but marked incomplete and exits 1; --skip-if-saved
     recomputes it on the next entry, and only a complete day is skipped."""

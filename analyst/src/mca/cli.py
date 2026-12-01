@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import logging
+import os
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -41,9 +42,16 @@ def cmd_bootstrap(a, s):
     return 0
 
 
-def cmd_run(a, s):
+def cmd_run(a, s, env=os.environ):
+    """With --date and --skip-if-saved (the gate's catch-up), writes saved_before=true|false to GITHUB_OUTPUT:
+    the workflow then does nothing more for a day an earlier run saved complete."""
     day = pd.Timestamp(a.date).date() if a.date else None
-    return jobs.run_daily(s, _store(s), day, Path(a.reports), skip_if_saved=a.skip_if_saved, final=a.final)
+    store = _store(s)
+    if day is not None and a.skip_if_saved and env.get("GITHUB_OUTPUT"):
+        before = store.day_status(day) == "complete"
+        with open(env["GITHUB_OUTPUT"], "a") as f:
+            f.write(f"saved_before={'true' if before else 'false'}\n")
+    return jobs.run_daily(s, store, day, Path(a.reports), skip_if_saved=a.skip_if_saved, final=a.final)
 
 
 def cmd_watchdog(a, s):
