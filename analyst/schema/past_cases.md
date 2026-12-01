@@ -61,12 +61,16 @@ Aligned chart: draw each case's `pct` (or `swings`, to compare different stocks)
 
 ## Researched causes (behind the MCA_CASES switch; off)
 
-Each past case is researched once, after a night's brief, and kept (`casestudies.py`, migration 0700). A pack
-saved after that carries it on every card that lists the case. `cause_status` is one of:
+Each past case is researched once, after a night's brief, and kept (`casestudies.py`, migrations 0700 and
+0800). **The pack never carries it**: in the pack, `cause` is always null and `cause_status` always "not
+researched yet". The page reads the research from `case_studies` (below) and shows the status it gives. (Put on
+a re-saved pack, research would change the stored hash and clear the day's kept brief.) The status the page
+shows is one of:
 
 - `"not researched yet"`: `cause` is null;
 - `"researched later, with hindsight"`: `cause` is the record below;
-- `"researched, did not pass the checks"`: `cause` is null. Show the status, not a cause.
+- `"researched, did not pass the checks"`: `cause` is null. Show the status, not a cause;
+- `"researched, then withdrawn as wrong"`: `cause` is null (migration 20261201001000). Show the status and the reason.
 
 `cause`:
 
@@ -85,15 +89,16 @@ reading, never a reported cause: a reported cause always cites a source from the
 after. The research model is told the day and its move, never what followed. No figures appear in its text;
 the page shows the move from `move` and `window`.
 
-### Reading research the pack does not carry yet (the planner, 2026-12-01: option i)
+### Reading the research (the planner, 2026-12-01: option i)
 
-A stored pack is write-once: a case researched after its day's pack was saved is not in that pack. The page
-reads it from `case_studies` directly, keyed by the past case's `ticker` and `date` (the table's `day`).
+The page reads each past case's research from `case_studies` directly, keyed by the past case's `ticker` and
+`date` (the table's `day`).
 Migration 0700 already lets a signed-in, non-anonymous user select the table (policy `case_studies_read`);
 no new policy is needed. The grant covers every column, so the page must select only these:
 
 ```
-select ticker, day, research, sources, validator->'ok' as ok, research_version, researched_at, hindsight
+select ticker, day, research, sources, validator->'ok' as ok, research_version, researched_at, hindsight,
+       superseded_at, superseded_reason          -- once migration 20261201001000 is applied
 from case_studies where ticker = $1 and day = $2
 ```
 
@@ -102,10 +107,11 @@ Never select `model`, `usage` or `cost_usd` for the page. The rule is the pack's
 - `ok` true: "researched later, with hindsight". Build `cause` as `{...research, label: "Past case, researched
   later with hindsight", sources: sources[].{url, title, publisher, date, gist, later}, researched_at: the date
   part, research_version}`, and show it exactly as above;
-- `ok` false or missing: "researched, did not pass the checks". Show the status, never `research`.
+- `ok` false or missing: "researched, did not pass the checks". Show the status, never `research`;
+- `superseded_at` set (whatever `ok` says): "researched, then withdrawn as wrong". Show the status and
+  `superseded_reason`, never `research`. A withdrawn case is not researched again.
 
-When the pack's item already has a `cause` or a "did not pass" status, the pack wins for that day; the table is
-for cases the pack still marks "not researched yet". `hindsight` is always true (a check in the table): say
+`hindsight` is always true (a check in the table): say
 "researched later, with hindsight" with every cause.
 
 ## Example

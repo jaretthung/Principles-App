@@ -17,10 +17,12 @@ Spending, before each case:
 - reserve before paying: a usage entry (run "cases") reserving the case's high estimate is written to the
   day's briefs row before the first call; the entry written after the calls settles it. Never settled, it
   counts as spent at the reserved amount (store.effective_usage);
-- a case with MAX_PAID_PER_CASE paid attempts this month is not sent again.
+- a case with MAX_PAID_PER_CASE paid attempts (ever, not per month) is not sent again;
+- no case is researched while the day's brief is not kept (a later entry may still retry the brief).
 
 A researched case is stored whatever its checks found (paid once, kept), with the validator's result: the
-page shows a cause only from a record that passed (attach_research). Nothing here reads or names the
+page reads it from the table and shows a cause only from a record that passed (attach_research is that rule;
+it is never applied to a saved pack, whose hash would change). Nothing here reads or names the
 cause counts (causes.py), and causes.py never reads case_studies.
 """
 
@@ -49,9 +51,13 @@ MAX_SEARCHES = 3
 MAX_SLOTS = 6
 MONTH_LIMIT_USD = 60.00          # cases run only while month-to-date stays within this (the planner, 2026-11-30)
 MAX_PAID_PER_CASE = 2
+MAX_RESUMES = 1                  # research calls per case: 1 + this (a paused turn resumed once), not the brief's
+WRITE_ATTEMPTS = 2
+RESEARCH_MAX_TOKENS, WRITE_MAX_TOKENS = 8000, 6000
 BEFORE, AFTER = 1, 3             # a reported cause needs a source published from day-1 to day+3
 RESEARCHED = "researched later, with hindsight"
 FAILED = "researched, did not pass the checks"
+WITHDRAWN = "researched, then withdrawn as wrong"
 NOT_RESEARCHED = "not researched yet"
 BASIS = ("reported", "inferred", "unexplained")
 
@@ -150,7 +156,7 @@ def requests(case: dict, model: str = MODEL) -> dict:
     """The two request bodies for one case; the write call's notes are a placeholder until research returns."""
     text = "Past move to research:\n" + json.dumps(case, ensure_ascii=False)
     research = {
-        "model": model, "max_tokens": 8000, "stream": True, "thinking": {"type": "adaptive"},
+        "model": model, "max_tokens": RESEARCH_MAX_TOKENS, "stream": True, "thinking": {"type": "adaptive"},
         "output_config": {"effort": "medium"},
         "system": [{"type": "text", "text": CASE_RESEARCH_SYSTEM}],
         "tools": [{"type": writer.WEB_SEARCH_TOOL, "name": "web_search", "max_uses": MAX_SEARCHES}],
@@ -160,7 +166,7 @@ def requests(case: dict, model: str = MODEL) -> dict:
         "fallbacks": "default",
     }
     write = {
-        "model": model, "max_tokens": 6000, "stream": True, "thinking": {"type": "adaptive"},
+        "model": model, "max_tokens": WRITE_MAX_TOKENS, "stream": True, "thinking": {"type": "adaptive"},
         "output_config": {"effort": "medium",
                           "format": {"type": "json_schema", "schema": writer.api_schema(CASE_SCHEMA)}},
         "system": [{"type": "text", "text": CASE_WRITE_SYSTEM}],
@@ -174,26 +180,29 @@ def requests(case: dict, model: str = MODEL) -> dict:
 
 
 def estimate(reqs: dict, model: str = MODEL) -> dict:
-    """Low and high cost of one case, on cost.py's assumptions (characters per token, tokens per search,
-    re-reads at the cache rate) with two write attempts at the high end."""
+    """Low and high cost of one case, on cost.py's assumptions (characters per token, tokens per search).
+
+    Low: one research call, one search, short replies, one write. High: research_one's real bounds, every call
+    using its whole max_tokens: 1 + MAX_RESUMES research calls, each re-reading the request, every search result
+    and the earlier calls' output at the full input rate (no cache discount assumed), then WRITE_ATTEMPTS writes,
+    each with the notes (a research call's whole output) and, after the first, the rejected record."""
     A, p = cost.ASSUMPTIONS, cost.PRICES[model]
+    chars = lambda b: len(json.dumps([b["system"], b["messages"]], ensure_ascii=False))
     out = {}
     for case in ("low", "high"):
         cpt = A["chars_per_token"][case]
-        chars = lambda b: len(json.dumps([b["system"], b["messages"]], ensure_ascii=False))
         base = chars(reqs["research"]) / cpt + cost.TOOL_SYSTEM_TOKENS
-        n = 1 if case == "low" else MAX_SEARCHES
-        r = A["tokens_per_search"][case]
-        first = base + n * r
-        reread = 0.0 if case == "low" else sum(base + i * r for i in range(n + 1)) - first
-        research_in = first if case == "low" else 2 * first
-        research_out = 1500 if case == "low" else 6000
-        notes = 800 if case == "low" else 3000
-        write_in = chars(reqs["write"]) / cpt + notes
-        write_out = 800 if case == "low" else 4000
-        k = 1 if case == "low" else 2
-        usd = (research_in * p["input"] + reread * p["cache_read"] + research_out * p["output"]
-               + k * (write_in * p["input"] + write_out * p["output"])) / 1e6 + n * cost.WEB_SEARCH_PER_1000 / 1000
+        write_base = chars(reqs["write"]) / cpt
+        if case == "low":
+            n, calls, r_out, notes, writes, w_out = 1, 1, 1500, 800, 1, 800
+        else:
+            n, calls, r_out, notes = MAX_SEARCHES, 1 + MAX_RESUMES, RESEARCH_MAX_TOKENS, RESEARCH_MAX_TOKENS * (1 + MAX_RESUMES)
+            writes, w_out = WRITE_ATTEMPTS, WRITE_MAX_TOKENS
+        searched = n * A["tokens_per_search"][case]
+        research_in = sum(base + searched + i * r_out for i in range(calls))
+        write_in = sum(write_base + notes + (w_out if i else 0) for i in range(writes))
+        usd = ((research_in + write_in) * p["input"] + (calls * r_out + writes * w_out) * p["output"]) / 1e6 \
+            + n * cost.WEB_SEARCH_PER_1000 / 1000
         out[case] = round(usd, 4)
     return out
 
@@ -298,7 +307,7 @@ def research_one(client, case: dict, model: str = MODEL) -> dict:
     try:
         body = reqs["research"]
         messages, blocks = copy.deepcopy(body["messages"]), []
-        for _ in range(1 + send.MAX_RESUMES):
+        for _ in range(1 + MAX_RESUMES):
             msg = send._stream(client, {**body, "messages": messages})
             ledger.append(send._call_record(msg, "research"))
             blocks += list(msg.content)
@@ -313,7 +322,7 @@ def research_one(client, case: dict, model: str = MODEL) -> dict:
             blk["text"] = blk["text"].replace(writer.RESEARCH_NOTES, notes or "(no notes)")
         base = list(wbody["messages"][0]["content"])
         rec, v = None, {"ok": False, "errors": ["not written"], "sources": []}
-        for _ in range(2):
+        for _ in range(WRITE_ATTEMPTS):
             msg = send._stream(client, wbody)
             ledger.append(send._call_record(msg, "write"))
             text = next((b.text for b in msg.content if getattr(b, "type", None) == "text"), "")
@@ -371,9 +380,10 @@ def _day_spent(state: dict | None) -> float:
     return round(spent - brief + max([brief, *highs]), 6)
 
 
-def _paid_this_month(store, now) -> dict[tuple[str, str], int]:
+def _paid_ever(store) -> dict[tuple[str, str], int]:
+    """Paid attempts per case over every stored day, not only this month: MAX_PAID_PER_CASE is for life."""
     out: dict[tuple[str, str], int] = {}
-    for e in store.research_ledger(now):
+    for e in store.research_ledger(all_time=True):
         if e.get("run") == "cases" and float(e.get("cost_usd") or 0) > 0 and e.get("case"):
             k = tuple(e["case"])
             out[k] = out.get(k, 0) + 1
@@ -391,10 +401,17 @@ def run(store, day: str, client_factory, now=None, model: str = MODEL, names: di
     pack = store.load_pack(day)
     if not pack:
         return {"date": day, "action": "none", "ok": True, "done": [], "note": "the day is not saved"}
+    from .brief import nightly
+
+    if nightly._keep(store.brief_state(day)) is None:
+        # A brief not kept yet may still be retried by a later entry (up to two paid briefs a day): research
+        # waits, so the day's cap holds whatever that retry spends.
+        return {"date": day, "action": "none", "ok": True, "done": [],
+                "note": "the day's brief is not kept yet: no case researched (a retry could still spend)"}
     todo = pending(pack, store.cases_done())
     if not todo:
         return {"date": day, "action": "none", "ok": True, "done": [], "note": "no past case left to research"}
-    paid = _paid_this_month(store, now)
+    paid = _paid_ever(store)
     done, skipped = [], []
     for item in todo:
         k = key(item["ticker"], item["date"])
@@ -411,7 +428,7 @@ def run(store, day: str, client_factory, now=None, model: str = MODEL, names: di
                                               f"the ${MONTH_LIMIT_USD:.0f} limit for cases"})
             break
         if paid.get(k, 0) >= MAX_PAID_PER_CASE:
-            skipped.append({"case": k, "why": f"{paid[k]} paid attempts this month already"})
+            skipped.append({"case": k, "why": f"{paid[k]} paid attempts already (at most {MAX_PAID_PER_CASE}, ever)"})
             continue
         rid = uuid.uuid4().hex
         base = {"run": "cases", "case": list(k), "model_requested": model, "estimate_usd": {"high": high}}
@@ -448,13 +465,16 @@ def run(store, day: str, client_factory, now=None, model: str = MODEL, names: di
 
 def attach_research(cards: list[dict], research: dict[tuple[str, str], dict]) -> None:
     """Put stored research on the cards' past cases: a record that passed its checks as `cause`, with
-    cause_status RESEARCHED; one that did not, cause null and cause_status FAILED."""
+    cause_status RESEARCHED; one that did not, cause null and cause_status FAILED; one marked superseded
+    (migration 20261201001000), cause null and cause_status WITHDRAWN, whatever its checks found."""
     for card in cards:
         for item in (card.get("past_cases") or {}).get("items") or []:
             r = research.get(key(item["ticker"], item["date"]))
             if not r:
                 continue
-            if (r.get("validator") or {}).get("ok"):
+            if r.get("superseded_at"):
+                item["cause"], item["cause_status"] = None, WITHDRAWN
+            elif (r.get("validator") or {}).get("ok"):
                 item["cause"] = {**(r.get("research") or {}), "label": LABEL,
                                  "sources": [{k: s.get(k) for k in ("url", "title", "publisher", "date", "gist",
                                                                     "later")} for s in r.get("sources") or []],

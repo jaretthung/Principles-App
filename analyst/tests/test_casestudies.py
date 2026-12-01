@@ -12,6 +12,7 @@ from test_send import FakeClient, _msg, _text
 from mca import casestudies as cs
 from mca import store as st
 from mca.brief import cost
+from mca.brief.sample import sample_draft
 
 NOW = pd.Timestamp("2026-12-02T23:30:00Z")
 
@@ -22,7 +23,16 @@ def saved(tmp_path, day_results, plants):
     res.completeness = {"complete": True, "reasons": []}
     s = st.CacheStore(tmp_path)
     s.save_day(res, "report")
-    return s, str(res.date.date()), json.loads(json.dumps(res.data_pack()))
+    pack = json.loads(json.dumps(res.data_pack()))
+    day = str(res.date.date())
+    keep_brief(s, day, pack)
+    return s, day, pack
+
+
+def keep_brief(s, day, pack):
+    """The night's brief, kept: cases wait for it (a brief not kept may still be retried and spend)."""
+    s.save_brief(day, sample_draft(pack), usage={"at": NOW.isoformat(), "written_by": "model", "run": "nightly",
+                                                 "cost_usd": 0.73})
 
 
 def _first(pack):
@@ -127,12 +137,13 @@ def test_a_night_researches_reserves_first_keeps_the_record_and_counts_the_cost(
     n = len(out["done"])
     assert 0 < n <= cs.MAX_SLOTS and len(client.sent) == 2 * n
     assert not client.sent[0]["output_config"].get("format") and client.sent[1]["output_config"]["format"]
-    usage = json.loads((s.root / "results" / f"{day}.brief.json").read_text())["usage"]
+    usage = [u for u in json.loads((s.root / "results" / f"{day}.brief.json").read_text())["usage"]
+             if u.get("run") == "cases"]
     assert [u["written_by"] for u in usage[:2]] == ["reserved", "model"] and usage[1]["settles"] == usage[0]["reservation"]
     rows = s.case_research()
     assert len(rows) == n and all(r["hindsight"] for r in rows.values())
     spent = sum(d["cost_usd"] for d in out["done"])
-    assert s.total_month_spend(NOW) == pytest.approx(spent)               # counted once, not twice
+    assert s.total_month_spend(NOW) == pytest.approx(spent + 0.73)        # counted once, not twice (+ the brief)
     again = cs.run(s, day, lambda: pytest.fail("nothing left to send"), now=NOW) if n == len(todo) else None
     assert again is None or again["action"] == "none"
 
@@ -163,7 +174,7 @@ def test_a_failed_call_records_what_was_paid_and_stops(saved):
     assert out["action"] == "unreachable" and not out["done"]
     usage = json.loads((s.root / "results" / f"{day}.brief.json").read_text())["usage"]
     assert usage[-1]["settles"] == usage[-2]["reservation"] and usage[-1]["cost_usd"] > 0
-    assert s.total_month_spend(NOW) == pytest.approx(usage[-1]["cost_usd"])
+    assert s.total_month_spend(NOW) == pytest.approx(usage[-1]["cost_usd"] + 0.73)   # the kept brief's too
     assert not s.case_research()
 
 
@@ -243,7 +254,7 @@ def test_the_postgres_store_keeps_cases_and_counts_their_cost_once(pg_url):
         s.close()
 
 
-def test_a_case_paid_for_twice_this_month_is_not_sent_again(saved):
+def test_a_case_paid_for_twice_is_not_sent_again(saved):
     s, day, pack = saved
     item = _first(pack)
     k = list(cs.key(item["ticker"], item["date"]))
@@ -253,7 +264,8 @@ def test_a_case_paid_for_twice_this_month_is_not_sent_again(saved):
     rest = cs.pending(pack, {tuple(k)})
     client = FakeClient([r for i in rest for r in _replies(cs.case_input(i))])
     out = cs.run(s, day, lambda: client, now=NOW)
-    assert {"case": tuple(k), "why": f"{cs.MAX_PAID_PER_CASE} paid attempts this month already"} in out["skipped"]
+    assert {"case": tuple(k), "why": f"{cs.MAX_PAID_PER_CASE} paid attempts already (at most "
+                                     f"{cs.MAX_PAID_PER_CASE}, ever)"} in out["skipped"]
     assert tuple(k) not in {d["case"] for d in out["done"]}
 
 
@@ -275,3 +287,87 @@ def test_the_manual_cases_task_gets_the_key_only_with_the_send_box_and_the_switc
     assert key == ("ANTHROPIC_API_KEY: ${{ ((inputs.task == 'write' && inputs.send) || (inputs.task == 'cases' && "
                    "inputs.send && vars.MCA_CASES == 'on')) && secrets.ANTHROPIC_API_KEY || '' }}")
     assert "MCA_CASES: ${{ inputs.task == 'cases' && vars.MCA_CASES || '' }}" in wf
+
+
+def test_no_case_is_researched_while_the_brief_is_not_kept(tmp_path, day_results, plants):
+    res = day_results[plants.chip_crash]
+    res.completeness = {"complete": True, "reasons": []}
+    s = st.CacheStore(tmp_path)
+    s.save_day(res, "report")
+    day = str(res.date.date())
+    def send():
+        pytest.fail("no call while the brief may still be retried")
+
+    out = cs.run(s, day, send, now=NOW)                       # no brief yet
+    assert out["action"] == "none" and "not kept" in out["note"]
+    pack = json.loads(json.dumps(res.data_pack()))
+    s.save_brief(day, sample_draft(pack), usage={"at": NOW.isoformat(), "written_by": "code", "run": "nightly",
+                                                 "fallback_reason": "unreachable", "cost_usd": 0.4})
+    out = cs.run(s, day, send, now=NOW)                       # an unreachable brief is retried by a later entry
+    assert out["action"] == "none" and "not kept" in out["note"]
+
+
+def test_the_high_estimate_covers_research_ones_real_bounds(saved):
+    _, _, pack = saved
+    case = cs.case_input(_first(pack))
+    reqs = cs.requests(case)
+    est = cs.estimate(reqs)
+    p = cost.PRICES[cs.MODEL]
+    # Output alone at every call's max_tokens: (1 + MAX_RESUMES) research calls and WRITE_ATTEMPTS writes.
+    out_usd = ((1 + cs.MAX_RESUMES) * cs.RESEARCH_MAX_TOKENS + cs.WRITE_ATTEMPTS * cs.WRITE_MAX_TOKENS) * p["output"] / 1e6
+    assert est["high"] > out_usd and est["low"] < est["high"]
+    assert reqs["research"]["max_tokens"] == cs.RESEARCH_MAX_TOKENS and reqs["write"]["max_tokens"] == cs.WRITE_MAX_TOKENS
+
+
+def test_a_case_resumes_a_paused_research_turn_at_most_once(saved):
+    _, _, pack = saved
+    case = cs.case_input(_first(pack))
+    paused = [_msg([_text("still searching")], stop="pause_turn") for _ in range(6)]
+    client = FakeClient(paused)
+    res = cs.research_one(client, case)              # the writes get the same unusable reply: not kept
+    assert sum(1 for b in client.sent if not b["output_config"].get("format")) == 1 + cs.MAX_RESUMES
+    assert len(client.sent) == 1 + cs.MAX_RESUMES + cs.WRITE_ATTEMPTS and not res["validator"]["ok"]
+
+
+def test_paid_attempts_count_for_life_not_per_month(saved):
+    s, day, pack = saved
+    k = list(cs.key(_first(pack)["ticker"], _first(pack)["date"]))
+    for _ in range(cs.MAX_PAID_PER_CASE):                   # two months ago
+        s.record_usage(day, {"at": "2026-10-03T23:30:00+00:00", "run": "cases", "case": k, "written_by": "model",
+                             "cost_usd": 0.01, "error": "unreachable"})
+    assert cs._paid_ever(s)[tuple(k)] == cs.MAX_PAID_PER_CASE
+    rest = cs.pending(pack, {tuple(k)})
+    out = cs.run(s, day, lambda: FakeClient([r for i in rest for r in _replies(cs.case_input(i))]), now=NOW)
+    assert tuple(k) not in {d["case"] for d in out["done"]}
+    assert any(x["case"] == tuple(k) and "ever" in x["why"] for x in out["skipped"])
+
+
+def test_a_resave_after_research_keeps_the_pack_and_its_brief(tmp_path, day_results, plants, panel):
+    """A by-hand re-save of a day whose past cases were researched since must not change the stored pack:
+    a new hash would clear the kept brief and let the next entry pay for another. The page reads the research
+    from the table (past_cases.md), so the pack never carries it."""
+    import copy
+
+    from mca import jobs
+
+    def save():
+        res = copy.deepcopy(day_results[plants.chip_crash])
+        res.completeness = {"complete": True, "reasons": []}
+        jobs.finish(None, s, res, panel, log_fn=lambda *_: None)
+        return str(res.date.date())
+
+    s = st.CacheStore(tmp_path)
+    day = save()
+    pack = s.load_pack(day)
+    keep_brief(s, day, pack)
+    item = _first(pack)
+    s.save_case({"ticker": item["ticker"], "day": item["date"], "research": {"basis": "reported"}, "sources": [],
+                 "model": "m", "usage": {}, "cost_usd": 0.5, "validator": {"ok": True}, "research_version": cs.VERSION,
+                 "researched_at": NOW.isoformat()})
+    before = s.stored_pack_hash(day)
+    assert s.brief_state(day)["rendered"]
+    save()
+    assert s.stored_pack_hash(day) == before and s.brief_state(day)["rendered"]
+    i = next(i for c in s.load_pack(day)["cards"] for i in (c.get("past_cases") or {}).get("items", [])
+             if (i["ticker"], i["date"]) == (item["ticker"], item["date"]))
+    assert i["cause"] is None and i["cause_status"] == cs.NOT_RESEARCHED

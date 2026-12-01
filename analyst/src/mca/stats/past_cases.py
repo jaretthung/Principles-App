@@ -395,7 +395,7 @@ def chart(s: _Series, asof: pd.Timestamp, markers: list[str], n: int = CHART_SES
 def history(s: _Series, asof: pd.Timestamp, similar: list[dict], shown: set[str], t: str) -> dict:
     """The instrument's whole stored history up to `asof` as weekly closes (each week's last close), with a
     marker on every earlier day it moved as far in the same direction (the similar-move rule), not only the
-    cases shown. `case` names a shown past case (ticker:date, the case_studies key), else null."""
+    cases shown. `case` names a shown past case (ticker:date, the key its research is stored under), else null."""
     c = s.close.loc[:asof]
     w = c.groupby(c.index.to_period(HISTORY_FREQ)).tail(1)
     week = dict(zip(w.index.to_period(HISTORY_FREQ), w.index, strict=True))
