@@ -123,3 +123,21 @@ say non-GAAP (quoted above).
 
 A `manual.yml` option `earnbackfill` (args e.g. `--limit 25` for a dry run, `--limit 25 --write`) and the
 `ALPHAVANTAGE_API_KEY` secret passed to it. `keycheck.py` could list the new key too.
+
+## Checking Alpha Vantage before writing (`--compare`, read-only)
+
+Rows are insert-only and never rewritten, and a wrong before-open / after-close label would tie a past case to
+the wrong session. `mca earnbackfill --compare --limit N` fetches as of today (names with stored Finnhub rows
+first), writes nothing, and reports in `reports/earnbackfill_compare.json`:
+
+- `finnhub`: for each Alpha Vantage report within 5 days of a stored Finnhub row for the same name, agreement
+  per field (date, `time_et`, actual EPS, estimate; EPS equal to the half cent), and every differing row.
+- `prices`: over the whole fetched history, per name and decade (and per decade overall), the share of reports
+  where the session the stated timing implies (before the open: the report date; after the close: the next
+  session) moves more, net of SPY, than the session before it (`implied_wins`), and the same share with the
+  timing flipped (`flipped_wins`). Real timings: `implied_wins` well above `flipped_wins`. Timings filled in by
+  default: the two about equal. Reports with no timing or no prices are counted (`untimed`, `no_prices`).
+
+`--timing-from YYYY` (with or without `--write`) keeps every report's date, EPS and estimate but leaves the time
+not known for reports before that year, for when the check supports timing only from some year on.
+`--compare` cannot be combined with `--write`.

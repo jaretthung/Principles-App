@@ -1,0 +1,144 @@
+"""Read-only checks of Alpha Vantage's earnings history (earncheck.py, mca earnbackfill --compare): no network."""
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from mca import earnbackfill as eb
+from mca import earncheck as ec
+
+
+def _av(rows):
+    return pd.DataFrame([{"event_key": f"EARNINGS:{t}", "ticker": t, "date": pd.Timestamp(d), "time_et": tm,
+                          "actual": a, "expected": e, "source": "alphavantage"} for t, d, tm, a, e in rows])
+
+
+def _fin(rows):
+    return pd.DataFrame([{"event_key": f"EARNINGS:{t}", "ticker": t, "date": pd.Timestamp(d).date(), "time_et": tm,
+                          "actual": a, "expected": e, "source": s} for t, d, tm, a, e, s in rows])
+
+
+def test_compare_finnhub_counts_agreement_per_field_and_lists_differences():
+    av = _av([("AAA", "2026-11-18", "amc", 1.20, 1.10),      # same report, Finnhub a day later, timing differs
+              ("BBB", "2026-11-20", "bmo", 0.50, 0.45),      # agrees on everything
+              ("CCC", "2026-11-21", "bmo", 2.00, None),      # no AV estimate
+              ("DDD", "2026-06-01", "bmo", 1.00, 1.00)])     # no Finnhub row near it
+    fin = _fin([("AAA", "2026-11-19", "bmo", 1.20, 1.104, "finnhub"),
+                ("BBB", "2026-11-20", "bmo", 0.501, 0.45, "finnhub"),
+                ("CCC", "2026-11-21", "bmo", 2.10, 1.90, "finnhub"),
+                ("DDD", "2026-06-02", "bmo", 1.00, 1.00, "alphavantage")])   # not Finnhub: not matched
+    r = ec.compare_finnhub(av, fin)
+    assert r["matched"] == 3
+    assert r["fields"]["date"] == {"agree": 2, "differ": 1, "missing": 0}
+    assert r["fields"]["time_et"] == {"agree": 2, "differ": 1, "missing": 0}
+    assert r["fields"]["actual"] == {"agree": 2, "differ": 1, "missing": 0}
+    assert r["fields"]["expected"] == {"agree": 2, "differ": 0, "missing": 1}
+    by = {d["ticker"]: d for d in r["differing"]}
+    assert set(by) == {"AAA", "CCC"}
+    assert by["AAA"]["av_time_et"] == "amc" and by["AAA"]["finnhub_time_et"] == "bmo"
+    assert by["AAA"]["finnhub_date"] == "2026-11-19" and by["CCC"]["finnhub_actual"] == 2.10
+    assert ec.compare_finnhub(av, None)["matched"] == 0 and ec.compare_finnhub(pd.DataFrame(), fin)["matched"] == 0
+
+
+def _closes(days, moves, bench_moves=None):
+    """Adjusted closes built from daily returns: {ticker: {date: return}}; every other day returns 0."""
+    idx = pd.bdate_range(days[0], days[1])
+    data = {}
+    for t, m in {**moves, "SPY": bench_moves or {}}.items():
+        r = pd.Series(0.0, index=idx)
+        for d, v in m.items():
+            r[pd.Timestamp(d)] = v
+        data[t] = 100 * (1 + r).cumprod()
+    return pd.DataFrame(data)
+
+
+def test_timing_check_picks_the_session_the_timing_implies():
+    # AAA reports after the close on Tue 2026-11-17: the reaction is Wed 11-18. BBB before the open on Thu 11-19.
+    closes = _closes(("2026-11-10", "2026-11-27"), {"AAA": {"2026-11-18": 0.08}, "BBB": {"2026-11-19": -0.06}},
+                     bench_moves={"2026-11-18": 0.01})
+    av = _av([("AAA", "2026-11-17", "amc", 1, 1), ("BBB", "2026-11-19", "bmo", 1, 1),
+              ("BBB", "2026-11-20", None, 1, 1), ("ZZZ", "2026-11-19", "bmo", 1, 1)])
+    r = ec.timing_check(av, closes)
+    assert r["untimed"] == 1 and r["no_prices"] == 1
+    assert r["names"]["AAA"]["2020s"] == {"reports": 1, "implied_wins": 1.0, "flipped_wins": 0.0}
+    assert r["names"]["BBB"]["2020s"] == {"reports": 1, "implied_wins": 1.0, "flipped_wins": 0.0}
+    assert r["decades"]["2020s"]["reports"] == 2
+
+
+def test_real_timings_beat_their_flip_and_default_filled_ones_do_not():
+    # 2000s: the stated timing is a random label (as if filled by default); 2010s: the true one.
+    rng = np.random.default_rng(7)
+    idx = pd.bdate_range("2000-01-03", "2019-12-31")
+    rets = pd.DataFrame({"AAA": rng.normal(0, 0.01, len(idx)), "SPY": rng.normal(0, 0.005, len(idx))}, index=idx)
+    rows = []
+    for i, d in enumerate(idx[30:-30:40]):
+        truth = "amc" if i % 2 else "bmo"
+        react = idx[idx.get_loc(d) + (1 if truth == "amc" else 0)]
+        rets.loc[react, "AAA"] += 0.08 * (1 if i % 3 else -1)           # the real reaction
+        stated = truth if d.year >= 2010 else str(rng.choice(["bmo", "amc"]))
+        rows.append(("AAA", d, stated, 1, 1))
+    r = ec.timing_check(_av(rows), 100 * (1 + rets).cumprod())["names"]["AAA"]
+    assert r["2010s"]["implied_wins"] > 0.9 and r["2010s"]["implied_wins"] - r["2010s"]["flipped_wins"] > 0.5
+    assert abs(r["2000s"]["implied_wins"] - r["2000s"]["flipped_wins"]) < 0.25
+
+
+def test_timing_from_keeps_numbers_and_leaves_earlier_times_not_known():
+    add = _av([("AAA", "2004-04-20", "bmo", 1.0, 0.9), ("AAA", "2012-04-20", "amc", 1.1, 1.0)])
+    x = ec.timing_from(add, 2010)
+    assert x["time_et"].tolist() == [None, "amc"] and x["actual"].tolist() == [1.0, 1.1]
+    assert x["expected"].tolist() == [0.9, 1.0] and ec.timing_from(add, None) is add
+
+
+def test_pick_puts_preferred_names_first():
+    assert eb.pick(["A", "B", "C", "D"], None, limit=2, day="2026-12-01", prefer={"D", "C"}) == ["C", "D"]
+    got = eb.pick(["A", "B", "C", "D"], None, limit=3, day="2026-12-01", prefer={"D"})
+    assert got[0] == "D" and len(got) == 3
+
+
+def test_compare_is_read_only_and_cannot_be_combined_with_write(monkeypatch, capsys, tmp_path):
+    from mca import cli
+
+    monkeypatch.setattr(cli, "_store", lambda s: (_ for _ in ()).throw(AssertionError("no store opened")))
+    a = type("A", (), {"write": True, "compare": True, "asof": None, "limit": 2, "timing_from": None,
+                       "reports": str(tmp_path)})()
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 2
+    assert "read-only" in capsys.readouterr().out
+
+
+def test_compare_command_writes_only_its_report(monkeypatch, capsys, tmp_path):
+    from mca import cli
+    from mca.data import earnhist
+
+    class Store:
+        def instruments(self):
+            return pd.DataFrame({"asset_class": ["stock", "stock"], "in_universe": [True, True]},
+                                index=["AAA", "BBB"])
+
+        def stored_events(self):
+            return _fin([("BBB", "2026-11-19", "bmo", 1.0, 0.9, "finnhub")])
+
+        def price_rows(self, tickers, start, end):
+            c = _closes(("2026-11-10", "2026-11-27"), {"BBB": {"2026-11-19": 0.05}})
+            return (c.stack().rename("adj_close").reset_index().rename(columns={"level_0": "date", "level_1": "ticker"}))
+
+        def insert_events_if_absent(self, df):
+            raise AssertionError("never written")
+
+    monkeypatch.setattr(cli, "_store", lambda s: Store())
+    monkeypatch.setattr(cli.jobs, "today_et", lambda: pd.Timestamp("2026-12-01").date())
+    monkeypatch.setattr(eb, "PAUSE", 0)
+    asked = []
+    monkeypatch.setattr(earnhist, "av_fetch", lambda t, key: asked.append(t) or {"quarterlyEarnings": [
+        {"fiscalDateEnding": "2026-09-30", "reportedDate": "2026-11-19", "reportedEPS": "1.0", "estimatedEPS": "0.9",
+         "reportTime": "pre-market"}]})
+    a = type("A", (), {"write": False, "compare": True, "asof": None, "limit": 1, "timing_from": None,
+                       "reports": str(tmp_path)})()
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 0
+    assert asked == ["BBB"]                                           # the name with a Finnhub row first
+    res = json.loads((tmp_path / "earnbackfill_compare.json").read_text())
+    assert res["written"] == 0 and res["finnhub"]["matched"] == 1
+    assert res["finnhub"]["fields"]["time_et"] == {"agree": 1, "differ": 0, "missing": 0}
+    assert res["prices"]["names"]["BBB"]["2020s"]["implied_wins"] == pytest.approx(1.0)
+    assert [p.name for p in tmp_path.iterdir()] == ["earnbackfill_compare.json"]
