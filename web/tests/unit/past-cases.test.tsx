@@ -2,14 +2,17 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import real from "@/fixtures/pack-2026-11-24.real.json";
 import fixtures from "@/fixtures/briefs.json";
-import type { Card, PastCase, PastCases as Cases } from "@/lib/types";
+import earningsFixture from "@/fixtures/past-case-earnings.json";
+import type { Card, PastCase, PastCases as Cases, PriceHistory } from "@/lib/types";
 import {
   CAUSE_STATE_TEXT, PLOT, caseKey, causeState, endOf, eventLine, moveLine, outcomeLines, outcomeWords, pathOf,
-  relationText, scaleFor, selectedIndex, sessionText, tickText, valueText, type CaseStudy,
+  relationText, scaleFor, selectedIndex, sessionText, tickText, valueText, whenText, historyScale, logTicks, historyPath,
+  markerCaseKey, priceText, type CaseStudy,
 } from "@/lib/past-cases";
 import { PastCases } from "@/components/PastCases";
 import { MINUS } from "@/lib/format";
 
+const earnings = earningsFixture as unknown as { date: string; card: { ticker: string; past_cases: { items: unknown[] }; chart: { history: PriceHistory } } };
 const realCards = (real as unknown as { cards: Card[] }).cards;
 const txn = realCards.find((c) => c.lead.subject.startsWith("TXN"))!.past_cases!;
 const xlv = realCards.find((c) => c.lead.subject.startsWith("XLV"))!.past_cases!;
@@ -18,7 +21,8 @@ const cardOn = (date: string, id: string) => days.find((d) => d.date === date)!.
 const text = (html: string) =>
   html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
-const base: PastCase = txn.items[0]!;
+// swing_note cleared: the move tests pin the wording without it (the note has its own test).
+const base: PastCase = { ...txn.items[0]!, swing_note: null };
 const withCase = (over: Partial<PastCase>): PastCase => ({ ...base, ...over });
 
 describe("past cases: words", () => {
@@ -41,17 +45,45 @@ describe("past cases: words", () => {
     // Inline: since b3e4051 a fund's case day counts only the major releases, so the refreshed real pack
     // (run 46553781292) no longer shows XLV's 2026-06-26 survey day.
     const ev = { date: "2026-06-26", event_key: "UMICH_SENTIMENT", name: "Surveys of Consumers", time_et: "10:00" };
-    expect(eventLine(ev, ev.date, "2026-11-24")).toEqual({ kind: "event", text: "Surveys of Consumers (10:00 ET)" });
+    expect(eventLine(ev, ev.date, "2026-11-24")).toEqual({ kind: "event", text: "Surveys of Consumers, at 10:00 ET." });
   });
 
-  it("an earnings day carries its EPS against the estimate, with its source", () => {
-    const line = eventLine(
-      { event_key: "EARNINGS", name: "Q4 results", date: "2025-02-06", eps_actual: 1.07, eps_estimate: 1.13, direction: "missed", estimate_source: "Finnhub's EPS estimate" },
-      "2025-02-06", "2026-11-24",
-    );
-    expect(line).toEqual({ kind: "event", text: "Q4 results", eps: "EPS $1.07 against $1.13 expected: missed (Finnhub's EPS estimate)" });
-    const neg = eventLine({ event_key: "E", name: "Results", date: "2025-02-06", eps_actual: -0.2, eps_estimate: 0.1, direction: "inline" }, "2025-02-06", "2026-11-24");
-    expect(neg.kind === "event" && neg.eps).toBe(`EPS ${MINUS}$0.20 against $0.10 expected: in line`);
+  it("an earnings day prints the pack's verdict as given, the first session that could react, and the source", () => {
+    const [beat, missed] = earnings.card.past_cases.items as unknown as PastCase[];
+    const b = eventLine(beat!.event, beat!.date, earnings.date);
+    expect(b.kind).toBe("event");
+    expect(b.text).toBe("NVDA earnings (Q1 20xx), before the open.");
+    expect(b.kind === "event" && b.earnings).toMatchObject({
+      eps: "EPS $1.10 against Finnhub's EPS estimate of $1.00: beat Finnhub's estimate.",
+      reaction: "Reported before the open; this day is the first session that could react.",
+      source: { name: "Finnhub earnings calendar", url: "https://finnhub.io/docs/api/earnings-calendar" },
+    });
+    // Reported the evening before: the report's own day is named.
+    const m = eventLine(missed!.event, missed!.date, earnings.date);
+    expect(m.text).toBe("NVDA earnings (Q2 20xx), Apr 27, 2023, after the close.");
+    expect(m.kind === "event" && m.earnings?.eps).toBe("EPS $0.80 against Finnhub's EPS estimate of $0.95: missed Finnhub's estimate.");
+  });
+
+  it("with no verdict, the page says why instead of deciding", () => {
+    const ev = {
+      event_key: "EARNINGS:X", name: "X earnings", date: "2025-02-06", time_et: "amc",
+      earnings: { eps_actual: -0.2, eps_estimate: null, direction: null, label: null, missing: "no estimate stored", estimate_note: "Finnhub's EPS estimate" },
+    };
+    const line = eventLine(ev, "2025-02-07", "2026-11-24");
+    expect(line.kind === "event" && line.earnings?.eps).toBe(`EPS ${MINUS}$0.20; no Finnhub's EPS estimate stored. No estimate stored.`);
+    expect(whenText("bmo")).toBe("before the open");
+    expect(whenText("10:00")).toBe("at 10:00 ET");
+    expect(whenText("later")).toBeNull();
+  });
+
+  it("an unusually calm stretch before the day is said beside the size in swings", () => {
+    const calm = (earnings.card.past_cases.items as unknown as PastCase[])[0]!;
+    expect(moveLine(calm)).toContain("usual daily swings; unusually calm before this day, so the size in swings overstates it)");
+  });
+
+  it("on a day the benchmark traded away from its index, the move is net of the index", () => {
+    const c = withCase({ market_day: true, move: { return: -0.03, z: -4, benchmark: "SPY", benchmark_return: -0.0072, net_return: -0.0228, index_return: -0.0005, net_of_index: -0.0295 } });
+    expect(moveLine(c)).toBe(`fell 3.00% (4.0 usual daily swings); the whole market moved hard that day, and SPY traded away from its index, so net of the index it was ${MINUS}2.95%`);
   });
 
   it("the move, and net of the market on a market day", () => {
@@ -169,5 +201,54 @@ describe("past cases: the section", () => {
     expect(yes).toContain(CAUSE_STATE_TEXT.researched);
     expect(no).not.toContain("Guidance cut");
     expect(no).toContain(CAUSE_STATE_TEXT.failed);
+  });
+});
+
+describe("past cases: the long chart", () => {
+  const h = earnings.card.chart.history;
+
+  it("puts a log price scale on the whole history, with round ticks and a few year labels", () => {
+    const s = historyScale(h.dates, h.closes);
+    expect(s.log).toBe(true);
+    expect(s.ticks.length).toBeGreaterThanOrEqual(3);
+    expect(s.ticks.length).toBeLessThanOrEqual(8);
+    expect(s.years.length).toBeGreaterThan(1);
+    expect(s.years.length).toBeLessThanOrEqual(7);
+    expect(s.x(0)).toBe(0);
+    expect(s.x(h.dates.length - 1)).toBe(PLOT);
+    // Higher prices sit higher on the page, and every close is inside the box.
+    const ys = h.closes.map(s.y);
+    expect(Math.min(...ys)).toBeGreaterThan(0);
+    expect(Math.max(...ys)).toBeLessThan(PLOT);
+    expect(historyPath(h.closes, s).match(/M/g)).toHaveLength(1);
+  });
+
+  it("log ticks are round and inside the range; prices print plainly", () => {
+    expect(logTicks(3, 900)).toEqual([5, 10, 20, 50, 100, 200, 500]);
+    expect(logTicks(40, 60)).toEqual([40, 50, 60]);
+    expect(priceText(1234)).toBe("$1,234");
+    expect(priceText(12.5)).toBe("$12.5");
+    expect(priceText(0.85)).toBe("$0.85");
+    expect(markerCaseKey("NVDA:2020-01-27")).toBe("NVDA-2020-01-27");
+    expect(markerCaseKey(null)).toBeNull();
+  });
+
+  it("marks every similar day; a shown case's marker chooses that case, the rest are in a table", () => {
+    const cases = earnings.card.past_cases as unknown as Cases;
+    const html = renderToStaticMarkup(
+      <PastCases cases={cases} date={earnings.date} headingId="h" history={h} ticker={earnings.card.ticker} />,
+    );
+    const t = text(html);
+    expect(t).toContain(`NVDA since ${h.dates[0]!.slice(0, 4)}, each week’s close adjusted for splits and dividends, on a log scale`);
+    const caseMarks = h.markers.filter((m) => m.case);
+    expect(html.match(/class="pc-hit pc-hit--mark"/g)).toHaveLength(caseMarks.length);
+    for (const m of caseMarks) {
+      const i = cases.items.findIndex((c) => caseKey(c) === markerCaseKey(m.case));
+      expect(i).toBeGreaterThanOrEqual(0);
+      expect(html).toContain(`data-pick="${i}"`);
+    }
+    expect(html.match(/<tr>/g)!.length).toBeGreaterThanOrEqual(h.markers.length);
+    expect(t).toContain(`All ${h.markers.length} similar days on this chart`);
+    expect(html).not.toMatch(/undefined|NaN|\[object Object\]/);
   });
 });

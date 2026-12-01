@@ -1,4 +1,4 @@
-import type { CaseWindow, PastCase, PastCases as Cases } from "@/lib/types";
+import type { CaseWindow, PastCase, PastCases as Cases, PriceHistory as History } from "@/lib/types";
 import { delta, mediumDate } from "@/lib/format";
 import {
   CAUSE_STATE_TEXT, PLOT, caseKey, caseTitle, causeState, endOf, eventLine, moveLine, outcomeLines,
@@ -6,6 +6,7 @@ import {
   type CaseStudy, type Scale, type Unit,
 } from "@/lib/past-cases";
 import { PastCasesSync } from "./PastCasesSync";
+import { PriceHistory } from "./PriceHistory";
 
 const UNITS: { unit: Unit; label: string; axis: string }[] = [
   { unit: "pct", label: "% from the day before", axis: "% from the close before the day" },
@@ -27,8 +28,12 @@ const topOf = (v: number, s: Scale) => ((s.y(v) / PLOT) * 100).toFixed(2);
  * small client part adds the pointer shortcut (click a line) and keeps the
  * choice in the URL (?case=TICKER-YYYY-MM-DD). The unit switch is CSS too.
  */
-export function PastCases({ cases, date, headingId, caseParam, studies }: {
+export function PastCases({ cases, date, headingId, caseParam, studies, history, ticker }: {
   cases: Cases;
+  /** The card's whole stored history, weekly, with every similar day marked. */
+  history?: History | null;
+  /** The card's instrument, for the long chart's title. */
+  ticker?: string | null;
   /** The pack's day: how far back the event data reaches is counted from it. */
   date: string;
   headingId: string;
@@ -68,11 +73,16 @@ export function PastCases({ cases, date, headingId, caseParam, studies }: {
     <section className="evidence past-cases" aria-labelledby={headingId} data-testid="past-cases" id={rootId}>
       <h3 id={headingId}>Similar past days</h3>
       <p>
-        {items.length === 1 ? "One past day" : `${items.length} past days`} when a move like today’s happened, each drawn
-        from 5 sessions before its day to 20 after, with today’s path on the same axes. Each is one case: not a rate and
-        not a forecast.
+        Past days when a move like today’s happened. Each is one case: not a rate and not a forecast.
       </p>
+      {history && ticker && history.dates.length > 1 && (
+        <PriceHistory history={history} ticker={ticker} items={items} headingId={`${headingId}-history`} />
+      )}
       {ruleBlock}
+      <p className="pc-sub">
+        {items.length === 1 ? "The closest case" : `The ${items.length} closest cases`}, lined up on their own day from 5
+        sessions before to 20 after, with today’s path on the same axes:
+      </p>
 
       <fieldset className="choice past-cases__units">
         <legend>Measure the paths in</legend>
@@ -196,12 +206,32 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
       <h4 id={headingId}>{caseTitle(c)}</h4>
       <p className="pc-detail__label">{label}. {capitalise(relationText(c))}.</p>
       <p>{capitalise(moveLine(c))}.</p>
+      {c.benchmark_gap && c.benchmark_check?.lines && c.benchmark_check.lines.length > 0 && (
+        <div className="pc-gap" data-testid="case-benchmark-gap">
+          {c.benchmark_check.lines.map((l, k) => <p key={k}>{l}</p>)}
+        </div>
+      )}
       <dl className="pc-facts">
         <div>
           <dt>That day</dt>
           <dd data-testid="case-event" data-kind={ev.kind}>
             {ev.text}
-            {ev.kind === "event" && ev.eps ? <><br />{ev.eps}</> : null}
+            {ev.kind === "event" && ev.earnings && (
+              <span className="pc-earnings" data-testid="case-earnings">
+                <span className="pc-earnings__eps">{ev.earnings.eps}</span>
+                {ev.earnings.reaction && <span>{ev.earnings.reaction}</span>}
+                {(ev.earnings.note || ev.earnings.source) && (
+                  <span className="pc-detail__label">
+                    {ev.earnings.note}
+                    {ev.earnings.source && (
+                      <> Source: {ev.earnings.source.url
+                        ? <a href={ev.earnings.source.url} rel="noopener noreferrer">{ev.earnings.source.name}</a>
+                        : ev.earnings.source.name}.</>
+                    )}
+                  </span>
+                )}
+              </span>
+            )}
           </dd>
         </div>
         <div>

@@ -1514,6 +1514,8 @@ html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources)
 .pc-chart__x > span:last-child { transform: translateX(-100%); }
 
 .pc-chart path,
+.pc-history path,
+.pc-history line,
 .pc-chart line { fill: none; vector-effect: non-scaling-stroke; }
 .pc-grid { stroke: var(--rule); stroke-width: 1; }
 .pc-zero { stroke: var(--rule-strong); stroke-width: 1; }
@@ -1611,3 +1613,39 @@ html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources)
 .past-cases:has(input[name="case"][data-i="3"]:checked) .pc-chosen[data-i="3"],
 .past-cases:has(input[name="case"][data-i="4"]:checked) .pc-chosen[data-i="4"],
 .past-cases:has(input[name="case"][data-i="5"]:checked) .pc-chosen[data-i="5"] { display: inline; }
+/* On the long chart, the chosen case's marker grows and gets a ring of the page's colour. */
+.past-cases:has(input[name="case"][data-i="0"]:checked) .pc-hmark--case[data-i="0"],
+.past-cases:has(input[name="case"][data-i="1"]:checked) .pc-hmark--case[data-i="1"],
+.past-cases:has(input[name="case"][data-i="2"]:checked) .pc-hmark--case[data-i="2"],
+.past-cases:has(input[name="case"][data-i="3"]:checked) .pc-hmark--case[data-i="3"],
+.past-cases:has(input[name="case"][data-i="4"]:checked) .pc-hmark--case[data-i="4"],
+.past-cases:has(input[name="case"][data-i="5"]:checked) .pc-hmark--case[data-i="5"] { stroke-width: 16; }
+
+/* ---------- The long chart ---------- */
+.pc-history { margin: var(--space-3) 0 0; }
+.pc-history__title { font-size: var(--step--1); color: var(--ink-2); margin-bottom: var(--space-2); }
+.pc-history__plot { height: clamp(11rem, 38vw, 15rem); }
+.pc-history__line { stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.pc-hmark { stroke-linecap: round; }
+/* Another similar day: a smaller grey dot. */
+.pc-hmark:not(.pc-hmark--case) { stroke: var(--ink-2); stroke-width: 8; }
+.pc-hmark--case { stroke: var(--accent); stroke-width: 11; }
+.pc-hnow { stroke: var(--ink); stroke-width: 9; stroke-linecap: round; }
+.pc-hit--mark { stroke-width: 24; stroke-linecap: round; }
+.pc-dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; }
+.pc-dot--case { background: var(--accent); }
+.pc-dot--other { background: var(--ink-2); width: 0.55rem; height: 0.55rem; }
+.pc-dot--now { background: var(--ink); }
+.pc-sub { margin-top: var(--space-4); font-weight: 600; }
+
+/* A past case's earnings and its benchmark notice. */
+.pc-earnings { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
+.pc-earnings__eps { font-weight: 600; }
+.pc-gap {
+  background: var(--notice);
+  border-left: 3px solid var(--notice-rule);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--step--1);
+}
+.pc-gap > p { margin: 0; }
+.pc-gap > p + p { margin-top: var(--space-1); }
