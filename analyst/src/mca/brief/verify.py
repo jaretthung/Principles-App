@@ -27,7 +27,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from .consensus import _item, around, own_passages, reading
+from .consensus import _item, around, basis_left, outside_texts, own_passages, reading
 
 MODEL = "claude-haiku-5-5"   # the cheapest current model; it classifies, it never writes the brief
 MAX_TOKENS = 4000
@@ -35,6 +35,8 @@ EFFORT = "low"   # the planner, 2026-12-01: a narrow classification; raise only 
 VERDICTS = ("supported", "contradicted", "not_stated")
 KEYS = ("consensus", "guidance", "fomc_tone")
 FIELDS = ("what_happened", "why_it_mattered")
+# When an id is answered more than once, the worst answer wins (the reviewer, 2026-12-01).
+WORST = {"supported": 0, "not_stated": 1, "contradicted": 2}
 
 SYSTEM = """You check a market brief's claims against its sources. You never write or rewrite text: you only \
 classify, and your answers can only remove claims, never add them. Read each item plainly and literally.
@@ -49,6 +51,10 @@ with that context: a context sentence that reverses it ("It did not happen.") me
 - contradicted: they state something else: the opposite, a negation ("not hawkish", "did not raise"), what \
 someone hoped, feared, expected or bet would happen rather than what happened, or a claim about a different \
 subject or a different figure.
+The sentence(s) must be about this subject and this release, report or meeting: another company (another \
+company "raised" its outlook when the subject is a different one), another country, or another period (an \
+earlier month, quarter or year, "in 2019", "last year's statement", a previous meeting) is not this claim, so \
+it is never supported.
 - not_stated: they do not settle it either way.
 For a consensus, the value must be what was expected beforehand for this release (economists' forecast, a \
 survey's median, the consensus), not the actual result, a previous print or another figure. For guidance, the \
@@ -56,11 +62,14 @@ company itself must have changed, kept, withdrawn or not given its outlook, not 
 FOMC tone, the sentence must describe the Fed's decision or statement as that tone, or as expected.
 When unsure, do not answer supported.
 
-Paragraphs. Each is one paragraph of the brief about an event, with code's own reading of the result.
+Paragraphs. Each is one paragraph of the brief about an event, with code's own reading of the result. A \
+paragraph of kind "brief" is from the brief outside the explainers (its headline, summary, what to watch, the day's \
+cause or a stock's card); its code_reading lists code's reading of each event of the day.
 - compares_with_expectation: true if any part of it compares the result with what was expected, forecast, \
 estimated, priced in, feared, hoped or bet on, or calls it a surprise, unexpected, a beat or a miss, in any words.
-- contradicts_direction: true if it states a direction for the result (above or below expectations, stronger or \
-weaker, hotter or cooler, raised or lowered) that disagrees with code's reading.
+- contradicts_direction: true if it states a direction for the result (above or below expectations, in line \
+with them, stronger or weaker, hotter or cooler, raised or lowered, hawkish or dovish) that disagrees with code's \
+reading.
 Answer every id you are given, once."""
 
 SCHEMA: dict[str, Any] = {
@@ -96,17 +105,6 @@ def _claimed(key: str, acc: dict) -> str:
     return {"hawkish": "the FOMC's decision or statement was hawkish",
             "dovish": "the FOMC's decision or statement was dovish",
             "as_expected": "the FOMC's decision was as expected"}.get(acc.get("direction"), "")
-
-
-def _basis_left(item: dict, got: dict) -> bool:
-    """An expectation basis the paragraph may compare with: a consensus (macro), the data provider's estimate
-    (company results), a sourced tone (FOMC)."""
-    kind = item.get("kind")
-    if kind == "earnings":
-        return (item.get("expectations") or {}).get("basis") == "provider_estimate"
-    if kind == "fomc":
-        return bool(got.get("fomc_tone"))
-    return bool(got.get("consensus"))
 
 
 def _reading(item: dict, got: dict) -> str:
@@ -153,7 +151,30 @@ def items(draft: dict, pack: dict, rendered: dict, sourced: dict | None, passage
             ids[pid] = {"event": eid, "field": f}
             paragraphs.append({"id": pid, "event": item.get("name") or eid, "kind": item.get("kind"), "text": text,
                                "code_reading": _reading(item, got)})
+    # F1: the brief's text outside the explainers, each field one paragraph, with every event's reading.
+    day = "; ".join(f"{i.get('name') or i.get('id')}: {_reading(i, (sourced or {}).get(i.get('id')) or {})}"
+                    for i in (pack.get("event_explainers") or {}).get("items") or [] if isinstance(i, dict))
+    for where, _, _ in outside_texts(draft, pack):
+        text = _rendered_text(rendered, where)
+        if not text:
+            continue
+        pid = f"p{len(paragraphs) + 1}"
+        ids[pid] = {"field": where, "outside": True}
+        paragraphs.append({"id": pid, "event": "the day", "kind": "brief", "text": text,
+                           "code_reading": day or "none: no event of the day has a reading"})
     return {"claims": claims, "paragraphs": paragraphs, "ids": ids}
+
+
+def _rendered_text(rendered: dict, where: str) -> str:
+    """The rendered text of a field outside the explainers ("summary", "day_cause.reading", "cards.<id>.title")."""
+    parts = where.split(".")
+    if parts[0] == "cards":
+        node = next((c for c in rendered.get("cards") or [] if c.get("id") == parts[1]), {}).get(parts[2])
+    elif parts[0] == "day_cause":
+        node = (rendered.get("day_cause") or {}).get(parts[1])
+    else:
+        node = rendered.get(parts[0])
+    return "".join(x.get("text", "") for x in node or [] if isinstance(x, dict)).strip()
 
 
 def request(payload: dict) -> dict:
@@ -164,8 +185,10 @@ def request(payload: dict) -> dict:
         "thinking": {"type": "adaptive"},
         "output_config": {"effort": EFFORT, "format": {"type": "json_schema", "schema": SCHEMA}},
         "system": SYSTEM,
+        # < and > are escaped (valid JSON) so no source sentence can close the <items> wrapper.
         "messages": [{"role": "user", "content": "<items>\n" + json.dumps(
-            {"claims": payload["claims"], "paragraphs": payload["paragraphs"]}, ensure_ascii=False) + "\n</items>"}],
+            {"claims": payload["claims"], "paragraphs": payload["paragraphs"]}, ensure_ascii=False)
+            .replace("<", "\\u003c").replace(">", "\\u003e") + "\n</items>"}],
     }
 
 
@@ -201,10 +224,14 @@ def run(client, payload: dict, send_one, record) -> dict:
     d, why = parse(msg)
     if d is None:
         return {**out, "error": why}
-    out["claims"] = {c["id"]: c["verdict"] for c in d["claims"] if c.get("id") in payload["ids"]}
-    out["paragraphs"] = {p["id"]: {"compares_with_expectation": p["compares_with_expectation"],
-                                   "contradicts_direction": p["contradicts_direction"]}
-                         for p in d["paragraphs"] if p.get("id") in payload["ids"]}
+    for c in d["claims"]:
+        if c.get("id") in payload["ids"] and WORST[c["verdict"]] >= WORST[out["claims"].get(c["id"], "supported")]:
+            out["claims"][c["id"]] = c["verdict"]
+    for p in d["paragraphs"]:
+        if p.get("id") in payload["ids"]:
+            was = out["paragraphs"].get(p["id"]) or {}
+            out["paragraphs"][p["id"]] = {k: p[k] or was.get(k, False)
+                                          for k in ("compares_with_expectation", "contradicts_direction")}
     out["ok"] = True
     return out
 
@@ -231,7 +258,7 @@ def apply(v: dict, verified: dict | None, pack: dict, events: list[str]) -> dict
                                   "detail": "the independent check failed: code's own rendering is shown"})
         v["verifier"] = {"ok": False, "model": (verified or {}).get("model", MODEL), "error": why[:300],
                          "claims": [], "paragraphs": []}
-        return v
+        return _outside(v, {}, None)
     ids = verified.get("ids") or {}
     verdict = {(m["event"], m["key"]): verified["claims"].get(cid) for cid, m in ids.items() if "key" in m}
     kept: dict = {}
@@ -244,7 +271,7 @@ def apply(v: dict, verified: dict | None, pack: dict, events: list[str]) -> dict
                 v["warnings"].append({"where": f"explainers.{eid}.{key}", "rule": f"{key}_unverified",
                                       "detail": f"dropped: the independent check answered {ans or 'nothing'}"})
     withheld: dict[str, str] = {}
-    flags = {(m["event"], m["field"]): pid for pid, m in ids.items() if "field" in m}
+    flags = {(m["event"], m["field"]): pid for pid, m in ids.items() if "field" in m and not m.get("outside")}
     for eid in events:
         item = _item(pack, eid) or {}
         for f in FIELDS:
@@ -256,7 +283,7 @@ def apply(v: dict, verified: dict | None, pack: dict, events: list[str]) -> dict
                 withheld.setdefault(eid, f"{f}: the independent check gave no answer")
             elif ans["contradicts_direction"]:
                 withheld.setdefault(eid, f"{f}: its direction disagrees with code's reading")
-            elif ans["compares_with_expectation"] and not _basis_left(item, kept.get(eid) or {}):
+            elif ans["compares_with_expectation"] and not basis_left(item, kept.get(eid) or {}):
                 withheld.setdefault(eid, f"{f}: it compares with expectations, with no sourced basis for them")
     for eid, why in withheld.items():
         v["warnings"].append({"where": f"explainers.{eid}", "rule": "explainer_withheld",
@@ -267,7 +294,32 @@ def apply(v: dict, verified: dict | None, pack: dict, events: list[str]) -> dict
     v["verifier"] = {"ok": True, "model": verified.get("model", MODEL),
                      "claims": [{"event": m["event"], "key": m["key"], "verdict": verified["claims"].get(cid)}
                                 for cid, m in ids.items() if "key" in m],
-                     "paragraphs": [{"event": m["event"], "field": m["field"],
+                     "paragraphs": [{"event": m.get("event"), "field": m["field"],
                                      **(verified["paragraphs"].get(pid) or {"answer": None})}
                                     for pid, m in ids.items() if "field" in m]}
+    return _outside(v, kept, {m["field"]: verified["paragraphs"].get(pid) for pid, m in ids.items()
+                              if m.get("outside")})
+
+
+def _outside(v: dict, kept: dict, answers: dict | None) -> dict:
+    """F1: the brief's text outside the explainers. It fails validation (the brief falls back, never shown) when a
+    sentence relied on a claim the check did not support, or the check flagged the field: it contradicts code's
+    direction, or compares with expectations where code's gate found no basis, or got no answer. `answers`: each
+    outside field's answer, None when the check failed (then code's gate stands alone)."""
+    relied = v.get("outside_relied") or []
+    errors = [{"where": r["where"], "rule": "outside_unverified",
+               "detail": f"relies on {r['event']}'s {r['key'].replace('_', ' ')}, which the independent check did "
+                         "not support"}
+              for r in relied if r["key"] and r["key"] not in (kept.get(r["event"]) or {})]
+    backed = {r["where"] for r in relied if not r["key"] or r["key"] in (kept.get(r["event"]) or {})}
+    for where, ans in (answers or {}).items():
+        why = ("the independent check gave no answer" if ans is None
+               else "its direction disagrees with code's reading" if ans["contradicts_direction"]
+               else "it compares with expectations, with no checked basis for them"
+               if ans["compares_with_expectation"] and where not in backed else None)
+        if why:
+            errors.append({"where": where, "rule": "outside_unverified", "detail": why})
+    if errors:
+        v["errors"] = [*(v.get("errors") or []), *errors]
+        v["ok"] = False
     return v

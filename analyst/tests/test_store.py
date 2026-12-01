@@ -535,6 +535,9 @@ def test_usage_is_appended_and_summed_by_month(pg_url, panel, plants):
     s.save_brief(d, draft)   # a save with no run adds nothing
     state = s.brief_state(d)
     assert state["status"] == "validated" and state["rendered"]
+    got = s.stored_draft(d)   # what mca revalidate reads
+    assert got["draft"] == draft and got["validator"]["ok"] and got["status"] == "validated"
+    assert s.stored_draft("2001-01-02") is None
     assert [u["written_by"] for u in state["usage"]] == ["model", "code"]
     assert s.month_spend("2026-12-15T00:00:00Z") == pytest.approx(1.25)
     assert s.month_spend("2027-01-02T00:00:00Z") == 0.0

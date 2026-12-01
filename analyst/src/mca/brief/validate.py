@@ -528,16 +528,18 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
             if f in draft:
                 errors.append({"where": f, "rule": "model_fields",
                                "detail": f"`{f}` is set by code when the brief is saved, never by the writer"})
+    from . import consensus
     from .schema import VERSION_EXPLAINERS, VERSION_GIST
 
     sourced: dict | None = None
     if r.explainers is not None:
-        from . import consensus
-
         errors += explainer_errors(draft, pack, r)
         sourced, refused = consensus.check(draft, pack, passages)
         warnings += refused
         errors += consensus.word_errors(draft, pack, sourced)
+    # Expectation, guidance and tone words outside the explainers (F1): in every version, code's gate only.
+    outside, relied = consensus.outside_errors(draft, pack, sourced)
+    errors += outside
     if gist if gist is not None else draft.get("version") in (VERSION_GIST, VERSION_EXPLAINERS):
         errors += gist_errors(draft.get("sources") or [], passages)
     if searched_urls is not None:
@@ -554,6 +556,8 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
     return {"ok": not errors, "errors": errors, "warnings": warnings,
             # brief-draft/5: each explainer's consensus, guidance or FOMC tone that passed its checks (consensus.py)
             **({"sourced": sourced} if sourced is not None else {}),
+            # brief-draft/5: the sourced claims a sentence outside the explainers relied on (verify.apply)
+            **({"outside_relied": relied} if sourced is not None else {}),
             "rejected_spans": spans,
             # For a person to read: capitalised words in sentences with a number that code could not match to
             # a known instrument (a company outside the lists, or not a name at all).

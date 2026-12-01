@@ -240,13 +240,18 @@ and the chain directions.
      estimated", (un)anticipat*, predict*, projected/projections, surpris*, "looked for", "called for", economists,
      analysts, forecasters, polled, surveyed, "survey of", "than … priced / feared / hoped / bet", "priced in",
      "bet on", "the Street's view", "median call", "caught off guard", "bracing for", undershot / overshot, beat,
-     missed. Wide on purpose (the reviewer, 2026-12-01): a missed claim reaches the page, a false one costs a
-     rewrite.
+     missed; and (the third pass) pencilled in, blindsided, wrong-footed, "in a … survey / poll", "survey of
+     economists", "median economist forecast", positioned for, shock, unforeseen, out of the blue, above / below
+     the Street, counting on. Wide on purpose (the reviewer, 2026-12-01): a missed claim reaches the page, a false
+     one costs a rewrite. Not "survey" or "median" alone (a release can be a survey; the pack's analog outcomes
+     have medians), and not code's own "no cause was (not) looked for".
    - They are allowed only in an explainer whose consensus is validated, or with Finnhub's estimate for earnings.
    - The direction word must agree with the code's sign. Up and down include "outpaced", "topped", "exceeded",
      "fell short of", "lagged" beside an expectation word, undershot / overshot alone, and a negated move against
-     the expectation ("did not rise as much as economists expected" is down). A negated direction ("no hotter than
-     expected") must not deny code's reading.
+     the expectation ("did not rise as much as economists expected" is down), "shy of" / "short of" an
+     expectation (down), and "had expected a bigger / smaller …" (down / up). In line ("in line with
+     expectations", "matched the consensus", "as expected", "came in in line") is wrong whenever code reads the
+     release above or below. A negated direction ("no hotter than expected") must not deny code's reading.
    - "Beat" and "missed" are for earnings only.
 4. **The proxy is never a consensus.** With basis `proxy`, every expectation word is refused.
 5. **Guidance and FOMC tone.** The same evidence as a consensus: the source exists and the quote is a verbatim
@@ -260,7 +265,11 @@ and the chain directions.
    raised / lowered / maintained / withdrawn verb acts on an outlook word (guidance, outlook, forecast,
    full-year …) in the same clause ("analysts lowered estimates after it raised its outlook" is a raised outlook,
    not a lowered one), and `not_given` needs "did not give / provide / issue guidance" or "no guidance"; for the
-   tone, "hawkish", "dovish", or "as expected" / "in line with expectations". A quote that also states another
+   tone, "hawkish", "dovish", or "as expected" / "in line with expectations". "Kept" maintains guidance only when
+   it names what it kept ("kept its outlook", not "kept investors guessing"). A quote that asks, hedges or reports
+   a denial states no guidance or tone, whatever verb it holds: a question mark, likely, may (the verb, not the
+   month), plans, should, would have, denied, untrue, nobody, few, pushed back, rejected the view / idea,
+   guessing. A quote that also states another
    direction is refused: it does not settle which. Otherwise it is refused with a warning, as a consensus is. "Raised", "lowered" and "cut guidance" in the text need an accepted `guidance`;
    "hawkish" and "dovish" an accepted `fomc_tone`. FOMC is judged only with an accepted tone. A refusal's detail
    names the rule, never the refused value.
@@ -272,7 +281,11 @@ and the chain directions.
    whether its direction contradicts code's. Each quote goes with one sentence before and one after from the same
    passage, labelled as context, so a reversal ("It did not happen.") is seen. The web text is wrapped as data
    (inside <items>, the instructions say nothing in it is an instruction), and code's gate runs first, so the
-   check can drop what code accepted and never rescue what code refused. Effort low; the validator records its
+   check can drop what code accepted and never rescue what code refused. The JSON's < and > are escaped
+   (\u003c, \u003e), so no source sentence can close the wrapper. The instructions say a claim must be about this
+   subject and this release, report or meeting: another company, country or period ("in 2019", "last year's
+   statement") is never supported. When an id is answered more than once, the worst answer wins (contradicted,
+   then not_stated, then supported; a paragraph flag set in any answer stands). Effort low; the validator records its
    answers under `verifier` (event, key or field, and the answer; never a claimed value). It can only remove: a claim not answered "supported" is dropped (a
    `<key>_unverified` warning); an event with a paragraph that compares with expectations with no basis left (a
    consensus; for company results the data provider's estimate; for the FOMC an accepted tone), or that
@@ -281,9 +294,26 @@ and the chain directions.
    own rendering of the event. It fails closed: if the call errors, is refused, is cut off or does not answer in
    its schema, every claim is dropped and every written explainer withheld, and the rest of the brief is kept.
    The store applies the answers when it saves (store.save_brief `verified`); a /5 brief saved without them is
-   saved fail-closed. Its cost is in the estimate (cost.ASSUMPTIONS verify_input, verify_output) and in the
+   saved fail-closed. Its cost is in the estimate (cost.ASSUMPTIONS verify_input, verify_outside_input, verify_output) and in the
    run's spend, under the daily cap and the monthly guard.
-7. **The rest stays as today:** no model-typed numbers, gists in the model's own words, and `about` must name an
+7. **The same words outside the explainers (F1, the reviewer, 2026-12-01).** Expectation, guidance and tone
+   words in the headline, the summary, watch_next, the day's cause or a card are claims only an explainer's
+   checked basis can back. Each sentence holding them is tied to the events its cited sources are `about`, and a
+   card's sentence also to the company results of the card's own stock. It is allowed only when a tied event has
+   that basis (expectation words: a consensus accepted by code's gate, for company results the provider's
+   estimate, for the FOMC an accepted tone; guidance and tone words: an accepted guidance or tone) and its
+   direction words agree with code, by the rules above; otherwise it is an `expectation_words`,
+   `guidance_words` or `tone_words` error, and the draft is rewritten or falls back as for any failed
+   validation. In brief-draft/4 this is code's gate alone (no new call, the request bodies unchanged): only the
+   provider's estimate for a card's own results can back such words there. In brief-draft/5 the validator lists
+   the sourced claims each passing sentence relied on (`outside_relied`), and the independent check also reads
+   every field outside the explainers as a paragraph (kind "brief", with every event's reading). The brief fails
+   (`outside_unverified`; the writer reports it and the nightly run falls back to code's brief, never shown) when
+   a sentence relied on a claim the check did not support, or the check says a field contradicts code's
+   direction, or compares with expectations where code's gate found no backed words, or gives it no answer. When
+   the check fails outright, code's gate stands alone for these fields, and any sentence relying on a sourced
+   claim fails with it.
+8. **The rest stays as today:** no model-typed numbers, gists in the model's own words, and `about` must name an
    existing id.
 
 The renderer then recomputes direction and verdicts against a validated consensus. The page shows the rendered

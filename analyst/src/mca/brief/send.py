@@ -290,6 +290,14 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
         out["verify"] = verify.run(client, payload, _stream, lambda m: _call_record(m, "verify"))
         if out["verify"]["call"] is not None and ledger is not None:
             ledger.append(out["verify"]["call"])
+        # F1: text outside the explainers that the check flags, or that relied on a claim it dropped, fails the
+        # brief, which falls back as for any failed validation (never shown).
+        applied = verify.apply(last["validator"], out["verify"], pack,
+                               [e.get("event") for e in last["rendered"].get("explainers") or []])
+        if not applied["ok"]:
+            out["ok"] = False
+            out["verify_problems"] = [f"{e['where']}: {e['rule']}: {e['detail']}" for e in applied["errors"]
+                                      if e["rule"] == "outside_unverified"]
     return out
 
 

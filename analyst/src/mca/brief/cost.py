@@ -84,6 +84,9 @@ ASSUMPTIONS: dict[str, dict[str, Any]] = {
     "verify_input": {"low": 600, "high": 1000,
                      "why": "tokens per explainer (its claims' sentences and its two paragraphs), and the same again "
                             "once for the instructions"},
+    "verify_outside_input": {"low": 800, "high": 2500,
+                             "why": "tokens once per brief: the headline, summary, watch_next, the day's cause and "
+                                    "each card's text, each with every event's reading (F1)"},
     "verify_output": {"low": 300, "high": "verify.MAX_TOKENS",
                       "why": "thinking plus one short answer per item; high: the call's max_tokens"},
     "write_attempts": {"low": 1, "high": 2,
@@ -140,7 +143,7 @@ def estimate(request: dict, model: str, batch: bool = False) -> dict:
             from .verify import MAX_TOKENS, MODEL as VERIFY_MODEL
 
             vp = PRICES[VERIFY_MODEL]
-            v_in = A["verify_input"][case] * (n_ex + 1)
+            v_in = A["verify_input"][case] * (n_ex + 1) + A["verify_outside_input"][case]
             v_out = A["verify_output"]["low"] if case == "low" else MAX_TOKENS
             usd["verify"] = (v_in * vp["input"] + v_out * vp["output"]) / 1e6
             tokens_in, tokens_out = tokens_in + v_in, tokens_out + v_out

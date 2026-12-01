@@ -185,3 +185,33 @@ def test_a_typical_day_with_explainers_stays_within_the_daily_cap(pack):
     req = writer.build_requests(day, explainers=True)
     est = cost.estimate(req, writer.MODEL)
     assert est["explainers"] == 5 and est["high"]["usd"]["total"] <= cost.DAILY_CAP_USD
+
+
+def test_revalidate_reads_each_stored_brief_with_the_current_validator_and_writes_nothing(tmp_path, crash, capsys):
+    from mca import cli
+
+    crash.completeness = {"complete": True, "reasons": []}
+    s = st.CacheStore(tmp_path)
+    s.save_day(crash, "report")
+    day = str(crash.date.date())
+    s.save_brief(day, sample_draft(s.load_pack(day)))
+    path = tmp_path / "results" / f"{day}.brief.json"
+    stored = json.loads(path.read_text())
+    stored["draft"]["summary"] += " Core inflation came in hotter than expected."
+    path.write_text(json.dumps(stored))
+    before = {p.name: p.read_bytes() for p in (tmp_path / "results").iterdir()}
+    assert cli.cmd_revalidate(NS(dates=[day, "2001-01-02"]), NS(database_url=None, cache_dir=str(tmp_path))) == 0
+    out = capsys.readouterr().out
+    assert f"=== {day}: " in out and "NOT OK" in out and "+ [expectation_words] summary:" in out
+    assert "sentence: Core inflation came in hotter than expected." in out
+    assert "=== 2001-01-02: no stored draft" in out and "nothing was written" in out
+    assert {p.name: p.read_bytes() for p in (tmp_path / "results").iterdir()} == before   # read-only
+
+
+def test_the_manual_revalidate_task_never_gets_the_model_key():
+    from pathlib import Path
+
+    wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text()
+    assert "gkg, revalidate]" in wf
+    key = next(line for line in wf.splitlines() if "ANTHROPIC_API_KEY:" in line)
+    assert "revalidate" not in key and "inputs.task == 'write' && inputs.send" in key

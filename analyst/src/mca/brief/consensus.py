@@ -85,7 +85,10 @@ GUIDANCE_CLAIM = {
     "lowered": r"\b(?:lower(?:s|ed|ing)?|cut(?:s|ting)?|reduc(?:e|es|ed|ing)|trim(?:s|med|ming)?|"
                r"slash(?:es|ed|ing)?|downgrad(?:e|es|ed|ing))\b",
     "maintained": r"\b(?:maintain(?:s|ed|ing)?|reaffirm(?:s|ed|ing)?|reiterat(?:e|es|ed|ing)|affirm(?:s|ed|ing)?|"
-                  r"unchanged|kept|keeps|stood by|stands by)\b",
+                  r"unchanged|stood by|stands by|"
+                  # kept names what it kept: "kept its outlook", not "kept investors guessing"
+                  r"(?:kept|keeps)(?=\s+(?:(?:its|the|their|a)\s+)?(?:[\w-]+\s+){0,2}?"
+                  r"(?:guidance|outlook|forecasts?|targets?|projections?)\b))\b",
     "withdrawn": r"\b(?:withdr(?:aw|aws|ew|awn)|suspend(?:s|ed|ing)?|pull(?:s|ed)|scrap(?:s|ped)?)\b",
     # Saying it gave none ("did not give guidance"), never a verb other than giving ("did not raise its outlook").
     "not_given": r"\b(?:did not|didn't|does not|doesn't|declined to|no longer)\s+(?:give|gives|provide|provides|"
@@ -111,6 +114,12 @@ _HEDGED = re.compile(r"\b(?:hop(?:e|es|ed|ing)|fear(?:s|ed|ing)?|expect(?:s|ed|i
                      r"whether|unless)\b[^.;!?]{0,40}$", re.IGNORECASE)
 # Guidance: the claim verb acts on the outlook, in one clause ("raised its outlook", "guidance was cut"); not
 # "analysts lowered estimates after it raised its outlook" for a lowered outlook.
+# A quote that asks, hedges or reports a denial does not state a guidance or a tone, whatever verb it holds (the
+# reviewer, 2026-12-01): a question, likely, may, plans, should, would have, denied, untrue, nobody, few, pushed back,
+# rejected the view or idea, kept guessing. "may" is the verb only (lower case), never the month.
+_UNSURE = re.compile(r"\?|\b(?:likely|plans?|should|would have|denied|denies|untrue|nobody|few|pushed back|"
+                     r"rejected (?:the|that) (?:view|idea|notion)|guessing)\b", re.IGNORECASE)
+_MAY = re.compile(r"\bmay\b")
 _CLAUSE = re.compile(r"[.;:!?]|\b(?:after|before|while|when|as|but|and|which|that|because|though|although|since|"
                      r"whereas|despite)\b", re.IGNORECASE)
 
@@ -281,7 +290,11 @@ def check(draft: dict, pack: dict, passages: list | None) -> tuple[dict[str, dic
                 why, quote = _quote_why(g, sources, passages, whole=True)
             if why is None:
                 name = key.replace("_", " ")
-                if not _said(quote, claims, direction, key):
+                unsure = _UNSURE.search(quote) or _MAY.search(quote)
+                if unsure:
+                    why = (f"the quote asks, hedges or reports a denial (“{unsure.group(0)}”): it does not state "
+                           f"the {name}")
+                elif not _said(quote, claims, direction, key):
                     why = (f"the quote does not state the {name} given"
                            + (" (acting on the outlook, not negated or hedged)" if key == "guidance"
                               else " (not negated or hedged)"))
@@ -305,10 +318,18 @@ def check(draft: dict, pack: dict, passages: list | None) -> tuple[dict[str, dic
 # hoped or bet, the Street's view, a median call, caught off guard, bracing for.
 _EXP = (r"(?:un)?expect(?:s|ed|edly|ing|ations?)?|consensus|forecast(?:s|ed|ers|ing)?|estimates|than estimated|"
         r"(?:un)?anticipat(?:ed|edly|ing|ion|ions)|predict(?:s|ed|ing|ions?)?|project(?:ed|ing|ions?)|"
-        r"surpris(?:e|es|ed|ing|ingly)|looked for|called for|economists?|analysts?|forecasters|polled|surveyed|"
+        r"surpris(?:e|es|ed|ing|ingly)|called for|economists?|analysts?|forecasters|polled|surveyed|"
+        # "looked for" as an expectation, not code's own "no cause was (not) looked for" (nightly, writer)
+        r"(?<!\bwas )(?<!\bwere )(?<!\bbeen )(?<!\bnot )looked for|"
         r"(?:survey|poll)s? of|than (?:\w+ ){0,3}?(?:priced|feared|hoped|bet|thought|assumed)|priced[- ]in|"
         r"bet(?:s|ting)? on|(?:the )?Street(?:'|’)?s? (?:view|estimates?|forecasts?|expectations?|call)|"
-        r"median (?:call|estimate|forecast)|caught (?:\w+ )?off[- ]guard|brac(?:ed|ing) for")
+        r"median (?:\w+ )?(?:call|estimate|forecast|expectation|projection)s?|caught (?:\w+ )?off[- ]guard|"
+        r"brac(?:ed|ing) for|"
+        # The third pass (the reviewer, 2026-12-01). Not "survey" or "median" alone: a release can be a survey (ISM,
+        # the regional Fed surveys) and the pack's analog outcomes have medians.
+        r"pencil(?:l)?ed in|blindsided|wrong[- ]foot(?:ed|ing)|positioned for|counting on|unforeseen|"
+        r"out of the blue|shock(?:s|ed|ing)?|(?:above|below|ahead of|behind) (?:the )?Street|"
+        r"in an? (?:\w+ ){0,2}?(?:survey|poll)|(?:survey|poll)(?:s|ed)? (?:of )?(?:economists|analysts|forecasters)")
 EXPECT = re.compile(rf"\b({_EXP}|estimate|beats?|missed|misses|(?:und|ov)ersh(?:o|oo)t(?:s|ing)?)\b", re.IGNORECASE)
 _EARN_ONLY = re.compile(r"\b(beats?|missed|misses)\b", re.IGNORECASE)
 _BEAT, _MISS = re.compile(r"\bbeats?\b", re.IGNORECASE), re.compile(r"\b(missed|misses)\b", re.IGNORECASE)
@@ -317,6 +338,7 @@ _UP, _DOWN_W = ("higher|more|above|stronger|hotter|faster|bigger|larger|greater|
 _TARGET = rf"{_EXP}|feared|hoped|priced|thought|assumed"   # what "more than ..." compares with
 _RISE = r"ris(?:e|es|ing)|rose|climb(?:s|ed)?|increas(?:e|es|ed)|gr(?:ow|ows|ew)|gain(?:s|ed)?|jump(?:s|ed)?|add(?:s|ed)?"
 _FALL = r"f(?:all|alls|ell)|drop(?:s|ped)?|declin(?:e|es|ed)|decreas(?:e|es|ed)|slid(?:e|es)?|shed"
+_HAD = r"had (?:been )?(?:expect|forecast|anticipat|predict|look)\w*(?: for)?\b[^.]{{0,15}}?\b(?:an? )?(?:{adj})\b"
 # Up and down against the expectation. A negated rise ("did not rise as much as economists expected") is down,
 # a negated fall up; undershot and overshot say it themselves; outpaced, topped, exceeded, fell short of and
 # lagged only beside an expectation word.
@@ -324,12 +346,16 @@ _GENERIC = tuple(re.compile(
     rf"\b(?:{w}) than\b[^.]{{0,60}}?\b(?:{_TARGET})\b|\b{edge}\b[^.]{{0,60}}?\b(?:{_EXP})\b|"
     rf"\bto the {side}\b|\b{side} surprise\b|\b{shot}\b|\b(?:{past})\b[^.]{{0,40}}?\b(?:{_EXP})\b|"
     rf"(?:\b(?:not|never)|n't)\b[^.]{{0,20}}?\b(?:{neg})\b[^.]{{0,15}}?\bas (?:much|far|fast|quickly|strongly|"
-    rf"sharply|steeply) as\b[^.]{{0,40}}?\b(?:{_EXP})\b", re.IGNORECASE)
-    for w, edge, side, shot, past, neg in (
+    rf"sharply|steeply) as\b[^.]{{0,40}}?\b(?:{_EXP})\b|\b" + _HAD.format(adj=had), re.IGNORECASE)
+    for w, edge, side, shot, past, neg, had in (
         (_UP, "above", "upside", "oversh(?:o|oo)t(?:s|ing)?",
-         "outpac(?:ed|es|ing)|topp(?:ed|ing)|exceed(?:ed|s|ing)|surpass(?:ed|es|ing)", _FALL),
+         "outpac(?:ed|es|ing)|topp(?:ed|ing)|exceed(?:ed|s|ing)|surpass(?:ed|es|ing)", _FALL, _DOWN_W),
         (_DOWN_W, "below", "downside", "undersh(?:o|oo)t(?:s|ing)?",
-         "f(?:ell|alls|alling) short of|lagg(?:ed|ing)|trail(?:ed|ing)", _RISE)))
+         "(?:f(?:ell|alls|alling) )?short of|shy of|lagg(?:ed|ing)|trail(?:ed|ing)", _RISE, _UP)))
+# In line with the expectation: wrong whenever code reads the release above or below it.
+_INLINE = re.compile(rf"\b(?:in line with|in step with|matched|match(?:es|ing)?|met|meets|meeting|right on|level with)"
+                     rf"\b[^.]{{0,40}}?\b(?:{_EXP})\b|\bas (?:\w+ ){{0,2}}?(?:expected|forecast|anticipated|predicted|"
+                     rf"projected)\b|\b(?:came|come|comes|was|were|is) (?:in )?in line\b(?! with)", re.IGNORECASE)
 GUIDANCE_WORDS = re.compile(r"\b(rais(?:ed|es|ing)|lift(?:ed|s)|lower(?:ed|s)|cut(?:s|ting)?|trim(?:med|s)|"
                             r"withdr(?:ew|awn))\b[^.]{0,40}\b(guidance|outlook|forecasts?)\b|\b(guidance|outlook)\b"
                             r"[^.]{0,20}\b(raised|lifted|lowered|cut|trimmed|withdrawn)\b", re.IGNORECASE)
@@ -378,12 +404,58 @@ def reading(item: dict, value: float) -> int | None:
     return 0 if abs(d) <= band else (1 if d > 0 else -1)
 
 
+def basis_left(item: dict, got: dict) -> bool:
+    """An expectation basis words may compare with: a consensus (macro), the data provider's estimate (company
+    results), a sourced tone (FOMC)."""
+    kind = item.get("kind")
+    if kind == "earnings":
+        return (item.get("expectations") or {}).get("basis") == "provider_estimate"
+    if kind == "fomc":
+        return bool(got.get("fomc_tone"))
+    return bool(got.get("consensus"))
+
+
+def _expect_direction(plain: str, item: dict, got: dict) -> list[str]:
+    """What is wrong with the direction expectation words give, against a basis left (basis_left): beat and missed
+    for company results only and as code reads them; up, down and in line as code reads a release against its
+    consensus. The FOMC's tone is checked as a tone (_tone_direction)."""
+    from ..explainers import text as glossary
+
+    kind = item.get("kind")
+    if kind == "earnings":
+        word = (item.get("direction") or {}).get("word")
+        if (_BEAT.search(plain) and word != "beat") or (_MISS.search(plain) and word != "missed"):
+            return [f"the words disagree with code's reading of the result ({word})"]
+        return []
+    if kind == "fomc":
+        return []
+    out = []
+    if _EARN_ONLY.search(plain):
+        out.append("“beat” and “missed” are for company results only")
+    r = reading(item, got["consensus"]["value"])
+    words = (glossary().get(_key(item)) or {}).get("words") or ["", ""]
+    up, not_up = _stated(plain, _GENERIC[0], words[0])
+    down, not_down = _stated(plain, _GENERIC[1], words[1])
+    inline, _ = _stated(plain, _INLINE, "")
+    if (up and r != 1) or (down and r != -1) or (not_up and r == 1) or (not_down and r == -1) or (inline and r != 0):
+        out.append(f"the direction words disagree with code's reading against the consensus "
+                   f"({ {1: 'above', -1: 'below', 0: 'in line'}.get(r, 'none') })")
+    return out
+
+
+def _claim_direction(plain: str, claims: dict, key: str, accepted: str) -> list[str]:
+    """Words that state another guidance or tone than the accepted one."""
+    other = [d for d in claims if d != accepted and _said(plain, claims, d, key)]
+    if not other:
+        return []
+    name = key.replace("_", " ")
+    return [f"the words state {other[0].replace('_', ' ')}, the sourced {name} is {accepted.replace('_', ' ')}"]
+
+
 def word_errors(draft: dict, pack: dict, sourced: dict[str, dict]) -> list[dict]:
     """Expectation words only beside a validated consensus (or code's provider estimate for company results),
     agreeing with code's direction; beat and missed for company results only; guidance and tone words only
     with a sourced guidance or tone. The naive proxy is never a consensus."""
-    from ..explainers import text as glossary
-
     errors: list[dict] = []
     for e in draft.get("explainers") or []:
         if not isinstance(e, dict):
@@ -399,30 +471,22 @@ def word_errors(draft: dict, pack: dict, sourced: dict[str, dict]) -> list[dict]
 
         m = EXPECT.search(plain)
         if kind == "earnings":
-            word = (item.get("direction") or {}).get("word")
-            if m and (item.get("expectations") or {}).get("basis") != "provider_estimate":
+            if m and not basis_left(item, got):
                 err("expectation_words", f"“{m.group(0)}” with no estimate stored for this report")
-            elif (_BEAT.search(plain) and word != "beat") or (_MISS.search(plain) and word != "missed"):
-                err("expectation_words", f"the words disagree with code's reading of the result ({word})")
+            else:
+                for d in _expect_direction(plain, item, got):
+                    err("expectation_words", d)
         elif m:
-            c = got.get("consensus")
             if kind == "fomc":
-                if not got.get("fomc_tone"):
+                if not basis_left(item, got):
                     err("expectation_words", f"“{m.group(0)}” on the FOMC with no sourced tone")
-            elif c is None:
+            elif not basis_left(item, got):
                 basis = (item.get("expectations") or {}).get("basis")
                 err("expectation_words", f"“{m.group(0)}” with no validated consensus"
                     + (": the naive proxy is never a consensus" if basis == "proxy" else ""))
             else:
-                if _EARN_ONLY.search(plain):
-                    err("expectation_words", "“beat” and “missed” are for company results only")
-                r = reading(item, c["value"])
-                words = (glossary().get(_key(item)) or {}).get("words") or ["", ""]
-                up, not_up = _stated(plain, _GENERIC[0], words[0])
-                down, not_down = _stated(plain, _GENERIC[1], words[1])
-                if (up and r != 1) or (down and r != -1) or (not_up and r == 1) or (not_down and r == -1):
-                    err("expectation_words", f"the direction words disagree with code's reading against the "
-                                             f"consensus ({ {1: 'above', -1: 'below', 0: 'in line'}.get(r, 'none') })")
+                for d in _expect_direction(plain, item, got):
+                    err("expectation_words", d)
         g = GUIDANCE_WORDS.search(plain)
         if g and not got.get("guidance"):
             err("guidance_words", f"“{g.group(0)}” with no sourced guidance")
@@ -430,6 +494,81 @@ def word_errors(draft: dict, pack: dict, sourced: dict[str, dict]) -> list[dict]
         if t and not got.get("fomc_tone"):
             err("tone_words", f"“{t.group(0)}” with no sourced FOMC tone")
     return errors
+
+
+# F1 (the reviewer, 2026-12-01): the same claims outside the explainers. A sentence of the headline, the summary,
+# watch_next, the day's cause or a card that holds expectation, guidance or tone words states a claim only an
+# explainer's checked basis can back. It is allowed only when an event it is tied to has that basis (a consensus,
+# guidance or tone accepted by code's gate, for company results the provider's estimate) and its direction words
+# agree with code. A sentence is tied to the events its cited sources are `about`, and a card's sentence to the
+# company results of the card's own stock.
+_CITES = re.compile(r"\{\{\s*source\s*:\s*(\d+)")
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_KINDS = (("expectation", EXPECT), ("guidance", GUIDANCE_WORDS), ("tone", TONE_WORDS))
+
+
+def outside_texts(draft: dict, pack: dict) -> list[tuple[str, str, str | None]]:
+    """(where, the draft's text, the card's ticker or None) for every field outside the explainers."""
+    from .render import CARD_FIELDS, DAY_FIELDS, FIELDS
+
+    out = [(f, draft.get(f) or "", None) for f in FIELDS]
+    day = draft.get("day_cause") if isinstance(draft.get("day_cause"), dict) else {}
+    out += [(f"day_cause.{f}", day.get(f) or "", None) for f in DAY_FIELDS]
+    tickers = {c.get("id"): c.get("ticker") for c in pack.get("cards") or []}
+    for c in draft.get("cards") or []:
+        if isinstance(c, dict):
+            out += [(f"cards.{c.get('id')}.{f}", c.get(f) or "", tickers.get(c.get("id"))) for f in CARD_FIELDS]
+    return [(w, t, k) for w, t, k in out if isinstance(t, str) and t.strip()]
+
+
+def outside_errors(draft: dict, pack: dict, sourced: dict[str, dict] | None) -> tuple[list[dict], list[dict]]:
+    """(errors, relied): the word errors outside the explainers, and each sourced claim a passing sentence relied
+    on ({where, event, key}), so the claim's removal by the independent check fails the brief (verify.apply).
+    `sourced` is None or {} in brief-draft/4: then only the provider's estimate for company results backs words."""
+    sourced = sourced or {}
+    sources = draft.get("sources") or []
+    items = {i.get("id"): i for i in (pack.get("event_explainers") or {}).get("items") or [] if isinstance(i, dict)}
+    results = {str(i.get("event_key"))[len("EARNINGS:"):]: eid for eid, i in items.items()
+               if str(i.get("event_key") or "").startswith("EARNINGS:")}
+    errors: list[dict] = []
+    relied: list[dict] = []
+    for where, raw, ticker in outside_texts(draft, pack):
+        for sent in (x for x in _SENTENCE.split(raw) if x.strip()):
+            plain = _REFS.sub(" ", sent)
+            found = [(kind, m) for kind, pat in _KINDS if (m := pat.search(plain))]
+            if not found:
+                continue
+            tied: list[str] = []
+            for n in (int(x) for x in _CITES.findall(sent)):
+                about = sources[n - 1].get("about") if 1 <= n <= len(sources) and isinstance(sources[n - 1], dict) \
+                    else None
+                tied += [a for a in about or [] if a in items and a not in tied]
+            if ticker in results and results[ticker] not in tied:
+                tied.append(results[ticker])
+            for kind, m in found:
+                key = {"guidance": "guidance", "tone": "fomc_tone"}.get(kind)
+                backed = [eid for eid in tied
+                          if (basis_left(items[eid], sourced.get(eid) or {}) if kind == "expectation"
+                              else bool((sourced.get(eid) or {}).get(key)))]
+                if not backed:
+                    errors.append({"where": where, "rule": f"{kind}_words",
+                                   "detail": f"“{m.group(0)}” outside an explainer, in a sentence tied to no event with "
+                                             f"a checked {'expectation' if kind == 'expectation' else key.replace('_', ' ')}"
+                                             " (cite a source about that event, or leave the claim to its explainer)"})
+                    continue
+                for eid in backed:
+                    item, got = items[eid], sourced.get(eid) or {}
+                    if kind == "expectation":
+                        bad = _expect_direction(plain, item, got)
+                        claim = {"release": "consensus", "fomc": "fomc_tone"}.get(item.get("kind"))
+                    else:
+                        claims = GUIDANCE_CLAIM if kind == "guidance" else TONE_CLAIM
+                        bad = _claim_direction(plain, claims, key, got[key]["direction"])
+                        claim = key
+                    errors += [{"where": where, "rule": f"{kind}_words", "detail": f"{eid}: {d}"} for d in bad]
+                    if not bad:   # key None: the provider's estimate, code's own (nothing for the check to drop)
+                        relied.append({"where": where, "event": eid, "key": claim if claim and got.get(claim) else None})
+    return errors, relied
 
 
 def recompute(rendered: dict, pack: dict, sourced: dict[str, dict] | None, withheld: list | None = None) -> dict:

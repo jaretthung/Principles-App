@@ -1161,6 +1161,7 @@
       }
      }
     },
+    "outside_relied": [],
     "rejected_spans": {
      "pack_number": 0,
      "external_figure": 0,
@@ -1255,6 +1256,96 @@
       {
        "event": "earnings-adi-2026-02-24",
        "field": "why_it_mattered",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "headline",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "summary",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "day_cause.reading",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-smh.title",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-smh.what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-smh.reading",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.volume-cper.title",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.volume-cper.what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.volume-cper.reading",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-xlv.title",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-xlv.what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-xlv.reading",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-xlf.title",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-xlf.what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-xlf.reading",
        "compares_with_expectation": false,
        "contradicts_direction": false
       }
@@ -16835,6 +16926,7 @@
       }
      }
     },
+    "outside_relied": [],
     "rejected_spans": {
      "pack_number": 0,
      "external_figure": 0,
@@ -16929,6 +17021,96 @@
       {
        "event": "earnings-adi-2026-02-24",
        "field": "why_it_mattered",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "headline",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "summary",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "day_cause.reading",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-smh.title",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-smh.what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-smh.reading",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.volume-cper.title",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.volume-cper.what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.volume-cper.reading",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-xlv.title",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-xlv.what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-xlv.reading",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-xlf.title",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-xlf.what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": null,
+       "field": "cards.own-way-xlf.reading",
        "compares_with_expectation": false,
        "contradicts_direction": false
       }

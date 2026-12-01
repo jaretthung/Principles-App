@@ -1126,6 +1126,11 @@
       "rule": "typed_number",
       "kind": "external_figure",
       "detail": "“25”: a figure not in the pack; describe it without the number, the source carries it"
+     },
+     {
+      "where": "summary",
+      "rule": "expectation_words",
+      "detail": "“surprise” outside an explainer, in a sentence tied to no event with a checked expectation (cite a source about that event, or leave the claim to its explainer)"
      }
     ],
     "warnings": [],

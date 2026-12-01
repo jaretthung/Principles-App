@@ -306,6 +306,77 @@ def cmd_draft(a, s):
     return 0 if v["ok"] else 1
 
 
+def _field_text(draft: dict, where: str) -> str:
+    """The draft's own text at a validator `where` ("summary", "day_cause.reading", "cards.<id>.<f>",
+    "explainers.<event>[.<f>]"), or ""."""
+    parts = where.split(".")
+    if parts[0] == "cards" and len(parts) > 2:
+        c = next((c for c in draft.get("cards") or [] if isinstance(c, dict) and c.get("id") == parts[1]), {})
+        return str(c.get(parts[2]) or "")
+    if parts[0] == "day_cause" and len(parts) > 1:
+        return str((draft.get("day_cause") or {}).get(parts[1]) or "")
+    if parts[0] == "explainers" and len(parts) > 1:
+        e = next((e for e in draft.get("explainers") or [] if isinstance(e, dict) and e.get("event") == parts[1]), {})
+        return " ".join(str(e.get(f) or "") for f in ([parts[2]] if len(parts) > 2 else
+                                                      ["what_happened", "why_it_mattered"]))
+    v = draft.get(parts[0])
+    return v if isinstance(v, str) else ""
+
+
+def _offending(draft: dict, e: dict) -> str | None:
+    """The sentence of the field an error names that holds the word its detail quotes (else the field, cut)."""
+    import re
+
+    text = _field_text(draft, e["where"])
+    if not text:
+        return None
+    word = re.search(r"“([^”]+)”", e.get("detail") or "")
+    sents = [x for x in re.split(r"(?<=[.!?])\s+", text.strip()) if x]
+    hit = next((x for x in sents if word and word.group(1).lower() in x.lower()), None)
+    return (hit or text)[:300]
+
+
+def cmd_revalidate(a, s) -> int:
+    """Read-only: each stored brief's draft against its stored data pack with the current validator (code's gate
+    only: no model call, no verifier, no passages, which are not stored). Prints, per date, the version, ok or not
+    and every error with its field and the offending sentence, marking those the stored validator did not have.
+    Writes nothing. For checking a validator change against history."""
+    from . import brief
+
+    store = _store(s)
+    try:
+        instruments = store.instruments()
+    except Exception as e:  # noqa: BLE001 - names then come from the universe and the pack
+        print(f"(no instruments table: {type(e).__name__})")
+        instruments = None
+    for day in a.dates:
+        b, pack = store.stored_draft(day), store.load_pack(day)
+        if not b or not isinstance(b.get("draft"), dict):
+            print(f"\n=== {day}: no stored draft")
+            continue
+        if pack is None:
+            print(f"\n=== {day}: no stored data pack")
+            continue
+        draft = b["draft"]
+        r = brief.render(draft, pack)
+        v = brief.validate(draft, pack, r, instruments=instruments)
+        before = {(e.get("where"), e.get("rule"), e.get("detail")) for e in (b.get("validator") or {}).get("errors") or []}
+        print(f"\n=== {day}: {draft.get('version') or r.version}, written by {draft.get('written_by') or 'the model'}; "
+              f"stored status {b.get('status')}, {len(before)} stored error(s)")
+        if r.explainers is not None:
+            print("  verifier not run (read-only, no model call); passages are not stored, so a sourced claim's "
+                  "quote cannot be re-checked and is refused here")
+        print(f"  now: {'OK' if v['ok'] else 'NOT OK'}, {len(v['errors'])} error(s)")
+        for e in v["errors"]:
+            new = "+" if (e["where"], e["rule"], e["detail"]) not in before else " "
+            print(f"  {new} [{e['rule']}] {e['where']}: {e['detail']}")
+            sent = _offending(draft, e)
+            if sent:
+                print(f"      sentence: {sent}")
+    print("\n(+ marks an error the stored validator did not have; nothing was written)")
+    return 0
+
+
 SEND_SWITCH = "MCA_WRITER_SEND"   # set to 1 only by the manual workflow's `send` input (off by default)
 
 
@@ -1353,6 +1424,10 @@ def main(argv: list[str] | None = None) -> int:
     dr.add_argument("draft")
     dr.add_argument("pack")
     dr.set_defaults(fn=cmd_draft)
+    rv = sub.add_parser("revalidate", help="read-only: stored briefs' drafts against their stored packs with the "
+                                           "current validator (no model call, writes nothing)")
+    rv.add_argument("dates", nargs="+")
+    rv.set_defaults(fn=cmd_revalidate)
     wr = sub.add_parser("write", help="the Phase 2 writer: --dry-run builds the two requests and estimates "
                                       "the cost (sends nothing); --send runs one day's calls (paid)")
     wr.add_argument("dates", nargs="+")

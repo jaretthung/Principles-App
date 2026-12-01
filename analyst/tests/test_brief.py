@@ -694,13 +694,13 @@ def test_alarm_words_warn_only_on_a_quiet_day(quiet_pack, pack):
 
     assert quiet_pack["chance"]["verdict"] == "quiet" and pack["chance"]["verdict"] != "quiet"
     d = sample.sample_draft(quiet_pack)
-    d["headline"] = "It was a historic shock. {{fact:pack.verdict}}."
+    d["headline"] = "It was a historic crash. {{fact:pack.verdict}}."
     v = validate(d, quiet_pack)
     assert v["ok"] and [w["rule"] for w in v["warnings"]] == ["quiet_day"] and "historic" in v["warnings"][0]["detail"]
     d["headline"] = "It was a calm day. {{fact:pack.verdict}}."
     assert validate(d, quiet_pack)["warnings"] == []
     b = _draft(pack)
-    b["headline"] = "It was a historic shock. {{fact:pack.verdict}}."
+    b["headline"] = "It was a historic crash. {{fact:pack.verdict}}."
     assert "quiet_day" not in {w["rule"] for w in validate(b, pack)["warnings"]}
 
 
@@ -740,7 +740,7 @@ def _src_draft(pack, summary):
 
 
 @pytest.mark.parametrize("sentence", [
-    "Results for the third quarter beat forecasts {{source:1}}.", "The company doubled its buyback {{source:1}}.",
+    "Results for the third quarter were released {{source:1}}.", "The company doubled its buyback {{source:1}}.",
     "It was the first rate cut this year {{source:1}}.", "The largest US lender reported {{source:1}}.",
     "Prices reached the highest level since spring {{source:1}}.", "Gold hit an all-time high {{source:1}}.",
     "Half of the sector's members fell {{source:1}}.",
@@ -754,7 +754,7 @@ def test_a_size_or_record_word_in_a_sentence_citing_a_source_is_the_sources_clai
 
 
 @pytest.mark.parametrize("sentence,rule", [
-    ("Results for the third quarter beat forecasts.", None), ("Shareholders of record were paid.", None),
+    ("Results for the third quarter were released.", None), ("Shareholders of record were paid.", None),
     ("The second half of the session was calmer.", None),
     ("The largest US lender reported results.", "record_claim"),      # not about a move: a warning
     ("The biggest banks fell.", "error"), ("Gold hit an all-time high.", "error"),

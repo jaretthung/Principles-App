@@ -70,6 +70,7 @@ class Store(Protocol):
     def has_brief_columns(self) -> bool: ...
     def stored_pack_hash(self, day) -> str | None: ...
     def brief_state(self, day) -> dict | None: ...
+    def stored_draft(self, day) -> dict | None: ...
     def month_spend(self, now=None) -> float: ...
     def stored_briefs(self) -> list[dict]: ...
     def has_case_table(self) -> bool: ...
@@ -470,6 +471,14 @@ class CacheStore:
         return {"status": b.get("status"), "rendered": bool(b.get("rendered")) and current,
                 "usage": b.get("usage") or []}
 
+    def stored_draft(self, day) -> dict | None:
+        """The stored brief's draft, validator and status for `day` (read-only; for mca revalidate), or None."""
+        path = self.root / "results" / f"{pd.Timestamp(day).date().isoformat()}.brief.json"
+        if not path.exists():
+            return None
+        b = json.loads(path.read_text())
+        return {"draft": b.get("draft"), "validator": b.get("validator"), "status": b.get("status")}
+
     def month_spend(self, now=None) -> float:
         """What the writer spent this UTC month, over every stored brief's usage."""
         return round(sum(_spent_this_month(json.loads(p.read_text()).get("usage"), now)
@@ -866,6 +875,20 @@ class PgStore:
             return None
         usage = row[2] if isinstance(row[2], list) or row[2] is None else json.loads(row[2])
         return {"status": row[0], "rendered": bool(row[1]), "usage": usage or []}
+
+    def stored_draft(self, day) -> dict | None:
+        """The stored brief's draft, validator and status for `day` (read-only: one select; for mca revalidate),
+        or None when the day has no row or the brief columns are missing."""
+        if not self.has_brief_columns():
+            return None
+        with self.conn.cursor() as cur:
+            cur.execute("select draft, validator, status from briefs where date = %s", (pd.Timestamp(day).date(),))
+            row = cur.fetchone()
+        self.conn.rollback()
+        if not row:
+            return None
+        draft, v = (x if isinstance(x, dict) or x is None else json.loads(x) for x in row[:2])
+        return {"draft": draft, "validator": v, "status": row[2]}
 
     def month_spend(self, now=None) -> float:
         """What the writer spent this UTC month: the cost of every usage entry that ran this month."""
