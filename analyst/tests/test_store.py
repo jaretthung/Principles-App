@@ -90,6 +90,7 @@ def test_row_level_security(pg_url):
         c.execute("insert into journal (user_id, date, text) values (%s, '2026-01-02', 'mine'), (%s, '2026-01-02', 'theirs')",
                   (me, other))
         c.execute("insert into instruments (ticker, asset_class) values ('SPY', 'equity_index')")
+        c.execute("insert into app_owner (user_id) values (%s)", (me,))   # market tables: the owner's only (1100)
         c.execute("set role authenticated")
         c.execute("select set_config('request.jwt.claim.sub', %s, false)", (me,))
         assert [r[0] for r in c.execute("select text from journal").fetchall()] == ["mine"]
@@ -109,7 +110,8 @@ def test_row_level_security(pg_url):
 
 
 def test_anonymous_sessions_cannot_read(pg_url):
-    """A signed-in user reads briefs and market tables; an anonymous sign-in (same role) reads nothing."""
+    """The owner reads briefs and market tables; an anonymous sign-in (same role) reads nothing, and since 1100
+    neither does any other account (test_demo_access.py)."""
     import json
 
     import psycopg
@@ -117,17 +119,19 @@ def test_anonymous_sessions_cannot_read(pg_url):
     with psycopg.connect(pg_url, autocommit=True) as c:
         c.execute("insert into instruments (ticker, asset_class) values ('SPY', 'equity_index')")
         c.execute("insert into briefs (date, data_pack, text_plain) values ('2026-01-02', '{}', 'x')")
+        sub = str(uuid.uuid4())
+        c.execute("insert into app_owner (user_id) values (%s)", (sub,))
         c.execute("set role authenticated")
 
         def as_user(claims):
             c.execute("select set_config('request.jwt.claims', %s, false)", (json.dumps(claims) if claims else "",))
-            return (c.execute("select count(*) from briefs").fetchone()[0],
+            c.execute("select set_config('request.jwt.claim.sub', %s, false)", ((claims or {}).get("sub", ""),))
+            return (c.execute("select count(date) from briefs").fetchone()[0],
                     c.execute("select count(*) from instruments").fetchone()[0])
 
-        sub = str(uuid.uuid4())
         assert as_user({"sub": sub, "role": "authenticated", "is_anonymous": False}) == (1, 1)
         assert as_user({"sub": sub, "role": "authenticated"}) == (1, 1)  # older tokens lack the claim
-        assert as_user(None) == (1, 1)
+        assert as_user(None) == (0, 0)                                    # no signed-in user: not the owner
         assert as_user({"sub": sub, "role": "authenticated", "is_anonymous": True}) == (0, 0)
 
 
@@ -235,7 +239,8 @@ def test_save_day_works_before_the_brief_migration(panel, plants):
         with psycopg.connect(url, autocommit=True) as c:
             c.execute((Path(__file__).parent / "supabase_shim.sql").read_text())
             for m in MIGRATIONS:
-                if "brief_draft_and_render" not in m.name:
+                # 1200's column grants name 0400's columns: a database without 0400 never gets 1200 either.
+                if "brief_draft_and_render" not in m.name and "invited_viewers" not in m.name:
                     c.execute(m.read_text())
         from mca.pipeline import run_day
 

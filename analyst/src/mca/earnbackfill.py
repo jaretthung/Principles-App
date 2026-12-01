@@ -50,7 +50,7 @@ def _earnings(df: pd.DataFrame | None) -> pd.DataFrame:
 
 
 def pick(tickers, stored: pd.DataFrame | None, limit: int = AV_DAILY_CALLS, source: str = AV_SOURCE,
-         day=None) -> list[str]:
+         day=None, prefer=None) -> list[str]:
     """Up to `limit` names to fetch on `day`: those with no stored row from `source`, in ticker order, starting at
     a point that moves one name each day. Nothing is remembered between runs. Every pending name is first in line
     at least once every len(pending) days, so it is reached even when every run stops after its first call (the
@@ -59,12 +59,16 @@ def pick(tickers, stored: pd.DataFrame | None, limit: int = AV_DAILY_CALLS, sour
     done = set(ev.loc[ev["source"] == source, "event_key"].str.split(":", n=1).str[1])
     todo = [t for t in sorted(set(tickers)) if t not in done]
     limit = max(0, limit)
+    first = [t for t in todo if t in set(prefer or ())]           # e.g. names with Finnhub rows, for --compare
+    rest = [t for t in todo if t not in set(first)]
     if not todo or limit == 0:
         return []
     if len(todo) <= limit:
-        return todo
-    start = pd.Timestamp(day if day is not None else "today").toordinal() % len(todo)
-    return (todo[start:] + todo[:start])[:limit]
+        return first + rest
+    if rest:
+        start = pd.Timestamp(day if day is not None else "today").toordinal() % len(rest)
+        rest = rest[start:] + rest[:start]
+    return (first + rest)[:limit]
 
 
 def plan(fetched: pd.DataFrame, stored: pd.DataFrame | None, tickers,
@@ -117,16 +121,14 @@ def summary(add: pd.DataFrame, skipped: list[dict], asked: list[str], errors: di
             "no_reports": [t for t in asked if t not in names and t not in errors]}
 
 
-def run(tickers, stored: pd.DataFrame | None, fetch, asof, limit: int = AV_DAILY_CALLS,
-        today=None, pause: float = 0.0) -> tuple[pd.DataFrame, dict]:
-    """Ask `fetch(ticker) -> rows` for the day's names, then plan. A failed call (an unknown symbol, a network
-    error) is reported and the run goes on; after a refusal of the key (Alpha Vantage's daily limit) no further
-    name is asked. Reports dated after `asof` are left out. Returns (rows to add, summary)."""
+def fetch_many(names, fetch, pause: float = 0.0) -> tuple[pd.DataFrame, list[str], dict[str, str]]:
+    """Ask `fetch(name) -> rows` for each name in order: (all rows, names asked, errors). A failed call (an
+    unknown symbol, a network error) is that name's error; a refusal of the key (the daily limit) ends the asking."""
     from .data import http
     from .data.earnhist import Refused
 
     asked, frames, errors = [], [], {}
-    for i, t in enumerate(pick(tickers, stored, limit, day=today if today is not None else asof)):
+    for i, t in enumerate(names):
         if i and pause:
             time.sleep(pause)
         asked.append(t)
@@ -138,7 +140,16 @@ def run(tickers, stored: pd.DataFrame | None, fetch, asof, limit: int = AV_DAILY
         except http.SourceError as e:
             errors[t] = str(e)[:200]
     rows = [f for f in frames if f is not None and not f.empty]
-    fetched = pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+    return (pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()), asked, errors
+
+
+def run(tickers, stored: pd.DataFrame | None, fetch, asof, limit: int = AV_DAILY_CALLS,
+        today=None, pause: float = 0.0) -> tuple[pd.DataFrame, dict]:
+    """Ask `fetch(ticker) -> rows` for the day's names, then plan. A failed call (an unknown symbol, a network
+    error) is reported and the run goes on; after a refusal of the key (Alpha Vantage's daily limit) no further
+    name is asked. Reports dated after `asof` are left out. Returns (rows to add, summary)."""
+    fetched, asked, errors = fetch_many(pick(tickers, stored, limit, day=today if today is not None else asof),
+                                        fetch, pause)
     if not fetched.empty:
         fetched = fetched[pd.to_datetime(fetched["date"]) <= pd.Timestamp(asof)]
     add, skipped = plan(fetched, stored, tickers)

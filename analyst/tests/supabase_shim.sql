@@ -13,3 +13,11 @@ alter default privileges in schema public grant all on tables to anon, authentic
 create or replace function auth.jwt() returns jsonb language sql stable as
 $$ select coalesce(nullif(current_setting('request.jwt.claim', true), ''),
                    nullif(current_setting('request.jwt.claims', true), ''))::jsonb $$;
+-- Supabase's auth.users, the columns the policies read (the real table has many more).
+create table if not exists auth.users (
+    id                  uuid primary key,
+    email               varchar(255),
+    email_confirmed_at  timestamptz,
+    is_anonymous        boolean not null default false,
+    raw_user_meta_data  jsonb
+);
