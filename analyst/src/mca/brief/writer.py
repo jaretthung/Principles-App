@@ -188,11 +188,12 @@ each one with status "pass", spend up to three searches, in a section headed by 
 as Reuters', Bloomberg's or Dow Jones's), quoted word for word with its number, and what the release changed in \
 how markets read the economy;
 - company results: whether the company raised, maintained, lowered or withdrew its outlook, as the company or a \
-report states it, and what drove the results;
+report states it, quoted word for word, and what drove the results;
 - an FOMC decision: how the statement compared with what markets expected (hawkish, dovish or as expected), as a \
-source states it.
-Quote a consensus exactly, with its source's url, so it can be checked against the page. If no source gives one, \
-write "no consensus found": code then shows its own proxy, labelled as a proxy."""
+source states it in those words, quoted word for word.
+Quote a consensus, an outlook or a tone exactly, with its source's url, so it can be checked against the page. If no \
+source gives one, write "no consensus found" (or no outlook, no tone): code then shows its own proxy, labelled as a \
+proxy, and no outlook or tone."""
 
 WRITER_EXPLAINERS = f"""
 
@@ -202,10 +203,14 @@ numbers, its direction against code's proxy (or against your consensus once code
 moved; you add what happened and why it mattered, in sentences that cite sources. Set `consensus` only for a macro \
 release, from a source in the notes that states it: the quote copied word for word ({QUOTE_WORDS} words at most), \
 its number in `value`. Code checks the quote against that source's text and refuses a consensus it cannot find \
-there. Use expectation words (expected, forecast, consensus, beat, missed, hotter or cooler than expected) only \
-beside a consensus you give, or, for company results, beside code's provider estimate. Set `guidance` only for \
-company results and `fomc_tone` only for an FOMC decision, each from a cited source; otherwise null. Each source \
-in `sources` lists in `about` the explainer and card ids it bears on."""
+there. Any claim about what was looked for beforehand (expected, forecast, estimates, consensus, projected, \
+predicted, anticipated, looked or called for, economists, analysts, a survey or poll, a surprise, beat, missed, \
+hotter or cooler than expected) goes only beside a consensus you give, or, for company results, beside code's \
+provider estimate. Set `guidance` only for company results and `fomc_tone` only for an FOMC decision, each from a \
+cited source with a quote copied word for word ({QUOTE_WORDS} words at most) that says it: the outlook raised, \
+lowered, maintained, withdrawn or not given; the tone word itself (hawkish, dovish) or "as expected". Code refuses \
+one its quote does not state, and then refuses the words that rely on it; otherwise null. Each source in \
+`sources` lists in `about` the explainer and card ids it bears on."""
 
 
 def use_explainers(pack: dict, explainers: bool) -> bool:

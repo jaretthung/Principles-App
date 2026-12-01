@@ -131,7 +131,7 @@ def v5_draft(pack: dict, cpi_consensus: float) -> tuple[dict, list[dict]]:
     """A brief-draft/5 over `pack` (a sample day carrying explainers_example's section), and the research's cited
     passages. The cases: core CPI with a consensus the passage confirms; the jobs report on code's proxy (no
     consensus written); jobless claims with a consensus whose quote is not in its passage (refused, a warning);
-    the FOMC with a sourced hawkish tone; ADI's results with sourced raised guidance."""
+    the FOMC with a hawkish tone and ADI's results with raised guidance, each quoted from its own source's passage."""
     from .sample import sample_draft
     from .schema import VERSION_EXPLAINERS
 
@@ -148,7 +148,12 @@ def v5_draft(pack: dict, cpi_consensus: float) -> tuple[dict, list[dict]]:
     passages = [{"url": EXAMPLE_URL + "cpi-preview", "text": f"In this made-up story, {quote}, as the month before."},
                 # The claims quote below says 225,000; its own passage says 230,000, so it is refused.
                 {"url": EXAMPLE_URL + "claims-preview",
-                 "text": "In this made-up story, forecasters looked for about 230,000 claims."}]
+                 "text": "In this made-up story, forecasters looked for about 230,000 claims."},
+                # The tone and the guidance each need a quote from their own source that states them.
+                {"url": EXAMPLE_URL + "fed-statement",
+                 "text": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."},
+                {"url": EXAMPLE_URL + "adi-results",
+                 "text": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."}]
 
     def ex(key, what, why, consensus=None, guidance=None, fomc_tone=None):
         return {"event": ids[key], "consensus": consensus, "guidance": guidance, "fomc_tone": fomc_tone,
@@ -166,9 +171,11 @@ def v5_draft(pack: dict, cpi_consensus: float) -> tuple[dict, list[dict]]:
                       "quote": "forecasters looked for about 225,000 claims"}),
         ex("FOMC", "In this made-up market, the Fed held rates and signalled patience on cuts {{source:3}}.",
            "The statement read hawkish to the story's author {{source:3}}.",
-           fomc_tone={"direction": "hawkish", "source": 3}),
+           fomc_tone={"direction": "hawkish", "source": 3,
+                      "quote": "investors read the Fed's statement as hawkish"}),
         ex("EARNINGS:ADI", "In this made-up market, ADI reported its quarter and raised its outlook {{source:4}}.",
-           "The stock rose the next session {{source:4}}.", guidance={"direction": "raised", "source": 4}),
+           "The stock rose the next session {{source:4}}.",
+           guidance={"direction": "raised", "source": 4, "quote": "ADI raised its outlook for the next quarter"}),
     ]
     return d, passages
 

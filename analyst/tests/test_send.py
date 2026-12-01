@@ -142,6 +142,49 @@ def test_nothing_is_sent_on_a_day_with_no_cards_or_over_the_cap(pack, monkeypatc
     assert not res["sent"] and client.sent == [] and "monthly guard" in res["note"]
 
 
+def _paused(n):
+    return _msg([_text("searching")], stop="pause_turn", server_tool_use={"web_search_requests": n})
+
+
+def test_a_paused_research_turn_resumes_with_the_searches_left_and_stops_when_none_are(pack):
+    body = writer.build_requests(pack)["calls"][0]["body"]
+    cap = body["tools"][0]["max_uses"]
+    # Billed 3, then 2: each resume gets max_uses less what was billed; the third call finishes.
+    client = FakeClient([_paused(3), _paused(2), _msg([_text("notes")], server_tool_use={"web_search_requests": 1})])
+    res = send.research(client, body, count_tokens=False)
+    assert [c["tools"][0]["max_uses"] for c in client.sent] == [cap, cap - 3, cap - 5]
+    assert res["searches_billed"] == 6 and "budget_stop" not in res and res["notes"].endswith("notes")
+    # The whole budget billed in the first call: the paused turn is not resumed, nothing more is sent.
+    client = FakeClient([_paused(cap)])
+    res = send.research(client, body, count_tokens=False)
+    assert len(client.sent) == 1 and res["searches_billed"] == cap and "not resumed" in res["budget_stop"]
+    # Dynamic filtering can pass max_uses within one call: still no resume, and the billed count is kept as is.
+    client = FakeClient([_paused(cap + 4)])
+    assert send.research(client, body, count_tokens=False)["searches_billed"] == cap + 4 and len(client.sent) == 1
+    # MAX_RESUMES still bounds the calls when each bills nothing.
+    client = FakeClient([_paused(0)] * (1 + send.MAX_RESUMES))
+    send.research(client, body, count_tokens=False)
+    assert len(client.sent) == 1 + send.MAX_RESUMES and {c["tools"][0]["max_uses"] for c in client.sent} == {cap}
+
+
+def test_the_high_estimate_counts_max_uses_once_for_the_whole_turn(pack):
+    req = writer.build_requests(pack)
+    est = cost.estimate(req, writer.MODEL)
+    assert est["high"]["searches"] == req["calls"][0]["body"]["tools"][0]["max_uses"]
+    assert "for the whole research turn" in cost.ASSUMPTIONS["searches"]["high"]
+
+
+def test_a_run_is_checked_with_the_days_spend_so_far_against_the_daily_cap(pack):
+    high = cost.plan(writer.build_requests(pack), writer.MODEL, 0.0)["high_usd"]
+    assert high < cost.DAILY_CAP_USD
+    client = FakeClient([])
+    # Spent earlier on the day, so that this run's high estimate would pass the cap: nothing sent.
+    res = send.run(client, pack, day_spent_usd=cost.DAILY_CAP_USD - high + 0.01)
+    assert not res["sent"] and client.sent == [] and "already spent on this day" in res["note"]
+    ok = cost.plan(writer.build_requests(pack), writer.MODEL, 0.0, day_spent_usd=cost.DAILY_CAP_USD - high - 0.01)
+    assert ok["send"]
+
+
 def test_the_daily_cap_is_six_dollars():
     assert cost.DAILY_CAP_USD == 6.00 and cost.MONTHLY_GUARD_USD == 90.00
 

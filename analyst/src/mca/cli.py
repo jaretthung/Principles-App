@@ -375,13 +375,20 @@ def cmd_write_send(a, s) -> int:
     if store is not None and store.has_brief_columns():
         mtd, mtd_from = store.month_spend(), "the store's usage entries"
     print(f"month to date: ${mtd:.4f} (from {mtd_from})")
+    day_spent = 0.0
+    if store is not None and store.has_brief_columns():
+        from .store import effective_usage
+
+        st = store.brief_state(day)
+        day_spent = sum(float(u.get("cost_usd") or 0) for u in effective_usage((st or {}).get("usage")))
+        print(f"spent on {day} so far: ${day_spent:.4f} (checked with this run against the daily cap)")
     client = anthropic.Anthropic(max_retries=2)   # reads ANTHROPIC_API_KEY itself; never printed
     now = pd.Timestamp.now(tz="UTC")
     out = Path(a.reports)
     out.mkdir(parents=True, exist_ok=True)
     try:
         result = send.run(client, pack, month_to_date_usd=mtd, instruments=inst, model=a.model,
-                          explainers=nightly.explainers_enabled())
+                          explainers=nightly.explainers_enabled(), day_spent_usd=day_spent)
     except send.SendError as e:
         entry = nightly.usage_entry("model", now, error=str(e), run="manual", partial=e,
                                     finished=pd.Timestamp.now(tz="UTC"))

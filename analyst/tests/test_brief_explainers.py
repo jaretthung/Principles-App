@@ -161,15 +161,72 @@ def test_the_number_is_matched_once_scaled_and_with_the_sources_sign(quote, valu
     assert number_matches(quote, value, units) is ok
 
 
+GUIDE_P = "Texas Instruments raised its full-year revenue outlook on Tuesday, citing stronger demand from carmakers."
+TONE_P = "Investors read the statement as hawkish, with officials signalling fewer cuts next year than in September."
+GUIDE = {"direction": "raised", "source": 1, "quote": "Texas Instruments raised its full-year revenue outlook"}
+TONE = {"direction": "hawkish", "source": 1, "quote": "Investors read the statement as hawkish"}
+
+
+def _ps(pack, *texts):
+    url = _draft(pack)["sources"][0]["url"]
+    return [{"url": url, "text": t} for t in texts]
+
+
 def test_guidance_and_tone_need_their_own_kind_of_event_and_a_real_source(withcpi):
-    ok, _ = _sourced(withcpi, _ex("earn-x", guidance={"direction": "raised", "source": 1}), [])
-    assert ok == {"earn-x": {"guidance": {"direction": "raised", "source": 1}}}
-    _, ref = _sourced(withcpi, _ex("cpi-x", guidance={"direction": "raised", "source": 1}), [])
+    ps = _ps(withcpi, GUIDE_P, TONE_P)
+    ok, _ = _sourced(withcpi, _ex("earn-x", guidance=GUIDE), ps)
+    assert ok == {"earn-x": {"guidance": GUIDE}}
+    _, ref = _sourced(withcpi, _ex("cpi-x", guidance=GUIDE), ps)
     assert "company results only" in ref[0]["detail"]
-    ok, _ = _sourced(withcpi, _ex("fomc-x", fomc_tone={"direction": "hawkish", "source": 1}), [])
-    assert ok == {"fomc-x": {"fomc_tone": {"direction": "hawkish", "source": 1}}}
-    _, ref = _sourced(withcpi, _ex("fomc-x", fomc_tone={"direction": "hawkish", "source": 4}), [])
+    ok, _ = _sourced(withcpi, _ex("fomc-x", fomc_tone=TONE), ps)
+    assert ok == {"fomc-x": {"fomc_tone": TONE}}
+    _, ref = _sourced(withcpi, _ex("fomc-x", fomc_tone={**TONE, "source": 4}), ps)
     assert "not in the brief's sources" in ref[0]["detail"]
+
+
+@pytest.mark.parametrize("key,event,given,passage,why", [
+    # No quote, or one that is not in the cited source's own passages: refused, as a consensus is.
+    ("guidance", "earn-x", {"direction": "raised", "source": 1}, GUIDE_P, "not word for word"),
+    ("guidance", "earn-x", GUIDE, "Texas Instruments kept its outlook.", "not word for word"),
+    ("fomc_tone", "fomc-x", {"direction": "hawkish", "source": 1}, TONE_P, "not word for word"),
+    # The quote is there but does not say it.
+    ("guidance", "earn-x", {**GUIDE, "direction": "lowered"}, GUIDE_P, "does not state"),
+    ("guidance", "earn-x", {"direction": "raised", "source": 1, "quote": "Texas Instruments raised prices"},
+     "Texas Instruments raised prices for analog chips.", "does not state"),     # raised, but not the outlook
+    ("guidance", "earn-x", {"direction": "raised", "source": 1, "quote": "the company did not raise its outlook"},
+     "As feared, the company did not raise its outlook.", "does not state"),     # negated
+    ("fomc_tone", "fomc-x", {**TONE, "direction": "dovish"}, TONE_P, "does not state"),
+    ("fomc_tone", "fomc-x", {"direction": "hawkish", "source": 1, "quote": "The statement was not hawkish"},
+     "The statement was not hawkish, officials said.", "does not state"),
+    ("fomc_tone", "fomc-x", {"direction": "hawkish", "source": 1, "quote": "Officials signalled fewer cuts"},
+     "Officials signalled fewer cuts next year.", "does not state"),            # a reading, not the word
+    ("fomc_tone", "fomc-x", {"direction": "stern", "source": 1, "quote": "Investors read the statement as hawkish"},
+     TONE_P, "is not one of"),
+])
+def test_guidance_and_tone_need_a_quote_from_their_source_that_states_them(withcpi, key, event, given, passage, why):
+    got, ref = _sourced(withcpi, _ex(event, **{key: given}), _ps(withcpi, passage))
+    assert got == {} and len(ref) == 1 and why in ref[0]["detail"], (got, ref)
+    # The refusal names the rule, never the refused direction.
+    assert given["direction"] not in ref[0]["detail"] or given["direction"] in ("raised",) and "raised" not in ref[0]["detail"]
+
+
+@pytest.mark.parametrize("given,passage", [
+    ({"direction": "maintained", "source": 1, "quote": "reaffirmed its annual forecast"},
+     "The chipmaker reaffirmed its annual forecast."),
+    ({"direction": "not_given", "source": 1, "quote": "did not provide guidance for the quarter"},
+     "The company did not provide guidance for the quarter."),
+    ({"direction": "withdrawn", "source": 1, "quote": "withdrew its full-year outlook"},
+     "The company withdrew its full-year outlook."),
+])
+def test_each_guidance_direction_is_accepted_when_its_quote_states_it(withcpi, given, passage):
+    got, ref = _sourced(withcpi, _ex("earn-x", guidance=given), _ps(withcpi, passage))
+    assert got == {"earn-x": {"guidance": given}} and ref == []
+
+
+def test_as_expected_needs_the_words_as_expected(withcpi):
+    t = {"direction": "as_expected", "source": 1, "quote": "The Fed held rates steady, as widely expected"}
+    got, _ = _sourced(withcpi, _ex("fomc-x", fomc_tone=t), _ps(withcpi, "The Fed held rates steady, as widely expected."))
+    assert got == {"fomc-x": {"fomc_tone": t}}
 
 
 @pytest.fixture(scope="module")
@@ -214,18 +271,70 @@ def test_expectation_words_need_a_validated_consensus_and_must_agree_with_code(f
 
 
 def test_beat_and_missed_follow_codes_reading_and_guidance_and_tone_words_need_their_source(full):
+    ps = _ps(full, GUIDE_P, TONE_P)
     beat = _ex("earn-x", what_happened="The company beat estimates {{source:1}}.")
     assert _errs(full, beat, [], "expectation_words") == []
     missed = _ex("earn-x", what_happened="The company missed estimates {{source:1}}.")
     assert _errs(full, missed, [], "expectation_words")
     raised = "The company raised its outlook for the year {{source:1}}."
-    assert _errs(full, _ex("earn-x", what_happened=raised), [], "guidance_words")
-    assert _errs(full, _ex("earn-x", what_happened=raised, guidance={"direction": "raised", "source": 1}), [],
-                 "guidance_words") == []
+    assert _errs(full, _ex("earn-x", what_happened=raised), ps, "guidance_words")
+    assert _errs(full, _ex("earn-x", what_happened=raised, guidance=GUIDE), ps, "guidance_words") == []
+    # A guidance with no quote from its source is refused, and so are the words that lean on it.
+    assert _errs(full, _ex("earn-x", what_happened=raised, guidance={"direction": "raised", "source": 1}), ps,
+                 "guidance_words")
     hawk = "The statement read as hawkish {{source:1}}."
-    assert _errs(full, _ex("fomc-x", what_happened=hawk), [], "tone_words")
-    assert _errs(full, _ex("fomc-x", what_happened=hawk, fomc_tone={"direction": "hawkish", "source": 1}), [],
-                 "tone_words") == []
+    assert _errs(full, _ex("fomc-x", what_happened=hawk), ps, "tone_words")
+    assert _errs(full, _ex("fomc-x", what_happened=hawk, fomc_tone=TONE), ps, "tone_words") == []
+    assert _errs(full, _ex("fomc-x", what_happened=hawk, fomc_tone={"direction": "hawkish", "source": 1}), ps,
+                 "tone_words")
+
+
+@pytest.mark.parametrize("text", [
+    "Core prices rose faster than economists had predicted {{source:1}}.",
+    "Core prices came in hotter than projected {{source:1}}.",
+    "The release surprised markets to the upside {{source:1}}.",
+    "Core prices rose above what economists polled by Reuters looked for {{source:1}}.",
+])
+def test_an_expectation_in_other_words_still_needs_a_validated_consensus(full, text):
+    ps = _ps(full, PASSAGE)
+    assert _errs(full, _ex(what_happened=text), ps, "expectation_words")              # proxy only: refused
+    assert _errs(full, _ex(what_happened=text, consensus=GOOD_C), None, "expectation_words")   # refused consensus
+    # Quoted, cited and accepted (actual 0.4 against 0.3, above): allowed, and the direction agrees.
+    assert _errs(full, _ex(what_happened=text, consensus=GOOD_C), ps, "expectation_words") == []
+    low = text.replace("faster", "slower").replace("hotter", "cooler").replace("upside", "downside").replace(
+        "above", "below")
+    assert _errs(full, _ex(what_happened=low, consensus=GOOD_C), ps, "expectation_words")   # disagrees with code
+
+
+def test_a_refused_consensus_guidance_or_tone_is_stored_nowhere_in_the_render(full):
+    from mca.brief import consensus
+
+    ps = _ps(full, PASSAGE, GUIDE_P, TONE_P)
+    bad_c = {**GOOD_C, "value": 0.37, "quote": "expected core prices to rise 0.37% in October"}
+    bad_g = {"direction": "lowered", "source": 1, "quote": "zqx guidance quote"}
+    bad_t = {"direction": "dovish", "source": 1, "quote": "zqx tone quote"}
+    d = _draft(full, [_ex(consensus=bad_c), _ex("earn-x", guidance=bad_g), _ex("fomc-x", fomc_tone=bad_t)])
+    r = render(d, full)
+    v = validate(d, full, r, passages=ps)
+    assert v["sourced"] == {} and len([w for w in v["warnings"] if w["rule"].endswith("_refused")]) == 3
+    stored = consensus.recompute(r.to_dict(), full, v["sourced"])
+    text = json.dumps(stored) + json.dumps(v)
+    for x in ("0.37", "zqx", "lowered", "dovish"):
+        assert x not in text, x
+    for ex in stored["explainers"]:
+        assert not {"consensus", "guidance", "fomc_tone"} & set(ex)
+        assert ex["code"].get("consensus") is None and ex["code"]["guidance"] is None and ex["code"]["fomc_tone"] is None
+    # Accepted: kept under code only, numbered as the render numbers its sources, with its quote.
+    d = _draft(full, [_ex(consensus=GOOD_C), _ex("earn-x", guidance=GUIDE), _ex("fomc-x", fomc_tone=TONE)])
+    r = render(d, full)
+    v = validate(d, full, r, passages=ps)
+    stored = consensus.recompute(r.to_dict(), full, v["sourced"])
+    by = {ex["event"]: ex for ex in stored["explainers"]}
+    assert not {"consensus", "guidance", "fomc_tone"} & set(by["cpi-x"])
+    assert by["cpi-x"]["code"]["consensus"]["quote"] == GOOD_C["quote"]
+    raw = {ex["event"]: ex for ex in r.to_dict()["explainers"]}        # the Rendered itself is left as it was
+    assert by["earn-x"]["code"]["guidance"] == {**GUIDE, "source": raw["earn-x"]["guidance"]["source"]}
+    assert by["fomc-x"]["code"]["fomc_tone"]["quote"] == TONE["quote"]
 
 
 def test_the_page_values_are_recomputed_against_a_validated_consensus(full):

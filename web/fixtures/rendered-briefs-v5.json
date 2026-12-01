@@ -159,7 +159,8 @@
       "guidance": null,
       "fomc_tone": {
        "direction": "hawkish",
-       "source": 3
+       "source": 3,
+       "quote": "investors read the Fed's statement as hawkish"
       },
       "what_happened": "In this made-up market, the Fed held rates and signalled patience on cuts {{source:3}}.",
       "why_it_mattered": "The statement read hawkish to the story's author {{source:3}}."
@@ -169,7 +170,8 @@
       "consensus": null,
       "guidance": {
        "direction": "raised",
-       "source": 4
+       "source": 4,
+       "quote": "ADI raised its outlook for the next quarter"
       },
       "fomc_tone": null,
       "what_happened": "In this made-up market, ADI reported its quarter and raised its outlook {{source:4}}.",
@@ -185,6 +187,14 @@
     {
      "url": "https://example.com/synthetic/claims-preview",
      "text": "In this made-up story, forecasters looked for about 230,000 claims."
+    },
+    {
+     "url": "https://example.com/synthetic/fed-statement",
+     "text": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
+    },
+    {
+     "url": "https://example.com/synthetic/adi-results",
+     "text": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."
     }
    ],
    "rendered": {
@@ -782,14 +792,6 @@
     "explainers": [
      {
       "event": "cpi-2026-02-25",
-      "consensus": {
-       "value": 0.3,
-       "units": "%",
-       "source": 1,
-       "quote": "economists expected core prices to rise 0.3% last month"
-      },
-      "guidance": null,
-      "fomc_tone": null,
       "what_happened": [
        {
         "text": "In this made-up market, core prices rose faster than forecasters expected "
@@ -931,9 +933,6 @@
      },
      {
       "event": "jobs-2026-02-25",
-      "consensus": null,
-      "guidance": null,
-      "fomc_tone": null,
       "what_happened": [
        {
         "text": "In this made-up market, the jobs report was released in the morning "
@@ -979,14 +978,6 @@
      },
      {
       "event": "jobless-claims-2026-02-25",
-      "consensus": {
-       "value": 225000,
-       "units": "claims",
-       "source": 2,
-       "quote": "forecasters looked for about 225,000 claims"
-      },
-      "guidance": null,
-      "fomc_tone": null,
       "what_happened": [
        {
         "text": "In this made-up market, weekly jobless claims were reported "
@@ -1032,12 +1023,6 @@
      },
      {
       "event": "fomc-2026-02-25",
-      "consensus": null,
-      "guidance": null,
-      "fomc_tone": {
-       "direction": "hawkish",
-       "source": 3
-      },
       "what_happened": [
        {
         "text": "In this made-up market, the Fed held rates and signalled patience on cuts "
@@ -1079,18 +1064,13 @@
        "guidance": null,
        "fomc_tone": {
         "direction": "hawkish",
-        "source": 3
+        "source": 3,
+        "quote": "investors read the Fed's statement as hawkish"
        }
       }
      },
      {
       "event": "earnings-adi-2026-02-24",
-      "consensus": null,
-      "guidance": {
-       "direction": "raised",
-       "source": 4
-      },
-      "fomc_tone": null,
       "what_happened": [
        {
         "text": "In this made-up market, ADI reported its quarter and raised its outlook "
@@ -1132,7 +1112,8 @@
        "steps": null,
        "guidance": {
         "direction": "raised",
-        "source": 4
+        "source": 4,
+        "quote": "ADI raised its outlook for the next quarter"
        },
        "fomc_tone": null
       }
@@ -1168,13 +1149,15 @@
      "fomc-2026-02-25": {
       "fomc_tone": {
        "direction": "hawkish",
-       "source": 3
+       "source": 3,
+       "quote": "investors read the Fed's statement as hawkish"
       }
      },
      "earnings-adi-2026-02-24": {
       "guidance": {
        "direction": "raised",
-       "source": 4
+       "source": 4,
+       "quote": "ADI raised its outlook for the next quarter"
       }
      }
     },
@@ -15751,7 +15734,8 @@
       "guidance": null,
       "fomc_tone": {
        "direction": "hawkish",
-       "source": 3
+       "source": 3,
+       "quote": "investors read the Fed's statement as hawkish"
       },
       "what_happened": "In this made-up market, the Fed held rates and signalled patience on cuts {{source:3}}.",
       "why_it_mattered": "The statement read hawkish to the story's author {{source:3}}."
@@ -15761,7 +15745,8 @@
       "consensus": null,
       "guidance": {
        "direction": "raised",
-       "source": 4
+       "source": 4,
+       "quote": "ADI raised its outlook for the next quarter"
       },
       "fomc_tone": null,
       "what_happened": "In this made-up market, ADI reported its quarter and raised its outlook {{source:4}}.",
@@ -15777,6 +15762,14 @@
     {
      "url": "https://example.com/synthetic/claims-preview",
      "text": "In this made-up story, forecasters looked for about 230,000 claims."
+    },
+    {
+     "url": "https://example.com/synthetic/fed-statement",
+     "text": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."
+    },
+    {
+     "url": "https://example.com/synthetic/adi-results",
+     "text": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."
     }
    ],
    "rendered": {
@@ -16374,14 +16367,6 @@
     "explainers": [
      {
       "event": "cpi-2026-02-25",
-      "consensus": {
-       "value": 0.35,
-       "units": "%",
-       "source": 1,
-       "quote": "economists expected core prices to rise 0.35% last month"
-      },
-      "guidance": null,
-      "fomc_tone": null,
       "what_happened": [
        {
         "text": "In this made-up market, core prices rose faster than forecasters expected "
@@ -16537,9 +16522,6 @@
      },
      {
       "event": "jobs-2026-02-25",
-      "consensus": null,
-      "guidance": null,
-      "fomc_tone": null,
       "what_happened": [
        {
         "text": "In this made-up market, the jobs report was released in the morning "
@@ -16585,14 +16567,6 @@
      },
      {
       "event": "jobless-claims-2026-02-25",
-      "consensus": {
-       "value": 225000,
-       "units": "claims",
-       "source": 2,
-       "quote": "forecasters looked for about 225,000 claims"
-      },
-      "guidance": null,
-      "fomc_tone": null,
       "what_happened": [
        {
         "text": "In this made-up market, weekly jobless claims were reported "
@@ -16638,12 +16612,6 @@
      },
      {
       "event": "fomc-2026-02-25",
-      "consensus": null,
-      "guidance": null,
-      "fomc_tone": {
-       "direction": "hawkish",
-       "source": 3
-      },
       "what_happened": [
        {
         "text": "In this made-up market, the Fed held rates and signalled patience on cuts "
@@ -16685,18 +16653,13 @@
        "guidance": null,
        "fomc_tone": {
         "direction": "hawkish",
-        "source": 3
+        "source": 3,
+        "quote": "investors read the Fed's statement as hawkish"
        }
       }
      },
      {
       "event": "earnings-adi-2026-02-24",
-      "consensus": null,
-      "guidance": {
-       "direction": "raised",
-       "source": 4
-      },
-      "fomc_tone": null,
       "what_happened": [
        {
         "text": "In this made-up market, ADI reported its quarter and raised its outlook "
@@ -16738,7 +16701,8 @@
        "steps": null,
        "guidance": {
         "direction": "raised",
-        "source": 4
+        "source": 4,
+        "quote": "ADI raised its outlook for the next quarter"
        },
        "fomc_tone": null
       }
@@ -16774,13 +16738,15 @@
      "fomc-2026-02-25": {
       "fomc_tone": {
        "direction": "hawkish",
-       "source": 3
+       "source": 3,
+       "quote": "investors read the Fed's statement as hawkish"
       }
      },
      "earnings-adi-2026-02-24": {
       "guidance": {
        "direction": "raised",
-       "source": 4
+       "source": 4,
+       "quote": "ADI raised its outlook for the next quarter"
       }
      }
     },

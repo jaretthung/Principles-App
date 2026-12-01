@@ -106,8 +106,14 @@ def _check_v5(f):
         assert code["jobs"]["basis"] == "proxy" and code["jobless-claims"]["basis"] == "proxy"      # proxy
         refused = [w for w in b["validator"]["warnings"] if w["rule"] == "consensus_refused"]
         assert [w["where"].split(".")[1].split("-20")[0] for w in refused] == ["jobless-claims"]   # refused
-        assert code["earnings-adi"]["guidance"] == {"direction": "raised", "source": 4}            # guidance
-        assert code["fomc"]["fomc_tone"]["direction"] == "hawkish"                                 # FOMC tone
+        assert code["earnings-adi"]["guidance"] == {"direction": "raised", "source": 4,            # guidance
+                                                    "quote": "ADI raised its outlook for the next quarter"}
+        assert code["fomc"]["fomc_tone"]["direction"] == "hawkish" and code["fomc"]["fomc_tone"]["quote"]  # tone
+        # Only accepted data is stored: no explainer keeps the writer's raw consensus, guidance or tone, and the
+        # refused claims consensus (225,000) is nowhere in the render.
+        assert not any({"consensus", "guidance", "fomc_tone"} & set(e) for e in b["rendered"]["explainers"])
+        stored = json.dumps(b["rendered"]) + json.dumps(b["validator"])
+        assert "225,000" not in stored and "225000" not in stored
         assert code["cpi"]["basis"] == "consensus" and code["cpi"]["direction"]["word"] == "above"  # consensus
     ordinary, guard = (rows[k]["rendered"]["explainers"][0]["code"] for k in ("ordinary", "guard"))
     assert {"fits", "against", "flat"} <= {s["verdict"] for s in ordinary["steps"]} and "guard" not in ordinary

@@ -209,8 +209,10 @@ and the chain directions.
 "explainers": [ { "event": <id enum: today's explainer ids>,
                   "consensus": null | {"value": number, "units": <enum: the headline's units>, "source": N,
                                        "quote": "<verbatim, at most 25 words>"},
-                  "guidance":  null | {"direction": "raised"|"maintained"|"lowered"|"withdrawn"|"not_given", "source": N},   (earnings)
-                  "fomc_tone": null | {"direction": "hawkish"|"dovish"|"as_expected", "source": N},                          (FOMC)
+                  "guidance":  null | {"direction": "raised"|"maintained"|"lowered"|"withdrawn"|"not_given", "source": N,
+                                       "quote": "<verbatim, at most 25 words>"},                                          (earnings)
+                  "fomc_tone": null | {"direction": "hawkish"|"dovish"|"as_expected", "source": N,
+                                       "quote": "<verbatim, at most 25 words>"},                                          (FOMC)
                   "what_happened": "<two to four sentences, {{source:N}} on each>",
                   "why_it_mattered": "<one or two sentences; an unconfirmed cause stays 'same-day candidate, not confirmed'>" } ]
 "sources"[i].about: [explainer or card ids]   (each source tied to at least one: the page shows gists per event and per card)
@@ -234,17 +236,29 @@ and the chain directions.
    - its units match the headline's;
    - the release has an actual.
 3. **Expectation words.**
+   - Any claim about what was looked for beforehand: expect*, consensus, forecast*, estimates, "than estimated",
+     anticipat*, predict*, projected/projections, surpris*, "looked for", "called for", economists, analysts,
+     forecasters, polled, surveyed, "survey of", "than priced", beat, missed. Wide on purpose (the reviewer,
+     2026-12-01): a missed claim reaches the page, a false one costs a rewrite.
    - They are allowed only in an explainer whose consensus is validated, or with Finnhub's estimate for earnings.
    - The direction word must agree with the code's sign.
    - "Beat" and "missed" are for earnings only.
 4. **The proxy is never a consensus.** With basis `proxy`, every expectation word is refused.
-5. **Guidance and FOMC tone.** "Raised", "lowered" and "cut guidance" need a sourced `guidance`. "Hawkish" and
-   "dovish" need a sourced `fomc_tone`. FOMC is judged only with a sourced tone.
+5. **Guidance and FOMC tone.** The same evidence as a consensus: the source exists and the quote is a verbatim
+   substring of a passage from that source's URL. The quote must also state the claim, not negated in the few
+   words before it ("did not raise" is no raise): for guidance, raised / lowered / maintained / withdrawn words
+   with an outlook word (guidance, outlook, forecast, full-year ...), or "no guidance" for `not_given`; for the
+   tone, "hawkish", "dovish", or "as expected" / "in line with expectations". Otherwise it is refused with a
+   warning, as a consensus is. "Raised", "lowered" and "cut guidance" in the text need an accepted `guidance`;
+   "hawkish" and "dovish" an accepted `fomc_tone`. FOMC is judged only with an accepted tone. A refusal's detail
+   names the rule, never the refused value.
 6. **The rest stays as today:** no model-typed numbers, gists in the model's own words, and `about` must name an
    existing id.
 
 The renderer then recomputes direction and verdicts against a validated consensus. The page shows the rendered
-values when present.
+values when present. The stored render keeps only accepted data: the writer's raw `consensus`, `guidance` and
+`fomc_tone` are removed from each explainer, and what was accepted is under its `code` (numbered as the render
+numbers its sources, with its quote), so a refused value is in no column the page reads.
 
 ### The switch, the budget and the cost (E4)
 
@@ -259,7 +273,12 @@ values when present.
   brief-draft/4 without explainers (`send.plan_requests`), so it still gets its brief. `explainers_plan` in the run
   report says which, and why.
 - **Cost.** `cost.estimate` adds, per explainer, research notes (300 / 1,200 tokens), notes read by the writer (250 /
-  1,000) and its entry (250 / 600), low / high; guesses until a paid /5 run measures them. A typical day (2 releases
+  1,000) and its entry (250 / 600), low / high; guesses until a paid /5 run measures them. Searches: the high case
+  is the request's `max_uses` for the whole research turn. A paused turn is resumed with `max_uses` less the
+  searches already billed, and not resumed once they reach it (before: each of the four calls could search
+  `max_uses` again). Searches Claude runs from code (dynamic filtering) do not count against `max_uses`, so one
+  call can still pass it: spend is settled from the searches billed. A second paid attempt for a day is checked
+  with the day's spend so far (earlier runs, and reservations never settled) against the $6 day. A typical day (2 releases
   and 3 company results): high $3.24 with 1 card, $3.76 with 3, $4.33 with 5, $4.82 with 8 (30 searches), against
   $1.55 to $3.14 for /4. Paid attempts stay at two a day.
 - **Saved.** The nightly writer saves /5 with the research's cited passages, so a consensus is checked against its
