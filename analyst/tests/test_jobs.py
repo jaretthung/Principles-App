@@ -922,3 +922,11 @@ def test_the_daily_pack_carries_conditions_and_surprises_and_a_reanalysis_keeps_
     assert [r["series"] for r in cpi["outcome"]["rows"]] == ["CPIAUCSL", "CPILFESL"]
     assert cpi["outcome"]["rows"][1]["first_print"] == sur["items"][1]["first_print"]
     assert ex == json.loads(json.dumps(ex)) and store.load_pack(day)["event_explainers"] == ex
+
+
+def test_the_alpha_vantage_key_reaches_only_the_earnings_backfill():
+    from pathlib import Path
+
+    wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text()
+    assert "earnbackfill]" in wf and wf.count("ALPHAVANTAGE_API_KEY") == 2       # the one line below
+    assert "ALPHAVANTAGE_API_KEY: ${{ inputs.task == 'earnbackfill' && secrets.ALPHAVANTAGE_API_KEY || '' }}" in wf

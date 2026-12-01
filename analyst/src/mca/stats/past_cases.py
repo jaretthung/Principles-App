@@ -171,14 +171,15 @@ def _event_on(p: Panel, t: str, day: pd.Timestamp, prev: pd.Timestamp | None, ow
 
 
 def _eps(r) -> dict:
-    """The stored EPS against Finnhub's estimate for an earnings event (no model)."""
+    """The stored EPS against its own source's estimate for an earnings event (no model)."""
     act, est = eps.num(r.get("actual")), eps.num(r.get("expected"))
     _, word = eps.direction(act, est)
     missing = ("no EPS stored for this report" if act is None else
                "no estimate stored for this report" if est is None else None)
-    return {"eps_actual": act, "eps_estimate": est, "direction": word, "label": eps.LABELS[word],
-            "threshold": eps.THRESHOLD, "source": eps.SOURCE[0], "source_url": eps.SOURCE[1],
-            "estimate_note": eps.ESTIMATE_NOTE, "eps_note": eps.EPS_NOTE, "missing": missing}
+    src = eps.source_info(r.get("source"))
+    return {"eps_actual": act, "eps_estimate": est, "direction": word, "label": src["labels"][word],
+            "threshold": eps.THRESHOLD, "source": src["label"], "source_url": src["url"],
+            "estimate_note": src["estimate_note"], "eps_note": src["eps_note"], "missing": missing}
 
 
 def _reaction(event: dict, case_day: str, move: dict) -> dict:

@@ -6,7 +6,7 @@ whose first reacting session is the pack's day, plus today's after-close reports
 - glossary: static teaching text from explainers.toml (what it is, who publishes it, when, why it matters,
   and the numbers markets watch first);
 - outcome: the release's first print, the previous print and its revision (from the surprise table's ALFRED
-  vintages), or a company's EPS against Finnhub's estimate;
+  vintages), or a company's EPS against its own source's estimate (Finnhub, or a backfilled source);
 - expectations and direction: above, below or in line with the basis, with its threshold. For a macro
   release the basis is the surprise table's naive proxy, which is never called a consensus or an
   expectation; for earnings it is Finnhub's EPS estimate, named as such;
@@ -70,8 +70,6 @@ UNITS_WORDS = {
 PERIOD = {"A191RL1Q225SBEA": "quarter", "ICSA": "week"}
 OPPOSITE = {"stronger": "weaker", "weaker": "stronger", "hotter": "cooler", "cooler": "hotter"}
 JOBS_SECOND = ("UNRATE", -1)   # a higher unemployment rate is a weaker reading: mixed when it disagrees
-EARNINGS_SOURCE = eps.SOURCE
-EPS_NOTE = eps.EPS_NOTE
 
 
 @cache
@@ -359,18 +357,18 @@ def _earnings(entry: dict, e: dict, mv: _Moves, sp, p) -> dict:
     name = f"{company} ({tk}) quarterly results" if company != tk else f"{tk} quarterly results"
     out: dict = {"ticker": tk, "name": f"{name}, {q.group(1)}" if q else name}
     act, est = _num(e.get("actual")), _num(e.get("expected"))
-    out["outcome"] = {"headline": "EPS", "eps_actual": act, "eps_estimate": est, "eps_note": EPS_NOTE,
+    info = eps.source_info(e.get("source"))
+    out["outcome"] = {"headline": "EPS", "eps_actual": act, "eps_estimate": est, "eps_note": info["eps_note"],
                       "revenue_actual": None, "revenue_estimate": None,
                       "revenue_note": "not stored yet (the calendar table has no revenue columns)",
                       "missing": [] if act is not None else [{"series": "EPS", "name": "EPS", "reason": "no actual stored yet"}]}
-    src, url = EARNINGS_SOURCE
     if est is None:
         out["expectations"] = {"basis": "none", "note": "no estimate stored"}
     else:
         out["expectations"] = {"basis": "provider_estimate", "value": est, "units": "EPS, dollars per share",
-                               "source": src, "source_url": url, "note": eps.ESTIMATE_NOTE}
+                               "source": info["label"], "source_url": info["url"], "note": info["estimate_note"]}
     r, word = eps.direction(act, est)
-    out["direction"] = {"word": word, "label": eps.LABELS[word], "reading": None, "threshold": eps.THRESHOLD}
+    out["direction"] = {"word": word, "label": info["labels"][word], "reading": None, "threshold": eps.THRESHOLD}
     subs = {"$stock": tk if p.has(tk) else None, "$sector": _sector_fund(p, tk)}
     why = "no EPS against an estimate yet" if r is None else None
     out["chain"] = _chain(entry, r, why, mv, sp, subs)
