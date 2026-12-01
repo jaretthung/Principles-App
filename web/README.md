@@ -82,6 +82,19 @@ Open http://localhost:3000/days.
   - **Past days like this:** what followed similar past days, as the range
     8 in 10 fell within plus the median, beside all days, on one shared scale.
     Fewer than 10 past cases carries a plain warning.
+  - **Similar past days** (`past_cases`, phase 6): up to six single past days,
+    each one case and never a rate. Each case's path from 5 sessions before its
+    day to 20 after is drawn on one chart, lined up on its own day, with
+    today's path to now on the same axes, in % or in usual daily swings. On a
+    market day the benchmark's path is dashed under the chosen case. The list
+    of cases is the control: native radios, so it works by keyboard, and with
+    no script through CSS `:has()`. A click on a line chooses that case too,
+    and `?case=TICKER-YYYY-MM-DD` keeps the choice in the URL. The chosen case
+    shows its move (net of the benchmark on a market day), what was on that
+    day (or "not known" for days older than the event data, never "none"),
+    what came next in swings, why it moved (the pack's cause, a researched one
+    only when its checks passed, or "not researched yet"), and its path in a
+    table.
 
 ## Your call (Phase 3b): the first write path
 

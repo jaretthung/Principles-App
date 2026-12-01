@@ -7,6 +7,7 @@ import { explanationFor } from "@/lib/explanation";
 
 import { Explanation } from "./Explanation";
 import { SimilarTrigger } from "./SimilarTrigger";
+import { PastCases } from "./PastCases";
 import { SplitBar } from "./SplitBar";
 import { Segments } from "./Segments";
 import { WrittenWhy } from "./WrittenBrief";
@@ -105,7 +106,12 @@ export function CardTile({ card, rank, written, withheld = false, date }: CardPr
  * it back, and the evidence waits quietly behind a second gate that opens
  * with the first.
  */
-export function CardDetail({ card, rank, status, written, withheld = false, date, call }: CardProps & { date: string; call?: YourCallProps }) {
+export function CardDetail({ card, rank, status, written, withheld = false, date, call, caseParam }: CardProps & {
+  date: string;
+  call?: YourCallProps;
+  /** ?case=: the past case chosen on the chart. */
+  caseParam?: string | null;
+}) {
   const id = `detail-${cardId(card)}`;
   const lead = card.lead;
   const r = rarityOf(card);
@@ -204,7 +210,6 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           />
         )}
 
-        {/* Room after this for the price chart with past cases marked, when the pack carries it. */}
         {card.similar_trigger && (
           <SimilarTrigger
             trigger={card.similar_trigger}
@@ -214,6 +219,10 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             context={relationOf(card, card.similar_trigger) === "context"}
             flagMeasures={typeset(card.flag_measures)}
           />
+        )}
+
+        {card.past_cases && (
+          <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam} />
         )}
       </WhyGate>
     </article>
