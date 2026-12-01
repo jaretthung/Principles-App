@@ -10,7 +10,7 @@ async function expectNoA11yViolations(page: Page) {
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
-test("a card's panel asks for your call before the explanation; here the form is switched off", async ({ page }) => {
+test("a card's panel puts the cause first, then the move, your call, and the evidence; here the form is switched off", async ({ page }) => {
   await page.goto("/days/2024-10-11?card=size-acn");
   const panel = page.getByTestId("detail-panel");
   const call = panel.getByTestId("your-call");
@@ -19,12 +19,14 @@ test("a card's panel asks for your call before the explanation; here the form is
   await expect(call.getByRole("radio", { name: "Up" })).toBeDisabled();
   await expect(call.getByRole("button", { name: "Record my call" })).toBeDisabled();
   await expect(call.getByTestId("call-fixed")).toHaveText("A recorded call can’t be edited or deleted. To change your mind, record a new one.");
-  // The form comes before the why and what followed similar days.
-  const before = await page.evaluate(() => {
-    const c = document.querySelector('[data-testid="your-call"]')!;
-    return c.compareDocumentPosition(document.querySelector('dialog [data-testid="why-gate"]')!) & Node.DOCUMENT_POSITION_FOLLOWING;
+  // The cause comes first (the owner's order); the call comes before the evidence.
+  const order = await page.evaluate(() => {
+    const all = [...document.querySelectorAll("dialog *")];
+    const at = (sel: string) => all.indexOf(document.querySelector(`dialog ${sel}`)!);
+    return ["[data-testid=why-gate]", "[data-testid=card-numbers]", "[data-testid=your-call]", "[data-testid=why-gate-more]"].map(at);
   });
-  expect(before).toBeTruthy();
+  expect(order.every((i) => i >= 0)).toBe(true);
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
   await expectNoA11yViolations(page);
 });
 

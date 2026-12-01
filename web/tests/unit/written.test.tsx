@@ -216,13 +216,21 @@ describe("the written brief on the page", () => {
     expect(end).not.toContain(`“${gist}”`);
     expect(html(<BriefEnd brief={r} />)).not.toContain("source-gist");
 
-    // A cause that cites source 1 lists its gist once, numbered as the text cites it.
+    // A cause that cites source 1 lists it once, linked and numbered as the text cites it, with its gist.
     const citing = v4.cards.find((c) => [c.reported, c.channel, c.reading].flat().some((s) => s.format === "source" && s.value === 1))!;
     const why = html(<WrittenWhy card={citing} sources={v4.sources} headingId="w" />);
-    expect(textOf(why)).toContain(`The sources, in our words[1] ${v4.sources[0]!.publisher}: ${gist}`);
-    expect(why.match(/cause-gists__n/g)).toHaveLength(1);
-    // Without gists (every stored /3 brief), nothing extra.
-    expect(html(<WrittenWhy card={citing} sources={r.sources} headingId="w" />)).not.toContain("source-gists");
+    const src = v4.sources[0]!;
+    expect(why).toContain(`<a href="${src.url}" rel="noopener noreferrer">“${src.title}”</a>`);
+    expect(textOf(why)).toContain(`[1] ${src.publisher}: “${src.title}”`);
+    expect(textOf(why)).toContain(gist);
+    expect(why.match(/data-testid="cause-source"/g)).toHaveLength(new Set(
+      [citing.reported, citing.channel, citing.reading].flat().filter((s) => s.format === "source").map((s) => s.value),
+    ).size);
+    // Without gists (every stored /3 brief, and the live ones so far), the sources are still listed, linked.
+    const plain = html(<WrittenWhy card={citing} sources={r.sources} headingId="w" />);
+    expect(plain).toContain('data-testid="cause-sources"');
+    expect(plain).toContain(`href="${src.url}"`);
+    expect(plain).not.toContain("cause-source-gist");
   });
 
   it("puts each card's written text above the evidence, joined by id", () => {

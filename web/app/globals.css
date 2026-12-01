@@ -572,6 +572,14 @@ td.n { text-align: right; white-space: nowrap; }
   font-size: var(--step--1);
 }
 .card__cause-label { font-weight: 600; }
+/* Where the tile's cause was reported: publishers in plain text, under the cause. */
+.card__sources {
+  font-size: var(--step--1);
+  color: var(--ink-2);
+  padding-left: calc(var(--space-3) + 3px);
+}
+/* In the panel, the move and its rarity follow the cause, under their own small heading. */
+.card__numbers > h3 { font-size: var(--step-0); }
 .card__cause--reading .card__cause-label,
 .card__cause--candidate .card__cause-label { font-weight: 500; font-style: italic; }
 .explanation {
@@ -1134,16 +1142,18 @@ details.ctx > summary::marker { color: var(--accent); }
   color: var(--ink-2);
   max-width: 70ch;
 }
-/* The cited sources' gists under a cause: small, after the cause, never inside its reported or read block. */
-.cause-gists {
+/* The news behind a cause: each cited source, linked, after the cause and never inside its reported or read block. */
+.cause-sources {
   font-size: var(--step--1);
   color: var(--ink-2);
   max-width: 70ch;
 }
-.cause-gists__label { margin: 0; font-weight: 600; }
-.cause-gists ul { margin: 0.15rem 0 0; padding: 0; list-style: none; }
-.cause-gists li + li { margin-top: 0.15rem; }
-.cause-gists__n { font-variant-numeric: tabular-nums; }
+.cause-sources__label { margin: 0; font-weight: 600; color: var(--ink); }
+.cause-sources ul { margin: 0.15rem 0 0; padding: 0; list-style: none; }
+.cause-sources li { overflow-wrap: anywhere; }
+.cause-sources li + li { margin-top: 0.35rem; }
+.cause-sources__n { font-variant-numeric: tabular-nums; }
+.cause-sources__gist { display: block; }
 .tag {
   display: inline-block;
   font-size: var(--step--1);
@@ -1444,7 +1454,7 @@ html[data-hide-why] .why-gate:not([data-open]) > .why-gate__bar {
 .why-gate__body > .candidates,
 .why-gate__body > .members { margin-top: var(--space-5); }
 /* On the tiles too: the one-line cause waits with the rest. */
-html[data-hide-why] .tile:not([data-revealed]) .card__cause { display: none; }
+html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources) { display: none; }
 
 /* ---------- Your calls page ---------- */
 .site-nav__link { font-size: var(--step--1); font-weight: 600; }

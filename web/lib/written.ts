@@ -179,23 +179,30 @@ export function citedSource(s: Segment, sources: WrittenSource[]): WrittenSource
 }
 
 /**
- * The sources these runs of text cite that carry a gist (brief-draft/4), each
- * once, in the order a reader meets them, with the number the text shows.
+ * The sources these runs of text cite, each once, in the order a reader meets
+ * them, with the number the text shows.
  */
-export function gistsCited(runs: (Segment[] | undefined)[], sources: WrittenSource[]): { n: number; source: WrittenSource & { gist: string } }[] {
+export function sourcesCited(runs: (Segment[] | undefined)[], sources: WrittenSource[]): { n: number; source: WrittenSource }[] {
   const seen = new Set<number>();
-  const out: { n: number; source: WrittenSource & { gist: string } }[] = [];
+  const out: { n: number; source: WrittenSource }[] = [];
   for (const segs of runs) {
     for (const s of Array.isArray(segs) ? segs : []) {
       if (!isCitation(s)) continue;
       const src = citedSource(s, sources);
       const n = s.value as number;
-      if (!src || seen.has(n) || typeof src.gist !== "string" || !src.gist.trim()) continue;
+      if (!src || seen.has(n)) continue;
       seen.add(n);
-      out.push({ n, source: src as WrittenSource & { gist: string } });
+      out.push({ n, source: src });
     }
   }
   return out;
+}
+
+/** The cited sources that carry a gist (brief-draft/4). */
+export function gistsCited(runs: (Segment[] | undefined)[], sources: WrittenSource[]): { n: number; source: WrittenSource & { gist: string } }[] {
+  return sourcesCited(runs, sources).filter(
+    (c): c is { n: number; source: WrittenSource & { gist: string } } => typeof c.source.gist === "string" && c.source.gist.trim() !== "",
+  );
 }
 
 const isHttp = (url: unknown) => typeof url === "string" && /^https?:\/\/[^\s]+$/i.test(url);
