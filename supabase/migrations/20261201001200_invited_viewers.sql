@@ -11,9 +11,9 @@
 --   2. my_access(): 'owner', 'reader' or 'none' for the caller, and nothing about any other account. The page
 --      calls it to choose what to show. can_read() := my_access() in ('owner', 'reader'), so the two agree by
 --      construction; every shared table's read policy uses can_read().
---   3. Column grants: no browser, the owner's included, reads the writer's draft or usage, or a case study's
---      model, usage, cost or full validator; case_studies.validator_ok (migration 1100) carries the one validator
---      field the page shows. BEFORE APPLYING: the front end must select `ok:validator_ok` in place of
+--   3. Column grants: no browser, the owner's included, reads the writer's draft or usage, or the model, usage,
+--      cost or full validator of a case study, an episode or an analogy; case_studies.validator_ok (migration
+--      1100) carries the one validator field the page shows. The page reads no episode or analogy yet. BEFORE APPLYING: the front end must select `ok:validator_ok` in place of
 --      `ok:validator->ok` (web/lib/past-cases.ts), or the page's case-study read fails.
 --   4. journal and agent_messages: per-user reads stay; writes for the owner only. Until now any account could
 --      write unbounded rows there, and a viewer could plant text an agent might read.
@@ -114,6 +114,17 @@ revoke select on case_studies from authenticated;
 grant select (ticker, day, research, sources, validator_ok, research_version, researched_at, hindsight,
               superseded_at, superseded_reason)
     on case_studies to authenticated;
+
+-- episodes and analogies: what they say and their review state, never the model, usage, cost or validator.
+-- Their read policies already show only status 'shown' rows (section 2).
+revoke select on episodes from authenticated;
+grant select (id, slug, title, start_date, end_date, cause, mechanism, aftermath, tags, sources, timeline,
+              instruments, coverage, status, research_version, researched_at, reviewed_at)
+    on episodes to authenticated;
+revoke select on analogies from authenticated;
+grant select (id, slug, theme, episode_id, matches, breaks, anchors, sources, status, research_version,
+              researched_at, reviewed_at)
+    on analogies to authenticated;
 
 -- ============================================================ 4. journal and agent_messages
 do $$

@@ -3,7 +3,7 @@ viewer and an uninvited account that signed up, plus the edge cases of the invit
 
 my_access() says 'owner', 'reader' or 'none', and can_read() agrees with it. The owner and the viewer read every
 shared table; the uninvited account reads none. Nobody's browser reads the writer's draft or usage, or a case
-study's model, usage, cost or full validator. Only the owner writes, and only their own rows; the viewer and the
+study's, episode's or analogy's model, usage, cost or full validator. Only the owner writes, and only their own rows; the viewer and the
 uninvited account write nothing anywhere. The daily job (the table owner) is unaffected."""
 
 import json
@@ -165,6 +165,15 @@ def test_no_browser_reads_the_draft_usage_model_cost_or_full_validator(db, who):
                      "from briefs").fetchone()[0] is not None
     assert c.execute("select ticker, day, research, sources, validator_ok, research_version, researched_at, "
                      "hindsight, superseded_at, superseded_reason from case_studies").fetchone()[4] is True
+    hidden = ("model", "usage", "cost_usd", "validator")
+    for t in ("episodes", "analogies"):     # the same for episodes and analogies (their policies show 'shown' rows)
+        shown = [r[0] for r in c.execute("select attname from pg_attribute where attrelid = %s::regclass "
+                                         "and attnum > 0 and not attisdropped order by attnum", (f"public.{t}",))]
+        assert set(hidden) < set(shown)
+        c.execute(f"select {', '.join(x for x in shown if x not in hidden)} from {t}")
+        for col in (*hidden, "*"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                c.execute(f"select {col} from {t}")
     for sql in ("select draft from briefs", "select usage from briefs", "select * from briefs",
                 "select model from case_studies", "select usage from case_studies", "select cost_usd from case_studies",
                 "select validator from case_studies", "select validator -> 'ok' from case_studies"):
