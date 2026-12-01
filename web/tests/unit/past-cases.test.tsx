@@ -38,8 +38,10 @@ describe("past cases: words", () => {
   it("an old case with no event is not known, never no event", () => {
     expect(eventLine(null, "2018-01-24", "2026-11-24").kind).toBe("unknown");
     expect(eventLine(null, "2026-06-26", "2026-11-24")).toEqual({ kind: "none", text: "No scheduled event or company result stored for that day." });
-    const ev = xlv.items.find((c) => c.event)!;
-    expect(eventLine(ev.event, ev.date, "2026-11-24")).toEqual({ kind: "event", text: "Surveys of Consumers (10:00 ET)" });
+    // Inline: since b3e4051 a fund's case day counts only the major releases, so the refreshed real pack
+    // (run 46553781292) no longer shows XLV's 2026-06-26 survey day.
+    const ev = { date: "2026-06-26", event_key: "UMICH_SENTIMENT", name: "Surveys of Consumers", time_et: "10:00" };
+    expect(eventLine(ev, ev.date, "2026-11-24")).toEqual({ kind: "event", text: "Surveys of Consumers (10:00 ET)" });
   });
 
   it("an earnings day carries its EPS against the estimate, with its source", () => {
