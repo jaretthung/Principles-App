@@ -113,3 +113,26 @@ def test_the_manual_task_is_offered_and_no_model_key_reaches_it():
     key = next(line.strip() for line in wf.splitlines() if line.strip().startswith("ANTHROPIC_API_KEY:"))
     assert "fredterms" not in key                       # the model key's two routes are unchanged
     assert "FRED_API_KEY: ${{ secrets.FRED_API_KEY }}" in wf
+
+
+def test_a_malformed_answer_marks_that_series_and_the_rest_are_read():
+    get, _ = fake_get({
+        ("series", "A"): {"seriess": "not a list"},                     # a string where a list belongs
+        ("series", "B"): ["not", "a", "dict"],
+        ("series", "C"): {"seriess": [{"title": "c", "notes": "Copyright X."}]},
+        ("series/release", "C"): {"releases": [None]},                   # a null where an object belongs
+        ("series", "D"): {"seriess": [{"title": "d", "notes": "Copyright D."}]},
+        ("series/release", "D"): {"releases": [{"name": "r"}]},
+    })
+    res = fredterms.report("k", ["A", "B", "C", "D"], get, pause=0)
+    assert set(res["errors"]) == {"A", "B", "C"}
+    assert all(v.startswith("unexpected answer from FRED") for v in res["errors"].values())
+    assert res["with_terms_wording"] == ["D"]
+
+
+def test_a_json_decode_error_from_fred_is_an_error_for_that_series_only():
+    def get(path, **params):
+        raise ValueError("Expecting value: line 1 column 1 (char 0)")    # what requests raises for a non-JSON body
+
+    r = fredterms.read_series("A", "k", get, pause=0)
+    assert r["error"] == "unexpected answer from FRED (ValueError)"

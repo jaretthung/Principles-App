@@ -51,7 +51,8 @@ def page_text(raw: str) -> str:
 
 
 def read_series(sid: str, key: str, get=None, pause: float = PAUSE) -> dict:
-    """Title, notes and release (with its notes) of one series, and the terms sentences of each."""
+    """Title, notes and release (with its notes) of one series, and the terms sentences of each. A failed call or a
+    malformed answer marks this series as an error; the other series are still read."""
     get = get or (lambda path, **p: fred._get(path, key, **p))
     out: dict = {"id": sid}
     try:
@@ -63,6 +64,9 @@ def read_series(sid: str, key: str, get=None, pause: float = PAUSE) -> dict:
         time.sleep(pause)
     except http.SourceError as e:
         out["error"] = str(e)[:200]
+        return out
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError) as e:   # a malformed answer
+        out["error"] = f"unexpected answer from FRED ({type(e).__name__})"
         return out
     out["terms_in_series_notes"] = terms_sentences(out.get("notes"))
     out["terms_in_release_notes"] = terms_sentences(out["release"].get("notes"))
