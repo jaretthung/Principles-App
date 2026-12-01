@@ -1,4 +1,4 @@
--- Draft: not applied. A wrong case study can be withdrawn, once. Applies after 20261130000800.
+-- Applied 2026-12-01. A wrong case study can be withdrawn, once. Applies after 20261130000800.
 --
 -- The reviewer, 2026-12-01: a case study that passed its checks but is wrong could never be corrected. 0800
 -- refuses every update, 0700 refuses every delete, and the primary key (ticker, day) refuses a second row. The

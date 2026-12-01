@@ -662,6 +662,18 @@ def cmd_cases(a, s) -> int:
     if not cs.enabled():
         print(f"{cs.SWITCH} is not 'on': past-case research is off. Nothing sent, nothing saved.")
         return 0
+    from .brief import nightly
+
+    if not nightly.enabled():
+        # Cases wait for the day's kept brief, and only the writer keeps one: with it off they would never run.
+        print(f"::warning::{nightly.SWITCH} is not 'on': no brief is written, and past cases are researched only "
+              f"after the day's brief is kept, so none is. Nothing reserved, nothing sent.")
+        return 0
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        # Checked before anything is reserved: a reservation then a $0 settle would only add ledger noise.
+        print("::warning::no model key reached this step (on a Manual task: the send box is unticked). "
+              "Nothing reserved, nothing sent; '--dry-run' shows the day's cases without a key.")
+        return 0
 
     def client():
         if not os.environ.get("ANTHROPIC_API_KEY"):
@@ -732,8 +744,8 @@ def cmd_alfred(a, s) -> int:
 
 
 def cmd_earnprobe(a, s) -> int:
-    """Read-only probe: how far back EODHD and Finnhub serve EPS actuals and estimates (about 4 calls; nothing
-    stored). Writes reports/earnprobe.json."""
+    """Read-only probe: how far back EODHD and Finnhub serve EPS actuals and estimates (1 EODHD call, and 20
+    Finnhub calls, one per name and window; nothing stored). Writes reports/earnprobe.json."""
     from .data import earnprobe as ep
     from .data import eodhd, finnhub
 
@@ -745,10 +757,15 @@ def cmd_earnprobe(a, s) -> int:
         res["eodhd"] = {"error": f"{type(e).__name__}: {e}"}
     fin = {}
     for start, end in ep.FINNHUB_WINDOWS:
-        try:
-            fin[start[:4]] = ep.summarise(ep.finnhub_rows(finnhub.earnings(s.finnhub_key, start, end, set(ep.NAMES))))
-        except Exception as e:  # noqa: BLE001 - report and keep probing
-            fin[start[:4]] = {"error": f"{type(e).__name__}: {e}"}
+        frames, errors = [], {}
+        for t in ep.NAMES:
+            try:
+                frames.append(finnhub.earnings(s.finnhub_key, start, end, symbol=t))
+            except Exception as e:  # noqa: BLE001 - report and keep probing
+                errors[t] = f"{type(e).__name__}: {e}"[:200]
+        rows = pd.concat([f for f in frames if f is not None and not f.empty], ignore_index=True) if any(
+            f is not None and not f.empty for f in frames) else pd.DataFrame()
+        fin[f"{start}..{end}"] = {**ep.summarise(ep.finnhub_rows(rows)), "errors": errors}
     res["finnhub"] = fin
     print(json.dumps(res, indent=1))
     Path(a.reports).mkdir(parents=True, exist_ok=True)
@@ -1161,7 +1178,7 @@ def main(argv: list[str] | None = None) -> int:
     al.add_argument("--reports", default="reports")
     al.set_defaults(fn=cmd_alfred)
     ep = sub.add_parser("earnprobe", help="probe: how far back EODHD and Finnhub serve EPS actuals and estimates "
-                                          "(read-only, about 4 calls)")
+                                          "(read-only, about 21 calls)")
     ep.add_argument("--reports", default="reports")
     ep.set_defaults(fn=cmd_earnprobe)
 

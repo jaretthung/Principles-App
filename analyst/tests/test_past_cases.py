@@ -186,10 +186,10 @@ def test_only_the_major_releases_make_a_fund_day_an_event_day(semis, plants):
         assert (got or {}).get("event_key") == want
 
 
-# Keys added after the real fixture was captured (run 46480831387); empty again once evalpacks re-runs and the
-# fixture is refreshed. The snapshot is never edited by hand.
-ADDED_SINCE_FIXTURE = {"item": {"swing_note", "benchmark_check", "benchmark_gap"},
-                       "move": {"index_return", "net_of_index"}, "chart": {"history"}}
+# Keys added after the real fixture was captured (run 46553781292, commit d23c74d); add here when the code
+# grows a key, and empty again once evalpacks re-runs and the fixture is refreshed. The snapshot is never
+# edited by hand.
+ADDED_SINCE_FIXTURE: dict[str, set] = {"item": set(), "move": set(), "chart": set()}
 
 
 def test_the_real_fixture_has_the_shape_the_code_builds_today(panel, plants):

@@ -371,3 +371,41 @@ def test_a_resave_after_research_keeps_the_pack_and_its_brief(tmp_path, day_resu
     i = next(i for c in s.load_pack(day)["cards"] for i in (c.get("past_cases") or {}).get("items", [])
              if (i["ticker"], i["date"]) == (item["ticker"], item["date"]))
     assert i["cause"] is None and i["cause_status"] == cs.NOT_RESEARCHED
+
+
+def _cli_cases(monkeypatch, tmp_path, writer, key):
+    from mca import cli
+
+    monkeypatch.setenv("MCA_CASES", "on")
+    monkeypatch.setenv("MCA_CACHE_DIR", str(tmp_path))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    for name, value in (("MCA_WRITER", writer), ("ANTHROPIC_API_KEY", key)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    monkeypatch.setattr(cs, "run", lambda *a, **k: pytest.fail("nothing may be reserved or sent"))
+    return cli.main(["cases", "2026-12-02", "--nightly", "--reports", str(tmp_path / "reports")])
+
+
+def test_the_cases_step_says_so_and_reserves_nothing_with_the_writer_off_or_no_key(saved, tmp_path, monkeypatch,
+                                                                                   capsys):
+    s, day, _ = saved
+    before = json.dumps(s.brief_state(day), sort_keys=True, default=str)
+    # The writer off: no brief is ever kept, so cases would never run. The log says so in plain words.
+    assert _cli_cases(monkeypatch, tmp_path, writer=None, key="k") == 0
+    assert "MCA_WRITER is not 'on'" in capsys.readouterr().out
+    # MCA_CASES on, the send box unticked (no key): exit before any reservation, not a reservation and a $0 settle.
+    assert _cli_cases(monkeypatch, tmp_path, writer="on", key=None) == 0
+    out = capsys.readouterr().out
+    assert "no model key reached this step" in out and "Nothing reserved" in out
+    assert json.dumps(s.brief_state(day), sort_keys=True, default=str) == before
+
+
+def test_both_cases_steps_see_the_writer_switch():
+    wf = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+    assert "MCA_WRITER: ${{ inputs.task == 'cases' && vars.MCA_WRITER || '' }}" in (wf / "manual.yml").read_text()
+    daily = (wf / "daily.yml").read_text()
+    step = daily[daily.index("- name: Research past cases"):daily.index("- name: Score views")]
+    assert "MCA_WRITER: ${{ vars.MCA_WRITER }}" in step
