@@ -109,3 +109,36 @@ export function configOrError(env: Env = process.env): { config: AppConfig } | {
     throw e;
   }
 }
+
+/**
+ * Where Google sign-in sends the reader back to: this site's own address,
+ * from SITE_URL on the server, never from the request's Host or forwarded
+ * headers or a query parameter, which a request can set to anything.
+ *
+ * Null, and no Google button, when:
+ *   - the app reads fixtures (nobody signs in);
+ *   - SITE_URL is unset or not a plain https address (http only for
+ *     localhost or 127.0.0.1, for development);
+ *   - this is a Vercel preview or development deployment (VERCEL_ENV set
+ *     and not "production"): previews have their own addresses, which are
+ *     not on Supabase's list of allowed return addresses.
+ * Only the origin is kept; a path, query or fragment in SITE_URL is dropped.
+ */
+export function googleOrigin(env: Env = process.env): string | null {
+  const r = configOrError(env);
+  if ("error" in r || r.config.mode !== "supabase") return null;
+  const vercel = env.VERCEL_ENV?.trim();
+  if (vercel && vercel !== "production") return null;
+  const raw = env.SITE_URL?.trim();
+  if (!raw) return null;
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+  if (u.protocol !== "https:" && !(local && u.protocol === "http:")) return null;
+  if (u.username || u.password) return null;
+  return u.origin;
+}

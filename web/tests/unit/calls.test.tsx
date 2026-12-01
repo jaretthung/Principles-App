@@ -10,7 +10,10 @@ vi.mock("next/headers", () => ({ headers: async () => ({ get: () => null }), coo
 const getClaims = vi.fn();
 const insert = vi.fn();
 const from = vi.fn(() => ({ insert }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getClaims }, from }) }));
+// my_access(): the owner unless a test says otherwise.
+const rpc = vi.fn();
+beforeEach(() => { rpc.mockReset(); rpc.mockResolvedValue({ data: "owner", error: null }); });
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getClaims }, from, rpc }) }));
 const getBrief = vi.fn();
 vi.mock("@/lib/briefs", () => ({ getBrief }));
 // The stored day the action looks the card up in: one single-stock card and one pair.
@@ -75,6 +78,18 @@ describe("a call's form", () => {
     const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" target={{ instruments: ["ACN"] }} benchmarks={[]} enabled={false} />);
     expect(html).toContain('data-testid="call-disabled"');
     expect(html).toMatch(/<fieldset class="call__fields" disabled=""/);
+  });
+
+  it("for an invited reader shows the form switched off, with no button, under a line saying calls are the owner's", () => {
+    const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" target={{ instruments: ["ACN"] }} benchmarks={[]} enabled readerOnly />);
+    expect(html).toContain('data-testid="call-reader"');
+    expect(html).toContain("You’re signed in as an invited reader. Making calls is for the app’s owner");
+    expect(html).not.toContain('data-testid="call-disabled"');
+    expect(html).toMatch(/<fieldset class="call__fields" disabled=""/);
+    expect(html).not.toContain("Record my call");
+    expect(html).not.toContain('type="submit"');
+    // The line comes before the form it explains.
+    expect(html.indexOf("call-reader")).toBeLessThan(html.indexOf("<form"));
   });
 
   it("says so when a card has nothing to call", () => {
@@ -213,6 +228,23 @@ describe("the record-a-call action", () => {
     // What the card offers goes through.
     inserting({ data: { id: 4 }, error: null });
     expect(await call({ card: "pair-spy-tlt", instrument: "SPY", direction: "under", benchmark: "tlt" })).toMatchObject({ status: "saved", id: 4 });
+  });
+
+  it("refuses an invited reader, or an account whose access can't be checked, before reading or writing anything", async () => {
+    for (const [k, v] of Object.entries(LIVE)) vi.stubEnv(k, v);
+    getClaims.mockResolvedValue({ data: { claims: { sub: "u", is_anonymous: false } }, error: null });
+    for (const data of ["reader", "none"]) {
+      rpc.mockResolvedValueOnce({ data, error: null });
+      expect(await recordCall({ status: "idle" }, form(GOOD))).toEqual({
+        status: "refused", message: "Making calls is for the app’s owner. This account can read the days and cards, but not record calls.",
+      });
+    }
+    rpc.mockResolvedValueOnce({ data: null, error: { message: "function my_access() does not exist" } });
+    expect(await recordCall({ status: "idle" }, form(GOOD))).toMatchObject({ status: "refused", message: expect.stringMatching(/couldn’t be checked/) });
+    rpc.mockRejectedValueOnce(new Error("fetch failed"));
+    expect(await recordCall({ status: "idle" }, form(GOOD))).toMatchObject({ status: "refused", message: expect.stringMatching(/couldn’t be checked/) });
+    expect(getBrief).not.toHaveBeenCalled();
+    expect(from).not.toHaveBeenCalled();
   });
 });
 

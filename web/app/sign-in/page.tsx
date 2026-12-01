@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { configOrError, readConfig } from "@/lib/config";
+import { configOrError, googleOrigin, readConfig } from "@/lib/config";
 import { currentReader } from "@/lib/auth";
 import { safeNext } from "@/lib/auth-shared";
 import { SignInForm } from "@/components/SignInForm";
-import { signInAction } from "./actions";
+import { googleAction, signInAction } from "./actions";
 
 /** The layout shows a configuration error in place of the page; the title says so too. */
 export function generateMetadata(): Metadata {
@@ -15,9 +15,9 @@ export function generateMetadata(): Metadata {
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; signed_out?: string }>;
+  searchParams: Promise<{ next?: string; signed_out?: string; google?: string }>;
 }) {
-  const { next: rawNext, signed_out } = await searchParams;
+  const { next: rawNext, signed_out, google } = await searchParams;
 
   if (readConfig().mode === "fixtures") {
     return (
@@ -34,5 +34,13 @@ export default async function SignInPage({
   const next = safeNext(rawNext);
   if (await currentReader()) redirect(next);
 
-  return <SignInForm action={signInAction} next={next === "/days" ? undefined : next} signedOut={signed_out === "1"} />;
+  return (
+    <SignInForm
+      action={signInAction}
+      next={next === "/days" ? undefined : next}
+      signedOut={signed_out === "1"}
+      google={googleOrigin() ? googleAction : undefined}
+      googleFailed={google === "failed"}
+    />
+  );
 }

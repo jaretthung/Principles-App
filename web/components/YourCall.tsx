@@ -18,6 +18,12 @@ export interface YourCallProps {
   benchmarks: string[];
   /** False on the synthetic copy: the form shows, disabled, with a note. */
   enabled: boolean;
+  /**
+   * An invited reader: the form shows, disabled and without its button, under
+   * a line saying calls are the owner's. The server refuses a reader's call
+   * too (app/calls/actions.ts), and so does row level security.
+   */
+  readerOnly?: boolean;
 }
 
 const DIRECTION_TEXT = [
@@ -32,7 +38,7 @@ const DIRECTION_TEXT = [
  * form posting to a Server Action, so it works without JavaScript; the
  * database decides whether it is kept.
  */
-export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled }: YourCallProps) {
+export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, readerOnly = false }: YourCallProps) {
   const { instruments } = target;
   const [state, action, pending] = useActionState<CallState, FormData>(recordCall, IDLE);
   const id = useId();
@@ -73,7 +79,7 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled }
     <section className="call" aria-labelledby={`${id}-title`} data-testid="your-call">
       <h3 id={`${id}-title`}>Your call</h3>
       <p className="quiet-line">Before reading why: where does it go from here?</p>
-      {hide !== null && (
+      {hide !== null && !readerOnly && (
         <label className="call__hide">
           <input
             type="checkbox" checked={hide} data-testid="hide-why"
@@ -82,13 +88,17 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled }
           Hide the explanation until I’ve written my call
         </label>
       )}
-      {!enabled && (
+      {readerOnly ? (
+        <p className="call__off" data-testid="call-reader">
+          You’re signed in as an invited reader. Making calls is for the app’s owner, so the form is switched off.
+        </p>
+      ) : !enabled && (
         <p className="call__off" data-testid="call-disabled">
           Calls are recorded only on the live site. This copy shows synthetic data, so the form is switched off.
         </p>
       )}
       <form action={action} className="call__form" noValidate>
-        <fieldset className="call__fields" disabled={!enabled || pending}>
+        <fieldset className="call__fields" disabled={!enabled || readerOnly || pending}>
           <legend className="visually-hidden">Your call</legend>
           {/* The server works out again what this card's call can be about, from the stored pack. */}
           <input type="hidden" name="date" value={date} />
@@ -165,7 +175,9 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled }
           <p className="field__hint" data-testid="call-fixed">
             A recorded call can’t be edited or deleted. To change your mind, record a new one.
           </p>
-          <button type="submit" className="button button--primary">{pending ? "Recording…" : "Record my call"}</button>
+          {!readerOnly && (
+            <button type="submit" className="button button--primary">{pending ? "Recording…" : "Record my call"}</button>
+          )}
         </fieldset>
 
       </form>
