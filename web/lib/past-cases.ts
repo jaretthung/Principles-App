@@ -6,6 +6,7 @@
  * tests read them directly and the server renders the chart with no script.
  */
 import type { CaseEarnings, CaseEvent, CaseWindow, PastCase } from "./types";
+import { CAUSE_TYPES, type Basis, type CauseType, type Segment, type WrittenSource } from "./written";
 import { NA, delta, longDate, mediumDate, num, pct } from "./format";
 
 /** A case's id in the URL (?case=): ticker and day, e.g. "TXN-2018-01-24". */
@@ -131,9 +132,13 @@ export function moveLine(c: PastCase): string {
 export const caseTitle = (c: PastCase) => `${c.ticker}, ${longDate(c.date)}`;
 export const caseShort = (c: PastCase) => `${c.ticker} ${mediumDate(c.date)}`;
 
-// ---------- Research slot: case_studies, read by (ticker, day) ----------
+// ---------- Researched causes: case_studies, read by (ticker, day) ----------
 
-/** A researched past case, as the page may select it (never the model, usage or cost columns). */
+/**
+ * A case_studies row as the page selects it (analyst/schema/past_cases.md,
+ * "Reading the research"): never the model, usage or cost columns.
+ * `superseded_*` come with migration 20261201001000.
+ */
 export interface CaseStudy {
   ticker: string;
   day: string;
@@ -143,26 +148,133 @@ export interface CaseStudy {
   research_version?: string | null;
   researched_at?: string | null;
   hindsight?: boolean | null;
+  superseded_at?: string | null;
+  superseded_reason?: string | null;
+}
+
+/** The columns the page may select, `ok` read out of the validator. Nothing else. */
+export const CASE_STUDY_COLUMNS = [
+  "ticker", "day", "research", "sources", "ok:validator->ok", "research_version", "researched_at", "hindsight",
+  "superseded_at", "superseded_reason",
+] as const;
+
+/** A source the research used. `later`: published more than three days after the day. */
+export interface ResearchSource extends WrittenSource {
+  later: boolean;
+}
+
+/** A researched cause, ready to show: the same parts as a brief card's cause. */
+export interface ResearchedCause {
+  basis: Basis;
+  /** What the sources say, its [N] turned into citations. Empty unless the basis is reported. */
+  reported: Segment[];
+  /** The research's own reading, shown under READING_LABEL. */
+  reading: Segment[];
+  cause_type: CauseType | null;
+  sources: ResearchSource[];
+  /** The date part, YYYY-MM-DD, or null. */
+  researched_at: string | null;
+}
+
+export const RESEARCH_BASIS_TEXT: Record<Basis, string> = {
+  reported: "Cause reported by a cited source",
+  inferred: "Cause inferred, not confirmed by a source",
+  unexplained: "No cause found",
+};
+export const READING_LABEL = "Our reading, not confirmed by a source";
+
+const BASES: readonly string[] = ["reported", "inferred", "unexplained"];
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const httpUrl = (v: unknown): v is string => typeof v === "string" && /^https?:\/\/[^\s]+$/i.test(v);
+const isoDay = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+
+/** Plain text citing sources as [N] (1-based), as segments: a [N] with no such source stays text. */
+export function citedText(text: string, nSources: number): Segment[] {
+  const out: Segment[] = [];
+  for (const part of text.split(/(\[\d+\])/)) {
+    if (!part) continue;
+    const m = /^\[(\d+)\]$/.exec(part);
+    const n = m ? Number(m[1]) : NaN;
+    out.push(n >= 1 && n <= nSources ? { text: part, format: "source", value: n } : { text: part });
+  }
+  return out;
+}
+
+/**
+ * The cause as the page shows it, or null when the record is not in a shape
+ * it can show (then the page says so, and shows none of it). A source with no
+ * web link is kept, unlinked, so the [N] still count from 1.
+ */
+export function researchedCause(research: unknown, sources: unknown, researchedAt: unknown): ResearchedCause | null {
+  if (!isObj(research)) return null;
+  const { basis, reported, reading, cause_type } = research;
+  if (typeof basis !== "string" || !BASES.includes(basis)) return null;
+  if ((reported != null && typeof reported !== "string") || (reading != null && typeof reading !== "string")) return null;
+  const list: ResearchSource[] = (Array.isArray(sources) ? sources : []).map((raw) => {
+    const s = isObj(raw) ? raw : {};
+    return {
+      url: httpUrl(s.url) ? s.url : "",
+      title: typeof s.title === "string" && s.title.trim() ? s.title : "Untitled",
+      publisher: typeof s.publisher === "string" && s.publisher.trim() ? s.publisher : null,
+      published: isoDay(s.date),
+      gist: typeof s.gist === "string" ? s.gist : null,
+      later: s.later === true,
+    };
+  });
+  const rep = basis === "reported" ? (reported ?? "").trim() : "";
+  // A reported cause with nothing that says it would read as an empty claim.
+  if (basis === "reported" && !rep) return null;
+  return {
+    basis: basis as Basis,
+    reported: rep ? citedText(rep, list.length) : [],
+    reading: (reading ?? "").trim() ? citedText((reading as string).trim(), list.length) : [],
+    cause_type: typeof cause_type === "string" && (CAUSE_TYPES as readonly string[]).includes(cause_type) ? cause_type as CauseType : null,
+    sources: list,
+    researched_at: isoDay(researchedAt),
+  };
 }
 
 export type CauseState =
-  | { state: "pack"; cause: unknown }
-  | { state: "researched"; study: CaseStudy }
+  | { state: "researched"; cause: ResearchedCause }
+  | { state: "withdrawn"; reason: string | null }
   | { state: "failed" }
+  | { state: "unreadable" }
   | { state: "none" };
 
-/** Which cause to show: the pack's own wins; a study shows only when its checks passed. */
+/**
+ * Which state a case's cause is in (the pack's attach_research): withdrawn
+ * whatever its checks found; shown only when its checks passed; otherwise the
+ * status, never the research. The pack itself never carries a cause now; one
+ * that does is read the same way.
+ */
 export function causeState(c: PastCase, study: CaseStudy | null | undefined): CauseState {
-  if (c.cause !== null && c.cause !== undefined) return { state: "pack", cause: c.cause };
-  if (!study) return { state: "none" };
-  return study.ok === true ? { state: "researched", study } : { state: "failed" };
+  if (study) {
+    if (study.superseded_at) {
+      const r = typeof study.superseded_reason === "string" ? study.superseded_reason.trim() : "";
+      return { state: "withdrawn", reason: r || null };
+    }
+    if (study.ok !== true) return { state: "failed" };
+    const cause = researchedCause(study.research, study.sources, study.researched_at);
+    return cause ? { state: "researched", cause } : { state: "unreadable" };
+  }
+  if (isObj(c.cause)) {
+    const cause = researchedCause(c.cause, c.cause.sources, c.cause.researched_at);
+    return cause ? { state: "researched", cause } : { state: "unreadable" };
+  }
+  return { state: "none" };
 }
 
 export const CAUSE_STATE_TEXT = {
   none: "Not researched yet.",
   failed: "Researched, but the write-up did not pass the checks, so it is not shown.",
-  researched: "Researched later, with hindsight.",
+  unreadable: "Researched, but the write-up is not in a form this page can show, so it is not shown.",
+  withdrawn: "Researched, then withdrawn as wrong, so it is not shown.",
+  researched: "Researched later, with hindsight",
 } as const;
+
+/** "Researched later, with hindsight, on Dec 1, 2026." */
+export const researchedLine = (c: ResearchedCause) =>
+  `${CAUSE_STATE_TEXT.researched}${c.researched_at ? `, on ${mediumDate(c.researched_at)}` : ""}.`;
 
 // ---------- The aligned chart: sessions −5…+20, % (or usual swings) from the day before ----------
 

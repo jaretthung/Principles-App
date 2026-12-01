@@ -89,9 +89,17 @@ Open http://localhost:3000/days.
     and `?case=TICKER-YYYY-MM-DD` keeps the choice in the URL. The chosen case
     shows its move (net of the benchmark on a market day), what was on that
     day (or "not known" for days older than the event data, never "none"),
-    what came next in swings, why it moved (the pack's cause, a researched one
-    only when its checks passed, or "not researched yet"), and its path in a
-    table. Above that, the instrument's whole price history (`chart.history`,
+    what came next in swings, why it moved, and its path in a table. Why it
+    moved is read from `case_studies` with the reader's own session
+    (`lib/case-studies.ts`), selecting only the columns the analyst's schema
+    lists, never the model, usage or cost. A record that passed its checks is
+    shown like a brief's cause: its basis, what a source reported with the
+    source linked, our reading under its own label, and the sources, each one
+    published more than three days after the day marked "published later".
+    Otherwise only the status shows: "not researched yet", "did not pass the
+    checks", or "withdrawn as wrong" with the reason. If the read fails, every
+    case says "not researched yet". The read needs migration 20261201001000
+    (`superseded_at`, `superseded_reason`). Above that, the instrument's whole price history (`chart.history`,
     each week's close adjusted for splits and dividends, on a log scale when
     every close is above zero) marks every past day
     that moved about as far the same way; the six cases' markers are larger and

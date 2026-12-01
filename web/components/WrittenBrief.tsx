@@ -83,7 +83,7 @@ export function BriefEnd({ brief }: { brief: Rendered }) {
 }
 
 /** A shape per basis, beside its words; the words carry the meaning. */
-function BasisMark({ basis }: { basis: Basis }) {
+export function BasisMark({ basis }: { basis: Basis }) {
   return (
     <svg className={`basis-mark basis-mark--${basis}`} viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
       {basis === "reported" && <circle cx="6" cy="6" r="5" />}

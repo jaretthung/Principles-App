@@ -1,12 +1,13 @@
 import type { CaseWindow, PastCase, PastCases as Cases, PriceHistory as History } from "@/lib/types";
 import { delta, mediumDate } from "@/lib/format";
 import {
-  CAUSE_STATE_TEXT, PLOT, caseKey, caseTitle, causeState, endOf, eventLine, moveLine, outcomeLines,
+  PLOT, caseKey, caseTitle, causeState, endOf, eventLine, moveLine, outcomeLines,
   outcomeWords, pathOf, relationText, scaleFor, selectedIndex, sessionText, tickText, valueText,
   type CaseStudy, type Scale, type Unit,
 } from "@/lib/past-cases";
 import { PastCasesSync } from "./PastCasesSync";
 import { PriceHistory } from "./PriceHistory";
+import { CaseCause } from "./CaseCause";
 
 const UNITS: { unit: Unit; label: string; axis: string }[] = [
   { unit: "pct", label: "% from the day before", axis: "% from the close before the day" },
@@ -38,7 +39,7 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
   date: string;
   headingId: string;
   caseParam?: string | null;
-  /** Researched causes by caseKey, read from case_studies; absent until that read is wired. */
+  /** Researched causes by caseKey, read from case_studies (lib/case-studies.ts). */
   studies?: ReadonlyMap<string, CaseStudy>;
 }) {
   const items = cases.items;
@@ -249,9 +250,7 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
         <div>
           <dt>Why it moved</dt>
           <dd data-testid="case-cause" data-state={cause.state}>
-            {cause.state === "pack" ? <CauseText value={cause.cause} />
-              : cause.state === "researched" ? <><span className="pc-detail__label">{CAUSE_STATE_TEXT.researched}</span>{" "}<CauseText value={cause.study.research} /></>
-              : CAUSE_STATE_TEXT[cause.state]}
+            <CaseCause cause={cause} />
           </dd>
         </div>
       </dl>
@@ -281,13 +280,4 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
       </details>
     </section>
   );
-}
-
-/** A cause from the pack or the research table: plain text when it is text; its shape is not fixed yet. */
-function CauseText({ value }: { value: unknown }) {
-  if (typeof value === "string" && value.trim()) return <>{value}</>;
-  if (value && typeof value === "object" && typeof (value as { text?: unknown }).text === "string") {
-    return <>{(value as { text: string }).text}</>;
-  }
-  return <>Researched; the write-up is not in a form this page can show yet.</>;
 }

@@ -3,16 +3,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import real from "@/fixtures/pack-2026-11-24.real.json";
 import fixtures from "@/fixtures/briefs.json";
 import earningsFixture from "@/fixtures/past-case-earnings.json";
+import caseStudiesFixture from "@/fixtures/case-studies.json";
 import type { Card, PastCase, PastCases as Cases, PriceHistory } from "@/lib/types";
 import {
   CAUSE_STATE_TEXT, PLOT, caseKey, causeState, endOf, eventLine, moveLine, outcomeLines, outcomeWords, pathOf,
   relationText, scaleFor, selectedIndex, sessionText, tickText, valueText, whenText, historyScale, logTicks, historyPath,
-  markerCaseKey, priceText, type CaseStudy,
+  markerCaseKey, priceText, citedText, researchedCause, researchedLine, type CaseStudy,
 } from "@/lib/past-cases";
+import { CASE_STUDY_SELECT, selectRow } from "@/lib/case-studies";
 import { PastCases } from "@/components/PastCases";
 import { MINUS } from "@/lib/format";
 
 const earnings = earningsFixture as unknown as { date: string; card: { ticker: string; past_cases: { items: unknown[] }; chart: { history: PriceHistory } } };
+const studyRows = (caseStudiesFixture as unknown as { rows: Record<string, unknown>[] }).rows;
 const realCards = (real as unknown as { cards: Card[] }).cards;
 const txn = realCards.find((c) => c.lead.subject.startsWith("TXN"))!.past_cases!;
 const xlv = realCards.find((c) => c.lead.subject.startsWith("XLV"))!.past_cases!;
@@ -98,13 +101,48 @@ describe("past cases: words", () => {
     expect(outcomeWords(withCase({ outcome: { ...c.outcome, pending: true } }))).toMatch(/not known yet/);
   });
 
-  it("the cause: the pack's own wins, a study shows only when its checks passed", () => {
-    const study = (ok: boolean | null): CaseStudy => ({ ticker: "TXN", day: "2018-01-24", research: "Guidance cut", sources: [], ok });
+  it("the cause: withdrawn whatever its checks found, shown only when they passed, else only the status", () => {
+    const study = (over: Partial<CaseStudy>): CaseStudy => ({
+      ticker: "TXN", day: "2018-01-24", ok: true, sources: [],
+      research: { basis: "inferred", reported: "", reading: "Guidance was cut", cause_type: "own_results", via: [] }, ...over,
+    });
     expect(causeState(base, undefined)).toEqual({ state: "none" });
-    expect(causeState(base, study(true)).state).toBe("researched");
-    expect(causeState(base, study(false))).toEqual({ state: "failed" });
-    expect(causeState(base, study(null))).toEqual({ state: "failed" });
-    expect(causeState(withCase({ cause: "From the pack" }), study(true))).toEqual({ state: "pack", cause: "From the pack" });
+    expect(causeState(base, study({})).state).toBe("researched");
+    expect(causeState(base, study({ ok: false }))).toEqual({ state: "failed" });
+    expect(causeState(base, study({ ok: null }))).toEqual({ state: "failed" });
+    expect(causeState(base, study({ superseded_at: "2026-12-01T09:00:00Z", superseded_reason: " Wrong week. " })))
+      .toEqual({ state: "withdrawn", reason: "Wrong week." });
+    expect(causeState(base, study({ ok: false, superseded_at: "2026-12-01T09:00:00Z" }))).toEqual({ state: "withdrawn", reason: null });
+    // Passed its checks but not in a shape the page knows: nothing of it is shown.
+    expect(causeState(base, study({ research: "Guidance cut" }))).toEqual({ state: "unreadable" });
+    expect(causeState(base, study({ research: { basis: "reported", reported: "", reading: "x" } }))).toEqual({ state: "unreadable" });
+  });
+
+  it("the research's [N] become citations, and only for a source that exists", () => {
+    expect(citedText("Smelters cut output [1], then more [3].", 2)).toEqual([
+      { text: "Smelters cut output " }, { text: "[1]", format: "source", value: 1 }, { text: ", then more " }, { text: "[3]" }, { text: "." },
+    ]);
+    const c = researchedCause(
+      { basis: "reported", reported: "Cut [1].", reading: "", cause_type: "made_up" },
+      [{ url: "javascript:alert(1)", title: "T", date: "2024-02-23T00:00:00Z", later: true, gist: "G" }],
+      "2026-11-30T23:10:00+00:00",
+    )!;
+    expect(c.cause_type).toBeNull();
+    expect(c.sources[0]).toMatchObject({ url: "", published: "2024-02-23", later: true });
+    expect(c.researched_at).toBe("2026-11-30");
+    expect(researchedLine(c)).toBe("Researched later, with hindsight, on Nov 30, 2026.");
+  });
+
+  it("the page selects only the allowed columns: never the model, usage or cost", () => {
+    expect(CASE_STUDY_SELECT).toBe(
+      "ticker,day,research,sources,ok:validator->ok,research_version,researched_at,hindsight,superseded_at,superseded_reason",
+    );
+    for (const col of ["model", "usage", "cost_usd", "validator"]) expect(CASE_STUDY_SELECT.split(",")).not.toContain(col);
+    const row = selectRow(studyRows[0]!);
+    expect(Object.keys(row).sort()).toEqual([
+      "day", "hindsight", "ok", "research", "research_version", "researched_at", "sources", "superseded_at", "superseded_reason", "ticker",
+    ]);
+    expect(row.ok).toBe(true);
   });
 });
 
@@ -189,15 +227,41 @@ describe("past cases: the section", () => {
     expect(html).not.toContain("past-cases-chart");
   });
 
-  it("a researched case that passed shows its text; one that failed never does", () => {
-    const ok = new Map([[caseKey(base), { ticker: "TXN", day: base.date, research: "Guidance cut", sources: [], ok: true } satisfies CaseStudy]]);
-    const bad = new Map([[caseKey(base), { ticker: "TXN", day: base.date, research: "Guidance cut", sources: [], ok: false } satisfies CaseStudy]]);
-    const yes = text(renderToStaticMarkup(<PastCases cases={txn} date="2026-11-24" headingId="h" studies={ok} />));
-    const no = text(renderToStaticMarkup(<PastCases cases={txn} date="2026-11-24" headingId="h" studies={bad} />));
-    expect(yes).toContain("Guidance cut");
-    expect(yes).toContain(CAUSE_STATE_TEXT.researched);
-    expect(no).not.toContain("Guidance cut");
-    expect(no).toContain(CAUSE_STATE_TEXT.failed);
+  it("each research state, from the fixture rows: only a passed, unwithdrawn record shows any of its text", () => {
+    const cper = cardOn("2024-05-07", "size-cper").past_cases!;
+    const studies = new Map(studyRows.map(selectRow).map((r) => [caseKey({ ticker: r.ticker, date: r.day }), r]));
+    const html = renderToStaticMarkup(<PastCases cases={cper} date="2024-05-07" headingId="h" studies={studies} />);
+    const detail = (key: string) => {
+      const at = html.indexOf(`data-case="${key}"`);
+      return html.slice(at, html.indexOf("</section>", at));
+    };
+    const state = (key: string) => /data-testid="case-cause" data-state="([a-z]+)"/.exec(detail(key))![1];
+    expect(state("CPER-2016-05-09")).toBe("none");
+    expect(state("CPER-2024-02-23")).toBe("researched");
+    expect(state("CPER-2023-12-19")).toBe("researched");
+    expect(state("CPER-2024-04-26")).toBe("researched");
+    expect(state("CPER-2019-09-23")).toBe("failed");
+    expect(state("CPER-2018-03-29")).toBe("withdrawn");
+
+    const reported = text(detail("CPER-2024-02-23"));
+    expect(reported).toContain("Researched later, with hindsight, on Nov 30, 2026.");
+    expect(reported).toContain("Cause reported by a cited source");
+    expect(reported).toContain("Commodity prices");
+    expect(reported).toContain("Our reading, not confirmed by a source");
+    expect(reported).toContain("Example Markets Review: “What moved copper this quarter” , Apr 2, 2024 , published later");
+    expect(reported).toContain("It can support our reading, never a reported cause.");
+    expect(detail("CPER-2024-02-23")).toContain('href="https://example.com/synthetic/smelters-restart-output"');
+    expect(detail("CPER-2024-02-23")).toMatch(/<a class="cite" href="https:\/\/example.com\/synthetic\/smelters-restart-output"[^>]*>\[1\]<\/a>/);
+    expect(text(detail("CPER-2023-12-19"))).toContain("Cause inferred, not confirmed by a source");
+    expect(detail("CPER-2023-12-19")).not.toContain('data-testid="reported"');
+    expect(text(detail("CPER-2024-04-26"))).toContain("No cause found");
+    expect(detail("CPER-2024-04-26")).not.toContain('data-testid="cause-sources"');
+
+    expect(text(detail("CPER-2019-09-23"))).toContain(CAUSE_STATE_TEXT.failed);
+    expect(text(detail("CPER-2018-03-29"))).toContain(`${CAUSE_STATE_TEXT.withdrawn} Why: The cited report was about a tariff decision`);
+    expect(html).not.toContain("must never appear");
+    expect(html).not.toContain("synthetic-model");
+    expect(text(detail("CPER-2016-05-09"))).toContain(CAUSE_STATE_TEXT.none);
   });
 });
 
