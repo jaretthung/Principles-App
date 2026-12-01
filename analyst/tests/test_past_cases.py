@@ -298,3 +298,54 @@ def test_a_case_day_in_a_calm_stretch_carries_the_swing_note(panel, plants):
     assert pc._swing_note(cache, "NVDA", s, just_above, asof) is None
     short = pc.Cache(p.asof(p.dates[pc.SWING_MIN]))                      # too little history: no note
     assert short.calm_cut("NVDA", p.dates[pc.SWING_MIN]) is None
+
+
+def _earnings_case(panel, plants, time_et, on_prior=False, actual=1.10, expected=1.00):
+    """A past case on XLV's gap day with a stored earnings report (that day, or the prior session)."""
+    p, asof, cache, d = _gap_day(panel, plants)
+    prev = p.dates[p.dates.get_loc(d) - 1]
+    ev = pd.DataFrame([{"event_key": "EARNINGS:XLV", "name": "XLV earnings (Q3 2026)", "date": prev if on_prior else d,
+                        "time_et": time_et, "ticker": "XLV", "actual": actual, "expected": expected}])
+    p = replace(p, events=ev)
+    s = cache.get("XLV")
+    event = pc._event_on(p, "XLV", d, prev, own_releases=False)
+    c = {"ticker": "XLV", "date": d, "z": float(s.z[d]), "relation": "own", "group": None, "event": event}
+    return pc._case(cache, p, c, asof, cache.get("SPY")), d
+
+
+def test_an_earnings_past_case_carries_eps_against_finnhubs_estimate_and_the_reaction(panel, plants):
+    case, d = _earnings_case(panel, plants, "bmo")
+    e = case["event"]["earnings"]
+    assert (e["eps_actual"], e["eps_estimate"], e["direction"]) == (1.10, 1.00, "beat")
+    assert e["label"] == "beat Finnhub's estimate" and e["source"] == "Finnhub earnings calendar"
+    assert e["estimate_note"] == "Finnhub's EPS estimate" and e["missing"] is None
+    r = e["reaction"]
+    assert r["session"] == str(d.date()) and "before the open" in r["note"]
+    assert r["return"] == case["move"]["return"] and r["net_return"] == case["move"]["net_return"]
+    # Missed, and in line within half a cent (the explainers' rule).
+    assert _earnings_case(panel, plants, "bmo", actual=0.90)[0]["event"]["earnings"]["direction"] == "missed"
+    assert _earnings_case(panel, plants, "bmo", actual=1.004)[0]["event"]["earnings"]["direction"] == "inline"
+    # No estimate stored: no direction, and the page is told why.
+    e = _earnings_case(panel, plants, "bmo", expected=None)[0]["event"]["earnings"]
+    assert e["direction"] is None and e["label"] is None and e["missing"] == "no estimate stored for this report"
+
+
+def test_an_earnings_reaction_is_the_first_session_after_the_report(panel, plants):
+    # After the prior close: the case day reacted.
+    case, d = _earnings_case(panel, plants, "amc", on_prior=True)
+    r = case["event"]["earnings"]["reaction"]
+    assert r["session"] == str(d.date()) and "after the prior close" in r["note"]
+    # During the session (Finnhub's dmh is stored as 12:00).
+    r = _earnings_case(panel, plants, "12:00")[0]["event"]["earnings"]["reaction"]
+    assert "during the session" in r["note"] and r["return"] is not None
+    # After the case day's own close: that day's move came first, so it is not the reaction.
+    r = _earnings_case(panel, plants, "amc")[0]["event"]["earnings"]["reaction"]
+    assert r["session"] is None and r["return"] is None and "came before the report" in r["note"]
+
+
+def test_a_release_past_case_has_no_earnings_fields(panel, plants):
+    p, _, _, d = _gap_day(panel, plants)
+    ev = pd.DataFrame([{"event_key": "CPI", "name": "CPI", "date": d, "time_et": "08:30", "ticker": None,
+                        "actual": 0.3, "expected": None}])
+    got = pc._event_on(replace(p, events=ev), "XLV", d, None, own_releases=True)
+    assert got["event_key"] == "CPI" and "earnings" not in got

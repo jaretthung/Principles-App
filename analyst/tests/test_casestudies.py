@@ -263,3 +263,15 @@ def test_a_case_is_written_once(tmp_path):
     s.save_case(r)
     with pytest.raises(ValueError, match="never rewritten"):
         s.save_case(r)
+
+
+def test_the_manual_cases_task_gets_the_key_only_with_the_send_box_and_the_switch_on():
+    from pathlib import Path
+
+    wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text()
+    assert "alfred, cases]" in wf
+    key = next(line.strip() for line in wf.splitlines() if line.strip().startswith("ANTHROPIC_API_KEY:"))
+    # Exactly two ways to the key: write with the box, or cases with the box while MCA_CASES is "on".
+    assert key == ("ANTHROPIC_API_KEY: ${{ ((inputs.task == 'write' && inputs.send) || (inputs.task == 'cases' && "
+                   "inputs.send && vars.MCA_CASES == 'on')) && secrets.ANTHROPIC_API_KEY || '' }}")
+    assert "MCA_CASES: ${{ inputs.task == 'cases' && vars.MCA_CASES || '' }}" in wf

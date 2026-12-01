@@ -46,6 +46,8 @@ Each item:
 | `benchmark_check` | null unless the benchmark is SPY, QQQ or DIA. Else the fund against its index on the case day and every window day up to the pack's day, as the day page's benchmark check does (SPY: the index rebuilt from its members on prices up to the pack's day, else FRED's S&P 500; QQQ, DIA: FRED's level): `fund`, `state` (`gap`, `ok`, or `unchecked` when the case day was not compared), `days_compared`, `tolerance` (0.005), `gaps` (`date`, `offset`, `fund_return`, `index_return`, `gap`, `against`), `lines` (the same sentences as the day page's benchmark notice) |
 | `benchmark_gap` | true when `benchmark_check.state` is `gap`: show its `lines` as the notice. On a gap day the benchmark traded away from its holdings (2026-06-26: SPY -0.72%, the S&P 500 -0.05%), so `net_return` and `benchmark_pct` from that day on are off by the gap; when the case day itself is one, **show `net_of_index` in place of `net_return`** |
 | `event` | a stored event that day (`event_key`, `name`, `date`, `time_et`) or null. For a fund or index, only JOBS, CPI, FOMC, PCE, GDP or RETAIL_SALES that day counts. Null for days over ~2 years old means "not known", not "no event" |
+| `event.earnings` | earnings only (`event_key` `EARNINGS:<ticker>`), from the stored calendar row, no model: `eps_actual`, `eps_estimate`, `direction` (`beat`, `missed`, `inline` within half a cent, or null when either number is missing), `label` ("beat Finnhub's estimate"; print this, never decide beat or miss on the page), `threshold`, `source`, `source_url`, `estimate_note` ("Finnhub's EPS estimate": name Finnhub with the word), `eps_note` (Finnhub does not say adjusted or GAAP), `missing` (why there is no direction, or null), and `reaction` below. The same rule as the event explainers' |
+| `event.earnings.reaction` | the stock on the first session that could react to the report: `session` (the case day), `return` and `net_return` (the same numbers as `move`), `benchmark`, `note` ("reported before the open; this day is the first session that could react", "reported after the prior close; ..."). A report after the case day's own close: `session`, `return` and `net_return` are null and `note` says the day's move came before the report. Fits or not, this does not show the report caused the move |
 | `outcome` | `swings_1`, `swings_5`, `swings_20`: the move from the case day's close h sessions on, in its usual daily swings (null if not yet known); `follow`, `give_back` (5 sessions on); `pending` |
 | `window` | `offsets` (-5..+20), `pct` (cumulative % from the prior close), `swings`, `benchmark_pct` (the benchmark on the same sessions), `complete`, `sessions_after` |
 | `cause`, `cause_status` | see "Researched causes" below; until a case is researched, null and "not researched yet" |
@@ -81,6 +83,29 @@ saved after that carries it on every card that lists the case. `cause_status` is
 reading, never a reported cause: a reported cause always cites a source from the day before to three days
 after. The research model is told the day and its move, never what followed. No figures appear in its text;
 the page shows the move from `move` and `window`.
+
+### Reading research the pack does not carry yet (the planner, 2026-12-01: option i)
+
+A stored pack is write-once: a case researched after its day's pack was saved is not in that pack. The page
+reads it from `case_studies` directly, keyed by the past case's `ticker` and `date` (the table's `day`).
+Migration 0700 already lets a signed-in, non-anonymous user select the table (policy `case_studies_read`);
+no new policy is needed. The grant covers every column, so the page must select only these:
+
+```
+select ticker, day, research, sources, validator->'ok' as ok, research_version, researched_at, hindsight
+from case_studies where ticker = $1 and day = $2
+```
+
+Never select `model`, `usage` or `cost_usd` for the page. The rule is the pack's (`attach_research`):
+- no row: `cause_status` "not researched yet";
+- `ok` true: "researched later, with hindsight". Build `cause` as `{...research, label: "Past case, researched
+  later with hindsight", sources: sources[].{url, title, publisher, date, gist, later}, researched_at: the date
+  part, research_version}`, and show it exactly as above;
+- `ok` false or missing: "researched, did not pass the checks". Show the status, never `research`.
+
+When the pack's item already has a `cause` or a "did not pass" status, the pack wins for that day; the table is
+for cases the pack still marks "not researched yet". `hindsight` is always true (a check in the table): say
+"researched later, with hindsight" with every cause.
 
 ## Example
 
