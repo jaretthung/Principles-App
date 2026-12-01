@@ -504,7 +504,6 @@ def word_errors(draft: dict, pack: dict, sourced: dict[str, dict]) -> list[dict]
 # company results of the card's own stock.
 _CITES = re.compile(r"\{\{\s*source\s*:\s*(\d+)")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
-_KINDS = (("expectation", EXPECT), ("guidance", GUIDANCE_WORDS), ("tone", TONE_WORDS))
 # brief-draft/4 and older (the reviewer, 2026-12-01): the writer's prompt never asks about expectation words, and
 # ordinary prose uses them ("the Fed is expected to cut", "analysts cut their price targets", "the company
 # forecast weaker demand", "came as a shock"). Outside the explainers only a claim that compares a result with
@@ -534,8 +533,20 @@ _RESULT_COMPARE = re.compile("|".join(f"(?:{x})" for x in
 _BEAT_MISS = re.compile(r"\b(?:beats?|missed|misses|miss(?:ing)?)\b(?: on\b| (?:[\w'’.-]+ ){0,3}?(?:estimates?|"
                         r"expectations?|forecasts?|consensus|views?|projections?|predictions?|guidance|whispers?)\b)",
                         re.IGNORECASE)
-_IF_4 = re.compile(r"\b(?:[Ww]hether|[Ii]f|[Ww]ill|[Ww]ould|[Cc]ould|may|[Mm]ight|[Ee]xpected to)\b")   # not "May"
-_CLAUSE_4 = re.compile(r"[,;:()—–]")
+# The clause before the match ends at punctuation or a subordinator; "whether" or "if" in it exempts the match
+# ("whether CPI and payrolls beat estimates"), a modal only within its own "and"/"or" part ("inflation would not
+# cool and CPI beat estimates" is a claim) (the reviewer, 2026-12-01).
+_CLAUSE_4 = re.compile(r"[,;:()—–]|\b(?:as|after|because|while|when|since|so|though|before|once|until|instead)\b",
+                       re.IGNORECASE)
+_IF_4 = re.compile(r"\b(?:[Ww]hether|(?<![Ee]ven )[Ii]f)\b")   # not a concessive "even if" (the planner)
+_MODAL_4 = re.compile(r"\b(?:[Ww]ill|[Ww]ould|[Cc]ould|may|[Mm]ight|[Ee]xpected to)\b")   # not the month "May"
+_AND_OR = re.compile(r"\b(?:and|or)\b", re.IGNORECASE)
+
+
+def _forward(before: str) -> bool:
+    """The clause ending at a beat or miss asks or forecasts it rather than reporting it."""
+    clause = _CLAUSE_4.split(before)[-1]
+    return bool(_IF_4.search(clause) or _MODAL_4.search(_AND_OR.split(clause)[-1]))
 
 
 class _Compare4:
@@ -545,11 +556,15 @@ class _Compare4:
     def search(plain: str) -> re.Match | None:
         if m := _RESULT_COMPARE.search(plain):
             return m
-        return next((b for b in _BEAT_MISS.finditer(plain)
-                     if not _IF_4.search(_CLAUSE_4.split(plain[:b.start()])[-1])), None)
+        return next((b for b in _BEAT_MISS.finditer(plain) if not _forward(plain[:b.start()])), None)
 
 
 _KINDS_4 = (("expectation", _Compare4),)
+# brief-draft/5 (the planner, 2026-12-01): the same narrow comparisons, and guidance and tone words only in a
+# sentence tied to an event of their kind (results, an FOMC decision); the verifier reads every outside paragraph
+# against every event's reading as the backstop.
+_KINDS_5 = (("expectation", _Compare4), ("guidance", GUIDANCE_WORDS), ("tone", TONE_WORDS))
+_KIND_OF = {"guidance": "earnings", "tone": "fomc"}
 
 
 def outside_texts(draft: dict, pack: dict) -> list[tuple[str, str, str | None]]:
@@ -569,9 +584,10 @@ def outside_texts(draft: dict, pack: dict) -> list[tuple[str, str, str | None]]:
 def outside_errors(draft: dict, pack: dict, sourced: dict[str, dict] | None) -> tuple[list[dict], list[dict]]:
     """(errors, relied): the word errors outside the explainers, and each sourced claim a passing sentence relied
     on ({where, event, key}), so the claim's removal by the independent check fails the brief (verify.apply).
-    `sourced` is None in brief-draft/4 and older: then only claims comparing a result with expectations count
-    (_KINDS_4), and only the provider's estimate for company results backs them."""
-    kinds = _KINDS if sourced is not None else _KINDS_4
+    Only claims comparing a result with expectations count, and in brief-draft/5 guidance and tone words in a
+    sentence tied to an event of their kind. `sourced` is None in brief-draft/4 and older: then only the provider's
+    estimate for company results backs a comparison."""
+    kinds = _KINDS_5 if sourced is not None else _KINDS_4
     sourced = sourced or {}
     sources = draft.get("sources") or []
     items = {i.get("id"): i for i in (pack.get("event_explainers") or {}).get("items") or [] if isinstance(i, dict)}
@@ -594,7 +610,10 @@ def outside_errors(draft: dict, pack: dict, sourced: dict[str, dict] | None) -> 
                 tied.append(results[ticker])
             for kind, m in found:
                 key = {"guidance": "guidance", "tone": "fomc_tone"}.get(kind)
-                backed = [eid for eid in tied
+                own = [eid for eid in tied if kind == "expectation" or items[eid].get("kind") == _KIND_OF[kind]]
+                if kind != "expectation" and not own:
+                    continue   # tied to no results or FOMC decision: the verifier reads it
+                backed = [eid for eid in own
                           if (basis_left(items[eid], sourced.get(eid) or {}) if kind == "expectation"
                               else bool((sourced.get(eid) or {}).get(key)))]
                 if not backed:
