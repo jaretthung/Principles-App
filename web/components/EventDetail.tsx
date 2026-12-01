@@ -1,7 +1,7 @@
 import type { EventExplainer, EventExplainers } from "@/lib/types";
 import { mediumDate } from "@/lib/format";
 import {
-  CONSENSUS_TODAY_TEXT, DIRECTION_WORDS, PENDING_TEXT, PROXY_TODAY_TEXT, REFUSED_TEXT, USUALLY_SMALL_TEXT, basisTag, capFirst, dollars,
+  CONSENSUS_TODAY_TEXT, DIRECTION_WORDS, GUIDANCE_NOTE, PENDING_TEXT, PROXY_TODAY_TEXT, REFUSED_TEXT, USUALLY_SMALL_TEXT, basisTag, capFirst, dollars,
   moveText, previousText, readEvent, rowState, sharedText, swingsText, usuallyText, verdictText, withUnits,
   type EventReading,
 } from "@/lib/events";
@@ -222,6 +222,9 @@ function Outcome({ e, r, sources }: { e: EventExplainer; r: EventReading; source
         <p data-testid="event-guidance">
           <strong>Guidance: {DIRECTION_WORDS[r.guidance.direction]}.</strong> <Quote q={r.guidance} sources={sources} />
         </p>
+      )}
+      {r.guidance && (
+        <p className="quiet-line" data-testid="event-guidance-note">{GUIDANCE_NOTE}</p>
       )}
       {r.tone && (
         <p data-testid="event-tone">

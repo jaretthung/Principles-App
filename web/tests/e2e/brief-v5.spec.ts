@@ -88,6 +88,7 @@ test("claims say why no consensus is used, without its value; FOMC and ADI quote
   await page.goto(`${ORDINARY}${DAY}?event=earnings-adi-2026-02-24`);
   await expect(panel.getByTestId("event-guidance")).toContainText("Guidance: Raised.");
   await expect(panel.getByTestId("event-guidance").locator("q")).toHaveText("In this made-up story, ADI raised its outlook for the next quarter above its earlier range.");
+  await expect(panel.getByTestId("event-guidance-note")).toHaveText(/^Guidance is shown as the source states it\. It isn’t scored/);
   await expectNoA11yViolations(page);
   await expectNoSidewaysScroll(page);
 });

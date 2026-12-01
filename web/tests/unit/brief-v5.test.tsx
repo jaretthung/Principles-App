@@ -263,6 +263,7 @@ describe("brief-draft/5: the panel and the band", () => {
     expect(adiHtml.indexOf('data-testid="event-direction"')).toBeLessThan(adiHtml.indexOf('data-testid="event-guidance"'));
     const adi = text(adiHtml);
     expect(adi).toContain("Guidance: Raised. In this made-up story, ADI raised its outlook for the next quarter above its earlier range. [4]");
+    expect(adi).toContain("Guidance is shown as the source states it. It isn’t scored: no verdict below is read against it.");
     expect(adi).toContain("(read against Finnhub's EPS estimate)");
   });
 

@@ -258,6 +258,9 @@ export const DIRECTION_WORDS: Record<string, string> = {
 };
 
 /** Why a sourced value is missing: the validator refused it, or the verifier couldn't confirm it. Never the value. */
+// Guidance is shown when a source states it and is never scored (the planner, 2026-12-01).
+export const GUIDANCE_NOTE = "Guidance is shown as the source states it. It isn’t scored: no verdict below is read against it.";
+
 export const REFUSED_TEXT: Record<string, string> = {
   consensus: "A forecast in the news couldn’t be confirmed against its source, so it isn’t used.",
   guidance: "Guidance in the news couldn’t be confirmed against its source, so it isn’t shown.",
