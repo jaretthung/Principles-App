@@ -72,16 +72,13 @@ Open http://localhost:3000/days.
      a flag. The nav's Market, Sectors and Events, and a card's "Robust z",
      open them.
 
-  In the panel, each card reads in one order: what happened, how rare it was,
-  why (the brief's cause, then "Also on this day": up to three same-day
-  candidates, each under its label, and a fund card's peer note), and what
-  backs it up. The evidence is two charts, both with every number printed
-  beside them:
-  - **Where the move came from:** the market's share, the sector's share and
-    the company's own, as bars from one zero line.
-  - **Past days like this:** what followed similar past days, as the range
-    8 in 10 fell within plus the median, beside all days, on one shared scale.
-    Fewer than 10 past cases carries a plain warning.
+  In the panel, each card reads in the owner's order: cause first, then
+  history, then statistics. That is the brief's title for the card; why it
+  moved (the brief's cause and its sources, linked, then "Also on this day":
+  up to three same-day candidates, each under its label, and a fund card's
+  peer note); then history; then the move and how rare it was; your call; and
+  the rest of the evidence. Every chart has its numbers printed beside it or
+  in a table.
   - **Similar past days** (`past_cases`, phase 6): up to six single past days,
     each one case and never a rate. Each case's path from 5 sessions before its
     day to 20 after is drawn on one chart, lined up on its own day, with
@@ -95,6 +92,13 @@ Open http://localhost:3000/days.
     what came next in swings, why it moved (the pack's cause, a researched one
     only when its checks passed, or "not researched yet"), and its path in a
     table.
+  - **What usually followed days like this (all matching days):** directly
+    under the chart, as the summary of the same idea: what followed every day
+    that matched the rule, as the range 8 in 10 fell within plus the median,
+    beside all days, on one shared scale. Fewer than 10 past cases draws no
+    range and carries a plain warning.
+  - **Where the move came from:** the market's share, the sector's share and
+    the company's own, as bars from one zero line.
 
 ## Your call (Phase 3b): the first write path
 

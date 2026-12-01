@@ -245,7 +245,9 @@ describe("the written brief on the page", () => {
     expect(out).toContain('data-testid="what-happened"');
     expect(out).toContain("Cause reported by a cited source");
     expect(out).not.toContain("No explanation yet");
-    expect(out.indexOf("what-happened")).toBeLessThan(out.indexOf("Past days"));
+    // The cause first, then history, then the move.
+    expect(out.indexOf("Cause reported by a cited source")).toBeLessThan(out.indexOf("Similar past days"));
+    expect(out.indexOf("Similar past days")).toBeLessThan(out.indexOf("what-happened"));
   });
 
   it("says the explanation was held back when the brief was withheld", () => {

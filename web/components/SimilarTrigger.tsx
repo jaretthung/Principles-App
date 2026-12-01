@@ -16,7 +16,7 @@ const after = (h: string) => `after ${num(Number(h), 0)} trading ${h === "1" ? "
  * and otherwise as dates with a plain count of how many rose.
  */
 export function SimilarTrigger({
-  trigger, subject, check, headingId, context = false, flagMeasures,
+  trigger, subject, check, headingId, context = false, flagMeasures, afterChart = false,
 }: {
   trigger: Trigger;
   subject: string;
@@ -25,6 +25,8 @@ export function SimilarTrigger({
   /** The rule matches today's move, but the card flagged something else. */
   context?: boolean;
   flagMeasures?: string;
+  /** The similar-past-days chart sits just above: one line says how the two differ. */
+  afterChart?: boolean;
 }) {
   const dates = [...trigger.dates].sort();
   const cases = trigger.n_matches ?? Math.max(casesOf(trigger.outcomes), dates.length);
@@ -45,9 +47,16 @@ export function SimilarTrigger({
     <section className="evidence" aria-labelledby={headingId} data-testid="similar-trigger">
       <h3 id={headingId}>
         {check === "volume"
-          ? `The price also moved sharply${context ? ", for context" : ""}`
-          : context ? "Past days with a move like today’s, for context" : "Past days like this"}
+          ? `What usually followed days the price also moved sharply (all matching days)${context ? ", for context" : ""}`
+          : context ? "What usually followed days with a move like today’s (all matching days), for context" : "What usually followed days like this (all matching days)"}
       </h3>
+      {afterChart && (
+        <p className="evidence__link" data-testid="trigger-link">
+          {small
+            ? "The chart shows the closest individual days; this lists every day that matched."
+            : "The chart shows the closest individual days; this shows the average and range across every day that matched."}
+        </p>
+      )}
       {context && (
         <p className="evidence__context" data-testid="trigger-context">
           {flagMeasures ? <>What was flagged: {flagMeasures}. </> : null}These past days match today’s one-day move,

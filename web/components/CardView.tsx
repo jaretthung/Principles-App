@@ -98,13 +98,14 @@ export function CardTile({ card, rank, written, withheld = false, date }: CardPr
 /**
  * Everything a card has, in the detail panel. The cause comes first: the
  * brief's title for the card, why it moved and the news behind it, linked,
- * then same-day candidates. Then the move and how rare it was, your call, and
- * the evidence: what moved with it, how much was the market and how much its
- * own, and what followed similar days. The headings start at h2, the panel's own.
+ * then same-day candidates. Then history: the closest past days one by one on
+ * a chart, and what followed every matching day. Then the move and how rare it
+ * was, your call, and the evidence: what moved with it, and how much was the
+ * market and how much its own. The headings start at h2, the panel's own.
  *
  * With "hide the explanation" on, the cause's place shows the bar that holds
- * it back, and the evidence waits quietly behind a second gate that opens
- * with the first.
+ * it back, and the history and the evidence wait quietly behind gates that
+ * open with the first.
  */
 export function CardDetail({ card, rank, status, written, withheld = false, date, call, caseParam }: CardProps & {
   date: string;
@@ -155,6 +156,26 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           </section>
         )}
       </WhyGate>
+
+      {/* History: the closest past days one by one, then what followed every matching day. */}
+      {(card.past_cases || card.similar_trigger) && (
+        <WhyGate date={date} revealKey={cardId(card)} bar={false} testId="why-gate-history">
+          {card.past_cases && (
+            <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam} />
+          )}
+          {card.similar_trigger && (
+            <SimilarTrigger
+              trigger={card.similar_trigger}
+              subject={name}
+              check={card.check}
+              headingId={`${id}-trigger`}
+              context={relationOf(card, card.similar_trigger) === "context"}
+              flagMeasures={typeset(card.flag_measures)}
+              afterChart={Boolean(card.past_cases?.items.length)}
+            />
+          )}
+        </WhyGate>
+      )}
 
       <section className="card__numbers" aria-labelledby={`${id}-move`} data-testid="card-numbers">
         <h3 id={`${id}-move`}>The move</h3>
@@ -210,20 +231,6 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           />
         )}
 
-        {card.similar_trigger && (
-          <SimilarTrigger
-            trigger={card.similar_trigger}
-            subject={name}
-            check={card.check}
-            headingId={`${id}-trigger`}
-            context={relationOf(card, card.similar_trigger) === "context"}
-            flagMeasures={typeset(card.flag_measures)}
-          />
-        )}
-
-        {card.past_cases && (
-          <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam} />
-        )}
       </WhyGate>
     </article>
   );

@@ -197,14 +197,14 @@ test("a card leads with its cause and the news behind it, linked, above the move
   expect([...tileOrder].sort((a, b) => a - b)).toEqual(tileOrder);
   if (src.publisher) await expect(tile.getByTestId("tile-sources")).toContainText(src.publisher);
 
-  // The panel: the title, why with the reported cause and its sources linked, then the move, then the evidence.
+  // The panel: the title, why with the reported cause and its sources linked, then history, then the move.
   const panel = await panelFor(page, date, w.id);
   await expect(panel.getByTestId("cause-sources").getByRole("link", { name: `“${src.title}”` })).toHaveAttribute("href", src.url);
   const order = await page.evaluate(() => {
     const all = [...document.querySelectorAll("dialog *")];
     const at = (sel: string) => all.indexOf(document.querySelector(`dialog ${sel}`)!);
-    return ["[data-testid=card-takeaway]", "[data-testid=reported]", "[data-testid=cause-sources]", "[data-testid=card-numbers]",
-      "[data-testid=similar-trigger]"].map(at);
+    return ["[data-testid=card-takeaway]", "[data-testid=reported]", "[data-testid=cause-sources]", "[data-testid=past-cases]",
+      "[data-testid=similar-trigger]", "[data-testid=card-numbers]"].map(at);
   });
   expect(order.every((i) => i >= 0)).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);

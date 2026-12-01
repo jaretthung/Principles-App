@@ -9,11 +9,12 @@ import { CALL_RECORDED, REVEALED, revealedOn, reveal } from "@/lib/hide-why";
  * day's own cause), or on request. CSS does the hiding, so a server render and
  * a page without JavaScript show everything.
  */
-export function WhyGate({ date, revealKey, bar = true, children }: {
+export function WhyGate({ date, revealKey, bar = true, testId, children }: {
   date: string;
   revealKey: string;
   /** false: a later part of the same explanation, hidden quietly; the first gate carries the bar. */
   bar?: boolean;
+  testId?: string;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -25,7 +26,7 @@ export function WhyGate({ date, revealKey, bar = true, children }: {
     return () => { window.removeEventListener(CALL_RECORDED, check); window.removeEventListener(REVEALED, check); };
   }, [date, revealKey]);
   return (
-    <div className="why-gate" data-open={open ? "" : undefined} data-testid={bar ? "why-gate" : "why-gate-more"}>
+    <div className="why-gate" data-open={open ? "" : undefined} data-testid={testId ?? (bar ? "why-gate" : "why-gate-more")}>
       {bar && (
         <p className="why-gate__bar">
           Explanation hidden until you record a call.{" "}
