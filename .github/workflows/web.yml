@@ -46,9 +46,34 @@ jobs:
       - name: Type check
         if: steps.has.outputs.web == 'true'
         run: npm run lint
+      # apt has failed to reach security.ubuntu.com mid-install (2026-12-01): the browser is cached by Playwright
+      # version, and the install is tried three times, 30 s apart, before the job fails.
+      - name: Read the Playwright version
+        id: pw
+        if: steps.has.outputs.web == 'true'
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache the browser
+        id: pw-cache
+        if: steps.has.outputs.web == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
       - name: Install the browser
         if: steps.has.outputs.web == 'true'
-        run: npx playwright install --with-deps chromium
+        env:
+          CACHED: ${{ steps.pw-cache.outputs.cache-hit }}
+        run: |
+          for try in 1 2 3; do
+            if [ "$CACHED" = "true" ]; then
+              npx playwright install-deps chromium && exit 0
+            else
+              npx playwright install --with-deps chromium && exit 0
+            fi
+            echo "Browser install failed (try $try of 3)."
+            if [ "$try" -lt 3 ]; then sleep 30; fi
+          done
+          exit 1
       - name: End-to-end tests (builds and serves the app)
         if: steps.has.outputs.web == 'true'
         run: npx playwright test --trace off

@@ -13,8 +13,9 @@ import re
 from pathlib import Path
 
 import pytest
-
 from test_brief import same_up_to_float_noise
+
+from mca.brief.sample_explainers import GUIDE_SENTENCE
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "web" / "scripts" / "make_fixtures.py"
@@ -107,7 +108,7 @@ def _check_v5(f):
         refused = [w for w in b["validator"]["warnings"] if w["rule"] == "consensus_refused"]
         assert [w["where"].split(".")[1].split("-20")[0] for w in refused] == ["jobless-claims"]   # refused
         assert code["earnings-adi"]["guidance"] == {"direction": "raised", "source": 4,            # guidance
-                                                    "quote": "ADI raised its outlook for the next quarter"}
+                                                    "quote": GUIDE_SENTENCE}                       # whole sentence
         assert code["fomc"]["fomc_tone"]["direction"] == "hawkish" and code["fomc"]["fomc_tone"]["quote"]  # tone
         # Only accepted data is stored: no explainer keeps the writer's raw consensus, guidance or tone, and the
         # refused claims consensus (225,000) is nowhere in the render.

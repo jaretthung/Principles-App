@@ -139,7 +139,9 @@ def usage_entry(written_by: str, now, result: dict | None = None, reason: str | 
         e["model_requested"] = result.get("model")
         e["estimate_usd"] = result.get("estimate")
         if result.get("sent"):
-            calls = result["research"]["turns"] + result["write"]["attempts"]
+            from .send import calls_of
+
+            calls = calls_of(result)
             e["served_models"] = result.get("served_models")
             e["cost_usd"] = result.get("spent_usd", 0.0)
             e["attempts"] = len(result["write"]["attempts"])
@@ -266,7 +268,7 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
     searches = result["research"]["searches"]
     out = _save(store, day, draft, "model", settle(usage_entry("model", now, result, finished=end)),
                 source_dates=send.source_dates(searches), searched_urls=send.searched_urls(searches),
-                **({"passages": result["research"].get("passages") or []}
+                **({"passages": result["research"].get("passages") or [], "verified": result["write"].get("verify")}
                    if draft.get("version") == writer.VERSION_EXPLAINERS else {}))
     return done({**out, "result": result})
 

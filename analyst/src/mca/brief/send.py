@@ -31,7 +31,7 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import cost, writer
+from . import cost, verify, writer
 from .render import render
 from .validate import validate
 
@@ -62,8 +62,8 @@ def _dump(x: Any) -> Any:
 def _stream(client, body: dict):
     """One streamed call; the final message. The refusal-fallback beta goes with `fallbacks`."""
     kw = {k: v for k, v in body.items() if k != "stream"}
-    betas = [writer.FALLBACK_BETA] if "fallbacks" in kw else []
-    with client.beta.messages.stream(**kw, betas=betas) as s:
+    betas = {"betas": [writer.FALLBACK_BETA]} if "fallbacks" in kw else {}
+    with client.beta.messages.stream(**kw, **betas) as s:
         return s.get_final_message()
 
 
@@ -284,7 +284,19 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
         body = {**body, "messages": [retry]}
     last = out["attempts"][-1]
     out["ok"] = not last["problems"]
+    if explainers and out["ok"]:
+        # The independent check (verify.py): one call; it can only remove claims and withhold explainers.
+        payload = verify.items(last["draft"], pack, last["rendered"], last["validator"].get("sourced"), passages)
+        out["verify"] = verify.run(client, payload, _stream, lambda m: _call_record(m, "verify"))
+        if out["verify"]["call"] is not None and ledger is not None:
+            ledger.append(out["verify"]["call"])
     return out
+
+
+def calls_of(result: dict) -> list[dict]:
+    """Every paid call of a sent run, in order: research turns, write attempts, the verifier's call."""
+    v = (result.get("write") or {}).get("verify") or {}
+    return result["research"]["turns"] + result["write"]["attempts"] + ([v["call"]] if v.get("call") else [])
 
 
 class ReserveError(RuntimeError):
@@ -346,7 +358,7 @@ def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool =
     except Exception as e:
         # What was already paid is not lost: the caller records e.spent_usd.
         raise SendError(f"{type(e).__name__}: {e}", ledger, res.get("searches")) from e
-    calls = res["turns"] + wr["attempts"]
+    calls = calls_of({"research": res, "write": wr})
     spent = round(sum(c["spend"]["total_usd"] for c in calls), 6)
     return {**head, "sent": True, "research": res, "write": wr, "ok": wr["ok"], "spent_usd": spent,
             "served_models": sorted({c["model"] for c in calls})}
@@ -410,6 +422,17 @@ def summary(result: dict) -> str:
                      f"{age}; in the search results: {s.get('url') in urls})")
     first = result["write"]["attempts"][0]
     L += ["", "## Validator, first attempt", ""] + ([f"- {p}" for p in first["problems"]] or ["- none"])
+    vf = result["write"].get("verify")
+    if vf is not None:
+        L += ["", f"## Independent check ({vf.get('model')})", ""]
+        if not vf.get("ok"):
+            L.append(f"- failed: {vf.get('error')}: every sourced claim dropped, every written explainer withheld")
+        elif vf.get("note"):
+            L.append(f"- {vf['note']}")
+        else:
+            for i, m in (vf.get("ids") or {}).items():
+                ans = vf["claims"].get(i) if "key" in m else vf["paragraphs"].get(i)
+                L.append(f"- {m['event']}.{m.get('key') or m.get('field')}: {ans if ans is not None else 'no answer'}")
     sc = result.get("search_cap") or {}
     if sc:
         L += ["", f"Search cap: {sc.get('used')} (formula {sc.get('formula')}"
@@ -421,7 +444,7 @@ def summary(result: dict) -> str:
     L += ["", "## Cost and tokens", "",
           "| step | model | stop | input | cache write | cache read | output | searches | USD |",
           "|---|---|---|---|---|---|---|---|---|"]
-    for c in result["research"]["turns"] + result["write"]["attempts"]:
+    for c in calls_of(result):
         u = c["usage"]
         L.append(f"| {c['step']} | {c['model']} | {c['stop_reason']} | {u.get('input_tokens', 0):,} | "
                  f"{u.get('cache_creation_input_tokens') or 0:,} | {u.get('cache_read_input_tokens') or 0:,} | "

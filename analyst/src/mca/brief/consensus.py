@@ -8,10 +8,13 @@ a verbatim substring (whitespace normalised) of a passage the research cited fro
 - a consensus: the quote holds a number equal to `value` once scaled ("180,000", "180k" and "180 thousand" are
   all 180 in thousands), with the sign the source gives it; its units are the headline's, and the release has an
   actual (its first print was read);
-- guidance: the quote states it (GUIDANCE_CLAIM: raised, lowered, maintained, withdrawn or not given, about the
-  outlook), not negated;
-- an FOMC tone: the quote holds the tone (TONE_CLAIM: hawkish, dovish, or as expected), not negated.
-The stored render keeps only what was accepted (recompute): a refused value is in no field the page reads.
+- guidance: the quote is one or more whole sentences of the passage and states it (GUIDANCE_CLAIM: raised,
+  lowered, maintained, withdrawn or not given, the verb acting on the outlook), not negated or hedged, and no
+  other direction;
+- an FOMC tone: the quote is one or more whole sentences and holds the tone (TONE_CLAIM: hawkish, dovish, or as
+  expected), not negated or hedged, and no other tone.
+These are a cheap first gate: what passes is checked again by an independent reader (verify.py), which can only
+remove. The stored render keeps only what was accepted (recompute): a refused value is in no field the page reads.
 """
 
 from __future__ import annotations
@@ -84,9 +87,10 @@ GUIDANCE_CLAIM = {
     "maintained": r"\b(?:maintain(?:s|ed|ing)?|reaffirm(?:s|ed|ing)?|reiterat(?:e|es|ed|ing)|affirm(?:s|ed|ing)?|"
                   r"unchanged|kept|keeps|stood by|stands by)\b",
     "withdrawn": r"\b(?:withdr(?:aw|aws|ew|awn)|suspend(?:s|ed|ing)?|pull(?:s|ed)|scrap(?:s|ped)?)\b",
-    "not_given": r"\b(?:did not|didn't|does not|doesn't|declined to|no longer)\b[^.]{0,40}\b(?:give|gives|provide|"
-                 r"provides|issue|issues|offer|offers|guidance|outlook|forecast)\b|\bno (?:formal |annual )?"
-                 r"(?:guidance|outlook|forecast)\b",
+    # Saying it gave none ("did not give guidance"), never a verb other than giving ("did not raise its outlook").
+    "not_given": r"\b(?:did not|didn't|does not|doesn't|declined to|no longer)\s+(?:give|gives|provide|provides|"
+                 r"issue|issues|offer|offers|update|updates)\b[^.]{0,30}\b(?:guidance|outlook|forecasts?)\b|"
+                 r"\bno (?:formal |annual |full[- ]year )?(?:guidance|outlook|forecast)\b",
 }
 TONE_CLAIM = {
     "hawkish": r"\bhawkish(?:ly)?\b",
@@ -94,31 +98,139 @@ TONE_CLAIM = {
     "as_expected": r"\b(?:as (?:widely |had been |was |markets |investors )?(?:expected|anticipated)|"
                    r"in line with (?:market |investor |economists' )?expectations|widely (?:expected|anticipated))\b",
 }
-_NEGATED = re.compile(r"\b(?:not|n't|never|no|neither|nor|less|without|hardly)\b[\w' ,]{0,25}$", re.IGNORECASE)
+# A claim word does not state the claim when a negation or a hedge comes in the few words before it ("not",
+# "didn't", "failed to", "anything but", "far from", "contrary to"), or when it sits in what someone hoped, feared,
+# expected or bet would happen, or in a condition ("would", "if"). n't is matched without a leading \b: "didn't"
+# has no word boundary before the n.
+_NEG_CUES = (r"(?:\b(?:not|never|no|neither|nor|less|without|hardly|barely|fail(?:ed|s)? to|declin(?:ed|es) to|"
+             r"refus(?:ed|es) to|anything but|far from|contrary to|rather than|instead of|short of)\b|n't\b)")
+_NEGATED = re.compile(rf"{_NEG_CUES}[\w'’ ,-]{{0,25}}$", re.IGNORECASE)
+_HEDGED = re.compile(r"\b(?:hop(?:e|es|ed|ing)|fear(?:s|ed|ing)?|expect(?:s|ed|ing)?|anticipat(?:e|es|ed|ing)|"
+                     r"predict(?:s|ed|ing)?|worr(?:y|ies|ied)|want(?:s|ed)?|wish(?:es|ed)?|bet(?:s|ting)?|"
+                     r"brac(?:e|es|ed|ing)|look(?:s|ed|ing)? for|call(?:s|ed|ing)? for|would|could|might|if|"
+                     r"whether|unless)\b[^.;!?]{0,40}$", re.IGNORECASE)
+# Guidance: the claim verb acts on the outlook, in one clause ("raised its outlook", "guidance was cut"); not
+# "analysts lowered estimates after it raised its outlook" for a lowered outlook.
+_CLAUSE = re.compile(r"[.;:!?]|\b(?:after|before|while|when|as|but|and|which|that|because|though|although|since|"
+                     r"whereas|despite)\b", re.IGNORECASE)
 
 
-def _claim(quote: str, pattern: str, negations: bool = True) -> bool:
-    """The quote states the claim: a match of `pattern` not negated in the few words before it."""
+def _about_outlook(quote: str, m: re.Match) -> bool:
+    after = re.search(rf"\b{_OUTLOOK}\b", quote[m.end():m.end() + 40], re.IGNORECASE)
+    if after and not _CLAUSE.search(quote[m.end():m.end() + after.start()]):
+        return True
+    before = quote[max(0, m.start() - 30):m.start()]
+    last = None
+    for last in re.finditer(rf"\b{_OUTLOOK}\b", before, re.IGNORECASE):
+        pass
+    return last is not None and not _CLAUSE.search(before[last.end():])
+
+
+def _said(quote: str, claims: dict, direction: str, key: str) -> bool:
+    """The quote states `direction`: a match of its pattern with no negation or hedge in the few words before it
+    (guidance: acting on the outlook). "not_given" is itself a negation, so it is matched as written."""
+    pattern = claims[direction]
+    if direction == "not_given":
+        return bool(re.search(pattern, quote, re.IGNORECASE))
     for m in re.finditer(pattern, quote, re.IGNORECASE):
-        if not negations or not _NEGATED.search(quote[:m.start()]):
-            return True
+        before = quote[:m.start()]
+        if _NEGATED.search(before) or _HEDGED.search(before):
+            continue
+        if key == "guidance" and not _about_outlook(quote, m):
+            continue
+        return True
     return False
 
 
-def _quote_why(d: dict, sources: list, passages: list | None) -> tuple[str | None, str]:
+# Whole sentences: a passage splits after . ! or ? (and any closing quote or bracket) that is followed by a space
+# and a capital, a digit or an opening quote, unless the word before is a known abbreviation or an initial.
+_ABBR = {"u.s", "u.k", "u.n", "e.u", "inc", "corp", "co", "ltd", "plc", "llc", "jan", "feb", "mar", "apr", "jun", "jul",
+         "aug", "sep", "sept", "oct", "nov", "dec", "mr", "mrs", "ms", "dr", "st", "no", "vs", "e.g", "i.e", "a.m",
+         "p.m", "approx", "est", "gov", "sen", "rep", "fig"}
+_END = re.compile(r"[.!?][\"”’')\]]*(?=\s+[\"“‘'(\[]?[A-Z0-9])")
+
+
+def sentence_bounds(passage: str) -> tuple[set[int], set[int]]:
+    """(starts, ends) of the sentences in `passage` (whitespace normalised). The passage's own start and end count:
+    a cited passage can begin or end inside a sentence, and nothing outside it is known. An end is taken both
+    after and before its stop, so a quote may leave the final full stop off."""
+    starts, ends = {0}, {len(passage)}
+    stop = re.search(r"[.!?][\"”’')\]]*$", passage)
+    if stop:
+        ends.add(stop.start())
+    for m in _END.finditer(passage):
+        word = re.search(r"([\w.]+)$", passage[:m.start()])
+        w = (word.group(1) if word else "").lower().rstrip(".")
+        if w in _ABBR or re.fullmatch(r"[a-z]", w):
+            continue
+        ends.update((m.start(), m.end()))
+        nxt = m.end()
+        while nxt < len(passage) and passage[nxt] == " ":
+            nxt += 1
+        starts.add(nxt)
+    return starts, ends
+
+
+def whole_sentences(quote: str, passage: str) -> str | None:
+    """The quote when it is one or more whole sentences of `passage` (both whitespace normalised), else None."""
+    if not quote:
+        return None
+    starts, ends = sentence_bounds(passage)
+    i = passage.find(quote)
+    while i >= 0:
+        if i in starts and i + len(quote) in ends:
+            return quote
+        i = passage.find(quote, i + 1)
+    return None
+
+
+def around(quote: str, passages: list[str]) -> dict | None:
+    """{before, sentences, after}: the whole sentence(s) holding `quote` in the first passage that has it, with one
+    sentence before and one after from the same passage as context ("" at the passage's edge), so a reversal in
+    the next sentence ("It did not happen.") is seen with the claim."""
+    for p in passages:
+        i = p.find(quote) if quote else -1
+        if i < 0:
+            continue
+        starts, ends = sentence_bounds(p)
+        a = max(s for s in starts if s <= i)
+        b = min((e for e in ends if e >= i + len(quote)), default=len(p))
+        stop = re.match(r"[.!?][\"”’')\]]*", p[b:])
+        b += stop.end() if stop else 0
+        prev = max((s for s in starts if s < a), default=None)
+        nxt = min((s for s in starts if s > b), default=None)
+        after_end = min((e for e in ends if nxt is not None and e > nxt), default=len(p))
+        stop = re.match(r"[.!?][\"”’')\]]*", p[after_end:])
+        after_end += stop.end() if stop else 0
+        return {"before": p[prev:a].strip() if prev is not None else "", "sentences": p[a:b].strip(),
+                "after": p[nxt:after_end].strip() if nxt is not None else ""}
+    return None
+
+
+def own_passages(src, sources: list, passages: list | None) -> list[str]:
+    """The cited passages from source `src`'s own page, whitespace normalised."""
+    if not isinstance(src, int) or not 1 <= src <= len(sources):
+        return []
+    url = sources[src - 1].get("url") if isinstance(sources[src - 1], dict) else None
+    return [_ws(p) for p in passages_for(passages or [], url)]
+
+
+def _quote_why(d: dict, sources: list, passages: list | None, whole: bool = False) -> tuple[str | None, str]:
     """(why refused or None, the quote): the source exists and the quote is word for word in a passage cited
-    from that source's own page."""
+    from that source's own page; with `whole`, as one or more whole sentences of it, never a fragment."""
     src = d.get("source")
     quote = _ws(d.get("quote") or "")
     why = (_source_ok(src, sources)
            or (f"the quote is longer than {QUOTE_WORDS} words" if len(quote.split()) > QUOTE_WORDS else None))
     if why is None:
-        url = sources[src - 1].get("url") if isinstance(sources[src - 1], dict) else None
-        own = [_ws(p) for p in passages_for(passages or [], url)]
+        own = own_passages(src, sources, passages)
         if passages is None:
             why = "no cited passages to check the quote against"
         elif not quote or not any(quote in p for p in own):
             why = f"the quote is not word for word in a passage cited from source {src}'s page"
+        elif whole and not any(whole_sentences(quote, p) for p in own):
+            why = (f"the quote is not one or more whole sentences of a passage cited from source {src}'s page "
+                   "(a fragment can drop the words that change its meaning)")
     return why, quote
 
 
@@ -166,14 +278,15 @@ def check(draft: dict, pack: dict, passages: list | None) -> tuple[dict[str, dic
                    else None)
             quote = ""
             if why is None:
-                why, quote = _quote_why(g, sources, passages)
+                why, quote = _quote_why(g, sources, passages, whole=True)
             if why is None:
-                said = _claim(quote, claims[direction], negations=direction != "not_given")
-                if key == "guidance" and direction != "not_given":
-                    said = said and bool(re.search(rf"\b{_OUTLOOK}\b", quote, re.IGNORECASE))
-                if not said:
-                    why = (f"the quote does not state the {key.replace('_', ' ')} given"
-                           + (" (about the outlook, not negated)" if key == "guidance" else " (not negated)"))
+                name = key.replace("_", " ")
+                if not _said(quote, claims, direction, key):
+                    why = (f"the quote does not state the {name} given"
+                           + (" (acting on the outlook, not negated or hedged)" if key == "guidance"
+                              else " (not negated or hedged)"))
+                elif any(_said(quote, claims, d2, key) for d2 in claims if d2 != direction):
+                    why = f"the quote also states another {name}: it does not settle which"
             if why:
                 no(eid, key, why)
             else:
@@ -188,23 +301,55 @@ def check(draft: dict, pack: dict, passages: list | None) -> tuple[dict[str, dic
 # what they expected, forecast, estimated, projected, predicted, anticipated, looked or called for, and a
 # surprise. Wide on purpose (the reviewer, 2026-12-01): a missed claim reaches the page, a false one costs a
 # rewrite.
-_EXP = (r"expect(?:s|ed|ing|ations?)?|consensus|forecast(?:s|ed|ers|ing)?|estimates|than estimated|"
-        r"anticipat(?:ed|ing|ion|ions)|predict(?:s|ed|ing|ions?)?|project(?:ed|ing|ions?)|"
-        r"surpris(?:e|es|ed|ing)|looked for|called for|economists?|analysts?|forecasters|polled|surveyed|"
-        r"(?:survey|poll)s? of|than priced")
-EXPECT = re.compile(rf"\b({_EXP}|estimate|beats?|missed|misses)\b", re.IGNORECASE)
+# The second pass (the reviewer, 2026-12-01): un-expected and un-anticipated forms, what markets priced, feared,
+# hoped or bet, the Street's view, a median call, caught off guard, bracing for.
+_EXP = (r"(?:un)?expect(?:s|ed|edly|ing|ations?)?|consensus|forecast(?:s|ed|ers|ing)?|estimates|than estimated|"
+        r"(?:un)?anticipat(?:ed|edly|ing|ion|ions)|predict(?:s|ed|ing|ions?)?|project(?:ed|ing|ions?)|"
+        r"surpris(?:e|es|ed|ing|ingly)|looked for|called for|economists?|analysts?|forecasters|polled|surveyed|"
+        r"(?:survey|poll)s? of|than (?:\w+ ){0,3}?(?:priced|feared|hoped|bet|thought|assumed)|priced[- ]in|"
+        r"bet(?:s|ting)? on|(?:the )?Street(?:'|’)?s? (?:view|estimates?|forecasts?|expectations?|call)|"
+        r"median (?:call|estimate|forecast)|caught (?:\w+ )?off[- ]guard|brac(?:ed|ing) for")
+EXPECT = re.compile(rf"\b({_EXP}|estimate|beats?|missed|misses|(?:und|ov)ersh(?:o|oo)t(?:s|ing)?)\b", re.IGNORECASE)
 _EARN_ONLY = re.compile(r"\b(beats?|missed|misses)\b", re.IGNORECASE)
 _BEAT, _MISS = re.compile(r"\bbeats?\b", re.IGNORECASE), re.compile(r"\b(missed|misses)\b", re.IGNORECASE)
 _UP, _DOWN_W = ("higher|more|above|stronger|hotter|faster|bigger|larger|greater|firmer",
                 "lower|less|below|weaker|cooler|slower|smaller|softer")
-_GENERIC = tuple(re.compile(rf"\b(?:{w}) than\b[^.]{{0,60}}?\b(?:{_EXP})\b|\b{edge}\b[^.]{{0,60}}?\b(?:{_EXP})\b|"
-                            rf"\bto the {side}\b|\b{side} surprise\b", re.IGNORECASE)
-                 for w, edge, side in ((_UP, "above", "upside"), (_DOWN_W, "below", "downside")))
+_TARGET = rf"{_EXP}|feared|hoped|priced|thought|assumed"   # what "more than ..." compares with
+_RISE = r"ris(?:e|es|ing)|rose|climb(?:s|ed)?|increas(?:e|es|ed)|gr(?:ow|ows|ew)|gain(?:s|ed)?|jump(?:s|ed)?|add(?:s|ed)?"
+_FALL = r"f(?:all|alls|ell)|drop(?:s|ped)?|declin(?:e|es|ed)|decreas(?:e|es|ed)|slid(?:e|es)?|shed"
+# Up and down against the expectation. A negated rise ("did not rise as much as economists expected") is down,
+# a negated fall up; undershot and overshot say it themselves; outpaced, topped, exceeded, fell short of and
+# lagged only beside an expectation word.
+_GENERIC = tuple(re.compile(
+    rf"\b(?:{w}) than\b[^.]{{0,60}}?\b(?:{_TARGET})\b|\b{edge}\b[^.]{{0,60}}?\b(?:{_EXP})\b|"
+    rf"\bto the {side}\b|\b{side} surprise\b|\b{shot}\b|\b(?:{past})\b[^.]{{0,40}}?\b(?:{_EXP})\b|"
+    rf"(?:\b(?:not|never)|n't)\b[^.]{{0,20}}?\b(?:{neg})\b[^.]{{0,15}}?\bas (?:much|far|fast|quickly|strongly|"
+    rf"sharply|steeply) as\b[^.]{{0,40}}?\b(?:{_EXP})\b", re.IGNORECASE)
+    for w, edge, side, shot, past, neg in (
+        (_UP, "above", "upside", "oversh(?:o|oo)t(?:s|ing)?",
+         "outpac(?:ed|es|ing)|topp(?:ed|ing)|exceed(?:ed|s|ing)|surpass(?:ed|es|ing)", _FALL),
+        (_DOWN_W, "below", "downside", "undersh(?:o|oo)t(?:s|ing)?",
+         "f(?:ell|alls|alling) short of|lagg(?:ed|ing)|trail(?:ed|ing)", _RISE)))
 GUIDANCE_WORDS = re.compile(r"\b(rais(?:ed|es|ing)|lift(?:ed|s)|lower(?:ed|s)|cut(?:s|ting)?|trim(?:med|s)|"
                             r"withdr(?:ew|awn))\b[^.]{0,40}\b(guidance|outlook|forecasts?)\b|\b(guidance|outlook)\b"
                             r"[^.]{0,20}\b(raised|lifted|lowered|cut|trimmed|withdrawn)\b", re.IGNORECASE)
 TONE_WORDS = re.compile(r"\b(hawkish|dovish)\b", re.IGNORECASE)
 _REFS = re.compile(r"\{\{[^}]*\}\}")
+
+
+def _stated(plain: str, pattern: re.Pattern, word: str) -> tuple[bool, bool]:
+    """(the direction is stated, it is denied): a match not negated in the few words before it states it ("hotter
+    than expected"); a negated one denies it ("no hotter than expected")."""
+    said = denied = False
+    spans = [m.start() for m in pattern.finditer(plain)]
+    if word:
+        spans += [m.start() for m in re.finditer(re.escape(word), plain, re.IGNORECASE)]
+    for at in spans:
+        if _NEGATED.search(plain[:at]):
+            denied = True
+        else:
+            said = True
+    return said, denied
 
 
 def _plain(e: dict) -> str:
@@ -273,9 +418,9 @@ def word_errors(draft: dict, pack: dict, sourced: dict[str, dict]) -> list[dict]
                     err("expectation_words", "“beat” and “missed” are for company results only")
                 r = reading(item, c["value"])
                 words = (glossary().get(_key(item)) or {}).get("words") or ["", ""]
-                up = bool(_GENERIC[0].search(plain)) or (words[0] and words[0].lower() in plain.lower())
-                down = bool(_GENERIC[1].search(plain)) or (words[1] and words[1].lower() in plain.lower())
-                if (up and r != 1) or (down and r != -1):
+                up, not_up = _stated(plain, _GENERIC[0], words[0])
+                down, not_down = _stated(plain, _GENERIC[1], words[1])
+                if (up and r != 1) or (down and r != -1) or (not_up and r == 1) or (not_down and r == -1):
                     err("expectation_words", f"the direction words disagree with code's reading against the "
                                              f"consensus ({ {1: 'above', -1: 'below', 0: 'in line'}.get(r, 'none') })")
         g = GUIDANCE_WORDS.search(plain)
@@ -287,19 +432,23 @@ def word_errors(draft: dict, pack: dict, sourced: dict[str, dict]) -> list[dict]
     return errors
 
 
-def recompute(rendered: dict, pack: dict, sourced: dict[str, dict] | None) -> dict:
+def recompute(rendered: dict, pack: dict, sourced: dict[str, dict] | None, withheld: list | None = None) -> dict:
     """The page's values for each written explainer: against a validated consensus, code's direction and step
     verdicts again (the pack's moves, the same rules as explainers.py; each step keeps the pack step's fields, and
     a words-only step, with no instrument, is left out); otherwise the pack's own (steps null). An accepted
     guidance or tone is attached with its quote. The writer's raw consensus, guidance and tone are removed from
-    each explainer, so a refused one is stored nowhere in the render. Returns `rendered` with `code` on each
+    each explainer, so a refused one is stored nowhere in the render. An event in `withheld` (verify.apply) loses its
+    written explainer: the page shows code's own rendering of it. Returns `rendered` with `code` on each
     explainer."""
     from ..explainers import CAVEAT, FLAT_SWINGS, guard_settings, verdict
     from ..explainers import text as glossary
     from .render import EXPLAINER_DATA
 
     out = []
+    gone = {w.get("event") for w in withheld or [] if isinstance(w, dict)}
     for ex in rendered.get("explainers") or []:
+        if ex.get("event") in gone:
+            continue
         ex = dict(ex)   # a new row: the Rendered the dict came from keeps its own
         item = _item(pack, ex["event"]) or {}
         # The writer's raw consensus, guidance and tone leave the render: only what the validator accepted stays,

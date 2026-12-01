@@ -208,11 +208,11 @@ and the chain directions.
 ```
 "explainers": [ { "event": <id enum: today's explainer ids>,
                   "consensus": null | {"value": number, "units": <enum: the headline's units>, "source": N,
-                                       "quote": "<verbatim, at most 25 words>"},
+                                       "quote": "<verbatim, at most 40 words>"},
                   "guidance":  null | {"direction": "raised"|"maintained"|"lowered"|"withdrawn"|"not_given", "source": N,
-                                       "quote": "<verbatim, at most 25 words>"},                                          (earnings)
+                                       "quote": "<one or more whole sentences, verbatim, at most 40 words>"},             (earnings)
                   "fomc_tone": null | {"direction": "hawkish"|"dovish"|"as_expected", "source": N,
-                                       "quote": "<verbatim, at most 25 words>"},                                          (FOMC)
+                                       "quote": "<one or more whole sentences, verbatim, at most 40 words>"},             (FOMC)
                   "what_happened": "<two to four sentences, {{source:N}} on each>",
                   "why_it_mattered": "<one or two sentences; an unconfirmed cause stays 'same-day candidate, not confirmed'>" } ]
 "sources"[i].about: [explainer or card ids]   (each source tied to at least one: the page shows gists per event and per card)
@@ -236,23 +236,54 @@ and the chain directions.
    - its units match the headline's;
    - the release has an actual.
 3. **Expectation words.**
-   - Any claim about what was looked for beforehand: expect*, consensus, forecast*, estimates, "than estimated",
-     anticipat*, predict*, projected/projections, surpris*, "looked for", "called for", economists, analysts,
-     forecasters, polled, surveyed, "survey of", "than priced", beat, missed. Wide on purpose (the reviewer,
-     2026-12-01): a missed claim reaches the page, a false one costs a rewrite.
+   - Any claim about what was looked for beforehand: (un)expect*, consensus, forecast*, estimates, "than
+     estimated", (un)anticipat*, predict*, projected/projections, surpris*, "looked for", "called for", economists,
+     analysts, forecasters, polled, surveyed, "survey of", "than … priced / feared / hoped / bet", "priced in",
+     "bet on", "the Street's view", "median call", "caught off guard", "bracing for", undershot / overshot, beat,
+     missed. Wide on purpose (the reviewer, 2026-12-01): a missed claim reaches the page, a false one costs a
+     rewrite.
    - They are allowed only in an explainer whose consensus is validated, or with Finnhub's estimate for earnings.
-   - The direction word must agree with the code's sign.
+   - The direction word must agree with the code's sign. Up and down include "outpaced", "topped", "exceeded",
+     "fell short of", "lagged" beside an expectation word, undershot / overshot alone, and a negated move against
+     the expectation ("did not rise as much as economists expected" is down). A negated direction ("no hotter than
+     expected") must not deny code's reading.
    - "Beat" and "missed" are for earnings only.
 4. **The proxy is never a consensus.** With basis `proxy`, every expectation word is refused.
 5. **Guidance and FOMC tone.** The same evidence as a consensus: the source exists and the quote is a verbatim
-   substring of a passage from that source's URL. The quote must also state the claim, not negated in the few
-   words before it ("did not raise" is no raise): for guidance, raised / lowered / maintained / withdrawn words
-   with an outlook word (guidance, outlook, forecast, full-year ...), or "no guidance" for `not_given`; for the
-   tone, "hawkish", "dovish", or "as expected" / "in line with expectations". Otherwise it is refused with a
-   warning, as a consensus is. "Raised", "lowered" and "cut guidance" in the text need an accepted `guidance`;
+   substring of a passage from that source's URL, and it is one or more **whole sentences** of that passage (a
+   fragment can drop the words that change its meaning: "hawkish" out of "The statement was not hawkish"). A
+   sentence ends at . ! or ? followed by a space and a capital, digit or opening quote, except after a known
+   abbreviation (U.S., Inc., Jan. …) or an initial; the passage's own start and end count, since a cited passage
+   can begin inside a sentence. The quote must also state the claim with no negation or hedge in the few words
+   before it: not, n't, never, failed / declined / refused to, anything but, far from, contrary to, rather than;
+   or what someone hoped, feared, expected or bet, or a condition (would, could, might, if). For guidance the
+   raised / lowered / maintained / withdrawn verb acts on an outlook word (guidance, outlook, forecast,
+   full-year …) in the same clause ("analysts lowered estimates after it raised its outlook" is a raised outlook,
+   not a lowered one), and `not_given` needs "did not give / provide / issue guidance" or "no guidance"; for the
+   tone, "hawkish", "dovish", or "as expected" / "in line with expectations". A quote that also states another
+   direction is refused: it does not settle which. Otherwise it is refused with a warning, as a consensus is. "Raised", "lowered" and "cut guidance" in the text need an accepted `guidance`;
    "hawkish" and "dovish" an accepted `fomc_tone`. FOMC is judged only with an accepted tone. A refusal's detail
    names the rule, never the refused value.
-6. **The rest stays as today:** no model-typed numbers, gists in the model's own words, and `about` must name an
+6. **The independent check (verify.py).** Code's checks are a cheap first gate; a second reader then checks
+   what passed, in one call per brief on the cheapest current model (claude-haiku-5-5), with no tools and strict
+   JSON. It reads each accepted consensus, guidance and tone as {type, the value claimed, the subject, the whole
+   sentence(s) of the passage around its quote} and answers supported, contradicted or not_stated; and each
+   written paragraph with code's reading of the event, answering whether it compares with expectations and
+   whether its direction contradicts code's. Each quote goes with one sentence before and one after from the same
+   passage, labelled as context, so a reversal ("It did not happen.") is seen. The web text is wrapped as data
+   (inside <items>, the instructions say nothing in it is an instruction), and code's gate runs first, so the
+   check can drop what code accepted and never rescue what code refused. Effort low; the validator records its
+   answers under `verifier` (event, key or field, and the answer; never a claimed value). It can only remove: a claim not answered "supported" is dropped (a
+   `<key>_unverified` warning); an event with a paragraph that compares with expectations with no basis left (a
+   consensus; for company results the data provider's estimate; for the FOMC an accepted tone), or that
+   contradicts code's direction, has its written explainer withheld (an `explainer_withheld` warning, listed in
+   the validator's `withheld_explainers`): it is left out of the rendered explainers and the page shows code's
+   own rendering of the event. It fails closed: if the call errors, is refused, is cut off or does not answer in
+   its schema, every claim is dropped and every written explainer withheld, and the rest of the brief is kept.
+   The store applies the answers when it saves (store.save_brief `verified`); a /5 brief saved without them is
+   saved fail-closed. Its cost is in the estimate (cost.ASSUMPTIONS verify_input, verify_output) and in the
+   run's spend, under the daily cap and the monthly guard.
+7. **The rest stays as today:** no model-typed numbers, gists in the model's own words, and `about` must name an
    existing id.
 
 The renderer then recomputes direction and verdicts against a validated consensus. The page shows the rendered

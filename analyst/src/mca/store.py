@@ -438,7 +438,7 @@ class CacheStore:
         path.write_text(json.dumps(b, indent=1))
 
     def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
-                   searched_urls=None, passages=None) -> dict:
+                   searched_urls=None, passages=None, verified=None) -> dict:
         """As PgStore.save_brief, into results/<date>.brief.json beside the stored pack."""
         from .brief import render, validate
 
@@ -448,7 +448,8 @@ class CacheStore:
         if not hp.exists():
             raise RuntimeError(_NO_HASH.format(d=d))
         r = render(draft, pack, pack_hash=hp.read_text().strip(), source_dates=source_dates)
-        v = validate(draft, pack, r, instruments=self.instruments(), searched_urls=searched_urls, passages=passages)
+        v = _verified(validate(draft, pack, r, instruments=self.instruments(), searched_urls=searched_urls,
+                               passages=passages), r, pack, verified)
         path = self.root / "results" / f"{d}.brief.json"
         before = json.loads(path.read_text()).get("usage") if path.exists() else None
         path.write_text(json.dumps(clean({
@@ -962,7 +963,7 @@ class PgStore:
         return total_spend(self.month_spend(now), led, self.research_spend(now))
 
     def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
-                   searched_urls=None, passages=None) -> dict:
+                   searched_urls=None, passages=None, verified=None) -> dict:
         """Render and validate `draft` against the stored pack for `date` and store all of it at once.
 
         draft, rendered, text_final and validator come from one render of the
@@ -970,7 +971,9 @@ class PgStore:
         `usage` (one writer run: written_by, cost, tokens ...) is appended to the
         row's usage list, never replacing it. Returns the validator's findings. `passages`: the research's
         cited passages, which a brief-draft/5 consensus is checked against; the page's values for each
-        explainer (consensus.recompute) are stored in the render.
+        explainer (consensus.recompute) are stored in the render. `verified`: the independent check's answers
+        (verify.run) for a brief-draft/5 draft, applied to the findings (verify.apply); without them every sourced
+        claim is dropped and every written explainer withheld (fail closed).
         """
         from .brief import render, validate
 
@@ -987,7 +990,8 @@ class PgStore:
                     raise RuntimeError(_NO_HASH.format(d=date))
                 pack = row[0] if isinstance(row[0], dict) else json.loads(row[0])
                 r = render(draft, pack, pack_hash=row[1], source_dates=source_dates)  # the stored hash, not a fresh one
-                v = validate(draft, pack, r, instruments=instruments, searched_urls=searched_urls, passages=passages)
+                v = _verified(validate(draft, pack, r, instruments=instruments, searched_urls=searched_urls,
+                                       passages=passages), r, pack, verified)
                 cur.execute("update briefs set draft = %s, rendered = %s, text_final = %s, validator = %s, status = %s, "
                             "usage = coalesce(usage, '[]'::jsonb) || %s::jsonb, updated_at = now() where date = %s",
                             (json.dumps(draft), json.dumps(clean(_rendered(r, pack, v))), r.text(), json.dumps(clean(v)),
@@ -1000,6 +1004,15 @@ class PgStore:
         return v
 
 
+def _verified(v: dict, r, pack: dict, verified: dict | None) -> dict:
+    """brief-draft/5: the validator's findings with the independent check's answers applied (verify.apply)."""
+    if r.explainers is None:
+        return v
+    from .brief import verify
+
+    return verify.apply(v, verified, pack, [e["event"] for e in r.explainers])
+
+
 def _rendered(r, pack: dict, v: dict) -> dict:
     """The render as stored. brief-draft/5: each explainer carries `code`, the page's values recomputed against a
     consensus the validator accepted, or the pack's own (consensus.recompute)."""
@@ -1008,7 +1021,7 @@ def _rendered(r, pack: dict, v: dict) -> dict:
         return d
     from .brief import consensus
 
-    return consensus.recompute(d, pack, v.get("sourced"))
+    return consensus.recompute(d, pack, v.get("sourced"), v.get("withheld_explainers"))
 
 
 def open_store(database_url: str | None, cache_dir: str | Path) -> Store:
