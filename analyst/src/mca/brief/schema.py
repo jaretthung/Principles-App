@@ -28,6 +28,7 @@ from typing import Any
 
 VERSION = "brief-draft/3"   # 2: a card's cause in reported and reading; 3: cause_type, channel, via, day_cause
 VERSION_GIST = "brief-draft/4"   # 4: each source's gist (behind the MCA_CASES switch until the page reads it)
+VERSION_EXPLAINERS = "brief-draft/5"   # 5: /4 plus explainers[] for the day's events and each source's `about`
 GIST_MAX = 200
 GIST_RULE = ("One sentence, at most 200 characters, in your own words: what the source reports. Never a quote "
              "and no figures.")
@@ -250,15 +251,91 @@ DRAFT_SCHEMA: dict[str, Any] = {
 }
 
 
-def draft_schema(pack: dict, gist: bool = False) -> dict[str, Any]:
+QUOTE_WORDS = 25
+GUIDANCE = ("raised", "maintained", "lowered", "withdrawn", "not_given")
+FOMC_TONE = ("hawkish", "dovish", "as_expected")
+EXPLAINER_RULE = ("Sentences of your own about this event, each citing a source with {{source:N}}. No {{fact:...}} "
+                  "and no typed numbers: code shows the release's numbers beside your words. ")
+
+
+def explainer_ids(pack: dict) -> list[str]:
+    """The ids of the day's explainers the writer may write about: those code built (status pass)."""
+    return [i["id"] for i in ((pack.get("event_explainers") or {}).get("items") or []) if i.get("status") == "pass"]
+
+
+def headline_units(pack: dict) -> list[str]:
+    """The units of the day's macro headlines (the units a consensus may be given in)."""
+    out = []
+    for i in (pack.get("event_explainers") or {}).get("items") or []:
+        u = (i.get("expectations") or {}).get("units")
+        if i.get("kind") != "earnings" and u and u not in out:
+            out.append(u)
+    return out
+
+
+def _explainers_schema(ids: list[str], units: list[str]) -> dict[str, Any]:
+    src = {"type": "integer", "minimum": 1, "description": "N of the cited source in `sources`"}
+    return {
+        "type": "array", "maxItems": len(ids),
+        "description": "One entry per event explainer you have something sourced to say about (at most one each). "
+                       "An expectation word (expected, consensus, forecast, beat, missed, hotter or cooler than "
+                       "expected) needs a validated `consensus` for that event (or, for company results, code's "
+                       "provider estimate). Code never treats its naive proxy as a consensus.",
+        "items": {
+            "type": "object", "additionalProperties": False,
+            "required": ["event", "consensus", "guidance", "fomc_tone", "what_happened", "why_it_mattered"],
+            "properties": {
+                "event": {"enum": ids, "description": "The explainer's id from the pack's event_explainers."},
+                "consensus": {"description": "Macro releases only: the forecasters' consensus for the headline "
+                                             "as a cited source states it, or null. The quote is copied word for "
+                                             "word from that source and holds the number.",
+                              "oneOf": [{"type": "null"}, {
+                                  "type": "object", "additionalProperties": False,
+                                  "required": ["value", "units", "source", "quote"],
+                                  "properties": {"value": {"type": "number"},
+                                                 "units": {"enum": units} if units else {"type": "string"},
+                                                 "source": src,
+                                                 "quote": {"type": "string", "maxLength": 300,
+                                                           "description": f"Verbatim, at most {QUOTE_WORDS} words."}}}]},
+                "guidance": {"description": "Company results only: what the company did with its outlook, as a "
+                                            "cited source states it, or null.",
+                             "oneOf": [{"type": "null"}, {
+                                 "type": "object", "additionalProperties": False, "required": ["direction", "source"],
+                                 "properties": {"direction": {"enum": list(GUIDANCE)}, "source": src}}]},
+                "fomc_tone": {"description": "FOMC only: the statement against what markets expected, as a cited "
+                                             "source states it, or null.",
+                              "oneOf": [{"type": "null"}, {
+                                  "type": "object", "additionalProperties": False, "required": ["direction", "source"],
+                                  "properties": {"direction": {"enum": list(FOMC_TONE)}, "source": src}}]},
+                "what_happened": {"type": "string", "maxLength": 900,
+                                  "description": "Two to four sentences. " + EXPLAINER_RULE + TEXT_RULES},
+                "why_it_mattered": {"type": "string", "maxLength": 500,
+                                    "description": "One or two sentences. A cause no source confirms is a "
+                                                   "same-day candidate, not confirmed. " + EXPLAINER_RULE + TEXT_RULES},
+            },
+        },
+    }
+
+
+def draft_schema(pack: dict, gist: bool = False, explainers: bool = False) -> dict[str, Any]:
     """DRAFT_SCHEMA pinned to one day: its date, and exactly its card ids. `gist`: brief-draft/4, where every
-    source carries a gist."""
+    source carries a gist. `explainers`: brief-draft/5, which adds explainers[] for the day's events and each
+    source's `about` (the explainer and card ids it bears on); it implies the gist."""
     s = copy.deepcopy(DRAFT_SCHEMA)
+    gist = gist or explainers
+    if explainers:
+        eids, cids = explainer_ids(pack), [c["id"] for c in pack.get("cards", [])]
+        s["properties"]["explainers"] = _explainers_schema(eids, headline_units(pack))
+        s["required"] = [*s["required"], "explainers"]
+        src = s["properties"]["sources"]["items"]
+        src["properties"]["about"] = {"type": "array", "minItems": 1, "items": {"enum": [*eids, *cids]},
+                                      "description": "The explainer and card ids this source bears on (one or more)."}
+        src["required"] = [*src["required"], "about"]
     if gist:
         src = s["properties"]["sources"]["items"]
         src["properties"]["gist"] = {"type": "string", "maxLength": GIST_MAX, "description": GIST_RULE}
         src["required"] = [*src["required"], "gist"]
-        s["$id"] = VERSION_GIST
+        s["$id"] = VERSION_EXPLAINERS if explainers else VERSION_GIST
     ids = [c["id"] for c in pack.get("cards", [])]
     s["properties"]["date"]["const"] = pack["date"]
     cards = s["properties"]["cards"]

@@ -80,7 +80,7 @@ from . import attribution, facts
 from .cause import event_keys
 from .numbers import pack_names, pack_values, typed_spans
 from .refs import REF, RefError, parse
-from .render import CARD_FIELDS, DAY_FIELDS, FIELDS, Rendered, render
+from .render import CARD_FIELDS, DAY_FIELDS, EXPLAINER_FIELDS, FIELDS, Rendered, render
 from .schema import CAUSE_TYPES, EVENT_TYPES, RELATIONS, VIA
 
 ALARM = re.compile(r"\b(unusual|extraordinary|historic|shock|crash|panic|turmoil|chaos)\b", re.I)
@@ -143,6 +143,43 @@ def gist_errors(sources: list, passages: list | None = None) -> list[dict]:
 
 _TRACKING = re.compile(r"^(?:utm_\w*|fbclid|gclid|ref)$", re.IGNORECASE)
 _URL = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:)?//([^/?#]+)([^?#]*)(?:\?([^#]*))?", re.IGNORECASE)
+
+
+_SENT_END = re.compile(r"(?<=[.!?])\s+")
+
+
+def explainer_errors(draft: dict, pack: dict, r: Rendered) -> list[dict]:
+    """brief-draft/5's structure: an explainer's words cite a source in every sentence of what_happened and hold
+    no {{fact:...}} (code shows the release's numbers beside them); each source says which explainer or card ids
+    it bears on (`about`), and names only ids that exist."""
+    from .schema import explainer_ids
+
+    errors: list[dict] = []
+    for e in draft.get("explainers") or []:
+        if not isinstance(e, dict):
+            continue
+        eid = e.get("event")
+        for f in EXPLAINER_FIELDS:
+            text = e.get(f) or ""
+            if "{{fact:" in text.replace(" ", ""):
+                errors.append({"where": f"explainers.{eid}.{f}", "rule": "explainer_fact",
+                               "detail": "no {{fact:...}} in an explainer: code shows the release's numbers beside it"})
+        for sent in (x for x in _SENT_END.split((e.get("what_happened") or "").strip()) if x.strip()):
+            if not _SOURCE.search(sent):
+                errors.append({"where": f"explainers.{eid}.what_happened", "rule": "explainer_unsourced",
+                               "detail": f"“{sent[:120]}” cites no source: every sentence here cites one"})
+    known = set(explainer_ids(pack)) | {c["id"] for c in pack.get("cards", [])}
+    for i, src in enumerate(draft.get("sources") or [], 1):
+        about = src.get("about") if isinstance(src, dict) else None
+        if not isinstance(about, list) or not about:
+            errors.append({"where": f"sources[{i}].about", "rule": "source_about",
+                           "detail": "missing: the explainer or card ids this source bears on (one or more)"})
+            continue
+        bad = [a for a in about if a not in known]
+        if bad:
+            errors.append({"where": f"sources[{i}].about", "rule": "source_about",
+                           "detail": f"{bad} name no explainer or card in the pack"})
+    return errors
 
 
 def norm_url(u, fold_case: bool = True) -> str:
@@ -386,6 +423,10 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
     for rc in r.cards:
         for f in CARD_FIELDS:
             texts.append((f"cards.{rc['id']}.{f}", drafted.get(rc["id"], {}).get(f) or "", rc[f]))
+    ex_drafted = {e.get("event"): e for e in draft.get("explainers") or [] if isinstance(e, dict)}
+    for re_ in r.explainers or []:
+        for f in EXPLAINER_FIELDS:
+            texts.append((f"explainers.{re_['event']}.{f}", ex_drafted.get(re_["event"], {}).get(f) or "", re_[f]))
 
     pack_ids = list(cards)
     known = attribution.Names(pack, instruments)
@@ -487,9 +528,11 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
             if f in draft:
                 errors.append({"where": f, "rule": "model_fields",
                                "detail": f"`{f}` is set by code when the brief is saved, never by the writer"})
-    from .schema import VERSION_GIST
+    from .schema import VERSION_EXPLAINERS, VERSION_GIST
 
-    if gist if gist is not None else draft.get("version") == VERSION_GIST:
+    if r.explainers is not None:
+        errors += explainer_errors(draft, pack, r)
+    if gist if gist is not None else draft.get("version") in (VERSION_GIST, VERSION_EXPLAINERS):
         errors += gist_errors(draft.get("sources") or [], passages)
     if searched_urls is not None:
         for i, src in enumerate(draft.get("sources") or [], 1):

@@ -48,7 +48,9 @@ from .schema import (
     READING_LABEL,
     RELATIONS,
     VERSION,
+    VERSION_EXPLAINERS,
     VERSION_GIST,
+    explainer_ids,
 )
 
 FIELDS = ("headline", "summary", "watch_next")
@@ -72,6 +74,8 @@ CARD_FIELDS = ("title", "what_happened", "reported", "channel", "reading")
 CAUSE_FIELDS = ("reported", "reading")
 OPTIONAL_FIELDS = ("reported", "channel", "reading")
 DAY_FIELDS = ("reported", "channel", "reading")
+EXPLAINER_FIELDS = ("what_happened", "why_it_mattered")
+EXPLAINER_DATA = ("consensus", "guidance", "fomc_tone")
 # The day's cause is timed against no single instrument: only after the close or before the prior close count.
 _DAY_TIMING = {"applicable": False, "scope": "day", "reason": "the day's cause is not timed against one instrument"}
 _LINK_DATE = re.compile(r"(?<!\d)((?:19|20)\d{2})([/-])(\d{2})\2(\d{2})(?!\d)")
@@ -148,6 +152,7 @@ class Rendered:
     written_by: str = "model"                  # "code" for a brief code wrote (nightly.fallback_draft)
     fallback_reason: str | None = None
     version: str = VERSION                     # VERSION_GIST when the draft says so (its sources carry gists)
+    explainers: list[dict] | None = None       # brief-draft/5: the writer's words on the day's events, pack order
 
     @property
     def ok(self) -> bool:
@@ -156,7 +161,8 @@ class Rendered:
     def to_dict(self) -> dict[str, Any]:
         return {"version": self.version, "date": self.date, "pack_hash": self.pack_hash,
                 "written_by": self.written_by, "fallback_reason": self.fallback_reason, **self.fields,
-                "day_cause": self.day_cause, "cards": self.cards, "sources": self.sources, "problems": self.problems}
+                "day_cause": self.day_cause, "cards": self.cards, "sources": self.sources, "problems": self.problems,
+                **({"explainers": self.explainers} if self.version == VERSION_EXPLAINERS else {})}
 
     def text(self) -> str:
         L = [_t(self.fields["headline"]), "", _t(self.fields["summary"]), ""]
@@ -237,13 +243,14 @@ def segments(text: str, pack: dict, sources: list[dict], where: str, problems: l
 
 
 def _renumber(fields: dict[str, list[dict]], cards: list[dict], sources: list[dict],
-              day: dict | None = None) -> list[dict]:
+              day: dict | None = None, explainers: list[dict] | None = None) -> list[dict]:
     """Number sources by first appearance in reading order; rewrite each citation and return the sources in
     that order (any never cited last, in their listed order). Each source keeps its listed number as `listed`."""
     order: list[int] = []
     day_fields = [day[f] for f in DAY_FIELDS] if day else []
     paragraphs = [fields["headline"], fields["summary"], *day_fields] + \
-        [c[f] for c in cards for f in CARD_FIELDS] + [fields["watch_next"]]
+        [c[f] for c in cards for f in CARD_FIELDS] + [fields["watch_next"]] + \
+        [e[f] for e in explainers or [] for f in EXPLAINER_FIELDS]
     for segs in paragraphs:
         for s in segs:
             if s.get("format") == "source" and isinstance(s.get("value"), int) and s["value"] not in order:
@@ -260,6 +267,10 @@ def _renumber(fields: dict[str, list[dict]], cards: list[dict], sources: list[di
         if cause.get("from") == "source" and cause.get("source") in new:
             cause["source"] = new[cause["source"]]
             cause["label"] = f"source {cause['source']}"
+    for e in explainers or []:
+        for k in EXPLAINER_DATA:
+            if isinstance(e.get(k), dict) and e[k].get("source") in new:
+                e[k] = {**e[k], "source": new[e[k]["source"]]}
     return [{**sources[old - 1], "listed": old} for old in order]
 
 
@@ -316,7 +327,8 @@ def render(draft: dict, pack: dict, pack_hash: str | None = None,
         if isinstance(dc, dict) else None
     if day is not None:
         day["label"] = DAY_LABEL
-    sources = _renumber(fields, cards, sources, day)
+    explainers = _explainers(draft, pack, sources, problems, cat) if draft.get("version") == VERSION_EXPLAINERS else None
+    sources = _renumber(fields, cards, sources, day, explainers)
     if source_dates is not None:
         for s in sources:
             d, ln = source_dates.get(s.get("url")), link_date(s.get("url"))
@@ -325,4 +337,32 @@ def render(draft: dict, pack: dict, pack_hash: str | None = None,
     return Rendered(date=pack.get("date"), fields=fields, cards=cards, sources=sources, problems=problems,
                     pack_hash=pack_hash, day_cause=day, written_by=draft.get("written_by") or "model",
                     fallback_reason=draft.get("fallback_reason"),
-                    version=VERSION_GIST if draft.get("version") == VERSION_GIST else VERSION)
+                    version=draft["version"] if draft.get("version") in (VERSION_GIST, VERSION_EXPLAINERS) else VERSION,
+                    explainers=explainers)
+
+
+def _explainers(draft: dict, pack: dict, sources: list[dict], problems: list[dict], cat) -> list[dict]:
+    """brief-draft/5's explainers, in the pack's order: each event's words as segments, and its sourced data
+    (consensus, guidance, FOMC tone) as written; the validator decides whether code uses them."""
+    ids = explainer_ids(pack)
+    by_id: dict[str, dict] = {}
+    for e in draft.get("explainers") or []:
+        eid = e.get("event") if isinstance(e, dict) else None
+        if eid not in ids:
+            problems.append({"where": f"explainers.{eid}", "ref": None, "reason": "no such explainer in the pack"})
+            continue
+        if eid in by_id:
+            problems.append({"where": f"explainers.{eid}", "ref": None, "reason": "explainer written twice"})
+        by_id[eid] = e
+    out = []
+    for eid in ids:
+        e = by_id.get(eid)
+        if e is None:
+            continue
+        row = {"event": eid, **{k: e.get(k) for k in EXPLAINER_DATA}}
+        for f in EXPLAINER_FIELDS:
+            row[f] = segments(e.get(f) or "", pack, sources, f"explainers.{eid}.{f}", problems, cat)
+        if not e.get("what_happened"):
+            problems.append({"where": f"explainers.{eid}.what_happened", "ref": None, "reason": "empty"})
+        out.append(row)
+    return out
