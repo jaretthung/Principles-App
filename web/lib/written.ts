@@ -378,19 +378,29 @@ function explainerProblems(
 }
 
 /** The explainer a warning is about: `where` is `explainers.<id>` or `explainers.<id>.<field>`. */
-const explainerAt = (where: string) => /^explainers\.([a-z0-9-]+)(?:\.|$)/.exec(where)?.[1] ?? null;
+// Which explainer a warning's `where` names, matched against the ids as stored rather than a pattern,
+// so an id with any character still finds its notice. The longest id wins if one is a prefix of another.
+function explainerAt(where: string, ids: Iterable<string>): string | null {
+  let best: string | null = null;
+  for (const id of ids) {
+    const at = `explainers.${id}`;
+    if ((where === at || where.startsWith(`${at}.`)) && (best === null || id.length > best.length)) best = id;
+  }
+  return best;
+}
 
 /**
  * The validator's and verifier's refusals, by explainer id: a warning
  * `explainers.<id>.<key>` with rule `<key>_refused` or `<key>_unverified`.
  * Either way the value is not shown, and the page never names it.
  */
-export function refusedOf(warnings: unknown): Map<string, string[]> {
+export function refusedOf(warnings: unknown, ids: Iterable<string>): Map<string, string[]> {
+  const known = [...ids];
   const out = new Map<string, string[]>();
   for (const w of Array.isArray(warnings) ? warnings : []) {
     if (!isObj(w) || typeof w.rule !== "string" || typeof w.where !== "string") continue;
     const m = /^(consensus|guidance|fomc_tone)_(?:refused|unverified)$/.exec(w.rule);
-    const id = explainerAt(w.where);
+    const id = explainerAt(w.where, known);
     if (!m || !id) continue;
     const list = out.get(id) ?? [];
     if (!list.includes(m[1]!)) list.push(m[1]!);
@@ -409,15 +419,16 @@ export function refusedOf(warnings: unknown): Map<string, string[]> {
 export function withheldExplainersOf(validator: WrittenRow["validator"], every: Iterable<string> = []): Set<string> {
   const out = new Set<string>();
   const v = validator as (WrittenRow["validator"] & { withheld_explainers?: unknown; verifier?: unknown }) | null | undefined;
+  const known = [...every];
   // The independent check failed closed: every written explainer is withheld, whatever the list says.
-  if (isObj(v?.verifier) && v.verifier.ok === false) for (const id of every) out.add(id);
+  if (isObj(v?.verifier) && v.verifier.ok === false) for (const id of known) out.add(id);
   for (const w of Array.isArray(v?.withheld_explainers) ? v.withheld_explainers : []) {
     if (isObj(w) && typeof w.event === "string") out.add(w.event);
     else if (typeof w === "string") out.add(w);
   }
   for (const w of Array.isArray(v?.warnings) ? v.warnings : []) {
     if (!isObj(w) || w.rule !== "explainer_withheld" || typeof w.where !== "string") continue;
-    const id = explainerAt(w.where);
+    const id = explainerAt(w.where, known);
     if (id) out.add(id);
   }
   return out;
@@ -491,12 +502,13 @@ export function checkWritten(
 
   const byEvent = new Map<string, WrittenExplainer>();
   const written = Array.isArray(r.explainers) ? r.explainers.flatMap((e) => (isObj(e) && typeof e.event === "string" ? [e.event] : [])) : [];
-  const withheld = withheldExplainersOf(row.validator, [...packEventIds, ...written]);
+  const ids = [...new Set([...packEventIds, ...written])];
+  const withheld = withheldExplainersOf(row.validator, ids);
   reasons.push(...explainerProblems(r, new Set(packEventIds), sources, byEvent, withheld));
 
   if (reasons.length > 0) return { state: "withheld", reasons };
   // A withheld explainer's event reads as the pack gives it: no words, and no line about refused values.
-  const refused = refusedOf(row.validator?.warnings);
+  const refused = refusedOf(row.validator?.warnings, ids);
   for (const id of withheld) refused.delete(id);
   return { state: "shown", brief: r, byCard, byEvent, refused };
 }

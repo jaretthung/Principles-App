@@ -105,7 +105,15 @@ describe("brief-draft/5: whether it may be shown", () => {
       { where: "explainers.cpi-2026-02-25.what_happened", rule: "sourced_claim" },
       { where: "cards.x.reported", rule: "consensus_refused" },
       null,
-    ]))).toEqual({ "fomc-2026-02-25": ["fomc_tone"], "earnings-adi-2026-02-24": ["guidance"] });
+    ], ["fomc-2026-02-25", "earnings-adi-2026-02-24", "cpi-2026-02-25"]))).toEqual({ "fomc-2026-02-25": ["fomc_tone"], "earnings-adi-2026-02-24": ["guidance"] });
+    // Matched on the ids as stored: an id with other characters keeps its notice, and a prefix doesn't steal it.
+    expect(Object.fromEntries(refusedOf([
+      { where: "explainers.earnings-BRK.B-2026-02-24.guidance", rule: "guidance_refused" },
+      { where: "explainers.cpi-2026-02-25.consensus", rule: "consensus_refused" },
+      { where: "explainers.unknown-id.consensus", rule: "consensus_refused" },
+    ], ["earnings-BRK", "earnings-BRK.B-2026-02-24", "cpi-2026-02-25"]))).toEqual({
+      "earnings-BRK.B-2026-02-24": ["guidance"], "cpi-2026-02-25": ["consensus"],
+    });
   });
 
   it("an explainer the independent check withheld: that event reads as the pack gives it; the rest of the brief stands", () => {
