@@ -308,8 +308,10 @@ def news_status(p: Panel, asof) -> dict:
         note = f"The news-spike check ran on all {len(topics)} topics."
     note += (f" {', '.join(NOT_COVERED)} are not measured at all (no news theme of their own), so no flag there "
              f"means nothing.")
+    # `provisional`: null, or {files_read, files_expected, stored: false} when the day's shares were taken while
+    # its UTC day was still open (jobs.mark_provisional).
     return {"check": check, "topics": len(topics), "with_data_today": len(have), "missing_today": missing,
-            "not_covered": list(NOT_COVERED), "note": note, "citation": dict(CITATION)}
+            "not_covered": list(NOT_COVERED), "note": note, "citation": dict(CITATION), "provisional": None}
 
 
 def hold_back(p: Panel, tickers, day) -> Panel:

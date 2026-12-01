@@ -26,6 +26,27 @@ Measured 2026-11-30 (`mca gkg 2026-11-30`, dry run): 24 of 24 files, 24,517 reco
 Stored as macro series `news:<topic>` with source `gdelt_gkg`. No `news:%` rows were stored before (checked by
 the planner, 2026-12-01), so the measure does not mix with the DOC API's share of articles.
 
+## A UTC day is stored only once it has ended
+
+The nightly run starts around 22:15 UTC, when the day's UTC files are 22 or 23 of 24. Stored values never change
+(insert-only), so a share stored then would miss the last hour or two for good. The planner's decision
+(2026-12-01): `jobs.update_news` stores a UTC day only once it has ended, or once all 24 of its files were read
+(`jobs.news_day_closed`); the 20-file rule still applies to a closed day. The nightly window
+(`jobs.news_days`) is the run's day, the two before it, and back to the previous trading day, so the next run
+stores the day whole (a Friday by Monday's run; a day before a holiday too). `mca gkg --write` follows the same
+rule and lists what it left out in `not_stored_open`.
+
+For the run's own pack, the open day's shares are used in memory only (the news-spike check reads them), and the
+pack's news section says so:
+
+```json
+"provisional": {"files_read": 22, "files_expected": 24, "stored": false}
+```
+
+`provisional` is `null` on a day whose shares come from the store. The note adds: "Today's shares are
+provisional: N of 24 hourly GDELT files were read before the UTC day ended; they are not stored, and the next
+run stores the whole day."
+
 ## Terms
 
 "Any use or redistribution of the data must include a citation to the GDELT Project and a link to this website
@@ -80,8 +101,8 @@ nothing while any stored `news:` series has another source, and logs which.
    not a wildcard).
 
 1. `jobs.update_macro`, behind the existing `news` switch: call `gkg.coverage(days)` in place of
-   `gdelt.coverage()`, with `days` = the last 3 UTC days up to the run's day. The 6:15 pm ET run is 23:15 UTC, so
-   today has 23 hourly files, over the 20 needed. That is 72 files a night, about 20 seconds. Store with
+   `gdelt.coverage()`, with `days` = the last 3 UTC days up to the run's day (since widened back to the previous
+   trading day, and the open day no longer stored: see above). That is 72 files a night, about 20 seconds. Store with
    `store.insert_macro_if_absent(macro_long(cov.rename(columns=lambda c: f"news:{c}"), gkg.SOURCE))`, not
    `upsert_macro`: a stored value is never changed. The attrs contract is the same as before
    (`missing`, `refused`), plus `not_covered` and `days`. The log line's topic count is `len(gkg.THEME_MAP)`.

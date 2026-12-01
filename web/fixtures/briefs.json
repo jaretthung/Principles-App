@@ -4,7 +4,7 @@
   {
    "date": "2024-12-03",
    "status": "stats_only",
-   "pack_hash": "sha256:b1e3e63597c3c2d8d579da2d8ad3c6e3c02fbdb84b9038c31ae03971acfdac39",
+   "pack_hash": "sha256:e157bf76b7cdb1e8a84dd1b8acaa47c7d849d8947c4ef72a82e199894bcc7f0d",
    "data_pack": {
     "date": "2024-12-03",
     "chance": {
@@ -264,7 +264,8 @@
      "citation": {
       "text": "The GDELT Project",
       "url": "https://www.gdeltproject.org/"
-     }
+     },
+     "provisional": null
     },
     "cards": [
      {
@@ -13967,7 +13968,7 @@
   {
    "date": "2024-10-11",
    "status": "stats_only",
-   "pack_hash": "sha256:5469e971ce8507e74a9fe8fac4ad6374b18445d51d5adbe4303591a672ebac1c",
+   "pack_hash": "sha256:e3825cbce95297a37e0941315dc37eb62b82805ecf8fe08a3e8f4024421d256d",
    "data_pack": {
     "date": "2024-10-11",
     "chance": {
@@ -14225,7 +14226,8 @@
      "citation": {
       "text": "The GDELT Project",
       "url": "https://www.gdeltproject.org/"
-     }
+     },
+     "provisional": null
     },
     "cards": [
      {
@@ -38281,7 +38283,7 @@
   {
    "date": "2024-07-16",
    "status": "stats_only",
-   "pack_hash": "sha256:b025ac6f6a766885e5bd326b0dd10598d08b15ac7c190c0a037f9b3ff55215e4",
+   "pack_hash": "sha256:5377c9853c6574a8cb3a58357c1310e709f65a5a085ce37701eedcae01ab4498",
    "data_pack": {
     "date": "2024-07-16",
     "chance": {
@@ -38519,7 +38521,8 @@
      "citation": {
       "text": "The GDELT Project",
       "url": "https://www.gdeltproject.org/"
-     }
+     },
+     "provisional": null
     },
     "cards": [
      {
@@ -69625,7 +69628,7 @@
   {
    "date": "2024-05-07",
    "status": "stats_only",
-   "pack_hash": "sha256:e205a8770ceb3f7497ecb2349a8a418f6e4e4d196afe8715ca7078878bc2dc41",
+   "pack_hash": "sha256:874ee3754e710ab90462fb3e65fb6a2ce258881b6585e191e83f7cf4fecaa5f2",
    "data_pack": {
     "date": "2024-05-07",
     "chance": {
@@ -69868,7 +69871,8 @@
      "citation": {
       "text": "The GDELT Project",
       "url": "https://www.gdeltproject.org/"
-     }
+     },
+     "provisional": null
     },
     "cards": [
      {
@@ -77740,7 +77744,7 @@
   {
    "date": "2023-12-19",
    "status": "stats_only",
-   "pack_hash": "sha256:7841c6a77ea4cf95383b6c30bf4f2c8d634b8beefe9c2a491ee1545658fdcbfd",
+   "pack_hash": "sha256:83beceb8e5b7452d527c3283f6496fdedddd8fd8a151bd09dcb854099a46a9fa",
    "data_pack": {
     "date": "2023-12-19",
     "chance": {
@@ -77978,7 +77982,8 @@
      "citation": {
       "text": "The GDELT Project",
       "url": "https://www.gdeltproject.org/"
-     }
+     },
+     "provisional": null
     },
     "cards": [
      {

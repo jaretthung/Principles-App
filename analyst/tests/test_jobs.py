@@ -126,12 +126,65 @@ def test_daily_run_saves_when_news_topics_never_recover(tmp_path, fake_sources, 
     assert any("GDELT GKG: no coverage for 5 of 5 topics" in str(m) for m in logged)
 
 
-def _gkg_frame(days, value):
+def _gkg_frame(days, value, files=None):
     idx = [pd.Timestamp(d) for d in days]
     df = pd.DataFrame({t: [value] * len(idx) for t in gkg.THEME_MAP}, index=idx)
+    files = files or {}
     df.attrs.update(missing=[], refused=None, not_covered=list(gkg.NOT_COVERED),
-                    days={str(d): {"files_read": 24, "files_missing": 0, "records": 1000} for d in days})
+                    days={str(pd.Timestamp(d).date()): {"files_read": files.get(str(pd.Timestamp(d).date()), 24),
+                                                        "files_missing": 0, "records": 1000} for d in days})
     return df
+
+
+def _news_rows(store):
+    rows = store._read("macro", MACRO_COLS)
+    news = rows[rows["series"].str.startswith("news:")]
+    return news.assign(date=news["date"].astype(str)).groupby("date")["value"].agg(set).to_dict()
+
+
+def test_the_news_window_reaches_back_to_the_previous_trading_day():
+    assert jobs.news_days(date(2026, 12, 2)) == [date(2026, 11, 30), date(2026, 12, 1), date(2026, 12, 2)]
+    # Monday: Friday is in the window, so Friday's UTC day (open at its own run) is stored by Monday's.
+    assert jobs.news_days(date(2026, 11, 30))[0] == date(2026, 11, 27)
+    # After the Thanksgiving holiday (Thu 2026-11-26): Friday's window reaches Wednesday.
+    assert jobs.news_days(date(2026, 11, 27))[0] == date(2026, 11, 25)
+
+
+@pytest.mark.parametrize("now,files,closed", [
+    ("2026-12-01T22:30:00Z", 22, False),     # the nightly run: the UTC day is still open
+    ("2026-12-01T23:59:00Z", 23, False),
+    ("2026-12-01T23:50:00Z", 24, True),      # every file read
+    ("2026-12-02T00:00:00Z", 21, True),      # ended: stored with 20 to 23 files (the 20-file rule stays)
+    ("2026-12-02T12:00:00Z", None, True),
+])
+def test_a_utc_day_is_closed_once_it_has_ended_or_all_its_files_were_read(now, files, closed):
+    assert jobs.news_day_closed(pd.Timestamp("2026-12-01"), files, pd.Timestamp(now)) is closed
+
+
+def test_the_open_utc_day_is_not_stored_and_the_next_night_stores_it(tmp_path, monkeypatch):
+    store = CacheStore(tmp_path / "cache")
+    day = date(2026, 12, 1)
+    monkeypatch.setattr(gkg, "coverage", lambda days, **k: _gkg_frame(days, 1.5, {"2026-12-01": 22}))
+    monkeypatch.setattr(jobs, "utc_now", lambda: pd.Timestamp("2026-12-01T22:20:00Z"))
+    logged, prov = [], {}
+    jobs.update_news(store, day, logged.append, provisional=prov)
+    assert "2026-12-01" not in _news_rows(store) and {"2026-11-29", "2026-11-30"} <= set(_news_rows(store))
+    assert prov == {"date": "2026-12-01", "values": dict.fromkeys(gkg.THEME_MAP, 1.5), "files_read": 22,
+                    "files_expected": 24}
+    assert any("2026-12-01 is still open in UTC (22 of 24 files): not stored" in m for m in logged)
+    # The next night: the day has ended; read again (now 23 files, which GDELT finished publishing), it is stored.
+    monkeypatch.setattr(gkg, "coverage", lambda days, **k: _gkg_frame(days, 2.5, {"2026-12-01": 23, "2026-12-02": 22}))
+    monkeypatch.setattr(jobs, "utc_now", lambda: pd.Timestamp("2026-12-02T22:20:00Z"))
+    prov = {}
+    jobs.update_news(store, date(2026, 12, 2), lambda *_: None, provisional=prov)
+    rows = _news_rows(store)
+    assert rows["2026-12-01"] == {2.5} and rows["2026-11-30"] == {1.5} and "2026-12-02" not in rows
+    assert prov["date"] == "2026-12-02" and prov["files_read"] == 22
+    # A day already closed at its run (a late entry after midnight UTC) is stored then, and gives no provisional.
+    monkeypatch.setattr(jobs, "utc_now", lambda: pd.Timestamp("2026-12-03T00:20:00Z"))
+    prov = {}
+    jobs.update_news(store, date(2026, 12, 2), lambda *_: None, provisional=prov)
+    assert _news_rows(store)["2026-12-02"] == {2.5} and prov == {}
 
 
 def test_the_daily_run_reads_gkg_for_its_day_and_the_two_before_and_never_changes_a_stored_value(
@@ -150,17 +203,36 @@ def test_the_daily_run_reads_gkg_for_its_day_and_the_two_before_and_never_change
     logged = []
     jobs.update_news(store, day - timedelta(days=1), logged.append)        # an earlier run stored 1.0
     assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append) == 0
-    want = [str(day - timedelta(days=k)) for k in (2, 1, 0)]
-    assert asked == [[str(day - timedelta(days=k)) for k in (3, 2, 1)], want]
+    want = [str(d) for d in jobs.news_days(day)]
+    assert want[-3:] == [str(day - timedelta(days=k)) for k in (2, 1, 0)]
+    assert asked == [[str(d) for d in jobs.news_days(day - timedelta(days=1))], want]
     rows = store._read("macro", MACRO_COLS)
     news = rows[rows["series"].str.startswith("news:")]
     by_day = news.assign(date=news["date"].astype(str)).groupby("date")["value"].agg(set).to_dict()
-    # Days the earlier run stored keep 1.0; only the new day is written, at 2.0.
-    assert by_day == {**{d: {1.0} for d in asked[0]}, want[-1]: {2.0}}
+    # Days the earlier run stored keep 1.0; only the new day is written, at 2.0 (the days have ended).
+    assert by_day == {**{d: {2.0} for d in want}, **{d: {1.0} for d in asked[0]}}
     assert set(news["source"]) == {gkg.SOURCE}
     assert f"GDELT GKG: {len(gkg.THEME_MAP)} new rows" in " ".join(map(str, logged))
     pack = json.loads((tmp_path / "cache" / "results" / f"{day}.json").read_text())
     assert pack["news"]["check"] == "ran" and pack["news"]["citation"] == gkg.CITATION
+    assert pack["news"]["provisional"] is None
+
+
+def test_the_daily_run_on_an_open_utc_day_uses_its_shares_provisionally_and_stores_none(
+        tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(gkg, "coverage", lambda days, **k: _gkg_frame(days, 3.0, {str(day): 22}))
+    monkeypatch.setattr(jobs, "utc_now", lambda: pd.Timestamp(f"{day}T22:20:00Z"))
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=lambda *_: None) == 0
+    assert str(day) not in _news_rows(store)
+    news = json.loads((tmp_path / "cache" / "results" / f"{day}.json").read_text())["news"]
+    assert news["check"] == "ran" and news["with_data_today"] == len(gkg.THEME_MAP)
+    assert news["provisional"] == {"files_read": 22, "files_expected": 24, "stored": False}
+    assert "Today's shares are provisional: 22 of 24 hourly GDELT files" in news["note"]
+    assert "provisional: 22 of 24" in (tmp_path / "reports" / f"{day}.txt").read_text()
 
 
 def test_gkg_news_is_not_stored_beside_another_source(tmp_path, monkeypatch):

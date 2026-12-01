@@ -940,8 +940,9 @@ def _earnbackfill_compare(a, s, store, stocks, stored, today) -> int:
 
 def cmd_gkg(a, s) -> int:
     """News coverage by GKG theme (data/gkg.py) for UTC days START..END: 24 files a day. Dry run unless --write,
-    which inserts the shares as macro series 'news:<topic>' (source gdelt_gkg) and never changes a stored value;
-    it refuses while any stored 'news:' row has another source. Writes reports/gkg.json."""
+    which inserts the shares as macro series 'news:<topic>' (source gdelt_gkg) and never changes a stored value,
+    and never stores a UTC day still open (jobs.news_day_closed; listed in not_stored_open); it refuses while any
+    stored 'news:' row has another source. Writes reports/gkg.json."""
     from .data import gkg
     from .store import macro_long
 
@@ -964,7 +965,15 @@ def cmd_gkg(a, s) -> int:
            "values": {str(d.date()): {t: round(float(v), 4) for t, v in r.items()} for d, r in cov.iterrows()},
            "written": 0, "citation": dict(gkg.CITATION)}
     if store is not None and not cov.empty:
-        res["written"] = store.insert_macro_if_absent(macro_long(cov.rename(columns=lambda c: f"news:{c}"), gkg.SOURCE))
+        from .jobs import news_day_closed, utc_now
+
+        now = utc_now()
+        closed = [d for d in cov.index if news_day_closed(d, (cov.attrs["days"].get(str(d.date())) or {}).get(
+            "files_read"), now)]
+        res["not_stored_open"] = [str(d.date()) for d in cov.index if d not in closed]   # still open in UTC
+        if closed:
+            res["written"] = store.insert_macro_if_absent(
+                macro_long(cov.loc[closed].rename(columns=lambda c: f"news:{c}"), gkg.SOURCE))
     print(json.dumps(res, indent=1))
     Path(a.reports).mkdir(parents=True, exist_ok=True)
     (Path(a.reports) / "gkg.json").write_text(json.dumps(res, indent=1) + "\n")
