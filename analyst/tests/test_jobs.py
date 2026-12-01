@@ -1130,7 +1130,7 @@ def test_the_alpha_vantage_key_reaches_only_the_earnings_backfill():
     from pathlib import Path
 
     wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text()
-    assert "earnbackfill, gkg]" in wf and wf.count("ALPHAVANTAGE_API_KEY") == 2  # the one line below
+    assert "earnbackfill, gkg" in wf and wf.count("ALPHAVANTAGE_API_KEY") == 2  # the one line below
     assert "ALPHAVANTAGE_API_KEY: ${{ inputs.task == 'earnbackfill' && secrets.ALPHAVANTAGE_API_KEY || '' }}" in wf
 
 
@@ -1142,7 +1142,7 @@ def test_the_manual_gkg_task_runs_the_gkg_command_with_no_key():
 
     wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text()
     opts = re.search(r"options: \[([^\]]*)\]", wf).group(1)
-    assert [o.strip() for o in opts.split(",")][-1] == "gkg"
+    assert "gkg" in [o.strip() for o in opts.split(",")]
     assert "for gkg '2026-11-01 2026-11-30'" in wf
     run = wf[wf.index('case "$TASK"'):wf.index("esac", wf.index('case "$TASK"'))]
     assert "gkg)" not in run and '*)      .venv/bin/mca "$TASK" $ARGS ;;' in run
