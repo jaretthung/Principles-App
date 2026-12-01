@@ -1639,6 +1639,11 @@ html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources)
 .pc-sub { margin-top: var(--space-4); font-weight: 600; }
 
 /* A past case's earnings and its benchmark notice. */
+/* A past case's researched cause: the brief card's parts, stacked. */
+.pc-research { display: grid; gap: var(--space-2); }
+.pc-research > p { margin: 0; }
+.pc-later { font-style: italic; }
+.pc-later-note { margin: var(--space-1) 0 0; }
 .pc-earnings { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
 .pc-earnings__eps { font-weight: 600; }
 .pc-gap {
