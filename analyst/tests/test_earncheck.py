@@ -251,3 +251,40 @@ def test_the_dry_run_prints_the_timing_decisions_and_writes_nothing(monkeypatch,
     res = json.loads((tmp_path / "earnbackfill.json").read_text())
     assert res["written"] == 0 and res["timing_from"] == 2000 and res["timing"]["AAA"]["2010s"]["kept"]
     assert 0 < res["timed"] < res["to_add"]
+    assert res["names"]["AAA"]["timed"] < 1.0                          # per-name share after the rule
+
+
+def test_missing_benchmark_prices_are_named_as_such():
+    fetched, closes = _history()
+    out, dec = ec.timing_rule(fetched, fetched, closes.drop(columns="SPY"), 2000)
+    assert out["time_et"].isna().all()
+    assert dec["AAA"]["2010s"]["reason"] == "no SPY prices to measure the move against"
+    assert ec.timing_rule(fetched, fetched, None, 2000)[1]["AAA"]["2010s"]["reason"].startswith("no SPY")
+
+
+def test_names_fetches_exactly_those_tracked_names_and_refuses_others(monkeypatch, capsys, tmp_path):
+    from mca import cli
+    from mca.data import earnhist
+
+    class Store:
+        def instruments(self):
+            return pd.DataFrame({"asset_class": ["stock"] * 3, "in_universe": [True] * 3}, index=["AAA", "BBB", "CCC"])
+
+        def stored_events(self):
+            return pd.DataFrame(columns=["event_key", "date", "source", "ticker"])
+
+        def price_rows(self, tickers, start, end):
+            return pd.DataFrame(columns=["ticker", "date", "adj_close"])
+
+    asked = []
+    monkeypatch.setattr(cli, "_store", lambda s: Store())
+    monkeypatch.setattr(cli.jobs, "today_et", lambda: pd.Timestamp("2026-12-01").date())
+    monkeypatch.setattr(eb, "PAUSE", 0)
+    monkeypatch.setattr(earnhist, "av_fetch", lambda t, key: asked.append(t) or {"quarterlyEarnings": []})
+    a = type("A", (), {"write": False, "compare": False, "asof": None, "limit": 25, "timing_from": 2000,
+                       "names": "CCC,AAA", "reports": str(tmp_path)})()
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 0
+    assert asked == ["CCC", "AAA"]
+    a.names = "AAA,ZZZ"
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 2
+    assert "ZZZ" in capsys.readouterr().out and asked == ["CCC", "AAA"]

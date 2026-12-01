@@ -159,3 +159,11 @@ name's fetched reports and the stored prices, and keeps a report's date, EPS and
 
 The run prints, per name, each decade's decision and reason, and `reports/earnbackfill.json` holds them under
 `timing`, so they can be read in a dry run before anything is written. No extra provider call is made.
+
+A caution for later studies: timings are kept because the price reaction on the implied session was larger,
+which is the same reaction an earnings-reaction study would measure, so any backtest run on the kept timings
+is mildly biased toward finding that the reported timing picks the move.
+
+`--names A,B,...` fetches exactly those tracked names (in that order, up to `--limit`) instead of the daily
+rotation, so a `--write` can cover the same names a dry run was read for. A dry run stores nothing, so it
+does not move the rotation: the next day starts one name later in the same pending list.

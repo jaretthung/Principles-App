@@ -169,7 +169,8 @@ def timing_rule(add: pd.DataFrame, fetched: pd.DataFrame, closes: pd.DataFrame |
     flipped_wins}}). Nothing is fetched and nothing is written here."""
     if add is None or add.empty:
         return add, {}
-    check = timing_check(fetched, closes) if closes is not None else {"names": {}}
+    no_bench = closes is None or closes.empty or BENCH not in closes.columns
+    check = {"names": {}} if no_bench else timing_check(fetched, closes)
     x = add.copy()
     x["time_et"] = x["time_et"].astype(object)
     decisions: dict = {}
@@ -184,6 +185,8 @@ def timing_rule(add: pd.DataFrame, fetched: pd.DataFrame, closes: pd.DataFrame |
                     "flipped_wins": s.get("flipped_wins")}
             if year is not None and start + 9 < int(year):
                 kept, why = False, f"before --timing-from {year}"
+            elif no_bench:
+                kept, why = False, f"no {BENCH} prices to measure the move against"
             elif per is None:
                 kept, why = False, "no price history for this name"
             elif info["reports"] < min_reports:

@@ -828,21 +828,32 @@ def cmd_earnbackfill(a, s) -> int:
     if getattr(a, "compare", False):
         return _earnbackfill_compare(a, s, store, list(stocks), stored, today)
     asof = pd.Timestamp(a.asof) if a.asof else today - pd.Timedelta(days=eb.FINNHUB_HORIZON_DAYS)
+    names = getattr(a, "names", None)
+    if names:   # exactly these tracked names (e.g. the ones a dry run was read for), in this order, up to --limit
+        wanted = [n.strip() for n in names.split(",") if n.strip()]
+        untracked = [n for n in wanted if n not in set(stocks)]
+        if untracked:
+            print(f"earnbackfill: not tracked names, nothing fetched: {', '.join(untracked)}")
+            return 2
+        chosen = wanted[:max(0, a.limit)]
+    else:
+        chosen = eb.pick(list(stocks), stored, a.limit, day=today)
     fetched, asked, errors = eb.fetch_many(
-        eb.pick(list(stocks), stored, a.limit, day=today),
+        chosen,
         lambda t: earnhist.av_rows(earnhist.av_fetch(t, s.alphavantage_key), t, asof), eb.PAUSE)
     if not fetched.empty:
         fetched = fetched[pd.to_datetime(fetched["date"]) <= asof]
     add, skipped = eb.plan(fetched, stored, list(stocks))
-    res = eb.summary(add, skipped, asked, errors)
-    res["asof"], res["written"] = str(asof.date()), 0
     # Timing is kept only where the prices support it (earncheck.timing_rule), in a dry run too, so the
-    # decisions can be read before anything is written. No further provider call.
+    # decisions can be read before anything is written. No further provider call. The summary is built after
+    # the rule, so each name's `timed` share is what would be stored.
     from . import earncheck
 
     year = getattr(a, "timing_from", None)
     closes = _closes(store, asked, fetched, today) if not fetched.empty else None
     add, decisions = earncheck.timing_rule(add, fetched, closes, year)
+    res = eb.summary(add, skipped, asked, errors)
+    res["asof"], res["written"] = str(asof.date()), 0
     res["timing_from"] = year
     res["timing"] = decisions
     res["timed"] = int(add["time_et"].notna().sum()) if not add.empty else 0
@@ -1344,6 +1355,8 @@ def main(argv: list[str] | None = None) -> int:
     eb.add_argument("--asof", default=None, help="last report date to keep (default: 35 days before today, ET, "
                                                  "outside Finnhub's free one-month calendar)")
     eb.add_argument("--write", action="store_true", help="insert new rows; never changes a stored one")
+    eb.add_argument("--names", default=None, metavar="A,B,...",
+                    help="fetch exactly these tracked names (in order, up to --limit) instead of the daily rotation")
     eb.add_argument("--compare", action="store_true", help="read-only: check Alpha Vantage against stored Finnhub "
                                                            "rows and against prices (as of today; writes nothing)")
     eb.add_argument("--timing-from", type=int, default=None, metavar="YYYY",
