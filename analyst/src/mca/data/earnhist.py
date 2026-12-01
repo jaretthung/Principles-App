@@ -29,13 +29,20 @@ AV_URL = "https://www.alphavantage.co/query"
 AV_SOURCE = "alphavantage"
 AV_SOURCE_URL = "https://www.alphavantage.co/documentation/#earnings"
 AV_TIMING = {"pre-market": "bmo", "post-market": "amc"}
-# Alpha Vantage answers HTTP 200 with one of these keys instead of data when it refuses a call.
-AV_REFUSALS = ("Note", "Information", "Error Message")
+# Alpha Vantage answers HTTP 200 with one of these keys instead of data. "Note" and "Information" are about the
+# key (the daily limit, a bad key): no further call can succeed today. "Error Message" is about the call (an
+# unknown symbol): the next name can still be asked.
+AV_REFUSALS = ("Note", "Information")
+AV_SYMBOL_ERROR = "Error Message"
 COLUMNS = ["event_key", "name", "date", "time_et", "ticker", "actual", "expected", "unit", "source", "source_url"]
 
 
 class Refused(http.SourceError):
-    """Alpha Vantage answered with a notice instead of data (daily limit reached, bad symbol, bad key)."""
+    """Alpha Vantage refused the key (daily limit reached, bad key): no further call this run."""
+
+
+class SymbolError(http.SourceError):
+    """Alpha Vantage answered "Error Message" for this symbol: this name failed, the run goes on."""
 
 
 def _num(x) -> float | None:
@@ -57,6 +64,8 @@ def av_fetch(symbol: str, key: str | None) -> dict:
     for k in AV_REFUSALS:
         if k in data:
             raise Refused(f"Alpha Vantage refused {symbol} ({k})")
+    if AV_SYMBOL_ERROR in data:
+        raise SymbolError(f"Alpha Vantage has no earnings for {symbol} ({AV_SYMBOL_ERROR})")
     return data
 
 

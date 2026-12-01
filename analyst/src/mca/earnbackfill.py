@@ -12,8 +12,10 @@ Rules (agreed with the planner, 2026-12-01):
 - When two sources offer the same report, the earlier source in PRIORITY wins (Alpha Vantage before SEC).
 - Dry run by default: the report says what would be added and what was skipped, and why.
 
-The free Alpha Vantage key allows 25 calls a day, one call per company. `pick` chooses which names to ask
-today: names with no stored Alpha Vantage row first, in ticker order, so repeated runs work through the list.
+The free Alpha Vantage key allows 25 calls a day, one call per company. `pick` chooses which names to ask:
+names with no stored Alpha Vantage row, in a rotation that moves each day, so a name that errors or returns
+nothing never blocks the others. An unknown symbol is that name's error and the run goes on; only a refusal of
+the key (the daily limit) stops it. Reports newer than FINNHUB_HORIZON_DAYS are left to the nightly Finnhub job.
 """
 
 from __future__ import annotations
@@ -23,6 +25,10 @@ import pandas as pd
 from .data.earnhist import AV_SOURCE
 
 WINDOW_DAYS = 5
+# Finnhub's free calendar serves "1 month of historical earnings and new updates", so the nightly job stores
+# reports from about a month back. The backfill keeps only reports older than this, so the two never offer the
+# same recent report (dated a day apart) and nothing waits on the nightly run's timing.
+FINNHUB_HORIZON_DAYS = 35
 PRIORITY = (AV_SOURCE, "sec_edgar")
 AV_DAILY_CALLS = 25
 
@@ -37,11 +43,21 @@ def _earnings(df: pd.DataFrame | None) -> pd.DataFrame:
     return x
 
 
-def pick(tickers, stored: pd.DataFrame | None, limit: int = AV_DAILY_CALLS, source: str = AV_SOURCE) -> list[str]:
-    """Up to `limit` names to fetch today: those with no stored row from `source`, in ticker order."""
+def pick(tickers, stored: pd.DataFrame | None, limit: int = AV_DAILY_CALLS, source: str = AV_SOURCE,
+         day=None) -> list[str]:
+    """Up to `limit` names to fetch on `day`: those with no stored row from `source`, in ticker order, starting at
+    a point that moves by `limit` each day. Nothing has to be remembered between runs, and a name that fails or
+    returns nothing does not come first again the next night: it waits until the rotation comes back to it."""
     ev = _earnings(stored)
     done = set(ev.loc[ev["source"] == source, "event_key"].str.split(":", n=1).str[1])
-    return [t for t in sorted(set(tickers)) if t not in done][:max(0, limit)]
+    todo = [t for t in sorted(set(tickers)) if t not in done]
+    limit = max(0, limit)
+    if not todo or limit == 0:
+        return []
+    if len(todo) <= limit:
+        return todo
+    start = (pd.Timestamp(day if day is not None else "today").toordinal() * limit) % len(todo)
+    return (todo[start:] + todo[:start])[:limit]
 
 
 def plan(fetched: pd.DataFrame, stored: pd.DataFrame | None, tickers,
@@ -94,14 +110,16 @@ def summary(add: pd.DataFrame, skipped: list[dict], asked: list[str], errors: di
             "no_reports": [t for t in asked if t not in names and t not in errors]}
 
 
-def run(tickers, stored: pd.DataFrame | None, fetch, asof, limit: int = AV_DAILY_CALLS) -> tuple[pd.DataFrame, dict]:
-    """Ask `fetch(ticker) -> rows` for today's names, then plan. A refused or failed call is reported, and after
-    a refusal (Alpha Vantage's daily limit) no further name is asked. Returns (rows to add, summary)."""
+def run(tickers, stored: pd.DataFrame | None, fetch, asof, limit: int = AV_DAILY_CALLS,
+        today=None) -> tuple[pd.DataFrame, dict]:
+    """Ask `fetch(ticker) -> rows` for the day's names, then plan. A failed call (an unknown symbol, a network
+    error) is reported and the run goes on; after a refusal of the key (Alpha Vantage's daily limit) no further
+    name is asked. Reports dated after `asof` are left out. Returns (rows to add, summary)."""
     from .data import http
     from .data.earnhist import Refused
 
     asked, frames, errors = [], [], {}
-    for t in pick(tickers, stored, limit):
+    for t in pick(tickers, stored, limit, day=today if today is not None else asof):
         asked.append(t)
         try:
             frames.append(fetch(t))

@@ -34,9 +34,15 @@ items". Alpha Vantage does not say which basis it uses.
    no fiscal quarter number, so none is invented.
 6. Never touch a stored row. A fetched report within 5 days of any stored `EARNINGS:<ticker>` row (any source)
    is skipped. Writing is `INSERT ... ON CONFLICT DO NOTHING`.
-7. Dry run by default. Up to `--limit` calls (25), names with no stored Alpha Vantage row first, in ticker
-   order, so daily runs work through the list. After Alpha Vantage's refusal notice, no further call is made.
-   A name that keeps returning nothing is asked again on later runs; the report lists it under `no_reports`.
+7. Dry run by default. Up to `--limit` calls (25) a run. The names asked are those with no stored Alpha Vantage
+   row, in ticker order, starting at a point that moves by `--limit` each day, so nothing is remembered between
+   runs and a name that fails or returns nothing waits for the rotation to come back to it.
+8. Alpha Vantage's `Note` or `Information` answer is about the key (the daily limit): no further call that run.
+   Its `Error Message` answer is about the symbol: that name is reported under `errors` and the run goes on.
+   Alpha Vantage's documentation does not say how class-share tickers are written. The universe has one,
+   `BRK-B`; it is asked as stored, and if it fails it is reported, not retried each night.
+9. Only reports at least 35 days old are kept (`--asof` defaults to today minus 35 days, ET). Finnhub's free
+   calendar covers about the last month, so the two sources never offer the same recent report.
 
 ## Needed from the build session (files this change does not edit)
 

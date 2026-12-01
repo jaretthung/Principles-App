@@ -782,22 +782,24 @@ def cmd_earnbackfill(a, s) -> int:
     up to --limit calls (the free key allows 25 a day), nothing stored. Writes reports/earnbackfill.json."""
     from . import earnbackfill as eb
     from .data import earnhist
-    from .data.http import SourceError
 
     if not s.alphavantage_key:
         print("earnbackfill: ALPHAVANTAGE_API_KEY is not set: nothing fetched")
         return 0
     store = _store(s)
+    if a.write and not hasattr(store, "insert_events_if_absent"):
+        print("earnbackfill: --write needs Store.insert_events_if_absent (INSERT ... ON CONFLICT DO NOTHING), "
+              "which this version does not have; see analyst/schema/earnings_backfill.md. Nothing fetched.")
+        return 2
     meta = store.instruments()
     stocks = meta[meta["asset_class"].eq("stock") & meta["in_universe"].fillna(False).astype(bool)].index
     stored = store.stored_events() if hasattr(store, "stored_events") else store.load_panel().events
-    if a.write and not hasattr(store, "insert_events_if_absent"):
-        raise SourceError("--write needs Store.insert_events_if_absent (INSERT ... ON CONFLICT DO NOTHING); "
-                          "see analyst/schema/earnings_backfill.md")
-    asof = pd.Timestamp(a.asof) if a.asof else pd.Timestamp(jobs.today_et())
+    today = pd.Timestamp(jobs.today_et())
+    asof = pd.Timestamp(a.asof) if a.asof else today - pd.Timedelta(days=eb.FINNHUB_HORIZON_DAYS)
     add, res = eb.run(list(stocks), stored,
-                      lambda t: earnhist.av_rows(earnhist.av_fetch(t, s.alphavantage_key), t, asof), asof, a.limit)
-    res["written"] = 0
+                      lambda t: earnhist.av_rows(earnhist.av_fetch(t, s.alphavantage_key), t, asof), asof, a.limit,
+                      today=today)
+    res["asof"], res["written"] = str(asof.date()), 0
     if a.write and not add.empty:
         store.insert_events_if_absent(add)
         res["written"] = len(add)
@@ -1218,7 +1220,8 @@ def main(argv: list[str] | None = None) -> int:
     eb = sub.add_parser("earnbackfill", help="older company results from Alpha Vantage (dry run unless --write; "
                                              "up to --limit calls, 25 a day on the free key)")
     eb.add_argument("--limit", type=int, default=25)
-    eb.add_argument("--asof", default=None, help="last report date to keep (default: today, ET)")
+    eb.add_argument("--asof", default=None, help="last report date to keep (default: 35 days before today, ET, "
+                                                 "outside Finnhub's free one-month calendar)")
     eb.add_argument("--write", action="store_true", help="insert new rows; never changes a stored one")
     eb.add_argument("--reports", default="reports")
     eb.set_defaults(fn=cmd_earnbackfill)

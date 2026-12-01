@@ -50,6 +50,13 @@ def test_av_rows_leave_out_unreported_quarters_and_keep_a_missing_estimate_missi
     assert earnhist.av_rows({}, "TXN").empty and list(earnhist.av_rows({}, "TXN").columns) == earnhist.COLUMNS
 
 
+def test_av_fetch_an_unknown_symbol_is_that_names_error_not_a_refusal(monkeypatch):
+    monkeypatch.setattr(earnhist.http, "get", lambda url, params=None, **kw: {"Error Message": "Invalid API call."})
+    with pytest.raises(earnhist.SymbolError) as e:
+        earnhist.av_fetch("BRK-B", "k-123456")
+    assert not isinstance(e.value, earnhist.Refused) and "BRK-B" in str(e.value)
+
+
 def test_av_fetch_needs_a_key_and_a_notice_is_a_refusal(monkeypatch):
     with pytest.raises(http.SourceError, match="not set"):
         earnhist.av_fetch("TXN", None)
@@ -94,10 +101,34 @@ def test_plan_keeps_tracked_names_only_and_prefers_alpha_vantage_over_sec():
     assert "this run's row from alphavantage on 2020-01-22 (within 5 days)" in reasons
 
 
-def test_pick_asks_names_without_alpha_vantage_rows_first_within_the_limit():
+def test_pick_asks_names_without_alpha_vantage_rows_in_a_daily_rotation():
     stored = _stored(("AAPL", "2010-01-25", "alphavantage"), ("MSFT", "2026-11-20", "finnhub"))
-    assert eb.pick(["NVDA", "MSFT", "AAPL", "TXN"], stored, limit=2) == ["MSFT", "NVDA"]
-    assert eb.pick(["A"], None, limit=0) == []
+    names = ["NVDA", "MSFT", "AAPL", "TXN"]
+    assert eb.pick(names, stored, limit=3, day="2026-12-01") == ["MSFT", "NVDA", "TXN"]   # all pending fit
+    days = pd.date_range("2026-12-01", periods=3)
+    got = [eb.pick(names, stored, limit=2, day=d) for d in days]
+    assert all(len(g) == 2 and "AAPL" not in g for g in got)
+    assert got[0] != got[1] and set(got[0]) | set(got[1]) == {"MSFT", "NVDA", "TXN"}
+    assert eb.pick(["A"], None, limit=0) == [] and eb.pick([], None) == []
+
+
+def test_a_bad_symbol_never_stalls_the_backfill_over_three_nights():
+    # The reviewer's case: AAPL, BRK.B, MSFT, ZZNONE; BRK.B is unknown to the source, ZZNONE has no reports.
+    names, stored, asked = ["AAPL", "BRK.B", "MSFT", "ZZNONE"], None, []
+
+    def fetch(t):
+        asked.append(t)
+        if t == "BRK.B":
+            raise earnhist.SymbolError("Alpha Vantage has no earnings for BRK.B (Error Message)")
+        return earnhist.av_rows({} if t == "ZZNONE" else AV, t, "2026-10-27")
+
+    for night in pd.date_range("2026-12-01", periods=3):
+        add, _ = eb.run(names, stored, fetch, "2026-10-27", limit=2, today=night)
+        add = add.assign(source="alphavantage")
+        stored = add if stored is None else pd.concat([stored, add], ignore_index=True)
+    assert {"AAPL", "MSFT"} <= set(asked)                           # both good names were reached
+    assert set(stored["ticker"]) == {"AAPL", "MSFT"}
+    assert asked.count("BRK.B") <= 2 and len(asked) == 6
 
 
 def test_run_stops_at_a_refusal_and_reports_each_name():
@@ -114,8 +145,46 @@ def test_run_stops_at_a_refusal_and_reports_each_name():
     add, res = eb.run(["AAA", "BBB", "CCC", "DDD"], None, fetch, "2026-12-01")
     assert calls == ["AAA", "BBB", "CCC"]                            # no call after the daily-limit notice
     assert res["asked"] == ["AAA", "BBB", "CCC"] and set(res["errors"]) == {"BBB", "CCC"}
+    # An unknown symbol is only that name's error: the run goes on to the next name.
+    seen = []
+
+    def fetch2(t):
+        seen.append(t)
+        if t == "BBB":
+            raise earnhist.SymbolError("Alpha Vantage has no earnings for BBB (Error Message)")
+        return _rows(t)
+
+    _, res2 = eb.run(["AAA", "BBB", "DDD"], None, fetch2, "2026-12-01")
+    assert seen == ["AAA", "BBB", "DDD"] and set(res2["errors"]) == {"BBB"} and res2["to_add"] == 6
     assert res["to_add"] == 3 and res["names"]["AAA"] == {"reports": 3, "first": "1998-04-20",
                                                           "last": "2020-01-22", "with_estimate": 0.67,
                                                           "timed": 0.67}
     add, res = eb.run(["AAA"], None, lambda t: earnhist.av_rows({}, t), "2026-12-01")
     assert add.empty and res["no_reports"] == ["AAA"]
+
+
+def test_write_without_the_insert_only_store_method_refuses_cleanly(monkeypatch, capsys, tmp_path):
+    from mca import cli
+
+    class Store:                       # no insert_events_if_absent
+        def instruments(self):
+            raise AssertionError("nothing is read before the refusal")
+
+    monkeypatch.setattr(cli, "_store", lambda s: Store())
+    a = type("A", (), {"write": True, "asof": None, "limit": 25, "reports": str(tmp_path)})()
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 2
+    assert "insert_events_if_absent" in capsys.readouterr().out and not list(tmp_path.iterdir())
+
+
+def test_a_4xx_answer_never_quotes_the_key(monkeypatch):
+    class R:
+        status_code, text = 403, "bad key k-123456 for this call"
+
+    monkeypatch.setattr(http, "session", lambda: type("S", (), {"get": lambda self, *a, **k: R()})())
+    with pytest.raises(http.ClientError) as e:
+        http.get("https://example.invalid/q", {"apikey": "k-123456"})
+    assert "k-123456" not in str(e.value) and "***" in str(e.value)
+
+
+def test_the_default_asof_stays_outside_finnhubs_free_month():
+    assert eb.FINNHUB_HORIZON_DAYS > 31
