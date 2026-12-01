@@ -175,15 +175,21 @@ def test_built_from_a_longer_history_the_card_is_the_same_as_of_its_day(semis, d
     assert json.dumps(full, sort_keys=True) == json.dumps(pc.for_card(p, card, asof, cache), sort_keys=True)
 
 
-def test_a_weekly_release_does_not_make_a_fund_day_an_event_day(semis, plants):
+def test_only_the_major_releases_make_a_fund_day_an_event_day(semis, plants):
     asof = plants.chip_crash
     p0 = semis.asof(asof)
     d = p0.dates[-30]
-    for key, want in (("JOBLESS_CLAIMS", None), ("CPI", "CPI")):
+    for key, want in (("JOBLESS_CLAIMS", None), ("UMICH_SENTIMENT", None), ("CPI", "CPI"), ("FOMC", "FOMC")):
         ev = pd.DataFrame([{"event_key": key, "name": key, "date": d, "time_et": "08:30", "ticker": None}])
         p = replace(semis, events=ev).asof(asof)
         got = pc._event_on(p, "XLK", d, p.dates[-31], own_releases=True)
         assert (got or {}).get("event_key") == want
+
+
+# Keys added after the real fixture was captured (run 46480831387); empty again once evalpacks re-runs and the
+# fixture is refreshed. The snapshot is never edited by hand.
+ADDED_SINCE_FIXTURE = {"item": {"swing_note", "benchmark_check", "benchmark_gap"},
+                       "move": {"index_return", "net_of_index"}}
 
 
 def test_the_real_fixture_has_the_shape_the_code_builds_today(panel, plants):
@@ -197,5 +203,98 @@ def test_the_real_fixture_has_the_shape_the_code_builds_today(panel, plants):
     for c in fixture["cards"]:
         assert set(c["past_cases"]) == set(card["past_cases"]) and set(c["chart"]) == set(card["chart"])
         for item in c["past_cases"]["items"]:
-            assert set(item) == set(card["past_cases"]["items"][0])
+            built = card["past_cases"]["items"][0]
+            assert set(item) | ADDED_SINCE_FIXTURE["item"] == set(built)
+            assert set(item["move"]) | ADDED_SINCE_FIXTURE["move"] == set(built["move"])
             assert set(item["window"]) == set(card["past_cases"]["items"][0]["window"])
+
+
+def _gap_day(panel, plants, ticker="XLV", after=10):
+    asof = panel.dates[panel.dates > plants.spy_gap][after]
+    p = panel.asof(asof)
+    return p, asof, pc.Cache(p), plants.spy_gap
+
+
+def test_a_case_on_a_benchmark_gap_day_is_flagged_and_carries_the_move_net_of_the_index(panel, plants):
+    p, asof, cache, d = _gap_day(panel, plants)
+    s, spy = cache.get("XLV"), cache.get("SPY")
+    c = {"ticker": "XLV", "date": d, "z": float(s.z[d]), "relation": "own", "group": None, "event": None}
+    case = pc._case(cache, p, c, asof, spy)
+    bc, m = case["benchmark_check"], case["move"]
+    assert case["benchmark_gap"] and bc["fund"] == "SPY" and bc["state"] == "gap"
+    g = next(g for g in bc["gaps"] if g["offset"] == 0)
+    assert g["date"] == str(d.date()) and g["against"] == "members" and g["gap"] == pytest.approx(-0.006, abs=1e-3)
+    assert m["index_return"] == pytest.approx(g["index_return"])
+    assert m["net_of_index"] == pytest.approx(m["return"] - g["index_return"])
+    assert m["net_of_index"] - m["net_return"] == pytest.approx(g["gap"])    # net of SPY is off by the gap
+    assert any("SPY closed" in line and "rebuilt from its members" in line and str(d.date()) in line
+               for line in bc["lines"])
+    # A day in the window, not the case day: flagged, but the case day's own move needs no index stand-in.
+    before = p.dates[p.dates.get_loc(d) - 3]
+    c2 = {**c, "date": before, "z": float(s.z[before])}
+    case2 = pc._case(cache, p, c2, asof, spy)
+    assert case2["benchmark_gap"] and [g["offset"] for g in case2["benchmark_check"]["gaps"]] == [3]
+    assert case2["move"]["net_of_index"] is None and case2["move"]["index_return"] is None
+
+
+def test_a_quiet_benchmark_window_is_ok_and_other_benchmarks_are_not_compared(panel, plants):
+    p, asof, cache, d = _gap_day(panel, plants)
+    s = cache.get("XLV")
+    calm = p.dates[p.dates.get_loc(d) - 60]
+    bc = pc.bench_check(cache, "SPY", s, calm, asof)
+    assert bc["state"] == "ok" and bc["gaps"] == [] and bc["days_compared"] == pc.BEFORE + pc.AFTER + 1
+    assert pc.bench_check(cache, "XLK", s, calm, asof) is None          # no index twin: nothing compared
+    assert pc.bench_check(cache, "QQQ", s, calm, asof)["state"] == "ok"  # FRED's Nasdaq-100
+    # Window days after the pack's day are never read, even when the panel holds them: a gap two sessions on
+    # is not known on the pack's day.
+    full = pc.Cache(panel)
+    i = panel.dates.get_loc(plants.spy_gap)
+    before, on = panel.dates[i - 5], panel.dates[i - 1]
+    bc = pc.bench_check(full, "SPY", full.get("XLV"), before, on)
+    assert bc["state"] == "ok" and bc["days_compared"] == pc.BEFORE + 5
+    assert pc.bench_check(full, "SPY", full.get("XLV"), before, plants.spy_gap)["state"] == "gap"
+    # The member rebuild never reads past the pack's day: later prices (here: noise) leave every verdict as is.
+    rng = np.random.default_rng(3)
+    noisy = panel.asof(panel.dates[-1])
+    later = noisy.close.index > on
+    noisy.close = panel.close.copy()
+    noisy.close.loc[later] = rng.lognormal(4, 1, size=noisy.close.loc[later].shape)
+    cut, cut_noisy = pc.Cache(panel.asof(on)), pc.Cache(noisy.asof(on))
+    for d in panel.dates[i - 400:i - 1:7]:
+        a = pc.bench_check(cut, "SPY", cut.get("XLV"), d, on)
+        b = pc.bench_check(cut_noisy, "SPY", cut_noisy.get("XLV"), d, on)
+        assert a == b
+
+
+def test_without_member_weights_spy_is_checked_against_fred(panel, plants):
+    p, asof, _, d = _gap_day(panel, plants)
+    q = replace(p, meta=p.meta.drop(columns=["index_weight"]))
+    cache = pc.Cache(q)
+    bc = pc.bench_check(cache, "SPY", cache.get("XLV"), d, asof)
+    g = next(g for g in bc["gaps"] if g["offset"] == 0)
+    assert bc["state"] == "gap" and g["against"] == "SP500" and "FRED SP500" in bc["lines"][-1]
+    nothing = replace(q, macro=q.macro.drop(columns=["SP500", "NASDAQ100"]))
+    cache = pc.Cache(nothing)
+    for fund in ("SPY", "QQQ"):                                  # a twin with nothing to compare: unchecked, not ok
+        bc = pc.bench_check(cache, fund, cache.get("XLV"), d, asof)
+        assert bc["state"] == "unchecked" and bc["days_compared"] == 0 and bc["gaps"] == []
+
+
+def test_a_case_day_in_a_calm_stretch_carries_the_swing_note(panel, plants):
+    p, asof, _, _ = _gap_day(panel, plants, after=0)
+    cache = pc.Cache(p)
+    s = cache.get("NVDA")
+    sc = s.scale.loc[:asof].dropna()
+    cut = cache.calm_cut("NVDA", asof)
+    assert cut == pytest.approx(np.percentile(sc, pc.SWING_PCTILE))
+    early = p.dates[len(p.dates) // 3]                                   # up to the pack's day only
+    assert cache.calm_cut("NVDA", early) == pytest.approx(np.percentile(s.scale.loc[:early].dropna(),
+                                                                        pc.SWING_PCTILE))
+    assert cache.calm_cut("NVDA", early) != pytest.approx(cut)
+    calm, busy = sc.idxmin(), sc.idxmax()
+    assert pc._swing_note(cache, "NVDA", s, calm, asof) == pc.SWING_NOTE
+    assert pc._swing_note(cache, "NVDA", s, busy, asof) is None
+    just_above = sc[sc >= cut].idxmin()
+    assert pc._swing_note(cache, "NVDA", s, just_above, asof) is None
+    short = pc.Cache(p.asof(p.dates[pc.SWING_MIN]))                      # too little history: no note
+    assert short.calm_cut("NVDA", p.dates[pc.SWING_MIN]) is None

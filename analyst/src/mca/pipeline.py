@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from . import clock
+from . import clock, conditions
 from .config import Settings
 from .panel import Panel
 from .stats import (analogs, benchmark, candidates, checks, comovement, decompose, events, features, flags,
@@ -77,6 +77,8 @@ class DailyResult:
     # Tickers held back for a reason found before scoring (ticker -> reason), saved so a re-analysis holds them
     # back too. The screen's own suspects are found again from the prices, so they are not listed here.
     held_back: dict = field(default_factory=dict)
+    # The conditions panel (conditions.py): market rows here; the daily run adds the revised series (ALFRED).
+    conditions: dict = field(default_factory=dict)
 
     def data_pack(self) -> dict[str, Any]:
         """Everything the brief may cite, JSON-safe."""
@@ -114,6 +116,7 @@ class DailyResult:
             "data_quality": self.suspects.to_dict("records") if not self.suspects.empty else [],
             "completeness": self.completeness,
             "held_back": self.held_back,
+            "conditions": self.conditions,
         })
 
 
@@ -417,6 +420,11 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
         for c in result.cards:
             c.pop("chart", None)
             c["past_cases"] = {"label": past_cases.LABEL, "items": [], "error": f"{type(e).__name__}: {e}"[:200]}
+    try:
+        result.conditions = conditions.build(p, asof, None)
+    except Exception as e:  # noqa: BLE001 - as above
+        result.conditions = {"label": conditions.LABEL, "blocks": [], "missing": [],
+                             "error": f"{type(e).__name__}: {e}"[:200]}
     cm_tickers = result.comovement.get("tickers", [])
     if with_relationships and cm_tickers:
         result.relationship_rows = comovement.relationship_rows(rets, tracked_pairs(p, cm_tickers), asof, w.comovement)

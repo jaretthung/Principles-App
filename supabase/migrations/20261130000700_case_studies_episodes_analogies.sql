@@ -1,4 +1,4 @@
--- Draft: not applied. Past-case research, episodes and analogies. Applies after 20261130000600.
+-- Past-case research, episodes and analogies. Applies after 20261130000600 (applied 2026-11-30).
 --
 --   case_studies  the cause of one past move (ticker, day), researched once, later, with hindsight, and
 --                 kept: each (ticker, day) is paid for once. Written only by the daily job. Every row says

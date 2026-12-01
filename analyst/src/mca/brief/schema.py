@@ -27,6 +27,10 @@ import copy
 from typing import Any
 
 VERSION = "brief-draft/3"   # 2: a card's cause in reported and reading; 3: cause_type, channel, via, day_cause
+VERSION_GIST = "brief-draft/4"   # 4: each source's gist (behind the MCA_CASES switch until the page reads it)
+GIST_MAX = 200
+GIST_RULE = ("One sentence, at most 200 characters, in your own words: what the source reports. Never a quote "
+             "and no figures.")
 
 TEXT_RULES = (
     "Prose. Never type a number, percentage, price, count, date or time, in digits or in words (\"three of the "
@@ -246,9 +250,15 @@ DRAFT_SCHEMA: dict[str, Any] = {
 }
 
 
-def draft_schema(pack: dict) -> dict[str, Any]:
-    """DRAFT_SCHEMA pinned to one day: its date, and exactly its card ids."""
+def draft_schema(pack: dict, gist: bool = False) -> dict[str, Any]:
+    """DRAFT_SCHEMA pinned to one day: its date, and exactly its card ids. `gist`: brief-draft/4, where every
+    source carries a gist."""
     s = copy.deepcopy(DRAFT_SCHEMA)
+    if gist:
+        src = s["properties"]["sources"]["items"]
+        src["properties"]["gist"] = {"type": "string", "maxLength": GIST_MAX, "description": GIST_RULE}
+        src["required"] = [*src["required"], "gist"]
+        s["$id"] = VERSION_GIST
     ids = [c["id"] for c in pack.get("cards", [])]
     s["properties"]["date"]["const"] = pack["date"]
     cards = s["properties"]["cards"]

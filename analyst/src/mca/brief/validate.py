@@ -90,7 +90,41 @@ NAME_LEAVES = {"display", "ticker", "label", "driver", "a", "b", "sector", "sect
 
 
 _SOURCE = re.compile(r"\{\{\s*source\s*:")
-CODE_FIELDS = ("written_by", "fallback_reason")   # set by code on the stored draft, never by the model
+CODE_FIELDS = ("written_by", "fallback_reason", "version")   # set by code on the stored draft, never by the model
+# A gist is ours: no figures, and no run of COPY_RUN words from a cited passage (brief-draft/4, past cases).
+FIGURE = re.compile(r"\d\s*%|%\s*\d|\$\s*\d|\d\s*(?:percent|per cent|bp|basis points)\b", re.IGNORECASE)
+COPY_RUN = 8
+
+
+def _words(t: str) -> list[str]:
+    return re.findall(r"[a-z0-9']+", (t or "").lower())
+
+
+def copies(text: str, passages: list[str], run: int = COPY_RUN) -> bool:
+    """Whether `text` shares `run` words in a row with any passage."""
+    g = _words(text)
+    grams = {tuple(g[i:i + run]) for i in range(len(g) - run + 1)}
+    return bool(grams) and any(tuple(w[i:i + run]) in grams for p in passages
+                               for w in [_words(p)] for i in range(len(w) - run + 1))
+
+
+def gist_errors(sources: list, passages: list[str] | None = None) -> list[dict]:
+    """brief-draft/4: every source has a gist of at most GIST_MAX characters, with no figures and, given the
+    research's cited passages, no copied run of words."""
+    from .schema import GIST_MAX
+
+    out = []
+    for i, s in enumerate(sources or [], 1):
+        g = s.get("gist") if isinstance(s, dict) else None
+        if not isinstance(g, str) or not g.strip() or len(g) > GIST_MAX:
+            out.append({"where": f"sources[{i}].gist", "rule": "gist",
+                        "detail": f"each source needs a gist: one sentence of at most {GIST_MAX} characters"})
+        elif FIGURE.search(g):
+            out.append({"where": f"sources[{i}].gist", "rule": "gist", "detail": "a gist gives no figures"})
+        elif passages and copies(g, passages):
+            out.append({"where": f"sources[{i}].gist", "rule": "gist",
+                        "detail": f"the gist copies {COPY_RUN}+ words from a cited passage: say it in our own words"})
+    return out
 
 
 _TRACKING = re.compile(r"^(?:utm_\w*|fbclid|gclid|ref)$", re.IGNORECASE)
@@ -313,11 +347,14 @@ def _cause_problems(rc: dict, dc: dict, where: str, own: str, events: list[str] 
 
 
 def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instruments=None,
-             searched_urls=None, model_draft: bool = False) -> dict[str, Any]:
+             searched_urls=None, model_draft: bool = False, gist: bool | None = None,
+             passages: list[str] | None = None) -> dict[str, Any]:
     """`instruments`: the instruments table (ticker index, a `name` column), so a company name typed by hand
     counts as a name (attribution.py). Without it, the universe, the cards and the pack supply the names.
     `searched_urls`: the URLs the research searches returned; given, every source must be one of them.
-    `model_draft`: the draft is the model's reply, which may not set the fields code sets (CODE_FIELDS)."""
+    `model_draft`: the draft is the model's reply, which may not set the fields code sets (CODE_FIELDS).
+    `gist`: check brief-draft/4's gists (default: when the draft says it is /4); `passages`: the research's cited
+    text, which a gist must not copy."""
     r = rendered or render(draft, pack)
     errors = [{"where": p["where"], "rule": "render", "detail": p["reason"] + (f" ({p['ref']})" if p.get("ref") else "")}
               for p in r.problems]
@@ -436,6 +473,10 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
             if f in draft:
                 errors.append({"where": f, "rule": "model_fields",
                                "detail": f"`{f}` is set by code when the brief is saved, never by the writer"})
+    from .schema import VERSION_GIST
+
+    if gist if gist is not None else draft.get("version") == VERSION_GIST:
+        errors += gist_errors(draft.get("sources") or [], passages)
     if searched_urls is not None:
         for i, src in enumerate(draft.get("sources") or [], 1):
             url = src.get("url") if isinstance(src, dict) else None
