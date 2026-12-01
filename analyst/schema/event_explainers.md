@@ -1,0 +1,225 @@
+# `event_explainers` in the data pack (for the web page)
+
+What each of the day's events was, how it came out, what usually follows, and what actually did. Built by
+`analyst/src/mca/explainers.py` from the static text in `analyst/src/mca/explainers.toml`. No model call, not
+scored, and the brief's writer does not get it yet (`writer.NOT_FOR_MODEL_TOP`).
+
+Two stages:
+- **Stage 1 (this doc's pack shape):** the glossary, the outcome, the proxy or Finnhub basis, the chain and the
+  observed moves.
+- **Stage 2:** brief-draft/5, where the writer adds a cited consensus, guidance and FOMC tone with sources. The
+  validator then checks them, and the renderer recomputes the verdicts against the consensus.
+
+Stored days are not rewritten: the first nightly pack after stage 1 lands is the first to carry the section.
+
+## Which events
+
+- An event gets an explainer when its first reacting session is the pack's day. That covers:
+  - today's releases and FOMC;
+  - today's reports from before the open or during the session;
+  - the prior session's after-close reports.
+- Today's after-close reports are included with `state: "pending"`. They react on the next session, so they
+  have no moves yet.
+- Company results are ordered:
+  1. those that reacted before those still pending;
+  2. a card's company (its ticker or a member);
+  3. then by index weight.
+- At most `MAX_EARNINGS` (10) results are shown. The rest are counted in `more_earnings`.
+
+## The day's moves: shown once, never under an event
+
+`day_moves` holds the reaction panel and the 2-year and 10-year yields, each from the prior close to today's
+close. **The page shows this table once, as the day's moves.** It never repeats it under each event: a table
+captioned "How prices reacted to EARNINGS:ADI" implies ADI moved SOXX. Under an event, show only that event's
+chain steps, with the caveat. The older `reactions` rows stay in the pack for the event log.
+
+## Section
+
+| field | meaning |
+|---|---|
+| `version` | `explainers/1` |
+| `label`, `rule` | the section's title, and one line on the method |
+| `caveat` | "fits or not, this does not show the release caused the move": **show it with every verdict** |
+| `flat_swings` | 0.5: a move under half a usual daily swing is `flat` |
+| `day_moves` | `{label, window, rows: [{instrument, instrument_name, kind, move, units, swings}]}` |
+| `items` | the explainers, macro and FOMC first, then company results |
+| `more_earnings` | company results on the day not shown |
+| `note` | "no event reacted today", or null |
+| `error` | only when the section failed to build |
+
+## Each explainer
+
+| field | meaning |
+|---|---|
+| `id` | URL-safe, `[a-z0-9-]`: `cpi-2026-12-10`, `earnings-nvda-2026-11-19`. The page opens `?event=<id>` |
+| `event_key` | joins `events_today` / `events_prior` (`CPI`, `EARNINGS:NVDA`) |
+| `kind` | `release`, `fomc` or `earnings` |
+| `name` | plain name, with the period when the data gives one: "Consumer prices (CPI), October 2026", "Economic growth (GDP), Q3 2026", "Analog Devices Inc (ADI) quarterly results, Q4 2026". With no data, the name has no period: the period is never guessed |
+| `date`, `time_et`, `when` | the calendar's date and time. `when` gives the time in words: "8:30 a.m. ET", "2:00 p.m. ET", "before the open", "after the close" or "during market hours" |
+| `timing` | `pre`, `during`, `post` or `unknown` |
+| `state`, `session`, `window` | `reacted` or `pending`. `session` is the reacting session's date (null when pending). `window` is `close`: from the last close before the event to the reacting session's close |
+| `status`, `withheld_reason` | `pass`, or `withheld` with a reason. Stage 1 withholds only an event with no glossary entry. Stage 2 adds the validator's withholdings |
+| `glossary` | `{key, name, what, who, when, why, watch, usually_small}`. `watch` lists the one to four things markets look at first. `usually_small` is true when markets rarely move much on the release (PPI, PCE, JOLTS, industrial production, housing starts, jobless claims): show "markets rarely move much on this", as a fact about its importance |
+| `outcome` | below |
+| `expectations` | below |
+| `direction` | `{word, label, reading, threshold}`, computed upstream. **The page never decides beat or miss** |
+| `chain` | `{if, note, caveat, steps, instruments, pending?}` |
+| `positioning` | earnings only: the stock's move over the 20 sessions before the report, `{sessions, move, units, swings, note}`. `swings` is in usual swings over that span |
+| `shared_with` | the ids of the other explainers on the same session. Their moves cannot be told apart, so the page should say so |
+
+### `outcome`
+
+**Releases** have `{headline, rows, missing, note?}`. `headline` is the surprise-table series the direction comes
+from. Each row has:
+
+| field | meaning |
+|---|---|
+| `series`, `name`, `units`, `units_words`, `stat` | for example `CPILFESL`, "Core CPI, m/m", `%`, "percent change from the month before" |
+| `first_print` | the actual, as published that day (ALFRED) |
+| `previous` | last period as first printed |
+| `previous_now`, `revision` | last period as published today, and `previous_now − previous` |
+| `observed`, `released` | the period, and the release day |
+
+`missing` gives the series not read, with the surprise table's reason. FOMC, UMICH_SENTIMENT and a release with no
+surprise row have `note: "no number is read by code for this event"`.
+
+**Earnings** have:
+- `{headline: "EPS", eps_actual, eps_estimate, eps_note, revenue_actual, revenue_estimate, revenue_note, missing}`.
+- `eps_note` says the EPS is adjusted (non-GAAP), with the estimate on the same basis from sell-side and buy-side analysts, as Finnhub's earnings-calendar docs say (read 2026-12-01).
+- Revenue is null with `revenue_note`. The calendar table has no revenue columns yet (see "Open").
+
+### `expectations`
+
+| `basis` | fields | words the page may use |
+|---|---|---|
+| `proxy` (macro) | `value`, `units`, `units_words`, `proxy_rule`, `note` = "naive proxy, not a consensus forecast", `surprise`, `size` | "above the proxy" or "below the proxy", always with `note`. **Never** "expected", "expectations", "consensus", "beat" or "missed" |
+| `provider_estimate` (earnings) | `value`, `units`, `source` = "Finnhub earnings calendar", `source_url`, `note` = "Finnhub's EPS estimate" | "beat", "missed" or "matched Finnhub's estimate", naming Finnhub |
+| `none` | `note`: why there is no basis | none; every step is `not_judged` |
+| `consensus` (stage 2 only) | the writer's cited value, source and quote, validated | the key's `words` in explainers.toml: "hotter" or "cooler than expected" (CPI, PPI, PCE); "stronger" or "weaker than expected" (JOBS, GDP, RETAIL_SALES, JOLTS, INDUSTRIAL_PRODUCTION, HOUSING_STARTS); "beat" or "missed" for earnings only |
+
+### `direction`
+
+| field | meaning |
+|---|---|
+| `word` | `above`, `below`, `inline` or `mixed` for releases; `beat`, `missed` or `inline` for earnings; null for none |
+| `label` | the words to print: "above the proxy", "in line with the proxy", "beat Finnhub's estimate", "mixed" |
+| `reading` | releases only, what the direction means against the proxy, with no expectation word. For example: "hotter than the average of the last 3 releases", "weaker than the previous release" (unemployment up), "mixed: payrolls and the unemployment rate point different ways" |
+| `threshold` | the in-line band, as text. Releases: within 0.25 typical surprises of the proxy (the number is given), or no band when there are too few earlier releases to size one. Earnings: within half a cent |
+
+JOBS is `mixed` when the unemployment rate's reading disagrees with payrolls, for example more jobs and higher
+unemployment. Its steps are then not judged.
+
+### `chain` and its steps
+
+- `if`: the case every sign is written for. It is always the headline coming in **higher** than its basis
+  ("prices rose faster than expected (a hotter reading)"; for claims, "more people filed claims...").
+  `chain.if` and the steps' `text` state general textbook rules, not today's release, so they may use
+  expectation words ("than expected", "than priced"); the ban on those words under basis `proxy` covers only
+  what is said about today's release (the planner, 2026-12-01). With basis `proxy`, the page shows the basis
+  note ("naive proxy, not a consensus forecast") between the chain's `if` and today's verdicts.
+- `note`: "usually, not always".
+- `instruments`: derived from the steps, in order.
+- `pending` appears for a report that reacts on the next session.
+
+Each step:
+
+| field | meaning |
+|---|---|
+| `text` | the step's words. A step with `instrument: null` is words only (for example "inflation looks stickier than thought"), and has no other fields |
+| `instrument`, `instrument_name`, `kind` | a ticker (`price`, move in %) or `DGS2` / `DGS10` (`yield`, move in bp) |
+| `sign` | the usual move when the headline is higher: +1, −1 or 0 (no fixed direction: shown, never judged) |
+| `expected` | for today's reading: `up`, `down`, `little change` (in line), `no fixed direction`, or null (no reading) |
+| `observed` | `{move, units, swings}`, or null (pending, or no price). `swings` is the move over the usual daily swing (robust, from the 252 sessions before) |
+| `verdict` | `fits`, `against`, `flat` (\|swings\| < 0.5), or `not_judged` |
+| `verdict_reason` | for `not_judged`: "no fixed direction", "in line: no move expected either way", "mixed reading: not judged", "no move", or the basis's note |
+
+For earnings, `$stock` is the company's own ticker and `$sector` is its sector fund (sign 0, shown). Guidance is
+not read by code in stage 1, and the chain's note says it often matters more.
+
+## Fixture
+
+`web/fixtures/event-explainers.json` is **synthetic** (`"synthetic": true`): one day's `event_explainers`,
+with the `surprises` section it was built from, made by `explainers.build` and `surprises.build` (the real
+code) from made-up prices and ALFRED-style vintages (`web/scripts/make_fixtures.py`, `explainers_example`). It
+shows every state in one file:
+- a hotter core CPI: outcome rows, a revision of the previous month, the naive proxy, `above`;
+- a `mixed` jobs report;
+- FOMC, with no number read;
+- jobless claims (`usually_small`; a words-only step);
+- company results that reacted (a beat, with `positioning` and `shared_with`);
+- after-close results still `pending`;
+- one `withheld` event (no glossary entry);
+- `more_earnings` 1 (the fixture shows 2 company results; the real cap is 10);
+- price and yield `day_moves`;
+- steps judged `fits`, `against`, `flat` and `not_judged`.
+Several releases share one day only to show every state at once. A test regenerates it and fails when it is
+stale.
+
+## The static text
+
+`explainers.toml` holds one entry per calendar key: the 11 FRED releases, FOMC and EARNINGS, plus GUIDANCE and
+FED_SPEECH for the page to link. Each entry has `name`, `what`, `who`, `when`, `why`, `watch`, `usually_small`, `headline`,
+`higher`, `words`, `chain_if` and `steps`. A test checks:
+- every calendar key has a complete entry;
+- every step's instrument is in the universe;
+- each release's headline is one of its surprise-table series.
+
+**The reviewer fact-checks the file before stage 1 ships:** the definitions, the publishers, the release timing
+and the chain directions.
+
+## Stage 2: writer brief-draft/5 and the validator (approved design, not built)
+
+### Writer additions
+
+```
+"explainers": [ { "event": <id enum: today's explainer ids>,
+                  "consensus": null | {"value": number, "units": <enum: the headline's units>, "source": N,
+                                       "quote": "<verbatim, at most 25 words>"},
+                  "guidance":  null | {"direction": "raised"|"maintained"|"lowered"|"withdrawn"|"not_given", "source": N},   (earnings)
+                  "fomc_tone": null | {"direction": "hawkish"|"dovish"|"as_expected", "source": N},                          (FOMC)
+                  "what_happened": "<two to four sentences, {{source:N}} on each>",
+                  "why_it_mattered": "<one or two sentences; an unconfirmed cause stays 'same-day candidate, not confirmed'>" } ]
+"sources"[i].about: [explainer or card ids]   (each source tied to at least one: the page shows gists per event and per card)
+```
+
+### Source budget
+
+- The research step gets up to 3 searches per explainer on top of the per-card budget, capped at 30.
+- The $6 day stop and the $90 month stop still apply.
+- The brief has priority over case slots, so a larger brief leaves fewer case slots.
+
+### Validator
+
+1. **Per-source passages first (D).** `cited_passages` keeps (url, cited_text) pairs, so a quote is checked
+   against its own source.
+2. **A consensus is refused unless all of these hold:**
+   - its source exists;
+   - the quote is a verbatim substring (whitespace normalised) of a passage from that source's URL;
+   - the quote holds a number equal to `value` once scaled ("180,000", "180k" and "180 thousand" all match 180
+     thousand);
+   - its units match the headline's;
+   - the release has an actual.
+3. **Expectation words.**
+   - They are allowed only in an explainer whose consensus is validated, or with Finnhub's estimate for earnings.
+   - The direction word must agree with the code's sign.
+   - "Beat" and "missed" are for earnings only.
+4. **The proxy is never a consensus.** With basis `proxy`, every expectation word is refused.
+5. **Guidance and FOMC tone.** "Raised", "lowered" and "cut guidance" need a sourced `guidance`. "Hawkish" and
+   "dovish" need a sourced `fomc_tone`. FOMC is judged only with a sourced tone.
+6. **The rest stays as today:** no model-typed numbers, gists in the model's own words, and `about` must name an
+   existing id.
+
+The renderer then recomputes direction and verdicts against a validated consensus. The page shows the rendered
+values when present.
+
+## Open (for the planner)
+
+- **Revenue for earnings.** Finnhub's calendar also returns revenue actual and estimate, but `calendar_events` has
+  no columns for them. Storing them needs a migration (the owner applies it), and the code must tolerate the
+  columns being absent until then.
+- **New thresholds, proposed:**
+  - in line within 0.25 typical surprises (releases);
+  - in line within half a cent (EPS);
+  - at most 10 company results shown;
+  - a 20-session run-up for positioning.
+- **The FOMC 30-minute window when bars exist** is left to stage 2. Stage 1 uses the close only.

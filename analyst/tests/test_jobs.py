@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from mca import jobs
+from mca import conditions, jobs, surprises
 from mca.config import Settings
 from mca.data import eodhd, finnhub, fomc, fred, gdelt, sp500, stooq, treasury
 from mca.store import CacheStore
@@ -56,6 +56,32 @@ def fake_sources(monkeypatch, panel):
     monkeypatch.setattr(gdelt, "coverage", lambda topics=None: pd.DataFrame())
     monkeypatch.setattr(stooq, "history", lambda t: panel.close[t])
     monkeypatch.setattr(jobs, "today_et", lambda: panel.dates[-1].date())
+
+    def alfred(key):   # ALFRED as of the day: one payrolls print, a failing unemployment series, nothing else
+        def get(sid, day):
+            calls.setdefault("alfred", []).append((sid, str(day.date())))
+            if sid == "UNRATE":
+                raise TimeoutError("slow")
+            if sid != "PAYEMS":
+                return []
+            return [{"date": str((day - pd.Timedelta(days=40)).date()),
+                     "realtime_start": str((day - pd.Timedelta(days=5)).date()), "realtime_end": "9999-12-31",
+                     "value": "159000"}]
+        return get
+
+    monkeypatch.setattr(conditions, "alfred_fetch", alfred)
+
+    def first_prints(key):   # the surprise table's vintages: CPI's index rising 0.2% a month, first printed monthly
+        def get(sid, day):
+            calls.setdefault("surprises", []).append((sid, str(day.date())))
+            months = pd.date_range(end=day - pd.DateOffset(months=1), periods=30, freq="MS")
+            rel = [min((m + pd.DateOffset(months=1)).replace(day=day.day), day) for m in months]
+            rel[-1] = day
+            return [{"date": str(m.date()), "realtime_start": str(r.date()), "realtime_end": "9999-12-31",
+                     "value": str(300 * 1.002 ** k)} for k, (m, r) in enumerate(zip(months, rel, strict=True))]
+        return get
+
+    monkeypatch.setattr(surprises, "alfred_fetch", first_prints)
     return calls, cut
 
 
@@ -853,3 +879,46 @@ def test_recompute_rebuilds_a_stored_day_in_memory_and_saves_nothing(tmp_path, f
     assert [c["id"] for c in fresh["cards"]] == [c["id"] for c in stored["cards"]]
     assert fresh["completeness"] == stored["completeness"]
     assert [c.get("timing") for c in fresh["cards"]] == [c.get("timing") for c in stored["cards"]]
+
+
+def test_the_daily_pack_carries_conditions_and_surprises_and_a_reanalysis_keeps_them(tmp_path, fake_sources, panel,
+                                                                               monkeypatch):
+    from mca.brief import writer
+
+    calls, _ = fake_sources
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    starts: dict[str, list] = {}
+    real = fred.series
+    monkeypatch.setattr(fred, "series", lambda sid, key, start=None: starts.setdefault(sid, []).append(start)
+                        or real(sid, key, start))
+    day = panel.dates[-4].date()
+    lines: list[str] = []
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=lines.append) == 0
+    cond = store.load_pack(day)["conditions"]
+    rows = {r["series"]: r for b in cond["blocks"] for r in b["rows"]}
+    assert rows["PAYEMS"]["level"] == 159000 and rows["PAYEMS"]["source"] == "ALFRED" and "DGS2" in rows
+    assert {m["series"]: m["reason"] for m in cond["missing"]}["UNRATE"] == "fetch failed: TimeoutError"
+    assert sorted(calls["alfred"]) == sorted((sid, str(day)) for sid in conditions.REVISED)
+    assert any("ALFRED failed for UNRATE" in x for x in lines)
+    sur = store.load_pack(day)["surprises"]                                       # a CPI release that day
+    assert sorted(calls["surprises"]) == [("CPIAUCSL", str(day)), ("CPILFESL", str(day))]
+    assert [i["series"] for i in sur["items"]] == ["CPIAUCSL", "CPILFESL"]
+    assert sur["items"][0]["first_print"] == pytest.approx(0.2) and sur["items"][0]["released"] == str(day)
+    assert not {"conditions", "surprises", "event_explainers"} & set(writer.model_view(store.load_pack(day)))   # not in the facts
+    # A series the store holds no row for is fetched from two years back; a stored one from the usual 30 days.
+    first = pd.Timestamp(jobs.today_et() - pd.Timedelta(days=jobs.FIRST_SIGHT_DAYS))
+    assert pd.Timestamp(starts["T10Y3M"][0]) <= first and pd.Timestamp(starts["DGS2"][0]) > first
+    # Re-analysed from stored data: no ALFRED request, the stored panel stays.
+    n = len(calls["alfred"])
+    jobs.analyse(s, store, day, log_fn=lambda *_: None)
+    assert len(calls["alfred"]) == n and store.load_pack(day)["conditions"] == cond
+    assert len(calls["surprises"]) == 2 and store.load_pack(day)["surprises"] == sur
+    # The event explainers follow the surprises read from ALFRED, and a re-analysis rebuilds the same ones.
+    ex = store.load_pack(day)["event_explainers"]
+    cpi = next(i for i in ex["items"] if i["event_key"] == "CPI")
+    assert cpi["id"] == f"cpi-{day}" and cpi["status"] == "pass" and cpi["expectations"]["basis"] == "proxy"
+    assert [r["series"] for r in cpi["outcome"]["rows"]] == ["CPIAUCSL", "CPILFESL"]
+    assert cpi["outcome"]["rows"][1]["first_print"] == sur["items"][1]["first_print"]
+    assert ex == json.loads(json.dumps(ex)) and store.load_pack(day)["event_explainers"] == ex

@@ -1,10 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import fixtures from "../../fixtures/briefs.json" with { type: "json" };
+import written from "../../fixtures/rendered-briefs.json" with { type: "json" };
 
 // Runs against `next start` in live mode, talking to tests/e2e/mock-supabase.mjs.
 const OWNER = "owner@example.com";
 const CODE = "246810";
+// The stand-in's one live day with no written brief yet (tests/e2e/mock-supabase.mjs).
+const NOT_WRITTEN_YET = "2023-12-19";
+const text = (segs: { text: string }[]) => segs.map((x) => x.text).join("");
 
 async function expectNoA11yViolations(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
@@ -75,12 +79,11 @@ test("the owner signs in with the emailed code, reads live briefs, and signs out
   await expect(page.getByTestId("account")).toContainText(`Signed in as ${OWNER}`);
   await expect(page.locator("article.card").first()).toBeVisible();
   await expect(page.getByTestId("synthetic-note")).toHaveCount(0);
-  // Live days have no written brief yet: the page is the statistics-only one, with no notice.
-  await expect(page.getByTestId("brief-status")).toHaveText("Statistics only, no explanation yet");
-  await expect(page.getByTestId("brief")).toHaveCount(0);
+  // The written brief is read from the live row (rendered, validator, pack_hash) and shown.
+  await expect(page.getByTestId("brief-status")).toHaveText("Written brief, checked against the numbers");
+  const rendered = written.briefs.find((b) => b.date === "2024-07-16")!.rendered;
+  await expect(page.getByTestId("brief").getByRole("heading", { level: 2 })).toHaveText(text(rendered.headline));
   await expect(page.getByTestId("brief-withheld")).toHaveCount(0);
-  await expect(page.getByTestId("written-why")).toHaveCount(0);
-  await expect(page.getByTestId("brief-sources")).toHaveCount(0);
   await expectNoSidewaysScroll(page);
   await expectNoA11yViolations(page);
 
@@ -148,6 +151,17 @@ test("too many requests, too many tries, and a mistyped address each say so", as
   await expect(page.getByLabel("Email address")).toBeFocused();
 });
 
+test("a live day with no written brief yet shows its statistics, with no notice", async ({ page }) => {
+  await signIn(page, `/days/${NOT_WRITTEN_YET}`);
+  await expect(page).toHaveURL(new RegExp(`/days/${NOT_WRITTEN_YET}$`));
+  await expect(page.getByTestId("brief-status")).toHaveText("Statistics only, no explanation yet");
+  await expect(page.getByTestId("brief")).toHaveCount(0);
+  await expect(page.getByTestId("brief-withheld")).toHaveCount(0);
+  await expect(page.getByTestId("written-why")).toHaveCount(0);
+  await expect(page.getByTestId("brief-sources")).toHaveCount(0);
+  await expect(page.locator("article.tile").first()).toBeVisible();
+});
+
 test("signing in from the day list lands on the day list", async ({ page }) => {
   await signIn(page);
   await expect(page).toHaveURL(/\/days$/);
@@ -156,9 +170,9 @@ test("signing in from the day list lands on the day list", async ({ page }) => {
 
 test("a day with no written brief puts its cards in the first screen, not below an empty column", async ({ page }, info) => {
   test.skip(info.project.name === "live-320", "wide screens: the story and the numbers sit side by side only there");
-  // A laptop screen. Live briefs have statistics only until a written brief is stored.
+  // A laptop screen, on the live day with statistics only (no written brief yet).
   await page.setViewportSize({ width: 1280, height: 768 });
-  const day = fixtures.briefs.find((b) => b.data_pack.cards.length > 0)!.date;
+  const day = NOT_WRITTEN_YET;
   await signIn(page, `/days/${day}`);
   await expect(page).toHaveURL(new RegExp(`/days/${day}$`));
   await expect(page.getByTestId("brief")).toHaveCount(0);

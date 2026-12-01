@@ -28,6 +28,15 @@ MACRO_SERIES = {
     "DTWEXBGS": "Trade-weighted US dollar index (broad)",
     "DCOILWTICO": "WTI crude oil spot",
     "T10YIE": "10-year breakeven inflation",
+    # For the conditions panel (conditions.py); never scored.
+    "T10Y3M": "10-year minus 3-month Treasury spread",
+    "T5YIE": "5-year breakeven inflation",
+    "T5YIFR": "5-year, 5-year forward inflation expectation",
+    "DFF": "Effective federal funds rate",
+    "DFEDTARU": "Federal funds target range, upper limit",
+    "DFEDTARL": "Federal funds target range, lower limit",
+    "SOFR": "Secured overnight financing rate",
+    "BAMLC0A4CBBB": "BBB corporate option-adjusted spread",
     # Index levels, for the benchmark check (stats/benchmark.py); never scored.
     "SP500": "S&P 500 index level",
     "NASDAQ100": "Nasdaq-100 index level",

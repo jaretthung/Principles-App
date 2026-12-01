@@ -1,0 +1,1134 @@
+{
+ "synthetic": true,
+ "note": "Synthetic market and releases, built by explainers.build and surprises.build (real code) from made-up prices and ALFRED-style vintages. Company results shown are capped at 2 here (the real cap is 10). Several releases share one day only to show every state in one file. The shape of event_explainers (analyst/schema/event_explainers.md).",
+ "date": "2026-02-25",
+ "surprises": {
+  "version": "surprises/1",
+  "label": "Release surprises against a naive proxy",
+  "asof": "2026-02-25",
+  "rule": "First print as published on the release day (ALFRED); proxy: the previous first print for a level, the mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.",
+  "proxy_note": "naive proxy, not a consensus forecast",
+  "items": [
+   {
+    "event_key": "CPI",
+    "series": "CPIAUCSL",
+    "name": "CPI, m/m",
+    "units": "%",
+    "stat": "mom",
+    "proxy_rule": "mean of the last 3 first prints",
+    "observed": "2026-01-25",
+    "released": "2026-02-25",
+    "first_print": 0.3397,
+    "previous": 0.207,
+    "proxy": 0.2445,
+    "surprise": 0.0952,
+    "direction": "above the proxy",
+    "typical": 0.0531,
+    "size": 1.79,
+    "n_history": 35,
+    "previous_now": 0.2671,
+    "revision": 0.0601
+   },
+   {
+    "event_key": "CPI",
+    "series": "CPILFESL",
+    "name": "Core CPI, m/m",
+    "units": "%",
+    "stat": "mom",
+    "proxy_rule": "mean of the last 3 first prints",
+    "observed": "2026-01-25",
+    "released": "2026-02-25",
+    "first_print": 0.3898,
+    "previous": 0.2002,
+    "proxy": 0.2028,
+    "surprise": 0.187,
+    "direction": "above the proxy",
+    "typical": 0.0447,
+    "size": 4.19,
+    "n_history": 35,
+    "previous_now": 0.2602,
+    "revision": 0.06
+   },
+   {
+    "event_key": "JOBS",
+    "series": "PAYEMS",
+    "name": "Payrolls, monthly change",
+    "units": "thousands",
+    "stat": "change",
+    "proxy_rule": "mean of the last 3 first prints",
+    "observed": "2026-01-25",
+    "released": "2026-02-25",
+    "first_print": 260.0,
+    "previous": 178.255,
+    "proxy": 166.2223,
+    "surprise": 93.7777,
+    "direction": "above the proxy",
+    "typical": 31.483,
+    "size": 2.98,
+    "n_history": 35,
+    "previous_now": 180.467,
+    "revision": 2.212
+   },
+   {
+    "event_key": "JOBS",
+    "series": "UNRATE",
+    "name": "Unemployment rate",
+    "units": "%",
+    "stat": "level",
+    "proxy_rule": "previous first print",
+    "observed": "2026-01-25",
+    "released": "2026-02-25",
+    "first_print": 4.4,
+    "previous": 4.243,
+    "proxy": 4.243,
+    "surprise": 0.157,
+    "direction": "above the proxy",
+    "typical": 0.04,
+    "size": 3.93,
+    "n_history": 38,
+    "previous_now": 4.245,
+    "revision": 0.002
+   },
+   {
+    "event_key": "JOBLESS_CLAIMS",
+    "series": "ICSA",
+    "name": "Initial jobless claims",
+    "units": "claims",
+    "stat": "level",
+    "proxy_rule": "previous first print",
+    "observed": "2026-01-25",
+    "released": "2026-02-25",
+    "first_print": 246000.0,
+    "previous": 203509.938,
+    "proxy": 203509.938,
+    "surprise": 42490.062,
+    "direction": "above the proxy",
+    "typical": 4993.934,
+    "size": 8.51,
+    "n_history": 38,
+    "previous_now": 199024.739,
+    "revision": -4485.199
+   }
+  ],
+  "missing": [],
+  "note": null
+ },
+ "event_explainers": {
+  "version": "explainers/1",
+  "label": "What happened, and what it usually means",
+  "rule": "Outcome: the first print as published on the release day (ALFRED). Basis: the surprise table's naive proxy for a macro release (in line within 0.25 typical surprises), Finnhub's EPS estimate for earnings (in line within half a cent). Moves: last close before the event to the first reacting close; flat under 0.5 usual daily swings.",
+  "asof": "2026-02-25",
+  "flat_swings": 0.5,
+  "caveat": "fits or not, this does not show the release caused the move",
+  "day_moves": {
+   "label": "The day's moves (every event on the day shares them)",
+   "window": "prior close to today's close",
+   "rows": [
+    {
+     "instrument": "SPY",
+     "instrument_name": "SPY",
+     "kind": "price",
+     "move": -1.2,
+     "units": "%",
+     "swings": -1.33
+    },
+    {
+     "instrument": "QQQ",
+     "instrument_name": "QQQ",
+     "kind": "price",
+     "move": -1.5,
+     "units": "%",
+     "swings": -1.48
+    },
+    {
+     "instrument": "IWM",
+     "instrument_name": "IWM",
+     "kind": "price",
+     "move": -0.95,
+     "units": "%",
+     "swings": -1.08
+    },
+    {
+     "instrument": "SOXX",
+     "instrument_name": "SOXX",
+     "kind": "price",
+     "move": 0.86,
+     "units": "%",
+     "swings": 0.82
+    },
+    {
+     "instrument": "TLT",
+     "instrument_name": "TLT",
+     "kind": "price",
+     "move": -1.6,
+     "units": "%",
+     "swings": -1.57
+    },
+    {
+     "instrument": "HYG",
+     "instrument_name": "HYG",
+     "kind": "price",
+     "move": -0.46,
+     "units": "%",
+     "swings": -0.47
+    },
+    {
+     "instrument": "UUP",
+     "instrument_name": "UUP",
+     "kind": "price",
+     "move": -1.0,
+     "units": "%",
+     "swings": -1.05
+    },
+    {
+     "instrument": "GLD",
+     "instrument_name": "GLD",
+     "kind": "price",
+     "move": 0.2,
+     "units": "%",
+     "swings": 0.21
+    },
+    {
+     "instrument": "USO",
+     "instrument_name": "USO",
+     "kind": "price",
+     "move": 1.64,
+     "units": "%",
+     "swings": 1.63
+    },
+    {
+     "instrument": "DGS2",
+     "instrument_name": "2-year Treasury yield",
+     "kind": "yield",
+     "move": 12.0,
+     "units": "bp",
+     "swings": 2.59
+    },
+    {
+     "instrument": "DGS10",
+     "instrument_name": "10-year Treasury yield",
+     "kind": "yield",
+     "move": 7.0,
+     "units": "bp",
+     "swings": 1.28
+    }
+   ]
+  },
+  "items": [
+   {
+    "id": "cpi-2026-02-25",
+    "event_key": "CPI",
+    "kind": "release",
+    "date": "2026-02-25",
+    "time_et": "08:30",
+    "when": "8:30 a.m. ET",
+    "timing": "pre",
+    "state": "reacted",
+    "session": "2026-02-25",
+    "window": "close",
+    "status": "pass",
+    "withheld_reason": null,
+    "glossary": {
+     "key": "CPI",
+     "name": "Consumer prices (CPI)",
+     "what": "The monthly change in the prices of a basket of goods and services that urban consumers buy, whose weights are updated every year. \"Core\" leaves out food and energy, whose prices swing the most, to show the underlying trend.",
+     "who": "The Bureau of Labor Statistics (BLS).",
+     "when": "Around the middle of the month at 8:30 a.m. ET, for the month before. Each February, the seasonally adjusted figures for the prior five years are revised.",
+     "why": "The first broad read on inflation each month. The Fed aims for 2% inflation, so a hotter reading can mean rates stay higher for longer.",
+     "watch": [
+      "Core CPI, month on month",
+      "CPI, year on year"
+     ],
+     "usually_small": false
+    },
+    "outcome": {
+     "headline": "CPILFESL",
+     "rows": [
+      {
+       "series": "CPIAUCSL",
+       "name": "CPI, m/m",
+       "units": "%",
+       "stat": "mom",
+       "first_print": 0.3397,
+       "previous": 0.207,
+       "previous_now": 0.2671,
+       "revision": 0.0601,
+       "observed": "2026-01-25",
+       "released": "2026-02-25",
+       "units_words": "percent change from the month before"
+      },
+      {
+       "series": "CPILFESL",
+       "name": "Core CPI, m/m",
+       "units": "%",
+       "stat": "mom",
+       "first_print": 0.3898,
+       "previous": 0.2002,
+       "previous_now": 0.2602,
+       "revision": 0.06,
+       "observed": "2026-01-25",
+       "released": "2026-02-25",
+       "units_words": "percent change from the month before"
+      }
+     ],
+     "missing": []
+    },
+    "name": "Consumer prices (CPI), January 2026",
+    "expectations": {
+     "basis": "proxy",
+     "value": 0.2028,
+     "units": "%",
+     "units_words": "percent change from the month before",
+     "proxy_rule": "mean of the last 3 first prints",
+     "note": "naive proxy, not a consensus forecast",
+     "surprise": 0.187,
+     "size": 4.19
+    },
+    "direction": {
+     "word": "above",
+     "label": "above the proxy",
+     "reading": "hotter than the average of the last 3 releases",
+     "threshold": "in line within 0.25 typical surprises (0.0112)"
+    },
+    "chain": {
+     "if": "prices rose faster than expected (a hotter reading)",
+     "note": "usually, not always",
+     "caveat": "fits or not, this does not show the release caused the move",
+     "steps": [
+      {
+       "text": "Inflation looks stickier than thought",
+       "instrument": null
+      },
+      {
+       "text": "The market prices fewer rate cuts or more hikes; the 2-year Treasury yield rises",
+       "instrument": "DGS2",
+       "instrument_name": "2-year Treasury yield",
+       "kind": "yield",
+       "sign": 1,
+       "expected": "up",
+       "observed": {
+        "move": 12.0,
+        "units": "bp",
+        "swings": 2.59
+       },
+       "verdict": "fits",
+       "verdict_reason": null
+      },
+      {
+       "text": "Long Treasury bond prices fall",
+       "instrument": "TLT",
+       "instrument_name": "TLT",
+       "kind": "price",
+       "sign": -1,
+       "expected": "down",
+       "observed": {
+        "move": -1.6,
+        "units": "%",
+        "swings": -1.57
+       },
+       "verdict": "fits",
+       "verdict_reason": null
+      },
+      {
+       "text": "The dollar firms",
+       "instrument": "UUP",
+       "instrument_name": "UUP",
+       "kind": "price",
+       "sign": 1,
+       "expected": "up",
+       "observed": {
+        "move": -1.0,
+        "units": "%",
+        "swings": -1.05
+       },
+       "verdict": "against",
+       "verdict_reason": null
+      },
+      {
+       "text": "Gold usually falls as yields rise",
+       "instrument": "GLD",
+       "instrument_name": "GLD",
+       "kind": "price",
+       "sign": -1,
+       "expected": "down",
+       "observed": {
+        "move": 0.2,
+        "units": "%",
+        "swings": 0.21
+       },
+       "verdict": "flat",
+       "verdict_reason": null
+      },
+      {
+       "text": "Growth stocks, whose value rests on profits far in the future, are often hit harder by higher yields",
+       "instrument": "QQQ",
+       "instrument_name": "QQQ",
+       "kind": "price",
+       "sign": -1,
+       "expected": "down",
+       "observed": {
+        "move": -1.5,
+        "units": "%",
+        "swings": -1.48
+       },
+       "verdict": "fits",
+       "verdict_reason": null
+      },
+      {
+       "text": "Stocks overall usually fall",
+       "instrument": "SPY",
+       "instrument_name": "SPY",
+       "kind": "price",
+       "sign": -1,
+       "expected": "down",
+       "observed": {
+        "move": -1.2,
+        "units": "%",
+        "swings": -1.33
+       },
+       "verdict": "fits",
+       "verdict_reason": null
+      }
+     ],
+     "instruments": [
+      "DGS2",
+      "TLT",
+      "UUP",
+      "GLD",
+      "QQQ",
+      "SPY"
+     ]
+    },
+    "shared_with": [
+     "jobs-2026-02-25",
+     "jobless-claims-2026-02-25",
+     "fomc-2026-02-25",
+     "new-survey-2026-02-25",
+     "earnings-adi-2026-02-24"
+    ]
+   },
+   {
+    "id": "jobs-2026-02-25",
+    "event_key": "JOBS",
+    "kind": "release",
+    "date": "2026-02-25",
+    "time_et": "08:30",
+    "when": "8:30 a.m. ET",
+    "timing": "pre",
+    "state": "reacted",
+    "session": "2026-02-25",
+    "window": "close",
+    "status": "pass",
+    "withheld_reason": null,
+    "glossary": {
+     "key": "JOBS",
+     "name": "Jobs report (Employment Situation)",
+     "what": "The monthly count of jobs added or lost outside farms (nonfarm payrolls, from a survey of employers), the unemployment rate (from a separate survey of households), and average hourly earnings.",
+     "who": "The Bureau of Labor Statistics (BLS), part of the US Department of Labor.",
+     "when": "Usually the first Friday of the month at 8:30 a.m. ET, for the month before. The two prior months' payrolls are revised, and an annual benchmark revision comes with January's data in February.",
+     "why": "The broadest monthly read on the labor market, which is half of the Federal Reserve's mandate (maximum employment, alongside stable prices), and a driver of wage growth and so of inflation.",
+     "watch": [
+      "Payrolls, monthly change",
+      "Unemployment rate",
+      "Average hourly earnings, month on month"
+     ],
+     "usually_small": false
+    },
+    "outcome": {
+     "headline": "PAYEMS",
+     "rows": [
+      {
+       "series": "PAYEMS",
+       "name": "Payrolls, monthly change",
+       "units": "thousands",
+       "stat": "change",
+       "first_print": 260.0,
+       "previous": 178.255,
+       "previous_now": 180.467,
+       "revision": 2.212,
+       "observed": "2026-01-25",
+       "released": "2026-02-25",
+       "units_words": "thousand jobs added, change from the month before"
+      },
+      {
+       "series": "UNRATE",
+       "name": "Unemployment rate",
+       "units": "%",
+       "stat": "level",
+       "first_print": 4.4,
+       "previous": 4.243,
+       "previous_now": 4.245,
+       "revision": 0.002,
+       "observed": "2026-01-25",
+       "released": "2026-02-25",
+       "units_words": "percent of the labor force"
+      }
+     ],
+     "missing": []
+    },
+    "name": "Jobs report (Employment Situation), January 2026",
+    "expectations": {
+     "basis": "proxy",
+     "value": 166.2223,
+     "units": "thousands",
+     "units_words": "thousand jobs added, change from the month before",
+     "proxy_rule": "mean of the last 3 first prints",
+     "note": "naive proxy, not a consensus forecast",
+     "surprise": 93.7777,
+     "size": 2.98
+    },
+    "direction": {
+     "word": "mixed",
+     "label": "mixed",
+     "reading": "mixed: payrolls and the unemployment rate point different ways",
+     "threshold": "in line within 0.25 typical surprises (7.8708)"
+    },
+    "chain": {
+     "if": "more jobs were added than expected (a stronger labor market)",
+     "note": "usually, not always",
+     "caveat": "fits or not, this does not show the release caused the move",
+     "steps": [
+      {
+       "text": "The economy is seen running hotter than thought",
+       "instrument": null
+      },
+      {
+       "text": "The market prices fewer or later rate cuts; the 2-year Treasury yield, the most sensitive to the Fed's path, rises",
+       "instrument": "DGS2",
+       "instrument_name": "2-year Treasury yield",
+       "kind": "yield",
+       "sign": 1,
+       "expected": null,
+       "observed": {
+        "move": 12.0,
+        "units": "bp",
+        "swings": 2.59
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "mixed reading: not judged"
+      },
+      {
+       "text": "Long Treasury bond prices fall (bond prices move opposite to yields)",
+       "instrument": "TLT",
+       "instrument_name": "TLT",
+       "kind": "price",
+       "sign": -1,
+       "expected": null,
+       "observed": {
+        "move": -1.6,
+        "units": "%",
+        "swings": -1.57
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "mixed reading: not judged"
+      },
+      {
+       "text": "The dollar firms, as higher US yields draw money in",
+       "instrument": "UUP",
+       "instrument_name": "UUP",
+       "kind": "price",
+       "sign": 1,
+       "expected": null,
+       "observed": {
+        "move": -1.0,
+        "units": "%",
+        "swings": -1.05
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "mixed reading: not judged"
+      },
+      {
+       "text": "Gold, which pays no interest, usually falls as yields rise",
+       "instrument": "GLD",
+       "instrument_name": "GLD",
+       "kind": "price",
+       "sign": -1,
+       "expected": null,
+       "observed": {
+        "move": 0.2,
+        "units": "%",
+        "swings": 0.21
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "mixed reading: not judged"
+      },
+      {
+       "text": "Stocks have no fixed direction: stronger growth helps profits, but fewer rate cuts can weigh on prices when inflation is the worry",
+       "instrument": "SPY",
+       "instrument_name": "SPY",
+       "kind": "price",
+       "sign": 0,
+       "expected": "no fixed direction",
+       "observed": {
+        "move": -1.2,
+        "units": "%",
+        "swings": -1.33
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "no fixed direction"
+      }
+     ],
+     "instruments": [
+      "DGS2",
+      "TLT",
+      "UUP",
+      "GLD",
+      "SPY"
+     ]
+    },
+    "shared_with": [
+     "cpi-2026-02-25",
+     "jobless-claims-2026-02-25",
+     "fomc-2026-02-25",
+     "new-survey-2026-02-25",
+     "earnings-adi-2026-02-24"
+    ]
+   },
+   {
+    "id": "jobless-claims-2026-02-25",
+    "event_key": "JOBLESS_CLAIMS",
+    "kind": "release",
+    "date": "2026-02-25",
+    "time_et": "08:30",
+    "when": "8:30 a.m. ET",
+    "timing": "pre",
+    "state": "reacted",
+    "session": "2026-02-25",
+    "window": "close",
+    "status": "pass",
+    "withheld_reason": null,
+    "glossary": {
+     "key": "JOBLESS_CLAIMS",
+     "name": "Weekly jobless claims",
+     "what": "The number of people filing a first claim for unemployment benefits in the week (initial claims), and the number still claiming (continuing claims).",
+     "who": "The Department of Labor's Employment and Training Administration.",
+     "when": "Every Thursday at 8:30 a.m. ET (except in holiday weeks), for the week that ended the Saturday before. Continuing claims are for one week earlier than initial claims.",
+     "why": "The most frequent read on layoffs. One week is noisy, so markets react most when claims break out of their recent range.",
+     "watch": [
+      "Initial claims",
+      "Continuing claims"
+     ],
+     "usually_small": true
+    },
+    "outcome": {
+     "headline": "ICSA",
+     "rows": [
+      {
+       "series": "ICSA",
+       "name": "Initial jobless claims",
+       "units": "claims",
+       "stat": "level",
+       "first_print": 246000.0,
+       "previous": 203509.938,
+       "previous_now": 199024.739,
+       "revision": -4485.199,
+       "observed": "2026-01-25",
+       "released": "2026-02-25",
+       "units_words": "claims filed in the week"
+      }
+     ],
+     "missing": []
+    },
+    "name": "Weekly jobless claims, week ending 25 January 2026",
+    "expectations": {
+     "basis": "proxy",
+     "value": 203509.938,
+     "units": "claims",
+     "units_words": "claims filed in the week",
+     "proxy_rule": "previous first print",
+     "note": "naive proxy, not a consensus forecast",
+     "surprise": 42490.062,
+     "size": 8.51
+    },
+    "direction": {
+     "word": "above",
+     "label": "above the proxy",
+     "reading": "weaker than the previous release",
+     "threshold": "in line within 0.25 typical surprises (1248.4835)"
+    },
+    "chain": {
+     "if": "more people filed claims than expected (a weaker labor market)",
+     "note": "usually, not always",
+     "caveat": "fits or not, this does not show the release caused the move",
+     "steps": [
+      {
+       "text": "Layoffs look higher than thought; one week alone is weak evidence",
+       "instrument": null
+      },
+      {
+       "text": "The market prices more or earlier rate cuts; the 2-year Treasury yield falls",
+       "instrument": "DGS2",
+       "instrument_name": "2-year Treasury yield",
+       "kind": "yield",
+       "sign": -1,
+       "expected": "down",
+       "observed": {
+        "move": 12.0,
+        "units": "bp",
+        "swings": 2.59
+       },
+       "verdict": "against",
+       "verdict_reason": null
+      },
+      {
+       "text": "Long Treasury bond prices rise",
+       "instrument": "TLT",
+       "instrument_name": "TLT",
+       "kind": "price",
+       "sign": 1,
+       "expected": "up",
+       "observed": {
+        "move": -1.6,
+        "units": "%",
+        "swings": -1.57
+       },
+       "verdict": "against",
+       "verdict_reason": null
+      },
+      {
+       "text": "The dollar softens",
+       "instrument": "UUP",
+       "instrument_name": "UUP",
+       "kind": "price",
+       "sign": -1,
+       "expected": "down",
+       "observed": {
+        "move": -1.0,
+        "units": "%",
+        "swings": -1.05
+       },
+       "verdict": "fits",
+       "verdict_reason": null
+      },
+      {
+       "text": "Stocks have no fixed direction",
+       "instrument": "SPY",
+       "instrument_name": "SPY",
+       "kind": "price",
+       "sign": 0,
+       "expected": "no fixed direction",
+       "observed": {
+        "move": -1.2,
+        "units": "%",
+        "swings": -1.33
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "no fixed direction"
+      }
+     ],
+     "instruments": [
+      "DGS2",
+      "TLT",
+      "UUP",
+      "SPY"
+     ]
+    },
+    "shared_with": [
+     "cpi-2026-02-25",
+     "jobs-2026-02-25",
+     "fomc-2026-02-25",
+     "new-survey-2026-02-25",
+     "earnings-adi-2026-02-24"
+    ]
+   },
+   {
+    "id": "fomc-2026-02-25",
+    "event_key": "FOMC",
+    "kind": "fomc",
+    "date": "2026-02-25",
+    "time_et": "14:00",
+    "when": "2:00 p.m. ET",
+    "timing": "during",
+    "state": "reacted",
+    "session": "2026-02-25",
+    "window": "close",
+    "status": "pass",
+    "withheld_reason": null,
+    "glossary": {
+     "key": "FOMC",
+     "name": "Fed rate decision (FOMC)",
+     "what": "The Federal Reserve's rate-setting committee, the Federal Open Market Committee, sets the target range for the federal funds rate (the rate at which banks lend reserves to each other overnight) and explains it in a statement.",
+     "who": "The Federal Reserve's Federal Open Market Committee.",
+     "when": "Eight scheduled meetings a year. The statement comes at 2:00 p.m. ET on the last day and the Chair's press conference at 2:30 p.m. Projections of future rates (\"the dots\") come in March, June, September and December; the minutes three weeks after each meeting.",
+     "why": "The policy rate anchors every other interest rate. Markets move on how the decision, the statement and the projections compare with what futures already priced, not on the decision alone.",
+     "watch": [
+      "The target range",
+      "The statement's wording on future moves",
+      "The Chair's press conference",
+      "The dots (in projection months)"
+     ],
+     "usually_small": false
+    },
+    "outcome": {
+     "headline": null,
+     "rows": [],
+     "missing": [],
+     "note": "no number is read by code for this event"
+    },
+    "name": "Fed rate decision (FOMC)",
+    "expectations": {
+     "basis": "none",
+     "note": "judged only against a sourced reading (not in the pack yet)"
+    },
+    "direction": {
+     "word": null,
+     "reading": null,
+     "threshold": null
+    },
+    "chain": {
+     "if": "the Fed was more hawkish than priced (a higher path of rates)",
+     "note": "usually, not always",
+     "caveat": "fits or not, this does not show the release caused the move",
+     "steps": [
+      {
+       "text": "The expected path of rates moves up",
+       "instrument": null
+      },
+      {
+       "text": "The 2-year Treasury yield rises",
+       "instrument": "DGS2",
+       "instrument_name": "2-year Treasury yield",
+       "kind": "yield",
+       "sign": 1,
+       "expected": null,
+       "observed": {
+        "move": 12.0,
+        "units": "bp",
+        "swings": 2.59
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "judged only against a sourced reading (not in the pack yet)"
+      },
+      {
+       "text": "The dollar firms",
+       "instrument": "UUP",
+       "instrument_name": "UUP",
+       "kind": "price",
+       "sign": 1,
+       "expected": null,
+       "observed": {
+        "move": -1.0,
+        "units": "%",
+        "swings": -1.05
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "judged only against a sourced reading (not in the pack yet)"
+      },
+      {
+       "text": "Long bond prices have no fixed direction: the short end rises most, and long yields may rise less or even fall if markets expect slower growth",
+       "instrument": "TLT",
+       "instrument_name": "TLT",
+       "kind": "price",
+       "sign": 0,
+       "expected": "no fixed direction",
+       "observed": {
+        "move": -1.6,
+        "units": "%",
+        "swings": -1.57
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "no fixed direction"
+      },
+      {
+       "text": "Growth stocks fall most",
+       "instrument": "QQQ",
+       "instrument_name": "QQQ",
+       "kind": "price",
+       "sign": -1,
+       "expected": null,
+       "observed": {
+        "move": -1.5,
+        "units": "%",
+        "swings": -1.48
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "judged only against a sourced reading (not in the pack yet)"
+      },
+      {
+       "text": "Gold usually falls",
+       "instrument": "GLD",
+       "instrument_name": "GLD",
+       "kind": "price",
+       "sign": -1,
+       "expected": null,
+       "observed": {
+        "move": 0.2,
+        "units": "%",
+        "swings": 0.21
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "judged only against a sourced reading (not in the pack yet)"
+      },
+      {
+       "text": "Stocks overall usually fall",
+       "instrument": "SPY",
+       "instrument_name": "SPY",
+       "kind": "price",
+       "sign": -1,
+       "expected": null,
+       "observed": {
+        "move": -1.2,
+        "units": "%",
+        "swings": -1.33
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "judged only against a sourced reading (not in the pack yet)"
+      }
+     ],
+     "instruments": [
+      "DGS2",
+      "UUP",
+      "TLT",
+      "QQQ",
+      "GLD",
+      "SPY"
+     ]
+    },
+    "shared_with": [
+     "cpi-2026-02-25",
+     "jobs-2026-02-25",
+     "jobless-claims-2026-02-25",
+     "new-survey-2026-02-25",
+     "earnings-adi-2026-02-24"
+    ]
+   },
+   {
+    "id": "new-survey-2026-02-25",
+    "event_key": "NEW_SURVEY",
+    "kind": "release",
+    "date": "2026-02-25",
+    "time_et": "10:00",
+    "when": "10:00 a.m. ET",
+    "timing": "during",
+    "state": "reacted",
+    "session": "2026-02-25",
+    "window": "close",
+    "name": "A survey with no glossary entry",
+    "status": "withheld",
+    "withheld_reason": "no glossary entry for this event",
+    "shared_with": [
+     "cpi-2026-02-25",
+     "jobs-2026-02-25",
+     "jobless-claims-2026-02-25",
+     "fomc-2026-02-25",
+     "earnings-adi-2026-02-24"
+    ]
+   },
+   {
+    "id": "earnings-adi-2026-02-24",
+    "event_key": "EARNINGS:ADI",
+    "kind": "earnings",
+    "date": "2026-02-24",
+    "time_et": "amc",
+    "when": "after the close",
+    "timing": "post",
+    "state": "reacted",
+    "session": "2026-02-25",
+    "window": "close",
+    "status": "pass",
+    "withheld_reason": null,
+    "glossary": {
+     "key": "EARNINGS",
+     "name": "Quarterly results",
+     "what": "A company's results for the quarter: its profit per share (earnings per share, EPS), its revenue, and often guidance on what it expects for the next quarter or year.",
+     "who": "The company itself.",
+     "when": "Each quarter, usually before the market opens or after it closes. Companies usually headline \"adjusted\" EPS, which leaves out items they consider one-off; it can differ from EPS under accounting rules (GAAP).",
+     "why": "A stock's price reflects expected future profits, so what moves it is the result against analysts' estimates, the guidance against estimates, and how far the stock had already run up into the report.",
+     "watch": [
+      "EPS against the estimate",
+      "Revenue against the estimate",
+      "Guidance for the next quarter or year"
+     ],
+     "usually_small": false
+    },
+    "ticker": "ADI",
+    "name": "Analog Devices (ADI) quarterly results, Q4 2025",
+    "outcome": {
+     "headline": "EPS",
+     "eps_actual": 2.1,
+     "eps_estimate": 1.95,
+     "eps_note": "Adjusted (non-GAAP) EPS, as Finnhub reports it; Finnhub's estimate is on the same basis, from sell-side and buy-side analysts.",
+     "revenue_actual": null,
+     "revenue_estimate": null,
+     "revenue_note": "not stored yet (the calendar table has no revenue columns)",
+     "missing": []
+    },
+    "expectations": {
+     "basis": "provider_estimate",
+     "value": 1.95,
+     "units": "EPS, dollars per share",
+     "source": "Finnhub earnings calendar",
+     "source_url": "https://finnhub.io/docs/api/earnings-calendar",
+     "note": "Finnhub's EPS estimate"
+    },
+    "direction": {
+     "word": "beat",
+     "label": "beat Finnhub's estimate",
+     "reading": null,
+     "threshold": "in line within half a cent"
+    },
+    "chain": {
+     "if": "EPS beat the estimate",
+     "note": "usually, not always; guidance is not read by code yet, and often matters more",
+     "caveat": "fits or not, this does not show the release caused the move",
+     "steps": [
+      {
+       "text": "Profits look better than analysts thought",
+       "instrument": null
+      },
+      {
+       "text": "The stock usually rises, though guidance often matters more (a beat with lowered guidance often falls)",
+       "instrument": "ADI",
+       "instrument_name": "Analog Devices",
+       "kind": "price",
+       "sign": 1,
+       "expected": "up",
+       "observed": {
+        "move": 5.0,
+        "units": "%",
+        "swings": 4.99
+       },
+       "verdict": "fits",
+       "verdict_reason": null
+      },
+      {
+       "text": "A company with a large index weight can move its sector fund the same way",
+       "instrument": "XLK",
+       "instrument_name": "XLK",
+       "kind": "price",
+       "sign": 0,
+       "expected": "no fixed direction",
+       "observed": {
+        "move": -0.4,
+        "units": "%",
+        "swings": -0.41
+       },
+       "verdict": "not_judged",
+       "verdict_reason": "no fixed direction"
+      }
+     ],
+     "instruments": [
+      "ADI",
+      "XLK"
+     ]
+    },
+    "positioning": {
+     "sessions": 20,
+     "move": -5.48,
+     "units": "%",
+     "swings": -1.21,
+     "note": "the 20 sessions before the report, in usual swings over that span"
+    },
+    "shared_with": [
+     "cpi-2026-02-25",
+     "jobs-2026-02-25",
+     "jobless-claims-2026-02-25",
+     "fomc-2026-02-25",
+     "new-survey-2026-02-25"
+    ]
+   },
+   {
+    "id": "earnings-txn-2026-02-25",
+    "event_key": "EARNINGS:TXN",
+    "kind": "earnings",
+    "date": "2026-02-25",
+    "time_et": "amc",
+    "when": "after the close",
+    "timing": "post",
+    "state": "pending",
+    "session": null,
+    "window": null,
+    "status": "pass",
+    "withheld_reason": null,
+    "glossary": {
+     "key": "EARNINGS",
+     "name": "Quarterly results",
+     "what": "A company's results for the quarter: its profit per share (earnings per share, EPS), its revenue, and often guidance on what it expects for the next quarter or year.",
+     "who": "The company itself.",
+     "when": "Each quarter, usually before the market opens or after it closes. Companies usually headline \"adjusted\" EPS, which leaves out items they consider one-off; it can differ from EPS under accounting rules (GAAP).",
+     "why": "A stock's price reflects expected future profits, so what moves it is the result against analysts' estimates, the guidance against estimates, and how far the stock had already run up into the report.",
+     "watch": [
+      "EPS against the estimate",
+      "Revenue against the estimate",
+      "Guidance for the next quarter or year"
+     ],
+     "usually_small": false
+    },
+    "ticker": "TXN",
+    "name": "Texas Instruments (TXN) quarterly results, Q4 2025",
+    "outcome": {
+     "headline": "EPS",
+     "eps_actual": null,
+     "eps_estimate": 1.21,
+     "eps_note": "Adjusted (non-GAAP) EPS, as Finnhub reports it; Finnhub's estimate is on the same basis, from sell-side and buy-side analysts.",
+     "revenue_actual": null,
+     "revenue_estimate": null,
+     "revenue_note": "not stored yet (the calendar table has no revenue columns)",
+     "missing": [
+      {
+       "series": "EPS",
+       "name": "EPS",
+       "reason": "no actual stored yet"
+      }
+     ]
+    },
+    "expectations": {
+     "basis": "provider_estimate",
+     "value": 1.21,
+     "units": "EPS, dollars per share",
+     "source": "Finnhub earnings calendar",
+     "source_url": "https://finnhub.io/docs/api/earnings-calendar",
+     "note": "Finnhub's EPS estimate"
+    },
+    "direction": {
+     "word": null,
+     "label": null,
+     "reading": null,
+     "threshold": "in line within half a cent"
+    },
+    "chain": {
+     "if": "EPS beat the estimate",
+     "note": "usually, not always; guidance is not read by code yet, and often matters more",
+     "caveat": "fits or not, this does not show the release caused the move",
+     "steps": [
+      {
+       "text": "Profits look better than analysts thought",
+       "instrument": null
+      },
+      {
+       "text": "The stock usually rises, though guidance often matters more (a beat with lowered guidance often falls)",
+       "instrument": "TXN",
+       "instrument_name": "Texas Instruments",
+       "kind": "price",
+       "sign": 1,
+       "expected": null,
+       "observed": null,
+       "verdict": "not_judged",
+       "verdict_reason": "no EPS against an estimate yet"
+      },
+      {
+       "text": "A company with a large index weight can move its sector fund the same way",
+       "instrument": "XLK",
+       "instrument_name": "XLK",
+       "kind": "price",
+       "sign": 0,
+       "expected": "no fixed direction",
+       "observed": null,
+       "verdict": "not_judged",
+       "verdict_reason": "no fixed direction"
+      }
+     ],
+     "instruments": [
+      "TXN",
+      "XLK"
+     ],
+     "pending": "reacts on the next session"
+    },
+    "positioning": null,
+    "shared_with": []
+   }
+  ],
+  "more_earnings": 1,
+  "note": null
+ }
+}

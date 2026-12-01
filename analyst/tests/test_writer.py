@@ -45,7 +45,9 @@ def test_two_calls_research_then_write(pack):
     first = lambda b: json.loads(b["messages"][0]["content"][0]["text"].split("\n", 1)[1])
     view = writer.model_view(pack)
     assert {k for c in pack["cards"] for k in c} - {k for c in view["cards"] for k in c} == set(writer.NOT_FOR_MODEL)
-    assert {k: v for k, v in view.items() if k != "cards"} == {k: v for k, v in pack.items() if k != "cards"}
+    assert set(pack) - set(view) == set(writer.NOT_FOR_MODEL_TOP) == {"conditions", "surprises", "event_explainers"}   # the page's only
+    assert {k: v for k, v in view.items() if k != "cards"} == {k: v for k, v in pack.items()
+                                                               if k != "cards" and k not in writer.NOT_FOR_MODEL_TOP}
     assert first(write) == json.loads(json.dumps(view))
     assert first(research) == json.loads(json.dumps({k: view[k] for k in writer.RESEARCH_KEYS if k in view}))
     assert "glance" in pack and "glance" not in first(research) and first(research)["cards"] == first(write)["cards"]

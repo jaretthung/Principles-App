@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getBrief, neighbours } from "@/lib/briefs";
+import { readCaseStudies } from "@/lib/case-studies";
 import type { Card } from "@/lib/types";
 import { configOrError } from "@/lib/config";
 import { cardAnchor, cardId } from "@/lib/describe";
@@ -27,7 +28,7 @@ import { KeyNumbers } from "@/components/KeyNumbers";
 import { SectionNav } from "@/components/SectionNav";
 import { VerdictMark } from "@/components/VerdictMark";
 
-type Props = { params: Promise<{ date: string }>; searchParams: Promise<{ card?: string | string[]; ref?: string | string[] }> };
+type Props = { params: Promise<{ date: string }>; searchParams: Promise<{ card?: string | string[]; ref?: string | string[]; case?: string | string[] }> };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -80,6 +81,8 @@ export default async function DayPage({ params, searchParams }: Props) {
   const cardParam = one(sp.card);
   const refParam = cardParam ? undefined : one(sp.ref);
   const openCard = cardParam ? pack.cards.findIndex((c) => cardId(c) === cardParam) : -1;
+  // The open card's past cases, researched later: read only for the card on screen.
+  const studies = await readCaseStudies(openCard >= 0 ? pack.cards[openCard]!.past_cases?.items ?? [] : []);
   const openRef = refParam ? sections.find((s) => s.id === refParam) : undefined;
 
   const nav = [
@@ -178,6 +181,8 @@ export default async function DayPage({ params, searchParams }: Props) {
         <DetailPanel key={`card-${cardParam}`} closeHref={dayHref} returnTo={cardAnchor(pack.cards[openCard]!)} label={`Card ${openCard + 1} of ${pack.cards.length}`}>
           <CardDetail
             {...cardProps(pack.cards[openCard]!, openCard)}
+            caseParam={one(sp.case)}
+            studies={studies}
             call={{
               date,
               cardId: cardId(pack.cards[openCard]!),

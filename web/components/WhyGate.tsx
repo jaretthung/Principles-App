@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { CALL_RECORDED, revealedOn, reveal } from "@/lib/hide-why";
+import { CALL_RECORDED, REVEALED, revealedOn, reveal } from "@/lib/hide-why";
 
 /**
  * Holds an explanation back while the reader has asked to write their call
@@ -9,22 +9,31 @@ import { CALL_RECORDED, revealedOn, reveal } from "@/lib/hide-why";
  * day's own cause), or on request. CSS does the hiding, so a server render and
  * a page without JavaScript show everything.
  */
-export function WhyGate({ date, revealKey, children }: { date: string; revealKey: string; children: React.ReactNode }) {
+export function WhyGate({ date, revealKey, bar = true, children }: {
+  date: string;
+  revealKey: string;
+  /** false: a later part of the same explanation, hidden quietly; the first gate carries the bar. */
+  bar?: boolean;
+  children: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const check = () => setOpen(revealedOn(date).has(revealKey));
     check();
     window.addEventListener(CALL_RECORDED, check);
-    return () => window.removeEventListener(CALL_RECORDED, check);
+    window.addEventListener(REVEALED, check);
+    return () => { window.removeEventListener(CALL_RECORDED, check); window.removeEventListener(REVEALED, check); };
   }, [date, revealKey]);
   return (
-    <div className="why-gate" data-open={open ? "" : undefined} data-testid="why-gate">
-      <p className="why-gate__bar">
-        Explanation hidden until you record a call.{" "}
-        <button type="button" className="button button--quiet" onClick={() => { reveal(date, [revealKey]); setOpen(true); }}>
-          Show it
-        </button>
-      </p>
+    <div className="why-gate" data-open={open ? "" : undefined} data-testid={bar ? "why-gate" : "why-gate-more"}>
+      {bar && (
+        <p className="why-gate__bar">
+          Explanation hidden until you record a call.{" "}
+          <button type="button" className="button button--quiet" onClick={() => { reveal(date, [revealKey]); setOpen(true); }}>
+            Show it
+          </button>
+        </p>
+      )}
       <div className="why-gate__body">{children}</div>
     </div>
   );
@@ -41,7 +50,8 @@ export function RevealedTiles({ date }: { date: string }) {
     };
     mark();
     window.addEventListener(CALL_RECORDED, mark);
-    return () => window.removeEventListener(CALL_RECORDED, mark);
+    window.addEventListener(REVEALED, mark);
+    return () => { window.removeEventListener(CALL_RECORDED, mark); window.removeEventListener(REVEALED, mark); };
   }, [date]);
   return null;
 }

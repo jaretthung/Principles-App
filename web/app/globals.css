@@ -572,6 +572,16 @@ td.n { text-align: right; white-space: nowrap; }
   font-size: var(--step--1);
 }
 .card__cause-label { font-weight: 600; }
+/* Where the tile's cause was reported: publishers in plain text, under the cause. */
+.card__sources {
+  font-size: var(--step--1);
+  color: var(--ink-2);
+  padding-left: calc(var(--space-3) + 3px);
+}
+/* In the panel, the move and its rarity follow the cause, under their own small heading. */
+.card__numbers { margin-top: var(--space-5); }
+.card__numbers > h3 { font-size: var(--step-0); }
+.card__numbers > * + * { margin-top: var(--space-2); }
 .card__cause--reading .card__cause-label,
 .card__cause--candidate .card__cause-label { font-weight: 500; font-style: italic; }
 .explanation {
@@ -663,6 +673,7 @@ thead th.n { white-space: normal; }
 }
 .evidence > * + * { margin-top: var(--space-2); }
 .evidence h3 { font-size: var(--step-0); font-weight: 650; margin: 0; line-height: 1.3; }
+.evidence__link { color: var(--ink-2); font-size: var(--step--1); }
 
 /* A chart track: marks are positioned in % of its width, from a zero line. */
 .track {
@@ -1134,16 +1145,18 @@ details.ctx > summary::marker { color: var(--accent); }
   color: var(--ink-2);
   max-width: 70ch;
 }
-/* The cited sources' gists under a cause: small, after the cause, never inside its reported or read block. */
-.cause-gists {
+/* The news behind a cause: each cited source, linked, after the cause and never inside its reported or read block. */
+.cause-sources {
   font-size: var(--step--1);
   color: var(--ink-2);
   max-width: 70ch;
 }
-.cause-gists__label { margin: 0; font-weight: 600; }
-.cause-gists ul { margin: 0.15rem 0 0; padding: 0; list-style: none; }
-.cause-gists li + li { margin-top: 0.15rem; }
-.cause-gists__n { font-variant-numeric: tabular-nums; }
+.cause-sources__label { margin: 0; font-weight: 600; color: var(--ink); }
+.cause-sources ul { margin: 0.15rem 0 0; padding: 0; list-style: none; }
+.cause-sources li { overflow-wrap: anywhere; }
+.cause-sources li + li { margin-top: 0.35rem; }
+.cause-sources__n { font-variant-numeric: tabular-nums; }
+.cause-sources__gist { display: block; }
 .tag {
   display: inline-block;
   font-size: var(--step--1);
@@ -1444,7 +1457,7 @@ html[data-hide-why] .why-gate:not([data-open]) > .why-gate__bar {
 .why-gate__body > .candidates,
 .why-gate__body > .members { margin-top: var(--space-5); }
 /* On the tiles too: the one-line cause waits with the rest. */
-html[data-hide-why] .tile:not([data-revealed]) .card__cause { display: none; }
+html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources) { display: none; }
 
 /* ---------- Your calls page ---------- */
 .site-nav__link { font-size: var(--step--1); font-weight: 600; }
@@ -1468,3 +1481,176 @@ html[data-hide-why] .tile:not([data-revealed]) .card__cause { display: none; }
 .calls__heading, .record h2 { font-size: var(--step-1); }
 .record > * + * { margin-top: var(--space-2); }
 .record__wait { color: var(--ink-2); }
+
+/* ---------- Similar past days: the aligned chart and its list ---------- */
+
+.past-cases__rule > summary,
+.pc-numbers > summary { cursor: pointer; color: var(--accent); min-height: 44px; display: flex; align-items: center; }
+.past-cases__rule > p { margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--step--1); }
+.past-cases__units { margin-top: var(--space-3); }
+.past-cases__units .choice__item { font-size: var(--step--1); }
+
+.pc-chart { margin: var(--space-3) 0 0; }
+.pc-chart__axis { margin: 0 0 var(--space-1); font-size: var(--step--1); color: var(--ink-2); }
+/* The plot box: a left gutter for the y labels, a bottom one for the sessions. */
+.pc-chart__plot {
+  position: relative;
+  height: clamp(12rem, 45vw, 17rem);
+  margin: 0 0 1.75rem 2.75rem;
+}
+.pc-chart__svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pc-chart__y > span,
+.pc-chart__x > span {
+  position: absolute;
+  font-size: 0.75rem;
+  line-height: 1;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+.pc-chart__y > span { right: calc(100% + 0.375rem); transform: translateY(-50%); }
+.pc-chart__x > span { top: calc(100% + 0.5rem); transform: translateX(-50%); }
+.pc-chart__x > span:first-child { transform: none; }
+.pc-chart__x > span:last-child { transform: translateX(-100%); }
+
+.pc-chart path,
+.pc-history path,
+.pc-history line,
+.pc-chart line { fill: none; vector-effect: non-scaling-stroke; }
+.pc-grid { stroke: var(--rule); stroke-width: 1; }
+.pc-zero { stroke: var(--rule-strong); stroke-width: 1; }
+.pc-day { stroke: var(--rule-strong); stroke-width: 1; stroke-dasharray: 2 3; }
+.pc-line { stroke: var(--rule-strong); stroke-width: 1.25; stroke-linejoin: round; stroke-linecap: round; }
+.pc-line--sel { stroke: var(--accent); stroke-width: 3; }
+.pc-bench { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.pc-today { stroke: var(--ink); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+.pc-end { stroke: var(--rule-strong); stroke-width: 7; stroke-linecap: round; }
+.pc-hit { stroke: transparent; stroke-width: 16; cursor: pointer; pointer-events: stroke; }
+.pc-sel,
+.pc-chosen { display: none; }
+
+/* The legend: told apart by weight and dash as well as colour. */
+.pc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+.pc-key { display: inline-flex; align-items: center; gap: var(--space-2); }
+.pc-swatch { display: inline-block; width: 1.5rem; border-top: 3px solid; }
+.pc-swatch--today { border-top-width: 3.5px; border-color: var(--ink); }
+.pc-swatch--sel { border-color: var(--accent); }
+.pc-swatch--other { border-top-width: 1.5px; border-color: var(--rule-strong); }
+.pc-swatch--bench { border-top: 2px dashed var(--ink-2); }
+.pc-legend__x { flex-basis: 100%; }
+
+/* The unit switch, with no script: one frame shows at a time. */
+.past-cases:has(input[data-unit="pct"]:checked) .pc-chart__frame[data-unit="swings"],
+.past-cases:has(input[data-unit="swings"]:checked) .pc-chart__frame[data-unit="pct"] { display: none; }
+
+/* The list is the control. */
+.pc-list { border: 0; margin: var(--space-4) 0 0; padding: 0; min-width: 0; }
+.pc-list legend { font-weight: 600; padding: 0; margin-bottom: var(--space-2); }
+.pc-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.pc-pick {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: "radio name move" "radio rel rel";
+  align-items: center;
+  column-gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.pc-pick input { grid-area: radio; margin: 0; accent-color: var(--accent); }
+.pc-pick__name { grid-area: name; font-weight: 600; }
+.pc-pick__name time { font-weight: 400; }
+.pc-pick__move { grid-area: move; text-align: right; }
+.pc-pick__rel { grid-area: rel; font-size: var(--step--1); color: var(--ink-2); }
+.pc-pick:has(input:checked) { border: 2px solid var(--accent); padding: calc(var(--space-1) - 1px) calc(var(--space-3) - 1px); }
+.pc-pick:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pc-pick:hover { border-color: var(--rule-strong); }
+
+/* The chosen case: its detail, and its line drawn on top in the accent. */
+.pc-detail { display: none; margin-top: var(--space-4); border-left: 3px solid var(--accent); padding-left: var(--space-3); }
+.pc-detail > * + * { margin-top: var(--space-2); }
+.pc-detail h4 { margin: 0; font-size: var(--step-0); font-weight: 650; }
+.pc-detail p { margin-bottom: 0; }
+.pc-detail__label { color: var(--ink-2); font-size: var(--step--1); }
+.pc-facts { margin: var(--space-3) 0 0; display: grid; gap: var(--space-3); }
+.pc-facts dt { font-weight: 600; }
+.pc-facts dd { margin: 0; }
+.pc-next { list-style: none; margin: 0 0 var(--space-1); padding: 0; }
+.pc-next__h { color: var(--ink-2); }
+.pc-numbers table { margin-top: var(--space-2); }
+.pc-numbers th[scope="row"] { font-weight: 400; color: var(--ink-2); }
+/* Up to six cases (the pack's limit). */
+.past-cases:has(input[name="case"][data-i="0"]:checked) .pc-detail[data-i="0"],
+.past-cases:has(input[name="case"][data-i="1"]:checked) .pc-detail[data-i="1"],
+.past-cases:has(input[name="case"][data-i="2"]:checked) .pc-detail[data-i="2"],
+.past-cases:has(input[name="case"][data-i="3"]:checked) .pc-detail[data-i="3"],
+.past-cases:has(input[name="case"][data-i="4"]:checked) .pc-detail[data-i="4"],
+.past-cases:has(input[name="case"][data-i="5"]:checked) .pc-detail[data-i="5"] { display: block; }
+.past-cases:has(input[name="case"][data-i="0"]:checked) .pc-sel[data-i="0"],
+.past-cases:has(input[name="case"][data-i="1"]:checked) .pc-sel[data-i="1"],
+.past-cases:has(input[name="case"][data-i="2"]:checked) .pc-sel[data-i="2"],
+.past-cases:has(input[name="case"][data-i="3"]:checked) .pc-sel[data-i="3"],
+.past-cases:has(input[name="case"][data-i="4"]:checked) .pc-sel[data-i="4"],
+.past-cases:has(input[name="case"][data-i="5"]:checked) .pc-sel[data-i="5"] { display: inline; }
+.past-cases:has(input[name="case"][data-i="0"]:checked) .pc-end[data-i="0"],
+.past-cases:has(input[name="case"][data-i="1"]:checked) .pc-end[data-i="1"],
+.past-cases:has(input[name="case"][data-i="2"]:checked) .pc-end[data-i="2"],
+.past-cases:has(input[name="case"][data-i="3"]:checked) .pc-end[data-i="3"],
+.past-cases:has(input[name="case"][data-i="4"]:checked) .pc-end[data-i="4"],
+.past-cases:has(input[name="case"][data-i="5"]:checked) .pc-end[data-i="5"] { stroke: var(--accent); stroke-width: 10; }
+.past-cases:has(input[name="case"][data-i="0"]:checked) .pc-chosen[data-i="0"],
+.past-cases:has(input[name="case"][data-i="1"]:checked) .pc-chosen[data-i="1"],
+.past-cases:has(input[name="case"][data-i="2"]:checked) .pc-chosen[data-i="2"],
+.past-cases:has(input[name="case"][data-i="3"]:checked) .pc-chosen[data-i="3"],
+.past-cases:has(input[name="case"][data-i="4"]:checked) .pc-chosen[data-i="4"],
+.past-cases:has(input[name="case"][data-i="5"]:checked) .pc-chosen[data-i="5"] { display: inline; }
+/* On the long chart, the chosen case's marker grows and gets a ring of the page's colour. */
+.past-cases:has(input[name="case"][data-i="0"]:checked) .pc-hmark--case[data-i="0"],
+.past-cases:has(input[name="case"][data-i="1"]:checked) .pc-hmark--case[data-i="1"],
+.past-cases:has(input[name="case"][data-i="2"]:checked) .pc-hmark--case[data-i="2"],
+.past-cases:has(input[name="case"][data-i="3"]:checked) .pc-hmark--case[data-i="3"],
+.past-cases:has(input[name="case"][data-i="4"]:checked) .pc-hmark--case[data-i="4"],
+.past-cases:has(input[name="case"][data-i="5"]:checked) .pc-hmark--case[data-i="5"] { stroke-width: 16; }
+
+/* ---------- The long chart ---------- */
+.pc-history { margin: var(--space-3) 0 0; }
+.pc-history__title { font-size: var(--step--1); color: var(--ink-2); margin-bottom: var(--space-2); }
+.pc-history__plot { height: clamp(11rem, 38vw, 15rem); }
+.pc-history__line { stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.pc-hmark { stroke-linecap: round; }
+/* Another similar day: a smaller grey dot. */
+.pc-hmark:not(.pc-hmark--case) { stroke: var(--ink-2); stroke-width: 8; }
+.pc-hmark--case { stroke: var(--accent); stroke-width: 11; }
+.pc-hnow { stroke: var(--ink); stroke-width: 9; stroke-linecap: round; }
+.pc-hit--mark { stroke-width: 24; stroke-linecap: round; }
+.pc-dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; }
+.pc-dot--case { background: var(--accent); }
+.pc-dot--other { background: var(--ink-2); width: 0.55rem; height: 0.55rem; }
+.pc-dot--now { background: var(--ink); }
+.pc-sub { margin-top: var(--space-4); font-weight: 600; }
+
+/* A past case's earnings and its benchmark notice. */
+/* A past case's researched cause: the brief card's parts, stacked. */
+.pc-research { display: grid; gap: var(--space-2); }
+.pc-research > p { margin: 0; }
+.pc-later { font-style: italic; }
+.pc-later-note { margin: var(--space-1) 0 0; }
+.pc-earnings { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
+.pc-earnings__eps { font-weight: 600; }
+.pc-gap {
+  background: var(--notice);
+  border-left: 3px solid var(--notice-rule);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--step--1);
+}
+.pc-gap > p { margin: 0; }
+.pc-gap > p + p { margin-top: var(--space-1); }

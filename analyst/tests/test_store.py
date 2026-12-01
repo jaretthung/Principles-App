@@ -40,6 +40,8 @@ def _fill(store, panel, plants):
 def _check_roundtrip(store, panel, plants):
     p = store.load_panel()
     assert set(TICKERS) <= set(p.close.columns)
+    assert store.macro_stored(["DGS2", "SOFR", "DGS10"]) == {"DGS2", "DGS10"}   # SOFR: never stored
+    assert store.macro_stored([]) == set()
     pd.testing.assert_series_equal(p.close["NVDA"], panel.close["NVDA"], check_names=False, check_freq=False)
     assert p.events.iloc[0]["event_key"] == "CPI"
     # A later fetch with no consensus must not erase the stored value.

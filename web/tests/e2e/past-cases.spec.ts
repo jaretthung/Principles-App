@@ -1,0 +1,149 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+// Similar past days (phase 6): the aligned chart and the list that drives it.
+// 2024-05-07 CPER has six own cases, one a market day and one under 20 sessions old.
+
+async function expectNoA11yViolations(page: Page) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+async function expectNoSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+const chosen = (page: Page) => page.getByTestId("past-cases").getByTestId("case-detail").filter({ visible: true });
+
+test("the list chooses the case: the chart, the detail and the URL follow, by keyboard too", async ({ page }) => {
+  await page.goto("/days/2024-05-07?card=size-cper");
+  const cases = page.getByTestId("past-cases");
+  await expect(cases.getByRole("heading", { name: "Similar past days" })).toBeVisible();
+  await expect(cases.getByRole("img", { name: /each past case’s path/ })).toBeVisible();
+
+  // The first case is chosen to start with, and only its detail shows.
+  await expect(chosen(page)).toHaveCount(1);
+  await expect(chosen(page)).toHaveAttribute("data-case", "CPER-2016-05-09");
+  await expect(chosen(page).getByTestId("case-event")).toHaveText("Not known: the event data does not reach back that far.");
+  await expect(cases.locator(".pc-chosen").filter({ visible: true })).toHaveText("CPER, May 9, 2016 (chosen below)");
+
+  // Choose by keyboard: arrow keys move through the radio group.
+  await expect(cases).toHaveAttribute("data-live", "");
+  await cases.getByRole("radio", { name: /CPER Feb 23, 2024/ }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(cases.getByRole("radio", { name: /CPER Dec 19, 2023/ })).toBeChecked();
+  await expect(chosen(page)).toHaveAttribute("data-case", "CPER-2023-12-19");
+  await expect(chosen(page)).toContainText("the whole market moved hard that day, so net of SPY");
+  await expect(page).toHaveURL(/[?&]case=CPER-2023-12-19/);
+  await expect(page).toHaveURL(/[?&]card=size-cper/);
+  await expectNoA11yViolations(page);
+  await expectNoSidewaysScroll(page);
+
+  // A reload keeps the choice.
+  await page.reload();
+  await expect(chosen(page)).toHaveAttribute("data-case", "CPER-2023-12-19");
+});
+
+test("a click on a case's line chooses it", async ({ page }) => {
+  await page.goto("/days/2024-05-07?card=size-cper");
+  const cases = page.getByTestId("past-cases");
+  // The pointer shortcut needs the page's script: wait until it is attached.
+  await expect(cases).toHaveAttribute("data-live", "");
+  // Dispatched on the line itself: lines overlap, so a click at a point could land on another.
+  await cases.locator('.pc-chart__frame[data-unit="pct"] .pc-hit[data-pick="4"]').dispatchEvent("click");
+  await expect(cases.getByRole("radio", { name: /CPER Apr 26, 2024/ })).toBeChecked();
+  await expect(chosen(page)).toContainText("Only 7 sessions so far, so the line stops there.");
+  await expect(page).toHaveURL(/[?&]case=CPER-2024-04-26/);
+});
+
+test("the whole history marks every similar day; a case's marker, clicked, chooses that case", async ({ page }) => {
+  await page.goto("/days/2024-05-07?card=size-cper");
+  const cases = page.getByTestId("past-cases");
+  const history = cases.getByTestId("price-history");
+  await expect(history.getByRole("img", { name: /CPER since 2010, each week’s close adjusted for splits and dividends, on a log scale/ })).toBeVisible();
+  await expect(history.locator(".pc-hit--mark")).toHaveCount(6);
+  await expect(cases).toHaveAttribute("data-live", "");
+  // A marker is a dot drawn as a zero-length path, so its box is empty: click where it is painted.
+  const at = await history.locator('.pc-hit--mark[data-pick="3"]').evaluate((el) => {
+    el.scrollIntoView({ block: "center" });
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await page.mouse.click(at.x, at.y);
+  await expect(cases.getByRole("radio", { name: /CPER Mar 29, 2018/ })).toBeChecked();
+  await expect(chosen(page)).toHaveAttribute("data-case", "CPER-2018-03-29");
+  await expect(page).toHaveURL(/[?&]case=CPER-2018-03-29/);
+
+  // Every marked day is in a table, so none is reachable only by pointer.
+  await history.getByText("All 14 similar days on this chart").click();
+  const table = history.getByTestId("history-markers");
+  await expect(table.getByRole("row")).toHaveCount(1 + 14);
+  await expect(table.getByRole("row").filter({ hasText: "Yes, as a case" })).toHaveCount(6);
+  await expectNoA11yViolations(page);
+  await expectNoSidewaysScroll(page);
+});
+
+test("the paths switch between % and usual daily swings, and each case's numbers are in a table", async ({ page }) => {
+  await page.goto("/days/2024-05-07?card=size-cper&case=CPER-2018-03-29");
+  const cases = page.getByTestId("past-cases");
+  const frame = (unit: string) => cases.locator(`.pc-chart__frame[data-unit="${unit}"]`);
+  await expect(frame("pct")).toBeVisible();
+  await expect(frame("swings")).toBeHidden();
+  await cases.getByRole("radio", { name: "Usual daily swings" }).check();
+  await expect(frame("swings")).toBeVisible();
+  await expect(frame("pct")).toBeHidden();
+
+  await expect(chosen(page)).toHaveAttribute("data-case", "CPER-2018-03-29");
+  await chosen(page).getByText("The path in numbers").click();
+  const table = chosen(page).getByRole("table");
+  await expect(table.getByRole("rowheader", { name: "the day" })).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(1 + 26);
+  await expectNoA11yViolations(page);
+  await expectNoSidewaysScroll(page);
+});
+
+test("a card with no similar past days says why, in words", async ({ page }) => {
+  await page.goto("/days/2024-05-07?card=streak-axp");
+  const cases = page.getByTestId("past-cases");
+  await expect(cases.getByTestId("past-cases-note")).toHaveText(/under 2 usual daily swings: no similar-move base\.$/);
+  await expect(cases.getByRole("img")).toHaveCount(0);
+});
+
+test("without script, the list still chooses the case", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/days/2024-05-07?card=size-cper&case=CPER-2019-09-23");
+  await expect(chosen(page)).toHaveAttribute("data-case", "CPER-2019-09-23");
+  // By keyboard: a pointer click waits for animation frames, which a page without script may not run.
+  await page.getByTestId("past-cases").getByRole("radio", { name: /CPER Sep 23, 2019/ }).focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(chosen(page)).toHaveAttribute("data-case", "CPER-2024-04-26");
+  await context.close();
+});
+
+test("a researched cause shows like a brief's: basis, what was reported with its source linked, our reading, and later sources marked", async ({ page }) => {
+  await page.goto("/days/2024-05-07?card=size-cper&case=CPER-2024-02-23");
+  const cause = chosen(page).getByTestId("case-cause");
+  await expect(cause).toHaveAttribute("data-state", "researched");
+  await expect(cause).toContainText("Researched later, with hindsight, on Nov 30, 2026.");
+  await expect(cause.getByTestId("basis")).toHaveText("Cause reported by a cited source");
+  await expect(cause.getByTestId("reported").getByRole("link", { name: /\[1\] Example Wire/ }))
+    .toHaveAttribute("href", "https://example.com/synthetic/smelters-restart-output");
+  await expect(cause.getByTestId("reading")).toContainText("Our reading, not confirmed by a source");
+  await expect(cause.getByTestId("cause-source")).toHaveCount(2);
+  await expect(cause.locator("[data-testid=cause-source][data-later]")).toContainText("published later");
+  await expect(cause.getByTestId("later-note")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectNoSidewaysScroll(page);
+});
+
+test("research that failed its checks or was withdrawn shows only its status, never its text", async ({ page }) => {
+  await page.goto("/days/2024-05-07?card=size-cper&case=CPER-2018-03-29");
+  await expect(chosen(page).getByTestId("case-cause")).toHaveAttribute("data-state", "withdrawn");
+  await expect(chosen(page).getByTestId("case-withdrawn-reason")).toHaveText(/^Why: The cited report was about a tariff decision/);
+  await page.goto("/days/2024-05-07?card=size-cper&case=CPER-2019-09-23");
+  await expect(chosen(page).getByTestId("case-cause")).toHaveText("Researched, but the write-up did not pass the checks, so it is not shown.");
+  await expect(page.getByText(/must never appear/)).toHaveCount(0);
+});

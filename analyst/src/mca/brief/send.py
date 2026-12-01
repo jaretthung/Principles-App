@@ -185,7 +185,16 @@ def research(client, body: dict, count_tokens: bool = True, ledger: list | None 
     out["stop_reason"] = out["turns"][-1]["stop_reason"]
     out["notes"] = "\n\n".join(b.text for b in blocks if getattr(b, "type", None) == "text" and b.text.strip())
     out["searches"] = _searches(blocks)
+    out["passages"] = cited_passages(blocks)
     return out
+
+
+def cited_passages(blocks: list) -> list[dict]:
+    """Every citation in the research turns as {url, text}: the page it came from (a web search result
+    location's url, or None) and its cited text. A gist must not copy any text (validate.copies); a quote is
+    checked against its own source's passages only (validate.passages_for)."""
+    return [{"url": getattr(c, "url", None), "text": c.cited_text}
+            for b in blocks for c in (getattr(b, "citations", None) or []) if getattr(c, "cited_text", None)]
 
 
 def _retry_text(draft: Any, problems: list[str]) -> str:
@@ -196,7 +205,7 @@ def _retry_text(draft: Any, problems: list[str]) -> str:
 
 def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True, instruments=None,
           dates: dict[str, str | None] | None = None, searched: set[str] | None = None,
-          ledger: list | None = None) -> dict:
+          ledger: list | None = None, gist: bool = False, passages: list | None = None) -> dict:
     """Step 2: up to MAX_WRITE_ATTEMPTS drafts, each parsed, checked, rendered and validated. `dates`: each
     searched url's date from the search results (source_dates), shown on the rendered sources. `searched`:
     the URLs the searches returned (a source must be one). Each call is appended to `ledger` as it returns."""
@@ -205,7 +214,7 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
     for blk in content:
         blk["text"] = blk["text"].replace(writer.RESEARCH_NOTES, notes or "(the research step returned no notes)")
     base = list(content)
-    pinned = writer.draft_schema(pack)
+    pinned = writer.draft_schema(pack, gist)
     out: dict[str, Any] = {"count_tokens": _count(client, body) if count_tokens else None, "attempts": []}
     for _ in range(MAX_WRITE_ATTEMPTS):
         msg = _stream(client, body)
@@ -227,8 +236,9 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
             if searched is not None:
                 draft, rec["sources_copied"] = copy_searched_urls(draft, searched)
             stripped = writer.check_stripped(draft, pinned)
-            r = render(draft, pack, source_dates=dates or {})
-            v = validate(draft, pack, r, instruments=instruments, searched_urls=searched, model_draft=True)
+            r = render({**draft, "version": writer.VERSION_GIST} if gist else draft, pack, source_dates=dates or {})
+            v = validate(draft, pack, r, instruments=instruments, searched_urls=searched, model_draft=True,
+                         gist=gist, passages=passages)
             problems += stripped + [f"{e['where']}: {e['rule']}: {e['detail']}" for e in v["errors"]]
             rec.update({"draft": draft, "stripped": stripped, "validator": v, "rendered": r.to_dict(),
                         "text": r.text()})
@@ -250,11 +260,11 @@ class ReserveError(RuntimeError):
 
 
 def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool = True, instruments=None,
-        model: str = writer.MODEL, reserve=None) -> dict:
+        model: str = writer.MODEL, reserve=None, gist: bool = False) -> dict:
     """The day's two calls and everything recorded. Refuses (sends nothing) on a day with no cards or when
     cost.plan says no. `reserve(head)`, when given, is called once the plan says send and before the first
     paid call (head carries the estimate); if it raises, nothing is sent and ReserveError is raised."""
-    req = writer.build_requests(pack, count_tokens=count_tokens, model=model)
+    req = writer.build_requests(pack, count_tokens=count_tokens, model=model, gist=gist)
     est = cost.estimate(req, model)
     pl = cost.plan(req, model, month_to_date_usd)
     head = {"date": pack["date"], "model": model, "pack_hash": req["pack_hash"], "cards": len(pack.get("cards") or []),
@@ -275,7 +285,8 @@ def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool =
     try:
         res = research(client, req["calls"][0]["body"], count_tokens, ledger=ledger)
         wr = write(client, pack, req["calls"][1]["body"], res["notes"], count_tokens, instruments,
-                   source_dates(res["searches"]), searched_urls(res["searches"]), ledger=ledger)
+                   source_dates(res["searches"]), searched_urls(res["searches"]), ledger=ledger, gist=gist,
+                   passages=res.get("passages"))
     except Exception as e:
         # What was already paid is not lost: the caller records e.spent_usd.
         raise SendError(f"{type(e).__name__}: {e}", ledger, res.get("searches")) from e

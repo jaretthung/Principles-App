@@ -463,6 +463,15 @@ from `../fixtures/` after reading it.
      for the best or worst sector is no fact, and the card then leads with
      its rarity.
 
+11. **gist (brief-draft/4), behind the MCA_CASES switch.** Off, every brief
+   stays /3. On, the writer asks every source for `gist`: one sentence of at
+   most 200 characters, in our own words, saying what the source reports.
+   Validator rule gist: a /4 draft's sources each have one, with no figures,
+   and (when the writer checks its own draft) no run of 8 words copied from
+   the research step's cited passages. The rendered brief says
+   `"version": "brief-draft/4"` and carries `gist` on each source; the page
+   reads /3 and /4.
+
 ## Running a day by hand
 
 If no entry saved a trading day, or it is still incomplete the next morning
@@ -568,11 +577,12 @@ and writes only the owner's rows, and writes each value once.
 
 `mca learn --dry-run` computes everything and writes nothing.
 
-## Past-case research, episodes and analogies (migration 20261130000700, draft: not applied)
+## Past-case research, episodes and analogies (migration 20261130000700, applied 2026-11-30)
 
 - `case_studies`: the cause of one past move, keyed by (ticker, day), researched once, later, with
-  hindsight. Every row has `hindsight = true` (a check). Only the daily job writes it; any real sign-in
-  reads it. The cause counts never read it. Nothing writes it until case research (step c) lands.
+  hindsight. Every row has `hindsight = true` (a check). Only the daily job writes it, and only by insert
+  (migration 20261130000800, applied 2026-12-01, refuses any update but marking it superseded, migration 20261201001000); any real sign-in reads it. The cause counts never
+  read it. Nothing writes it while MCA_CASES is off.
 - `episodes`, `analogies`: written by a by-hand Manual task as drafts. A signed-in user reads an episode
   only once its `status` is `shown`, and an analogy only once it and its episode are both shown. Status
   moves draft, then reviewed, then shown; past draft an episode needs `coverage` (`names`, `gone`) and a
@@ -590,3 +600,20 @@ update public.analogies set status = 'shown' where slug = '<slug>' and status = 
 
 No role deletes a case study, an episode or an analogy. Research spending is recorded per row in
 `cost_usd`; the month-to-date guard adds it to the briefs' spending before any paid research runs.
+
+## Revenue for company results (migration 20261130000900, applied 2026-12-01)
+
+Two nullable columns on `calendar_events`: `revenue_actual` and `revenue_expected` (dollars), from Finnhub's
+earnings calendar. Additive only; grants are table-wide, so a signed-in reader sees them as the rest of the
+table. Until the owner applies it and the analyst writes them, `event_explainers` shows revenue as null with
+`revenue_note` "not stored yet".
+
+## Withdrawing a wrong case study (migration 20261201001000, applied 2026-12-01)
+
+A case study that passed its checks but is wrong could not be corrected: 0800 refuses updates, 0700 deletes,
+and the key (ticker, day) a second row. This adds `superseded_at` and `superseded_reason`, set together and
+once, by the table owner only (signed-in users have select alone); every other column stays fixed. The page
+shows a superseded case as "researched, then withdrawn as wrong" with the reason, never as a cause, and it is
+not researched again. The store reads `superseded_at` only when the column exists. The delete refusal now says
+"mark it superseded" instead of pointing at a retire column that did not exist. Tests:
+`analyst/tests/test_migration_1000.py`.

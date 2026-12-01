@@ -58,6 +58,143 @@ export interface Card {
   similar_trigger?: SimilarTrigger | null;
   /** Same-day coincidences, code-only (analyst/schema/cause_candidates.md). Absent in older packs. */
   cause_candidates?: CardCandidates | null;
+  /** Two years of closes, with the card's own past cases marked (analyst/schema/past_cases.md). */
+  chart?: CardChart | null;
+  /** Single past cases like today's move, each with its path (analyst/schema/past_cases.md). */
+  past_cases?: PastCases | null;
+}
+
+export interface CardChart {
+  dates: string[];
+  closes: number[];
+  /** Dates of the card's own past cases that fall on the chart. */
+  markers: string[];
+  /** The whole stored history, weekly, with every earlier similar-move day marked. */
+  history?: PriceHistory | null;
+}
+
+/** A day the instrument moved about as far, the same way. `case` ("TICKER:YYYY-MM-DD") when it is a shown past case. */
+export interface HistoryMarker {
+  date: string;
+  /** The week's date on the line, where the marker sits. */
+  point: string;
+  z: number;
+  case: string | null;
+}
+
+export interface PriceHistory {
+  freq: string;
+  units: string;
+  dates: string[];
+  closes: number[];
+  markers: HistoryMarker[];
+}
+
+/** A price path around a day: cumulative % from the prior close at each session offset. */
+export interface CaseWindow {
+  offsets: number[];
+  pct: (number | null)[];
+  swings: (number | null)[];
+  benchmark_pct?: (number | null)[] | null;
+  complete: boolean;
+  sessions_after: number;
+}
+
+/** EPS against Finnhub's estimate on a past case's earnings day, from the stored calendar row. */
+export interface CaseEarnings {
+  eps_actual: number | null;
+  eps_estimate: number | null;
+  direction: "beat" | "missed" | "inline" | null | string;
+  /** Printed as given ("beat Finnhub's estimate"); the page never decides beat or miss. */
+  label: string | null;
+  threshold?: string | null;
+  source?: string | null;
+  source_url?: string | null;
+  estimate_note?: string | null;
+  eps_note?: string | null;
+  /** Why there is no direction, or null. */
+  missing?: string | null;
+  reaction?: {
+    session: string | null;
+    return: number | null;
+    net_return: number | null;
+    benchmark: string | null;
+    note: string | null;
+  } | null;
+}
+
+/** The day's event on a past case; on an earnings day, its EPS against the estimate. */
+export interface CaseEvent {
+  event_key: string;
+  name: string;
+  date: string;
+  /** "HH:MM", or "bmo" / "amc" for a report before the open / after the close. */
+  time_et?: string | null;
+  earnings?: CaseEarnings | null;
+}
+
+export interface BenchmarkGapRow {
+  date: string;
+  offset: number;
+  fund_return: number | null;
+  index_return: number | null;
+  gap: number | null;
+  against?: string | null;
+}
+
+export interface PastCase {
+  label: string;
+  ticker: string;
+  relation: "own" | "industry_peer" | "sector_peer" | "fund_stand_in" | string;
+  group: string | null;
+  date: string;
+  move: {
+    return: number;
+    z: number;
+    benchmark: string | null;
+    benchmark_return: number | null;
+    net_return: number | null;
+    /** Only on a benchmark-gap case day: the index's return, and the move net of it. */
+    index_return?: number | null;
+    net_of_index?: number | null;
+  };
+  market_day: boolean;
+  spy_z?: number | null;
+  /** "unusually calm before this day, so the size in swings overstates it", or null. */
+  swing_note?: string | null;
+  benchmark_check?: {
+    fund: string;
+    state: "gap" | "ok" | "unchecked" | string;
+    days_compared?: number | null;
+    tolerance?: number | null;
+    gaps?: BenchmarkGapRow[];
+    lines?: string[];
+  } | null;
+  /** The benchmark traded away from its holdings on a day in the window: show benchmark_check.lines. */
+  benchmark_gap?: boolean | null;
+  /** Null on a day over about two years old means "not known", not "no event". */
+  event: CaseEvent | null;
+  outcome: {
+    pending: boolean;
+    swings_1: number | null;
+    swings_5: number | null;
+    swings_20: number | null;
+    follow: boolean;
+    give_back: boolean;
+  };
+  window: CaseWindow;
+  /** Filled from the research table later; null until then. */
+  cause: unknown;
+  cause_status: string;
+}
+
+export interface PastCases {
+  label: string;
+  rule: string;
+  units: { chart?: string; outcome?: string; window?: string };
+  items: PastCase[];
+  today: CaseWindow;
+  note: string | null;
 }
 
 /** One same-day candidate: an event or a peer's move. Never an explanation. */

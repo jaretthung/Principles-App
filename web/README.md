@@ -72,16 +72,49 @@ Open http://localhost:3000/days.
      a flag. The nav's Market, Sectors and Events, and a card's "Robust z",
      open them.
 
-  In the panel, each card reads in one order: what happened, how rare it was,
-  why (the brief's cause, then "Also on this day": up to three same-day
-  candidates, each under its label, and a fund card's peer note), and what
-  backs it up. The evidence is two charts, both with every number printed
-  beside them:
+  In the panel, each card reads in the owner's order: cause first, then
+  history, then statistics. That is the brief's title for the card; why it
+  moved (the brief's cause and its sources, linked, then "Also on this day":
+  up to three same-day candidates, each under its label, and a fund card's
+  peer note); then history; then the move and how rare it was; your call; and
+  the rest of the evidence. Every chart has its numbers printed beside it or
+  in a table.
+  - **Similar past days** (`past_cases`, phase 6): up to six single past days,
+    each one case and never a rate. Each case's path from 5 sessions before its
+    day to 20 after is drawn on one chart, lined up on its own day, with
+    today's path to now on the same axes, in % or in usual daily swings. On a
+    market day the benchmark's path is dashed under the chosen case. The list
+    of cases is the control: native radios, so it works by keyboard, and with
+    no script through CSS `:has()`. A click on a line chooses that case too,
+    and `?case=TICKER-YYYY-MM-DD` keeps the choice in the URL. The chosen case
+    shows its move (net of the benchmark on a market day), what was on that
+    day (or "not known" for days older than the event data, never "none"),
+    what came next in swings, why it moved, and its path in a table. Why it
+    moved is read from `case_studies` with the reader's own session
+    (`lib/case-studies.ts`), selecting only the columns the analyst's schema
+    lists, never the model, usage or cost. A record that passed its checks is
+    shown like a brief's cause: its basis, what a source reported with the
+    source linked, our reading under its own label, and the sources, each one
+    published more than three days after the day marked "published later".
+    Otherwise only the status shows: "not researched yet", "did not pass the
+    checks", or "withdrawn as wrong" with the reason. If the read fails, every
+    case says "not researched yet". It reads `superseded_at` and
+    `superseded_reason`, added by migration 20261201001000. Above that, the
+    instrument's whole price history (`chart.history`, each week's close
+    adjusted for splits and dividends, on a log scale when every close is
+    above zero) marks every past day that moved about as far the same way; the six cases' markers are larger and
+    a click on one chooses that case. Every marked day is also listed in a
+    table under the chart. An earnings day prints the pack's verdict against
+    the estimate as given (never recomputed), which session first could react,
+    and the source. A day the benchmark traded away from its index shows the
+    move net of the index and says why.
+  - **What usually followed days like this (all matching days):** directly
+    under the chart, as the summary of the same idea: what followed every day
+    that matched the rule, as the range 8 in 10 fell within plus the median,
+    beside all days, on one shared scale. Fewer than 10 past cases draws no
+    range and carries a plain warning.
   - **Where the move came from:** the market's share, the sector's share and
     the company's own, as bars from one zero line.
-  - **Past days like this:** what followed similar past days, as the range
-    8 in 10 fell within plus the median, beside all days, on one shared scale.
-    Fewer than 10 past cases carries a plain warning.
 
 ## Your call (Phase 3b): the first write path
 
@@ -123,6 +156,8 @@ sent.
   shows "Explanation hidden until you record a call." with a "Show it"
   button. Recording a call opens that card's explanation and the day's, and
   the reveal is remembered for that day. Without JavaScript nothing is hidden.
+  History (similar past days and what followed every matching day) stays in
+  view: it is a base rate, which is what a call should lean on.
   It is a choice in this browser, not proof: "Your record so far" says the
   record doesn't show whether an explanation was read before a call.
 
@@ -213,9 +248,13 @@ brief, the page is exactly the statistics-only page.
   The reasons go to the server log, not the page.
 - **Synthetic sources say so, one by one.** A source with `synthetic: true` is
   tagged "Synthetic example"; the mark comes from the source, not from the file.
-- **Live mode has no written brief yet.** The `briefs` table has no column for
-  it, so the live query does not ask for one. The one place to switch it on is
-  marked `SWITCH: live written briefs` in `lib/briefs.ts`.
+- **Live mode reads the written brief from the `briefs` row** (migration
+  0400): `getBrief` selects `date, status, pack_hash, data_pack, rendered,
+  validator` and passes the row through unchanged (`liveWritten` in
+  `lib/briefs.ts`); the checks above decide whether it is shown. A live day
+  whose `rendered` is still null reads as statistics only, with no notice.
+  The end-to-end stand-in serves the sample written briefs that way, with
+  2023-12-19 left unwritten.
 
 Beside the brief, from the data pack:
 

@@ -3,7 +3,7 @@
 A past case is an earlier day when the card's own instrument, or a peer, moved about as far as the card did
 today, in the same direction. It shows what happened then: the path from five sessions before to twenty after,
 beside the benchmark's. Why it happened is researched later, once per (ticker, date), with hindsight
-(case_studies, migration 0700); until then `cause` is null and the page says "not researched yet".
+(casestudies.py, migration 0700); until then `cause` is null and the page says "not researched yet".
 
 Selection, as of the pack's day:
 - Size: the similar-move rule (analogs.move_cut): same direction, at least about 0.8x today's move in usual
@@ -17,6 +17,17 @@ Selection, as of the pack's day:
 - A day SPY itself moved MARKET_Z swings or more is a market day: the case carries the move net of its
   benchmark beside the raw move, because a peer's "similar move" may just be the market's.
 
+Two warnings on a case, never a change to which cases are picked:
+- `swing_note`: the usual daily swing on the case day was below the instrument's SWING_PCTILE-th percentile of
+  its usual swings up to the pack's day (a calm stretch, e.g. a stock pinned by a pending merger), so the move's
+  size in swings overstates it. Needs SWING_MIN days of usual swings, else null.
+- `benchmark_check`: when the case's benchmark is a fund with an index twin (benchmark.TWINS), the fund against
+  its index on the case day and every day of its window, as the day page's benchmark check does (SPY: the index
+  rebuilt from its members on the panel cut at the pack's day, else FRED's level; QQQ and DIA: FRED's level). On a day the fund traded away from its
+  holdings (2026-06-26: SPY -0.72%, the S&P 500 -0.05%) the net-of-benchmark move is off by the gap, so a case
+  day that is a gap day also carries the move net of the index itself (`move.net_of_index`), and
+  `benchmark_gap` is true when any day of the window is one. Null for other benchmarks: nothing is compared.
+
 These are single cases. Nothing here is a rate, and nothing is counted in `mca causes` (stats/causes.py never
 reads them). Windows use only closes on or before the pack's day: a case younger than AFTER sessions has a
 shorter window, marked incomplete, and later days' packs carry the longer one; no saved pack is rewritten.
@@ -27,13 +38,16 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..data import fred
 from ..panel import Panel
-from . import robust
+from . import earnings as eps
+from . import quality, robust
 from .analogs import move_cut
+from .benchmark import TWINS, _line
 from .causes import MAIN_H, followed, gave_back
 
 LABEL = "Past case, researched later with hindsight"
+# The releases that make a fund or index day an event day (the planner, 2026-11-30). Single stocks: their own.
+FUND_EVENTS = ("JOBS", "CPI", "FOMC", "PCE", "GDP", "RETAIL_SALES")
 NOT_RESEARCHED = "not researched yet"
 OWN_MAX, PEER_MAX, TOTAL = 3, 3, 6
 GAP = 20          # sessions between any two cases
@@ -42,10 +56,16 @@ MARKET_Z = 2.0    # SPY's |z| on a case day at or above this: a market day
 BEFORE, AFTER = 5, 20
 OUTCOME_H = (1, 5, 20)
 CHART_SESSIONS = 504   # about two years of closes on the card's chart
+HISTORY_FREQ = "W-FRI"  # the long chart: the whole stored history, one close a week
+SWING_PCTILE, SWING_MIN = 10, 250
+SWING_NOTE = "unusually calm before this day, so the size in swings overstates it"
+BENCH_TOL = 0.005      # as benchmark.check: a fund more than this away from its index that day is a gap day
 UNITS = {"window": "cumulative % from the prior close of the case day (benchmark_pct: the benchmark on the same "
                     "sessions); swings: that % divided by the case day's usual daily swing, not adjusted for horizon",
          "outcome": "swings_h: the move from the case day's close to h sessions later, in its usual daily swings",
-         "chart": "adjusted closes"}
+         "chart": "adjusted closes",
+         "history": "adjusted closes, each week's last close; markers: every earlier day the instrument moved at "
+                    "least about as far in the same direction (point: the week's date on the line)"}
 RULE = ("Earlier days when the instrument, or a same-industry peer, moved at least about as far in the same "
         "direction, measured in its usual daily swings; its own days first, then peers', at least 20 sessions "
         "apart, days with a stored event first. One case each: not a rate and not a forecast.")
@@ -71,11 +91,19 @@ class _Series:
 
 
 class Cache:
-    """Per-pack cache of _Series, shared by every card."""
+    """Per-pack cache of _Series, shared by every card.
+
+    The member rebuild runs on `p`, the panel cut at the pack's day, never on a longer one: it places each
+    member's weight with its last close, so a longer panel would let later prices move a gap verdict (look-ahead).
+    On the live run `p` ends on the weights' date anyway; on a replay, today's weights placed by that day's
+    prices are off only through share and membership changes, far inside BENCH_TOL for one day's return.
+    """
 
     def __init__(self, p: Panel):
         self.p = p
         self._s: dict[str, _Series | None] = {}
+        self._calm: dict[tuple, float | None] = {}
+        self._ix: dict[str, list] = {}
 
     def get(self, t: str | None) -> _Series | None:
         if not t:
@@ -83,6 +111,31 @@ class Cache:
         if t not in self._s:
             self._s[t] = _Series(self.p.close[t]) if self.p.has(t) else None
         return self._s[t]
+
+    def calm_cut(self, t: str, asof: pd.Timestamp) -> float | None:
+        """The SWING_PCTILE-th percentile of `t`'s usual daily swing on days up to `asof`."""
+        if (t, asof) not in self._calm:
+            s = self.get(t)
+            sc = s.scale.loc[:asof].dropna() if s is not None else pd.Series(dtype=float)
+            self._calm[(t, asof)] = float(np.percentile(sc, SWING_PCTILE)) if len(sc) >= SWING_MIN else None
+        return self._calm[(t, asof)]
+
+    def index_sources(self, fund: str) -> list[dict]:
+        """The fund's index return series, first choice first: [{against, index, ret, covered}]."""
+        if fund not in self._ix:
+            out = []
+            if fund in TWINS:
+                series, name = TWINS[fund]
+                if fund == "SPY":
+                    out.append({"against": "members", "index": name, "ret": quality.index_from_members(self.p),
+                                "covered": quality.member_coverage(self.p)})
+                lvl = self.p.macro_series(series)
+                if not lvl.empty and self.p.has(fund):
+                    px = self.p.close[fund].dropna()
+                    out.append({"against": series, "index": name, "covered": None,
+                                "ret": lvl.reindex(px.index).pct_change(fill_method=None)})
+            self._ix[fund] = out
+        return self._ix[fund]
 
 
 def _benchmark(p: Panel, t: str) -> str | None:
@@ -94,8 +147,8 @@ def _benchmark(p: Panel, t: str) -> str | None:
 
 def _event_on(p: Panel, t: str, day: pd.Timestamp, prev: pd.Timestamp | None, own_releases: bool) -> dict | None:
     """A stored event on `t` that could bear on `day`'s move (that day, or after the prior close), or for a fund
-    or an index (`own_releases`) a scheduled release that day. Weekly releases do not count: one falls on about
-    one session in five, so it does not set a day apart."""
+    or an index (`own_releases`) one of FUND_EVENTS that day. Other releases do not count: weekly claims fall
+    on one session in five, and consumer sentiment twice a month, so neither sets a day apart."""
     ev = p.events
     if ev is None or ev.empty or "event_key" not in ev.columns:
         return None
@@ -105,13 +158,41 @@ def _event_on(p: Panel, t: str, day: pd.Timestamp, prev: pd.Timestamp | None, ow
     when = (d == day) | ((d == prev) & (t_et == "amc")) if prev is not None else (d == day)
     on_t = (tick == t) & when
     if own_releases:
-        on_t = on_t | (tick.isna() & (d == day) & ~ev["event_key"].isin(fred.WEEKLY))
+        on_t = on_t | (tick.isna() & (d == day) & ev["event_key"].isin(FUND_EVENTS))
     hit = ev[on_t.fillna(False).to_numpy()]
     if hit.empty:
         return None
     r = hit.iloc[0]
-    return {"event_key": r["event_key"], "name": r.get("name"), "date": str(pd.Timestamp(r["date"]).date()),
-            "time_et": r.get("time_et") if isinstance(r.get("time_et"), str) else None}
+    out = {"event_key": r["event_key"], "name": r.get("name"), "date": str(pd.Timestamp(r["date"]).date()),
+           "time_et": r.get("time_et") if isinstance(r.get("time_et"), str) else None}
+    if str(r["event_key"]).startswith("EARNINGS"):
+        out["earnings"] = _eps(r)
+    return out
+
+
+def _eps(r) -> dict:
+    """The stored EPS against Finnhub's estimate for an earnings event (no model)."""
+    act, est = eps.num(r.get("actual")), eps.num(r.get("expected"))
+    _, word = eps.direction(act, est)
+    missing = ("no EPS stored for this report" if act is None else
+               "no estimate stored for this report" if est is None else None)
+    return {"eps_actual": act, "eps_estimate": est, "direction": word, "label": eps.LABELS[word],
+            "threshold": eps.THRESHOLD, "source": eps.SOURCE[0], "source_url": eps.SOURCE[1],
+            "estimate_note": eps.ESTIMATE_NOTE, "eps_note": eps.EPS_NOTE, "missing": missing}
+
+
+def _reaction(event: dict, case_day: str, move: dict) -> dict:
+    """How the stock moved on the session that reacted to the report: the case day itself, unless the report
+    came after that day's close (then the case day's move came before it, and the reaction is not this case)."""
+    after_close = event.get("time_et") == "amc"
+    if event["date"] == case_day and after_close:
+        return {"session": None, "return": None, "net_return": None, "benchmark": move["benchmark"],
+                "note": "reported after this day's close: this day's move came before the report"}
+    when = ("reported after the prior close" if event["date"] != case_day else
+            "reported before the open" if event.get("time_et") == "bmo" else
+            "reported during the session" if ":" in str(event.get("time_et") or "") else "reported that day")
+    return {"session": case_day, "return": move["return"], "net_return": move["net_return"],
+            "benchmark": move["benchmark"], "note": f"{when}; this day is the first session that could react"}
 
 
 def _etype(e: dict | None) -> str:
@@ -237,6 +318,47 @@ def select(p: Panel, card: dict, asof, cache: Cache, exclude=()) -> list[dict]:
     return sorted(picked, key=lambda c: (c["relation"] != "own", -abs(c["z"])))
 
 
+def _swing_note(cache: Cache, t: str, s: _Series, d: pd.Timestamp, asof: pd.Timestamp) -> str | None:
+    cut = cache.calm_cut(t, asof)
+    sc = float(s.scale.get(d, np.nan))
+    return SWING_NOTE if cut is not None and np.isfinite(sc) and sc < cut else None
+
+
+def bench_check(cache: Cache, b: str | None, s: _Series, d: pd.Timestamp, asof: pd.Timestamp,
+                before: int = BEFORE, after: int = AFTER) -> dict | None:
+    """The benchmark fund `b` against its index on the case day `d` and its window's days (on or before `asof`).
+    None when `b` has no index twin. state: gap (some day apart by more than BENCH_TOL), ok (the case day
+    compared and in line), unchecked (the case day not compared: no member weights or index level for it)."""
+    bs = cache.get(b)
+    if b not in TWINS or bs is None:
+        return None
+    sources = cache.index_sources(b)
+    i = s.pos[d]
+    days = [s.close.index[j] for j in range(max(1, i - before), min(len(s.close), i + after + 1))
+            if s.close.index[j] <= asof]
+    gaps, lines, compared = [], [], []
+    for day in days:
+        a = float(bs.rets.get(day, np.nan))
+        src = next((x for x in sources if np.isfinite(x["ret"].get(day, np.nan))), None)
+        if src is None or not np.isfinite(a):
+            continue
+        compared.append(day)
+        ix = float(src["ret"][day])
+        if abs(a - ix) <= BENCH_TOL:
+            continue
+        ds = str(day.date())
+        g = {"date": ds, "offset": s.pos[day] - i, "fund_return": a, "index_return": ix, "gap": a - ix,
+             "against": src["against"]}
+        cov = src["covered"]
+        c = {"fund": b, "index": src["index"], "against": src["against"],
+             "weight_covered": {ds: round(float(cov[day]), 4)} if cov is not None and day in cov.index else {}}
+        gaps.append(g)
+        lines.append(_line(c, g))
+    state = "gap" if gaps else ("ok" if d in compared else "unchecked")
+    return {"fund": b, "state": state, "days_compared": len(compared), "tolerance": BENCH_TOL,
+            "gaps": gaps, "lines": lines}
+
+
 def _case(cache: Cache, p: Panel, c: dict, asof: pd.Timestamp, spy: _Series | None) -> dict:
     s = cache.get(c["ticker"])
     b = _benchmark(p, c["ticker"])
@@ -245,12 +367,22 @@ def _case(cache: Cache, p: Panel, c: dict, asof: pd.Timestamp, spy: _Series | No
     r = float(s.rets[d])
     br = float(bs.rets[d]) if bs is not None and d in bs.rets.index else None
     spy_z = float(spy.z[d]) if spy is not None and d in spy.z.index and np.isfinite(spy.z[d]) else None
+    bc = bench_check(cache, b, s, d, asof)
+    on_day = next((g for g in (bc or {}).get("gaps", []) if g["offset"] == 0), None)
+    move = {"return": r, "z": c["z"], "benchmark": b, "benchmark_return": br,
+            "net_return": (r - br) if br is not None else None,
+            "index_return": on_day["index_return"] if on_day else None,
+            "net_of_index": (r - on_day["index_return"]) if on_day else None}
+    event = c["event"]
+    if event and "earnings" in event:
+        event = {**event, "earnings": {**event["earnings"], "reaction": _reaction(event, str(d.date()), move)}}
     return {"label": LABEL, "ticker": c["ticker"], "relation": c["relation"], "group": c["group"],
             "date": str(d.date()),
-            "move": {"return": r, "z": c["z"], "benchmark": b, "benchmark_return": br,
-                     "net_return": (r - br) if br is not None else None},
+            "move": move,
             "market_day": spy_z is not None and abs(spy_z) >= MARKET_Z, "spy_z": spy_z,
-            "event": c["event"], "outcome": _outcome(s, d, asof),
+            "swing_note": _swing_note(cache, c["ticker"], s, d, asof),
+            "benchmark_check": bc, "benchmark_gap": bool(bc and bc["state"] == "gap"),
+            "event": event, "outcome": _outcome(s, d, asof),
             "window": window(s, d, asof, bs), "cause": None, "cause_status": NOT_RESEARCHED}
 
 
@@ -258,6 +390,22 @@ def chart(s: _Series, asof: pd.Timestamp, markers: list[str], n: int = CHART_SES
     c = s.close.loc[:asof].iloc[-n:]
     return {"dates": [str(d.date()) for d in c.index], "closes": [_sig(v) for v in c.to_numpy()],
             "markers": [m for m in markers if m >= str(c.index[0].date())]}
+
+
+def history(s: _Series, asof: pd.Timestamp, similar: list[dict], shown: set[str], t: str) -> dict:
+    """The instrument's whole stored history up to `asof` as weekly closes (each week's last close), with a
+    marker on every earlier day it moved as far in the same direction (the similar-move rule), not only the
+    cases shown. `case` names a shown past case (ticker:date, the key its research is stored under), else null."""
+    c = s.close.loc[:asof]
+    w = c.groupby(c.index.to_period(HISTORY_FREQ)).tail(1)
+    week = dict(zip(w.index.to_period(HISTORY_FREQ), w.index, strict=True))
+    markers = []
+    for x in sorted(similar, key=lambda x: x["date"]):
+        d = str(x["date"].date())
+        markers.append({"date": d, "point": str(week[x["date"].to_period(HISTORY_FREQ)].date()),
+                        "z": round(float(x["z"]), 2), "case": f"{t}:{d}" if d in shown else None})
+    return {"freq": "weekly", "units": UNITS["history"], "dates": [str(d.date()) for d in w.index],
+            "closes": [_sig(v) for v in w.to_numpy()], "markers": markers}
 
 
 def for_card(p: Panel, card: dict, asof, cache: Cache, exclude=()) -> tuple[dict | None, dict | None]:
@@ -277,7 +425,10 @@ def for_card(p: Panel, card: dict, asof, cache: Cache, exclude=()) -> tuple[dict
                 if not np.isfinite(zt) or abs(zt) < MIN_TODAY else "no earlier day moved as far in the same direction")
     past = {"label": LABEL, "rule": RULE, "units": UNITS, "items": cases, "today": today, "note": note}
     own_dates = [x["date"] for x in cases if x["relation"] == "own"]
-    return past, chart(s, asof, own_dates)
+    ch = chart(s, asof, own_dates)
+    similar = _candidates(cache, t, zt, asof, "own", None) if np.isfinite(zt) and abs(zt) >= MIN_TODAY else []
+    ch["history"] = history(s, asof, similar, set(own_dates), t)
+    return past, ch
 
 
 def attach(cards: list[dict], p: Panel, asof, exclude=()) -> None:

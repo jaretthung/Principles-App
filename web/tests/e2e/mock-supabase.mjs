@@ -10,12 +10,25 @@
 //   POST /auth/v1/logout   ends the session.
 //   GET  /rest/v1/briefs   the fixtures, but only to a signed-in reader, as
 //                          the least-privilege grants and row level security do.
+//                          Each row has the table's columns (migration 0400):
+//                          date, status, pack_hash, data_pack, rendered,
+//                          validator, the last two from the sample written
+//                          briefs. 2023-12-19 has none yet (rendered null), as a
+//                          live day before the writer ran. Selecting a column
+//                          the table lacks is refused, as PostgREST does.
 //   POST /rest/v1/market_views  a call, only from a signed-in reader and only
 //                          with the granted columns (else "permission denied");
 //                          a reason containing "not the owner" is refused as
 //                          row level security refuses a reader who is not the owner.
 //   GET  /rest/v1/market_views  the reader's calls, newest first; two scored or
 //                          dated calls are there from the start.
+//   GET  /rest/v1/case_studies  fixtures/case-studies.json, to a signed-in
+//                          reader, filtered by ticker=in.(…) and day=in.(…).
+//                          Selecting model, usage, cost_usd or the whole
+//                          validator is refused (the page must never ask);
+//                          ok:validator->ok reads the validator's ok. A read
+//                          that includes ACN fails as a database without
+//                          migration 20261201001000 would (42703).
 //
 // Error bodies follow Supabase Auth's shape ({ error_code, msg }).
 import { createServer } from "node:http";
@@ -25,7 +38,18 @@ import { randomUUID } from "node:crypto";
 const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54399);
 const OWNER = "owner@example.com";
 const CODE = "246810";
-const briefs = JSON.parse(readFileSync(new URL("../../fixtures/briefs.json", import.meta.url), "utf8")).briefs;
+const fixtureJson = (f) => JSON.parse(readFileSync(new URL(`../../fixtures/${f}`, import.meta.url), "utf8")).briefs;
+const written = new Map(fixtureJson("rendered-briefs.json").map((w) => [w.date, w]));
+const NOT_WRITTEN_YET = "2023-12-19";
+const briefs = fixtureJson("briefs.json").map((b) => {
+  const w = b.date === NOT_WRITTEN_YET ? null : written.get(b.date) ?? null;
+  return { date: b.date, status: b.status, pack_hash: b.pack_hash ?? null, data_pack: b.data_pack, rendered: w?.rendered ?? null, validator: w?.validator ?? null };
+});
+const BRIEF_COLUMNS = ["date", "status", "pack_hash", "data_pack", "rendered", "validator"];
+const caseStudies = JSON.parse(readFileSync(new URL("../../fixtures/case-studies.json", import.meta.url), "utf8")).rows;
+const CASE_COLUMNS = ["ticker", "day", "research", "sources", "research_version", "researched_at", "hindsight", "superseded_at", "superseded_reason"];
+const NEVER_SELECTED = ["model", "usage", "cost_usd", "validator"];
+const inList = (v) => (v && v.startsWith("in.(") ? v.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")) : null);
 
 const tokens = new Map(); // access token -> user
 const user = { id: "00000000-0000-4000-8000-000000000001", aud: "authenticated", role: "authenticated", email: OWNER,
@@ -115,8 +139,35 @@ createServer(async (req, res) => {
     const limit = Number(url.searchParams.get("limit") ?? rows.length);
     rows = rows.slice(0, limit);
     const select = url.searchParams.get("select") ?? "";
-    const out = select.includes("verdict:") ? rows.map(summary) : rows.map(({ date, status, data_pack }) => ({ date, status, data_pack }));
+    let out;
+    if (select.includes("verdict:")) out = rows.map(summary);
+    else {
+      const cols = select.split(",").map((c) => c.trim()).filter(Boolean);
+      const unknown = cols.find((c) => !BRIEF_COLUMNS.includes(c));
+      if (unknown) return send(res, 400, { code: "42703", message: `column briefs.${unknown} does not exist`, details: null, hint: null });
+      out = rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c]])));
+    }
     return send(res, 200, out, { "content-range": `0-${Math.max(out.length - 1, 0)}/*` });
+  }
+
+  if (req.method === "GET" && path === "/rest/v1/case_studies") {
+    if (!tokens.has(bearer(req))) {
+      return send(res, 401, { code: "42501", message: "permission denied for table case_studies", details: null, hint: null });
+    }
+    const cols = (url.searchParams.get("select") ?? "").split(",").map((c) => c.trim()).filter(Boolean);
+    const never = cols.find((c) => NEVER_SELECTED.includes(c));
+    if (never) return send(res, 400, { code: "MOCK1", message: `the page must never select case_studies.${never}`, details: null, hint: null });
+    const unknown = cols.find((c) => c !== "ok:validator->ok" && !CASE_COLUMNS.includes(c));
+    if (unknown) return send(res, 400, { code: "42703", message: `column case_studies.${unknown} does not exist`, details: null, hint: null });
+    const tickers = inList(url.searchParams.get("ticker"));
+    const days = inList(url.searchParams.get("day"));
+    if (tickers?.includes("ACN")) {
+      return send(res, 400, { code: "42703", message: "column case_studies.superseded_at does not exist", details: null, hint: null });
+    }
+    const rows = caseStudies
+      .filter((r) => (!tickers || tickers.includes(r.ticker)) && (!days || days.includes(r.day)))
+      .map((r) => Object.fromEntries(cols.map((c) => (c === "ok:validator->ok" ? ["ok", r.validator?.ok ?? null] : [c, r[c] ?? null]))));
+    return send(res, 200, rows, { "content-range": `0-${Math.max(rows.length - 1, 0)}/*` });
   }
 
   if (path === "/rest/v1/market_views" && (req.method === "POST" || req.method === "GET")) {
