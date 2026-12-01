@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { configOrError } from "@/lib/config";
 import { listCalls } from "@/lib/calls-read";
+import { currentReader, isInvitedReader } from "@/lib/auth";
 import { MIN_SCORED, callMoveText, callStanding, callText, causeTypeText, runningRecord, type RecordLine } from "@/lib/calls";
 import { num } from "@/lib/format";
 import { mediumDate } from "@/lib/format";
@@ -13,7 +14,9 @@ export function generateMetadata(): Metadata {
 
 /** Every call the reader has recorded, newest first. Read only: a call is never edited or deleted. */
 export default async function CallsPage() {
-  const calls = await listCalls();
+  // An invited reader records no calls, so there is nothing of theirs to list.
+  const invited = isInvitedReader(await currentReader());
+  const calls = invited ? [] : await listCalls();
   return (
     <div className="calls">
       <p className="crumb"><Link href="/days">All trading days</Link></p>
@@ -22,7 +25,11 @@ export default async function CallsPage() {
         Each call starts at the first market close after you record it and is scored at the close its horizon later.
         A call can’t be edited or deleted; a change of mind is a new call.
       </p>
-      {calls === null ? (
+      {invited ? (
+        <p className="quiet-line" data-testid="calls-reader">
+          You’re signed in as an invited reader. Making calls is for the app’s owner, so there are none to list here.
+        </p>
+      ) : calls === null ? (
         <p className="quiet-line" data-testid="calls-off">
           Calls are recorded only on the live site. This copy shows synthetic data, so there are none here.
         </p>

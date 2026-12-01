@@ -24,8 +24,11 @@ vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("not found"); },
 }));
 const from = vi.fn();
+// my_access(): the owner unless a test says otherwise.
+const rpc = vi.fn();
+beforeEach(() => { rpc.mockReset(); rpc.mockResolvedValue({ data: "owner", error: null }); });
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ auth: { getClaims }, from }),
+  createClient: async () => ({ auth: { getClaims }, from, rpc }),
 }));
 
 const LIVE = { MCA_DATA_SOURCE: "supabase", SUPABASE_URL: "https://abc.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x" };
@@ -142,7 +145,8 @@ describe("the gate (lib/auth.ts)", () => {
     process.env = { ...saved, ...LIVE };
     getClaims.mockResolvedValue({ data: { claims: { sub: "u1", email: "me@example.com" } }, error: null });
     const { requireReader } = await import("@/lib/auth");
-    await expect(requireReader()).resolves.toEqual({ kind: "user", email: "me@example.com" });
+    await expect(requireReader()).resolves.toEqual({ kind: "user", email: "me@example.com", access: "owner" });
+    expect(rpc).toHaveBeenCalledWith("my_access");
   });
 
   it.each([
