@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   CALL_CAUSE_TYPES, FORM_FIELDS, MIN_SCORED, runningRecord, GRANTED_COLUMNS, callMoveText, callStanding, callText, callTargetOf, instrumentsOf,
-  parseCall, refusalText, saveCall, type CallRow, type InsertClient,
+  ORIGIN_FIELDS, callOrigin, checkTarget, parseCall, refusalText, saveCall, type CallRow, type InsertClient,
 } from "@/lib/calls";
 
 vi.mock("server-only", () => ({}));
@@ -11,6 +11,18 @@ const getClaims = vi.fn();
 const insert = vi.fn();
 const from = vi.fn(() => ({ insert }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getClaims }, from }) }));
+const getBrief = vi.fn();
+vi.mock("@/lib/briefs", () => ({ getBrief }));
+// The stored day the action looks the card up in: one single-stock card and one pair.
+const DAY = {
+  date: "2024-10-11",
+  data_pack: {
+    cards: [
+      { id: "size-acn", check: "size", lead: { subject: "ACN" } },
+      { id: "pair-spy-tlt", check: "broken_pair", lead: { subject: "SPY|TLT" } },
+    ],
+  },
+};
 
 const { recordCall } = await import("@/app/calls/actions");
 const { YourCall } = await import("@/components/YourCall");
@@ -22,7 +34,10 @@ function form(fields: Record<string, string>): FormData {
   for (const [k, v] of Object.entries(fields)) f.set(k, v);
   return f;
 }
-const GOOD = { instrument: "acn", direction: "up", horizon: "5", reason: "  Results beat, guidance raised  ", cause_type: "none" };
+const GOOD = {
+  date: "2024-10-11", card: "size-acn",
+  instrument: "acn", direction: "up", horizon: "5", reason: "  Results beat, guidance raised  ", cause_type: "none",
+};
 
 function inserting(result: { data: { id: number } | null; error: { code?: string; message?: string } | null }) {
   const single = vi.fn(async () => result);
@@ -31,7 +46,10 @@ function inserting(result: { data: { id: number } | null; error: { code?: string
   return { single, select };
 }
 
-beforeEach(() => { getClaims.mockReset(); insert.mockReset(); from.mockClear(); });
+beforeEach(() => {
+  getClaims.mockReset(); insert.mockReset(); from.mockClear();
+  getBrief.mockReset(); getBrief.mockImplementation(async (d: string) => (d === DAY.date ? DAY : null));
+});
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("a call's form", () => {
@@ -42,10 +60,14 @@ describe("a call's form", () => {
     }
   });
 
-  it("renders exactly the granted fields, named as the columns", () => {
+  it("renders exactly the granted fields, named as the columns, plus the day and card it came from", () => {
     const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" target={{ instruments: ["VIX", "SPY"], notes: { VIX: "index level, not tradable" } }} benchmarks={["SPY", "QQQ"]} enabled />);
     const names = new Set([...html.matchAll(/ name="([^"]+)"/g)].map((m) => m[1]));
-    expect([...names].sort()).toEqual([...FORM_FIELDS].sort());
+    expect([...names].sort()).toEqual([...FORM_FIELDS, ...ORIGIN_FIELDS].sort());
+    expect(html).toContain('name="date" value="2024-10-11"');
+    expect(html).toContain('name="card" value="size-acn"');
+    // The origin fields are looked up, never written.
+    for (const f of ORIGIN_FIELDS) expect(GRANTED_COLUMNS as readonly string[]).not.toContain(f);
     expect(html).toContain("A recorded call can’t be edited or deleted");
   });
 
@@ -169,6 +191,46 @@ describe("the record-a-call action", () => {
     expect(from).not.toHaveBeenCalled();
     inserting({ data: { id: 3 }, error: null });
     expect(await recordCall({ status: "idle" }, form(GOOD))).toMatchObject({ status: "saved", id: 3 });
+  });
+
+  it("works out what the card offers from the stored pack, not from the form", async () => {
+    for (const [k, v] of Object.entries(LIVE)) vi.stubEnv(k, v);
+    getClaims.mockResolvedValue({ data: { claims: { sub: "u", is_anonymous: false } }, error: null });
+    const call = (f: Record<string, string>) => recordCall({ status: "idle" }, form({ ...GOOD, ...f }));
+    // A ticker the card never offered.
+    expect(await call({ instrument: "NVDA" })).toEqual({ status: "invalid", errors: { instrument: "This card takes a call on ACN only." } });
+    // A pair takes only A against B.
+    expect(await call({ card: "pair-spy-tlt", instrument: "SPY", direction: "up" })).toMatchObject({ status: "invalid", errors: { direction: expect.stringMatching(/only a call against TLT/) } });
+    expect(await call({ card: "pair-spy-tlt", instrument: "SPY", direction: "over", benchmark: "QQQ" })).toMatchObject({ status: "invalid", errors: { benchmark: "This card’s benchmark is TLT." } });
+    // A card or day that isn't there, or no origin at all.
+    for (const f of [{ card: "size-nvda" }, { date: "2024-10-12" }, { date: "" }, { card: "" }] as Record<string, string>[]) {
+      expect(await call(f)).toMatchObject({ status: "refused", message: expect.stringMatching(/not on that day/) });
+    }
+    // A brief that can't be read is a plain refusal, not a crash.
+    getBrief.mockRejectedValueOnce(new Error("timeout"));
+    expect(await call({})).toMatchObject({ status: "refused", message: expect.stringMatching(/could not be read/) });
+    expect(from).not.toHaveBeenCalled();
+    // What the card offers goes through.
+    inserting({ data: { id: 4 }, error: null });
+    expect(await call({ card: "pair-spy-tlt", instrument: "SPY", direction: "under", benchmark: "tlt" })).toMatchObject({ status: "saved", id: 4 });
+  });
+});
+
+describe("checking a call against its card", () => {
+  const row = (r: Partial<CallRow>): CallRow => ({ instrument: "ACN", benchmark: null, direction: "up", horizon: 5, reason: "r", cause_type: null, ...r });
+  it("accepts only what the card offers", () => {
+    expect(checkTarget(row({}), callTargetOf("size", "ACN"))).toEqual({});
+    expect(checkTarget(row({ instrument: "VIX" }), callTargetOf("fear_gauge", "market:vix"))).toEqual({});
+    expect(checkTarget(row({ instrument: "QQQ" }), callTargetOf("fear_gauge", "market:vix")).instrument).toBe("This card takes a call on VIX or SPY only.");
+    expect(checkTarget(row({}), callTargetOf("news_spike", "ACN")).instrument).toMatch(/no single fund/);
+  });
+  it("keeps a free call's benchmark the reader's own", () => {
+    expect(checkTarget(row({ direction: "over", benchmark: "QQQ" }), callTargetOf("size", "ACN"))).toEqual({});
+  });
+  it("reads the day and card from the form, or nothing", () => {
+    expect(callOrigin(form({ date: "2024-10-11", card: "size-acn" }))).toEqual({ date: "2024-10-11", cardId: "size-acn" });
+    expect(callOrigin(form({ date: "11/10/2024", card: "size-acn" }))).toBeNull();
+    expect(callOrigin(form({ date: "2024-10-11", card: "x".repeat(201) }))).toBeNull();
   });
 });
 
