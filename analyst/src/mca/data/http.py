@@ -45,7 +45,7 @@ def get(url: str, params: dict[str, Any] | None = None, timeout: float = 30, ret
             if r.status_code == 429 or r.status_code >= 500:
                 raise SourceError(f"{url} answered {r.status_code}")
             if r.status_code >= 400:
-                raise ClientError(f"{url} answered {r.status_code}: {r.text[:200]}")
+                raise ClientError(_scrub(f"{url} answered {r.status_code}: {r.text[:200]}", params))
             if expect == "json":
                 return r.json()
             if expect == "bytes":
