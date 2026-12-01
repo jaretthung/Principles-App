@@ -182,8 +182,12 @@ def news_day_closed(d, files_read: int | None, now: pd.Timestamp) -> bool:
 
 def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: bool = False,
                  issues: list[str] | None = None, news_day: date | None = None,
-                 news_provisional: dict | None = None) -> None:
+                 news_provisional: dict | None = None, curve_day: date | None = None) -> None:
     """`issues` collects what failed (GDELT is left out: its gap is reported in the pack's news section).
+
+    The Treasury curve: each year from the CSV, or Treasury's XML feed when the CSV fails (treasury.yield_curve).
+    When a year fails both, `curve_day` (default today) is looked for in Treasury's daily XML file and then in
+    FRED's constant-maturity series (curve_fallback); the failure is an issue unless one of them holds that day.
 
     News coverage comes from GDELT's GKG files (`data/gkg.py`, schema/news_gkg.md) for the UTC days news_days()
     names, up to `news_day` (default today). It is inserted only: a stored (series, date) keeps its value and
@@ -205,17 +209,82 @@ def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: boo
             issues.append(_failed(f"FRED series {sid}", e))
     # FRED holds the long history; Treasury adds the same-day value, so recent years suffice.
     this_year = today_et().year
+    failed: list[str] = []
     for y in range(max(start.year, this_year - 1), this_year + 1):
         try:
-            frames.append(macro_long(treasury.yield_curve(y), "treasury"))
+            curve = treasury.yield_curve(y)
         except SourceError as e:
             log_fn(f"  Treasury {y}: {e}")
-            issues.append(f"Treasury yield curve {y} not fetched ({e})")
+            failed.append(f"Treasury yield curve {y} not fetched ({e})")
+            continue
+        src = curve.attrs.get("source", treasury.SOURCES["csv"])
+        if src != treasury.SOURCES["csv"]:
+            log_fn(f"  Treasury {y}: the CSV failed; read from {src}")
+        frames.append(macro_long(curve, src))
+    late: pd.DataFrame | None = None
+    if failed:
+        done, daily, late, note = curve_fallback(s, start, curve_day or today_et(), log_fn)
+        if daily is not None:
+            frames.append(daily)
+        if not done:
+            issues.extend(f"{f}; {note}" for f in failed)
     if frames:
         # Treasury rows come last, so on a day both sources have, Treasury's same-day value wins.
         store.upsert_macro(pd.concat(frames, ignore_index=True).drop_duplicates(["series", "date"], keep="last"))
+    if late is not None and len(late):
+        # FRED's curve never replaces a stored value (a Treasury one included): new (series, date) rows only.
+        store.insert_macro_if_absent(late)
     if news:
         update_news(store, news_day or today_et(), log_fn, provisional=news_provisional)
+
+
+CURVE_CORE = ("DGS2", "DGS10", "DGS30")   # the tenors the pack reads (pipeline): a fallback must hold all three
+
+
+def _holds(curve: pd.DataFrame, day: date) -> bool:
+    t = pd.Timestamp(day)
+    return t in curve.index and all(pd.notna(curve.at[t, c]) if c in curve.columns else False for c in CURVE_CORE)
+
+
+def curve_fallback(s: Settings, start: date, day: date, log_fn=print
+                   ) -> tuple[bool, pd.DataFrame | None, pd.DataFrame | None, str]:
+    """After the Treasury CSV and XML feed both failed: (whether a source holds `day` itself, the daily file's
+    row for it, FRED rows to add where absent, why the day is not complete when it is not).
+
+    1. Treasury's daily XML file, which holds the current week: its row for `day`, stored as treasury_daily_xml.
+    2. FRED's constant-maturity series from `start`, stored under source "fred" with FRED's own dates, never over
+       a stored value. FRED usually posts a day late: a FRED curve whose latest date is before `day` is still
+       stored (as of its own date) but does not complete the day, which stays incomplete and is retried."""
+    notes = []
+    try:
+        daily = treasury.daily_curve()
+        if _holds(daily, day):
+            log_fn(f"  Treasury curve for {day}: from the daily XML file ({treasury.DAILY_XML})")
+            return True, macro_long(daily.loc[[pd.Timestamp(day)]], treasury.SOURCES["daily"]), None, ""
+        have = ", ".join(str(d.date()) for d in daily.index) or "no days"
+        notes.append(f"the daily XML file holds {have}, not {day}")
+    except SourceError as e:
+        notes.append(f"the daily XML file failed ({e})")
+    cols = {}
+    for sid, name in treasury.FRED_CURVE.items():
+        try:
+            cols[name] = fred.series(sid, s.fred_key, start)
+        except SourceError as e:
+            log_fn(f"  FRED {sid}: {e}")
+    curve = pd.DataFrame(cols)
+    rows = macro_long(curve, "fred") if len(curve) else None
+    if _holds(curve, day):
+        log_fn(f"  Treasury curve for {day}: from FRED's constant-maturity series (source fred)")
+        return True, None, rows, ""
+    last = curve.dropna(how="all").index.max() if len(curve) else None
+    if last is None or pd.isna(last):
+        notes.append("FRED's curve has no rows")
+    elif last.date() < day:
+        notes.append(f"FRED's curve is as of {last.date()}, before {day}: it does not complete the day")
+    else:
+        notes.append(f"FRED has no full curve for {day} (its latest is {last.date()})")
+    log_fn(f"  Treasury curve for {day}: not found ({'; '.join(notes)})")
+    return False, None, rows, "; ".join(notes)
 
 
 def update_news(store: Store, day: date, log_fn=print, provisional: dict | None = None) -> int:
@@ -412,7 +481,7 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
         log_fn(f"  held back from today's checks: {', '.join(sorted(held_back))}")
 
     update_macro(s, store, day - timedelta(days=30), log_fn, news=True, issues=issues, news_day=day,
-                 news_provisional=news_provisional)
+                 news_provisional=news_provisional, curve_day=day)
     update_events(s, store, day - timedelta(days=7), day + timedelta(days=30), set(meta.index), log_fn, issues=issues,
                   not_configured=not_configured)
     return True

@@ -49,6 +49,7 @@ def fake_sources(monkeypatch, panel):
     monkeypatch.setattr(fred, "release_dates", lambda key, start, end: pd.DataFrame([
         {"event_key": "CPI", "name": "Consumer Price Index", "date": panel.dates[-4], "time_et": "08:30", "source": "fred"}]))
     monkeypatch.setattr(treasury, "yield_curve", lambda y: panel.macro[["DGS10", "DGS2"]].loc[str(y)])
+    monkeypatch.setattr(treasury, "daily_curve", lambda: pd.DataFrame())   # never the network in tests
     monkeypatch.setattr(finnhub, "earnings", lambda *a, **k: pd.DataFrame())
     monkeypatch.setattr(fomc, "meetings", lambda: pd.DataFrame([
         {"event_key": "FOMC", "name": "FOMC statement", "date": panel.dates[-30], "time_et": "14:00",
@@ -1148,3 +1149,97 @@ def test_the_manual_gkg_task_runs_the_gkg_command_with_no_key():
     assert "gkg)" not in run and '*)      .venv/bin/mca "$TASK" $ARGS ;;' in run
     # No secret or key is handed to the gkg task: no env line mentions it.
     assert not [ln for ln in wf.splitlines() if "gkg" in ln and "${{" in ln and "secrets." in ln]
+
+
+# ---------------------------------------------------------------- the curve's fallbacks (the planner, 2026-12-01)
+def _curve_on(d, base=4.0):
+    return pd.DataFrame({"DGS2": [base], "DGS10": [base + 0.5], "DGS30": [base + 0.9], "UST_5Y": [base + 0.3]},
+                        index=[pd.Timestamp(d)])
+
+
+def _stored(store, series, d):
+    m = store._read("macro", MACRO_COLS)
+    hit = m[(m["series"] == series) & (pd.to_datetime(m["date"]) == pd.Timestamp(d))]
+    return None if hit.empty else hit.iloc[-1]
+
+
+def test_the_curve_comes_from_the_daily_xml_file_when_the_csv_and_feed_fail(tmp_path, fake_sources, panel,
+                                                                            monkeypatch):
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(treasury, "yield_curve", _raise(http.SourceError("CSV: 404; XML feed: 404")))
+    monkeypatch.setattr(treasury, "daily_curve", lambda: _curve_on(day))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "complete"
+    row = _stored(store, "UST_5Y", day)
+    assert row is not None and row["source"] == "treasury_daily_xml" and row["value"] == pytest.approx(4.3)
+
+
+def test_fred_completes_the_day_only_with_a_curve_dated_that_day_and_never_overwrites(tmp_path, fake_sources,
+                                                                                      panel, monkeypatch):
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    earlier = panel.dates[-10]
+    store.upsert_macro(pd.DataFrame([{"date": earlier, "series": "UST_5Y", "value": 9.99, "source": "treasury"}]))
+    monkeypatch.setattr(treasury, "yield_curve", _raise(http.SourceError("CSV: 404; XML feed: 404")))
+    monkeypatch.setattr(treasury, "daily_curve", _raise(http.SourceError("answered 404")))
+    real = fred.series
+
+    def series(sid, key, start=None):
+        if sid in treasury.FRED_CURVE:   # FRED has posted the day
+            idx = panel.dates[(panel.dates >= panel.dates[-12]) & (panel.dates <= pd.Timestamp(day))]
+            return pd.Series(3.0, index=idx, name=sid)
+        return real(sid, key, start)
+
+    monkeypatch.setattr(fred, "series", series)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "complete"
+    row = _stored(store, "UST_5Y", day)
+    assert row is not None and row["source"] == "fred" and row["value"] == 3.0
+    kept = _stored(store, "UST_5Y", earlier)
+    assert kept["source"] == "treasury" and kept["value"] == 9.99   # a stored Treasury value is never replaced
+
+
+def test_a_stale_fred_curve_does_not_complete_the_day(tmp_path, fake_sources, panel, monkeypatch):
+    """FRED usually posts a day late: yesterday's curve is stored as of yesterday, and the day stays incomplete."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    before = panel.dates[-5]
+    monkeypatch.setattr(treasury, "yield_curve", _raise(http.SourceError("CSV: 404; XML feed: 404")))
+    monkeypatch.setattr(treasury, "daily_curve", lambda: _curve_on(before))   # last week's file, not the day
+    real = fred.series
+
+    def series(sid, key, start=None):
+        if sid in treasury.FRED_CURVE:
+            return pd.Series(3.0, index=panel.dates[(panel.dates >= panel.dates[-12]) & (panel.dates <= before)],
+                             name=sid)
+        return real(sid, key, start)
+
+    monkeypatch.setattr(fred, "series", series)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "incomplete"
+    reasons = [r for r in store.load_pack(day)["completeness"]["reasons"] if r.startswith("Treasury yield curve")]
+    assert reasons and all(f"FRED's curve is as of {before.date()}, before {day}" in r for r in reasons)
+    assert all(f"holds {before.date()}, not {day}" in r for r in reasons)
+    for name in treasury.FRED_CURVE.values():   # nothing from FRED is filled in for the day (the bootstrap's
+        row = _stored(store, name, day)          # synthetic Treasury rows run through the whole panel)
+        assert row is None or row["source"] != "fred"
+    assert _stored(store, "UST_5Y", before)["source"] == "fred"   # FRED's own date
+
+
+def test_the_fallbacks_are_not_asked_when_the_csv_answers(tmp_path, fake_sources, panel, monkeypatch):
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    asked = []
+    monkeypatch.setattr(treasury, "daily_curve", lambda: asked.append("daily") or pd.DataFrame())
+    real = fred.series
+    monkeypatch.setattr(fred, "series", lambda sid, key, start=None: (
+        asked.append(sid) if sid in ("DGS1MO", "DGS5") else None) or real(sid, key, start))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert asked == [] and store.day_status(day) == "complete"
