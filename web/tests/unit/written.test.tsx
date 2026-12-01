@@ -369,10 +369,11 @@ describe("whether a brief-draft/3 brief may be shown", () => {
     return w.state === "withheld" ? w.reasons.join("; ") : w.state;
   };
 
-  it("knows brief-draft/3 and /4, and no other", () => {
-    expect(KNOWN_VERSIONS).toEqual(["brief-draft/3", "brief-draft/4"]);
+  it("knows brief-draft/3, /4 and /5, and no other; /5 must carry its explainers", () => {
+    expect(KNOWN_VERSIONS).toEqual(["brief-draft/3", "brief-draft/4", "brief-draft/5"]);
     expect(reasons((r) => { r.version = "brief-draft/1"; })).toMatch(/shape version "brief-draft\/1" is not known/);
-    expect(reasons((r) => { r.version = "brief-draft/5"; })).toMatch(/is not known/);
+    expect(reasons((r) => { r.version = "brief-draft/6"; })).toMatch(/is not known/);
+    expect(reasons((r) => { r.version = "brief-draft/5"; })).toBe("it has no explainers");
     expect(reasons((r) => { r.version = "brief-draft/4"; })).toBe("shown");
   });
 
