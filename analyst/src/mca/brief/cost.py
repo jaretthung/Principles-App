@@ -32,7 +32,9 @@ PRICES_READ = "2026-11-29"
 PRICES = {  # USD per million tokens
     "claude-opus-5-5": {"input": 4.0, "output": 20.0, "cache_read": 0.20},
     "claude-sonnet-5-5": {"input": 2.0, "output": 10.0, "cache_read": 0.10},
-    # The independent check's model (verify.MODEL), prompts of 100K tokens or fewer (its are far smaller).
+    # The independent check's model (verify.MODEL): platform.claude.com/docs/en/about-claude/pricing.md, read
+    # 2026-12-01, the row for prompts up to 100,000 tokens (its prompts are a few thousand; over 100,000 the rates
+    # are five times these).
     "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01},
 }
 WRITER_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5")   # the brief's writer candidates (the tables)

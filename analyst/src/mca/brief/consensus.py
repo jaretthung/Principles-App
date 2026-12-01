@@ -184,9 +184,10 @@ def whole_sentences(quote: str, passage: str) -> str | None:
     return None
 
 
-def enclosing_sentences(quote: str, passages: list[str]) -> str | None:
-    """The whole sentence(s) of the first passage holding `quote`, from the sentence start before it to the
-    sentence end after it: what the verifier reads, so a quote is never judged out of its sentence."""
+def around(quote: str, passages: list[str]) -> dict | None:
+    """{before, sentences, after}: the whole sentence(s) holding `quote` in the first passage that has it, with one
+    sentence before and one after from the same passage as context ("" at the passage's edge), so a reversal in
+    the next sentence ("It did not happen.") is seen with the claim."""
     for p in passages:
         i = p.find(quote) if quote else -1
         if i < 0:
@@ -195,7 +196,14 @@ def enclosing_sentences(quote: str, passages: list[str]) -> str | None:
         a = max(s for s in starts if s <= i)
         b = min((e for e in ends if e >= i + len(quote)), default=len(p))
         stop = re.match(r"[.!?][\"”’')\]]*", p[b:])
-        return p[a:b + (stop.end() if stop else 0)].strip()
+        b += stop.end() if stop else 0
+        prev = max((s for s in starts if s < a), default=None)
+        nxt = min((s for s in starts if s > b), default=None)
+        after_end = min((e for e in ends if nxt is not None and e > nxt), default=len(p))
+        stop = re.match(r"[.!?][\"”’')\]]*", p[after_end:])
+        after_end += stop.end() if stop else 0
+        return {"before": p[prev:a].strip() if prev is not None else "", "sentences": p[a:b].strip(),
+                "after": p[nxt:after_end].strip() if nxt is not None else ""}
     return None
 
 

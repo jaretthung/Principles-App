@@ -251,7 +251,8 @@ DRAFT_SCHEMA: dict[str, Any] = {
 }
 
 
-QUOTE_WORDS = 25
+QUOTE_WORDS = 40   # the planner, 2026-12-01: whole sentences in filings and wire copy run long
+QUOTE_CHARS = 400
 GUIDANCE = ("raised", "maintained", "lowered", "withdrawn", "not_given")
 FOMC_TONE = ("hawkish", "dovish", "as_expected")
 EXPLAINER_RULE = ("Sentences of your own about this event, each citing a source with {{source:N}}. No {{fact:...}} "
@@ -295,7 +296,7 @@ def _explainers_schema(ids: list[str], units: list[str]) -> dict[str, Any]:
                                   "properties": {"value": {"type": "number"},
                                                  "units": {"enum": units} if units else {"type": "string"},
                                                  "source": src,
-                                                 "quote": {"type": "string", "maxLength": 300,
+                                                 "quote": {"type": "string", "maxLength": QUOTE_CHARS,
                                                            "description": f"Verbatim, at most {QUOTE_WORDS} words."}}}]},
                 "guidance": {"description": "Company results only: what the company did with its outlook, as a "
                                             "cited source states it, or null. The quote is copied word for word "
@@ -305,7 +306,7 @@ def _explainers_schema(ids: list[str], units: list[str]) -> dict[str, Any]:
                                  "type": "object", "additionalProperties": False,
                                  "required": ["direction", "source", "quote"],
                                  "properties": {"direction": {"enum": list(GUIDANCE)}, "source": src,
-                                                "quote": {"type": "string", "maxLength": 300,
+                                                "quote": {"type": "string", "maxLength": QUOTE_CHARS,
                                                           "description": f"One or more whole sentences, verbatim, at "
                                                                          f"most {QUOTE_WORDS} words."}}}]},
                 "fomc_tone": {"description": "FOMC only: the statement against what markets expected, as a cited "
@@ -315,7 +316,7 @@ def _explainers_schema(ids: list[str], units: list[str]) -> dict[str, Any]:
                                   "type": "object", "additionalProperties": False,
                                   "required": ["direction", "source", "quote"],
                                   "properties": {"direction": {"enum": list(FOMC_TONE)}, "source": src,
-                                                 "quote": {"type": "string", "maxLength": 300,
+                                                 "quote": {"type": "string", "maxLength": QUOTE_CHARS,
                                                            "description": f"One or more whole sentences, verbatim, "
                                                                           f"at most {QUOTE_WORDS} words."}}}]},
                 "what_happened": {"type": "string", "maxLength": 900,

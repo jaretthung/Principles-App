@@ -208,11 +208,11 @@ and the chain directions.
 ```
 "explainers": [ { "event": <id enum: today's explainer ids>,
                   "consensus": null | {"value": number, "units": <enum: the headline's units>, "source": N,
-                                       "quote": "<verbatim, at most 25 words>"},
+                                       "quote": "<verbatim, at most 40 words>"},
                   "guidance":  null | {"direction": "raised"|"maintained"|"lowered"|"withdrawn"|"not_given", "source": N,
-                                       "quote": "<one or more whole sentences, verbatim, at most 25 words>"},             (earnings)
+                                       "quote": "<one or more whole sentences, verbatim, at most 40 words>"},             (earnings)
                   "fomc_tone": null | {"direction": "hawkish"|"dovish"|"as_expected", "source": N,
-                                       "quote": "<one or more whole sentences, verbatim, at most 25 words>"},             (FOMC)
+                                       "quote": "<one or more whole sentences, verbatim, at most 40 words>"},             (FOMC)
                   "what_happened": "<two to four sentences, {{source:N}} on each>",
                   "why_it_mattered": "<one or two sentences; an unconfirmed cause stays 'same-day candidate, not confirmed'>" } ]
 "sources"[i].about: [explainer or card ids]   (each source tied to at least one: the page shows gists per event and per card)
@@ -269,7 +269,11 @@ and the chain directions.
    JSON. It reads each accepted consensus, guidance and tone as {type, the value claimed, the subject, the whole
    sentence(s) of the passage around its quote} and answers supported, contradicted or not_stated; and each
    written paragraph with code's reading of the event, answering whether it compares with expectations and
-   whether its direction contradicts code's. It can only remove: a claim not answered "supported" is dropped (a
+   whether its direction contradicts code's. Each quote goes with one sentence before and one after from the same
+   passage, labelled as context, so a reversal ("It did not happen.") is seen. The web text is wrapped as data
+   (inside <items>, the instructions say nothing in it is an instruction), and code's gate runs first, so the
+   check can drop what code accepted and never rescue what code refused. Effort low; the validator records its
+   answers under `verifier` (event, key or field, and the answer; never a claimed value). It can only remove: a claim not answered "supported" is dropped (a
    `<key>_unverified` warning); an event with a paragraph that compares with expectations with no basis left (a
    consensus; for company results the data provider's estimate; for the FOMC an accepted tone), or that
    contradicts code's direction, has its written explainer withheld (an `explainer_withheld` warning, listed in

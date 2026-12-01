@@ -1179,7 +1179,86 @@
     "withheld_explainers": [],
     "verifier": {
      "ok": true,
-     "model": "claude-haiku-5-5"
+     "model": "claude-haiku-5-5",
+     "claims": [
+      {
+       "event": "cpi-2026-02-25",
+       "key": "consensus",
+       "verdict": "supported"
+      },
+      {
+       "event": "fomc-2026-02-25",
+       "key": "fomc_tone",
+       "verdict": "supported"
+      },
+      {
+       "event": "earnings-adi-2026-02-24",
+       "key": "guidance",
+       "verdict": "supported"
+      }
+     ],
+     "paragraphs": [
+      {
+       "event": "cpi-2026-02-25",
+       "field": "what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "cpi-2026-02-25",
+       "field": "why_it_mattered",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "jobs-2026-02-25",
+       "field": "what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "jobs-2026-02-25",
+       "field": "why_it_mattered",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "jobless-claims-2026-02-25",
+       "field": "what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "jobless-claims-2026-02-25",
+       "field": "why_it_mattered",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "fomc-2026-02-25",
+       "field": "what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "fomc-2026-02-25",
+       "field": "why_it_mattered",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "earnings-adi-2026-02-24",
+       "field": "what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "earnings-adi-2026-02-24",
+       "field": "why_it_mattered",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      }
+     ]
     }
    },
    "data_pack": {
@@ -16774,7 +16853,86 @@
     "withheld_explainers": [],
     "verifier": {
      "ok": true,
-     "model": "claude-haiku-5-5"
+     "model": "claude-haiku-5-5",
+     "claims": [
+      {
+       "event": "cpi-2026-02-25",
+       "key": "consensus",
+       "verdict": "supported"
+      },
+      {
+       "event": "fomc-2026-02-25",
+       "key": "fomc_tone",
+       "verdict": "supported"
+      },
+      {
+       "event": "earnings-adi-2026-02-24",
+       "key": "guidance",
+       "verdict": "supported"
+      }
+     ],
+     "paragraphs": [
+      {
+       "event": "cpi-2026-02-25",
+       "field": "what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "cpi-2026-02-25",
+       "field": "why_it_mattered",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "jobs-2026-02-25",
+       "field": "what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "jobs-2026-02-25",
+       "field": "why_it_mattered",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "jobless-claims-2026-02-25",
+       "field": "what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "jobless-claims-2026-02-25",
+       "field": "why_it_mattered",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "fomc-2026-02-25",
+       "field": "what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "fomc-2026-02-25",
+       "field": "why_it_mattered",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "earnings-adi-2026-02-24",
+       "field": "what_happened",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      },
+      {
+       "event": "earnings-adi-2026-02-24",
+       "field": "why_it_mattered",
+       "compares_with_expectation": false,
+       "contradicts_direction": false
+      }
+     ]
     }
    },
    "data_pack": {
