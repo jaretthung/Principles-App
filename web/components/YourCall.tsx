@@ -90,6 +90,9 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled }
       <form action={action} className="call__form" noValidate>
         <fieldset className="call__fields" disabled={!enabled || pending}>
           <legend className="visually-hidden">Your call</legend>
+          {/* The server works out again what this card's call can be about, from the stored pack. */}
+          <input type="hidden" name="date" value={date} />
+          <input type="hidden" name="card" value={cardId} />
           {instruments.length === 1 ? (
             <input type="hidden" name="instrument" value={first} />
           ) : (
