@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { CalendarEvent, DataPack, Reaction } from "@/lib/types";
-import { NewsCitation, citationOf, newsGap, notCoveredText } from "./NewsCoverage";
+import { NewsCitation, ProvisionalMark, citationOf, newsGap, notCoveredText, provisionalText } from "./NewsCoverage";
 import {
   asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, corr, mediumDate, num, pct, z,
 } from "@/lib/format";
@@ -388,6 +388,9 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
   const news = newsGap(pack.news);
   // Topics with no measure at all. When the note printed above already says so, it is said once.
   const notCovered = news && /not measured/i.test(news) ? null : notCoveredText(pack.news);
+  // Provisional shares, said once: not again when the note printed below already says so.
+  const provisional = news && /provisional/i.test(news) ? null : provisionalText(pack.news);
+  const hasNewsCheck = "news_spike" in pack.chance.by_check;
   return section("checks", "How the checks work", `${num(by.length, 0)} checks, ${num(pack.chance.tests, 0)} tests today`, (
     <>
       <p>
@@ -402,10 +405,11 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
           const rate = falseAlarmRate(c.expected, c.tests);
           return (
             <div key={key}>
-              <dt>{CHECK_LABELS[key] ?? key}</dt>
+              <dt>{CHECK_LABELS[key] ?? key}{key === "news_spike" && <> <ProvisionalMark news={pack.news} /></>}</dt>
               <dd>
                 {CHECK_HELP[key] ?? ""}{" "}
                 {key === "news_spike" && citationOf(pack.news) && <><NewsCitation news={pack.news} />. </>}
+                {key === "news_spike" && provisional && <span data-testid="checks-news-provisional">{provisional} </span>}
                 <span className="checks__count">
                   {num(c.tests, 0)} {c.tests === 1 ? "test" : "tests"} today{rate ? `; flags about ${rate} tests on an ordinary day` : ""}.
                 </span>
@@ -417,9 +421,10 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
       {/* The citation goes once in this section: with the news check above, or here when it has no entry today. */}
       {news && (
         <p className="quiet-line" data-testid="checks-news-coverage">
-          {news}{!("news_spike" in pack.chance.by_check) && citationOf(pack.news) && <> <NewsCitation news={pack.news} />.</>}
+          {news}{!hasNewsCheck && citationOf(pack.news) && <> <NewsCitation news={pack.news} />.</>}
         </p>
       )}
+      {!hasNewsCheck && provisional && <p className="quiet-line" data-testid="checks-news-provisional">{provisional}</p>}
       {notCovered && <p className="quiet-line" data-testid="news-not-covered">{notCovered}</p>}
     </>
   ));
