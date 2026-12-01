@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from . import clock, conditions
+from . import clock, conditions, surprises
 from .config import Settings
 from .panel import Panel
 from .stats import (analogs, benchmark, candidates, checks, comovement, decompose, events, features, flags,
@@ -79,6 +79,7 @@ class DailyResult:
     held_back: dict = field(default_factory=dict)
     # The conditions panel (conditions.py): market rows here; the daily run adds the revised series (ALFRED).
     conditions: dict = field(default_factory=dict)
+    surprises: dict = field(default_factory=dict)   # surprises.py: the day's releases; the daily run fills them
 
     def data_pack(self) -> dict[str, Any]:
         """Everything the brief may cite, JSON-safe."""
@@ -117,6 +118,7 @@ class DailyResult:
             "completeness": self.completeness,
             "held_back": self.held_back,
             "conditions": self.conditions,
+            "surprises": self.surprises,
         })
 
 
@@ -425,6 +427,11 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
     except Exception as e:  # noqa: BLE001 - as above
         result.conditions = {"label": conditions.LABEL, "blocks": [], "missing": [],
                              "error": f"{type(e).__name__}: {e}"[:200]}
+    try:
+        result.surprises = surprises.build(asof, result.events_today, None)
+    except Exception as e:  # noqa: BLE001 - as above
+        result.surprises = {"label": surprises.LABEL, "items": [], "missing": [],
+                            "error": f"{type(e).__name__}: {e}"[:200]}
     cm_tickers = result.comovement.get("tickers", [])
     if with_relationships and cm_tickers:
         result.relationship_rows = comovement.relationship_rows(rets, tracked_pairs(p, cm_tickers), asof, w.comovement)
