@@ -228,7 +228,7 @@ def _iso(s: str | None) -> date | None:
 
 
 def validate(rec: Any, case: dict, searched: set[str], dates: dict[str, str | None],
-             passages: list[str]) -> dict:
+             passages: list) -> dict:
     """Checks on one record. Returns ok, errors, and per source: its url as searched, the date code confirms
     (from the search results, else the record's), and `later` (published after day+AFTER)."""
     from .brief.validate import match_searched
@@ -289,15 +289,11 @@ def validate(rec: Any, case: dict, searched: set[str], dates: dict[str, str | No
 
 # ---------------------------------------------------------------------------------------------- calling
 
-def _passages(blocks: list) -> list[str]:
-    """The cited text of every citation in the research turns: what a gist must not copy."""
-    out = []
-    for b in blocks:
-        for c in getattr(b, "citations", None) or []:
-            t = getattr(c, "cited_text", None)
-            if t:
-                out.append(t)
-    return out
+def _passages(blocks: list) -> list[dict]:
+    """Every citation in the research turns as {url, text} (send.cited_passages): what a gist must not copy."""
+    from .brief import send
+
+    return send.cited_passages(blocks)
 
 
 def research_one(client, case: dict, model: str = MODEL) -> dict:

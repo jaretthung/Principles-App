@@ -100,15 +100,29 @@ def _words(t: str) -> list[str]:
     return re.findall(r"[a-z0-9']+", (t or "").lower())
 
 
-def copies(text: str, passages: list[str], run: int = COPY_RUN) -> bool:
-    """Whether `text` shares `run` words in a row with any passage."""
+def passage_text(p) -> str:
+    """A cited passage's text: send.cited_passages gives {url, text}; a bare string is its own text."""
+    return p.get("text") or "" if isinstance(p, dict) else str(p or "")
+
+
+def passages_for(passages: list, url) -> list[str]:
+    """The cited texts from the page `url` names (norm_url, as a source is matched to a search result: the
+    path's case kept when one passage URL matches so, else ignored if that names one page). A passage with no
+    URL belongs to no source."""
+    pairs = [p for p in passages or [] if isinstance(p, dict) and isinstance(p.get("url"), str)]
+    hit = match_searched(url, {p["url"] for p in pairs})
+    return [p["text"] for p in pairs if hit is not None and p["url"] == hit and p.get("text")]
+
+
+def copies(text: str, passages: list, run: int = COPY_RUN) -> bool:
+    """Whether `text` shares `run` words in a row with any passage (each a string or {url, text})."""
     g = _words(text)
     grams = {tuple(g[i:i + run]) for i in range(len(g) - run + 1)}
     return bool(grams) and any(tuple(w[i:i + run]) in grams for p in passages
-                               for w in [_words(p)] for i in range(len(w) - run + 1))
+                               for w in [_words(passage_text(p))] for i in range(len(w) - run + 1))
 
 
-def gist_errors(sources: list, passages: list[str] | None = None) -> list[dict]:
+def gist_errors(sources: list, passages: list | None = None) -> list[dict]:
     """brief-draft/4: every source has a gist of at most GIST_MAX characters, with no figures and, given the
     research's cited passages, no copied run of words."""
     from .schema import GIST_MAX
@@ -348,7 +362,7 @@ def _cause_problems(rc: dict, dc: dict, where: str, own: str, events: list[str] 
 
 def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instruments=None,
              searched_urls=None, model_draft: bool = False, gist: bool | None = None,
-             passages: list[str] | None = None) -> dict[str, Any]:
+             passages: list | None = None) -> dict[str, Any]:
     """`instruments`: the instruments table (ticker index, a `name` column), so a company name typed by hand
     counts as a name (attribution.py). Without it, the universe, the cards and the pack supply the names.
     `searched_urls`: the URLs the research searches returned; given, every source must be one of them.
