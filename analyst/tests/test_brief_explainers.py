@@ -240,6 +240,9 @@ def test_the_page_values_are_recomputed_against_a_validated_consensus(full):
     assert code["direction"] == {"word": "above", "label": "hotter than expected"}       # 0.4 against 0.3
     st = {s["instrument"]: s for s in code["steps"]}
     assert st["DGS2"]["verdict"] == "fits" and st["SPY"]["verdict"] == "flat" and st["UUP"]["verdict"] == "not_judged"
+    # Each recomputed step carries the pack step's own fields, as the page reads a pack step.
+    assert st["DGS2"]["text"] == "yields rise" and st["DGS2"]["observed"] == {"swings": 1.5} and st["DGS2"]["sign"] == 1
+    assert None not in st and st["DGS2"]["expected"] == "up" and st["SPY"]["expected"] == "down"
     # In line with the consensus (within a quarter of a typical surprise): nothing judged.
     inline = consensus.recompute(render(d, full).to_dict(), full, {"cpi-x": {"consensus": {**GOOD_C, "value": 0.39}}})
     c2 = inline["explainers"][0]["code"]

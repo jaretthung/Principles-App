@@ -828,38 +828,92 @@
        },
        "steps": [
         {
+         "text": "The market prices fewer rate cuts or more hikes; the 2-year Treasury yield rises",
          "instrument": "DGS2",
+         "instrument_name": "2-year Treasury yield",
+         "kind": "yield",
+         "sign": 1,
          "expected": "up",
+         "observed": {
+          "move": 12.0,
+          "units": "bp",
+          "swings": 2.59
+         },
          "verdict": "fits",
          "verdict_reason": null
         },
         {
+         "text": "Long Treasury bond prices fall",
          "instrument": "TLT",
+         "instrument_name": "TLT",
+         "kind": "price",
+         "sign": -1,
          "expected": "down",
+         "observed": {
+          "move": -1.6,
+          "units": "%",
+          "swings": -1.57
+         },
          "verdict": "fits",
          "verdict_reason": null
         },
         {
+         "text": "The dollar firms",
          "instrument": "UUP",
+         "instrument_name": "UUP",
+         "kind": "price",
+         "sign": 1,
          "expected": "up",
+         "observed": {
+          "move": -1.0,
+          "units": "%",
+          "swings": -1.05
+         },
          "verdict": "against",
          "verdict_reason": null
         },
         {
+         "text": "Gold usually falls as yields rise",
          "instrument": "GLD",
+         "instrument_name": "GLD",
+         "kind": "price",
+         "sign": -1,
          "expected": "down",
+         "observed": {
+          "move": 0.2,
+          "units": "%",
+          "swings": 0.21
+         },
          "verdict": "flat",
          "verdict_reason": null
         },
         {
+         "text": "Growth stocks, whose value rests on profits far in the future, are often hit harder by higher yields",
          "instrument": "QQQ",
+         "instrument_name": "QQQ",
+         "kind": "price",
+         "sign": -1,
          "expected": "down",
+         "observed": {
+          "move": -1.5,
+          "units": "%",
+          "swings": -1.48
+         },
          "verdict": "fits",
          "verdict_reason": null
         },
         {
+         "text": "Stocks overall usually fall",
          "instrument": "SPY",
+         "instrument_name": "SPY",
+         "kind": "price",
+         "sign": -1,
          "expected": "down",
+         "observed": {
+          "move": -1.2,
+          "units": "%",
+          "swings": -1.33
+         },
          "verdict": "fits",
          "verdict_reason": null
         }
@@ -16366,38 +16420,92 @@
        },
        "steps": [
         {
+         "text": "The market prices fewer rate cuts or more hikes; the 2-year Treasury yield rises",
          "instrument": "DGS2",
+         "instrument_name": "2-year Treasury yield",
+         "kind": "yield",
+         "sign": 1,
          "expected": "up",
+         "observed": {
+          "move": 12.0,
+          "units": "bp",
+          "swings": 2.59
+         },
          "verdict": "not_judged",
          "verdict_reason": "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
         },
         {
+         "text": "Long Treasury bond prices fall",
          "instrument": "TLT",
+         "instrument_name": "TLT",
+         "kind": "price",
+         "sign": -1,
          "expected": "down",
+         "observed": {
+          "move": -1.6,
+          "units": "%",
+          "swings": -1.57
+         },
          "verdict": "not_judged",
          "verdict_reason": "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
         },
         {
+         "text": "The dollar firms",
          "instrument": "UUP",
+         "instrument_name": "UUP",
+         "kind": "price",
+         "sign": 1,
          "expected": "up",
+         "observed": {
+          "move": -1.0,
+          "units": "%",
+          "swings": -1.05
+         },
          "verdict": "not_judged",
          "verdict_reason": "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
         },
         {
+         "text": "Gold usually falls as yields rise",
          "instrument": "GLD",
+         "instrument_name": "GLD",
+         "kind": "price",
+         "sign": -1,
          "expected": "down",
+         "observed": {
+          "move": 0.2,
+          "units": "%",
+          "swings": 0.21
+         },
          "verdict": "not_judged",
          "verdict_reason": "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
         },
         {
+         "text": "Growth stocks, whose value rests on profits far in the future, are often hit harder by higher yields",
          "instrument": "QQQ",
+         "instrument_name": "QQQ",
+         "kind": "price",
+         "sign": -1,
          "expected": "down",
+         "observed": {
+          "move": -7.0,
+          "units": "%",
+          "swings": -6.9
+         },
          "verdict": "not_judged",
          "verdict_reason": "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
         },
         {
+         "text": "Stocks overall usually fall",
          "instrument": "SPY",
+         "instrument_name": "SPY",
+         "kind": "price",
+         "sign": -1,
          "expected": "down",
+         "observed": {
+          "move": -6.0,
+          "units": "%",
+          "swings": -6.67
+         },
          "verdict": "not_judged",
          "verdict_reason": "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
         }

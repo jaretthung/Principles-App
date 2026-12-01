@@ -111,6 +111,8 @@ def _check_v5(f):
         assert code["cpi"]["basis"] == "consensus" and code["cpi"]["direction"]["word"] == "above"  # consensus
     ordinary, guard = (rows[k]["rendered"]["explainers"][0]["code"] for k in ("ordinary", "guard"))
     assert {"fits", "against", "flat"} <= {s["verdict"] for s in ordinary["steps"]} and "guard" not in ordinary
+    keys = {"instrument", "instrument_name", "expected", "observed", "verdict", "verdict_reason"}
+    assert all(keys <= set(s) for s in ordinary["steps"] + guard["steps"])                    # as a pack step
     assert guard["guard"]["fired"] and {s["verdict"] for s in guard["steps"]} == {"not_judged"}    # guard fired
     fomc = next(i for i in rows["guard"]["data_pack"]["event_explainers"]["items"] if i["event_key"] == "FOMC")
     assert fomc["guard"]["fired"]
