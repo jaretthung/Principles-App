@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { CalendarEvent, DataPack, Reaction } from "@/lib/types";
-import { newsGap } from "./NewsCoverage";
+import { NewsCitation, citationOf, newsGap } from "./NewsCoverage";
 import {
   asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, corr, mediumDate, num, pct, z,
 } from "@/lib/format";
@@ -403,6 +403,7 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
               <dt>{CHECK_LABELS[key] ?? key}</dt>
               <dd>
                 {CHECK_HELP[key] ?? ""}{" "}
+                {key === "news_spike" && citationOf(pack.news) && <><NewsCitation news={pack.news} />. </>}
                 <span className="checks__count">
                   {num(c.tests, 0)} {c.tests === 1 ? "test" : "tests"} today{rate ? `; flags about ${rate} tests on an ordinary day` : ""}.
                 </span>
@@ -411,7 +412,12 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
           );
         })}
       </dl>
-      {news && <p className="quiet-line" data-testid="checks-news-coverage">{news}</p>}
+      {/* The citation goes once in this section: with the news check above, or here when it has no entry today. */}
+      {news && (
+        <p className="quiet-line" data-testid="checks-news-coverage">
+          {news}{!("news_spike" in pack.chance.by_check) && citationOf(pack.news) && <> <NewsCitation news={pack.news} />.</>}
+        </p>
+      )}
     </>
   ));
 }
