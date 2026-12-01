@@ -5,7 +5,7 @@
  "briefs": [
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:83beceb8e5b7452d527c3283f6496fdedddd8fd8a151bd09dcb854099a46a9fa",
+   "pack_hash": "sha256:b7f3ed4bf00c6325b3df46670ad2c3e9d2c87bed0faa1fcf1e035836ebfbb9af",
    "draft": {
     "date": "2023-12-19",
     "headline": "A day led by {{card:no-such-card.display}}.",
@@ -66,7 +66,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2023-12-19",
-    "pack_hash": "sha256:83beceb8e5b7452d527c3283f6496fdedddd8fd8a151bd09dcb854099a46a9fa",
+    "pack_hash": "sha256:b7f3ed4bf00c6325b3df46670ad2c3e9d2c87bed0faa1fcf1e035836ebfbb9af",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -513,7 +513,7 @@
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:83beceb8e5b7452d527c3283f6496fdedddd8fd8a151bd09dcb854099a46a9fa",
+   "pack_hash": "sha256:b7f3ed4bf00c6325b3df46670ad2c3e9d2c87bed0faa1fcf1e035836ebfbb9af",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -587,7 +587,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2023-12-19",
-    "pack_hash": "sha256:83beceb8e5b7452d527c3283f6496fdedddd8fd8a151bd09dcb854099a46a9fa",
+    "pack_hash": "sha256:b7f3ed4bf00c6325b3df46670ad2c3e9d2c87bed0faa1fcf1e035836ebfbb9af",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -1149,7 +1149,7 @@
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:83beceb8e5b7452d527c3283f6496fdedddd8fd8a151bd09dcb854099a46a9fa",
+   "pack_hash": "sha256:b7f3ed4bf00c6325b3df46670ad2c3e9d2c87bed0faa1fcf1e035836ebfbb9af",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -1236,7 +1236,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2023-12-19",
-    "pack_hash": "sha256:83beceb8e5b7452d527c3283f6496fdedddd8fd8a151bd09dcb854099a46a9fa",
+    "pack_hash": "sha256:b7f3ed4bf00c6325b3df46670ad2c3e9d2c87bed0faa1fcf1e035836ebfbb9af",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [

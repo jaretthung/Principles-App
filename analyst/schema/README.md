@@ -618,7 +618,7 @@ not researched again. The store reads `superseded_at` only when the column exist
 "mark it superseded" instead of pointing at a retire column that did not exist. Tests:
 `analyst/tests/test_migration_1000.py`.
 
-## Demo access: the owner and invited viewers (migrations 20261201001100 and 001200, not applied)
+## Demo access: the owner and invited viewers (migrations 20261201001100 and 001200, applied 2026-12-01)
 
 The owner's decision: real data for a small invited group, not open sign-up (the providers' terms were put to the
 owner). Signing in alone no longer gives reads:
@@ -634,7 +634,7 @@ owner). Signing in alone no longer gives reads:
   relationships, event reactions, case studies, and shown episodes and analogies). An uninvited account reads none.
 - Column grants: no browser reads `briefs.draft` or `briefs.usage`, or a case study's `model`, `usage`,
   `cost_usd` or full `validator`; `case_studies.validator_ok` (generated from `validator -> 'ok'`) is the one
-  validator field the page reads. **The front end selects `ok:validator_ok` before this is applied.**
+  validator field the page reads (the front end selects `ok:validator_ok`).
 - `journal` and `agent_messages`: reads per user as before; inserts, updates and deletes for the owner only.
 
 Two steps, so the live page never breaks: 1100 is additive (`validator_ok`, and the keep-fixed trigger leaves it

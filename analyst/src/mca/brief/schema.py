@@ -298,15 +298,24 @@ def _explainers_schema(ids: list[str], units: list[str]) -> dict[str, Any]:
                                                  "quote": {"type": "string", "maxLength": 300,
                                                            "description": f"Verbatim, at most {QUOTE_WORDS} words."}}}]},
                 "guidance": {"description": "Company results only: what the company did with its outlook, as a "
-                                            "cited source states it, or null.",
+                                            "cited source states it, or null. The quote is copied word for word "
+                                            "from that source and says it (raised, lowered, maintained, withdrawn, "
+                                            "or no guidance given).",
                              "oneOf": [{"type": "null"}, {
-                                 "type": "object", "additionalProperties": False, "required": ["direction", "source"],
-                                 "properties": {"direction": {"enum": list(GUIDANCE)}, "source": src}}]},
+                                 "type": "object", "additionalProperties": False,
+                                 "required": ["direction", "source", "quote"],
+                                 "properties": {"direction": {"enum": list(GUIDANCE)}, "source": src,
+                                                "quote": {"type": "string", "maxLength": 300,
+                                                          "description": f"Verbatim, at most {QUOTE_WORDS} words."}}}]},
                 "fomc_tone": {"description": "FOMC only: the statement against what markets expected, as a cited "
-                                             "source states it, or null.",
+                                             "source states it, or null. The quote is copied word for word from "
+                                             "that source and holds the tone (hawkish, dovish, as expected).",
                               "oneOf": [{"type": "null"}, {
-                                  "type": "object", "additionalProperties": False, "required": ["direction", "source"],
-                                  "properties": {"direction": {"enum": list(FOMC_TONE)}, "source": src}}]},
+                                  "type": "object", "additionalProperties": False,
+                                  "required": ["direction", "source", "quote"],
+                                  "properties": {"direction": {"enum": list(FOMC_TONE)}, "source": src,
+                                                 "quote": {"type": "string", "maxLength": 300,
+                                                           "description": f"Verbatim, at most {QUOTE_WORDS} words."}}}]},
                 "what_happened": {"type": "string", "maxLength": 900,
                                   "description": "Two to four sentences. " + EXPLAINER_RULE + TEXT_RULES},
                 "why_it_mattered": {"type": "string", "maxLength": 500,

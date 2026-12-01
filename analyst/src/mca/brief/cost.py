@@ -45,15 +45,16 @@ ASSUMPTIONS: dict[str, dict[str, Any]] = {
     "chars_per_token": {"low": 4.0, "high": 2.6,
                         "why": "the pack is compact JSON, dense in digits and keys; the current tokenizer gives "
                                "about 30% more tokens than the older one. Low cost = more characters per token."},
-    "searches": {"low": "one per card", "high": "the request's max_uses",
-                 "why": "the research step may stop early. max_uses is a limit per turn, not a hard bound: the "
-                        "web search tool page (platform.claude.com, read 2026-12-01) says 'The max_uses parameter "
-                        "limits the number of searches in a single turn' and that searches from earlier requests "
-                        "in the turn (after pause_turn) count against it 'unless Claude ran them from code "
-                        "execution through dynamic filtering'. web_search_20260209 filters dynamically, so a "
-                        "turn can search more than max_uses; spend is settled from the searches billed "
-                        "(usage.server_tool_use.web_search_requests), and the cases loop stops at the first "
-                        "case whose settled cost passes its high"},
+    "searches": {"low": "one per card", "high": "the request's max_uses, for the whole research turn",
+                 "why": "the research step may stop early. max_uses is a limit per call, so a turn resumed after "
+                        "pause_turn could otherwise search up to max_uses again on each of its calls (four times "
+                        "max_uses with MAX_RESUMES 3). send.research resumes with max_uses less the searches "
+                        "already billed (usage.server_tool_use.web_search_requests) and does not resume once "
+                        "they reach it, so the calls together stay within max_uses. What code cannot stop: the "
+                        "web search tool page (platform.claude.com, read 2026-12-01) says searches Claude runs "
+                        "from code execution (dynamic filtering) do not count against max_uses, so one call can "
+                        "pass it; spend is settled from the searches billed, and the next paid run is checked "
+                        "against the day's spend so far (plan)"},
     "tokens_per_search": {"low": 2000, "high": 8000,
                           "why": "search-result text kept in context after dynamic filtering"},
     "rereads": {"low": "results read once",
@@ -134,10 +135,11 @@ def estimate(request: dict, model: str, batch: bool = False) -> dict:
             "sizes_chars": {s: sz[s]["total"] for s in sz}, **out}
 
 
-def plan(request: dict, model: str, month_to_date_usd: float, batch: bool = False) -> dict:
-    """Whether today's run may be sent, before anything is: its high estimate must be within the daily cap,
-    and month-to-date spend plus that estimate within the monthly guard. Otherwise no brief is written and
-    `note` says why, for the day's data-quality notes."""
+def plan(request: dict, model: str, month_to_date_usd: float, batch: bool = False, day_spent_usd: float = 0.0) -> dict:
+    """Whether today's run may be sent, before anything is: the day's spend so far (`day_spent_usd`: earlier paid
+    runs for the day, and reservations never settled) plus its high estimate must be within the daily cap, and
+    month-to-date spend plus that estimate within the monthly guard. Otherwise no brief is written and `note`
+    says why, for the day's data-quality notes."""
     est = estimate(request, model, batch)
     high = est["high"]["usd"]["total"]
     if not request["calls"]:
@@ -146,6 +148,10 @@ def plan(request: dict, model: str, month_to_date_usd: float, batch: bool = Fals
         return {"send": False, "template": False, "high_usd": high,
                 "note": f"No brief written: today's high cost estimate ${high:.2f} is over the daily cap of "
                         f"${DAILY_CAP_USD:.2f}."}
+    if day_spent_usd + high > DAILY_CAP_USD:
+        return {"send": False, "template": False, "high_usd": high,
+                "note": f"No brief written: ${day_spent_usd:.2f} already spent on this day plus this run's high "
+                        f"estimate ${high:.2f} would pass the daily cap of ${DAILY_CAP_USD:.2f}."}
     if month_to_date_usd + high > MONTHLY_GUARD_USD:
         return {"send": False, "template": False, "high_usd": high,
                 "note": f"No brief written: ${month_to_date_usd:.2f} spent this month plus today's high estimate "

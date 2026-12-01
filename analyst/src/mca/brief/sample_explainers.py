@@ -1,0 +1,222 @@
+"""The synthetic day of event explainers (web/fixtures/event-explainers.json) and the brief-draft/5 briefs written
+over it (web/fixtures/rendered-briefs-v5.json). No model is called; nothing here describes real markets.
+
+`explainers_example` builds one day's event_explainers with explainers.build and surprises.build (the real code)
+from made-up prices and ALFRED-style vintages. `v5_fixtures` writes /5 drafts over it in code and renders and
+validates them as the nightly writer would (render, validate with the research's cited passages, then
+consensus.recompute for the page's values).
+"""
+
+from __future__ import annotations
+
+EX_PRICES = ["SPY", "QQQ", "IWM", "SOXX", "TLT", "HYG", "UUP", "GLD", "USO", "XLK", "ADI", "TXN", "ZZZ"]
+# The planted day's moves: CPI (hotter) then judges DGS2, TLT, QQQ and SPY "fits", UUP "against" and GLD "flat".
+EX_DAY = {"SPY": -0.012, "QQQ": -0.015, "TLT": -0.016, "UUP": -0.010, "GLD": 0.002, "ADI": 0.05, "XLK": -0.004}
+EX_DGS2_BP, EX_DGS10_BP = 12.0, 7.0
+
+
+def _alfred(firsts: list[float], revised: list[float], releases: list) -> list[dict]:
+    """ALFRED-style vintage rows: observation k is first published at releases[k] with firsts[k], and revised to
+    revised[k] by the next release (the shape surprises.py reads from FRED)."""
+    import pandas as pd
+
+    rows, end = [], "9999-12-31"
+    for k, (f, g, r) in enumerate(zip(firsts, revised, releases)):
+        obs = str((pd.Timestamp(releases[-1]) - pd.DateOffset(months=len(releases) - k)).date())
+        last = k == len(releases) - 1
+        nxt = None if last else pd.Timestamp(releases[k + 1])
+        rows.append({"date": obs, "value": str(f), "realtime_start": str(pd.Timestamp(r).date()),
+                     "realtime_end": end if last else str((nxt - pd.Timedelta(days=1)).date())})
+        if not last:
+            rows.append({"date": obs, "value": str(g), "realtime_start": str(nxt.date()), "realtime_end": end})
+    return rows
+
+
+def _series(rng, n: int, start: float, step: float, noise: float, last: float, kind: str):
+    """First prints and revised values for n releases: an index growing by `step` % a month (kind "mom"), or a
+    level moving by `step` (kind "level"); the last release lands on `last` (a growth % or a level)."""
+    firsts, level = [], start
+    for k in range(n):
+        if kind == "mom":
+            g = (last if k == n - 1 else step + rng.normal(0, noise)) / 100
+            level = level * (1 + g)
+        else:
+            level = last if k == n - 1 else level + step + rng.normal(0, noise)
+        firsts.append(round(level, 3))
+    revised = [round(f * (1.0006 if kind == "mom" else 1) + (0 if kind == "mom" else rng.normal(0, noise / 2)), 3)
+               for f in firsts]
+    return firsts, revised
+
+
+def explainers_example(day_moves: dict | None = None, note: str | None = None) -> dict:
+    """One day's event_explainers, built by explainers.build and surprises.build from synthetic inputs: a hotter
+    core CPI (outcome rows, a revision, the naive proxy, a direction), a mixed jobs report, FOMC (no number read),
+    jobless claims (usually small; a words-only step), company results that reacted (a beat, with its run-up and
+    the session it shares) and after-close results still pending, one unknown event (withheld), more company
+    results than shown, and the day's price and yield moves. `day_moves` replaces EX_DAY (the planted returns)."""
+    import numpy as np
+    import pandas as pd
+
+    from .. import explainers as ex
+    from .. import surprises
+    from ..panel import Panel
+
+    rng = np.random.default_rng(11)
+    n = 300
+    dates = pd.bdate_range("2025-01-02", periods=n)
+    day, prior = dates[-1], dates[-2]
+    rets = pd.DataFrame(rng.normal(0, 0.01, (n, len(EX_PRICES))), index=dates, columns=EX_PRICES)
+    for t, r in (EX_DAY if day_moves is None else day_moves).items():
+        rets.at[day, t] = r
+    close = 100 * (1 + rets).cumprod()
+    d2, d10 = rng.normal(0, 0.05, n), rng.normal(0, 0.05, n)
+    d2[-1], d10[-1] = EX_DGS2_BP / 100, EX_DGS10_BP / 100
+    macro = pd.DataFrame({"DGS2": 4 + np.cumsum(d2), "DGS10": 4.3 + np.cumsum(d10)}, index=dates)
+    names = {"ADI": "Analog Devices", "TXN": "Texas Instruments", "ZZZ": "Example Corp"}
+    meta = pd.DataFrame({"name": [names.get(t, t) for t in EX_PRICES],
+                         "asset_class": ["stock" if t in names else "etf" for t in EX_PRICES],
+                         "sector": ["Information Technology" if t in names else None for t in EX_PRICES],
+                         "index_weight": [{"ADI": 0.002, "TXN": 0.003}.get(t, np.nan) for t in EX_PRICES]},
+                        index=EX_PRICES)
+    p = Panel(close=close, volume=close * 0 + 1e6, macro=macro, meta=meta)
+
+    months = 40
+    monthly = [day - pd.DateOffset(months=months - 1 - k) for k in range(months)]
+    weekly = [day - pd.Timedelta(weeks=months - 1 - k) for k in range(months)]
+    series = {"CPIAUCSL": (_series(rng, months, 300.0, 0.25, 0.08, 0.40, "mom"), monthly),
+              "CPILFESL": (_series(rng, months, 310.0, 0.25, 0.06, 0.45, "mom"), monthly),
+              "PAYEMS": (_series(rng, months, 158000.0, 150.0, 40.0, 0.0, "level"), monthly),
+              "UNRATE": (_series(rng, months, 4.1, 0.0, 0.05, 4.4, "level"), monthly),
+              "ICSA": (_series(rng, months, 220000.0, 0.0, 6000.0, 246000.0, "level"), weekly)}
+    (pf, pr), _ = series["PAYEMS"]
+    pf[-1] = round(pr[-2] + 260.0, 3)           # payrolls: a strong month, while unemployment rose (mixed)
+    rows = {sid: _alfred(f, g, rel) for sid, ((f, g), rel) in series.items()}
+
+    def fetch(sid, _day):
+        return rows[sid]
+
+    today = [{"event_key": "CPI", "name": "Consumer price index", "date": day, "time_et": "08:30"},
+             {"event_key": "JOBS", "name": "Employment situation", "date": day, "time_et": "08:30"},
+             {"event_key": "JOBLESS_CLAIMS", "name": "Initial jobless claims", "date": day, "time_et": "08:30"},
+             {"event_key": "FOMC", "name": "FOMC statement", "date": day, "time_et": "14:00"},
+             {"event_key": "NEW_SURVEY", "name": "A survey with no glossary entry", "date": day, "time_et": "10:00"},
+             {"event_key": "EARNINGS:TXN", "name": "TXN earnings (Q4 2025)", "date": day, "time_et": "amc",
+              "ticker": "TXN", "actual": None, "expected": 1.21},
+             {"event_key": "EARNINGS:ZZZ", "name": "ZZZ earnings (Q4 2025)", "date": day, "time_et": "amc",
+              "ticker": "ZZZ", "actual": None, "expected": 0.40}]
+    prior_ev = [{"event_key": "EARNINGS:ADI", "name": "ADI earnings (Q4 2025)", "date": prior, "time_et": "amc",
+                 "ticker": "ADI", "actual": 2.10, "expected": 1.95}]
+    sur = surprises.build(day, today, fetch)
+    cap = ex.MAX_EARNINGS
+    ex.MAX_EARNINGS = 2           # two company results shown, so `more_earnings` is above 0 in a small file
+    try:
+        section = ex.build(p, day, today, prior_ev, sur, [{"ticker": "TXN", "members": ["TXN"]}])
+    finally:
+        ex.MAX_EARNINGS = cap
+    return {"synthetic": True,
+            "note": "Synthetic market and releases, built by explainers.build and surprises.build (real code) from "
+                    f"made-up prices and ALFRED-style vintages. Company results shown are capped at 2 here (the "
+                    f"real cap is {cap}). Several releases share one day only to show every state in one file. "
+                    "The shape of event_explainers (analyst/schema/event_explainers.md)." + (f" {note}" if note else ""),
+            "date": str(day.date()), "surprises": sur, "event_explainers": section}
+
+
+# ---------------------------------------------------------------- brief-draft/5 over the explainer day
+GUARD_DAY = {**EX_DAY, "SPY": -0.06, "QQQ": -0.07}   # SPY far past 4 usual swings: the size guard is in play
+EXAMPLE_URL = "https://example.com/synthetic/"
+GIST = "A made-up story, used to show how a source is tied to an event."
+
+
+def v5_draft(pack: dict, cpi_consensus: float) -> tuple[dict, list[dict]]:
+    """A brief-draft/5 over `pack` (a sample day carrying explainers_example's section), and the research's cited
+    passages. The cases: core CPI with a consensus the passage confirms; the jobs report on code's proxy (no
+    consensus written); jobless claims with a consensus whose quote is not in its passage (refused, a warning);
+    the FOMC with a hawkish tone and ADI's results with raised guidance, each quoted from its own source's passage."""
+    from .sample import sample_draft
+    from .schema import VERSION_EXPLAINERS
+
+    ids = {i["event_key"]: i["id"] for i in pack["event_explainers"]["items"]}
+    d = sample_draft(pack)
+    d["version"] = VERSION_EXPLAINERS
+    srcs = [("cpi-preview", "Example story: forecasters on core prices", ids["CPI"]),
+            ("claims-preview", "Example story: what to expect from jobless claims", ids["JOBLESS_CLAIMS"]),
+            ("fed-statement", "Example story: the Fed's statement", ids["FOMC"]),
+            ("adi-results", "Example story: ADI raises its outlook", ids["EARNINGS:ADI"])]
+    d["sources"] = [{"url": EXAMPLE_URL + s, "title": t, "publisher": "Example News", "synthetic": True,
+                     "gist": GIST, "about": [a]} for s, t, a in srcs]
+    quote = f"economists expected core prices to rise {cpi_consensus}% last month"
+    passages = [{"url": EXAMPLE_URL + "cpi-preview", "text": f"In this made-up story, {quote}, as the month before."},
+                # The claims quote below says 225,000; its own passage says 230,000, so it is refused.
+                {"url": EXAMPLE_URL + "claims-preview",
+                 "text": "In this made-up story, forecasters looked for about 230,000 claims."},
+                # The tone and the guidance each need a quote from their own source that states them.
+                {"url": EXAMPLE_URL + "fed-statement",
+                 "text": "In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead."},
+                {"url": EXAMPLE_URL + "adi-results",
+                 "text": "In this made-up story, ADI raised its outlook for the next quarter above its earlier range."}]
+
+    def ex(key, what, why, consensus=None, guidance=None, fomc_tone=None):
+        return {"event": ids[key], "consensus": consensus, "guidance": guidance, "fomc_tone": fomc_tone,
+                "what_happened": what, "why_it_mattered": why}
+
+    d["explainers"] = [
+        ex("CPI", "In this made-up market, core prices rose faster than forecasters expected {{source:1}}.",
+           "It kept the question of rate cuts open {{source:1}}.",
+           consensus={"value": cpi_consensus, "units": "%", "source": 1, "quote": quote}),
+        ex("JOBS", "In this made-up market, the jobs report was released in the morning {{source:1}}.",
+           "Its parts pointed different ways {{source:1}}."),
+        ex("JOBLESS_CLAIMS", "In this made-up market, weekly jobless claims were reported {{source:2}}.",
+           "Claims are usually a small release {{source:2}}.",
+           consensus={"value": 225000, "units": "claims", "source": 2,
+                      "quote": "forecasters looked for about 225,000 claims"}),
+        ex("FOMC", "In this made-up market, the Fed held rates and signalled patience on cuts {{source:3}}.",
+           "The statement read hawkish to the story's author {{source:3}}.",
+           fomc_tone={"direction": "hawkish", "source": 3,
+                      "quote": "investors read the Fed's statement as hawkish"}),
+        ex("EARNINGS:ADI", "In this made-up market, ADI reported its quarter and raised its outlook {{source:4}}.",
+           "The stock rose the next session {{source:4}}.",
+           guidance={"direction": "raised", "source": 4, "quote": "ADI raised its outlook for the next quarter"}),
+    ]
+    return d, passages
+
+
+def v5_brief(pack: dict, cpi_consensus: float, case: str) -> dict:
+    """One fixture row as the nightly writer stores it: the draft, the rendered brief with the page's values
+    (consensus.recompute, as store.save_brief does), the validator's findings and the pack it was rendered from."""
+    from . import consensus
+    from .render import pack_hash, render
+    from .validate import validate
+
+    draft, passages = v5_draft(pack, cpi_consensus)
+    h = pack_hash(pack)
+    r = render(draft, pack, pack_hash=h)
+    v = validate(draft, pack, r, passages=passages)
+    rendered = consensus.recompute(r.to_dict(), pack, v.get("sourced"))
+    return {"case": case, "date": pack["date"], "pack_hash": h, "draft": draft, "passages": passages,
+            "rendered": rendered, "text_final": r.text(), "validator": v, "data_pack": pack}
+
+
+def v5_fixtures(packs=None) -> dict:
+    """Two /5 briefs on the chip-crash sample day, its pack carrying the explainer day's section: an ordinary
+    session (CPI judged against a validated consensus) and a session far larger than the releases (the guard:
+    CPI's consensus surprise is small, so its steps are not judged; the FOMC's own guard fired)."""
+    import json
+
+    from .sample import _packs
+    from .schema import VERSION_EXPLAINERS
+
+    plants, packs = packs or _packs()
+    base = dict(packs)[plants.chip_crash]
+    rows = []
+    for case, moves, value in (("ordinary", None, 0.3), ("guard", GUARD_DAY, 0.35)):
+        pack = json.loads(json.dumps(base))
+        pack["event_explainers"] = explainers_example(moves)["event_explainers"]
+        rows.append(v5_brief(pack, value, case))
+    return {"synthetic": True, "version": VERSION_EXPLAINERS,
+            "note": "Synthetic: the chip-crash sample day's pack with a made-up day of event explainers (dated "
+                    "2026-02-25) attached, and brief-draft/5 drafts written in code. Each row is stored as the "
+                    "nightly writer stores it (rendered = the page's values, consensus.recompute). Cases: CPI with "
+                    "a validated consensus; jobs and jobless claims on code's proxy (the claims consensus is refused, "
+                    "a validator warning); FOMC with a sourced tone; ADI with sourced guidance; the guard row's "
+                    "session moved far more than the releases (code.guard on CPI, the pack's guard on FOMC).",
+            "briefs": rows}

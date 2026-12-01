@@ -1,13 +1,17 @@
 """brief-draft/5's sourced data on the day's events: a consensus, a company's guidance, the FOMC's tone.
 
 The writer may give each explainer a consensus (macro releases), guidance (company results) or a tone (FOMC),
-each citing a source. Code uses one only once it is checked here; a refused one is dropped with its reason
-(a warning, not a withheld brief), and the explainer keeps code's own basis. A consensus is accepted only when:
-- its source exists, and the quote is a verbatim substring (whitespace normalised) of a passage the research
-  cited from that source's own URL;
-- the quote holds a number equal to `value` once scaled ("180,000", "180k" and "180 thousand" are all 180 in
-  thousands), with the sign the source gives it;
-- its units are the headline's, and the release has an actual (its first print was read).
+each citing a source with a quote. Code uses one only once it is checked here; a refused one is dropped with its
+reason (a warning, not a withheld brief; the reason never repeats the refused value), and the explainer keeps
+code's own basis. Each needs the same evidence: its source exists, and the quote (at most QUOTE_WORDS words) is
+a verbatim substring (whitespace normalised) of a passage the research cited from that source's own URL. Then:
+- a consensus: the quote holds a number equal to `value` once scaled ("180,000", "180k" and "180 thousand" are
+  all 180 in thousands), with the sign the source gives it; its units are the headline's, and the release has an
+  actual (its first print was read);
+- guidance: the quote states it (GUIDANCE_CLAIM: raised, lowered, maintained, withdrawn or not given, about the
+  outlook), not negated;
+- an FOMC tone: the quote holds the tone (TONE_CLAIM: hawkish, dovish, or as expected), not negated.
+The stored render keeps only what was accepted (recompute): a refused value is in no field the page reads.
 """
 
 from __future__ import annotations
@@ -71,8 +75,56 @@ def _source_ok(n, sources: list) -> str | None:
     return None
 
 
+_OUTLOOK = r"(?:guidance|outlook|forecasts?|projections?|targets?|full[- ]year|annual|expects?|sees)"
+GUIDANCE_CLAIM = {
+    "raised": r"\b(?:rais(?:e|es|ed|ing)|lift(?:s|ed|ing)?|boost(?:s|ed|ing)?|increas(?:e|es|ed|ing)|"
+              r"hik(?:e|es|ed|ing)|upgrad(?:e|es|ed|ing))\b",
+    "lowered": r"\b(?:lower(?:s|ed|ing)?|cut(?:s|ting)?|reduc(?:e|es|ed|ing)|trim(?:s|med|ming)?|"
+               r"slash(?:es|ed|ing)?|downgrad(?:e|es|ed|ing))\b",
+    "maintained": r"\b(?:maintain(?:s|ed|ing)?|reaffirm(?:s|ed|ing)?|reiterat(?:e|es|ed|ing)|affirm(?:s|ed|ing)?|"
+                  r"unchanged|kept|keeps|stood by|stands by)\b",
+    "withdrawn": r"\b(?:withdr(?:aw|aws|ew|awn)|suspend(?:s|ed|ing)?|pull(?:s|ed)|scrap(?:s|ped)?)\b",
+    "not_given": r"\b(?:did not|didn't|does not|doesn't|declined to|no longer)\b[^.]{0,40}\b(?:give|gives|provide|"
+                 r"provides|issue|issues|offer|offers|guidance|outlook|forecast)\b|\bno (?:formal |annual )?"
+                 r"(?:guidance|outlook|forecast)\b",
+}
+TONE_CLAIM = {
+    "hawkish": r"\bhawkish(?:ly)?\b",
+    "dovish": r"\bdovish(?:ly)?\b",
+    "as_expected": r"\b(?:as (?:widely |had been |was |markets |investors )?(?:expected|anticipated)|"
+                   r"in line with (?:market |investor |economists' )?expectations|widely (?:expected|anticipated))\b",
+}
+_NEGATED = re.compile(r"\b(?:not|n't|never|no|neither|nor|less|without|hardly)\b[\w' ,]{0,25}$", re.IGNORECASE)
+
+
+def _claim(quote: str, pattern: str, negations: bool = True) -> bool:
+    """The quote states the claim: a match of `pattern` not negated in the few words before it."""
+    for m in re.finditer(pattern, quote, re.IGNORECASE):
+        if not negations or not _NEGATED.search(quote[:m.start()]):
+            return True
+    return False
+
+
+def _quote_why(d: dict, sources: list, passages: list | None) -> tuple[str | None, str]:
+    """(why refused or None, the quote): the source exists and the quote is word for word in a passage cited
+    from that source's own page."""
+    src = d.get("source")
+    quote = _ws(d.get("quote") or "")
+    why = (_source_ok(src, sources)
+           or (f"the quote is longer than {QUOTE_WORDS} words" if len(quote.split()) > QUOTE_WORDS else None))
+    if why is None:
+        url = sources[src - 1].get("url") if isinstance(sources[src - 1], dict) else None
+        own = [_ws(p) for p in passages_for(passages or [], url)]
+        if passages is None:
+            why = "no cited passages to check the quote against"
+        elif not quote or not any(quote in p for p in own):
+            why = f"the quote is not word for word in a passage cited from source {src}'s page"
+    return why, quote
+
+
 def check(draft: dict, pack: dict, passages: list | None) -> tuple[dict[str, dict], list[dict]]:
-    """({explainer id: {consensus?, guidance?, fomc_tone?} accepted}, [refusals {where, rule, detail}])."""
+    """({explainer id: {consensus?, guidance?, fomc_tone?} accepted}, [refusals {where, rule, detail}]). A refusal's
+    detail names the rule that failed, never the refused value."""
     sources = draft.get("sources") or []
     accepted: dict[str, dict] = {}
     refused: list[dict] = []
@@ -91,51 +143,63 @@ def check(draft: dict, pack: dict, passages: list | None) -> tuple[dict[str, dic
         got: dict = {}
         c = e.get("consensus")
         if isinstance(c, dict):
-            src = c.get("source")
             units = (item.get("expectations") or {}).get("units")
-            quote = _ws(c.get("quote") or "")
             why = (("a consensus is for a macro release only" if kind != "release" else None)
-                   or _source_ok(src, sources)
                    or ("the release has no actual read by code" if not _has_actual(item) else None)
-                   or (f"units {c.get('units')!r} are not the headline's ({units!r})" if c.get("units") != units else None)
-                   or (f"the quote is longer than {QUOTE_WORDS} words" if len(quote.split()) > QUOTE_WORDS else None))
+                   or (f"the units given are not the headline's ({units!r})" if c.get("units") != units else None))
+            quote = ""
             if why is None:
-                url = sources[src - 1].get("url") if isinstance(sources[src - 1], dict) else None
-                own = [_ws(p) for p in passages_for(passages or [], url)]
-                if passages is None:
-                    why = "no cited passages to check the quote against"
-                elif not quote or not any(quote in p for p in own):
-                    why = f"the quote is not word for word in a passage cited from source {src}'s page"
-                elif not isinstance(c.get("value"), int | float) or not number_matches(quote, c["value"], units):
-                    why = f"the quote does not hold the value {c.get('value')!r} ({units})"
+                why, quote = _quote_why(c, sources, passages)
+            if why is None and (not isinstance(c.get("value"), int | float) or not number_matches(quote, c["value"], units)):
+                why = f"the quote does not hold the value given ({units})"
             if why:
                 no(eid, "consensus", why)
             else:
                 got["consensus"] = {k: c[k] for k in ("value", "units", "source", "quote")}
-        for key, k_ok in (("guidance", "earnings"), ("fomc_tone", "fomc")):
+        for key, k_ok, claims in (("guidance", "earnings", GUIDANCE_CLAIM), ("fomc_tone", "fomc", TONE_CLAIM)):
             g = e.get(key)
             if not isinstance(g, dict):
                 continue
+            direction = g.get("direction")
             why = (f"{key} is for {'company results' if k_ok == 'earnings' else 'the FOMC'} only" if kind != k_ok
-                   else _source_ok(g.get("source"), sources))
+                   else f"the {key.replace('_', ' ')} given is not one of {sorted(claims)}" if direction not in claims
+                   else None)
+            quote = ""
+            if why is None:
+                why, quote = _quote_why(g, sources, passages)
+            if why is None:
+                said = _claim(quote, claims[direction], negations=direction != "not_given")
+                if key == "guidance" and direction != "not_given":
+                    said = said and bool(re.search(rf"\b{_OUTLOOK}\b", quote, re.IGNORECASE))
+                if not said:
+                    why = (f"the quote does not state the {key.replace('_', ' ')} given"
+                           + (" (about the outlook, not negated)" if key == "guidance" else " (not negated)"))
             if why:
                 no(eid, key, why)
             else:
-                got[key] = {"direction": g.get("direction"), "source": g.get("source")}
+                got[key] = {"direction": direction, "source": g.get("source"), "quote": quote}
         if got:
             accepted[eid] = got
     return accepted, refused
 
 
-# Stage 2 rules 3 to 5: expectation, guidance and tone words in an explainer's text.
-EXPECT = re.compile(r"\b(expect(?:ed|ations?)|consensus|forecast(?:s|ers)?|estimates?|anticipated|"
-                    r"than priced|beats?|missed|misses)\b", re.IGNORECASE)
+# Stage 2 rules 3 to 5: expectation, guidance and tone words in an explainer's text. An expectation is any
+# claim about what was looked for beforehand: the forecasters (economists, analysts, a survey or poll of them),
+# what they expected, forecast, estimated, projected, predicted, anticipated, looked or called for, and a
+# surprise. Wide on purpose (the reviewer, 2026-12-01): a missed claim reaches the page, a false one costs a
+# rewrite.
+_EXP = (r"expect(?:s|ed|ing|ations?)?|consensus|forecast(?:s|ed|ers|ing)?|estimates|than estimated|"
+        r"anticipat(?:ed|ing|ion|ions)|predict(?:s|ed|ing|ions?)?|project(?:ed|ing|ions?)|"
+        r"surpris(?:e|es|ed|ing)|looked for|called for|economists?|analysts?|forecasters|polled|surveyed|"
+        r"(?:survey|poll)s? of|than priced")
+EXPECT = re.compile(rf"\b({_EXP}|estimate|beats?|missed|misses)\b", re.IGNORECASE)
 _EARN_ONLY = re.compile(r"\b(beats?|missed|misses)\b", re.IGNORECASE)
 _BEAT, _MISS = re.compile(r"\bbeats?\b", re.IGNORECASE), re.compile(r"\b(missed|misses)\b", re.IGNORECASE)
-_GENERIC = (re.compile(r"\b(higher|more|above|stronger|hotter) than (expected|forecast|estimated)\b|\babove "
-                       r"(expectations|consensus|forecasts?|estimates?)\b", re.IGNORECASE),
-            re.compile(r"\b(lower|less|below|weaker|cooler) than (expected|forecast|estimated)\b|\bbelow "
-                       r"(expectations|consensus|forecasts?|estimates?)\b", re.IGNORECASE))
+_UP, _DOWN_W = ("higher|more|above|stronger|hotter|faster|bigger|larger|greater|firmer",
+                "lower|less|below|weaker|cooler|slower|smaller|softer")
+_GENERIC = tuple(re.compile(rf"\b(?:{w}) than\b[^.]{{0,60}}?\b(?:{_EXP})\b|\b{edge}\b[^.]{{0,60}}?\b(?:{_EXP})\b|"
+                            rf"\bto the {side}\b|\b{side} surprise\b", re.IGNORECASE)
+                 for w, edge, side in ((_UP, "above", "upside"), (_DOWN_W, "below", "downside")))
 GUIDANCE_WORDS = re.compile(r"\b(rais(?:ed|es|ing)|lift(?:ed|s)|lower(?:ed|s)|cut(?:s|ting)?|trim(?:med|s)|"
                             r"withdr(?:ew|awn))\b[^.]{0,40}\b(guidance|outlook|forecasts?)\b|\b(guidance|outlook)\b"
                             r"[^.]{0,20}\b(raised|lifted|lowered|cut|trimmed|withdrawn)\b", re.IGNORECASE)
@@ -225,14 +289,27 @@ def word_errors(draft: dict, pack: dict, sourced: dict[str, dict]) -> list[dict]
 
 def recompute(rendered: dict, pack: dict, sourced: dict[str, dict] | None) -> dict:
     """The page's values for each written explainer: against a validated consensus, code's direction and step
-    verdicts again (the pack's moves, the same rules as explainers.py); otherwise the pack's own. A sourced
-    guidance or tone is attached as written. Returns `rendered` with `code` on each explainer."""
+    verdicts again (the pack's moves, the same rules as explainers.py; each step keeps the pack step's fields, and
+    a words-only step, with no instrument, is left out); otherwise the pack's own (steps null). An accepted
+    guidance or tone is attached with its quote. The writer's raw consensus, guidance and tone are removed from
+    each explainer, so a refused one is stored nowhere in the render. Returns `rendered` with `code` on each
+    explainer."""
     from ..explainers import CAVEAT, FLAT_SWINGS, guard_settings, verdict
     from ..explainers import text as glossary
+    from .render import EXPLAINER_DATA
 
+    out = []
     for ex in rendered.get("explainers") or []:
+        ex = dict(ex)   # a new row: the Rendered the dict came from keeps its own
         item = _item(pack, ex["event"]) or {}
-        got = (sourced or {}).get(ex["event"]) or {}
+        # The writer's raw consensus, guidance and tone leave the render: only what the validator accepted stays,
+        # under `code`, numbered as the render numbers its sources (render._renumber rewrote the raw ones).
+        raw = {k: ex.pop(k, None) for k in EXPLAINER_DATA}
+        got = {}
+        for k, acc in ((sourced or {}).get(ex["event"]) or {}).items():
+            r = raw.get(k)
+            if k in EXPLAINER_DATA and isinstance(r, dict) and isinstance(acc, dict):
+                got[k] = {**acc, "source": r.get("source")}
         code: dict = {"basis": (item.get("expectations") or {}).get("basis"), "direction": item.get("direction"),
                       "steps": None, "guidance": got.get("guidance"), "fomc_tone": got.get("fomc_tone")}
         c = got.get("consensus")
@@ -265,12 +342,16 @@ def recompute(rendered: dict, pack: dict, sourced: dict[str, dict] | None) -> di
                     v, why = verdict(sign * r, obs.get("swings"))
                     if fired and v in ("fits", "against", "flat"):
                         v, why = "not_judged", G["fired"]
-                steps.append({"instrument": st["instrument"], "expected": None if sign == 0 or r == 0 else
-                              ("up" if sign * r > 0 else "down"), "verdict": v, "verdict_reason": why})
+                # The pack's step as it is (text, instrument_name, kind, sign, observed), judged again.
+                steps.append({**st, "expected": None if sign == 0 or r == 0 else ("up" if sign * r > 0 else "down"),
+                              "verdict": v, "verdict_reason": why})
             code["steps"] = steps
             code["flat_swings"] = FLAT_SWINGS
             if g is not None:
                 code["guard"] = {**g, "fired": fired, "measure": "consensus_surprise_size", "value": size,
                                  "text": G["fired"] if fired else f"{G['held']}; {CAVEAT}"}
         ex["code"] = code
+        out.append(ex)
+    if "explainers" in rendered:
+        rendered["explainers"] = out
     return rendered

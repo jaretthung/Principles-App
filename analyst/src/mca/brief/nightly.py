@@ -211,6 +211,9 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
         why = f"{len(paid)} paid nightly attempts for this day already: no more are sent (--force sends one)"
         return {**_save(store, day, fallback_draft(pack, "guard"), "code",
                         usage_entry("code", now, reason="guard", error=why)), "capped": True, "note": why}
+    # Every run's spend for the day so far (unsettled reservations at their reserved amount): a second paid attempt
+    # is checked against the daily cap with it, not on its own estimate alone.
+    day_spent = round(sum(float(u.get("cost_usd") or 0) for u in effective_usage((state or {}).get("usage"))), 6)
     # W1: reserve before paying. The reservation is written on its own before the first paid call; if it
     # cannot be written nothing is sent. Every entry after the run settles it.
     rid = uuid.uuid4().hex
@@ -234,7 +237,8 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
 
     try:
         result = send.run(client_factory(), pack, month_to_date_usd=store.total_month_spend(now),
-                          instruments=instruments, model=model, reserve=reserve, gist=gist, explainers=explainers)
+                          instruments=instruments, model=model, reserve=reserve, gist=gist, explainers=explainers,
+                          day_spent_usd=day_spent)
     except send.ReserveError as e:
         return {"date": day, "action": "blocked", "ok": False, "error": str(e)[:400],
                 "note": "the spend could not be reserved before the first paid call: nothing sent"}

@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 
 from mca.brief import pack_hash, sample
+from mca.brief.sample_explainers import explainers_example, v5_fixtures
 from mca.pipeline import attach_timing, run_day
 from mca.report import render
 from mca.stats import timing
@@ -23,6 +24,9 @@ from mca.synthetic import intraday_sessions, make_panel
 
 OUT = Path(__file__).resolve().parents[1] / "fixtures" / "briefs.json"
 EARNINGS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "past-case-earnings.json"
+EXPLAINERS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "event-explainers.json"
+# brief-draft/5 over the explainer day (mca.brief.sample_explainers.v5_fixtures): the page's /5 reading.
+V5_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "rendered-briefs-v5.json"
 
 
 def earnings_example(panel, plants) -> dict:
@@ -52,119 +56,6 @@ def earnings_example(panel, plants) -> dict:
             "date": str(asof.date()), "card": {"ticker": "NVDA", "past_cases": past, "chart": chart}}
 
 
-EXPLAINERS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "event-explainers.json"
-EX_PRICES = ["SPY", "QQQ", "IWM", "SOXX", "TLT", "HYG", "UUP", "GLD", "USO", "XLK", "ADI", "TXN", "ZZZ"]
-# The planted day's moves: CPI (hotter) then judges DGS2, TLT, QQQ and SPY "fits", UUP "against" and GLD "flat".
-EX_DAY = {"SPY": -0.012, "QQQ": -0.015, "TLT": -0.016, "UUP": -0.010, "GLD": 0.002, "ADI": 0.05, "XLK": -0.004}
-EX_DGS2_BP, EX_DGS10_BP = 12.0, 7.0
-
-
-def _alfred(firsts: list[float], revised: list[float], releases: list) -> list[dict]:
-    """ALFRED-style vintage rows: observation k is first published at releases[k] with firsts[k], and revised to
-    revised[k] by the next release (the shape surprises.py reads from FRED)."""
-    import pandas as pd
-
-    rows, end = [], "9999-12-31"
-    for k, (f, g, r) in enumerate(zip(firsts, revised, releases)):
-        obs = str((pd.Timestamp(releases[-1]) - pd.DateOffset(months=len(releases) - k)).date())
-        last = k == len(releases) - 1
-        nxt = None if last else pd.Timestamp(releases[k + 1])
-        rows.append({"date": obs, "value": str(f), "realtime_start": str(pd.Timestamp(r).date()),
-                     "realtime_end": end if last else str((nxt - pd.Timedelta(days=1)).date())})
-        if not last:
-            rows.append({"date": obs, "value": str(g), "realtime_start": str(nxt.date()), "realtime_end": end})
-    return rows
-
-
-def _series(rng, n: int, start: float, step: float, noise: float, last: float, kind: str):
-    """First prints and revised values for n releases: an index growing by `step` % a month (kind "mom"), or a
-    level moving by `step` (kind "level"); the last release lands on `last` (a growth % or a level)."""
-    firsts, level = [], start
-    for k in range(n):
-        if kind == "mom":
-            g = (last if k == n - 1 else step + rng.normal(0, noise)) / 100
-            level = level * (1 + g)
-        else:
-            level = last if k == n - 1 else level + step + rng.normal(0, noise)
-        firsts.append(round(level, 3))
-    revised = [round(f * (1.0006 if kind == "mom" else 1) + (0 if kind == "mom" else rng.normal(0, noise / 2)), 3)
-               for f in firsts]
-    return firsts, revised
-
-
-def explainers_example() -> dict:
-    """One day's event_explainers, built by explainers.build and surprises.build from synthetic inputs: a hotter
-    core CPI (outcome rows, a revision, the naive proxy, a direction), a mixed jobs report, FOMC (no number read),
-    jobless claims (usually small; a words-only step), company results that reacted (a beat, with its run-up and
-    the session it shares) and after-close results still pending, one unknown event (withheld), more company
-    results than shown, and the day's price and yield moves."""
-    import numpy as np
-    import pandas as pd
-
-    from mca import explainers as ex
-    from mca import surprises
-    from mca.panel import Panel
-
-    rng = np.random.default_rng(11)
-    n = 300
-    dates = pd.bdate_range("2025-01-02", periods=n)
-    day, prior = dates[-1], dates[-2]
-    rets = pd.DataFrame(rng.normal(0, 0.01, (n, len(EX_PRICES))), index=dates, columns=EX_PRICES)
-    for t, r in EX_DAY.items():
-        rets.at[day, t] = r
-    close = 100 * (1 + rets).cumprod()
-    d2, d10 = rng.normal(0, 0.05, n), rng.normal(0, 0.05, n)
-    d2[-1], d10[-1] = EX_DGS2_BP / 100, EX_DGS10_BP / 100
-    macro = pd.DataFrame({"DGS2": 4 + np.cumsum(d2), "DGS10": 4.3 + np.cumsum(d10)}, index=dates)
-    names = {"ADI": "Analog Devices", "TXN": "Texas Instruments", "ZZZ": "Example Corp"}
-    meta = pd.DataFrame({"name": [names.get(t, t) for t in EX_PRICES],
-                         "asset_class": ["stock" if t in names else "etf" for t in EX_PRICES],
-                         "sector": ["Information Technology" if t in names else None for t in EX_PRICES],
-                         "index_weight": [{"ADI": 0.002, "TXN": 0.003}.get(t, np.nan) for t in EX_PRICES]},
-                        index=EX_PRICES)
-    p = Panel(close=close, volume=close * 0 + 1e6, macro=macro, meta=meta)
-
-    months = 40
-    monthly = [day - pd.DateOffset(months=months - 1 - k) for k in range(months)]
-    weekly = [day - pd.Timedelta(weeks=months - 1 - k) for k in range(months)]
-    series = {"CPIAUCSL": (_series(rng, months, 300.0, 0.25, 0.08, 0.40, "mom"), monthly),
-              "CPILFESL": (_series(rng, months, 310.0, 0.25, 0.06, 0.45, "mom"), monthly),
-              "PAYEMS": (_series(rng, months, 158000.0, 150.0, 40.0, 0.0, "level"), monthly),
-              "UNRATE": (_series(rng, months, 4.1, 0.0, 0.05, 4.4, "level"), monthly),
-              "ICSA": (_series(rng, months, 220000.0, 0.0, 6000.0, 246000.0, "level"), weekly)}
-    (pf, pr), _ = series["PAYEMS"]
-    pf[-1] = round(pr[-2] + 260.0, 3)           # payrolls: a strong month, while unemployment rose (mixed)
-    rows = {sid: _alfred(f, g, rel) for sid, ((f, g), rel) in series.items()}
-
-    def fetch(sid, _day):
-        return rows[sid]
-
-    today = [{"event_key": "CPI", "name": "Consumer price index", "date": day, "time_et": "08:30"},
-             {"event_key": "JOBS", "name": "Employment situation", "date": day, "time_et": "08:30"},
-             {"event_key": "JOBLESS_CLAIMS", "name": "Initial jobless claims", "date": day, "time_et": "08:30"},
-             {"event_key": "FOMC", "name": "FOMC statement", "date": day, "time_et": "14:00"},
-             {"event_key": "NEW_SURVEY", "name": "A survey with no glossary entry", "date": day, "time_et": "10:00"},
-             {"event_key": "EARNINGS:TXN", "name": "TXN earnings (Q4 2025)", "date": day, "time_et": "amc",
-              "ticker": "TXN", "actual": None, "expected": 1.21},
-             {"event_key": "EARNINGS:ZZZ", "name": "ZZZ earnings (Q4 2025)", "date": day, "time_et": "amc",
-              "ticker": "ZZZ", "actual": None, "expected": 0.40}]
-    prior_ev = [{"event_key": "EARNINGS:ADI", "name": "ADI earnings (Q4 2025)", "date": prior, "time_et": "amc",
-                 "ticker": "ADI", "actual": 2.10, "expected": 1.95}]
-    sur = surprises.build(day, today, fetch)
-    cap = ex.MAX_EARNINGS
-    ex.MAX_EARNINGS = 2           # two company results shown, so `more_earnings` is above 0 in a small file
-    try:
-        section = ex.build(p, day, today, prior_ev, sur, [{"ticker": "TXN", "members": ["TXN"]}])
-    finally:
-        ex.MAX_EARNINGS = cap
-    return {"synthetic": True,
-            "note": "Synthetic market and releases, built by explainers.build and surprises.build (real code) from "
-                    f"made-up prices and ALFRED-style vintages. Company results shown are capped at 2 here (the "
-                    f"real cap is {cap}). Several releases share one day only to show every state in one file. "
-                    "The shape of event_explainers (analyst/schema/event_explainers.md).",
-            "date": str(day.date()), "surprises": sur, "event_explainers": section}
-
-
 def main() -> None:
     # The analyst's sample days, with the same synthetic 5-minute timing attached as
     # mca.brief.sample._packs, so each pack equals the one its sample brief was rendered
@@ -189,6 +80,7 @@ def main() -> None:
     OUT.write_text(json.dumps({"synthetic": True, "briefs": rows}, indent=1) + "\n")
     EARNINGS_OUT.write_text(json.dumps(earnings_example(panel, plants), indent=1) + "\n")
     EXPLAINERS_OUT.write_text(json.dumps(explainers_example(), indent=1) + "\n")
+    V5_OUT.write_text(json.dumps(v5_fixtures(), indent=1, ensure_ascii=False) + "\n")
     for r in rows:
         ch = r["data_pack"]["chance"]
         print(r["date"], ch["verdict"], ch["flags"], len(r["data_pack"]["cards"]))

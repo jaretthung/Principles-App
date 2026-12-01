@@ -339,7 +339,9 @@ def test_news_section_names_topics_without_data(panel, plants):
     assert topics[-1] in st["note"] and st["check"] == "partial" and "would not show" in st["note"]
     assert news_status(panel, d)["check"] == "did_not_run"
     # Topics with no theme code are named in every pack and in the note, and the citation is an object.
-    assert st["not_covered"] == list(NOT_COVERED) and all(t in st["note"] for t in NOT_COVERED)
+    assert st["not_covered"] == list(NOT_COVERED)
+    assert st["note"].endswith("recession, export controls, Taiwan, AI spending and bank stress are not measured at all "
+                               "(no news theme of their own), so no flag there means nothing.")
     assert "not measured at all" in st["note"] and st["citation"] == CITATION
     assert set(st["citation"]) == {"text", "url"} and st["citation"]["url"].startswith("https://")
     full = news_status(replace(panel, news_volume=nv.fillna(1.0)), d)

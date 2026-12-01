@@ -5,7 +5,8 @@ fake in tests) and the request bodies writer.build_requests made, so what is
 sent is exactly what the dry run shows:
 
 1. count_tokens for the research call (when asked), then the research call with
-   the web-search tool, resumed on `pause_turn` up to MAX_RESUMES times;
+   the web-search tool, resumed on `pause_turn` up to MAX_RESUMES times, each resume
+   with max_uses less the searches already billed (none once they reach it);
 2. the write call with step 1's notes in place of the placeholder (counted
    first, when asked); its reply is parsed, checked for the stripped schema
    constraints, rendered and validated. A rejected draft gets one more attempt
@@ -167,22 +168,48 @@ def copy_searched_urls(draft: dict, searched: set[str]) -> tuple[dict, list[dict
     return ({**draft, "sources": sources} if swaps else draft), swaps
 
 
+def billed_searches(usage: dict) -> int:
+    """Searches one call was billed for (usage.server_tool_use.web_search_requests)."""
+    return int(((usage or {}).get("server_tool_use") or {}).get("web_search_requests") or 0)
+
+
+def _max_uses(body: dict) -> int | None:
+    return next((t["max_uses"] for t in body.get("tools") or [] if t.get("name") == "web_search"
+                 and isinstance(t.get("max_uses"), int)), None)
+
+
+def _with_max_uses(body: dict, n: int) -> dict:
+    return {**body, "tools": [{**t, "max_uses": n} if t.get("name") == "web_search" else t
+                              for t in body.get("tools") or []]}
+
+
 def research(client, body: dict, count_tokens: bool = True, ledger: list | None = None) -> dict:
     """Step 1: the notes (the joined text blocks of every turn), the searches, and each turn's usage. Each call
-    made is also appended to `ledger` as soon as it returns."""
+    made is also appended to `ledger` as soon as it returns. A paused turn is resumed (up to MAX_RESUMES times)
+    with max_uses lowered by the searches already billed, and not resumed once they reach the request's
+    max_uses, so the calls together are held to it (cost.ASSUMPTIONS["searches"])."""
     out: dict[str, Any] = {"count_tokens": _count(client, body) if count_tokens else None, "turns": []}
     messages = copy.deepcopy(body["messages"])
     blocks: list = []
-    for _ in range(1 + MAX_RESUMES):
-        msg = _stream(client, {**body, "messages": messages})
+    cap, billed = _max_uses(body), 0
+    for i in range(1 + MAX_RESUMES):
+        req = {**body, "messages": messages}
+        if i and cap is not None:
+            req = _with_max_uses(req, cap - billed)
+        msg = _stream(client, req)
         out["turns"].append(_call_record(msg, "research"))
         if ledger is not None:
             ledger.append(out["turns"][-1])
         blocks += list(msg.content)
+        billed += billed_searches(out["turns"][-1]["usage"])
         if msg.stop_reason != "pause_turn":
+            break
+        if cap is not None and billed >= cap:
+            out["budget_stop"] = f"{billed} searches billed of max_uses {cap}: the paused turn is not resumed"
             break
         messages = [*messages, {"role": "assistant", "content": msg.content}]
     out["stop_reason"] = out["turns"][-1]["stop_reason"]
+    out["searches_billed"] = billed
     out["notes"] = "\n\n".join(b.text for b in blocks if getattr(b, "type", None) == "text" and b.text.strip())
     out["searches"] = _searches(blocks)
     out["passages"] = cited_passages(blocks)
@@ -265,20 +292,21 @@ class ReserveError(RuntimeError):
 
 
 def plan_requests(pack: dict, month_to_date_usd: float, model: str = writer.MODEL, gist: bool = False,
-                  explainers: bool = False, count_tokens: bool = False) -> tuple[dict, dict, dict]:
+                  explainers: bool = False, count_tokens: bool = False,
+                  day_spent_usd: float = 0.0) -> tuple[dict, dict, dict]:
     """(request, estimate, plan) for the day. With `explainers` (MCA_EXPLAINERS) and an explainer in the pack,
     brief-draft/5 is planned first; when its high estimate would pass the daily cap or the monthly guard, the
     /4 request is planned instead, so the day still gets its brief, without explainers. `request["explainers_plan"]`
     says which and why."""
     asked = writer.use_explainers(pack, explainers)
     req = writer.build_requests(pack, count_tokens=count_tokens, model=model, gist=gist, explainers=asked)
-    est, pl = cost.estimate(req, model), cost.plan(req, model, month_to_date_usd)
+    est, pl = cost.estimate(req, model), cost.plan(req, model, month_to_date_usd, day_spent_usd=day_spent_usd)
     why = None
     if asked and req["calls"] and not pl["send"]:
         why = ("explainers left out: " + (pl["note"] or "over the stops").removeprefix("No brief written: ")
                + " The brief is written without them (brief-draft/4).")
         req = writer.build_requests(pack, count_tokens=count_tokens, model=model, gist=True)
-        est, pl = cost.estimate(req, model), cost.plan(req, model, month_to_date_usd)
+        est, pl = cost.estimate(req, model), cost.plan(req, model, month_to_date_usd, day_spent_usd=day_spent_usd)
     req["explainers_plan"] = {"asked": bool(explainers), "possible": asked, "used": bool(req.get("explainers")),
                               "why": why if why else None if asked or not explainers else
                               "no event explainer passed code's checks today"}
@@ -286,12 +314,14 @@ def plan_requests(pack: dict, month_to_date_usd: float, model: str = writer.MODE
 
 
 def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool = True, instruments=None,
-        model: str = writer.MODEL, reserve=None, gist: bool = False, explainers: bool = False) -> dict:
+        model: str = writer.MODEL, reserve=None, gist: bool = False, explainers: bool = False,
+        day_spent_usd: float = 0.0) -> dict:
     """The day's two calls and everything recorded. Refuses (sends nothing) on a day with no cards or when
     cost.plan says no. `reserve(head)`, when given, is called once the plan says send and before the first
     paid call (head carries the estimate); if it raises, nothing is sent and ReserveError is raised.
-    `explainers`: brief-draft/5 when the pack has one and it fits the stops (plan_requests)."""
-    req, est, pl = plan_requests(pack, month_to_date_usd, model, gist, explainers, count_tokens)
+    `explainers`: brief-draft/5 when the pack has one and it fits the stops (plan_requests). `day_spent_usd`: what
+    earlier runs for the day spent, checked with this run's high estimate against the daily cap."""
+    req, est, pl = plan_requests(pack, month_to_date_usd, model, gist, explainers, count_tokens, day_spent_usd)
     head = {"date": pack["date"], "model": model, "pack_hash": req["pack_hash"], "cards": len(pack.get("cards") or []),
             "search_cap": req.get("search_cap"), "version": req["version"],
             "explainers_plan": req["explainers_plan"],

@@ -399,6 +399,40 @@ def test_paid_attempts_for_one_day_are_capped(tmp_path, crash, monkeypatch, caps
     assert "::error::" in capsys.readouterr().out
 
 
+def test_a_second_paid_attempt_is_planned_with_the_days_spend_so_far(tmp_path, crash, monkeypatch):
+    from mca.brief import send
+
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    real = s.save_brief
+
+    def broken(d, draft, **kw):
+        if draft.get("written_by") == "model":
+            raise RuntimeError("connection lost")
+        return real(d, draft, **kw)
+
+    monkeypatch.setattr(s, "save_brief", broken)
+    first = nightly.run(s, day, lambda: _client(pack), now="2026-12-02T23:30:00Z")
+    assert first["action"] == "unsaved" and first["usage"]["cost_usd"] > 0
+    seen = {}
+    real_run = send.run
+
+    def spy(*a, **k):
+        seen.update(k)
+        return real_run(*a, **k)
+
+    monkeypatch.setattr(send, "run", spy)
+    # A cap this run's high estimate fits under on its own, but not with what the first attempt spent.
+    high = send.plan_requests(pack, 0.0, gist=True)[2]["high_usd"]
+    monkeypatch.setattr(send.cost, "DAILY_CAP_USD", high + first["usage"]["cost_usd"] / 2)
+    out = nightly.run(s, day, lambda: _client(pack), now="2026-12-02T23:40:00Z")
+    assert seen["day_spent_usd"] == pytest.approx(first["usage"]["cost_usd"])
+    # The earlier spend plus this run's high estimate passes the cap: code writes it, nothing is sent.
+    assert out["action"] == "code" and out["usage"]["fallback_reason"] == "guard"
+    assert "already spent on this day" in out["result"]["note"]
+
+
 def test_spend_that_could_not_be_recorded_is_named_in_the_error_and_the_summary(monkeypatch, tmp_path, capsys):
     # V1: the store did not take the usage entry of a paid run
     summary = tmp_path / "summary.md"
