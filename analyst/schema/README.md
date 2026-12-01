@@ -617,3 +617,30 @@ shows a superseded case as "researched, then withdrawn as wrong" with the reason
 not researched again. The store reads `superseded_at` only when the column exists. The delete refusal now says
 "mark it superseded" instead of pointing at a retire column that did not exist. Tests:
 `analyst/tests/test_migration_1000.py`.
+
+## Demo access: the owner and invited viewers (migrations 20261201001100 and 001200, not applied)
+
+The owner's decision: real data for a small invited group, not open sign-up (the providers' terms were put to the
+owner). Signing in alone no longer gives reads:
+- `app_viewers`: the invite list, one lower-cased email per row, read and written by the table owner only.
+  Add a viewer: `insert into public.app_viewers (email, note) values (lower(btrim('Viewer@Example.com')), 'school group');`
+  remove one with `delete from public.app_viewers where email = lower(btrim('Viewer@Example.com'));`.
+- `my_access()` (security definer, execute for `authenticated` only): `'owner'`, `'reader'` or `'none'` for the
+  caller, nothing about any other account. `'reader'` needs the account's own `auth.users.email` on the list and
+  `email_confirmed_at` set; user-editable metadata and the token's email claim are never read. An anonymous
+  sign-in is `'none'`. The page calls it to choose what to show.
+- `can_read()` = `my_access() in ('owner', 'reader')`: the read policy of every shared market and analysis table
+  (instruments, prices, macro, calendar, features, anomalies, hypotheses, analog sets, sources, briefs,
+  relationships, event reactions, case studies, and shown episodes and analogies). An uninvited account reads none.
+- Column grants: no browser reads `briefs.draft` or `briefs.usage`, or a case study's `model`, `usage`,
+  `cost_usd` or full `validator`; `case_studies.validator_ok` (generated from `validator -> 'ok'`) is the one
+  validator field the page reads. **The front end selects `ok:validator_ok` before this is applied.**
+- `journal` and `agent_messages`: reads per user as before; inserts, updates and deletes for the owner only.
+
+Two steps, so the live page never breaks: 1100 is additive (`validator_ok`, and the keep-fixed trigger leaves it
+out, since a generated column is null in NEW in a BEFORE trigger); 1200 is everything above, applied once the
+front end's `ok:validator_ok` select is deployed.
+
+The daily job (the table owner) is unaffected. Tests, with the owner, an invited viewer and an uninvited account
+(plus an unconfirmed invite, a spoofed email claim and anonymous sign-ins) on a filled database:
+`analyst/tests/test_demo_access.py`.

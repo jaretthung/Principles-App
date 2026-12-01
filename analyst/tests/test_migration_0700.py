@@ -13,6 +13,14 @@ MIGRATIONS = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))
 COVERAGE = json.dumps({"names": 14, "gone": 5, "note": "Lucent, Nortel, WorldCom, Global Crossing, JDSU"})
 
 
+def _invite(c, sub):
+    """From migration 1200 on, a signed-in account reads the shared tables only once invited."""
+    if c.execute("select to_regclass('public.app_viewers')").fetchone()[0]:
+        email = f"{sub}@school.example"
+        c.execute("insert into auth.users (id, email, email_confirmed_at) values (%s, %s, now())", (sub, email))
+        c.execute("insert into app_viewers (email) values (%s)", (email,))
+
+
 def _session(c):
     from psycopg.errors import CheckViolation, InsufficientPrivilege
 
@@ -41,6 +49,7 @@ def test_case_studies_are_hindsight_rows_the_job_writes_and_signed_in_users_read
 
     me = str(uuid.uuid4())
     with psycopg.connect(pg_url, autocommit=True) as c:
+        _invite(c, me)
         as_user, _, refused, count, CheckViolation = _session(c)
         c.execute("insert into instruments (ticker, asset_class) values ('TXN', 'stock')")
         row = ("insert into case_studies (ticker, day, research, model, cost_usd, validator, research_version{}) "
@@ -68,6 +77,7 @@ def test_episodes_and_analogies_reach_a_reader_only_once_shown_and_a_rewrite_goe
 
     me = str(uuid.uuid4())
     with psycopg.connect(pg_url, autocommit=True) as c:
+        _invite(c, me)
         as_user, as_job, refused, count, CheckViolation = _session(c)
         # Born a draft, whatever the insert says.
         eid = c.execute("insert into episodes (slug, title, start_date, status, reviewed_at) "
