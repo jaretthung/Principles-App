@@ -227,7 +227,7 @@ check, the day page shows:
 
   An explainer for an event the pack doesn't have (or withheld), one written
   twice, words that fail to render, an accepted value that isn't whole (a
-  listed source, a quote of at most 400 characters, a number, a known direction), or
+  listed source, a quote of at most 40 words and 400 characters, a number, a known direction), or
   a source `about` something not in the brief withholds the whole brief.
 
 A cause, the day's or a card's, is drawn in two blocks that never mix:

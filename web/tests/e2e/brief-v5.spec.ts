@@ -83,11 +83,11 @@ test("claims say why no consensus is used, without its value; FOMC and ADI quote
 
   await page.goto(`${ORDINARY}${DAY}?event=fomc-2026-02-25`);
   await expect(panel.getByTestId("event-tone")).toContainText("Tone, as the news read it: Hawkish.");
-  await expect(panel.getByTestId("event-tone").locator("q")).toHaveText("investors read the Fed's statement as hawkish");
+  await expect(panel.getByTestId("event-tone").locator("q")).toHaveText("In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead.");
 
   await page.goto(`${ORDINARY}${DAY}?event=earnings-adi-2026-02-24`);
   await expect(panel.getByTestId("event-guidance")).toContainText("Guidance: Raised.");
-  await expect(panel.getByTestId("event-guidance").locator("q")).toHaveText("ADI raised its outlook for the next quarter");
+  await expect(panel.getByTestId("event-guidance").locator("q")).toHaveText("In this made-up story, ADI raised its outlook for the next quarter above its earlier range.");
   await expectNoA11yViolations(page);
   await expectNoSidewaysScroll(page);
 });

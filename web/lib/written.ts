@@ -306,6 +306,8 @@ const HASH = /^sha256:[0-9a-f]{64}$/;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /** At most this many words: the validator holds a quote to it (event_explainers.md, writer additions). */
+// The analyst's limits (analyst/src/mca/brief/schema.py): whole sentences, at most 40 words and 400 characters.
+export const QUOTE_MAX_WORDS = 40;
 export const QUOTE_MAX_CHARS = 400;
 
 /** What is wrong with an accepted value (consensus, guidance or tone); none when it is null. */
@@ -318,6 +320,7 @@ function quotedProblems(where: string, v: unknown, sources: WrittenSource[], ext
   const q = v.quote;
   if (typeof q !== "string" || !q.trim()) out.push(`${where} has no quote`);
   else if (q.trim().length > QUOTE_MAX_CHARS) out.push(`${where}'s quote is longer than ${QUOTE_MAX_CHARS} characters`);
+  else if (q.trim().split(/\s+/).length > QUOTE_MAX_WORDS) out.push(`${where}'s quote is longer than ${QUOTE_MAX_WORDS} words`);
   const bad = extra(v);
   if (bad) out.push(`${where} ${bad}`);
   return out;
@@ -403,11 +406,14 @@ export function refusedOf(warnings: unknown): Map<string, string[]> {
  * The writer may also leave such an explainer out of `rendered.explainers`;
  * an event with no written row reads the same way.
  */
-export function withheldExplainersOf(validator: WrittenRow["validator"]): Set<string> {
+export function withheldExplainersOf(validator: WrittenRow["validator"], every: Iterable<string> = []): Set<string> {
   const out = new Set<string>();
-  const v = validator as (WrittenRow["validator"] & { withheld_explainers?: unknown }) | null | undefined;
+  const v = validator as (WrittenRow["validator"] & { withheld_explainers?: unknown; verifier?: unknown }) | null | undefined;
+  // The independent check failed closed: every written explainer is withheld, whatever the list says.
+  if (isObj(v?.verifier) && v.verifier.ok === false) for (const id of every) out.add(id);
   for (const w of Array.isArray(v?.withheld_explainers) ? v.withheld_explainers : []) {
     if (isObj(w) && typeof w.event === "string") out.add(w.event);
+    else if (typeof w === "string") out.add(w);
   }
   for (const w of Array.isArray(v?.warnings) ? v.warnings : []) {
     if (!isObj(w) || w.rule !== "explainer_withheld" || typeof w.where !== "string") continue;
@@ -484,7 +490,8 @@ export function checkWritten(
   for (const id of pack) if (!byCard.has(id)) reasons.push(`pack card ${id} has no written card`);
 
   const byEvent = new Map<string, WrittenExplainer>();
-  const withheld = withheldExplainersOf(row.validator);
+  const written = Array.isArray(r.explainers) ? r.explainers.flatMap((e) => (isObj(e) && typeof e.event === "string" ? [e.event] : [])) : [];
+  const withheld = withheldExplainersOf(row.validator, [...packEventIds, ...written]);
   reasons.push(...explainerProblems(r, new Set(packEventIds), sources, byEvent, withheld));
 
   if (reasons.length > 0) return { state: "withheld", reasons };

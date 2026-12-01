@@ -75,9 +75,10 @@ describe("brief-draft/5: whether it may be shown", () => {
   it("an accepted value must be whole: a listed source, a quote of at most 25 words, a number, a known direction", () => {
     const cpi = (r: Rendered) => r.explainers![0]!.code!;
     expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.source = 9; })).toContain("consensus cites a source that is not listed");
-    // Whole sentences are quoted now: up to 400 characters, however many words.
+    // Whole sentences are quoted: at most 40 words and at most 400 characters, as the analyst's schema has it.
+    expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.quote = "word ".repeat(40); })).toBe("shown");
+    expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.quote = "word ".repeat(41); })).toContain("longer than 40 words");
     expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.quote = "a".repeat(400); })).toBe("shown");
-    expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.quote = "word ".repeat(60).trim(); })).toBe("shown");
     expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.quote = "a".repeat(401); })).toContain("longer than 400 characters");
     expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.quote = " "; })).toContain("consensus has no quote");
     expect(why(fresh("ordinary"), (r) => { (cpi(r).consensus as unknown as { value: unknown }).value = "0.3"; }))
@@ -130,6 +131,17 @@ describe("brief-draft/5: whether it may be shown", () => {
       expect(html).not.toContain("event-refused");
       expect(html).toContain("event-proxy-note");
     }
+    // The independent check failed closed (verifier.ok false): every event reads as the pack gives it.
+    const failed = fresh("ordinary");
+    (failed.validator as Record<string, unknown>).verifier = { ok: false, model: "m", claims: [], paragraphs: [] };
+    (failed.validator as Record<string, unknown>).withheld_explainers = [];
+    const f = read(failed, "cpi");
+    expect(f.reading.words).toBeNull();
+    expect(f.reading.consensus).toBeNull();
+    // Ids as bare strings are read too.
+    const bare = fresh("ordinary");
+    (bare.validator as Record<string, unknown>).withheld_explainers = ["fomc-2026-02-25"];
+    expect(read(bare, "fomc").reading.words).toBeNull();
     // Left out of the render altogether: no written row, so the pack's own reading, as before.
     const left = fresh("ordinary");
     (left.validator as Record<string, unknown>).withheld_explainers = [{ event: "fomc-2026-02-25", reason: "…" }];
@@ -245,12 +257,12 @@ describe("brief-draft/5: the panel and the band", () => {
 
   it("FOMC: the tone the news read, quoted; ADI: its guidance, quoted, with the estimate it beat", () => {
     expect(text(panel(fresh("ordinary"), "fomc")))
-      .toContain("Tone, as the news read it: Hawkish. investors read the Fed's statement as hawkish [3]");
+      .toContain("Tone, as the news read it: Hawkish. In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead. [3]");
     const adiHtml = panel(fresh("ordinary"), "earnings-adi");
     // The result first, then the guidance the news reported.
     expect(adiHtml.indexOf('data-testid="event-direction"')).toBeLessThan(adiHtml.indexOf('data-testid="event-guidance"'));
     const adi = text(adiHtml);
-    expect(adi).toContain("Guidance: Raised. ADI raised its outlook for the next quarter [4]");
+    expect(adi).toContain("Guidance: Raised. In this made-up story, ADI raised its outlook for the next quarter above its earlier range. [4]");
     expect(adi).toContain("(read against Finnhub's EPS estimate)");
   });
 
