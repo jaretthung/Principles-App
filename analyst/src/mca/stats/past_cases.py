@@ -56,13 +56,16 @@ MARKET_Z = 2.0    # SPY's |z| on a case day at or above this: a market day
 BEFORE, AFTER = 5, 20
 OUTCOME_H = (1, 5, 20)
 CHART_SESSIONS = 504   # about two years of closes on the card's chart
+HISTORY_FREQ = "W-FRI"  # the long chart: the whole stored history, one close a week
 SWING_PCTILE, SWING_MIN = 10, 250
 SWING_NOTE = "unusually calm before this day, so the size in swings overstates it"
 BENCH_TOL = 0.005      # as benchmark.check: a fund more than this away from its index that day is a gap day
 UNITS = {"window": "cumulative % from the prior close of the case day (benchmark_pct: the benchmark on the same "
                     "sessions); swings: that % divided by the case day's usual daily swing, not adjusted for horizon",
          "outcome": "swings_h: the move from the case day's close to h sessions later, in its usual daily swings",
-         "chart": "adjusted closes"}
+         "chart": "adjusted closes",
+         "history": "adjusted closes, each week's last close; markers: every earlier day the instrument moved at "
+                    "least about as far in the same direction (point: the week's date on the line)"}
 RULE = ("Earlier days when the instrument, or a same-industry peer, moved at least about as far in the same "
         "direction, measured in its usual daily swings; its own days first, then peers', at least 20 sessions "
         "apart, days with a stored event first. One case each: not a rate and not a forecast.")
@@ -389,6 +392,22 @@ def chart(s: _Series, asof: pd.Timestamp, markers: list[str], n: int = CHART_SES
             "markers": [m for m in markers if m >= str(c.index[0].date())]}
 
 
+def history(s: _Series, asof: pd.Timestamp, similar: list[dict], shown: set[str], t: str) -> dict:
+    """The instrument's whole stored history up to `asof` as weekly closes (each week's last close), with a
+    marker on every earlier day it moved as far in the same direction (the similar-move rule), not only the
+    cases shown. `case` names a shown past case (ticker:date, the case_studies key), else null."""
+    c = s.close.loc[:asof]
+    w = c.groupby(c.index.to_period(HISTORY_FREQ)).tail(1)
+    week = dict(zip(w.index.to_period(HISTORY_FREQ), w.index, strict=True))
+    markers = []
+    for x in sorted(similar, key=lambda x: x["date"]):
+        d = str(x["date"].date())
+        markers.append({"date": d, "point": str(week[x["date"].to_period(HISTORY_FREQ)].date()),
+                        "z": round(float(x["z"]), 2), "case": f"{t}:{d}" if d in shown else None})
+    return {"freq": "weekly", "units": UNITS["history"], "dates": [str(d.date()) for d in w.index],
+            "closes": [_sig(v) for v in w.to_numpy()], "markers": markers}
+
+
 def for_card(p: Panel, card: dict, asof, cache: Cache, exclude=()) -> tuple[dict | None, dict | None]:
     """(past_cases, chart) for one card; (None, None) when the card is not about one stored instrument."""
     asof = pd.Timestamp(asof).normalize()
@@ -406,7 +425,10 @@ def for_card(p: Panel, card: dict, asof, cache: Cache, exclude=()) -> tuple[dict
                 if not np.isfinite(zt) or abs(zt) < MIN_TODAY else "no earlier day moved as far in the same direction")
     past = {"label": LABEL, "rule": RULE, "units": UNITS, "items": cases, "today": today, "note": note}
     own_dates = [x["date"] for x in cases if x["relation"] == "own"]
-    return past, chart(s, asof, own_dates)
+    ch = chart(s, asof, own_dates)
+    similar = _candidates(cache, t, zt, asof, "own", None) if np.isfinite(zt) and abs(zt) >= MIN_TODAY else []
+    ch["history"] = history(s, asof, similar, set(own_dates), t)
+    return past, ch
 
 
 def attach(cards: list[dict], p: Panel, asof, exclude=()) -> None:

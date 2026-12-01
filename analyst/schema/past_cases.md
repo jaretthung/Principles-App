@@ -15,6 +15,7 @@ past case is researched later, once, with hindsight. Until then `cause` is null,
 | `dates` | about 504 sessions (two years) of dates, oldest first, ending on the pack's day |
 | `closes` | adjusted closes on those dates, 4 significant figures |
 | `markers` | dates of the card's **own** past cases (relation `own`) that fall on the chart, to mark on the line; an older case has no marker |
+| `history` | the instrument's whole stored history up to the pack's day, **weekly** (each week's last adjusted close): `freq` ("weekly"), `units`, `dates`, `closes`, and `markers`, one per earlier day the instrument itself moved at least about as far in the same direction (the similar-move rule; every such day, not only the cases shown). A marker is `{date, point, z, case}`: `point` is the week's date on the line (the marker sits there), `z` the move in usual daily swings, `case` the past case's id `TICKER:YYYY-MM-DD` (the `case_studies` key) when it is one of the cases shown, else null. Click a marker with a `case` to open that case; one without a case has no research. About 19 bytes a week: 25 years is about 24 KB a card, at most 8 cards |
 
 `closes`, every window's `pct` and `swings`, and `outcome` all come from the same series: the stored adjusted
 close (split and dividend adjusted; the raw close where no adjusted one is stored), after the stored price
@@ -111,6 +112,9 @@ for cases the pack still marks "not researched yet". `hindsight` is always true 
 
 `past_cases.example.json` is **synthetic** (`"synthetic": true`): one card from the generated test panel.
 It shows the shape only.
+
+`web/fixtures/past-case-earnings.json` is **synthetic**: one card with planted earnings reports (a beat before the
+open, a miss after the prior close), for building `event.earnings` and `chart.history`.
 
 `web/fixtures/pack-2026-11-24.real.json` is a **real** pack: 2026-11-24 (TXN, XLV), rebuilt from stored data
 by `mca evalpacks 2026-11-24 --log-packs` (Manual tasks run 46480831387, commit 7744bc3), never saved to the

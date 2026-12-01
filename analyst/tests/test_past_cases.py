@@ -189,7 +189,7 @@ def test_only_the_major_releases_make_a_fund_day_an_event_day(semis, plants):
 # Keys added after the real fixture was captured (run 46480831387); empty again once evalpacks re-runs and the
 # fixture is refreshed. The snapshot is never edited by hand.
 ADDED_SINCE_FIXTURE = {"item": {"swing_note", "benchmark_check", "benchmark_gap"},
-                       "move": {"index_return", "net_of_index"}}
+                       "move": {"index_return", "net_of_index"}, "chart": {"history"}}
 
 
 def test_the_real_fixture_has_the_shape_the_code_builds_today(panel, plants):
@@ -201,7 +201,7 @@ def test_the_real_fixture_has_the_shape_the_code_builds_today(panel, plants):
     pack = run_day(panel, plants.chip_crash).data_pack()
     card = next(c for c in pack["cards"] if c.get("past_cases", {}).get("items"))
     for c in fixture["cards"]:
-        assert set(c["past_cases"]) == set(card["past_cases"]) and set(c["chart"]) == set(card["chart"])
+        assert set(c["past_cases"]) == set(card["past_cases"]) and set(c["chart"]) | ADDED_SINCE_FIXTURE["chart"] == set(card["chart"])
         for item in c["past_cases"]["items"]:
             built = card["past_cases"]["items"][0]
             assert set(item) | ADDED_SINCE_FIXTURE["item"] == set(built)
@@ -349,3 +349,29 @@ def test_a_release_past_case_has_no_earnings_fields(panel, plants):
                         "actual": 0.3, "expected": None}])
     got = pc._event_on(replace(p, events=ev), "XLV", d, None, own_releases=True)
     assert got["event_key"] == "CPI" and "earnings" not in got
+
+
+def test_the_long_chart_is_the_whole_history_weekly_with_every_similar_day_marked(day):
+    p, asof, cache = day
+    past, ch = _nvda(day)
+    h, s = ch["history"], cache.get("NVDA")
+    assert h["freq"] == "weekly" and len(h["dates"]) == len(h["closes"])
+    assert h["dates"][0] == str(s.close.index[0].date()) or h["dates"][0] <= str(s.close.index[6].date())
+    assert h["dates"][-1] == str(asof.date()) and h["closes"][-1] == pytest.approx(p.close["NVDA"][asof], rel=1e-3)
+    assert all(b > a for a, b in pairwise(h["dates"]))
+    days = pd.to_datetime(h["dates"])
+    assert (days.to_period("W-FRI").value_counts() == 1).all()                    # one point a week
+    # Every own similar-move day before today is marked, more than the cases shown; the shown ones name their case.
+    similar = pc._candidates(cache, "NVDA", s.z[asof], asof, "own", None)
+    assert [m["date"] for m in h["markers"]] == sorted(str(c["date"].date()) for c in similar)
+    shown = {c["date"] for c in past["items"] if c["relation"] == "own"}
+    assert len(h["markers"]) > len(shown) and shown
+    assert {m["case"] for m in h["markers"] if m["case"]} == {f"NVDA:{d}" for d in shown}
+    for m in h["markers"]:
+        assert m["point"] in h["dates"] and m["point"] >= m["date"]               # the week's point on the line
+        assert (pd.Timestamp(m["point"]) - pd.Timestamp(m["date"])).days < 7
+    # A small move has no similar days, but still the long line.
+    small = next(t for t in ("XLU", "XLP", "XLV", "TLT", "GLD")
+                 if cache.get(t) is not None and abs(cache.get(t).z[asof]) < pc.MIN_TODAY)
+    _, ch2 = pc.for_card(p, {"ticker": small, "members": [small]}, asof, cache)
+    assert ch2["history"]["markers"] == [] and ch2["history"]["dates"]

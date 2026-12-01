@@ -22,6 +22,34 @@ from mca.stats import timing
 from mca.synthetic import intraday_sessions, make_panel
 
 OUT = Path(__file__).resolve().parents[1] / "fixtures" / "briefs.json"
+EARNINGS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "past-case-earnings.json"
+
+
+def earnings_example(panel, plants) -> dict:
+    """One card's past cases and chart with stored earnings reports on its own case days: the shape of
+    event.earnings (EPS against Finnhub's estimate, and the reaction) and of chart.history. The synthetic market
+    has no calendar, so the reports are planted here: a beat before the open and a miss after the prior close."""
+    from dataclasses import replace
+
+    import pandas as pd
+
+    from mca.stats import past_cases as pc
+
+    asof = plants.chip_crash
+    p0 = panel.asof(asof)
+    own = [c for c in pc.select(p0, {"ticker": "NVDA", "members": ["NVDA"]}, asof, pc.Cache(p0))
+           if c["relation"] == "own"]
+    dates = list(p0.dates)
+    plant = [("bmo", 0, 1.10, 1.00), ("amc", -1, 0.80, 0.95)]
+    ev = pd.DataFrame([{"event_key": "EARNINGS:NVDA", "name": f"NVDA earnings (Q{i + 1} 20xx)",
+                        "date": dates[dates.index(c["date"]) + shift], "time_et": t, "ticker": "NVDA",
+                        "actual": a, "expected": e} for i, (c, (t, shift, a, e)) in enumerate(zip(own, plant))])
+    p = replace(panel, events=ev).asof(asof)
+    past, chart = pc.for_card(p, {"ticker": "NVDA", "members": ["NVDA"]}, asof, pc.Cache(p))
+    return {"synthetic": True,
+            "note": "Synthetic market; the earnings reports are planted. The shape of past_cases.items[].event.earnings "
+                    "and chart.history (analyst/schema/past_cases.md).",
+            "date": str(asof.date()), "card": {"ticker": "NVDA", "past_cases": past, "chart": chart}}
 
 
 def main() -> None:
@@ -46,6 +74,7 @@ def main() -> None:
         })
     rows.sort(key=lambda r: r["date"], reverse=True)
     OUT.write_text(json.dumps({"synthetic": True, "briefs": rows}, indent=1) + "\n")
+    EARNINGS_OUT.write_text(json.dumps(earnings_example(panel, plants), indent=1) + "\n")
     for r in rows:
         ch = r["data_pack"]["chance"]
         print(r["date"], ch["verdict"], ch["flags"], len(r["data_pack"]["cards"]))
