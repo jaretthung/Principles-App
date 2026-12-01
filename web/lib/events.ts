@@ -257,9 +257,9 @@ export const DIRECTION_WORDS: Record<string, string> = {
   hawkish: "Hawkish", dovish: "Dovish", as_expected: "As expected",
 };
 
-/** Why a sourced value is missing: the validator refused it. The value itself is never named. */
+/** Why a sourced value is missing: the validator refused it, or the verifier couldn't confirm it. Never the value. */
 export const REFUSED_TEXT: Record<string, string> = {
-  consensus: "A forecast in the news couldn’t be matched word for word to its source, so it isn’t used.",
-  guidance: "Guidance in the news couldn’t be matched word for word to its source, so it isn’t shown.",
-  fomc_tone: "A reading of the Fed’s tone in the news couldn’t be matched word for word to its source, so it isn’t shown.",
+  consensus: "A forecast in the news couldn’t be confirmed against its source, so it isn’t used.",
+  guidance: "Guidance in the news couldn’t be confirmed against its source, so it isn’t shown.",
+  fomc_tone: "A reading of the Fed’s tone in the news couldn’t be confirmed against its source, so it isn’t shown.",
 };

@@ -75,7 +75,8 @@ describe("brief-draft/5: whether it may be shown", () => {
   it("an accepted value must be whole: a listed source, a quote of at most 25 words, a number, a known direction", () => {
     const cpi = (r: Rendered) => r.explainers![0]!.code!;
     expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.source = 9; })).toContain("consensus cites a source that is not listed");
-    expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.quote = "word ".repeat(26); })).toContain("longer than 25 words");
+    expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.quote = "word ".repeat(40); })).toBe("shown");
+    expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.quote = "word ".repeat(41); })).toContain("longer than 40 words");
     expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.quote = " "; })).toContain("consensus has no quote");
     expect(why(fresh("ordinary"), (r) => { (cpi(r).consensus as unknown as { value: unknown }).value = "0.3"; }))
       .toContain("consensus has no number");
@@ -93,14 +94,39 @@ describe("brief-draft/5: whether it may be shown", () => {
     expect(why(fresh("ordinary"), (r) => { r.explainers = "none" as unknown as Rendered["explainers"]; })).toContain("explainers are not a list");
   });
 
-  it("a refusal is read from the validator's warnings by explainer and key, never by its value", () => {
+  it("a refusal, or a value the verifier couldn't confirm, is read by explainer and key, never by its value", () => {
     expect(Object.fromEntries(refusedOf([
       { where: "explainers.fomc-2026-02-25.fomc_tone", rule: "fomc_tone_refused", detail: "…" },
-      { where: "explainers.fomc-2026-02-25.fomc_tone", rule: "fomc_tone_refused", detail: "…" },
+      { where: "explainers.fomc-2026-02-25.fomc_tone", rule: "fomc_tone_unverified", detail: "…" },
+      { where: "explainers.earnings-adi-2026-02-24.guidance", rule: "guidance_unverified" },
       { where: "explainers.cpi-2026-02-25.what_happened", rule: "sourced_claim" },
       { where: "cards.x.reported", rule: "consensus_refused" },
       null,
-    ]))).toEqual({ "fomc-2026-02-25": ["fomc_tone"] });
+    ]))).toEqual({ "fomc-2026-02-25": ["fomc_tone"], "earnings-adi-2026-02-24": ["guidance"] });
+  });
+
+  it("an explainer the verifier withheld: that event reads as the pack gives it; the rest of the brief stands", () => {
+    for (const where of ["explainers.jobless-claims-2026-02-25", "explainers.jobless-claims-2026-02-25.what_happened"]) {
+      const row = fresh("ordinary");
+      (row.validator!.warnings as unknown[]).push({ where, rule: "explainer_withheld", detail: "…" });
+      // Never shown, so its words aren't held to the checks: a broken one doesn't withhold the brief.
+      row.rendered!.explainers![2]!.what_happened = [{ text: "[?]" }];
+      const w = check(row);
+      expect(w.state, where).toBe("shown");
+      if (w.state !== "shown") continue;
+      expect(w.byEvent.has("jobless-claims-2026-02-25")).toBe(false);
+      expect(w.refused.has("jobless-claims-2026-02-25")).toBe(false);
+      expect(w.byEvent.has("cpi-2026-02-25")).toBe(true);
+      const html = panel(row, "jobless-claims");
+      expect(html).not.toContain("event-written");
+      expect(html).not.toContain("event-refused");
+      expect(html).toContain("event-proxy-note");
+    }
+    // Its id is still checked: one for an event the pack doesn't have withholds the brief.
+    const row = fresh("ordinary");
+    (row.validator!.warnings as unknown[]).push({ where: "explainers.nope-2026-02-25", rule: "explainer_withheld" });
+    row.rendered!.explainers![2]!.event = "nope-2026-02-25";
+    expect(check(row).state).toBe("withheld");
   });
 });
 

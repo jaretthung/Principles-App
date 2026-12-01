@@ -75,7 +75,7 @@ test("claims say why no consensus is used, without its value; FOMC and ADI quote
   await page.goto(`${ORDINARY}${DAY}?event=jobless-claims-2026-02-25`);
   const panel = page.getByTestId("detail-panel");
   await expect(panel.getByTestId("event-refused")).toHaveText(
-    "A forecast in the news couldn’t be matched word for word to its source, so it isn’t used.",
+    "A forecast in the news couldn’t be confirmed against its source, so it isn’t used.",
   );
   await expect(panel.getByTestId("event-proxy-note")).toBeVisible();
   await expect(panel.getByTestId("event-consensus")).toHaveCount(0);

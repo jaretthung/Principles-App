@@ -306,7 +306,7 @@ const HASH = /^sha256:[0-9a-f]{64}$/;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /** At most this many words: the validator holds a quote to it (event_explainers.md, writer additions). */
-export const QUOTE_MAX_WORDS = 25;
+export const QUOTE_MAX_WORDS = 40;
 
 /** What is wrong with an accepted value (consensus, guidance or tone); none when it is null. */
 function quotedProblems(where: string, v: unknown, sources: WrittenSource[], extra: (q: Record<string, unknown>) => string | null): string[] {
@@ -330,16 +330,24 @@ function quotedProblems(where: string, v: unknown, sources: WrittenSource[], ext
  * whole, since the page prints them. A chain that cannot be joined is not a
  * problem here: that event falls back to the pack's own reading.
  */
-function explainerProblems(r: Rendered, eventIds: Set<string>, sources: WrittenSource[], byEvent: Map<string, WrittenExplainer>): string[] {
+function explainerProblems(
+  r: Rendered, eventIds: Set<string>, sources: WrittenSource[], byEvent: Map<string, WrittenExplainer>,
+  /** Explainers the verifier withheld: never shown, so only their id is checked. */
+  withheld: Set<string>,
+): string[] {
   if (r.explainers === undefined) return r.version === EXPLAINERS_VERSION ? ["it has no explainers"] : [];
   if (!Array.isArray(r.explainers)) return ["its explainers are not a list"];
   const out: string[] = [];
+  const seen = new Set<string>();
   for (const raw of r.explainers as unknown[]) {
     if (!isObj(raw)) { out.push("an explainer is not an object"); continue; }
     const e = raw as unknown as WrittenExplainer;
     const where = `explainer ${JSON.stringify(e.event)}`;
     if (typeof e.event !== "string" || !eventIds.has(e.event)) { out.push(`${where} is not one of the day's events`); continue; }
-    if (byEvent.has(e.event)) out.push(`${where} appears twice`);
+    if (seen.has(e.event)) out.push(`${where} appears twice`);
+    seen.add(e.event);
+    // Withheld by the verifier: that event shows the pack's own reading, and none of these words.
+    if (withheld.has(e.event)) continue;
     byEvent.set(e.event, e);
     // The stored render keeps only accepted values, under `code`. A raw value here is unchecked.
     for (const k of ["consensus", "guidance", "fomc_tone"]) if (raw[k] != null) out.push(`${where} carries the writer's own ${k}`);
@@ -366,17 +374,35 @@ function explainerProblems(r: Rendered, eventIds: Set<string>, sources: WrittenS
   return out;
 }
 
-/** The validator's refusals, by explainer id: a warning `explainers.<id>.<key>` with rule `<key>_refused`. */
+/** The explainer a warning is about: `where` is `explainers.<id>` or `explainers.<id>.<field>`. */
+const explainerAt = (where: string) => /^explainers\.([a-z0-9-]+)(?:\.|$)/.exec(where)?.[1] ?? null;
+
+/**
+ * The validator's and verifier's refusals, by explainer id: a warning
+ * `explainers.<id>.<key>` with rule `<key>_refused` or `<key>_unverified`.
+ * Either way the value is not shown, and the page never names it.
+ */
 export function refusedOf(warnings: unknown): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const w of Array.isArray(warnings) ? warnings : []) {
     if (!isObj(w) || typeof w.rule !== "string" || typeof w.where !== "string") continue;
-    const m = /^(consensus|guidance|fomc_tone)_refused$/.exec(w.rule);
-    const at = /^explainers\.([a-z0-9-]+)\./.exec(w.where);
-    if (!m || !at) continue;
-    const list = out.get(at[1]!) ?? [];
+    const m = /^(consensus|guidance|fomc_tone)_(?:refused|unverified)$/.exec(w.rule);
+    const id = explainerAt(w.where);
+    if (!m || !id) continue;
+    const list = out.get(id) ?? [];
     if (!list.includes(m[1]!)) list.push(m[1]!);
-    out.set(at[1]!, list);
+    out.set(id, list);
+  }
+  return out;
+}
+
+/** Explainers the verifier withheld (rule `explainer_withheld`): those events show the pack's own reading. */
+export function withheldExplainersOf(warnings: unknown): Set<string> {
+  const out = new Set<string>();
+  for (const w of Array.isArray(warnings) ? warnings : []) {
+    if (!isObj(w) || w.rule !== "explainer_withheld" || typeof w.where !== "string") continue;
+    const id = explainerAt(w.where);
+    if (id) out.add(id);
   }
   return out;
 }
@@ -448,10 +474,14 @@ export function checkWritten(
   for (const id of pack) if (!byCard.has(id)) reasons.push(`pack card ${id} has no written card`);
 
   const byEvent = new Map<string, WrittenExplainer>();
-  reasons.push(...explainerProblems(r, new Set(packEventIds), sources, byEvent));
+  const withheld = withheldExplainersOf(row.validator?.warnings);
+  reasons.push(...explainerProblems(r, new Set(packEventIds), sources, byEvent, withheld));
 
   if (reasons.length > 0) return { state: "withheld", reasons };
-  return { state: "shown", brief: r, byCard, byEvent, refused: refusedOf(row.validator?.warnings) };
+  // A withheld explainer's event reads as the pack gives it: no words, and no line about refused values.
+  const refused = refusedOf(row.validator?.warnings);
+  for (const id of withheld) refused.delete(id);
+  return { state: "shown", brief: r, byCard, byEvent, refused };
 }
 
 /** A cause's kind, as a small label. None for none_found: the basis already says "No cause found". */

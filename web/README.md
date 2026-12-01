@@ -217,12 +217,16 @@ check, the day page shows:
   - every judged verdict says what it is read against ("read against the
     consensus", "the proxy", or the provider's estimate), and a fired guard
     makes every step "not judged", enforced by the page as well as by code;
-  - a value the validator refused (`<key>_refused` in its warnings) gets one
-    quiet line saying it couldn't be matched to its source, never the value.
+  - a value the validator refused or the verifier couldn't confirm
+    (`<key>_refused` or `<key>_unverified` in the warnings) gets one quiet
+    line saying it couldn't be confirmed against its source, never the value;
+  - an explainer the verifier withheld (`explainer_withheld`) shows nothing of
+    the writer's: that event reads as the pack gives it (stage 1), and the
+    rest of the brief stands.
 
   An explainer for an event the pack doesn't have (or withheld), one written
   twice, words that fail to render, an accepted value that isn't whole (a
-  listed source, a quote of at most 25 words, a number, a known direction), or
+  listed source, a quote of at most 40 words, a number, a known direction), or
   a source `about` something not in the brief withholds the whole brief.
 
 A cause, the day's or a card's, is drawn in two blocks that never mix:
