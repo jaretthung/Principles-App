@@ -537,12 +537,14 @@ WATCH_FROM = date(2026, 11, 27)  # the first day the daily job was meant to save
 
 
 def watchdog(store: Store, now: datetime | None = None, log_fn=print, late_final: bool = False,
-             since: date = WATCH_FROM) -> int:
+             since: date = WATCH_FROM, briefs: bool = False) -> int:
     """Every Daily close run ends with this, whatever its gate decided: are the last WATCH_DAYS NYSE trading
     days (before today's New York date, and not before `since`) saved complete? For each that is not, print
     a GitHub ::error:: naming the day and the by-hand command, and return 1, so a missed or incomplete day
     keeps the runs red for a week, not only the next one. `late_final`: this run is the last schedule entry
-    and started after midnight in New York, so it did not finalise yesterday."""
+    and started after midnight in New York, so it did not finalise yesterday. `briefs` (the writer is on): also
+    warn, without changing the exit status or spending anything, for each of those days saved complete that has
+    no brief (unwritten)."""
     today = today_et(now)
     prev = clock.previous_trading_day(today)
     days, d = [], today
@@ -555,6 +557,8 @@ def watchdog(store: Store, now: datetime | None = None, log_fn=print, late_final
         log_fn(f"Watchdog: no trading day to check before {today} and from {since}.")
         return 0
     bad = [(d, st) for d in days if (st := store.day_status(d)) != "complete"]
+    if briefs:
+        unwritten(store, [d for d in days if d not in dict(bad)], log_fn)
     if not bad:
         log_fn(f"Watchdog: {prev}, the previous trading day, is saved complete." if days == [prev] else
                f"Watchdog: the last {len(days)} trading days, {days[-1]} to {prev}, are saved complete.")
@@ -567,6 +571,28 @@ def watchdog(store: Store, now: datetime | None = None, log_fn=print, late_final
         log_fn(f"::error::{d}: {which} is {what}. {late}Run Actions > Daily close > Run workflow with date {d} "
                f"(or `mca run --date {d}`). Exiting 1 so this run shows red.")
     return 1
+
+
+def unwritten(store: Store, days: list[date], log_fn=print) -> list[date]:
+    """Days saved complete with no brief rendered from the pack stored now (the run timed out after saving, or
+    the writer step was cancelled). A ::warning:: each, with the paid nightly attempts already used: a report
+    for a by-hand `write`, never a retry. Returns those days."""
+    from .brief.nightly import MAX_PAID_PER_DAY
+    from .store import effective_usage
+
+    if not (hasattr(store, "brief_state") and store.has_brief_columns()):
+        return []
+    out = []
+    for d in days:
+        state = store.brief_state(d)
+        if state and state.get("rendered"):
+            continue
+        paid = [u for u in effective_usage((state or {}).get("usage"))
+                if u.get("run", "nightly") == "nightly" and float(u.get("cost_usd") or 0) > 0]
+        log_fn(f"::warning::{d}: pack saved complete, no brief; paid attempts used {len(paid)} of "
+               f"{MAX_PAID_PER_DAY}. Nothing writes it automatically: dispatch `write {d}` by hand if wanted.")
+        out.append(d)
+    return out
 
 
 def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: Path | None = None, log_fn=print,
