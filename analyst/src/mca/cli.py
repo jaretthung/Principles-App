@@ -55,7 +55,9 @@ def cmd_run(a, s, env=os.environ):
 
 
 def cmd_watchdog(a, s):
-    return jobs.watchdog(_store(s), late_final=a.late_final)
+    from .brief import nightly
+
+    return jobs.watchdog(_store(s), late_final=a.late_final, briefs=nightly.enabled())
 
 
 def cmd_analyse(a, s):

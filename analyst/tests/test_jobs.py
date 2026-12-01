@@ -867,6 +867,62 @@ def test_the_watchdog_checks_nothing_before_the_first_day_the_job_saved():
     assert jobs.WATCH_FROM == date(2026, 11, 27) and jobs.WATCH_DAYS == 5
 
 
+class _Briefs(_Status):
+    def __init__(self, statuses, briefs):
+        super().__init__(statuses)
+        self.briefs = briefs
+
+    def has_brief_columns(self):
+        return True
+
+    def brief_state(self, day):
+        return self.briefs.get(day)
+
+
+def test_the_watchdog_reports_a_day_saved_complete_with_no_brief_and_sends_nothing():
+    """The planner, 2026-12-01: a run that timed out after saving leaves the day without a brief. With the writer
+    on, the watchdog warns (exit status unchanged) and names the paid attempts used, for a by-hand `write`."""
+    now = datetime(2026, 12, 8, 23, 15, tzinfo=UTC)          # Tuesday 18:15 EST: 12-01 to 12-07 checked
+    week = [date(2026, 12, 7), date(2026, 12, 4), date(2026, 12, 3), date(2026, 12, 2), date(2026, 12, 1)]
+    paid = {"run": "nightly", "cost_usd": 1.2}
+    briefs = {date(2026, 12, 7): {"status": "validated", "rendered": True, "usage": [paid]},
+              date(2026, 12, 4): {"status": "validated", "rendered": True, "usage": []},       # written by code
+              date(2026, 12, 3): {"status": None, "rendered": False, "usage": [paid, {"run": "nightly",
+                                                                                      "cost_usd": 0.0}]},
+              date(2026, 12, 2): {"status": "validated", "rendered": False, "usage": [paid, paid]},  # old pack's
+              }                                                                        # 12-01: no row at all
+    store = _Briefs({d: "complete" for d in week}, briefs)
+    lines = []
+    assert jobs.watchdog(store, now, lines.append, briefs=True) == 0                   # report only: still green
+    warned = [x for x in lines if x.startswith("::warning::")]
+    assert warned == [f"::warning::{d}: pack saved complete, no brief; paid attempts used {n} of 2. Nothing writes "
+                      f"it automatically: dispatch `write {d}` by hand if wanted." for d, n in
+                      (("2026-12-03", 1), ("2026-12-02", 2), ("2026-12-01", 0))]
+    assert lines[-1].startswith("Watchdog: the last 5 trading days")
+    # A day not saved complete is the ::error:: line's, not a brief warning; the writer off: no brief lines.
+    store = _Briefs({**{d: "complete" for d in week}, date(2026, 12, 3): None}, briefs)
+    lines = []
+    assert jobs.watchdog(store, now, lines.append, briefs=True) == 1
+    assert not any("2026-12-03: pack saved" in x for x in lines) and any("::error::2026-12-03" in x for x in lines)
+    lines = []
+    assert jobs.watchdog(_Briefs({d: "complete" for d in week}, {}), now, lines.append) == 0
+    assert not any("warning" in x for x in lines)
+
+
+def test_the_watchdog_command_warns_on_unwritten_briefs_only_with_the_writer_on(tmp_path, monkeypatch, capsys):
+    from mca import cli
+
+    monkeypatch.setenv("MCA_CACHE_DIR", str(tmp_path))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(jobs, "today_et", lambda now=None: date(2026, 11, 30))
+    monkeypatch.setattr(CacheStore, "day_status", lambda self, d: "complete")
+    monkeypatch.delenv("MCA_WRITER", raising=False)
+    assert cli.main(["watchdog"]) == 0 and "no brief" not in capsys.readouterr().out
+    monkeypatch.setenv("MCA_WRITER", "on")
+    assert cli.main(["watchdog"]) == 0
+    assert "::warning::2026-11-27: pack saved complete, no brief; paid attempts used 0 of 2" in capsys.readouterr().out
+
+
 def test_the_watchdog_command_reads_only_the_day_status(tmp_path, monkeypatch, capsys):
     from mca import cli
     monkeypatch.setenv("MCA_CACHE_DIR", str(tmp_path))

@@ -113,8 +113,11 @@ jobs:
           retention-days: 30
       # Last, on every run (gated out, failed or not): the previous NYSE trading day must be saved
       # complete. Last rather than first, so a run by hand that repairs that day ends green.
+      # With MCA_WRITER "on" it also warns (exit status unchanged, nothing sent) for a day saved complete
+      # with no brief, naming the paid attempts used, so the brief can be written by hand.
       - name: Watchdog, the last 5 trading days are saved complete
         if: always()
         env:
           WATCH_ARGS: ${{ steps.gate.outputs.watch_args }}
+          MCA_WRITER: ${{ vars.MCA_WRITER }}
         run: .venv/bin/mca watchdog $WATCH_ARGS
