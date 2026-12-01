@@ -123,6 +123,7 @@ It shows the shape only.
 open, a miss after the prior close), for building `event.earnings` and `chart.history`.
 
 `web/fixtures/pack-2026-11-24.real.json` is a **real** pack: 2026-11-24 (TXN, XLV), rebuilt from stored data
-by `mca evalpacks 2026-11-24 --log-packs` (Manual tasks run 46480831387, commit 7744bc3), never saved to the
+by `mca evalpacks 2026-11-24 --log-packs` (Manual tasks run 46553781292, commit d23c74d; it carries
+`chart.history` and `event_explainers`), never saved to the
 store. Use it to draw the charts and the past-case list with real dates and prices. It is a snapshot: a
 later code change can make a fresh pack differ.
