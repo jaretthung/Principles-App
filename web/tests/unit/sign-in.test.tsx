@@ -175,6 +175,82 @@ describe("the gate (lib/auth.ts)", () => {
   });
 });
 
+// ---------- Live written briefs: the row as the briefs table stores it ----------
+
+describe("a live day's written brief", () => {
+  const saved = { ...process.env };
+  let selected = "";
+  function serve(row: Record<string, unknown> | null) {
+    const maybeSingle = vi.fn(async () => ({ data: row, error: null }));
+    from.mockImplementation(() => ({
+      select: (cols: string) => { selected = cols; return { eq: () => ({ maybeSingle }) }; },
+    }));
+  }
+  // A row of the real shape: briefs.date, status, pack_hash, data_pack, rendered, validator
+  // (migration 0400), written by the model, with no gists on its sources.
+  async function realRow(over: { rendered?: Record<string, unknown> | null; pack_hash?: string | null } = {}) {
+    const packs = (await import("@/fixtures/briefs.json")).default.briefs;
+    const samples = (await import("@/fixtures/rendered-briefs.json")).default.briefs;
+    const pack = packs.find((b) => b.date === "2024-10-11")!;
+    const sample = samples.find((b) => b.date === "2024-10-11")!;
+    const rendered = {
+      ...sample.rendered, written_by: "model", fallback_reason: null,
+      sources: sample.rendered.sources.map((x) => ({ ...x, gist: null })),
+    };
+    return {
+      date: "2024-10-11", status: "validated", pack_hash: pack.pack_hash, data_pack: pack.data_pack,
+      rendered: "rendered" in over ? over.rendered : rendered,
+      validator: { ok: true, errors: [], warnings: [] },
+      ...("pack_hash" in over ? { pack_hash: over.pack_hash } : {}),
+    };
+  }
+  beforeEach(() => {
+    vi.resetModules();
+    getClaims.mockReset(); from.mockReset(); headerStore.clear();
+    process.env = { ...saved, ...LIVE };
+    getClaims.mockResolvedValue({ data: { claims: { sub: "u1", email: "me@example.com" } }, error: null });
+  });
+  afterEach(() => { process.env = { ...saved }; });
+
+  it("is read with its pack hash and shown when it passes the checks", async () => {
+    const row = await realRow();
+    serve(row);
+    const { getBrief } = await import("@/lib/briefs");
+    const { checkWritten } = await import("@/lib/written");
+    const { cardId } = await import("@/lib/describe");
+    const brief = (await getBrief("2024-10-11"))!;
+    expect(selected).toBe("date,status,pack_hash,data_pack,rendered,validator");
+    expect(brief.pack_hash).toBe(row.pack_hash);
+    expect(brief.written).toMatchObject({ date: "2024-10-11", pack_hash: row.pack_hash, validator: { ok: true } });
+    const w = checkWritten(brief.written, brief.date, brief.data_pack.cards.map(cardId), brief.pack_hash);
+    expect(w.state === "withheld" ? w.reasons : []).toEqual([]);
+    expect(w.state).toBe("shown");
+  });
+
+  it("is no brief when the row has none yet", async () => {
+    serve(await realRow({ rendered: null }));
+    const { getBrief } = await import("@/lib/briefs");
+    expect((await getBrief("2024-10-11"))!.written).toBeNull();
+  });
+
+  it("is withheld, with the reason, when its version is unknown or it was rendered from another pack", async () => {
+    const { checkWritten } = await import("@/lib/written");
+    const { cardId } = await import("@/lib/describe");
+    const base = await realRow();
+    for (const [row, reason] of [
+      [await realRow({ rendered: { ...(base.rendered as object), version: "brief-draft/9" } }), 'its shape version "brief-draft/9" is not known'],
+      [await realRow({ pack_hash: `sha256:${"0".repeat(64)}` }), "rendered.pack_hash differs from the pack's"],
+    ] as const) {
+      vi.resetModules();
+      serve(row);
+      const { getBrief } = await import("@/lib/briefs");
+      const brief = (await getBrief("2024-10-11"))!;
+      const w = checkWritten(brief.written, brief.date, brief.data_pack.cards.map(cardId), brief.pack_hash);
+      expect(w).toMatchObject({ state: "withheld", reasons: expect.arrayContaining([reason]) });
+    }
+  });
+});
+
 // ---------- Step 1: asking for a code ----------
 
 describe("asking for a code", () => {

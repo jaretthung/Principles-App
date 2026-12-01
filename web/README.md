@@ -207,9 +207,13 @@ brief, the page is exactly the statistics-only page.
   The reasons go to the server log, not the page.
 - **Synthetic sources say so, one by one.** A source with `synthetic: true` is
   tagged "Synthetic example"; the mark comes from the source, not from the file.
-- **Live mode has no written brief yet.** The `briefs` table has no column for
-  it, so the live query does not ask for one. The one place to switch it on is
-  marked `SWITCH: live written briefs` in `lib/briefs.ts`.
+- **Live mode reads the written brief from the `briefs` row** (migration
+  0400): `getBrief` selects `date, status, pack_hash, data_pack, rendered,
+  validator` and passes the row through unchanged (`liveWritten` in
+  `lib/briefs.ts`); the checks above decide whether it is shown. A live day
+  whose `rendered` is still null reads as statistics only, with no notice.
+  The end-to-end stand-in serves the sample written briefs that way, with
+  2023-12-19 left unwritten.
 
 Beside the brief, from the data pack:
 

@@ -58,21 +58,24 @@ async function fixtureWritten(date: string): Promise<WrittenRow | null> {
 }
 
 /*
- * ---- SWITCH: live written briefs ----------------------------------------
- * The `briefs` table has no rendered-brief column yet (its migration is
- * written later and not applied), so live days have no written brief and the
- * live query must not select one. When the columns exist:
- *   1. add them to LIVE_BRIEF_SELECT: "date,status,pack_hash,data_pack,rendered,validator";
- *   2. return them from liveWritten() as a WrittenRow, and pass pack_hash on
- *      the Brief, since the brief is shown only when rendered.pack_hash
- *      equals it.
- * lib/written.ts still decides whether it may be shown.
+ * Live written briefs (migration 0400: `rendered`, `validator`, `pack_hash` on
+ * `briefs`). The row is passed through as stored; lib/written.ts decides
+ * whether it may be shown, and shows it only when rendered.pack_hash equals
+ * the pack's stored hash.
  */
-const LIVE_BRIEF_SELECT = "date,status,data_pack";
-function liveWritten(_row: Record<string, unknown>): WrittenRow | null {
-  return null;
+const LIVE_BRIEF_SELECT = "date,status,pack_hash,data_pack,rendered,validator";
+export function liveWritten(row: Record<string, unknown>): WrittenRow | null {
+  const rendered = row.rendered;
+  if (!rendered || typeof rendered !== "object" || Array.isArray(rendered)) return null;
+  const validator = row.validator && typeof row.validator === "object" && !Array.isArray(row.validator)
+    ? (row.validator as WrittenRow["validator"]) : null;
+  return {
+    date: String(row.date),
+    pack_hash: typeof row.pack_hash === "string" ? row.pack_hash : null,
+    rendered: rendered as WrittenRow["rendered"],
+    validator,
+  };
 }
-/* ---- end SWITCH --------------------------------------------------------- */
 
 // PostgREST JSON-path select: the list never pulls whole data packs.
 const SUMMARY_SELECT = [
@@ -113,7 +116,11 @@ export async function getBrief(date: string): Promise<Brief | null> {
     if (error) throw new Error(`Could not load ${date}: ${error.message}`);
     if (!data) return null;
     const row = data as unknown as Brief & Record<string, unknown>;
-    return { date: row.date, status: row.status, data_pack: row.data_pack, written: liveWritten(row) };
+    return {
+      date: row.date, status: row.status, data_pack: row.data_pack,
+      pack_hash: typeof row.pack_hash === "string" ? row.pack_hash : null,
+      written: liveWritten(row),
+    };
   }
   const brief = (await fixtureBriefs()).find((b) => b.date === date);
   return brief ? { ...brief, written: await fixtureWritten(date) } : null;
