@@ -104,8 +104,8 @@ export function CardTile({ card, rank, written, withheld = false, date }: CardPr
  * market and how much its own. The headings start at h2, the panel's own.
  *
  * With "hide the explanation" on, the cause's place shows the bar that holds
- * it back, and the history and the evidence wait quietly behind gates that
- * open with the first.
+ * it back, and the evidence waits quietly behind a second gate that opens
+ * with the first. History stays in view: it is a base rate for the call.
  */
 export function CardDetail({ card, rank, status, written, withheld = false, date, call, caseParam }: CardProps & {
   date: string;
@@ -157,9 +157,13 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         )}
       </WhyGate>
 
-      {/* History: the closest past days one by one, then what followed every matching day. */}
+      {/*
+        History: the closest past days one by one, then what followed every
+        matching day. These are base rates, what a forecaster should use, so
+        they show even while today's explanation is held back for a call.
+      */}
       {(card.past_cases || card.similar_trigger) && (
-        <WhyGate date={date} revealKey={cardId(card)} bar={false} testId="why-gate-history">
+        <div className="card__history" data-testid="card-history">
           {card.past_cases && (
             <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam} />
           )}
@@ -174,7 +178,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
               afterChart={Boolean(card.past_cases?.items.length)}
             />
           )}
-        </WhyGate>
+        </div>
       )}
 
       <section className="card__numbers" aria-labelledby={`${id}-move`} data-testid="card-numbers">

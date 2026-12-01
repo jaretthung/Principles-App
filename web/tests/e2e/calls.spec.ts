@@ -23,7 +23,7 @@ test("a card's panel puts the cause first, then the move, your call, and the evi
   const order = await page.evaluate(() => {
     const all = [...document.querySelectorAll("dialog *")];
     const at = (sel: string) => all.indexOf(document.querySelector(`dialog ${sel}`)!);
-    return ["[data-testid=why-gate]", "[data-testid=why-gate-history]", "[data-testid=card-numbers]", "[data-testid=your-call]", "[data-testid=why-gate-more]"].map(at);
+    return ["[data-testid=why-gate]", "[data-testid=card-history]", "[data-testid=card-numbers]", "[data-testid=your-call]", "[data-testid=why-gate-more]"].map(at);
   });
   expect(order.every((i) => i >= 0)).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -51,6 +51,9 @@ test("hiding the explanation is remembered, hides the tiles' cause lines too, an
   await panel.getByTestId("hide-why").check();
   await expect(panel.getByText("Explanation hidden until you record a call.")).toBeVisible();
   await expect(panel.getByTestId("cause-candidates")).toBeHidden();
+  // History is a base rate for the call: it stays in view.
+  await expect(panel.getByTestId("past-cases").getByRole("heading", { name: "Similar past days" })).toBeVisible();
+  await expect(panel.getByTestId("similar-trigger")).toBeVisible();
   await expectNoA11yViolations(page);
 
   // Remembered on the next visit, before anything paints: the tiles' causes and the day's own wait too.

@@ -136,6 +136,8 @@ sent.
   shows "Explanation hidden until you record a call." with a "Show it"
   button. Recording a call opens that card's explanation and the day's, and
   the reveal is remembered for that day. Without JavaScript nothing is hidden.
+  History (similar past days and what followed every matching day) stays in
+  view: it is a base rate, which is what a call should lean on.
 
 "Your calls" (`/calls`) lists every call newest first, each with its start,
 its close and its result ("Not started yet" and "Waiting for the close" until
