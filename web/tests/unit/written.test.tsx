@@ -105,6 +105,8 @@ describe("whether a written brief may be shown", () => {
     ["a card has no basis label", (r: WrittenRow) => { r.rendered!.cards[0]!.basis_text = " "; }, /no basis label/],
     ["the headline is empty", (r: WrittenRow) => { r.rendered!.headline = []; }, /headline is empty/],
     ["a card appears twice", (r: WrittenRow) => { r.rendered!.cards.push(structuredClone(r.rendered!.cards[0]!)); }, /appears twice/],
+    ["a card is null", (r: WrittenRow) => { (r.rendered!.cards as unknown[]).push(null); }, /a card is not an object/],
+    ["a card is a string", (r: WrittenRow) => { (r.rendered!.cards as unknown[]).push("card"); }, /a card is not an object/],
   ])("withheld when %s", (_name, mutate, reason) => {
     const row = rowOf(date);
     mutate(row);

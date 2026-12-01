@@ -292,6 +292,8 @@ export function checkWritten(
   if (!Array.isArray(r.cards)) reasons.push("its cards are not a list");
   const byCard = new Map<string, WrittenCard>();
   for (const c of cards) {
+    // A null or a stray value in the list withholds the brief; it must never throw.
+    if (!c || typeof c !== "object" || Array.isArray(c)) { reasons.push("a card is not an object"); continue; }
     if (byCard.has(c.id)) reasons.push(`card ${c.id} appears twice`);
     byCard.set(c.id, c);
     reasons.push(...causeProblems(`card ${c.id}`, c, sources));
