@@ -50,6 +50,7 @@ class Store(Protocol):
     def upsert_prices(self, df: pd.DataFrame) -> None: ...
     def upsert_intraday(self, ticker: str, df: pd.DataFrame) -> None: ...
     def upsert_macro(self, df: pd.DataFrame) -> None: ...
+    def macro_stored(self, names) -> set[str]: ...
     def upsert_events(self, df: pd.DataFrame) -> None: ...
     def instruments(self) -> pd.DataFrame: ...
     def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame: ...
@@ -286,6 +287,11 @@ class CacheStore:
 
     def upsert_macro(self, df: pd.DataFrame) -> None:
         self._merge("macro", df, ["series", "date"], MACRO_COLS)
+
+    def macro_stored(self, names) -> set[str]:
+        """Which of `names` have at least one stored row."""
+        m = self._read("macro", MACRO_COLS)
+        return set(names) & set(m["series"]) if not m.empty else set()
 
     def upsert_events(self, df: pd.DataFrame) -> None:
         x = df.copy()
@@ -547,6 +553,12 @@ class PgStore:
         x = df.copy()
         x["date"] = pd.to_datetime(x["date"]).dt.date
         self._copy_upsert("macro_series", MACRO_COLS, self._rows(x, MACRO_COLS), ["series", "date"])
+
+    def macro_stored(self, names) -> set[str]:
+        """Which of `names` have at least one stored row (one index probe each)."""
+        f = self._frame("select s from unnest(%s::text[]) as s "
+                        "where exists (select 1 from macro_series m where m.series = s)", (list(names),))
+        return set(f["s"]) if not f.empty else set()
 
     def upsert_events(self, df: pd.DataFrame) -> None:
         x = df.copy()
