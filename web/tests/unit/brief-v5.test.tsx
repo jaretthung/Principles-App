@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import v5 from "@/fixtures/rendered-briefs-v5.json";
 import type { Card, DataPack, EventExplainer, EventExplainers } from "@/lib/types";
 import { checkWritten, refusedOf, type Rendered, type WrittenRow } from "@/lib/written";
-import { CONSENSUS_TODAY_TEXT, PROXY_TODAY_TEXT, REFUSED_TEXT, explainersOf, joinSteps, readEvent } from "@/lib/events";
+import { CONSENSUS_TODAY_TEXT, PROXY_TODAY_TEXT, REFUSED_TEXT, TONE_TODAY_TEXT, basisTag, explainersOf, joinSteps, readEvent } from "@/lib/events";
 import { cardId } from "@/lib/describe";
 import { EventDetail } from "@/components/EventDetail";
 import { EventsBand } from "@/components/EventsBand";
@@ -72,7 +72,7 @@ describe("brief-draft/5: whether it may be shown", () => {
     }
   });
 
-  it("an accepted value must be whole: a listed source, a quote of at most 25 words, a number, a known direction", () => {
+  it("an accepted value must be whole: a listed source, a quote of at most 40 words and 400 characters, a number, a known direction", () => {
     const cpi = (r: Rendered) => r.explainers![0]!.code!;
     expect(why(fresh("ordinary"), (r) => { cpi(r).consensus!.source = 9; })).toContain("consensus cites a source that is not listed");
     // Whole sentences are quoted: at most 40 words and at most 400 characters, as the analyst's schema has it.
@@ -223,6 +223,36 @@ describe("brief-draft/5: each event as read", () => {
     expect(read(fresh("ordinary"), "earnings-adi").reading.guidance).toMatchObject({ direction: "raised", source: 4 });
     expect(read(fresh("ordinary"), "fomc").reading.tone).toMatchObject({ direction: "hawkish", source: 3 });
   });
+
+  it("FOMC read against the accepted tone: code's label and verdicts, tagged with the tone", () => {
+    const { e, reading } = read(fresh("ordinary"), "fomc");
+    expect(e.expectations?.basis).toBe("none");
+    expect(reading.basis).toBe("tone");
+    expect(reading.consensus).toBeNull();
+    expect(reading.direction?.label).toBe("more hawkish than expected");
+    const v = Object.fromEntries(reading.steps.filter((s) => s.instrument).map((s) => [s.instrument, s.verdict]));
+    expect(v).toEqual({ DGS2: "fits", UUP: "against", TLT: "not_judged", QQQ: "fits", GLD: "flat", SPY: "fits" });
+    expect(basisTag(reading, e)).toBe("read against the news’s reading of the Fed’s tone");
+  });
+
+  it("FOMC on the guard's day: a tone has no size, so the guard wins and every step is not judged", () => {
+    const { reading } = read(fresh("guard"), "fomc");
+    expect(reading.basis).toBe("tone");
+    expect(reading.guard).toMatchObject({ fired: true, measure: "fomc_tone", value: null });
+    expect(new Set(reading.steps.filter((s) => s.instrument).map((s) => s.verdict))).toEqual(new Set(["not_judged"]));
+  });
+
+  it("a tone basis without an accepted tone, or steps that don't join: the pack's own reading stands", () => {
+    const dropped = fresh("ordinary");
+    dropped.rendered!.explainers![3]!.code!.fomc_tone = null;
+    expect(read(dropped, "fomc").reading.basis).toBe("none");
+    const unjoined = fresh("ordinary");
+    unjoined.rendered!.explainers![3]!.code!.steps!.reverse();
+    const r = read(unjoined, "fomc").reading;
+    expect(r.basis).toBe("none");
+    expect(r.direction?.label ?? null).not.toBe("more hawkish than expected");
+    expect(new Set(r.steps.filter((s) => s.instrument && s.verdict !== "not_judged").map((s) => s.verdict))).toEqual(new Set());
+  });
 });
 
 describe("brief-draft/5: the panel and the band", () => {
@@ -266,6 +296,15 @@ describe("brief-draft/5: the panel and the band", () => {
   it("FOMC: the tone the news read, quoted; ADI: its guidance, quoted, with the estimate it beat", () => {
     expect(text(panel(fresh("ordinary"), "fomc")))
       .toContain("Tone, as the news read it: Hawkish. In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead. [3]");
+    // The tone is the basis: it comes before code's reading, the note says so, and judged verdicts carry its tag.
+    const fomcHtml = panel(fresh("ordinary"), "fomc");
+    expect(fomcHtml.indexOf('data-testid="event-tone"')).toBeLessThan(fomcHtml.indexOf('data-testid="event-direction"'));
+    const fomc = text(fomcHtml);
+    expect(fomc).toContain("Hawkish. In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead. [3] More hawkish than expected");
+    expect(fomc).toContain(TONE_TODAY_TEXT);
+    expect(fomc).not.toContain("Not read against anything");
+    expect(fomc).not.toContain(PROXY_TODAY_TEXT);
+    expect(fomc).toContain("went the other way (read against the news’s reading of the Fed’s tone)");
     const adiHtml = panel(fresh("ordinary"), "earnings-adi");
     // The result first, then the guidance the news reported.
     expect(adiHtml.indexOf('data-testid="event-direction"')).toBeLessThan(adiHtml.indexOf('data-testid="event-guidance"'));
@@ -296,6 +335,7 @@ describe("brief-draft/5: the panel and the band", () => {
     expect(line("jobless-claims-2026-02-25")).toContain("naive proxy, not a consensus forecast");
     // What code accepted from the news: ADI's guidance after its result; the Fed's tone on its own line.
     expect(line("earnings-adi-2026-02-24")).toContain("Beat Finnhub's estimate : EPS $2.10; Finnhub's EPS estimate $1.95 ; guidance raised");
-    expect(line("fomc-2026-02-25")).toContain("Tone, as the news read it: hawkish");
+    // FOMC: code's label read against the tone, then the tone itself.
+    expect(line("fomc-2026-02-25")).toContain("More hawkish than expected ; tone, as the news read it: hawkish");
   });
 });
