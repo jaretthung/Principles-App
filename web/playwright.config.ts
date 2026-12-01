@@ -6,18 +6,23 @@ import { defineConfig, devices } from "@playwright/test";
 //   3102  live mode with a setting missing (must refuse to show anything)
 //   3103  fixtures, with the sample brief withheld for renderer problems
 //   3104  fixtures, with the sample brief withheld for validator errors
+//   3105  fixtures, with a brief-draft/5 sample: the writer's words on the day's events
+//   3106  fixtures, the same on a day the size guard fired
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
 const WITHHELD_RENDER = 3103;
 const WITHHELD_VALIDATOR = 3104;
+const V5_ORDINARY = 3105;
+const V5_GUARD = 3106;
 const MOCK = 54399;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
 const narrow = { ...devices["Desktop Chrome"], viewport: { width: 320, height: 720 } };
 const LIVE_SPEC = /(sign-in|calls-live|case-studies-live|events-live|google-live)\.spec\.ts/;
 const WITHHELD_SPEC = /withheld\.spec\.ts/;
-const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC];
+const V5_SPEC = /brief-v5\.spec\.ts/;
+const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC, V5_SPEC];
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -34,6 +39,10 @@ export default defineConfig({
     // withheld.spec.ts names its two servers itself.
     { name: "withheld-desktop", testMatch: WITHHELD_SPEC, use: desktop },
     { name: "withheld-320", testMatch: WITHHELD_SPEC, use: narrow },
+    // brief-v5.spec.ts names its two servers itself.
+    { name: "v5-desktop", testMatch: V5_SPEC, use: desktop },
+    { name: "v5-320", testMatch: V5_SPEC, use: narrow },
+    { name: "v5-dark", testMatch: V5_SPEC, use: { ...desktop, colorScheme: "dark" } },
   ],
   // Started in order: the first builds the app, the others reuse that build.
   webServer: [
@@ -68,7 +77,10 @@ export default defineConfig({
       env: { MCA_DATA_SOURCE: "supabase" },
       reuseExistingServer: !process.env.CI,
     },
-    ...([[WITHHELD_RENDER, "render_problems"], [WITHHELD_VALIDATOR, "validator_errors"]] as const).map(([port, sample]) => ({
+    ...([
+      [WITHHELD_RENDER, "render_problems"], [WITHHELD_VALIDATOR, "validator_errors"],
+      [V5_ORDINARY, "v5_ordinary"], [V5_GUARD, "v5_guard"],
+    ] as const).map(([port, sample]) => ({
       command: `npx next start -p ${port}`,
       url: `http://localhost:${port}/days`,
       env: { MCA_DATA_SOURCE: "fixtures", MCA_WRITTEN_SAMPLE: sample },
