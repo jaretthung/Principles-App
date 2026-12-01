@@ -214,7 +214,7 @@ describe("similar trigger and range rows", () => {
   it("below ten cases draws no range: dates and plain counts instead, and labels a volume card's price trigger", () => {
     const trigger = { rule: "days when LQD fell at least 5.7 typical daily moves", dates: [...nine].reverse(), outcomes };
     const html = renderToStaticMarkup(<SimilarTrigger trigger={trigger} subject="LQD" check="volume" headingId="t" />);
-    expect(html).toContain("The price also moved sharply");
+    expect(html).toContain("What usually followed days the price also moved sharply (all matching days)");
     expect(html).toContain("Days when LQD fell at least 5.7 typical daily moves: 9 past days since 2011, most recent Nov 14, 2023.");
     expect(html).toContain("Only 9 past cases. Too few to lean on, so no range is drawn.");
     expect(html).not.toContain("range-rows");
@@ -258,7 +258,7 @@ describe("similar trigger and range rows", () => {
     const html = renderToStaticMarkup(
       <SimilarTrigger trigger={{ rule: "days when HD rose", dates: ["2010-12-06"], outcomes: many }} subject="HD" check="own_way" headingId="t" />,
     );
-    expect(html).toContain("Past days like this");
+    expect(html).toContain("What usually followed days like this (all matching days)");
     expect(html).not.toContain("Too few");
   });
 });
@@ -321,12 +321,12 @@ describe("evidence says whether it explains the flag", () => {
   it("shows a size card's split and trigger as explaining the flag", () => {
     const html = renderToStaticMarkup(<CardView card={card("size-acn")} rank={1} status="stats_only" date="2024-07-16" />);
     expect(html).toContain("Where the move came from");
-    expect(html).toContain("Past days like this");
+    expect(html).toContain("What usually followed days like this (all matching days)");
     expect(html).not.toContain("for context");
   });
   it("labels a volume card's price trigger as context", () => {
     const html = renderToStaticMarkup(<CardView card={card("volume-lqd")} rank={1} status="stats_only" date="2024-07-16" />);
-    expect(html).toContain("The price also moved sharply, for context");
+    expect(html).toContain("What usually followed days the price also moved sharply (all matching days), for context");
     expect(html).toContain("What was flagged: today’s trading volume.");
   });
   it("names the split's different method once on a went-its-own-way card", () => {

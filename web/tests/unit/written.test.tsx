@@ -105,6 +105,8 @@ describe("whether a written brief may be shown", () => {
     ["a card has no basis label", (r: WrittenRow) => { r.rendered!.cards[0]!.basis_text = " "; }, /no basis label/],
     ["the headline is empty", (r: WrittenRow) => { r.rendered!.headline = []; }, /headline is empty/],
     ["a card appears twice", (r: WrittenRow) => { r.rendered!.cards.push(structuredClone(r.rendered!.cards[0]!)); }, /appears twice/],
+    ["a card is null", (r: WrittenRow) => { (r.rendered!.cards as unknown[]).push(null); }, /a card is not an object/],
+    ["a card is a string", (r: WrittenRow) => { (r.rendered!.cards as unknown[]).push("card"); }, /a card is not an object/],
   ])("withheld when %s", (_name, mutate, reason) => {
     const row = rowOf(date);
     mutate(row);
@@ -216,13 +218,21 @@ describe("the written brief on the page", () => {
     expect(end).not.toContain(`“${gist}”`);
     expect(html(<BriefEnd brief={r} />)).not.toContain("source-gist");
 
-    // A cause that cites source 1 lists its gist once, numbered as the text cites it.
+    // A cause that cites source 1 lists it once, linked and numbered as the text cites it, with its gist.
     const citing = v4.cards.find((c) => [c.reported, c.channel, c.reading].flat().some((s) => s.format === "source" && s.value === 1))!;
     const why = html(<WrittenWhy card={citing} sources={v4.sources} headingId="w" />);
-    expect(textOf(why)).toContain(`The sources, in our words[1] ${v4.sources[0]!.publisher}: ${gist}`);
-    expect(why.match(/cause-gists__n/g)).toHaveLength(1);
-    // Without gists (every stored /3 brief), nothing extra.
-    expect(html(<WrittenWhy card={citing} sources={r.sources} headingId="w" />)).not.toContain("source-gists");
+    const src = v4.sources[0]!;
+    expect(why).toContain(`<a href="${src.url}" rel="noopener noreferrer">“${src.title}”</a>`);
+    expect(textOf(why)).toContain(`[1] ${src.publisher}: “${src.title}”`);
+    expect(textOf(why)).toContain(gist);
+    expect(why.match(/data-testid="cause-source"/g)).toHaveLength(new Set(
+      [citing.reported, citing.channel, citing.reading].flat().filter((s) => s.format === "source").map((s) => s.value),
+    ).size);
+    // Without gists (every stored /3 brief, and the live ones so far), the sources are still listed, linked.
+    const plain = html(<WrittenWhy card={citing} sources={r.sources} headingId="w" />);
+    expect(plain).toContain('data-testid="cause-sources"');
+    expect(plain).toContain(`href="${src.url}"`);
+    expect(plain).not.toContain("cause-source-gist");
   });
 
   it("puts each card's written text above the evidence, joined by id", () => {
@@ -235,7 +245,9 @@ describe("the written brief on the page", () => {
     expect(out).toContain('data-testid="what-happened"');
     expect(out).toContain("Cause reported by a cited source");
     expect(out).not.toContain("No explanation yet");
-    expect(out.indexOf("what-happened")).toBeLessThan(out.indexOf("Past days"));
+    // The cause first, then history, then the move.
+    expect(out.indexOf("Cause reported by a cited source")).toBeLessThan(out.indexOf("Similar past days"));
+    expect(out.indexOf("Similar past days")).toBeLessThan(out.indexOf("what-happened"));
   });
 
   it("says the explanation was held back when the brief was withheld", () => {

@@ -1,7 +1,7 @@
 import { WhyGate } from "./WhyGate";
 import { DAY_KEY } from "@/lib/hide-why";
 import {
-  CAUSE_TYPE_TEXT, FIT_WARNINGS, RELATION_TEXT, gistsCited, sourceDate, writtenByCode,
+  CAUSE_TYPE_TEXT, FIT_WARNINGS, RELATION_TEXT, sourceDate, sourcesCited, writtenByCode,
   type Basis, type Cause, type Relation, type Rendered, type WrittenCard,
 } from "@/lib/written";
 import { mediumDate } from "@/lib/format";
@@ -118,7 +118,7 @@ function CauseBody({
   const reported = has(cause.reported) || channelReported;
   const reading = has(cause.reading) || channelRead;
   const fit = cause.cause_fit;
-  const gists = gistsCited([cause.reported, cause.channel, cause.reading], sources);
+  const cited = sourcesCited([cause.reported, cause.channel, cause.reading], sources);
   const timing = timed && fit && FIT_WARNINGS.includes(fit.verdict) ? (
     <p className="cause-timing" data-testid="cause-timing">
       Timing of this cause not confirmed{fit.reason ? `: ${fit.reason}` : ""}.
@@ -151,16 +151,23 @@ function CauseBody({
         </div>
       )}
       {!reported && timing}
-      {gists.length > 0 && (
-        /* brief-draft/4: what each cited source reports, in a line. Our words, never a quote. */
-        <div className="cause-gists" data-testid="source-gists">
-          <p className="cause-gists__label">The sources, in our words</p>
+      {cited.length > 0 && (
+        /* The news behind this cause: each cited source, linked, with its gist in our words when it has one (brief-draft/4). */
+        <div className="cause-sources" data-testid="cause-sources">
+          <p className="cause-sources__label">{reported ? "What was reported" : "Sources"}</p>
           <ul>
-            {gists.map(({ n, source }) => (
-              <li key={n}>
-                <span className="cause-gists__n">[{n}]</span> {source.publisher ? `${source.publisher}: ` : ""}{source.gist}
-              </li>
-            ))}
+            {cited.map(({ n, source }) => {
+              const d = sourceDate(source);
+              return (
+                <li key={n} data-testid="cause-source">
+                  <span className="cause-sources__n">[{n}]</span>{" "}
+                  {source.publisher ? `${source.publisher}: ` : ""}
+                  <a href={source.url} rel="noopener noreferrer">“{source.title}”</a>
+                  {d ? <>, {mediumDate(d.date)}{d.fromLink ? " (date from the link)" : ""}</> : null}
+                  {source.gist?.trim() && <span className="cause-sources__gist" data-testid="cause-source-gist">{source.gist}</span>}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

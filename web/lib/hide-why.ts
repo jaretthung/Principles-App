@@ -45,6 +45,9 @@ export function revealedOn(date: string): Set<string> {
   return new Set(Array.isArray(ids) ? ids.filter((x) => typeof x === "string") : []);
 }
 
+/** Fired when explanations are opened (a recorded call or "Show it"), so every gate and tile of the day follows. */
+export const REVEALED = "mca:revealed";
+
 /** Remembers that these explanations were opened, for this browser; the newest days are kept. */
 export function reveal(date: string, keys: string[]): void {
   const all = readRevealed();
@@ -55,4 +58,5 @@ export function reveal(date: string, keys: string[]): void {
   } catch {
     // Storage off: the gate still opens for this page.
   }
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(REVEALED, { detail: { date, keys } }));
 }

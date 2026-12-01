@@ -27,7 +27,7 @@ import { KeyNumbers } from "@/components/KeyNumbers";
 import { SectionNav } from "@/components/SectionNav";
 import { VerdictMark } from "@/components/VerdictMark";
 
-type Props = { params: Promise<{ date: string }>; searchParams: Promise<{ card?: string | string[]; ref?: string | string[] }> };
+type Props = { params: Promise<{ date: string }>; searchParams: Promise<{ card?: string | string[]; ref?: string | string[]; case?: string | string[] }> };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -178,6 +178,7 @@ export default async function DayPage({ params, searchParams }: Props) {
         <DetailPanel key={`card-${cardParam}`} closeHref={dayHref} returnTo={cardAnchor(pack.cards[openCard]!)} label={`Card ${openCard + 1} of ${pack.cards.length}`}>
           <CardDetail
             {...cardProps(pack.cards[openCard]!, openCard)}
+            caseParam={one(sp.case)}
             call={{
               date,
               cardId: cardId(pack.cards[openCard]!),

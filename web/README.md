@@ -72,16 +72,33 @@ Open http://localhost:3000/days.
      a flag. The nav's Market, Sectors and Events, and a card's "Robust z",
      open them.
 
-  In the panel, each card reads in one order: what happened, how rare it was,
-  why (the brief's cause, then "Also on this day": up to three same-day
-  candidates, each under its label, and a fund card's peer note), and what
-  backs it up. The evidence is two charts, both with every number printed
-  beside them:
+  In the panel, each card reads in the owner's order: cause first, then
+  history, then statistics. That is the brief's title for the card; why it
+  moved (the brief's cause and its sources, linked, then "Also on this day":
+  up to three same-day candidates, each under its label, and a fund card's
+  peer note); then history; then the move and how rare it was; your call; and
+  the rest of the evidence. Every chart has its numbers printed beside it or
+  in a table.
+  - **Similar past days** (`past_cases`, phase 6): up to six single past days,
+    each one case and never a rate. Each case's path from 5 sessions before its
+    day to 20 after is drawn on one chart, lined up on its own day, with
+    today's path to now on the same axes, in % or in usual daily swings. On a
+    market day the benchmark's path is dashed under the chosen case. The list
+    of cases is the control: native radios, so it works by keyboard, and with
+    no script through CSS `:has()`. A click on a line chooses that case too,
+    and `?case=TICKER-YYYY-MM-DD` keeps the choice in the URL. The chosen case
+    shows its move (net of the benchmark on a market day), what was on that
+    day (or "not known" for days older than the event data, never "none"),
+    what came next in swings, why it moved (the pack's cause, a researched one
+    only when its checks passed, or "not researched yet"), and its path in a
+    table.
+  - **What usually followed days like this (all matching days):** directly
+    under the chart, as the summary of the same idea: what followed every day
+    that matched the rule, as the range 8 in 10 fell within plus the median,
+    beside all days, on one shared scale. Fewer than 10 past cases draws no
+    range and carries a plain warning.
   - **Where the move came from:** the market's share, the sector's share and
     the company's own, as bars from one zero line.
-  - **Past days like this:** what followed similar past days, as the range
-    8 in 10 fell within plus the median, beside all days, on one shared scale.
-    Fewer than 10 past cases carries a plain warning.
 
 ## Your call (Phase 3b): the first write path
 
@@ -119,6 +136,8 @@ sent.
   shows "Explanation hidden until you record a call." with a "Show it"
   button. Recording a call opens that card's explanation and the day's, and
   the reveal is remembered for that day. Without JavaScript nothing is hidden.
+  History (similar past days and what followed every matching day) stays in
+  view: it is a base rate, which is what a call should lean on.
 
 "Your calls" (`/calls`) lists every call newest first, each with its start,
 its close and its result ("Not started yet" and "Waiting for the close" until
