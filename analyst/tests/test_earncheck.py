@@ -288,3 +288,20 @@ def test_names_fetches_exactly_those_tracked_names_and_refuses_others(monkeypatc
     a.names = "AAA,ZZZ"
     assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 2
     assert "ZZZ" in capsys.readouterr().out and asked == ["CCC", "AAA"]
+
+
+def test_a_decade_with_a_gap_but_a_weak_implied_share_is_not_known():
+    # TSM 2020s on 2026-12-01: implied 0.50 vs flipped 0.286 -> the gap passes (0.214), the floor (0.6) fails.
+    add = _av([("TSM", "2021-04-15", "bmo", 1.0, 1.0), ("TSM", "2012-04-15", "bmo", 1.0, 1.0)])
+    check = {"names": {"TSM": {"2020s": {"reports": 28, "non_session": 0, "implied_wins": 0.5, "flipped_wins": 0.286},
+                               "2010s": {"reports": 40, "non_session": 0, "implied_wins": 0.8, "flipped_wins": 0.3}}}}
+    closes = pd.DataFrame({"TSM": [1.0], "SPY": [1.0]}, index=[pd.Timestamp("2021-01-04")])
+    orig = ec.timing_check
+    try:
+        ec.timing_check = lambda fetched, closes: check
+        out, dec = ec.timing_rule(add, add, closes, 2000)
+    finally:
+        ec.timing_check = orig
+    assert not dec["TSM"]["2020s"]["kept"] and "only 0.5 of reports" in dec["TSM"]["2020s"]["reason"]
+    assert dec["TSM"]["2010s"]["kept"]
+    assert out["time_et"].tolist() == [None, "bmo"]

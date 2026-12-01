@@ -155,6 +155,8 @@ name's fetched reports and the stored prices, and keeps a report's date, EPS and
 - no price history for the name: time not known;
 - fewer than 10 reports that prices can judge in the decade: time not known;
 - implied_wins minus flipped_wins under 0.15: time not known;
+- implied_wins under 0.6 (the implied session is not usually the one that moved, e.g. TSM in the 2020s,
+  which reports outside US hours: 0.50 vs 0.286): time not known;
 - otherwise the time is kept.
 
 The run prints, per name, each decade's decision and reason, and `reports/earnbackfill.json` holds them under

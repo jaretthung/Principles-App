@@ -148,6 +148,7 @@ def timing_from(add: pd.DataFrame, year: int | None) -> pd.DataFrame:
 
 MIN_REPORTS = 10              # a name-decade needs this many reports with prices to claim a session
 MIN_GAP = 0.15                # implied_wins - flipped_wins at or above this keeps the decade's timings
+MIN_IMPLIED = 0.6             # and the implied session must move more in at least this share of reports
 
 
 def _decade(d) -> str:
@@ -155,7 +156,8 @@ def _decade(d) -> str:
 
 
 def timing_rule(add: pd.DataFrame, fetched: pd.DataFrame, closes: pd.DataFrame | None, year: int | None,
-                min_reports: int = MIN_REPORTS, min_gap: float = MIN_GAP) -> tuple[pd.DataFrame, dict]:
+                min_reports: int = MIN_REPORTS, min_gap: float = MIN_GAP,
+                min_implied: float = MIN_IMPLIED) -> tuple[pd.DataFrame, dict]:
     """Keep a row's timing (bmo/amc) only where the prices support it; the date, EPS and estimate stay.
 
     Per name and decade, from every report fetched for that name (`fetched`, not only the rows to add):
@@ -164,6 +166,8 @@ def timing_rule(add: pd.DataFrame, fetched: pd.DataFrame, closes: pd.DataFrame |
     - a decade with fewer than `min_reports` reports that prices can judge: not known (not enough evidence);
     - a decade where implied_wins - flipped_wins < `min_gap`: not known (the timing does not pick the session
       that moved);
+    - a decade where implied_wins < `min_implied`: not known (the implied session is not usually the one that
+      moved, even if the flipped one is worse; e.g. a company reporting outside US hours);
     - otherwise kept.
     Returns (rows with time_et nulled where not kept, per name {decade: {kept, reason, reports, implied_wins,
     flipped_wins}}). Nothing is fetched and nothing is written here."""
@@ -194,6 +198,9 @@ def timing_rule(add: pd.DataFrame, fetched: pd.DataFrame, closes: pd.DataFrame |
             elif info["implied_wins"] - info["flipped_wins"] < min_gap:
                 kept, why = False, (f"timing does not pick the session that moved (implied {info['implied_wins']} "
                                     f"vs flipped {info['flipped_wins']}, gap under {min_gap})")
+            elif info["implied_wins"] < min_implied:
+                kept, why = False, (f"the implied session moved more in only {info['implied_wins']} of reports "
+                                    f"(under {min_implied})")
             else:
                 kept, why = True, (f"implied {info['implied_wins']} vs flipped {info['flipped_wins']} "
                                    f"over {info['reports']} reports")
