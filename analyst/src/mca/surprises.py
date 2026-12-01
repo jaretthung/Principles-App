@@ -116,12 +116,29 @@ def score(fp: pd.DataFrame, day: pd.Timestamp, stat: str) -> dict:
     typical = float(np.median(np.abs(past))) if len(past) >= MIN_HISTORY else None
     first = float(vals.iloc[i])
     surprise = first - proxy
+    previous = float(vals.iloc[i - 1]) if i > 0 else None
     return {"observed": str(fp["observed"].iloc[i].date()), "released": str(day.date()),
-            "first_print": round(first, 4), "proxy": round(proxy, 4), "surprise": round(surprise, 4),
+            "first_print": round(first, 4), "previous": round(previous, 4) if previous is not None else None,
+            "proxy": round(proxy, 4), "surprise": round(surprise, 4),
             "direction": ("above the proxy" if surprise > 0 else "below the proxy" if surprise < 0
                           else "at the proxy"),
             "typical": round(typical, 4) if typical is not None else None,
             "size": round(surprise / typical, 2) if typical else None, "n_history": len(past)}
+
+
+def previous_now(rows: list[dict], day: pd.Timestamp, stat: str) -> float | None:
+    """The prior period's headline as published on `day`: the release's own revision of it."""
+    v = as_of(vintages(rows), day)
+    if len(v) < 2:
+        return None
+    s = _stat(v.sort_values("date").iloc[:-1], stat)
+    return round(s, 4) if s is not None and np.isfinite(s) else None
+
+
+def _revision(got: dict, now: float | None) -> dict:
+    prev = got.get("previous")
+    return {"previous_now": now,
+            "revision": round(now - prev, 4) if now is not None and prev is not None else None}
 
 
 def alfred_fetch(key: str) -> Fetch:
@@ -151,7 +168,10 @@ def build(day, events_today: list[dict], fetch: Fetch | None) -> dict:
                 missing.append(base | {"reason": "not fetched (stored data only)"})
                 continue
             try:
-                got = score(first_prints(fetch(sid, day), stat, start), day, stat)
+                rows = fetch(sid, day)
+                got = score(first_prints(rows, stat, start), day, stat)
+                if "missing" not in got:
+                    got |= _revision(got, previous_now(rows, day, stat))
             except Exception as e:  # noqa: BLE001 - one series failing is a gap in the table, not a stop
                 got = {"missing": f"fetch failed: {type(e).__name__}"[:120]}
             if "missing" in got:

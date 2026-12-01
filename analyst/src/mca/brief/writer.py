@@ -64,7 +64,7 @@ MAX_SEARCHES = 20                         # the research step's hard cap on web 
 CACHE = {"type": "ephemeral"}             # 5 minutes: a rewrite follows the first attempt within minutes
 # What the research step reads: what explains the cards, not the whole pack.
 NOT_FOR_MODEL = ("chart", "past_cases")   # card keys for the page only (model_view)
-NOT_FOR_MODEL_TOP = ("conditions", "surprises")   # pack sections for the page only, not yet in the writer's facts
+NOT_FOR_MODEL_TOP = ("conditions", "surprises", "event_explainers")   # pack sections for the page only, not yet in the writer's facts
 RESEARCH_KEYS = ("date", "session", "cards", "events_today", "events_prior", "reactions", "news")
 WEB_SEARCH_TOOL = "web_search_20260209"   # the current version, with dynamic filtering of results
 RESEARCH_NOTES = "<<RESEARCH_NOTES>>"     # step 2's placeholder for step 1's text

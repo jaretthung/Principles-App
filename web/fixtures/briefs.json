@@ -4,7 +4,7 @@
   {
    "date": "2024-12-03",
    "status": "stats_only",
-   "pack_hash": "sha256:34c8f850d68d5fcaa3583523d6c4f3caa97d8f7718052a0327d0deddf743835e",
+   "pack_hash": "sha256:778867615e6ba8f1af59cc6da2ad545656a6d1b2ad4d1533ae53966ac4eebc14",
    "data_pack": {
     "date": "2024-12-03",
     "chance": {
@@ -7261,6 +7261,111 @@
       }
      ]
     },
+    "event_explainers": {
+     "version": "explainers/1",
+     "label": "What happened, and what it usually means",
+     "rule": "Outcome: the first print as published on the release day (ALFRED). Basis: the surprise table's naive proxy for a macro release (in line within 0.25 typical surprises), Finnhub's EPS estimate for earnings (in line within half a cent). Moves: last close before the event to the first reacting close; flat under 0.5 usual daily swings.",
+     "asof": "2024-12-03",
+     "flat_swings": 0.5,
+     "caveat": "fits or not, this does not show the release caused the move",
+     "day_moves": {
+      "label": "The day's moves (every event on the day shares them)",
+      "window": "prior close to today's close",
+      "rows": [
+       {
+        "instrument": "SPY",
+        "instrument_name": "SPDR S&P 500 ETF",
+        "kind": "price",
+        "move": -0.58,
+        "units": "%",
+        "swings": -0.68
+       },
+       {
+        "instrument": "QQQ",
+        "instrument_name": "Invesco QQQ",
+        "kind": "price",
+        "move": -0.43,
+        "units": "%",
+        "swings": -0.54
+       },
+       {
+        "instrument": "IWM",
+        "instrument_name": "iShares Russell 2000",
+        "kind": "price",
+        "move": -0.87,
+        "units": "%",
+        "swings": -1.25
+       },
+       {
+        "instrument": "SOXX",
+        "instrument_name": "iShares Semiconductor ETF",
+        "kind": "price",
+        "move": -0.8,
+        "units": "%",
+        "swings": -0.62
+       },
+       {
+        "instrument": "TLT",
+        "instrument_name": "iShares 20+ Year Treasury Bond",
+        "kind": "price",
+        "move": 0.04,
+        "units": "%",
+        "swings": 0.07
+       },
+       {
+        "instrument": "HYG",
+        "instrument_name": "iShares High Yield Corporate Bond",
+        "kind": "price",
+        "move": -0.04,
+        "units": "%",
+        "swings": -0.21
+       },
+       {
+        "instrument": "UUP",
+        "instrument_name": "Invesco DB US Dollar Index Bullish",
+        "kind": "price",
+        "move": 0.18,
+        "units": "%",
+        "swings": 0.64
+       },
+       {
+        "instrument": "GLD",
+        "instrument_name": "SPDR Gold Shares",
+        "kind": "price",
+        "move": 0.79,
+        "units": "%",
+        "swings": 1.27
+       },
+       {
+        "instrument": "USO",
+        "instrument_name": "United States Oil Fund",
+        "kind": "price",
+        "move": -0.86,
+        "units": "%",
+        "swings": -0.55
+       },
+       {
+        "instrument": "DGS2",
+        "instrument_name": "2-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": 0.41
+       },
+       {
+        "instrument": "DGS10",
+        "instrument_name": "10-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": null
+       }
+      ]
+     },
+     "items": [],
+     "more_earnings": 0,
+     "note": "no event reacted today"
+    },
     "surprises": {
      "version": "surprises/1",
      "label": "Release surprises against a naive proxy",
@@ -7277,7 +7382,7 @@
   {
    "date": "2024-10-11",
    "status": "stats_only",
-   "pack_hash": "sha256:0f8b4628490c015c76a8bc5f799f325930fca91b4b4204f98b43b8ab44a52c1e",
+   "pack_hash": "sha256:202ffa24787f590ffd93a6560395523457012997d0a1a5f22da9e8d4a4331ea0",
    "data_pack": {
     "date": "2024-10-11",
     "chance": {
@@ -21248,6 +21353,111 @@
       }
      ]
     },
+    "event_explainers": {
+     "version": "explainers/1",
+     "label": "What happened, and what it usually means",
+     "rule": "Outcome: the first print as published on the release day (ALFRED). Basis: the surprise table's naive proxy for a macro release (in line within 0.25 typical surprises), Finnhub's EPS estimate for earnings (in line within half a cent). Moves: last close before the event to the first reacting close; flat under 0.5 usual daily swings.",
+     "asof": "2024-10-11",
+     "flat_swings": 0.5,
+     "caveat": "fits or not, this does not show the release caused the move",
+     "day_moves": {
+      "label": "The day's moves (every event on the day shares them)",
+      "window": "prior close to today's close",
+      "rows": [
+       {
+        "instrument": "SPY",
+        "instrument_name": "SPDR S&P 500 ETF",
+        "kind": "price",
+        "move": 2.58,
+        "units": "%",
+        "swings": 2.95
+       },
+       {
+        "instrument": "QQQ",
+        "instrument_name": "Invesco QQQ",
+        "kind": "price",
+        "move": 3.89,
+        "units": "%",
+        "swings": 5.33
+       },
+       {
+        "instrument": "IWM",
+        "instrument_name": "iShares Russell 2000",
+        "kind": "price",
+        "move": 3.25,
+        "units": "%",
+        "swings": 4.85
+       },
+       {
+        "instrument": "SOXX",
+        "instrument_name": "iShares Semiconductor ETF",
+        "kind": "price",
+        "move": 4.35,
+        "units": "%",
+        "swings": 3.44
+       },
+       {
+        "instrument": "TLT",
+        "instrument_name": "iShares 20+ Year Treasury Bond",
+        "kind": "price",
+        "move": -1.21,
+        "units": "%",
+        "swings": -1.83
+       },
+       {
+        "instrument": "HYG",
+        "instrument_name": "iShares High Yield Corporate Bond",
+        "kind": "price",
+        "move": 0.37,
+        "units": "%",
+        "swings": 1.64
+       },
+       {
+        "instrument": "UUP",
+        "instrument_name": "Invesco DB US Dollar Index Bullish",
+        "kind": "price",
+        "move": -0.42,
+        "units": "%",
+        "swings": -1.72
+       },
+       {
+        "instrument": "GLD",
+        "instrument_name": "SPDR Gold Shares",
+        "kind": "price",
+        "move": 0.23,
+        "units": "%",
+        "swings": 0.39
+       },
+       {
+        "instrument": "USO",
+        "instrument_name": "United States Oil Fund",
+        "kind": "price",
+        "move": -1.93,
+        "units": "%",
+        "swings": -1.3
+       },
+       {
+        "instrument": "DGS2",
+        "instrument_name": "2-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": 0.85
+       },
+       {
+        "instrument": "DGS10",
+        "instrument_name": "10-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": null
+       }
+      ]
+     },
+     "items": [],
+     "more_earnings": 0,
+     "note": "no event reacted today"
+    },
     "surprises": {
      "version": "surprises/1",
      "label": "Release surprises against a naive proxy",
@@ -21264,7 +21474,7 @@
   {
    "date": "2024-07-16",
    "status": "stats_only",
-   "pack_hash": "sha256:a110c19a00d0fa57d62696955435e21e0846d3ae3c13cf5b3d4d9ac2769bff04",
+   "pack_hash": "sha256:9092e465df4933f6804d967f16abd37f801d6192088cf8a9067fb5cdd9998a1e",
    "data_pack": {
     "date": "2024-07-16",
     "chance": {
@@ -39354,6 +39564,111 @@
       }
      ]
     },
+    "event_explainers": {
+     "version": "explainers/1",
+     "label": "What happened, and what it usually means",
+     "rule": "Outcome: the first print as published on the release day (ALFRED). Basis: the surprise table's naive proxy for a macro release (in line within 0.25 typical surprises), Finnhub's EPS estimate for earnings (in line within half a cent). Moves: last close before the event to the first reacting close; flat under 0.5 usual daily swings.",
+     "asof": "2024-07-16",
+     "flat_swings": 0.5,
+     "caveat": "fits or not, this does not show the release caused the move",
+     "day_moves": {
+      "label": "The day's moves (every event on the day shares them)",
+      "window": "prior close to today's close",
+      "rows": [
+       {
+        "instrument": "SPY",
+        "instrument_name": "SPDR S&P 500 ETF",
+        "kind": "price",
+        "move": -4.42,
+        "units": "%",
+        "swings": -5.04
+       },
+       {
+        "instrument": "QQQ",
+        "instrument_name": "Invesco QQQ",
+        "kind": "price",
+        "move": -5.3,
+        "units": "%",
+        "swings": -7.2
+       },
+       {
+        "instrument": "IWM",
+        "instrument_name": "iShares Russell 2000",
+        "kind": "price",
+        "move": -4.84,
+        "units": "%",
+        "swings": -6.91
+       },
+       {
+        "instrument": "SOXX",
+        "instrument_name": "iShares Semiconductor ETF",
+        "kind": "price",
+        "move": -6.2,
+        "units": "%",
+        "swings": -5.34
+       },
+       {
+        "instrument": "TLT",
+        "instrument_name": "iShares 20+ Year Treasury Bond",
+        "kind": "price",
+        "move": -4.25,
+        "units": "%",
+        "swings": -6.8
+       },
+       {
+        "instrument": "HYG",
+        "instrument_name": "iShares High Yield Corporate Bond",
+        "kind": "price",
+        "move": -2.02,
+        "units": "%",
+        "swings": -8.22
+       },
+       {
+        "instrument": "UUP",
+        "instrument_name": "Invesco DB US Dollar Index Bullish",
+        "kind": "price",
+        "move": -0.1,
+        "units": "%",
+        "swings": -0.42
+       },
+       {
+        "instrument": "GLD",
+        "instrument_name": "SPDR Gold Shares",
+        "kind": "price",
+        "move": -0.17,
+        "units": "%",
+        "swings": -0.32
+       },
+       {
+        "instrument": "USO",
+        "instrument_name": "United States Oil Fund",
+        "kind": "price",
+        "move": -0.21,
+        "units": "%",
+        "swings": -0.15
+       },
+       {
+        "instrument": "DGS2",
+        "instrument_name": "2-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": 1.68
+       },
+       {
+        "instrument": "DGS10",
+        "instrument_name": "10-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": null
+       }
+      ]
+     },
+     "items": [],
+     "more_earnings": 0,
+     "note": "no event reacted today"
+    },
     "surprises": {
      "version": "surprises/1",
      "label": "Release surprises against a naive proxy",
@@ -39370,7 +39685,7 @@
   {
    "date": "2024-05-07",
    "status": "stats_only",
-   "pack_hash": "sha256:b2db1dd79729ea8df47e0bf7b85263836c5694d267b854e41fd277677a7b1d0f",
+   "pack_hash": "sha256:49c630d861d328c2f5a42318aff9d8bf46604c13cd13e86e03f7e33162795f8b",
    "data_pack": {
     "date": "2024-05-07",
     "chance": {
@@ -44251,6 +44566,111 @@
       }
      ]
     },
+    "event_explainers": {
+     "version": "explainers/1",
+     "label": "What happened, and what it usually means",
+     "rule": "Outcome: the first print as published on the release day (ALFRED). Basis: the surprise table's naive proxy for a macro release (in line within 0.25 typical surprises), Finnhub's EPS estimate for earnings (in line within half a cent). Moves: last close before the event to the first reacting close; flat under 0.5 usual daily swings.",
+     "asof": "2024-05-07",
+     "flat_swings": 0.5,
+     "caveat": "fits or not, this does not show the release caused the move",
+     "day_moves": {
+      "label": "The day's moves (every event on the day shares them)",
+      "window": "prior close to today's close",
+      "rows": [
+       {
+        "instrument": "SPY",
+        "instrument_name": "SPDR S&P 500 ETF",
+        "kind": "price",
+        "move": 0.67,
+        "units": "%",
+        "swings": 0.78
+       },
+       {
+        "instrument": "QQQ",
+        "instrument_name": "Invesco QQQ",
+        "kind": "price",
+        "move": 0.75,
+        "units": "%",
+        "swings": 1.07
+       },
+       {
+        "instrument": "IWM",
+        "instrument_name": "iShares Russell 2000",
+        "kind": "price",
+        "move": 0.75,
+        "units": "%",
+        "swings": 1.06
+       },
+       {
+        "instrument": "SOXX",
+        "instrument_name": "iShares Semiconductor ETF",
+        "kind": "price",
+        "move": 1.05,
+        "units": "%",
+        "swings": 0.94
+       },
+       {
+        "instrument": "TLT",
+        "instrument_name": "iShares 20+ Year Treasury Bond",
+        "kind": "price",
+        "move": -0.86,
+        "units": "%",
+        "swings": -1.31
+       },
+       {
+        "instrument": "HYG",
+        "instrument_name": "iShares High Yield Corporate Bond",
+        "kind": "price",
+        "move": -0.08,
+        "units": "%",
+        "swings": -0.29
+       },
+       {
+        "instrument": "UUP",
+        "instrument_name": "Invesco DB US Dollar Index Bullish",
+        "kind": "price",
+        "move": 0.12,
+        "units": "%",
+        "swings": 0.45
+       },
+       {
+        "instrument": "GLD",
+        "instrument_name": "SPDR Gold Shares",
+        "kind": "price",
+        "move": -0.33,
+        "units": "%",
+        "swings": -0.6
+       },
+       {
+        "instrument": "USO",
+        "instrument_name": "United States Oil Fund",
+        "kind": "price",
+        "move": -1.27,
+        "units": "%",
+        "swings": -0.87
+       },
+       {
+        "instrument": "DGS2",
+        "instrument_name": "2-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": 2.42
+       },
+       {
+        "instrument": "DGS10",
+        "instrument_name": "10-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": null
+       }
+      ]
+     },
+     "items": [],
+     "more_earnings": 0,
+     "note": "no event reacted today"
+    },
     "surprises": {
      "version": "surprises/1",
      "label": "Release surprises against a naive proxy",
@@ -44267,7 +44687,7 @@
   {
    "date": "2023-12-19",
    "status": "stats_only",
-   "pack_hash": "sha256:c0db4ab8fb0ddab6454d6e9a621af211e214a20d36ddf36f0ded31ad4a11f5c3",
+   "pack_hash": "sha256:01009d8974a21422375f21c22d43d917a07881a72424b70b20dba1fb53240a84",
    "data_pack": {
     "date": "2023-12-19",
     "chance": {
@@ -51704,6 +52124,111 @@
        "reason": "not stored"
       }
      ]
+    },
+    "event_explainers": {
+     "version": "explainers/1",
+     "label": "What happened, and what it usually means",
+     "rule": "Outcome: the first print as published on the release day (ALFRED). Basis: the surprise table's naive proxy for a macro release (in line within 0.25 typical surprises), Finnhub's EPS estimate for earnings (in line within half a cent). Moves: last close before the event to the first reacting close; flat under 0.5 usual daily swings.",
+     "asof": "2023-12-19",
+     "flat_swings": 0.5,
+     "caveat": "fits or not, this does not show the release caused the move",
+     "day_moves": {
+      "label": "The day's moves (every event on the day shares them)",
+      "window": "prior close to today's close",
+      "rows": [
+       {
+        "instrument": "SPY",
+        "instrument_name": "SPDR S&P 500 ETF",
+        "kind": "price",
+        "move": -2.15,
+        "units": "%",
+        "swings": -2.41
+       },
+       {
+        "instrument": "QQQ",
+        "instrument_name": "Invesco QQQ",
+        "kind": "price",
+        "move": -0.55,
+        "units": "%",
+        "swings": -0.77
+       },
+       {
+        "instrument": "IWM",
+        "instrument_name": "iShares Russell 2000",
+        "kind": "price",
+        "move": -0.77,
+        "units": "%",
+        "swings": -1.02
+       },
+       {
+        "instrument": "SOXX",
+        "instrument_name": "iShares Semiconductor ETF",
+        "kind": "price",
+        "move": -7.71,
+        "units": "%",
+        "swings": -6.69
+       },
+       {
+        "instrument": "TLT",
+        "instrument_name": "iShares 20+ Year Treasury Bond",
+        "kind": "price",
+        "move": -1.53,
+        "units": "%",
+        "swings": -1.94
+       },
+       {
+        "instrument": "HYG",
+        "instrument_name": "iShares High Yield Corporate Bond",
+        "kind": "price",
+        "move": -0.7,
+        "units": "%",
+        "swings": -2.37
+       },
+       {
+        "instrument": "UUP",
+        "instrument_name": "Invesco DB US Dollar Index Bullish",
+        "kind": "price",
+        "move": -0.26,
+        "units": "%",
+        "swings": -1.08
+       },
+       {
+        "instrument": "GLD",
+        "instrument_name": "SPDR Gold Shares",
+        "kind": "price",
+        "move": 0.02,
+        "units": "%",
+        "swings": 0.04
+       },
+       {
+        "instrument": "USO",
+        "instrument_name": "United States Oil Fund",
+        "kind": "price",
+        "move": -0.75,
+        "units": "%",
+        "swings": -0.47
+       },
+       {
+        "instrument": "DGS2",
+        "instrument_name": "2-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": 4.09
+       },
+       {
+        "instrument": "DGS10",
+        "instrument_name": "10-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": null
+       }
+      ]
+     },
+     "items": [],
+     "more_earnings": 0,
+     "note": "no event reacted today"
     },
     "surprises": {
      "version": "surprises/1",

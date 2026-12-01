@@ -23,6 +23,8 @@ Each item:
 | `stat` | `level`, `change` (in units) or `mom` (% month on month) |
 | `observed`, `released` | the period the release is for, and the release day |
 | `first_print` | the headline as published that day. A change is against the prior period as published that same day |
+| `previous` | the prior period's headline as first printed (its own release day) |
+| `previous_now`, `revision` | the prior period's headline as published on this release day, and `previous_now` minus `previous`: the release's revision of last period. Null when the vintage lacks it |
 | `proxy`, `proxy_rule` | for a level, "previous first print"; for a change, "mean of the last 3 first prints" |
 | `surprise` | `first_print` minus `proxy`, in `units` |
 | `direction` | "above the proxy", "below the proxy" or "at the proxy". **Use only these words for the sign**, never "good", "bad", "beat" or "miss" |
