@@ -1,4 +1,5 @@
-import type { Chance } from "@/lib/types";
+import type { Chance, NewsCoverage } from "@/lib/types";
+import { ProvisionalMark } from "@/components/NewsCoverage";
 import { flagsVsChance, num } from "@/lib/format";
 import { CHECK_LABELS } from "@/lib/describe";
 import { VERDICT, aboutExpected } from "@/lib/verdict";
@@ -13,7 +14,7 @@ import { ScrollBox } from "@/components/ScrollBox";
  * filled cells are flags, outlined cells are how many chance alone would flag.
  * The numbers are printed beside it, so the grid itself is hidden from screen readers.
  */
-export function ChancePanel({ chance, hasCards = false }: { chance: Chance; hasCards?: boolean }) {
+export function ChancePanel({ chance, hasCards = false, news }: { chance: Chance; hasCards?: boolean; news?: NewsCoverage | null }) {
   const { tests, flags, expected, verdict } = chance;
   const chanceCells = Math.max(0, Math.round(expected));
   const cells = Array.from({ length: tests }, (_, i) => {
@@ -66,7 +67,10 @@ export function ChancePanel({ chance, hasCards = false }: { chance: Chance; hasC
             <tbody>
               {Object.entries(chance.by_check).map(([key, c]) => (
                 <tr key={key}>
-                  <th scope="row">{CHECK_LABELS[key] ?? key}</th>
+                  <th scope="row">
+                    {CHECK_LABELS[key] ?? key}
+                    {key === "news_spike" && <> <ProvisionalMark news={news} /></>}
+                  </th>
                   <td className="n">{num(c.tests, 0)}</td>
                   <td className="n">{num(c.flags, 0)}</td>
                   <td className="n">{num(c.expected, 1)}</td>

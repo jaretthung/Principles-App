@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CardDetail, CardTile } from "@/components/CardView";
-import { NewsCitation, NewsCoverageLine, citationOf, notCoveredText } from "@/components/NewsCoverage";
+import { NewsCitation, NewsCoverageLine, ProvisionalMark, citationOf, notCoveredText, provisionalOf, provisionalText } from "@/components/NewsCoverage";
+import { ChancePanel } from "@/components/ChancePanel";
 import { referenceSections } from "@/components/Context";
 import type { Card, DataPack, NewsCoverage } from "@/lib/types";
 import fixtures from "@/fixtures/briefs.json";
@@ -93,5 +94,68 @@ describe("topics the news check does not measure", () => {
     const html = body({ check: "partial", note: "Some topics are not measured at all: recession, taiwan.", not_covered: keys });
     expect(html).toContain("not measured at all");
     expect(html).not.toContain("news-not-covered");
+  });
+});
+
+describe("provisional news shares (news.provisional)", () => {
+  const prov: NewsCoverage = { check: "ran", citation: CITATION, provisional: { files_read: 22, files_expected: 24, stored: false } };
+  const checks = (pack: DataPack) =>
+    renderToStaticMarkup(<>{referenceSections(pack, brief.date).find((s) => s.id === "checks")!.body}</>);
+  const pack = brief.data_pack as unknown as DataPack;
+  const withNews = (news: NewsCoverage, byCheck = true) => ({
+    ...pack, news,
+    chance: { ...pack.chance, by_check: byCheck ? { ...pack.chance.by_check, news_spike: { tests: 5, flags: 0, expected: 0.05 } } : (() => {
+      const { news_spike: _, ...rest } = pack.chance.by_check as Record<string, unknown>; return rest; })() },
+  }) as unknown as DataPack;
+
+  it("reads the pack null-safe: older packs and null say nothing; odd counts keep the mark, not the numbers", () => {
+    expect(provisionalOf(prov)).toEqual({ read: 22, expected: 24 });
+    expect(provisionalOf({ check: "ran" })).toBeNull();
+    expect(provisionalOf({ check: "ran", provisional: null })).toBeNull();
+    expect(provisionalOf(null)).toBeNull();
+    expect(provisionalOf({ provisional: { files_read: 25, files_expected: 24 } })).toEqual({ read: null, expected: null });
+    expect(provisionalOf({ provisional: { files_read: 2.5, files_expected: 24 } })).toEqual({ read: null, expected: null });
+    expect(provisionalText(prov)).toBe(
+      "Today’s news shares are provisional: they come from 22 of 24 hourly GDELT files, read before the UTC day ended. They aren’t stored; the next run stores the whole day.",
+    );
+    expect(provisionalText({ provisional: {} })).toMatch(/come from some of the hourly GDELT files/);
+    expect(renderToStaticMarkup(<ProvisionalMark news={{ check: "ran" }} />)).toBe("");
+  });
+
+  it("marks the news check in “Tests and flags by check”, and nothing else there", () => {
+    const html = renderToStaticMarkup(<ChancePanel chance={withNews(prov).chance} news={prov} />);
+    expect(html.match(/data-testid="news-provisional"/g)).toHaveLength(1);
+    expect(html).toContain('<th scope="row">News spike <span class="chip chip--provisional" data-testid="news-provisional">Provisional</span></th>');
+    expect(renderToStaticMarkup(<ChancePanel chance={withNews(prov).chance} news={{ check: "ran" }} />)).not.toContain("news-provisional");
+  });
+
+  it("explains it once under “How the checks work”: by the news check, or on its own line when that check has no entry", () => {
+    const html = checks(withNews(prov));
+    expect(html.match(/data-testid="news-provisional"/g)).toHaveLength(1);
+    expect(html.match(/data-testid="checks-news-provisional"/g)).toHaveLength(1);
+    expect(html).toContain("22 of 24 hourly GDELT files");
+    const without = checks(withNews(prov, false));
+    expect(without).toMatch(/<p class="quiet-line" data-testid="checks-news-provisional">/);
+    expect(checks(withNews({ check: "ran" }))).not.toContain("provisional");
+  });
+
+  it("isn't said twice when the printed note already says so", () => {
+    const html = checks(withNews({ ...prov, check: "partial", note: "Some topics had no data. Today’s shares are provisional: 22 of 24 hourly GDELT files were read." }));
+    expect(html.match(/provisional:/g)).toHaveLength(1);
+    expect(html).not.toContain("checks-news-provisional");
+    expect(html).toContain('data-testid="news-provisional"');
+  });
+
+  it("marks a news-spike card: the tile by its source, the panel with the sentence; other cards never", () => {
+    const tile = renderToStaticMarkup(<CardTile card={spike} rank={1} status="stats_only" date={brief.date} news={prov} />);
+    expect(tile).toContain('data-testid="news-provisional"');
+    expect(tile.match(/<a /g)).toHaveLength(1);
+    const detail = renderToStaticMarkup(<CardDetail card={spike} rank={1} status="stats_only" date={brief.date} news={prov} />);
+    expect(detail).toContain('data-testid="card-news-provisional"');
+    expect(detail).toContain("22 of 24 hourly GDELT files");
+    const other = renderToStaticMarkup(<CardDetail card={base} rank={1} status="stats_only" date={brief.date} news={prov} />);
+    expect(other).not.toContain("provisional");
+    const plain = renderToStaticMarkup(<CardDetail card={spike} rank={1} status="stats_only" date={brief.date} news={{ check: "ran", citation: CITATION }} />);
+    expect(plain).not.toContain("provisional");
   });
 });

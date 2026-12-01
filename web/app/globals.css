@@ -1514,6 +1514,8 @@ html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources)
 .call-row__what { font-weight: 650; font-size: var(--step-1); }
 .call-row__reason { color: var(--ink-2); }
 .call-row__reason .chip { margin-left: var(--space-2); }
+/* Today's news shares were read before the UTC day ended: a caution, in the notice colours. */
+.chip--provisional { background: var(--notice); border-color: var(--notice-rule); color: var(--ink); font-weight: 600; }
 .call-row__facts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: var(--space-2) 0 0; }
 .call-row__facts dt { font-size: var(--step--1); color: var(--ink-2); }
 .call-row__facts dd { margin: 0; font-variant-numeric: tabular-nums; }

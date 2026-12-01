@@ -592,6 +592,12 @@ export interface NewsCoverage {
   not_covered?: string[];
   /** GDELT's terms ask for a citation and a link wherever its numbers are shown. */
   citation?: { text?: string | null; url?: string | null } | null;
+  /**
+   * Null, or set when today's shares were read while the UTC day was still
+   * open (the nightly run, about 22:15Z): from fewer than all hourly files,
+   * and never stored; the next run stores the whole day. Older packs lack it.
+   */
+  provisional?: { files_read?: number | null; files_expected?: number | null; stored?: boolean | null } | null;
 }
 
 /**
