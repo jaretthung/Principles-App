@@ -24,6 +24,23 @@ export async function recordCall(_prev: CallState, form: FormData): Promise<Call
   if (error || !data?.claims?.sub || data.claims.is_anonymous === true) {
     return { status: "refused", message: "Sign in to record a call." };
   }
+  // Calls are the owner's. An invited reader is refused here, with a plain line, before
+  // anything is written; row level security refuses the same insert on its own.
+  let access: unknown = null;
+  try {
+    const r = await db.rpc("my_access");
+    access = r.error ? null : r.data;
+  } catch {
+    access = null;
+  }
+  if (access !== "owner") {
+    return {
+      status: "refused",
+      message: access === "reader" || access === "none"
+        ? "Making calls is for the app’s owner. This account can read the days and cards, but not record calls."
+        : "Whether this account may record calls couldn’t be checked just now, so the call was not recorded. Try again in a moment.",
+    };
+  }
   const origin = callOrigin(form);
   let brief: Awaited<ReturnType<typeof getBrief>> = null;
   try {

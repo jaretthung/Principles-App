@@ -161,12 +161,34 @@ FIRST_SIGHT_DAYS = 730
 NEWS_DAYS = 3   # the run's day and the 2 before: a day GDELT published late is filled on a later run
 
 
+def utc_now() -> pd.Timestamp:
+    return pd.Timestamp.now(tz="UTC")
+
+
+def news_days(day: date) -> list[date]:
+    """The UTC days the nightly run reads: from the earlier of NEWS_DAYS - 1 days before `day` and the previous
+    trading day, through `day`. The previous trading day is in the window so a day still open at its own run
+    (stored only once it has ended) is stored by the next run, over a weekend or a holiday too."""
+    start = min(day - timedelta(days=NEWS_DAYS - 1), clock.previous_trading_day(day))
+    return [start + timedelta(days=k) for k in range((day - start).days + 1)]
+
+
+def news_day_closed(d, files_read: int | None, now: pd.Timestamp) -> bool:
+    """A UTC day's shares may be stored once the day has ended, or once all its files were read. Stored values
+    are never changed (insert-only), so a share taken while the day is open would miss its last hours for good."""
+    end = pd.Timestamp(d).tz_localize(None).tz_localize("UTC") + pd.Timedelta(days=1)
+    return pd.Timestamp(now) >= end or files_read == gkg.SLOTS
+
+
 def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: bool = False,
-                 issues: list[str] | None = None, news_day: date | None = None) -> None:
+                 issues: list[str] | None = None, news_day: date | None = None,
+                 news_provisional: dict | None = None) -> None:
     """`issues` collects what failed (GDELT is left out: its gap is reported in the pack's news section).
 
-    News coverage comes from GDELT's GKG files (`data/gkg.py`, schema/news_gkg.md) for the NEWS_DAYS UTC days up
-    to `news_day` (default today). It is inserted only: a stored (series, date) keeps its value and source.
+    News coverage comes from GDELT's GKG files (`data/gkg.py`, schema/news_gkg.md) for the UTC days news_days()
+    names, up to `news_day` (default today). It is inserted only: a stored (series, date) keeps its value and
+    source, and a UTC day is stored only once it has ended (update_news; `news_provisional` receives the day's
+    shares while it is open).
 
     A series the store holds no row for (one just added to MACRO_SERIES) is fetched from FIRST_SIGHT_DAYS back,
     once: the conditions panel's 12-month change needs a year of history, and no backfill run is needed."""
@@ -193,11 +215,15 @@ def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: boo
         # Treasury rows come last, so on a day both sources have, Treasury's same-day value wins.
         store.upsert_macro(pd.concat(frames, ignore_index=True).drop_duplicates(["series", "date"], keep="last"))
     if news:
-        update_news(store, news_day or today_et(), log_fn)
+        update_news(store, news_day or today_et(), log_fn, provisional=news_provisional)
 
 
-def update_news(store: Store, day: date, log_fn=print) -> int:
-    """GKG topic shares for the NEWS_DAYS UTC days up to `day`, inserted only. Returns rows written.
+def update_news(store: Store, day: date, log_fn=print, provisional: dict | None = None) -> int:
+    """GKG topic shares for the UTC days news_days(day) names, inserted only. Returns rows written.
+
+    A UTC day still open (news_day_closed: before its end, with fewer than all its files read) is not stored:
+    the next run stores it whole. `provisional`, when given, receives `day`'s own shares while it is open
+    ({date, values, files_read, files_expected}), for the day's pack only.
 
     Not stored when a stored 'news:' series has another source (the DOC API's share of articles is a different
     measure under the same names); the pack's news section then reports the topics as missing."""
@@ -206,23 +232,55 @@ def update_news(store: Store, day: date, log_fn=print) -> int:
         held = "; ".join(f"{k} ({', '.join(v)})" for k, v in foreign.items())
         log_fn(f"  GDELT GKG: not stored; news series already hold another source: {held}")
         return 0
-    days = [day - timedelta(days=k) for k in range(NEWS_DAYS - 1, -1, -1)]
+    days = news_days(day)
     try:
         cov = gkg.coverage(days)
     except SourceError as e:
         log_fn(f"  GDELT GKG: {e}")
         return 0
+    now, info = utc_now(), cov.attrs.get("days", {})
+    read_on = {d: (info.get(str(pd.Timestamp(d).date())) or {}).get("files_read") for d in cov.index}
+    closed = [d for d in cov.index if news_day_closed(d, read_on[d], now)]
+    still_open = [d for d in cov.index if d not in closed]
     written = 0
-    if not cov.empty:
-        written = store.insert_macro_if_absent(macro_long(cov.rename(columns=lambda c: f"news:{c}"), gkg.SOURCE))
-    read = ", ".join(f"{d} {i['files_read']} files" for d, i in cov.attrs.get("days", {}).items())
+    if closed:
+        rows = cov.loc[closed]
+        written = store.insert_macro_if_absent(macro_long(rows.rename(columns=lambda c: f"news:{c}"), gkg.SOURCE))
+    read = ", ".join(f"{d} {i['files_read']} files" for d, i in info.items())
     log_fn(f"  GDELT GKG: {written} new rows ({read})")
+    for d in still_open:
+        log_fn(f"  GDELT GKG: {pd.Timestamp(d).date()} is still open in UTC ({read_on[d]} of {gkg.SLOTS} files): "
+               "not stored; the next run stores the whole day")
+    t = pd.Timestamp(day)
+    if provisional is not None and t in still_open:
+        provisional.update({"date": str(day), "values": {k: float(v) for k, v in cov.loc[t].items() if pd.notna(v)},
+                            "files_read": read_on[t], "files_expected": gkg.SLOTS})
     if cov.attrs.get("missing"):
         log_fn(f"  GDELT GKG: no coverage for {len(cov.attrs['missing'])} of {len(gkg.THEME_MAP)} topics on {day}: "
                f"{', '.join(cov.attrs['missing'])} (the day still runs; the pack names them)")
     if cov.attrs.get("refused"):
         log_fn(f"  GDELT GKG: {cov.attrs['refused']}; no further GDELT request this run")
     return written
+
+
+def with_provisional_news(panel, prov: dict):
+    """The panel with `prov`'s shares as its news row for that day (in memory only: they are not stored)."""
+    import dataclasses
+
+    t = pd.Timestamp(prov["date"])
+    nv = panel.news_volume.copy() if not panel.news_volume.empty else pd.DataFrame(columns=list(prov["values"]))
+    for k, v in prov["values"].items():
+        nv.loc[t, k] = v
+    return dataclasses.replace(panel, news_volume=nv.sort_index().astype(float))
+
+
+def mark_provisional(news: dict, prov: dict) -> dict:
+    """The pack's news section for a day whose shares were taken while its UTC day was still open."""
+    n, m = prov["files_read"], prov["files_expected"]
+    return {**news, "provisional": {"files_read": n, "files_expected": m, "stored": False},
+            "note": news.get("note", "") + (f" Today's shares are provisional: {n} of {m} hourly GDELT files were read "
+                                            "before the UTC day ended; they are not stored, and the next run stores "
+                                            "the whole day.")}
 
 
 def update_events(s: Settings, store: Store, start: date, end: date, tickers: set[str], log_fn=print,
@@ -264,7 +322,8 @@ def _failed(what: str, e: Exception) -> str:
 
 # -------------------------------------------------------------------- daily
 def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: dict[str, str] | None = None,
-               issues: list[str] | None = None, not_configured: list[str] | None = None) -> bool:
+               issues: list[str] | None = None, not_configured: list[str] | None = None,
+               news_provisional: dict | None = None) -> bool:
     """Fetch one trading day. Returns False if the day has no closing prices (holiday, or not posted yet).
 
     `held_back` collects tickers whose history could not be re-fetched after a
@@ -352,7 +411,8 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     if held_back:
         log_fn(f"  held back from today's checks: {', '.join(sorted(held_back))}")
 
-    update_macro(s, store, day - timedelta(days=30), log_fn, news=True, issues=issues, news_day=day)
+    update_macro(s, store, day - timedelta(days=30), log_fn, news=True, issues=issues, news_day=day,
+                 news_provisional=news_provisional)
     update_events(s, store, day - timedelta(days=7), day + timedelta(days=30), set(meta.index), log_fn, issues=issues,
                   not_configured=not_configured)
     return True
@@ -536,7 +596,8 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
     earlier = (store.load_pack(day) or {}).get("completeness") or {}
     retry = (f"Nothing retries today: recompute by hand with Actions > Daily close > Run workflow, date {day} "
              f"(or `mca run --date {day}`)." if final else "A later schedule entry retries.")
-    if not update_day(s, store, day, log_fn, held_back, issues, not_configured):
+    prov: dict = {}   # the day's news shares while its UTC day is still open: in the pack, never stored
+    if not update_day(s, store, day, log_fn, held_back, issues, not_configured, news_provisional=prov):
         if not final:
             log_fn(f"::warning::{day}: a trading day with no closing prices yet; nothing saved. {retry}")
             return 0
@@ -550,7 +611,11 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
     if has_events:
         fetch_intraday(s, store, day, ev_stats.REACTION_PANEL, log_fn, issues)
         panel = store.load_panel(intraday_day=day)
+    if prov.get("values"):
+        panel = with_provisional_news(panel, prov)
     res = run_day(panel, day, s, with_relationships=True, held_back=held_back)
+    if prov.get("values"):
+        res.news = mark_provisional(res.news, prov)
     attach_alfred(s, res, panel, log_fn)
     # Bars for every card's instrument and each own_way driver, fetched before the
     # day is saved so the stored pack carries each card's timing.

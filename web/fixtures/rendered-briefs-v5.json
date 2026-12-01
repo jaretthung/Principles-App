@@ -6,7 +6,7 @@
   {
    "case": "ordinary",
    "date": "2023-12-19",
-   "pack_hash": "sha256:be802fdda69ef64c092a2961287713f6944897ff60083bcfbee502c6a87f266f",
+   "pack_hash": "sha256:1fa5ee2b6cb6571dd6ff1c43252ae539a4447e8c8c9c307da7d9305bfd3df625",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -200,7 +200,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:be802fdda69ef64c092a2961287713f6944897ff60083bcfbee502c6a87f266f",
+    "pack_hash": "sha256:1fa5ee2b6cb6571dd6ff1c43252ae539a4447e8c8c9c307da7d9305bfd3df625",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -1414,7 +1414,8 @@
      "citation": {
       "text": "The GDELT Project",
       "url": "https://www.gdeltproject.org/"
-     }
+     },
+     "provisional": null
     },
     "cards": [
      {
@@ -15581,7 +15582,7 @@
   {
    "case": "guard",
    "date": "2023-12-19",
-   "pack_hash": "sha256:316d96f4fd922540059764da2320408a0f4a0d44e40a3e0edc7b61c84ba93db0",
+   "pack_hash": "sha256:1b78155cebbd8c1c20217af2f400a233aa2c3d781280dcd23159044ac41a5566",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -15775,7 +15776,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:316d96f4fd922540059764da2320408a0f4a0d44e40a3e0edc7b61c84ba93db0",
+    "pack_hash": "sha256:1b78155cebbd8c1c20217af2f400a233aa2c3d781280dcd23159044ac41a5566",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -17003,7 +17004,8 @@
      "citation": {
       "text": "The GDELT Project",
       "url": "https://www.gdeltproject.org/"
-     }
+     },
+     "provisional": null
     },
     "cards": [
      {

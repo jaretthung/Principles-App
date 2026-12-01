@@ -15,7 +15,7 @@ const MOCK = 54399;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
 const narrow = { ...devices["Desktop Chrome"], viewport: { width: 320, height: 720 } };
-const LIVE_SPEC = /(sign-in|calls-live|case-studies-live|events-live)\.spec\.ts/;
+const LIVE_SPEC = /(sign-in|calls-live|case-studies-live|events-live|google-live)\.spec\.ts/;
 const WITHHELD_SPEC = /withheld\.spec\.ts/;
 const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC];
 
@@ -57,6 +57,8 @@ export default defineConfig({
         MCA_DATA_SOURCE: "supabase",
         SUPABASE_URL: `http://127.0.0.1:${MOCK}`,
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
+        // Google sign-in returns here; the mock allows only this callback.
+        SITE_URL: `http://localhost:${LIVE}`,
       },
       reuseExistingServer: !process.env.CI,
     },

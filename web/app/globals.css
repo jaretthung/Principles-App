@@ -1009,6 +1009,7 @@ details.ctx > summary::marker { color: var(--accent); }
   color: var(--paper);
   border: 1px solid var(--ink);
 }
+a.button { display: inline-flex; align-items: center; text-decoration: none; }
 .button--primary[aria-disabled="true"] { opacity: 0.75; cursor: progress; }
 .button--quiet {
   background: transparent;
@@ -1021,6 +1022,37 @@ details.ctx > summary::marker { color: var(--accent); }
 }
 .button--quiet:hover { text-decoration-thickness: 2px; }
 
+/* Google's sign-in button, as its branding asks: neutral fill, thin outline, the "G" left of the words. */
+.button--google {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  background: #ffffff;
+  color: #1f1f1f;
+  border: 1px solid #747775;
+  padding-inline: var(--space-4) var(--space-5);
+}
+.button--google:hover { background: #f2f2f2; }
+.button__mark { flex: none; }
+@media (prefers-color-scheme: dark) {
+  .button--google { background: #131314; color: #e3e3e3; border-color: #8e918f; }
+  .button--google:hover { background: #1f1f20; }
+}
+/* The line between the two ways to sign in. */
+.sign-in__or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  justify-self: stretch;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+.sign-in__or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--rule);
+}
+
 .account {
   display: flex;
   flex-wrap: wrap;
@@ -1031,6 +1063,15 @@ details.ctx > summary::marker { color: var(--accent); }
   min-width: 0;
 }
 .account__email { color: var(--ink); overflow-wrap: anywhere; }
+/* An invited reader: reads everything, records nothing. */
+.account__role {
+  font-weight: 600;
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+}
 .account .button { min-height: 44px; font-size: inherit; }
 
 .config-error {

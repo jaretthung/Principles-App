@@ -380,8 +380,35 @@ the browser. They are deliberately not `NEXT_PUBLIC_` variables.
   checks the access token's signature with `getClaims()` on the server, and
   sends anyone not signed in to `/sign-in?next=<the page they asked for>`.
   `proxy.ts` only refreshes the session cookies; it grants nothing.
-- **Row level security stays the last line.** Signed-in readers may select from
-  `briefs`; anonymous requests read nothing.
+- **Google.** "Continue with Google" comes first on `/sign-in`, for invited
+  readers, whose accounts are made on their first Google sign-in. It is a
+  Server Action (`googleAction`) that asks Supabase for Google's address with
+  PKCE: the code verifier goes in this browser's cookies, and
+  `/auth/callback` trades the returned code for a session with it, so a code
+  is useless in any other browser. The return address is always
+  `${SITE_URL}/auth/callback`, built from the server's setting, never from
+  the request's Host or forwarded headers. The page to come back to rides in
+  a ten-minute httpOnly cookie sent only to the callback, read through
+  `safeNext`. Google is on only in production or on localhost, with
+  `SITE_URL` set; previews have other addresses, not on Supabase's list, so
+  they show the email code only. Any failure, a cancel included, comes back
+  to `/sign-in` with one fixed line; nothing from the query string is shown.
+- **Who may read.** Signed in is not enough. The gate asks the database's
+  `my_access()` (migration `20261201001200`) on every request: `owner`,
+  `reader` (an invited, confirmed email) or `none`. The owner and invited
+  readers read; anyone else, and an account whose check failed, goes to
+  `/not-invited`, which says which, shows the account's email and offers
+  "Sign out", and nothing else. The invite list lives only in the database.
+- **Invited readers read, and only read.** The header marks them "Invited
+  reader" and drops "Your calls". The call form shows switched off, without
+  its button, under one line: "You're signed in as an invited reader. Making
+  calls is for the app's owner, so the form is switched off." The "hide the
+  explanation" choice is not offered. `recordCall` refuses anyone but the
+  owner before reading or writing, and row level security refuses the insert
+  on its own.
+- **Row level security stays the last line.** The owner and invited readers
+  may select from the shared tables (`can_read()`); anyone else reads no rows,
+  and anonymous requests read nothing.
 - **Nothing reveals whether an address has an account.** An unknown address,
   sign-ups being off, and Supabase's per-address email limit all read like
   success: "If you@example.com has an account, we've emailed it a six-digit
@@ -422,19 +449,42 @@ These steps are the owner's; nothing in the repo does them.
    - Tick **Auto Confirm User**.
    - Enter any long random password, then discard it. You will always sign in
      with the code.
-4. **Turn off sign-ups.** In Authentication → Sign In / Providers, turn off
-   **Allow new users to sign up**. Keep **Allow anonymous sign-ins** off.
-
-   The app already never creates accounts, but anyone holding the publishable
-   key could call Supabase directly. Any signed-in user can read every brief,
-   so the only account should be yours.
-5. **Email delivery.** Supabase's built-in mailer:
+4. **Sign-ups, and who may read.** Before migration `20261201001200`, any
+   signed-in account could read every brief, so sign-ups had to be off. With
+   it applied, an account reads only if it is yours or its confirmed email is
+   on `app_viewers`, so Google sign-in can create accounts safely:
+   - Apply migration `20261201001200` **before** deploying this version. Until
+     then `my_access()` does not exist, every account reads as "couldn't be
+     checked", and nobody, you included, gets past `/not-invited`.
+   - In Authentication → Sign In / Providers, turn **Allow new users to sign
+     up** on, so an invited reader's first Google sign-in makes their account.
+     Keep **Allow anonymous sign-ins** off. Email codes still never create
+     accounts.
+   - Invite a reader in the SQL editor:
+     `insert into public.app_viewers (email, note) values (lower(btrim('them@example.com')), 'school group');`
+5. **Google.** All of this is in Google Cloud and the Supabase dashboard; the
+   Google client secret goes only into Supabase, never into this app.
+   1. In Google Cloud → Google Auth Platform, set up the consent screen and
+      create an OAuth client of type **Web application**. Under **Authorized
+      redirect URIs**, add the callback Supabase shows on its Google provider
+      page (`https://<project-ref>.supabase.co/auth/v1/callback`).
+   2. While the group is small, leave the app's **Audience** in **Testing** and
+      add each reader's Google address as a test user: Google then refuses
+      anyone else before Supabase is reached.
+   3. In Supabase → Authentication → Sign In / Providers → Google, turn it on
+      and paste the client ID and secret.
+   4. In Authentication → URL Configuration, set **Site URL** to the
+      production address, and add to **Redirect URLs** exactly
+      `https://<production address>/auth/callback` and, for development,
+      `http://localhost:3000/auth/callback`. Nothing else, and no wildcards:
+      previews are not meant to sign in with Google.
+6. **Email delivery.** Supabase's built-in mailer:
    - sends only to members of your Supabase organisation
    - sends only a few emails an hour
 
    Both are fine for one owner. For anyone else, or for more emails, set up
    custom SMTP under Authentication → Emails → SMTP Settings.
-6. **Set the deployment's environment.** Set these for the production
+7. **Set the deployment's environment.** Set these for the production
    environment, and only these. Never add the secret or service-role key; the
    app refuses to start if one is present.
 
@@ -443,9 +493,12 @@ These steps are the owner's; nothing in the repo does them.
    | `MCA_DATA_SOURCE` | `supabase` |
    | `SUPABASE_URL` | Project URL, from the dashboard's Connect button or Project Settings → Data API |
    | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…`, from Project Settings → API Keys |
+   | `SITE_URL` | The production address, e.g. `https://example.com`: where Google sign-in returns. Without it there is no Google button |
 
    Preview deployments without these settings show the setup page, not data.
-7. **Check that the live read works.** Do these in order:
+   With them, previews still show no Google button (`VERCEL_ENV` is not
+   `production`). For `next dev`, `SITE_URL=http://localhost:3000`.
+8. **Check that the live read works.** Do these in order:
    1. Open the site. Any page should go to **Sign in**.
    2. Enter your email. The page says a code is on its way, and the email
       arrives with six digits.
@@ -458,6 +511,12 @@ These steps are the owner's; nothing in the repo does them.
    6. Choose **Sign out**. Opening `/days` should go back to **Sign in**.
    7. Try an address with no account. The page reads the same as for yours,
       and no email is sent.
+   8. With an invited reader's Google account, choose **Continue with
+      Google**. The header says "Invited reader", there is no "Your calls",
+      and a card's call form is switched off with the line above it.
+   9. With a Google account that isn't invited, you land on "This account
+      isn't invited", with no data, and **Sign out and use another account**
+      works.
 
 ## Tests
 
@@ -486,7 +545,10 @@ npm run e2e
     - that a card prints its `display`, never its subject id
   - sign-in:
     - every configuration case
-    - the gate, with the Supabase client mocked
+    - the gate, with the Supabase client mocked, for owner, invited reader,
+      not invited and a failed access check
+    - Google: the return address (production and localhost only, never from
+      the request), the action, the callback and its fixed failure line
     - every form state and error message
     - the field markup
     - that no file in `web/` reads a secret key
@@ -532,6 +594,17 @@ npm run e2e
   - the live day list and a day render once signed in, a day with no written
     brief, exactly as before
   - sign-out works
+  - Google sign-in (`google-live.spec.ts`), where the mock's
+    `/auth/v1/authorize` stands in for Google's account chooser and checks
+    the return address and the PKCE challenge:
+    - "Continue with Google" comes first, and Enter in the email field still
+      asks for a code
+    - an invited reader comes back to the card they asked for, marked
+      "Invited reader", with no "Your calls" and the call form switched off
+    - an account that isn't invited lands on `/not-invited` from every page,
+      sees no data, and signs out; a failed access check says so instead
+    - the owner keeps calls; a cancel shows the fixed line only
+    - a code replayed in another browser, with no verifier, signs nobody in
   - a call is checked, recorded and listed under "Your calls", with the
     running record per horizon and moves in percentage points; recording one
     reveals that card's explanation and the day's; a refusal from row level
