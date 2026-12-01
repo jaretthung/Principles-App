@@ -78,6 +78,8 @@ jobs:
         if: ${{ !cancelled() && steps.gate.outputs.go == 'true' && vars.MCA_WRITER == 'on' }}
         env:
           MCA_WRITER: ${{ vars.MCA_WRITER }}
+          # "on": brief-draft/5, the day's event explainers too (nightly.py; off: /4 exactly as before).
+          MCA_EXPLAINERS: ${{ vars.MCA_EXPLAINERS }}
           ANTHROPIC_API_KEY: ${{ vars.MCA_WRITER == 'on' && secrets.ANTHROPIC_API_KEY || '' }}
           DAY: ${{ steps.gate.outputs.day }}
         run: .venv/bin/mca write "$DAY" --nightly --reports reports

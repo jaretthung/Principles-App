@@ -65,7 +65,7 @@ class Store(Protocol):
     def day_status(self, day) -> str | None: ...
     def load_pack(self, day) -> dict | None: ...
     def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
-                   searched_urls=None) -> dict: ...
+                   searched_urls=None, passages=None) -> dict: ...
     def record_usage(self, day, entry: dict) -> None: ...
     def has_brief_columns(self) -> bool: ...
     def stored_pack_hash(self, day) -> str | None: ...
@@ -438,7 +438,7 @@ class CacheStore:
         path.write_text(json.dumps(b, indent=1))
 
     def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
-                   searched_urls=None) -> dict:
+                   searched_urls=None, passages=None) -> dict:
         """As PgStore.save_brief, into results/<date>.brief.json beside the stored pack."""
         from .brief import render, validate
 
@@ -448,11 +448,11 @@ class CacheStore:
         if not hp.exists():
             raise RuntimeError(_NO_HASH.format(d=d))
         r = render(draft, pack, pack_hash=hp.read_text().strip(), source_dates=source_dates)
-        v = validate(draft, pack, r, instruments=self.instruments(), searched_urls=searched_urls)
+        v = validate(draft, pack, r, instruments=self.instruments(), searched_urls=searched_urls, passages=passages)
         path = self.root / "results" / f"{d}.brief.json"
         before = json.loads(path.read_text()).get("usage") if path.exists() else None
         path.write_text(json.dumps(clean({
-            "draft": draft, "rendered": r.to_dict(), "text_final": r.text(), "validator": v,
+            "draft": draft, "rendered": _rendered(r, pack, v), "text_final": r.text(), "validator": v,
             "status": "validated" if v["ok"] else "rejected",
             "pack_hash": hp.read_text().strip(),
             "usage": (before or []) + ([usage] if usage else [])}), indent=1))
@@ -962,13 +962,15 @@ class PgStore:
         return total_spend(self.month_spend(now), led, self.research_spend(now))
 
     def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
-                   searched_urls=None) -> dict:
+                   searched_urls=None, passages=None) -> dict:
         """Render and validate `draft` against the stored pack for `date` and store all of it at once.
 
         draft, rendered, text_final and validator come from one render of the
         pack in the row, so they cannot disagree. Status: validated or rejected.
         `usage` (one writer run: written_by, cost, tokens ...) is appended to the
-        row's usage list, never replacing it. Returns the validator's findings.
+        row's usage list, never replacing it. Returns the validator's findings. `passages`: the research's
+        cited passages, which a brief-draft/5 consensus is checked against; the page's values for each
+        explainer (consensus.recompute) are stored in the render.
         """
         from .brief import render, validate
 
@@ -985,10 +987,10 @@ class PgStore:
                     raise RuntimeError(_NO_HASH.format(d=date))
                 pack = row[0] if isinstance(row[0], dict) else json.loads(row[0])
                 r = render(draft, pack, pack_hash=row[1], source_dates=source_dates)  # the stored hash, not a fresh one
-                v = validate(draft, pack, r, instruments=instruments, searched_urls=searched_urls)
+                v = validate(draft, pack, r, instruments=instruments, searched_urls=searched_urls, passages=passages)
                 cur.execute("update briefs set draft = %s, rendered = %s, text_final = %s, validator = %s, status = %s, "
                             "usage = coalesce(usage, '[]'::jsonb) || %s::jsonb, updated_at = now() where date = %s",
-                            (json.dumps(draft), json.dumps(clean(r.to_dict())), r.text(), json.dumps(clean(v)),
+                            (json.dumps(draft), json.dumps(clean(_rendered(r, pack, v))), r.text(), json.dumps(clean(v)),
                              "validated" if v["ok"] else "rejected", json.dumps(clean([usage] if usage else [])),
                              date))
             self.conn.commit()
@@ -996,6 +998,17 @@ class PgStore:
             self.conn.rollback()  # never leave the row locked
             raise
         return v
+
+
+def _rendered(r, pack: dict, v: dict) -> dict:
+    """The render as stored. brief-draft/5: each explainer carries `code`, the page's values recomputed against a
+    consensus the validator accepted, or the pack's own (consensus.recompute)."""
+    d = r.to_dict()
+    if r.explainers is None:
+        return d
+    from .brief import consensus
+
+    return consensus.recompute(d, pack, v.get("sourced"))
 
 
 def open_store(database_url: str | None, cache_dir: str | Path) -> Store:

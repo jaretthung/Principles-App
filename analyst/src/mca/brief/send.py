@@ -205,16 +205,21 @@ def _retry_text(draft: Any, problems: list[str]) -> str:
 
 def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True, instruments=None,
           dates: dict[str, str | None] | None = None, searched: set[str] | None = None,
-          ledger: list | None = None, gist: bool = False, passages: list | None = None) -> dict:
+          ledger: list | None = None, gist: bool = False, passages: list | None = None,
+          explainers: bool = False) -> dict:
     """Step 2: up to MAX_WRITE_ATTEMPTS drafts, each parsed, checked, rendered and validated. `dates`: each
     searched url's date from the search results (source_dates), shown on the rendered sources. `searched`:
-    the URLs the searches returned (a source must be one). Each call is appended to `ledger` as it returns."""
+    the URLs the searches returned (a source must be one). Each call is appended to `ledger` as it returns.
+    `explainers`: brief-draft/5 (implies the gist); a consensus is checked against `passages`."""
+    explainers = writer.use_explainers(pack, explainers)
+    gist = gist or explainers
+    version = writer.VERSION_EXPLAINERS if explainers else writer.VERSION_GIST if gist else None
     body = copy.deepcopy(body)
     content = body["messages"][0]["content"]
     for blk in content:
         blk["text"] = blk["text"].replace(writer.RESEARCH_NOTES, notes or "(the research step returned no notes)")
     base = list(content)
-    pinned = writer.draft_schema(pack, gist)
+    pinned = writer.draft_schema(pack, gist, explainers)
     out: dict[str, Any] = {"count_tokens": _count(client, body) if count_tokens else None, "attempts": []}
     for _ in range(MAX_WRITE_ATTEMPTS):
         msg = _stream(client, body)
@@ -236,7 +241,7 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
             if searched is not None:
                 draft, rec["sources_copied"] = copy_searched_urls(draft, searched)
             stripped = writer.check_stripped(draft, pinned)
-            r = render({**draft, "version": writer.VERSION_GIST} if gist else draft, pack, source_dates=dates or {})
+            r = render({**draft, "version": version} if version else draft, pack, source_dates=dates or {})
             v = validate(draft, pack, r, instruments=instruments, searched_urls=searched, model_draft=True,
                          gist=gist, passages=passages)
             problems += stripped + [f"{e['where']}: {e['rule']}: {e['detail']}" for e in v["errors"]]
@@ -259,16 +264,37 @@ class ReserveError(RuntimeError):
     """The spend could not be reserved before the first paid call: nothing was sent."""
 
 
+def plan_requests(pack: dict, month_to_date_usd: float, model: str = writer.MODEL, gist: bool = False,
+                  explainers: bool = False, count_tokens: bool = False) -> tuple[dict, dict, dict]:
+    """(request, estimate, plan) for the day. With `explainers` (MCA_EXPLAINERS) and an explainer in the pack,
+    brief-draft/5 is planned first; when its high estimate would pass the daily cap or the monthly guard, the
+    /4 request is planned instead, so the day still gets its brief, without explainers. `request["explainers_plan"]`
+    says which and why."""
+    asked = writer.use_explainers(pack, explainers)
+    req = writer.build_requests(pack, count_tokens=count_tokens, model=model, gist=gist, explainers=asked)
+    est, pl = cost.estimate(req, model), cost.plan(req, model, month_to_date_usd)
+    why = None
+    if asked and req["calls"] and not pl["send"]:
+        why = ("explainers left out: " + (pl["note"] or "over the stops").removeprefix("No brief written: ")
+               + " The brief is written without them (brief-draft/4).")
+        req = writer.build_requests(pack, count_tokens=count_tokens, model=model, gist=True)
+        est, pl = cost.estimate(req, model), cost.plan(req, model, month_to_date_usd)
+    req["explainers_plan"] = {"asked": bool(explainers), "possible": asked, "used": bool(req.get("explainers")),
+                              "why": why if why else None if asked or not explainers else
+                              "no event explainer passed code's checks today"}
+    return req, est, pl
+
+
 def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool = True, instruments=None,
-        model: str = writer.MODEL, reserve=None, gist: bool = False) -> dict:
+        model: str = writer.MODEL, reserve=None, gist: bool = False, explainers: bool = False) -> dict:
     """The day's two calls and everything recorded. Refuses (sends nothing) on a day with no cards or when
     cost.plan says no. `reserve(head)`, when given, is called once the plan says send and before the first
-    paid call (head carries the estimate); if it raises, nothing is sent and ReserveError is raised."""
-    req = writer.build_requests(pack, count_tokens=count_tokens, model=model, gist=gist)
-    est = cost.estimate(req, model)
-    pl = cost.plan(req, model, month_to_date_usd)
+    paid call (head carries the estimate); if it raises, nothing is sent and ReserveError is raised.
+    `explainers`: brief-draft/5 when the pack has one and it fits the stops (plan_requests)."""
+    req, est, pl = plan_requests(pack, month_to_date_usd, model, gist, explainers, count_tokens)
     head = {"date": pack["date"], "model": model, "pack_hash": req["pack_hash"], "cards": len(pack.get("cards") or []),
-            "search_cap": req.get("search_cap"),
+            "search_cap": req.get("search_cap"), "version": req["version"],
+            "explainers_plan": req["explainers_plan"],
             "estimate": {k: est[k]["usd"]["total"] for k in ("low", "high")} if req["calls"] else None,
             "plan": pl, "sent": False}
     if not req["calls"]:
@@ -286,7 +312,7 @@ def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool =
         res = research(client, req["calls"][0]["body"], count_tokens, ledger=ledger)
         wr = write(client, pack, req["calls"][1]["body"], res["notes"], count_tokens, instruments,
                    source_dates(res["searches"]), searched_urls(res["searches"]), ledger=ledger, gist=gist,
-                   passages=res.get("passages"))
+                   passages=res.get("passages"), explainers=bool(req.get("explainers")))
     except Exception as e:
         # What was already paid is not lost: the caller records e.spent_usd.
         raise SendError(f"{type(e).__name__}: {e}", ledger, res.get("searches")) from e
