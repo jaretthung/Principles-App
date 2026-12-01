@@ -85,7 +85,7 @@ surprise row have `note: "no number is read by code for this event"`.
 
 **Earnings** have:
 - `{headline: "EPS", eps_actual, eps_estimate, eps_note, revenue_actual, revenue_estimate, revenue_note, missing}`.
-- `eps_note` says plainly that Finnhub does not label its EPS as adjusted or GAAP.
+- `eps_note` says the EPS is adjusted (non-GAAP), with the estimate on the same basis from sell-side and buy-side analysts, as Finnhub's earnings-calendar docs say (read 2026-12-01).
 - Revenue is null with `revenue_note`. The calendar table has no revenue columns yet (see "Open").
 
 ### `expectations`

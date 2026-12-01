@@ -159,7 +159,7 @@ def test_earnings_after_the_prior_close_react_today_and_todays_after_close_are_p
     assert adi["name"] == "ADI Inc (ADI) quarterly results, Q4 2026" and adi["when"] == "after the close"
     assert adi["direction"]["word"] == "beat" and adi["direction"]["label"] == "beat Finnhub's estimate"
     assert adi["expectations"]["basis"] == "provider_estimate" and adi["expectations"]["source"] == "Finnhub earnings calendar"
-    assert "adjusted or GAAP" in adi["outcome"]["eps_note"] and adi["outcome"]["revenue_actual"] is None
+    assert "non-GAAP" in adi["outcome"]["eps_note"] and adi["outcome"]["revenue_actual"] is None
     st = _steps(adi)
     assert st["ADI"]["verdict"] == "fits" and st["XLK"]["verdict"] == "not_judged"    # the stock; its sector fund shown
     assert adi["positioning"]["sessions"] == 20 and adi["positioning"]["swings"] is not None

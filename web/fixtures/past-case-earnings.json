@@ -48,7 +48,7 @@
        "source": "Finnhub earnings calendar",
        "source_url": "https://finnhub.io/docs/api/earnings-calendar",
        "estimate_note": "Finnhub's EPS estimate",
-       "eps_note": "EPS as Finnhub reports it. Finnhub does not say whether it is adjusted or GAAP; companies usually headline adjusted EPS, and estimates are usually on the same basis.",
+       "eps_note": "Adjusted (non-GAAP) EPS, as Finnhub reports it; Finnhub's estimate is on the same basis, from sell-side and buy-side analysts.",
        "missing": null,
        "reaction": {
         "session": "2020-01-27",
@@ -220,7 +220,7 @@
        "source": "Finnhub earnings calendar",
        "source_url": "https://finnhub.io/docs/api/earnings-calendar",
        "estimate_note": "Finnhub's EPS estimate",
-       "eps_note": "EPS as Finnhub reports it. Finnhub does not say whether it is adjusted or GAAP; companies usually headline adjusted EPS, and estimates are usually on the same basis.",
+       "eps_note": "Adjusted (non-GAAP) EPS, as Finnhub reports it; Finnhub's estimate is on the same basis, from sell-side and buy-side analysts.",
        "missing": null,
        "reaction": {
         "session": "2023-04-28",
