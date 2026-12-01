@@ -143,3 +143,19 @@ first), writes nothing, and reports in `reports/earnbackfill_compare.json`:
 `--timing-from YYYY` (with or without `--write`) keeps every report's date, EPS and estimate but leaves the time
 not known for reports before that year, for when the check supports timing only from some year on.
 `--compare` cannot be combined with `--write`.
+
+## Which timings are stored (`earncheck.timing_rule`, every non-compare run)
+
+The check above, run on 12 names on 2026-12-01 (1,191 reports), found stated timings that pick the session
+that moved in about 80% of reports from 2000 on (flipped: about 45-50%), and no signal in the 1990s. Two
+name-decades after 2000 showed no gap. So every run, dry or --write, decides per name and decade, from all that
+name's fetched reports and the stored prices, and keeps a report's date, EPS and estimate either way:
+
+- before `--timing-from YYYY` (planned: 2000): time not known;
+- no price history for the name: time not known;
+- fewer than 10 reports that prices can judge in the decade: time not known;
+- implied_wins minus flipped_wins under 0.15: time not known;
+- otherwise the time is kept.
+
+The run prints, per name, each decade's decision and reason, and `reports/earnbackfill.json` holds them under
+`timing`, so they can be read in a dry run before anything is written. No extra provider call is made.

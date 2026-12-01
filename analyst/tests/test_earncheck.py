@@ -154,3 +154,100 @@ def test_compare_command_writes_only_its_report(monkeypatch, capsys, tmp_path):
     assert res["finnhub"]["fields"]["time_et"] == {"agree": 1, "differ": 0, "missing": 0}
     assert res["prices"]["names"]["BBB"]["2020s"]["implied_wins"] == pytest.approx(1.0)
     assert [p.name for p in tmp_path.iterdir()] == ["earnbackfill_compare.json"]
+
+
+def _history(seed=3):
+    """Prices 1995-2019 for AAA (true timings), BBB (labels the wrong way round), CCC (few reports); and reports."""
+    rng = np.random.default_rng(seed)
+    idx = pd.bdate_range("1995-01-02", "2019-12-31")
+    rets = pd.DataFrame({t: rng.normal(0, 0.01, len(idx)) for t in ("AAA", "BBB", "CCC", "SPY")}, index=idx)
+    rows = []
+    for t, n, wrong in (("AAA", 60, False), ("BBB", 60, True), ("CCC", 4, False)):
+        for i, d in enumerate(idx[40:-40:(len(idx) - 80) // n][:n]):
+            truth = "amc" if i % 2 else "bmo"
+            rets.loc[idx[idx.get_loc(d) + (1 if truth == "amc" else 0)], t] += 0.08
+            stated = {"amc": "bmo", "bmo": "amc"}[truth] if wrong else truth
+            rows.append((t, d, stated, 1.0, 1.0))
+    rows.append(("DDD", pd.Timestamp("2012-04-20"), "bmo", 1.0, 1.0))           # a name with no prices
+    return _av(rows), 100 * (1 + rets).cumprod()
+
+
+def test_timing_rule_keeps_supported_decades_and_says_why_others_are_not_known():
+    fetched, closes = _history()
+    out, dec = ec.timing_rule(fetched, fetched, closes, 2000)
+    # Kept: AAA after 2000, real timings, enough reports.
+    assert dec["AAA"]["2010s"]["kept"] and dec["AAA"]["2000s"]["kept"]
+    assert out[(out["ticker"] == "AAA") & (out["date"].dt.year >= 2000)]["time_et"].notna().all()
+    # Before --timing-from: not known whatever the evidence.
+    assert not dec["AAA"]["1990s"]["kept"] and dec["AAA"]["1990s"]["reason"] == "before --timing-from 2000"
+    assert out[(out["ticker"] == "AAA") & (out["date"].dt.year < 2000)]["time_et"].isna().all()
+    # Nulled by gap: BBB's labels point at the session before the move.
+    assert not dec["BBB"]["2010s"]["kept"] and "does not pick the session" in dec["BBB"]["2010s"]["reason"]
+    assert out[out["ticker"] == "BBB"]["time_et"].isna().all()
+    # Nulled by small n: CCC has a handful of reports per decade.
+    assert all(not v["kept"] and ("fewer than 10" in v["reason"] or "before" in v["reason"])
+               for v in dec["CCC"].values())
+    # No price history: every timing not known.
+    assert dec["DDD"]["2010s"] == {"kept": False, "reason": "no price history for this name", "reports": 0,
+                                   "implied_wins": None, "flipped_wins": None}
+    assert out[out["ticker"] == "DDD"]["time_et"].isna().all()
+    # Only the time changes: dates, EPS and estimates are untouched, and no row is dropped.
+    assert len(out) == len(fetched) and (out["actual"] == fetched["actual"]).all()
+    assert (out["date"] == fetched["date"]).all()
+
+
+def test_timing_rule_without_a_year_or_prices():
+    fetched, closes = _history()
+    out, dec = ec.timing_rule(fetched, fetched, closes, None)
+    assert dec["AAA"]["1990s"]["kept"]                                 # no cutoff: the evidence decides
+    out, dec = ec.timing_rule(fetched, fetched, None, 2000)
+    assert out["time_et"].isna().all() and not any(v["kept"] for d in dec.values() for v in d.values())
+    assert ec.timing_rule(pd.DataFrame(), fetched, closes, 2000)[1] == {}
+
+
+def test_a_decade_straddling_the_year_keeps_only_rows_from_that_year():
+    fetched, closes = _history()
+    out, dec = ec.timing_rule(fetched, fetched, closes, 2005)
+    aaa = out[out["ticker"] == "AAA"]
+    assert dec["AAA"]["2000s"]["kept"]
+    assert aaa[aaa["date"].dt.year < 2005]["time_et"].isna().all()
+    assert aaa[(aaa["date"].dt.year >= 2005)]["time_et"].notna().all()
+
+
+def test_the_dry_run_prints_the_timing_decisions_and_writes_nothing(monkeypatch, capsys, tmp_path):
+    from mca import cli
+    from mca.data import earnhist
+
+    fetched, closes = _history()
+    long = closes.stack().rename("adj_close").reset_index().rename(columns={"level_0": "date", "level_1": "ticker"})
+
+    class Store:
+        def instruments(self):
+            return pd.DataFrame({"asset_class": ["stock"], "in_universe": [True]}, index=["AAA"])
+
+        def stored_events(self):
+            return pd.DataFrame(columns=["event_key", "date", "source", "ticker"])
+
+        def price_rows(self, tickers, start, end):
+            return long[long["ticker"].isin(tickers)]
+
+        def insert_events_if_absent(self, df):
+            raise AssertionError("dry run")
+
+    aaa = fetched[fetched["ticker"] == "AAA"]
+    answer = {"quarterlyEarnings": [{"fiscalDateEnding": str(d.date()), "reportedDate": str(d.date()),
+                                     "reportedEPS": "1.0", "estimatedEPS": "1.0",
+                                     "reportTime": {"bmo": "pre-market", "amc": "post-market"}[tm]}
+                                    for d, tm in zip(aaa["date"], aaa["time_et"], strict=True)]}
+    monkeypatch.setattr(cli, "_store", lambda s: Store())
+    monkeypatch.setattr(cli.jobs, "today_et", lambda: pd.Timestamp("2026-12-01").date())
+    monkeypatch.setattr(eb, "PAUSE", 0)
+    monkeypatch.setattr(earnhist, "av_fetch", lambda t, key: answer)
+    a = type("A", (), {"write": False, "compare": False, "asof": None, "limit": 1, "timing_from": 2000,
+                       "reports": str(tmp_path)})()
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 0
+    out = capsys.readouterr().out
+    assert "AAA: 1990s not known (before --timing-from 2000); 2000s kept" in out
+    res = json.loads((tmp_path / "earnbackfill.json").read_text())
+    assert res["written"] == 0 and res["timing_from"] == 2000 and res["timing"]["AAA"]["2010s"]["kept"]
+    assert 0 < res["timed"] < res["to_add"]

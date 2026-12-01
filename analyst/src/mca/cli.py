@@ -828,16 +828,27 @@ def cmd_earnbackfill(a, s) -> int:
     if getattr(a, "compare", False):
         return _earnbackfill_compare(a, s, store, list(stocks), stored, today)
     asof = pd.Timestamp(a.asof) if a.asof else today - pd.Timedelta(days=eb.FINNHUB_HORIZON_DAYS)
-    add, res = eb.run(list(stocks), stored,
-                      lambda t: earnhist.av_rows(earnhist.av_fetch(t, s.alphavantage_key), t, asof), asof, a.limit,
-                      today=today, pause=eb.PAUSE)
+    fetched, asked, errors = eb.fetch_many(
+        eb.pick(list(stocks), stored, a.limit, day=today),
+        lambda t: earnhist.av_rows(earnhist.av_fetch(t, s.alphavantage_key), t, asof), eb.PAUSE)
+    if not fetched.empty:
+        fetched = fetched[pd.to_datetime(fetched["date"]) <= asof]
+    add, skipped = eb.plan(fetched, stored, list(stocks))
+    res = eb.summary(add, skipped, asked, errors)
     res["asof"], res["written"] = str(asof.date()), 0
-    if getattr(a, "timing_from", None):
-        from .earncheck import timing_from
+    # Timing is kept only where the prices support it (earncheck.timing_rule), in a dry run too, so the
+    # decisions can be read before anything is written. No further provider call.
+    from . import earncheck
 
-        add = timing_from(add, a.timing_from)
-        res["timing_from"] = a.timing_from
-        res["timed_after_timing_from"] = int(add["time_et"].notna().sum()) if not add.empty else 0
+    year = getattr(a, "timing_from", None)
+    closes = _closes(store, asked, fetched, today) if not fetched.empty else None
+    add, decisions = earncheck.timing_rule(add, fetched, closes, year)
+    res["timing_from"] = year
+    res["timing"] = decisions
+    res["timed"] = int(add["time_et"].notna().sum()) if not add.empty else 0
+    for t, decs in decisions.items():
+        print(f"{t}: " + "; ".join(f"{d} {'kept' if v['kept'] else 'not known'} ({v['reason']})"
+                                   for d, v in decs.items()))
     if a.write and not add.empty:
         store.insert_events_if_absent(add)
         res["written"] = len(add)
@@ -845,6 +856,18 @@ def cmd_earnbackfill(a, s) -> int:
     Path(a.reports).mkdir(parents=True, exist_ok=True)
     (Path(a.reports) / "earnbackfill.json").write_text(json.dumps(res, indent=1) + "\n")
     return 0
+
+
+def _closes(store, names, fetched, today):
+    """Stored adjusted closes, dates x tickers, for `names` and the benchmark, from just before the first report."""
+    from .earncheck import BENCH
+
+    start = str((pd.to_datetime(fetched["date"]).min() - pd.Timedelta(days=10)).date())
+    px = store.price_rows(sorted({*names, BENCH}), start, str(pd.Timestamp(today).date()))
+    if px is None or px.empty:
+        return None
+    return (px.assign(adj_close=pd.to_numeric(px["adj_close"]), date=pd.to_datetime(px["date"]))
+            .pivot_table(index="date", columns="ticker", values="adj_close"))
 
 
 def _earnbackfill_compare(a, s, store, stocks, stored, today) -> int:
@@ -863,11 +886,7 @@ def _earnbackfill_compare(a, s, store, stocks, stored, today) -> int:
                  "reports_fetched": len(fetched)}
     res["finnhub"] = earncheck.compare_finnhub(fetched, stored)
     if not fetched.empty:
-        start = str((pd.to_datetime(fetched["date"]).min() - pd.Timedelta(days=10)).date())
-        px = store.price_rows(sorted({*asked, earncheck.BENCH}), start, str(today.date()))
-        closes = (px.assign(adj_close=pd.to_numeric(px["adj_close"]), date=pd.to_datetime(px["date"]))
-                  .pivot_table(index="date", columns="ticker", values="adj_close") if not px.empty else None)
-        res["prices"] = earncheck.timing_check(fetched, closes)
+        res["prices"] = earncheck.timing_check(fetched, _closes(store, asked, fetched, today))
     print(json.dumps(res, indent=1))
     Path(a.reports).mkdir(parents=True, exist_ok=True)
     (Path(a.reports) / "earnbackfill_compare.json").write_text(json.dumps(res, indent=1) + "\n")
@@ -1328,7 +1347,8 @@ def main(argv: list[str] | None = None) -> int:
     eb.add_argument("--compare", action="store_true", help="read-only: check Alpha Vantage against stored Finnhub "
                                                            "rows and against prices (as of today; writes nothing)")
     eb.add_argument("--timing-from", type=int, default=None, metavar="YYYY",
-                    help="leave the time (bmo/amc) not known for reports before this year")
+                    help="leave the time (bmo/amc) not known for reports before this year; after it, a name-decade "
+                         "keeps its times only where prices support them (earncheck.timing_rule)")
     eb.add_argument("--reports", default="reports")
     eb.set_defaults(fn=cmd_earnbackfill)
     gk = sub.add_parser("gkg", help="news coverage by GDELT GKG theme for UTC days (24 files a day, free; dry run "
