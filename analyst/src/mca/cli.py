@@ -777,6 +777,33 @@ def cmd_earnprobe(a, s) -> int:
     return 0
 
 
+def cmd_fredterms(a, s) -> int:
+    """Read-only: each FRED series' notes and release notes, with every sentence about copyright, permission or
+    licences, and FRED's API terms page (data/fredterms.py). About 3 free FRED calls a series; nothing stored.
+    Writes reports/fredterms.json and reports/fredterms_api_terms.txt."""
+    from .data import fredterms
+
+    if not s.fred_key:
+        print("fredterms: FRED_API_KEY is not set: nothing read")
+        return 0
+    res = fredterms.report(s.fred_key)
+    status, text = fredterms.read_api_terms()
+    res["api_terms"] = status
+    for r in res["series"]:
+        print(f"{r['id']}: {r.get('title')} | release: {(r.get('release') or {}).get('name')}")
+        for line in r.get("terms_in_series_notes", []) + r.get("terms_in_release_notes", []):
+            print(f"    {line}")
+        if "error" in r:
+            print(f"    error: {r['error']}")
+    print(f"series with terms wording: {', '.join(res['with_terms_wording']) or 'none'}")
+    print(f"API terms page: {status}")
+    out = Path(a.reports)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "fredterms.json").write_text(json.dumps(res, indent=1) + "\n")
+    (out / "fredterms_api_terms.txt").write_text((text or status) + "\n")
+    return 0
+
+
 def cmd_evaluate(a, s):
     """Score drafts (DIR/<date>.draft.json, optional DIR/<date>.search_urls.json) on the fixed days. No model."""
     from .brief import evaluate
@@ -1185,6 +1212,10 @@ def main(argv: list[str] | None = None) -> int:
                                           "(read-only, about 21 calls)")
     ep.add_argument("--reports", default="reports")
     ep.set_defaults(fn=cmd_earnprobe)
+    ft = sub.add_parser("fredterms", help="read-only: each FRED series' copyright and licence notes, and FRED's "
+                                          "API terms page (about 3 free calls a series)")
+    ft.add_argument("--reports", default="reports")
+    ft.set_defaults(fn=cmd_fredterms)
 
     ev = sub.add_parser("evaluate", help="score writer drafts on the fixed evaluation days (no model)")
     ev.add_argument("drafts", help="a directory of <date>.draft.json files")
