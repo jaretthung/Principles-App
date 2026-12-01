@@ -94,12 +94,13 @@ def read_zip(content: bytes):
 
 
 def fetch(url: str, timeout: float = 120) -> bytes | None:
-    """A file's bytes, None when GDELT has no such file (404: a slot can be missing). 403 or 429 is a refusal."""
+    """A file's bytes; None when GDELT has no such file (404: a slot can be missing) or answers with a redirect,
+    which is not followed. 403 or 429 is a refusal."""
     try:
-        r = http.session().get(url, timeout=timeout)
+        r = http.session().get(url, timeout=timeout, allow_redirects=False)
     except requests.RequestException as e:
         raise http.SourceError(f"GKG {url.rsplit('/', 1)[-1]}: {type(e).__name__}") from e
-    if r.status_code == 404:
+    if r.status_code == 404 or 300 <= r.status_code < 400:    # no file, or sent elsewhere: not followed
         return None
     if r.status_code in (403, 429):
         raise Refused(f"GDELT refused a GKG file (HTTP {r.status_code})")
@@ -109,7 +110,9 @@ def fetch(url: str, timeout: float = 120) -> bytes | None:
 
 
 def day_counts(day, get=fetch, theme_map=THEME_MAP) -> dict:
-    """{records, counts, files_read, files_missing} for one UTC day. A refusal propagates."""
+    """{records, counts, files_read, files_missing} for one UTC day. A refusal propagates; any other failure on a
+    file (network, a bad or encrypted zip, corrupt compressed data) makes that slot missing and counts none of
+    its records."""
     records, counts, read, missing = 0, dict.fromkeys(theme_map, 0), 0, []
     for url in slot_urls(day):
         name = url.rsplit("/", 1)[-1]
@@ -121,7 +124,7 @@ def day_counts(day, get=fetch, theme_map=THEME_MAP) -> dict:
             n, c = count_lines(read_zip(content), theme_map)
         except Refused:
             raise
-        except (http.SourceError, zipfile.BadZipFile, IndexError):
+        except Exception:  # noqa: BLE001 - any unreadable file (bad zip, encrypted member, corrupt data) is a missing slot
             missing.append(name)
             continue
         read += 1
@@ -136,6 +139,11 @@ def shares(dc: dict) -> dict[str, float] | None:
     if dc["files_read"] < MIN_FILES or dc["records"] == 0:
         return None
     return {t: 100.0 * k / dc["records"] for t, k in dc["counts"].items()}
+
+
+def foreign_sources(sources: dict[str, set[str]]) -> dict[str, list[str]]:
+    """Stored 'news:' series with any source other than SOURCE, from Store.macro_sources("news:")."""
+    return {k: sorted(v - {SOURCE}) for k, v in sorted(sources.items()) if set(v) - {SOURCE}}
 
 
 def coverage(days, get=fetch, theme_map=THEME_MAP) -> pd.DataFrame:

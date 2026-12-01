@@ -40,12 +40,46 @@ The pack's `news.citation` field is an object, not free text with a link in it:
 
 `text` is the name to show; `url` is always an `https://` URL. It is `gkg.CITATION`, and a test checks the shape.
 
+## Writing never changes a stored value
+
+`mca gkg ... --write` inserts only: a `(series, date)` already stored is left as it is. It refuses, printing why
+and returning 2 before fetching anything, when either:
+- the store lacks the two methods below (today's `upsert_macro` is `ON CONFLICT DO UPDATE` and would overwrite), or
+- any stored `news:` series has a source other than `gdelt_gkg` (`gkg.foreign_sources`). The DOC API wrote the
+  same names (`news:inflation`, `news:federal_reserve`) with source `gdelt`; GKG shares are a different measure.
+
+A file GDELT redirects is not followed (a missing slot). Any failure while reading a file (a bad or encrypted
+zip, corrupt compressed data) makes that slot missing and counts none of its records; only a 403 or 429 stops
+the run.
+
 ## Needed from the build session (files this change does not edit)
+
+0. In `store.py`, for PgStore and CacheStore:
+
+   ```python
+   def insert_macro_if_absent(self, df: pd.DataFrame) -> int:
+       """New macro rows only: a stored (series, date) keeps its value and source. Returns rows sent."""
+       x = df.copy()
+       x["date"] = pd.to_datetime(x["date"]).dt.date
+       return self._copy_upsert("macro_series", MACRO_COLS, self._rows(x, MACRO_COLS), ["series", "date"],
+                                update=[])          # nothing to update -> "on conflict ... do nothing"
+
+   def macro_sources(self, prefix: str) -> dict[str, set[str]]:
+       """Each stored series whose name starts with `prefix`, and the sources its rows came from."""
+       f = self._frame("select distinct series, source from macro_series where series like %s",
+                       (prefix.replace("%", r"\%").replace("_", r"\_") + "%",))
+       return {s: set(g["source"]) for s, g in f.groupby("series")} if not f.empty else {}
+   ```
+
+   Tests wanted: a stored row is unchanged after an insert with the same `(series, date)` and another value or
+   source; a new row is inserted; `macro_sources("news:")` lists only `news:` series (an `_` in the prefix is
+   not a wildcard).
 
 1. `jobs.update_macro`, behind the existing `news` switch: call `gkg.coverage(days)` in place of
    `gdelt.coverage()`, with `days` = the last 3 UTC days up to the run's day. The 6:15 pm ET run is 23:15 UTC, so
    today has 23 hourly files, over the 20 needed. That is 72 files a night, about 20 seconds. Store with
-   `macro_long(cov.rename(columns=lambda c: f"news:{c}"), gkg.SOURCE)`. The attrs contract is the same as before
+   `store.insert_macro_if_absent(macro_long(cov.rename(columns=lambda c: f"news:{c}"), gkg.SOURCE))`, not
+   `upsert_macro`: a stored value is never changed. The attrs contract is the same as before
    (`missing`, `refused`), plus `not_covered` and `days`. The log line's topic count is `len(gkg.THEME_MAP)`.
 2. `pipeline.news_status`: count topics from `gkg.THEME_MAP`, not `gdelt.TOPICS`. Add `not_covered`
    (`list(gkg.NOT_COVERED)`) and `citation` (`dict(gkg.CITATION)`, the object above) to the pack's `news` section, and say in the note
