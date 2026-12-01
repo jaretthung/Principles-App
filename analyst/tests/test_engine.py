@@ -326,18 +326,24 @@ def test_case_returns_are_null_until_the_window_ends():
 def test_news_section_names_topics_without_data(panel, plants):
     from dataclasses import replace
 
-    from mca.data.gdelt import TOPICS
+    from mca.data.gkg import CITATION, NOT_COVERED, THEME_MAP
     from mca.pipeline import news_status
 
     d = plants.quiet[0]
-    assert news_status(panel, d)["missing_today"] == list(TOPICS)  # the synthetic panel has no news
-    topics = list(TOPICS)
+    assert news_status(panel, d)["missing_today"] == list(THEME_MAP)  # the synthetic panel has no news
+    topics = list(THEME_MAP)
     nv = pd.DataFrame({t: [1.0, 1.0] for t in topics[:-1]}, index=[panel.dates[panel.dates.get_loc(d) - 1], d])
     nv[topics[-1]] = [1.0, float("nan")]  # fetched before, not today
     st = news_status(replace(panel, news_volume=nv), d)
     assert st["missing_today"] == [topics[-1]] and st["with_data_today"] == len(topics) - 1
     assert topics[-1] in st["note"] and st["check"] == "partial" and "would not show" in st["note"]
     assert news_status(panel, d)["check"] == "did_not_run"
+    # Topics with no theme code are named in every pack and in the note, and the citation is an object.
+    assert st["not_covered"] == list(NOT_COVERED) and all(t in st["note"] for t in NOT_COVERED)
+    assert "not measured at all" in st["note"] and st["citation"] == CITATION
+    assert set(st["citation"]) == {"text", "url"} and st["citation"]["url"].startswith("https://")
+    full = news_status(replace(panel, news_volume=nv.fillna(1.0)), d)
+    assert full["check"] == "ran" and full["missing_today"] == [] and "not measured at all" in full["note"]
 
 
 def _floats(o, skip=("data_quality", "held_back")):

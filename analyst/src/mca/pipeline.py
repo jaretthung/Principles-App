@@ -287,23 +287,29 @@ def session_info(asof, prior_day) -> dict:
 
 def news_status(p: Panel, asof) -> dict:
     """Which news topics have a coverage value for the day, so a brief never reads a quiet news-spike
-    check as "no topic spiked" when a topic was never fetched."""
-    from .data.gdelt import TOPICS
+    check as "no topic spiked" when a topic was never fetched. Topics are GKG theme topics (data/gkg.py);
+    `not_covered` names topics with no theme code, which are not measured at all."""
+    from .data.gkg import CITATION, NOT_COVERED, THEME_MAP
 
+    topics = list(THEME_MAP)
     nv = p.news_volume
-    have = [t for t in TOPICS if not nv.empty and t in nv.columns and asof in nv.index and pd.notna(nv.at[asof, t])]
-    missing = [t for t in TOPICS if t not in have]
-    note, check = None, "ran"
-    if len(missing) == len(TOPICS):
+    have = [t for t in topics if not nv.empty and t in nv.columns and asof in nv.index and pd.notna(nv.at[asof, t])]
+    missing = [t for t in topics if t not in have]
+    check = "ran"
+    if len(missing) == len(topics):
         check = "did_not_run"
         note = (f"The news-spike check did not run today: no news-coverage data came back for any of the "
-                f"{len(TOPICS)} topics. No news flag today does not mean news was quiet.")
+                f"{len(topics)} topics. No news flag today does not mean news was quiet.")
     elif missing:
         check = "partial"
-        note = (f"The news-spike check ran on {len(have)} of {len(TOPICS)} topics; no news-coverage data came back "
+        note = (f"The news-spike check ran on {len(have)} of {len(topics)} topics; no news-coverage data came back "
                 f"for {', '.join(missing)}, so a spike there would not show.")
-    return {"check": check, "topics": len(TOPICS), "with_data_today": len(have), "missing_today": missing,
-            "note": note}
+    else:
+        note = f"The news-spike check ran on all {len(topics)} topics."
+    note += (f" {', '.join(NOT_COVERED)} are not measured at all (no news theme of their own), so no flag there "
+             f"means nothing.")
+    return {"check": check, "topics": len(topics), "with_data_today": len(have), "missing_today": missing,
+            "not_covered": list(NOT_COVERED), "note": note, "citation": dict(CITATION)}
 
 
 def hold_back(p: Panel, tickers, day) -> Panel:

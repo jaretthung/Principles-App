@@ -12,7 +12,7 @@ import pandas as pd
 
 from . import clock
 from .config import Settings
-from .data import eodhd, finnhub, fomc, fred, gdelt, sp500, stooq, tiingo, treasury
+from .data import eodhd, finnhub, fomc, fred, gkg, sp500, stooq, tiingo, treasury
 from .data.http import ClientError, SourceError
 from .panel import MACRO_SERIES
 from .pipeline import DailyResult, attach_timing, rebuild_explainers, run_day
@@ -158,9 +158,15 @@ def bootstrap(s: Settings, store: Store, years: int = 30, tickers: list[str] | N
 FIRST_SIGHT_DAYS = 730
 
 
+NEWS_DAYS = 3   # the run's day and the 2 before: a day GDELT published late is filled on a later run
+
+
 def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: bool = False,
-                 issues: list[str] | None = None) -> None:
+                 issues: list[str] | None = None, news_day: date | None = None) -> None:
     """`issues` collects what failed (GDELT is left out: its gap is reported in the pack's news section).
+
+    News coverage comes from GDELT's GKG files (`data/gkg.py`, schema/news_gkg.md) for the NEWS_DAYS UTC days up
+    to `news_day` (default today). It is inserted only: a stored (series, date) keeps its value and source.
 
     A series the store holds no row for (one just added to MACRO_SERIES) is fetched from FIRST_SIGHT_DAYS back,
     once: the conditions panel's 12-month change needs a year of history, and no backfill run is needed."""
@@ -183,21 +189,40 @@ def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: boo
         except SourceError as e:
             log_fn(f"  Treasury {y}: {e}")
             issues.append(f"Treasury yield curve {y} not fetched ({e})")
-    if news:
-        try:
-            cov = gdelt.coverage()
-            if not cov.empty:
-                frames.append(macro_long(cov.rename(columns=lambda c: f"news:{c}"), "gdelt"))
-            if cov.attrs.get("missing"):
-                log_fn(f"  GDELT: no coverage for {len(cov.attrs['missing'])} of {len(gdelt.TOPICS)} topics after "
-                       f"retries: {', '.join(cov.attrs['missing'])} (the day still runs; the pack names them)")
-            if cov.attrs.get("refused"):
-                log_fn(f"  GDELT: {cov.attrs['refused']}; no further GDELT request this run")
-        except SourceError as e:
-            log_fn(f"  GDELT: {e}")
     if frames:
         # Treasury rows come last, so on a day both sources have, Treasury's same-day value wins.
         store.upsert_macro(pd.concat(frames, ignore_index=True).drop_duplicates(["series", "date"], keep="last"))
+    if news:
+        update_news(store, news_day or today_et(), log_fn)
+
+
+def update_news(store: Store, day: date, log_fn=print) -> int:
+    """GKG topic shares for the NEWS_DAYS UTC days up to `day`, inserted only. Returns rows written.
+
+    Not stored when a stored 'news:' series has another source (the DOC API's share of articles is a different
+    measure under the same names); the pack's news section then reports the topics as missing."""
+    foreign = gkg.foreign_sources(store.macro_sources("news:"))
+    if foreign:
+        held = "; ".join(f"{k} ({', '.join(v)})" for k, v in foreign.items())
+        log_fn(f"  GDELT GKG: not stored; news series already hold another source: {held}")
+        return 0
+    days = [day - timedelta(days=k) for k in range(NEWS_DAYS - 1, -1, -1)]
+    try:
+        cov = gkg.coverage(days)
+    except SourceError as e:
+        log_fn(f"  GDELT GKG: {e}")
+        return 0
+    written = 0
+    if not cov.empty:
+        written = store.insert_macro_if_absent(macro_long(cov.rename(columns=lambda c: f"news:{c}"), gkg.SOURCE))
+    read = ", ".join(f"{d} {i['files_read']} files" for d, i in cov.attrs.get("days", {}).items())
+    log_fn(f"  GDELT GKG: {written} new rows ({read})")
+    if cov.attrs.get("missing"):
+        log_fn(f"  GDELT GKG: no coverage for {len(cov.attrs['missing'])} of {len(gkg.THEME_MAP)} topics on {day}: "
+               f"{', '.join(cov.attrs['missing'])} (the day still runs; the pack names them)")
+    if cov.attrs.get("refused"):
+        log_fn(f"  GDELT GKG: {cov.attrs['refused']}; no further GDELT request this run")
+    return written
 
 
 def update_events(s: Settings, store: Store, start: date, end: date, tickers: set[str], log_fn=print,
@@ -327,7 +352,7 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     if held_back:
         log_fn(f"  held back from today's checks: {', '.join(sorted(held_back))}")
 
-    update_macro(s, store, day - timedelta(days=30), log_fn, news=True, issues=issues)
+    update_macro(s, store, day - timedelta(days=30), log_fn, news=True, issues=issues, news_day=day)
     update_events(s, store, day - timedelta(days=7), day + timedelta(days=30), set(meta.index), log_fn, issues=issues,
                   not_configured=not_configured)
     return True

@@ -281,7 +281,7 @@ def test_the_manual_cases_task_gets_the_key_only_with_the_send_box_and_the_switc
     from pathlib import Path
 
     wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text()
-    assert "alfred, cases, earnprobe, earnbackfill]" in wf
+    assert "alfred, cases, earnprobe, earnbackfill, gkg]" in wf
     key = next(line.strip() for line in wf.splitlines() if line.strip().startswith("ANTHROPIC_API_KEY:"))
     # Exactly two ways to the key: write with the box, or cases with the box while MCA_CASES is "on".
     assert key == ("ANTHROPIC_API_KEY: ${{ ((inputs.task == 'write' && inputs.send) || (inputs.task == 'cases' && "

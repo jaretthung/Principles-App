@@ -258,8 +258,10 @@ def render(res: DailyResult) -> str:
 
     news = pack.get("news") or {}
     if news.get("note"):
-        L.append(("NEWS CHECK DID NOT RUN: " if news.get("check") == "did_not_run" else "NEWS CHECK PARTIAL: ")
-                 + news["note"])
+        label = {"did_not_run": "NEWS CHECK DID NOT RUN: ", "partial": "NEWS CHECK PARTIAL: "}.get(news.get("check"),
+                                                                                                  "NEWS CHECK: ")
+        cite = news.get("citation") or {}
+        L.append(label + news["note"] + (f" News coverage: {cite['text']} ({cite['url']})." if cite.get("url") else ""))
         L.append("")
     L.append("CHECKS RUN")
     L += ["  " + x for x in _table(
