@@ -188,3 +188,32 @@ def test_a_4xx_answer_never_quotes_the_key(monkeypatch):
 
 def test_the_default_asof_stays_outside_finnhubs_free_month():
     assert eb.FINNHUB_HORIZON_DAYS > 31
+
+
+def test_every_name_is_reached_even_when_each_run_stops_early():
+    # The reviewer's case: 50 pending names, limit 25, the key refused after 10 calls a night, nothing stored.
+    names = [f"N{i:02d}" for i in range(50)]
+    asked = set()
+    for night in pd.date_range("2026-12-01", periods=50):
+        calls = []
+
+        def fetch(t, calls=calls):
+            calls.append(t)
+            if len(calls) > 10:
+                raise earnhist.Refused("Alpha Vantage refused (Note)")
+            return earnhist.av_rows({}, t)
+
+        eb.run(names, None, fetch, "2026-10-27", limit=25, today=night)
+        asked |= set(calls[:10])
+    assert asked == set(names)                          # all 50 within 50 nights
+    # Even one successful call a night reaches every name in len(names) nights: each is first once.
+    firsts = {eb.pick(names, None, 25, day=d)[0] for d in pd.date_range("2026-12-01", periods=50)}
+    assert firsts == set(names)
+
+
+def test_calls_are_paced(monkeypatch):
+    slept = []
+    monkeypatch.setattr(eb.time, "sleep", slept.append)
+    eb.run(["A", "B", "C"], None, lambda t: earnhist.av_rows({}, t), "2026-10-27", today="2026-12-01", pause=1.2)
+    assert slept == [1.2, 1.2]                          # between calls, not before the first
+    assert eb.PAUSE >= 1

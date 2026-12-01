@@ -798,7 +798,7 @@ def cmd_earnbackfill(a, s) -> int:
     asof = pd.Timestamp(a.asof) if a.asof else today - pd.Timedelta(days=eb.FINNHUB_HORIZON_DAYS)
     add, res = eb.run(list(stocks), stored,
                       lambda t: earnhist.av_rows(earnhist.av_fetch(t, s.alphavantage_key), t, asof), asof, a.limit,
-                      today=today)
+                      today=today, pause=eb.PAUSE)
     res["asof"], res["written"] = str(asof.date()), 0
     if a.write and not add.empty:
         store.insert_events_if_absent(add)

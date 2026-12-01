@@ -13,12 +13,14 @@ Rules (agreed with the planner, 2026-12-01):
 - Dry run by default: the report says what would be added and what was skipped, and why.
 
 The free Alpha Vantage key allows 25 calls a day, one call per company. `pick` chooses which names to ask:
-names with no stored Alpha Vantage row, in a rotation that moves each day, so a name that errors or returns
+names with no stored Alpha Vantage row, in a rotation that moves one name each day, so a name that errors or returns
 nothing never blocks the others. An unknown symbol is that name's error and the run goes on; only a refusal of
 the key (the daily limit) stops it. Reports newer than FINNHUB_HORIZON_DAYS are left to the nightly Finnhub job.
 """
 
 from __future__ import annotations
+
+import time
 
 import pandas as pd
 
@@ -31,6 +33,10 @@ WINDOW_DAYS = 5
 FINNHUB_HORIZON_DAYS = 35
 PRIORITY = (AV_SOURCE, "sec_edgar")
 AV_DAILY_CALLS = 25
+# Seconds between calls. Alpha Vantage's support page gives the free key "25 API requests per day"
+# (https://www.alphavantage.co/support/, read 2026-12-01) and states no per-second or per-minute figure for it
+# (the documentation's per-minute figures, 150 to 1200, are for premium plans). The pause is a courtesy.
+PAUSE = 1.2
 
 
 def _earnings(df: pd.DataFrame | None) -> pd.DataFrame:
@@ -46,8 +52,9 @@ def _earnings(df: pd.DataFrame | None) -> pd.DataFrame:
 def pick(tickers, stored: pd.DataFrame | None, limit: int = AV_DAILY_CALLS, source: str = AV_SOURCE,
          day=None) -> list[str]:
     """Up to `limit` names to fetch on `day`: those with no stored row from `source`, in ticker order, starting at
-    a point that moves by `limit` each day. Nothing has to be remembered between runs, and a name that fails or
-    returns nothing does not come first again the next night: it waits until the rotation comes back to it."""
+    a point that moves one name each day. Nothing is remembered between runs. Every pending name is first in line
+    at least once every len(pending) days, so it is reached even when every run stops after its first call (the
+    daily limit); a name that fails or returns nothing is not first again the next night."""
     ev = _earnings(stored)
     done = set(ev.loc[ev["source"] == source, "event_key"].str.split(":", n=1).str[1])
     todo = [t for t in sorted(set(tickers)) if t not in done]
@@ -56,7 +63,7 @@ def pick(tickers, stored: pd.DataFrame | None, limit: int = AV_DAILY_CALLS, sour
         return []
     if len(todo) <= limit:
         return todo
-    start = (pd.Timestamp(day if day is not None else "today").toordinal() * limit) % len(todo)
+    start = pd.Timestamp(day if day is not None else "today").toordinal() % len(todo)
     return (todo[start:] + todo[:start])[:limit]
 
 
@@ -111,7 +118,7 @@ def summary(add: pd.DataFrame, skipped: list[dict], asked: list[str], errors: di
 
 
 def run(tickers, stored: pd.DataFrame | None, fetch, asof, limit: int = AV_DAILY_CALLS,
-        today=None) -> tuple[pd.DataFrame, dict]:
+        today=None, pause: float = 0.0) -> tuple[pd.DataFrame, dict]:
     """Ask `fetch(ticker) -> rows` for the day's names, then plan. A failed call (an unknown symbol, a network
     error) is reported and the run goes on; after a refusal of the key (Alpha Vantage's daily limit) no further
     name is asked. Reports dated after `asof` are left out. Returns (rows to add, summary)."""
@@ -119,7 +126,9 @@ def run(tickers, stored: pd.DataFrame | None, fetch, asof, limit: int = AV_DAILY
     from .data.earnhist import Refused
 
     asked, frames, errors = [], [], {}
-    for t in pick(tickers, stored, limit, day=today if today is not None else asof):
+    for i, t in enumerate(pick(tickers, stored, limit, day=today if today is not None else asof)):
+        if i and pause:
+            time.sleep(pause)
         asked.append(t)
         try:
             frames.append(fetch(t))

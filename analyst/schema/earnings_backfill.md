@@ -35,8 +35,9 @@ items". Alpha Vantage does not say which basis it uses.
 6. Never touch a stored row. A fetched report within 5 days of any stored `EARNINGS:<ticker>` row (any source)
    is skipped. Writing is `INSERT ... ON CONFLICT DO NOTHING`.
 7. Dry run by default. Up to `--limit` calls (25) a run. The names asked are those with no stored Alpha Vantage
-   row, in ticker order, starting at a point that moves by `--limit` each day, so nothing is remembered between
-   runs and a name that fails or returns nothing waits for the rotation to come back to it.
+   row, in ticker order, starting at a point that moves one name each day, so nothing is remembered between
+   runs, every pending name is first in line at least once every N days (N pending names) even when runs stop
+   early, and a name that fails or returns nothing is not first again the next night. Calls are 1.2 s apart.
 8. Alpha Vantage's `Note` or `Information` answer is about the key (the daily limit): no further call that run.
    Its `Error Message` answer is about the symbol: that name is reported under `errors` and the run goes on.
    Alpha Vantage's documentation does not say how class-share tickers are written. The universe has one,
