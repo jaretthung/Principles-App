@@ -15,7 +15,13 @@ from .config import Settings
 from .data import eodhd, finnhub, fomc, fred, gkg, sp500, stooq, tiingo, treasury
 from .data.http import ClientError, SourceError
 from .panel import MACRO_SERIES
-from .pipeline import DailyResult, attach_timing, rebuild_explainers, run_day
+from .pipeline import (
+    DailyResult,
+    attach_timing,
+    rebuild_explainers,
+    run_day,
+    time_cards,
+)
 from .report import render
 from .stats import benchmark, quality, timing
 from .stats import events as ev_stats
@@ -511,6 +517,74 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
     old = pack.get("completeness")
     res.completeness = old or {"complete": None, "reasons": ["re-analysed from stored data; completeness not recorded"]}
     return finish(s, store, res, panel, reports_dir, log_fn)
+
+
+RETIME_VERSION = "retime/1"
+# The reasons timing.for_card gives when the day's bars were missing or incomplete: what a later fetch can fix.
+_NO_BARS = ("no 5-minute bars stored", "regular-session bars", "the first bar starts", "the bars end at", "no bars for")
+
+
+def _waiting_for_bars(card: dict) -> bool:
+    t = card.get("timing") or {}
+    return t.get("status") == "unavailable" and any(r in str(t.get("reason") or "") for r in _NO_BARS)
+
+
+def retime(s: Settings, store: Store, today, sessions: int = 2, log_fn=print,
+           issues: list[str] | None = None) -> list[dict]:
+    """Time again the saved cards of the `sessions` trading days before `today` whose bars were not served when
+    the day was saved (EODHD publishes them hours after the close). The bars of that day only are fetched and
+    stored; each card timed now is written once to brief_retimes, with the brief's cause_time checked again
+    against it. The pack, its hash and the brief are never changed, and no model is called. A card whose bars are
+    still missing on the window's last session is written as 'never_served'. Returns the rows written."""
+    from .brief import cause as cause_mod
+
+    issues = issues if issues is not None else []
+    if not store.has_retime_table():
+        log_fn("retime: brief_retimes is not there yet (migration 1300); nothing done")
+        return []
+    days, d = [], pd.Timestamp(today).date()
+    for _ in range(sessions):
+        d = clock.previous_trading_day(d)
+        days.append(d)
+    written: list[dict] = []
+    for k, day in enumerate(days):
+        last_chance = k == len(days) - 1
+        pack = store.load_pack(day)
+        if not pack:
+            log_fn(f"retime {day}: no saved day")
+            continue
+        done = store.stored_retimes(day)
+        cards = [c for c in pack.get("cards") or [] if _waiting_for_bars(c) and c.get("id") not in done]
+        if not cards:
+            log_fn(f"retime {day}: nothing waiting for bars")
+            continue
+        fetch_intraday(s, store, day, timing.tickers_needed(cards), log_fn, issues)
+        panel = store.load_panel(intraday_day=day)
+        held = set(stored_held_back(pack))
+        new = time_cards(cards, day, panel, store.load_sessions(day, timing.tickers_needed(cards)), held)
+        stored = store.stored_draft(day) or {}
+        draft = stored.get("draft") or {}
+        by_id = {c.get("id"): c for c in draft.get("cards") or [] if isinstance(c, dict)}
+        for card, t in zip(cards, new):
+            still = t.get("status") == "unavailable"
+            if still and not last_chance:
+                log_fn(f"retime {day} {card['id']}: bars still not served ({t.get('reason')}); next run tries again")
+                continue
+            fit = None
+            dc = by_id.get(card["id"])
+            if not still and dc and (dc.get("basis") == "reported"
+                                     or (dc.get("basis") == "inferred" and dc.get("cause_time") is not None)):
+                cause, _ = cause_mod.resolve(dc.get("cause_time"), pack, draft.get("sources") or [])
+                fit = cause_mod.fit(cause, t, pack)
+            row = {"date": day.isoformat(), "card_id": card["id"], "ticker": card.get("ticker"),
+                   "outcome": "never_served" if still else "retimed", "timing": t, "cause_fit": fit,
+                   "bars": int(t.get("bars") or 0), "retime_version": RETIME_VERSION}
+            if store.save_retime(row):
+                written.append(row)
+                log_fn(f"retime {day} {card['id']}: {row['outcome']}"
+                       + (f", {t.get('status')}" if not still else f" ({t.get('reason')})")
+                       + (f", cause {fit['verdict']}" if fit else ""))
+    return written
 
 
 def recompute(s: Settings, store: Store, day) -> DailyResult:

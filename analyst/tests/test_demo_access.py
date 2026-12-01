@@ -18,7 +18,7 @@ from mca.report import render
 
 SHARED = ["instruments", "prices_daily", "prices_intraday", "macro_series", "calendar_events", "daily_features",
           "anomalies", "hypotheses", "analog_sets", "sources", "briefs", "relationships", "event_reactions",
-          "case_studies", "episodes", "analogies"]
+          "case_studies", "episodes", "analogies", "brief_retimes"]
 UNFILLED = ("hypotheses", "sources", "event_reactions", "episodes", "analogies")   # the job writes none here yet
 PER_USER = ["journal", "principles", "principle_versions", "principle_tests", "predictions", "agent_messages",
             "market_views"]
@@ -36,6 +36,8 @@ def db(pg_url, panel, plants):
                                           index=pd.DatetimeIndex([pd.Timestamp("2026-01-02 14:30", tz="UTC")])))
     r = run_day(s.load_panel(), plants.chip_crash, with_relationships=True)
     s.save_day(r, render(r))
+    assert s.save_retime({"date": str(plants.chip_crash.date()), "card_id": "c1", "ticker": "SPY", "outcome": "retimed",
+                          "timing": {"status": "ok"}, "cause_fit": None, "bars": 78, "retime_version": "retime/1"})
     a = {k: str(uuid.uuid4()) for k in ("owner", "viewer", "other", "unconfirmed", "spoof")}
     c = psycopg.connect(pg_url, autocommit=True)
     c.execute("insert into app_owner (user_id) values (%s)", (a["owner"],))

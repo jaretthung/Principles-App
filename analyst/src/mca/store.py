@@ -71,6 +71,9 @@ class Store(Protocol):
     def stored_pack_hash(self, day) -> str | None: ...
     def brief_state(self, day) -> dict | None: ...
     def stored_draft(self, day) -> dict | None: ...
+    def has_retime_table(self) -> bool: ...
+    def stored_retimes(self, day) -> dict[str, dict]: ...
+    def save_retime(self, row: dict) -> bool: ...
     def month_spend(self, now=None) -> float: ...
     def stored_briefs(self) -> list[dict]: ...
     def has_case_table(self) -> bool: ...
@@ -478,6 +481,28 @@ class CacheStore:
             return None
         b = json.loads(path.read_text())
         return {"draft": b.get("draft"), "validator": b.get("validator"), "status": b.get("status")}
+
+    def has_retime_table(self) -> bool:
+        return True
+
+    def _retimes_path(self, day) -> Path:
+        return self.root / "results" / f"{pd.Timestamp(day).date().isoformat()}.retimes.json"
+
+    def stored_retimes(self, day) -> dict[str, dict]:
+        """The day's retimed cards by card id (mca retime), as PgStore."""
+        p = self._retimes_path(day)
+        return json.loads(p.read_text()) if p.exists() else {}
+
+    def save_retime(self, row: dict) -> bool:
+        """As PgStore.save_retime: written once; False when the card already has a row."""
+        got = self.stored_retimes(row["date"])
+        if row["card_id"] in got:
+            return False
+        got[row["card_id"]] = {**clean(row), "retimed_at": pd.Timestamp.now(tz="UTC").isoformat()}
+        p = self._retimes_path(row["date"])
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(got, indent=1))
+        return True
 
     def month_spend(self, now=None) -> float:
         """What the writer spent this UTC month, over every stored brief's usage."""
@@ -889,6 +914,43 @@ class PgStore:
             return None
         draft, v = (x if isinstance(x, dict) or x is None else json.loads(x) for x in row[:2])
         return {"draft": draft, "validator": v, "status": row[2]}
+
+    RETIME_COLUMNS = ("date", "card_id", "ticker", "outcome", "timing", "cause_fit", "bars", "retime_version")
+
+    def has_retime_table(self) -> bool:
+        """Whether migration 1300 (brief_retimes) is applied."""
+        cols = set(self._columns("brief_retimes"))
+        self.conn.rollback()
+        return set(self.RETIME_COLUMNS) <= cols
+
+    def stored_retimes(self, day) -> dict[str, dict]:
+        """The day's retimed cards by card id (read-only); {} before migration 1300."""
+        if not self.has_retime_table():
+            return {}
+        with self.conn.cursor() as cur:
+            cur.execute(f"select {', '.join(self.RETIME_COLUMNS)}, retimed_at from brief_retimes where date = %s",
+                        (pd.Timestamp(day).date(),))
+            rows = cur.fetchall()
+        self.conn.rollback()
+        out = {}
+        for r in rows:
+            d = dict(zip((*self.RETIME_COLUMNS, "retimed_at"), r))
+            d["date"], d["retimed_at"] = d["date"].isoformat(), d["retimed_at"].isoformat()
+            out[d["card_id"]] = d
+        return out
+
+    def save_retime(self, row: dict) -> bool:
+        """Insert one retimed card. Written once (migration 1300 refuses an update): a card already retimed is
+        left as it is and False returned."""
+        vals = [json.dumps(clean(row[c])) if c in ("timing", "cause_fit") and row[c] is not None else row[c]
+                for c in self.RETIME_COLUMNS]
+        with self.conn.cursor() as cur:
+            cur.execute(f"insert into brief_retimes ({', '.join(self.RETIME_COLUMNS)}) values "
+                        f"({', '.join(['%s'] * len(self.RETIME_COLUMNS))}) on conflict (date, card_id) do nothing",
+                        vals)
+            done = cur.rowcount == 1
+        self.conn.commit()
+        return done
 
     def month_spend(self, now=None) -> float:
         """What the writer spent this UTC month: the cost of every usage entry that ran this month."""

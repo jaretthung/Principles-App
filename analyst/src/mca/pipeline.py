@@ -257,18 +257,25 @@ def attach_timing(result: DailyResult, panel: Panel, sessions: dict[str, dict], 
     `sessions` comes from Store.load_sessions. A card whose instrument has no
     bars gets status "unavailable" with the reason; nothing is filled in.
     """
-    day = result.date
     held = set(result.suspects["ticker"]) if not result.suspects.empty else set()
+    for c, t in zip(result.cards, time_cards(result.cards, result.date, panel, sessions, held, typical_window)):
+        c["timing"] = t
+
+
+def time_cards(cards: list[dict], day, panel: Panel, sessions: dict[str, dict], held: set[str],
+               typical_window: int = 60) -> list[dict]:
+    """Each card's `timing` from the day's bars, as of the day (no later prices); `held` names time nothing.
+    attach_timing for a fresh run, mca retime for a saved day's cards."""
+    day = pd.Timestamp(day).normalize()
     p = hold_back(panel.asof(day), held, day)
     sessions = {t: v for t, v in sessions.items() if t not in held}  # a held-back name's bars time nothing
-    need = timing.tickers_needed(result.cards)
+    need = timing.tickers_needed(cards)
     cols = [t for t in need if t in p.close.columns]
     rets = p.close[cols].iloc[-(typical_window + 2):].pct_change(fill_method=None)
     today = rets.loc[day] if day in rets.index else pd.Series(dtype=float)
     returns = {t: float(today[t]) for t in cols if pd.notna(today.get(t))}
     typical = {t: float(rets[t].iloc[:-1].abs().median()) for t in cols}
-    for c in result.cards:
-        c["timing"] = timing.for_card(c, day, sessions, returns, typical)
+    return [timing.for_card(c, day, sessions, returns, typical) for c in cards]
 
 
 def session_info(asof, prior_day) -> dict:

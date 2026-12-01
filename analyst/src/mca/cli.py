@@ -1129,6 +1129,22 @@ def cmd_exdiv(a, s):
     return 0
 
 
+def cmd_retime(a, s) -> int:
+    """Time again the saved cards whose 5-minute bars were not served when their day was saved (jobs.retime).
+    Fetches those days' bars from EODHD and writes brief_retimes; the pack, its hash and the brief are not
+    changed, and no model is called. Exit 0 whatever was found: a failed fetch is reported, not fatal."""
+    from . import jobs
+
+    if not s.eodhd_key:
+        print("retime: no EODHD key; nothing done")
+        return 0
+    today = pd.Timestamp(a.today).date() if a.today else pd.Timestamp.now(tz="America/New_York").date()
+    issues: list[str] = []
+    rows = jobs.retime(s, _store(s), today, a.sessions, print, issues)
+    print(f"retime: {len(rows)} card(s) written" + (f"; issues: {'; '.join(issues)}" if issues else ""))
+    return 0
+
+
 def cmd_intraday(a, s):
     """What prices_intraday holds, whether flagged instruments have bars, and what EODHD serves (read-only)."""
     from .data import eodhd
@@ -1516,6 +1532,11 @@ def main(argv: list[str] | None = None) -> int:
     ed.add_argument("--years", type=float, default=2.0)
     ed.set_defaults(fn=cmd_exdiv)
 
+    rt = sub.add_parser("retime", help="time again the saved cards of the last sessions whose 5-minute bars were "
+                                       "published after the day was saved (writes brief_retimes; no model call)")
+    rt.add_argument("--sessions", type=int, default=2, help="trading sessions before today to look at (default 2)")
+    rt.add_argument("--today", help="the run's New York date (default: now)")
+    rt.set_defaults(fn=cmd_retime)
     it = sub.add_parser("intraday", help="intraday bar coverage in the database, and an optional EODHD probe (read-only)")
     it.add_argument("--probe", default="", help="TICKER@YYYY-MM-DD,... to fetch from EODHD and describe (not stored)")
     it.add_argument("--brief", default="", help="YYYY-MM-DD: summarise the stored brief's cards and their timing")

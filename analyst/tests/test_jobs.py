@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from mca import conditions, jobs, surprises
+from mca import clock, conditions, jobs, surprises
 from mca.config import Settings
 from mca.data import eodhd, finnhub, fomc, fred, gkg, sp500, stooq, treasury
 from mca.store import MACRO_COLS, CacheStore
@@ -1148,3 +1148,102 @@ def test_the_manual_gkg_task_runs_the_gkg_command_with_no_key():
     assert "gkg)" not in run and '*)      .venv/bin/mca "$TASK" $ARGS ;;' in run
     # No secret or key is handed to the gkg task: no env line mentions it.
     assert not [ln for ln in wf.splitlines() if "gkg" in ln and "${{" in ln and "secrets." in ln]
+
+
+# mca retime (option A, the planner, 2026-12-01): bars published after the save time the card later, into
+# brief_retimes, written once; the pack, its hash and the brief stay as they were.
+def _saved_without_bars(tmp_path, monkeypatch, panel):
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    pack = store.load_pack(day)
+    waiting = [c for c in pack["cards"] if jobs._waiting_for_bars(c)]
+    assert waiting, "the fake sources serve no bars, so the saved cards wait for them"
+    return s, store, day, pack, waiting
+
+
+def _serve_bars(monkeypatch, panel, asked):
+    def intraday(sym, key, d, interval="5m"):
+        asked.append(pd.Timestamp(d).date())
+        t = sym.rsplit(".", 1)[0]
+        return _session_bars(panel, d, t) if t in panel.close.columns else pd.DataFrame()
+    monkeypatch.setattr(eodhd, "intraday", intraday)
+
+
+def test_retime_times_the_waiting_cards_from_bars_served_later_and_changes_nothing_saved(
+        tmp_path, fake_sources, panel, monkeypatch):
+    s, store, day, _, waiting = _saved_without_bars(tmp_path, monkeypatch, panel)
+    path = tmp_path / "cache" / "results" / f"{day}.json"
+    before = path.read_bytes()
+    asked: list = []
+    _serve_bars(monkeypatch, panel, asked)
+    rows = jobs.retime(s, store, day + timedelta(days=1), sessions=2, log_fn=lambda *_: None)
+    assert {r["card_id"] for r in rows} == {c["id"] for c in waiting}
+    assert all(r["outcome"] == "retimed" and r["timing"]["status"] != "unavailable" for r in rows)
+    assert all(r["cause_fit"] is None for r in rows)            # no brief stored: no cause to check
+    assert set(asked) == {day}                                    # that day's bars only: no look-ahead
+    assert path.read_bytes() == before                            # the pack (and its hash) untouched
+    assert set(store.stored_retimes(day)) == {c["id"] for c in waiting}
+    # Written once: a re-run fetches nothing and writes nothing.
+    asked.clear()
+    assert jobs.retime(s, store, day + timedelta(days=1), sessions=2, log_fn=lambda *_: None) == []
+    assert asked == []
+
+
+def test_retime_waits_while_bars_are_missing_and_says_never_served_on_the_last_session(
+        tmp_path, fake_sources, panel, monkeypatch):
+    s, store, day, _, waiting = _saved_without_bars(tmp_path, monkeypatch, panel)
+    log: list[str] = []
+    assert jobs.retime(s, store, day + timedelta(days=1), sessions=2, log_fn=log.append) == []
+    assert any("bars still not served" in x for x in log) and store.stored_retimes(day) == {}
+    rows = jobs.retime(s, store, day + timedelta(days=2), sessions=2, log_fn=lambda *_: None)   # the last chance
+    assert {r["card_id"] for r in rows} == {c["id"] for c in waiting}
+    assert all(r["outcome"] == "never_served" and r["bars"] == 0 for r in rows)
+    # A second run on the same last session writes nothing more for those cards, even with bars served now.
+    asked: list = []
+    _serve_bars(monkeypatch, panel, asked)
+    assert jobs.retime(s, store, day + timedelta(days=2), sessions=2, log_fn=lambda *_: None) == [] and asked == []
+    assert jobs.retime(s, store, day + timedelta(days=3), sessions=2, log_fn=lambda *_: None) == []   # past the window
+
+
+def test_retime_checks_the_briefs_cause_time_against_the_new_timing(tmp_path, fake_sources, panel, monkeypatch):
+    s, store, day, _, waiting = _saved_without_bars(tmp_path, monkeypatch, panel)
+    card = waiting[0]
+    at = clock.iso(pd.Timestamp(day) + pd.Timedelta(hours=23))              # after the close: cannot explain it
+    draft = {"sources": [{"url": "https://example.com/a", "title": "a"}],
+             "cards": [{"id": card["id"], "basis": "reported", "cause_time": {"source": 1, "at": at,
+                                                                              "precision": "minute"}}]}
+    (tmp_path / "cache" / "results" / f"{day}.brief.json").write_text(json.dumps(
+        {"draft": draft, "validator": {"ok": True}, "status": "validated"}))
+    _serve_bars(monkeypatch, panel, [])
+    rows = {r["card_id"]: r for r in jobs.retime(s, store, day + timedelta(days=1), sessions=2,
+                                                  log_fn=lambda *_: None)}
+    assert rows[card["id"]]["cause_fit"]["verdict"] == "after_close"
+    assert all(r["cause_fit"] is None for k, r in rows.items() if k != card["id"])
+
+
+def test_a_card_whose_stored_timing_was_available_never_gets_a_retime(tmp_path, fake_sources, panel, monkeypatch):
+    s, store, day, _, waiting = _saved_without_bars(tmp_path, monkeypatch, panel)
+    path = tmp_path / "cache" / "results" / f"{day}.json"
+    pack = json.loads(path.read_text())
+    timed = {"applicable": True, "status": "ok", "bars": 78}
+    pack["cards"][0]["timing"] = timed
+    path.write_text(json.dumps(pack))
+    _serve_bars(monkeypatch, panel, [])
+    rows = jobs.retime(s, store, day + timedelta(days=1), sessions=2, log_fn=lambda *_: None)
+    assert pack["cards"][0]["id"] not in {r["card_id"] for r in rows}
+    assert pack["cards"][0]["id"] not in store.stored_retimes(day)
+    assert {r["card_id"] for r in rows} == {c["id"] for c in waiting} - {pack["cards"][0]["id"]}
+    # A card timed but not by its bars (no driver, no daily return, a far last price) is not waiting either.
+    assert not jobs._waiting_for_bars({"timing": {"status": "unavailable", "reason": "no driver or beta on the card"}})
+    assert not jobs._waiting_for_bars({"timing": {"status": "unavailable", "reason": "SPY: the last bar's price is far "
+                                                  "from the daily close; the bars may not be this day's"}})
+    assert jobs._waiting_for_bars({"timing": {"status": "unavailable", "reason": "driver QQQ: no 5-minute bars stored"}})
+
+
+def test_retime_does_nothing_before_migration_1300(tmp_path, fake_sources, panel, monkeypatch):
+    s, store, day, _, _ = _saved_without_bars(tmp_path, monkeypatch, panel)
+    monkeypatch.setattr(store, "has_retime_table", lambda: False)
+    log: list[str] = []
+    assert jobs.retime(s, store, day + timedelta(days=1), log_fn=log.append) == []
+    assert "migration 1300" in log[0]
