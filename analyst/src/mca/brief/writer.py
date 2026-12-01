@@ -214,8 +214,12 @@ word itself (hawkish, dovish) or "as expected". Code refuses one its quote does 
 words that rely on it; otherwise null. A second, independent reader then checks each consensus, outlook and tone \
 against its source's sentences, and each paragraph you write: a claim it cannot confirm is removed, and an \
 explainer that compares with expectations with no basis for them, or states a direction against code's reading, is \
-not shown (code's own rendering of the event is). Each source in `sources` lists in `about` the explainer and card \
-ids it bears on."""
+not shown (code's own rendering of the event is). Outside the explainers (the headline, summary, what to watch, the \
+day's cause and the cards), a sentence that compares a result with expectations (beat or missed estimates, hotter or \
+weaker than expected, unexpectedly, a surprise drop), or gives the outlook of company results or the tone of an FOMC \
+decision, cites a source whose `about` names that explainer (a card's own results count for the card) and agrees \
+with what code accepted there; otherwise leave the claim to the explainer. Each source in `sources` lists in \
+`about` the explainer and card ids it bears on."""
 
 
 def use_explainers(pack: dict, explainers: bool) -> bool:

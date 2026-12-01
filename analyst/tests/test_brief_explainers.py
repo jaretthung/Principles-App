@@ -709,7 +709,17 @@ def _outside(pack, field, sentence, explainers=None, about=None, passages=None):
 @pytest.mark.parametrize("field", ["headline", "summary", "watch_next", "cards.what_happened", "cards.reading"])
 def test_expectation_and_tone_words_outside_the_explainers_need_a_checked_basis(full, field):
     errs, _ = _outside(full, field, HOT)
-    assert {e["rule"] for e in errs} >= {"expectation_words", "tone_words"}, errs
+    words = {e["rule"] for e in errs if e["rule"].endswith("_words")}
+    assert words == {"expectation_words"}, errs   # the tone, tied to no FOMC decision: left to the verifier
+    errs, _ = _outside(full, field, "The Fed sounded hawkish {{source:1}}.", about=["fomc-x"])
+    assert {e["rule"] for e in errs if e["rule"].endswith("_words")} == {"tone_words"}, errs   # no sourced tone
+
+
+@pytest.mark.parametrize("field", ["summary", "watch_next", "cards.what_happened"])
+def test_in_brief_draft_5_ordinary_prose_outside_the_explainers_passes(full, field):
+    for sentence in ORDINARY_4:
+        errs, _ = _outside(full, field, sentence)
+        assert [e for e in errs if e["rule"].endswith("_words")] == [], (sentence, errs)
 
 
 def _backed(full, about=None):
@@ -795,6 +805,9 @@ ORDINARY_4 = [   # the reviewer's sentences (all but "deeper cuts than anticipat
     "The company beat back a takeover bid.",
     "Investors will watch whether earnings beat estimates next week.",
     "Traders asked if sales could miss forecasts again.",
+    "Investors will watch whether CPI and payrolls beat estimates.",
+    "The Fed could cut if CPI misses estimates.",
+    "Traders look to see if earnings beat estimates this week.",
     ("Jefferies analyst Brent Thill kept a Buy rating and argued that the Gemini Neon model has put Google at the "
      "lead of the AI model race {{source:1}}."),
     ("A bullish analyst view of Google's standing in AI models eased fears for its search business and drew buyers "
@@ -817,6 +830,13 @@ COMPARING_4 = [
     "The company missed on revenue.",
     "The bank beat on both lines.",
     "Stocks rose, and earnings beat estimates.",
+    # a modal earlier in the sentence governs another verb (the reviewer, 2026-12-01)
+    "Stocks that would have fallen rose as payrolls beat estimates.",
+    "Bonds sold off because inflation would not cool and CPI beat estimates.",
+    "Yields could only rise after payrolls beat estimates.",
+    "Payrolls expected to slow instead beat estimates.",
+    "It was unclear if the rally would last after CPI beat estimates.",   # the claim sits after "after"
+    "Stocks rose even if payrolls beat estimates only narrowly.",   # a concessive "even if" reports it
     "Core prices rose more slowly than economists expected.",
     "Payrolls were weaker than economists expected.",
     "Core inflation came in hotter than expected.",
