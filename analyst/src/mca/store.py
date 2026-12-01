@@ -52,6 +52,8 @@ class Store(Protocol):
     def upsert_macro(self, df: pd.DataFrame) -> None: ...
     def macro_stored(self, names) -> set[str]: ...
     def upsert_events(self, df: pd.DataFrame) -> None: ...
+    def insert_events_if_absent(self, df: pd.DataFrame) -> int: ...
+    def stored_events(self) -> pd.DataFrame: ...
     def instruments(self) -> pd.DataFrame: ...
     def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame: ...
     def load_panel(self, start: str | None = None, intraday_day=None) -> Panel: ...
@@ -302,12 +304,14 @@ class CacheStore:
         if not old.empty:
             old["date"] = pd.to_datetime(old["date"])
             x["date"] = pd.to_datetime(x["date"])
-            m = x.merge(old[["event_key", "date", "id", "actual", "expected"]], on=["event_key", "date"], how="left",
-                        suffixes=("", "_old"))
+            m = x.merge(old[["event_key", "date", "id", "actual", "expected", "source"]], on=["event_key", "date"],
+                        how="left", suffixes=("", "_old"))
+            # A stored row from another source is left exactly as it is: one row never mixes two providers.
+            m = m[m["id"].isna() | (m["source"].astype(object).fillna("") == m["source_old"].astype(object).fillna(""))]
             # A later fetch without a value must not erase one already stored.
             m["actual"] = m["actual"].astype(object).where(m["actual"].notna(), m["actual_old"])
             m["expected"] = m["expected"].astype(object).where(m["expected"].notna(), m["expected_old"])
-            x = m.drop(columns=["actual_old", "expected_old"])
+            x = m.drop(columns=["actual_old", "expected_old", "source_old"])
             start = int(old["id"].max()) + 1
         else:
             x["id"] = np.nan
@@ -316,6 +320,32 @@ class CacheStore:
         x.loc[missing, "id"] = np.arange(start, start + missing.sum())
         x["id"] = x["id"].astype(int)
         self._merge("events", x[["id", *EVENT_COLS]], ["event_key", "date"], ["id", *EVENT_COLS])
+
+    def insert_events_if_absent(self, df: pd.DataFrame) -> int:
+        """New calendar rows only: a row whose (event_key, date) is stored is left exactly as it is. Returns the
+        number of rows sent."""
+        x = df.copy()
+        for c in EVENT_COLS:
+            if c not in x.columns:
+                x[c] = None
+        x["date"] = pd.to_datetime(x["date"])
+        old = self._read("events", ["id", *EVENT_COLS])
+        if not old.empty:
+            have = set(zip(old["event_key"], pd.to_datetime(old["date"])))
+            new = x[[(k, d) not in have for k, d in zip(x["event_key"], x["date"])]]
+        else:
+            new = x
+        new = new.drop_duplicates(["event_key", "date"])
+        if len(new):
+            start = int(old["id"].max()) + 1 if not old.empty else 1
+            new = new.assign(id=np.arange(start, start + len(new)))
+            self._merge("events", new[["id", *EVENT_COLS]], ["event_key", "date"], ["id", *EVENT_COLS])
+        return len(df)
+
+    def stored_events(self) -> pd.DataFrame:
+        """The stored company results (EARNINGS:* rows), without loading prices."""
+        ev = self._read("events", ["id", *EVENT_COLS])
+        return ev[ev["event_key"].astype(str).str.startswith("EARNINGS:")].reset_index(drop=True)
 
     def load_panel(self, start: str | None = None, intraday_day=None) -> Panel:
         """The stored panel; `intraday` holds the 5-minute bars of `intraday_day` (default: the last date)."""
@@ -485,7 +515,8 @@ class PgStore:
         self.conn.close()
 
     def _copy_upsert(self, table: str, cols: list[str], rows: Iterable[tuple], keys: list[str],
-                     update: list[str] | None = None, keep_existing: list[str] | None = None) -> int:
+                     update: list[str] | None = None, keep_existing: list[str] | None = None,
+                     update_where: str | None = None) -> int:
         """COPY into a temp table, then INSERT ... ON CONFLICT. Fast for a million rows."""
         update = [c for c in (update if update is not None else cols) if c not in keys]
         keep_existing = keep_existing or []
@@ -503,6 +534,8 @@ class PgStore:
                 f"{c} = coalesce(excluded.{c}, {table}.{c})" if c in keep_existing else f"{c} = excluded.{c}"
                 for c in update)
             conflict = f"do update set {sets}" if sets else "do nothing"
+            if sets and update_where:
+                conflict += f" where {update_where}"
             cur.execute(f"insert into {table} ({', '.join(cols)}) select {', '.join(cols)} from {tmp} "
                         f"on conflict ({', '.join(keys)}) {conflict}")
         self.conn.commit()
@@ -567,8 +600,28 @@ class PgStore:
                 x[c] = None
         x["date"] = pd.to_datetime(x["date"]).dt.date
         x = x.astype(object).where(x.notna(), None)
+        # A stored row from another source is left exactly as it is: one row never mixes two providers.
         self._copy_upsert("calendar_events", EVENT_COLS, self._rows(x, EVENT_COLS), ["event_key", "date"],
-                          keep_existing=["actual", "expected", "prior", "time_et", "ticker", "unit"])
+                          keep_existing=["actual", "expected", "prior", "time_et", "ticker", "unit"],
+                          update_where="calendar_events.source is not distinct from excluded.source")
+
+    def insert_events_if_absent(self, df: pd.DataFrame) -> int:
+        """New calendar rows only: a row whose (event_key, date) is stored is left exactly as it is. Returns the
+        number of rows sent."""
+        x = df.copy()
+        for c in EVENT_COLS:
+            if c not in x.columns:
+                x[c] = None
+        x["date"] = pd.to_datetime(x["date"]).dt.date
+        x = x.drop_duplicates(["event_key", "date"])
+        x = x.astype(object).where(x.notna(), None)
+        self._copy_upsert("calendar_events", EVENT_COLS, self._rows(x, EVENT_COLS), ["event_key", "date"], update=[])
+        return len(df)
+
+    def stored_events(self) -> pd.DataFrame:
+        """The stored company results (EARNINGS:* rows), without loading prices."""
+        return self._frame(f"select id, {', '.join(EVENT_COLS)} from calendar_events "
+                           "where event_key like 'EARNINGS:%%'")
 
     def _frame(self, sql: str, params=()) -> pd.DataFrame:
         with self.conn.cursor() as cur:

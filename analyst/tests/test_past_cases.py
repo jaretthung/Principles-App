@@ -375,3 +375,21 @@ def test_the_long_chart_is_the_whole_history_weekly_with_every_similar_day_marke
                  if cache.get(t) is not None and abs(cache.get(t).z[asof]) < pc.MIN_TODAY)
     _, ch2 = pc.for_card(p, {"ticker": small, "members": [small]}, asof, cache)
     assert ch2["history"]["markers"] == [] and ch2["history"]["dates"]
+
+
+def test_a_stored_result_is_labelled_by_its_own_source():
+    from mca.stats import earnings as eps
+    from mca.stats.past_cases import _eps
+
+    fh = _eps({"actual": 2.10, "expected": 1.95, "source": "finnhub"})
+    assert fh["label"] == "beat Finnhub's estimate" and fh["source"] == "Finnhub earnings calendar"
+    assert fh["source_url"] == "https://finnhub.io/docs/api/earnings-calendar" and fh["eps_note"] == eps.EPS_NOTE
+    assert _eps({"actual": 2.10, "expected": 1.95}) == fh          # rows stored before the backfill: Finnhub's
+    av = _eps({"actual": 0.80, "expected": 0.95, "source": "alphavantage"})
+    assert av["label"] == "missed Alpha Vantage's estimate" and av["source"] == "Alpha Vantage earnings history"
+    assert av["source_url"] == "https://www.alphavantage.co/documentation/#earnings"
+    assert av["estimate_note"] == "Alpha Vantage's EPS estimate" and "adjusted or GAAP" in av["eps_note"]
+    none = _eps({"actual": 0.80, "expected": None, "source": "alphavantage"})
+    assert none["direction"] is None and none["label"] is None and none["missing"] == "no estimate stored for this report"
+    odd = _eps({"actual": 1.0, "expected": 0.9, "source": "elsewhere"})
+    assert odd["label"] == "beat the estimate from elsewhere" and odd["source_url"] is None and odd["eps_note"] is None

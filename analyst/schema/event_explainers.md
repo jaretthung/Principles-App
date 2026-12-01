@@ -95,7 +95,7 @@ surprise row have `note: "no number is read by code for this event"`.
 | `basis` | fields | words the page may use |
 |---|---|---|
 | `proxy` (macro) | `value`, `units`, `units_words`, `proxy_rule`, `note` = "naive proxy, not a consensus forecast", `surprise`, `size` | "above the proxy" or "below the proxy", always with `note`. **Never** "expected", "expectations", "consensus", "beat" or "missed" |
-| `provider_estimate` (earnings) | `value`, `units`, `source` = "Finnhub earnings calendar", `source_url`, `note` = "Finnhub's EPS estimate" | "beat", "missed" or "matched Finnhub's estimate", naming Finnhub |
+| `provider_estimate` (earnings) | `value`, `units`, `source` = the row's own source ("Finnhub earnings calendar", or "Alpha Vantage earnings history" for a backfilled row), `source_url`, `note` = "Finnhub's EPS estimate" (or "Alpha Vantage's EPS estimate") | `direction.label`: "beat", "missed" or "matched" that source's estimate, naming it. An actual is only ever compared with its own row's estimate |
 | `none` | `note`: why there is no basis | none; every step is `not_judged` |
 | `consensus` (stage 2 only) | the writer's cited value, source and quote, validated | the key's `words` in explainers.toml: "hotter" or "cooler than expected" (CPI, PPI, PCE); "stronger" or "weaker than expected" (JOBS, GDP, RETAIL_SALES, JOLTS, INDUSTRIAL_PRODUCTION, HOUSING_STARTS); "beat" or "missed" for earnings only |
 

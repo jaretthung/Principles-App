@@ -759,3 +759,52 @@ def test_resaving_a_day_keeps_a_principle_that_cites_one_of_its_anomalies(pg_url
                         (pid,))
     s.conn.rollback()
     s.close()
+
+
+def _earn(source: str, actual, expected, name: str = "TXN earnings (Q3 2026)") -> dict:
+    return {"event_key": "EARNINGS:TXN", "name": name, "date": "2026-10-21", "time_et": "amc", "ticker": "TXN",
+            "actual": actual, "expected": expected, "unit": "EPS", "source": source,
+            "source_url": f"https://{source}.example/doc"}
+
+
+def _stored(store) -> dict:
+    ev = store.stored_events()
+    assert len(ev) == 1 and ev.iloc[0]["event_key"] == "EARNINGS:TXN"
+    r = ev.iloc[0]
+    return {c: (None if pd.isna(r[c]) else (float(r[c]) if c in ("actual", "expected") else r[c]))
+            for c in ("source", "name", "actual", "expected", "time_et", "source_url")}
+
+
+def _check_sources_never_mix(store):
+    """A row from one provider is never overwritten by another; new rows are inserted with their own source."""
+    store.upsert_events(pd.DataFrame([_earn("finnhub", 1.47, 1.40)]))
+    before = _stored(store)
+    # insert-only: the same (event_key, date) from Alpha Vantage leaves the Finnhub row exactly as it was.
+    sent = store.insert_events_if_absent(pd.DataFrame([_earn("alphavantage", 1.49, 1.38, "TXN earnings (quarter ended 2026-09-30)")]))
+    assert sent == 1 and _stored(store) == before
+    # upsert_events from another source leaves it untouched too.
+    store.upsert_events(pd.DataFrame([_earn("alphavantage", 1.49, 1.38, "other name")]))
+    assert _stored(store) == before
+    # The same source still updates as before (and a missing value keeps the stored one).
+    store.upsert_events(pd.DataFrame([_earn("finnhub", 1.50, None)]))
+    after = _stored(store)
+    assert after["actual"] == pytest.approx(1.50) and after["expected"] == pytest.approx(1.40) and after["source"] == "finnhub"
+    # A new (event_key, date) is inserted with its own source; only earnings rows are listed.
+    new = {**_earn("alphavantage", 0.9, 0.85), "date": "2019-01-23"}
+    assert store.insert_events_if_absent(pd.DataFrame([new, new])) == 2
+    store.upsert_events(pd.DataFrame([{"event_key": "CPI", "name": "CPI", "date": "2026-10-15", "source": "fred"}]))
+    ev = store.stored_events().sort_values("date").reset_index(drop=True)
+    assert list(ev["source"]) == ["alphavantage", "finnhub"] and set(ev["event_key"]) == {"EARNINGS:TXN"}
+    assert float(ev.iloc[0]["actual"]) == pytest.approx(0.9)
+    # And Finnhub arriving later for the backfilled date leaves the Alpha Vantage row as it is.
+    store.upsert_events(pd.DataFrame([{**_earn("finnhub", 0.95, 0.80), "date": "2019-01-23"}]))
+    old = store.stored_events().sort_values("date").iloc[0]
+    assert old["source"] == "alphavantage" and float(old["expected"]) == pytest.approx(0.85)
+
+
+def test_cache_store_never_mixes_earnings_sources(tmp_path):
+    _check_sources_never_mix(st.CacheStore(tmp_path))
+
+
+def test_pg_store_never_mixes_earnings_sources(pg_url):
+    _check_sources_never_mix(st.PgStore(pg_url))

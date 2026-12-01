@@ -17,6 +17,29 @@ EPS_NOTE = ("Adjusted (non-GAAP) EPS, as Finnhub reports it; Finnhub's estimate 
 LABELS = {"beat": "beat Finnhub's estimate", "missed": "missed Finnhub's estimate",
           "inline": "matched Finnhub's estimate", None: None}
 
+# How to label a stored row, by its `source`. Beat or miss comes only from a row's own actual and estimate: an
+# actual is never compared with another provider's estimate (providers differ on adjusted against GAAP EPS).
+SOURCES = {
+    "finnhub": {"label": SOURCE[0], "url": SOURCE[1], "estimate_note": ESTIMATE_NOTE, "eps_note": EPS_NOTE,
+                "labels": LABELS},
+    "alphavantage": {"label": "Alpha Vantage earnings history", "url": "https://www.alphavantage.co/documentation/#earnings",
+                     "estimate_note": "Alpha Vantage's EPS estimate",
+                     "eps_note": "EPS as Alpha Vantage reports it; it does not say whether it is adjusted or GAAP.",
+                     "labels": {"beat": "beat Alpha Vantage's estimate", "missed": "missed Alpha Vantage's estimate",
+                                "inline": "matched Alpha Vantage's estimate", None: None}},
+}
+
+
+def source_info(source) -> dict:
+    """How to label a stored earnings row. A row with no source is Finnhub's (the only earnings source before the
+    backfill); an unknown source is named as stored, with no claim about its basis."""
+    if source is None or (isinstance(source, float) and math.isnan(source)) or source == "":
+        return SOURCES["finnhub"]
+    s = str(source)
+    return SOURCES.get(s, {"label": s, "url": None, "estimate_note": f"the EPS estimate from {s}", "eps_note": None,
+                           "labels": {"beat": f"beat the estimate from {s}", "missed": f"missed the estimate from {s}",
+                                      "inline": f"matched the estimate from {s}", None: None}})
+
 
 def num(x) -> float | None:
     try:

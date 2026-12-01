@@ -263,3 +263,13 @@ def test_the_size_guard_on_company_results_looks_at_the_stocks_move_net_of_the_i
     b = ex.build(own, _day(own), [], prior_ev(own), None)["items"][0]
     assert b["guard"]["fired"] is False and b["guard"]["value"] >= G["stock_net_swings"]
     assert b["guard"]["text"] == f"{G['held_earnings']}; {ex.CAVEAT}" and _steps(b)["ADI"]["verdict"] == "fits"
+
+
+def test_a_backfilled_result_names_its_own_source():
+    p = _panel({"ADI": 0.05})
+    ev = [{"event_key": "EARNINGS:ADI", "name": "ADI earnings (quarter ended 2026-09-30)", "date": p.dates[N - 2],
+           "time_et": "amc", "ticker": "ADI", "actual": 2.10, "expected": 1.95, "source": "alphavantage"}]
+    adi = ex.build(p, _day(p), [], ev, None)["items"][0]
+    assert adi["direction"]["label"] == "beat Alpha Vantage's estimate"
+    assert adi["expectations"]["source"] == "Alpha Vantage earnings history"
+    assert adi["expectations"]["note"] == "Alpha Vantage's EPS estimate" and "adjusted or GAAP" in adi["outcome"]["eps_note"]
