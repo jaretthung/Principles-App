@@ -67,6 +67,12 @@ ASSUMPTIONS: dict[str, dict[str, Any]] = {
     "write_output_per_card": {"low": 350, "high": 700, "why": "one card's prose and references, as JSON"},
     "write_output_fixed": {"low": 600, "high": 1200, "why": "headline, summary, watch-next, sources"},
     "write_thinking": {"low": 2000, "high": 16000, "why": "adaptive thinking at the request's effort"},
+    # brief-draft/5 (MCA_EXPLAINERS): each explainer adds research notes, notes read by the writer, and its entry.
+    # Not yet measured: a paid /5 run replaces these guesses.
+    "research_output_per_explainer": {"low": 300, "high": 1200, "why": "one explainer's research notes"},
+    "notes_per_explainer": {"low": 250, "high": 1000, "why": "those notes as step 2 reads them"},
+    "write_output_per_explainer": {"low": 250, "high": 600,
+                                   "why": "what_happened, why_it_mattered, consensus/guidance/tone, as JSON"},
     "write_attempts": {"low": 1, "high": 2,
                        "why": "high: one rewrite after the validator rejects the first draft"},
 }
@@ -82,6 +88,7 @@ def estimate(request: dict, model: str, batch: bool = False) -> dict:
                 "sizes_chars": {}, "low": zero, "high": zero}
     sz = request["sizes"]
     n_cards = len(request["schema_pinned"]["properties"]["cards"]["items"]["properties"]["id"].get("enum", []))
+    n_ex = len(request.get("explainers") or [])
     max_uses = request["calls"][0]["body"]["tools"][0]["max_uses"]
     p = {k: v * (BATCH if batch and k != "web_search" else 1) for k, v in PRICES[model].items()}
     out = {}
@@ -89,7 +96,7 @@ def estimate(request: dict, model: str, batch: bool = False) -> dict:
         cpt = A["chars_per_token"][case]
         tok = {step: sz[step]["total"] / cpt for step in sz}
         cached = {step: sz[step]["cached"] / cpt for step in sz}
-        searches = n_cards if case == "low" else max_uses
+        searches = n_cards + n_ex if case == "low" else max_uses
         r = A["tokens_per_search"][case]
         base = tok["research"] + TOOL_SYSTEM_TOKENS
         first = base + searches * r      # everything read once, fresh
@@ -99,11 +106,11 @@ def estimate(request: dict, model: str, batch: bool = False) -> dict:
         else:  # the turn resumes after each search with everything so far: re-reads from the cache, one miss
             reread = sum(base + i * r for i in range(searches + 1)) - first
             research_in = 2 * first
-        research_out = A["research_output"][case]
-        notes = A["notes_into_write"][case]
+        research_out = A["research_output"][case] + n_ex * A["research_output_per_explainer"][case]
+        notes = A["notes_into_write"][case] + n_ex * A["notes_per_explainer"][case]
         write_in = tok["write"] + notes
         write_out = (A["write_output_fixed"][case] + n_cards * A["write_output_per_card"][case]
-                     + A["write_thinking"][case])
+                     + n_ex * A["write_output_per_explainer"][case] + A["write_thinking"][case])
         k = A["write_attempts"][case]
         # Attempt 1 writes the cached prefix (instructions, pack, facts, notes) at 1.25x; a rewrite reads it.
         prefix = cached["write"] + notes
@@ -122,7 +129,8 @@ def estimate(request: dict, model: str, batch: bool = False) -> dict:
                      "per_month": round(usd["total"] * TRADING_DAYS["month"], 2),
                      "per_year": round(usd["total"] * TRADING_DAYS["year"], 2),
                      "share_of_cap": round(usd["total"] / DAILY_CAP_USD, 3)}
-    return {"date": request["date"], "model": model, "batch": batch, "cards": n_cards, "max_uses": max_uses,
+    return {"date": request["date"], "model": model, "batch": batch, "cards": n_cards, "explainers": n_ex,
+            "max_uses": max_uses,
             "sizes_chars": {s: sz[s]["total"] for s in sz}, **out}
 
 

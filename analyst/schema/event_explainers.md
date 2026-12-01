@@ -193,7 +193,7 @@ FED_SPEECH for the page to link. Each entry has `name`, `what`, `who`, `when`, `
 **The reviewer fact-checks the file before stage 1 ships:** the definitions, the publishers, the release timing
 and the chain directions.
 
-## Stage 2: writer brief-draft/5 and the validator (approved design, not built)
+## Stage 2: writer brief-draft/5 and the validator (built; off until MCA_EXPLAINERS is "on")
 
 ### Writer additions
 
@@ -237,6 +237,28 @@ and the chain directions.
 
 The renderer then recomputes direction and verdicts against a validated consensus. The page shows the rendered
 values when present.
+
+### The switch, the budget and the cost (E4)
+
+- **The switch.** The repository variable `MCA_EXPLAINERS`, read by daily.yml's writer step and by the Manual
+  `write` task (dry run and send). Not `"on"`: the writer sends brief-draft/4 exactly as before; the model never
+  sees `event_explainers`. On, and the pack has an explainer with status `pass`: brief-draft/5. On, with none:
+  /4.
+- **What the model sees with it on.** The research step reads `event_explainers` beside the cards, with its own
+  instructions (`writer.RESEARCH_EXPLAINERS`: a consensus quoted word for word with its url, guidance, FOMC tone)
+  and `2 × cards + 2 + 3 × explainers` searches, at most 30. The search cap is not cut to fit the day's cap, as it is
+  for /4: when the /5 high estimate would pass the $6 day stop or the $90 month stop, the day is planned again as
+  brief-draft/4 without explainers (`send.plan_requests`), so it still gets its brief. `explainers_plan` in the run
+  report says which, and why.
+- **Cost.** `cost.estimate` adds, per explainer, research notes (300 / 1,200 tokens), notes read by the writer (250 /
+  1,000) and its entry (250 / 600), low / high; guesses until a paid /5 run measures them. A typical day (2 releases
+  and 3 company results): high $3.24 with 1 card, $3.76 with 3, $4.33 with 5, $4.82 with 8 (30 searches), against
+  $1.55 to $3.14 for /4. Paid attempts stay at two a day.
+- **Saved.** The nightly writer saves /5 with the research's cited passages, so a consensus is checked against its
+  own source when the brief is stored; the stored render carries each explainer's `code` (consensus.recompute):
+  the page's direction and step verdicts against a validated consensus, or the pack's own.
+- **The dry run.** `mca write DATE --dry-run` with the switch on prints the version, the explainers, the search
+  cap, the low and high estimate and whether it would be sent, and writes the request file with both prompts.
 
 ## Open (for the planner)
 

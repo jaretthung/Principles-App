@@ -380,7 +380,8 @@ def cmd_write_send(a, s) -> int:
     out = Path(a.reports)
     out.mkdir(parents=True, exist_ok=True)
     try:
-        result = send.run(client, pack, month_to_date_usd=mtd, instruments=inst, model=a.model)
+        result = send.run(client, pack, month_to_date_usd=mtd, instruments=inst, model=a.model,
+                          explainers=nightly.explainers_enabled())
     except send.SendError as e:
         entry = nightly.usage_entry("model", now, error=str(e), run="manual", partial=e,
                                     finished=pd.Timestamp.now(tz="UTC"))
@@ -501,7 +502,7 @@ def cmd_write_nightly(a, s) -> int:
 def cmd_write(a, s):
     """The writer. --dry-run: build the two requests for each day, write them, and estimate the cost; nothing
     is sent. --send: one day's calls (cmd_write_send)."""
-    from .brief import cost, writer
+    from .brief import cost, nightly, send, writer
 
     if a.send:
         return cmd_write_send(a, s)
@@ -515,6 +516,15 @@ def cmd_write(a, s):
         return 2
     store = None if a.pack else _store(s)
     requests, packs = [], []
+    explainers = nightly.explainers_enabled()
+    mtd = 0.0
+    if explainers:
+        try:
+            mtd = store.total_month_spend() if store is not None and store.has_brief_columns() else 0.0
+        except Exception:  # noqa: BLE001 - the dry run still shows the request; the plan then assumes $0 spent
+            mtd = 0.0
+        print(f"{nightly.EXPLAINERS_SWITCH} is on: brief-draft/5 where the pack has an explainer and it fits the "
+              f"stops (month to date ${mtd:.2f})")
     for day in a.dates:
         if a.pack:
             pack, how = json.loads(Path(a.pack).read_text()), f"the pack file {a.pack}"
@@ -526,7 +536,20 @@ def cmd_write(a, s):
             print(f"{day}: no data pack ({how if a.recompute else 'none saved'}); skipped")
             continue
         print(f"{day}: pack: {how}")
-        path, req = writer.dry_run(pack, a.reports, model=a.model)
+        if explainers:
+            req, est, pl = send.plan_requests(pack, mtd, model=a.model, explainers=True)
+            path = Path(a.reports) / f"writer-request-{pack['date']}.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(req, indent=1, ensure_ascii=False) + "\n")
+            ep = req["explainers_plan"]
+            if req["calls"]:
+                print(f"{day}: {req['version']}; explainers {', '.join(req['explainers']) or 'none'}"
+                      + (f" ({ep['why']})" if ep["why"] else "")
+                      + f"; searches {req['search_cap']['used']}; estimate ${est['low']['usd']['total']:.2f} low, "
+                        f"${est['high']['usd']['total']:.2f} high; "
+                      + ("would be sent" if pl["send"] else f"would not be sent: {pl['note']}"))
+        else:
+            path, req = writer.dry_run(pack, a.reports, model=a.model)
         requests.append(req)
         packs.append(pack)
         if not req["calls"]:

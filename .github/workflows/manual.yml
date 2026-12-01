@@ -55,6 +55,8 @@ jobs:
           MCA_WRITER_SEND: ${{ inputs.task == 'write' && inputs.send && '1' || '' }}
           MCA_CASES: ${{ inputs.task == 'cases' && vars.MCA_CASES || '' }}
           MCA_WRITER: ${{ inputs.task == 'cases' && vars.MCA_WRITER || '' }}
+          # The write task, dry run or send, plans brief-draft/5 as the nightly step would when this is "on".
+          MCA_EXPLAINERS: ${{ inputs.task == 'write' && vars.MCA_EXPLAINERS || '' }}
           # The Alpha Vantage key reaches only the earnings backfill.
           ALPHAVANTAGE_API_KEY: ${{ inputs.task == 'earnbackfill' && secrets.ALPHAVANTAGE_API_KEY || '' }}
         run: |

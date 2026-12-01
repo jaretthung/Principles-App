@@ -4,6 +4,9 @@
 unless the repository variable MCA_WRITER equals "on" (SWITCH); off, it sends
 nothing and exits 0, so merging the code changes nothing until the owner turns
 it on.
+With MCA_EXPLAINERS also "on" (EXPLAINERS_SWITCH), a day whose pack has an
+event explainer is written as brief-draft/5, or as /4 when /5 would pass the
+stops (send.plan_requests); off, /4 exactly as before.
 
 Before anything is sent, the store must be able to keep the brief and its
 cost: migration 20261129000400 applied and the day's pack_hash stored, or
@@ -56,6 +59,7 @@ from . import facts as facts_mod
 from . import writer
 
 SWITCH = "MCA_WRITER"
+EXPLAINERS_SWITCH = "MCA_EXPLAINERS"   # "on": brief-draft/5 with the day's event explainers; off: /4 as before
 REASONS = {
     "incomplete": "the day's data is not complete, so the model was not asked",
     "guard": "the spending guard stopped the model run",
@@ -66,6 +70,11 @@ NOT_RESEARCHED = "This brief was written by code, so no cause was looked for."
 # Paid nightly attempts for one day before code writes the brief instead ("guard") and the run turns red: bounds a
 # save that fails after every paid call, a failure after research every entry, and anything else that repeats.
 MAX_PAID_PER_DAY = 2
+
+
+def explainers_enabled(env=None) -> bool:
+    """The repository variable MCA_EXPLAINERS is "on" (daily.yml's writer step and manual.yml's write pass it)."""
+    return (env if env is not None else os.environ).get(EXPLAINERS_SWITCH, "").strip().lower() == "on"
 
 
 def enabled(env=None) -> bool:
@@ -162,7 +171,7 @@ def _keep(state: dict | None) -> dict | None:
 
 
 def run(store, day: str, client_factory, force: bool = False, now=None, model: str = writer.MODEL,
-        instruments=None, gist: bool | None = None) -> dict:
+        instruments=None, gist: bool | None = None, explainers: bool | None = None) -> dict:
     """Write and save `day`'s brief (see the module docstring). `client_factory()` makes the API client, called
     only when the model is needed. Returns what happened: action (none, blocked, kept, code, template, model,
     unsaved), ok, the validator's findings, and the usage entry recorded."""
@@ -171,6 +180,7 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
     # brief-draft/4 (each source's gist) whenever the writer runs; the past-case switch no longer decides it
     # (the reviewer, 2026-12-01: the writer step never saw MCA_CASES, so gists never turned on).
     gist = True if gist is None else gist
+    explainers = explainers_enabled() if explainers is None else explainers
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
     status = store.day_status(day)
     if status is None:
@@ -224,7 +234,7 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
 
     try:
         result = send.run(client_factory(), pack, month_to_date_usd=store.total_month_spend(now),
-                          instruments=instruments, model=model, reserve=reserve, gist=gist)
+                          instruments=instruments, model=model, reserve=reserve, gist=gist, explainers=explainers)
     except send.ReserveError as e:
         return {"date": day, "action": "blocked", "ok": False, "error": str(e)[:400],
                 "note": "the spend could not be reserved before the first paid call: nothing sent"}
@@ -245,11 +255,15 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
     end = finished()
     draft = {k: v for k, v in result["write"]["attempts"][-1]["draft"].items() if k not in ("fallback_reason",)}
     draft["written_by"] = "model"
-    if gist:
+    if result.get("version") in (writer.VERSION_GIST, writer.VERSION_EXPLAINERS):
+        draft["version"] = result["version"]
+    elif gist:
         draft["version"] = writer.VERSION_GIST
     searches = result["research"]["searches"]
     out = _save(store, day, draft, "model", settle(usage_entry("model", now, result, finished=end)),
-                source_dates=send.source_dates(searches), searched_urls=send.searched_urls(searches))
+                source_dates=send.source_dates(searches), searched_urls=send.searched_urls(searches),
+                **({"passages": result["research"].get("passages") or []}
+                   if draft.get("version") == writer.VERSION_EXPLAINERS else {}))
     return done({**out, "result": result})
 
 

@@ -48,24 +48,30 @@ from .schema import (
     DAY_CAUSE_TYPES,
     DAY_LABEL,
     GIST_RULE,
+    QUOTE_WORDS,
     RELATIONS,
     TEXT_RULES,
     TIE_BREAK,
     VERSION,
+    VERSION_EXPLAINERS,
     VERSION_GIST,
     VIA,
     draft_schema,
+    explainer_ids,
 )
 
 CANDIDATE_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5")
 MODEL = CANDIDATE_MODELS[0]               # the one setting to change for the other candidate
 MAX_CARDS = 8                             # also the pipeline's cap (config.max_cards), checked again here
 MAX_SEARCHES = 20                         # the research step's hard cap on web searches
+SEARCHES_PER_EXPLAINER = 3                # brief-draft/5: the planner, 2026-12-01
+MAX_SEARCHES_EXPLAINERS = 30              # the cap with explainers
 CACHE = {"type": "ephemeral"}             # 5 minutes: a rewrite follows the first attempt within minutes
 # What the research step reads: what explains the cards, not the whole pack.
 NOT_FOR_MODEL = ("chart", "past_cases")   # card keys for the page only (model_view)
 NOT_FOR_MODEL_TOP = ("conditions", "surprises", "event_explainers")   # pack sections for the page only, not yet in the writer's facts
 RESEARCH_KEYS = ("date", "session", "cards", "events_today", "events_prior", "reactions", "news")
+EXPLAINER_KEY = "event_explainers"        # shown to the model only for brief-draft/5
 WEB_SEARCH_TOOL = "web_search_20260209"   # the current version, with dynamic filtering of results
 RESEARCH_NOTES = "<<RESEARCH_NOTES>>"     # step 2's placeholder for step 1's text
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -174,22 +180,62 @@ On a day the pack's verdict calls quiet, say it was quiet; do not use alarm word
 record, a first or the biggest: a card's rarity fact says how extreme it was. Write one entry per card in the pack."""
 
 
-def model_view(pack: dict) -> dict:
+RESEARCH_EXPLAINERS = """
+
+The pack also holds event_explainers: the day's scheduled releases and company results as code read them. For \
+each one with status "pass", spend up to three searches, in a section headed by its id:
+- a macro release: the forecasters' consensus for its headline as published before the release (a survey such \
+as Reuters', Bloomberg's or Dow Jones's), quoted word for word with its number, and what the release changed in \
+how markets read the economy;
+- company results: whether the company raised, maintained, lowered or withdrew its outlook, as the company or a \
+report states it, and what drove the results;
+- an FOMC decision: how the statement compared with what markets expected (hawkish, dovish or as expected), as a \
+source states it.
+Quote a consensus exactly, with its source's url, so it can be checked against the page. If no source gives one, \
+write "no consensus found": code then shows its own proxy, labelled as a proxy."""
+
+WRITER_EXPLAINERS = f"""
+
+`explainers` holds your words on the day's event explainers (the pack's event_explainers with status "pass"), at \
+most one entry each, and only where the research notes give you something sourced. Code shows each release's own \
+numbers, its direction against code's proxy (or against your consensus once code has checked it) and how markets \
+moved; you add what happened and why it mattered, in sentences that cite sources. Set `consensus` only for a macro \
+release, from a source in the notes that states it: the quote copied word for word ({QUOTE_WORDS} words at most), \
+its number in `value`. Code checks the quote against that source's text and refuses a consensus it cannot find \
+there. Use expectation words (expected, forecast, consensus, beat, missed, hotter or cooler than expected) only \
+beside a consensus you give, or, for company results, beside code's provider estimate. Set `guidance` only for \
+company results and `fomc_tone` only for an FOMC decision, each from a cited source; otherwise null. Each source \
+in `sources` lists in `about` the explainer and card ids it bears on."""
+
+
+def use_explainers(pack: dict, explainers: bool) -> bool:
+    """brief-draft/5 only when asked for and the pack has an explainer code built (status pass)."""
+    return bool(explainers) and bool(explainer_ids(pack))
+
+
+def model_view(pack: dict, explainers: bool = False) -> dict:
     """The pack as the model sees it: each card without NOT_FOR_MODEL (the chart and the past cases' windows
-    are for the page; about 20 KB a card the model has no use for, and past outcomes invite "history says")."""
-    top = {k: v for k, v in pack.items() if k not in NOT_FOR_MODEL_TOP}
+    are for the page; about 20 KB a card the model has no use for, and past outcomes invite "history says").
+    `explainers` (brief-draft/5): event_explainers is shown too."""
+    hide = tuple(k for k in NOT_FOR_MODEL_TOP if not (explainers and k == EXPLAINER_KEY))
+    top = {k: v for k, v in pack.items() if k not in hide}
     return {**top, "cards": [{k: v for k, v in c.items() if k not in NOT_FOR_MODEL}
                              for c in pack.get("cards") or []]} if "cards" in pack else top
 
 
-def research_pack(pack: dict) -> dict:
-    """The research step's input: the cards and what can explain them (RESEARCH_KEYS), nothing else."""
-    view = model_view(pack)
-    return {k: view[k] for k in RESEARCH_KEYS if k in view}
+def research_pack(pack: dict, explainers: bool = False) -> dict:
+    """The research step's input: the cards and what can explain them (RESEARCH_KEYS), nothing else; with
+    `explainers`, the day's event explainers too."""
+    view = model_view(pack, explainers)
+    keys = (*RESEARCH_KEYS, EXPLAINER_KEY) if explainers else RESEARCH_KEYS
+    return {k: view[k] for k in keys if k in view}
 
 
-def search_cap(n_cards: int) -> int:
-    """Two searches a card (one on the card, one on what could drive it) and two on the day's cause."""
+def search_cap(n_cards: int, n_explainers: int = 0) -> int:
+    """Two searches a card (one on the card, one on what could drive it) and two on the day's cause; with
+    explainers, SEARCHES_PER_EXPLAINER more for each, up to MAX_SEARCHES_EXPLAINERS in all."""
+    if n_explainers:
+        return min(2 * n_cards + 2 + SEARCHES_PER_EXPLAINER * n_explainers, MAX_SEARCHES_EXPLAINERS)
     return min(2 * n_cards + 2, MAX_SEARCHES)
 
 
@@ -201,25 +247,31 @@ def _cards(pack: dict) -> list[dict]:
 
 
 def research_request(pack: dict, *, model: str = MODEL, effort: str = "medium",
-                     max_searches: int | None = None, max_tokens: int = 16000, fallbacks: bool = True) -> dict:
-    """Step 1's request body: the cards' part of the pack, the research instructions and the web-search tool."""
+                     max_searches: int | None = None, max_tokens: int = 16000, fallbacks: bool = True,
+                     explainers: bool = False) -> dict:
+    """Step 1's request body: the cards' part of the pack, the research instructions and the web-search tool.
+    `explainers` (brief-draft/5): the event explainers too, with their own searches."""
     cards = _cards(pack)
     n = len(cards)
-    uses = min(max_searches, MAX_SEARCHES) if max_searches is not None else search_cap(n)
+    eids = explainer_ids(pack) if explainers else []
+    top = MAX_SEARCHES_EXPLAINERS if eids else MAX_SEARCHES
+    uses = min(max_searches, top) if max_searches is not None else search_cap(n, len(eids))
+    ask = (f"Research the cause of each of the {n} cards in this pack ({', '.join(c['id'] for c in cards)})"
+           + (f", and the {len(eids)} event explainers ({', '.join(eids)})" if eids else "")
+           + f", with at most {uses} searches. Write your notes as described.")
     body: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,
         "stream": True,
         "thinking": {"type": "adaptive"},
         "output_config": {"effort": effort},
-        "system": [{"type": "text", "text": RESEARCH_SYSTEM}],
+        "system": [{"type": "text", "text": RESEARCH_SYSTEM + (RESEARCH_EXPLAINERS if eids else "")}],
         "tools": [{"type": WEB_SEARCH_TOOL, "name": "web_search", "max_uses": uses}],
         "messages": [{"role": "user", "content": [
             # The turn resumes after each search with all of this before it: cached, it is re-read cheaply.
-            {"type": "text", "text": _pack_text(research_pack(pack)), "cache_control": CACHE},
-            {"type": "text", "text": f"Research the cause of each of the {n} cards in this pack "
-                                      f"({', '.join(c['id'] for c in cards)}), with at most {uses} searches. "
-                                      "Write your notes as described."},
+            {"type": "text", "text": _pack_text(research_pack(pack, bool(eids)), bool(eids)),
+             "cache_control": CACHE},
+            {"type": "text", "text": ask},
         ]}],
     }
     return _with_fallbacks(body, fallbacks)
@@ -230,25 +282,31 @@ GIST_SYSTEM = ("\n\nGive every source in `sources` a gist. " + GIST_RULE + " It 
 
 
 def write_request(pack: dict, *, model: str = MODEL, effort: str = "high",
-                  max_tokens: int = 32000, fallbacks: bool = True, gist: bool = False) -> dict:
+                  max_tokens: int = 32000, fallbacks: bool = True, gist: bool = False,
+                  explainers: bool = False) -> dict:
     """Step 2's request body: the pack, step 1's notes (a placeholder here) and the pinned draft schema.
-    `gist`: brief-draft/4, each source with a gist."""
+    `gist`: brief-draft/4, each source with a gist. `explainers`: brief-draft/5 (implies the gist), when the
+    pack has an explainer (use_explainers)."""
     _cards(pack)
-    version = VERSION_GIST if gist else VERSION
+    explainers = use_explainers(pack, explainers)
+    gist = gist or explainers
+    version = VERSION_EXPLAINERS if explainers else VERSION_GIST if gist else VERSION
     body: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,
         "stream": True,
         "thinking": {"type": "adaptive"},
         "output_config": {"effort": effort,
-                          "format": {"type": "json_schema", "schema": api_schema(draft_schema(pack, gist))}},
+                          "format": {"type": "json_schema",
+                                     "schema": api_schema(draft_schema(pack, gist, explainers))}},
         "system": [{"type": "text", "text": WRITER_SYSTEM.format(
             text_rules=TEXT_RULES, basis="\n".join(f"- {k}: {v}" for k, v in BASIS.items()),
             cause_types="\n".join(f"- {k}: {v}" for k, v in CAUSE_TYPES.items()), tie_break=TIE_BREAK,
             via=", ".join(VIA), day_label=DAY_LABEL, day_types=", ".join(DAY_CAUSE_TYPES),
-            relations="\n".join(f"- {k}: {v}" for k, v in RELATIONS.items())) + (GIST_SYSTEM if gist else "")}],
+            relations="\n".join(f"- {k}: {v}" for k, v in RELATIONS.items())) + (GIST_SYSTEM if gist else "")
+            + (WRITER_EXPLAINERS if explainers else "")}],
         "messages": [{"role": "user", "content": [
-            {"type": "text", "text": _pack_text(pack)},
+            {"type": "text", "text": _pack_text(pack, explainers)},
             {"type": "text", "text": facts_text(pack)},
             # The end of what a second attempt shares with the first: the validator's errors come after it.
             {"type": "text", "text": "Research notes for this day:\n\n" + RESEARCH_NOTES, "cache_control": CACHE},
@@ -292,24 +350,32 @@ def template_draft(pack: dict) -> dict:
 
 def build_requests(pack: dict, count_tokens: bool = False, **kw) -> dict:
     """Both calls, as they would be sent, with what code checks itself after the reply. A day with no
-    cards makes no call: `template` holds its draft."""
+    cards makes no call: `template` holds its draft. `explainers`: brief-draft/5 when the pack has an
+    explainer; it is not fitted to the daily cap by cutting searches (send.run falls back to /4 instead)."""
     m = {k: kw[k] for k in ("model", "fallbacks") if k in kw}
-    gist = bool(kw.get("gist"))
-    pinned = draft_schema(pack, gist)
+    explainers = use_explainers(pack, bool(kw.get("explainers")))
+    gist = bool(kw.get("gist")) or explainers
+    pinned = draft_schema(pack, gist, explainers)
     head = {"dry_run": True, "sent": False, "date": pack["date"], "pack_hash": pack_hash(pack),
-            "version": VERSION_GIST if gist else VERSION}
+            "version": VERSION_EXPLAINERS if explainers else VERSION_GIST if gist else VERSION,
+            "explainers": explainer_ids(pack) if explainers else []}
     if not _cards(pack):
         return {**head, "calls": [], "template": template_draft(pack), "schema_pinned": pinned,
                 "client_checks": [], "sizes": {}}
     calls = [
-        {"step": "research", "endpoint": "POST /v1/messages", "body": research_request(pack, **m)},
-        {"step": "write", "endpoint": "POST /v1/messages", "body": write_request(pack, **m, gist=gist),
+        {"step": "research", "endpoint": "POST /v1/messages",
+         "body": research_request(pack, **m, explainers=explainers)},
+        {"step": "write", "endpoint": "POST /v1/messages",
+         "body": write_request(pack, **m, gist=gist, explainers=explainers),
          "placeholders": {RESEARCH_NOTES: "replaced by the joined text of step 1's text blocks, as plain text (their citations are not carried into a user message)"}},
     ]
     req = {**head, "calls": calls, "schema_pinned": pinned, "client_checks": client_checks(pinned),
            "sizes": sizes(calls)}
-    if "max_searches" not in kw:
+    if "max_searches" not in kw and not explainers:
         _fit_searches(req, m.get("model", MODEL))
+    elif explainers:
+        uses = calls[0]["body"]["tools"][0]["max_uses"]
+        req["search_cap"] = {"formula": uses, "used": uses, "why": None}
     for c in calls:
         c["headers"] = _headers(c["body"])
         if count_tokens:
@@ -463,8 +529,9 @@ def facts_text(pack: dict) -> str:
     return "\n".join(lines)
 
 
-def _pack_text(pack: dict) -> str:
-    return f"Data pack for {pack['date']}:\n" + json.dumps(model_view(pack), separators=(",", ":"), ensure_ascii=False)
+def _pack_text(pack: dict, explainers: bool = False) -> str:
+    return f"Data pack for {pack['date']}:\n" + json.dumps(model_view(pack, explainers), separators=(",", ":"),
+                                                          ensure_ascii=False)
 
 
 def _with_fallbacks(body: dict, on: bool) -> dict:
