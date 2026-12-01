@@ -170,3 +170,85 @@ def test_guidance_and_tone_need_their_own_kind_of_event_and_a_real_source(withcp
     assert ok == {"fomc-x": {"fomc_tone": {"direction": "hawkish", "source": 1}}}
     _, ref = _sourced(withcpi, _ex("fomc-x", fomc_tone={"direction": "hawkish", "source": 4}), [])
     assert "not in the brief's sources" in ref[0]["detail"]
+
+
+@pytest.fixture(scope="module")
+def full(withcpi):
+    pack = copy.deepcopy(withcpi)
+    cpi = pack["event_explainers"]["items"][0]
+    cpi["expectations"] |= {"surprise": 0.1, "size": 1.0}                      # a typical surprise of 0.1
+    cpi["direction"] = {"word": "above"}
+    cpi["guard"] = None
+    cpi["chain"] = {"steps": [{"text": "words only", "instrument": None},
+                              {"text": "yields rise", "instrument": "DGS2", "sign": 1, "observed": {"swings": 1.5}},
+                              {"text": "stocks fall", "instrument": "SPY", "sign": -1, "observed": {"swings": 0.2}},
+                              {"text": "no fixed", "instrument": "UUP", "sign": 0, "observed": {"swings": 2.0}}]}
+    earn = next(i for i in pack["event_explainers"]["items"] if i["id"] == "earn-x")
+    earn |= {"expectations": {"basis": "provider_estimate"}, "direction": {"word": "beat"}}
+    return pack
+
+
+def _errs(pack, explainer, passages=None, rule=None):
+    d = _draft(pack, [explainer])
+    v = validate(d, pack, render(d, pack), passages=passages)
+    return [e["detail"] for e in v["errors"] if rule is None or e["rule"] == rule]
+
+
+GOOD_C = {"value": 0.3, "units": "% m/m", "source": 1, "quote": "expected core prices to rise 0.3% in October"}
+
+
+def test_expectation_words_need_a_validated_consensus_and_must_agree_with_code(full):
+    url = _draft(full)["sources"][0]["url"]
+    ps = [{"url": url, "text": PASSAGE}]
+    hot = "Core prices came in hotter than expected {{source:1}}."
+    assert "naive proxy is never a consensus" in _errs(full, _ex(what_happened=hot), ps, "expectation_words")[0]
+    assert _errs(full, _ex(what_happened=hot, consensus=GOOD_C), ps, "expectation_words") == []
+    cool = "Core prices came in cooler than expected {{source:1}}."
+    assert _errs(full, _ex(what_happened=cool, consensus=GOOD_C), ps, "expectation_words")       # actual 0.4 > 0.3
+    above = "Core prices rose above forecasts {{source:1}}."
+    assert _errs(full, _ex(what_happened=above, consensus=GOOD_C), ps, "expectation_words") == []
+    beat = "Core prices beat the consensus {{source:1}}."
+    assert "company results only" in _errs(full, _ex(what_happened=beat, consensus=GOOD_C), ps, "expectation_words")[0]
+    # Refused consensus (no passages): the words are refused too.
+    assert _errs(full, _ex(what_happened=hot, consensus=GOOD_C), None, "expectation_words")
+
+
+def test_beat_and_missed_follow_codes_reading_and_guidance_and_tone_words_need_their_source(full):
+    beat = _ex("earn-x", what_happened="The company beat estimates {{source:1}}.")
+    assert _errs(full, beat, [], "expectation_words") == []
+    missed = _ex("earn-x", what_happened="The company missed estimates {{source:1}}.")
+    assert _errs(full, missed, [], "expectation_words")
+    raised = "The company raised its outlook for the year {{source:1}}."
+    assert _errs(full, _ex("earn-x", what_happened=raised), [], "guidance_words")
+    assert _errs(full, _ex("earn-x", what_happened=raised, guidance={"direction": "raised", "source": 1}), [],
+                 "guidance_words") == []
+    hawk = "The statement read as hawkish {{source:1}}."
+    assert _errs(full, _ex("fomc-x", what_happened=hawk), [], "tone_words")
+    assert _errs(full, _ex("fomc-x", what_happened=hawk, fomc_tone={"direction": "hawkish", "source": 1}), [],
+                 "tone_words") == []
+
+
+def test_the_page_values_are_recomputed_against_a_validated_consensus(full):
+    from mca.brief import consensus
+
+    url = _draft(full)["sources"][0]["url"]
+    d = _draft(full, [_ex(consensus=GOOD_C, what_happened="Prices rose {{source:1}}.")])
+    v = validate(d, full, render(d, full), passages=[{"url": url, "text": PASSAGE}])
+    out = consensus.recompute(render(d, full).to_dict(), full, v["sourced"])
+    code = out["explainers"][0]["code"]
+    assert code["basis"] == "consensus" and code["consensus"] == GOOD_C
+    assert code["direction"] == {"word": "above", "label": "hotter than expected"}       # 0.4 against 0.3
+    st = {s["instrument"]: s for s in code["steps"]}
+    assert st["DGS2"]["verdict"] == "fits" and st["SPY"]["verdict"] == "flat" and st["UUP"]["verdict"] == "not_judged"
+    # In line with the consensus (within a quarter of a typical surprise): nothing judged.
+    inline = consensus.recompute(render(d, full).to_dict(), full, {"cpi-x": {"consensus": {**GOOD_C, "value": 0.39}}})
+    c2 = inline["explainers"][0]["code"]
+    assert c2["direction"]["word"] == "inline" and {s["verdict"] for s in c2["steps"]} == {"not_judged"}
+    # No validated consensus: the pack's own basis and direction.
+    plain = consensus.recompute(render(d, full).to_dict(), full, {})["explainers"][0]["code"]
+    assert plain["basis"] == "proxy" and plain["direction"] == {"word": "above"} and plain["steps"] is None
+    # A huge index day with a small surprise against the consensus: the guard fires on the recomputed steps.
+    big = copy.deepcopy(full)
+    big["event_explainers"]["items"][0]["guard"] = {"index": "SPY", "fired": True}
+    g = consensus.recompute(render(d, big).to_dict(), big, {"cpi-x": {"consensus": GOOD_C}})["explainers"][0]["code"]
+    assert g["guard"]["fired"] is True and {s["verdict"] for s in g["steps"]} == {"not_judged"}

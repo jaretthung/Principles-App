@@ -537,6 +537,7 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
         errors += explainer_errors(draft, pack, r)
         sourced, refused = consensus.check(draft, pack, passages)
         warnings += refused
+        errors += consensus.word_errors(draft, pack, sourced)
     if gist if gist is not None else draft.get("version") in (VERSION_GIST, VERSION_EXPLAINERS):
         errors += gist_errors(draft.get("sources") or [], passages)
     if searched_urls is not None:

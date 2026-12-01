@@ -125,3 +125,152 @@ def check(draft: dict, pack: dict, passages: list | None) -> tuple[dict[str, dic
         if got:
             accepted[eid] = got
     return accepted, refused
+
+
+# Stage 2 rules 3 to 5: expectation, guidance and tone words in an explainer's text.
+EXPECT = re.compile(r"\b(expect(?:ed|ations?)|consensus|forecast(?:s|ers)?|estimates?|anticipated|"
+                    r"than priced|beats?|missed|misses)\b", re.IGNORECASE)
+_EARN_ONLY = re.compile(r"\b(beats?|missed|misses)\b", re.IGNORECASE)
+_BEAT, _MISS = re.compile(r"\bbeats?\b", re.IGNORECASE), re.compile(r"\b(missed|misses)\b", re.IGNORECASE)
+_GENERIC = (re.compile(r"\b(higher|more|above|stronger|hotter) than (expected|forecast|estimated)\b|\babove "
+                       r"(expectations|consensus|forecasts?|estimates?)\b", re.IGNORECASE),
+            re.compile(r"\b(lower|less|below|weaker|cooler) than (expected|forecast|estimated)\b|\bbelow "
+                       r"(expectations|consensus|forecasts?|estimates?)\b", re.IGNORECASE))
+GUIDANCE_WORDS = re.compile(r"\b(rais(?:ed|es|ing)|lift(?:ed|s)|lower(?:ed|s)|cut(?:s|ting)?|trim(?:med|s)|"
+                            r"withdr(?:ew|awn))\b[^.]{0,40}\b(guidance|outlook|forecasts?)\b|\b(guidance|outlook)\b"
+                            r"[^.]{0,20}\b(raised|lifted|lowered|cut|trimmed|withdrawn)\b", re.IGNORECASE)
+TONE_WORDS = re.compile(r"\b(hawkish|dovish)\b", re.IGNORECASE)
+_REFS = re.compile(r"\{\{[^}]*\}\}")
+
+
+def _plain(e: dict) -> str:
+    return " ".join(_REFS.sub(" ", e.get(f) or "") for f in ("what_happened", "why_it_mattered"))
+
+
+def _key(item: dict) -> str:
+    k = str(item.get("event_key") or "")
+    return "EARNINGS" if k.startswith("EARNINGS:") else k
+
+
+def reading(item: dict, value: float) -> int | None:
+    """+1, -1 or 0: the release's first print against a validated consensus, in line within the explainer's
+    in-line band (INLINE_SIZE typical surprises of its proxy) when the size of a typical surprise is known."""
+    from ..explainers import INLINE_SIZE
+
+    out = item.get("outcome") or {}
+    act = next((r.get("first_print") for r in out.get("rows") or [] if r.get("series") == out.get("headline")), None)
+    if act is None:
+        return None
+    exp = item.get("expectations") or {}
+    s, z = exp.get("surprise"), exp.get("size")
+    typical = abs(s / z) if isinstance(s, int | float) and isinstance(z, int | float) and z else None
+    d = float(act) - float(value)
+    band = INLINE_SIZE * typical if typical else 0.0
+    return 0 if abs(d) <= band else (1 if d > 0 else -1)
+
+
+def word_errors(draft: dict, pack: dict, sourced: dict[str, dict]) -> list[dict]:
+    """Expectation words only beside a validated consensus (or code's provider estimate for company results),
+    agreeing with code's direction; beat and missed for company results only; guidance and tone words only
+    with a sourced guidance or tone. The naive proxy is never a consensus."""
+    from ..explainers import text as glossary
+
+    errors: list[dict] = []
+    for e in draft.get("explainers") or []:
+        if not isinstance(e, dict):
+            continue
+        eid = e.get("event")
+        item = _item(pack, eid)
+        if item is None:
+            continue
+        where, plain, kind, got = f"explainers.{eid}", _plain(e), item.get("kind"), sourced.get(eid) or {}
+
+        def err(rule, detail):
+            errors.append({"where": where, "rule": rule, "detail": detail})  # noqa: B023
+
+        m = EXPECT.search(plain)
+        if kind == "earnings":
+            word = (item.get("direction") or {}).get("word")
+            if m and (item.get("expectations") or {}).get("basis") != "provider_estimate":
+                err("expectation_words", f"“{m.group(0)}” with no estimate stored for this report")
+            elif (_BEAT.search(plain) and word != "beat") or (_MISS.search(plain) and word != "missed"):
+                err("expectation_words", f"the words disagree with code's reading of the result ({word})")
+        elif m:
+            c = got.get("consensus")
+            if kind == "fomc":
+                if not got.get("fomc_tone"):
+                    err("expectation_words", f"“{m.group(0)}” on the FOMC with no sourced tone")
+            elif c is None:
+                basis = (item.get("expectations") or {}).get("basis")
+                err("expectation_words", f"“{m.group(0)}” with no validated consensus"
+                    + (": the naive proxy is never a consensus" if basis == "proxy" else ""))
+            else:
+                if _EARN_ONLY.search(plain):
+                    err("expectation_words", "“beat” and “missed” are for company results only")
+                r = reading(item, c["value"])
+                words = (glossary().get(_key(item)) or {}).get("words") or ["", ""]
+                up = bool(_GENERIC[0].search(plain)) or (words[0] and words[0].lower() in plain.lower())
+                down = bool(_GENERIC[1].search(plain)) or (words[1] and words[1].lower() in plain.lower())
+                if (up and r != 1) or (down and r != -1):
+                    err("expectation_words", f"the direction words disagree with code's reading against the "
+                                             f"consensus ({ {1: 'above', -1: 'below', 0: 'in line'}.get(r, 'none') })")
+        g = GUIDANCE_WORDS.search(plain)
+        if g and not got.get("guidance"):
+            err("guidance_words", f"“{g.group(0)}” with no sourced guidance")
+        t = TONE_WORDS.search(plain)
+        if t and not got.get("fomc_tone"):
+            err("tone_words", f"“{t.group(0)}” with no sourced FOMC tone")
+    return errors
+
+
+def recompute(rendered: dict, pack: dict, sourced: dict[str, dict] | None) -> dict:
+    """The page's values for each written explainer: against a validated consensus, code's direction and step
+    verdicts again (the pack's moves, the same rules as explainers.py); otherwise the pack's own. A sourced
+    guidance or tone is attached as written. Returns `rendered` with `code` on each explainer."""
+    from ..explainers import CAVEAT, FLAT_SWINGS, guard_settings, verdict
+    from ..explainers import text as glossary
+
+    for ex in rendered.get("explainers") or []:
+        item = _item(pack, ex["event"]) or {}
+        got = (sourced or {}).get(ex["event"]) or {}
+        code: dict = {"basis": (item.get("expectations") or {}).get("basis"), "direction": item.get("direction"),
+                      "steps": None, "guidance": got.get("guidance"), "fomc_tone": got.get("fomc_tone")}
+        c = got.get("consensus")
+        r = reading(item, c["value"]) if c else None
+        if c and r is not None and (item.get("direction") or {}).get("word") != "mixed":
+            words = (glossary().get(_key(item)) or {}).get("words") or ["above", "below"]
+            code["basis"] = "consensus"
+            code["consensus"] = c
+            code["direction"] = {"word": {1: "above", -1: "below", 0: "inline"}[r],
+                                 "label": {1: words[0], -1: words[1], 0: "in line with expectations"}[r]}
+            G, g = guard_settings(), item.get("guard")
+            size = None
+            exp = item.get("expectations") or {}
+            if isinstance(exp.get("surprise"), int | float) and exp.get("size"):
+                typical = abs(exp["surprise"] / exp["size"])
+                act = next((x.get("first_print") for x in (item.get("outcome") or {}).get("rows") or []
+                            if x.get("series") == (item.get("outcome") or {}).get("headline")), None)
+                size = (float(act) - float(c["value"])) / typical if act is not None and typical else None
+            fired = g is not None and (size is None or abs(size) < G["surprise_size"])
+            steps = []
+            for st in (item.get("chain") or {}).get("steps") or []:
+                if not st.get("instrument"):
+                    continue
+                sign, obs = int(st.get("sign") or 0), st.get("observed") or {}
+                if sign == 0:
+                    v, why = "not_judged", "no fixed direction"
+                elif r == 0:
+                    v, why = "not_judged", "in line: no move expected either way"
+                else:
+                    v, why = verdict(sign * r, obs.get("swings"))
+                    if fired and v in ("fits", "against", "flat"):
+                        v, why = "not_judged", G["fired"]
+                steps.append({"instrument": st["instrument"], "expected": None if sign == 0 or r == 0 else
+                              ("up" if sign * r > 0 else "down"), "verdict": v, "verdict_reason": why})
+            code["steps"] = steps
+            code["flat_swings"] = FLAT_SWINGS
+            if g is not None:
+                code["guard"] = {**g, "fired": fired, "measure": "consensus_surprise_size", "value": size,
+                                 "text": G["fired"] if fired else f"{G['held']}; {CAVEAT}"}
+        ex["code"] = code
+    return rendered
