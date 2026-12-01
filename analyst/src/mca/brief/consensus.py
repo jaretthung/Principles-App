@@ -505,6 +505,30 @@ def word_errors(draft: dict, pack: dict, sourced: dict[str, dict]) -> list[dict]
 _CITES = re.compile(r"\{\{\s*source\s*:\s*(\d+)")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
 _KINDS = (("expectation", EXPECT), ("guidance", GUIDANCE_WORDS), ("tone", TONE_WORDS))
+# brief-draft/4 and older (the reviewer, 2026-12-01): the writer's prompt never asks about expectation words, and
+# ordinary prose uses them ("the Fed is expected to cut", "analysts cut their price targets", "the company
+# forecast weaker demand", "came as a shock"). Outside the explainers only a claim that compares a result with
+# what was expected counts there: the up, down and in-line comparisons, a result read as unexpected or a surprise,
+# and beat or missed (backed only by the card's own results against the provider's estimate). Guidance and tone
+# words are not gated in /4.
+_RELEASE = (r"data|reports?|prints?|readings?|numbers?|figures?|earnings|results|inflation|payrolls?|jobs|CPI|PPI|GDP|"
+            r"PCE|sales|claims")
+_SURPRISE = re.compile(
+    rf"\bunexpected(?:ly)?\b|\bsurpris(?:e|ing|ingly)\b (?:\w+ ){{0,2}}?(?:{_RISE}|{_FALL}|strong|weak|hot|cool|soft|"
+    rf"firm|high|low|big|large|small|rally|jump|surge|plunge|slump|hike|cut|contraction|expansion|beat|miss)\w*\b|"
+    # a figure or a release itself called a surprise ("a 25 basis point surprise", "an inflation surprise", "the jobs
+    # report came as a surprise"); not a policy or a piece of news ("the rules were a surprise to the industry")
+    rf"\b\d[\d.,]*(?:%| (?:basis|percentage)[- ]points?)?(?: [\w-]+){{0,2}}? surprises?\b|"
+    rf"\b(?:{_RELEASE})s? surprises?\b|"
+    rf"\b(?:{_RELEASE})s?\b[^.]{{0,30}}?\b(?:was|were|is|are|came as|proved|proved to be) an? (?:\w+ )?surprise\b",
+    re.IGNORECASE)
+_RESULT_COMPARE = re.compile("|".join(f"(?:{x})" for x in
+    [p.pattern for p in (*_GENERIC, _INLINE, _SURPRISE)]
+    + [rf"\b(?:ahead of|behind)\b[^.]{{0,40}}?\b(?:{_EXP})\b", r"\b(?:beats?|missed|misses)\b",
+       # "more slowly than economists expected", "than many had feared": any "than" against an expectation
+       (r"\bthan (?:\w+ ){0,3}?(?:expected|forecasts?|anticipated|predicted|projected|estimated|estimates|thought|"
+        r"feared|hoped|priced in|the consensus)\b")]), re.IGNORECASE)
+_KINDS_4 = (("expectation", _RESULT_COMPARE),)
 
 
 def outside_texts(draft: dict, pack: dict) -> list[tuple[str, str, str | None]]:
@@ -524,7 +548,9 @@ def outside_texts(draft: dict, pack: dict) -> list[tuple[str, str, str | None]]:
 def outside_errors(draft: dict, pack: dict, sourced: dict[str, dict] | None) -> tuple[list[dict], list[dict]]:
     """(errors, relied): the word errors outside the explainers, and each sourced claim a passing sentence relied
     on ({where, event, key}), so the claim's removal by the independent check fails the brief (verify.apply).
-    `sourced` is None or {} in brief-draft/4: then only the provider's estimate for company results backs words."""
+    `sourced` is None in brief-draft/4 and older: then only claims comparing a result with expectations count
+    (_KINDS_4), and only the provider's estimate for company results backs them."""
+    kinds = _KINDS if sourced is not None else _KINDS_4
     sourced = sourced or {}
     sources = draft.get("sources") or []
     items = {i.get("id"): i for i in (pack.get("event_explainers") or {}).get("items") or [] if isinstance(i, dict)}
@@ -535,7 +561,7 @@ def outside_errors(draft: dict, pack: dict, sourced: dict[str, dict] | None) -> 
     for where, raw, ticker in outside_texts(draft, pack):
         for sent in (x for x in _SENTENCE.split(raw) if x.strip()):
             plain = _REFS.sub(" ", sent)
-            found = [(kind, m) for kind, pat in _KINDS if (m := pat.search(plain))]
+            found = [(kind, m) for kind, pat in kinds if (m := pat.search(plain))]
             if not found:
                 continue
             tied: list[str] = []

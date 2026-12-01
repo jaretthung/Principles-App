@@ -770,6 +770,76 @@ def test_in_brief_draft_4_a_cards_results_words_need_the_providers_estimate_and_
     assert errs("summary", "Core inflation came in hotter than expected.") == ["expectation_words"]
 
 
+# brief-draft/4 (the reviewer, 2026-12-01): outside the explainers only a claim comparing a result with what was
+# expected is gated; ordinary forward-looking prose, analysts' calls, a company's own forecast, guidance and tone pass.
+ORDINARY_4 = [   # the reviewer's sentences (all but "deeper cuts than anticipated", a deliberate catch below)
+    "Analysts said the new rules could cut chip revenue in China.",
+    "The Fed is expected to cut rates next week.",
+    "Investors expect more export curbs.",
+    "The export curbs came as a shock to chipmakers.",
+    "The rules were a surprise to the industry.",
+    "Economists warned the tariffs would raise prices.",
+    "The company forecast weaker demand for next year.",
+    "Shares fell after the company cut its outlook.",
+    "A Fed official sounded hawkish on Tuesday.",
+    "Watch Thursday's CPI report, which is expected to show prices cooling.",
+    "Traders are now positioned for a December cut.",
+    "Wall Street analysts cut their price targets.",
+    "The company lowered its capital spending forecast.",
+    "The rate cut came as a surprise.",   # a decision, not a figure (the planner, 2026-12-01)
+    ("Jefferies analyst Brent Thill kept a Buy rating and argued that the Gemini Neon model has put Google at the "
+     "lead of the AI model race {{source:1}}."),
+    ("A bullish analyst view of Google's standing in AI models eased fears for its search business and drew buyers "
+     "back to the shares."),
+]
+COMPARING_4 = [
+    "Short-dated Treasury yields rose after a regional business survey beat forecasts {{source:1}}.",
+    "Sales came in ahead of analysts' estimates.",
+    "Retail sales unexpectedly rose in October.",
+    "A surprise drop in jobless claims lifted yields.",
+    "Chip stocks fell after a 25 basis point surprise.",
+    "The jobs report came as a surprise.",
+    "An inflation surprise lifted yields.",
+    "The company announced deeper cuts than anticipated.",   # deliberate: an unbacked comparison (the planner)
+    "Core prices rose more slowly than economists expected.",
+    "Payrolls were weaker than economists expected.",
+    "Core inflation came in hotter than expected.",
+    "Retail sales rose in line with expectations.",
+    "Payrolls topped forecasts, and Jefferies kept a Buy rating.",
+    ("Core inflation came in unexpectedly hot, above what economists expected, and the Fed sounded hawkish "
+     "{{source:1}}."),
+]
+
+
+def _brief_4(pack, field, sentence):
+    d = sample_draft(pack, example_source=True)
+    assert d.get("version") != VERSION_EXPLAINERS
+    if field.startswith("cards."):
+        c = d["cards"][0]
+        c[field.split(".")[1]] = (c.get(field.split(".")[1]) or "") + " " + sentence
+        where = f"{field.split('.')[0]}.{c['id']}.{field.split('.')[1]}"
+    else:
+        d[field] = (d.get(field) or "") + " " + sentence
+        where = field
+    v = validate(d, pack, render(d, pack))
+    return [e["rule"] for e in v["errors"] if e["where"] == where and e["rule"].endswith("_words")], v
+
+
+@pytest.mark.parametrize("field", ["summary", "watch_next", "cards.what_happened", "cards.reading"])
+@pytest.mark.parametrize("sentence", ORDINARY_4)
+def test_in_brief_draft_4_ordinary_prose_outside_the_explainers_passes(full, field, sentence):
+    rules, v = _brief_4(full, field, sentence)
+    assert rules == [], v["errors"]
+    assert "outside_relied" not in v
+
+
+@pytest.mark.parametrize("field", ["summary", "watch_next", "cards.what_happened"])
+@pytest.mark.parametrize("sentence", COMPARING_4)
+def test_in_brief_draft_4_a_result_compared_with_expectations_outside_the_explainers_fails(full, field, sentence):
+    rules, _ = _brief_4(full, field, sentence)
+    assert rules == ["expectation_words"]
+
+
 def _verify_draft(pack, d, passages, **reply):
     from test_send import FakeClient
 
