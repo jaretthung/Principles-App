@@ -10,6 +10,12 @@
 //   POST /auth/v1/logout   ends the session.
 //   GET  /rest/v1/briefs   the fixtures, but only to a signed-in reader, as
 //                          the least-privilege grants and row level security do.
+//   POST /rest/v1/market_views  a call, only from a signed-in reader and only
+//                          with the granted columns (else "permission denied");
+//                          a reason containing "not the owner" is refused as
+//                          row level security refuses a reader who is not the owner.
+//   GET  /rest/v1/market_views  the reader's calls, newest first; two scored or
+//                          dated calls are there from the start.
 //
 // Error bodies follow Supabase Auth's shape ({ error_code, msg }).
 import { createServer } from "node:http";
@@ -47,6 +53,15 @@ async function body(req) {
   for await (const chunk of req) s += chunk;
   return s ? JSON.parse(s) : {};
 }
+
+const GRANTED = ["instrument", "benchmark", "direction", "horizon", "reason", "cause_type", "principle_id"];
+const views = [
+  { id: 1, created_at: "2026-11-02T21:30:00Z", instrument: "SMH", benchmark: "SPY", direction: "over", horizon: 5, reason: "Chips led the tape",
+    cause_type: "peer_read_through", principle_id: null, start_date: "2026-11-03", closes_at: "2026-11-10", move: 1.84, hit: true,
+    outcome: { units: "percentage points (target minus benchmark)" }, scored_at: "2026-11-10T22:00:00Z" },
+  { id: 2, created_at: "2026-11-27T21:30:00Z", instrument: "TLT", benchmark: null, direction: "down", horizon: 20, reason: "Yields keep rising",
+    cause_type: null, principle_id: null, start_date: "2026-11-30", closes_at: "2026-12-29", move: null, hit: null, outcome: null, scored_at: null },
+];
 
 function summary(b) {
   const c = b.data_pack.chance;
@@ -102,6 +117,27 @@ createServer(async (req, res) => {
     const select = url.searchParams.get("select") ?? "";
     const out = select.includes("verdict:") ? rows.map(summary) : rows.map(({ date, status, data_pack }) => ({ date, status, data_pack }));
     return send(res, 200, out, { "content-range": `0-${Math.max(out.length - 1, 0)}/*` });
+  }
+
+  if (path === "/rest/v1/market_views" && (req.method === "POST" || req.method === "GET")) {
+    if (!tokens.has(bearer(req))) {
+      return send(res, 401, { code: "42501", message: "permission denied for table market_views", details: null, hint: null });
+    }
+    if (req.method === "GET") {
+      const rows = [...views].sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return send(res, 200, rows, { "content-range": `0-${Math.max(rows.length - 1, 0)}/*` });
+    }
+    const row = await body(req);
+    const extra = Object.keys(row).filter((k) => !GRANTED.includes(k));
+    if (extra.length) return send(res, 401, { code: "42501", message: `permission denied for table market_views (${extra.join(", ")})`, details: null, hint: null });
+    if (String(row.reason ?? "").includes("not the owner")) {
+      return send(res, 403, { code: "42501", message: 'new row violates row-level security policy for table "market_views"', details: null, hint: null });
+    }
+    const saved = { id: views.length + 1, created_at: new Date().toISOString(), principle_id: null, ...row,
+      start_date: null, closes_at: null, move: null, hit: null, outcome: null, scored_at: null };
+    views.push(saved);
+    const one = (req.headers.accept ?? "").includes("vnd.pgrst.object");
+    return send(res, 201, one ? { id: saved.id } : [{ id: saved.id }]);
   }
 
   send(res, 404, { message: `mock-supabase: no route for ${req.method} ${path}` });

@@ -1,0 +1,47 @@
+"use client";
+import { useEffect, useState } from "react";
+import { CALL_RECORDED, revealedOn, reveal } from "@/lib/hide-why";
+
+/**
+ * Holds an explanation back while the reader has asked to write their call
+ * first (html[data-hide-why]; see lib/hide-why.ts). It opens, and stays open
+ * in this browser, once a call is recorded on that card (which also opens the
+ * day's own cause), or on request. CSS does the hiding, so a server render and
+ * a page without JavaScript show everything.
+ */
+export function WhyGate({ date, revealKey, children }: { date: string; revealKey: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const check = () => setOpen(revealedOn(date).has(revealKey));
+    check();
+    window.addEventListener(CALL_RECORDED, check);
+    return () => window.removeEventListener(CALL_RECORDED, check);
+  }, [date, revealKey]);
+  return (
+    <div className="why-gate" data-open={open ? "" : undefined} data-testid="why-gate">
+      <p className="why-gate__bar">
+        Explanation hidden until you record a call.{" "}
+        <button type="button" className="button button--quiet" onClick={() => { reveal(date, [revealKey]); setOpen(true); }}>
+          Show it
+        </button>
+      </p>
+      <div className="why-gate__body">{children}</div>
+    </div>
+  );
+}
+
+/** Marks the day's tiles whose explanation is open, so their one-line cause shows again. */
+export function RevealedTiles({ date }: { date: string }) {
+  useEffect(() => {
+    const mark = () => {
+      const open = revealedOn(date);
+      for (const t of document.querySelectorAll<HTMLElement>("article.tile[data-card-id]")) {
+        t.toggleAttribute("data-revealed", open.has(t.dataset.cardId ?? ""));
+      }
+    };
+    mark();
+    window.addEventListener(CALL_RECORDED, mark);
+    return () => window.removeEventListener(CALL_RECORDED, mark);
+  }, [date]);
+  return null;
+}

@@ -5,6 +5,7 @@ import { getBrief, neighbours } from "@/lib/briefs";
 import type { Card } from "@/lib/types";
 import { configOrError } from "@/lib/config";
 import { cardAnchor, cardId } from "@/lib/describe";
+import { callTargetOf } from "@/lib/calls";
 import { checkWritten } from "@/lib/written";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
 import { longDate, num } from "@/lib/format";
@@ -18,6 +19,7 @@ import { ReferenceBand } from "@/components/ReferenceBand";
 import { DetailPanel } from "@/components/DetailPanel";
 import { TileRow } from "@/components/TileRow";
 import { PanelLinks } from "@/components/PanelLinks";
+import { RevealedTiles } from "@/components/WhyGate";
 import { DataQuality } from "@/components/DataQuality";
 import { Completeness } from "@/components/Completeness";
 import { NewsCoverageLine } from "@/components/NewsCoverage";
@@ -47,6 +49,8 @@ export default async function DayPage({ params, searchParams }: Props) {
   if (!brief) notFound();
 
   const pack = brief.data_pack;
+  // Calls are written only on the live site; the synthetic copy shows the form switched off.
+  const liveMode = (() => { const r = configOrError(); return "config" in r && r.config.mode === "supabase"; })();
   const { chance } = pack;
   const nav_ = await neighbours(date);
   const v = VERDICT[chance.verdict];
@@ -90,6 +94,7 @@ export default async function DayPage({ params, searchParams }: Props) {
   return (
     <div className="day">
       <PanelLinks />
+      <RevealedTiles date={date} />
       <p className="crumb"><Link href="/days">All trading days</Link></p>
 
       <div className="day-head">
@@ -113,6 +118,7 @@ export default async function DayPage({ params, searchParams }: Props) {
       <div className={shown || written.state === "withheld" ? "day-top day-top--beside" : "day-top"} data-testid="day-top">
         {shown && (
           <BriefTop
+            date={date}
             brief={written.brief}
             jump={hasCards ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to today’s rarest moves" : "Go to the flagged events" } : undefined}
           />
@@ -170,7 +176,18 @@ export default async function DayPage({ params, searchParams }: Props) {
 
       {openCard >= 0 && (
         <DetailPanel key={`card-${cardParam}`} closeHref={dayHref} returnTo={cardAnchor(pack.cards[openCard]!)} label={`Card ${openCard + 1} of ${pack.cards.length}`}>
-          <CardDetail {...cardProps(pack.cards[openCard]!, openCard)} />
+          <CardDetail
+            {...cardProps(pack.cards[openCard]!, openCard)}
+            call={{
+              date,
+              cardId: cardId(pack.cards[openCard]!),
+              target: callTargetOf(pack.cards[openCard]!.check, pack.cards[openCard]!.lead.subject),
+              startsAt: pack.session?.next_date && pack.session.next_close
+                ? { date: pack.session.next_date, close: pack.session.next_close } : null,
+              benchmarks: pack.glance.map((g) => g.ticker),
+              enabled: liveMode,
+            }}
+          />
         </DetailPanel>
       )}
       {openRef && (
