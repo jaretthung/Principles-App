@@ -534,8 +534,8 @@ _RESULT_COMPARE = re.compile("|".join(f"(?:{x})" for x in
 _BEAT_MISS = re.compile(r"\b(?:beats?|missed|misses|miss(?:ing)?)\b(?: on\b| (?:[\w'’.-]+ ){0,3}?(?:estimates?|"
                         r"expectations?|forecasts?|consensus|views?|projections?|predictions?|guidance|whispers?)\b)",
                         re.IGNORECASE)
-_IF = re.compile(r"\b(?:[Ww]hether|[Ii]f|[Ww]ill|[Ww]ould|[Cc]ould|may|[Mm]ight|[Ee]xpected to)\b")   # not "May"
-_CLAUSE = re.compile(r"[,;:()—–]")
+_IF_4 = re.compile(r"\b(?:[Ww]hether|[Ii]f|[Ww]ill|[Ww]ould|[Cc]ould|may|[Mm]ight|[Ee]xpected to)\b")   # not "May"
+_CLAUSE_4 = re.compile(r"[,;:()—–]")
 
 
 class _Compare4:
@@ -546,7 +546,7 @@ class _Compare4:
         if m := _RESULT_COMPARE.search(plain):
             return m
         return next((b for b in _BEAT_MISS.finditer(plain)
-                     if not _IF.search(_CLAUSE.split(plain[:b.start()])[-1])), None)
+                     if not _IF_4.search(_CLAUSE_4.split(plain[:b.start()])[-1])), None)
 
 
 _KINDS_4 = (("expectation", _Compare4),)
