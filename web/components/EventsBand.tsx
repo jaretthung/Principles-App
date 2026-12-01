@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { EventExplainers } from "@/lib/types";
 import { num } from "@/lib/format";
 import {
-  capFirst, eventHref, headlineOutcome, moveText, rowState, swingsText,
+  NO_EVENTS_TEXT, capFirst, eventHref, headlineOutcome, moveText, rowState, swingsText,
 } from "@/lib/events";
 
 /**
@@ -13,16 +13,17 @@ import {
  */
 export function EventsBand({ section, date }: { section: EventExplainers; date: string }) {
   const items = section.items;
+  // One quiet line where the band would be, so an absent band is never read as missing data.
+  if (items.length === 0) {
+    return <p className="quiet-line events-none" data-testid="events-none">{capFirst(section.note ?? NO_EVENTS_TEXT)}.</p>;
+  }
   return (
     <section className="events-band" aria-labelledby="events-title" data-testid="events-band">
       <div className="events-band__head">
         <h2 id="events-title">Events today</h2>
         <p className="events-band__sub">{capFirst(section.label)}.</p>
       </div>
-      {items.length === 0 ? (
-        <p className="quiet-line" data-testid="events-note">{capFirst(section.note ?? "No event reacted today")}.</p>
-      ) : (
-        <ul className="events-list" data-testid="events-list">
+      <ul className="events-list" data-testid="events-list">
           {items.map((e) => {
             const state = rowState(e);
             const outcome = headlineOutcome(e);
@@ -49,14 +50,13 @@ export function EventsBand({ section, date }: { section: EventExplainers; date: 
               </li>
             );
           })}
-        </ul>
-      )}
+      </ul>
       {(section.more_earnings ?? 0) > 0 && (
         <p className="quiet-line" data-testid="more-earnings">
           {num(section.more_earnings!, 0)} more company {section.more_earnings === 1 ? "result" : "results"} today, not listed.
         </p>
       )}
-      {section.day_moves && section.day_moves.rows.length > 0 && items.length > 0 && (
+      {section.day_moves && section.day_moves.rows.length > 0 && (
         <details className="events-moves" data-testid="day-moves">
           <summary>{capFirst(section.day_moves.label)}</summary>
           <table>

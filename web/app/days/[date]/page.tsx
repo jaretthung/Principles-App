@@ -143,8 +143,8 @@ export default async function DayPage({ params, searchParams }: Props) {
       <BenchmarkNotice benchmark={pack.benchmark} date={date} place="top" />
 
       {/* What was released today and how it came out: the news a reader has before a call, so never held back.
-          Only on a day an event reacted: a line saying none did is not worth pushing the cards down. */}
-      {explainers && explainers.items.length > 0 && <EventsBand section={explainers} date={date} />}
+          On a day no event reacted, one quiet line in its place. */}
+      {explainers && <EventsBand section={explainers} date={date} />}
 
       <section aria-labelledby="cards-title" data-testid="cards" className="day-cards">
         <div className="cards-head">

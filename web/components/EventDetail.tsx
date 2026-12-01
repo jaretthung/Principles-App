@@ -1,7 +1,7 @@
 import type { EventExplainer, EventExplainers } from "@/lib/types";
 import { mediumDate } from "@/lib/format";
 import {
-  PENDING_TEXT, USUALLY_SMALL_TEXT, capFirst, dollars, moveText, previousText, rowState, sharedText,
+  PENDING_TEXT, PROXY_TODAY_TEXT, USUALLY_SMALL_TEXT, capFirst, dollars, moveText, previousText, rowState, sharedText,
   swingsText, usuallyText, verdictText, withUnits,
 } from "@/lib/events";
 
@@ -52,8 +52,13 @@ export function EventDetail({ e, section }: { e: EventExplainer; section: EventE
 
           {e.chain && (
             <section aria-labelledby="event-chain" data-testid="event-chain">
-              <h3 id="event-chain">What usually follows</h3>
-              <p>If {e.chain.if} ({e.chain.note ?? "usually, not always"}):</p>
+              <h3 id="event-chain">The usual chain, in general</h3>
+              <p data-testid="event-rule">If {e.chain.if} ({e.chain.note ?? "usually, not always"}):</p>
+              {e.expectations?.basis === "proxy" && (
+                <p className="event-caveat" data-testid="event-proxy-note">
+                  {PROXY_TODAY_TEXT}
+                </p>
+              )}
               <ol className="event-steps">
                 {e.chain.steps.map((s, i) => (
                   <li key={i} data-testid="event-step" data-verdict={s.instrument ? s.verdict : undefined}>

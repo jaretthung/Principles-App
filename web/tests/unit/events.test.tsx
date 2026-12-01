@@ -16,25 +16,28 @@ const item = (id: string) => section.items.find((e) => e.id.startsWith(id))!;
 const text = (html: string) =>
   html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
-/** Every string the pack itself carries for an event: the page may print these as given. */
-function packStrings(e: EventExplainer, s: EventExplainers): string[] {
-  const out: string[] = [s.label, s.caveat, s.note ?? "", s.day_moves?.label ?? ""];
-  const walk = (v: unknown) => {
-    if (typeof v === "string") out.push(v);
-    else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === "object") Object.values(v).forEach(walk);
-  };
-  walk(e);
-  return out.filter(Boolean).sort((a, b) => b.length - a.length);
+/**
+ * The text exempt from the wording rule: the general rule (chain.if), the
+ * steps and the glossary, which describe what usually happens, not today; and for earnings, the
+ * pack's label, which names Finnhub. Everything about today stays under the rule.
+ */
+function exempt(e: EventExplainer): string[] {
+  const g = e.glossary;
+  // The glossary is general too: what the event is, the same every time it happens.
+  const out = [e.chain?.if ?? "", ...(e.chain?.steps ?? []).map((s) => s.text),
+    ...(g ? [g.what, g.who, g.when, g.why, ...g.watch] : [])];
+  if (e.kind === "earnings" && e.expectations?.basis === "provider_estimate") out.push(e.direction?.label ?? "");
+  return out.filter(Boolean).sort((x, y) => y.length - x.length);
 }
 
 function ownWords(html: string, e: EventExplainer): string {
   let t = text(html);
-  for (const s of packStrings(e, section)) {
+  for (const s of exempt(e)) {
     t = t.split(s).join(" ");
     t = t.split(s[0]!.toUpperCase() + s.slice(1)).join(" ");
   }
-  return t;
+  // The schema's own basis note denies a consensus; saying so is not claiming one.
+  return t.split("not a consensus forecast").join(" ");
 }
 
 describe("events today: words", () => {
@@ -93,8 +96,9 @@ describe("events today: the band", () => {
 
   it("a day with no event says so", () => {
     const none = renderToStaticMarkup(<EventsBand section={{ ...section, items: [], note: "no event reacted today", more_earnings: 0 }} date={date} />);
-    expect(text(none)).toContain("No event reacted today.");
-    expect(none).not.toContain("day-moves");
+    expect(text(none)).toBe("No event reacted today.");
+    const bare = renderToStaticMarkup(<EventsBand section={{ ...section, items: [], note: null }} date={date} />);
+    expect(text(bare)).toBe("No scheduled release or tracked company result reacted today.");
   });
 });
 
@@ -134,7 +138,16 @@ describe("events today: the panel", () => {
     expect(html).not.toContain("event-chain");
   });
 
-  it("the page's own words never say expected, consensus, beat or missed", () => {
+  it("the general rule is marked as such, and under a proxy the note sits before today's verdicts", () => {
+    const html = render(item("cpi"));
+    const at = (id: string) => html.indexOf(`data-testid="${id}"`);
+    expect(text(html)).toContain("The usual chain, in general");
+    expect(at("event-rule")).toBeLessThan(at("event-proxy-note"));
+    expect(at("event-proxy-note")).toBeLessThan(at("event-step"));
+    expect(render(item("earnings-adi"))).not.toContain("event-proxy-note");
+  });
+
+  it("the page's own words, and the pack's words about today, never say expected, consensus, beat or missed", () => {
     for (const e of section.items) {
       const own = ownWords(render(e), e) + " " + ownWords(renderToStaticMarkup(<EventsBand section={{ ...section, items: [e] }} date={date} />), e);
       expect(own, e.id).not.toMatch(/\b(expected|expectations?|consensus|beat|missed)\b/i);

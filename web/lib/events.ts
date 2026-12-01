@@ -83,6 +83,11 @@ export const rowState = (e: EventExplainer): RowState =>
 
 export const PENDING_TEXT = "Reported after today’s close: it reacts at the next session, so there are no moves yet.";
 export const USUALLY_SMALL_TEXT = "Markets rarely move much on this release.";
+/** Between the general rule and today's verdicts, when today is read against a proxy. */
+export const PROXY_TODAY_TEXT =
+  "That is the general rule. Today is read against a naive proxy, not a consensus forecast, so the verdicts below say only how prices moved against the usual direction, not how today compared with what anyone forecast.";
+/** Where the band would be, on a day no event reacted, when the pack gives no reason. */
+export const NO_EVENTS_TEXT = "No scheduled release or tracked company result reacted today";
 
 /** A move as the pack gives it: "+12.0 bp", "−2.00%". */
 export function moveText(m: ExplainerMove | null | undefined): string {
