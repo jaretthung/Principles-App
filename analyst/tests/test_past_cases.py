@@ -175,11 +175,11 @@ def test_built_from_a_longer_history_the_card_is_the_same_as_of_its_day(semis, d
     assert json.dumps(full, sort_keys=True) == json.dumps(pc.for_card(p, card, asof, cache), sort_keys=True)
 
 
-def test_a_weekly_release_does_not_make_a_fund_day_an_event_day(semis, plants):
+def test_only_the_major_releases_make_a_fund_day_an_event_day(semis, plants):
     asof = plants.chip_crash
     p0 = semis.asof(asof)
     d = p0.dates[-30]
-    for key, want in (("JOBLESS_CLAIMS", None), ("CPI", "CPI")):
+    for key, want in (("JOBLESS_CLAIMS", None), ("UMICH_SENTIMENT", None), ("CPI", "CPI"), ("FOMC", "FOMC")):
         ev = pd.DataFrame([{"event_key": key, "name": key, "date": d, "time_et": "08:30", "ticker": None}])
         p = replace(semis, events=ev).asof(asof)
         got = pc._event_on(p, "XLK", d, p.dates[-31], own_releases=True)

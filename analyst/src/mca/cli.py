@@ -626,6 +626,72 @@ def cmd_causes(a, s) -> int:
     return 0
 
 
+def cmd_cases(a, s) -> int:
+    """Past-case research (casestudies.py). --dry-run: the day's pending cases, one case's requests and the
+    estimates, nothing sent. --nightly: off unless MCA_CASES is "on"; researches within the slots and limits."""
+    import os
+
+    from . import casestudies as cs
+
+    store = _store(s)
+    day = a.date
+    rep = Path(a.reports)
+    rep.mkdir(parents=True, exist_ok=True)
+    pack = store.load_pack(day)
+    if a.dry_run:
+        if not pack:
+            print(f"{day}: no stored pack")
+            return 0
+        todo = cs.pending(pack, store.cases_done() if store.has_case_table() else set())
+        cases = [cs.case_input(i) for i in todo]
+        est = [cs.estimate(cs.requests(c, a.model), a.model) for c in cases]
+        (rep / f"cases-dry-run-{day}.json").write_text(json.dumps(
+            {"date": day, "cases": cases, "estimates": est,
+             "requests": cs.requests(cases[0], a.model) if cases else None}, indent=1, ensure_ascii=False) + "\n")
+        state = store.brief_state(day) if store.has_brief_columns() else None
+        high = max((e["high"] for e in est), default=0.0)
+        print(f"{day}: {len(cases)} past case(s) to research; per case ${min((e['low'] for e in est), default=0):.2f}"
+              f" to ${high:.2f}; slots today {cs.slots(cs._day_spent(state), high) if high else 0}; "
+              f"month to date ${store.total_month_spend():.2f} (cases run within ${cs.MONTH_LIMIT_USD:.0f})")
+        for c in cases:
+            print(f"  {c['ticker']} {c['date']} {c['move']['return_pct']}%")
+        return 0
+    if not a.nightly:
+        print("give --dry-run (nothing sent) or --nightly (the daily job's step)")
+        return 2
+    if not cs.enabled():
+        print(f"{cs.SWITCH} is not 'on': past-case research is off. Nothing sent, nothing saved.")
+        return 0
+
+    def client():
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            raise RuntimeError("ANTHROPIC_API_KEY is empty in the cases step")
+        import anthropic
+
+        return anthropic.Anthropic(max_retries=2)   # reads the key itself; never printed
+
+    try:
+        names = store.instruments()["name"].dropna().to_dict()
+    except Exception:  # noqa: BLE001 - names only
+        names = None
+    out = cs.run(store, day, client, model=a.model, names=names)
+    (rep / f"cases-{day}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False, default=str) + "\n")
+    spent = sum(d["cost_usd"] for d in out.get("done", []))
+    line = (f"{day}: {out['action']}; {len(out.get('done', []))} researched "
+            f"({sum(d['ok'] for d in out.get('done', []))} passed), ${spent:.4f}"
+            + (f"; {out['note']}" if out.get("note") else ""))
+    print(line)
+    for sk in out.get("skipped", []):
+        print(f"  not sent {sk['case']}: {sk['why']}")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write(line + "\n")
+    if out["action"] in ("blocked", "unreachable") or not out["ok"]:
+        print(f"::error::past-case research for {day}: {line}" + (f": {out['error']}" if out.get("error") else ""))
+        return 1
+    return 0
+
+
 def cmd_learn(a, s) -> int:
     """Score the owner's market views and principles (learn.py). Does nothing, and exits 0, while migration
     20261129000500 is not applied or app_owner is empty. --dry-run computes everything and rolls it back."""
@@ -1051,6 +1117,14 @@ def main(argv: list[str] | None = None) -> int:
     cs.add_argument("--reports", default="reports")
     cs.add_argument("--no-releases", action="store_true", help="brief labels only")
     cs.set_defaults(fn=cmd_causes)
+    ca = sub.add_parser("cases", help="research the causes of a stored day's past cases (off unless MCA_CASES is "
+                                      "on; --dry-run sends nothing)")
+    ca.add_argument("date", help="YYYY-MM-DD: a saved day")
+    ca.add_argument("--nightly", action="store_true", help="the daily job's step")
+    ca.add_argument("--dry-run", action="store_true", help="pending cases, requests and estimates; nothing sent")
+    ca.add_argument("--model", default="claude-opus-5-5", choices=["claude-opus-5-5", "claude-sonnet-5-5"])
+    ca.add_argument("--reports", default="reports")
+    ca.set_defaults(fn=cmd_cases)
     le = sub.add_parser("learn", help="score the owner's market views and principles (needs migration "
                                       "20261129000500 and app_owner; does nothing without them)")
     le.add_argument("--reports", default="reports")

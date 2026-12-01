@@ -3,7 +3,7 @@
 A past case is an earlier day when the card's own instrument, or a peer, moved about as far as the card did
 today, in the same direction. It shows what happened then: the path from five sessions before to twenty after,
 beside the benchmark's. Why it happened is researched later, once per (ticker, date), with hindsight
-(case_studies, migration 0700); until then `cause` is null and the page says "not researched yet".
+(casestudies.py, migration 0700); until then `cause` is null and the page says "not researched yet".
 
 Selection, as of the pack's day:
 - Size: the similar-move rule (analogs.move_cut): same direction, at least about 0.8x today's move in usual
@@ -27,13 +27,14 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..data import fred
 from ..panel import Panel
 from . import robust
 from .analogs import move_cut
 from .causes import MAIN_H, followed, gave_back
 
 LABEL = "Past case, researched later with hindsight"
+# The releases that make a fund or index day an event day (the planner, 2026-11-30). Single stocks: their own.
+FUND_EVENTS = ("JOBS", "CPI", "FOMC", "PCE", "GDP", "RETAIL_SALES")
 NOT_RESEARCHED = "not researched yet"
 OWN_MAX, PEER_MAX, TOTAL = 3, 3, 6
 GAP = 20          # sessions between any two cases
@@ -94,8 +95,8 @@ def _benchmark(p: Panel, t: str) -> str | None:
 
 def _event_on(p: Panel, t: str, day: pd.Timestamp, prev: pd.Timestamp | None, own_releases: bool) -> dict | None:
     """A stored event on `t` that could bear on `day`'s move (that day, or after the prior close), or for a fund
-    or an index (`own_releases`) a scheduled release that day. Weekly releases do not count: one falls on about
-    one session in five, so it does not set a day apart."""
+    or an index (`own_releases`) one of FUND_EVENTS that day. Other releases do not count: weekly claims fall
+    on one session in five, and consumer sentiment twice a month, so neither sets a day apart."""
     ev = p.events
     if ev is None or ev.empty or "event_key" not in ev.columns:
         return None
@@ -105,7 +106,7 @@ def _event_on(p: Panel, t: str, day: pd.Timestamp, prev: pd.Timestamp | None, ow
     when = (d == day) | ((d == prev) & (t_et == "amc")) if prev is not None else (d == day)
     on_t = (tick == t) & when
     if own_releases:
-        on_t = on_t | (tick.isna() & (d == day) & ~ev["event_key"].isin(fred.WEEKLY))
+        on_t = on_t | (tick.isna() & (d == day) & ev["event_key"].isin(FUND_EVENTS))
     hit = ev[on_t.fillna(False).to_numpy()]
     if hit.empty:
         return None
