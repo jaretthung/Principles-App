@@ -113,6 +113,10 @@ unemployment. Its steps are then not judged.
 
 - `if`: the case every sign is written for. It is always the headline coming in **higher** than its basis
   ("prices rose faster than expected (a hotter reading)"; for claims, "more people filed claims...").
+  `chain.if` and the steps' `text` state general textbook rules, not today's release, so they may use
+  expectation words ("than expected", "than priced"); the ban on those words under basis `proxy` covers only
+  what is said about today's release (the planner, 2026-12-01). With basis `proxy`, the page shows the basis
+  note ("naive proxy, not a consensus forecast") between the chain's `if` and today's verdicts.
 - `note`: "usually, not always".
 - `instruments`: derived from the steps, in order.
 - `pending` appears for a report that reacts on the next session.
@@ -131,6 +135,25 @@ Each step:
 
 For earnings, `$stock` is the company's own ticker and `$sector` is its sector fund (sign 0, shown). Guidance is
 not read by code in stage 1, and the chain's note says it often matters more.
+
+## Fixture
+
+`web/fixtures/event-explainers.json` is **synthetic** (`"synthetic": true`): one day's `event_explainers`,
+with the `surprises` section it was built from, made by `explainers.build` and `surprises.build` (the real
+code) from made-up prices and ALFRED-style vintages (`web/scripts/make_fixtures.py`, `explainers_example`). It
+shows every state in one file:
+- a hotter core CPI: outcome rows, a revision of the previous month, the naive proxy, `above`;
+- a `mixed` jobs report;
+- FOMC, with no number read;
+- jobless claims (`usually_small`; a words-only step);
+- company results that reacted (a beat, with `positioning` and `shared_with`);
+- after-close results still `pending`;
+- one `withheld` event (no glossary entry);
+- `more_earnings` 1 (the fixture shows 2 company results; the real cap is 10);
+- price and yield `day_moves`;
+- steps judged `fits`, `against`, `flat` and `not_judged`.
+Several releases share one day only to show every state at once. A test regenerates it and fails when it is
+stale.
 
 ## The static text
 
