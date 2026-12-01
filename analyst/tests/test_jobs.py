@@ -1,7 +1,7 @@
 """The jobs end to end, with every provider replaced by synthetic answers."""
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 import pandas as pd
@@ -9,8 +9,8 @@ import pytest
 
 from mca import conditions, jobs, surprises
 from mca.config import Settings
-from mca.data import eodhd, finnhub, fomc, fred, gdelt, sp500, stooq, treasury
-from mca.store import CacheStore
+from mca.data import eodhd, finnhub, fomc, fred, gkg, sp500, stooq, treasury
+from mca.store import MACRO_COLS, CacheStore
 from mca.universe import BY_TICKER
 
 
@@ -53,7 +53,7 @@ def fake_sources(monkeypatch, panel):
     monkeypatch.setattr(fomc, "meetings", lambda: pd.DataFrame([
         {"event_key": "FOMC", "name": "FOMC statement", "date": panel.dates[-30], "time_et": "14:00",
          "source": "federalreserve.gov"}]))
-    monkeypatch.setattr(gdelt, "coverage", lambda topics=None: pd.DataFrame())
+    monkeypatch.setattr(gkg, "coverage", lambda days, **k: pd.DataFrame())
     monkeypatch.setattr(stooq, "history", lambda t: panel.close[t])
     monkeypatch.setattr(jobs, "today_et", lambda: panel.dates[-1].date())
 
@@ -110,20 +110,68 @@ def test_daily_run_saves_when_news_topics_never_recover(tmp_path, fake_sources, 
     store = CacheStore(tmp_path / "cache")
     jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
 
-    def coverage(topics=None):
+    def coverage(days, **k):
         df = pd.DataFrame()
-        df.attrs["missing"] = list(gdelt.TOPICS)
+        df.attrs["missing"] = list(gkg.THEME_MAP)
         return df
 
-    monkeypatch.setattr(gdelt, "coverage", coverage)
+    monkeypatch.setattr(gkg, "coverage", coverage)
     logged = []
     day = panel.dates[-4].date()
     assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append) == 0
     pack = json.loads((tmp_path / "cache" / "results" / f"{day}.json").read_text())
-    assert pack["news"]["missing_today"] == list(gdelt.TOPICS) and "did not run" in pack["news"]["note"]
+    assert pack["news"]["missing_today"] == list(gkg.THEME_MAP) and "did not run" in pack["news"]["note"]
     assert pack["news"]["check"] == "did_not_run"
     assert "NEWS CHECK DID NOT RUN" in (tmp_path / "reports" / f"{day}.txt").read_text()
-    assert any("GDELT: no coverage for" in str(m) for m in logged)
+    assert any("GDELT GKG: no coverage for 5 of 5 topics" in str(m) for m in logged)
+
+
+def _gkg_frame(days, value):
+    idx = [pd.Timestamp(d) for d in days]
+    df = pd.DataFrame({t: [value] * len(idx) for t in gkg.THEME_MAP}, index=idx)
+    df.attrs.update(missing=[], refused=None, not_covered=list(gkg.NOT_COVERED),
+                    days={str(d): {"files_read": 24, "files_missing": 0, "records": 1000} for d in days})
+    return df
+
+
+def test_the_daily_run_reads_gkg_for_its_day_and_the_two_before_and_never_changes_a_stored_value(
+        tmp_path, fake_sources, panel, monkeypatch):
+    s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
+    store = CacheStore(tmp_path / "cache")
+    jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
+    asked = []
+
+    def coverage(days, **k):
+        asked.append([str(d) for d in days])
+        return _gkg_frame(days, 2.0 if len(asked) > 1 else 1.0)
+
+    monkeypatch.setattr(gkg, "coverage", coverage)
+    day = panel.dates[-4].date()
+    logged = []
+    jobs.update_news(store, day - timedelta(days=1), logged.append)        # an earlier run stored 1.0
+    assert jobs.run_daily(s, store, day, tmp_path / "reports", log_fn=logged.append) == 0
+    want = [str(day - timedelta(days=k)) for k in (2, 1, 0)]
+    assert asked == [[str(day - timedelta(days=k)) for k in (3, 2, 1)], want]
+    rows = store._read("macro", MACRO_COLS)
+    news = rows[rows["series"].str.startswith("news:")]
+    by_day = news.assign(date=news["date"].astype(str)).groupby("date")["value"].agg(set).to_dict()
+    # Days the earlier run stored keep 1.0; only the new day is written, at 2.0.
+    assert by_day == {**{d: {1.0} for d in asked[0]}, want[-1]: {2.0}}
+    assert set(news["source"]) == {gkg.SOURCE}
+    assert f"GDELT GKG: {len(gkg.THEME_MAP)} new rows" in " ".join(map(str, logged))
+    pack = json.loads((tmp_path / "cache" / "results" / f"{day}.json").read_text())
+    assert pack["news"]["check"] == "ran" and pack["news"]["citation"] == gkg.CITATION
+
+
+def test_gkg_news_is_not_stored_beside_another_source(tmp_path, monkeypatch):
+    store = CacheStore(tmp_path / "cache")
+    store.upsert_macro(pd.DataFrame([{"series": "news:inflation", "date": "2026-11-27", "value": 0.5,
+                                      "source": "gdelt"}]))
+    monkeypatch.setattr(gkg, "coverage", lambda days, **k: pytest.fail("fetched despite a foreign source"))
+    logged = []
+    assert jobs.update_news(store, date(2026, 11, 30), logged.append) == 0
+    assert store.macro_sources("news:") == {"news:inflation": {"gdelt"}}
+    assert "news:inflation (gdelt)" in logged[0]
 
 
 def test_holiday_is_a_clean_no_op(tmp_path, fake_sources, panel, monkeypatch):
@@ -954,5 +1002,20 @@ def test_the_alpha_vantage_key_reaches_only_the_earnings_backfill():
     from pathlib import Path
 
     wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text()
-    assert "earnbackfill]" in wf and wf.count("ALPHAVANTAGE_API_KEY") == 2       # the one line below
+    assert "earnbackfill, gkg]" in wf and wf.count("ALPHAVANTAGE_API_KEY") == 2  # the one line below
     assert "ALPHAVANTAGE_API_KEY: ${{ inputs.task == 'earnbackfill' && secrets.ALPHAVANTAGE_API_KEY || '' }}" in wf
+
+
+def test_the_manual_gkg_task_runs_the_gkg_command_with_no_key():
+    """`gkg` falls to the workflow's default case (`mca gkg $ARGS`); its reports land in the uploaded folder."""
+    from pathlib import Path
+
+    import yaml
+
+    wf = yaml.safe_load((Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text())
+    opts = wf[True]["workflow_dispatch"]["inputs"]["task"]["options"]
+    assert opts[-1] == "gkg" and "for gkg '2026-11-01 2026-11-30'" in wf[True]["workflow_dispatch"]["inputs"]["args"]["description"]
+    step = next(s for s in wf["jobs"]["task"]["steps"] if "case \"$TASK\"" in s.get("run", ""))
+    assert "gkg)" not in step["run"] and '*)      .venv/bin/mca "$TASK" $ARGS ;;' in step["run"]
+    assert not any("gkg" in str(v) for v in step.get("env", {}).values())
+

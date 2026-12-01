@@ -54,6 +54,10 @@ the run.
 
 ## Needed from the build session (files this change does not edit)
 
+Status 2026-12-01: items 0 to 2 are built, and item 3's `manual.yml` option `gkg` (args as for `mca gkg`; dry
+run unless `--write`). The baseline run itself and item 4 remain. The nightly step (`jobs.update_news`) stores
+nothing while any stored `news:` series has another source, and logs which.
+
 0. In `store.py`, for PgStore and CacheStore:
 
    ```python
