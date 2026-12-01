@@ -81,6 +81,7 @@ export default async function DayPage({ params, searchParams }: Props) {
     card: c, rank: i + 1, status: brief.status, date,
     written: shown ? { card: written.byCard.get(cardId(c))!, sources: written.brief.sources } : undefined,
     withheld: written.state === "withheld",
+    news: pack.news,
   });
 
   // At most one panel, from the URL. An unknown id opens nothing.
