@@ -29,3 +29,43 @@ def test_finnhub_rows_keep_only_open_and_close_timing_and_an_empty_answer_is_zer
     assert s["names"]["TXN"]["first_with_both"] == "2015-01-26" and s["by_year"][2015]["timed"] == 0.5
     assert ep.summarise(ep.finnhub_rows(pd.DataFrame())) == {"reports": 0, "names": {}, "by_year": {}}
     assert ep.summarise(ep.eodhd_rows(None))["reports"] == 0
+
+
+def test_the_probe_asks_one_name_at_a_time_and_has_controls_inside_the_stored_two_years():
+    assert len(ep.NAMES) * len(ep.FINNHUB_WINDOWS) <= 30            # well under Finnhub's 60 calls a minute
+    assert any(start >= "2024-10-01" for start, _ in ep.FINNHUB_WINDOWS)
+
+
+def test_the_command_counts_each_window_per_name_and_keeps_errors(monkeypatch, tmp_path, capsys):
+    import json
+
+    from mca import cli
+    from mca.data import eodhd, finnhub
+
+    asked = []
+
+    def fake(key, start, end, symbols=None, symbol=None):
+        asked.append((start, symbol))
+        if symbol == "UNH":
+            raise RuntimeError("429")
+        if start.startswith("2015"):
+            return pd.DataFrame()
+        return pd.DataFrame([{"ticker": symbol, "date": pd.Timestamp(start), "actual": 1.0, "expected": 0.9,
+                              "time_et": "amc"}])
+
+    monkeypatch.setattr(finnhub, "earnings", fake)
+    monkeypatch.setattr(eodhd, "earnings_calendar", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("403")))
+    assert cli.main(["earnprobe", "--reports", str(tmp_path)]) == 0
+    res = json.loads((tmp_path / "earnprobe.json").read_text())
+    assert len(asked) == len(ep.NAMES) * len(ep.FINNHUB_WINDOWS) and {s for _, s in asked} == set(ep.NAMES)
+    assert "403" in res["eodhd"]["error"]
+    w15, w25 = res["finnhub"]["2015-01-01..2015-03-31"], res["finnhub"]["2025-10-01..2025-12-31"]
+    assert w15["reports"] == 0 and w25["reports"] == 3 and "429" in w25["errors"]["UNH"]
+
+
+def test_rows_joined_from_several_calls_are_counted_once_each():
+    a = pd.DataFrame([{"ticker": "AAPL", "date": "2025-10-30", "actual": 1.0, "estimate": None, "timing": "amc"}])
+    b = pd.DataFrame([{"ticker": "NVDA", "date": "2025-11-19", "actual": 1.0, "estimate": 0.9, "timing": "amc"}])
+    s = ep.summarise(pd.concat([a, b]))                     # both rows carry index 0
+    assert s["names"]["AAPL"]["first_with_both"] is None and s["names"]["NVDA"]["first_with_both"] == "2025-11-19"
+    assert s["by_year"][2025]["with_both"] == 0.5

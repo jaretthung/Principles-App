@@ -101,6 +101,9 @@ def test_finnhub_earnings(answer):
     ]}
     df = finnhub.earnings("k", "2025-05-01", "2025-05-31", {"NVDA"})
     assert list(df["event_key"]) == ["EARNINGS:NVDA"] and df.at[0, "time_et"] == "amc"
+    assert "symbol" not in answer["params"]                  # the daily job asks for the whole market
+    finnhub.earnings("k", "2015-01-01", "2015-03-31", symbol="TXN")
+    assert answer["params"]["symbol"] == "TXN"              # the probe asks one name at a time
 
 
 class _FakeGdelt:
