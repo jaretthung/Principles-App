@@ -214,3 +214,52 @@ def test_nothing_after_the_day_changes_the_section():
     got = ex.build(long, day, [e[0], e[2]], e[1:2], sur)
     assert got == ex.build(short, day, [e[0], e[2]], e[1:2], sur)
     assert next(i for i in got["items"] if i["event_key"] == "EARNINGS:TXN")["state"] == "pending"
+
+
+def test_the_size_guard_withholds_verdicts_on_a_huge_index_day_unless_the_release_itself_was_large():
+    # 2025-04-04-like: SPY fell about 6 usual swings while payrolls came in modestly above the proxy, with the
+    # unemployment rate agreeing (a plain "stronger" reading, so without the guard the steps would be judged).
+    p = _panel({"SPY": -0.0585, "QQQ": -0.06, "TLT": 0.01}, dgs2_bp=-10)
+    day = _day(p)
+    e = [{"event_key": "JOBS", "date": day, "time_et": "08:30"}]
+    G = ex.guard_settings()
+    small = ex.build(p, day, e, [], _surprises("JOBS", [("PAYEMS", 228, 183.3, 60), ("UNRATE", 4.0, 4.1, 0.1)]))
+    assert small["guard"] == {"index": "SPY", "index_swings": 4.0, "surprise_size": 2.0, "stock_net_swings": 2.0}
+    it = small["items"][0]
+    assert it["direction"]["word"] == "above" and it["expectations"]["size"] < G["surprise_size"]
+    g = it["guard"]
+    assert g["fired"] is True and g["index_move"]["swings"] < -G["index_swings"] and g["measure"] == "surprise_size"
+    assert g["text"] == G["fired"] and g["text"].startswith("not judged: the day's move is far larger")
+    st = _steps(it)
+    assert st["DGS2"]["verdict"] == "not_judged" and st["DGS2"]["verdict_reason"] == G["fired"]
+    assert st["DGS2"]["observed"]["move"] == pytest.approx(-10.0, abs=0.05) and st["DGS2"]["expected"] == "up"
+    assert st["SPY"]["verdict_reason"] == "no fixed direction"          # a reason that is not about size stays
+    assert {s["verdict"] for s in it["chain"]["steps"] if s["instrument"]} == {"not_judged"}
+    # The same day with a surprise of 2 or more typical surprises: judged as now, with the caveat.
+    big = ex.build(p, day, e, [], _surprises("JOBS", [("PAYEMS", 310, 183.3, 60), ("UNRATE", 4.0, 4.1, 0.1)]))["items"][0]
+    assert big["guard"]["fired"] is False and big["guard"]["value"] >= G["surprise_size"]
+    assert big["guard"]["text"] == f"{G['held']}; {ex.CAVEAT}"
+    assert _steps(big)["DGS2"]["verdict"] == "against" and _steps(big)["DGS2"]["verdict_reason"] is None
+    # No sourced size at all (FOMC): the guard fires; its steps were not judged anyway and keep their reason.
+    fomc = ex.build(p, day, [{"event_key": "FOMC", "date": day, "time_et": "14:00"}], [], None)["items"][0]
+    assert fomc["guard"]["fired"] is True and fomc["guard"]["value"] is None
+    # An ordinary day: no guard.
+    calm = _panel({"SPY": -0.012}, dgs2_bp=-10)
+    assert ex.build(calm, _day(calm), e, [], _surprises("JOBS", [("PAYEMS", 228, 183.3, 60)]))["items"][0]["guard"] is None
+
+
+def test_the_size_guard_on_company_results_looks_at_the_stocks_move_net_of_the_index():
+    prior_ev = lambda p: [{"event_key": "EARNINGS:ADI", "name": "ADI earnings (Q4 2026)", "date": p.dates[N - 2],
+                           "time_et": "amc", "ticker": "ADI", "actual": 2.10, "expected": 1.95}]
+    G = ex.guard_settings()
+    # The stock fell with the market: its own move is small, so the beat is not judged against it.
+    with_mkt = _panel({"SPY": -0.06, "ADI": -0.065, "XLK": -0.06})
+    a = ex.build(with_mkt, _day(with_mkt), [], prior_ev(with_mkt), None)["items"][0]
+    assert a["guard"]["fired"] is True and a["guard"]["measure"] == "stock_net_swings"
+    assert abs(a["guard"]["value"]) < G["stock_net_swings"] and a["guard"]["text"] == G["fired_earnings"]
+    assert _steps(a)["ADI"]["verdict"] == "not_judged" and _steps(a)["ADI"]["verdict_reason"] == G["fired_earnings"]
+    # The stock rose on its result while the market fell: its own move is the thing to judge.
+    own = _panel({"SPY": -0.06, "ADI": 0.05, "XLK": -0.06})
+    b = ex.build(own, _day(own), [], prior_ev(own), None)["items"][0]
+    assert b["guard"]["fired"] is False and b["guard"]["value"] >= G["stock_net_swings"]
+    assert b["guard"]["text"] == f"{G['held_earnings']}; {ex.CAVEAT}" and _steps(b)["ADI"]["verdict"] == "fits"
