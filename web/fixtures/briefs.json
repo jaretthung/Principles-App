@@ -4,7 +4,7 @@
   {
    "date": "2024-12-03",
    "status": "stats_only",
-   "pack_hash": "sha256:b4ca00a257dc70ad2266c4c6c084c36a688ad8d16dbe5af3487cff6869099fbe",
+   "pack_hash": "sha256:ddd846bc9358298d32d0f70041f82417df0f37fbd4e1c6225c11536c85b467ee",
    "data_pack": {
     "date": "2024-12-03",
     "chance": {
@@ -13841,6 +13841,12 @@
      "asof": "2024-12-03",
      "flat_swings": 0.5,
      "caveat": "fits or not, this does not show the release caused the move",
+     "guard": {
+      "index": "SPY",
+      "index_swings": 4.0,
+      "surprise_size": 2.0,
+      "stock_net_swings": 2.0
+     },
      "day_moves": {
       "label": "The day's moves (every event on the day shares them)",
       "window": "prior close to today's close",
@@ -13955,7 +13961,7 @@
   {
    "date": "2024-10-11",
    "status": "stats_only",
-   "pack_hash": "sha256:1c9eb8f6606e1e7ef266b6891a8ae2c5356a64c9e1e9dd3b0393b8328ef83ab8",
+   "pack_hash": "sha256:59e2f7a0794b3bc457ebfce71efefa0ff45f88b47623c88ba935e39e24c9d8a9",
    "data_pack": {
     "date": "2024-10-11",
     "chance": {
@@ -38143,6 +38149,12 @@
      "asof": "2024-10-11",
      "flat_swings": 0.5,
      "caveat": "fits or not, this does not show the release caused the move",
+     "guard": {
+      "index": "SPY",
+      "index_swings": 4.0,
+      "surprise_size": 2.0,
+      "stock_net_swings": 2.0
+     },
      "day_moves": {
       "label": "The day's moves (every event on the day shares them)",
       "window": "prior close to today's close",
@@ -38257,7 +38269,7 @@
   {
    "date": "2024-07-16",
    "status": "stats_only",
-   "pack_hash": "sha256:1e61b6d801417bb7006604a467a41b319c65ec7ac70dd9ffc6bd8f0898ceedc3",
+   "pack_hash": "sha256:fc59665e25eda3679d8864fde7af4cf7438e3cf776f8d8e7568fc7604796dcd0",
    "data_pack": {
     "date": "2024-07-16",
     "chance": {
@@ -69475,6 +69487,12 @@
      "asof": "2024-07-16",
      "flat_swings": 0.5,
      "caveat": "fits or not, this does not show the release caused the move",
+     "guard": {
+      "index": "SPY",
+      "index_swings": 4.0,
+      "surprise_size": 2.0,
+      "stock_net_swings": 2.0
+     },
      "day_moves": {
       "label": "The day's moves (every event on the day shares them)",
       "window": "prior close to today's close",
@@ -69589,7 +69607,7 @@
   {
    "date": "2024-05-07",
    "status": "stats_only",
-   "pack_hash": "sha256:82569a326dcd447d2bf5c38ebb6949e4fd0a25aa06f567b3637984c9a936a7f2",
+   "pack_hash": "sha256:35f351d78bbbf30385cfaff9efd75aefb120767f2e3229d15adc6eb96b2930e4",
    "data_pack": {
     "date": "2024-05-07",
     "chance": {
@@ -77578,6 +77596,12 @@
      "asof": "2024-05-07",
      "flat_swings": 0.5,
      "caveat": "fits or not, this does not show the release caused the move",
+     "guard": {
+      "index": "SPY",
+      "index_swings": 4.0,
+      "surprise_size": 2.0,
+      "stock_net_swings": 2.0
+     },
      "day_moves": {
       "label": "The day's moves (every event on the day shares them)",
       "window": "prior close to today's close",
@@ -77692,7 +77716,7 @@
   {
    "date": "2023-12-19",
    "status": "stats_only",
-   "pack_hash": "sha256:dfd68a1206a9aa1a186238b6963ef901ce52bd4a089a90b9dcb8636a154f620f",
+   "pack_hash": "sha256:f99156d165fba3d61348cbaebad1a9bcd596bbb719844d5a50c796b2dc48925a",
    "data_pack": {
     "date": "2023-12-19",
     "chance": {
@@ -91053,6 +91077,12 @@
      "asof": "2023-12-19",
      "flat_swings": 0.5,
      "caveat": "fits or not, this does not show the release caused the move",
+     "guard": {
+      "index": "SPY",
+      "index_swings": 4.0,
+      "surprise_size": 2.0,
+      "stock_net_swings": 2.0
+     },
      "day_moves": {
       "label": "The day's moves (every event on the day shares them)",
       "window": "prior close to today's close",

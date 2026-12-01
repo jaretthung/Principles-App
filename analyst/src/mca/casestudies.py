@@ -6,8 +6,9 @@ variable MCA_CASES equals "on" (SWITCH); off, it sends nothing and exits 0. It a
 
 For the day's stored pack, each past case on a card (past_cases.items) that has no case_studies row yet is a
 candidate, in card order. Each is researched by two calls, as the brief is: a research call with the web
-search tool (at most MAX_SEARCHES searches), then a call that turns the notes into one JSON record in
-CASE_SCHEMA (structured output and citations cannot share a call). The model is given the ticker, the date,
+search tool (max_uses MAX_SEARCHES: a limit per turn, which searches run from code can pass), then a call
+that turns the notes into one JSON record in CASE_SCHEMA (structured output and citations cannot share a
+call). The model is given the ticker, the date,
 the day's move and the stored event that day, and never what happened after: the outcome is code's.
 
 Spending, before each case:
@@ -19,6 +20,8 @@ Spending, before each case:
   counts as spent at the reserved amount (store.effective_usage);
 - a case with MAX_PAID_PER_CASE paid attempts (ever, not per month) is not sent again;
 - no case is researched while the day's brief is not kept (a later entry may still retry the brief).
+- after each case: if its settled cost passed its high estimate, no further case that night (a ::warning::
+  in the run log); the day and month stops use settled spend, so an overrun is bounded to one case.
 
 A researched case is stored whatever its checks found (paid once, kept), with the validator's result: the
 page reads it from the table and shows a cause only from a record that passed (attach_research is that rule;
@@ -225,7 +228,7 @@ def _iso(s: str | None) -> date | None:
 
 
 def validate(rec: Any, case: dict, searched: set[str], dates: dict[str, str | None],
-             passages: list[str]) -> dict:
+             passages: list) -> dict:
     """Checks on one record. Returns ok, errors, and per source: its url as searched, the date code confirms
     (from the search results, else the record's), and `later` (published after day+AFTER)."""
     from .brief.validate import match_searched
@@ -286,15 +289,11 @@ def validate(rec: Any, case: dict, searched: set[str], dates: dict[str, str | No
 
 # ---------------------------------------------------------------------------------------------- calling
 
-def _passages(blocks: list) -> list[str]:
-    """The cited text of every citation in the research turns: what a gist must not copy."""
-    out = []
-    for b in blocks:
-        for c in getattr(b, "citations", None) or []:
-            t = getattr(c, "cited_text", None)
-            if t:
-                out.append(t)
-    return out
+def _passages(blocks: list) -> list[dict]:
+    """Every citation in the research turns as {url, text} (send.cited_passages): what a gist must not copy."""
+    from .brief import send
+
+    return send.cited_passages(blocks)
 
 
 def research_one(client, case: dict, model: str = MODEL) -> dict:
@@ -457,6 +456,14 @@ def run(store, day: str, client_factory, now=None, model: str = MODEL, names: di
         paid[k] = paid.get(k, 0) + 1
         done.append({"case": k, "ok": res["validator"]["ok"], "cost_usd": res["spent_usd"],
                      "errors": res["validator"]["errors"][:5], "saved": "error" not in entry})
+        if res["spent_usd"] > high:
+            # max_uses is a turn limit that searches run from code (dynamic filtering) can pass, so the high
+            # is not a hard bound. The day and month stops use settled spend; this stops at the first overrun.
+            overrun = {"case": k, "spent_usd": res["spent_usd"], "high_usd": high}
+            return {"date": day, "action": "researched", "ok": all(d["saved"] for d in done), "done": done,
+                    "skipped": skipped, "overrun": overrun,
+                    "note": f"{k[0]} {k[1]} cost ${res['spent_usd']:.4f}, over its high estimate "
+                            f"${high:.4f}: no further case tonight"}
     return {"date": day, "action": "researched" if done else "none", "ok": all(d["saved"] for d in done),
             "done": done, "skipped": skipped}
 

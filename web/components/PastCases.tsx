@@ -200,7 +200,7 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
   c: PastCase; i: number; date: string; label: string; headingId: string; study?: CaseStudy;
 }) {
   const ev = eventLine(c.event, c.date, date);
-  const cause = causeState(c, study);
+  const cause = causeState(study);
   const w = c.window;
   return (
     <section className="pc-detail" data-i={i} aria-labelledby={headingId} data-testid="case-detail" data-case={caseKey(c)}>

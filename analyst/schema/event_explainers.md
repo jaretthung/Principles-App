@@ -41,6 +41,7 @@ chain steps, with the caveat. The older `reactions` rows stay in the pack for th
 | `label`, `rule` | the section's title, and one line on the method |
 | `caveat` | "fits or not, this does not show the release caused the move": **show it with every verdict** |
 | `flat_swings` | 0.5: a move under half a usual daily swing is `flat` |
+| `guard` | the size guard's settings: `{index: "SPY", index_swings: 4, surprise_size: 2, stock_net_swings: 2}` (explainers.toml `[_guard]`) |
 | `day_moves` | `{label, window, rows: [{instrument, instrument_name, kind, move, units, swings}]}` |
 | `items` | the explainers, macro and FOMC first, then company results |
 | `more_earnings` | company results on the day not shown |
@@ -66,6 +67,7 @@ chain steps, with the caveat. The older `reactions` rows stay in the pack for th
 | `chain` | `{if, note, caveat, steps, instruments, pending?}` |
 | `positioning` | earnings only: the stock's move over the 20 sessions before the report, `{sessions, move, units, swings, note}`. `swings` is in usual swings over that span |
 | `shared_with` | the ids of the other explainers on the same session. Their moves cannot be told apart, so the page should say so |
+| `guard` | null on an ordinary day; otherwise the size guard, below. **Print `guard.text` once at the top of the chain** |
 
 ### `outcome`
 
@@ -85,7 +87,7 @@ surprise row have `note: "no number is read by code for this event"`.
 
 **Earnings** have:
 - `{headline: "EPS", eps_actual, eps_estimate, eps_note, revenue_actual, revenue_estimate, revenue_note, missing}`.
-- `eps_note` says plainly that Finnhub does not label its EPS as adjusted or GAAP.
+- `eps_note` says the EPS is adjusted (non-GAAP), with the estimate on the same basis from sell-side and buy-side analysts, as Finnhub's earnings-calendar docs say (read 2026-12-01).
 - Revenue is null with `revenue_note`. The calendar table has no revenue columns yet (see "Open").
 
 ### `expectations`
@@ -113,6 +115,10 @@ unemployment. Its steps are then not judged.
 
 - `if`: the case every sign is written for. It is always the headline coming in **higher** than its basis
   ("prices rose faster than expected (a hotter reading)"; for claims, "more people filed claims...").
+  `chain.if` and the steps' `text` state general textbook rules, not today's release, so they may use
+  expectation words ("than expected", "than priced"); the ban on those words under basis `proxy` covers only
+  what is said about today's release (the planner, 2026-12-01). With basis `proxy`, the page shows the basis
+  note ("naive proxy, not a consensus forecast") between the chain's `if` and today's verdicts.
 - `note`: "usually, not always".
 - `instruments`: derived from the steps, in order.
 - `pending` appears for a report that reacts on the next session.
@@ -127,10 +133,53 @@ Each step:
 | `expected` | for today's reading: `up`, `down`, `little change` (in line), `no fixed direction`, or null (no reading) |
 | `observed` | `{move, units, swings}`, or null (pending, or no price). `swings` is the move over the usual daily swing (robust, from the 252 sessions before) |
 | `verdict` | `fits`, `against`, `flat` (\|swings\| < 0.5), or `not_judged` |
-| `verdict_reason` | for `not_judged`: "no fixed direction", "in line: no move expected either way", "mixed reading: not judged", "no move", or the basis's note |
+| `verdict_reason` | for `not_judged`: "no fixed direction", "in line: no move expected either way", "mixed reading: not judged", "no move", the basis's note, or `guard.text` |
+
+### `guard`: a day far larger than the release
+
+On a session where SPY moved more than `index_swings` (4) usual daily swings, a release of ordinary size likely
+did not drive the day (2025-04-04: a jobs report on a tariff selloff). Then:
+
+- a macro release or FOMC whose own surprise is under `surprise_size` (2) typical surprises, or has no size
+  (FOMC, or no sourced reading), is not judged: `fired` is true, the steps keep today's moves, and every step
+  that would have read `fits`, `against` or `flat` reads `not_judged` with `guard.text` as its reason
+  ("not judged: the day's move is far larger than a release of this size usually makes, so another cause likely
+  dominates"). Steps not judged for another reason keep that reason;
+- a release whose surprise is 2 or more typical surprises is judged as usual (a big CPI shock can itself make a
+  4-swing day): `fired` is false and `text` says so, with the caveat;
+- company results use the stock's own move net of SPY, in the stock's usual swings, in place of the surprise:
+  under `stock_net_swings` (2) the guard fires; a stock's own large move on its result is judged.
+
+| field | meaning |
+|---|---|
+| `fired` | true: no verdicts; false: judged as usual |
+| `text` | the sentence to print once at the top of the chain |
+| `index`, `index_move`, `index_swings_over` | SPY's move `{move, units, swings}` and the threshold it passed |
+| `measure`, `value`, `under` | `surprise_size` (the headline's size in typical surprises, or null) or `stock_net_swings`, its value, and the threshold |
+
+The page places the brief's reported cause for the day above the Events band.
 
 For earnings, `$stock` is the company's own ticker and `$sector` is its sector fund (sign 0, shown). Guidance is
 not read by code in stage 1, and the chain's note says it often matters more.
+
+## Fixture
+
+`web/fixtures/event-explainers.json` is **synthetic** (`"synthetic": true`): one day's `event_explainers`,
+with the `surprises` section it was built from, made by `explainers.build` and `surprises.build` (the real
+code) from made-up prices and ALFRED-style vintages (`web/scripts/make_fixtures.py`, `explainers_example`). It
+shows every state in one file:
+- a hotter core CPI: outcome rows, a revision of the previous month, the naive proxy, `above`;
+- a `mixed` jobs report;
+- FOMC, with no number read;
+- jobless claims (`usually_small`; a words-only step);
+- company results that reacted (a beat, with `positioning` and `shared_with`);
+- after-close results still `pending`;
+- one `withheld` event (no glossary entry);
+- `more_earnings` 1 (the fixture shows 2 company results; the real cap is 10);
+- price and yield `day_moves`;
+- steps judged `fits`, `against`, `flat` and `not_judged`.
+Several releases share one day only to show every state at once. A test regenerates it and fails when it is
+stale.
 
 ## The static text
 

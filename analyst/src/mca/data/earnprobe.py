@@ -14,8 +14,12 @@ import pandas as pd
 
 NAMES = ("AAPL", "NVDA", "TXN", "UNH")
 EODHD_FROM = "2000-01-01"
-# Finnhub's calendar is asked by date range: one quarter at a few depths, each a single call.
-FINNHUB_WINDOWS = (("2015-01-01", "2015-03-31"), ("2020-01-01", "2020-03-31"), ("2023-01-01", "2023-03-31"))
+# Finnhub's calendar, one quarter at a few depths, asked one name at a time (symbol=): the whole market's
+# calendar can come back cut short, which an empty answer for four names cannot tell from no history. The
+# last two quarters are controls inside the ~2 years the daily job already stores: an empty control means the
+# call, not the depth, is the problem. 4 names x 5 windows = 20 calls, under Finnhub's 60 a minute.
+FINNHUB_WINDOWS = (("2015-01-01", "2015-03-31"), ("2020-01-01", "2020-03-31"), ("2023-01-01", "2023-03-31"),
+                   ("2024-10-01", "2024-12-31"), ("2025-10-01", "2025-12-31"))
 EODHD_TIMING = {"BeforeMarket": "bmo", "AfterMarket": "amc"}
 
 
@@ -48,9 +52,9 @@ def summarise(rows: pd.DataFrame) -> dict:
     """Per name: reports, the earliest with both numbers; by year: reports, share with an estimate, share timed."""
     if rows.empty:
         return {"reports": 0, "names": {}, "by_year": {}}
-    r = rows.copy()
+    r = rows.reset_index(drop=True)            # rows joined from several calls repeat index labels
     r["date"] = pd.to_datetime(r["date"], errors="coerce")
-    r = r.dropna(subset=["date"])
+    r = r.dropna(subset=["date"]).reset_index(drop=True)
     both = num(r["actual"]).notna() & num(r["estimate"]).notna()
     names = {}
     for t, g in r.groupby("ticker"):

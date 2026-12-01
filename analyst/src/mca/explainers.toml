@@ -18,6 +18,20 @@
 #   steps     the chain, in order. A step's `instrument` is a panel ticker or a yield series (DGS2,
 #             DGS10); `sign` is +1 (rises), -1 (falls) or 0 (no fixed direction: shown, never judged).
 #             A step with no instrument is words only.
+#
+# [_guard] is not an event: the size guard's thresholds (explainers.py, `guard` on each explainer).
+
+[_guard]
+index = "SPY"
+index_swings = 4.0        # the index moved more than this many usual daily swings on the reacting session...
+surprise_size = 2.0       # ...and a release's surprise is under this many typical surprises (or has no size):
+                          # the steps are shown with the day's moves, and no verdict is given
+stock_net_swings = 2.0    # for company results: the stock's move net of the index, in its usual swings,
+                          # is under this. A stock's own large move on its result is still judged.
+fired = "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
+fired_earnings = "not judged: the market's move is far larger than the stock's own move on its result, so another cause likely dominates"
+held = "a large market day, but this release's own surprise was large too, so the steps are judged as usual"
+held_earnings = "a large market day, but the stock's own move on its result was large too, so the steps are judged as usual"
 
 [JOBS]
 name = "Jobs report (Employment Situation)"

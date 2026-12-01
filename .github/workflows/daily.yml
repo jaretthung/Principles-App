@@ -84,11 +84,13 @@ jobs:
       # Past-case research (src/mca/casestudies.py), after the brief: off unless the repository variable
       # MCA_CASES is "on", and only then does this step receive the API key. Needs migration
       # 20261130000700. Each past case is researched once and kept; spending is reserved before each case
-      # and stays within the day's cap after the brief and the month limit for cases.
+      # and stays within the day's cap after the brief and the month limit for cases. Cases wait for the
+      # day's kept brief, so with MCA_WRITER off the step says so in the log and sends nothing.
       - name: Research past cases
         if: ${{ !cancelled() && steps.gate.outputs.go == 'true' && vars.MCA_CASES == 'on' }}
         env:
           MCA_CASES: ${{ vars.MCA_CASES }}
+          MCA_WRITER: ${{ vars.MCA_WRITER }}
           ANTHROPIC_API_KEY: ${{ vars.MCA_CASES == 'on' && secrets.ANTHROPIC_API_KEY || '' }}
           DAY: ${{ steps.gate.outputs.day }}
         run: .venv/bin/mca cases "$DAY" --nightly --reports reports

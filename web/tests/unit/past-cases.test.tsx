@@ -12,6 +12,7 @@ import {
 } from "@/lib/past-cases";
 import { CASE_STUDY_SELECT, selectRow } from "@/lib/case-studies";
 import { PastCases } from "@/components/PastCases";
+import { Segments } from "@/components/Segments";
 import { MINUS } from "@/lib/format";
 
 const earnings = earningsFixture as unknown as { date: string; card: { ticker: string; past_cases: { items: unknown[] }; chart: { history: PriceHistory } } };
@@ -24,7 +25,8 @@ const cardOn = (date: string, id: string) => days.find((d) => d.date === date)!.
 const text = (html: string) =>
   html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
-const base: PastCase = txn.items[0]!;
+// swing_note cleared: the move tests pin the wording without it (the note has its own test).
+const base: PastCase = { ...txn.items[0]!, swing_note: null };
 const withCase = (over: Partial<PastCase>): PastCase => ({ ...base, ...over });
 
 describe("past cases: words", () => {
@@ -44,8 +46,10 @@ describe("past cases: words", () => {
   it("an old case with no event is not known, never no event", () => {
     expect(eventLine(null, "2018-01-24", "2026-11-24").kind).toBe("unknown");
     expect(eventLine(null, "2026-06-26", "2026-11-24")).toEqual({ kind: "none", text: "No scheduled event or company result stored for that day." });
-    const ev = xlv.items.find((c) => c.event)!;
-    expect(eventLine(ev.event, ev.date, "2026-11-24")).toEqual({ kind: "event", text: "Surveys of Consumers, at 10:00 ET." });
+    // Inline: since b3e4051 a fund's case day counts only the major releases, so the refreshed real pack
+    // (run 46553781292) no longer shows XLV's 2026-06-26 survey day.
+    const ev = { date: "2026-06-26", event_key: "UMICH_SENTIMENT", name: "Surveys of Consumers", time_et: "10:00" };
+    expect(eventLine(ev, ev.date, "2026-11-24")).toEqual({ kind: "event", text: "Surveys of Consumers, at 10:00 ET." });
   });
 
   it("an earnings day prints the pack's verdict as given, the first session that could react, and the source", () => {
@@ -106,16 +110,36 @@ describe("past cases: words", () => {
       ticker: "TXN", day: "2018-01-24", ok: true, sources: [],
       research: { basis: "inferred", reported: "", reading: "Guidance was cut", cause_type: "own_results", via: [] }, ...over,
     });
-    expect(causeState(base, undefined)).toEqual({ state: "none" });
-    expect(causeState(base, study({})).state).toBe("researched");
-    expect(causeState(base, study({ ok: false }))).toEqual({ state: "failed" });
-    expect(causeState(base, study({ ok: null }))).toEqual({ state: "failed" });
-    expect(causeState(base, study({ superseded_at: "2026-12-01T09:00:00Z", superseded_reason: " Wrong week. " })))
+    expect(causeState(undefined)).toEqual({ state: "none" });
+    expect(causeState(study({})).state).toBe("researched");
+    expect(causeState(study({ ok: false }))).toEqual({ state: "failed" });
+    expect(causeState(study({ ok: null }))).toEqual({ state: "failed" });
+    expect(causeState(study({ superseded_at: "2026-12-01T09:00:00Z", superseded_reason: " Wrong week. " })))
       .toEqual({ state: "withdrawn", reason: "Wrong week." });
-    expect(causeState(base, study({ ok: false, superseded_at: "2026-12-01T09:00:00Z" }))).toEqual({ state: "withdrawn", reason: null });
+    expect(causeState(study({ ok: false, superseded_at: "2026-12-01T09:00:00Z" }))).toEqual({ state: "withdrawn", reason: null });
     // Passed its checks but not in a shape the page knows: nothing of it is shown.
-    expect(causeState(base, study({ research: "Guidance cut" }))).toEqual({ state: "unreadable" });
-    expect(causeState(base, study({ research: { basis: "reported", reported: "", reading: "x" } }))).toEqual({ state: "unreadable" });
+    expect(causeState(study({ research: "Guidance cut" }))).toEqual({ state: "unreadable" });
+    expect(causeState(study({ research: { basis: "reported", reported: "", reading: "x" } }))).toEqual({ state: "unreadable" });
+  });
+
+  it("the case_studies row is the only source: a cause the pack carries, with no row, is not researched", () => {
+    const packCause = withCase({
+      cause: { basis: "reported", reported: "Pack text [1].", reading: "", cause_type: "own_results", via: [],
+        sources: [{ url: "https://example.com/pack", title: "Pack source" }] },
+    } as Partial<PastCase>);
+    expect(causeState(undefined)).toEqual({ state: "none" });
+    const html = renderToStaticMarkup(<PastCases cases={{ ...txn, items: [packCause, ...txn.items.slice(1)] }} date="2026-11-24" headingId="h" />);
+    expect(html).not.toContain("Pack text");
+    expect(html).not.toContain("example.com/pack");
+  });
+
+  it("a citation to a source with no web link stays plain text, never an empty link", () => {
+    const c = researchedCause({ basis: "reported", reported: "Cut [1], said [2].", reading: "" },
+      [{ url: "", title: "No link" }, { url: "https://example.com/ok", title: "Linked" }], null)!;
+    const html = renderToStaticMarkup(<Segments segs={c.reported} sources={c.sources} />);
+    expect(html).not.toContain('href=""');
+    expect(html).toContain('<span class="cite cite--plain">[1]</span>');
+    expect(html).toMatch(/<a class="cite" href="https:\/\/example.com\/ok"[^>]*>\[2\]<\/a>/);
   });
 
   it("the research's [N] become citations, and only for a source that exists", () => {

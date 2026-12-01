@@ -13,10 +13,16 @@ BASE = "https://finnhub.io/api/v1"
 HOUR = {"bmo": "bmo", "amc": "amc", "dmh": "12:00"}
 
 
-def earnings(key: str, start: str | date, end: str | date, symbols: set[str] | None = None) -> pd.DataFrame:
+def earnings(key: str, start: str | date, end: str | date, symbols: set[str] | None = None,
+             symbol: str | None = None) -> pd.DataFrame:
+    """The earnings calendar from start to end. `symbol` asks Finnhub for one name only (the whole market's
+    calendar for a long window can come back cut short); `symbols` filters the answer here."""
     if not key:
         raise http.SourceError("FINNHUB_API_KEY is not set")
-    data = http.get(f"{BASE}/calendar/earnings", {"from": str(start), "to": str(end), "token": key})
+    params = {"from": str(start), "to": str(end), "token": key}
+    if symbol:
+        params["symbol"] = symbol
+    data = http.get(f"{BASE}/calendar/earnings", params)
     out = []
     for r in data.get("earningsCalendar", []):
         sym = (r.get("symbol") or "").replace(".", "-")
