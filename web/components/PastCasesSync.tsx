@@ -30,7 +30,12 @@ export function PastCasesSync({ rootId }: { rootId: string }) {
     };
     root.addEventListener("change", onChange);
     root.addEventListener("click", onClick);
-    return () => { root.removeEventListener("change", onChange); root.removeEventListener("click", onClick); };
+    root.setAttribute("data-live", "");
+    return () => {
+      root.removeEventListener("change", onChange);
+      root.removeEventListener("click", onClick);
+      root.removeAttribute("data-live");
+    };
   }, [rootId]);
   return null;
 }

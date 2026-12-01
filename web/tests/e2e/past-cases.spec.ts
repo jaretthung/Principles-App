@@ -30,6 +30,7 @@ test("the list chooses the case: the chart, the detail and the URL follow, by ke
   await expect(cases.locator(".pc-chosen").filter({ visible: true })).toHaveText("CPER, May 9, 2016 (chosen below)");
 
   // Choose by keyboard: arrow keys move through the radio group.
+  await expect(cases).toHaveAttribute("data-live", "");
   await cases.getByRole("radio", { name: /CPER Feb 23, 2024/ }).focus();
   await page.keyboard.press("ArrowDown");
   await expect(cases.getByRole("radio", { name: /CPER Dec 19, 2023/ })).toBeChecked();
@@ -48,6 +49,8 @@ test("the list chooses the case: the chart, the detail and the URL follow, by ke
 test("a click on a case's line chooses it", async ({ page }) => {
   await page.goto("/days/2024-05-07?card=size-cper");
   const cases = page.getByTestId("past-cases");
+  // The pointer shortcut needs the page's script: wait until it is attached.
+  await expect(cases).toHaveAttribute("data-live", "");
   // Dispatched on the line itself: lines overlap, so a click at a point could land on another.
   await cases.locator('.pc-chart__frame[data-unit="pct"] .pc-hit[data-pick="4"]').dispatchEvent("click");
   await expect(cases.getByRole("radio", { name: /CPER Apr 26, 2024/ })).toBeChecked();
