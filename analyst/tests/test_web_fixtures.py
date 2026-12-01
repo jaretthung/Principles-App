@@ -53,7 +53,25 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     out = tmp_path / "briefs.json"
     monkeypatch.setattr(mod, "OUT", out)
     monkeypatch.setattr(mod, "EARNINGS_OUT", tmp_path / "past-case-earnings.json")
+    monkeypatch.setattr(mod, "EXPLAINERS_OUT", tmp_path / "event-explainers.json")
     mod.main()
+    ex_committed = json.loads((FIXTURE.parent / "event-explainers.json").read_text())
+    ex_fresh = json.loads((tmp_path / "event-explainers.json").read_text())
+    assert not same_up_to_float_noise(ex_committed, ex_fresh), "web/fixtures/event-explainers.json is stale"
+    sec = ex_fresh["event_explainers"]
+    items = {i["event_key"]: i for i in sec["items"]}
+    steps = [s for i in sec["items"] for s in (i.get("chain") or {}).get("steps", [])]
+    # Every state the page draws, in one file (the front end's list, via the planner, 2026-12-01).
+    assert items["CPI"]["direction"]["word"] == "above" and items["CPI"]["expectations"]["basis"] == "proxy"
+    assert any(r["revision"] for r in items["CPI"]["outcome"]["rows"])
+    assert items["JOBS"]["direction"]["word"] == "mixed" and items["FOMC"]["expectations"]["basis"] == "none"
+    assert items["JOBLESS_CLAIMS"]["glossary"]["usually_small"] and items["NEW_SURVEY"]["status"] == "withheld"
+    adi = items["EARNINGS:ADI"]
+    assert adi["state"] == "reacted" and adi["positioning"] and adi["shared_with"]
+    assert items["EARNINGS:TXN"]["state"] == "pending" and sec["more_earnings"] > 0
+    assert {r["kind"] for r in sec["day_moves"]["rows"]} == {"price", "yield"}
+    assert {"fits", "against", "flat", "not_judged"} <= {s.get("verdict") for s in steps}
+    assert any(s["instrument"] is None for s in steps)
     earn_committed = json.loads((FIXTURE.parent / "past-case-earnings.json").read_text())
     earn_fresh = json.loads((tmp_path / "past-case-earnings.json").read_text())
     assert not same_up_to_float_noise(earn_committed, earn_fresh), "web/fixtures/past-case-earnings.json is stale"
