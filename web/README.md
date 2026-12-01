@@ -284,6 +284,14 @@ Beside the brief, from the data pack:
   …", from the pack's list, so no flag on them is not read as quiet news.
   Nothing when the list is empty, and not repeated when the note printed there
   already says it.
+- **Provisional news shares** (`news.provisional`, null on older packs): a
+  run made before the UTC day ended reads some of its 24 hourly GDELT files
+  and stores nothing. A small "Provisional" mark then goes by the news check
+  in "Tests and flags by check", by the news check under "How the checks
+  work" with one sentence ("…from 22 of 24 hourly GDELT files, read before
+  the UTC day ended…"), and on a news-spike card: by its source in the tile,
+  with the sentence in the panel. The sentence is not repeated when the note
+  printed there already says it.
 - **Completeness**: a day with `complete: false` is a notice listing each
   reason, beside the held-back moves; `complete: null` (a pack the daily run
   did not save) is one quiet line; a complete day shows nothing.

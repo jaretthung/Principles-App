@@ -66,3 +66,32 @@ export function notCoveredText(news: N | null | undefined): string | null {
   if (keys.length === 0) return null;
   return `News topics not measured: ${andList(keys.map((k) => topicLabel(k.trim())))}.`;
 }
+
+const count = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+
+/**
+ * Whether today's news shares are provisional (`news.provisional`, analyst/schema/news_gkg.md): read before
+ * the UTC day ended, from some of its hourly files, and not stored. The file counts only when both are
+ * whole numbers and make sense together. Null when the pack says nothing, as older packs don't.
+ */
+export function provisionalOf(news: N | null | undefined): { read: number; expected: number } | { read: null; expected: null } | null {
+  const p = news?.provisional;
+  if (!p || typeof p !== "object" || Array.isArray(p)) return null;
+  const read = count(p.files_read);
+  const expected = count(p.files_expected);
+  return read !== null && expected !== null && expected > 0 && read <= expected ? { read, expected } : { read: null, expected: null };
+}
+
+/** The one sentence that explains the mark, or null when the shares are not provisional. */
+export function provisionalText(news: N | null | undefined): string | null {
+  const p = provisionalOf(news);
+  if (!p) return null;
+  const files = p.read !== null ? `${p.read} of ${p.expected} hourly GDELT files` : "some of the hourly GDELT files";
+  return `Today’s news shares are provisional: they come from ${files}, read before the UTC day ended. They aren’t stored; the next run stores the whole day.`;
+}
+
+/** A small "Provisional" mark by the news check, when today's shares are. */
+export function ProvisionalMark({ news }: { news: N | null | undefined }) {
+  if (!provisionalOf(news)) return null;
+  return <span className="chip chip--provisional" data-testid="news-provisional">Provisional</span>;
+}

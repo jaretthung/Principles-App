@@ -15,7 +15,7 @@ import { WrittenWhy } from "./WrittenBrief";
 import { ROBUST_Z_ID } from "./Glance";
 import { YourCall, type YourCallProps } from "./YourCall";
 import { WhyGate } from "./WhyGate";
-import { NewsCitation, citationOf } from "./NewsCoverage";
+import { NewsCitation, ProvisionalMark, citationOf, provisionalText } from "./NewsCoverage";
 import { sourcesCited, type WrittenCard, type WrittenSource } from "@/lib/written";
 
 const SHOWN_MEMBERS = 8;
@@ -98,7 +98,11 @@ export function CardTile({ card, rank, written, withheld = false, date, news }: 
       <CauseLineView line={line} />
       {from && <p className="card__sources" data-testid="tile-sources">{from}</p>}
       {/* Plain text here: the tile's name is its one link. The panel links it. */}
-      {citesNews(card, news) && <p className="card__sources" data-testid="tile-news-citation"><NewsCitation news={news} link={false} /></p>}
+      {card.check === "news_spike" && (citationOf(news) || provisionalText(news)) && (
+        <p className="card__sources" data-testid="tile-news-citation">
+          <NewsCitation news={news} link={false} /> <ProvisionalMark news={news} />
+        </p>
+      )}
       <Figures card={card} r={r} />
     </article>
   );
@@ -213,6 +217,11 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           </>
         )}
         {citesNews(card, news) && <p className="card__sources" data-testid="card-news-citation"><NewsCitation news={news} />.</p>}
+        {card.check === "news_spike" && provisionalText(news) && (
+          <p className="card__sources" data-testid="card-news-provisional">
+            <ProvisionalMark news={news} /> {provisionalText(news)}
+          </p>
+        )}
       </section>
 
       {/* Your call. With the explanation held back, it is the way to open it. */}
