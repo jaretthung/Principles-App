@@ -53,6 +53,8 @@ class Store(Protocol):
     def macro_stored(self, names) -> set[str]: ...
     def upsert_events(self, df: pd.DataFrame) -> None: ...
     def insert_events_if_absent(self, df: pd.DataFrame) -> int: ...
+    def insert_macro_if_absent(self, df: pd.DataFrame) -> int: ...
+    def macro_sources(self, prefix: str) -> dict[str, set[str]]: ...
     def stored_events(self) -> pd.DataFrame: ...
     def instruments(self) -> pd.DataFrame: ...
     def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame: ...
@@ -294,6 +296,25 @@ class CacheStore:
         """Which of `names` have at least one stored row."""
         m = self._read("macro", MACRO_COLS)
         return set(names) & set(m["series"]) if not m.empty else set()
+
+    def insert_macro_if_absent(self, df: pd.DataFrame) -> int:
+        """New macro rows only: a stored (series, date) keeps its value and source. Returns rows sent."""
+        x = df.copy()
+        x["date"] = pd.to_datetime(x["date"])
+        old = self._read("macro", MACRO_COLS)
+        if not old.empty:
+            have = set(zip(old["series"], pd.to_datetime(old["date"])))
+            x = x[[(k, d) not in have for k, d in zip(x["series"], x["date"])]]
+        x = x.drop_duplicates(["series", "date"])
+        if len(x):
+            self._merge("macro", x[MACRO_COLS], ["series", "date"], MACRO_COLS)
+        return len(df)
+
+    def macro_sources(self, prefix: str) -> dict[str, set[str]]:
+        """Each stored series whose name starts with `prefix` (literally), and the sources its rows came from."""
+        m = self._read("macro", MACRO_COLS)
+        m = m[m["series"].astype(str).str.startswith(prefix)] if not m.empty else m
+        return {s: set(g["source"]) for s, g in m.groupby("series")} if not m.empty else {}
 
     def upsert_events(self, df: pd.DataFrame) -> None:
         x = df.copy()
@@ -586,6 +607,21 @@ class PgStore:
         x = df.copy()
         x["date"] = pd.to_datetime(x["date"]).dt.date
         self._copy_upsert("macro_series", MACRO_COLS, self._rows(x, MACRO_COLS), ["series", "date"])
+
+    def insert_macro_if_absent(self, df: pd.DataFrame) -> int:
+        """New macro rows only: a stored (series, date) keeps its value and source. Returns rows sent."""
+        x = df.copy()
+        x["date"] = pd.to_datetime(x["date"]).dt.date
+        x = x.drop_duplicates(["series", "date"])
+        self._copy_upsert("macro_series", MACRO_COLS, self._rows(x, MACRO_COLS), ["series", "date"], update=[])
+        return len(df)
+
+    def macro_sources(self, prefix: str) -> dict[str, set[str]]:
+        """Each stored series whose name starts with `prefix` (literally: % and _ are not wildcards), and the
+        sources its rows came from."""
+        pat = prefix.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_") + "%"
+        f = self._frame("select distinct series, source from macro_series where series like %s", (pat,))
+        return {s: set(g["source"]) for s, g in f.groupby("series")} if not f.empty else {}
 
     def macro_stored(self, names) -> set[str]:
         """Which of `names` have at least one stored row (one index probe each)."""

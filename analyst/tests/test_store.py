@@ -808,3 +808,39 @@ def test_cache_store_never_mixes_earnings_sources(tmp_path):
 
 def test_pg_store_never_mixes_earnings_sources(pg_url):
     _check_sources_never_mix(st.PgStore(pg_url))
+
+
+def _macro(store) -> list[tuple]:
+    if isinstance(store, st.PgStore):
+        f = store._frame("select series, date, value, source from macro_series order by series, date")
+    else:
+        f = store._read("macro", st.MACRO_COLS).sort_values(["series", "date"])
+    return [(r.series, pd.Timestamp(r.date).date().isoformat(), float(r.value), r.source) for r in f.itertuples()]
+
+
+def _check_macro_insert_only(store):
+    """insert_macro_if_absent never changes a stored (series, date); macro_sources reads a literal prefix."""
+    m = lambda s, d, v, src: {"series": s, "date": d, "value": v, "source": src}
+    store.upsert_macro(pd.DataFrame([m("news:fed", "2026-11-27", 3.0, "gdelt_doc"), m("CPIAUCSL", "2026-10-01", 324.1, "fred")]))
+    before = _macro(store)
+    # Same (series, date), different value and source: the stored row stays exactly as it was.
+    assert store.insert_macro_if_absent(pd.DataFrame([m("news:fed", "2026-11-27", 9.0, "gdelt_gkg")])) == 1
+    assert _macro(store) == before
+    # A new (series, date) is inserted with its own source; a duplicate in the frame is sent once.
+    new = m("news:fed", "2026-11-28", 4.0, "gdelt_gkg")
+    store.insert_macro_if_absent(pd.DataFrame([new, new]))
+    assert ("news:fed", "2026-11-28", 4.0, "gdelt_gkg") in _macro(store) and len(_macro(store)) == len(before) + 1
+    # Only series named with the prefix; "_" and "%" in the prefix are literal, not wildcards.
+    store.upsert_macro(pd.DataFrame([m("newsXfed", "2026-11-27", 1.0, "x"), m("news_a", "2026-11-27", 1.0, "y"),
+                                     m("newsza", "2026-11-27", 1.0, "z")]))
+    assert store.macro_sources("news:") == {"news:fed": {"gdelt_doc", "gdelt_gkg"}}
+    assert store.macro_sources("news_") == {"news_a": {"y"}}
+    assert store.macro_sources("%") == {} and store.macro_sources("none:") == {}
+
+
+def test_cache_store_macro_insert_only(tmp_path):
+    _check_macro_insert_only(st.CacheStore(tmp_path))
+
+
+def test_pg_store_macro_insert_only(pg_url):
+    _check_macro_insert_only(st.PgStore(pg_url))
