@@ -1,4 +1,4 @@
-"""brief-draft/4: each source's gist, behind the MCA_CASES switch. Off, the brief is /3 exactly as before."""
+"""brief-draft/4: each source's gist, whenever the writer runs; /3 stays readable (gist=False)."""
 
 import json
 from types import SimpleNamespace as NS
@@ -75,17 +75,28 @@ def test_the_writer_rejects_a_copied_gist_and_the_rewrite_passes(pack):
     assert last["rendered"]["version"] == VERSION_GIST and last["rendered"]["sources"][0]["gist"] == GOOD
 
 
-def test_the_stored_brief_says_4_only_when_the_switch_is_on(tmp_path, day_results, plants, monkeypatch):
+def test_the_nightly_brief_is_4_whatever_the_past_case_switch_says(tmp_path, day_results, plants, monkeypatch):
     res = day_results[plants.chip_crash]
     res.completeness = {"complete": True, "reasons": []}
-    for on, want in ((False, VERSION), (True, VERSION_GIST)):
-        s = st.CacheStore(tmp_path / str(on))
+    for switch in ("off", "on", None):
+        s = st.CacheStore(tmp_path / str(switch))
         s.save_day(res, "report")
         day = str(res.date.date())
         p = s.load_pack(day)
-        replies = [*_turns(), _msg([_text(json.dumps(_draft(p, GOOD if on else None)))])]
-        monkeypatch.setenv("MCA_CASES", "on" if on else "off")
+        replies = [*_turns(), _msg([_text(json.dumps(_draft(p, GOOD)))])]
+        if switch is None:
+            monkeypatch.delenv("MCA_CASES", raising=False)          # the writer step's env: no switch at all
+        else:
+            monkeypatch.setenv("MCA_CASES", switch)
         out = nightly.run(s, day, lambda r=replies: FakeClient(r))
         assert out["action"] == "model" and out["ok"], out.get("validator")
         b = json.loads((s.root / "results" / f"{day}.brief.json").read_text())
-        assert b["rendered"]["version"] == want and (b["draft"].get("version") == VERSION_GIST) == on
+        assert b["rendered"]["version"] == VERSION_GIST and b["draft"].get("version") == VERSION_GIST
+    # Asked for /3 explicitly, it is /3 exactly as before.
+    s = st.CacheStore(tmp_path / "three")
+    s.save_day(res, "report")
+    p = s.load_pack(day)
+    replies = [*_turns(), _msg([_text(json.dumps(_draft(p, None)))])]
+    out = nightly.run(s, day, lambda r=replies: FakeClient(r), gist=False)
+    b = json.loads((s.root / "results" / f"{day}.brief.json").read_text())
+    assert out["ok"] and b["rendered"]["version"] == VERSION and b["draft"].get("version") != VERSION_GIST

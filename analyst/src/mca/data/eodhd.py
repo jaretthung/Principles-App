@@ -116,3 +116,12 @@ def news(symbol: str | None, key: str, start: str | date, end: str | date, limit
             "polarity": sent.get("polarity"),
         })
     return pd.DataFrame(out)
+
+
+def earnings_calendar(symbols: list[str], key: str, start: str | date, end: str | date | None = None):
+    """EODHD's earnings calendar for the given symbols (e.g. 'AAPL.US'), raw JSON. Needs a plan with the
+    calendar API; the read-only probe (earnprobe) reports what this plan serves."""
+    params = {"symbols": ",".join(symbols), "from": str(start)}
+    if end:
+        params["to"] = str(end)
+    return _get("calendar/earnings", key, **params)

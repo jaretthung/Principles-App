@@ -166,11 +166,11 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
     """Write and save `day`'s brief (see the module docstring). `client_factory()` makes the API client, called
     only when the model is needed. Returns what happened: action (none, blocked, kept, code, template, model,
     unsaved), ok, the validator's findings, and the usage entry recorded."""
-    from .. import casestudies
     from . import send
 
-    # brief-draft/4 (each source's gist) rides on the past-case switch: off, the brief stays /3.
-    gist = casestudies.enabled() if gist is None else gist
+    # brief-draft/4 (each source's gist) whenever the writer runs; the past-case switch no longer decides it
+    # (the reviewer, 2026-12-01: the writer step never saw MCA_CASES, so gists never turned on).
+    gist = True if gist is None else gist
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
     status = store.day_status(day)
     if status is None:

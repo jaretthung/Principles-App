@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 from . import universe
+from .stats import earnings as eps
 from .stats import events as ev_stats
 from .stats import robust
 
@@ -40,7 +41,7 @@ CAVEAT = "fits or not, this does not show the release caused the move"
 PROXY_NOTE = "naive proxy, not a consensus forecast"
 FLAT_SWINGS = 0.5        # |move| under half a usual daily swing: flat, not judged either way
 INLINE_SIZE = 0.25       # a release within a quarter of a typical surprise of its proxy: in line
-EPS_INLINE = 0.005       # EPS within half a cent of the estimate: in line (equal to the cent)
+EPS_INLINE = eps.EPS_INLINE
 MAX_EARNINGS = 10        # company results shown; the rest are counted in `more_earnings`
 RUN_UP_SESSIONS = 20
 YIELDS = {"DGS2": "2-year Treasury yield", "DGS10": "10-year Treasury yield"}
@@ -69,9 +70,8 @@ UNITS_WORDS = {
 PERIOD = {"A191RL1Q225SBEA": "quarter", "ICSA": "week"}
 OPPOSITE = {"stronger": "weaker", "weaker": "stronger", "hotter": "cooler", "cooler": "hotter"}
 JOBS_SECOND = ("UNRATE", -1)   # a higher unemployment rate is a weaker reading: mixed when it disagrees
-EARNINGS_SOURCE = ("Finnhub earnings calendar", "https://finnhub.io/docs/api/earnings-calendar")
-EPS_NOTE = ("EPS as Finnhub reports it. Finnhub does not say whether it is adjusted or GAAP; companies usually "
-            "headline adjusted EPS, and estimates are usually on the same basis.")
+EARNINGS_SOURCE = eps.SOURCE
+EPS_NOTE = eps.EPS_NOTE
 
 
 @cache
@@ -315,15 +315,9 @@ def _earnings(entry: dict, e: dict, mv: _Moves, sp, p) -> dict:
         out["expectations"] = {"basis": "none", "note": "no estimate stored"}
     else:
         out["expectations"] = {"basis": "provider_estimate", "value": est, "units": "EPS, dollars per share",
-                               "source": src, "source_url": url, "note": "Finnhub's EPS estimate"}
-    r = word = None
-    if act is not None and est is not None:
-        d = act - est
-        r = 0 if abs(d) < EPS_INLINE else (1 if d > 0 else -1)
-        word = {1: "beat", -1: "missed", 0: "inline"}[r]
-    out["direction"] = {"word": word, "label": {"beat": "beat Finnhub's estimate", "missed": "missed Finnhub's estimate",
-                                                "inline": "matched Finnhub's estimate", None: None}[word],
-                        "reading": None, "threshold": "in line within half a cent"}
+                               "source": src, "source_url": url, "note": eps.ESTIMATE_NOTE}
+    r, word = eps.direction(act, est)
+    out["direction"] = {"word": word, "label": eps.LABELS[word], "reading": None, "threshold": eps.THRESHOLD}
     subs = {"$stock": tk if p.has(tk) else None, "$sector": _sector_fund(p, tk)}
     why = "no EPS against an estimate yet" if r is None else None
     out["chain"] = _chain(entry, r, why, mv, sp, subs)
