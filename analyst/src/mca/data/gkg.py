@@ -35,7 +35,8 @@ from . import http
 
 BASE = "https://data.gdeltproject.org/gdeltv2/"     # lastupdate.txt lists http:// URLs; the same paths serve https
 SOURCE = "gdelt_gkg"
-CITATION = ("The GDELT Project", "https://www.gdeltproject.org/")
+# The pack's news `citation`: an object, never free text with a link in it; the url is always https.
+CITATION = {"text": "The GDELT Project", "url": "https://www.gdeltproject.org/"}
 N_COLS = 27
 THEMES = 7                    # V1THEMES
 EVERY = 4                     # read every 4th 15-minute file

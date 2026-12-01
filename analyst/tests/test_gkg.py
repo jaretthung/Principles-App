@@ -99,3 +99,9 @@ def test_fetch_reads_404_as_missing_and_403_or_429_as_a_refusal(monkeypatch):
             gkg.fetch("u/c")
     with pytest.raises(http.SourceError):
         gkg.fetch("u/d")
+
+
+def test_the_citation_is_an_object_with_an_https_url():
+    assert set(gkg.CITATION) == {"text", "url"}
+    assert gkg.CITATION["text"] == "The GDELT Project" and gkg.CITATION["url"] == "https://www.gdeltproject.org/"
+    assert gkg.CITATION["url"].startswith("https://") and "<" not in gkg.CITATION["text"]

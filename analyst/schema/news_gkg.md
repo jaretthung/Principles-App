@@ -29,8 +29,16 @@ the planner, 2026-12-01), so the measure does not mix with the DOC API's share o
 ## Terms
 
 "Any use or redistribution of the data must include a citation to the GDELT Project and a link to this website
-(https://www.gdeltproject.org/)" (https://www.gdeltproject.org/about.html, read 2026-12-01). `gkg.CITATION`
-holds both. Every page or brief that shows a news-coverage number shows them.
+(https://www.gdeltproject.org/)" (https://www.gdeltproject.org/about.html, read 2026-12-01). Every page or
+brief that shows a news-coverage number shows the citation.
+
+The pack's `news.citation` field is an object, not free text with a link in it:
+
+```json
+{"text": "The GDELT Project", "url": "https://www.gdeltproject.org/"}
+```
+
+`text` is the name to show; `url` is always an `https://` URL. It is `gkg.CITATION`, and a test checks the shape.
 
 ## Needed from the build session (files this change does not edit)
 
@@ -40,7 +48,7 @@ holds both. Every page or brief that shows a news-coverage number shows them.
    `macro_long(cov.rename(columns=lambda c: f"news:{c}"), gkg.SOURCE)`. The attrs contract is the same as before
    (`missing`, `refused`), plus `not_covered` and `days`. The log line's topic count is `len(gkg.THEME_MAP)`.
 2. `pipeline.news_status`: count topics from `gkg.THEME_MAP`, not `gdelt.TOPICS`. Add `not_covered`
-   (`list(gkg.NOT_COVERED)`) and `citation` (`gkg.CITATION`) to the pack's `news` section, and say in the note
+   (`list(gkg.NOT_COVERED)`) and `citation` (`dict(gkg.CITATION)`, the object above) to the pack's `news` section, and say in the note
    that the topics in `not_covered` are not measured at all. Their absence from flags means nothing.
 3. Baseline: the check needs 20 to 30 days of history (`checks.py` news_spike: `min_z_history=20`,
    `min_pct_history=30`). Once, as a manual task: `mca gkg <30 days ago> <yesterday> --write`, 720 files, a few

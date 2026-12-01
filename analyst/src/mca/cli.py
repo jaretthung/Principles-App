@@ -787,7 +787,7 @@ def cmd_gkg(a, s) -> int:
     cov = gkg.coverage(list(days))
     res = {"days": cov.attrs["days"], "refused": cov.attrs["refused"], "not_covered": cov.attrs["not_covered"],
            "values": {str(d.date()): {t: round(float(v), 4) for t, v in r.items()} for d, r in cov.iterrows()},
-           "written": 0, "citation": list(gkg.CITATION)}
+           "written": 0, "citation": dict(gkg.CITATION)}
     if a.write and not cov.empty:
         _store(s).upsert_macro(macro_long(cov.rename(columns=lambda c: f"news:{c}"), gkg.SOURCE))
         res["written"] = int(cov.notna().sum().sum())
