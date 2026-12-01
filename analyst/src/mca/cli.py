@@ -662,6 +662,18 @@ def cmd_cases(a, s) -> int:
     if not cs.enabled():
         print(f"{cs.SWITCH} is not 'on': past-case research is off. Nothing sent, nothing saved.")
         return 0
+    from .brief import nightly
+
+    if not nightly.enabled():
+        # Cases wait for the day's kept brief, and only the writer keeps one: with it off they would never run.
+        print(f"::warning::{nightly.SWITCH} is not 'on': no brief is written, and past cases are researched only "
+              f"after the day's brief is kept, so none is. Nothing reserved, nothing sent.")
+        return 0
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        # Checked before anything is reserved: a reservation then a $0 settle would only add ledger noise.
+        print("::warning::no model key reached this step (on a Manual task: the send box is unticked). "
+              "Nothing reserved, nothing sent; '--dry-run' shows the day's cases without a key.")
+        return 0
 
     def client():
         if not os.environ.get("ANTHROPIC_API_KEY"):

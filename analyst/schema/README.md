@@ -601,14 +601,14 @@ update public.analogies set status = 'shown' where slug = '<slug>' and status = 
 No role deletes a case study, an episode or an analogy. Research spending is recorded per row in
 `cost_usd`; the month-to-date guard adds it to the briefs' spending before any paid research runs.
 
-## Revenue for company results (migration 20261130000900, a draft, not applied)
+## Revenue for company results (migration 20261130000900, applied 2026-12-01)
 
 Two nullable columns on `calendar_events`: `revenue_actual` and `revenue_expected` (dollars), from Finnhub's
 earnings calendar. Additive only; grants are table-wide, so a signed-in reader sees them as the rest of the
 table. Until the owner applies it and the analyst writes them, `event_explainers` shows revenue as null with
 `revenue_note` "not stored yet".
 
-## Withdrawing a wrong case study (migration 20261201001000, a draft, not applied)
+## Withdrawing a wrong case study (migration 20261201001000, applied 2026-12-01)
 
 A case study that passed its checks but is wrong could not be corrected: 0800 refuses updates, 0700 deletes,
 and the key (ticker, day) a second row. This adds `superseded_at` and `superseded_reason`, set together and

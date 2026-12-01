@@ -98,7 +98,7 @@ no new policy is needed. The grant covers every column, so the page must select 
 
 ```
 select ticker, day, research, sources, validator->'ok' as ok, research_version, researched_at, hindsight,
-       superseded_at, superseded_reason          -- once migration 20261201001000 is applied
+       superseded_at, superseded_reason          -- migration 20261201001000, applied 2026-12-01
 from case_studies where ticker = $1 and day = $2
 ```
 

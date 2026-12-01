@@ -54,6 +54,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ ((inputs.task == 'write' && inputs.send) || (inputs.task == 'cases' && inputs.send && vars.MCA_CASES == 'on')) && secrets.ANTHROPIC_API_KEY || '' }}
           MCA_WRITER_SEND: ${{ inputs.task == 'write' && inputs.send && '1' || '' }}
           MCA_CASES: ${{ inputs.task == 'cases' && vars.MCA_CASES || '' }}
+          MCA_WRITER: ${{ inputs.task == 'cases' && vars.MCA_WRITER || '' }}
         run: |
           # ARGS is split into words on purpose; only you can type it.
           # shellcheck disable=SC2086
