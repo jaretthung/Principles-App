@@ -777,6 +777,26 @@ def cmd_earnprobe(a, s) -> int:
     return 0
 
 
+def cmd_gkg(a, s) -> int:
+    """News coverage by GKG theme (data/gkg.py) for UTC days START..END: 24 files a day. Dry run unless --write,
+    which stores the shares as macro series 'news:<topic>' (source gdelt_gkg). Writes reports/gkg.json."""
+    from .data import gkg
+    from .store import macro_long
+
+    days = pd.date_range(a.start, a.end or a.start, freq="D")
+    cov = gkg.coverage(list(days))
+    res = {"days": cov.attrs["days"], "refused": cov.attrs["refused"], "not_covered": cov.attrs["not_covered"],
+           "values": {str(d.date()): {t: round(float(v), 4) for t, v in r.items()} for d, r in cov.iterrows()},
+           "written": 0, "citation": list(gkg.CITATION)}
+    if a.write and not cov.empty:
+        _store(s).upsert_macro(macro_long(cov.rename(columns=lambda c: f"news:{c}"), gkg.SOURCE))
+        res["written"] = int(cov.notna().sum().sum())
+    print(json.dumps(res, indent=1))
+    Path(a.reports).mkdir(parents=True, exist_ok=True)
+    (Path(a.reports) / "gkg.json").write_text(json.dumps(res, indent=1) + "\n")
+    return 0
+
+
 def cmd_evaluate(a, s):
     """Score drafts (DIR/<date>.draft.json, optional DIR/<date>.search_urls.json) on the fixed days. No model."""
     from .brief import evaluate
@@ -1185,6 +1205,13 @@ def main(argv: list[str] | None = None) -> int:
                                           "(read-only, about 21 calls)")
     ep.add_argument("--reports", default="reports")
     ep.set_defaults(fn=cmd_earnprobe)
+    gk = sub.add_parser("gkg", help="news coverage by GDELT GKG theme for UTC days (24 files a day, free; dry run "
+                                    "unless --write)")
+    gk.add_argument("start", help="first UTC day, YYYY-MM-DD")
+    gk.add_argument("end", nargs="?", default=None, help="last UTC day (default: start)")
+    gk.add_argument("--write", action="store_true", help="store as macro series news:<topic>")
+    gk.add_argument("--reports", default="reports")
+    gk.set_defaults(fn=cmd_gkg)
 
     ev = sub.add_parser("evaluate", help="score writer drafts on the fixed evaluation days (no model)")
     ev.add_argument("drafts", help="a directory of <date>.draft.json files")
