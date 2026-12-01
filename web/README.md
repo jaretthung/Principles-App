@@ -101,7 +101,9 @@ Open http://localhost:3000/days.
     what came next in swings, why it moved, and its path in a table. Why it
     moved is read from `case_studies` with the reader's own session
     (`lib/case-studies.ts`), selecting only the columns the analyst's schema
-    lists, never the model, usage or cost. A record that passed its checks is
+    lists, never the model, usage, cost or the validator's detail: whether it
+    passed is the generated column `validator_ok` (migration
+    20261201001100), as the column grants allow. A record that passed its checks is
     shown like a brief's cause: its basis, what a source reported with the
     source linked, our reading under its own label, and the sources, each one
     published more than three days after the day marked "published later".

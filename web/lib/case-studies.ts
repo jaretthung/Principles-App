@@ -20,13 +20,20 @@ type CaseRef = { ticker: string; date: string };
 
 export const CASE_STUDY_SELECT = CASE_STUDY_COLUMNS.join(",");
 
-/** A stored row as the page selects it: the listed columns, `ok` out of the validator. */
+/**
+ * A stored row as the page selects it: the listed columns, `ok` as the
+ * table's generated `validator_ok` is, (validator -> 'ok') = true: true or
+ * false, null with no validator. Used for the fixture rows, stored as the
+ * table stores them.
+ */
 export function selectRow(row: Record<string, unknown>): CaseStudy {
   const v = row.validator;
   const out: Record<string, unknown> = {};
   for (const col of CASE_STUDY_COLUMNS) {
-    if (col === "ok:validator->ok") out.ok = v && typeof v === "object" && !Array.isArray(v) ? (v as { ok?: unknown }).ok ?? null : null;
-    else out[col] = row[col] ?? null;
+    if (col === "ok:validator_ok") {
+      out.ok = typeof row.validator_ok === "boolean" ? row.validator_ok
+        : v && typeof v === "object" && !Array.isArray(v) ? (v as { ok?: unknown }).ok === true : null;
+    } else out[col] = row[col] ?? null;
   }
   return out as unknown as CaseStudy;
 }
