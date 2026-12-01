@@ -273,3 +273,13 @@ def test_a_backfilled_result_names_its_own_source():
     assert adi["direction"]["label"] == "beat Alpha Vantage's estimate"
     assert adi["expectations"]["source"] == "Alpha Vantage earnings history"
     assert adi["expectations"]["note"] == "Alpha Vantage's EPS estimate" and "adjusted or GAAP" in adi["outcome"]["eps_note"]
+
+
+def test_a_threshold_is_written_no_more_precisely_than_a_release():
+    assert [ex.release_text(x) for x in (1248.4835, 312.46, 7.8708, 1.0, 0.025, 0.0112, 0.00049, 0.0, -0.0112)] == [
+        "1,248", "312.5", "7.87", "1.00", "0.025", "0.011", "0.00049", "0.00", "-0.011"]
+    p = _panel({"TLT": -0.02, "QQQ": 0.03}, dgs2_bp=12)
+    day = _day(p)
+    e = [{"event_key": "CPI", "date": day, "time_et": "08:30"}]
+    flat = ex.build(p, day, e, [], _surprises("CPI", [("CPILFESL", 0.31, 0.3, 0.1234)]))["items"][0]
+    assert flat["direction"]["threshold"] == "in line within 0.25 typical surprises (0.031)"

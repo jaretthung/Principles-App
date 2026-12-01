@@ -142,6 +142,19 @@ def _r(x, n: int = 2) -> float | None:
     return None if x is None or not np.isfinite(x) else round(float(x), n)
 
 
+def release_text(x: float) -> str:
+    """A number as text, no more precise than a release: 0 decimals from 1,000, 1 from 100, 2 from 1, and 2
+    significant figures below 1 (so a band of 0.025 stays 0.025, not 0.03 or 0.00). The page prints it as given."""
+    a = abs(x)
+    if a >= 1000:
+        return f"{x:,.0f}"
+    if a >= 100:
+        return f"{x:,.1f}"
+    if a >= 1 or a == 0:
+        return f"{x:.2f}"
+    return f"{float(f'{x:.2g}'):g}"
+
+
 class _Moves:
     """Close-to-close moves and their usual daily swing, for tickers (in %) and yields (in bp)."""
 
@@ -296,7 +309,7 @@ def _direction_from(item: dict) -> tuple[int, str, str]:
     if typ:
         thr = INLINE_SIZE * typ
         r = 0 if abs(s) < thr else (1 if s > 0 else -1)
-        return r, {1: "above", -1: "below", 0: "inline"}[r], f"in line within {INLINE_SIZE} typical surprises ({_r(thr, 4)})"
+        return r, {1: "above", -1: "below", 0: "inline"}[r], f"in line within {INLINE_SIZE} typical surprises ({release_text(thr)})"
     r = 0 if s == 0 else (1 if s > 0 else -1)
     return r, {1: "above", -1: "below", 0: "inline"}[r], "no in-line band (too few earlier releases to size a surprise)"
 

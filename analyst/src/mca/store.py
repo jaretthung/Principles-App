@@ -298,7 +298,7 @@ class CacheStore:
         return set(names) & set(m["series"]) if not m.empty else set()
 
     def insert_macro_if_absent(self, df: pd.DataFrame) -> int:
-        """New macro rows only: a stored (series, date) keeps its value and source. Returns rows sent."""
+        """New macro rows only: a stored (series, date) keeps its value and source. Returns rows written."""
         x = df.copy()
         x["date"] = pd.to_datetime(x["date"])
         old = self._read("macro", MACRO_COLS)
@@ -308,7 +308,7 @@ class CacheStore:
         x = x.drop_duplicates(["series", "date"])
         if len(x):
             self._merge("macro", x[MACRO_COLS], ["series", "date"], MACRO_COLS)
-        return len(df)
+        return len(x)
 
     def macro_sources(self, prefix: str) -> dict[str, set[str]]:
         """Each stored series whose name starts with `prefix` (literally), and the sources its rows came from."""
@@ -344,7 +344,7 @@ class CacheStore:
 
     def insert_events_if_absent(self, df: pd.DataFrame) -> int:
         """New calendar rows only: a row whose (event_key, date) is stored is left exactly as it is. Returns the
-        number of rows sent."""
+        number of rows written (a stored or repeated (event_key, date) is not counted)."""
         x = df.copy()
         for c in EVENT_COLS:
             if c not in x.columns:
@@ -361,7 +361,7 @@ class CacheStore:
             start = int(old["id"].max()) + 1 if not old.empty else 1
             new = new.assign(id=np.arange(start, start + len(new)))
             self._merge("events", new[["id", *EVENT_COLS]], ["event_key", "date"], ["id", *EVENT_COLS])
-        return len(df)
+        return len(new)
 
     def stored_events(self) -> pd.DataFrame:
         """The stored company results (EARNINGS:* rows), without loading prices."""
@@ -537,8 +537,9 @@ class PgStore:
 
     def _copy_upsert(self, table: str, cols: list[str], rows: Iterable[tuple], keys: list[str],
                      update: list[str] | None = None, keep_existing: list[str] | None = None,
-                     update_where: str | None = None) -> int:
-        """COPY into a temp table, then INSERT ... ON CONFLICT. Fast for a million rows."""
+                     update_where: str | None = None, written: bool = False) -> int:
+        """COPY into a temp table, then INSERT ... ON CONFLICT. Fast for a million rows. Returns the rows sent, or
+        with `written` the rows the insert wrote (a skipped conflict is not counted)."""
         update = [c for c in (update if update is not None else cols) if c not in keys]
         keep_existing = keep_existing or []
         tmp = f"_tmp_{table}"
@@ -559,6 +560,8 @@ class PgStore:
                 conflict += f" where {update_where}"
             cur.execute(f"insert into {table} ({', '.join(cols)}) select {', '.join(cols)} from {tmp} "
                         f"on conflict ({', '.join(keys)}) {conflict}")
+            if written:
+                n = cur.rowcount
         self.conn.commit()
         return n
 
@@ -609,12 +612,12 @@ class PgStore:
         self._copy_upsert("macro_series", MACRO_COLS, self._rows(x, MACRO_COLS), ["series", "date"])
 
     def insert_macro_if_absent(self, df: pd.DataFrame) -> int:
-        """New macro rows only: a stored (series, date) keeps its value and source. Returns rows sent."""
+        """New macro rows only: a stored (series, date) keeps its value and source. Returns rows written."""
         x = df.copy()
         x["date"] = pd.to_datetime(x["date"]).dt.date
         x = x.drop_duplicates(["series", "date"])
-        self._copy_upsert("macro_series", MACRO_COLS, self._rows(x, MACRO_COLS), ["series", "date"], update=[])
-        return len(df)
+        return self._copy_upsert("macro_series", MACRO_COLS, self._rows(x, MACRO_COLS), ["series", "date"], update=[],
+                                 written=True)
 
     def macro_sources(self, prefix: str) -> dict[str, set[str]]:
         """Each stored series whose name starts with `prefix` (literally: % and _ are not wildcards), and the
@@ -643,7 +646,7 @@ class PgStore:
 
     def insert_events_if_absent(self, df: pd.DataFrame) -> int:
         """New calendar rows only: a row whose (event_key, date) is stored is left exactly as it is. Returns the
-        number of rows sent."""
+        number of rows written (a stored or repeated (event_key, date) is not counted)."""
         x = df.copy()
         for c in EVENT_COLS:
             if c not in x.columns:
@@ -651,8 +654,8 @@ class PgStore:
         x["date"] = pd.to_datetime(x["date"]).dt.date
         x = x.drop_duplicates(["event_key", "date"])
         x = x.astype(object).where(x.notna(), None)
-        self._copy_upsert("calendar_events", EVENT_COLS, self._rows(x, EVENT_COLS), ["event_key", "date"], update=[])
-        return len(df)
+        return self._copy_upsert("calendar_events", EVENT_COLS, self._rows(x, EVENT_COLS), ["event_key", "date"],
+                                 update=[], written=True)
 
     def stored_events(self) -> pd.DataFrame:
         """The stored company results (EARNINGS:* rows), without loading prices."""

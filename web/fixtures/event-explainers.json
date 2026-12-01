@@ -294,7 +294,7 @@
      "word": "above",
      "label": "above the proxy",
      "reading": "hotter than the average of the last 3 releases",
-     "threshold": "in line within 0.25 typical surprises (0.0112)"
+     "threshold": "in line within 0.25 typical surprises (0.011)"
     },
     "chain": {
      "if": "prices rose faster than expected (a hotter reading)",
@@ -488,7 +488,7 @@
      "word": "mixed",
      "label": "mixed",
      "reading": "mixed: payrolls and the unemployment rate point different ways",
-     "threshold": "in line within 0.25 typical surprises (7.8708)"
+     "threshold": "in line within 0.25 typical surprises (7.87)"
     },
     "chain": {
      "if": "more jobs were added than expected (a stronger labor market)",
@@ -652,7 +652,7 @@
      "word": "above",
      "label": "above the proxy",
      "reading": "weaker than the previous release",
-     "threshold": "in line within 0.25 typical surprises (1248.4835)"
+     "threshold": "in line within 0.25 typical surprises (1,248)"
     },
     "chain": {
      "if": "more people filed claims than expected (a weaker labor market)",

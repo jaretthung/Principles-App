@@ -786,7 +786,7 @@ def _check_sources_never_mix(store):
     before = _stored(store)
     # insert-only: the same (event_key, date) from Alpha Vantage leaves the Finnhub row exactly as it was.
     sent = store.insert_events_if_absent(pd.DataFrame([_earn("alphavantage", 1.49, 1.38, "TXN earnings (quarter ended 2026-09-30)")]))
-    assert sent == 1 and _stored(store) == before
+    assert sent == 0 and _stored(store) == before       # nothing written: the count says so
     # upsert_events from another source leaves it untouched too.
     store.upsert_events(pd.DataFrame([_earn("alphavantage", 1.49, 1.38, "other name")]))
     assert _stored(store) == before
@@ -796,7 +796,7 @@ def _check_sources_never_mix(store):
     assert after["actual"] == pytest.approx(1.50) and after["expected"] == pytest.approx(1.40) and after["source"] == "finnhub"
     # A new (event_key, date) is inserted with its own source; only earnings rows are listed.
     new = {**_earn("alphavantage", 0.9, 0.85), "date": "2019-01-23"}
-    assert store.insert_events_if_absent(pd.DataFrame([new, new])) == 2
+    assert store.insert_events_if_absent(pd.DataFrame([new, new])) == 1      # one row written, sent twice
     store.upsert_events(pd.DataFrame([{"event_key": "CPI", "name": "CPI", "date": "2026-10-15", "source": "fred"}]))
     ev = store.stored_events().sort_values("date").reset_index(drop=True)
     assert list(ev["source"]) == ["alphavantage", "finnhub"] and set(ev["event_key"]) == {"EARNINGS:TXN"}
@@ -829,11 +829,11 @@ def _check_macro_insert_only(store):
     store.upsert_macro(pd.DataFrame([m("news:fed", "2026-11-27", 3.0, "gdelt_doc"), m("CPIAUCSL", "2026-10-01", 324.1, "fred")]))
     before = _macro(store)
     # Same (series, date), different value and source: the stored row stays exactly as it was.
-    assert store.insert_macro_if_absent(pd.DataFrame([m("news:fed", "2026-11-27", 9.0, "gdelt_gkg")])) == 1
+    assert store.insert_macro_if_absent(pd.DataFrame([m("news:fed", "2026-11-27", 9.0, "gdelt_gkg")])) == 0
     assert _macro(store) == before
     # A new (series, date) is inserted with its own source; a duplicate in the frame is sent once.
     new = m("news:fed", "2026-11-28", 4.0, "gdelt_gkg")
-    store.insert_macro_if_absent(pd.DataFrame([new, new]))
+    assert store.insert_macro_if_absent(pd.DataFrame([new, new])) == 1
     assert ("news:fed", "2026-11-28", 4.0, "gdelt_gkg") in _macro(store) and len(_macro(store)) == len(before) + 1
     # Only series named with the prefix; "_" and "%" in the prefix are literal, not wildcards.
     store.upsert_macro(pd.DataFrame([m("newsXfed", "2026-11-27", 1.0, "x"), m("news_a", "2026-11-27", 1.0, "y"),
