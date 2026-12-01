@@ -524,11 +524,32 @@ _SURPRISE = re.compile(
     re.IGNORECASE)
 _RESULT_COMPARE = re.compile("|".join(f"(?:{x})" for x in
     [p.pattern for p in (*_GENERIC, _INLINE, _SURPRISE)]
-    + [rf"\b(?:ahead of|behind)\b[^.]{{0,40}}?\b(?:{_EXP})\b", r"\b(?:beats?|missed|misses)\b",
+    + [rf"\b(?:ahead of|behind)\b[^.]{{0,40}}?\b(?:{_EXP})\b",
        # "more slowly than economists expected", "than many had feared": any "than" against an expectation
        (r"\bthan (?:\w+ ){0,3}?(?:expected|forecasts?|anticipated|predicted|projected|estimated|estimates|thought|"
         r"feared|hoped|priced in|the consensus)\b")]), re.IGNORECASE)
-_KINDS_4 = (("expectation", _RESULT_COMPARE),)
+# Beat and missed only against an expectation ("earnings beat estimates", "missed on revenue"), never the plain verbs
+# ("missed the rally", "beat a retreat", "beat the market"), and not in a forward-looking clause ("investors will
+# watch whether earnings beat estimates") (the reviewer, 2026-12-01).
+_BEAT_MISS = re.compile(r"\b(?:beats?|missed|misses|miss(?:ing)?)\b(?: on\b| (?:[\w'’.-]+ ){0,3}?(?:estimates?|"
+                        r"expectations?|forecasts?|consensus|views?|projections?|predictions?|guidance|whispers?)\b)",
+                        re.IGNORECASE)
+_IF = re.compile(r"\b(?:[Ww]hether|[Ii]f|[Ww]ill|[Ww]ould|[Cc]ould|may|[Mm]ight|[Ee]xpected to)\b")   # not "May"
+_CLAUSE = re.compile(r"[,;:()—–]")
+
+
+class _Compare4:
+    """search(plain): the first claim comparing a result with expectations, as a match, or None."""
+
+    @staticmethod
+    def search(plain: str) -> re.Match | None:
+        if m := _RESULT_COMPARE.search(plain):
+            return m
+        return next((b for b in _BEAT_MISS.finditer(plain)
+                     if not _IF.search(_CLAUSE.split(plain[:b.start()])[-1])), None)
+
+
+_KINDS_4 = (("expectation", _Compare4),)
 
 
 def outside_texts(draft: dict, pack: dict) -> list[tuple[str, str, str | None]]:

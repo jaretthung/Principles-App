@@ -787,6 +787,14 @@ ORDINARY_4 = [   # the reviewer's sentences (all but "deeper cuts than anticipat
     "Wall Street analysts cut their price targets.",
     "The company lowered its capital spending forecast.",
     "The rate cut came as a surprise.",   # a decision, not a figure (the planner, 2026-12-01)
+    # beat and missed as plain verbs, and in a forward-looking clause (the reviewer, 2026-12-01)
+    "Tech stocks missed the rally in the afternoon.",
+    "Bond bulls beat a retreat after the auction.",
+    "Small caps beat the market for a third straight week.",
+    "Value investors missed out on the gains.",
+    "The company beat back a takeover bid.",
+    "Investors will watch whether earnings beat estimates next week.",
+    "Traders asked if sales could miss forecasts again.",
     ("Jefferies analyst Brent Thill kept a Buy rating and argued that the Gemini Neon model has put Google at the "
      "lead of the AI model race {{source:1}}."),
     ("A bullish analyst view of Google's standing in AI models eased fears for its search business and drew buyers "
@@ -801,6 +809,14 @@ COMPARING_4 = [
     "The jobs report came as a surprise.",
     "An inflation surprise lifted yields.",
     "The company announced deeper cuts than anticipated.",   # deliberate: an unbacked comparison (the planner)
+    "Earnings beat estimates.",
+    "The retailer missed Wall Street expectations.",
+    "The results beat analysts' consensus estimates.",
+    "Sales beat the Street's forecast.",
+    "The company missed the average analyst estimate.",
+    "The company missed on revenue.",
+    "The bank beat on both lines.",
+    "Stocks rose, and earnings beat estimates.",
     "Core prices rose more slowly than economists expected.",
     "Payrolls were weaker than economists expected.",
     "Core inflation came in hotter than expected.",
