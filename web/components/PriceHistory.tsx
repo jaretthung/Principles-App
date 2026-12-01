@@ -37,7 +37,7 @@ export function PriceHistory({ history, ticker, items, headingId }: {
   return (
     <figure className="pc-history" data-testid="price-history">
       <figcaption className="pc-history__title" id={headingId}>
-        {ticker} since {fromYear}, weekly{s.log ? ", on a log scale so equal moves look equal" : ""}: every day it moved
+        {ticker} since {fromYear}, each week’s close adjusted for splits and dividends{s.log ? ", on a log scale so equal moves look equal" : ""}: every day it moved
         about as far the same way is marked.
       </figcaption>
       <div className="pc-chart__plot pc-history__plot">

@@ -236,7 +236,7 @@ describe("past cases: the long chart", () => {
       <PastCases cases={cases} date={earnings.date} headingId="h" history={h} ticker={earnings.card.ticker} />,
     );
     const t = text(html);
-    expect(t).toContain(`NVDA since ${h.dates[0]!.slice(0, 4)}, weekly, on a log scale`);
+    expect(t).toContain(`NVDA since ${h.dates[0]!.slice(0, 4)}, each week’s close adjusted for splits and dividends, on a log scale`);
     const caseMarks = h.markers.filter((m) => m.case);
     expect(html.match(/class="pc-hit pc-hit--mark"/g)).toHaveLength(caseMarks.length);
     for (const m of caseMarks) {

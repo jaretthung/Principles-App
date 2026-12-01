@@ -92,7 +92,8 @@ Open http://localhost:3000/days.
     what came next in swings, why it moved (the pack's cause, a researched one
     only when its checks passed, or "not researched yet"), and its path in a
     table. Above that, the instrument's whole price history (`chart.history`,
-    weekly, on a log scale when every close is above zero) marks every past day
+    each week's close adjusted for splits and dividends, on a log scale when
+    every close is above zero) marks every past day
     that moved about as far the same way; the six cases' markers are larger and
     a click on one chooses that case. Every marked day is also listed in a
     table under the chart. An earnings day prints the pack's verdict against
