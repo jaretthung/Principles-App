@@ -285,9 +285,17 @@ def test_names_fetches_exactly_those_tracked_names_and_refuses_others(monkeypatc
                        "names": "CCC,AAA", "reports": str(tmp_path)})()
     assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 0
     assert asked == ["CCC", "AAA"]
+    asked.clear()
+    a.names = "AAA,AAA, AAA,CCC"                                         # a repeated name is fetched once
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 0
+    assert asked == ["AAA", "CCC"]
     a.names = "AAA,ZZZ"
+    asked.clear()
     assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 2
-    assert "ZZZ" in capsys.readouterr().out and asked == ["CCC", "AAA"]
+    assert "ZZZ" in capsys.readouterr().out and asked == []
+    a.names, a.compare = "AAA", True
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 2
+    assert "cannot be combined with --names" in capsys.readouterr().out and asked == []
 
 
 def test_a_decade_with_a_gap_but_a_weak_implied_share_is_not_known():
@@ -305,3 +313,11 @@ def test_a_decade_with_a_gap_but_a_weak_implied_share_is_not_known():
     assert not dec["TSM"]["2020s"]["kept"] and "only 0.5 of reports" in dec["TSM"]["2020s"]["reason"]
     assert dec["TSM"]["2010s"]["kept"]
     assert out["time_et"].tolist() == [None, "bmo"]
+
+
+def test_repeated_reports_would_inflate_n_so_names_are_deduped_before_fetching():
+    # The rule's n counts reports; fetching a name twice would double it. Deduping --names keeps n as fetched once.
+    fetched, closes = _history()
+    once = ec.timing_rule(fetched, fetched, closes, 2000)[1]["AAA"]["2010s"]["reports"]
+    twice = ec.timing_rule(fetched, pd.concat([fetched, fetched]), closes, 2000)[1]["AAA"]["2010s"]["reports"]
+    assert twice == 2 * once                                           # why the CLI must fetch each name once

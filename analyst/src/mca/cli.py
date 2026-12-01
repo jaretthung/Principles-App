@@ -816,6 +816,9 @@ def cmd_earnbackfill(a, s) -> int:
     if getattr(a, "compare", False) and a.write:
         print("earnbackfill: --compare is read-only and cannot be combined with --write. Nothing fetched.")
         return 2
+    if getattr(a, "compare", False) and getattr(a, "names", None):
+        print("earnbackfill: --compare picks its own names and cannot be combined with --names. Nothing fetched.")
+        return 2
     store = _store(s)
     if a.write and not hasattr(store, "insert_events_if_absent"):
         print("earnbackfill: --write needs Store.insert_events_if_absent (INSERT ... ON CONFLICT DO NOTHING), "
@@ -830,7 +833,7 @@ def cmd_earnbackfill(a, s) -> int:
     asof = pd.Timestamp(a.asof) if a.asof else today - pd.Timedelta(days=eb.FINNHUB_HORIZON_DAYS)
     names = getattr(a, "names", None)
     if names:   # exactly these tracked names (e.g. the ones a dry run was read for), in this order, up to --limit
-        wanted = [n.strip() for n in names.split(",") if n.strip()]
+        wanted = list(dict.fromkeys(n.strip() for n in names.split(",") if n.strip()))   # each name once
         untracked = [n for n in wanted if n not in set(stocks)]
         if untracked:
             print(f"earnbackfill: not tracked names, nothing fetched: {', '.join(untracked)}")
