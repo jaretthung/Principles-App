@@ -25,8 +25,11 @@
 //   GET  /rest/v1/case_studies  fixtures/case-studies.json, to a signed-in
 //                          reader, filtered by ticker=in.(…) and day=in.(…).
 //                          Selecting model, usage, cost_usd or the whole
-//                          validator is refused (the page must never ask);
-//                          ok:validator->ok reads the validator's ok. A read
+//                          validator is refused (the page must never ask),
+//                          and so is ok:validator->ok, as the column grants of
+//                          migration 20261201001200 refuse it;
+//                          ok:validator_ok reads the generated column
+//                          (validator -> 'ok') = true. A read
 //                          that includes ACN fails as a database without
 //                          migration 20261201001000 would (42703).
 //
@@ -165,7 +168,10 @@ createServer(async (req, res) => {
     const cols = (url.searchParams.get("select") ?? "").split(",").map((c) => c.trim()).filter(Boolean);
     const never = cols.find((c) => NEVER_SELECTED.includes(c));
     if (never) return send(res, 400, { code: "MOCK1", message: `the page must never select case_studies.${never}`, details: null, hint: null });
-    const unknown = cols.find((c) => c !== "ok:validator->ok" && !CASE_COLUMNS.includes(c));
+    if (cols.some((c) => c.includes("validator->"))) {
+      return send(res, 401, { code: "42501", message: "permission denied for table case_studies", details: null, hint: null });
+    }
+    const unknown = cols.find((c) => c !== "ok:validator_ok" && !CASE_COLUMNS.includes(c));
     if (unknown) return send(res, 400, { code: "42703", message: `column case_studies.${unknown} does not exist`, details: null, hint: null });
     const tickers = inList(url.searchParams.get("ticker"));
     const days = inList(url.searchParams.get("day"));
@@ -174,7 +180,7 @@ createServer(async (req, res) => {
     }
     const rows = caseStudies
       .filter((r) => (!tickers || tickers.includes(r.ticker)) && (!days || days.includes(r.day)))
-      .map((r) => Object.fromEntries(cols.map((c) => (c === "ok:validator->ok" ? ["ok", r.validator?.ok ?? null] : [c, r[c] ?? null]))));
+      .map((r) => Object.fromEntries(cols.map((c) => (c === "ok:validator_ok" ? ["ok", r.validator ? r.validator.ok === true : null] : [c, r[c] ?? null]))));
     return send(res, 200, rows, { "content-range": `0-${Math.max(rows.length - 1, 0)}/*` });
   }
 

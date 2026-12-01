@@ -159,7 +159,7 @@ describe("past cases: words", () => {
 
   it("the page selects only the allowed columns: never the model, usage or cost", () => {
     expect(CASE_STUDY_SELECT).toBe(
-      "ticker,day,research,sources,ok:validator->ok,research_version,researched_at,hindsight,superseded_at,superseded_reason",
+      "ticker,day,research,sources,ok:validator_ok,research_version,researched_at,hindsight,superseded_at,superseded_reason",
     );
     for (const col of ["model", "usage", "cost_usd", "validator"]) expect(CASE_STUDY_SELECT.split(",")).not.toContain(col);
     const row = selectRow(studyRows[0]!);
@@ -167,6 +167,10 @@ describe("past cases: words", () => {
       "day", "hindsight", "ok", "research", "research_version", "researched_at", "sources", "superseded_at", "superseded_reason", "ticker",
     ]);
     expect(row.ok).toBe(true);
+    // As the generated column reads it: only a validator whose ok is true is true.
+    expect(selectRow({ ...studyRows[0]!, validator: { ok: "yes" } }).ok).toBe(false);
+    expect(selectRow({ ...studyRows[0]!, validator: null }).ok).toBeNull();
+    expect(selectRow({ ...studyRows[0]!, validator: null, validator_ok: true }).ok).toBe(true);
   });
 });
 

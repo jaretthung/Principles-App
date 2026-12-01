@@ -152,9 +152,13 @@ export interface CaseStudy {
   superseded_reason?: string | null;
 }
 
-/** The columns the page may select, `ok` read out of the validator. Nothing else. */
+/**
+ * The columns the page may select, `ok` from the stored generated column
+ * `validator_ok` (migration 20261201001100). Nothing else: the full
+ * validator is not granted to the browser (20261201001200).
+ */
 export const CASE_STUDY_COLUMNS = [
-  "ticker", "day", "research", "sources", "ok:validator->ok", "research_version", "researched_at", "hindsight",
+  "ticker", "day", "research", "sources", "ok:validator_ok", "research_version", "researched_at", "hindsight",
   "superseded_at", "superseded_reason",
 ] as const;
 
