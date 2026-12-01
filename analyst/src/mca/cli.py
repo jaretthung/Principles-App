@@ -695,6 +695,10 @@ def cmd_cases(a, s) -> int:
     print(line)
     for sk in out.get("skipped", []):
         print(f"  not sent {sk['case']}: {sk['why']}")
+    if out.get("overrun"):
+        o = out["overrun"]
+        print(f"::warning::past case {o['case'][0]} {o['case'][1]} cost ${o['spent_usd']:.4f}, over its high "
+              f"estimate ${o['high_usd']:.4f}; no further case researched tonight")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
             f.write(line + "\n")

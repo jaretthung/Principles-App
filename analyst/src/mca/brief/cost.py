@@ -46,7 +46,14 @@ ASSUMPTIONS: dict[str, dict[str, Any]] = {
                         "why": "the pack is compact JSON, dense in digits and keys; the current tokenizer gives "
                                "about 30% more tokens than the older one. Low cost = more characters per token."},
     "searches": {"low": "one per card", "high": "the request's max_uses",
-                 "why": "the research step may stop early; it cannot search more than max_uses"},
+                 "why": "the research step may stop early. max_uses is a limit per turn, not a hard bound: the "
+                        "web search tool page (platform.claude.com, read 2026-12-01) says 'The max_uses parameter "
+                        "limits the number of searches in a single turn' and that searches from earlier requests "
+                        "in the turn (after pause_turn) count against it 'unless Claude ran them from code "
+                        "execution through dynamic filtering'. web_search_20260209 filters dynamically, so a "
+                        "turn can search more than max_uses; spend is settled from the searches billed "
+                        "(usage.server_tool_use.web_search_requests), and the cases loop stops at the first "
+                        "case whose settled cost passes its high"},
     "tokens_per_search": {"low": 2000, "high": 8000,
                           "why": "search-result text kept in context after dynamic filtering"},
     "rereads": {"low": "results read once",

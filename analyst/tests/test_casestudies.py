@@ -409,3 +409,24 @@ def test_both_cases_steps_see_the_writer_switch():
     daily = (wf / "daily.yml").read_text()
     step = daily[daily.index("- name: Research past cases"):daily.index("- name: Score views")]
     assert "MCA_WRITER: ${{ vars.MCA_WRITER }}" in step
+
+
+def test_a_case_that_costs_more_than_its_high_stops_the_night(saved, monkeypatch):
+    s, day, pack = saved
+    todo = cs.pending(pack, set())
+    assert len(todo) >= 2
+    replies = []
+    for item in todo:
+        replies += _replies(cs.case_input(item))
+    client = FakeClient(replies)
+    real = cs.research_one
+
+    def dear(*a, **k):        # code-run searches can pass max_uses: the settled cost beats the high estimate
+        res = real(*a, **k)
+        return {**res, "spent_usd": 5.0}
+
+    monkeypatch.setattr(cs, "research_one", dear)
+    out = cs.run(s, day, lambda: client, now=NOW)
+    assert len(out["done"]) == 1 and out["overrun"]["spent_usd"] == 5.0 and out["overrun"]["high_usd"] < 5.0
+    assert "no further case tonight" in out["note"]
+    assert len(client.sent) == 2                       # the second case was never sent
