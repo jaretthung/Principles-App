@@ -225,7 +225,8 @@ def word_errors(draft: dict, pack: dict, sourced: dict[str, dict]) -> list[dict]
 
 def recompute(rendered: dict, pack: dict, sourced: dict[str, dict] | None) -> dict:
     """The page's values for each written explainer: against a validated consensus, code's direction and step
-    verdicts again (the pack's moves, the same rules as explainers.py); otherwise the pack's own. A sourced
+    verdicts again (the pack's moves, the same rules as explainers.py; each step keeps the pack step's fields, and
+    a words-only step, with no instrument, is left out); otherwise the pack's own (steps null). A sourced
     guidance or tone is attached as written. Returns `rendered` with `code` on each explainer."""
     from ..explainers import CAVEAT, FLAT_SWINGS, guard_settings, verdict
     from ..explainers import text as glossary
@@ -265,8 +266,9 @@ def recompute(rendered: dict, pack: dict, sourced: dict[str, dict] | None) -> di
                     v, why = verdict(sign * r, obs.get("swings"))
                     if fired and v in ("fits", "against", "flat"):
                         v, why = "not_judged", G["fired"]
-                steps.append({"instrument": st["instrument"], "expected": None if sign == 0 or r == 0 else
-                              ("up" if sign * r > 0 else "down"), "verdict": v, "verdict_reason": why})
+                # The pack's step as it is (text, instrument_name, kind, sign, observed), judged again.
+                steps.append({**st, "expected": None if sign == 0 or r == 0 else ("up" if sign * r > 0 else "down"),
+                              "verdict": v, "verdict_reason": why})
             code["steps"] = steps
             code["flat_swings"] = FLAT_SWINGS
             if g is not None:

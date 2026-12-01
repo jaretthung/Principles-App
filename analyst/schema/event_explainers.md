@@ -181,6 +181,14 @@ shows every state in one file:
 Several releases share one day only to show every state at once. A test regenerates it and fails when it is
 stale.
 
+`web/fixtures/rendered-briefs-v5.json` is **synthetic** too: two brief-draft/5 briefs written in code over that
+day's section (attached to the chip-crash sample pack), each stored as the nightly writer stores it (`rendered` holds
+the page's values from `consensus.recompute`), with its `data_pack` and the research's `passages`
+(`mca.brief.sample_explainers.v5_fixtures`). Cases: CPI against a validated consensus (`code.basis` "consensus",
+steps judged); jobs and jobless claims on code's proxy, the claims consensus refused (a `consensus_refused`
+warning); FOMC with a sourced tone; ADI with sourced guidance; and a `guard` row whose session moved far more than
+the releases (CPI's `code.guard.fired`, steps `not_judged`; the pack's FOMC guard fired). The same test checks it.
+
 ## The static text
 
 `explainers.toml` holds one entry per calendar key: the 11 FRED releases, FOMC and EARNINGS, plus GUIDANCE and

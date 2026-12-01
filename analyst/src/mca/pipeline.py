@@ -285,6 +285,11 @@ def session_info(asof, prior_day) -> dict:
     return out
 
 
+# How the note names topics with no theme code (the pack's not_covered keeps the keys).
+NEWS_TOPIC_NAMES = {"recession": "recession", "export_controls": "export controls", "taiwan": "Taiwan",
+                    "ai_spending": "AI spending", "bank_stress": "bank stress"}
+
+
 def news_status(p: Panel, asof) -> dict:
     """Which news topics have a coverage value for the day, so a brief never reads a quiet news-spike
     check as "no topic spiked" when a topic was never fetched. Topics are GKG theme topics (data/gkg.py);
@@ -306,8 +311,9 @@ def news_status(p: Panel, asof) -> dict:
                 f"for {', '.join(missing)}, so a spike there would not show.")
     else:
         note = f"The news-spike check ran on all {len(topics)} topics."
-    note += (f" {', '.join(NOT_COVERED)} are not measured at all (no news theme of their own), so no flag there "
-             f"means nothing.")
+    names = [NEWS_TOPIC_NAMES.get(t, t.replace("_", " ")) for t in NOT_COVERED]
+    listed = f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else "".join(names)
+    note += f" {listed} are not measured at all (no news theme of their own), so no flag there means nothing."
     return {"check": check, "topics": len(topics), "with_data_today": len(have), "missing_today": missing,
             "not_covered": list(NOT_COVERED), "note": note, "citation": dict(CITATION)}
 

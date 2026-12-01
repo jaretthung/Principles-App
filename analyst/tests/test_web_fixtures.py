@@ -54,7 +54,12 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "OUT", out)
     monkeypatch.setattr(mod, "EARNINGS_OUT", tmp_path / "past-case-earnings.json")
     monkeypatch.setattr(mod, "EXPLAINERS_OUT", tmp_path / "event-explainers.json")
+    monkeypatch.setattr(mod, "V5_OUT", tmp_path / "rendered-briefs-v5.json")
     mod.main()
+    v5_committed = json.loads((FIXTURE.parent / "rendered-briefs-v5.json").read_text())
+    v5_fresh = json.loads((tmp_path / "rendered-briefs-v5.json").read_text())
+    assert not same_up_to_float_noise(v5_committed, v5_fresh), "web/fixtures/rendered-briefs-v5.json is stale"
+    _check_v5(v5_fresh)
     ex_committed = json.loads((FIXTURE.parent / "event-explainers.json").read_text())
     ex_fresh = json.loads((tmp_path / "event-explainers.json").read_text())
     assert not same_up_to_float_noise(ex_committed, ex_fresh), "web/fixtures/event-explainers.json is stale"
@@ -87,6 +92,30 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     assert not wrong, f"pack_hash differs from analyst/fixtures/rendered-briefs.json for {wrong}"
     diffs = same_up_to_float_noise(committed, fresh)
     assert not diffs, f"web/fixtures/briefs.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+
+
+def _check_v5(f):
+    """The /5 cases the front end asked for (via the planner, 2026-12-01), each where the page reads it."""
+    rows = {b["case"]: b for b in f["briefs"]}
+    assert f["version"] == "brief-draft/5" and set(rows) == {"ordinary", "guard"}
+    for b in rows.values():
+        assert b["validator"]["ok"] and b["rendered"]["version"] == "brief-draft/5" and not b["rendered"]["problems"]
+        code = {e["event"].split("-20")[0]: e["code"] for e in b["rendered"]["explainers"]}
+        assert all(e["what_happened"] and e["why_it_mattered"] for e in b["rendered"]["explainers"])
+        assert all(s["about"] for s in b["rendered"]["sources"])
+        assert code["jobs"]["basis"] == "proxy" and code["jobless-claims"]["basis"] == "proxy"      # proxy
+        refused = [w for w in b["validator"]["warnings"] if w["rule"] == "consensus_refused"]
+        assert [w["where"].split(".")[1].split("-20")[0] for w in refused] == ["jobless-claims"]   # refused
+        assert code["earnings-adi"]["guidance"] == {"direction": "raised", "source": 4}            # guidance
+        assert code["fomc"]["fomc_tone"]["direction"] == "hawkish"                                 # FOMC tone
+        assert code["cpi"]["basis"] == "consensus" and code["cpi"]["direction"]["word"] == "above"  # consensus
+    ordinary, guard = (rows[k]["rendered"]["explainers"][0]["code"] for k in ("ordinary", "guard"))
+    assert {"fits", "against", "flat"} <= {s["verdict"] for s in ordinary["steps"]} and "guard" not in ordinary
+    keys = {"instrument", "instrument_name", "expected", "observed", "verdict", "verdict_reason"}
+    assert all(keys <= set(s) for s in ordinary["steps"] + guard["steps"])                    # as a pack step
+    assert guard["guard"]["fired"] and {s["verdict"] for s in guard["steps"]} == {"not_judged"}    # guard fired
+    fomc = next(i for i in rows["guard"]["data_pack"]["event_explainers"]["items"] if i["event_key"] == "FOMC")
+    assert fomc["guard"]["fired"]
 
 
 def test_mask_hashes_checks_form_and_dates():
