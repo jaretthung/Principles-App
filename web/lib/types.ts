@@ -412,6 +412,147 @@ export interface Benchmark {
   comparisons?: BenchmarkComparison[];
 }
 
+// ---------- Events today: event_explainers (analyst/schema/event_explainers.md, explainers/1) ----------
+
+/** A move: % for a price, bp for a yield; `swings` is the move over its usual daily swing. */
+export interface ExplainerMove {
+  move: number | null;
+  units: string;
+  swings?: number | null;
+}
+
+/** One row of the day's moves, shown once for the day, never under an event. */
+export interface DayMoveRow extends ExplainerMove {
+  instrument: string;
+  instrument_name?: string | null;
+  kind: "price" | "yield" | string;
+}
+
+export interface ExplainerGlossary {
+  key: string;
+  name: string;
+  what: string;
+  who: string;
+  when: string;
+  why: string;
+  /** One to four things markets look at first. */
+  watch: string[];
+  /** Markets rarely move much on this release: a fact about its importance. */
+  usually_small: boolean;
+}
+
+/** A release's series, as first printed that day. */
+export interface OutcomeRow {
+  series: string;
+  name: string;
+  units: string;
+  units_words?: string | null;
+  stat?: string | null;
+  first_print: number | null;
+  previous: number | null;
+  previous_now?: number | null;
+  revision?: number | null;
+  observed?: string | null;
+  released?: string | null;
+}
+
+export interface ExplainerOutcome {
+  headline?: string | null;
+  /** Releases. */
+  rows?: OutcomeRow[];
+  /** Earnings. */
+  eps_actual?: number | null;
+  eps_estimate?: number | null;
+  eps_note?: string | null;
+  revenue_actual?: number | null;
+  revenue_estimate?: number | null;
+  revenue_note?: string | null;
+  missing?: unknown;
+  note?: string | null;
+}
+
+export interface ExplainerExpectations {
+  basis: "proxy" | "provider_estimate" | "none" | "consensus" | string;
+  value?: number | null;
+  units?: string | null;
+  units_words?: string | null;
+  proxy_rule?: string | null;
+  note?: string | null;
+  surprise?: number | null;
+  size?: number | null;
+  source?: string | null;
+  source_url?: string | null;
+}
+
+export interface ExplainerDirection {
+  word: string | null;
+  /** The words to print, as given: the page never decides beat or miss. */
+  label: string | null;
+  reading?: string | null;
+  threshold?: string | null;
+}
+
+export interface ChainStep {
+  text: string;
+  /** Null: a step in words only, with no other fields. */
+  instrument?: string | null;
+  instrument_name?: string | null;
+  kind?: "price" | "yield" | string;
+  sign?: number;
+  expected?: string | null;
+  observed?: ExplainerMove | null;
+  verdict?: "fits" | "against" | "flat" | "not_judged" | string;
+  verdict_reason?: string | null;
+}
+
+export interface ExplainerChain {
+  if: string;
+  note?: string | null;
+  caveat?: string | null;
+  steps: ChainStep[];
+  instruments?: string[];
+  pending?: unknown;
+}
+
+export interface EventExplainer {
+  id: string;
+  event_key: string;
+  kind: "release" | "fomc" | "earnings" | string;
+  name: string;
+  date?: string | null;
+  time_et?: string | null;
+  when?: string | null;
+  timing?: string | null;
+  state: "reacted" | "pending" | string;
+  session?: string | null;
+  window?: string | null;
+  status: "pass" | "withheld" | string;
+  withheld_reason?: string | null;
+  glossary?: ExplainerGlossary | null;
+  outcome?: ExplainerOutcome | null;
+  expectations?: ExplainerExpectations | null;
+  direction?: ExplainerDirection | null;
+  chain?: ExplainerChain | null;
+  positioning?: (ExplainerMove & { sessions: number; note?: string | null }) | null;
+  shared_with?: string[];
+  /** The size guard: null on an ordinary day; `text` is printed once at the top of the chain. */
+  guard?: { fired?: boolean; text?: string | null } | null;
+}
+
+export interface EventExplainers {
+  version: string;
+  label: string;
+  rule?: string | null;
+  /** Show with every verdict. */
+  caveat: string;
+  flat_swings?: number;
+  day_moves?: { label: string; window?: string | null; rows: DayMoveRow[] } | null;
+  items: EventExplainer[];
+  more_earnings?: number;
+  note?: string | null;
+  error?: string | null;
+}
+
 export interface DataPack {
   date: string;
   chance: Chance;
@@ -427,6 +568,8 @@ export interface DataPack {
   events_today?: CalendarEvent[];
   events_next?: CalendarEvent[];
   reactions?: Reaction[];
+  /** Absent before the first pack built with stage 1. */
+  event_explainers?: EventExplainers | null;
   features?: Record<string, Num>;
   analogs?: Analogs | null;
   edges?: Edge[];

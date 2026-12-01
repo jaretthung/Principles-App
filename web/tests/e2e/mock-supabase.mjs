@@ -30,6 +30,11 @@
 //                          that includes ACN fails as a database without
 //                          migration 20261201001000 would (42703).
 //
+// 2024-12-03 carries fixtures/event-explainers.json (the analyst's synthetic
+// explainers, built for 2026-02-25) in place of its own empty section, so the
+// Events today band and panel run end to end; the dates inside are the
+// fixture's. Every other day keeps its own, with no event that reacted.
+//
 // Error bodies follow Supabase Auth's shape ({ error_code, msg }).
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
@@ -41,9 +46,12 @@ const CODE = "246810";
 const fixtureJson = (f) => JSON.parse(readFileSync(new URL(`../../fixtures/${f}`, import.meta.url), "utf8")).briefs;
 const written = new Map(fixtureJson("rendered-briefs.json").map((w) => [w.date, w]));
 const NOT_WRITTEN_YET = "2023-12-19";
+const EVENTS_DAY = "2024-12-03";
+const explainers = JSON.parse(readFileSync(new URL("../../fixtures/event-explainers.json", import.meta.url), "utf8")).event_explainers;
 const briefs = fixtureJson("briefs.json").map((b) => {
   const w = b.date === NOT_WRITTEN_YET ? null : written.get(b.date) ?? null;
-  return { date: b.date, status: b.status, pack_hash: b.pack_hash ?? null, data_pack: b.data_pack, rendered: w?.rendered ?? null, validator: w?.validator ?? null };
+  const data_pack = b.date === EVENTS_DAY ? { ...b.data_pack, event_explainers: explainers } : b.data_pack;
+  return { date: b.date, status: b.status, pack_hash: b.pack_hash ?? null, data_pack, rendered: w?.rendered ?? null, validator: w?.validator ?? null };
 });
 const BRIEF_COLUMNS = ["date", "status", "pack_hash", "data_pack", "rendered", "validator"];
 const caseStudies = JSON.parse(readFileSync(new URL("../../fixtures/case-studies.json", import.meta.url), "utf8")).rows;
