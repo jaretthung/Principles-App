@@ -530,8 +530,13 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
                                "detail": f"`{f}` is set by code when the brief is saved, never by the writer"})
     from .schema import VERSION_EXPLAINERS, VERSION_GIST
 
+    sourced: dict | None = None
     if r.explainers is not None:
+        from . import consensus
+
         errors += explainer_errors(draft, pack, r)
+        sourced, refused = consensus.check(draft, pack, passages)
+        warnings += refused
     if gist if gist is not None else draft.get("version") in (VERSION_GIST, VERSION_EXPLAINERS):
         errors += gist_errors(draft.get("sources") or [], passages)
     if searched_urls is not None:
@@ -546,6 +551,8 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
             warnings.append({"where": f"sources[{i}]", "rule": "uncited_source", "detail": "listed but never cited"})
 
     return {"ok": not errors, "errors": errors, "warnings": warnings,
+            # brief-draft/5: each explainer's consensus, guidance or FOMC tone that passed its checks (consensus.py)
+            **({"sourced": sourced} if sourced is not None else {}),
             "rejected_spans": spans,
             # For a person to read: capitalised words in sentences with a number that code could not match to
             # a known instrument (a company outside the lists, or not a name at all).

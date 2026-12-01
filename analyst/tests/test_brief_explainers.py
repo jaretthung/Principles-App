@@ -93,3 +93,80 @@ def test_each_source_names_what_it_bears_on(base):
     d["sources"][0].pop("about")
     assert ("source_about", "sources[1].about") in _rules(d, base)
     assert not [r for r in _rules(_draft(base, about=["fomc-x"]), base) if r[0] == "source_about"]
+
+
+PASSAGE = "Economists polled by the agency expected core prices to rise 0.3% in October, the same as in September."
+
+
+@pytest.fixture(scope="module")
+def withcpi(base):
+    pack = copy.deepcopy(base)
+    pack["event_explainers"]["items"][0]["outcome"] = {"headline": "CPILFESL", "rows": [
+        {"series": "CPILFESL", "first_print": 0.4}]}
+    pack["event_explainers"]["items"].append({"id": "jobs-x", "event_key": "JOBS", "kind": "release", "status": "pass",
+                                              "expectations": {"basis": "proxy", "units": "thousands"},
+                                              "outcome": {"headline": "PAYEMS", "rows": [{"series": "PAYEMS", "first_print": 228}]}})
+    pack["event_explainers"]["items"].append({"id": "earn-x", "event_key": "EARNINGS:TXN", "kind": "earnings", "status": "pass"})
+    return pack
+
+
+def _sourced(pack, explainer, passages):
+    d = _draft(pack, [explainer])
+    v = validate(d, pack, render(d, pack), passages=passages)
+    return v.get("sourced", {}), [w for w in v["warnings"] if w["rule"].endswith("_refused")]
+
+
+def _ex(event="cpi-x", **kw):
+    return {"event": event, "consensus": None, "guidance": None, "fomc_tone": None,
+            "what_happened": "Prices rose {{source:1}}.", "why_it_mattered": "", **kw}
+
+
+def test_a_consensus_is_used_only_when_its_quote_is_in_its_own_sources_passages_and_holds_the_number(withcpi):
+    url = _draft(withcpi)["sources"][0]["url"]
+    good = {"value": 0.3, "units": "% m/m", "source": 1, "quote": "expected core prices to rise 0.3% in October"}
+    ok, refused = _sourced(withcpi, _ex(consensus=good), [{"url": url, "text": PASSAGE}])
+    assert ok == {"cpi-x": {"consensus": good}} and refused == []
+
+    def why(c, passages=({"url": url, "text": PASSAGE},), event="cpi-x"):
+        got, ref = _sourced(withcpi, _ex(event, consensus={**good, **c}), list(passages) if passages is not None else None)
+        assert got == {} and len(ref) == 1, (got, ref)
+        return ref[0]["detail"]
+
+    assert "not word for word" in why({}, passages=[{"url": "https://elsewhere.example/a", "text": PASSAGE}])
+    assert "not word for word" in why({"quote": "expected core prices to rise 0.3% in November"})
+    assert "does not hold the value" in why({"value": 0.4})
+    assert "units" in why({"units": "%"})
+    assert "not in the brief's sources" in why({"source": 9})
+    assert "no cited passages" in why({}, passages=None)
+    assert "macro release only" in why({}, event="earn-x")
+    pack = copy.deepcopy(withcpi)
+    pack["event_explainers"]["items"][0]["outcome"]["rows"][0]["first_print"] = None
+    _, ref = _sourced(pack, _ex(consensus=good), [{"url": url, "text": PASSAGE}])
+    assert "no actual" in ref[0]["detail"]
+
+
+@pytest.mark.parametrize("quote,value,units,ok", [
+    ("forecast 180,000 jobs added", 180, "thousands", True),
+    ("forecast 180k jobs added", 180, "thousands", True),
+    ("forecast 180 thousand jobs added", 180, "thousands", True),
+    ("forecast 1.8 million claims", 1_800_000, "claims", True),
+    ("forecast 170,000 jobs added", 180, "thousands", False),
+    ("seen falling 0.1%", -0.1, "% m/m", True),
+    ("seen at 0.1%", -0.1, "% m/m", False),              # the source gives no fall: the sign is the writer's
+    ("seen at -0.1%", 0.1, "% m/m", False),
+])
+def test_the_number_is_matched_once_scaled_and_with_the_sources_sign(quote, value, units, ok):
+    from mca.brief.consensus import number_matches
+
+    assert number_matches(quote, value, units) is ok
+
+
+def test_guidance_and_tone_need_their_own_kind_of_event_and_a_real_source(withcpi):
+    ok, _ = _sourced(withcpi, _ex("earn-x", guidance={"direction": "raised", "source": 1}), [])
+    assert ok == {"earn-x": {"guidance": {"direction": "raised", "source": 1}}}
+    _, ref = _sourced(withcpi, _ex("cpi-x", guidance={"direction": "raised", "source": 1}), [])
+    assert "company results only" in ref[0]["detail"]
+    ok, _ = _sourced(withcpi, _ex("fomc-x", fomc_tone={"direction": "hawkish", "source": 1}), [])
+    assert ok == {"fomc-x": {"fomc_tone": {"direction": "hawkish", "source": 1}}}
+    _, ref = _sourced(withcpi, _ex("fomc-x", fomc_tone={"direction": "hawkish", "source": 4}), [])
+    assert "not in the brief's sources" in ref[0]["detail"]
