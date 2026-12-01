@@ -777,6 +777,36 @@ def cmd_earnprobe(a, s) -> int:
     return 0
 
 
+def cmd_earnbackfill(a, s) -> int:
+    """Older company results from Alpha Vantage into calendar_events (earnbackfill.py). Dry run unless --write:
+    up to --limit calls (the free key allows 25 a day), nothing stored. Writes reports/earnbackfill.json."""
+    from . import earnbackfill as eb
+    from .data import earnhist
+    from .data.http import SourceError
+
+    if not s.alphavantage_key:
+        print("earnbackfill: ALPHAVANTAGE_API_KEY is not set: nothing fetched")
+        return 0
+    store = _store(s)
+    meta = store.instruments()
+    stocks = meta[meta["asset_class"].eq("stock") & meta["in_universe"].fillna(False).astype(bool)].index
+    stored = store.stored_events() if hasattr(store, "stored_events") else store.load_panel().events
+    if a.write and not hasattr(store, "insert_events_if_absent"):
+        raise SourceError("--write needs Store.insert_events_if_absent (INSERT ... ON CONFLICT DO NOTHING); "
+                          "see analyst/schema/earnings_backfill.md")
+    asof = pd.Timestamp(a.asof) if a.asof else pd.Timestamp(jobs.today_et())
+    add, res = eb.run(list(stocks), stored,
+                      lambda t: earnhist.av_rows(earnhist.av_fetch(t, s.alphavantage_key), t, asof), asof, a.limit)
+    res["written"] = 0
+    if a.write and not add.empty:
+        store.insert_events_if_absent(add)
+        res["written"] = len(add)
+    print(json.dumps(res, indent=1))
+    Path(a.reports).mkdir(parents=True, exist_ok=True)
+    (Path(a.reports) / "earnbackfill.json").write_text(json.dumps(res, indent=1) + "\n")
+    return 0
+
+
 def cmd_evaluate(a, s):
     """Score drafts (DIR/<date>.draft.json, optional DIR/<date>.search_urls.json) on the fixed days. No model."""
     from .brief import evaluate
@@ -1185,6 +1215,13 @@ def main(argv: list[str] | None = None) -> int:
                                           "(read-only, about 21 calls)")
     ep.add_argument("--reports", default="reports")
     ep.set_defaults(fn=cmd_earnprobe)
+    eb = sub.add_parser("earnbackfill", help="older company results from Alpha Vantage (dry run unless --write; "
+                                             "up to --limit calls, 25 a day on the free key)")
+    eb.add_argument("--limit", type=int, default=25)
+    eb.add_argument("--asof", default=None, help="last report date to keep (default: today, ET)")
+    eb.add_argument("--write", action="store_true", help="insert new rows; never changes a stored one")
+    eb.add_argument("--reports", default="reports")
+    eb.set_defaults(fn=cmd_earnbackfill)
 
     ev = sub.add_parser("evaluate", help="score writer drafts on the fixed evaluation days (no model)")
     ev.add_argument("drafts", help="a directory of <date>.draft.json files")
