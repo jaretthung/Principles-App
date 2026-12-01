@@ -1007,15 +1007,16 @@ def test_the_alpha_vantage_key_reaches_only_the_earnings_backfill():
 
 
 def test_the_manual_gkg_task_runs_the_gkg_command_with_no_key():
-    """`gkg` falls to the workflow's default case (`mca gkg $ARGS`); its reports land in the uploaded folder."""
+    """`gkg` falls to the workflow's default case (`mca gkg $ARGS`); its reports land in the uploaded folder.
+    Read as text: CI's environment has no YAML parser."""
+    import re
     from pathlib import Path
 
-    import yaml
-
-    wf = yaml.safe_load((Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text())
-    opts = wf[True]["workflow_dispatch"]["inputs"]["task"]["options"]
-    assert opts[-1] == "gkg" and "for gkg '2026-11-01 2026-11-30'" in wf[True]["workflow_dispatch"]["inputs"]["args"]["description"]
-    step = next(s for s in wf["jobs"]["task"]["steps"] if "case \"$TASK\"" in s.get("run", ""))
-    assert "gkg)" not in step["run"] and '*)      .venv/bin/mca "$TASK" $ARGS ;;' in step["run"]
-    assert not any("gkg" in str(v) for v in step.get("env", {}).values())
-
+    wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text()
+    opts = re.search(r"options: \[([^\]]*)\]", wf).group(1)
+    assert [o.strip() for o in opts.split(",")][-1] == "gkg"
+    assert "for gkg '2026-11-01 2026-11-30'" in wf
+    run = wf[wf.index('case "$TASK"'):wf.index("esac", wf.index('case "$TASK"'))]
+    assert "gkg)" not in run and '*)      .venv/bin/mca "$TASK" $ARGS ;;' in run
+    # No secret or key is handed to the gkg task: no env line mentions it.
+    assert not [ln for ln in wf.splitlines() if "gkg" in ln and "${{" in ln and "secrets." in ln]
