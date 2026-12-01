@@ -786,6 +786,9 @@ def cmd_earnbackfill(a, s) -> int:
     if not s.alphavantage_key:
         print("earnbackfill: ALPHAVANTAGE_API_KEY is not set: nothing fetched")
         return 0
+    if getattr(a, "compare", False) and a.write:
+        print("earnbackfill: --compare is read-only and cannot be combined with --write. Nothing fetched.")
+        return 2
     store = _store(s)
     if a.write and not hasattr(store, "insert_events_if_absent"):
         print("earnbackfill: --write needs Store.insert_events_if_absent (INSERT ... ON CONFLICT DO NOTHING), "
@@ -795,17 +798,52 @@ def cmd_earnbackfill(a, s) -> int:
     stocks = meta[meta["asset_class"].eq("stock") & meta["in_universe"].fillna(False).astype(bool)].index
     stored = store.stored_events() if hasattr(store, "stored_events") else store.load_panel().events
     today = pd.Timestamp(jobs.today_et())
+    if getattr(a, "compare", False):
+        return _earnbackfill_compare(a, s, store, list(stocks), stored, today)
     asof = pd.Timestamp(a.asof) if a.asof else today - pd.Timedelta(days=eb.FINNHUB_HORIZON_DAYS)
     add, res = eb.run(list(stocks), stored,
                       lambda t: earnhist.av_rows(earnhist.av_fetch(t, s.alphavantage_key), t, asof), asof, a.limit,
                       today=today, pause=eb.PAUSE)
     res["asof"], res["written"] = str(asof.date()), 0
+    if getattr(a, "timing_from", None):
+        from .earncheck import timing_from
+
+        add = timing_from(add, a.timing_from)
+        res["timing_from"] = a.timing_from
+        res["timed_after_timing_from"] = int(add["time_et"].notna().sum()) if not add.empty else 0
     if a.write and not add.empty:
         store.insert_events_if_absent(add)
         res["written"] = len(add)
     print(json.dumps(res, indent=1))
     Path(a.reports).mkdir(parents=True, exist_ok=True)
     (Path(a.reports) / "earnbackfill.json").write_text(json.dumps(res, indent=1) + "\n")
+    return 0
+
+
+def _earnbackfill_compare(a, s, store, stocks, stored, today) -> int:
+    """`mca earnbackfill --compare`: fetch as of today, names with stored Finnhub rows first, and check Alpha
+    Vantage against Finnhub and against prices (earncheck.py). Writes nothing but reports/earnbackfill_compare.json."""
+    from . import earnbackfill as eb
+    from . import earncheck
+    from .data import earnhist
+
+    fin = stored[stored["source"].astype(str).eq("finnhub")] if stored is not None and not stored.empty else stored
+    prefer = set(fin["ticker"].dropna()) if fin is not None and not fin.empty else set()
+    names = eb.pick(stocks, None, a.limit, day=today, prefer=prefer)
+    fetched, asked, errors = eb.fetch_many(
+        names, lambda t: earnhist.av_rows(earnhist.av_fetch(t, s.alphavantage_key), t, today), eb.PAUSE)
+    res: dict = {"asked": asked, "errors": errors, "asof": str(today.date()), "written": 0,
+                 "reports_fetched": len(fetched)}
+    res["finnhub"] = earncheck.compare_finnhub(fetched, stored)
+    if not fetched.empty:
+        start = str((pd.to_datetime(fetched["date"]).min() - pd.Timedelta(days=10)).date())
+        px = store.price_rows(sorted({*asked, earncheck.BENCH}), start, str(today.date()))
+        closes = (px.assign(adj_close=pd.to_numeric(px["adj_close"]), date=pd.to_datetime(px["date"]))
+                  .pivot_table(index="date", columns="ticker", values="adj_close") if not px.empty else None)
+        res["prices"] = earncheck.timing_check(fetched, closes)
+    print(json.dumps(res, indent=1))
+    Path(a.reports).mkdir(parents=True, exist_ok=True)
+    (Path(a.reports) / "earnbackfill_compare.json").write_text(json.dumps(res, indent=1) + "\n")
     return 0
 
 
@@ -1256,6 +1294,10 @@ def main(argv: list[str] | None = None) -> int:
     eb.add_argument("--asof", default=None, help="last report date to keep (default: 35 days before today, ET, "
                                                  "outside Finnhub's free one-month calendar)")
     eb.add_argument("--write", action="store_true", help="insert new rows; never changes a stored one")
+    eb.add_argument("--compare", action="store_true", help="read-only: check Alpha Vantage against stored Finnhub "
+                                                           "rows and against prices (as of today; writes nothing)")
+    eb.add_argument("--timing-from", type=int, default=None, metavar="YYYY",
+                    help="leave the time (bmo/amc) not known for reports before this year")
     eb.add_argument("--reports", default="reports")
     eb.set_defaults(fn=cmd_earnbackfill)
     gk = sub.add_parser("gkg", help="news coverage by GDELT GKG theme for UTC days (24 files a day, free; dry run "
