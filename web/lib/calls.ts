@@ -100,6 +100,37 @@ export function callTargetOf(check: string, subject: string): CallTarget {
   }
 }
 
+/**
+ * Checks a parsed call against what its card offers, recomputed on the server
+ * from the stored pack, so a hand-built request cannot record a ticker the
+ * card never offered. The benchmark of a free call stays the reader's choice.
+ */
+export function checkTarget(row: CallRow, target: CallTarget): CallErrors {
+  const errors: CallErrors = {};
+  if (target.instruments.length === 0) {
+    errors.instrument = "This card has no single fund or stock to make a call on.";
+    return errors;
+  }
+  if (!target.instruments.includes(row.instrument)) {
+    errors.instrument = `This card takes a call on ${target.instruments.join(" or ")} only.`;
+  }
+  if (target.relativeOnly && target.benchmark) {
+    if (!RELATIVE.includes(row.direction)) errors.direction = `This card takes only a call against ${target.benchmark}: beats or trails.`;
+    else if (row.benchmark !== target.benchmark) errors.benchmark = `This card’s benchmark is ${target.benchmark}.`;
+  }
+  return errors;
+}
+
+/** Where the call was made from: posted with the form, used to look the card up, never inserted. */
+export const ORIGIN_FIELDS = ["date", "card"] as const;
+
+/** The day and card a call is made from, as the form posts them. */
+export function callOrigin(form: FormData): { date: string; cardId: string } | null {
+  const date = text(form, "date");
+  const card = text(form, "card");
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && card.length > 0 && card.length <= 200 ? { date, cardId: card } : null;
+}
+
 /** Checks the form; only the granted columns come out. */
 export function parseCall(form: FormData): { ok: true; row: CallRow } | { ok: false; errors: CallErrors } {
   const errors: CallErrors = {};

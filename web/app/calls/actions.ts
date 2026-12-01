@@ -1,13 +1,18 @@
 "use server";
 import { readConfig } from "@/lib/config";
 import { createClient } from "@/lib/supabase/server";
-import { parseCall, saveCall, type CallState, type InsertClient } from "@/lib/calls";
+import { getBrief } from "@/lib/briefs";
+import { cardId } from "@/lib/describe";
+import { callOrigin, callTargetOf, checkTarget, parseCall, saveCall, type CallState, type InsertClient } from "@/lib/calls";
 
 /**
  * Records a call. Runs on the server with the signed-in reader's session and
  * the publishable key only; row level security decides whether the insert is
  * allowed, and a refusal is shown as the database gave it. Next.js checks that
  * Server Actions come from this site.
+ *
+ * What the call can be about is worked out again here, from the stored pack
+ * of the day and card it was made from, never taken from the form.
  */
 export async function recordCall(_prev: CallState, form: FormData): Promise<CallState> {
   if (readConfig().mode !== "supabase") {
@@ -19,7 +24,20 @@ export async function recordCall(_prev: CallState, form: FormData): Promise<Call
   if (error || !data?.claims?.sub || data.claims.is_anonymous === true) {
     return { status: "refused", message: "Sign in to record a call." };
   }
+  const origin = callOrigin(form);
+  let brief: Awaited<ReturnType<typeof getBrief>> = null;
+  try {
+    brief = origin ? await getBrief(origin.date) : null;
+  } catch {
+    return { status: "refused", message: "The day’s brief could not be read just now, so the call was not recorded. Try again in a moment." };
+  }
+  const card = brief?.data_pack.cards.find((c) => cardId(c) === origin!.cardId);
+  if (!card) {
+    return { status: "refused", message: "That card is not on that day’s brief. Open the card again and record the call there." };
+  }
   const parsed = parseCall(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
+  const errors = checkTarget(parsed.row, callTargetOf(card.check, card.lead.subject));
+  if (Object.keys(errors).length > 0) return { status: "invalid", errors };
   return saveCall(db as unknown as InsertClient, parsed.row);
 }

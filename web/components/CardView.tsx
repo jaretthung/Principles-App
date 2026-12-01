@@ -8,6 +8,7 @@ import { explanationFor } from "@/lib/explanation";
 import { Explanation } from "./Explanation";
 import { SimilarTrigger } from "./SimilarTrigger";
 import { PastCases } from "./PastCases";
+import type { CaseStudy } from "@/lib/past-cases";
 import { SplitBar } from "./SplitBar";
 import { Segments } from "./Segments";
 import { WrittenWhy } from "./WrittenBrief";
@@ -107,11 +108,13 @@ export function CardTile({ card, rank, written, withheld = false, date }: CardPr
  * it back, and the evidence waits quietly behind a second gate that opens
  * with the first. History stays in view: it is a base rate for the call.
  */
-export function CardDetail({ card, rank, status, written, withheld = false, date, call, caseParam }: CardProps & {
+export function CardDetail({ card, rank, status, written, withheld = false, date, call, caseParam, studies }: CardProps & {
   date: string;
   call?: YourCallProps;
   /** ?case=: the past case chosen on the chart. */
   caseParam?: string | null;
+  /** The past cases' research, by case key (lib/case-studies.ts). */
+  studies?: ReadonlyMap<string, CaseStudy>;
 }) {
   const id = `detail-${cardId(card)}`;
   const lead = card.lead;
@@ -165,7 +168,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
       {(card.past_cases || card.similar_trigger) && (
         <div className="card__history" data-testid="card-history">
           {card.past_cases && (
-            <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam}
+            <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam} studies={studies}
               history={card.chart?.history} ticker={card.ticker} />
           )}
           {card.similar_trigger && (

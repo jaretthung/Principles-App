@@ -78,6 +78,9 @@ function RunningRecord({ lines }: { lines: RecordLine[] }) {
       <p className="field__hint">
         By horizon, never blended. A hit rate shows once a horizon has {MIN_SCORED} scored calls.
       </p>
+      <p className="field__hint" data-testid="record-caveat">
+        The record doesn’t show whether you had read a card’s explanation before you made the call.
+      </p>
       <div className="table-scroll" data-fit="true">
         <table aria-labelledby="record-title">
           <thead>

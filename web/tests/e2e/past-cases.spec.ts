@@ -122,3 +122,28 @@ test("without script, the list still chooses the case", async ({ browser }) => {
   await expect(chosen(page)).toHaveAttribute("data-case", "CPER-2024-04-26");
   await context.close();
 });
+
+test("a researched cause shows like a brief's: basis, what was reported with its source linked, our reading, and later sources marked", async ({ page }) => {
+  await page.goto("/days/2024-05-07?card=size-cper&case=CPER-2024-02-23");
+  const cause = chosen(page).getByTestId("case-cause");
+  await expect(cause).toHaveAttribute("data-state", "researched");
+  await expect(cause).toContainText("Researched later, with hindsight, on Nov 30, 2026.");
+  await expect(cause.getByTestId("basis")).toHaveText("Cause reported by a cited source");
+  await expect(cause.getByTestId("reported").getByRole("link", { name: /\[1\] Example Wire/ }))
+    .toHaveAttribute("href", "https://example.com/synthetic/smelters-restart-output");
+  await expect(cause.getByTestId("reading")).toContainText("Our reading, not confirmed by a source");
+  await expect(cause.getByTestId("cause-source")).toHaveCount(2);
+  await expect(cause.locator("[data-testid=cause-source][data-later]")).toContainText("published later");
+  await expect(cause.getByTestId("later-note")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectNoSidewaysScroll(page);
+});
+
+test("research that failed its checks or was withdrawn shows only its status, never its text", async ({ page }) => {
+  await page.goto("/days/2024-05-07?card=size-cper&case=CPER-2018-03-29");
+  await expect(chosen(page).getByTestId("case-cause")).toHaveAttribute("data-state", "withdrawn");
+  await expect(chosen(page).getByTestId("case-withdrawn-reason")).toHaveText(/^Why: The cited report was about a tariff decision/);
+  await page.goto("/days/2024-05-07?card=size-cper&case=CPER-2019-09-23");
+  await expect(chosen(page).getByTestId("case-cause")).toHaveText("Researched, but the write-up did not pass the checks, so it is not shown.");
+  await expect(page.getByText(/must never appear/)).toHaveCount(0);
+});
