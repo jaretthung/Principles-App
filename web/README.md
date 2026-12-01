@@ -214,8 +214,13 @@ check, the day page shows:
     recomputed verdicts, joined to the pack's chain by instrument (words-only
     steps skipped, each instrument once, in order). A chain that doesn't join,
     or no accepted consensus, leaves the pack's own reading (the proxy);
+  - against the Fed's tone (`code.basis` "tone"), the same: code's label
+    ("More hawkish than expected") and verdicts, with the quoted tone before
+    them. A tone has no size, so a fired guard always wins over it. Under a
+    shown guidance, one quiet line says guidance is shown, never scored;
   - every judged verdict says what it is read against ("read against the
-    consensus", "the proxy", or the provider's estimate), and a fired guard
+    consensus", "the proxy", "the news's reading of the Fed's tone", or the
+    provider's estimate), and a fired guard
     makes every step "not judged", enforced by the page as well as by code;
   - a value the validator refused or the verifier couldn't confirm
     (`<key>_refused` or `<key>_unverified` in the warnings) gets one quiet

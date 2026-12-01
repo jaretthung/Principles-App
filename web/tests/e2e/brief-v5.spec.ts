@@ -33,7 +33,7 @@ test("the band reads CPI against the accepted consensus, and shows guidance and 
   await expect(band.locator(`[data-event="${CPI}"]`)).not.toContainText("naive proxy");
   await expect(band.locator('[data-event="jobless-claims-2026-02-25"]')).toContainText("naive proxy, not a consensus forecast");
   await expect(band.locator('[data-event="earnings-adi-2026-02-24"]')).toContainText("; guidance raised");
-  await expect(band.locator('[data-event="fomc-2026-02-25"]')).toContainText("Tone, as the news read it: hawkish");
+  await expect(band.locator('[data-event="fomc-2026-02-25"]')).toContainText("More hawkish than expected; tone, as the news read it: hawkish");
   await expectNoA11yViolations(page);
   await expectNoSidewaysScroll(page);
 });
@@ -84,6 +84,12 @@ test("claims say why no consensus is used, without its value; FOMC and ADI quote
   await page.goto(`${ORDINARY}${DAY}?event=fomc-2026-02-25`);
   await expect(panel.getByTestId("event-tone")).toContainText("Tone, as the news read it: Hawkish.");
   await expect(panel.getByTestId("event-tone").locator("q")).toHaveText("In this made-up story, investors read the Fed's statement as hawkish, with fewer cuts ahead.");
+  // The tone is FOMC's basis: its note above the chain, and every judged verdict tagged with it.
+  await expect(panel.getByTestId("event-direction")).toContainText("More hawkish than expected");
+  await expect(panel.getByTestId("event-tone-note")).toBeVisible();
+  await expect(panel.getByTestId("event-proxy-note")).toHaveCount(0);
+  await expect(panel.getByTestId("event-step-basis")).toHaveCount(5);
+  await expect(panel.getByTestId("event-step-basis").first()).toHaveText(" (read against the news’s reading of the Fed’s tone)");
 
   await page.goto(`${ORDINARY}${DAY}?event=earnings-adi-2026-02-24`);
   await expect(panel.getByTestId("event-guidance")).toContainText("Guidance: Raised.");
@@ -102,4 +108,11 @@ test("on the guard's day, CPI is not judged: the guard once, every step not judg
   await expect(panel.getByTestId("event-step-basis")).toHaveCount(0);
   await expect(panel.getByTestId("event-consensus")).toContainText("0.35%");
   await expectNoA11yViolations(page);
+
+  // FOMC too: a tone has no size, so the guard wins over it.
+  await page.goto(`${GUARD}${DAY}?event=fomc-2026-02-25`);
+  await expect(panel.getByTestId("event-guard")).toHaveCount(1);
+  await expect(panel.locator('[data-verdict="not_judged"]')).toHaveCount(6);
+  await expect(panel.getByTestId("event-step-basis")).toHaveCount(0);
+  await expect(panel.getByTestId("event-tone")).toContainText("Hawkish");
 });

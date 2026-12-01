@@ -1,7 +1,7 @@
 import type { EventExplainer, EventExplainers } from "@/lib/types";
 import { mediumDate } from "@/lib/format";
 import {
-  CONSENSUS_TODAY_TEXT, DIRECTION_WORDS, GUIDANCE_NOTE, PENDING_TEXT, PROXY_TODAY_TEXT, REFUSED_TEXT, USUALLY_SMALL_TEXT, basisTag, capFirst, dollars,
+  CONSENSUS_TODAY_TEXT, DIRECTION_WORDS, GUIDANCE_NOTE, PENDING_TEXT, PROXY_TODAY_TEXT, REFUSED_TEXT, TONE_TODAY_TEXT, USUALLY_SMALL_TEXT, basisTag, capFirst, dollars,
   moveText, previousText, readEvent, rowState, sharedText, swingsText, usuallyText, verdictText, withUnits,
   type EventReading,
 } from "@/lib/events";
@@ -82,6 +82,9 @@ export function EventDetail({ e, section, reading, sources = [] }: {
               )}
               {r.basis === "consensus" && (
                 <p className="event-caveat" data-testid="event-consensus-note">{CONSENSUS_TODAY_TEXT}</p>
+              )}
+              {r.basis === "tone" && (
+                <p className="event-caveat" data-testid="event-tone-note">{TONE_TODAY_TEXT}</p>
               )}
               <ol className="event-steps">
                 {r.steps.map((s, i) => (
@@ -211,7 +214,13 @@ function Outcome({ e, r, sources }: { e: EventExplainer; r: EventReading; source
           Read against a proxy, {withUnits(ex.value, ex.units)} ({ex.proxy_rule}): a {ex.note}.
         </p>
       )}
-      {ex && ex.basis === "none" && ex.note && <p className="quiet-line" data-testid="event-basis">Not read against anything: {ex.note}.</p>}
+      {ex && r.basis === "none" && ex.note && <p className="quiet-line" data-testid="event-basis">Not read against anything: {ex.note}.</p>}
+      {/* Like the consensus, the tone comes before the reading it is the basis of. */}
+      {r.tone && (
+        <p data-testid="event-tone">
+          <strong>Tone, as the news read it: {DIRECTION_WORDS[r.tone.direction]}.</strong> <Quote q={r.tone} sources={sources} />
+        </p>
+      )}
       {d?.label && (
         <p data-testid="event-direction">
           <strong>{capFirst(d.label)}</strong>{d.reading && d.reading !== d.label ? <>: {d.reading}</> : null}
@@ -225,11 +234,6 @@ function Outcome({ e, r, sources }: { e: EventExplainer; r: EventReading; source
       )}
       {r.guidance && (
         <p className="quiet-line" data-testid="event-guidance-note">{GUIDANCE_NOTE}</p>
-      )}
-      {r.tone && (
-        <p data-testid="event-tone">
-          <strong>Tone, as the news read it: {DIRECTION_WORDS[r.tone.direction]}.</strong> <Quote q={r.tone} sources={sources} />
-        </p>
       )}
     </>
   );
