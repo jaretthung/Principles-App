@@ -1654,3 +1654,48 @@ html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources)
 }
 .pc-gap > p { margin: 0; }
 .pc-gap > p + p { margin-top: var(--space-1); }
+
+/* ---------- Events today: what was released, how it came out, opening into the panel ---------- */
+.events-band { margin-top: var(--space-5); }
+.events-band__head > * + * { margin-top: var(--space-1); }
+.events-band__sub { color: var(--ink-2); }
+.events-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; border-top: 1px solid var(--rule); }
+.event-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.event-row__name { font-weight: 600; }
+.event-row__when { color: var(--ink-2); font-size: var(--step--1); text-align: right; }
+.event-row__line { grid-column: 1 / -1; max-width: 75ch; }
+.event-row__label { font-weight: 600; }
+.event-row__basis, .event-row[data-state="withheld"] .event-row__line,
+.event-row[data-state="pending"] .event-row__line { color: var(--ink-2); }
+@media (max-width: 30rem) {
+  .event-row { grid-template-columns: minmax(0, 1fr); }
+  .event-row__when { text-align: left; }
+}
+.events-moves { margin-top: var(--space-3); }
+.events-moves table { margin-top: var(--space-2); }
+
+.event-detail > * + * { margin-top: var(--space-4); }
+.event-detail h3 { font-size: var(--step-0); }
+.event-detail section > * + * { margin-top: var(--space-2); }
+.event-detail__when { color: var(--ink-2); margin-top: var(--space-1) !important; }
+.event-facts { display: grid; gap: var(--space-2); margin: 0; }
+.event-facts dt { font-weight: 600; font-size: var(--step--1); color: var(--ink-2); }
+.event-facts dd { margin: 0; }
+.event-watch { margin: 0; padding-left: 1.1rem; }
+.event-steps { margin: 0; padding-left: 1.4rem; display: grid; gap: var(--space-2); }
+.event-step__text { display: block; }
+.event-step__today { display: block; color: var(--ink-2); font-size: var(--step--1); }
+.event-step__verdict { color: var(--ink); font-weight: 600; }
+.event-caveat {
+  border-left: 2px dashed var(--rule-strong);
+  padding-left: var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+.event-table { width: 100%; }

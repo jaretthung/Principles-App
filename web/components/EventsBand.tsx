@@ -1,0 +1,88 @@
+import Link from "next/link";
+import type { EventExplainers } from "@/lib/types";
+import { num } from "@/lib/format";
+import {
+  capFirst, eventHref, headlineOutcome, moveText, rowState, swingsText,
+} from "@/lib/events";
+
+/**
+ * Events today: each event that moved prices today, what came out and how it
+ * read against its basis (the pack's words), opening into the panel. The day's
+ * moves are shown here once: every event on the day shares them, so they
+ * never sit under one event.
+ */
+export function EventsBand({ section, date }: { section: EventExplainers; date: string }) {
+  const items = section.items;
+  return (
+    <section className="events-band" aria-labelledby="events-title" data-testid="events-band">
+      <div className="events-band__head">
+        <h2 id="events-title">Events today</h2>
+        <p className="events-band__sub">{capFirst(section.label)}.</p>
+      </div>
+      {items.length === 0 ? (
+        <p className="quiet-line" data-testid="events-note">{capFirst(section.note ?? "No event reacted today")}.</p>
+      ) : (
+        <ul className="events-list" data-testid="events-list">
+          {items.map((e) => {
+            const state = rowState(e);
+            const outcome = headlineOutcome(e);
+            const label = e.direction?.label;
+            return (
+              <li key={e.id} className="event-row" data-state={state} data-testid="event-row" data-event={e.id}>
+                <Link id={`event-${e.id}`} className="event-row__name" href={eventHref(date, e)} scroll={false} data-panel-link="">{e.name}</Link>
+                <span className="event-row__when">
+                  {e.when ?? "time not given"}
+                  {state === "pending" && <>, reacts next session</>}
+                </span>
+                {state === "withheld" ? (
+                  <span className="event-row__line">Not shown: {e.withheld_reason ?? "it did not pass the checks"}.</span>
+                ) : (label || outcome) && (
+                  <span className="event-row__line">
+                    {label && <span className="event-row__label" data-testid="event-label">{capFirst(label)}</span>}
+                    {label && outcome && ": "}
+                    {outcome && <span className="event-row__outcome" data-testid="event-outcome">{outcome}</span>}
+                    {e.expectations?.basis === "proxy" && e.expectations.note && (
+                      <span className="event-row__basis"> ({e.expectations.note})</span>
+                    )}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {(section.more_earnings ?? 0) > 0 && (
+        <p className="quiet-line" data-testid="more-earnings">
+          {num(section.more_earnings!, 0)} more company {section.more_earnings === 1 ? "result" : "results"} today, not listed.
+        </p>
+      )}
+      {section.day_moves && section.day_moves.rows.length > 0 && items.length > 0 && (
+        <details className="events-moves" data-testid="day-moves">
+          <summary>{capFirst(section.day_moves.label)}</summary>
+          <table>
+            <caption className="visually-hidden">
+              {capFirst(section.day_moves.label)}{section.day_moves.window ? `, ${section.day_moves.window}` : ""}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Instrument</th>
+                <th scope="col" className="n">Move</th>
+                <th scope="col" className="n">Usual daily swings</th>
+              </tr>
+            </thead>
+            <tbody>
+              {section.day_moves.rows.map((r) => (
+                <tr key={r.instrument}>
+                  <th scope="row">{r.instrument_name && r.instrument_name !== r.instrument ? `${r.instrument_name} (${r.instrument})` : r.instrument}</th>
+                  <td className="n num">{moveText(r)}</td>
+                  <td className="n num">{swingsText(r)?.replace(/ usual daily swings?$/, "") ?? "n/a"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {section.day_moves.window && <p className="quiet-line">From the {section.day_moves.window}.</p>}
+        </details>
+      )}
+    </section>
+  );
+}

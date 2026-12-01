@@ -27,8 +27,14 @@ import { NewsCoverageLine } from "@/components/NewsCoverage";
 import { KeyNumbers } from "@/components/KeyNumbers";
 import { SectionNav } from "@/components/SectionNav";
 import { VerdictMark } from "@/components/VerdictMark";
+import { EventsBand } from "@/components/EventsBand";
+import { EventDetail } from "@/components/EventDetail";
+import { explainersOf, isEventId } from "@/lib/events";
 
-type Props = { params: Promise<{ date: string }>; searchParams: Promise<{ card?: string | string[]; ref?: string | string[]; case?: string | string[] }> };
+type Props = {
+  params: Promise<{ date: string }>;
+  searchParams: Promise<{ card?: string | string[]; ref?: string | string[]; case?: string | string[]; event?: string | string[] }>;
+};
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -79,7 +85,10 @@ export default async function DayPage({ params, searchParams }: Props) {
 
   // At most one panel, from the URL. An unknown id opens nothing.
   const cardParam = one(sp.card);
-  const refParam = cardParam ? undefined : one(sp.ref);
+  const explainers = explainersOf(pack);
+  const eventParam = cardParam ? undefined : one(sp.event);
+  const openEvent = isEventId(eventParam) ? explainers?.items.find((e) => e.id === eventParam) : undefined;
+  const refParam = cardParam || openEvent ? undefined : one(sp.ref);
   const openCard = cardParam ? pack.cards.findIndex((c) => cardId(c) === cardParam) : -1;
   // The open card's past cases, researched later: read only for the card on screen.
   const studies = await readCaseStudies(openCard >= 0 ? pack.cards[openCard]!.past_cases?.items ?? [] : []);
@@ -132,6 +141,10 @@ export default async function DayPage({ params, searchParams }: Props) {
 
       {/* A gap today changes how SPY reads, so it comes before the cards. */}
       <BenchmarkNotice benchmark={pack.benchmark} date={date} place="top" />
+
+      {/* What was released today and how it came out: the news a reader has before a call, so never held back.
+          Only on a day an event reacted: a line saying none did is not worth pushing the cards down. */}
+      {explainers && explainers.items.length > 0 && <EventsBand section={explainers} date={date} />}
 
       <section aria-labelledby="cards-title" data-testid="cards" className="day-cards">
         <div className="cards-head">
@@ -193,6 +206,12 @@ export default async function DayPage({ params, searchParams }: Props) {
               enabled: liveMode,
             }}
           />
+        </DetailPanel>
+      )}
+      {openEvent && explainers && (
+        <DetailPanel key={`event-${openEvent.id}`} closeHref={dayHref} returnTo={`event-${openEvent.id}`}
+          label={`Event ${explainers.items.indexOf(openEvent) + 1} of ${explainers.items.length}`}>
+          <EventDetail e={openEvent} section={explainers} />
         </DetailPanel>
       )}
       {openRef && (
