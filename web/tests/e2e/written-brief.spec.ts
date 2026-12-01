@@ -179,6 +179,38 @@ test("on 2023-12-19 each card says how it sat with the day, and a reported cause
   await expectNoA11yViolations(page);
 });
 
+test("a card leads with its cause and the news behind it, linked, above the move and the evidence", async ({ page }) => {
+  const date = "2023-12-19";
+  const r = briefOf(date);
+  // A card whose cause was reported and cites a source.
+  const w = r.cards.find((c) => c.basis === "reported" && c.reported.some((s) => s.format === "source"))!;
+  const first = w.reported.find((s) => s.format === "source")!.value as number;
+  const src = r.sources[first - 1]!;
+
+  // The tile: the brief's title, the cause and where it was reported, then the move.
+  await page.goto(`/days/${date}`);
+  const tile = page.locator(`article.tile[data-card-id="${w.id}"]`);
+  const tileOrder = await tile.evaluate((t) =>
+    ["[data-testid=card-takeaway]", "[data-testid=cause-line]", "[data-testid=tile-sources]", "[data-testid=card-figures]"]
+      .map((sel) => [...t.querySelectorAll("*")].indexOf(t.querySelector(sel)!)));
+  expect(tileOrder.every((i) => i >= 0)).toBe(true);
+  expect([...tileOrder].sort((a, b) => a - b)).toEqual(tileOrder);
+  if (src.publisher) await expect(tile.getByTestId("tile-sources")).toContainText(src.publisher);
+
+  // The panel: the title, why with the reported cause and its sources linked, then history, then the move.
+  const panel = await panelFor(page, date, w.id);
+  await expect(panel.getByTestId("cause-sources").getByRole("link", { name: `“${src.title}”` })).toHaveAttribute("href", src.url);
+  const order = await page.evaluate(() => {
+    const all = [...document.querySelectorAll("dialog *")];
+    const at = (sel: string) => all.indexOf(document.querySelector(`dialog ${sel}`)!);
+    return ["[data-testid=card-takeaway]", "[data-testid=reported]", "[data-testid=cause-sources]", "[data-testid=past-cases]",
+      "[data-testid=similar-trigger]", "[data-testid=card-numbers]"].map(at);
+  });
+  expect(order.every((i) => i >= 0)).toBe(true);
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
+  await expectNoA11yViolations(page);
+});
+
 test("a brief code wrote without the model says so above its headline, with the reason", async ({ page }) => {
   const r = briefOf("2024-12-03");
   expect([r.written_by, r.fallback_reason]).toEqual(["code", "guard"]);

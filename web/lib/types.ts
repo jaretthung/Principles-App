@@ -58,6 +58,75 @@ export interface Card {
   similar_trigger?: SimilarTrigger | null;
   /** Same-day coincidences, code-only (analyst/schema/cause_candidates.md). Absent in older packs. */
   cause_candidates?: CardCandidates | null;
+  /** Two years of closes, with the card's own past cases marked (analyst/schema/past_cases.md). */
+  chart?: CardChart | null;
+  /** Single past cases like today's move, each with its path (analyst/schema/past_cases.md). */
+  past_cases?: PastCases | null;
+}
+
+export interface CardChart {
+  dates: string[];
+  closes: number[];
+  /** Dates of the card's own past cases that fall on the chart. */
+  markers: string[];
+}
+
+/** A price path around a day: cumulative % from the prior close at each session offset. */
+export interface CaseWindow {
+  offsets: number[];
+  pct: (number | null)[];
+  swings: (number | null)[];
+  benchmark_pct?: (number | null)[] | null;
+  complete: boolean;
+  sessions_after: number;
+}
+
+/** The day's event on a past case. On earnings days within about two years, the EPS against the estimate. */
+export interface CaseEvent {
+  event_key: string;
+  name: string;
+  date: string;
+  time_et?: string | null;
+  eps_actual?: number | null;
+  eps_estimate?: number | null;
+  /** "beat" | "missed" | "inline", against the source named in `estimate_source`. */
+  direction?: string | null;
+  estimate_source?: string | null;
+  reaction?: string | null;
+}
+
+export interface PastCase {
+  label: string;
+  ticker: string;
+  relation: "own" | "industry_peer" | "sector_peer" | "fund_stand_in" | string;
+  group: string | null;
+  date: string;
+  move: { return: number; z: number; benchmark: string | null; benchmark_return: number | null; net_return: number | null };
+  market_day: boolean;
+  spy_z?: number | null;
+  /** Null on a day over about two years old means "not known", not "no event". */
+  event: CaseEvent | null;
+  outcome: {
+    pending: boolean;
+    swings_1: number | null;
+    swings_5: number | null;
+    swings_20: number | null;
+    follow: boolean;
+    give_back: boolean;
+  };
+  window: CaseWindow;
+  /** Filled from the research table later; null until then. */
+  cause: unknown;
+  cause_status: string;
+}
+
+export interface PastCases {
+  label: string;
+  rule: string;
+  units: { chart?: string; outcome?: string; window?: string };
+  items: PastCase[];
+  today: CaseWindow;
+  note: string | null;
 }
 
 /** One same-day candidate: an event or a peer's move. Never an explanation. */

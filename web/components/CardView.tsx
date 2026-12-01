@@ -7,13 +7,14 @@ import { explanationFor } from "@/lib/explanation";
 
 import { Explanation } from "./Explanation";
 import { SimilarTrigger } from "./SimilarTrigger";
+import { PastCases } from "./PastCases";
 import { SplitBar } from "./SplitBar";
 import { Segments } from "./Segments";
 import { WrittenWhy } from "./WrittenBrief";
 import { ROBUST_Z_ID } from "./Glance";
 import { YourCall, type YourCallProps } from "./YourCall";
 import { WhyGate } from "./WhyGate";
-import type { WrittenCard, WrittenSource } from "@/lib/written";
+import { sourcesCited, type WrittenCard, type WrittenSource } from "@/lib/written";
 
 const SHOWN_MEMBERS = 8;
 
@@ -53,9 +54,19 @@ function Figures({ card, r }: { card: Card; r: Rarity }) {
   );
 }
 
+/** Where the cause was reported, by publisher, as plain text: the tile's only link is its name. */
+function reportedBy(card: WrittenCard, sources: WrittenSource[]): string | null {
+  const cited = sourcesCited([card.reported, card.channel, card.reading], sources);
+  const names = [...new Set(cited.map((c) => c.source.publisher?.trim()).filter((p): p is string => !!p))];
+  if (names.length === 0) return cited.length > 0 ? `${num(cited.length, 0)} ${cited.length === 1 ? "source" : "sources"}` : null;
+  const shown = names.slice(0, 2);
+  const more = names.length - shown.length;
+  return `From ${shown.join(more > 0 ? ", " : " and ")}${more > 0 ? ` and ${num(more, 0)} more` : ""}`;
+}
+
 /**
- * One flagged move as a tile: name, the move, how rare, the gist and a
- * one-line cause. The name is a link to the card's own URL, and its hit
+ * One flagged move as a tile: name, the gist, a one-line cause and where it
+ * was reported, then the move and how rare it was. The name is a link to the card's own URL, and its hit
  * area covers the tile; nothing else in the tile is interactive, so the
  * tile reads as one control and never nests links.
  */
@@ -64,6 +75,7 @@ export function CardTile({ card, rank, written, withheld = false, date }: CardPr
   const r = rarityOf(card);
   const name = cardName(card);
   const line = causeLine(card, written?.card, withheld);
+  const from = written && line.kind !== "candidate" && line.kind !== "none" ? reportedBy(written.card, written.sources) : null;
   return (
     <article className="tile card" id={id} aria-labelledby={`${id}-title`} data-card-id={cardId(card)}>
       <div className="card__head">
@@ -73,22 +85,34 @@ export function CardTile({ card, rank, written, withheld = false, date }: CardPr
       <h3 id={`${id}-title`} className="tile__name">
         <Link className="tile__link" href={cardHref(date, card)} scroll={false} data-panel-link="">{name}</Link>
       </h3>
-      <Figures card={card} r={r} />
       <p className="card__takeaway" data-testid="card-takeaway">
         {written ? plainText(written.card.title) : describe(card.lead, name)}
       </p>
       <CauseLineView line={line} />
+      {from && <p className="card__sources" data-testid="tile-sources">{from}</p>}
+      <Figures card={card} r={r} />
     </article>
   );
 }
 
 /**
- * Everything a card has, in the detail panel: what happened and how rare,
- * why (the brief's cause, then same-day candidates under their label),
- * what moved with it, where the move came from, and what followed similar
- * days. The headings start at h2, the panel's own.
+ * Everything a card has, in the detail panel. The cause comes first: the
+ * brief's title for the card, why it moved and the news behind it, linked,
+ * then same-day candidates. Then history: the closest past days one by one on
+ * a chart, and what followed every matching day. Then the move and how rare it
+ * was, your call, and the evidence: what moved with it, and how much was the
+ * market and how much its own. The headings start at h2, the panel's own.
+ *
+ * With "hide the explanation" on, the cause's place shows the bar that holds
+ * it back, and the evidence waits quietly behind a second gate that opens
+ * with the first. History stays in view: it is a base rate for the call.
  */
-export function CardDetail({ card, rank, status, written, withheld = false, date, call }: CardProps & { date: string; call?: YourCallProps }) {
+export function CardDetail({ card, rank, status, written, withheld = false, date, call, caseParam }: CardProps & {
+  date: string;
+  call?: YourCallProps;
+  /** ?case=: the past case chosen on the chart. */
+  caseParam?: string | null;
+}) {
   const id = `detail-${cardId(card)}`;
   const lead = card.lead;
   const r = rarityOf(card);
@@ -104,28 +128,9 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         <span className="chip">{card.label}</span>
       </div>
       <h2 id="panel-title" tabIndex={-1}>{name}</h2>
-      <Figures card={card} r={r} />
-
-      {written ? (
-        <>
-          <p className="card__takeaway" data-testid="card-takeaway"><Segments segs={written.card.title} sources={written.sources} /></p>
-          <p className="card__what" data-testid="what-happened">
-            <Segments segs={written.card.what_happened} sources={written.sources} />
-          </p>
-          <p className="card__rarity"><span className="card__z">{robustZ} {z(lead.z)}.</span></p>
-        </>
-      ) : (
-        <>
-          <p className="card__what" data-testid="what-happened">{describe(lead, name)}</p>
-          <p className="card__rarity">
-            {r.text}.{" "}
-            <span className="card__z">{robustZ} {z(lead.z)}.</span>
-          </p>
-        </>
+      {written && (
+        <p className="card__takeaway" data-testid="card-takeaway"><Segments segs={written.card.title} sources={written.sources} /></p>
       )}
-
-      {/* Your call: a guess before the explanation, which can wait behind it. */}
-      {call && <YourCall {...call} />}
 
       <WhyGate date={date} revealKey={cardId(card)}>
         {written ? (
@@ -150,7 +155,57 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             {cands.peerNote && <p className="quiet-line" data-testid="peer-note">{cands.peerNote}</p>}
           </section>
         )}
+      </WhyGate>
 
+      {/*
+        History: the closest past days one by one, then what followed every
+        matching day. These are base rates, what a forecaster should use, so
+        they show even while today's explanation is held back for a call.
+      */}
+      {(card.past_cases || card.similar_trigger) && (
+        <div className="card__history" data-testid="card-history">
+          {card.past_cases && (
+            <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam} />
+          )}
+          {card.similar_trigger && (
+            <SimilarTrigger
+              trigger={card.similar_trigger}
+              subject={name}
+              check={card.check}
+              headingId={`${id}-trigger`}
+              context={relationOf(card, card.similar_trigger) === "context"}
+              flagMeasures={typeset(card.flag_measures)}
+              afterChart={Boolean(card.past_cases?.items.length)}
+            />
+          )}
+        </div>
+      )}
+
+      <section className="card__numbers" aria-labelledby={`${id}-move`} data-testid="card-numbers">
+        <h3 id={`${id}-move`}>The move</h3>
+        <Figures card={card} r={r} />
+        {written ? (
+          <>
+            <p className="card__what" data-testid="what-happened">
+              <Segments segs={written.card.what_happened} sources={written.sources} />
+            </p>
+            <p className="card__rarity"><span className="card__z">{robustZ} {z(lead.z)}.</span></p>
+          </>
+        ) : (
+          <>
+            <p className="card__what" data-testid="what-happened">{describe(lead, name)}</p>
+            <p className="card__rarity">
+              {r.text}.{" "}
+              <span className="card__z">{robustZ} {z(lead.z)}.</span>
+            </p>
+          </>
+        )}
+      </section>
+
+      {/* Your call. With the explanation held back, it is the way to open it. */}
+      {call && <YourCall {...call} />}
+
+      <WhyGate date={date} revealKey={cardId(card)} bar={false}>
         {others.length > 0 && (
           <div className="members">
             <p className="members__label">
@@ -180,17 +235,6 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           />
         )}
 
-        {/* Room after this for the price chart with past cases marked, when the pack carries it. */}
-        {card.similar_trigger && (
-          <SimilarTrigger
-            trigger={card.similar_trigger}
-            subject={name}
-            check={card.check}
-            headingId={`${id}-trigger`}
-            context={relationOf(card, card.similar_trigger) === "context"}
-            flagMeasures={typeset(card.flag_measures)}
-          />
-        )}
       </WhyGate>
     </article>
   );
