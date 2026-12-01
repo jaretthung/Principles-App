@@ -731,6 +731,31 @@ def cmd_alfred(a, s) -> int:
     return 0
 
 
+def cmd_earnprobe(a, s) -> int:
+    """Read-only probe: how far back EODHD and Finnhub serve EPS actuals and estimates (about 4 calls; nothing
+    stored). Writes reports/earnprobe.json."""
+    from .data import earnprobe as ep
+    from .data import eodhd, finnhub
+
+    res: dict = {"names": list(ep.NAMES)}
+    try:
+        raw = eodhd.earnings_calendar([f"{t}.US" for t in ep.NAMES], s.eodhd_key, ep.EODHD_FROM)
+        res["eodhd"] = ep.summarise(ep.eodhd_rows(raw))
+    except Exception as e:  # noqa: BLE001 - a refused endpoint is the answer
+        res["eodhd"] = {"error": f"{type(e).__name__}: {e}"}
+    fin = {}
+    for start, end in ep.FINNHUB_WINDOWS:
+        try:
+            fin[start[:4]] = ep.summarise(ep.finnhub_rows(finnhub.earnings(s.finnhub_key, start, end, set(ep.NAMES))))
+        except Exception as e:  # noqa: BLE001 - report and keep probing
+            fin[start[:4]] = {"error": f"{type(e).__name__}: {e}"}
+    res["finnhub"] = fin
+    print(json.dumps(res, indent=1))
+    Path(a.reports).mkdir(parents=True, exist_ok=True)
+    (Path(a.reports) / "earnprobe.json").write_text(json.dumps(res, indent=1) + "\n")
+    return 0
+
+
 def cmd_evaluate(a, s):
     """Score drafts (DIR/<date>.draft.json, optional DIR/<date>.search_urls.json) on the fixed days. No model."""
     from .brief import evaluate
@@ -1135,6 +1160,10 @@ def main(argv: list[str] | None = None) -> int:
     al.add_argument("--n", type=int, default=12, help="release dates per series")
     al.add_argument("--reports", default="reports")
     al.set_defaults(fn=cmd_alfred)
+    ep = sub.add_parser("earnprobe", help="probe: how far back EODHD and Finnhub serve EPS actuals and estimates "
+                                          "(read-only, about 4 calls)")
+    ep.add_argument("--reports", default="reports")
+    ep.set_defaults(fn=cmd_earnprobe)
 
     ev = sub.add_parser("evaluate", help="score writer drafts on the fixed evaluation days (no model)")
     ev.add_argument("drafts", help="a directory of <date>.draft.json files")
