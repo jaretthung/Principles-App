@@ -6,7 +6,7 @@ import json
 from types import SimpleNamespace as NS
 
 import pytest
-from test_send import FakeClient, _msg, _text
+from test_send import FakeClient, _msg, _Stream, _text
 
 from mca import store as st
 from mca.brief import cost, nightly, send, writer
@@ -115,6 +115,21 @@ def _research(url):
     return [paused, done]
 
 
+class _CheckedClient(FakeClient):
+    """The fake client, and after the replies run out, the independent check's answer to the items it was sent:
+    every claim supported, no paragraph flagged."""
+
+    def _stream(self, **kw):
+        if self.replies:
+            return super()._stream(**kw)
+        self.sent.append(kw)
+        items = json.loads(kw["messages"][0]["content"].removeprefix("<items>\n").removesuffix("\n</items>"))
+        body = {"claims": [{"id": c["id"], "verdict": "supported"} for c in items["claims"]],
+                "paragraphs": [{"id": p["id"], "compares_with_expectation": False, "contradicts_direction": False}
+                               for p in items["paragraphs"]]}
+        return _Stream(_msg([_text(json.dumps(body))], model="claude-haiku-5-5", input_tokens=900, output_tokens=200))
+
+
 @pytest.mark.parametrize("on", [True, False])
 def test_the_nightly_writer_stores_brief_draft_5_with_the_pages_values_or_draft_4_when_off(tmp_path, crash, on):
     crash.completeness = {"complete": True, "reasons": []}
@@ -127,17 +142,19 @@ def test_the_nightly_writer_stores_brief_draft_5_with_the_pages_values_or_draft_
     path.write_text(json.dumps(stored))
     pack = s.load_pack(day)
     draft = _draft(pack) if on else sample_draft(pack)
-    client = FakeClient([*_research(EXAMPLE_SOURCE["url"]), _msg([_text(json.dumps(draft))])])
+    client = _CheckedClient([*_research(EXAMPLE_SOURCE["url"]), _msg([_text(json.dumps(draft))])])
     out = nightly.run(s, day, lambda: client, now="2026-12-02T23:30:00Z", explainers=on)
     assert out["action"] == "model" and out["ok"], (out.get("usage", {}).get("fallback_reason"), out.get("error"), [a.get("problems") for a in (out.get("result") or {}).get("write", {}).get("attempts", [])])
-    research, write = client.sent[0], client.sent[-1]
+    research, write = client.sent[0], client.sent[2]
     brief = json.loads((tmp_path / "results" / f"{day}.brief.json").read_text())
     if not on:
         assert brief["draft"]["version"] == VERSION_GIST and "explainers" not in brief["rendered"]
         assert "event_explainers" not in json.dumps(research) + json.dumps(write)
         return
     assert brief["draft"]["version"] == VERSION_EXPLAINERS
-    assert out["validator"]["sourced"]["cpi-x"]["consensus"] == CONSENSUS     # the quote was found in its passage
+    assert out["validator"]["sourced"]["cpi-x"]["consensus"] == CONSENSUS     # found in its passage, then checked
+    assert len(client.sent) == 4 and client.sent[3]["model"] == "claude-haiku-5-5"
+    assert out["validator"]["verifier"]["ok"]
     code = brief["rendered"]["explainers"][0]["code"]
     assert code["basis"] == "consensus" and code["direction"]["word"] == "above"
     assert out["result"]["explainers_plan"]["used"] and out["result"]["version"] == VERSION_EXPLAINERS
