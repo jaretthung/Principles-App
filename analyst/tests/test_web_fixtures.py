@@ -59,6 +59,13 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     mod.main()
     v5_committed = json.loads((FIXTURE.parent / "rendered-briefs-v5.json").read_text())
     v5_fresh = json.loads((tmp_path / "rendered-briefs-v5.json").read_text())
+    # Its pack hashes are over raw floats, like briefs.json's: each is checked for its form and against its own
+    # rendered page (the same pack), never against the recomputed value (a CI runner can differ in a float's
+    # last digit).
+    for b in v5_committed["briefs"]:
+        assert HASH.match(b["pack_hash"]) and b["rendered"]["pack_hash"] == b["pack_hash"], b["case"]
+    _mask_hashes(v5_committed)
+    _mask_hashes(v5_fresh)
     assert not same_up_to_float_noise(v5_committed, v5_fresh), "web/fixtures/rendered-briefs-v5.json is stale"
     _check_v5(v5_fresh)
     ex_committed = json.loads((FIXTURE.parent / "event-explainers.json").read_text())
