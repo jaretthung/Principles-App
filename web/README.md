@@ -349,8 +349,10 @@ Beside the brief, from the data pack:
   match, so a row for an earlier version of the pack never shows. It is a
   later note at the end of "The move" ("Timed later, from bars published after
   the brief, on Oct 12, 2024, 7:02 a.m. ET." and the new timing), or, when
-  the bars never came, "Intraday bars for this move were never published, so
-  its timing could not be checked later." The brief's cause checked against
+  the bars were still not there, "Intraday bars for this move were still not
+  available two sessions later, so its timing could not be checked." and the
+  run's reason (the job writes this for a failed fetch too, so it never says
+  the bars were not published). The brief's cause checked against
   the new timing sits with the explanation, behind the same gate, and only
   beside a written cause. The pack and the brief's words never change. The
   read never fails the page: a missing table, a refused read or a thrown
