@@ -240,6 +240,15 @@ describe("library: claims not on tonight's board", () => {
     expect(splitReason("KeyError: 'DFII10'")).toEqual({ head: "KeyError: 'DFII10'", items: [] });
     expect(splitReason("history not backfilled yet: A starts 2010-01-04, expected 2003-01-02; B not stored, expected from 1996-01-01").items)
       .toEqual(["A starts Jan 4, 2010, expected Jan 2, 2003", "B not stored, expected from Jan 1, 1996"]);
+    // The analyst's further item forms: two dates, or a bare year, read as written.
+    expect(splitReason(
+      "history not backfilled yet: SAHM last value 2024-11-01, expected within 5 sessions of added 2024-12-03; "
+      + "ICSA first prints end 2023-06-30, expected within 10 days of added 2024-12-03; PAYEMS first prints in 2009: 4, expected at least 12",
+    ).items).toEqual([
+      "SAHM last value Nov 1, 2024, expected within 5 sessions of added Dec 3, 2024",
+      "ICSA first prints end Jun 30, 2023, expected within 10 days of added Dec 3, 2024",
+      "PAYEMS first prints in 2009: 4, expected at least 12",
+    ]);
   });
 });
 
