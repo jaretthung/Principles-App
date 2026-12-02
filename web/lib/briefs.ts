@@ -122,6 +122,23 @@ export async function listBriefs(verdict?: Verdict): Promise<BriefSummary[]> {
   return verdict ? all.filter((b) => b.verdict === verdict) : all;
 }
 
+/**
+ * The newest trading day with a brief, or null when there is none: where `/`
+ * and the "Today" link go. Live, it reads one date and nothing else.
+ */
+export async function newestBriefDate(): Promise<string | null> {
+  await requireReader();
+  if (dataSource() === "supabase") {
+    const { createClient } = await import("./supabase/server");
+    const db = await createClient();
+    const { data, error } = await db.from("briefs").select("date").order("date", { ascending: false }).limit(1);
+    if (error) throw new Error(`Could not load the newest day: ${error.message}`);
+    const d = (data as { date?: unknown }[] | null)?.[0]?.date;
+    return typeof d === "string" ? d : null;
+  }
+  return (await fixtureBriefs())[0]?.date ?? null;
+}
+
 /** One day's brief, or null if there is none for that date. */
 export async function getBrief(date: string): Promise<Brief | null> {
   await requireReader();

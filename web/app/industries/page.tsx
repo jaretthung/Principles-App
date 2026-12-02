@@ -179,8 +179,7 @@ export default async function IndustriesPage({ searchParams }: Props) {
   const [read, briefs] = await Promise.all([readIndustries(), listBriefs()]);
   const latest = briefs[0]?.date ?? null;
   return (
-    <div className="industries">
-      <p className="crumb"><Link href="/days">All trading days</Link></p>
+    <div className="industries wide">
       <h1>Industries and commodities</h1>
       {read.state !== "ok" ? (
         <p className="quiet-line" data-testid="industries-unavailable">Tonight’s board isn’t available.</p>

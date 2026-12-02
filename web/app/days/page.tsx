@@ -37,7 +37,7 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
   const rows = await listBriefs(verdict);
 
   return (
-    <>
+    <div className="days-page wide">
       <div className="day-head">
         <h1>Trading days</h1>
         <p className="chance-sub">
@@ -106,6 +106,6 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
           </table>
         </ScrollBox>
       )}
-    </>
+    </div>
   );
 }

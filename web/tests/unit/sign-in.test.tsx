@@ -170,6 +170,36 @@ describe("the gate (lib/auth.ts)", () => {
     expect(from).not.toHaveBeenCalled();
   });
 
+  it("the newest day, for / and the Today link: fixtures, live (one date, nothing else), and never before the gate", async () => {
+    process.env = { ...saved, MCA_DATA_SOURCE: "fixtures" };
+    let m = await import("@/lib/briefs");
+    await expect(m.newestBriefDate()).resolves.toBe("2024-12-03");
+
+    vi.resetModules();
+    process.env = { ...saved, ...LIVE };
+    getClaims.mockResolvedValue({ data: { claims: { sub: "u1", email: "me@example.com" } }, error: null });
+    const calls: unknown[][] = [];
+    const q = {
+      select: (...a: unknown[]) => { calls.push(["select", ...a]); return q; },
+      order: (...a: unknown[]) => { calls.push(["order", ...a]); return q; },
+      limit: (...a: unknown[]) => { calls.push(["limit", ...a]); return Promise.resolve({ data: [{ date: "2026-12-01" }], error: null }); },
+    };
+    from.mockImplementation((t: string) => { calls.push(["from", t]); return q; });
+    m = await import("@/lib/briefs");
+    await expect(m.newestBriefDate()).resolves.toBe("2026-12-01");
+    expect(calls).toEqual([["from", "briefs"], ["select", "date"], ["order", "date", { ascending: false }], ["limit", 1]]);
+
+    q.limit = () => Promise.resolve({ data: [], error: null });
+    await expect(m.newestBriefDate()).resolves.toBeNull();
+
+    vi.resetModules();
+    from.mockReset();
+    getClaims.mockResolvedValue({ data: null, error: null });
+    m = await import("@/lib/briefs");
+    await expect(m.newestBriefDate()).rejects.toBeInstanceOf(Redirect);
+    expect(from).not.toHaveBeenCalled();
+  });
+
   it("with a broken setting, reads nothing and falls back to nothing", async () => {
     process.env = { ...saved, MCA_DATA_SOURCE: "supabase", NODE_ENV: "production" };
     const { listBriefs } = await import("@/lib/briefs");

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { A11Y_TAGS } from "./a11y";
 import invalid from "../../fixtures/rendered-briefs-invalid.json" with { type: "json" };
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 
@@ -14,7 +15,7 @@ const SERVERS = [
 async function expectNoA11yViolations(page: Page) {
   // Let a detail panel finish sliding in: mid-fade, text is measured at part opacity.
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
