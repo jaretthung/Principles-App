@@ -1895,3 +1895,6 @@ html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources)
 @media (max-width: 47.99rem) {
   .funds th.fund { position: sticky; left: 0; z-index: 1; background: var(--paper); padding-right: var(--space-3); min-width: 8rem; max-width: 9.5rem; }
 }
+.not-yet { padding-left: 0; list-style: none; display: grid; gap: var(--space-2); }
+.not-yet__name { font-weight: 600; }
+.not-yet .quiet-line { display: block; }

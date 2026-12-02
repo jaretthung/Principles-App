@@ -3,7 +3,7 @@ import Link from "next/link";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { readLibrary } from "@/lib/boards-read";
-import { claimsByTheme, type Claim } from "@/lib/library";
+import { claimsByTheme, missingClaims, type Claim } from "@/lib/library";
 import { longDate } from "@/lib/format";
 import { DetailPanel } from "@/components/DetailPanel";
 import { PanelLinks } from "@/components/PanelLinks";
@@ -43,6 +43,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
   const all = groups.flatMap((g) => g.claims);
   const scored = groups.map((g) => ({ ...g, claims: g.claims.filter((c) => c.v.kind === "forward") })).filter((g) => g.claims.length > 0);
   const watched = all.filter((c) => c.v.kind !== "forward");
+  const missing = missingClaims(lib.value.versions, board);
   const firedNote = board?.triggered_note ?? "fired";
   const open: Claim | undefined = claimParam ? all.find((c) => c.v.id === claimParam && c.v.kind === "forward") : undefined;
 
@@ -97,8 +98,20 @@ export default async function PrinciplesPage({ searchParams }: Props) {
         </section>
       )}
 
-      {(board?.missing ?? []).map((m) => (
-        <p key={m.id} className="quiet-line" data-testid="library-missing">{m.id}: not on tonight’s board, {m.reason}.</p>
+      {missing.notYet.length > 0 && (
+        <section className="library__theme" aria-labelledby="not-yet-title" data-testid="library-not-yet">
+          <h2 id="not-yet-title">Not scored yet</h2>
+          <p className="quiet-line">In the library, but with no history to score until it is filled in.</p>
+          <ul className="not-yet">
+            {missing.notYet.map((m) => (
+              <li key={m.id} data-claim={m.id}><span className="not-yet__name">{m.name}</span> <span className="quiet-line">{m.reason[0]!.toUpperCase() + m.reason.slice(1)}.</span></li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {missing.offBoard.map((m) => (
+        <p key={m.id} className="quiet-line" data-testid="library-missing">{m.id}: not on tonight’s board, {m.reason.replace(/\.$/, "")}.</p>
       ))}
 
       {open && (

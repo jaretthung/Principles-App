@@ -4,7 +4,7 @@ import lib from "@/fixtures/library.json";
 import packs from "@/fixtures/briefs.json";
 import { ClaimDetail, ClaimRow, TonightBlock, WatchRow } from "@/components/Library";
 import {
-  SINCE_LABEL, claimText, claimsByTheme, firing, historyLabel, moveText, panelView, pickBoard, revisedText, triggerResult,
+  SINCE_LABEL, claimText, claimsByTheme, firing, missingClaims, historyLabel, moveText, panelView, pickBoard, revisedText, triggerResult,
   type BoardRow, type Claim, type ForwardEntry, type LibraryBoard, type LibraryVersion, type Panel,
 } from "@/lib/library";
 
@@ -197,5 +197,25 @@ describe("library: the claim in full", () => {
     const t = text(renderToStaticMarkup(<WatchRow claim={c} />));
     expect(t).toContain("Claim: ");
     expect(t).not.toMatch(/went the expected way|Base rate/);
+  });
+});
+
+describe("library: claims not on tonight's board", () => {
+  it("a claim with no library version yet is not scored yet, named from the board's words only", () => {
+    const b = {
+      ...board,
+      missing: [
+        { id: "new_claim", reason: "history not backfilled yet: DFII10 starts 2003.", statement: "Real yields up, gold down." },
+        { id: "bare_claim", reason: "history not backfilled yet: waiting on the run" },
+        { id: "claims_up_2y_down", reason: "DGS2 not stored yet" },
+      ],
+    };
+    const m = missingClaims(versions, b);
+    expect(m.notYet).toEqual([
+      { id: "new_claim", name: "Claim: Real yields up, gold down.", reason: "history not backfilled yet: DFII10 starts 2003" },
+      { id: "bare_claim", name: "bare_claim", reason: "history not backfilled yet: waiting on the run" },
+    ]);
+    expect(m.offBoard.map((x) => x.id)).toEqual(["claims_up_2y_down"]);
+    expect(missingClaims(versions, null)).toEqual({ notYet: [], offBoard: [] });
   });
 });

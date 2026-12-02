@@ -123,8 +123,11 @@ export interface LibraryBoard {
   triggered?: string[] | null;
   due?: string[] | null;
   entries: Entry[];
-  missing?: { id: string; reason: string }[] | null;
+  missing?: MissingClaim[] | null;
 }
+
+/** A claim left off tonight's board, with why; a claim not yet backfilled may also carry its words. */
+export interface MissingClaim { id: string; reason: string; statement?: string | null; label?: string | null }
 
 /** A stored board row: (date, pack_hash) is its key. */
 export interface BoardRow<B> { date: string; pack_hash: string; version: string; board: B; computed_at?: string | null }
@@ -193,6 +196,27 @@ export function claimsByTheme(versions: LibraryVersion[], board: LibraryBoard | 
   for (const list of groups.values()) list.sort((a, b) => at(a) - at(b));
   const order = [...THEME_ORDER, ...[...groups.keys()].filter((t) => !THEME_ORDER.includes(t))];
   return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? t }, claims: groups.get(t)! }));
+}
+
+/**
+ * The board's missing claims, split: those with no current library version
+ * (their history isn't backfilled yet, so nothing can be scored) and those the
+ * library has but tonight's board left out.
+ */
+export function missingClaims(versions: LibraryVersion[], board: LibraryBoard | null): {
+  notYet: { id: string; name: string; reason: string }[]; offBoard: MissingClaim[];
+} {
+  const current = new Set(versions.filter((v) => v.superseded_by == null).map((v) => v.id));
+  const all = (board?.missing ?? []).filter((m) => m && typeof m.id === "string" && typeof m.reason === "string");
+  return {
+    notYet: all.filter((m) => !current.has(m.id)).map((m) => ({
+      id: m.id,
+      // The claim's own words when the board gives them, else its label, else its id: nothing is made up.
+      name: m.statement?.trim() ? claimText({ statement: m.statement }) : m.label?.trim() || m.id,
+      reason: m.reason.trim().replace(/\.$/, ""),
+    })),
+    offBoard: all.filter((m) => current.has(m.id)),
+  };
 }
 
 /** "Claim: …" always leads; the stored statement is the claim's words. */
