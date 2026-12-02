@@ -52,7 +52,11 @@ items". Alpha Vantage does not say which basis it uses.
     never writes them, in a dry run and a write alike. The rule is skipped for a name whose first stored price is
     the first date in the stored history, because there the history does not show when it listed. Every run
     prints, and keeps under `listing_cut` in `reports/earnbackfill.json`, the tracked names the rule applies to,
-    with the date through which their reports are left out. `--limit 0` makes no call and shows only that list.
+    with the date through which their reports are left out, and under each name the stored rows the rule hides
+    (`listing_hidden`). Expected: ARM 2023-09-14, PLTR 2020-09-30 and REAL 2019-06-28, one each, and none for any
+    other name; a name with more had its prices start late for another reason (a gap, or a spin-off the provider
+    reports quarters for before its listing), and is looked at before more names are loaded. `--limit 0` makes no
+    call and shows only these lists.
 
 ## Needed from the build session (files this change does not edit)
 

@@ -1037,6 +1037,18 @@ def cmd_earnbackfill(a, s) -> int:
     print("listing cut (tracked names whose first stored price is later than the history's first date; their "
           "reports through the date shown are left out): "
           + (", ".join(f"{t} through {d}" for t, d in res["listing_cut"].items()) or "none"))
+    # The stored rows the rule hides, per name in the cut: expected only the listing-day rows (one each).
+    hidden = store.listing_hidden() if hasattr(store, "listing_hidden") else None
+    res["listing_hidden"] = {t: [] for t in res["listing_cut"]}
+    if hidden is not None and not hidden.empty:
+        tk = hidden["event_key"].astype(str).str.split(":", n=1).str[1]
+        for t, d in sorted(zip(tk, pd.to_datetime(hidden["date"]).dt.date.astype(str), strict=True)):
+            if t in res["listing_hidden"]:
+                res["listing_hidden"][t].append(d)
+    for t, cut_day in res["listing_cut"].items():
+        days = res["listing_hidden"][t]
+        print(f"  {t}: cut {cut_day}; hides {len(days)} stored row{'' if len(days) == 1 else 's'}"
+              + (f": {', '.join(days)}" if days else ""))
     res["asof"], res["written"] = str(asof.date()), 0
     res["timing_from"] = year
     res["timing"] = decisions

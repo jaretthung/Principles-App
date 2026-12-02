@@ -58,6 +58,7 @@ class Store(Protocol):
     def macro_sources(self, prefix: str) -> dict[str, set[str]]: ...
     def stored_events(self) -> pd.DataFrame: ...
     def listing_cut(self) -> dict[str, pd.Timestamp]: ...
+    def listing_hidden(self) -> pd.DataFrame: ...
     def instruments(self, industry: bool = False) -> pd.DataFrame: ...
     def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame: ...
     def load_panel(self, start: str | None = None, intraday_day=None, industry: bool = False) -> Panel: ...
@@ -256,6 +257,14 @@ def without_listing_rows(events: pd.DataFrame, cut: dict[str, pd.Timestamp]) -> 
     last = pd.to_datetime(tk.map(cut))
     drop = last.notna() & (pd.to_datetime(events["date"]).dt.normalize() <= last)
     return events[~drop.to_numpy()]
+
+
+def listing_rows(events: pd.DataFrame, cut: dict[str, pd.Timestamp]) -> pd.DataFrame:
+    """The rows without_listing_rows leaves out, for checking what the rule hides (cli earnbackfill)."""
+    if events is None or events.empty or not cut or "event_key" not in events.columns:
+        return events.iloc[0:0] if events is not None else pd.DataFrame()
+    kept = without_listing_rows(events, cut)
+    return events[~events.index.isin(kept.index)]
 
 
 def build_panel(prices: pd.DataFrame, macro: pd.DataFrame, meta: pd.DataFrame, events: pd.DataFrame,
@@ -477,9 +486,15 @@ class CacheStore:
 
     def stored_events(self) -> pd.DataFrame:
         """The stored company results (EARNINGS:* rows), without loading prices."""
+        return without_listing_rows(self._earnings_rows(), self.listing_cut()).reset_index(drop=True)
+
+    def _earnings_rows(self) -> pd.DataFrame:
         ev = self._read("events", ["id", *EVENT_COLS])
-        ev = ev[ev["event_key"].astype(str).str.startswith("EARNINGS:")]
-        return without_listing_rows(ev, self.listing_cut()).reset_index(drop=True)
+        return ev[ev["event_key"].astype(str).str.startswith("EARNINGS:")].reset_index(drop=True)
+
+    def listing_hidden(self) -> pd.DataFrame:
+        """The stored EARNINGS:* rows the listing rule leaves out of every reader."""
+        return listing_rows(self._earnings_rows(), self.listing_cut()).reset_index(drop=True)
 
     def listing_cut(self) -> dict[str, pd.Timestamp]:
         """listing_cut over the stored prices."""
@@ -905,9 +920,15 @@ class PgStore:
     def stored_events(self) -> pd.DataFrame:
         """The stored company results (EARNINGS:* rows), without loading prices, less each name's listing-day rows
         (listing_cut)."""
-        ev = self._frame(f"select id, {', '.join(EVENT_COLS)} from calendar_events "
-                         "where event_key like 'EARNINGS:%%'")
-        return without_listing_rows(ev, self.listing_cut()).reset_index(drop=True)
+        return without_listing_rows(self._earnings_rows(), self.listing_cut()).reset_index(drop=True)
+
+    def _earnings_rows(self) -> pd.DataFrame:
+        return self._frame(f"select id, {', '.join(EVENT_COLS)} from calendar_events "
+                           "where event_key like 'EARNINGS:%%'")
+
+    def listing_hidden(self) -> pd.DataFrame:
+        """The stored EARNINGS:* rows the listing rule leaves out of every reader."""
+        return listing_rows(self._earnings_rows(), self.listing_cut()).reset_index(drop=True)
 
     def listing_cut(self) -> dict[str, pd.Timestamp]:
         """listing_cut over each instrument's first two stored price dates (two index reads per instrument)."""

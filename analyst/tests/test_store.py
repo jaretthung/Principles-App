@@ -846,6 +846,7 @@ def _check_listing_day_rows(store):
 
     assert store.listing_cut() == {"NEW": days[5]}                 # the session after NEW's first price
     assert got(store.stored_events()) == want
+    assert got(store.listing_hidden()) == {("EARNINGS:NEW", days[4])}   # what the rule hides, for checking
     assert got(store.load_panel().events) == want
     # A panel loaded from a later start does not take its first date for anyone's listing.
     assert got(store.load_panel(start=str(days[6].date())).events) == want
