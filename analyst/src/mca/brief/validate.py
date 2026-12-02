@@ -432,7 +432,10 @@ _MOVE_WORDS = (r"(?:rose|rises?|risen|rising|fell|falls?|fallen|falling|jump(?:e
                r"rall(?:ied|ies|y|ying)|tumbl(?:ed|es|e|ing)|surg(?:ed|es|e|ing)|plung(?:ed|es|e|ing)|"
                r"slip(?:ped|s|ping)?|soar(?:ed|s|ing)?|advanc(?:ed|es|ing)|declin(?:ed|es|ing)|lost|added|"
                r"rebound(?:ed|s|ing)?|higher|lower|outperform\w*|underperform\w*)")
-_BETWEEN = r"(?:\s+(?:\w+ly|was|were|is|are|had|has|have|also|then|later))?"
+# "ended", "closed", "finished", with "down" or "up" after it, lead to a move too ("Hilton ended 2% lower",
+# "Hilton closed down 2%") (the reviewer, 2026-12-02); "Hilton closed the deal" passes.
+_BETWEEN = (r"(?:\s+(?:\w+ly|was|were|is|are|had|has|have|also|then|later|"
+            r"(?:ended|closed|finished)(?:\s+(?:down|up))?))?")
 _PCT = r"[+\-−]?\d[\d.,]*\s?(?:%|percent\b)"
 
 

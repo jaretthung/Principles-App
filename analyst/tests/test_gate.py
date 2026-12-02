@@ -130,29 +130,32 @@ def test_daily_yml_uses_the_gate_and_its_entries():
     steps = re.split(r"\n      - ", after)[1:]
     # A catch-up of a day already saved complete does nothing more: no brief, no cases, no scoring.
     noop = "!(steps.gate.outputs.catchup == 'true' && steps.work.outputs.saved_before == 'true')"
-    # The retime of the last 2 sessions' cards (jobs.retime) comes after the day's save, on its own, with its own
-    # 5-minute limit (the reviewer, 2026-12-02): slow bar calls never hold up the save, its failure never fails
-    # the run, it takes the gate's day, and it gets no model key.
+    # The save, then the writer directly after it.
     assert "id: work" in steps[2]
-    assert "mca retime --sessions 2 --today \"$DAY\"" in steps[3] and "continue-on-error: true" in steps[3]
-    assert "timeout-minutes: 5" in steps[3] and "DAY: ${{ steps.gate.outputs.day }}" in steps[3]
-    assert "ANTHROPIC_API_KEY" not in steps[3]
-    assert [i for i, st in enumerate(steps) if noop in st] == [4, 5, 6]
+    assert "run: .venv/bin/mca $MCA_ARGS" in steps[2] and "MCA_ARGS: ${{ steps.gate.outputs.args }}" in steps[2]
+    assert [i for i, st in enumerate(steps) if noop in st] == [3, 4, 5]
     assert [("go == 'true'" in st, "always()" in st) for st in steps] == [
         (False, False), (False, False), (True, False), (True, False), (True, False), (True, False), (True, False),
         (True, True), (False, True)]
     # the writer: only when the switch is on, and only that step sees the key
-    assert "vars.MCA_WRITER == 'on'" in steps[4] and "--nightly" in steps[4]
+    assert "vars.MCA_WRITER == 'on'" in steps[3] and "--nightly" in steps[3]
     # it runs when the save step failed too (the last entry's incomplete day still gets its brief by code)
-    assert "!cancelled()" in steps[4]
+    assert "!cancelled()" in steps[3]
     # past-case research: after the brief, only when its own switch is on, and only then with the key
-    assert "vars.MCA_CASES == 'on'" in steps[5] and "mca cases \"$DAY\" --nightly" in steps[5]
-    assert "vars.MCA_CASES == 'on' && secrets.ANTHROPIC_API_KEY" in steps[5] and "!cancelled()" in steps[5]
-    assert [i for i, st in enumerate(steps) if "ANTHROPIC_API_KEY" in st] == [4, 5]
+    assert "vars.MCA_CASES == 'on'" in steps[4] and "mca cases \"$DAY\" --nightly" in steps[4]
+    assert "vars.MCA_CASES == 'on' && secrets.ANTHROPIC_API_KEY" in steps[4] and "!cancelled()" in steps[4]
+    assert [i for i, st in enumerate(steps) if "ANTHROPIC_API_KEY" in st] == [3, 4]
     assert "secrets.ANTHROPIC_API_KEY" not in text.split("Write the brief", 1)[0]
     # scoring the owner's views and principles: after the brief, also when the save failed, no model key
-    assert "run: .venv/bin/mca learn" in steps[6] and "!cancelled()" in steps[6]
-    assert "run: .venv/bin/mca $MCA_ARGS" in steps[2] and "MCA_ARGS: ${{ steps.gate.outputs.args }}" in steps[2]
+    assert "run: .venv/bin/mca learn" in steps[5] and "!cancelled()" in steps[5]
+    # The retime of the last 2 sessions' cards (jobs.retime) is the last of the work, after scoring and before
+    # the artifact and the watchdog, with its own 5-minute limit (the reviewer, 2026-12-02): slow bar calls
+    # never take time from the save, the brief, cases or scoring; its failure never fails the run; it takes the
+    # gate's day and gets no model key.
+    assert "mca retime --sessions 2 --today \"$DAY\"" in steps[6] and "continue-on-error: true" in steps[6]
+    assert "timeout-minutes: 5" in steps[6] and "DAY: ${{ steps.gate.outputs.day }}" in steps[6]
+    assert "!cancelled()" in steps[6]
+    assert "actions/upload-artifact" in steps[7]
     assert "run: .venv/bin/mca watchdog $WATCH_ARGS" in steps[-1]
     assert "WATCH_ARGS: ${{ steps.gate.outputs.watch_args }}" in steps[-1]
     assert "TZ=America/New_York" not in text   # the old shell gate is gone

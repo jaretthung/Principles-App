@@ -1180,10 +1180,13 @@ def test_a_held_back_ticker_that_is_a_word_counts_only_when_tagged_and_a_move_by
     assert errs("HLT-linked bonds were quiet.", hlt) == []   # "-" ends no ticker now
     # B6: the first word right before a move fails; in passing, or apart from the move, it passes
     for text in ("Hilton fell 2% on its ex-dividend day.", "Hilton's shares slid.", "Hilton stock dropped 2%.",
-                 "Hilton was lower after the open.", "Hilton sharply underperformed."):
+                 "Hilton was lower after the open.", "Hilton sharply underperformed.",
+                 "Hilton ended 2% lower.", "Hilton closed down 2%.", "Hilton finished higher.",
+                 "Hilton closed up 1.5% on the day."):
         assert errs(text, hlt) == ["held_back_name"], text
     for text in ("Hotel stocks, Hilton among them, rose.", "Hilton hosted an investor day.",
-                 "Hilton hosted an investor day. Hotels rose 1%."):
+                 "Hilton hosted an investor day. Hotels rose 1%.", "Hilton closed the sale of a hotel.",
+                 "Hilton finished its investor day."):
         assert errs(text, hlt) == [], text
     # a common word leading a held-back company's name is ordinary prose (the reviewer, 2026-12-02)
     common = {"NWSA": "News Corporation", "DLTR": "Dollar Tree, Inc.", "EQR": "Equity Residential",
