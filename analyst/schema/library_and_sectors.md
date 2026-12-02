@@ -766,3 +766,25 @@ The planner moved these into the (iii)+(iv) push, so the migration draft and the
 - **A fund target's missing close inside a window.** The engine (`analogs.forward_returns`, which is shared and
   golden-tested) counts the window over the fund's own closes, so the window ends one session later. Only a close
   missing at the trigger itself makes the trigger `unscored`. This is left as it is.
+
+## Build notes (step v)
+
+- **Nightly, `mca boards --today "$DAY"`** (`mca/boards.py`). It is the step after the retime in `daily.yml`, last
+  of the work. It has `continue-on-error`, a 5-minute limit and no model key, and `test_gate` pins its place.
+  - Nothing is written for a day not saved complete, or before migration 1400.
+  - The day's first prints are appended from the pack's own surprise table: the same ALFRED reading, with no extra
+    request.
+  - Both boards are then written once for (day, pack_hash), from `load_panel(industry=True)`.
+  - Each part is isolated: a failure is logged and the others still run. The pack and its hash are unchanged
+    (tested).
+- **By hand (manual.yml), in this order, dispatched by the planner:**
+  1. `probe-industries --day D`: read-only, one bulk request.
+  2. `industry-history`, then `industry-history --write`: the 16 funds' lookup rows and history (16 EODHD calls)
+     and DFII10, SAHMREALTIME and DFEDTAR (3 FRED calls). Stored values are never changed.
+  3. `firstprints`, then `firstprints --write`: ALFRED, one request per series per year from 1996, so about 31 × 4
+     free calls. Stored ones are kept.
+  4. `library-versions`, then `library-versions --write`. Each version's history is frozen at `added` and written
+     once, so this runs only after steps 2 and 3. It is never nightly. It also sets `superseded_by` on an older
+     version when a newer one is added.
+- **Before the backfills,** the nightly boards still write. Entries whose series are not stored yet (the surprise
+  entries, the JETS, KRE and XHB targets) are listed under the board's `missing`.

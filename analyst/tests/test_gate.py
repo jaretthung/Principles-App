@@ -136,7 +136,7 @@ def test_daily_yml_uses_the_gate_and_its_entries():
     assert [i for i, st in enumerate(steps) if noop in st] == [3, 4, 5]
     assert [("go == 'true'" in st, "always()" in st) for st in steps] == [
         (False, False), (False, False), (True, False), (True, False), (True, False), (True, False), (True, False),
-        (True, True), (False, True)]
+        (True, False), (True, True), (False, True)]
     # the writer: only when the switch is on, and only that step sees the key
     assert "vars.MCA_WRITER == 'on'" in steps[3] and "--nightly" in steps[3]
     # it runs when the save step failed too (the last entry's incomplete day still gets its brief by code)
@@ -155,7 +155,11 @@ def test_daily_yml_uses_the_gate_and_its_entries():
     assert "mca retime --sessions 2 --today \"$DAY\"" in steps[6] and "continue-on-error: true" in steps[6]
     assert "timeout-minutes: 5" in steps[6] and "DAY: ${{ steps.gate.outputs.day }}" in steps[6]
     assert "!cancelled()" in steps[6]
-    assert "actions/upload-artifact" in steps[7]
+    # The boards (boards.run): after the retime, last of the work, with the same isolation and no model key.
+    assert "mca boards --today \"$DAY\"" in steps[7] and "continue-on-error: true" in steps[7]
+    assert "timeout-minutes: 5" in steps[7] and "!cancelled()" in steps[7]
+    assert "DAY: ${{ steps.gate.outputs.day }}" in steps[7]
+    assert "actions/upload-artifact" in steps[8]
     assert "run: .venv/bin/mca watchdog $WATCH_ARGS" in steps[-1]
     assert "WATCH_ARGS: ${{ steps.gate.outputs.watch_args }}" in steps[-1]
     assert "TZ=America/New_York" not in text   # the old shell gate is gone

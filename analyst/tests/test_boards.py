@@ -1,0 +1,236 @@
+"""The nightly boards step and the library's one-off tasks (mca/boards.py; migration 1400; step v)."""
+
+import json
+
+import pandas as pd
+import pytest
+from test_jobs import _booted, fake_sources  # noqa: F401 - fake_sources is a fixture
+
+from mca import boards, industries, jobs, library
+from mca.brief import pack_hash
+from mca.data import eodhd, fred
+from mca.data.http import SourceError
+from mca.library_sample import with_industries
+from mca.store import CacheStore, PgStore
+from mca.universe import INDUSTRY_FUNDS
+
+
+@pytest.fixture(scope="module")
+def world(market):
+    return with_industries(market[0])
+
+
+@pytest.fixture()
+def panel(world):
+    return world
+
+
+def _saved(tmp_path, monkeypatch, world):
+    s, store = _booted(tmp_path, monkeypatch)
+    day = world.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "complete"
+    return s, store, day
+
+
+# ---------------------------------------------------------------- the nightly step
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_both_boards_are_written_once_for_the_days_pack_and_the_pack_is_untouched(tmp_path, world, monkeypatch):
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    before = json.dumps(store.load_pack(day), sort_keys=True)
+    h = store.stored_pack_hash(day)
+    out = boards.run(s, store, day, log_fn=lambda *_: None)
+    assert out["library_board"] is True and out["industry_board"] is True
+    lib, ind = store.stored_board("library_board", day), store.stored_board("industry_board", day)
+    assert lib["pack_hash"] == h == lib["board"]["pack_hash"] and lib["version"] == library.VERSION
+    assert ind["board"]["asof"] == str(day) and ind["version"] == industries.VERSION
+    assert {f["ticker"] for f in ind["board"]["funds"]} >= {i.ticker for i in INDUSTRY_FUNDS}
+    # The pack's first prints are appended, as the pack read them.
+    items = [i for i in store.load_pack(day)["surprises"]["items"] if i.get("first_print") is not None]
+    fps = store.stored_first_prints()
+    assert out["first_prints"] == len(items) > 0
+    for it in items:
+        row = fps[it["series"]].set_index("released").loc[pd.Timestamp(it["released"])]
+        assert row["value"] == it["first_print"] and row["observed"] == pd.Timestamp(it["observed"])
+    # A re-run keeps the first snapshot and adds nothing.
+    again = boards.run(s, store, day, log_fn=lambda *_: None)
+    assert again["library_board"] is False and again["industry_board"] is False and again["first_prints"] == 0
+    assert json.dumps(store.load_pack(day), sort_keys=True) == before and store.stored_pack_hash(day) == h
+    assert pack_hash(store.load_pack(day)) == h
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_one_board_failing_does_not_stop_the_other(tmp_path, world, monkeypatch):
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    monkeypatch.setattr(industries, "board", lambda *a, **k: 1 / 0)
+    issues, logged = [], []
+    out = boards.run(s, store, day, logged.append, issues)
+    assert out["library_board"] is True and out["industry_board"] is None
+    assert store.stored_board("industry_board", day) is None and issues == ["industry board: ZeroDivisionError"]
+    assert any("industry board failed" in m for m in logged)
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_no_board_for_a_day_not_saved_complete(tmp_path, world, monkeypatch):
+    s, store = _booted(tmp_path, monkeypatch)
+    day = world.dates[-4].date()
+    assert boards.run(s, store, day, log_fn=lambda *_: None)["note"] == "day not saved"
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda *a, **k: (_ for _ in ()).throw(SourceError("down")))
+    jobs.run_daily(s, store, day, None, log_fn=lambda *_: None)
+    assert store.day_status(day) == "incomplete"
+    assert boards.run(s, store, day, log_fn=lambda *_: None)["note"] == "day incomplete"
+    assert store.stored_board("library_board", day) is None
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_redone_day_gets_a_new_board_and_the_old_one_stays(tmp_path, world, monkeypatch):
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    boards.run(s, store, day, log_fn=lambda *_: None)
+    old = store.stored_pack_hash(day)
+    (store.root / "results" / f"{day}.pack_hash").write_text("sha256:redone")
+    assert boards.run(s, store, day, log_fn=lambda *_: None)["industry_board"] is True
+    assert store.stored_board("industry_board", day)["pack_hash"] == "sha256:redone"
+    assert store.stored_board("industry_board", day, old)["pack_hash"] == old
+
+
+def test_the_cli_step_never_fails_the_run(tmp_path, monkeypatch, capsys):
+    from mca import cli
+
+    monkeypatch.setattr(boards, "run", lambda *a, **k: a[4].append("x: Boom"))
+    monkeypatch.setattr(cli, "_store", lambda s: CacheStore(tmp_path))
+    assert cli.cmd_boards(type("A", (), {"today": "2026-12-08"})(), None) == 0
+    assert "issues: x: Boom" in capsys.readouterr().out
+
+
+def test_pack_first_prints_reads_the_surprise_items():
+    pack = {"surprises": {"items": [
+        {"series": "CPILFESL", "observed": "2026-10-01", "released": "2026-11-13", "first_print": 0.31},
+        {"series": "PAYEMS", "observed": "2026-10-01", "released": "2026-11-07", "first_print": None}]}}
+    assert boards.pack_first_prints(pack) == [{"series": "CPILFESL", "release_date": "2026-11-13",
+                                               "period": "2026-10-01", "value": 0.31, "vintage_date": "2026-11-13"}]
+    assert boards.pack_first_prints({}) == []
+
+
+# ---------------------------------------------------------------- one-off tasks
+
+
+def _alfred(sid, year):
+    """A made-up ALFRED: one new monthly observation first published on the 12th of each month, never revised."""
+    out = []
+    for m in range(1, 13):
+        rel = pd.Timestamp(year, m, 12)
+        obs = (rel - pd.DateOffset(months=1)).replace(day=1)
+        end = (rel + pd.DateOffset(months=1) - pd.Timedelta(days=1)).date()
+        for k in range(3):   # the vintage dated `rel` holds the new observation and the two before it
+            o = (obs - pd.DateOffset(months=k)).date()
+            out.append({"date": str(o), "realtime_start": str(max(rel.date(), pd.Timestamp(year, 1, 1).date())),
+                        "realtime_end": str(end), "value": str(100 + o.year * 12 + o.month)})
+    return out
+
+
+def test_first_print_backfill_is_written_once(tmp_path):
+    store = CacheStore(tmp_path)
+    s = type("S", (), {"fred_key": "x"})()
+    logged = []
+    n = boards.backfill_first_prints(s, store, write=False, start="2020-01-01", series=["CPILFESL"], fetch=_alfred,
+                                     log_fn=logged.append, today=pd.Timestamp("2021-12-31").date())
+    assert n == 24 and store.stored_first_prints() == {}
+    assert boards.backfill_first_prints(s, store, write=True, start="2020-01-01", series=["CPILFESL"], fetch=_alfred,
+                                        log_fn=logged.append, today=pd.Timestamp("2021-12-31").date()) == 24
+    fp = store.stored_first_prints()["CPILFESL"]
+    assert len(fp) == 24 and fp["released"].iloc[0] == pd.Timestamp("2020-01-12")
+    assert fp["observed"].iloc[0] == pd.Timestamp("2019-12-01")
+    assert boards.backfill_first_prints(s, store, write=True, start="2020-01-01", series=["CPILFESL"], fetch=_alfred,
+                                        log_fn=logged.append, today=pd.Timestamp("2021-12-31").date()) == 0
+
+
+def test_surprise_series_are_the_libraries():
+    assert boards.surprise_series() == ["CPILFESL", "ICSA", "PAYEMS", "RSAFS"]
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_library_versions_dry_run_then_written_once_and_superseded(tmp_path, world, monkeypatch):
+    _, store = _booted(tmp_path, monkeypatch)
+    new = boards.library_versions(store, write=False, log_fn=lambda *_: None)
+    assert len(new) == 25 and store.stored_library_versions() == {}
+    boards.library_versions(store, write=True, log_fn=lambda *_: None)
+    assert len(store.stored_library_versions()) == 25
+    assert boards.library_versions(store, write=True, log_fn=lambda *_: None) == []
+    entries = library.load()
+    v2 = dict(entries[0], version=2)
+    monkeypatch.setattr(library, "load", lambda path=None: [*entries, v2])
+    got = boards.library_versions(store, write=True, log_fn=lambda *_: None)
+    assert [(r["id"], r["version"]) for r in got] == [(v2["id"], 2)]
+    assert store.stored_library_versions()[(v2["id"], 1)]["superseded_by"] == 2
+
+
+def test_industry_history_backfill(tmp_path, world, monkeypatch):
+    store = CacheStore(tmp_path)
+    s = type("S", (), {"eodhd_key": "x", "fred_key": "x"})()
+
+    def history(sym, key, start=None, end=None):
+        t = sym.split(".")[0]
+        c = world.close[t].dropna()
+        return pd.DataFrame({"open": c, "high": c, "low": c, "close": c, "adj_close": c, "volume": 1.0})
+
+    monkeypatch.setattr(eodhd, "history", history)
+    monkeypatch.setattr(fred, "series", lambda sid, key, start=None: pd.Series(
+        [1.0, 2.0], index=pd.to_datetime(["2008-01-02", "2008-01-03"]), name=sid))
+    got = boards.industry_history(s, store, write=False, log_fn=lambda *_: None)
+    assert set(got["prices"]) == {i.ticker for i in INDUSTRY_FUNDS} and store.instruments(industry=True).empty
+    boards.industry_history(s, store, write=True, log_fn=lambda *_: None)
+    meta = store.instruments(industry=True)
+    assert set(meta.index) == {i.ticker for i in INDUSTRY_FUNDS} and store.instruments().empty
+    assert meta.at["KRE", "stands_for"] == "Regional banks" and meta.at["KRE", "exchange"] == "US"
+    assert store.macro_stored(["DFII10", "SAHMREALTIME", "DFEDTAR"]) == {"DFII10", "SAHMREALTIME", "DFEDTAR"}
+    again = boards.industry_history(s, store, write=True, log_fn=lambda *_: None)
+    assert all(v[2] == 0 for v in again["macro"].values())       # stored values are never changed
+
+
+def test_probe_industries_reads_one_bulk_file(monkeypatch):
+    calls = []
+    day = pd.Timestamp("2026-12-08")
+
+    def bulk(key, d):
+        calls.append(d)
+        return pd.DataFrame({"date": [day, day - pd.Timedelta(days=1)], "close": [61.2, 10.0],
+                             "volume": [1e6, 2e5]}, index=["KRE", "JETS"])
+
+    monkeypatch.setattr(eodhd, "bulk_last_day", bulk)
+    out = boards.probe_industries(type("S", (), {"eodhd_key": "x"})(), "2026-12-08", log_fn=lambda *_: None)
+    assert len(calls) == 1 and len(out) == 16
+    by = {r["ticker"]: r for r in out}
+    assert by["KRE"]["row_dated_day"] and by["KRE"]["close"] == 61.2
+    assert not by["JETS"]["row_dated_day"] and not by["HACK"]["row_dated_day"]
+
+
+# ---------------------------------------------------------------- Postgres
+
+
+def test_pg_store_round_trips_the_library_tables(pg_url):
+    import psycopg
+
+    s = PgStore(pg_url)
+    assert s.has_library_tables()
+    with psycopg.connect(pg_url, autocommit=True) as c:
+        c.execute("insert into briefs (date, data_pack, text_plain, pack_hash) values ('2026-12-08', '{}', '', 'h1')")
+    row = {"date": "2026-12-08", "pack_hash": "h1", "version": "industries/1", "board": {"asof": "2026-12-08"}}
+    assert s.save_board("industry_board", row) is True and s.save_board("industry_board", row) is False
+    got = s.stored_board("industry_board", "2026-12-08")
+    assert got["board"] == {"asof": "2026-12-08"} and got["computed_at"] is not None
+    assert s.stored_board("library_board", "2026-12-08") is None
+    fp = [{"series": "ICSA", "release_date": "2026-12-04", "period": "2026-11-29", "value": 221000.0,
+           "vintage_date": "2026-12-04"}]
+    assert s.save_first_prints(fp) == 1 and s.save_first_prints(fp) == 0
+    assert s.stored_first_prints()["ICSA"]["value"].tolist() == [221000.0]
+    e = library.load()
+    tracker = next(x for x in e if x["kind"] == "tracker")
+    vr = library.version_row(tracker, e, None) | {"engine_version": library.VERSION}
+    assert s.save_library_version(vr) is True and s.save_library_version(vr) is False
+    assert s.save_library_version(vr | {"version": 2}) is True
+    assert s.supersede_library_version(tracker["id"], 1, 2) is True
+    assert s.supersede_library_version(tracker["id"], 1, 2) is False
+    assert s.stored_library_versions()[(tracker["id"], 1)]["superseded_by"] == 2
+    s.close()

@@ -1,0 +1,228 @@
+"""The nightly boards step and the library's one-off tasks (analyst/schema/library_and_sectors.md, step v).
+
+Nightly, `mca boards --today DAY`, last of the work (after retime): for a day saved complete, the day's first
+prints are appended from the pack's own surprise table (no extra request), then the principles board and the
+industries board are each written once for (day, pack_hash). Each part is isolated: one failing is logged and the
+others still run. Nothing here touches the pack, its hash, the brief or the save's exit status; no model is called.
+
+By hand, dispatched by the planner (manual.yml):
+- `industry-history [--write]`: the 16 industry funds' lookup rows and full price history (16 EODHD calls), and the
+  full FRED history of DFII10, SAHMREALTIME and DFEDTAR (3 calls). Stored values are never changed.
+- `firstprints [--write] [--start YYYY-MM-DD]`: the first prints of the library's surprise series from ALFRED, one
+  request per series per year. Stored ones are kept.
+- `library-versions [--write]`: library_versions rows, each history frozen at its `added`. Run after both
+  backfills: a version is written once, so a history computed before them would stay short for good.
+- `probe-industries --day D`: one bulk request; whether each fund has a row dated D. Writes nothing.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pandas as pd
+
+from . import industries, library, surprises
+from .config import Settings
+from .data import eodhd, fred
+from .data.http import SourceError
+from .panel import HISTORY_ONLY_SERIES
+from .store import Store, macro_long, prices_long
+from .universe import INDUSTRY_FUNDS, industry_meta
+
+FIRST_PRINT_START = "1996-01-01"     # the backfill's start: 8 trailing years of sizes before the panel's 2005
+BOARD_ONLY_HISTORY = ("DFII10", "SAHMREALTIME", *HISTORY_ONLY_SERIES)
+
+
+def surprise_series(entries: list[dict] | None = None) -> list[str]:
+    """The series the library's `surprise:` conditions read."""
+    out = []
+    for e in library.current(entries if entries is not None else library.load()):
+        for c in (e.get("test_spec") or {}).get("conditions", []):
+            if c["series"].startswith("surprise:"):
+                out.append(c["series"].split(":", 1)[1])
+    return sorted(set(out))
+
+
+def pack_first_prints(pack: dict) -> list[dict]:
+    """The day's first prints as the pack's surprise table read them (ALFRED's vintage dated the release day), as
+    release_first_prints rows. The library and the pack therefore agree on every first print."""
+    out = []
+    for it in (pack.get("surprises") or {}).get("items") or []:
+        if it.get("first_print") is None or not it.get("released") or not it.get("observed"):
+            continue
+        out.append({"series": it["series"], "release_date": it["released"], "period": it["observed"],
+                    "value": float(it["first_print"]), "vintage_date": it["released"]})
+    return out
+
+
+def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None = None) -> dict:
+    """The nightly step for `day`. Returns what was written; a part that fails is logged and listed in `issues`."""
+    from .jobs import stored_held_back
+
+    issues = issues if issues is not None else []
+    day = pd.Timestamp(day).date()
+    done: dict = {"day": str(day), "first_prints": 0, "library_board": None, "industry_board": None}
+    if not store.has_library_tables():
+        log_fn("boards: the library tables are not there yet (migration 1400); nothing done")
+        return done | {"note": "no tables"}
+    status = store.day_status(day)
+    if status != "complete":
+        log_fn(f"boards {day}: the day is {status or 'not saved'}; a board is written only for a day saved complete")
+        return done | {"note": f"day {status or 'not saved'}"}
+    pack, h = store.load_pack(day), store.stored_pack_hash(day)
+    if not pack or not h:
+        log_fn(f"boards {day}: no stored pack_hash; nothing written")
+        return done | {"note": "no pack_hash"}
+
+    def part(name, fn):
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001 - one part failing never stops the others
+            log_fn(f"boards {day} {name}: failed: {type(e).__name__}: {e}")
+            issues.append(f"{name}: {type(e).__name__}")
+            return None
+
+    done["first_prints"] = part("first prints", lambda: store.save_first_prints(pack_first_prints(pack))) or 0
+    panel = part("panel", lambda: store.load_panel(industry=True))
+    if panel is None:
+        return done
+    asof = pd.Timestamp(day)
+    if asof not in panel.dates:
+        log_fn(f"boards {day}: the day is not in the stored prices; nothing written")
+        return done | {"note": "day not in prices"}
+
+    def lib():
+        entries = library.load()
+        b = library.board(entries, panel.asof(asof), h, store.stored_first_prints())
+        return store.save_board("library_board", {"date": day, "pack_hash": h, "version": library.VERSION,
+                                                  "board": b})
+
+    def ind():
+        b = industries.board(panel, asof, h, held_back=stored_held_back(pack))
+        return store.save_board("industry_board", {"date": day, "pack_hash": h, "version": industries.VERSION,
+                                                   "board": b})
+
+    done["library_board"] = part("library board", lib)
+    done["industry_board"] = part("industry board", ind)
+    log_fn(f"boards {day}: first prints +{done['first_prints']}; library board "
+           f"{_said(done['library_board'])}; industry board {_said(done['industry_board'])}")
+    return done
+
+
+def _said(v) -> str:
+    return "written" if v is True else "kept (already stored for this pack)" if v is False else "failed"
+
+
+# ---------------------------------------------------------------- one-off tasks, by hand
+
+
+def library_versions(store: Store, write: bool = False, log_fn=print) -> list[dict]:
+    """The version rows not yet stored (each history frozen at `added`), and superseded_by set on older versions.
+    Writes only with `write`. Returns the new rows."""
+    entries = library.load()
+    stored = store.stored_library_versions()
+    panel = store.load_panel(industry=True)
+    fps = store.stored_first_prints()
+    new = []
+    for e in library.current(entries):
+        if (e["id"], int(e["version"])) in stored:
+            continue
+        row = library.version_row(e, entries, panel, fps) | {"engine_version": library.VERSION}
+        new.append(row)
+        h = row["history"]
+        log_fn(f"  {e['id']} v{e['version']}: " + (f"n={h['n']}" if h else row["history_error"] or e["kind"]))
+        if write:
+            store.save_library_version(row)
+    if write:
+        keys = set(store.stored_library_versions())
+        for (i, v) in sorted(keys):
+            later = [w for (j, w) in keys if j == i and w > v]
+            if later:
+                store.supersede_library_version(i, v, min(later))
+    log_fn(f"library-versions: {len(new)} new version(s)" + ("" if write else " (dry run: nothing written)"))
+    return new
+
+
+def alfred_year(key: str, sid: str, year: int) -> list[dict]:
+    """One ALFRED request: every vintage of `sid` that started in `year`, with three years of observations."""
+    return fred._get("series/observations", key, series_id=sid, observation_start=f"{year - 3}-01-01",
+                     realtime_start=f"{year}-01-01", realtime_end=f"{year}-12-31").get("observations", [])
+
+
+def backfill_first_prints(s: Settings, store: Store, write: bool = False, start: str = FIRST_PRINT_START,
+                          series: list[str] | None = None, fetch=None, log_fn=print, today: date | None = None) -> int:
+    """First prints of the library's surprise series from `start` to today, one ALFRED request per series per year
+    (surprises.first_prints reads each year's vintages; vintages clipped to the year's start are not releases).
+    Stored ones are kept. Returns the rows written (or, in a dry run, found)."""
+    fetch = fetch or (lambda sid, y: alfred_year(s.fred_key, sid, y))
+    end = (today or pd.Timestamp.now(tz="America/New_York").date()).year
+    total = 0
+    for sid in series or surprise_series():
+        stat = surprises.SERIES_STAT[sid]
+        rows = []
+        for y in range(pd.Timestamp(start).year, end + 1):
+            try:
+                fp = surprises.first_prints(fetch(sid, y), stat, pd.Timestamp(f"{y}-01-01"))
+            except SourceError as e:
+                log_fn(f"  {sid} {y}: {e}")
+                continue
+            rows += [{"series": sid, "release_date": r["released"], "period": r["observed"], "value": r["value"],
+                      "vintage_date": r["released"]} for r in fp.to_dict("records")
+                     if r["released"] >= pd.Timestamp(start)]
+        n = store.save_first_prints(rows) if write else len(rows)
+        total += n
+        log_fn(f"  {sid}: {len(rows)} first prints found" + (f", {n} new written" if write else ""))
+    return total
+
+
+def industry_history(s: Settings, store: Store, write: bool = False, log_fn=print) -> dict:
+    """The industry funds' lookup rows and price history, and the board-only FRED series' full history."""
+    from .jobs import exchange, symbol
+
+    got: dict = {"prices": {}, "macro": {}}
+    meta = industry_meta()
+    meta["stands_for"] = [i.stands_for for i in INDUSTRY_FUNDS]
+    meta["exchange"] = [exchange(t) for t in meta.index]
+    if write:
+        store.upsert_instruments(meta)
+    for i in INDUSTRY_FUNDS:
+        try:
+            bars = eodhd.history(symbol(i.ticker), s.eodhd_key, "1990-01-01")
+        except SourceError as e:
+            log_fn(f"  {i.ticker}: {e}")
+            continue
+        got["prices"][i.ticker] = (str(bars.index.min().date()) if len(bars) else None, len(bars))
+        if write and len(bars):
+            store.upsert_prices(prices_long(i.ticker, bars))
+    for sid in BOARD_ONLY_HISTORY:
+        try:
+            x = fred.series(sid, s.fred_key)
+        except SourceError as e:
+            log_fn(f"  FRED {sid}: {e}")
+            continue
+        got["macro"][sid] = (str(x.dropna().index.min().date()) if x.notna().any() else None, int(x.notna().sum()))
+        if write:
+            got["macro"][sid] += (store.insert_macro_if_absent(macro_long(x.to_frame(sid), "fred")),)
+    for t, v in got["prices"].items():
+        log_fn(f"  {t}: from {v[0]}, {v[1]} rows")
+    for t, v in got["macro"].items():
+        log_fn(f"  {t}: from {v[0]}, {v[1]} values" + (f", {v[2]} new" if len(v) > 2 else ""))
+    log_fn("industry-history: " + ("written" if write else "dry run: nothing written"))
+    return got
+
+
+def probe_industries(s: Settings, day, log_fn=print) -> list[dict]:
+    """One bulk request for `day`: does each industry fund have a row dated that day? Writes nothing."""
+    d = pd.Timestamp(day).normalize()
+    bulk = eodhd.bulk_last_day(s.eodhd_key, d.date())
+    out = []
+    for i in INDUSTRY_FUNDS:
+        row = bulk.loc[i.ticker] if i.ticker in bulk.index else None
+        dated = row is not None and pd.Timestamp(row["date"]).normalize() == d
+        out.append({"ticker": i.ticker, "label": i.stands_for, "row_dated_day": bool(dated),
+                    "close": float(row["close"]) if dated else None,
+                    "volume": float(row["volume"]) if dated and pd.notna(row.get("volume")) else None})
+        log_fn(f"  {i.ticker:5} {i.stands_for:34} " + (f"close {out[-1]['close']}, volume {out[-1]['volume']}"
+                                                         if dated else "no row dated the day"))
+    log_fn(f"probe-industries {d.date()}: {sum(r['row_dated_day'] for r in out)} of {len(out)} have a row")
+    return out

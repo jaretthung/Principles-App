@@ -119,6 +119,17 @@ jobs:
         env:
           DAY: ${{ steps.gate.outputs.day }}
         run: .venv/bin/mca retime --sessions 2 --today "$DAY"
+      # The principles and industries boards (src/mca/boards.py, migration 20261202001400), after the retime and
+      # last of the work: for a day saved complete, each board is written once for the day's pack_hash, and the
+      # pack's first prints are appended. They read stored data only; the pack, its hash and the brief are never
+      # changed and no model is called. Own 5-minute limit; a failure is only logged (the reviewer's L).
+      - name: Principles and industries boards
+        if: ${{ !cancelled() && steps.gate.outputs.go == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          DAY: ${{ steps.gate.outputs.day }}
+        run: .venv/bin/mca boards --today "$DAY"
       - uses: actions/upload-artifact@v4
         if: steps.gate.outputs.go == 'true' && always()
         with:
