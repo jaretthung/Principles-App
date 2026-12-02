@@ -1215,8 +1215,8 @@ def cmd_boards(a, s) -> int:
 
 
 def cmd_library_versions(a, s) -> int:
-    """library_versions rows not yet stored, each history frozen at `added`. An entry whose series do not reach back
-    to their expected start is refused and listed (the same depth check as the nightly step)."""
+    """library_versions rows not yet stored, each history frozen at `added`: the only path that writes a version
+    row (the nightly step never does). A forward entry that fails the freeze guard is refused and listed."""
     from . import boards
 
     boards.library_versions(_store(s), write=a.write)
@@ -1653,7 +1653,8 @@ def main(argv: list[str] | None = None) -> int:
     bo.add_argument("--today", help="the saved day, YYYY-MM-DD (default: today in New York)")
     bo.set_defaults(fn=cmd_boards)
     lv = sub.add_parser("library-versions", help="library_versions rows not yet stored, histories frozen at `added` "
-                                                 "(a dry run unless --write; depth-checked; no provider calls)")
+                                                 "(a dry run unless --write; the only path that freezes; guard-checked; "
+                                                 "no provider calls)")
     lv.add_argument("--write", action="store_true")
     lv.set_defaults(fn=cmd_library_versions)
     fp = sub.add_parser("firstprints", help="backfill the library's first prints from ALFRED (a dry run unless "

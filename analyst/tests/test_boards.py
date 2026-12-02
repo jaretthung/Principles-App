@@ -1,6 +1,7 @@
 """The nightly boards step and the library's one-off tasks (mca/boards.py; migration 1400; step v)."""
 
 import json
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -158,11 +159,41 @@ def test_first_print_backfill_is_written_once(tmp_path):
                                         log_fn=logged.append, today=pd.Timestamp("2021-12-31").date()) == 0
 
 
+def test_fred_today_is_central_time_and_the_current_year_is_clamped_to_it(monkeypatch):
+    """The planner's firstprints dry run (2026-12-02, 05:50Z): realtime_end 2026-12-31 was refused for being after
+    FRED's today (2026-12-01 in Central time), so 2026 had no first prints."""
+    from datetime import date
+
+    assert boards.fred_today(pd.Timestamp("2026-12-02T05:50Z")) == date(2026, 12, 1)
+    assert boards.fred_today(pd.Timestamp("2026-12-02T06:00Z")) == date(2026, 12, 2)
+    assert boards.fred_today(pd.Timestamp("2027-01-01T03:00Z")) == date(2026, 12, 31)
+    calls = []
+    monkeypatch.setattr(fred, "_get", lambda path, key, **kw: calls.append(kw) or {"observations": []})
+    boards.alfred_year("x", "ICSA", 2026, date(2026, 12, 1))
+    boards.alfred_year("x", "ICSA", 2025, date(2026, 12, 1))
+    assert [c["realtime_end"] for c in calls] == ["2026-12-01", "2025-12-31"]
+    assert boards.alfred_year("x", "ICSA", 2027, date(2026, 12, 31)) == [] and len(calls) == 2
+    # At 03:00Z on New Year's Day the backfill's last year is still the old one in Central time.
+    years = []
+    boards.backfill_first_prints(type("S", (), {"fred_key": "x"})(), CacheStore(Path("/nonexistent")), start="2025-01-01",
+                                 series=["ICSA"], fetch=lambda sid, y: years.append(y) or [], log_fn=lambda *_: None,
+                                 today=boards.fred_today(pd.Timestamp("2027-01-01T03:00Z")))
+    assert years == [2025, 2026]
+
+
+def test_the_backfill_logs_each_series_coverage_by_year(tmp_path):
+    logged = []
+    boards.backfill_first_prints(type("S", (), {"fred_key": "x"})(), CacheStore(tmp_path), start="2020-01-01",
+                                 series=["CPILFESL"], fetch=_alfred, log_fn=logged.append,
+                                 today=pd.Timestamp("2021-12-31").date())
+    assert "    CPILFESL: earliest 2020-01-12, latest 2021-12-12; per year 2020:12 2021:12" in logged
+    assert boards.coverage("ICSA", []) == "ICSA: none"
+
+
 def test_surprise_series_are_the_libraries():
     assert boards.surprise_series() == ["CPILFESL", "ICSA", "PAYEMS", "RSAFS"]
 
 
-@pytest.mark.usefixtures("fake_sources")
 def _deep_enough(monkeypatch, world, store):
     """The synthetic store as if fully backfilled: its first close is the depth floor and the first prints of the
     library's surprise series are stored from then on."""
@@ -204,22 +235,43 @@ def test_no_history_is_frozen_before_the_backfill(tmp_path, world, monkeypatch):
 
 
 @pytest.mark.usefixtures("fake_sources")
-def test_the_nightly_step_freezes_only_what_passes_the_depth_check(tmp_path, world, monkeypatch):
+def test_the_nightly_step_never_writes_a_version_row(tmp_path, world, monkeypatch):
+    """The planner and the reviewer (2026-12-02): a freeze is permanent, so it is a deliberate act. Even with every
+    entry deep enough, the nightly step writes no library_versions row at all (a store that refuses one still gets
+    both boards), and lists each forward entry as not frozen yet; the manual --write freezes them, a second --write
+    changes nothing, and the next night lists none."""
     s, store, day = _saved(tmp_path, monkeypatch, world)
-    from mca.library_sample import sample_entries
+    entries = _deep_enough(monkeypatch, world, store)
+    fwd = [e["id"] for e in entries if e["kind"] == "forward"]
+    save, supersede = store.save_library_version, store.supersede_library_version
 
-    entries = sample_entries()
-    monkeypatch.setattr(library, "load", lambda path=None: entries)
-    out = boards.run(s, store, day, log_fn=lambda *_: None)
-    assert out["library_versions"] == 3                # the trackers; every forward entry waits
-    missing = store.stored_board("library_board", day)["board"]["missing"]
-    miss = {m["id"]: m["reason"] for m in missing}
-    assert all(miss[e["id"]].startswith("history not backfilled yet: ") for e in entries if e["kind"] == "forward")
-    assert len(missing) == len(miss)                    # each entry once, whatever else is missing for it
+    def refuse(*_a, **_k):
+        raise AssertionError("the nightly step wrote a library_versions row")
+
+    store.save_library_version = store.supersede_library_version = refuse
+    issues: list = []
+    out = boards.run(s, store, day, log_fn=lambda *_: None, issues=issues)
+    assert issues == [] and out["library_board"] is True and out["industry_board"] is True
+    assert out["not_frozen"] == len(fwd) == 22 and store.stored_library_versions() == {}
+    board = store.stored_board("library_board", day)["board"]
+    miss = {m["id"]: m["reason"] for m in board["missing"]}
+    assert all(miss[i] == boards.NOT_FROZEN == "history not frozen yet" for i in fwd)
+    assert len(board["missing"]) == len(miss)           # each entry once, whatever else is missing for it
     e = next(x for x in entries if x["id"] == "cpi_hot_2y_up")
-    assert next(m for m in missing if m["id"] == e["id"]) == {
+    assert next(m for m in board["missing"] if m["id"] == e["id"]) == {
         "id": e["id"], "statement": e["statement"], "theme": e["theme"], "target_label": "2-year Treasury yield",
-        "reason": miss[e["id"]]}
+        "reason": "history not frozen yet"}
+    # Tracker and slow entries read the stored series, not a version row: their readings are on the board.
+    assert all(r["reading"] is not None for r in board["entries"] if r["kind"] != "forward")
+    # The manual task writes every row; a second run changes nothing; the nightly step then lists none.
+    store.save_library_version, store.supersede_library_version = save, supersede
+    assert len(boards.library_versions(store, write=True, log_fn=lambda *_: None)) == 25
+    stored = store.stored_library_versions()
+    assert boards.library_versions(store, write=True, log_fn=lambda *_: None) == []
+    assert store.stored_library_versions() == stored
+    refused: dict = {}
+    boards.library_versions(store, write=False, log_fn=lambda *_: None, refused=refused, forward=False)
+    assert refused == {} and store.stored_library_versions() == stored
 
 
 @pytest.mark.usefixtures("fake_sources")
@@ -238,6 +290,21 @@ def test_library_versions_written_once_and_superseded_once_backfilled(tmp_path, 
     got = boards.library_versions(store, write=True, log_fn=lambda *_: None)
     assert [(r["id"], r["version"]) for r in got] == [(v2["id"], 2)]
     assert store.stored_library_versions()[(v2["id"], 1)]["superseded_by"] == 2
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_one_entry_whose_depth_cannot_be_checked_is_refused_and_the_others_freeze(tmp_path, world, monkeypatch):
+    """The reviewer (2026-12-02): an unknown feature name raises in the depth check; that entry is refused with the
+    reason and every other entry still freezes."""
+    _, store = _booted(tmp_path, monkeypatch)
+    entries = _deep_enough(monkeypatch, world, store)
+    bad = dict(entries[0], id="bad_feature",
+               test_spec=dict(entries[0]["test_spec"], conditions=[{"series": "feature:nope", "op": ">", "value": 0}]))
+    monkeypatch.setattr(library, "load", lambda path=None: [*entries, bad])
+    refused: dict = {}
+    new = boards.library_versions(store, write=True, log_fn=lambda *_: None, refused=refused)
+    assert len(new) == 25 and list(refused) == ["bad_feature"]
+    assert refused["bad_feature"].startswith("history depth not checked: KeyError")
 
 
 def test_industry_history_backfill(tmp_path, world, monkeypatch):

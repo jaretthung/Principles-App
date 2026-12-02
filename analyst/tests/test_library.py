@@ -336,6 +336,16 @@ def test_a_reading_says_how_old_its_value_is(world):
     assert r["asof"] == p.dates[-2].date().isoformat() and r["stale"] is False
     corr = library.entry_board(entry(entries, "stock_bond_corr"), entries, p, library.regimes(p), fps)["reading"]
     assert {"asof", "stale"} <= set(corr) and {"asof", "stale"} <= set(corr["with"])
+    # Every reading and its `with` carry units (the planner, 2026-12-02).
+    assert (corr["units"], corr["with"]["units"]) == ("correlation", "%")
+    assert r["units"] == "pp"
+
+
+def test_every_display_series_has_units():
+    for e in library.current(library.load()):
+        if e["kind"] != "forward":
+            for name in filter(None, (e["display"]["series"], e["display"].get("with"))):
+                assert library.DISPLAY_UNITS[name], name
 
 
 def test_an_entry_that_fails_does_not_stop_the_board(world):
@@ -393,7 +403,7 @@ def test_spec_text_words():
                               "target": "macro:DGS2", "horizon": 1, "expect": "down",
                               "window_from": "prior_close"}) == (
         "Initial jobless claims 1 typical surprise or more above a naive proxy (the previous first print, "
-        "not a consensus forecast) → 2-year Treasury yield lower by the close")
+        "not a consensus forecast) → 2-year Treasury yield lower by the close; first prints available from 2009")
     vix = {"conditions": [{"series": "macro:VIXCLS", "op": ">=", "value": 30},
                           {"series": "feature:vix_chg_1d", "op": ">=", "value": 0.20}],
            "target": "SPY", "horizon": 5, "expect": "up"}
@@ -500,7 +510,9 @@ def test_the_default_depth_wants_thirty_years_and_each_series_from_its_own_first
     assert "GLD starts 2010-01-04, expected 2004-11-18" in gaps
     assert library.expected_start("close:SPY") == pd.Timestamp("1996-01-01")
     assert library.expected_start("macro:DFEDTARU") == pd.Timestamp("2008-12-16")
-    assert library.expected_start("first_print:ICSA") == pd.Timestamp("1996-01-01")
+    assert library.expected_start("first_print:CPILFESL") == pd.Timestamp("1996-01-01")
+    assert library.expected_start("first_print:ICSA") == pd.Timestamp("2009-01-01")      # what ALFRED holds
+    assert library.expected_start("first_print:RSAFS") == pd.Timestamp("2001-01-01")
 
 
 def test_the_single_funds_target_is_needed_only_when_the_floor_is_before_it_ended(monkeypatch):
@@ -588,3 +600,92 @@ def test_every_forward_entrys_units_match_its_outcome(world):
         assert scored[d] == pytest.approx(want, rel=1e-9, abs=1e-12), e["id"]
         checked += 1
     assert checked >= 18
+
+
+# ---------------------------------------------------------------- recency and completeness (the planner, 2026-12-02)
+
+
+@pytest.fixture()
+def shallow(monkeypatch):
+    """The sample panel's own start as the floor, so only the new checks can refuse."""
+    p = sample_panel()
+    start = str(p.dates[0].date())
+    monkeypatch.setattr(library, "FIRST_DATES", {})
+    monkeypatch.setattr(library, "FIRST_PRINT_STARTS", {})
+    monkeypatch.setattr(library, "DEPTH_FLOOR", start)
+    monkeypatch.setattr(library, "FIRST_PRINT_FLOOR", start)
+    return p, sample_first_prints(p)
+
+
+def test_a_series_ending_before_added_is_refused_and_one_a_few_sessions_short_is_not(shallow):
+    p, fps = shallow
+    e = _entry("dollar_up_gold_down")                     # return_20d:UUP -> GLD
+    added = pd.Timestamp(e["added"])
+    i = p.dates.get_loc(p.dates[p.dates <= added][-1])
+    assert library.freeze_refusal(e, p, fps) is None
+    for k, refused in ((5, False), (6, True)):
+        close = p.close.copy()
+        close.loc[p.dates[i - k + 1]:, "UUP"] = np.nan    # UUP's last value k sessions before added
+        why = library.freeze_refusal(e, replace(p, close=close), fps)
+        if refused:
+            assert why == (f"history not backfilled yet: UUP last value {p.dates[i - k].date()}, expected within 5 "
+                           f"sessions of added {added.date()}")
+        else:
+            assert why is None
+
+
+def test_first_prints_must_be_recent_at_added_and_no_full_year_badly_short(shallow):
+    p, fps = shallow
+    e, w = _entry("cpi_hot_2y_up"), _entry("claims_up_2y_down")
+    added = pd.Timestamp(e["added"])
+    assert library.freeze_refusal(e, p, fps) is None and library.freeze_refusal(w, p, fps) is None
+    # The latest print too old: monthly over 45 days, weekly over 10.
+    cut = {"CPILFESL": fps["CPILFESL"][fps["CPILFESL"]["released"] <= added - pd.Timedelta(days=46)],
+           "ICSA": fps["ICSA"][fps["ICSA"]["released"] <= added - pd.Timedelta(days=11)]}
+    assert "CPILFESL first prints end" in library.freeze_refusal(e, p, {**fps, **cut})
+    assert "within 10 days of added" in library.freeze_refusal(w, p, {**fps, **cut})
+    # A full year with too few prints, in the middle: refused and named.
+    cpi = fps["CPILFESL"]
+    holey = cpi[~((cpi["released"].dt.year == 2015) & (cpi["released"].dt.month <= 4))]
+    assert int((holey["released"].dt.year == 2015).sum()) < 9
+    why = library.freeze_refusal(e, p, {**fps, "CPILFESL": holey})
+    assert why.startswith("history not backfilled yet: CPILFESL first prints in 2015: ")
+    assert why.endswith(", expected at least 9")
+    # The start year, entered part way through by design, is not checked.
+    assert not any("in 2010" in g for g in library.recency_gaps(e, p, fps))
+
+
+def test_a_daily_series_with_a_hole_in_a_full_year_is_refused(shallow):
+    """The reviewer (2026-12-02): a provider hole in the middle of a condition series would silently drop triggers
+    from a frozen history, so each full calendar year needs DAILY_MIN values."""
+    p, fps = shallow
+    e = _entry("dollar_up_gold_down")                     # return_20d:UUP -> GLD
+    y = p.dates[0].year + 2
+    counts = library.daily_year_counts("close:UUP", p, e["added"])
+    assert p.dates[0].year not in counts or p.dates[0] <= pd.Timestamp(p.dates[0].year, 1, 7)
+    assert counts[y] >= library.DAILY_MIN and pd.Timestamp(e["added"]).year not in counts
+    close = p.close.copy()
+    year = p.dates[p.dates.year == y]
+    close.loc[year[100]:year[170], "UUP"] = np.nan        # 71 sessions missing
+    n = counts[y] - 71
+    assert n < library.DAILY_MIN
+    assert library.freeze_refusal(e, replace(p, close=close), fps) == (
+        f"history not backfilled yet: UUP values in {y}: {n}, expected at least {library.DAILY_MIN}")
+    lines = library.daily_coverage([e], replace(p, close=close))
+    full = len(library.daily_year_counts("close:UUP", p, p.last_date()))      # to the last close, not `added`
+    assert f"UUP: fewest values in a full year {n} ({y}), over {full} full years" in lines
+
+
+def test_regime_series_must_be_recent_but_an_ended_one_need_not_be(shallow):
+    """The reviewer (2026-12-02): a stale regime series would freeze wrong regime labels for the last days, so
+    regime series are checked too; only ended series (DFEDTAR) are exempt."""
+    p, fps = shallow
+    e = next(x for x in library.current(library.load()) if x["kind"] == "forward" and "curve" in x.get("regimes", []))
+    e = dict(e, added=str(p.dates[-30].date()))
+    added = pd.Timestamp(e["added"])
+    base = library.recency_gaps(e, p, fps)
+    m = p.macro.copy()
+    m.loc[added - pd.Timedelta(days=20):, "T10Y2Y"] = np.nan
+    gaps = library.recency_gaps(e, replace(p, macro=m), fps)
+    assert any(g.startswith("T10Y2Y last value ") for g in gaps) and not any("T10Y2Y" in g for g in base)
+    assert "DFEDTAR" in library.RECENCY_EXEMPT and not any(g.startswith("DFEDTAR last value") for g in gaps)

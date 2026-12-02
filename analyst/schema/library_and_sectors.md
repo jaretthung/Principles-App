@@ -805,8 +805,8 @@ The planner moved these into the (iii)+(iv) push, so the migration draft and the
    sessions for h closes is unscored, with the reason "the {t} window covers {n} sessions for {h} closes (a halt or
    a gap in the provider's closes)". A single missing close (h+1) is still scored, as before. The owner's `run()`
    is unchanged: the golden outputs are byte-equal.
-3. **The freeze guard** (`library.freeze_refusal`, `depth_gaps`). A forward version is frozen, nightly or by hand,
-   only when every series its history reads reaches back to its expected start:
+3. **The freeze guard** (`library.freeze_refusal`, `depth_gaps`). A forward version is frozen (by hand only since
+   the follow-ups below) only when every series its history reads reaches back to its expected start:
    - **Close and macro series:** from `DEPTH_FLOOR` (1996-01-01), or from the series' own first day if that is
      later (`FIRST_DATES`: fund inceptions; DFII10 and T10YIE from 2003-01-02; DFEDTARU and DFEDTARL from
      2008-12-16). The tolerance is 10 days.
@@ -817,11 +817,11 @@ The planner moved these into the (iii)+(iv) push, so the migration draft and the
 
    An entry that fails gets no row that night. It is listed in the board's `missing` as "history not backfilled
    yet: <series> starts <date>, expected <date>" (or "<series> not stored, expected from <date>"). Nothing is ever
-   frozen partly. Trackers and slow entries have no history to freeze and are written at once.
+   frozen partly. Trackers and slow entries have no history to freeze (their rows are written by hand too, below).
 
-   The nightly step runs this before the library board (`done["library_versions"]`), so the versions appear on
-   their own once steps 2 and 3 are written. If the live store is shallower than the table expects, nothing freezes
-   and the board says why. That is a safe failure, and the table changes only in a reviewed commit.
+   The nightly step ran this before the library board (`done["library_versions"]`). It no longer writes a version
+   row: see "Follow-ups after go-live". If the live store is shallower than the table expects, nothing freezes and
+   the board says why. That is a safe failure, and the table changes only in a reviewed commit.
 4. **A malformed re-fetch** of an industry fund (any exception, not only SourceError) is recorded as a failed
    re-fetch, and the fund shows `basis_stale`. It never raises out of the save. For a pack name, anything other
    than a SourceError still raises.
@@ -831,3 +831,52 @@ The planner moved these into the (iii)+(iv) push, so the migration draft and the
 `added` stays the pre-registration close (2026-12-02 for the first entries) and is never moved. The freeze is
 computed later from data up to `added` only, and only once the depth check passes. Counting the days between
 `added` and the freeze as in-sample would mislabel days that are genuinely out of sample.
+
+### Follow-ups after go-live (2026-12-02)
+
+- **The nightly step never writes a library_versions row** (the planner and the reviewer: a freeze is permanent,
+  so it is a deliberate act). `mca boards` calls `library_versions` with `write=False` only to list each forward
+  entry not frozen yet in the board's `missing` as "history not frozen yet" (`boards.NOT_FROZEN`), whether or not
+  it would pass the guard. It writes both boards. Tracker and slow entries read the stored series directly, so their
+  readings are on the board before their version rows exist. Only the manual `library-versions --write` writes a
+  version row (tracker, slow, and forward entries that pass the guard), after the planner has read its dry run. A
+  second `--write` changes nothing.
+- **Daily completeness.** Each daily condition, target and benchmark series needs at least `DAILY_MIN` (200)
+  values on the panel's sessions in each full calendar year to `added` (partial first and last years are skipped):
+  "<series> values in <year>: n, expected at least 200". The dry run prints, for each such series, its fewest
+  values in a full year, so the threshold is checked against the live store before anything freezes.
+- **Recency covers regime series too.** Only ended series (`RECENCY_EXEMPT`: DFEDTAR and `HISTORY_ONLY_SERIES`)
+  are exempt; a stale T10Y2Y, DGS2, HYG, IEF or T10YIE would freeze wrong regime labels for the last days.
+- **Units on readings.** Each tracker or slow reading, and its `with`, carries `units` from
+  `library.DISPLAY_UNITS`: stock_bond_corr_60d is "correlation" (a 60-session coefficient from −1 to 1), T10YIE is
+  "%", and T10Y3M and SAHMREALTIME are "pp". A display series without units fails a test.
+- **Where a surprise entry's history starts.** Its `spec_text` ends "; first prints available from <year>", the
+  year of `expected_start` for its first-print series. ICSA is from 2009 and RSAFS from 2001; the others are from
+  1996. A reader can see why its history is shorter than the others'. The year follows `FIRST_PRINT_STARTS`, which
+  is set to ALFRED's actual first release before any surprise entry is frozen.
+
+- **The current year's ALFRED request.** FRED refuses a `realtime_end` after its own today, which is the date in US
+  Central time (400: "can not be after today's date"). The planner's first dry run, at 05:50Z, therefore got no
+  2026 first prints. `boards.alfred_year` now clamps `realtime_end` to `fred_today()` (America/Chicago), and a year
+  not started yet in Central time is no request. The pack's own fetch is unaffected: its `realtime_end` is the
+  trading day, and a session closes at 21:00Z, when Chicago is already on that date. The nightly append makes no
+  request.
+- **The dry run's coverage line.** For each series it logs the earliest and latest release found and the count in
+  each year, so the first-print starts are set from what ALFRED holds.
+- **Per-series first-print starts** (`FIRST_PRINT_STARTS`). The dry run found no ALFRED vintages for ICSA before
+  2009, or for RSAFS before 2001. Those series are expected from 2009-01-01 and 2001-01-01 (62-day tolerance), to
+  be tightened from the per-year counts. Every other series is expected from 1996-01-01.
+- **Recency and completeness** (`library.recency_gaps`, part of `freeze_refusal`). A frozen history can never be
+  corrected, so a forward entry is also refused when either of these holds:
+  - A series it reads has no value within 5 sessions of `added`. The reason reads "<series> last value <date>,
+    expected within 5 sessions of added <date>". Regime series are checked too (see below); DFEDTAR, which ended
+    in 2008, is not.
+  - A first-print series fails one of two checks:
+    - its latest release before `added` is more than 45 days old (monthly) or 10 days old (weekly: ICSA): "<series>
+      first prints end <date>, expected within N days of added <date>";
+    - a full calendar year, from its expected start to `added`, has fewer than 9 monthly or 40 weekly releases:
+      "<series> first prints in <year>: n, expected at least m".
+
+  These items join the same "history not backfilled yet: " list, separated by "; ".
+- **One entry's depth check failing** (an unknown feature name) refuses that entry with "history depth not checked:
+  <Error>: <message>". The other entries still freeze.
