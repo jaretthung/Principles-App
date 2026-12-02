@@ -8,10 +8,12 @@ name: CI
 on:
   push:
     branches: [claude/wonderful-curie-h3lp0x]
-    paths: ["analyst/**", "!analyst/**/*.md", "supabase/**", ".github/workflows/ci.yml",
+    paths: ["analyst/**", "!analyst/**/*.md", "supabase/**", "web/fixtures/**", "web/scripts/make_fixtures.py",
+            ".github/workflows/ci.yml",
             ".github/workflows/daily.yml", ".github/workflows/manual.yml"]
   pull_request:
-    paths: ["analyst/**", "!analyst/**/*.md", "supabase/**", ".github/workflows/ci.yml",
+    paths: ["analyst/**", "!analyst/**/*.md", "supabase/**", "web/fixtures/**", "web/scripts/make_fixtures.py",
+            ".github/workflows/ci.yml",
             ".github/workflows/daily.yml", ".github/workflows/manual.yml"]
 
 permissions:

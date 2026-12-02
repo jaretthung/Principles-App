@@ -148,6 +148,30 @@ def test_a_failed_refetch_of_a_fund_is_not_an_issue(tmp_path, world, monkeypatch
 
 
 @pytest.mark.usefixtures("fake_sources")
+def test_the_funds_are_stored_and_refetched_from_inception(tmp_path, world, monkeypatch):
+    """The planner (2026-12-02): each fund from inception, and a split or dividend re-fetch never caps the depth,
+    so the adjusted closes are rebased in full and no return jumps at a depth boundary."""
+    starts: dict[str, list] = {}
+    real = eodhd.history
+
+    def history(sym, key, start=None, end=None):
+        starts.setdefault(sym.split(".")[0], []).append(str(start))
+        return real(sym, key, start, end)
+
+    monkeypatch.setattr(eodhd, "history", history)
+    s, store = _booted(tmp_path, monkeypatch)
+    assert {t: starts[t] for t in TICKERS} == {t: ["1990-01-01"] for t in TICKERS}
+    assert starts["SPY"] != ["1990-01-01"]
+    day = world.dates[-4].date()
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
+        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": ["XRT", "SPY"]})})
+    starts.clear()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert starts["XRT"] == ["1990-01-01"]
+    assert starts["SPY"] == [f"{day.year - 30}-01-01"]
+
+
+@pytest.mark.usefixtures("fake_sources")
 def test_a_failed_board_only_macro_fetch_is_not_an_issue(tmp_path, world, monkeypatch):
     s, store = _booted(tmp_path, monkeypatch)
     day = world.dates[-4].date()
@@ -248,6 +272,19 @@ def test_held_back_and_suspect_funds_are_missing_not_shown(board_world):
     assert miss["XLE"] == "history not re-fetched after a split or dividend"
     assert miss["URA"].startswith("held back: ") and "split" in miss["URA"]
     assert not {"XLE", "URA"} & {r["ticker"] for r in b["funds"]}
+
+
+def test_an_industry_fund_is_suspect_beyond_30_percent(board_world):
+    from dataclasses import replace
+    p = board_world
+    day = p.dates[-1]
+    close = p.close.copy()
+    close.loc[day, "JETS"] = close["JETS"].iloc[-2] * 0.6        # -40%: no split ratio, beyond the funds' 30%
+    close.loc[day, "KRE"] = close["KRE"].iloc[-2] * 0.75         # -25%: inside it
+    b = industries.board(replace(p, close=close), day, "a" * 64)
+    miss = {m.get("ticker"): m["reason"] for m in b["missing"]}
+    assert miss["JETS"] == "held back: move beyond 30% for an industry fund"
+    assert "KRE" not in miss and "KRE" in {r["ticker"] for r in b["funds"]}
 
 
 def test_a_ratio_with_a_missing_input_is_omitted_and_listed(board_world):

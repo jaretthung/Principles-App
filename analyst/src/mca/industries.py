@@ -121,7 +121,7 @@ def _suspect(r: float | None, cls: str) -> str | None:
     lim = SUSPECT_MOVE.get(cls, 0.45)
     why = []
     if abs(x) > lim:
-        why.append(f"move beyond {lim:.0%} for a {cls} fund")
+        why.append(f"move beyond {lim:.0%} for {'an' if cls[:1] in 'aeiou' else 'a'} {cls} fund")
     if abs(x) > 0.3 and any(abs(1 + x - s) / s < 0.02 for s in SPLIT_RATIOS):
         why.append("price ratio matches a common split")
     return "; ".join(why) or None

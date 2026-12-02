@@ -136,6 +136,9 @@ def save_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> None:
 
 
 # ---------------------------------------------------------------- bootstrap
+INDUSTRY_START = date(1990, 1, 1)   # the industry funds are stored from inception (all start after 1990)
+
+
 def bootstrap(s: Settings, store: Store, years: int = 30, tickers: list[str] | None = None,
               member_years: int = 11, log_fn=print) -> None:
     """Phase 0: the sector table, 20 to 30 years of prices, macro history and the event calendar.
@@ -152,11 +155,12 @@ def bootstrap(s: Settings, store: Store, years: int = 30, tickers: list[str] | N
     todo = tickers or list(meta.index)
     in_uni = meta["in_universe"].fillna(False).astype(bool)
     log_fn(f"loading daily history for {len(todo)} instruments (one EODHD call each): "
-           f"universe from {start}, other S&P 500 members from {member_start}")
+           f"universe from {start}, industry funds from {INDUSTRY_START}, other S&P 500 members from {member_start}")
     batch, failed = [], []
     for i, t in enumerate(todo, 1):
         try:
-            first = start if (t not in meta.index or in_uni.get(t, True)) else member_start
+            first = (INDUSTRY_START if t in INDUSTRY_BY_TICKER
+                     else start if (t not in meta.index or in_uni.get(t, True)) else member_start)
             bars = eodhd.history(symbol(t), s.eodhd_key, first)
             if not bars.empty:
                 batch.append(prices_long(t, bars))
@@ -624,7 +628,9 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     in_uni = meta["in_universe"].fillna(False).astype(bool)
     done = []
     for t in sorted(hit):
-        first = date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
+        # An industry fund is re-fetched from inception, as it was stored, so its adjusted closes are rebased in full
+        # and no return jumps at a depth boundary (the planner, 2026-12-02).
+        first = INDUSTRY_START if t in board_only else date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
         try:
             store.upsert_prices(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first)))
             done.append(t)

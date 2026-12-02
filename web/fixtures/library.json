@@ -3749,7 +3749,8 @@
        {
         "series": "surprise:CPILFESL",
         "value": null,
-        "reason": "no release today"
+        "reason": "no release today",
+        "carried_from": null
        }
       ],
       "last5": [
@@ -3913,7 +3914,8 @@
        {
         "series": "surprise:CPILFESL",
         "value": null,
-        "reason": "no release today"
+        "reason": "no release today",
+        "carried_from": null
        }
       ],
       "last5": [
@@ -4077,7 +4079,8 @@
        {
         "series": "surprise:PAYEMS",
         "value": null,
-        "reason": "no release today"
+        "reason": "no release today",
+        "carried_from": null
        }
       ],
       "last5": [
@@ -4241,7 +4244,8 @@
        {
         "series": "surprise:PAYEMS",
         "value": null,
-        "reason": "no release today"
+        "reason": "no release today",
+        "carried_from": null
        }
       ],
       "last5": [
@@ -4405,7 +4409,8 @@
        {
         "series": "surprise:ICSA",
         "value": null,
-        "reason": "no release today"
+        "reason": "no release today",
+        "carried_from": null
        }
       ],
       "last5": [
@@ -4569,7 +4574,8 @@
        {
         "series": "surprise:RSAFS",
         "value": null,
-        "reason": "no release today"
+        "reason": "no release today",
+        "carried_from": null
        }
       ],
       "last5": [
@@ -4733,7 +4739,8 @@
        {
         "series": "macro_chg_20d_bp:DFII10",
         "value": -9.519358,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -4897,7 +4904,8 @@
        {
         "series": "macro_chg_20d_bp:DFII10",
         "value": -9.519358,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -5061,7 +5069,8 @@
        {
         "series": "return_20d:UUP",
         "value": 0.001537,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -5225,7 +5234,8 @@
        {
         "series": "return_20d:UUP",
         "value": 0.001537,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -5389,7 +5399,8 @@
        {
         "series": "return_20d:USO",
         "value": -0.142635,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -5553,7 +5564,8 @@
        {
         "series": "return_20d:USO",
         "value": -0.142635,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -5717,7 +5729,8 @@
        {
         "series": "return_20d:USO",
         "value": -0.142635,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -5881,7 +5894,8 @@
        {
         "series": "feature:curve_chg_20d_bp",
         "value": -0.110215,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [],
@@ -6004,7 +6018,8 @@
        {
         "series": "ratio_chg_20d:HYG/IEF",
         "value": -0.013674,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -6168,7 +6183,8 @@
        {
         "series": "feature:y10_chg_20d_bp",
         "value": 0.0,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -6332,7 +6348,8 @@
        {
         "series": "feature:y10_chg_20d_bp",
         "value": 0.0,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -6496,7 +6513,8 @@
        {
         "series": "ratio_chg_20d:CPER/GLD",
         "value": -0.099075,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -6681,12 +6699,14 @@
        {
         "series": "macro:VIXCLS",
         "value": 40.11561,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        },
        {
         "series": "feature:vix_chg_1d",
         "value": 0.072918,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -6818,12 +6838,14 @@
        {
         "series": "macro:VIXCLS",
         "value": 40.11561,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        },
        {
         "series": "feature:vix_chg_1d",
         "value": 0.072918,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -6955,7 +6977,8 @@
        {
         "series": "ratio_chg_20d:XLY/XLP",
         "value": 0.015426,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -7119,7 +7142,8 @@
        {
         "series": "ratio_chg_20d:SMH/SPY",
         "value": 0.010813,
-        "reason": null
+        "reason": null,
+        "carried_from": null
        }
       ],
       "last5": [
@@ -7181,6 +7205,7 @@
       "reading": {
        "series": "feature:stock_bond_corr_60d",
        "value": -0.5724,
+       "reason": null,
        "history_1y": [
         {
          "date": "2023-12-20",
@@ -7399,6 +7424,7 @@
       "reading": {
        "series": "macro:T10Y3M",
        "value": 0.8008,
+       "reason": null,
        "history_1y": [
         {
          "date": "2023-12-20",
@@ -7614,6 +7640,7 @@
       "reading": {
        "series": "macro:SAHMREALTIME",
        "value": -0.16,
+       "reason": null,
        "history_1y": [
         {
          "date": "2023-12-20",

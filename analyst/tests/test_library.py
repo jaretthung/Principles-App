@@ -198,6 +198,31 @@ def test_a_missing_target_value_stays_open_with_a_reason(world):
     assert row["move"] is None and row["hit"] is None and row["reason"]
 
 
+def test_a_missing_board_only_series_is_shown_with_a_reason(world):
+    """DFII10 and SAHMREALTIME are fetched for the boards only, so the day stays complete without them; the board
+    says the value is missing and why (the planner, 2026-12-02)."""
+    p, fps, entries = world
+    last = p.dates[-1]
+    m = p.macro.copy()
+    m.loc[last, "DFII10"] = np.nan
+    m.loc[p.dates[-60]:, "SAHMREALTIME"] = np.nan
+    q = replace(p, macro=m)
+    e = entry(entries, "real_yields_up_gold_down")
+    (cond,) = library.entry_board(e, entries, q, library.regimes(q), fps)["today_reading"]
+    # One session missing: the engine carries the last value (up to 3 sessions) and the board says from when.
+    assert cond["value"] is not None and cond["carried_from"] == p.dates[-2].date().isoformat()
+    m.loc[p.dates[-4]:, "DFII10"] = np.nan
+    q = replace(p, macro=m)
+    (cond,) = library.entry_board(e, entries, q, library.regimes(q), fps)["today_reading"]
+    assert cond["value"] is None and cond["reason"].startswith(f"DFII10 has no value stored for {last.date()}")
+    (cond,) = library.entry_board(e, entries, p, library.regimes(p), fps)["today_reading"]
+    assert cond["value"] is not None and cond["reason"] is None and cond["carried_from"] is None
+    r = library.entry_board(entry(entries, "sahm_rule"), entries, q, library.regimes(q), fps)["reading"]
+    assert r["value"] is None and "fetched for the boards only" in r["reason"]
+    ok = library.entry_board(entry(entries, "sahm_rule"), entries, p, library.regimes(p), fps)["reading"]
+    assert ok["value"] is not None and ok["reason"] is None
+
+
 def test_an_entry_that_fails_does_not_stop_the_board(world):
     p, fps, entries = world
     b = library.board(entries, p, "h" * 64, {k: v for k, v in fps.items() if k != "PAYEMS"})

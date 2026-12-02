@@ -93,7 +93,7 @@ def test_bootstrap_then_daily_run(tmp_path, fake_sources, panel):
     s = Settings(eodhd_key="x", fred_key="x", finnhub_key="x", cache_dir=tmp_path)
     store = CacheStore(tmp_path / "cache")
     jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
-    assert calls["history"] == len(store.instruments())
+    assert calls["history"] == len(store.instruments(industry=True))   # the 16 industry funds too
     assert store.load_panel().last_date() == cut
 
     day = panel.dates[-4].date()
@@ -1332,7 +1332,7 @@ def test_a_small_stock_with_no_close_is_held_back_and_the_day_stays_complete(tmp
     meta = store.instruments()
     meta.loc["AMZN", "index_weight"] = 0.001   # synthetic weights are not fractions; a small member here
     meta.loc["AMZN", "name"] = "Amazon.com Inc."
-    monkeypatch.setattr(store, "instruments", lambda: meta.copy())
+    monkeypatch.setattr(store, "instruments", lambda **k: meta.copy())
     day = panel.dates[-4].date()
     _missing_from_bulk(monkeypatch, "AMZN", per_symbol=False)
     assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0

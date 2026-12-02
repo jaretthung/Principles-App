@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from . import clock, explainers, surprises
-from .panel import Panel
+from .panel import BOARD_ONLY_MACRO, Panel
 from .stats import features as feats
 from .stats import history_test
 from .stats.analogs import trigger_dates
@@ -363,12 +363,35 @@ def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels) -
         s = c.res.series(cond["series"]).reindex(c.panel.dates)
         val = s.iloc[-1]
         today.append({"series": cond["series"], "value": None if pd.isna(val) else round(float(val), 6),
-                      "reason": None if pd.notna(val) else (
-                          "no release today" if cond["series"].startswith("surprise:") else "no value at this close")})
+                      "reason": None if pd.notna(val) else _today_reason(cond["series"], last),
+                      "carried_from": _carried_from(c.panel, cond["series"]) if pd.notna(val) else None})
     return {"since_added": card,
             "triggered_today": bool(c.mask.iloc[-1]), "due_today": bool(due),
             "today_reading": today, "last5": rows, "open": open_,
             "regime_today": {b: reg.at[last, b] for b in e.get("regimes", [])}}
+
+
+def _today_reason(series: str, last: pd.Timestamp) -> str:
+    """Why a condition has no value at the last close. A FRED series the job fetches for the boards only
+    (DFII10, SAHMREALTIME) may be missing without the day being incomplete, so the board says so."""
+    if series.startswith("surprise:"):
+        return "no release today"
+    sid = series.split(":", 1)[1] if ":" in series else series
+    if series.split(":", 1)[0].startswith("macro") and sid in BOARD_ONLY_MACRO:
+        return f"{sid} has no value stored for {last.date()} (fetched for the boards only; not published or not fetched)"
+    return "no value at this close"
+
+
+def _carried_from(p: Panel, series: str) -> str | None:
+    """The engine carries a FRED value forward up to 3 sessions (history_test). When today's reading is such a
+    carried value, the close it was stored for; None when the series has a value stored for the last close."""
+    kind, _, sid = series.partition(":")
+    if not kind.startswith("macro") or sid not in p.macro.columns:
+        return None
+    raw = p.macro[sid].reindex(p.dates)
+    if pd.notna(raw.iloc[-1]) or raw.notna().sum() == 0:
+        return None
+    return raw.last_valid_index().date().isoformat()
 
 
 def reading(e: dict, p: Panel) -> dict:
@@ -377,7 +400,11 @@ def reading(e: dict, p: Panel) -> dict:
     d = e["display"]
     s = res.series(d["series"]).reindex(p.dates).ffill(limit=40)   # monthly series hold until the next print
     year = s.iloc[-250:]
+    sid = d["series"].split(":", 1)[-1]
     out = {"series": d["series"], "value": None if pd.isna(s.iloc[-1]) else round(float(s.iloc[-1]), 4),
+           "reason": None if pd.notna(s.iloc[-1]) else (
+               f"{sid} has no value in the 40 sessions to {p.last_date().date()}"
+               + (" (fetched for the boards only)" if sid in BOARD_ONLY_MACRO else "")),
            "history_1y": [{"date": i.date().isoformat(), "value": round(float(v), 4)}
                           for i, v in year.dropna().iloc[::5].items()],
            "note": e.get("note")}
