@@ -9,6 +9,7 @@ import { CHECK_LABELS } from "@/lib/describe";
 import { RangeRows } from "./RangeRows";
 import { ScrollBox } from "@/components/ScrollBox";
 import { section, type Section } from "./Ctx";
+import { curveSourceText, recoveredText } from "@/lib/provenance";
 import { Glance } from "./Glance";
 
 /**
@@ -426,6 +427,11 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
       )}
       {!hasNewsCheck && provisional && <p className="quiet-line" data-testid="checks-news-provisional">{provisional}</p>}
       {notCovered && <p className="quiet-line" data-testid="news-not-covered">{notCovered}</p>}
+      {/* Where some of the day's inputs came from: provenance only. */}
+      {curveSourceText(pack.macro_glance) && <p className="quiet-line" data-testid="checks-curve-source">{curveSourceText(pack.macro_glance)}</p>}
+      {recoveredText(pack.completeness, pack.held_back_names as Record<string, unknown> | null | undefined).map((t) => (
+        <p key={t} className="quiet-line" data-testid="checks-recovered">{t}</p>
+      ))}
     </>
   ));
 }

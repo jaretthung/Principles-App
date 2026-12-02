@@ -185,7 +185,7 @@ export default async function DayPage({ params, searchParams }: Props) {
           {/* A check that did not run, so that no news flag is not read as quiet news. */}
           <NewsCoverageLine news={pack.news} />
           <DataQuality rows={pack.data_quality} />
-          <Completeness value={pack.completeness} />
+          <Completeness value={pack.completeness} names={pack.held_back_names as Record<string, unknown> | null | undefined} />
           <BenchmarkNotice benchmark={pack.benchmark} date={date} place="notices" />
         </div>
       </div>

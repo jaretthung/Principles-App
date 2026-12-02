@@ -329,7 +329,15 @@ Beside the brief, from the data pack:
   printed there already says it.
 - **Completeness**: a day with `complete: false` is a notice listing each
   reason, beside the held-back moves; `complete: null` (a pack the daily run
-  did not save) is one quiet line; a complete day shows nothing.
+  did not save) is one quiet line; a complete day shows nothing, unless a
+  few small stocks had no close (`completeness.held_back`): then one quiet
+  line names them (with `held_back_names`), says the brief leaves them out,
+  and what breadth was counted on.
+- **The yield curve's provenance** (`lib/provenance.ts`): a curve carried
+  from an earlier day (`macro_glance.curve_note`) is one quiet line under the
+  yields; where the curve came from (`curve_source`) and closes a second call
+  filled in (`completeness.recovered`) are quiet lines in "How the checks
+  work". All optional: older packs show nothing.
 - **Robust z** is defined once, under the glance table (in "The day at a glance"), in usual daily
   swings: a robust standard deviation, about two days in three within it.
 
