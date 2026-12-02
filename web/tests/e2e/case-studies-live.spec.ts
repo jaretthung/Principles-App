@@ -47,3 +47,13 @@ test("when the read fails, every case says not researched yet and shows no resea
   for (const s of await states.all()) await expect(s).toHaveAttribute("data-state", "none");
   await expect(chosen(page).getByTestId("case-cause")).toHaveText("Not researched yet.");
 });
+
+test("before brief_retimes exists the card opens as it always has, with no error", async ({ page }) => {
+  // The stand-in has no brief_retimes route: it answers 404, as PostgREST does for a missing table.
+  await signIn(page, "/days/2024-10-11?card=streak-pep-200d");
+  const panel = page.getByTestId("detail-panel");
+  await expect(panel.getByTestId("card-numbers")).toBeVisible();
+  await expect(panel.getByTestId("card-retime")).toHaveCount(0);
+  await expect(panel.getByTestId("card-retime-fit")).toHaveCount(0);
+  await expect(page.getByText(/brief_retimes|went wrong|could not load/i)).toHaveCount(0);
+});
