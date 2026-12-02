@@ -235,22 +235,43 @@ def test_no_history_is_frozen_before_the_backfill(tmp_path, world, monkeypatch):
 
 
 @pytest.mark.usefixtures("fake_sources")
-def test_the_nightly_step_freezes_only_what_passes_the_depth_check(tmp_path, world, monkeypatch):
+def test_the_nightly_step_never_writes_a_version_row(tmp_path, world, monkeypatch):
+    """The planner and the reviewer (2026-12-02): a freeze is permanent, so it is a deliberate act. Even with every
+    entry deep enough, the nightly step writes no library_versions row at all (a store that refuses one still gets
+    both boards), and lists each forward entry as not frozen yet; the manual --write freezes them, a second --write
+    changes nothing, and the next night lists none."""
     s, store, day = _saved(tmp_path, monkeypatch, world)
-    from mca.library_sample import sample_entries
+    entries = _deep_enough(monkeypatch, world, store)
+    fwd = [e["id"] for e in entries if e["kind"] == "forward"]
+    save, supersede = store.save_library_version, store.supersede_library_version
 
-    entries = sample_entries()
-    monkeypatch.setattr(library, "load", lambda path=None: entries)
-    out = boards.run(s, store, day, log_fn=lambda *_: None)
-    assert out["library_versions"] == 3                # the trackers; every forward entry waits
-    missing = store.stored_board("library_board", day)["board"]["missing"]
-    miss = {m["id"]: m["reason"] for m in missing}
-    assert all(miss[e["id"]].startswith("history not backfilled yet: ") for e in entries if e["kind"] == "forward")
-    assert len(missing) == len(miss)                    # each entry once, whatever else is missing for it
+    def refuse(*_a, **_k):
+        raise AssertionError("the nightly step wrote a library_versions row")
+
+    store.save_library_version = store.supersede_library_version = refuse
+    issues: list = []
+    out = boards.run(s, store, day, log_fn=lambda *_: None, issues=issues)
+    assert issues == [] and out["library_board"] is True and out["industry_board"] is True
+    assert out["not_frozen"] == len(fwd) == 22 and store.stored_library_versions() == {}
+    board = store.stored_board("library_board", day)["board"]
+    miss = {m["id"]: m["reason"] for m in board["missing"]}
+    assert all(miss[i] == boards.NOT_FROZEN == "history not frozen yet" for i in fwd)
+    assert len(board["missing"]) == len(miss)           # each entry once, whatever else is missing for it
     e = next(x for x in entries if x["id"] == "cpi_hot_2y_up")
-    assert next(m for m in missing if m["id"] == e["id"]) == {
+    assert next(m for m in board["missing"] if m["id"] == e["id"]) == {
         "id": e["id"], "statement": e["statement"], "theme": e["theme"], "target_label": "2-year Treasury yield",
-        "reason": miss[e["id"]]}
+        "reason": "history not frozen yet"}
+    # Tracker and slow entries read the stored series, not a version row: their readings are on the board.
+    assert all(r["reading"] is not None for r in board["entries"] if r["kind"] != "forward")
+    # The manual task writes every row; a second run changes nothing; the nightly step then lists none.
+    store.save_library_version, store.supersede_library_version = save, supersede
+    assert len(boards.library_versions(store, write=True, log_fn=lambda *_: None)) == 25
+    stored = store.stored_library_versions()
+    assert boards.library_versions(store, write=True, log_fn=lambda *_: None) == []
+    assert store.stored_library_versions() == stored
+    refused: dict = {}
+    boards.library_versions(store, write=False, log_fn=lambda *_: None, refused=refused, forward=False)
+    assert refused == {} and store.stored_library_versions() == stored
 
 
 @pytest.mark.usefixtures("fake_sources")

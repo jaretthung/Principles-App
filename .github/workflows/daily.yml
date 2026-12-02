@@ -121,9 +121,10 @@ jobs:
         run: .venv/bin/mca retime --sessions 2 --today "$DAY"
       # The principles and industries boards (src/mca/boards.py, migration 20261202001400), after the retime and
       # last of the work: for a day saved complete, each board is written once for the day's pack_hash, the
-      # pack's first prints are appended, and a library version not stored yet is frozen only if its series reach
-      # back to their expected start (else it is listed in the board's missing). They read stored data only; the pack, its hash and the brief are never
-      # changed and no model is called. Own 5-minute limit; a failure is only logged (the reviewer's L).
+      # pack's first prints are appended. No library_versions row is ever written here (only by the manual
+      # library-versions --write); each forward entry not frozen yet is listed in the board's missing. They read
+      # stored data only; the pack, its hash and the brief are never changed and no model is called. Own 5-minute
+      # limit; a failure is only logged (the reviewer's L).
       - name: Principles and industries boards
         if: ${{ !cancelled() && steps.gate.outputs.go == 'true' }}
         continue-on-error: true

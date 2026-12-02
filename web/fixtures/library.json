@@ -66,7 +66,7 @@
     "window_from": "prior_close"
    },
    "display": null,
-   "spec_text": "Core CPI, m/m 1 typical surprise or more above a naive proxy (the mean of the last 3 first prints, not a consensus forecast) → 2-year Treasury yield higher by the close",
+   "spec_text": "Core CPI, m/m 1 typical surprise or more above a naive proxy (the mean of the last 3 first prints, not a consensus forecast) → 2-year Treasury yield higher by the close; first prints available from 1996",
    "units": "bp",
    "regimes": [
     "policy",
@@ -254,7 +254,7 @@
     "window_from": "prior_close"
    },
    "display": null,
-   "spec_text": "Core CPI, m/m 1 typical surprise or more above a naive proxy (the mean of the last 3 first prints, not a consensus forecast) → SPY lower by the close",
+   "spec_text": "Core CPI, m/m 1 typical surprise or more above a naive proxy (the mean of the last 3 first prints, not a consensus forecast) → SPY lower by the close; first prints available from 1996",
    "units": "%",
    "regimes": [
     "policy",
@@ -437,7 +437,7 @@
     "window_from": "prior_close"
    },
    "display": null,
-   "spec_text": "Payrolls, monthly change 1 typical surprise or more above a naive proxy (the mean of the last 3 first prints, not a consensus forecast) → 2-year Treasury yield higher by the close",
+   "spec_text": "Payrolls, monthly change 1 typical surprise or more above a naive proxy (the mean of the last 3 first prints, not a consensus forecast) → 2-year Treasury yield higher by the close; first prints available from 1996",
    "units": "bp",
    "regimes": [
     "policy",
@@ -620,7 +620,7 @@
     "window_from": "prior_close"
    },
    "display": null,
-   "spec_text": "Payrolls, monthly change 1 typical surprise or more above a naive proxy (the mean of the last 3 first prints, not a consensus forecast) → SPY higher by the close",
+   "spec_text": "Payrolls, monthly change 1 typical surprise or more above a naive proxy (the mean of the last 3 first prints, not a consensus forecast) → SPY higher by the close; first prints available from 1996",
    "units": "%",
    "regimes": [
     "policy",
@@ -798,7 +798,7 @@
     "window_from": "prior_close"
    },
    "display": null,
-   "spec_text": "Initial jobless claims 1 typical surprise or more above a naive proxy (the previous first print, not a consensus forecast) → 2-year Treasury yield lower by the close",
+   "spec_text": "Initial jobless claims 1 typical surprise or more above a naive proxy (the previous first print, not a consensus forecast) → 2-year Treasury yield lower by the close; first prints available from 2009",
    "units": "bp",
    "regimes": [
     "policy",
@@ -982,7 +982,7 @@
     "window_from": "prior_close"
    },
    "display": null,
-   "spec_text": "Retail sales, m/m 1 typical surprise or more below a naive proxy (the mean of the last 3 first prints, not a consensus forecast) → XLY lags SPY by the close",
+   "spec_text": "Retail sales, m/m 1 typical surprise or more below a naive proxy (the mean of the last 3 first prints, not a consensus forecast) → XLY lags SPY by the close; first prints available from 2001",
    "units": "pp",
    "regimes": [
     "policy",
@@ -8156,6 +8156,7 @@
       "reading": {
        "series": "feature:stock_bond_corr_60d",
        "value": -0.5724,
+       "units": "correlation",
        "asof": "2024-12-03",
        "stale": false,
        "reason": null,
@@ -8365,6 +8366,7 @@
        "with": {
         "series": "macro:T10YIE",
         "value": 1.8115,
+        "units": "%",
         "asof": "2024-12-03",
         "stale": false
        }
@@ -8384,6 +8386,7 @@
       "reading": {
        "series": "macro:T10Y3M",
        "value": 0.8008,
+       "units": "pp",
        "asof": "2024-12-03",
        "stale": false,
        "reason": null,
@@ -8607,6 +8610,7 @@
       "reading": {
        "series": "macro:SAHMREALTIME",
        "value": -0.16,
+       "units": "pp",
        "asof": "2024-12-03",
        "stale": false,
        "reason": null,

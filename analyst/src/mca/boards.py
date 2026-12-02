@@ -2,20 +2,20 @@
 
 Nightly, `mca boards --today DAY`, last of the work (after retime): for a day saved complete, the day's first
 prints are appended from the pack's own surprise table (no extra request), then the principles board and the
-industries board are each written once for (day, pack_hash). A library version not stored yet is frozen that night
-only if each of its own series reaches back to its expected start (library.freeze_refusal); until then it is
-listed in the board's `missing` with the reason, and nothing is frozen early. Each part is isolated: one failing is
-logged and the others still run. Nothing here touches the pack, its hash, the brief or the save's exit status; no
-model is called.
+industries board are each written once for (day, pack_hash). The nightly step never writes a library_versions row
+(the planner, 2026-12-02: a freeze is permanent, so it is a deliberate act; every version row is written by hand):
+it lists each forward entry not frozen yet in the board's `missing` as "history not frozen yet". Each part is
+isolated: one failing is logged and the others still run. Nothing here touches the pack, its hash, the brief or
+the save's exit status; no model is called.
 
 By hand, dispatched by the planner (manual.yml):
 - `industry-history [--write]`: the 16 industry funds' lookup rows and full price history (16 EODHD calls), and the
   full FRED history of DFII10, SAHMREALTIME and DFEDTAR (3 calls). Stored values are never changed.
 - `firstprints [--write] [--start YYYY-MM-DD]`: the first prints of the library's surprise series from ALFRED, one
   request per series per year. Stored ones are kept.
-- `library-versions [--write]`: library_versions rows, each history frozen at its `added`, with the same depth
-  check as the nightly step (an entry that fails it is refused and listed). The nightly step does the same work;
-  this task shows, before any freeze, which entries would freeze and which wait.
+- `library-versions [--write]`: the only path that writes a library_versions row. A forward entry's history is
+  frozen (at its `added`) only if it passes the freeze guard (library.freeze_refusal: depth, recency and
+  completeness); the rest are refused and listed. The planner reads the dry run before any --write.
 - `probe-industries --day D`: one bulk request; whether each fund has a row dated D. Writes nothing.
 """
 
@@ -65,7 +65,7 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
 
     issues = issues if issues is not None else []
     day = pd.Timestamp(day).date()
-    done: dict = {"day": str(day), "first_prints": 0, "library_versions": None, "library_board": None,
+    done: dict = {"day": str(day), "first_prints": 0, "not_frozen": None, "library_board": None,
                   "industry_board": None}
     if not store.has_library_tables():
         log_fn("boards: the library tables are not there yet (migration 1400); nothing done")
@@ -98,10 +98,11 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
 
     fps = store.stored_first_prints()
     refused: dict[str, str] = {}
-    # A version not stored yet is frozen tonight only if its own series reach back far enough; otherwise it waits,
-    # and the board says why (no partial freeze, ever).
-    done["library_versions"] = part("library versions", lambda: len(
-        library_versions(store, write=True, log_fn=log_fn, panel=panel.asof(asof), fps=fps, refused=refused)))
+    # Read only: no library_versions row is ever written here. A forward entry not frozen yet waits for the manual
+    # library-versions --write and is listed in the board's missing.
+    part("library versions", lambda: library_versions(store, write=False, log_fn=log_fn, panel=panel.asof(asof),
+                                                      fps=fps, refused=refused, forward=False))
+    done["not_frozen"] = len(refused)
 
     def lib():
         b = library.board(library.load(), panel.asof(asof), h, fps, refused=refused)
@@ -115,7 +116,7 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
 
     done["library_board"] = part("library board", lib)
     done["industry_board"] = part("industry board", ind)
-    log_fn(f"boards {day}: first prints +{done['first_prints']}; library versions +{done['library_versions']}; "
+    log_fn(f"boards {day}: first prints +{done['first_prints']}; forward entries not frozen {done['not_frozen']}; "
            f"library board "
            f"{_said(done['library_board'])}; industry board {_said(done['industry_board'])}")
     return done
@@ -128,11 +129,16 @@ def _said(v) -> str:
 # ---------------------------------------------------------------- one-off tasks, by hand
 
 
+NOT_FROZEN = "history not frozen yet"
+
+
 def library_versions(store: Store, write: bool = False, log_fn=print, panel=None, fps=None,
-                     refused: dict | None = None) -> list[dict]:
+                     refused: dict | None = None, forward: bool = True) -> list[dict]:
     """The version rows not yet stored (each history frozen at `added`), and superseded_by set on older versions.
-    Writes only with `write`. Returns the new rows. An entry whose own series do not yet reach back to their
-    expected start (library.freeze_refusal) gets no row, now or in a dry run: its reason goes to `refused`."""
+    Writes only with `write`. Returns the new rows. A forward entry that fails the freeze guard
+    (library.freeze_refusal) gets no row, now or in a dry run: its reason goes to `refused`. Without `forward` (the
+    nightly step, which also passes write=False) a forward entry not stored yet goes to `refused` as NOT_FROZEN,
+    unchecked."""
     entries = library.load()
     stored = store.stored_library_versions()
     panel = panel if panel is not None else store.load_panel(industry=True)
@@ -141,6 +147,9 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
     new = []
     for e in library.current(entries):
         if (e["id"], int(e["version"])) in stored:
+            continue
+        if e["kind"] == "forward" and not forward:
+            refused[e["id"]] = NOT_FROZEN
             continue
         try:
             why = library.freeze_refusal(e, panel, fps)
@@ -162,7 +171,12 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
             later = [w for (j, w) in keys if j == i and w > v]
             if later:
                 store.supersede_library_version(i, v, min(later))
-    log_fn(f"library-versions: {len(new)} new version(s), {len(refused)} not backfilled yet"
+    if forward:
+        log_fn("library-versions: daily series, fewest values in a full calendar year (DAILY_MIN "
+               f"{library.DAILY_MIN}):")
+        for line in library.daily_coverage(entries, panel):
+            log_fn("    " + line)
+    log_fn(f"library-versions: {len(new)} new version(s), {len(refused)} not frozen"
            + ("" if write else " (dry run: nothing written)"))
     return new
 

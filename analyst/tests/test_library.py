@@ -336,6 +336,16 @@ def test_a_reading_says_how_old_its_value_is(world):
     assert r["asof"] == p.dates[-2].date().isoformat() and r["stale"] is False
     corr = library.entry_board(entry(entries, "stock_bond_corr"), entries, p, library.regimes(p), fps)["reading"]
     assert {"asof", "stale"} <= set(corr) and {"asof", "stale"} <= set(corr["with"])
+    # Every reading and its `with` carry units (the planner, 2026-12-02).
+    assert (corr["units"], corr["with"]["units"]) == ("correlation", "%")
+    assert r["units"] == "pp"
+
+
+def test_every_display_series_has_units():
+    for e in library.current(library.load()):
+        if e["kind"] != "forward":
+            for name in filter(None, (e["display"]["series"], e["display"].get("with"))):
+                assert library.DISPLAY_UNITS[name], name
 
 
 def test_an_entry_that_fails_does_not_stop_the_board(world):
@@ -393,7 +403,7 @@ def test_spec_text_words():
                               "target": "macro:DGS2", "horizon": 1, "expect": "down",
                               "window_from": "prior_close"}) == (
         "Initial jobless claims 1 typical surprise or more above a naive proxy (the previous first print, "
-        "not a consensus forecast) → 2-year Treasury yield lower by the close")
+        "not a consensus forecast) → 2-year Treasury yield lower by the close; first prints available from 2009")
     vix = {"conditions": [{"series": "macro:VIXCLS", "op": ">=", "value": 30},
                           {"series": "feature:vix_chg_1d", "op": ">=", "value": 0.20}],
            "target": "SPY", "horizon": 5, "expect": "up"}
@@ -643,3 +653,39 @@ def test_first_prints_must_be_recent_at_added_and_no_full_year_badly_short(shall
     assert why.endswith(", expected at least 9")
     # The start year, entered part way through by design, is not checked.
     assert not any("in 2010" in g for g in library.recency_gaps(e, p, fps))
+
+
+def test_a_daily_series_with_a_hole_in_a_full_year_is_refused(shallow):
+    """The reviewer (2026-12-02): a provider hole in the middle of a condition series would silently drop triggers
+    from a frozen history, so each full calendar year needs DAILY_MIN values."""
+    p, fps = shallow
+    e = _entry("dollar_up_gold_down")                     # return_20d:UUP -> GLD
+    y = p.dates[0].year + 2
+    counts = library.daily_year_counts("close:UUP", p, e["added"])
+    assert p.dates[0].year not in counts or p.dates[0] <= pd.Timestamp(p.dates[0].year, 1, 7)
+    assert counts[y] >= library.DAILY_MIN and pd.Timestamp(e["added"]).year not in counts
+    close = p.close.copy()
+    year = p.dates[p.dates.year == y]
+    close.loc[year[100]:year[170], "UUP"] = np.nan        # 71 sessions missing
+    n = counts[y] - 71
+    assert n < library.DAILY_MIN
+    assert library.freeze_refusal(e, replace(p, close=close), fps) == (
+        f"history not backfilled yet: UUP values in {y}: {n}, expected at least {library.DAILY_MIN}")
+    lines = library.daily_coverage([e], replace(p, close=close))
+    full = len(library.daily_year_counts("close:UUP", p, p.last_date()))      # to the last close, not `added`
+    assert f"UUP: fewest values in a full year {n} ({y}), over {full} full years" in lines
+
+
+def test_regime_series_must_be_recent_but_an_ended_one_need_not_be(shallow):
+    """The reviewer (2026-12-02): a stale regime series would freeze wrong regime labels for the last days, so
+    regime series are checked too; only ended series (DFEDTAR) are exempt."""
+    p, fps = shallow
+    e = next(x for x in library.current(library.load()) if x["kind"] == "forward" and "curve" in x.get("regimes", []))
+    e = dict(e, added=str(p.dates[-30].date()))
+    added = pd.Timestamp(e["added"])
+    base = library.recency_gaps(e, p, fps)
+    m = p.macro.copy()
+    m.loc[added - pd.Timedelta(days=20):, "T10Y2Y"] = np.nan
+    gaps = library.recency_gaps(e, replace(p, macro=m), fps)
+    assert any(g.startswith("T10Y2Y last value ") for g in gaps) and not any("T10Y2Y" in g for g in base)
+    assert "DFEDTAR" in library.RECENCY_EXEMPT and not any(g.startswith("DFEDTAR last value") for g in gaps)

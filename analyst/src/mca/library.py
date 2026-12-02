@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from . import clock, explainers, surprises
-from .panel import BOARD_ONLY_MACRO, Panel
+from .panel import BOARD_ONLY_MACRO, HISTORY_ONLY_SERIES, Panel
 from .stats import features as feats
 from .stats import history_test
 from .stats.analogs import trigger_dates
@@ -208,7 +208,7 @@ def condition_text(c: dict) -> str:
     unit = condition_unit(name)
     if kind == "surprise":
         stat = surprises.SERIES_STAT.get(arg)
-        title = next((n for rels in surprises.RELEASES.values() for s, n, _u, _t in rels if s == arg), arg)
+        title = surprises_title(arg)
         rule = "the previous first print" if stat == "level" else f"the mean of the last {surprises.TREND_N} first prints"
         n = _num(abs(v))
         many = "s" if abs(v) != 1 else ""
@@ -237,7 +237,16 @@ def spec_text(spec: dict) -> str:
         when = "by the close" if h == 1 else f"from the prior close over {h} sessions"
     else:
         when = f"over the next {h} session{'s' if h != 1 else ''}"
-    return " and ".join(condition_text(c) for c in spec["conditions"]) + f" → {move} {when}"
+    # Where a surprise entry's history can start (the planner, 2026-12-02): the first prints ALFRED holds.
+    starts = sorted({expected_start(f"first_print:{c['series'].split(':', 1)[1]}").year
+                     for c in spec["conditions"] if c["series"].startswith("surprise:")})
+    return (" and ".join(condition_text(c) for c in spec["conditions"]) + f" → {move} {when}"
+            + (f"; first prints available from {starts[0]}" if starts else ""))
+
+
+def surprises_title(sid: str) -> str:
+    """A surprise series' release name, as in condition_text."""
+    return next((n for rels in surprises.RELEASES.values() for s, n, _u, _t in rels if s == sid), sid)
 
 
 # ---------------------------------------------------------------- regimes
@@ -566,6 +575,12 @@ def _value_age(raw: pd.Series, shown: pd.Series) -> dict:
     return {"asof": at.date().isoformat(), "stale": bool(len(raw) - 1 - raw.index.get_loc(at) > STALE_SESSIONS)}
 
 
+# The units of each tracker or slow display series (the front end prints them as given; the planner, 2026-12-02).
+# stock_bond_corr_60d is a 60-session correlation coefficient, from -1 to 1; T10Y3M is a yield spread.
+DISPLAY_UNITS = {"feature:stock_bond_corr_60d": "correlation", "macro:T10YIE": "%", "macro:T10Y3M": "pp",
+                 "macro:SAHMREALTIME": "pp"}
+
+
 def reading(e: dict, p: Panel) -> dict:
     """A tracker's or slow entry's current state: its display series now and over the last year."""
     res = Resolver(p, extended=True)
@@ -575,7 +590,7 @@ def reading(e: dict, p: Panel) -> dict:
     year = s.iloc[-250:]
     sid = d["series"].split(":", 1)[-1]
     out = {"series": d["series"], "value": None if pd.isna(s.iloc[-1]) else round(float(s.iloc[-1]), 4),
-           **_value_age(raw, s),
+           "units": DISPLAY_UNITS[d["series"]], **_value_age(raw, s),
            "reason": None if pd.notna(s.iloc[-1]) else (
                f"{sid} has no value in the 40 sessions to {p.last_date().date()}"
                + (" (fetched for the boards only)" if sid in BOARD_ONLY_MACRO else "")),
@@ -586,7 +601,7 @@ def reading(e: dict, p: Panel) -> dict:
         w = res.series(d["with"]).reindex(p.dates).ffill(limit=3)
         wraw = _stored(p, res, d["with"])
         out["with"] = {"series": d["with"], "value": None if pd.isna(w.iloc[-1]) else round(float(w.iloc[-1]), 4),
-                       **_value_age(wraw, w)}
+                       "units": DISPLAY_UNITS[d["with"]], **_value_age(wraw, w)}
     if d["series"] == "macro:T10Y3M":
         out["days_inverted_last_250"] = int((year < 0).sum())
     return out
@@ -610,7 +625,12 @@ FIRST_PRINT_STARTS = {"ICSA": "2009-01-01", "RSAFS": "2001-01-01"}
 # the start and `added` may be badly short. (slack days, least releases in a full year)
 FIRST_PRINT_CADENCE = {"ICSA": (10, 40)}
 MONTHLY_CADENCE = (45, 9)
-RECENT_SESSIONS = 5                # a condition, target or benchmark series has a value within 5 sessions of `added`
+RECENT_SESSIONS = 5                # each series read has a value within 5 sessions of `added`
+RECENCY_EXEMPT = {"DFEDTAR", *HISTORY_ONLY_SERIES}   # ended series: no recent value by design
+# A daily condition, target or benchmark series has at least this many values on the panel's sessions in each full
+# calendar year (about 250 a year; a provider hole in the middle would silently drop triggers from a frozen
+# history). Checked against the minimum full-year count the library-versions dry run prints for each series.
+DAILY_MIN = 200
 FIRST_DATES = {
     # Funds: first trading day (EODHD history may start a few sessions later).
     "SPY": "1993-01-29", "IWM": "2000-05-26", "XLE": "1998-12-22", "XLU": "1998-12-22", "XLY": "1998-12-22",
@@ -699,16 +719,33 @@ def _stored_values(name: str, p: Panel, first_prints: dict | None) -> pd.Datetim
     return frame[sid].dropna().index if sid in frame.columns else pd.DatetimeIndex([])
 
 
+def daily_year_counts(name: str, p: Panel, end) -> dict[int, int]:
+    """The values a daily series has on the panel's sessions in each full calendar year from its first stored value
+    to `end` (a partial first or last year is not counted)."""
+    have = _stored_values(name, p, None)
+    have = have[(have <= pd.Timestamp(end)) & have.isin(p.dates)]
+    if not len(have):
+        return {}
+    first = have.min()
+    lo = first.year if first <= pd.Timestamp(first.year, 1, 7) else first.year + 1
+    return {y: int((have.year == y).sum()) for y in range(lo, pd.Timestamp(end).year)}
+
+
 def recency_gaps(e: dict, p: Panel, first_prints: dict | None) -> list[str]:
-    """Why `e`'s history may not be frozen yet at its other end and in its middle (the planner, 2026-12-02):
-    - each condition, target and benchmark series has a value within RECENT_SESSIONS sessions of `added`;
+    """Why `e`'s history may not be frozen yet at its other end and in its middle (the planner and the reviewer,
+    2026-12-02):
+    - each series it reads (regime series included; ended ones, RECENCY_EXEMPT, not) has a value within
+      RECENT_SESSIONS sessions of `added`;
+    - each daily condition, target and benchmark series has at least DAILY_MIN values in each full calendar year to
+      `added`;
     - each first-print series' latest release before `added` is within one release cycle plus slack, and no full
       calendar year from its expected start to `added` has fewer than the least releases.
     A series with no value at all is left to depth_gaps."""
     added = pd.Timestamp(e["added"])
     sessions = p.dates[p.dates <= added]
+    read = stored_series(e, regimes=False)
     gaps = []
-    for name in stored_series(e, regimes=False):
+    for name in stored_series(e):
         kind, _, sid = name.partition(":")
         have = _stored_values(name, p, first_prints)
         have = have[have <= added]
@@ -727,12 +764,36 @@ def recency_gaps(e: dict, p: Panel, first_prints: dict | None) -> list[str]:
                 n = int((have.year == y).sum())
                 if n < least:
                     gaps.append(f"{sid} first prints in {y}: {n}, expected at least {least}")
-        else:
-            behind = int((sessions > last).sum())
-            if behind > RECENT_SESSIONS:
-                gaps.append(f"{sid} last value {last.date()}, expected within {RECENT_SESSIONS} sessions of added "
-                            f"{added.date()}")
+            continue
+        if sid not in RECENCY_EXEMPT and int((sessions > last).sum()) > RECENT_SESSIONS:
+            gaps.append(f"{sid} last value {last.date()}, expected within {RECENT_SESSIONS} sessions of added "
+                        f"{added.date()}")
+        if name in read:
+            gaps += [f"{sid} values in {y}: {n}, expected at least {DAILY_MIN}"
+                     for y, n in daily_year_counts(name, p, added).items() if n < DAILY_MIN]
     return gaps
+
+
+def daily_coverage(entries: list[dict], p: Panel) -> list[str]:
+    """For the dry run's log: each daily series the forward entries' conditions, targets and benchmarks read, with
+    its fewest values in a full calendar year to the last close, so DAILY_MIN is checked against stored data."""
+    names: set[str] = set()
+    for e in current(entries):
+        if e["kind"] == "forward":
+            try:
+                names |= {n for n in stored_series(e, regimes=False) if not n.startswith("first_print:")}
+            except KeyError:
+                continue                        # a bad spec: freeze_refusal already lists that entry
+    out = []
+    for name in sorted(names):
+        counts = daily_year_counts(name, p, p.last_date())
+        sid = name.partition(":")[2]
+        if counts:
+            y = min(counts, key=lambda k: (counts[k], k))
+            out.append(f"{sid}: fewest values in a full year {counts[y]} ({y}), over {len(counts)} full years")
+        else:
+            out.append(f"{sid}: no full year stored")
+    return out
 
 
 def freeze_refusal(e: dict, p: Panel, first_prints: dict | None) -> str | None:
