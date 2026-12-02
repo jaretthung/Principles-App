@@ -98,7 +98,7 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
                                                   "board": b})
 
     def ind():
-        b = industries.board(panel, asof, h, held_back=stored_held_back(pack))
+        b = industries.board(panel, asof, h, held_back=stored_held_back(pack), basis_stale=store.stale_funds(day))
         return store.save_board("industry_board", {"date": day, "pack_hash": h, "version": industries.VERSION,
                                                    "board": b})
 
@@ -177,7 +177,7 @@ def backfill_first_prints(s: Settings, store: Store, write: bool = False, start:
 
 def industry_history(s: Settings, store: Store, write: bool = False, log_fn=print) -> dict:
     """The industry funds' lookup rows and price history, and the board-only FRED series' full history."""
-    from .jobs import exchange, symbol
+    from .jobs import INDUSTRY_START, exchange, symbol
 
     got: dict = {"prices": {}, "macro": {}}
     meta = industry_meta()
@@ -187,7 +187,7 @@ def industry_history(s: Settings, store: Store, write: bool = False, log_fn=prin
         store.upsert_instruments(meta)
     for i in INDUSTRY_FUNDS:
         try:
-            bars = eodhd.history(symbol(i.ticker), s.eodhd_key, "1990-01-01")
+            bars = eodhd.history(symbol(i.ticker), s.eodhd_key, INDUSTRY_START)
         except SourceError as e:
             log_fn(f"  {i.ticker}: {e}")
             continue

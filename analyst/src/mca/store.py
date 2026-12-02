@@ -198,8 +198,8 @@ def without_industry(prices: pd.DataFrame, meta: pd.DataFrame) -> tuple[pd.DataF
 
 # Migration 1400 (analyst/schema/library_and_sectors.md): the library's versions, both boards and first prints.
 BOARD_TABLES = ("library_board", "industry_board")
-LIBRARY_VERSION_COLUMNS = ("id", "version", "kind", "statement", "fails_when", "chain", "test_spec", "display",
-                           "spec_text", "units", "regimes", "added", "note", "history", "history_error",
+LIBRARY_VERSION_COLUMNS = ("id", "version", "kind", "theme", "target_label", "statement", "fails_when", "chain",
+                           "test_spec", "display", "spec_text", "units", "regimes", "added", "note", "history", "history_error",
                            "superseded_by", "engine_version")
 LIBRARY_VERSION_JSON = ("chain", "test_spec", "display", "history")
 FIRST_PRINT_COLUMNS = ("series", "release_date", "period", "value", "vintage_date")

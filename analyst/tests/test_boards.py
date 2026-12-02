@@ -47,6 +47,7 @@ def test_both_boards_are_written_once_for_the_days_pack_and_the_pack_is_untouche
     assert lib["pack_hash"] == h == lib["board"]["pack_hash"] and lib["version"] == library.VERSION
     assert ind["board"]["asof"] == str(day) and ind["version"] == industries.VERSION
     assert {f["ticker"] for f in ind["board"]["funds"]} >= {i.ticker for i in INDUSTRY_FUNDS}
+    assert all(f["basis_stale"] is None for f in ind["board"]["funds"])
     # The pack's first prints are appended, as the pack read them.
     items = [i for i in store.load_pack(day)["surprises"]["items"] if i.get("first_print") is not None]
     fps = store.stored_first_prints()
@@ -59,6 +60,17 @@ def test_both_boards_are_written_once_for_the_days_pack_and_the_pack_is_untouche
     assert again["library_board"] is False and again["industry_board"] is False and again["first_prints"] == 0
     assert json.dumps(store.load_pack(day), sort_keys=True) == before and store.stored_pack_hash(day) == h
     assert pack_hash(store.load_pack(day)) == h
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_the_industry_board_flags_a_fund_whose_refetch_failed(tmp_path, world, monkeypatch):
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    store.save_fund_refetch("XRT", day, False, "history not re-fetched after a split or dividend (down)")
+    boards.run(s, store, day, log_fn=lambda *_: None)
+    funds = {f["ticker"]: f for f in store.stored_board("industry_board", day)["board"]["funds"]}
+    assert funds["XRT"]["basis_stale"] == {"since": str(day),
+                                           "reason": "history not re-fetched after a split or dividend (down)"}
+    assert funds["KRE"]["basis_stale"] is None
 
 
 @pytest.mark.usefixtures("fake_sources")
@@ -170,7 +182,10 @@ def test_industry_history_backfill(tmp_path, world, monkeypatch):
     store = CacheStore(tmp_path)
     s = type("S", (), {"eodhd_key": "x", "fred_key": "x"})()
 
+    starts = set()
+
     def history(sym, key, start=None, end=None):
+        starts.add(str(start))
         t = sym.split(".")[0]
         c = world.close[t].dropna()
         return pd.DataFrame({"open": c, "high": c, "low": c, "close": c, "adj_close": c, "volume": 1.0})
@@ -180,6 +195,7 @@ def test_industry_history_backfill(tmp_path, world, monkeypatch):
         [1.0, 2.0], index=pd.to_datetime(["2008-01-02", "2008-01-03"]), name=sid))
     got = boards.industry_history(s, store, write=False, log_fn=lambda *_: None)
     assert set(got["prices"]) == {i.ticker for i in INDUSTRY_FUNDS} and store.instruments(industry=True).empty
+    assert starts == {"1990-01-01"}                                # from inception (jobs.INDUSTRY_START)
     boards.industry_history(s, store, write=True, log_fn=lambda *_: None)
     meta = store.instruments(industry=True)
     assert set(meta.index) == {i.ticker for i in INDUSTRY_FUNDS} and store.instruments().empty

@@ -62,13 +62,13 @@ def library_example(latest: dict) -> dict:
     board_fps = dict(fps, ICSA=pd.concat([rel[rel["released"] < day], pd.DataFrame(
         {"observed": [day - pd.Timedelta(days=5)], "released": [day], "value": [rel["value"].max() * 2]})],
         ignore_index=True))
-    board = library.board(entries, replace(p, macro=macro).asof(day), latest["pack_hash"], board_fps) | {
-        "computed_at": f"{latest['date']}T22:41:07Z"}
+    board = library.board(entries, replace(p, macro=macro).asof(day), latest["pack_hash"], board_fps)
     return {"synthetic": True,
             "note": f"Synthetic market; `added` moved to {SAMPLE_ADDED}. Nothing here describes real markets.",
             "library_versions": versions, "library_board": [{"date": latest["date"],
                                                               "pack_hash": latest["pack_hash"],
-                                                              "version": library.VERSION, "board": board}]}
+                                                              "version": library.VERSION, "board": board,
+                                                              "computed_at": f"{latest['date']}T22:41:07Z"}]}
 
 
 def industries_example(latest: dict) -> dict:
