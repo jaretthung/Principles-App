@@ -17,6 +17,7 @@ import { YourCall, type YourCallProps } from "./YourCall";
 import { WhyGate } from "./WhyGate";
 import { NewsCitation, ProvisionalMark, citationOf, provisionalText } from "./NewsCoverage";
 import { sourcesCited, type WrittenCard, type WrittenSource } from "@/lib/written";
+import { NEVER_SERVED_TEXT, RETIMED_LABEL, causeFitText, etDateTime, timingText, type Retime } from "@/lib/retime";
 
 const SHOWN_MEMBERS = 8;
 
@@ -120,13 +121,33 @@ export function CardTile({ card, rank, written, withheld = false, date, news }: 
  * it back, and the evidence waits quietly behind a second gate that opens
  * with the first. History stays in view: it is a base rate for the call.
  */
-export function CardDetail({ card, rank, status, written, withheld = false, date, call, caseParam, studies, news }: CardProps & {
+/**
+ * The card timed again from bars published after the brief (lib/retime.ts): a
+ * later note beside the move. The brief's own words are never changed.
+ */
+function RetimeNote({ retime }: { retime: Retime }) {
+  if (retime.outcome === "never_served") {
+    return <p className="card__later" data-testid="card-retime" data-outcome="never_served">{NEVER_SERVED_TEXT}</p>;
+  }
+  return (
+    <p className="card__later" data-testid="card-retime" data-outcome="retimed">
+      <span className="card__later-label">
+        {RETIMED_LABEL}, on <time dateTime={retime.retimed_at}>{etDateTime(retime.retimed_at)}</time>.
+      </span>{" "}
+      {timingText(retime.timing)}
+    </p>
+  );
+}
+
+export function CardDetail({ card, rank, status, written, withheld = false, date, call, caseParam, studies, news, retime }: CardProps & {
   date: string;
   call?: YourCallProps;
   /** ?case=: the past case chosen on the chart. */
   caseParam?: string | null;
   /** The past cases' research, by case key (lib/case-studies.ts). */
   studies?: ReadonlyMap<string, CaseStudy>;
+  /** This card timed again later, for this pack only (lib/retimes-read.ts). */
+  retime?: Retime | null;
 }) {
   const id = `detail-${cardId(card)}`;
   const lead = card.lead;
@@ -135,6 +156,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const others = card.members.filter((m) => m !== lead.subject);
   const cands = candidatesOf(card);
   const robustZ = <a href={`/days/${date}?ref=glance#${ROBUST_Z_ID}`} className="term" data-panel-link="">Robust z</a>;
+  // The written cause checked again against the later timing: only beside a cause the reader can see.
+  const fitAgain = written && retime?.outcome === "retimed" ? causeFitText(retime.cause_fit) : null;
 
   return (
     <article className="detail-card card" aria-labelledby="panel-title" data-card-id={cardId(card)}>
@@ -153,6 +176,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         ) : (
           <Explanation value={withheld ? { state: "held_back" } : explanationFor(cardId(card), status)} headingId={`${id}-why`} about={name} />
         )}
+        {fitAgain && <p className="card__later" data-testid="card-retime-fit">{fitAgain}</p>}
 
         {cands && (
           <section className="candidates" aria-labelledby={`${id}-cands`} data-testid="cause-candidates">
@@ -222,6 +246,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             <ProvisionalMark news={news} /> {provisionalText(news)}
           </p>
         )}
+        {retime && <RetimeNote retime={retime} />}
       </section>
 
       {/* Your call. With the explanation held back, it is the way to open it. */}

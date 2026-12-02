@@ -623,6 +623,8 @@ export interface Completeness {
   } | null;
   /** Closes a second call filled in: {ticker: how}. Provenance only. */
   recovered?: Record<string, string> | null;
+  /** The previous day's held-back closes, fetched and inserted by this run: {names: {ticker: that day}, reason}. */
+  late_closes?: { names?: Record<string, string> | null; reason?: string | null } | null;
 }
 
 /** One row of the `briefs` table. */

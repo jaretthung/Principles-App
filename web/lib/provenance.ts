@@ -1,5 +1,5 @@
 import type { Completeness, MacroGlance } from "@/lib/types";
-import { andList, num } from "@/lib/format";
+import { andList, mediumDate, num } from "@/lib/format";
 
 /*
  * Where some of the day's numbers came from, and what was left out (analyst
@@ -70,4 +70,20 @@ export function recoveredText(c: Completeness | null | undefined, names?: Record
     byReason.set(reason, [...(byReason.get(reason) ?? []), t]);
   }
   return [...byReason].map(([reason, ts]) => `${andList(ts.sort().map((t) => named(t, names)))}: ${sentence(reason)}`);
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * An earlier day's held-back closes that this run fetched and stored: one
+ * sentence per name. The shape ({names: {ticker: day}, reason}) doesn't say
+ * when they were added, so neither does the sentence.
+ */
+export function lateClosesText(c: Completeness | null | undefined): string[] {
+  const names = c?.late_closes?.names;
+  if (!names || typeof names !== "object" || Array.isArray(names)) return [];
+  return Object.entries(names)
+    .filter(([t, day]) => !!str(t) && typeof day === "string" && ISO_DAY.test(day))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([t, day]) => `${t.trim()}: its close for ${mediumDate(day)} arrived a day late and was added.`);
 }

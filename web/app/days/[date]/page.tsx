@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getBrief, neighbours } from "@/lib/briefs";
 import { readCaseStudies } from "@/lib/case-studies";
+import { readCardRetime } from "@/lib/retimes-read";
 import type { Card } from "@/lib/types";
 import { currentReader, isInvitedReader } from "@/lib/auth";
 import { configOrError } from "@/lib/config";
@@ -100,6 +101,8 @@ export default async function DayPage({ params, searchParams }: Props) {
   const openCard = cardParam ? pack.cards.findIndex((c) => cardId(c) === cardParam) : -1;
   // The open card's past cases, researched later: read only for the card on screen.
   const studies = await readCaseStudies(openCard >= 0 ? pack.cards[openCard]!.past_cases?.items ?? [] : []);
+  // Its later timing, if any, for this pack only; a failed or missing read is no note.
+  const retime = openCard >= 0 ? await readCardRetime(date, brief.pack_hash, cardId(pack.cards[openCard]!)) : null;
   const openRef = refParam ? sections.find((s) => s.id === refParam) : undefined;
 
   const nav = [
@@ -205,6 +208,7 @@ export default async function DayPage({ params, searchParams }: Props) {
             {...cardProps(pack.cards[openCard]!, openCard)}
             caseParam={one(sp.case)}
             studies={studies}
+            retime={retime}
             call={{
               date,
               cardId: cardId(pack.cards[openCard]!),
