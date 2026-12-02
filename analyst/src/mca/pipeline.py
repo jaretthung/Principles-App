@@ -86,6 +86,7 @@ class DailyResult:
     # display.py: the page-only glance, and the names known before the pack is assembled (`display` in the pack).
     display_glance: dict = field(default_factory=dict)
     names_book: dict = field(default_factory=dict)
+    surprise_history: dict = field(default_factory=dict)   # series -> surprises.build's history (ALFRED runs only)
 
     def data_pack(self) -> dict[str, Any]:
         """Everything the brief may cite, JSON-safe, and the page-only `display` section."""
@@ -129,7 +130,8 @@ class DailyResult:
             "surprises": self.surprises,
         })
         if self.display_glance:      # page only (writer.NOT_FOR_MODEL_TOP); packs from before display/1 have none
-            pack["display"] = clean(display.section(self.display_glance, self.names_book, pack))
+            pack["display"] = clean(display.section(self.display_glance, self.names_book, pack,
+                                                    self.surprise_history))
         return pack
 
 

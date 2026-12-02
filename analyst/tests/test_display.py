@@ -26,7 +26,8 @@ def _without(pack):
 
 def test_the_pack_carries_a_display_section(pack):
     d = pack["display"]
-    assert set(d) == {"version", "glance", "names", "unnamed"} and d["version"] == display.VERSION
+    assert set(d) == {"version", "glance", "surprise_history", "names", "unnamed"} and d["version"] == display.VERSION
+    assert d["surprise_history"]["series"] == {} and d["surprise_history"]["n"] == 24   # nothing read from ALFRED
     assert [r["id"] for r in d["glance"]["rows"]] == [g[0] for g in display.GLANCE]
     assert d["glance"]["window"] == display.WINDOW
 
@@ -127,3 +128,17 @@ def test_vix_and_the_stored_fred_series_are_named(pack):
     assert {i for i in ids if i in MACRO_SERIES} and not {i for i in d["unnamed"] if i in MACRO_SERIES}
     assert display.name_book(display.Panel(close=pd.DataFrame(), volume=pd.DataFrame(), macro=pd.DataFrame(),
                                            meta=pd.DataFrame()))["SOFR"] == MACRO_SERIES["SOFR"]
+
+
+def test_a_surprise_history_reaches_the_page_and_nothing_else(result):
+    from mca import surprises
+    rows = [{"released": "2023-11-14", "observed": "2023-10-01", "first_print": 0.2, "proxy": 0.3,
+             "surprise": -0.1, "typical": 0.1, "size": -1.0, "n_earlier": 40}]
+    hist = {"CPIAUCSL": {"event_key": "CPI", "name": "CPI, m/m", "units": "%", "stat": "mom", "releases": rows}}
+    pack = result.__class__(**{**result.__dict__, "surprise_history": hist}).data_pack()
+    sh = pack["display"]["surprise_history"]
+    assert sh["series"] == hist and sh["proxy_note"] == surprises.PROXY_NOTE and sh["min_earlier"] == 12
+    old = _without(pack)
+    assert writer.model_view(pack, True) == writer.model_view(old, True)
+    assert numbers.pack_values(pack) == numbers.pack_values(old)
+    assert pack["surprises"] == result.data_pack()["surprises"]

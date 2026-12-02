@@ -6,7 +6,7 @@
   {
    "case": "ordinary",
    "date": "2023-12-19",
-   "pack_hash": "sha256:37db09c4e47a28ceea3f419448cf734a6b049088e1f8161079a1385f936721e7",
+   "pack_hash": "sha256:a59e00dd2a6d1cea87f06169525000e32da7e0ced31f493f00a83d6758c21585",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -200,7 +200,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:37db09c4e47a28ceea3f419448cf734a6b049088e1f8161079a1385f936721e7",
+    "pack_hash": "sha256:a59e00dd2a6d1cea87f06169525000e32da7e0ced31f493f00a83d6758c21585",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -16054,6 +16054,13 @@
        }
       ]
      },
+     "surprise_history": {
+      "rule": "Each release's first print against the naive proxy (the previous first print for a level, the mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in the trailing 8 years; no size with fewer than 12 earlier surprises.",
+      "proxy_note": "naive proxy, not a consensus forecast",
+      "n": 24,
+      "min_earlier": 12,
+      "series": {}
+     },
      "names": {
       "2s10s": "10-year minus 2-year Treasury yield",
       "A191RL1Q225SBEA": "Real GDP, q/q annualised",
@@ -16138,7 +16145,7 @@
   {
    "case": "guard",
    "date": "2023-12-19",
-   "pack_hash": "sha256:9fd41b8d494606504acee4ddb0ce147c141e0e2f5819eb611372c062d1bc8b11",
+   "pack_hash": "sha256:930be6dd9af2ef4f4aa2ee315184e0c5ac63845d2d8c46925d8bce8b7d094f59",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -16332,7 +16339,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:9fd41b8d494606504acee4ddb0ce147c141e0e2f5819eb611372c062d1bc8b11",
+    "pack_hash": "sha256:930be6dd9af2ef4f4aa2ee315184e0c5ac63845d2d8c46925d8bce8b7d094f59",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -32278,6 +32285,13 @@
         "stale": false
        }
       ]
+     },
+     "surprise_history": {
+      "rule": "Each release's first print against the naive proxy (the previous first print for a level, the mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in the trailing 8 years; no size with fewer than 12 earlier surprises.",
+      "proxy_note": "naive proxy, not a consensus forecast",
+      "n": 24,
+      "min_earlier": 12,
+      "series": {}
      },
      "names": {
       "2s10s": "10-year minus 2-year Treasury yield",

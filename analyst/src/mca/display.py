@@ -10,6 +10,9 @@ The writer never sees it (writer.NOT_FOR_MODEL_TOP), and the brief's number and 
   A FRED series is often not published by the run: such a row carries the date its value is for (`observed`) and
   `stale: true`. Credit is HYG's return minus IEF's (same day, long history), with the high-yield spread's level
   and its date as context.
+- `surprise_history`: for each tracked release series read from ALFRED that day, its last 24 first prints, each
+  against the naive proxy (never a consensus) and sized by the surprises of the releases before it
+  (surprises.history), with `n_earlier`; the size is null with fewer than 12 earlier. Empty when nothing was read.
 - `names`: a plain name for every id that can reach the page (tickers, FRED series, event keys, card subjects).
   An id with no name, or whose only "name" is the id itself, is listed under `unnamed`, never left to look named.
 """
@@ -40,6 +43,9 @@ GLANCE = [("SPY", "fund", "S&P 500 (SPY)"), ("QQQ", "fund", "Nasdaq 100 (QQQ)"),
 UNITS = {"fund": ("price", "%"), "yield": ("%", "bp"), "curve": ("% points", "bp"), "vix": ("index points", "points"),
          "credit": (None, "percentage points")}
 CREDIT_CONTEXT = "BAMLH0A0HYM2"
+HISTORY_RULE = ("Each release's first print against the naive proxy (the previous first print for a level, the mean "
+                "of the last 3 for a change), sized by the median absolute surprise of the releases before it in "
+                "the trailing 8 years; no size with fewer than 12 earlier surprises.")
 # Keys whose string values are ids the page may print.
 ID_KEYS = ("ticker", "subject", "fund", "benchmark", "driver", "instrument", "series", "event_key")
 MARKET_SUBJECTS = {"market:breadth": "Market breadth", "market:equal_weight_gap": "Equal weight against the S&P 500",
@@ -172,9 +178,16 @@ def ids_in(pack: dict) -> set[str]:
     return out
 
 
-def section(glance_block: dict, book: dict[str, str], pack: dict) -> dict:
-    """The pack's `display` section: the glance, and a name for every id in `pack` (or the id under `unnamed`).
-    Series rows in the pack that carry their own name (conditions, surprises) name their series."""
+def surprise_history(histories: dict | None) -> dict:
+    """The `display.surprise_history` block: surprises.build's histories, keyed by series."""
+    return {"rule": HISTORY_RULE, "proxy_note": surprises.PROXY_NOTE, "n": surprises.HISTORY_N,
+            "min_earlier": surprises.MIN_HISTORY, "series": dict(sorted((histories or {}).items()))}
+
+
+def section(glance_block: dict, book: dict[str, str], pack: dict, histories: dict | None = None) -> dict:
+    """The pack's `display` section: the glance, the surprise history, and a name for every id in `pack` (or the
+    id under `unnamed`). Series rows in the pack that carry their own name (conditions, surprises) name their
+    series."""
     book = dict(book) | {str(t): str(n) for t, n in (pack.get("held_back_names") or {}).items() if n and n != t}
 
     def harvest(o):
@@ -197,4 +210,5 @@ def section(glance_block: dict, book: dict[str, str], pack: dict) -> dict:
             names[i] = n
         else:
             unnamed.append(i)
-    return {"version": VERSION, "glance": glance_block, "names": names, "unnamed": unnamed}
+    return {"version": VERSION, "glance": glance_block, "surprise_history": surprise_history(histories),
+            "names": names, "unnamed": unnamed}

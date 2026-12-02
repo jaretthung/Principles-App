@@ -4,7 +4,7 @@
   {
    "date": "2024-12-03",
    "status": "stats_only",
-   "pack_hash": "sha256:ff9119c4f3774ffa44f5b0acd551e63c9bf521b81c68da81692faf907dbc33f2",
+   "pack_hash": "sha256:1cc4bedd2622286c4763fc9768e6d344e9e5d20775ef11efe8cdc56661a39ec8",
    "data_pack": {
     "date": "2024-12-03",
     "chance": {
@@ -14172,6 +14172,13 @@
        }
       ]
      },
+     "surprise_history": {
+      "rule": "Each release's first print against the naive proxy (the previous first print for a level, the mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in the trailing 8 years; no size with fewer than 12 earlier surprises.",
+      "proxy_note": "naive proxy, not a consensus forecast",
+      "n": 24,
+      "min_earlier": 12,
+      "series": {}
+     },
      "names": {
       "2s10s": "10-year minus 2-year Treasury yield",
       "A191RL1Q225SBEA": "Real GDP, q/q annualised",
@@ -14264,7 +14271,7 @@
   {
    "date": "2024-10-11",
    "status": "stats_only",
-   "pack_hash": "sha256:c7b395a193cbaa55077a627cc84a1ee86ecb8eaa084b74131302c3f608cf973b",
+   "pack_hash": "sha256:34fb88b968d11a044dbc41411a1188daf31b16af168e37781ed1a025d7d42a11",
    "data_pack": {
     "date": "2024-10-11",
     "chance": {
@@ -38783,6 +38790,13 @@
        }
       ]
      },
+     "surprise_history": {
+      "rule": "Each release's first print against the naive proxy (the previous first print for a level, the mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in the trailing 8 years; no size with fewer than 12 earlier surprises.",
+      "proxy_note": "naive proxy, not a consensus forecast",
+      "n": 24,
+      "min_earlier": 12,
+      "series": {}
+     },
      "names": {
       "2s10s": "10-year minus 2-year Treasury yield",
       "A191RL1Q225SBEA": "Real GDP, q/q annualised",
@@ -38877,7 +38891,7 @@
   {
    "date": "2024-07-16",
    "status": "stats_only",
-   "pack_hash": "sha256:e13f3e2c9ec934ddfd027e6350e137fe9ce6497452e3859de49c4d5d4fd88794",
+   "pack_hash": "sha256:84dfba5230c66af6f5386767a1178382ce4558aa64e49b941deb282b06348041",
    "data_pack": {
     "date": "2024-07-16",
     "chance": {
@@ -70426,6 +70440,13 @@
        }
       ]
      },
+     "surprise_history": {
+      "rule": "Each release's first print against the naive proxy (the previous first print for a level, the mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in the trailing 8 years; no size with fewer than 12 earlier surprises.",
+      "proxy_note": "naive proxy, not a consensus forecast",
+      "n": 24,
+      "min_earlier": 12,
+      "series": {}
+     },
      "names": {
       "2s10s": "10-year minus 2-year Treasury yield",
       "A191RL1Q225SBEA": "Real GDP, q/q annualised",
@@ -70540,7 +70561,7 @@
   {
    "date": "2024-05-07",
    "status": "stats_only",
-   "pack_hash": "sha256:4d3d7115a7d0fa8d5727d78aed381ec3b83f5522f3160870e12c2e9c1563ff33",
+   "pack_hash": "sha256:d050d3445c1e44cb1f7ce85c4ba1474549c3dc8eab9051f7e403896db9b2a970",
    "data_pack": {
     "date": "2024-05-07",
     "chance": {
@@ -78860,6 +78881,13 @@
        }
       ]
      },
+     "surprise_history": {
+      "rule": "Each release's first print against the naive proxy (the previous first print for a level, the mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in the trailing 8 years; no size with fewer than 12 earlier surprises.",
+      "proxy_note": "naive proxy, not a consensus forecast",
+      "n": 24,
+      "min_earlier": 12,
+      "series": {}
+     },
      "names": {
       "2s10s": "10-year minus 2-year Treasury yield",
       "A191RL1Q225SBEA": "Real GDP, q/q annualised",
@@ -78944,7 +78972,7 @@
   {
    "date": "2023-12-19",
    "status": "stats_only",
-   "pack_hash": "sha256:fa68e79450f083ad31c31f18019f2a321765890da9044074b87fdb1949804f92",
+   "pack_hash": "sha256:d1edd26f5c65e001c95da63d2d4d441504913ab8ba708f2398fc602cbe684d31",
    "data_pack": {
     "date": "2023-12-19",
     "chance": {
@@ -92635,6 +92663,13 @@
         "stale": false
        }
       ]
+     },
+     "surprise_history": {
+      "rule": "Each release's first print against the naive proxy (the previous first print for a level, the mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in the trailing 8 years; no size with fewer than 12 earlier surprises.",
+      "proxy_note": "naive proxy, not a consensus forecast",
+      "n": 24,
+      "min_earlier": 12,
+      "series": {}
      },
      "names": {
       "2s10s": "10-year minus 2-year Treasury yield",

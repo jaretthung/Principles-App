@@ -1,5 +1,7 @@
 """The surprise table (surprises.py): first prints as published that day, a naive proxy, sized by earlier releases."""
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -113,3 +115,206 @@ def test_the_release_revises_last_periods_print_and_the_table_says_by_how_much()
     # A change: last month's first-printed change was +1 (against a revised prior); as published today it is
     # levels[-2] + 1 - (levels[-3] + 1) = +2.
     assert payems["previous"] == 1.0 and payems["previous_now"] == 2.0 and payems["revision"] == 1.0
+
+
+def _noisy(n=60, seed=4):
+    rng = np.random.default_rng(seed)
+    return list(4.0 + 0.1 * np.cumsum(rng.normal(0, 1, n)))
+
+
+SINCE = pd.Timestamp("2000-01-01")
+
+
+@pytest.mark.parametrize("stat", ["level", "change", "mom"])
+def test_the_history_sizes_each_release_as_sizes_and_score_do(stat):
+    levels = _noisy()
+    rows = _monthly(levels)
+    fp = sp.first_prints(rows, stat, SINCE)
+    out = sp.history(rows, stat, DAY, SINCE)
+    assert len(out) == sp.HISTORY_N and out[-1]["released"] == str(DAY.date())
+    want = sp.sizes(fp, stat)
+    for r in out:
+        w = want.get(pd.Timestamp(r["released"]))
+        assert (r["size"] is None) == (w is None or not np.isfinite(w))
+        if r["size"] is not None:
+            assert r["size"] == w
+    today = sp.score(fp, DAY, stat)
+    assert out[-1]["size"] == today["size"] and out[-1]["surprise"] == today["surprise"]
+    assert out[-1]["proxy"] == today["proxy"] and out[-1]["first_print"] == today["first_print"]
+    assert out[-1]["n_earlier"] == today["n_history"]
+
+
+def test_the_history_has_no_size_under_12_earlier_and_says_how_many():
+    rows = _monthly(_noisy(20))
+    out = sp.history(rows, "level", DAY, SINCE)
+    assert len(out) == 20 and out[0]["proxy"] is None and out[0]["surprise"] is None
+    assert [r["n_earlier"] for r in out] == [0, 0] + list(range(1, 19))
+    assert all(r["size"] is None and r["typical"] is None for r in out if r["n_earlier"] < sp.MIN_HISTORY)
+    assert all(r["size"] is not None for r in out if r["n_earlier"] >= sp.MIN_HISTORY)
+    assert sp.history([], "level", DAY, SINCE) == []
+
+
+def _model_monthly(n: int, kind: str, seed: int) -> list[tuple]:
+    """A monthly series' vintages, oldest first: (vintage day, {month: value as published then}). Month k is first
+    published on the 6th of the next month (the last on DAY) and its prior month revised then; each July 20 a
+    revision-only vintage revises the last 12 months (adds no month), as an annual benchmark does."""
+    rng = np.random.default_rng(seed)
+    months = pd.date_range(end=DAY - pd.DateOffset(months=1), periods=n, freq="MS")
+    level, snap, out = 100.0, {}, []
+    for k, m in enumerate(months):
+        rel = DAY if k == n - 1 else (m + pd.DateOffset(months=1)).replace(day=6)
+        bench = pd.Timestamp(year=rel.year, month=7, day=20)
+        if out and out[-1][0] < bench < rel:
+            snap = dict(snap)
+            for o in sorted(snap)[-12:]:
+                snap[o] = round(snap[o] * (1 + rng.normal(0, 0.002)), 3)
+            out.append((bench, snap))
+        level = level * (1 + rng.normal(0.002, 0.003)) if kind == "index" else level + rng.normal(0, 0.15)
+        snap = dict(snap)
+        if snap:
+            prev = max(snap)
+            snap[prev] = round(snap[prev] + rng.normal(0, 0.05), 3)
+        snap[m] = round(level, 3)
+        out.append((rel, snap))
+    return out
+
+
+def _model_quarterly(n: int, seed: int) -> tuple[list[tuple], pd.Timestamp]:
+    """A quarterly rate's vintages: each quarter's advance estimate 4 weeks after it ends (a new quarter), then a
+    second and third estimate a month apart that only revise it (revision-only vintages, as GDP's are)."""
+    rng = np.random.default_rng(seed)
+    quarters = pd.date_range("2008-01-01", periods=n, freq="QS")
+    snap, out = {}, []
+    for q in quarters:
+        adv = q + pd.DateOffset(months=3) + pd.Timedelta(days=27)
+        snap = dict(snap)
+        snap[q] = round(2.0 + rng.normal(0, 1.5), 3)
+        out.append((adv, snap))
+        for later in (adv + pd.DateOffset(months=1), adv + pd.DateOffset(months=2)):
+            snap = dict(snap)
+            snap[q] = round(snap[q] + rng.normal(0, 0.3), 3)
+            out.append((later, snap))
+    day = out[-3][0]                                     # the last advance estimate
+    return out[:-2], day
+
+
+def _read(model: list[tuple], start: pd.Timestamp, end: pd.Timestamp) -> list[dict]:
+    """What ALFRED returns for a read from `start` to `end`, built from the vintages themselves: the vintage live at
+    `start` begins there, later ones up to `end` follow, observations before `start` are left out, and each value
+    is one row over the days it was current."""
+    vs = [(v, snap) for v, snap in model if v <= end]
+    live = [i for i, (v, _) in enumerate(vs) if v <= start]
+    if live:
+        vs = [(start, vs[live[-1]][1])] + vs[live[-1] + 1:]
+    rows = []
+    for o in sorted({o for _, snap in vs for o in snap if o >= start}):
+        periods = []
+        for v, snap in vs:
+            if o in snap and (not periods or periods[-1][1] != snap[o]):
+                periods.append((v, snap[o]))
+        for k, (rs, val) in enumerate(periods):
+            re = "9999-12-31" if k == len(periods) - 1 else str((periods[k + 1][0] - pd.Timedelta(days=1)).date())
+            rows.append({"date": str(o.date()), "realtime_start": str(rs.date()), "realtime_end": re,
+                         "value": str(val)})
+    return rows
+
+
+def _years(day, n):
+    return pd.Timestamp((pd.Timestamp(day) - pd.DateOffset(years=n)).date())
+
+
+def _as_scored_on_its_day(model, stat, d) -> dict:
+    """The table's score for the release on `d`, from the read the daily run made that day (YEARS back)."""
+    start = _years(d, sp.YEARS)
+    return sp.score(sp.first_prints(_read(model, start, d), stat, start), d, stat)
+
+
+def _model(kind):
+    if kind == "quarterly":
+        return _model_quarterly(72, 3)
+    return _model_monthly(40 if kind == "short" else 160, "rate" if kind == "short" else kind, 5), DAY
+
+
+@pytest.mark.parametrize(("kind", "stat"), [("index", "mom"), ("index", "change"), ("rate", "level"),
+                                            ("quarterly", "level"), ("short", "level")])
+def test_each_history_row_is_the_tables_score_on_its_own_release_day(kind, stat):
+    """Every one of the 24 rows equals score() as the daily run would have read it on that row's own day, with the
+    full 8 years behind each row (not 8 years behind today, which would cut the older rows' windows). A series that
+    does not go back that far ("short") is sized on what exists, and n_earlier says how much."""
+    model, day = _model(kind)
+    since = _years(day, sp.FETCH_YEARS)
+    out = sp.history(_read(model, since, day), stat, day, since)
+    assert len(out) == sp.HISTORY_N and out[-1]["released"] == str(day.date())
+    for r in out:
+        want = _as_scored_on_its_day(model, stat, pd.Timestamp(r["released"]))
+        if "missing" in want:                                        # the first releases have no proxy
+            assert kind == "short" and r["proxy"] is None and r["n_earlier"] == 0
+            continue
+        assert {k: want[k] for k in ("released", "observed", "first_print", "proxy", "surprise", "typical",
+                                     "size")} | {"n_earlier": want["n_history"]} == r
+    if kind == "short":
+        assert [r["n_earlier"] for r in out] == sorted(r["n_earlier"] for r in out) and out[0]["n_earlier"] < 24
+        return
+    assert all(r["size"] is not None for r in out)
+    per_year = 4 if kind == "quarterly" else 12
+    # Each row has its whole 8 years, the oldest too: about YEARS * per_year earlier surprises, less the proxy's
+    # first prints and the window's edge (an 8-year read of today alone would give the oldest row ~23 fewer).
+    assert min(r["n_earlier"] for r in out) >= sp.YEARS * per_year - 8
+
+
+@pytest.mark.parametrize(("kind", "events"), [("index", ["CPI", "JOBS"]), ("quarterly", ["GDP"])])
+def test_the_history_has_its_own_read_and_the_section_is_unchanged(kind, events):
+    """The history comes from a second, longer read; the table's own read and section are as without it."""
+    model, day = _model(kind)
+    ev = [{"event_key": e} for e in events]
+    reads = []
+
+    def table(sid, d):
+        reads.append(("table", sid))
+        return _read(model, _years(d, sp.YEARS), d)
+
+    def longer(sid, d):
+        reads.append(("history", sid))
+        return _read(model, _years(d, sp.FETCH_YEARS), d)
+
+    hist: dict = {}
+    with_h = sp.build(day, ev, table, histories=hist, history_fetch=longer)
+    assert json.dumps(with_h, sort_keys=True) == json.dumps(sp.build(day, ev, table), sort_keys=True)
+    assert with_h["items"] and not with_h["missing"]
+    sids = [i["series"] for i in with_h["items"]]
+    assert sorted(hist) == sorted(sids) and sorted(r for r in reads if r[0] == "history") == sorted(
+        ("history", sid) for sid in sids)
+    for sid, h in hist.items():
+        item = next(i for i in with_h["items"] if i["series"] == sid)
+        assert h["releases"][-1]["size"] == item["size"] and h["releases"][-1]["n_earlier"] == item["n_history"]
+
+
+@pytest.mark.parametrize("where", ["history", "history_fetch"])
+def test_a_failing_history_leaves_the_section_as_it_is(monkeypatch, where):
+    rows = _monthly(_noisy(40))
+    ev = [{"event_key": "JOBS"}]
+    before = sp.build(DAY, ev, lambda sid, day: rows)
+
+    def broken(*a, **k):
+        raise TimeoutError("history broke")
+
+    if where == "history":
+        monkeypatch.setattr(sp, "history", broken)
+    hist, logged = {}, []
+    after = sp.build(DAY, ev, lambda sid, day: rows, histories=hist, log_fn=logged.append,
+                     history_fetch=broken if where == "history_fetch" else None)
+    assert json.dumps(after, sort_keys=True) == json.dumps(before, sort_keys=True)
+    assert hist == {}
+    assert len(logged) == 2 and all("no history for" in m and "TimeoutError: history broke" in m for m in logged)
+
+
+def test_histories_leave_the_section_unchanged():
+    levels = [150000.0 + 150 * k + (k % 5) * 40 for k in range(40)]
+    ev = [{"event_key": "JOBS"}]
+    hist: dict = {}
+    with_h = sp.build(DAY, ev, lambda sid, day: _monthly(levels), histories=hist)
+    assert with_h == sp.build(DAY, ev, lambda sid, day: _monthly(levels))
+    assert set(hist) == {"PAYEMS", "UNRATE"} and hist["PAYEMS"]["event_key"] == "JOBS"
+    assert len(hist["PAYEMS"]["releases"]) == sp.HISTORY_N and hist["UNRATE"]["stat"] == "level"
+    (item,) = [i for i in with_h["items"] if i["series"] == "PAYEMS"]
+    assert hist["PAYEMS"]["releases"][-1]["size"] == item["size"]
