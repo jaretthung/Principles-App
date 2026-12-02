@@ -885,7 +885,8 @@ def watchdog(store: Store, now: datetime | None = None, log_fn=print, late_final
 def unwritten(store: Store, days: list[date], log_fn=print) -> list[date]:
     """Days saved complete with no brief rendered from the pack stored now (the run timed out after saving, or
     the writer step was cancelled). A ::warning:: each, with the paid nightly attempts already used: a report
-    for a by-hand `write`, never a retry. Returns those days."""
+    for a by-hand `write`, never a retry; a ::notice:: instead for a day with no cards saved before pack hashing
+    (no brief can be stored for it). Returns the days warned about."""
     from .brief.nightly import MAX_PAID_PER_DAY
     from .store import effective_usage
 
@@ -895,6 +896,13 @@ def unwritten(store: Store, days: list[date], log_fn=print) -> list[date]:
     for d in days:
         state = store.brief_state(d)
         if state and state.get("rendered"):
+            continue
+        pack = store.load_pack(d) if store.stored_pack_hash(d) is None else None
+        if pack is not None and not pack.get("cards"):
+            # Saved before pack hashing (migration 0400), with no cards: nothing can store a brief for it, and
+            # the stored pack is never replaced to make one (the planner, 2026-12-02: 11-27). A notice, so real
+            # missing briefs stand out.
+            log_fn(f"::notice::{d}: saved before pack hashing; no cards; no brief will be written")
             continue
         paid = [u for u in effective_usage((state or {}).get("usage"))
                 if u.get("run", "nightly") == "nightly" and float(u.get("cost_usd") or 0) > 0]

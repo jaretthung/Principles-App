@@ -998,12 +998,19 @@ class _Briefs(_Status):
     def __init__(self, statuses, briefs):
         super().__init__(statuses)
         self.briefs = briefs
+        self.unhashed: dict = {}   # day -> its pack, saved before pack hashing
 
     def has_brief_columns(self):
         return True
 
     def brief_state(self, day):
         return self.briefs.get(day)
+
+    def stored_pack_hash(self, day):
+        return None if day in self.unhashed else "sha256:x"
+
+    def load_pack(self, day):
+        return self.unhashed.get(day)
 
 
 def test_the_watchdog_reports_a_day_saved_complete_with_no_brief_and_sends_nothing():
@@ -1034,6 +1041,21 @@ def test_the_watchdog_reports_a_day_saved_complete_with_no_brief_and_sends_nothi
     lines = []
     assert jobs.watchdog(_Briefs({d: "complete" for d in week}, {}), now, lines.append) == 0
     assert not any("warning" in x for x in lines)
+
+
+def test_a_day_with_no_cards_saved_before_pack_hashing_is_a_notice_not_a_warning():
+    """The planner, 2026-12-02 (11-27): no brief can be stored for a pack with no hash, and the pack is never
+    replaced to make one; a day with no cards is a notice, so real missing briefs stand out."""
+    now = datetime(2026, 12, 8, 23, 15, tzinfo=UTC)
+    week = [date(2026, 12, 7), date(2026, 12, 4), date(2026, 12, 3), date(2026, 12, 2), date(2026, 12, 1)]
+    store = _Briefs({d: "complete" for d in week}, {d: {"status": "validated", "rendered": True, "usage": []}
+                                                    for d in week[:3]})
+    store.unhashed = {date(2026, 12, 2): {"cards": []}, date(2026, 12, 1): {"cards": [{"id": "c1"}]}}
+    lines = []
+    assert jobs.watchdog(store, now, lines.append, briefs=True) == 0
+    assert "::notice::2026-12-02: saved before pack hashing; no cards; no brief will be written" in lines
+    assert not any(x.startswith("::warning::2026-12-02") for x in lines)
+    assert any(x.startswith("::warning::2026-12-01: pack saved complete, no brief") for x in lines)   # has cards
 
 
 def test_the_watchdog_command_warns_on_unwritten_briefs_only_with_the_writer_on(tmp_path, monkeypatch, capsys):
