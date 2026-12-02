@@ -109,7 +109,8 @@ export interface Reading {
   history_1y?: { date: string; value: number | null }[] | null;
   note?: string | null;
   days_inverted_last_250?: number | null;
-  with?: { series?: string | null; value: number | null; asof?: string | null; stale?: boolean | null } | null;
+  units?: string | null;
+  with?: { series?: string | null; value: number | null; asof?: string | null; stale?: boolean | null; units?: string | null } | null;
 }
 export interface WatchEntry extends EntryBase { reading?: Reading | null }
 export type Entry = ForwardEntry | WatchEntry;
@@ -128,6 +129,52 @@ export interface LibraryBoard {
 
 /** A claim left off tonight's board, with why; a claim not yet backfilled may also carry its words. */
 export interface MissingClaim { id: string; reason: string; statement?: string | null; label?: string | null }
+
+/** "Fired …" from "fired …": a sentence's start, or null for an empty string. */
+export const sentenceStart = (t: string | null | undefined): string | null => {
+  const x = typeof t === "string" ? t.trim() : "";
+  return x ? x[0]!.toUpperCase() + x.slice(1) : null;
+};
+
+const isStr = (x: unknown): x is string => typeof x === "string" && x.trim() !== "";
+const isArr = (x: unknown) => Array.isArray(x);
+const optArr = (x: unknown) => x == null || Array.isArray(x);
+
+/**
+ * What is wrong with a library board, or null when the page can read it: every
+ * field the page indexes into is checked, so a malformed board is "unavailable",
+ * never a crash.
+ */
+export function libraryBoardProblem(b: unknown): string | null {
+  if (!isObj(b)) return "board is not an object";
+  if (!isStr(b.asof) || Number.isNaN(Date.parse(b.asof))) return "asof missing";
+  if (!isArr(b.entries)) return "entries is not an array";
+  if (!optArr(b.missing)) return "missing is not an array";
+  if (b.triggered_note != null && typeof b.triggered_note !== "string") return "triggered_note is not text";
+  if (b.multiple_testing_note != null && typeof b.multiple_testing_note !== "string") return "multiple_testing_note is not text";
+  for (const [i, e] of (b.entries as unknown[]).entries()) {
+    if (!isObj(e) || !isStr(e.id) || typeof e.version !== "number") return `entries[${i}] has no id or version`;
+    for (const k of ["last5", "open", "today_reading"]) if (!optArr(e[k])) return `entries[${i}].${k} is not an array`;
+    for (const k of ["last5", "open"]) {
+      for (const t of (e[k] as unknown[] | undefined) ?? []) {
+        if (!isObj(t) || !isStr(t.date) || !isStr(t.state)) return `entries[${i}].${k} has a trigger without a date or state`;
+      }
+    }
+    if (e.theme != null && !isObj(e.theme)) return `entries[${i}].theme is not an object`;
+    if (e.since_added != null && !isObj(e.since_added)) return `entries[${i}].since_added is not an object`;
+    if (e.reading != null && (!isObj(e.reading) || !optArr(e.reading.history_1y))) return `entries[${i}].reading is malformed`;
+  }
+  for (const [i, m] of ((b.missing as unknown[] | undefined) ?? []).entries()) {
+    if (!isObj(m) || !isStr(m.id) || typeof m.reason !== "string") return `missing[${i}] has no id or reason`;
+  }
+  return null;
+}
+
+/** A version the page can show: the fields it indexes into are there. */
+export function versionOk(v: unknown): v is LibraryVersion {
+  return isObj(v) && isStr(v.id) && typeof v.version === "number" && isStr(v.statement) && isStr(v.theme)
+    && isStr(v.added) && (v.history == null || isObj(v.history));
+}
 
 /** A stored board row: (date, pack_hash) is its key. */
 export interface BoardRow<B> { date: string; pack_hash: string; version: string; board: B; computed_at?: string | null }

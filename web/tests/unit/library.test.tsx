@@ -4,8 +4,8 @@ import lib from "@/fixtures/library.json";
 import packs from "@/fixtures/briefs.json";
 import { ClaimDetail, ClaimRow, TonightBlock, WatchRow } from "@/components/Library";
 import {
-  SINCE_LABEL, claimText, claimsByTheme, firing, missingClaims, splitReason, historyLabel, moveText, panelView, pickBoard, revisedText, triggerResult,
-  type BoardRow, type Claim, type ForwardEntry, type LibraryBoard, type LibraryVersion, type Panel,
+  SINCE_LABEL, claimText, claimsByTheme, firing, libraryBoardProblem, missingClaims, splitReason, versionOk, historyLabel, moveText, panelView, pickBoard, revisedText, triggerResult,
+  type BoardRow, type Claim, type ForwardEntry, type LibraryBoard, type LibraryVersion, type Panel, type WatchEntry,
 } from "@/lib/library";
 
 const versions = lib.library_versions as unknown as LibraryVersion[];
@@ -120,7 +120,7 @@ describe("library: tonight", () => {
     const f = firing(done, ASOF);
     expect(f.scored?.hit).toBe(true);
     const html = text(renderToStaticMarkup(<TonightBlock claims={[{ ...c, entry: done }]} board={board} />));
-    expect(html).toContain("Scored at this close");
+    expect(html).toContain("Due at this close");
     expect(html).toContain("Went the expected way (−1.2 bp).");
     expect(html).not.toContain("Waiting for data");
   });
@@ -139,19 +139,19 @@ describe("library: tonight", () => {
   });
 
   it("the row carries the same marks, the planner's firing words included", () => {
-    const t = text(renderToStaticMarkup(<ClaimRow claim={claimOf("claims_up_2y_down")} firedNote={board.triggered_note!} asof={ASOF} />));
+    const t = text(renderToStaticMarkup(<ClaimRow claim={claimOf("claims_up_2y_down")} firedNote={board.triggered_note!} asof={ASOF} showP />));
     expect(t).toContain("Fired today (may not count as a new case)");
     expect(t).toContain("Waiting for data");
     expect(t).not.toContain("Scored at this close");
     expect(t).toContain("Claim: ");
     expect(t).toContain("History to Jun 30, 2022 — written knowing this period (in-sample)");
     expect(t).toContain("Since added (out of sample)");
-    expect(renderToStaticMarkup(<ClaimRow claim={claimOf("copper_gold_up_10y_up")} firedNote="fired" asof={ASOF} />)).toContain("4 windows open");
+    expect(renderToStaticMarkup(<ClaimRow claim={claimOf("copper_gold_up_10y_up")} firedNote="fired" asof={ASOF} showP />)).toContain("4 windows open");
   });
 
   it("no combined number anywhere: each strip's rate stands alone", () => {
     for (const c of claimsByTheme(versions, board).flatMap((g) => g.claims)) {
-      const html = renderToStaticMarkup(<ClaimRow claim={c} firedNote="fired" asof={ASOF} />);
+      const html = renderToStaticMarkup(<ClaimRow claim={c} firedNote="fired" asof={ASOF} showP />);
       expect(html).not.toMatch(/combined|overall|in total|all cases/i);
     }
   });
@@ -161,7 +161,7 @@ describe("library: the claim in full", () => {
   it("links a past firing to its day only when that brief exists", () => {
     const c = claimOf("claims_up_2y_down");
     const html = renderToStaticMarkup(
-      <ClaimDetail claim={c} asof={ASOF} briefDates={new Set(["2024-11-07"])} firedNote="fired" />,
+      <ClaimDetail claim={c} asof={ASOF} briefDates={new Set(["2024-11-07"])} firedNote="fired" showP />,
     );
     expect(html.match(/data-testid="last5-day"/g)).toHaveLength(1);
     expect(html).toContain('href="/days/2024-11-07"');
@@ -178,7 +178,7 @@ describe("library: the claim in full", () => {
     const c = claimsByTheme([v1, v2], b).flatMap((g) => g.claims)[0]!;
     expect(c.v.version).toBe(2);
     expect(c.older.map((o) => o.version)).toEqual([1]);
-    const html = text(renderToStaticMarkup(<ClaimDetail claim={c} asof={ASOF} briefDates={new Set()} firedNote="fired" />));
+    const html = text(renderToStaticMarkup(<ClaimDetail claim={c} asof={ASOF} briefDates={new Set()} firedNote="fired" showP />));
     expect(html).toContain("Revised 1 time");
     expect(html).toContain("Earlier versions");
     expect(html).toContain("Version 1, added");
@@ -187,7 +187,7 @@ describe("library: the claim in full", () => {
 
   it("without tonight's board the frozen history still shows, and says the board is missing", () => {
     const c = claimsByTheme(versions, null).flatMap((g) => g.claims).find((x) => x.v.id === "claims_up_2y_down")!;
-    const t = text(renderToStaticMarkup(<ClaimRow claim={c} firedNote="fired" asof={null} />));
+    const t = text(renderToStaticMarkup(<ClaimRow claim={c} firedNote="fired" asof={null} showP={false} />));
     expect(t).toContain("85 of 159 went the expected way");
     expect(t).toContain("Tonight’s board isn’t available.");
   });
@@ -240,5 +240,68 @@ describe("library: claims not on tonight's board", () => {
     expect(splitReason("KeyError: 'DFII10'")).toEqual({ head: "KeyError: 'DFII10'", items: [] });
     expect(splitReason("history not backfilled yet: A starts 2010-01-04, expected 2003-01-02; B not stored, expected from 1996-01-01").items)
       .toEqual(["A starts Jan 4, 2010, expected Jan 2, 2003", "B not stored, expected from Jan 1, 1996"]);
+  });
+});
+
+describe("library: reviewer's fixes", () => {
+  const all = () => claimsByTheme(versions, board).flatMap((g) => g.claims);
+
+  it("no p-value anywhere without the multiple-testing note", () => {
+    const scored = all().filter((c) => (c.v.history?.n ?? 0) >= 20 && typeof c.v.history?.p_value_vs_base === "number");
+    expect(scored.length).toBeGreaterThan(5);
+    const withNote = scored.map((c) => renderToStaticMarkup(<ClaimRow claim={c} firedNote="fired" asof={ASOF} showP />)).join("");
+    expect(withNote).toMatch(/p = /);
+    // Versions present, no board: no note, so no p-value in the rows or the panel.
+    const bare = claimsByTheme(versions, null).flatMap((g) => g.claims);
+    for (const c of bare) {
+      expect(renderToStaticMarkup(<ClaimRow claim={c} firedNote="fired" asof={null} showP={false} />)).not.toMatch(/p = |p_value/);
+      expect(renderToStaticMarkup(<ClaimDetail claim={c} asof={null} briefDates={new Set()} firedNote="fired" showP={false} />)).not.toMatch(/p = /);
+    }
+  });
+
+  it("each sample's unscored dates sit under its own strip, never one list", () => {
+    const c = claimOf("claims_up_2y_down");
+    const both: Claim = { ...c, v: { ...c.v, history: { ...c.v.history!, unscored: [{ date: "2015-03-05", reason: "DGS2 has no value" }] } } };
+    const html = renderToStaticMarkup(<ClaimDetail claim={both} asof={ASOF} briefDates={new Set()} firedNote="fired" showP />);
+    const hist = html.match(/data-testid="strip-history-unscored"[^>]*>([^<]*)</)![1]!;
+    const since = html.match(/data-testid="strip-since-unscored"[^>]*>([^<]*)</)![1]!;
+    expect(hist).toContain("Mar 5, 2015");
+    expect(hist).not.toContain("2024");
+    expect(since).toContain("Dec 3, 2024");
+    expect(since).not.toContain("2015");
+    expect(html).not.toContain("claim-unscored");
+    // In the list, no unscored lines at all.
+    expect(renderToStaticMarkup(<ClaimRow claim={both} firedNote="fired" asof={ASOF} showP />)).not.toContain("-unscored");
+  });
+
+  it("an empty firing note falls back to the plain word, never a crash", () => {
+    const html = text(renderToStaticMarkup(<TonightBlock claims={all()} board={{ ...board, triggered_note: "" }} />));
+    expect(html).toContain("Fired ");
+    expect(text(renderToStaticMarkup(<ClaimRow claim={claimOf("claims_up_2y_down")} firedNote="" asof={ASOF} showP />))).toContain("Fired today");
+  });
+
+  it("a malformed board is found, not drawn", () => {
+    expect(libraryBoardProblem(board)).toBeNull();
+    expect(libraryBoardProblem(null)).toBe("board is not an object");
+    expect(libraryBoardProblem({ ...board, entries: {} })).toBe("entries is not an array");
+    expect(libraryBoardProblem({ ...board, asof: "" })).toBe("asof missing");
+    expect(libraryBoardProblem({ ...board, triggered_note: 3 })).toBe("triggered_note is not text");
+    expect(libraryBoardProblem({ ...board, entries: [{ id: "x" }] })).toMatch(/entries\[0\] has no id or version/);
+    expect(libraryBoardProblem({ ...board, entries: [{ id: "x", version: 1, last5: [{ date: "2024-01-02" }] }] })).toMatch(/without a date or state/);
+    expect(libraryBoardProblem({ ...board, missing: [{ id: "x" }] })).toMatch(/missing\[0\]/);
+    expect(versionOk(versions[0])).toBe(true);
+    expect(versionOk({ ...versions[0], statement: "" })).toBe(false);
+    expect(versionOk({ id: "x" })).toBe(false);
+  });
+
+  it("a reading prints the unit it carries, and none when it carries none", () => {
+    const c = claimOf("stock_bond_corr");
+    const e = c.entry as WatchEntry;
+    const plain = text(renderToStaticMarkup(<WatchRow claim={c} />));
+    expect(plain).toContain("−0.57 the 60-session");
+    const withUnits: Claim = { ...c, entry: { ...e, reading: { ...e.reading!, units: "corr", with: { ...e.reading!.with!, units: "%" } } } };
+    const t = text(renderToStaticMarkup(<WatchRow claim={withUnits} />));
+    expect(t).toContain("−0.57 corr");
+    expect(t).toContain("1.81%");
   });
 });

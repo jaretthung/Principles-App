@@ -6,9 +6,10 @@ import { readIndustries } from "@/lib/boards-read";
 import { longDate, num } from "@/lib/format";
 import {
   DRIVERS, GROUP_TEXT, LOW_R2, RETURN_HEAD, RETURN_KEYS, WINDOWS, WINDOW_TEXT, basisText, betaText, fieldText, grouped,
-  missingText, pctileText, queryHref, readQuery, retText, sensWords, type Fund, type IndustryBoard, type Query,
+  missingText, pctileText, queryHref, readQuery, retText, sensWords, unitWords, withUnit, type Fund, type IndustryBoard, type Query,
 } from "@/lib/industries";
 import { ScrollBox } from "@/components/ScrollBox";
+import { sentenceStart } from "@/lib/library";
 
 export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Industries and commodities" };
@@ -38,7 +39,7 @@ function Ratios({ board }: { board: IndustryBoard }) {
         {board.ratios.map((r) => (
           <li key={r.id} className="ratio" data-testid="ratio" data-ratio={r.id}>
             <p className="ratio__label">{r.label}</p>
-            <p className="ratio__chg">{retText(r.chg_20d, "abs")} <span className="ratio__unit">over 20 sessions</span></p>
+            <p className="ratio__chg">{withUnit(r.chg_20d, board.units.chg_20d)} <span className="ratio__unit">over 20 sessions</span></p>
             {typeof r.pctile_1y === "number" ? (
               <div className="ratio__bar" aria-hidden="true"><span style={{ left: `${r.pctile_1y}%` }} /></div>
             ) : null}
@@ -87,8 +88,8 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
       ]} />
       <p className="quiet-line">
         {q.view === "rel"
-          ? `Each fund’s return minus SPY’s, in percentage points (${board.units.rel_spy ?? "pp"}).`
-          : `Each fund’s return, in percent.`}
+          ? `Each fund’s return minus SPY’s, in ${unitWords(board.units.rel_spy)}.`
+          : `Each fund’s return, in ${unitWords(board.units.ret)}.`}
         {q.sort ? ` Sorted by ${RETURN_HEAD[q.sort].toLowerCase()}, largest first, within each group.` : ""}
       </p>
       <ScrollBox labelledBy="returns-title">
@@ -104,7 +105,7 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
                   <NameCell f={f} />
                   {RETURN_KEYS.map((k) => {
                     const x = (q.view === "rel" ? f.rel_spy : f.ret)[k];
-                    return <td key={k} className="n" data-sign={typeof x === "number" ? Math.sign(x) : undefined}>{retText(x, q.view)}</td>;
+                    return <td key={k} className="n" data-sign={typeof x === "number" ? Math.sign(x) : undefined}>{retText(x, q.view, board.units)}</td>;
                   })}
                 </tr>
               ))}
@@ -123,7 +124,7 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
     <section aria-labelledby="sens-title" data-testid="sensitivities">
       <h2 id="sens-title" tabIndex={-1}>What each fund has moved with</h2>
       {/* Always shown, in every window and at every width: these are never causes. */}
-      <p className="sens__label" data-testid="sens-label">{board.label[0]!.toUpperCase() + board.label.slice(1)}.</p>
+      <p className="sens__label" data-testid="sens-label">{sentenceStart(board.label) ?? ""}.</p>
       <Toggle label="Window" options={WINDOWS.map((w) => ({
         href: queryHref(q, { window: w }, "#sens-title"), text: WINDOW_TEXT[w], on: q.window === w,
       }))} />

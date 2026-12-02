@@ -369,7 +369,8 @@ the page on screen is marked). Both read tables from migration
 20261202001400 with the reader's own session and only the listed columns
 (`lib/boards-read.ts`), and both show a board only while its `pack_hash` is
 that day's current `briefs.pack_hash`: the newest matching row, never another
-(`pickBoard` in `lib/library.ts`). A failed read, a missing table or no
+(`pickBoard` in `lib/library.ts`). A failed read, a missing table, a
+malformed board (a field the page reads missing or the wrong shape) or no
 matching board shows "isn't available" on that page alone; the reason goes to
 the server log. Fixtures mode reads `fixtures/library.json` and
 `fixtures/industries.json` (synthetic, the analyst's).
@@ -380,8 +381,9 @@ the server log. Fixtures mode reads `fixtures/library.json` and
   that are never combined, anywhere: "History to <added> — written knowing
   this period (in-sample)" and "Since added (out of sample)", each a hit rate
   beside its base rate, or "Too few cases (n = X)". p is shown from 20 cases,
-  as a number, never a verdict. "At this close" lists what fired ("fired (may
-  not count as a new case)"), what was scored, what is waiting for data (a
+  as a number, never a verdict, and only while the board's multiple-testing
+  note is on the page. "At this close" lists what fired ("fired (may
+  not count as a new case)"), what was due, what is waiting for data (a
   pending trigger is never given a result) and which windows are still open;
   each claim's row carries the same marks, and "Revised N times" when it has
   older versions. `?claim=<id>` opens the claim in the panel: its terms, how

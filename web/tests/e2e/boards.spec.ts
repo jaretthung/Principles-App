@@ -8,6 +8,8 @@ import AxeBuilder from "@axe-core/playwright";
 // year, XOP and CPER are missing.
 
 async function expectNoA11yViolations(page: Page) {
+  // After a toggle (a client-side navigation) the new page's title is set a moment after its content.
+  await expect(page).toHaveTitle(/\S/);
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
@@ -66,6 +68,12 @@ test.describe("principles", () => {
     await expect(last5.getByTestId("last5-day")).toHaveAttribute("href", "/days/2024-12-03");
     await expect(last5.locator('tr[data-state=pending]')).toContainText("Waiting: DGS2 for 2024-12-03 not published yet.");
     await expect(panel.getByTestId("claim-regimes")).toBeVisible();
+    // The since-added sample's unscored date sits under its own strip; the history has none.
+    await expect(panel.getByTestId("strip-since-unscored")).toHaveText("Not scored: Dec 3, 2024 (DGS2 has no value for 2024-12-03).");
+    await expect(panel.getByTestId("strip-history-unscored")).toHaveCount(0);
+    // The note is on the page, so the p-value shows.
+    await expect(page.getByTestId("multiple-testing")).toBeVisible();
+    await expect(panel.getByTestId("strip-history")).toContainText("p = 0.570 against the base rate.");
     await expectNoA11yViolations(page);
 
     await panel.getByTestId("detail-close").click();

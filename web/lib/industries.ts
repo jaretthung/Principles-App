@@ -91,9 +91,20 @@ export function grouped(funds: Fund[], q: Query): { group: string; funds: Fund[]
 
 export const GROUP_TEXT: Record<string, string> = { sector: "Sectors", industry: "Industries", commodity: "Commodities" };
 
-/** A return in % or a relative return in percentage points. */
-export const retText = (x: number | null | undefined, view: View) =>
-  typeof x === "number" && Number.isFinite(x) ? `${delta(x, 2)}${view === "rel" ? " pp" : "%"}` : "n/a";
+/** A signed figure in the board's unit: "%" sits on the number, any other unit after a space; no unit, none printed. */
+export const withUnit = (x: number | null | undefined, unit: string | null | undefined, digits = 2) => {
+  if (typeof x !== "number" || !Number.isFinite(x)) return "n/a";
+  const u = typeof unit === "string" ? unit.trim() : "";
+  return `${delta(x, digits)}${u === "%" ? "%" : u ? ` ${u}` : ""}`;
+};
+
+/** A unit in words for a sentence: "%" is "percent", "pp" "percentage points"; any other unit as the board gives it. */
+export const unitWords = (u: string | null | undefined) =>
+  ({ "%": "percent", pp: "percentage points" } as Record<string, string>)[u?.trim() ?? ""] ?? (u?.trim() || "the board’s units");
+
+/** A return, or a return against the S&P 500, in the unit the board gives for it. */
+export const retText = (x: number | null | undefined, view: View, units: Record<string, string | undefined>) =>
+  withUnit(x, view === "rel" ? units.rel_spy : units.ret);
 
 /** A beta, signed: "+2.51". */
 export const betaText = (b: number | null | undefined) => (typeof b === "number" && Number.isFinite(b) ? delta(b, 2) : "n/a");
@@ -110,6 +121,37 @@ export function ordinal(n: number): string {
   const r = Math.round(n);
   const s = r % 100 >= 11 && r % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[r % 10] ?? "th";
   return `${r}${s}`;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const isStr = (x: unknown): x is string => typeof x === "string" && x.trim() !== "";
+
+/**
+ * What is wrong with an industries board, or null when the page can read it:
+ * every field the page indexes into is checked, so a malformed board is
+ * "unavailable", never a crash.
+ */
+export function industryBoardProblem(b: unknown): string | null {
+  if (!isObj(b)) return "board is not an object";
+  if (!isStr(b.asof) || Number.isNaN(Date.parse(b.asof))) return "asof missing";
+  if (!isStr(b.label)) return "label missing";
+  if (!isObj(b.units)) return "units is not an object";
+  if (!Array.isArray(b.funds)) return "funds is not an array";
+  if (!Array.isArray(b.ratios)) return "ratios is not an array";
+  if (b.missing != null && !Array.isArray(b.missing)) return "missing is not an array";
+  for (const [i, f] of (b.funds as unknown[]).entries()) {
+    if (!isObj(f) || !isStr(f.ticker) || !isStr(f.group) || !isStr(f.label)) return `funds[${i}] has no ticker, group or label`;
+    if (!isObj(f.ret) || !isObj(f.rel_spy)) return `funds[${i}] has no returns`;
+    if (f.sens != null && !isObj(f.sens)) return `funds[${i}].sens is not an object`;
+    if (f.missing != null && !Array.isArray(f.missing)) return `funds[${i}].missing is not an array`;
+  }
+  for (const [i, r] of (b.ratios as unknown[]).entries()) {
+    if (!isObj(r) || !isStr(r.id) || !isStr(r.label)) return `ratios[${i}] has no id or label`;
+  }
+  for (const [i, m] of ((b.missing as unknown[] | undefined) ?? []).entries()) {
+    if (!isObj(m) || typeof m.reason !== "string" || !(isStr(m.ticker) || isStr(m.ratio))) return `missing[${i}] is malformed`;
+  }
+  return null;
 }
 
 /** Where a ratio sits in its past year; null below 200 sessions. */

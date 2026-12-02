@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import ind from "@/fixtures/industries.json";
 import {
-  basisText, fieldText, grouped, missingText, ordinal, pctileText, queryHref, readQuery, retText, sensWords,
+  basisText, fieldText, grouped, industryBoardProblem, missingText, unitWords, withUnit, ordinal, pctileText, queryHref, readQuery, retText, sensWords,
   type IndustryBoard,
 } from "@/lib/industries";
 
@@ -46,9 +46,15 @@ describe("industries: grouping and sorting", () => {
 
 describe("industries: words", () => {
   it("returns in % and relative returns in pp", () => {
-    expect(retText(1.234, "abs")).toBe("+1.23%");
-    expect(retText(-0.5, "rel")).toBe("−0.50 pp");
-    expect(retText(null, "abs")).toBe("n/a");
+    expect(retText(1.234, "abs", board.units)).toBe("+1.23%");
+    expect(retText(-0.5, "rel", board.units)).toBe("−0.50 pp");
+    expect(retText(null, "abs", board.units)).toBe("n/a");
+    // The unit is the board's: another unit is printed as given, none as none.
+    expect(retText(1, "rel", { rel_spy: "bp" })).toBe("+1.00 bp");
+    expect(retText(1, "abs", {})).toBe("+1.00");
+    expect(withUnit(1.54, board.units.chg_20d)).toBe("+1.54%");
+    expect(unitWords("pp")).toBe("percentage points");
+    expect(unitWords("bp")).toBe("bp");
   });
 
   it("a sensitivity cell in words, too few said plainly", () => {
@@ -74,6 +80,17 @@ describe("industries: words", () => {
     expect(fieldText("ret.ytd")).toBe("year to date");
     expect(fieldText("rel_spy.d5")).toBe("Against the S&P 500, 5 days");
     expect(missingText({ ticker: "XOP", reason: "no close for 2024-12-03." })).toBe("XOP: not shown tonight, no close for 2024-12-03.");
+  });
+
+  it("a malformed board is found, not drawn", () => {
+    expect(industryBoardProblem(board)).toBeNull();
+    expect(industryBoardProblem({ ...board, label: "" })).toBe("label missing");
+    expect(industryBoardProblem({ ...board, funds: null })).toBe("funds is not an array");
+    expect(industryBoardProblem({ ...board, ratios: {} })).toBe("ratios is not an array");
+    expect(industryBoardProblem({ ...board, units: null })).toBe("units is not an object");
+    expect(industryBoardProblem({ ...board, funds: [{ ticker: "XLK", group: "sector", label: "Tech" }] })).toBe("funds[0] has no returns");
+    expect(industryBoardProblem({ ...board, ratios: [{ id: "A/B" }] })).toBe("ratios[0] has no id or label");
+    expect(industryBoardProblem("x")).toBe("board is not an object");
   });
 
   it("the board's label is the co-movement words", () => {

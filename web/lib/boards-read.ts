@@ -15,8 +15,10 @@ import "server-only";
 import { requireReader } from "./auth";
 import { readConfig } from "./config";
 import { packHashesFor } from "./briefs";
-import { BOARD_COLUMNS, LIBRARY_VERSION_COLUMNS, pickBoard, type BoardRow, type LibraryBoard, type LibraryVersion } from "./library";
-import type { IndustryBoard } from "./industries";
+import {
+  BOARD_COLUMNS, LIBRARY_VERSION_COLUMNS, libraryBoardProblem, pickBoard, versionOk, type BoardRow, type LibraryBoard, type LibraryVersion,
+} from "./library";
+import { industryBoardProblem, type IndustryBoard } from "./industries";
 
 export const BOARD_SELECT = BOARD_COLUMNS.join(",");
 export const LIBRARY_VERSION_SELECT = LIBRARY_VERSION_COLUMNS.join(",");
@@ -44,11 +46,21 @@ async function boardRows(table: "library_board" | "industry_board"): Promise<unk
   return Array.isArray(data) ? data : [];
 }
 
-async function latestBoard<B extends { pack_hash?: string }>(table: "library_board" | "industry_board"): Promise<BoardRow<B> | null> {
+/**
+ * The board to show, or null. A matching board the page can't read (a field it
+ * indexes into missing or the wrong shape) throws, so the caller treats it as
+ * unavailable and logs why; it is never drawn half-way.
+ */
+async function latestBoard<B extends { pack_hash?: string }>(
+  table: "library_board" | "industry_board", problem: (b: unknown) => string | null,
+): Promise<BoardRow<B> | null> {
   const rows = await boardRows(table);
   const dates = rows.map((r) => (r && typeof r === "object" ? String((r as { date?: unknown }).date ?? "").slice(0, 10) : ""));
   const hashes = await packHashesFor(dates.filter(Boolean));
-  return pickBoard<B>(rows, hashes);
+  const row = pickBoard<B>(rows, hashes);
+  const wrong = row ? problem(row.board) : null;
+  if (row && wrong) throw new Error(`malformed board for ${row.date}: ${wrong}`);
+  return row;
 }
 
 async function guarded<T>(what: string, read: () => Promise<T | null>): Promise<Read<T>> {
@@ -90,10 +102,17 @@ export async function readLibrary(olderFor?: string): Promise<Read<Library>> {
       const { data, error } = await q.order("id").order("version");
       if (error) throw new Error(`${error.code ?? ""} ${error.message}`.trim());
       return (data ?? []) as unknown as LibraryVersion[];
-    })();
+    })().then((all) => {
+      // A row the page can't read is left out, said only in the server log.
+      const ok = (Array.isArray(all) ? all : []).filter(versionOk);
+      if (ok.length < (Array.isArray(all) ? all.length : 0)) {
+        console.error(`[library_versions] ${all.length - ok.length} malformed row(s) left out`);
+      }
+      return ok;
+    });
     let board: BoardRow<LibraryBoard> | null = null;
     try {
-      board = await latestBoard<LibraryBoard>("library_board");
+      board = await latestBoard<LibraryBoard>("library_board", libraryBoardProblem);
     } catch (e) {
       console.error(`[library_board] read failed, shown without tonight's board: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -105,5 +124,5 @@ export async function readLibrary(olderFor?: string): Promise<Read<Library>> {
 /** Tonight's industries board, or unavailable. */
 export async function readIndustries(): Promise<Read<BoardRow<IndustryBoard>>> {
   await requireReader();
-  return guarded("industry_board", () => latestBoard<IndustryBoard>("industry_board"));
+  return guarded("industry_board", () => latestBoard<IndustryBoard>("industry_board", industryBoardProblem));
 }

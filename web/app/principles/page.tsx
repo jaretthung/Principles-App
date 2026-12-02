@@ -44,7 +44,9 @@ export default async function PrinciplesPage({ searchParams }: Props) {
   const scored = groups.map((g) => ({ ...g, claims: g.claims.filter((c) => c.v.kind === "forward") })).filter((g) => g.claims.length > 0);
   const watched = all.filter((c) => c.v.kind !== "forward");
   const missing = missingClaims(lib.value.versions, board);
-  const firedNote = board?.triggered_note ?? "fired";
+  const firedNote = board?.triggered_note?.trim() || "fired";
+  // p-values appear only beside the multiple-testing note; without the note, none anywhere.
+  const showP = !!board?.multiple_testing_note?.trim();
   const open: Claim | undefined = claimParam ? all.find((c) => c.v.id === claimParam && c.v.kind === "forward") : undefined;
 
   return (
@@ -65,7 +67,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
               This board is from {longDate(row!.date)}; the latest brief is {longDate(latest)}.
             </p>
           )}
-          {board.multiple_testing_note && <p data-testid="multiple-testing">{board.multiple_testing_note}</p>}
+          {showP && <p data-testid="multiple-testing">{board.multiple_testing_note}</p>}
         </div>
       ) : (
         <p className="quiet-line" data-testid="library-no-board">
@@ -80,7 +82,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
         <section key={g.theme.id} className="library__theme" aria-labelledby={`theme-${g.theme.id}`} data-testid="library-theme">
           <h2 id={`theme-${g.theme.id}`}>{g.theme.label}</h2>
           <ol className="claims">
-            {g.claims.map((c) => <ClaimRow key={c.v.id} claim={c} firedNote={firedNote} asof={board?.asof ?? null} />)}
+            {g.claims.map((c) => <ClaimRow key={c.v.id} claim={c} firedNote={firedNote} asof={board?.asof ?? null} showP={showP} />)}
           </ol>
         </section>
       ))}
@@ -127,7 +129,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
 
       {open && (
         <DetailPanel key={`claim-${open.v.id}`} closeHref="/principles" returnTo={`claim-${open.v.id}`} label={open.entry?.theme?.label ?? "Claim"}>
-          <ClaimDetail claim={open} asof={board?.asof ?? null} briefDates={briefDates} firedNote={firedNote} />
+          <ClaimDetail claim={open} asof={board?.asof ?? null} briefDates={briefDates} firedNote={firedNote} showP={showP} />
         </DetailPanel>
       )}
     </div>

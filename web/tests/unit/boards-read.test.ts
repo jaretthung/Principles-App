@@ -94,6 +94,20 @@ describe("library read, live", () => {
     expect(String(errors.mock.calls[0]![0])).toContain("[library_board] read failed");
   });
 
+  it("a malformed board is left out, logged, and the versions still show; a malformed version is left out", async () => {
+    const bad = [{ ...lib.library_board[0], board: { ...(lib.library_board[0] as { board: object }).board, entries: "x" } }];
+    const versions = [...lib.library_versions, { id: "broken", version: 1 }];
+    createClient.mockResolvedValue(db({ library_versions: { data: versions, error: null }, library_board: { data: bad, error: null } }).client);
+    const r = await readLibrary();
+    expect(r.state).toBe("ok");
+    if (r.state !== "ok") return;
+    expect(r.value.board).toBeNull();
+    expect(r.value.versions).toHaveLength(lib.library_versions.length);
+    const logged = errors.mock.calls.map((c: unknown[]) => String(c[0])).join("\n");
+    expect(logged).toContain("malformed board for 2024-12-03: entries is not an array");
+    expect(logged).toContain("[library_versions] 1 malformed row(s) left out");
+  });
+
   it("both tables missing, or a client that throws, is unavailable", async () => {
     createClient.mockResolvedValue(db({}).client);
     await expect(readLibrary()).resolves.toEqual({ state: "unavailable" });
@@ -115,6 +129,17 @@ describe("industries read, live", () => {
     createClient.mockResolvedValue(db({ industry_board: { data: ind.industry_board, error: null } }).client);
     const r = await readIndustries();
     expect(r.state === "ok" && r.value.board.funds.length).toBe(34);
+  });
+
+  it("a malformed board is unavailable, the cause only in the server log", async () => {
+    hashes.mockResolvedValue(new Map([[indRow.date, indRow.pack_hash]]));
+    const board = (ind.industry_board[0] as { board: Record<string, unknown> }).board;
+    for (const broken of [{ label: "" }, { funds: null }, { ratios: "x" }, { funds: [{ ticker: "XLK" }] }]) {
+      const row = { ...ind.industry_board[0], board: { ...board, ...broken } };
+      createClient.mockResolvedValue(db({ industry_board: { data: [row], error: null } }).client);
+      await expect(readIndustries()).resolves.toEqual({ state: "unavailable" });
+    }
+    expect(String(errors.mock.calls[0]![0])).toContain("malformed board for 2024-12-03: label missing");
   });
 
   it("a mismatched hash, a missing table, or a throw is unavailable", async () => {
