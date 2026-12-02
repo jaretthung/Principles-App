@@ -94,6 +94,87 @@ def test_treasury_csv():
     assert df.loc["2025-04-04", "DGS10"] == 4.01 and "UST_1M" in df.columns
 
 
+FEED = """<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:d="http://schemas.microsoft.com/ado/2007/08/dataservices"
+      xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata">
+ <entry><content type="application/xml"><m:properties>
+  <d:Id m:type="Edm.Int32">9001</d:Id><d:NEW_DATE m:type="Edm.DateTime">2026-11-30T00:00:00</d:NEW_DATE>
+  <d:BC_1MONTH m:type="Edm.Double">4.29</d:BC_1MONTH><d:BC_1_5MONTH m:type="Edm.Double">4.31</d:BC_1_5MONTH>
+  <d:BC_2YEAR m:type="Edm.Double">4.8</d:BC_2YEAR><d:BC_10YEAR m:type="Edm.Double">5.01</d:BC_10YEAR>
+  <d:BC_30YEAR m:type="Edm.Double">5.38</d:BC_30YEAR>
+ </m:properties></content></entry>
+ <entry><content type="application/xml"><m:properties>
+  <d:NEW_DATE m:type="Edm.DateTime">2026-11-27T00:00:00</d:NEW_DATE><d:BC_10YEAR m:type="Edm.Double">4.99</d:BC_10YEAR>
+ </m:properties></content></entry>
+</feed>"""
+
+DAILY = ("<QR_BC_CM><LIST_G_WEEK_OF_MONTH><G_WEEK_OF_MONTH><LIST_G_NEW_DATE><G_NEW_DATE>"
+         "<BID_CURVE_DATE>01-DEC-26</BID_CURVE_DATE><LIST_G_BC_CAT><G_BC_CAT><BC_1MONTH>4.3</BC_1MONTH>"
+         "<BC_1_5MONTH>4.32</BC_1_5MONTH><BC_2YEAR>4.84</BC_2YEAR><BC_10YEAR>5.06</BC_10YEAR><BC_30YEAR>5.41</BC_30YEAR>"
+         "<BC_30YEARDISPLAY>5.41</BC_30YEARDISPLAY><BOND_MKT_UNAVAIL></BOND_MKT_UNAVAIL></G_BC_CAT></LIST_G_BC_CAT>"
+         "<NEW_DATE>12-01-2026</NEW_DATE></G_NEW_DATE></LIST_G_NEW_DATE>"
+         "<SUM_10YEAR>5.06</SUM_10YEAR></G_WEEK_OF_MONTH></LIST_G_WEEK_OF_MONTH></QR_BC_CM>")
+
+
+def test_treasury_xml_feed_and_daily_file_parse_like_the_csv():
+    feed = treasury.parse_feed(FEED)
+    assert list(feed.index) == [pd.Timestamp("2026-11-27"), pd.Timestamp("2026-11-30")]
+    assert feed.loc["2026-11-30", "DGS10"] == 5.01 and feed.loc["2026-11-30", "UST_1M"] == 4.29
+    assert pd.isna(feed.loc["2026-11-27", "DGS2"])
+    daily = treasury.parse_daily(DAILY)
+    assert list(daily.index) == [pd.Timestamp("2026-12-01")]
+    assert daily.loc["2026-12-01", "DGS10"] == 5.06 and daily.loc["2026-12-01", "DGS30"] == 5.41
+    assert set(daily.columns) <= set(treasury.COLUMNS.values())   # 1.5 months and the display copy are dropped
+
+
+def test_treasury_reads_the_xml_feed_only_when_the_csv_fails(monkeypatch):
+    calls = []
+
+    def get(url, params=None, expect="json", **k):
+        calls.append(url)
+        if url.startswith("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily"):
+            raise http.ClientError(f"{url} answered 404")
+        return FEED   # a feed that ignores `page`: the same rows each time, so paging stops at once
+
+    monkeypatch.setattr(http, "get", get)
+    df = treasury.yield_curve(2026)
+    assert df.attrs["source"] == "treasury_xml" and df.loc["2026-11-30", "DGS10"] == 5.01
+    assert calls[0].endswith(".csv/2026/all") and calls.count(treasury.XML_FEED) == 2
+
+    monkeypatch.setattr(http, "get", lambda url, params=None, expect="json", **k: (_ for _ in ()).throw(
+        http.ClientError(f"{url} answered 404")))
+    with pytest.raises(http.SourceError, match=r"CSV: .*answered 404; XML feed: .*answered 404"):
+        treasury.yield_curve(2026)
+
+    monkeypatch.setattr(http, "get", lambda url, params=None, expect="json", **k: (
+        'Date,"10 Yr"\n11/30/2026,5.01\n'))
+    assert treasury.yield_curve(2026).attrs["source"] == "treasury"
+
+
+def test_treasury_answers_with_a_malformed_date_are_source_errors(monkeypatch):
+    bad_feed = FEED.replace("2026-11-30T00:00:00", "not-a-date")
+    bad_daily = DAILY.replace("12-01-2026", "13-45-2026")
+
+    def get(url, params=None, expect="json", **k):
+        if url == treasury.XML_FEED:
+            return bad_feed
+        if url == treasury.DAILY_XML:
+            return bad_daily
+        raise http.ClientError(f"{url} answered 404")
+
+    monkeypatch.setattr(http, "get", get)
+    with pytest.raises(http.SourceError, match="XML feed: .*Error"):
+        treasury.yield_curve(2026)
+    with pytest.raises(http.SourceError, match="could not be read"):
+        treasury.daily_curve()
+
+
+def test_treasury_daily_file_that_is_not_xml_is_a_source_error(monkeypatch):
+    monkeypatch.setattr(http, "get", lambda *a, **k: "<!doctype html><html><head><title>404")
+    with pytest.raises(http.SourceError, match="is not XML"):
+        treasury.daily_curve()
+
+
 def test_finnhub_earnings(answer):
     answer["payload"] = {"earningsCalendar": [
         {"date": "2025-05-28", "epsActual": 0.81, "epsEstimate": 0.73, "hour": "amc", "quarter": 1, "symbol": "NVDA", "year": 2026},

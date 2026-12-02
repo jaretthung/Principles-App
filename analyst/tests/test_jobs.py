@@ -13,6 +13,8 @@ from mca.data import eodhd, finnhub, fomc, fred, gkg, sp500, stooq, treasury
 from mca.store import MACRO_COLS, CacheStore
 from mca.universe import BY_TICKER
 
+_YIELD_CURVE, _DAILY_CURVE = treasury.yield_curve, treasury.daily_curve   # before any fixture replaces them
+
 
 @pytest.fixture()
 def fake_sources(monkeypatch, panel):
@@ -48,7 +50,8 @@ def fake_sources(monkeypatch, panel):
     monkeypatch.setattr(fred, "series", lambda sid, key, start=None: panel.macro[sid].loc[:cut] if sid in panel.macro else pd.Series(dtype=float))
     monkeypatch.setattr(fred, "release_dates", lambda key, start, end: pd.DataFrame([
         {"event_key": "CPI", "name": "Consumer Price Index", "date": panel.dates[-4], "time_et": "08:30", "source": "fred"}]))
-    monkeypatch.setattr(treasury, "yield_curve", lambda y: panel.macro[["DGS10", "DGS2"]].loc[str(y)])
+    monkeypatch.setattr(treasury, "yield_curve", lambda y: panel.macro[["DGS10", "DGS2", "DGS30"]].loc[str(y)])
+    monkeypatch.setattr(treasury, "daily_curve", lambda: pd.DataFrame())   # never the network in tests
     monkeypatch.setattr(finnhub, "earnings", lambda *a, **k: pd.DataFrame())
     monkeypatch.setattr(fomc, "meetings", lambda: pd.DataFrame([
         {"event_key": "FOMC", "name": "FOMC statement", "date": panel.dates[-30], "time_et": "14:00",
@@ -638,6 +641,10 @@ def test_a_us_name_missing_from_the_bulk_file_is_an_issue_and_held_back(tmp_path
         return b
 
     monkeypatch.setattr(eodhd, "bulk_last_day", bulk)
+    real_hist = eodhd.history   # the per-symbol end-of-day call has no row for them either
+    monkeypatch.setattr(eodhd, "history", lambda sym, key, start=None, end=None: (
+        pd.DataFrame(columns=eodhd.PRICE_COLS) if sym.split(".")[0] in (gone, stale) and start is not None
+        and start == end else real_hist(sym, key, start, end)))
     assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
     pack = store.load_pack(day)
     assert any("US names have no close today" in r and gone in r and stale in r
@@ -1148,6 +1155,265 @@ def test_the_manual_gkg_task_runs_the_gkg_command_with_no_key():
     assert "gkg)" not in run and '*)      .venv/bin/mca "$TASK" $ARGS ;;' in run
     # No secret or key is handed to the gkg task: no env line mentions it.
     assert not [ln for ln in wf.splitlines() if "gkg" in ln and "${{" in ln and "secrets." in ln]
+
+
+# ---------------------------------------------------------------- the curve's fallbacks (the planner, 2026-12-01)
+def _curve_on(d, base=4.0):
+    return pd.DataFrame({"DGS2": [base], "DGS10": [base + 0.5], "DGS30": [base + 0.9], "UST_5Y": [base + 0.3]},
+                        index=[pd.Timestamp(d)])
+
+
+def _stored(store, series, d):
+    m = store._read("macro", MACRO_COLS)
+    hit = m[(m["series"] == series) & (pd.to_datetime(m["date"]) == pd.Timestamp(d))]
+    return None if hit.empty else hit.iloc[-1]
+
+
+def test_the_curve_comes_from_the_daily_xml_file_when_the_csv_and_feed_fail(tmp_path, fake_sources, panel,
+                                                                            monkeypatch):
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(treasury, "yield_curve", _raise(http.SourceError("CSV: 404; XML feed: 404")))
+    monkeypatch.setattr(treasury, "daily_curve", lambda: _curve_on(day))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "complete"
+    row = _stored(store, "UST_5Y", day)
+    assert row is not None and row["source"] == "treasury_daily_xml" and row["value"] == pytest.approx(4.3)
+    assert store.load_pack(day)["macro_glance"]["curve_source"] == "treasury_daily_xml"
+
+
+def test_fred_completes_the_day_only_with_a_curve_dated_that_day_and_never_overwrites(tmp_path, fake_sources,
+                                                                                      panel, monkeypatch):
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    earlier = panel.dates[-10]
+    store.upsert_macro(pd.DataFrame([{"date": earlier, "series": "UST_5Y", "value": 9.99, "source": "treasury"}]))
+    monkeypatch.setattr(treasury, "yield_curve", _raise(http.SourceError("CSV: 404; XML feed: 404")))
+    monkeypatch.setattr(treasury, "daily_curve", _raise(http.SourceError("answered 404")))
+    real = fred.series
+
+    def series(sid, key, start=None):
+        if sid in treasury.FRED_CURVE:   # FRED has posted the day
+            idx = panel.dates[(panel.dates >= panel.dates[-12]) & (panel.dates <= pd.Timestamp(day))]
+            return pd.Series(3.0, index=idx, name=sid)
+        return real(sid, key, start)
+
+    monkeypatch.setattr(fred, "series", series)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "complete"
+    row = _stored(store, "UST_5Y", day)
+    assert row is not None and row["source"] == "fred" and row["value"] == 3.0
+    assert store.load_pack(day)["macro_glance"]["curve_source"] == "fred"
+    kept = _stored(store, "UST_5Y", earlier)
+    assert kept["source"] == "treasury" and kept["value"] == 9.99   # a stored Treasury value is never replaced
+
+
+def test_a_stale_fred_curve_does_not_complete_the_day(tmp_path, fake_sources, panel, monkeypatch):
+    """FRED usually posts a day late: yesterday's curve is stored as of yesterday, and the day stays incomplete."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    before = panel.dates[-5]
+    monkeypatch.setattr(treasury, "yield_curve", _raise(http.SourceError("CSV: 404; XML feed: 404")))
+    monkeypatch.setattr(treasury, "daily_curve", lambda: _curve_on(before))   # last week's file, not the day
+    real = fred.series
+
+    def series(sid, key, start=None):
+        if sid in treasury.FRED_CURVE:
+            return pd.Series(3.0, index=panel.dates[(panel.dates >= panel.dates[-12]) & (panel.dates <= before)],
+                             name=sid)
+        return real(sid, key, start)
+
+    monkeypatch.setattr(fred, "series", series)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "incomplete"
+    reasons = [r for r in store.load_pack(day)["completeness"]["reasons"] if r.startswith("Treasury yield curve")]
+    assert reasons and all(f"FRED's curve is as of {before.date()}, before {day}" in r for r in reasons)
+    assert all(f"holds {before.date()}, not {day}" in r for r in reasons)
+    for name in treasury.FRED_CURVE.values():   # nothing from FRED is filled in for the day (the bootstrap's
+        row = _stored(store, name, day)          # synthetic Treasury rows run through the whole panel)
+        assert row is None or row["source"] != "fred"
+    assert _stored(store, "UST_5Y", before)["source"] == "fred"   # FRED's own date
+
+
+def test_the_fallbacks_are_not_asked_when_the_csv_answers(tmp_path, fake_sources, panel, monkeypatch):
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    asked = []
+    monkeypatch.setattr(treasury, "daily_curve", lambda: asked.append("daily") or pd.DataFrame())
+    real = fred.series
+    monkeypatch.setattr(fred, "series", lambda sid, key, start=None: (
+        asked.append(sid) if sid in ("DGS1MO", "DGS5") else None) or real(sid, key, start))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert asked == [] and store.day_status(day) == "complete"
+
+
+# ------------------------------------------------- a name with no close today (the planner, 2026-12-01)
+def _meta(**rows):
+    return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def test_the_gap_bounds_count_share_class_and_weight():
+    stock = {"asset_class": "stock", "is_sp500": True, "index_weight": 0.001}
+    meta = _meta(HLT=stock, ABC=stock, DEF=stock, GHI=stock, SPY={"asset_class": "equity_index", "is_sp500": False},
+                 BIG={**stock, "index_weight": 0.004}, NOW={**stock, "index_weight": float("nan")},
+                 OUT={"asset_class": "stock", "is_sp500": False, "index_weight": float("nan")})
+    assert jobs.tolerable_gap(["HLT"], meta, 546)[0]
+    assert jobs.tolerable_gap(["HLT", "ABC", "DEF"], meta, 546)[0]
+    assert not jobs.tolerable_gap(["HLT", "ABC", "DEF", "GHI"], meta, 546)[0]       # over 3 names
+    assert not jobs.tolerable_gap(["HLT"], meta, 100)[0]                              # 1% of 100 is not under 1%
+    ok, why = jobs.tolerable_gap(["SPY"], meta, 546)
+    assert not ok and "not a stock: SPY" in why                                       # a fund is never tolerated
+    ok, why = jobs.tolerable_gap(["HLT", "BIG"], meta, 546)
+    assert not ok and "0.50%" in why                                                  # 0.5% is not under 0.5%
+    ok, why = jobs.tolerable_gap(["NOW"], meta, 546)
+    assert not ok and "no known index weight" in why
+    assert jobs.tolerable_gap(["OUT"], meta, 546)[0]                                  # outside the index: count only
+
+
+def _missing_from_bulk(monkeypatch, ticker, per_symbol):
+    real_bulk, real_hist = eodhd.bulk_last_day, eodhd.history
+    asked = []
+    monkeypatch.setattr(eodhd, "bulk_last_day", lambda *a, **k: real_bulk(*a, **k).drop(index=ticker, errors="ignore"))
+
+    def history(sym, key, start=None, end=None):
+        if sym.startswith(f"{ticker}.") and start is not None and start == end:
+            asked.append((sym, str(start)))
+            return real_hist(sym, key, start, end).loc[pd.Timestamp(start):] if per_symbol else \
+                pd.DataFrame(columns=eodhd.PRICE_COLS)
+        return real_hist(sym, key, start, end)
+
+    monkeypatch.setattr(eodhd, "history", history)
+    return asked
+
+
+def test_a_close_the_bulk_file_lacks_comes_from_the_per_symbol_call(tmp_path, fake_sources, panel, monkeypatch):
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    asked = _missing_from_bulk(monkeypatch, "AMZN", per_symbol=True)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    pack = store.load_pack(day)
+    assert asked == [("AMZN.US", str(day))]
+    assert store.day_status(day) == "complete" and "AMZN" not in pack["held_back"]
+    assert pack["completeness"]["recovered"] == {"AMZN": jobs.RECOVERED} and "held_back" not in pack["completeness"]
+
+
+def test_a_small_stock_with_no_close_is_held_back_and_the_day_stays_complete(tmp_path, fake_sources, panel,
+                                                                              monkeypatch):
+    monkeypatch.setattr(jobs, "GAP_MAX_SHARE", 0.05)   # the synthetic universe has about 100 names, not 546
+    s, store = _booted(tmp_path, monkeypatch)
+    meta = store.instruments()
+    meta.loc["AMZN", "index_weight"] = 0.001   # synthetic weights are not fractions; a small member here
+    meta.loc["AMZN", "name"] = "Amazon.com Inc."
+    monkeypatch.setattr(store, "instruments", lambda: meta.copy())
+    day = panel.dates[-4].date()
+    _missing_from_bulk(monkeypatch, "AMZN", per_symbol=False)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    pack = store.load_pack(day)
+    assert store.day_status(day) == "complete"
+    assert pack["held_back"] == {"AMZN": jobs.NO_CLOSE} and pack["held_back_names"] == {"AMZN": "Amazon.com Inc."}
+    hb = pack["completeness"]["held_back"]
+    assert hb["names"] == ["AMZN"] and hb["reason"] == jobs.NO_CLOSE
+    assert hb["breadth"]["stocks"] == hb["breadth"]["members"] - 1   # breadth counted without it
+    assert not any(c.get("ticker") == "AMZN" for c in pack["cards"])
+
+
+def test_the_watchdog_notes_a_day_complete_with_a_name_absent():
+    class Store(_Status):
+        def load_pack(self, day):
+            return {"completeness": {"complete": True, "reasons": [], "held_back": {"names": ["HLT"]}}}
+
+    lines = []
+    prev = date(2026, 11, 30)
+    assert jobs.watchdog(Store({prev: "complete"}), datetime(2026, 12, 1, 23, 15, tzinfo=UTC), lines.append,
+                         since=prev) == 0
+    assert lines[0] == f"::notice::{prev}: saved complete with 1 name absent (no close from the provider): HLT"
+
+
+def test_a_fund_with_no_close_still_makes_the_day_incomplete(tmp_path, fake_sources, panel, monkeypatch):
+    monkeypatch.setattr(jobs, "GAP_MAX_SHARE", 0.05)
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    _missing_from_bulk(monkeypatch, "XLY", per_symbol=False)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "incomplete"
+    reasons = store.load_pack(day)["completeness"]["reasons"]
+    assert any(r.startswith("1 US names have no close today in the bulk file (XLY)") and "not a stock: XLY" in r
+               for r in reasons)
+
+
+def test_a_treasury_answer_that_cannot_be_read_saves_the_day_incomplete(tmp_path, fake_sources, panel, monkeypatch):
+    """The reviewer's repros: a malformed date in the XML feed and in the daily file is the source failing."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(treasury, "yield_curve", _YIELD_CURVE)
+    monkeypatch.setattr(treasury, "daily_curve", _DAILY_CURVE)
+    feed = ('<feed xmlns="http://www.w3.org/2005/Atom" xmlns:d="d" xmlns:m="m"><entry><content><m:properties>'
+            '<d:NEW_DATE>not-a-date</d:NEW_DATE><d:BC_10YEAR>4.1</d:BC_10YEAR></m:properties></content></entry></feed>')
+    daily = ("<QR_BC_CM><G_NEW_DATE><G_BC_CAT><BC_10YEAR>4.1</BC_10YEAR></G_BC_CAT>"
+             "<NEW_DATE>13-45-2026</NEW_DATE></G_NEW_DATE></QR_BC_CM>")
+
+    def get(url, params=None, expect="json", **k):
+        if url == treasury.XML_FEED:
+            return feed
+        if url == treasury.DAILY_XML:
+            return daily
+        raise http.ClientError(f"{url} answered 404")
+
+    monkeypatch.setattr(http, "get", get)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "incomplete"
+    reasons = [r for r in store.load_pack(day)["completeness"]["reasons"] if r.startswith("Treasury yield curve")]
+    assert reasons and all("XML feed: " in r and "could not be read" in r for r in reasons)
+
+
+def _treasury_without(panel, day):
+    return lambda y: panel.macro[["DGS10", "DGS2", "DGS30"]].loc[str(y)].loc[:pd.Timestamp(day) - pd.Timedelta(days=1)]
+
+
+def test_a_curve_without_the_run_day_is_retried_by_an_earlier_entry(tmp_path, fake_sources, panel, monkeypatch):
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs, "today_et", lambda now=None: day)   # tonight's run, not a past day
+    monkeypatch.setattr(treasury, "yield_curve", _treasury_without(panel, day))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "incomplete"
+    before = panel.dates[-5].date()
+    assert (f"Treasury yield curve for {day} not published yet (the latest is {before}); a later entry retries"
+            in store.load_pack(day)["completeness"]["reasons"])
+    assert store.load_pack(day)["macro_glance"]["curve_source"] is None
+
+
+@pytest.mark.parametrize("final", [True, False])
+def test_the_final_entry_or_a_past_day_keeps_yields_as_of_the_last_curve(tmp_path, fake_sources, panel, monkeypatch,
+                                                                         final):
+    """A bond-market holiday has no curve: the final entry, or the next morning's run for the day, saves it
+    complete with a plain note, never incomplete for good."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs, "today_et", lambda now=None: day if final else panel.dates[-3].date())
+    monkeypatch.setattr(treasury, "yield_curve", _treasury_without(panel, day))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None, final=final) == 0
+    mg = store.load_pack(day)["macro_glance"]
+    assert store.day_status(day) == "complete"
+    assert mg["curve_note"] == f"no Treasury curve published for {day}; yields as of {panel.dates[-5].date()}"
+
+
+def test_the_pack_names_where_the_curve_came_from(tmp_path, fake_sources, panel, monkeypatch):
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    pack = store.load_pack(day)
+    assert pack["macro_glance"]["curve_source"] == "treasury" and "curve_note" not in pack["macro_glance"]
+    jobs.analyse(s, store, day, None, log_fn=lambda *_: None)   # a re-analysis keeps what the run read
+    assert store.load_pack(day)["macro_glance"]["curve_source"] == "treasury"
 
 
 # mca retime (option A, the planner, 2026-12-01): bars published after the save time the card later, into

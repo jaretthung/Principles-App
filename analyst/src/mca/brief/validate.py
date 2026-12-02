@@ -397,6 +397,49 @@ def _cause_problems(rc: dict, dc: dict, where: str, own: str, events: list[str] 
     return out, warns
 
 
+_SUFFIX = re.compile(r"(?:,?\s+(?:Inc\.?|Incorporated|Corp\.?|Corporation|Co\.?|Company|Ltd\.?|Limited|plc|PLC|"
+                     r"L\.?P\.?|N\.?V\.?|S\.?A\.?|AG|SE|Holdings?|Group|Class [A-C]|\(The\)|The))+\s*$")
+
+
+def _name_forms(name: str) -> list[str]:
+    """The stored name, and the same without its legal suffixes ("Hilton Worldwide Holdings Inc." ->
+    "Hilton Worldwide") when that is still two words or more: a one-word form ("Target", "Apple") could be a
+    common word at the start of a sentence, so only the ticker and the longer forms are matched."""
+    full = " ".join(name.split())
+    forms = [full]
+    short = _SUFFIX.sub("", full).strip(" ,")
+    if short and short != full and len(short.split()) >= 2:
+        forms.append(short)
+    return [f for f in forms if f and not f.islower()]
+
+
+def held_back_errors(texts: list[tuple[str, str, list[dict]]], pack: dict) -> list[dict]:
+    """Prose typed by the writer that names a held-back ticker or its company: the pack has no close for it
+    today, so nothing about it can be said from the pack (the planner, 2026-12-01). A ticker is matched as a
+    whole word, case-sensitive; a company by its stored name, as a whole phrase, case-sensitive, with or without
+    its legal suffix. Text rendered from a fact (pack.held_back says which names were held back) is not typed
+    prose and is never checked."""
+    held = sorted((pack.get("held_back") or {}).keys())
+    if not held:
+        return []
+    stored = pack.get("held_back_names") or {}
+    pats = []
+    for t in held:
+        forms = [t] + (_name_forms(stored[t]) if isinstance(stored.get(t), str) else [])
+        alts = "|".join(re.escape(f) for f in sorted(set(forms), key=len, reverse=True))
+        pats.append((t, re.compile(rf"(?<![\w.$])(?:{alts})(?![\w])")))
+    out = []
+    for where, _raw, segs in texts:
+        typed = " ".join(seg.get("text") or "" for seg in segs if "ref" not in seg)
+        for t, pat in pats:
+            m = pat.search(typed)
+            if m:
+                out.append({"where": where, "rule": "held_back_name",
+                            "detail": f"“{m.group(0)}”: {t} was held back today (no close from the provider), "
+                                      "so the brief says nothing about it"})
+    return out
+
+
 def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instruments=None,
              searched_urls=None, model_draft: bool = False, gist: bool | None = None,
              passages: list | None = None) -> dict[str, Any]:
@@ -517,6 +560,7 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
                                      "detail": f"uses the split, which describes today's move, not the flagged "
                                                f"measure ({pc.get('flag_measures')})"})
 
+    errors += held_back_errors(texts, pack)
     if (pack.get("chance") or {}).get("verdict") == "quiet":
         for f in ("headline", "summary"):
             m = ALARM.search(REF.sub(" ", draft.get(f) or ""))

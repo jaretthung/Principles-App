@@ -188,8 +188,17 @@ def news_day_closed(d, files_read: int | None, now: pd.Timestamp) -> bool:
 
 def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: bool = False,
                  issues: list[str] | None = None, news_day: date | None = None,
-                 news_provisional: dict | None = None) -> None:
+                 news_provisional: dict | None = None, curve_day: date | None = None,
+                 curve: dict | None = None, curve_late_ok: bool = False) -> None:
     """`issues` collects what failed (GDELT is left out: its gap is reported in the pack's news section).
+
+    The Treasury curve: each year from the CSV, or Treasury's XML feed when the CSV fails (treasury.yield_curve).
+    When a year fails both, `curve_day` (default today) is looked for in Treasury's daily XML file and then in
+    FRED's constant-maturity series (curve_fallback); the failure is an issue unless one of them holds that day.
+    A source that answers without `curve_day` (DGS2, DGS10 and DGS30 for it) is an issue too, so a later entry
+    retries; with `curve_late_ok` (the final entry, or a run for a past day: a bond-market holiday never gets a
+    curve) it is not, and `curve["note"]` says the yields are as of an earlier day. `curve["source"]` names where
+    the run day's curve came from (treasury, treasury_xml, treasury_daily_xml or fred; None when none had it).
 
     News coverage comes from GDELT's GKG files (`data/gkg.py`, schema/news_gkg.md) for the UTC days news_days()
     names, up to `news_day` (default today). It is inserted only: a stored (series, date) keeps its value and
@@ -211,17 +220,101 @@ def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: boo
             issues.append(_failed(f"FRED series {sid}", e))
     # FRED holds the long history; Treasury adds the same-day value, so recent years suffice.
     this_year = today_et().year
+    target = curve_day or today_et()
+    curve = curve if curve is not None else {}
+    failed: list[str] = []
+    answered: list[tuple[str, pd.DataFrame]] = []
     for y in range(max(start.year, this_year - 1), this_year + 1):
         try:
-            frames.append(macro_long(treasury.yield_curve(y), "treasury"))
+            got = treasury.yield_curve(y)
         except SourceError as e:
             log_fn(f"  Treasury {y}: {e}")
-            issues.append(f"Treasury yield curve {y} not fetched ({e})")
+            failed.append(f"Treasury yield curve {y} not fetched ({e})")
+            continue
+        src = got.attrs.get("source", treasury.SOURCES["csv"])
+        if src != treasury.SOURCES["csv"]:
+            log_fn(f"  Treasury {y}: the CSV failed; read from {src}")
+        frames.append(macro_long(got, src))
+        answered.append((src, got))
+    held = [src for src, got in answered if _holds(got, target)]
+    curve["source"] = held[0] if held else None
+    late: pd.DataFrame | None = None
+    if failed:
+        done, daily, late, note = curve_fallback(s, start, target, log_fn)
+        if daily is not None:
+            frames.append(daily)
+            curve["source"] = curve["source"] or treasury.SOURCES["daily"]
+        elif done:
+            curve["source"] = curve["source"] or "fred"
+        if not done:
+            issues.extend(f"{f}; {note}" for f in failed)
+    elif not held:
+        # Treasury answered, without the run day: not posted yet, or no curve that day (a bond-market holiday).
+        latest = max((got.dropna(how="all").index.max() for _, got in answered if len(got)), default=None)
+        as_of = latest.date() if latest is not None and not pd.isna(latest) else None
+        if curve_late_ok:
+            curve["note"] = f"no Treasury curve published for {target}; yields as of {as_of}"
+            log_fn(f"  Treasury curve: {curve['note']}")
+        else:
+            issues.append(f"Treasury yield curve for {target} not published yet (the latest is {as_of}); a later "
+                          "entry retries")
     if frames:
         # Treasury rows come last, so on a day both sources have, Treasury's same-day value wins.
         store.upsert_macro(pd.concat(frames, ignore_index=True).drop_duplicates(["series", "date"], keep="last"))
+    if late is not None and len(late):
+        # FRED's curve never replaces a stored value (a Treasury one included): new (series, date) rows only.
+        store.insert_macro_if_absent(late)
     if news:
         update_news(store, news_day or today_et(), log_fn, provisional=news_provisional)
+
+
+CURVE_CORE = ("DGS2", "DGS10", "DGS30")   # the tenors the pack reads (pipeline): a fallback must hold all three
+
+
+def _holds(curve: pd.DataFrame, day: date) -> bool:
+    t = pd.Timestamp(day)
+    return t in curve.index and all(pd.notna(curve.at[t, c]) if c in curve.columns else False for c in CURVE_CORE)
+
+
+def curve_fallback(s: Settings, start: date, day: date, log_fn=print
+                   ) -> tuple[bool, pd.DataFrame | None, pd.DataFrame | None, str]:
+    """After the Treasury CSV and XML feed both failed: (whether a source holds `day` itself, the daily file's
+    row for it, FRED rows to add where absent, why the day is not complete when it is not).
+
+    1. Treasury's daily XML file, which holds the current week: its row for `day`, stored as treasury_daily_xml.
+    2. FRED's constant-maturity series from `start`, stored under source "fred" with FRED's own dates, never over
+       a stored value. FRED usually posts a day late: a FRED curve whose latest date is before `day` is still
+       stored (as of its own date) but does not complete the day, which stays incomplete and is retried."""
+    notes = []
+    try:
+        daily = treasury.daily_curve()
+        if _holds(daily, day):
+            log_fn(f"  Treasury curve for {day}: from the daily XML file ({treasury.DAILY_XML})")
+            return True, macro_long(daily.loc[[pd.Timestamp(day)]], treasury.SOURCES["daily"]), None, ""
+        have = ", ".join(str(d.date()) for d in daily.index) or "no days"
+        notes.append(f"the daily XML file holds {have}, not {day}")
+    except SourceError as e:
+        notes.append(f"the daily XML file failed ({e})")
+    cols = {}
+    for sid, name in treasury.FRED_CURVE.items():
+        try:
+            cols[name] = fred.series(sid, s.fred_key, start)
+        except SourceError as e:
+            log_fn(f"  FRED {sid}: {e}")
+    curve = pd.DataFrame(cols)
+    rows = macro_long(curve, "fred") if len(curve) else None
+    if _holds(curve, day):
+        log_fn(f"  Treasury curve for {day}: from FRED's constant-maturity series (source fred)")
+        return True, None, rows, ""
+    last = curve.dropna(how="all").index.max() if len(curve) else None
+    if last is None or pd.isna(last):
+        notes.append("FRED's curve has no rows")
+    elif last.date() < day:
+        notes.append(f"FRED's curve is as of {last.date()}, before {day}: it does not complete the day")
+    else:
+        notes.append(f"FRED has no full curve for {day} (its latest is {last.date()})")
+    log_fn(f"  Treasury curve for {day}: not found ({'; '.join(notes)})")
+    return False, None, rows, "; ".join(notes)
 
 
 def update_news(store: Store, day: date, log_fn=print, provisional: dict | None = None) -> int:
@@ -327,9 +420,50 @@ def _failed(what: str, e: Exception) -> str:
 
 
 # -------------------------------------------------------------------- daily
+RETRY_SYMBOLS = 5   # per-symbol end-of-day calls for names the bulk file lacks, at most, a run
+RECOVERED = "today's close from EODHD's per-symbol end-of-day call (the bulk file had no row)"
+NO_CLOSE = "no close today from the provider (not in EODHD's bulk file; the per-symbol call had none either)"
+GAP_MAX_NAMES, GAP_MAX_SHARE, GAP_MAX_WEIGHT = 3, 0.01, 0.005   # the planner, 2026-12-01
+TOLERANCE = (f"stocks only, at most {GAP_MAX_NAMES} names and under {GAP_MAX_SHARE:.0%} of the names checked, "
+             f"their S&P 500 weight under {GAP_MAX_WEIGHT:.1%}")
+
+
+def tolerable_gap(missing: list[str], meta: pd.DataFrame, n_checked: int) -> tuple[bool, str]:
+    """Whether names with no close today may be held back with the day still complete, and why (not).
+
+    Stocks only: a fund, index, currency or crypto symbol feeds the pack's measures, so its gap is always an
+    issue. At most GAP_MAX_NAMES names and under GAP_MAX_SHARE of the names checked; the S&P 500 members among
+    them under GAP_MAX_WEIGHT of the index together. A member with no known weight fails the weight bound; a name
+    outside the index meets the count bounds alone."""
+    if not missing:
+        return True, TOLERANCE
+    if len(missing) > GAP_MAX_NAMES or len(missing) >= GAP_MAX_SHARE * n_checked:
+        return False, f"{len(missing)} of {n_checked} names checked: over the bound ({TOLERANCE})"
+
+    def col(c, t):
+        return meta.at[t, c] if c in meta.columns and t in meta.index else None
+
+    not_stock = [t for t in missing if col("asset_class", t) != "stock"]
+    if not_stock:
+        return False, f"not a stock: {', '.join(not_stock)} (only stocks may be held back with the day complete)"
+    weight = 0.0
+    for t in missing:
+        member = col("is_sp500", t)
+        if member is None or pd.isna(member) or not bool(member):
+            continue
+        w = pd.to_numeric(pd.Series([col("index_weight", t)]), errors="coerce").iloc[0]
+        if pd.isna(w):
+            return False, f"{t} is in the S&P 500 with no known index weight"
+        weight += float(w)
+    if weight >= GAP_MAX_WEIGHT:
+        return False, f"their S&P 500 weight is {weight:.2%}, not under {GAP_MAX_WEIGHT:.1%}"
+    return True, f"{TOLERANCE}; S&P 500 weight {weight:.2%}"
+
+
 def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: dict[str, str] | None = None,
                issues: list[str] | None = None, not_configured: list[str] | None = None,
-               news_provisional: dict | None = None) -> bool:
+               news_provisional: dict | None = None, gaps: dict | None = None, curve: dict | None = None,
+               curve_late_ok: bool = False) -> bool:
     """Fetch one trading day. Returns False if the day has no closing prices (holiday, or not posted yet).
 
     `held_back` collects tickers whose history could not be re-fetched after a
@@ -340,8 +474,14 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
 
     `issues` collects every fetch that failed; a day with any is saved as
     incomplete, so a later schedule entry recomputes it (run_daily).
+
+    A US name the bulk file has no row for gets one per-symbol end-of-day call (RETRY_SYMBOLS names at most);
+    a row dated the day is used, and `gaps["recovered"]` records it. A name still missing is held back. When
+    every such name passes tolerable_gap, it is not an issue: `gaps["tolerated"]` lists it, and the day can
+    still be complete (the planner, 2026-12-01: one missing close of 546 must not cost the day its brief).
     """
     issues = issues if issues is not None else []
+    gaps = gaps if gaps is not None else {}
     meta = store.instruments()
     us = [t for t in meta.index if exchange(t) == "US"]
     # Only universe names and current S&P 500 members must have today's close: a stored name outside both
@@ -360,12 +500,35 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     # A US name with no row, or only an older row, has no close today: it is held back from the checks.
     today_rows = have[pd.to_datetime(have["date"]).dt.date == day]
     missing = sorted(set(checked) - set(today_rows.index))
-    for t in missing:
-        held_back[t] = "no close for today in the EODHD bulk file"
     if missing:
         shown = ", ".join(missing[:20]) + (f" and {len(missing) - 20} more" if len(missing) > 20 else "")
         log_fn(f"  no close today in the bulk file for {len(missing)} of {len(checked)} US names checked: {shown}")
-        issues.append(f"{len(missing)} US names have no close today in the bulk file ({shown}); held back")
+    # The bulk file can lag on a name's ex-dividend day (HLT, 2026-12-01): ask for that one symbol's day.
+    recovered: dict[str, str] = {}
+    for t in missing[:RETRY_SYMBOLS]:
+        try:
+            h = eodhd.history(symbol(t), s.eodhd_key, day, day)
+        except SourceError as e:
+            log_fn(f"  {t}: the per-symbol end-of-day call failed: {e}")
+            continue
+        if pd.Timestamp(day) in h.index and pd.notna(h.at[pd.Timestamp(day), "close"]):
+            rows.append(prices_long(t, h.loc[[pd.Timestamp(day)]]))
+            recovered[t] = RECOVERED
+    if recovered:
+        gaps["recovered"] = recovered
+        log_fn(f"  the per-symbol end-of-day call had today's close for: {', '.join(sorted(recovered))}")
+    missing = [t for t in missing if t not in recovered]
+    for t in missing:
+        held_back[t] = NO_CLOSE
+    if missing:
+        shown = ", ".join(missing[:20]) + (f" and {len(missing) - 20} more" if len(missing) > 20 else "")
+        ok, why = tolerable_gap(missing, meta, len(checked))
+        if ok:
+            gaps["tolerated"] = {t: why for t in missing}
+            log_fn(f"  held back, the day still complete ({TOLERANCE}): {shown}")
+        else:
+            issues.append(f"{len(missing)} US names have no close today in the bulk file ({shown}); held back "
+                          f"({why})")
     # Index, currency and crypto symbols are not in the US bulk file. Each one here (FX, VIX, bitcoin)
     # trades on every NYSE day, so a missing row for the run day is never a foreign holiday.
     for t in meta.index:
@@ -418,7 +581,7 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
         log_fn(f"  held back from today's checks: {', '.join(sorted(held_back))}")
 
     update_macro(s, store, day - timedelta(days=30), log_fn, news=True, issues=issues, news_day=day,
-                 news_provisional=news_provisional)
+                 news_provisional=news_provisional, curve_day=day, curve=curve, curve_late_ok=curve_late_ok)
     update_events(s, store, day - timedelta(days=7), day + timedelta(days=30), set(meta.index), log_fn, issues=issues,
                   not_configured=not_configured)
     return True
@@ -494,6 +657,20 @@ def attach_alfred(s: Settings, res: DailyResult, panel, log_fn=print) -> None:
     rebuild_explainers(res, panel)   # the outcomes and verdicts follow the surprises just read
 
 
+def held_back_names(store: Store, held_back: dict) -> dict[str, str]:
+    """Each held-back ticker's stored name, for the validator: prose naming one fails (validate.held_back_errors)."""
+    if not held_back:
+        return {}
+    try:
+        meta = store.instruments()
+    except Exception:  # noqa: BLE001 - names only; the tickers are still checked
+        return {}
+    if "name" not in meta.columns:
+        return {}
+    return {t: str(meta.at[t, "name"]) for t in sorted(held_back)
+            if t in meta.index and isinstance(meta.at[t, "name"], str) and meta.at[t, "name"].strip()}
+
+
 def stored_held_back(pack: dict) -> dict[str, str]:
     """The names the run that saved `pack` held back. A pack saved before `held_back` was stored lists them in
     data_quality with the screen's suspects; holding all of those back again is safe (the screen finds its own)."""
@@ -508,6 +685,10 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
     panel = store.load_panel(intraday_day=day)
     pack = store.load_pack(day) or {}
     res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack))
+    res.held_back_names = dict(pack.get("held_back_names") or {})
+    for k in ("curve_source", "curve_note"):   # what the day's own run read; nothing is fetched here
+        if k in (pack.get("macro_glance") or {}):
+            res.macro_glance[k] = pack["macro_glance"][k]
     # Nothing is fetched here: what the run that saved the day read from ALFRED stays.
     for sec in ("conditions", "surprises"):
         if pack.get(sec):
@@ -593,6 +774,10 @@ def recompute(s: Settings, store: Store, day) -> DailyResult:
     panel = store.load_panel(intraday_day=day)
     pack = store.load_pack(day) or {}
     res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack))
+    res.held_back_names = dict(pack.get("held_back_names") or {})
+    for k in ("curve_source", "curve_note"):   # what the day's own run read; nothing is fetched here
+        if k in (pack.get("macro_glance") or {}):
+            res.macro_glance[k] = pack["macro_glance"][k]
     res.completeness = pack.get("completeness") or {
         "complete": None, "reasons": ["re-analysed from stored data; completeness not recorded"]}
     attach_alfred(s, res, panel)   # ALFRED as of the day: the same values the day's own run read
@@ -631,6 +816,13 @@ def watchdog(store: Store, now: datetime | None = None, log_fn=print, late_final
         log_fn(f"Watchdog: no trading day to check before {today} and from {since}.")
         return 0
     bad = [(d, st) for d in days if (st := store.day_status(d)) != "complete"]
+    for d in days if hasattr(store, "load_pack") else []:
+        if d in dict(bad):
+            continue
+        absent = (((store.load_pack(d) or {}).get("completeness") or {}).get("held_back") or {}).get("names")
+        if absent:
+            log_fn(f"::notice::{d}: saved complete with {len(absent)} name{'s' if len(absent) > 1 else ''} absent "
+                   f"(no close from the provider): {', '.join(absent)}")
     if briefs:
         unwritten(store, [d for d in days if d not in dict(bad)], log_fn)
     if not bad:
@@ -697,7 +889,13 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
     retry = (f"Nothing retries today: recompute by hand with Actions > Daily close > Run workflow, date {day} "
              f"(or `mca run --date {day}`)." if final else "A later schedule entry retries.")
     prov: dict = {}   # the day's news shares while its UTC day is still open: in the pack, never stored
-    if not update_day(s, store, day, log_fn, held_back, issues, not_configured, news_provisional=prov):
+    gaps: dict = {}   # names recovered by a per-symbol call, and names held back with the day complete
+    curve: dict = {}  # where the day's Treasury curve came from, and a note when there was none for the day
+    # A missing run-day curve is retried by earlier entries; the final entry and a run for a past day (the next
+    # morning's catch-up) take the yields as of the last published day instead (a bond-market holiday).
+    late_ok = final or day < today_et()
+    if not update_day(s, store, day, log_fn, held_back, issues, not_configured, news_provisional=prov, gaps=gaps,
+                      curve=curve, curve_late_ok=late_ok):
         if not final:
             log_fn(f"::warning::{day}: a trading day with no closing prices yet; nothing saved. {retry}")
             return 0
@@ -723,6 +921,17 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
     res.completeness = {"complete": not issues, "reasons": list(dict.fromkeys(issues))}
     if not_configured:
         res.completeness["not_configured"] = not_configured
+    res.held_back_names = held_back_names(store, res.held_back)
+    res.macro_glance["curve_source"] = curve.get("source")
+    if curve.get("note"):
+        res.macro_glance["curve_note"] = curve["note"]
+    if gaps.get("recovered"):
+        res.completeness["recovered"] = gaps["recovered"]
+    if gaps.get("tolerated"):
+        # Complete with names absent: the watchdog and the page tell this apart from a day with every close.
+        res.completeness["held_back"] = {"names": sorted(gaps["tolerated"]), "reason": NO_CLOSE,
+                                         "rule": next(iter(gaps["tolerated"].values())),
+                                         "breadth": res.breadth_coverage}
     finish(s, store, res, panel, reports_dir, log_fn)
     if issues:
         reasons = res.completeness["reasons"]

@@ -77,6 +77,8 @@ class DailyResult:
     # Tickers held back for a reason found before scoring (ticker -> reason), saved so a re-analysis holds them
     # back too. The screen's own suspects are found again from the prices, so they are not listed here.
     held_back: dict = field(default_factory=dict)
+    held_back_names: dict = field(default_factory=dict)   # ticker -> stored name, set by the daily run
+    breadth_coverage: dict | None = None   # {"stocks": with a return today, "members": counted}; not in the pack
     # The conditions panel (conditions.py): market rows here; the daily run adds the revised series (ALFRED).
     conditions: dict = field(default_factory=dict)
     surprises: dict = field(default_factory=dict)   # surprises.py: the day's releases; the daily run fills them
@@ -118,6 +120,7 @@ class DailyResult:
             "data_quality": self.suspects.to_dict("records") if not self.suspects.empty else [],
             "completeness": self.completeness,
             "held_back": self.held_back,
+            **({"held_back_names": self.held_back_names} if self.held_back_names else {}),
             "conditions": self.conditions,
             "event_explainers": self.event_explainers,
             "surprises": self.surprises,
@@ -440,6 +443,7 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
         suspects=sus, benchmark=bench, news=news_status(p, asof),
         events_prior=ev_prior, session=session_info(asof, prior_day),
         held_back=dict(sorted((held_back or {}).items())),
+        breadth_coverage=checks.breadth_coverage(p, rets, asof),
     )
     try:
         candidates.attach(result.cards, p, asof, {"date": asof.date().isoformat(), "session": result.session,
