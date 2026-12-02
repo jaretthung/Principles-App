@@ -840,10 +840,12 @@ def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labe
     reg = regimes(p)
     rows = [entry_board(e, entries, p, reg, first_prints, labels) for e in cur]
     scored = [r for r in rows if r["kind"] == "forward" and r["error"] is None]
-    n = len(scored)
+    # Only the claims with a frozen history are tested (the planner, 2026-12-02): an entry in `refused` has none
+    # tonight, so it is not counted, and with none tested there is no note.
+    n = sum(r["id"] not in (refused or {}) for r in scored)
     return {"asof": p.last_date().date().isoformat(), "pack_hash": pack_hash, "version": VERSION,
             "multiple_testing_note": (f"{n} claims are tested here; at a 5% threshold about {round(n * 0.05)} "
-                                      f"would look significant by chance."),
+                                      f"would look significant by chance.") if n else "",
             "triggered_note": TRIGGERED_NOTE,
             "triggered": [r["id"] for r in scored if r["triggered_today"]],
             "due": [r["id"] for r in scored if r["due_today"]],
