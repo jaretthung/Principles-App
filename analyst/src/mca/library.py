@@ -779,23 +779,30 @@ def recency_gaps(e: dict, p: Panel, first_prints: dict | None) -> list[str]:
 
 def daily_coverage(entries: list[dict], p: Panel) -> list[str]:
     """For the dry run's log: each daily series the forward entries' conditions, targets and benchmarks read, with
-    its fewest values in a full calendar year to the last close, so DAILY_MIN is checked against stored data."""
+    its fewest values in a full calendar year to the last close, so DAILY_MIN is checked against stored data. Then
+    the series only their regime blocks read, the same way to their own last value (DFEDTAR ended in 2008), marked
+    as not gated: shown so a hole can be seen before a freeze (the planner, 2026-12-02)."""
     names: set[str] = set()
+    regime: set[str] = set()
     for e in current(entries):
         if e["kind"] == "forward":
             try:
                 names |= {n for n in stored_series(e, regimes=False) if not n.startswith("first_print:")}
+                regime |= {n for n in stored_series(e) if not n.startswith("first_print:")}
             except KeyError:
                 continue                        # a bad spec: freeze_refusal already lists that entry
     out = []
-    for name in sorted(names):
-        counts = daily_year_counts(name, p, p.last_date())
+    for name in sorted(names) + sorted(regime - names):
+        have = _stored_values(name, p, None)
+        end = p.last_date() if name in names or not len(have) else min(p.last_date(), have.max())
+        counts = daily_year_counts(name, p, end)
         sid = name.partition(":")[2]
+        note = "" if name in names else " (regime series: not gated)"
         if counts:
             y = min(counts, key=lambda k: (counts[k], k))
-            out.append(f"{sid}: fewest values in a full year {counts[y]} ({y}), over {len(counts)} full years")
+            out.append(f"{sid}: fewest values in a full year {counts[y]} ({y}), over {len(counts)} full years{note}")
         else:
-            out.append(f"{sid}: no full year stored")
+            out.append(f"{sid}: no full year stored{note}")
     return out
 
 

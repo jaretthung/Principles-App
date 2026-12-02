@@ -691,6 +691,31 @@ def test_a_daily_series_with_a_hole_in_a_full_year_is_refused(shallow):
     assert f"UUP: fewest values in a full year {n} ({y}), over {full} full years" in lines
 
 
+def test_the_coverage_log_shows_regime_series_ungated(shallow):
+    """The planner (2026-12-02): the dry run also prints each regime-only series' fewest values in a full year, to
+    its own last value (DFEDTAR ended in 2008), marked as not gated; the freeze guard is unchanged."""
+    p, _ = shallow
+    e = next(x for x in library.current(library.load())
+             if x["kind"] == "forward" and {"policy", "curve"} <= set(x.get("regimes", [])))
+    lines = library.daily_coverage([e], p)
+    tagged = [ln for ln in lines if ln.endswith(" (regime series: not gated)")]
+    regime_only = set(library.stored_series(e)) - set(library.stored_series(e, regimes=False))
+    assert {"macro:DFEDTAR", "macro:DFEDTARU", "macro:DFEDTARL", "macro:T10Y2Y"} <= regime_only
+    assert {ln.split(":")[0] for ln in tagged} == {n.partition(":")[2] for n in regime_only}
+    assert lines[-len(tagged):] == tagged                                  # after the gated series
+    # An ended series is counted to its own last value, so the years after it are not read as empty.
+    d = p.dates
+    last = d[d.year == d[0].year + 3][100]
+    macro = p.macro.copy()
+    macro["DFEDTAR"] = pd.Series(1.0, index=d[d <= last]).reindex(macro.index)
+    ended = replace(p, macro=macro)
+    counts = library.daily_year_counts("macro:DFEDTAR", ended, last)
+    assert counts and max(counts) == last.year - 1 and min(counts.values()) > 0
+    y = min(counts, key=lambda k: (counts[k], k))
+    assert (f"DFEDTAR: fewest values in a full year {counts[y]} ({y}), over {len(counts)} full years "
+            "(regime series: not gated)") in library.daily_coverage([e], ended)
+
+
 def test_regime_series_must_be_recent_but_an_ended_one_need_not_be(shallow):
     """The reviewer (2026-12-02): a stale regime series would freeze wrong regime labels for the last days, so
     regime series are checked too; only ended series (DFEDTAR) are exempt."""

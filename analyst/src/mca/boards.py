@@ -16,6 +16,9 @@ By hand, dispatched by the planner (manual.yml):
   once at its earliest release. The log shows the coverage by year, a sample of rows with what `value` means, the
   gaps longer than one release cycle, and the rows on CHECK_DAYS, so values are checked before the write. Stored
   ones are kept.
+- `macro-history --series A,B [--write]`: the earlier FRED history of stored macro series (one free call each), for
+  one the nightly fetch first saw only two years back (DFEDTARU and DFEDTARL). Only rows dated before each series'
+  first stored value are added; a stored value is never changed.
 - `library-versions [--write]`: the only path that writes a library_versions row. A forward entry's history is
   frozen (at its `added`) only if it passes the freeze guard (library.freeze_refusal: depth, recency and
   completeness); the rest are refused and listed. The planner reads the dry run before any --write.
@@ -33,7 +36,7 @@ from . import industries, library, surprises
 from .config import Settings
 from .data import eodhd, fred
 from .data.http import SourceError
-from .panel import HISTORY_ONLY_SERIES
+from .panel import HISTORY_ONLY_SERIES, MACRO_SERIES
 from .store import Store, macro_long, prices_long
 from .universe import INDUSTRY_FUNDS, industry_meta
 
@@ -104,13 +107,20 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
     refused: dict[str, str] = {}
     # Read only: no library_versions row is ever written here. A forward entry not frozen yet waits for the manual
     # library-versions --write and is listed in the board's missing.
-    read = part("library versions", lambda: library_versions(store, write=False, log_fn=log_fn,
-                                                             panel=panel.asof(asof), fps=fps, refused=refused,
-                                                             forward=False))
+    stored = part("library versions", store.stored_library_versions)
+    read = None if stored is None else part("library versions", lambda: library_versions(
+        store, write=False, log_fn=log_fn, panel=panel.asof(asof), fps=fps, refused=refused, forward=False,
+        stored=stored, issues=issues))
     if read is None:
-        # The stored versions could not be read tonight (the reviewer, 2026-12-02): every forward entry is listed
-        # with that reason, so none drops off the page silently.
-        refused.update({e["id"]: NOT_READ for e in library.current(library.load()) if e["kind"] == "forward"})
+        # No forward entry drops off the page silently (the reviewer, 2026-12-02). If the stored versions could not
+        # be read, each is listed as NOT_READ. If anything else failed, each one not stored yet is listed as
+        # NOT_FROZEN; the frozen ones keep their scorecards.
+        fwd = part("library entries", lambda: [e for e in library.current(library.load()) if e["kind"] == "forward"])
+        for e in fwd or []:
+            if stored is None:
+                refused[e["id"]] = NOT_READ
+            elif (e["id"], int(e["version"])) not in stored:
+                refused.setdefault(e["id"], NOT_FROZEN)
     done["not_frozen"] = len(refused)
 
     def lib():
@@ -143,14 +153,17 @@ NOT_READ = "frozen histories not read tonight"
 
 
 def library_versions(store: Store, write: bool = False, log_fn=print, panel=None, fps=None,
-                     refused: dict | None = None, forward: bool = True) -> list[dict]:
+                     refused: dict | None = None, forward: bool = True, stored: dict | None = None,
+                     issues: list[str] | None = None) -> list[dict]:
     """The version rows not yet stored (each history frozen at `added`), and superseded_by set on older versions.
     Writes only with `write`. Returns the new rows. A forward entry that fails the freeze guard
     (library.freeze_refusal) gets no row, now or in a dry run: its reason goes to `refused`. Without `forward` (the
     nightly step, which also passes write=False) a forward entry not stored yet goes to `refused` as NOT_FROZEN,
-    unchecked. A forward entry refused for its `added` date also logs its depth and recency findings."""
+    unchecked. A forward entry refused for its `added` date also logs its depth and recency findings. An entry whose
+    version row cannot be computed goes to `refused` with that reason, and to `issues` if given; the others go on.
+    `stored` is the stored versions, if already read."""
     entries = library.load()
-    stored = store.stored_library_versions()
+    stored = stored if stored is not None else store.stored_library_versions()
     panel = panel if panel is not None else store.load_panel(industry=True)
     fps = fps if fps is not None else store.stored_first_prints()
     refused = refused if refused is not None else {}
@@ -171,7 +184,14 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
             if e["kind"] == "forward" and why.startswith("added "):
                 log_fn(f"    history checks in the stored data: {history_preview(e, panel, fps)}")
             continue
-        row = library.version_row(e, entries, panel, fps) | {"engine_version": library.VERSION}
+        try:
+            row = library.version_row(e, entries, panel, fps) | {"engine_version": library.VERSION}
+        except Exception as err:  # noqa: BLE001 - one entry's failure is that entry's alone (the planner, 2026-12-02)
+            refused[e["id"]] = f"version not computed: {type(err).__name__}: {err}"[:200]
+            log_fn(f"  {e['id']} v{e['version']}: {refused[e['id']]}")
+            if issues is not None:              # the nightly summary flags it (the planner, 2026-12-02)
+                issues.append(f"library version {e['id']}: {type(err).__name__}")
+            continue
         new.append(row)
         h = row["history"]
         log_fn(f"  {e['id']} v{e['version']}: " + (f"n={h['n']}" if h else row["history_error"] or e["kind"]))
@@ -346,6 +366,39 @@ def industry_history(s: Settings, store: Store, write: bool = False, log_fn=prin
         log_fn(f"  {t}: from {v[0]}, {v[1]} values" + (f", {v[2]} new" if len(v) > 2 else ""))
     log_fn("industry-history: " + ("written" if write else "dry run: nothing written"))
     return got
+
+
+def macro_history(s: Settings, store: Store, series: list[str], write: bool = False, log_fn=print, fetch=None,
+                  panel=None) -> dict:
+    """The earlier history of stored FRED series (one free call each), for a series the nightly fetch first saw
+    only FIRST_SIGHT_DAYS back: DFEDTARU and DFEDTARL from 2008-12-16 (the planner's library-versions dry run,
+    2026-12-02). Only rows dated before the series' first stored value are added, and a stored (series, date) is
+    never changed (insert_macro_if_absent). Writes only with `write`; logs how many rows it would add and their
+    first and last dates. Returns {series: rows added (written, or in a dry run, found)}."""
+    unknown = [x for x in series if x not in MACRO_SERIES and x not in HISTORY_ONLY_SERIES]
+    if unknown:
+        raise ValueError(f"not a stored FRED series: {', '.join(unknown)}")
+    fetch = fetch or (lambda sid: fred.series(sid, s.fred_key))
+    panel = panel if panel is not None else store.load_panel(industry=True)
+    out: dict[str, int] = {}
+    for sid in series:
+        try:
+            x = fetch(sid).dropna()
+        except SourceError as e:
+            log_fn(f"  FRED {sid}: {e}")
+            continue
+        have = panel.macro_series(sid)
+        first = have.index.min() if len(have) else None
+        old = x[x.index < first] if first is not None else x
+        n = store.insert_macro_if_absent(macro_long(old.to_frame(sid), "fred")) if write and len(old) else len(old)
+        out[sid] = n
+        log_fn(f"  {sid}: FRED {len(x)} values"
+               + (f" from {x.index.min().date()} to {x.index.max().date()}" if len(x) else "")
+               + f"; stored from {first.date() if first is not None else 'nothing'}; {len(old)} earlier rows"
+               + (f" ({old.index.min().date()} to {old.index.max().date()})" if len(old) else "")
+               + (f", {n} written" if write else " to add"))
+    log_fn("macro-history: " + ("written" if write else "dry run: nothing written"))
+    return out
 
 
 def probe_industries(s: Settings, day, log_fn=print) -> list[dict]:

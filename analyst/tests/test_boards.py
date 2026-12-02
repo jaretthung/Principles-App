@@ -236,6 +236,74 @@ def test_when_the_versions_cannot_be_read_every_forward_entry_is_still_listed(tm
     assert {i for i, r in miss.items() if r == boards.NOT_READ} == {e["id"] for e in entries if e["kind"] == "forward"}
 
 
+@pytest.mark.usefixtures("fake_sources")
+def test_one_entry_that_fails_in_the_versions_step_is_listed_alone(tmp_path, world, monkeypatch):
+    """The planner and the reviewer (2026-12-02): only a failed read of the stored versions marks every forward entry
+    NOT_READ. One entry whose version row cannot be computed (here a new tracker version) is listed with its own
+    reason and flagged in the run's issues; the frozen forward entries keep their scorecards, and a forward entry not
+    stored yet is not frozen."""
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    entries = _deep_enough(monkeypatch, world, store)
+    assert len(boards.library_versions(store, write=True, log_fn=lambda *_: None)) == 25
+    tracker = next(e for e in entries if e["kind"] == "tracker")
+    fwd = next(e for e in entries if e["kind"] == "forward")
+    monkeypatch.setattr(library, "load", lambda path=None: [*entries, dict(tracker, version=2), dict(fwd, version=2)])
+    row = library.version_row
+
+    def broken(e, *a, **k):
+        if e["kind"] != "forward":
+            raise ValueError("bad display spec")
+        return row(e, *a, **k)
+
+    monkeypatch.setattr(library, "version_row", broken)
+    issues: list = []
+    out = boards.run(s, store, day, log_fn=lambda *_: None, issues=issues)
+    assert issues == [f"library version {tracker['id']}: ValueError"]       # flagged, and the step goes on
+    assert out["library_board"] is True and out["industry_board"] is True
+    board = store.stored_board("library_board", day)["board"]
+    assert {m["id"]: m["reason"] for m in board["missing"]} == {
+        tracker["id"]: "version not computed: ValueError: bad display spec", fwd["id"]: boards.NOT_FROZEN}
+    scored = [r for r in board["entries"] if r["kind"] == "forward" and r["error"] is None and r["id"] != fwd["id"]]
+    assert len(scored) == 21 and board["multiple_testing_note"].startswith("21 claims are tested here")
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_any_other_failure_in_the_versions_step_lists_only_the_unfrozen(tmp_path, world, monkeypatch):
+    """The reviewer (2026-12-02): if the versions step fails after the stored versions were read, the frozen entries
+    keep their scorecards and each forward entry not stored yet is listed as not frozen; nothing is NOT_READ."""
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    entries = _deep_enough(monkeypatch, world, store)
+    boards.library_versions(store, write=True, log_fn=lambda *_: None)
+    fwd = next(e for e in entries if e["kind"] == "forward")
+    monkeypatch.setattr(library, "load", lambda path=None: [*entries, dict(fwd, version=2)])
+
+    def fails(*_a, **_k):
+        raise RuntimeError("the step broke")
+
+    monkeypatch.setattr(boards, "library_versions", fails)
+    issues: list = []
+    out = boards.run(s, store, day, log_fn=lambda *_: None, issues=issues)
+    assert issues == ["library versions: RuntimeError"] and out["library_board"] is True and out["not_frozen"] == 1
+    board = store.stored_board("library_board", day)["board"]
+    assert {m["id"]: m["reason"] for m in board["missing"]} == {fwd["id"]: boards.NOT_FROZEN}
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_library_that_cannot_be_loaded_still_leaves_the_industry_board(tmp_path, world, monkeypatch):
+    """The reviewer (2026-12-02): a bad library.toml fails the library parts only; the step does not raise and the
+    industry board is still written."""
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+
+    def bad(path=None):
+        raise ValueError("library.toml does not parse")
+
+    monkeypatch.setattr(library, "load", bad)
+    issues: list = []
+    out = boards.run(s, store, day, log_fn=lambda *_: None, issues=issues)
+    assert issues == ["library versions: ValueError", "library entries: ValueError", "library board: ValueError"]
+    assert out["industry_board"] is True and out["library_board"] is None and out["not_frozen"] == 0
+
+
 def test_fred_today_is_central_time_and_the_current_year_is_clamped_to_it(monkeypatch, tmp_path):
     """The planner's firstprints dry run (2026-12-02, 05:50Z): realtime_end 2026-12-31 was refused for being after
     FRED's today (2026-12-01 in Central time), so 2026 had no first prints."""
@@ -438,6 +506,63 @@ def test_industry_history_backfill(tmp_path, world, monkeypatch):
     assert store.macro_stored(["DFII10", "SAHMREALTIME", "DFEDTAR"]) == {"DFII10", "SAHMREALTIME", "DFEDTAR"}
     again = boards.industry_history(s, store, write=True, log_fn=lambda *_: None)
     assert all(v[2] == 0 for v in again["macro"].values())       # stored values are never changed
+
+
+def test_macro_history_adds_only_rows_before_the_first_stored_value():
+    """The planner (2026-12-02): DFEDTARU and DFEDTARL were stored only from FIRST_SIGHT_DAYS back. macro_history
+    sends only FRED rows dated before each series' first stored value (never one on or after it, so a gap or a
+    revised value later on is left alone); a dry run sends nothing; the log gives the count and the dates."""
+    fred_rows = pd.Series([0.25, 0.25, 0.5, 0.5, 9.9, 4.5], index=pd.to_datetime(
+        ["2008-12-16", "2008-12-17", "2015-12-17", "2024-11-29", "2024-12-02", "2026-12-01"]))
+    stored = pd.Series([4.75, 4.5], index=pd.to_datetime(["2024-12-02", "2026-12-01"]))
+    panel = type("P", (), {"macro_series": lambda self, sid: stored if sid == "DFEDTARU" else pd.Series(dtype=float)})()
+    sent: list = []
+
+    class Store:
+        def insert_macro_if_absent(self, df):
+            sent.append(df)
+            return len(df)
+
+    s = type("S", (), {"fred_key": "x"})()
+    lines: list[str] = []
+    got = boards.macro_history(s, Store(), ["DFEDTARU"], fetch=lambda sid: fred_rows, panel=panel,
+                               log_fn=lines.append)
+    assert got == {"DFEDTARU": 4} and sent == []
+    assert lines == [("  DFEDTARU: FRED 6 values from 2008-12-16 to 2026-12-01; stored from 2024-12-02; 4 earlier rows "
+                      "(2008-12-16 to 2024-11-29) to add"), "macro-history: dry run: nothing written"]
+    assert boards.macro_history(s, Store(), ["DFEDTARU"], write=True, fetch=lambda sid: fred_rows, panel=panel,
+                                log_fn=lambda *_: None) == {"DFEDTARU": 4}
+    assert list(pd.to_datetime(sent[0]["date"]).dt.date.astype(str)) == [
+        "2008-12-16", "2008-12-17", "2015-12-17", "2024-11-29"]
+    assert set(sent[0]["series"]) == {"DFEDTARU"} and set(sent[0]["source"]) == {"fred"}
+    with pytest.raises(ValueError, match="not a stored FRED series: DFEDTARX"):
+        boards.macro_history(s, Store(), ["DFEDTARX"], fetch=lambda sid: fred_rows, panel=panel)
+
+
+def test_older_target_range_rows_do_not_change_a_recent_pack(world):
+    """The planner (2026-12-02): the pack reads DFEDTARU and DFEDTARL only in the conditions panel (the level on the
+    day, its change over 63 and 252 sessions, the 2-year minus the target midpoint), all within the last year. So
+    adding their history before the two years stored cannot change a pack for a day two years on."""
+    from dataclasses import replace
+
+    from mca.library_sample import sample_panel
+    from mca.pipeline import run_day
+
+    full = sample_panel()
+    day = full.dates[-1]
+    cut = full.dates[-2 * 252]
+    short = full.macro.copy()
+    short.loc[short.index < cut, ["DFEDTARU", "DFEDTARL"]] = float("nan")
+    assert full.macro["DFEDTARU"].loc[:cut].notna().any()            # the full panel has the older rows
+    a = run_day(full, day).data_pack()
+    b = run_day(replace(full, macro=short), day).data_pack()
+    assert pack_hash(a) == pack_hash(b)
+    rows = [r for blk in a["conditions"]["blocks"] for r in blk["rows"]]
+    assert {r["series"] for r in rows} >= {"DFEDTARU", "DFEDTARL", "DGS2-target_mid"}     # the pack reads them
+    # The control: rows removed inside the last 252 sessions do change the pack (its 12-month change).
+    near = full.macro.copy()
+    near.loc[near.index < full.dates[-100], ["DFEDTARU", "DFEDTARL"]] = float("nan")
+    assert pack_hash(run_day(replace(full, macro=near), day).data_pack()) != pack_hash(a)
 
 
 def test_probe_industries_reads_one_bulk_file(monkeypatch):

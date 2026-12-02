@@ -1243,6 +1243,19 @@ def cmd_industry_history(a, s) -> int:
     return 0
 
 
+def cmd_macro_history(a, s) -> int:
+    """The earlier history of stored FRED series (by hand): only rows before each series' first stored value are
+    added; a stored value is never changed. A dry run unless --write."""
+    from . import boards
+
+    try:
+        boards.macro_history(s, _store(s), [x.strip() for x in a.series.split(",") if x.strip()], write=a.write)
+    except ValueError as e:
+        print(f"macro-history: {e}")
+        return 2
+    return 0
+
+
 def cmd_probe_industries(a, s) -> int:
     """Read-only: one bulk request; does each industry fund have a row dated the day?"""
     from . import boards
@@ -1666,6 +1679,12 @@ def main(argv: list[str] | None = None) -> int:
                                                  "SAHMREALTIME, DFEDTAR (a dry run unless --write; 16 EODHD + 3 FRED)")
     ih.add_argument("--write", action="store_true")
     ih.set_defaults(fn=cmd_industry_history)
+    mh = sub.add_parser("macro-history", help="the earlier FRED history of stored macro series, e.g. "
+                                              "'--series DFEDTARU,DFEDTARL' (a dry run unless --write; one free FRED "
+                                              "call each; only rows before the first stored value are added)")
+    mh.add_argument("--series", required=True)
+    mh.add_argument("--write", action="store_true")
+    mh.set_defaults(fn=cmd_macro_history)
     pi = sub.add_parser("probe-industries", help="read-only: one bulk request; whether each industry fund has a row "
                                                  "dated the day")
     pi.add_argument("--day", required=True)

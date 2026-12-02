@@ -915,7 +915,41 @@ Each series has 11 in 2025.
   - the rows on the planner's check days (`boards.CHECK_DAYS`).
 - **The correlation reading has no unit** (`units` null). The other readings keep %, pp and bp.
 - **When the nightly read of the stored versions fails,** every forward entry is listed in `missing` as "frozen
-  histories not read tonight" (`boards.NOT_READ`), so none drops off the page.
+  histories not read tonight" (`boards.NOT_READ`), so none drops off the page. An entry whose version row cannot
+  be computed is listed alone, as "version not computed: <Error>: <message>", and flagged in the nightly run's
+  issues ("library version <id>: <Error>"); the others go on (in the manual --write as well). Any other failure in
+  that step does not mark everything NOT_READ either: the frozen entries keep their scorecards and each forward
+  entry not stored yet is listed as "history not frozen yet". A library.toml that cannot be loaded fails the
+  library parts only; the industry board is still written.
 - **The library-versions dry run shows the whole guard ahead of time.** A forward entry refused because its
   `added` date is not a stored close yet also logs "history checks in the stored data: …": its depth and recency
   findings, or "none failing". The reason on the board stays the date.
+
+### The target range's history (2026-12-02)
+
+The planner's library-versions dry run at f6ba422 (run 46834740737) gave every forward entry the same finding:
+"DFEDTARU starts 2024-12-01, expected 2008-12-16; DFEDTARL starts 2024-12-01, expected 2008-12-16". Both series
+were added to MACRO_SERIES after the backfill, so the nightly fetch first saw them FIRST_SIGHT_DAYS (730) back, and
+no task fetched more. The policy regime (POLICY_PATH: DGS2 minus the target midpoint, DFEDTAR before 2008-12-16)
+reads them, and every forward entry has the policy regime.
+
+- **`mca macro-history --series DFEDTARU,DFEDTARL [--write]`** (manual.yml task `macro-history`) fetches each
+  series' full FRED history in one free call and adds only the rows dated before its first stored value. A stored
+  (series, date) is never changed, and a gap after the first stored value is left alone. The dry run logs, per
+  series, FRED's count and range, where the store starts, and how many earlier rows it would add, with their first
+  and last dates.
+- **The other macro series the forward entries read** are DFEDTAR, DFII10, DGS10, DGS2, T10Y2Y, T10YIE and VIXCLS,
+  regime blocks included. The depth check reads every one of them, and in that dry run only DFEDTARU and DFEDTARL
+  fell short. T10Y2Y is read directly by the curve regime and is stored deep enough. DGS10 minus DGS2 is used only
+  if T10Y2Y has no value at all. It is not in the dry run's daily coverage list because that list covers the series
+  a test conditions on, targets or benchmarks against; regime series are checked for depth and recency only.
+- **The pack does not change.** The pack reads DFEDTARU and DFEDTARL only in the conditions panel: the level on
+  the day, its change over 63 and 252 sessions, and the 2-year yield minus the target midpoint. With two years
+  stored, rows before that cannot reach any of these for a day today or later. A test builds the whole pack with and
+  without the older rows and gets the same pack_hash. A stored pack and its pack_hash are write-once and are never
+  rebuilt.
+- **The library-versions dry run also prints the regime series' coverage** (the planner, 2026-12-02): after the
+  gated daily series, each series only a regime block reads (T10Y2Y, DFEDTARU, DFEDTARL, DFEDTAR; HYG, IEF, DGS2
+  and T10YIE are already listed where a test reads them) gets the same "fewest values in a full year" line, counted
+  to its own last value (DFEDTAR ended on 2008-12-15) and marked "(regime series: not gated)". It is printed only:
+  the freeze guard checks regime series for depth and recency, not DAILY_MIN.
