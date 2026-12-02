@@ -37,7 +37,8 @@ def db(pg_url, panel, plants):
     r = run_day(s.load_panel(), plants.chip_crash, with_relationships=True)
     s.save_day(r, render(r))
     assert s.save_retime({"date": str(plants.chip_crash.date()), "card_id": "c1", "ticker": "SPY", "outcome": "retimed",
-                          "timing": {"status": "ok"}, "cause_fit": None, "bars": 78, "retime_version": "retime/1"})
+                          "timing": {"status": "ok"}, "cause_fit": None, "bars": 78, "retime_version": "retime/1",
+                          "pack_hash": s.stored_pack_hash(plants.chip_crash)})
     a = {k: str(uuid.uuid4()) for k in ("owner", "viewer", "other", "unconfirmed", "spoof")}
     c = psycopg.connect(pg_url, autocommit=True)
     c.execute("insert into app_owner (user_id) values (%s)", (a["owner"],))

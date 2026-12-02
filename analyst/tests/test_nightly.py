@@ -617,3 +617,23 @@ def test_the_template_command_refuses_a_day_with_cards_or_not_complete(monkeypat
     assert ("card(s)" if complete else "not complete") in said and "nothing written" in said
     assert s.brief_state(day) is None or not s.brief_state(day).get("usage")
     assert _cli_template(monkeypatch, tmp_path, "1999-01-04") == 1   # not saved
+
+
+def test_the_template_command_never_forces_over_a_model_brief(monkeypatch, tmp_path, day_results, capsys):
+    # The reviewer, 2026-12-02: --template --force refuses when the stored brief was written by the model.
+    quiet = next((r for r in day_results.values() if not r.data_pack()["cards"]), None)
+    if quiet is None:
+        pytest.skip("no fixture day without cards")
+    s = _saved(tmp_path, quiet)
+    day = str(quiet.date.date())
+    pack = s.load_pack(day)
+    s.save_brief(day, sample_draft(pack), usage={"at": "2026-12-02T23:30:00Z", "written_by": "model",
+                                                 "cost_usd": 0.5})
+    before = s.brief_state(day)
+    assert _cli_template(monkeypatch, tmp_path, day, "--force") == 1
+    assert "written by the model" in capsys.readouterr().out and s.brief_state(day) == before
+    # a template stored by code can be forced again
+    s2 = _saved(tmp_path / "b", quiet)
+    assert _cli_template(monkeypatch, tmp_path / "b", day) == 0
+    assert _cli_template(monkeypatch, tmp_path / "b", day, "--force") == 0
+    assert [u["written_by"] for u in s2.brief_state(day)["usage"]] == ["code", "code"]

@@ -773,7 +773,11 @@ def retime(s: Settings, store: Store, today, sessions: int = 2, log_fn=print,
         if not pack:
             log_fn(f"retime {day}: no saved day")
             continue
-        done = store.stored_retimes(day)
+        h = store.stored_pack_hash(day)
+        if not h:
+            log_fn(f"retime {day}: the saved day has no pack_hash; nothing retimed")
+            continue
+        done = store.stored_retimes(day, h)   # retimes of this pack only: a redone day's cards are new
         cards = [c for c in pack.get("cards") or [] if _waiting_for_bars(c) and c.get("id") not in done]
         if not cards:
             log_fn(f"retime {day}: nothing waiting for bars")
@@ -798,7 +802,7 @@ def retime(s: Settings, store: Store, today, sessions: int = 2, log_fn=print,
                 fit = cause_mod.fit(cause, t, pack)
             row = {"date": day.isoformat(), "card_id": card["id"], "ticker": card.get("ticker"),
                    "outcome": "never_served" if still else "retimed", "timing": t, "cause_fit": fit,
-                   "bars": int(t.get("bars") or 0), "retime_version": RETIME_VERSION}
+                   "bars": int(t.get("bars") or 0), "retime_version": RETIME_VERSION, "pack_hash": h}
             if store.save_retime(row):
                 written.append(row)
                 log_fn(f"retime {day} {card['id']}: {row['outcome']}"

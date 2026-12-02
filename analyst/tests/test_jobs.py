@@ -1454,6 +1454,16 @@ def test_retime_times_the_waiting_cards_from_bars_served_later_and_changes_nothi
     asked.clear()
     assert jobs.retime(s, store, day + timedelta(days=1), sessions=2, log_fn=lambda *_: None) == []
     assert asked == []
+    h = store.stored_pack_hash(day)
+    assert h and all(r["pack_hash"] == h for r in rows)
+    # A redone day (a new pack_hash, the same card slugs): the old retimes no longer count and the cards can be
+    # retimed again; the old rows stay (the reviewer, 2026-12-02).
+    (tmp_path / "cache" / "results" / f"{day}.pack_hash").write_text("sha256:redone\n")
+    assert store.stored_retimes(day) == {} and set(store.stored_retimes(day, h)) == {c["id"] for c in waiting}
+    again = jobs.retime(s, store, day + timedelta(days=1), sessions=2, log_fn=lambda *_: None)
+    assert {r["card_id"] for r in again} == {c["id"] for c in waiting}
+    assert all(r["pack_hash"] == "sha256:redone" for r in again)
+    assert set(store.stored_retimes(day)) == {c["id"] for c in waiting}
 
 
 def test_retime_waits_while_bars_are_missing_and_says_never_served_on_the_last_session(

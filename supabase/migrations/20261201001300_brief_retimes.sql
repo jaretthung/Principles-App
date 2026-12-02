@@ -14,6 +14,10 @@
 --     "unavailable" and the page can say why.
 --   * Written once: a row is never updated or deleted (trigger below), and the job inserts with
 --     `on conflict do nothing`, so a re-run changes nothing.
+--   * pack_hash (the reviewer, 2026-12-02): the day's stored pack_hash when the card was timed again. A retime
+--     counts, for display and for the job, only while it equals the day's current briefs.pack_hash: a redone
+--     day reuses card slugs, rows cannot be deleted, and an old retime must not sit beside a new card. A redone
+--     day's card can be retimed again, so the key is (date, card_id, pack_hash).
 --
 -- Access: read like the other shared tables (can_read(), migration 1200); the browser writes nothing. The daily job
 -- connects as the table owner. Tests: analyst/tests/test_migration_1300.py, analyst/tests/test_retime.py.
@@ -27,11 +31,14 @@ create table brief_retimes (
     cause_fit       jsonb check (cause_fit is null or jsonb_typeof(cause_fit) = 'object'),
     bars            integer not null check (bars >= 0),
     retime_version  text not null,
+    pack_hash       text not null check (pack_hash <> ''),
     retimed_at      timestamptz not null default now(),
-    primary key (date, card_id)            -- leads with date: also the index for the foreign key
+    primary key (date, card_id, pack_hash) -- leads with date: also the index for the foreign key
 );
 comment on table brief_retimes is
     'A saved card timed again from 5-minute bars published after its brief (mca retime). Written once.';
+comment on column brief_retimes.pack_hash is
+    'The day''s pack_hash when the card was timed again; the retime counts only while it equals briefs.pack_hash.';
 comment on column brief_retimes.cause_fit is
     'The brief''s cause_time checked against the new timing; null when the card has no cause to check.';
 

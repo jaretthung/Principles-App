@@ -63,16 +63,6 @@ jobs:
       # Installed on every run: the watchdog below needs the package even when the gate says no.
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --locked --python 3.12
-      # Retime (src/mca/jobs.py retime, migration 20261201001300): EODHD publishes a day's 5-minute bars hours
-      # after the close, so the last 2 saved sessions' cards still "waiting for bars" are fetched and timed
-      # again here, before today's run, into brief_retimes (written once). The pack, its hash and the brief
-      # are never changed and no model is called. Its own step: a failure never blocks today's save.
-      - name: Retime the last 2 sessions' cards from bars published since
-        if: steps.gate.outputs.go == 'true'
-        continue-on-error: true
-        env:
-          DAY: ${{ steps.gate.outputs.day }}
-        run: .venv/bin/mca retime --sessions 2 --today "$DAY"
       - name: Fetch, measure, compare, save
         id: work
         if: steps.gate.outputs.go == 'true'
@@ -83,10 +73,22 @@ jobs:
         # --date D --skip-if-saved; this step then outputs saved_before, and when D was already saved
         # complete the steps below are skipped (no brief, no cases, no spend).
         run: .venv/bin/mca $MCA_ARGS
+      # Retime (src/mca/jobs.py retime, migration 20261201001300): EODHD publishes a day's 5-minute bars hours
+      # after the close, so the last 2 saved sessions' cards still "waiting for bars" are fetched and timed
+      # again here into brief_retimes (written once, keyed by the pack_hash they timed). The pack, its hash
+      # and the brief are never changed and no model is called. After today's save, with its own 5-minute
+      # limit, so slow bar calls never hold up the save (the reviewer, 2026-12-02); a failure is only logged.
+      - name: Retime the last 2 sessions' cards from bars published since
+        if: ${{ !cancelled() && steps.gate.outputs.go == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          DAY: ${{ steps.gate.outputs.day }}
+        run: .venv/bin/mca retime --sessions 2 --today "$DAY"
       # The nightly writer (src/mca/brief/nightly.py): off unless the repository variable MCA_WRITER is
       # "on". Only then does this step run and receive the API key; the code checks the switch again. It
       # writes the day's brief once per stored pack (a later entry keeps it), by code when the day is
-      # incomplete, the spending guard stops it or the model's drafts fail. It runs even when the step above
+      # incomplete, the spending guard stops it or the model's drafts fail. It runs even when the save step
       # failed (the last entry exits 1 on a day saved incomplete, and that day still gets its brief by code);
       # a day not saved at all is the watchdog's, and the writer exits 0 on it.
       - name: Write the brief

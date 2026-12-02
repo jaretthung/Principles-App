@@ -72,7 +72,7 @@ class Store(Protocol):
     def brief_state(self, day) -> dict | None: ...
     def stored_draft(self, day) -> dict | None: ...
     def has_retime_table(self) -> bool: ...
-    def stored_retimes(self, day) -> dict[str, dict]: ...
+    def stored_retimes(self, day, pack_hash: str | None = None) -> dict[str, dict]: ...
     def save_retime(self, row: dict) -> bool: ...
     def month_spend(self, now=None) -> float: ...
     def stored_briefs(self) -> list[dict]: ...
@@ -488,18 +488,22 @@ class CacheStore:
     def _retimes_path(self, day) -> Path:
         return self.root / "results" / f"{pd.Timestamp(day).date().isoformat()}.retimes.json"
 
-    def stored_retimes(self, day) -> dict[str, dict]:
-        """The day's retimed cards by card id (mca retime), as PgStore."""
+    def stored_retimes(self, day, pack_hash: str | None = None) -> dict[str, dict]:
+        """The day's retimed cards by card id (mca retime) for `pack_hash` (default: the day's current one), as
+        PgStore."""
         p = self._retimes_path(day)
-        return json.loads(p.read_text()) if p.exists() else {}
+        rows = json.loads(p.read_text()) if p.exists() else {}
+        h = pack_hash if pack_hash is not None else self.stored_pack_hash(day)
+        return {r["card_id"]: r for r in rows.values() if h is not None and r.get("pack_hash") == h}
 
     def save_retime(self, row: dict) -> bool:
-        """As PgStore.save_retime: written once; False when the card already has a row."""
-        got = self.stored_retimes(row["date"])
-        if row["card_id"] in got:
-            return False
-        got[row["card_id"]] = {**clean(row), "retimed_at": pd.Timestamp.now(tz="UTC").isoformat()}
+        """As PgStore.save_retime: written once per (card, pack_hash); False when it already has a row."""
         p = self._retimes_path(row["date"])
+        got = json.loads(p.read_text()) if p.exists() else {}
+        key = f"{row['card_id']}|{row['pack_hash']}"
+        if key in got:
+            return False
+        got[key] = {**clean(row), "retimed_at": pd.Timestamp.now(tz="UTC").isoformat()}
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(got, indent=1))
         return True
@@ -915,7 +919,8 @@ class PgStore:
         draft, v = (x if isinstance(x, dict) or x is None else json.loads(x) for x in row[:2])
         return {"draft": draft, "validator": v, "status": row[2]}
 
-    RETIME_COLUMNS = ("date", "card_id", "ticker", "outcome", "timing", "cause_fit", "bars", "retime_version")
+    RETIME_COLUMNS = ("date", "card_id", "ticker", "outcome", "timing", "cause_fit", "bars", "retime_version",
+                      "pack_hash")
 
     def has_retime_table(self) -> bool:
         """Whether migration 1300 (brief_retimes) is applied."""
@@ -923,13 +928,17 @@ class PgStore:
         self.conn.rollback()
         return set(self.RETIME_COLUMNS) <= cols
 
-    def stored_retimes(self, day) -> dict[str, dict]:
-        """The day's retimed cards by card id (read-only); {} before migration 1300."""
+    def stored_retimes(self, day, pack_hash: str | None = None) -> dict[str, dict]:
+        """The day's retimed cards by card id for `pack_hash` (default: the day's current one; a retime of an
+        earlier pack does not count) (read-only); {} before migration 1300."""
         if not self.has_retime_table():
             return {}
+        h = pack_hash if pack_hash is not None else self.stored_pack_hash(day)
+        if h is None:
+            return {}
         with self.conn.cursor() as cur:
-            cur.execute(f"select {', '.join(self.RETIME_COLUMNS)}, retimed_at from brief_retimes where date = %s",
-                        (pd.Timestamp(day).date(),))
+            cur.execute(f"select {', '.join(self.RETIME_COLUMNS)}, retimed_at from brief_retimes "
+                        "where date = %s and pack_hash = %s", (pd.Timestamp(day).date(), h))
             rows = cur.fetchall()
         self.conn.rollback()
         out = {}
@@ -946,7 +955,7 @@ class PgStore:
                 for c in self.RETIME_COLUMNS]
         with self.conn.cursor() as cur:
             cur.execute(f"insert into brief_retimes ({', '.join(self.RETIME_COLUMNS)}) values "
-                        f"({', '.join(['%s'] * len(self.RETIME_COLUMNS))}) on conflict (date, card_id) do nothing",
+                        f"({', '.join(['%s'] * len(self.RETIME_COLUMNS))}) on conflict (date, card_id, pack_hash) do nothing",
                         vals)
             done = cur.rowcount == 1
         self.conn.commit()

@@ -423,17 +423,28 @@ WORD_TICKERS = frozenset({
     "BALL", "BILL", "CASH", "COIN", "CORE", "COST", "DASH", "DECK", "EDIT", "FAST", "FIVE", "GOOD", "HOLD", "HOOD",
     "KEYS", "LIFE", "LOVE", "MAIN", "META", "NICE", "OPEN", "PEAK", "PLAY", "PLUG", "POOL", "RACE", "ROLL", "SAVE",
     "SNOW", "STAR", "TEAM", "TECH", "TRUE", "WELL"})
-# B6: a sentence naming a held-back company by its first word, with a move, says how it traded.
-_MOVE = re.compile(r"%|\b(?:percent|rose|rises?|risen|rising|fell|falls?|fallen|falling|jump(?:ed|s|ing)?|"
-                   r"slid(?:e|es|ing)?|gain(?:ed|s|ing)?|drop(?:ped|s|ping)?|climb(?:ed|s|ing)?|sank|sinks?|sinking|"
-                   r"sunk|rall(?:ied|ies|y|ying)|tumbl(?:ed|es|e|ing)|surg(?:ed|es|e|ing)|plung(?:ed|es|e|ing)|"
-                   r"slip(?:ped|s|ping)?|soar(?:ed|s|ing)?|advanc(?:ed|es|ing)|declin(?:ed|es|ing)|lost|added|"
-                   r"rebound(?:ed|s|ing)?|higher|lower|outperform\w*|underperform\w*)\b", re.IGNORECASE)
+# B6: a held-back company named by its first word right before a move says how it traded: the name, an optional
+# "'s" and "shares"/"stock", at most one adverb or auxiliary ("sharply", "was"), then a move verb or a percentage
+# ("Hilton fell 2%", "Hilton's shares slid"). A common word that leads a name ("Target rates rose", "Equity
+# markets fell") is ordinary prose (the reviewer, 2026-12-02).
+_MOVE_WORDS = (r"(?:rose|rises?|risen|rising|fell|falls?|fallen|falling|jump(?:ed|s|ing)?|slid(?:e|es|ing)?|"
+               r"gain(?:ed|s|ing)?|drop(?:ped|s|ping)?|climb(?:ed|s|ing)?|sank|sinks?|sinking|sunk|"
+               r"rall(?:ied|ies|y|ying)|tumbl(?:ed|es|e|ing)|surg(?:ed|es|e|ing)|plung(?:ed|es|e|ing)|"
+               r"slip(?:ped|s|ping)?|soar(?:ed|s|ing)?|advanc(?:ed|es|ing)|declin(?:ed|es|ing)|lost|added|"
+               r"rebound(?:ed|s|ing)?|higher|lower|outperform\w*|underperform\w*)")
+_BETWEEN = r"(?:\s+(?:\w+ly|was|were|is|are|had|has|have|also|then|later))?"
+_PCT = r"[+\-−]?\d[\d.,]*\s?(?:%|percent\b)"
+
+
+def _move_after(first: str) -> re.Pattern:
+    return re.compile(rf"(?<![\w.$]){re.escape(first)}(?:['’]s)?(?:\s+(?:shares|stock))?{_BETWEEN}"
+                      rf"\s+(?:{_MOVE_WORDS}\b|{_PCT})")
+
+
 # A first word this generic names many companies: the first two words stand in for it.
 _GENERIC_LEAD = frozenset({"American", "Applied", "Advanced", "Digital", "Eastern", "Federal", "First", "General",
                            "Global", "International", "National", "Northern", "Public", "Royal", "Southern", "United",
                            "Western"})
-_SENT = re.compile(r"(?<=[.!?])\s+")
 
 
 def _ticker_pattern(t: str) -> str:
@@ -457,8 +468,8 @@ def held_back_errors(texts: list[tuple[str, str, list[dict]]], pack: dict) -> li
     """Prose typed by the writer that names a held-back ticker or its company: the pack has no close for it
     today, so nothing about it can be said from the pack (the planner, 2026-12-01). A ticker is matched as a
     whole word, case-sensitive, or only tagged ("$A", "(A)", "ticker A") when it is also a word (B1); a company by
-    its stored name, as a whole phrase, case-sensitive, with or without its legal suffix; and a sentence with the
-    company's first word and a move fails too (B6: "Hilton fell 2%"; "Hilton" in passing passes). Text rendered
+    its stored name, as a whole phrase, case-sensitive, with or without its legal suffix; and the company's first
+    word right before a move fails too (B6: "Hilton fell 2%"; "Hilton" in passing passes). Text rendered
     from a fact (pack.held_back says which names were held back) is not typed prose and is never checked."""
     held = sorted((pack.get("held_back") or {}).keys())
     if not held:
@@ -473,7 +484,7 @@ def held_back_errors(texts: list[tuple[str, str, list[dict]]], pack: dict) -> li
         pats.append((t, re.compile("|".join(alts))))
         first = _first_word(name) if name else None
         if first:
-            firsts.append((t, re.compile(rf"(?<![\w.$]){re.escape(first)}(?![\w-])")))
+            firsts.append((t, _move_after(first)))
     out = []
     for where, _raw, segs in texts:
         typed = " ".join(seg.get("text") or "" for seg in segs if "ref" not in seg)
@@ -486,16 +497,11 @@ def held_back_errors(texts: list[tuple[str, str, list[dict]]], pack: dict) -> li
                             "detail": f"“{m.group(0)}”: {t} was held back today (no close from the provider), "
                                       "so the brief says nothing about it"})
         for t, pat in firsts:
-            if t in named:
-                continue
-            for sent in _SENT.split(typed):
-                m = pat.search(sent)
-                mv = _MOVE.search(sent) if m else None
-                if mv:
-                    out.append({"where": where, "rule": "held_back_name",
-                                "detail": f"“{m.group(0)}” with “{mv.group(0)}”: {t} was held back today (no close "
-                                          "from the provider), so the brief says nothing about how it traded"})
-                    break
+            m = pat.search(typed) if t not in named else None
+            if m:
+                out.append({"where": where, "rule": "held_back_name",
+                            "detail": f"“{m.group(0)}”: {t} was held back today (no close from the provider), so "
+                                      "the brief says nothing about how it traded"})
     return out
 
 

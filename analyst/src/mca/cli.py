@@ -589,7 +589,8 @@ def cmd_write_nightly(a, s) -> int:
 def cmd_write_template(a, s) -> int:
     """--template (the planner, 2026-12-02, option b): store the template brief for one saved, complete day with no
     cards (a quiet day: the template is the whole brief), as the nightly step would. No model, no key, no send; a
-    day with cards, or one not saved complete, is refused. A kept brief stays unless --force."""
+    day with cards, or one not saved complete, is refused. A kept brief stays unless --force, and --force never
+    replaces one the model wrote."""
     from .brief import nightly
 
     if len(a.dates) != 1:
@@ -610,6 +611,15 @@ def cmd_write_template(a, s) -> int:
         print(f"::error::{day}: the pack has {len(pack['cards'])} card(s): the template is only for a day with no "
               "cards (a card needs the writer); nothing written")
         return 1
+
+    if a.force:
+        # --force never replaces a brief the model wrote for the pack stored now (the reviewer, 2026-12-02).
+        state = store.brief_state(day) or {}
+        runs = [u for u in state.get("usage") or [] if not u.get("reservation") and u.get("written_by") != "reserved"]
+        if state.get("rendered") and runs and runs[-1].get("written_by") == "model":
+            print(f"::error::{day}: the stored brief was written by the model: --template --force does not replace "
+                  "it; nothing written")
+            return 1
 
     def no_client():
         raise RuntimeError("--template never calls the model")

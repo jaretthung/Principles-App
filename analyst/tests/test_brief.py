@@ -1178,11 +1178,21 @@ def test_a_held_back_ticker_that_is_a_word_counts_only_when_tagged_and_a_move_by
         assert errs(text, words) == ["held_back_name"], text
     hlt = {"HLT": "Hilton Worldwide Holdings Inc."}
     assert errs("HLT-linked bonds were quiet.", hlt) == []   # "-" ends no ticker now
-    # B6: the first word with a move fails; in passing, or in another sentence than the move, it passes
-    assert errs("Hilton fell 2% on its ex-dividend day.", hlt) == ["held_back_name"]
-    assert errs("Hotel stocks, Hilton among them, rose.", hlt) == ["held_back_name"]
-    assert errs("Hilton hosted an investor day.", hlt) == []
-    assert errs("Hilton hosted an investor day. Hotels rose 1%.", hlt) == []
+    # B6: the first word right before a move fails; in passing, or apart from the move, it passes
+    for text in ("Hilton fell 2% on its ex-dividend day.", "Hilton's shares slid.", "Hilton stock dropped 2%.",
+                 "Hilton was lower after the open.", "Hilton sharply underperformed."):
+        assert errs(text, hlt) == ["held_back_name"], text
+    for text in ("Hotel stocks, Hilton among them, rose.", "Hilton hosted an investor day.",
+                 "Hilton hosted an investor day. Hotels rose 1%."):
+        assert errs(text, hlt) == [], text
+    # a common word leading a held-back company's name is ordinary prose (the reviewer, 2026-12-02)
+    common = {"NWSA": "News Corporation", "DLTR": "Dollar Tree, Inc.", "EQR": "Equity Residential",
+              "STLD": "Steel Dynamics, Inc.", "TGT": "Target Corporation", "PFG": "Principal Financial Group, Inc.",
+              "LUV": "Southwest Airlines Co."}
+    for text in ("News of the tariffs sent stocks lower.", "Dollar strength weighed on stocks into the close.",
+                 "Equity markets fell broadly.", "Steel stocks rose with copper.", "Target rates rose.",
+                 "Principal payments rose.", "Southwest storms pushed natural gas higher."):
+        assert errs(text, common) == [], text
     gm = {"GM": "General Motors Company"}
     assert errs("General Electric rose 3%.", gm) == []          # a generic first word needs the second
     assert errs("General Motors shares rose 3%.", gm) == ["held_back_name"]
