@@ -223,19 +223,21 @@ export interface NotYet { id: string; name: string; head: string; items: string[
 
 const ISO_DATE = /\b(\d{4}-\d{2}-\d{2})\b/g;
 
+const BACKFILL = "history not backfilled yet: ";
+
 /**
- * "history not backfilled yet: DFII10 starts 2010-01-04, expected 2003-01-02; …"
- * as a short head ("History not backfilled yet") and one line per series, dates
- * written as the rest of the site writes them. A reason without that form is the head alone.
+ * A missing claim's reason as a short head and, only for "history not
+ * backfilled yet: A; B; …", one line per series (split on "; "), dates written
+ * as the rest of the site writes them. Every other reason ("added … is after
+ * the last stored close", "history depth not checked: <Error>: <message>", a
+ * computation error) is shown whole, as given.
  */
 export function splitReason(reason: string): { head: string; items: string[] } {
   const r = reason.trim().replace(/\.$/, "");
-  const cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
-  const at = r.indexOf(": ");
-  if (at < 0) return { head: cap(r), items: [] };
-  const items = r.slice(at + 2).split(/;\s*/).map((x) => x.trim()).filter(Boolean)
+  if (!r.startsWith(BACKFILL)) return { head: r, items: [] };
+  const items = r.slice(BACKFILL.length).split(/;\s+/).map((x) => x.trim()).filter(Boolean)
     .map((x) => x.replace(ISO_DATE, (d) => mediumDate(d)));
-  return { head: cap(r.slice(0, at)), items };
+  return { head: BACKFILL.slice(0, -2), items };
 }
 
 /** "Claim: …" always leads; the stored statement is the claim's words. */

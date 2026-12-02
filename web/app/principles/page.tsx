@@ -107,7 +107,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
               <li key={m.id} data-claim={m.id} data-testid="not-yet">
                 <span className="not-yet__name">{m.name}</span>
                 <span className="quiet-line" data-testid="not-yet-reason">
-                  Not scored yet: {m.head.toLowerCase()}{m.items.length === 1 ? `: ${m.items[0]}` : ""}.
+                  Not scored yet: {m.head}{m.items.length === 1 ? `: ${m.items[0]}` : ""}.
                 </span>
                 {m.items.length > 1 && (
                   <details className="not-yet__more">

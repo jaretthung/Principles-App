@@ -4,7 +4,7 @@ import lib from "@/fixtures/library.json";
 import packs from "@/fixtures/briefs.json";
 import { ClaimDetail, ClaimRow, TonightBlock, WatchRow } from "@/components/Library";
 import {
-  SINCE_LABEL, claimText, claimsByTheme, firing, missingClaims, historyLabel, moveText, panelView, pickBoard, revisedText, triggerResult,
+  SINCE_LABEL, claimText, claimsByTheme, firing, missingClaims, splitReason, historyLabel, moveText, panelView, pickBoard, revisedText, triggerResult,
   type BoardRow, type Claim, type ForwardEntry, type LibraryBoard, type LibraryVersion, type Panel,
 } from "@/lib/library";
 
@@ -208,7 +208,7 @@ describe("library: claims not on tonight's board", () => {
     expect(m.notYet).toHaveLength(1);
     const n = m.notYet[0]!;
     expect(n.name).toBe("Claim: After a sharp rise in real yields, gold falls over the following month.");
-    expect(n.head).toBe("History not backfilled yet");
+    expect(n.head).toBe("history not backfilled yet");
     expect(n.items).toHaveLength(10);
     expect(n.items[0]).toBe("DFII10 starts Jan 4, 2010, expected Jan 2, 2003");
     expect(n.items).toContain("DFEDTAR not stored, expected from Jan 1, 1996");
@@ -227,10 +227,18 @@ describe("library: claims not on tonight's board", () => {
     };
     const m = missingClaims(versions, b);
     expect(m.notYet).toEqual([
-      { id: "labelled", name: "Breakevens and gold", head: "History not backfilled yet", items: ["X starts Jan 4, 2010, expected Jan 2, 2003"] },
-      { id: "bare_claim", name: "bare_claim", head: "Waiting on the run", items: [] },
+      { id: "labelled", name: "Breakevens and gold", head: "history not backfilled yet", items: ["X starts Jan 4, 2010, expected Jan 2, 2003"] },
+      { id: "bare_claim", name: "bare_claim", head: "waiting on the run", items: [] },
     ]);
     expect(m.offBoard.map((x) => x.id)).toEqual(["claims_up_2y_down"]);
     expect(missingClaims(versions, null)).toEqual({ notYet: [], offBoard: [] });
+  });
+
+  it("only a backfill reason is split; every other reason is shown whole, as given", () => {
+    expect(splitReason("added 2024-12-02 is after the last stored close")).toEqual({ head: "added 2024-12-02 is after the last stored close", items: [] });
+    expect(splitReason("history depth not checked: ValueError: bad spec; window 0")).toEqual({ head: "history depth not checked: ValueError: bad spec; window 0", items: [] });
+    expect(splitReason("KeyError: 'DFII10'")).toEqual({ head: "KeyError: 'DFII10'", items: [] });
+    expect(splitReason("history not backfilled yet: A starts 2010-01-04, expected 2003-01-02; B not stored, expected from 1996-01-01").items)
+      .toEqual(["A starts Jan 4, 2010, expected Jan 2, 2003", "B not stored, expected from Jan 1, 1996"]);
   });
 });
