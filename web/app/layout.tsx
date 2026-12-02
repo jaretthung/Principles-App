@@ -2,6 +2,7 @@ import "@fontsource-variable/source-sans-3";
 import "./globals.css";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SiteNav } from "@/components/SiteNav";
 import { connection } from "next/server";
 import { configOrError } from "@/lib/config";
 import { currentReader } from "@/lib/auth";
@@ -25,6 +26,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const user = reader?.kind === "user" ? reader : null;
   // Calls are the owner's: an invited reader, or an account without access, has none to list.
   const showCalls = mode === "fixtures" || user?.access === "owner";
+  // The library and the industries board are for every invited reader too.
+  const showBoards = mode === "fixtures" || user?.access === "owner" || user?.access === "reader";
 
   return (
     // suppressHydrationWarning: the script below may mark <html> before React hydrates it.
@@ -45,7 +48,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             )}
             {(mode === "fixtures" || user) && (
               <div className="site-header__end">
-                {showCalls && <Link className="site-nav__link" href="/calls">Your calls</Link>}
+                {showBoards && (
+                  <SiteNav showCalls={showCalls} />
+                )}
                 {user && (
                   <form action={signOutAction} className="account" data-testid="account">
                     <span className="account__who">

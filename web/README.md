@@ -349,8 +349,10 @@ Beside the brief, from the data pack:
   match, so a row for an earlier version of the pack never shows. It is a
   later note at the end of "The move" ("Timed later, from bars published after
   the brief, on Oct 12, 2024, 7:02 a.m. ET." and the new timing), or, when
-  the bars never came, "Intraday bars for this move were never published, so
-  its timing could not be checked later." The brief's cause checked against
+  the bars were still not there, "Intraday bars for this move were still not
+  available two sessions later, so its timing could not be checked." and the
+  run's reason (the job writes this for a failed fetch too, so it never says
+  the bars were not published). The brief's cause checked against
   the new timing sits with the explanation, behind the same gate, and only
   beside a written cause. The pack and the brief's words never change. The
   read never fails the page: a missing table, a refused read or a thrown
@@ -359,6 +361,50 @@ Beside the brief, from the data pack:
   against another pack hash that must never show).
 - **Robust z** is defined once, under the glance table (in "The day at a glance"), in usual daily
   swings: a robust standard deviation, about two days in three within it.
+
+## Principles and Industries
+
+Two pages beside the days, linked from the site nav ("Principles", "Industries";
+the page on screen is marked). Both read tables from migration
+20261202001400 with the reader's own session and only the listed columns
+(`lib/boards-read.ts`), and both show a board only while its `pack_hash` is
+that day's current `briefs.pack_hash`: the newest matching row, never another
+(`pickBoard` in `lib/library.ts`). A failed read, a missing table, a
+malformed board (a field the page reads missing or the wrong shape) or no
+matching board shows "isn't available" on that page alone; the reason goes to
+the server log. Fixtures mode reads `fixtures/library.json` and
+`fixtures/industries.json` (synthetic, the analyst's).
+
+- **Principles** (`/principles`, `lib/library.ts`, `components/Library.tsx`):
+  every current claim in `library_versions`, grouped by theme (labels from the
+  board), each statement led by "Claim:". Each scored claim has two strips
+  that are never combined, anywhere: "History to <added> — written knowing
+  this period (in-sample)" and "Since added (out of sample)", each a hit rate
+  beside its base rate, or "Too few cases (n = X)". p is shown from 20 cases,
+  as a number, never a verdict, and only while the board's multiple-testing
+  note is on the page. "At this close" lists what fired ("fired (may
+  not count as a new case)"), what was due, what is waiting for data (a
+  pending trigger is never given a result) and which windows are still open;
+  each claim's row carries the same marks, and "Revised N times" when it has
+  older versions. `?claim=<id>` opens the claim in the panel: its terms, how
+  it is meant to work, tonight's readings, the last five firings (a date links
+  to its day only when that brief exists), the by-conditions tables and its
+  earlier versions. Watched claims show a reading and a year's line, never a
+  hit rate. Without tonight's board the frozen history still shows, and
+  before any history is frozen the board alone still shows. Each claim is
+  drawn exactly once (`libraryView`): a claim on the board's `missing` list is
+  only under "Not scored yet", grouped by theme, in its own words with the
+  reason and, for a backfill, each series still short behind a disclosure;
+  never also as a scorecard.
+- **Industries** (`/industries`, `lib/industries.ts`): signal ratios lead with
+  the 20-session change and where it sits in the past year, the level after
+  it ("as of this snapshot"); returns, own or against the S&P 500 and sortable
+  by any column, grouped as sectors, industries and commodities, with an old
+  price basis and any missing figure said beside the fund; and what each fund
+  has moved with, always under "Measured co-movement, not cause." in either
+  window and at any width, with r² below each figure and figures under 0.05
+  faint. The toggles are links, so they work without JavaScript and each
+  view has its own URL.
 
 ## Rules the code keeps
 
@@ -622,6 +668,11 @@ npm run e2e
     - every form state and error message
     - the field markup
     - that no file in `web/` reads a secret key
+- `npm test` also covers the boards: which board shows (a redone pack's never
+  does), the strips' exact labels, a pending trigger never scored, a revised
+  claim's older versions, last-five links only to days with a brief, the
+  industries toggles, sort order (missing values last) and wording, and both
+  reads failing closed for a missing table, a refused read or a throw.
 - `npm run e2e` runs the end-to-end tests: every fixture day renders, the quiet
   wording appears on quiet days, and the card evidence and small-sample warning
   show where the data has them. The tiles open their panels by click, keyboard
