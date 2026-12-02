@@ -1158,3 +1158,31 @@ def test_prose_naming_a_held_back_name_fails_but_the_held_back_fact_does_not():
     for t in fine:
         assert held_back_errors(t, pack) == [], t
     assert held_back_errors(bad[0], {"held_back": {}}) == []
+
+
+def test_a_held_back_ticker_that_is_a_word_counts_only_when_tagged_and_a_move_by_first_name_fails():
+    from mca.brief.validate import held_back_errors
+
+    def errs(text, held):
+        pack = {"held_back": {t: "no close" for t in held}, "held_back_names": held}
+        return [e["rule"] for e in held_back_errors([("summary", "", [{"text": text}])], pack)]
+
+    words = {"A": "Agilent Technologies, Inc.", "T": "AT&T Inc.", "ALL": "The Allstate Corporation",
+             "IT": "Gartner, Inc.", "COST": "Costco Wholesale Corporation"}
+    # B1 (the reviewer, 2026-12-02): ordinary prose with the word passes
+    for text in ("A Fed official sounded hawkish.", "T-bills were steady.", "Not ALL sectors rose.",
+                 "IT spending held up.", "COST pressures eased."):
+        assert errs(text, words) == [], text
+    for text in ("$A slid.", "Agilent (A) was quiet.", "The ticker T was held back.", "Shares of $ALL rose.",
+                 "Costco Wholesale was quiet."):
+        assert errs(text, words) == ["held_back_name"], text
+    hlt = {"HLT": "Hilton Worldwide Holdings Inc."}
+    assert errs("HLT-linked bonds were quiet.", hlt) == []   # "-" ends no ticker now
+    # B6: the first word with a move fails; in passing, or in another sentence than the move, it passes
+    assert errs("Hilton fell 2% on its ex-dividend day.", hlt) == ["held_back_name"]
+    assert errs("Hotel stocks, Hilton among them, rose.", hlt) == ["held_back_name"]
+    assert errs("Hilton hosted an investor day.", hlt) == []
+    assert errs("Hilton hosted an investor day. Hotels rose 1%.", hlt) == []
+    gm = {"GM": "General Motors Company"}
+    assert errs("General Electric rose 3%.", gm) == []          # a generic first word needs the second
+    assert errs("General Motors shares rose 3%.", gm) == ["held_back_name"]

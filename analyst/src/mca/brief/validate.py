@@ -413,30 +413,89 @@ def _name_forms(name: str) -> list[str]:
     return [f for f in forms if f and not f.islower()]
 
 
+# B1 (the reviewer, 2026-12-02): a ticker that is also a word ("A", "T", "ALL", "IT", "ON", "KEY", "NOW") is
+# matched only as "$A", "(A)" or "ticker A". No word list ships offline here, so: every ticker of one or two
+# letters, and these longer ones that are English words (a name like "HLT" is still matched bare).
+WORD_TICKERS = frozenset({
+    "AIR", "ALL", "AMP", "ANY", "APP", "ARE", "ARM", "BIG", "BOX", "CAN", "CAR", "CAT", "DAY", "DOC", "DOW", "EAT",
+    "ELF", "FUN", "GAS", "HAS", "HOT", "ICE", "KEY", "LOW", "MAN", "MAT", "MET", "NET", "NEW", "NOW", "OIL", "ONE",
+    "OUT", "PAY", "PEG", "RUN", "SEE", "SKY", "SUN", "TAP", "TOP", "WAY", "ZIP",
+    "BALL", "BILL", "CASH", "COIN", "CORE", "COST", "DASH", "DECK", "EDIT", "FAST", "FIVE", "GOOD", "HOLD", "HOOD",
+    "KEYS", "LIFE", "LOVE", "MAIN", "META", "NICE", "OPEN", "PEAK", "PLAY", "PLUG", "POOL", "RACE", "ROLL", "SAVE",
+    "SNOW", "STAR", "TEAM", "TECH", "TRUE", "WELL"})
+# B6: a sentence naming a held-back company by its first word, with a move, says how it traded.
+_MOVE = re.compile(r"%|\b(?:percent|rose|rises?|risen|rising|fell|falls?|fallen|falling|jump(?:ed|s|ing)?|"
+                   r"slid(?:e|es|ing)?|gain(?:ed|s|ing)?|drop(?:ped|s|ping)?|climb(?:ed|s|ing)?|sank|sinks?|sinking|"
+                   r"sunk|rall(?:ied|ies|y|ying)|tumbl(?:ed|es|e|ing)|surg(?:ed|es|e|ing)|plung(?:ed|es|e|ing)|"
+                   r"slip(?:ped|s|ping)?|soar(?:ed|s|ing)?|advanc(?:ed|es|ing)|declin(?:ed|es|ing)|lost|added|"
+                   r"rebound(?:ed|s|ing)?|higher|lower|outperform\w*|underperform\w*)\b", re.IGNORECASE)
+# A first word this generic names many companies: the first two words stand in for it.
+_GENERIC_LEAD = frozenset({"American", "Applied", "Advanced", "Digital", "Eastern", "Federal", "First", "General",
+                           "Global", "International", "National", "Northern", "Public", "Royal", "Southern", "United",
+                           "Western"})
+_SENT = re.compile(r"(?<=[.!?])\s+")
+
+
+def _ticker_pattern(t: str) -> str:
+    e = re.escape(t)
+    tagged = rf"\${e}(?![\w-])|\({e}\)|\b[Tt]icker {e}(?![\w-])"
+    return tagged if len(t) <= 2 or t in WORD_TICKERS else rf"{tagged}|(?<![\w.$]){e}(?![\w-])"
+
+
+def _first_word(name: str) -> str | None:
+    """The company's first word ("Hilton" for "Hilton Worldwide Holdings Inc."), without a leading "The"; two
+    words when the first is generic ("General Motors"); None when it is too short or not capitalised."""
+    words = [w for w in _SUFFIX.sub("", " ".join(name.split())).strip(" ,").split() if w]
+    if words and words[0] == "The":
+        words = words[1:]
+    if not words or len(words[0]) < 3 or not words[0][0].isupper():
+        return None
+    return " ".join(words[:2]) if words[0] in _GENERIC_LEAD and len(words) > 1 else words[0]
+
+
 def held_back_errors(texts: list[tuple[str, str, list[dict]]], pack: dict) -> list[dict]:
     """Prose typed by the writer that names a held-back ticker or its company: the pack has no close for it
     today, so nothing about it can be said from the pack (the planner, 2026-12-01). A ticker is matched as a
-    whole word, case-sensitive; a company by its stored name, as a whole phrase, case-sensitive, with or without
-    its legal suffix. Text rendered from a fact (pack.held_back says which names were held back) is not typed
-    prose and is never checked."""
+    whole word, case-sensitive, or only tagged ("$A", "(A)", "ticker A") when it is also a word (B1); a company by
+    its stored name, as a whole phrase, case-sensitive, with or without its legal suffix; and a sentence with the
+    company's first word and a move fails too (B6: "Hilton fell 2%"; "Hilton" in passing passes). Text rendered
+    from a fact (pack.held_back says which names were held back) is not typed prose and is never checked."""
     held = sorted((pack.get("held_back") or {}).keys())
     if not held:
         return []
     stored = pack.get("held_back_names") or {}
-    pats = []
+    pats, firsts = [], []
     for t in held:
-        forms = [t] + (_name_forms(stored[t]) if isinstance(stored.get(t), str) else [])
-        alts = "|".join(re.escape(f) for f in sorted(set(forms), key=len, reverse=True))
-        pats.append((t, re.compile(rf"(?<![\w.$])(?:{alts})(?![\w])")))
+        name = stored.get(t) if isinstance(stored.get(t), str) else None
+        forms = _name_forms(name) if name else []
+        alts = [_ticker_pattern(t)] + [rf"(?<![\w.$]){re.escape(f)}(?![\w-])"
+                                      for f in sorted(set(forms), key=len, reverse=True)]
+        pats.append((t, re.compile("|".join(alts))))
+        first = _first_word(name) if name else None
+        if first:
+            firsts.append((t, re.compile(rf"(?<![\w.$]){re.escape(first)}(?![\w-])")))
     out = []
     for where, _raw, segs in texts:
         typed = " ".join(seg.get("text") or "" for seg in segs if "ref" not in seg)
+        named = set()
         for t, pat in pats:
             m = pat.search(typed)
             if m:
+                named.add(t)
                 out.append({"where": where, "rule": "held_back_name",
                             "detail": f"“{m.group(0)}”: {t} was held back today (no close from the provider), "
                                       "so the brief says nothing about it"})
+        for t, pat in firsts:
+            if t in named:
+                continue
+            for sent in _SENT.split(typed):
+                m = pat.search(sent)
+                mv = _MOVE.search(sent) if m else None
+                if mv:
+                    out.append({"where": where, "rule": "held_back_name",
+                                "detail": f"“{m.group(0)}” with “{mv.group(0)}”: {t} was held back today (no close "
+                                          "from the provider), so the brief says nothing about how it traded"})
+                    break
     return out
 
 

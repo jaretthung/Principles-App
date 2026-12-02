@@ -149,8 +149,11 @@ class Series:
     fwd: dict = field(init=False)
 
     def __post_init__(self):
-        self.close = self.close.dropna()
-        self.rets = self.close.pct_change().dropna()
+        raw = self.close
+        self.close = raw.dropna()
+        # On the panel's sessions: the day after a missing close has no return (not a two-day one), as in the
+        # daily checks (quality.py) (the reviewer's B3, 2026-12-02).
+        self.rets = raw.pct_change(fill_method=None).dropna()
         self.z = robust.rolling_robust_z(self.rets)
         self.scale = robust.rolling_scale(self.rets)
         self.fwd = {h: forward_returns(self.close, h) for h in HORIZONS}

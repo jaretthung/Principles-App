@@ -83,8 +83,11 @@ class _Series:
     """One instrument's closes, returns, robust z and usual swing, computed once per pack."""
 
     def __init__(self, close: pd.Series):
-        self.close = close.dropna()
-        self.rets = self.close.pct_change().dropna()
+        raw = close
+        self.close = raw.dropna()
+        # On the panel's sessions: the day after a missing close has no return (not a two-day one), as in the
+        # daily checks (quality.py) (the reviewer's B3, 2026-12-02).
+        self.rets = raw.pct_change(fill_method=None).dropna()
         self.z = robust.rolling_robust_z(self.rets)
         self.scale = robust.rolling_scale(self.rets)
         self.pos = {d: i for i, d in enumerate(self.close.index)}

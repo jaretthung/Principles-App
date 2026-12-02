@@ -253,7 +253,7 @@ def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: boo
         latest = max((got.dropna(how="all").index.max() for _, got in answered if len(got)), default=None)
         as_of = latest.date() if latest is not None and not pd.isna(latest) else None
         if curve_late_ok:
-            curve["note"] = f"no Treasury curve published for {target}; yields as of {as_of}"
+            curve["note"] = f"no Treasury curve for {target} in the source at run time; yields as of {as_of}"
             log_fn(f"  Treasury curve: {curve['note']}")
         else:
             issues.append(f"Treasury yield curve for {target} not published yet (the latest is {as_of}); a later "
@@ -460,6 +460,42 @@ def tolerable_gap(missing: list[str], meta: pd.DataFrame, n_checked: int) -> tup
     return True, f"{TOLERANCE}; S&P 500 weight {weight:.2%}"
 
 
+LATE_CLOSE = "the close the provider lacked on its day, fetched at the next run (inserted; the saved pack is unchanged)"
+
+
+def late_closes(s: Settings, store: Store, day: date, log_fn=print) -> tuple[list[pd.DataFrame], dict[str, str]]:
+    """The previous trading day's held-back names (its pack's completeness.held_back): one per-symbol end-of-day
+    call each (RETRY_SYMBOLS at most) for that day's close, returned as rows to insert where no row is stored, so
+    the name's return today is a one-day return and its history has no hole (the reviewer's B5, 2026-12-02). The
+    previous day's saved pack is never changed. Returns (rows, {ticker: the day})."""
+    if not hasattr(store, "load_pack"):
+        return [], {}
+    prev = clock.previous_trading_day(day)
+    try:
+        pack = store.load_pack(prev)
+    except Exception as e:  # noqa: BLE001 - a lookup that fails costs only the late close
+        log_fn(f"  late closes: the {prev} pack could not be read ({e})")
+        return [], {}
+    names = sorted(((pack or {}).get("completeness") or {}).get("held_back", {}).get("names") or [])[:RETRY_SYMBOLS]
+    if not names:
+        return [], {}
+    have = store.price_rows(names, str(prev), str(prev))
+    stored = set(have["ticker"]) if len(have) else set()
+    rows, got = [], {}
+    for t in (t for t in names if t not in stored):
+        try:
+            h = eodhd.history(symbol(t), s.eodhd_key, prev, prev)
+        except SourceError as e:
+            log_fn(f"  {t}: the per-symbol call for its {prev} close failed: {e}")
+            continue
+        if pd.Timestamp(prev) in h.index and pd.notna(h.at[pd.Timestamp(prev), "close"]):
+            rows.append(prices_long(t, h.loc[[pd.Timestamp(prev)]]))
+            got[t] = str(prev)
+    if got:
+        log_fn(f"  {prev} closes held back then, inserted now: {', '.join(sorted(got))}")
+    return rows, got
+
+
 def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: dict[str, str] | None = None,
                issues: list[str] | None = None, not_configured: list[str] | None = None,
                news_provisional: dict | None = None, gaps: dict | None = None, curve: dict | None = None,
@@ -545,7 +581,10 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
                 log_fn(f"  {t}: no row for {day} yet (latest {last})")
                 issues.append(f"{t} has no row for {day} from EODHD (latest {last}); it trades every NYSE day, so "
                               "the row is late or missing")
-    store.upsert_prices(pd.concat(rows, ignore_index=True))
+    late, got = late_closes(s, store, day, log_fn)
+    if got:
+        gaps["late_closes"] = got
+    store.upsert_prices(pd.concat(rows + late, ignore_index=True))
     log_fn(f"{day}: {len(today_rows)} US closes from the bulk file")
 
     # A split or dividend changes every past adjusted close, so re-fetch those histories,
@@ -927,6 +966,8 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
         res.macro_glance["curve_note"] = curve["note"]
     if gaps.get("recovered"):
         res.completeness["recovered"] = gaps["recovered"]
+    if gaps.get("late_closes"):   # the previous day's held-back closes, inserted by this run (late_closes)
+        res.completeness["late_closes"] = {"names": gaps["late_closes"], "reason": LATE_CLOSE}
     if gaps.get("tolerated"):
         # Complete with names absent: the watchdog and the page tell this apart from a day with every close.
         res.completeness["held_back"] = {"names": sorted(gaps["tolerated"]), "reason": NO_CLOSE,

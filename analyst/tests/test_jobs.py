@@ -1403,7 +1403,7 @@ def test_the_final_entry_or_a_past_day_keeps_yields_as_of_the_last_curve(tmp_pat
     assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None, final=final) == 0
     mg = store.load_pack(day)["macro_glance"]
     assert store.day_status(day) == "complete"
-    assert mg["curve_note"] == f"no Treasury curve published for {day}; yields as of {panel.dates[-5].date()}"
+    assert mg["curve_note"] == f"no Treasury curve for {day} in the source at run time; yields as of {panel.dates[-5].date()}"
 
 
 def test_the_pack_names_where_the_curve_came_from(tmp_path, fake_sources, panel, monkeypatch):
@@ -1513,3 +1513,47 @@ def test_retime_does_nothing_before_migration_1300(tmp_path, fake_sources, panel
     log: list[str] = []
     assert jobs.retime(s, store, day + timedelta(days=1), log_fn=log.append) == []
     assert "migration 1300" in log[0]
+
+
+def test_a_held_back_companys_results_are_withheld_from_the_explainers(panel):
+    from mca import explainers
+
+    day = panel.dates[-1]
+    tk = next(t for t in panel.close.columns if t not in ("SPY",))
+    ev = [{"event_key": f"EARNINGS:{tk}", "ticker": tk, "date": day, "name": f"{tk} results", "time_et": "16:05",
+           "actual": 1.2, "expected": 1.0, "source": "finnhub"}]
+    out = explainers.build(panel, day, ev, [], {}, [], held_back={tk: "no close"})
+    item = next(i for i in out["items"] if i["event_key"] == f"EARNINGS:{tk}")
+    assert item["status"] == "withheld" and item["withheld_reason"] == explainers.HELD_BACK
+
+
+def test_the_next_run_inserts_the_close_a_held_back_name_lacked(tmp_path, fake_sources, panel, monkeypatch):
+    s, store = _booted(tmp_path, monkeypatch)
+    prev, day = panel.dates[-5].date(), panel.dates[-4].date()
+    monkeypatch.setattr(jobs.clock, "previous_trading_day", lambda d: prev)
+    tk = "HLT" if "HLT" in panel.close.columns else next(t for t in panel.close.columns if t != "SPY")
+    have = store.price_rows([tk], str(prev), str(prev))
+    assert len(have) == 1
+    close = float(have["close"].iloc[0])
+    # the previous day's pack held tk back, and its row is absent from the store
+    monkeypatch.setattr(store, "load_pack", lambda d: {"completeness": {"held_back": {"names": [tk]}}}
+                        if d == prev else None)
+    real_rows = store.price_rows
+    monkeypatch.setattr(store, "price_rows", lambda ts, a, b: real_rows(ts, a, b).iloc[0:0]
+                        if (a, b) == (str(prev), str(prev)) else real_rows(ts, a, b))
+    asked = []
+
+    def history(sym, key, start, end=None):
+        asked.append((sym, start))
+        idx = pd.DatetimeIndex([pd.Timestamp(prev)])
+        return pd.DataFrame({"open": [close], "high": [close], "low": [close], "close": [close],
+                             "adj_close": [close], "volume": [1.0]}, index=idx)
+
+    monkeypatch.setattr(jobs.eodhd, "history", history)
+    rows, got = jobs.late_closes(s, store, day, log_fn=lambda *_: None)
+    assert got == {tk: str(prev)} and asked == [(jobs.symbol(tk), prev)]
+    assert len(rows) == 1 and float(rows[0]["close"].iloc[0]) == close
+    # a stored row is never asked for again or overwritten (insert-only)
+    monkeypatch.setattr(store, "price_rows", real_rows)
+    asked.clear()
+    assert jobs.late_closes(s, store, day, log_fn=lambda *_: None) == ([], {}) and asked == []

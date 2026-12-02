@@ -448,9 +448,14 @@ def day_moves(p, asof, mv: _Moves) -> list[dict]:
     return out
 
 
+HELD_BACK = "held back today (no close from the provider): nothing about the stock's move can be said"
+
+
 def build(p, asof, events_today: list[dict], events_prior: list[dict], surprises: dict | None,
-          cards: list[dict] | None = None) -> dict:
-    """The pack's `event_explainers` section. `p` may run past `asof`: it is cut at the day first."""
+          cards: list[dict] | None = None, held_back=None) -> dict:
+    """The pack's `event_explainers` section. `p` may run past `asof`: it is cut at the day first. A company's
+    results whose ticker is in `held_back` (no close today) are withheld (the reviewer's B6, 2026-12-02)."""
+    held = set(held_back or ())
     asof = pd.Timestamp(asof).normalize()
     if len(p.dates) and p.dates[-1] > asof:
         p = p.asof(asof)
@@ -473,6 +478,9 @@ def build(p, asof, events_today: list[dict], events_prior: list[dict], surprises
                 "state": state, "session": str(p.dates[sp[1]].date()) if sp else None,
                 "window": "close" if sp else None}
         entry = T.get(gkey)
+        if kind == "earnings" and str(e.get("ticker") or key.split(":", 1)[-1]) in held:
+            items.append(base | {"name": e.get("name") or key, "status": "withheld", "withheld_reason": HELD_BACK})
+            continue
         if entry is None:
             items.append(base | {"name": e.get("name") or key, "status": "withheld",
                                  "withheld_reason": "no glossary entry for this event"})

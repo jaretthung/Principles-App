@@ -349,3 +349,15 @@ def test_the_pack_says_which_close_a_view_written_after_this_close_starts_at():
     assert s["next_date"] == "2026-11-27" and s["next_close"] == "2026-11-27T13:00:00-05:00"   # Thanksgiving; half day
     for written in ("2026-11-25T21:00:00Z", "2026-11-27T17:59:00Z"):      # after the close; before the next one
         assert str(clock.first_close_after(written)) == s["next_date"]
+
+
+def test_the_day_after_a_missing_close_has_no_return_not_a_two_day_one():
+    # The reviewer's B3 (2026-12-02): a held-back stock's gap must not become a two-day return.
+    from mca.stats import past_cases
+    from mca.stats.causes import Series
+
+    idx = pd.bdate_range("2026-01-01", periods=6)
+    close = pd.Series([100.0, 101.0, np.nan, 110.0, 111.0, 112.0], index=idx)
+    for s in (Series(close), past_cases._Series(close)):
+        assert idx[2] not in s.rets.index and idx[3] not in s.rets.index
+        assert s.rets[idx[4]] == 111.0 / 110.0 - 1 and list(s.close.index) == [d for d in idx if d != idx[2]]

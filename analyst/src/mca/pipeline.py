@@ -358,7 +358,7 @@ def rebuild_explainers(result: DailyResult, p: Panel) -> None:
     """The event explainers from the result's events, surprises and cards (after every change to the surprises)."""
     try:
         result.event_explainers = explainers.build(p, result.date, result.events_today, result.events_prior,
-                                                   result.surprises, result.cards)
+                                                   result.surprises, result.cards, held_back=result.held_back)
     except Exception as e:  # noqa: BLE001 - a reporting aid must never stop the day's run
         result.event_explainers = {"label": explainers.LABEL, "items": [], "error": f"{type(e).__name__}: {e}"[:200]}
 
