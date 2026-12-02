@@ -78,7 +78,7 @@ series kind or an optional key, and existing specs keep their meaning:
 | A condition on a scheduled event day | FOMC-day links | Series kind `event:<EVENT_KEY>`: 1 on the stored calendar's event days and 0 otherwise. |
 | A yield, spread or breakeven as the **target** | "2y up", "2s10s flatter", "breakevens up", "10y up" | `target` may be `macro:<SERIES>`; the outcome is the change in basis points over the window. `expect` is `up` or `down`, and a benchmark is refused. The base rate is the share of all windows in which the series rose (or fell). |
 | Change over N sessions of a macro series | "10y down sharply over a month" | Series kind `macro_chg_<N>d_bp:<SERIES>`, with N from 1 to 252. (`macro_chg_bp` stays the 1-day change.) |
-| A ratio of two funds, its N-session change, or a spread | CPER/GLD, XLY/XLP, HYG/IEF, SMH/SPY | Series kinds `ratio:<A>/<B>` (level of the adjusted closes) and `ratio_chg_<N>d:<A>/<B>` (log change in %). (A percentile kind is not needed by any proposed entry, so it is left out; the board in B.2 computes its own.) |
+| A ratio of two funds, its N-session change, or a spread | CPER/GLD, XLY/XLP, HYG/IEF, SMH/SPY | Series kinds `ratio:<A>/<B>` (level of the adjusted closes) and `ratio_chg_<N>d:<A>/<B>` (simple change as a fraction, like `return_<N>d`: −0.03 = −3%; see the build notes). (A percentile kind is not needed by any proposed entry, so it is left out; the board in B.2 computes its own.) |
 | Policy path | "Hikes or cuts priced" | One derived macro id, `macro:POLICY_PATH` = DGS2 − (DFEDTARU + DFEDTARL)/2, in %, and DGS2 − DFEDTAR before 2008-12-16 (when the Fed moved from a single target to a range). All the macro kinds then apply to it. It is computed in the panel and never stored. |
 
 IQR is not in `outcome_stats` (which returns p10/p90), and that function feeds the pack. The library therefore
@@ -119,7 +119,7 @@ by a daily series we store, read point-in-time at the trigger's close:
 |---|---|---|
 | policy | hikes priced (POLICY_PATH > +0.25), flat, cuts priced (< −0.25): one standard move priced | DGS2, DFEDTARU, DFEDTARL |
 | curve | inverted (T10Y2Y < 0) / normal | T10Y2Y |
-| credit | "credit tight" (HYG/IEF above its trailing 250-session median) / "credit wide" (below); null until both funds have 250 sessions | HYG, IEF prices (not BAMLH0A0HYM2: FRED's ICE BofA history is short and licence-restricted) |
+| credit | "credit tight" (HYG/IEF above its trailing 250-session median) / "credit wide" (at or below). The sign is the inverse of a spread's: a falling ratio is widening credit. Null until both funds have 250 sessions: HYG starts in April 2007, so the bucket is null before about April 2008 | HYG, IEF prices (not BAMLH0A0HYM2: FRED's ICE BofA history is short and licence-restricted) |
 | inflation | "10-year breakeven above 2.5%" / "10-year breakeven at or below 2.5%" (these exact labels, never "high inflation") | T10YIE (from 2003; before that, the bucket is null) |
 
 Growth has no point-in-time daily series that we store. SAHMREALTIME and CFNAIMA3 are monthly and revised, so
@@ -263,8 +263,9 @@ so the real size is lower. One row per night lets the front end read the latest 
 
 ### A.5 Run cost and place in `daily.yml`
 
-The library would be a new step, `mca boards --today "$DAY"` (shared with B.3; decision 6 leaves open whether it is one step or two). I propose putting it **after `learn` and before
-`retime`**, with the same isolation as retime:
+The library is one step, `mca boards --today "$DAY"`, shared with B.3. It runs **after `retime`, last of the
+work** (the order is save, writer, cases, learn, retime, boards, then the upload and the watchdog; the reviewer's L,
+2026-12-02), with the same isolation as retime:
 
 - `if: '!cancelled() && steps.gate.outputs.go == ''true'''`
 - `continue-on-error: true`
@@ -372,8 +373,8 @@ create table industry_board (
 - Read: `can_read()`, authenticated only, anon nothing. The browser writes nothing.
 - Size: about 37 funds × ~400 B + 6 ratios ≈ 16 KB a night, or about 4 MB a year.
 
-**Workflow:** the same step as A.5. One command, `mca boards --today "$DAY"`, writes both boards after `learn`,
-with continue-on-error and a 5-minute timeout. The 36 univariate fits × 2 windows × 4 drivers use the existing
+**Workflow:** the same step as A.5. One command, `mca boards --today "$DAY"`, writes both boards after `retime`,
+last of the work, with continue-on-error and a 5-minute timeout. The 36 univariate fits × 2 windows × 4 drivers use the existing
 vectorised `rolling_ols`, which takes well under a second. The extra time per night is a few seconds on top of A.5.
 
 **Isolation tests**, to be written with the build:

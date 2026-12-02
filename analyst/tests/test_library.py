@@ -179,6 +179,25 @@ def test_regime_buckets_flip_with_the_series(world):
     assert set(reg["policy"].dropna()) <= set(library.BUCKETS["policy"])
 
 
+def test_credit_is_wide_below_the_median_and_tight_above(world):
+    """The reviewer (2026-12-02): HYG/IEF is the inverse of a spread. Below its trailing 250-session median is
+    "credit wide", above is "credit tight"; null before both funds have 250 sessions."""
+    p, _, _ = world
+    close = p.close.copy()
+    day, prev = p.dates[-1], p.dates[-2]
+    close.loc[day, "HYG"] = close["HYG"].iloc[-2] * 0.5       # the ratio falls far below its median
+    close.loc[prev, "HYG"] = close["HYG"].iloc[-3] * 2.0      # and the day before, far above it
+    reg = library.regimes(replace(p, close=close))
+    assert reg.at[day, "credit"] == "credit_wide"
+    assert reg.at[prev, "credit"] == "credit_tight"
+    assert library.BUCKETS["credit"]["credit_wide"].startswith("credit wide (HYG/IEF at or below")
+    late = close.copy()
+    late.loc[: p.dates[300], "HYG"] = np.nan                  # HYG listed late: null until 250 sessions of it
+    reg = library.regimes(replace(p, close=late))
+    assert reg.loc[: p.dates[300 + library.CREDIT_WINDOW - 1], "credit"].isna().all()
+    assert reg["credit"].iloc[-1] is not None
+
+
 def test_a_missing_target_value_stays_open_with_a_reason(world):
     """DGS2 not yet on FRED at run time: the trigger is not scored on a stale value."""
     p, fps, entries = world
