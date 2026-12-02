@@ -1,0 +1,2633 @@
+{
+ "asof": "2025-06-30",
+ "funds": [
+  {
+   "basis_stale": null,
+   "close": 119.97,
+   "group": "sector",
+   "label": "Communication Services",
+   "missing": [],
+   "name": "Communication Services Select Sector",
+   "rel_spy": {
+    "d1": -0.13,
+    "d20": -2.88,
+    "d5": 1.23,
+    "ytd": -10.36
+   },
+   "ret": {
+    "d1": -1.89,
+    "d20": -4.84,
+    "d5": -4.53,
+    "ytd": -2.76
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 1.869,
+      "n": 250,
+      "r2": 0.695,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.035,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.047,
+      "n": 250,
+      "r2": 0.006,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.046,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 1.928,
+      "n": 60,
+      "r2": 0.843,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.267,
+      "n": 60,
+      "r2": 0.006,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.074,
+      "n": 60,
+      "r2": 0.01,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.271,
+      "n": 60,
+      "r2": 0.012,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XLC"
+  },
+  {
+   "basis_stale": null,
+   "close": 123.64,
+   "group": "sector",
+   "label": "Consumer Discretionary",
+   "missing": [],
+   "name": "Consumer Discretionary Select Sector",
+   "rel_spy": {
+    "d1": 0.07,
+    "d20": -3.44,
+    "d5": -0.67,
+    "ytd": -12.38
+   },
+   "ret": {
+    "d1": -1.69,
+    "d20": -5.41,
+    "d5": -6.43,
+    "ytd": -4.78
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.352,
+      "n": 250,
+      "r2": 0.699,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.176,
+      "n": 250,
+      "r2": 0.002,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.086,
+      "n": 250,
+      "r2": 0.014,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.178,
+      "n": 250,
+      "r2": 0.005,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.668,
+      "n": 60,
+      "r2": 0.841,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.827,
+      "n": 60,
+      "r2": 0.032,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.128,
+      "n": 60,
+      "r2": 0.016,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.266,
+      "n": 60,
+      "r2": 0.006,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XLY"
+  },
+  {
+   "basis_stale": null,
+   "close": 208.3,
+   "group": "sector",
+   "label": "Consumer Staples",
+   "missing": [],
+   "name": "Consumer Staples Select Sector",
+   "rel_spy": {
+    "d1": 0.03,
+    "d20": -0.63,
+    "d5": -0.07,
+    "ytd": 5.46
+   },
+   "ret": {
+    "d1": -1.73,
+    "d20": -2.6,
+    "d5": -5.83,
+    "ytd": 13.07
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.662,
+      "n": 250,
+      "r2": 0.737,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.173,
+      "n": 250,
+      "r2": 0.002,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.088,
+      "n": 250,
+      "r2": 0.012,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.037,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.96,
+      "n": 60,
+      "r2": 0.922,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.47,
+      "n": 60,
+      "r2": 0.009,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.118,
+      "n": 60,
+      "r2": 0.012,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.418,
+      "n": 60,
+      "r2": 0.013,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XLP"
+  },
+  {
+   "basis_stale": null,
+   "close": 517.4,
+   "group": "sector",
+   "label": "Energy",
+   "missing": [],
+   "name": "Energy Select Sector",
+   "rel_spy": {
+    "d1": 0.17,
+    "d20": -0.57,
+    "d5": 1.33,
+    "ytd": -0.61
+   },
+   "ret": {
+    "d1": -1.59,
+    "d20": -2.53,
+    "d5": -4.43,
+    "ytd": 6.99
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 1.98,
+      "n": 250,
+      "r2": 0.661,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.216,
+      "n": 250,
+      "r2": 0.005,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.089,
+      "n": 250,
+      "r2": 0.019,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.16,
+      "n": 250,
+      "r2": 0.006,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.168,
+      "n": 60,
+      "r2": 0.869,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.48,
+      "n": 60,
+      "r2": 0.017,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.106,
+      "n": 60,
+      "r2": 0.017,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.338,
+      "n": 60,
+      "r2": 0.015,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XLE"
+  },
+  {
+   "basis_stale": null,
+   "close": 196.86,
+   "group": "sector",
+   "label": "Financials",
+   "missing": [],
+   "name": "Financial Select Sector",
+   "rel_spy": {
+    "d1": 0.26,
+    "d20": -1.33,
+    "d5": -0.29,
+    "ytd": -3.03
+   },
+   "ret": {
+    "d1": -1.51,
+    "d20": -3.29,
+    "d5": -6.05,
+    "ytd": 4.58
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.594,
+      "n": 250,
+      "r2": 0.725,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.257,
+      "n": 250,
+      "r2": 0.004,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.071,
+      "n": 250,
+      "r2": 0.008,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.179,
+      "n": 250,
+      "r2": 0.005,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.934,
+      "n": 60,
+      "r2": 0.889,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.522,
+      "n": 60,
+      "r2": 0.011,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.188,
+      "n": 60,
+      "r2": 0.03,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.181,
+      "n": 60,
+      "r2": 0.002,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XLF"
+  },
+  {
+   "basis_stale": null,
+   "close": 128.82,
+   "group": "sector",
+   "label": "Health Care",
+   "missing": [],
+   "name": "Health Care Select Sector",
+   "rel_spy": {
+    "d1": 0.76,
+    "d20": -0.51,
+    "d5": 1.22,
+    "ytd": 0.56
+   },
+   "ret": {
+    "d1": -1.0,
+    "d20": -2.47,
+    "d5": -4.54,
+    "ytd": 8.17
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.145,
+      "n": 250,
+      "r2": 0.734,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.074,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.061,
+      "n": 250,
+      "r2": 0.009,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.154,
+      "n": 250,
+      "r2": 0.005,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.387,
+      "n": 60,
+      "r2": 0.916,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.342,
+      "n": 60,
+      "r2": 0.007,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.133,
+      "n": 60,
+      "r2": 0.023,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.184,
+      "n": 60,
+      "r2": 0.004,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XLV"
+  },
+  {
+   "basis_stale": null,
+   "close": 203.91,
+   "group": "sector",
+   "label": "Industrials",
+   "missing": [],
+   "name": "Industrial Select Sector",
+   "rel_spy": {
+    "d1": 0.42,
+    "d20": -2.53,
+    "d5": -0.35,
+    "ytd": 1.73
+   },
+   "ret": {
+    "d1": -1.34,
+    "d20": -4.49,
+    "d5": -6.11,
+    "ytd": 9.33
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.173,
+      "n": 250,
+      "r2": 0.716,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.202,
+      "n": 250,
+      "r2": 0.004,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.076,
+      "n": 250,
+      "r2": 0.013,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.126,
+      "n": 250,
+      "r2": 0.003,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.534,
+      "n": 60,
+      "r2": 0.859,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.707,
+      "n": 60,
+      "r2": 0.026,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.136,
+      "n": 60,
+      "r2": 0.02,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.115,
+      "n": 60,
+      "r2": 0.001,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XLI"
+  },
+  {
+   "basis_stale": null,
+   "close": 364.39,
+   "group": "sector",
+   "label": "Information Technology",
+   "missing": [],
+   "name": "Technology Select Sector",
+   "rel_spy": {
+    "d1": 0.63,
+    "d20": -0.63,
+    "d5": 0.92,
+    "ytd": 25.13
+   },
+   "ret": {
+    "d1": -1.13,
+    "d20": -2.59,
+    "d5": -4.84,
+    "ytd": 32.73
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.377,
+      "n": 250,
+      "r2": 0.444,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": 0.004,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.061,
+      "n": 250,
+      "r2": 0.004,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.237,
+      "n": 250,
+      "r2": 0.006,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.566,
+      "n": 60,
+      "r2": 0.761,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.044,
+      "n": 60,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.162,
+      "n": 60,
+      "r2": 0.025,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.048,
+      "n": 60,
+      "r2": 0.0,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XLK"
+  },
+  {
+   "basis_stale": null,
+   "close": 269.18,
+   "group": "sector",
+   "label": "Materials",
+   "missing": [],
+   "name": "Materials Select Sector",
+   "rel_spy": {
+    "d1": 0.64,
+    "d20": 2.71,
+    "d5": 1.56,
+    "ytd": 2.76
+   },
+   "ret": {
+    "d1": -1.12,
+    "d20": 0.74,
+    "d5": -4.2,
+    "ytd": 10.37
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.049,
+      "n": 250,
+      "r2": 0.703,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.083,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.091,
+      "n": 250,
+      "r2": 0.02,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.073,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.252,
+      "n": 60,
+      "r2": 0.888,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.388,
+      "n": 60,
+      "r2": 0.01,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.126,
+      "n": 60,
+      "r2": 0.023,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.219,
+      "n": 60,
+      "r2": 0.006,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XLB"
+  },
+  {
+   "basis_stale": null,
+   "close": 205.15,
+   "group": "sector",
+   "label": "Real Estate",
+   "missing": [],
+   "name": "Real Estate Select Sector",
+   "rel_spy": {
+    "d1": 0.68,
+    "d20": -0.69,
+    "d5": 1.53,
+    "ytd": 0.58
+   },
+   "ret": {
+    "d1": -1.08,
+    "d20": -2.66,
+    "d5": -4.23,
+    "ytd": 8.18
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 1.994,
+      "n": 250,
+      "r2": 0.746,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.101,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.058,
+      "n": 250,
+      "r2": 0.009,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.101,
+      "n": 250,
+      "r2": 0.002,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.203,
+      "n": 60,
+      "r2": 0.918,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.392,
+      "n": 60,
+      "r2": 0.011,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.096,
+      "n": 60,
+      "r2": 0.014,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.224,
+      "n": 60,
+      "r2": 0.007,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XLRE"
+  },
+  {
+   "basis_stale": null,
+   "close": 325.96,
+   "group": "sector",
+   "label": "Utilities",
+   "missing": [],
+   "name": "Utilities Select Sector",
+   "rel_spy": {
+    "d1": 0.68,
+    "d20": -0.13,
+    "d5": 0.43,
+    "ytd": 0.46
+   },
+   "ret": {
+    "d1": -1.08,
+    "d20": -2.09,
+    "d5": -5.33,
+    "ytd": 8.06
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.473,
+      "n": 250,
+      "r2": 0.72,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.21,
+      "n": 250,
+      "r2": 0.003,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.098,
+      "n": 250,
+      "r2": 0.016,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.141,
+      "n": 250,
+      "r2": 0.003,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.819,
+      "n": 60,
+      "r2": 0.921,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.524,
+      "n": 60,
+      "r2": 0.012,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.172,
+      "n": 60,
+      "r2": 0.028,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.093,
+      "n": 60,
+      "r2": 0.001,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XLU"
+  },
+  {
+   "basis_stale": null,
+   "close": 121.49,
+   "group": "sector",
+   "label": "Semiconductors",
+   "missing": [],
+   "name": "iShares Semiconductor ETF",
+   "rel_spy": {
+    "d1": 0.41,
+    "d20": 0.13,
+    "d5": -0.68,
+    "ytd": 2.42
+   },
+   "ret": {
+    "d1": -1.36,
+    "d20": -1.84,
+    "d5": -6.44,
+    "ytd": 10.03
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 3.047,
+      "n": 250,
+      "r2": 0.597,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.3,
+      "n": 250,
+      "r2": 0.003,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.113,
+      "n": 250,
+      "r2": 0.012,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.269,
+      "n": 250,
+      "r2": 0.006,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 3.436,
+      "n": 60,
+      "r2": 0.886,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.843,
+      "n": 60,
+      "r2": 0.021,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.294,
+      "n": 60,
+      "r2": 0.053,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.106,
+      "n": 60,
+      "r2": 0.001,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "SOXX"
+  },
+  {
+   "basis_stale": null,
+   "close": 127.26,
+   "group": "sector",
+   "label": "Semiconductors",
+   "missing": [],
+   "name": "VanEck Semiconductor ETF",
+   "rel_spy": {
+    "d1": 0.38,
+    "d20": 0.43,
+    "d5": -0.6,
+    "ytd": 2.22
+   },
+   "ret": {
+    "d1": -1.39,
+    "d20": -1.54,
+    "d5": -6.36,
+    "ytd": 9.82
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 3.046,
+      "n": 250,
+      "r2": 0.599,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.293,
+      "n": 250,
+      "r2": 0.003,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.117,
+      "n": 250,
+      "r2": 0.013,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.29,
+      "n": 250,
+      "r2": 0.007,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 3.442,
+      "n": 60,
+      "r2": 0.889,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.842,
+      "n": 60,
+      "r2": 0.021,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.295,
+      "n": 60,
+      "r2": 0.053,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.08,
+      "n": 60,
+      "r2": 0.0,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "SMH"
+  },
+  {
+   "basis_stale": null,
+   "close": 318.39,
+   "group": "sector",
+   "label": "Software",
+   "missing": [],
+   "name": "iShares Expanded Tech-Software ETF",
+   "rel_spy": {
+    "d1": 0.05,
+    "d20": -2.16,
+    "d5": -0.3,
+    "ytd": 16.8
+   },
+   "ret": {
+    "d1": -1.71,
+    "d20": -4.12,
+    "d5": -6.06,
+    "ytd": 24.41
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.659,
+      "n": 250,
+      "r2": 0.527,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.027,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.076,
+      "n": 250,
+      "r2": 0.006,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.279,
+      "n": 250,
+      "r2": 0.008,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.994,
+      "n": 60,
+      "r2": 0.843,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.219,
+      "n": 60,
+      "r2": 0.002,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.173,
+      "n": 60,
+      "r2": 0.023,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.152,
+      "n": 60,
+      "r2": 0.002,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "IGV"
+  },
+  {
+   "basis_stale": {
+    "reason": "r",
+    "since": "2025-06-26"
+   },
+   "close": 14.2,
+   "group": "industry",
+   "label": "Regional banks",
+   "missing": [],
+   "name": "SPDR S&P Regional Banking ETF",
+   "rel_spy": {
+    "d1": 2.55,
+    "d20": 17.9,
+    "d5": 5.32,
+    "ytd": -4.23
+   },
+   "ret": {
+    "d1": 0.78,
+    "d20": 15.94,
+    "d5": -0.44,
+    "ytd": 3.38
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": -0.136,
+      "n": 250,
+      "r2": 0.003,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": 0.208,
+      "n": 250,
+      "r2": 0.004,
+      "too_few": false
+     },
+     "oil": {
+      "beta": -0.053,
+      "n": 250,
+      "r2": 0.006,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.068,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": -0.185,
+      "n": 60,
+      "r2": 0.007,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.021,
+      "n": 60,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "oil": {
+      "beta": -0.172,
+      "n": 60,
+      "r2": 0.048,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.164,
+      "n": 60,
+      "r2": 0.004,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "KRE"
+  },
+  {
+   "basis_stale": null,
+   "close": 61.07,
+   "group": "industry",
+   "label": "Banks",
+   "missing": [],
+   "name": "SPDR S&P Bank ETF",
+   "rel_spy": {
+    "d1": -0.45,
+    "d20": -2.55,
+    "d5": -0.75,
+    "ytd": -1.24
+   },
+   "ret": {
+    "d1": -2.22,
+    "d20": -4.51,
+    "d5": -6.51,
+    "ytd": 6.36
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 3.265,
+      "n": 250,
+      "r2": 0.511,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": 0.001,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.131,
+      "n": 250,
+      "r2": 0.012,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.166,
+      "n": 250,
+      "r2": 0.002,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 3.542,
+      "n": 60,
+      "r2": 0.738,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.143,
+      "n": 60,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.155,
+      "n": 60,
+      "r2": 0.011,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.372,
+      "n": 60,
+      "r2": 0.006,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "KBE"
+  },
+  {
+   "basis_stale": null,
+   "close": 61.7,
+   "group": "industry",
+   "label": "Homebuilders and building products",
+   "missing": [],
+   "name": "SPDR S&P Homebuilders ETF",
+   "rel_spy": {
+    "d1": 3.45,
+    "d20": 5.6,
+    "d5": 6.79,
+    "ytd": -14.92
+   },
+   "ret": {
+    "d1": 1.69,
+    "d20": 3.63,
+    "d5": 1.03,
+    "ytd": -7.32
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": -0.125,
+      "n": 250,
+      "r2": 0.002,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.168,
+      "n": 250,
+      "r2": 0.002,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.072,
+      "n": 250,
+      "r2": 0.011,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.043,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": -0.27,
+      "n": 60,
+      "r2": 0.021,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.848,
+      "n": 60,
+      "r2": 0.081,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.084,
+      "n": 60,
+      "r2": 0.016,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.069,
+      "n": 60,
+      "r2": 0.001,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XHB"
+  },
+  {
+   "basis_stale": null,
+   "close": 42.24,
+   "group": "industry",
+   "label": "Home construction",
+   "missing": [],
+   "name": "iShares U.S. Home Construction ETF",
+   "rel_spy": {
+    "d1": 1.02,
+    "d20": -6.35,
+    "d5": -1.94,
+    "ytd": -3.27
+   },
+   "ret": {
+    "d1": -0.74,
+    "d20": -8.32,
+    "d5": -7.7,
+    "ytd": 4.34
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.996,
+      "n": 250,
+      "r2": 0.467,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.341,
+      "n": 250,
+      "r2": 0.004,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.072,
+      "n": 250,
+      "r2": 0.004,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.177,
+      "n": 250,
+      "r2": 0.002,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 3.803,
+      "n": 60,
+      "r2": 0.723,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.699,
+      "n": 60,
+      "r2": 0.01,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.269,
+      "n": 60,
+      "r2": 0.029,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.295,
+      "n": 60,
+      "r2": 0.003,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "ITB"
+  },
+  {
+   "basis_stale": null,
+   "close": 71.53,
+   "group": "industry",
+   "label": "Biotech",
+   "missing": [],
+   "name": "SPDR S&P Biotech ETF",
+   "rel_spy": {
+    "d1": 0.99,
+    "d20": 3.52,
+    "d5": 2.46,
+    "ytd": 6.81
+   },
+   "ret": {
+    "d1": -0.77,
+    "d20": 1.55,
+    "d5": -3.3,
+    "ytd": 14.42
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.868,
+      "n": 250,
+      "r2": 0.438,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.384,
+      "n": 250,
+      "r2": 0.005,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.109,
+      "n": 250,
+      "r2": 0.009,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.261,
+      "n": 250,
+      "r2": 0.005,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 3.285,
+      "n": 60,
+      "r2": 0.736,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.375,
+      "n": 60,
+      "r2": 0.004,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.11,
+      "n": 60,
+      "r2": 0.007,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.584,
+      "n": 60,
+      "r2": 0.016,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XBI"
+  },
+  {
+   "basis_stale": null,
+   "close": 18.89,
+   "group": "industry",
+   "label": "Oil services",
+   "missing": [],
+   "name": "VanEck Oil Services ETF",
+   "rel_spy": {
+    "d1": 0.02,
+    "d20": -3.69,
+    "d5": 0.7,
+    "ytd": 4.37
+   },
+   "ret": {
+    "d1": -1.75,
+    "d20": -5.66,
+    "d5": -5.06,
+    "ytd": 11.98
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.968,
+      "n": 250,
+      "r2": 0.505,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.386,
+      "n": 250,
+      "r2": 0.005,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.093,
+      "n": 250,
+      "r2": 0.007,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.287,
+      "n": 250,
+      "r2": 0.006,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 3.595,
+      "n": 60,
+      "r2": 0.737,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.897,
+      "n": 60,
+      "r2": 0.018,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.094,
+      "n": 60,
+      "r2": 0.004,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.442,
+      "n": 60,
+      "r2": 0.008,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "OIH"
+  },
+  {
+   "basis_stale": null,
+   "close": 63.98,
+   "group": "industry",
+   "label": "Metals and mining",
+   "missing": [],
+   "name": "SPDR S&P Metals & Mining ETF",
+   "rel_spy": {
+    "d1": -1.0,
+    "d20": -4.49,
+    "d5": -2.16,
+    "ytd": 1.67
+   },
+   "ret": {
+    "d1": -2.76,
+    "d20": -6.45,
+    "d5": -7.92,
+    "ytd": 9.27
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.998,
+      "n": 250,
+      "r2": 0.471,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.175,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.064,
+      "n": 250,
+      "r2": 0.003,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.134,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 3.215,
+      "n": 60,
+      "r2": 0.695,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.304,
+      "n": 60,
+      "r2": 0.002,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.224,
+      "n": 60,
+      "r2": 0.027,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.397,
+      "n": 60,
+      "r2": 0.007,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XME"
+  },
+  {
+   "basis_stale": null,
+   "close": 20.09,
+   "group": "industry",
+   "label": "Transports",
+   "missing": [],
+   "name": "iShares U.S. Transportation ETF",
+   "rel_spy": {
+    "d1": 0.4,
+    "d20": -4.7,
+    "d5": 0.13,
+    "ytd": 2.44
+   },
+   "ret": {
+    "d1": -1.36,
+    "d20": -6.66,
+    "d5": -5.63,
+    "ytd": 10.05
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 3.004,
+      "n": 250,
+      "r2": 0.465,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.525,
+      "n": 250,
+      "r2": 0.008,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.063,
+      "n": 250,
+      "r2": 0.003,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.005,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 3.357,
+      "n": 60,
+      "r2": 0.697,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -1.598,
+      "n": 60,
+      "r2": 0.062,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.187,
+      "n": 60,
+      "r2": 0.018,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.648,
+      "n": 60,
+      "r2": 0.018,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "IYT"
+  },
+  {
+   "basis_stale": null,
+   "close": 25.12,
+   "group": "industry",
+   "label": "Retailers",
+   "missing": [],
+   "name": "SPDR S&P Retail ETF",
+   "rel_spy": {
+    "d1": 2.08,
+    "d20": 2.64,
+    "d5": 3.49,
+    "ytd": 2.76
+   },
+   "ret": {
+    "d1": 0.32,
+    "d20": 0.67,
+    "d5": -2.27,
+    "ytd": 10.37
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.787,
+      "n": 250,
+      "r2": 0.435,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.421,
+      "n": 250,
+      "r2": 0.006,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.123,
+      "n": 250,
+      "r2": 0.012,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.259,
+      "n": 250,
+      "r2": 0.005,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.887,
+      "n": 60,
+      "r2": 0.656,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.373,
+      "n": 60,
+      "r2": 0.004,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.251,
+      "n": 60,
+      "r2": 0.04,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.384,
+      "n": 60,
+      "r2": 0.008,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "XRT"
+  },
+  {
+   "basis_stale": null,
+   "close": 8.35,
+   "group": "industry",
+   "label": "Aerospace and defense",
+   "missing": [],
+   "name": "iShares U.S. Aerospace & Defense ETF",
+   "rel_spy": {
+    "d1": -1.54,
+    "d20": -8.51,
+    "d5": -5.96,
+    "ytd": 1.56
+   },
+   "ret": {
+    "d1": -3.3,
+    "d20": -10.47,
+    "d5": -11.72,
+    "ytd": 9.17
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 3.015,
+      "n": 250,
+      "r2": 0.465,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.4,
+      "n": 250,
+      "r2": 0.005,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.034,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.259,
+      "n": 250,
+      "r2": 0.004,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 3.76,
+      "n": 60,
+      "r2": 0.749,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.727,
+      "n": 60,
+      "r2": 0.011,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.168,
+      "n": 60,
+      "r2": 0.012,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.102,
+      "n": 60,
+      "r2": 0.0,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "ITA"
+  },
+  {
+   "basis_stale": null,
+   "close": 11.53,
+   "group": "industry",
+   "label": "Gold miners",
+   "missing": [],
+   "name": "VanEck Gold Miners ETF",
+   "rel_spy": {
+    "d1": 0.48,
+    "d20": 2.76,
+    "d5": 1.03,
+    "ytd": 5.19
+   },
+   "ret": {
+    "d1": -1.28,
+    "d20": 0.8,
+    "d5": -4.73,
+    "ytd": 12.79
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 2.815,
+      "n": 250,
+      "r2": 0.473,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.466,
+      "n": 250,
+      "r2": 0.008,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.139,
+      "n": 250,
+      "r2": 0.017,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.335,
+      "n": 250,
+      "r2": 0.009,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 2.981,
+      "n": 60,
+      "r2": 0.744,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -1.454,
+      "n": 60,
+      "r2": 0.069,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.302,
+      "n": 60,
+      "r2": 0.062,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.144,
+      "n": 60,
+      "r2": 0.001,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "GDX"
+  },
+  {
+   "basis_stale": null,
+   "close": 16.0,
+   "group": "industry",
+   "label": "Uranium",
+   "missing": [],
+   "name": "Global X Uranium ETF",
+   "rel_spy": {
+    "d1": -2.09,
+    "d20": 6.01,
+    "d5": -2.41,
+    "ytd": 8.87
+   },
+   "ret": {
+    "d1": -3.85,
+    "d20": 4.05,
+    "d5": -8.17,
+    "ytd": 16.48
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 3.018,
+      "n": 250,
+      "r2": 0.509,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.031,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.117,
+      "n": 250,
+      "r2": 0.011,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.258,
+      "n": 250,
+      "r2": 0.005,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 3.657,
+      "n": 60,
+      "r2": 0.818,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.344,
+      "n": 60,
+      "r2": 0.003,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.15,
+      "n": 60,
+      "r2": 0.011,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.08,
+      "n": 60,
+      "r2": 0.0,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "URA"
+  },
+  {
+   "basis_stale": null,
+   "close": 22.14,
+   "group": "industry",
+   "label": "Solar",
+   "missing": [],
+   "name": "Invesco Solar ETF",
+   "rel_spy": {
+    "d1": 2.43,
+    "d20": -0.44,
+    "d5": 1.47,
+    "ytd": 14.79
+   },
+   "ret": {
+    "d1": 0.67,
+    "d20": -2.4,
+    "d5": -4.29,
+    "ytd": 22.4
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 3.307,
+      "n": 250,
+      "r2": 0.524,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.009,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.021,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.095,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 3.719,
+      "n": 60,
+      "r2": 0.763,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.577,
+      "n": 60,
+      "r2": 0.007,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.087,
+      "n": 60,
+      "r2": 0.003,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.423,
+      "n": 60,
+      "r2": 0.007,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "TAN"
+  },
+  {
+   "basis_stale": null,
+   "close": 8.98,
+   "group": "industry",
+   "label": "Cybersecurity",
+   "missing": [
+    {
+     "field": "ret.ytd",
+     "reason": "no close in the prior year"
+    }
+   ],
+   "name": "Amplify Cybersecurity ETF",
+   "rel_spy": {
+    "d1": 0.01,
+    "d20": 1.74,
+    "d5": 2.36,
+    "ytd": null
+   },
+   "ret": {
+    "d1": -1.75,
+    "d20": -0.22,
+    "d5": -3.4,
+    "ytd": null
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": null,
+      "n": 99,
+      "r2": null,
+      "too_few": true
+     },
+     "dollar": {
+      "beta": null,
+      "n": 99,
+      "r2": null,
+      "too_few": true
+     },
+     "oil": {
+      "beta": null,
+      "n": 99,
+      "r2": null,
+      "too_few": true
+     },
+     "y10": {
+      "beta": null,
+      "n": 99,
+      "r2": null,
+      "too_few": true
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 3.67,
+      "n": 60,
+      "r2": 0.719,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.819,
+      "n": 60,
+      "r2": 0.014,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.374,
+      "n": 60,
+      "r2": 0.06,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.475,
+      "n": 60,
+      "r2": 0.008,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "HACK"
+  },
+  {
+   "basis_stale": null,
+   "close": 127.45,
+   "group": "industry",
+   "label": "Airlines",
+   "missing": [],
+   "name": "U.S. Global Jets ETF",
+   "rel_spy": {
+    "d1": 1.0,
+    "d20": 8.01,
+    "d5": 2.6,
+    "ytd": -4.97
+   },
+   "ret": {
+    "d1": -0.76,
+    "d20": 6.05,
+    "d5": -3.16,
+    "ytd": 2.64
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 0.093,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": 0.021,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.05,
+      "n": 250,
+      "r2": 0.005,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.02,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 0.351,
+      "n": 60,
+      "r2": 0.022,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.05,
+      "n": 60,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.101,
+      "n": 60,
+      "r2": 0.015,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.155,
+      "n": 60,
+      "r2": 0.003,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "JETS"
+  },
+  {
+   "basis_stale": null,
+   "close": 109.15,
+   "group": "commodity",
+   "label": "Crude oil",
+   "missing": [],
+   "name": "United States Oil Fund",
+   "rel_spy": {
+    "d1": 2.15,
+    "d20": 1.83,
+    "d5": 8.71,
+    "ytd": -28.4
+   },
+   "ret": {
+    "d1": 0.39,
+    "d20": -0.14,
+    "d5": 2.95,
+    "ytd": -20.79
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 0.391,
+      "n": 250,
+      "r2": 0.011,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.353,
+      "n": 250,
+      "r2": 0.005,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 1.0,
+      "n": 250,
+      "r2": 1.0,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.1,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 0.275,
+      "n": 60,
+      "r2": 0.009,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -1.59,
+      "n": 60,
+      "r2": 0.122,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 1.0,
+      "n": 60,
+      "r2": 1.0,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.651,
+      "n": 60,
+      "r2": 0.036,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "USO"
+  },
+  {
+   "basis_stale": null,
+   "close": 192.96,
+   "group": "commodity",
+   "label": "Gold",
+   "missing": [],
+   "name": "SPDR Gold Shares",
+   "rel_spy": {
+    "d1": 1.96,
+    "d20": 3.97,
+    "d5": 6.87,
+    "ytd": 21.58
+   },
+   "ret": {
+    "d1": 0.2,
+    "d20": 2.0,
+    "d5": 1.11,
+    "ytd": 29.19
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": -0.262,
+      "n": 250,
+      "r2": 0.007,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.187,
+      "n": 250,
+      "r2": 0.002,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.01,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.103,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": -0.397,
+      "n": 60,
+      "r2": 0.051,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": 0.092,
+      "n": 60,
+      "r2": 0.001,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.017,
+      "n": 60,
+      "r2": 0.001,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.42,
+      "n": 60,
+      "r2": 0.04,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "GLD"
+  },
+  {
+   "basis_stale": null,
+   "close": 262.8,
+   "group": "commodity",
+   "label": "Silver",
+   "missing": [],
+   "name": "iShares Silver Trust",
+   "rel_spy": {
+    "d1": 2.04,
+    "d20": 5.49,
+    "d5": 7.89,
+    "ytd": 39.75
+   },
+   "ret": {
+    "d1": 0.28,
+    "d20": 3.53,
+    "d5": 2.13,
+    "ytd": 47.35
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": -0.43,
+      "n": 250,
+      "r2": 0.007,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.134,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.011,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.161,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": -0.606,
+      "n": 60,
+      "r2": 0.047,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": 0.323,
+      "n": 60,
+      "r2": 0.005,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.027,
+      "n": 60,
+      "r2": 0.001,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.728,
+      "n": 60,
+      "r2": 0.047,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "SLV"
+  },
+  {
+   "basis_stale": null,
+   "close": 62.98,
+   "group": "commodity",
+   "label": "Natural gas",
+   "missing": [],
+   "name": "United States Natural Gas Fund",
+   "rel_spy": {
+    "d1": 1.57,
+    "d20": 1.64,
+    "d5": 4.16,
+    "ytd": -34.61
+   },
+   "ret": {
+    "d1": -0.19,
+    "d20": -0.33,
+    "d5": -1.6,
+    "ytd": -27.01
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 0.937,
+      "n": 250,
+      "r2": 0.084,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.224,
+      "n": 250,
+      "r2": 0.003,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.548,
+      "n": 250,
+      "r2": 0.415,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.003,
+      "n": 250,
+      "r2": 0.0,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 0.897,
+      "n": 60,
+      "r2": 0.224,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.997,
+      "n": 60,
+      "r2": 0.108,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.527,
+      "n": 60,
+      "r2": 0.628,
+      "too_few": false
+     },
+     "y10": {
+      "beta": 0.422,
+      "n": 60,
+      "r2": 0.035,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "UNG"
+  },
+  {
+   "basis_stale": null,
+   "close": 322.45,
+   "group": "commodity",
+   "label": "Agriculture",
+   "missing": [],
+   "name": "Invesco DB Agriculture Fund",
+   "rel_spy": {
+    "d1": 0.47,
+    "d20": 3.64,
+    "d5": 4.8,
+    "ytd": -11.55
+   },
+   "ret": {
+    "d1": -1.29,
+    "d20": 1.68,
+    "d5": -0.96,
+    "ytd": -3.95
+   },
+   "sens": {
+    "w250": {
+     "credit": {
+      "beta": 0.747,
+      "n": 250,
+      "r2": 0.16,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.235,
+      "n": 250,
+      "r2": 0.009,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.045,
+      "n": 250,
+      "r2": 0.008,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.059,
+      "n": 250,
+      "r2": 0.001,
+      "too_few": false
+     }
+    },
+    "w60": {
+     "credit": {
+      "beta": 0.935,
+      "n": 60,
+      "r2": 0.318,
+      "too_few": false
+     },
+     "dollar": {
+      "beta": -0.214,
+      "n": 60,
+      "r2": 0.007,
+      "too_few": false
+     },
+     "oil": {
+      "beta": 0.024,
+      "n": 60,
+      "r2": 0.002,
+      "too_few": false
+     },
+     "y10": {
+      "beta": -0.108,
+      "n": 60,
+      "r2": 0.003,
+      "too_few": false
+     }
+    }
+   },
+   "ticker": "DBA"
+  }
+ ],
+ "label": "measured co-movement, not cause",
+ "missing": [
+  {
+   "reason": "held",
+   "ticker": "XOP"
+  },
+  {
+   "reason": "no close for 2025-06-30",
+   "ticker": "CPER"
+  },
+  {
+   "ratio": "CPER/GLD",
+   "reason": "no close for CPER on 2025-06-30"
+  }
+ ],
+ "pack_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "ratios": [
+  {
+   "chg_20d": -2.89,
+   "id": "XLY/XLP",
+   "label": "Consumer discretionary over consumer staples",
+   "level": 0.5936,
+   "n": 250,
+   "pctile_1y": 1
+  },
+  {
+   "chg_20d": -1.72,
+   "id": "HYG/IEF",
+   "label": "High-yield bonds over Treasuries",
+   "level": 1.6179,
+   "n": 250,
+   "pctile_1y": 68
+  },
+  {
+   "chg_20d": 0.44,
+   "id": "SMH/SPY",
+   "label": "Semiconductors over the S&P 500",
+   "level": 1.6814,
+   "n": 250,
+   "pctile_1y": 56
+  },
+  {
+   "chg_20d": 18.26,
+   "id": "KRE/SPY",
+   "label": "Regional banks over the S&P 500",
+   "level": 0.1876,
+   "n": 250,
+   "pctile_1y": 31
+  },
+  {
+   "chg_20d": -0.66,
+   "id": "IWM/SPY",
+   "label": "Small caps over the S&P 500",
+   "level": 2.4892,
+   "n": 250,
+   "pctile_1y": 52
+  }
+ ],
+ "units": {
+  "chg_20d": "%",
+  "credit": "% per +1 pp of HYG minus IEF",
+  "dollar": "% per +1%",
+  "level": "as of this snapshot",
+  "oil": "% per +1%",
+  "pctile_1y": "0-100",
+  "rel_spy": "pp",
+  "ret": "%",
+  "y10": "% per +10 bp"
+ },
+ "version": "industries/1"
+}

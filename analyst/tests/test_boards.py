@@ -49,6 +49,13 @@ def test_both_boards_are_written_once_for_the_days_pack_and_the_pack_is_untouche
     assert ind["board"]["asof"] == str(day) and ind["version"] == industries.VERSION
     assert {f["ticker"] for f in ind["board"]["funds"]} >= {i.ticker for i in INDUSTRY_FUNDS}
     assert all(f["basis_stale"] is None for f in ind["board"]["funds"])
+    # Today's driver moves are the stored pack's glance strip rows, not a re-read.
+    rows = {r["id"]: r for r in store.load_pack(day)["display"]["glance"]["rows"]}
+    t = ind["board"]["drivers_today"]
+    for d, rid, k in (("y10", "DGS10", 0.1), ("oil", "USO", 1), ("dollar", "UUP", 1), ("credit", "HYG-IEF", 1)):
+        ch = rows[rid].get("change")
+        assert t[d]["change"] == (None if ch is None else pytest.approx(ch * k, abs=1e-4))
+        assert t[d]["observed"] == (rows[rid].get("observed") if ch is not None else None)
     # The pack's first prints are appended, as the pack read them.
     items = [i for i in store.load_pack(day)["surprises"]["items"] if i.get("first_print") is not None]
     fps = store.stored_first_prints()

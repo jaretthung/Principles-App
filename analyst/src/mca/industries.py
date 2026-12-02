@@ -12,16 +12,66 @@ import numpy as np
 import pandas as pd
 
 from .panel import Panel
+from .stats import robust
 from .stats.quality import SPLIT_RATIOS, SUSPECT_MOVE
 from .universe import COMMODITIES, INDUSTRY_FUNDS, SECTOR_FUNDS, UNIVERSE
 
-VERSION = "industries/1"
+VERSION = "industries/2"     # /2 adds score, se, typical_move, per_typical, closes_60, drivers_today, ratio levels and text
 LABEL = "measured co-movement, not cause"
 REFERENCE = "SPY"
 HORIZONS = {"d1": 1, "d5": 5, "d20": 20}
 WINDOWS = {"w60": (60, 40), "w250": (250, 150)}        # sessions, minimum n (planner's decision 2)
 RATIO_YEAR, RATIO_MIN_N = 250, 200
 DRIVERS = ("y10", "oil", "dollar", "credit")
+CLOSES_N = 60                 # each fund's last closes, for its line (sessions_60)
+R2_NEGLIGIBLE = 0.02          # a display threshold for the page, not a test
+READ_AS_NOTE = "Common market readings, not something this board measures or tests."
+# Authored text (the planner's, 2026-12-02): how each ratio is commonly read, and what else moves it. Shown beside the
+# ratio's numbers; never joined to one as if it were measured.
+RATIO_TEXT = {
+    "CPER/GLD": (
+        ("Commonly read as a gauge of growth expectations: copper is bought mostly for industry and "
+         "building, gold mostly as a store of value, so a rising ratio is often read as markets "
+         "leaning toward stronger growth."),
+        ("Gold also moves with interest rates after inflation, the dollar and central-bank buying, and"
+         " copper with Chinese demand and mine supply, so the ratio can fall because gold is strong "
+         "without any change in the growth outlook.")),
+    "XLY/XLP": (
+        ("Commonly read as a gauge of confidence in consumer spending: purchases people can postpone "
+         "rise and fall with the economy more than everyday staples do, so a rising ratio is often "
+         "read as more confidence."),
+        ("The discretionary fund is dominated by a few very large companies, so their own news can "
+         "move the ratio; staples also tend to trade a little like bonds, so the ratio can rise simply"
+         " because interest rates rose.")),
+    "HYG/IEF": (
+        ("Commonly read as a gauge of appetite for credit risk: high-yield bonds can default and "
+         "Treasuries are not expected to, so a rising ratio is often read as investors being more "
+         "willing to lend to weaker companies."),
+        ("Both funds fall when Treasury yields rise, but the Treasury fund falls more, so the ratio "
+         "also rises on a plain rise in yields with no change in credit risk. The high-yield spread is"
+         " the cleaner measure of credit risk on its own.")),
+    "SMH/SPY": (
+        ("Commonly read as a gauge of whether chipmakers are leading the market: a rising ratio means "
+         "semiconductor stocks are outpacing the broad index, often read as confidence in technology "
+         "investment."),
+        ("The chip fund is concentrated in a few very large companies, and those companies are also a "
+         "large part of the broad index, so one firm's results can move the ratio and the ratio "
+         "understates how much chips are driving the index itself.")),
+    "KRE/SPY": (
+        ("Commonly read as a gauge of how markets view smaller lenders, which depend on local loans "
+         "and deposits: a rising ratio means regional banks are outpacing the broad index, often read "
+         "as confidence in lending conditions."),
+        ("Regional banks earn the gap between what they pay on deposits and what they charge on loans,"
+         " so the ratio also moves with the gap between short and long interest rates, and with "
+         "worries about commercial property loans.")),
+    "IWM/SPY": (
+        ("Commonly read as a gauge of appetite for smaller companies, which earn more of their money "
+         "inside the US: a rising ratio means small caps are outpacing the broad index, often read as "
+         "confidence in the domestic economy."),
+        ("Smaller companies carry more debt whose interest cost resets with rates, so the ratio is "
+         "sensitive to interest rates; and the broad index is dominated by a few very large companies,"
+         " so the ratio can fall just because those few are rising.")),
+}
 RATIOS = [
     ("CPER", "GLD", "Copper over gold"),
     ("XLY", "XLP", "Consumer discretionary over consumer staples"),
@@ -32,7 +82,22 @@ RATIOS = [
 ]
 UNITS = {"ret": "%", "rel_spy": "pp", "y10": "% per +10 bp", "oil": "% per +1%", "dollar": "% per +1%",
          "credit": "% per +1 pp of HYG minus IEF", "level": "as of this snapshot", "chg_20d": "%",
-         "pctile_1y": "0-100"}
+         "pctile_1y": "0-100",
+         "score": ("robust z and percentile of the size of the change over that many sessions, as on the glance strip: "
+                   "z is the change minus the median over 1.4826 × the median absolute deviation of the prior 252 "
+                   "values; percentile is the share of up to the prior 2520 changes that were closer to their median "
+                   "than this one, either direction. d5 and d20 changes overlap (neighbouring values share days), so "
+                   "their history holds fewer independent values than its count"),
+         "se": "HC1 standard error of beta; assumes independent days",
+         "typical_move": "median absolute daily change of the driver on the fitted days, in the driver's unit",
+         "per_typical": ("% per typical daily move of that driver alone; drivers move together, so these do not add "
+                         "up across drivers"),
+         "drivers_today": ("each driver's latest published daily change, in the unit its beta uses; `stale` means it "
+                           "is from an earlier day than the board"),
+         "closes_60": "the fund's close on each of sessions_60 (null where none)",
+         "levels_1y": "the ratio's level on each of sessions_250 (null where an input has no close)",
+         "r2_negligible_below": ("below this share of the variation in the fund's daily moves explained by this "
+                                 "driver, the page draws the sensitivity in grey; a display threshold, not a test")}
 
 
 def funds() -> list[dict]:
@@ -64,6 +129,24 @@ def _ytd(c: pd.Series, day: pd.Timestamp) -> float | None:
     return (c.at[day] / prior.iloc[-1] - 1) * 100
 
 
+def _scored(changes: pd.Series, at: pd.Timestamp) -> dict:
+    """The pack's yardstick on a change, as display.glance scores one: robust z and the percentile of its size."""
+    sc = robust.score(changes.dropna(), at)
+    return {"z": _r(sc.z, 3) if sc else None, "percentile": _r(sc.percentile, 4) if sc else None,
+            **robust.counts(sc)}
+
+
+def scores(c: pd.Series, day: pd.Timestamp) -> dict:
+    """Each horizon's change (`ret`, unrounded) scored against that horizon's earlier changes."""
+    return {k: _scored((c / c.shift(n) - 1) * 100, day) for k, n in HORIZONS.items()}
+
+
+def _line(s: pd.Series, i: int, n: int) -> list:
+    """The values of `s` on the n sessions ending at position i, null where none (one per session, so the list stays
+    aligned with the sessions)."""
+    return [_r(v, 4) for v in s.iloc[max(0, i - n + 1):i + 1]]
+
+
 def returns(c: pd.Series, day: pd.Timestamp) -> dict:
     i = c.index.get_loc(day)
     out = {k: _ret(c, i, n) for k, n in HORIZONS.items()}
@@ -83,19 +166,26 @@ def drivers(p: Panel) -> pd.DataFrame:
 
 
 def fit(y: pd.Series, x: pd.Series, min_n: int) -> dict:
-    """Univariate least squares of y on x with an intercept: beta, r2 and n (days with both values)."""
+    """Univariate least squares of y on x with an intercept: beta, r2 and n (days with both values); beta's HC1
+    standard error (`se`); the driver's typical daily move on those same days (`typical_move`, the median absolute
+    change) and the fund's move for it (`per_typical` = beta × typical_move, in %)."""
     ok = np.isfinite(y.to_numpy(dtype=float)) & np.isfinite(x.to_numpy(dtype=float))
     n = int(ok.sum())
+    none = {"se": None, "typical_move": None, "per_typical": None}
     if n < min_n:
-        return {"beta": None, "r2": None, "n": n, "too_few": True}
+        return {"beta": None, "r2": None, "n": n, "too_few": True} | none
     yv, xv = y.to_numpy(dtype=float)[ok], x.to_numpy(dtype=float)[ok]
     xd, yd = xv - xv.mean(), yv - yv.mean()
     sxx, syy = float(xd @ xd), float(yd @ yd)
     if sxx == 0:
-        return {"beta": None, "r2": None, "n": n, "too_few": False, "reason": "the driver did not move"}
+        return {"beta": None, "r2": None, "n": n, "too_few": False, "reason": "the driver did not move"} | none
     beta = float(xd @ yd) / sxx
     r2 = (float(xd @ yd) ** 2 / (sxx * syy)) if syy else 0.0
-    return {"beta": round(beta, 3), "r2": round(r2, 3), "n": n, "too_few": False}
+    e = yd - beta * xd
+    se = float(np.sqrt(n / (n - 2) * float((xd ** 2) @ (e ** 2)) / sxx ** 2)) if n > 2 else None
+    typical = float(np.median(np.abs(xv)))
+    return {"beta": round(beta, 3), "r2": round(r2, 3), "n": n, "too_few": False, "se": _r(se, 3),
+            "typical_move": _r(typical, 3), "per_typical": _r(beta * typical, 3)}
 
 
 def sensitivities(fund_ret: pd.Series, drv: pd.DataFrame, i: int) -> dict:
@@ -137,16 +227,48 @@ def ratio(p: Panel, a: str, b: str, label: str, i: int) -> tuple[dict | None, st
     year = q.iloc[max(0, i - RATIO_YEAR + 1):i + 1].dropna()
     n = len(year)
     pct = round(float((year <= lvl).mean()) * 100) if n >= RATIO_MIN_N else None
+    read_as, also = RATIO_TEXT[f"{a}/{b}"]
     return {"id": f"{a}/{b}", "label": label, "level": round(lvl, 4), "chg_20d": _r(_ret(q, i, 20)),
-            "pctile_1y": pct, "n": n}, None
+            "pctile_1y": pct, "n": n, "levels_1y": _line(q, i, RATIO_YEAR), "read_as": read_as,
+            "also_moves_with": also}, None
+
+
+# Each driver's glance-strip row (display.GLANCE) and the factor from its unit there to the unit its beta uses.
+DRIVER_GLANCE = {"y10": ("DGS10", 0.1), "oil": ("USO", 1.0), "dollar": ("UUP", 1.0), "credit": ("HYG-IEF", 1.0)}
+DRIVER_GAP = {"y10": "no DGS10 value", "oil": "no USO close", "dollar": "no UUP close",
+              "credit": "no HYG or IEF close"}
+
+
+def drivers_today(p: Panel, day: pd.Timestamp, glance: dict | None = None) -> tuple[dict, list[dict]]:
+    """Each driver's latest published daily change as the pack's glance strip shows it, in the unit its beta uses
+    (y10: the strip's bp / 10). The pack's own `display.glance` row is used when given, so the board and the day's
+    strip never show two different moves for one day (FRED may publish the day's DGS10 after the pack was built);
+    without one (a pack from before display/1) the row is built by the strip's code on this panel. Returns
+    ({driver: {change, observed, stale}}, missing)."""
+    from . import display
+
+    stored = {r.get("id"): r for r in (glance or {}).get("rows") or [] if isinstance(r, dict)}
+    kinds = {rid: (kind, name) for rid, kind, name in display.GLANCE}
+    rets = p.returns()
+    out, missing = {}, []
+    for d, (rid, factor) in DRIVER_GLANCE.items():
+        row = stored.get(rid) or display._row(p, rets, day, rid, *kinds[rid])
+        ch = row.get("change")
+        if ch is None or "missing" in row:
+            out[d] = {"change": None, "observed": None, "stale": None}
+            missing.append({"driver": d, "reason": f"{DRIVER_GAP[d]} for {day.date()} yet"})
+            continue
+        out[d] = {"change": _r(float(ch) * factor, 4), "observed": row.get("observed"), "stale": row.get("stale")}
+    return out, missing
 
 
 def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None = None,
-          basis_stale: dict[str, dict] | None = None) -> dict:
+          basis_stale: dict[str, dict] | None = None, glance: dict | None = None) -> dict:
     """The C.2 board for `asof`. `panel` holds the industry funds (load_panel(industry=True)); `held_back` is the
     pack's held-back names with their reasons (such a fund is listed under `missing` with that reason);
     `basis_stale` is store.stale_funds(asof): a fund whose re-fetch after a split or dividend has failed is shown
-    with `basis_stale` = {since, reason} (the planner, 2026-12-02)."""
+    with `basis_stale` = {since, reason} (the planner, 2026-12-02). `glance` is the pack's display.glance, for
+    drivers_today."""
     day = pd.Timestamp(asof).normalize()
     p = panel.asof(day)
     i = p.dates.get_loc(day)
@@ -181,12 +303,16 @@ def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None =
             "ret": {k: _r(v) for k, v in ret.items()},
             "rel_spy": {k: _r(v - spy_ret[k]) if v is not None and spy_ret[k] is not None else None
                         for k, v in ret.items()},
+            "score": scores(c, day),
             "sens": sensitivities(daily[t], drv, i),
+            "closes_60": _line(c, i, CLOSES_N),
             # A split or dividend whose re-fetch failed: the stored closes are on the old basis since `since`, so
             # returns spanning it include the dividend drop or the split (the 30% screen misses a dividend).
             "basis_stale": basis_stale.get(t),
             "missing": [{"field": f"ret.{k}", "reason": _gap_reason(k)} for k, v in ret.items() if v is None],
         })
+    today, gaps = drivers_today(p, day, glance)
+    missing += gaps
     ratios = []
     for a, b, label in RATIOS:
         row, why = ratio(p, a, b, label, i)
@@ -195,4 +321,7 @@ def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None =
         else:
             ratios.append(row)
     return {"asof": str(day.date()), "pack_hash": pack_hash, "version": VERSION, "label": LABEL,
-            "funds": rows, "ratios": ratios, "units": UNITS, "missing": missing}
+            "funds": rows, "ratios": ratios, "units": UNITS, "missing": missing, "drivers_today": today,
+            "sessions_60": [str(d.date()) for d in p.dates[max(0, i - CLOSES_N + 1):i + 1]],
+            "sessions_250": [str(d.date()) for d in p.dates[max(0, i - RATIO_YEAR + 1):i + 1]],
+            "read_as_note": READ_AS_NOTE, "r2_negligible_below": R2_NEGLIGIBLE}
