@@ -37,11 +37,24 @@ MACRO_SERIES = {
     "DFEDTARL": "Federal funds target range, lower limit",
     "SOFR": "Secured overnight financing rate",
     "BAMLC0A4CBBB": "BBB corporate option-adjusted spread",
+    # For the principles library (library.toml, stats/history_test.py); never scored.
+    "DFII10": "10-year TIPS real yield",
+    "SAHMREALTIME": "Sahm rule recession indicator (real-time)",
     # Index levels, for the benchmark check (stats/benchmark.py); never scored.
     "SP500": "S&P 500 index level",
     "NASDAQ100": "Nasdaq-100 index level",
     "DJIA": "Dow Jones Industrial Average level",
 }
+
+# Discontinued FRED series the library reads for history only (the federal funds target before the range began on
+# 2008-12-16: history_test.policy_path). Fetched once by the library's backfill, never nightly: the series ends
+# in 2008, so a nightly fetch would return nothing.
+HISTORY_ONLY_SERIES = {
+    "DFEDTAR": "Federal funds target rate (to 2008-12-15)",
+}
+# Series read by the boards only (the principles library), never by the pack: a failed nightly fetch of one is
+# logged, not an issue, so it cannot cost the day its completeness.
+BOARD_ONLY_MACRO = ("DFII10", "SAHMREALTIME")
 
 
 @dataclass

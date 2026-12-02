@@ -29,9 +29,9 @@ _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\"'])")
 def series_ids() -> list[str]:
     """Every FRED series the app stores or compares with: the macro panel and the index twins."""
     from ..jobs import FRED_TWIN
-    from ..panel import MACRO_SERIES
+    from ..panel import HISTORY_ONLY_SERIES, MACRO_SERIES
 
-    return list(dict.fromkeys([*MACRO_SERIES, *FRED_TWIN.values()]))
+    return list(dict.fromkeys([*MACRO_SERIES, *HISTORY_ONLY_SERIES, *FRED_TWIN.values()]))
 
 
 def terms_sentences(text: str | None) -> list[str]:

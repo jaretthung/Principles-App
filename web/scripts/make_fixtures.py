@@ -30,6 +30,9 @@ V5_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "rendered-briefs-v5.
 # The Principles page: library_versions rows and the library_board row for the latest fixture brief's day and
 # pack_hash (analyst/schema/library_and_sectors.md, C.1).
 LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library.json"
+# The Industries & commodities page: the industry_board row for the latest fixture brief's day and pack_hash
+# (analyst/schema/library_and_sectors.md, C.2).
+INDUSTRIES_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "industries.json"
 
 
 def library_example(latest: dict) -> dict:
@@ -53,6 +56,31 @@ def library_example(latest: dict) -> dict:
             "library_versions": versions, "library_board": [{"date": latest["date"],
                                                               "pack_hash": latest["pack_hash"],
                                                               "version": library.VERSION, "board": board}]}
+
+
+def industries_example(latest: dict) -> dict:
+    """One industry_board row on the synthetic market for the latest fixture brief's day and pack_hash. It draws
+    every state the page shows: a fund listed 100 sessions ago (too few for the 250-session fits, no year-to-date
+    return), a fund with no close today and a ratio that needs it, and a fund the pack held back."""
+    from dataclasses import replace
+
+    import numpy as np
+    import pandas as pd
+
+    from mca import industries
+    from mca.library_sample import board_panel
+
+    day = pd.Timestamp(latest["date"])
+    p = board_panel()
+    p = board_panel(listed={"HACK": str(p.dates[p.dates.get_loc(day) - 99].date())})
+    close = p.close.copy()
+    close.loc[day, "CPER"] = np.nan
+    board = industries.board(replace(p, close=close), day, latest["pack_hash"], held_back={
+        "XOP": "history not re-fetched after a split or dividend; adjusted closes are on the old basis"})
+    return {"synthetic": True, "note": "Synthetic market. Nothing here describes real markets.",
+            "industry_board": [{"date": latest["date"], "pack_hash": latest["pack_hash"],
+                                "version": industries.VERSION, "board": board,
+                                "computed_at": f"{latest['date']}T22:41:09Z"}]}
 
 
 def earnings_example(panel, plants) -> dict:
@@ -108,6 +136,8 @@ def main() -> None:
     EXPLAINERS_OUT.write_text(json.dumps(explainers_example(), indent=1) + "\n")
     V5_OUT.write_text(json.dumps(v5_fixtures(), indent=1, ensure_ascii=False) + "\n")
     LIBRARY_OUT.write_text(json.dumps(library_example(rows[0]), indent=1, ensure_ascii=False, default=str, allow_nan=False) + "\n")
+    INDUSTRIES_OUT.write_text(json.dumps(industries_example(rows[0]), indent=1, ensure_ascii=False, allow_nan=False)
+                              + "\n")
     for r in rows:
         ch = r["data_pack"]["chance"]
         print(r["date"], ch["verdict"], ch["flags"], len(r["data_pack"]["cards"]))

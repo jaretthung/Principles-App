@@ -57,7 +57,10 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "EXPLAINERS_OUT", tmp_path / "event-explainers.json")
     monkeypatch.setattr(mod, "V5_OUT", tmp_path / "rendered-briefs-v5.json")
     monkeypatch.setattr(mod, "LIBRARY_OUT", tmp_path / "library.json")
+    monkeypatch.setattr(mod, "INDUSTRIES_OUT", tmp_path / "industries.json")
     mod.main()
+    _check_industries(json.loads((FIXTURE.parent / "industries.json").read_text()),
+                      json.loads((tmp_path / "industries.json").read_text()), json.loads(FIXTURE.read_text()))
     _check_library(json.loads((FIXTURE.parent / "library.json").read_text()),
                    json.loads((tmp_path / "library.json").read_text()), json.loads(FIXTURE.read_text()))
     v5_committed = json.loads((FIXTURE.parent / "rendered-briefs-v5.json").read_text())
@@ -148,6 +151,24 @@ def test_mask_hashes_checks_form_and_dates():
     found = _mask_hashes(doc)
     assert found == [("2024-10-11", "sha256:" + "a" * 64)] * 2
     assert doc["briefs"][0]["pack_hash"] == doc["briefs"][0]["rendered"]["pack_hash"] == "<hash>"
+
+
+def _check_industries(committed, fresh, briefs):
+    """web/fixtures/industries.json (the Industries & commodities page, analyst/schema/library_and_sectors.md C.2):
+    current, keyed by the latest fixture brief's pack_hash, and drawing every state the page shows."""
+    row = committed["industry_board"][0]
+    latest = max(briefs["briefs"], key=lambda b: b["date"])
+    assert row["date"] == latest["date"] and row["pack_hash"] == latest["pack_hash"] == row["board"]["pack_hash"]
+    _mask_hashes(committed)
+    _mask_hashes(fresh)
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, f"web/fixtures/industries.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+    b = committed["industry_board"][0]["board"]
+    assert {f["group"] for f in b["funds"]} == {"sector", "industry", "commodity"}
+    sens = [s for f in b["funds"] for w in f["sens"].values() for s in w.values()]
+    assert any(s["too_few"] for s in sens) and any(not s["too_few"] for s in sens)
+    assert any(f["ret"]["ytd"] is None for f in b["funds"])
+    assert {m.get("ticker") or m.get("ratio") for m in b["missing"]} >= {"CPER", "XOP", "CPER/GLD"}
 
 
 def _check_library(committed, fresh, briefs):

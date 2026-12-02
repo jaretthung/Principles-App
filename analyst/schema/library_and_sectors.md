@@ -676,3 +676,32 @@ applies it.
     byte for byte.
 - **`surprises.sizes()` equals `surprises.score()`** on every release day, checked for all three stats. The
   library's surprise size is therefore the pack's for the same day.
+
+## Build notes (step iii)
+
+- **The 16 are outside `UNIVERSE`.** They are in `universe.INDUSTRY_FUNDS`, with lookup rows from `industry_meta()`
+  (`in_universe` and `is_sp500` false). The synthetic market, the attribution name list built from `UNIVERSE` and
+  every fixture are unchanged.
+- **Two chokepoints, both closed by default.**
+  - `store.load_panel(industry=False)` drops the funds' prices and lookup rows before the panel is built
+    (`store.build_panel`).
+  - `store.instruments(industry=False)` drops their lookup rows (`store.only_pack_names`). This is the table the
+    brief's validator, the writer's name list and the case research read; with the rows in it, "Banks", "Airlines"
+    or "Solar" would become instrument names and could change whether a brief passes.
+  - Only the daily save (`update_day`, which stores their closes from the bulk file it already fetches) and the
+    industries board ask for them.
+- **Completeness.** `update_day` never requires a fund's close, never retries one, and a failed split or dividend
+  re-fetch of one is logged, not an issue. The funds are left out of the earnings-calendar query.
+- **Macro.** DFII10 and SAHMREALTIME are in `MACRO_SERIES`, listed in `BOARD_ONLY_MACRO`: a failed nightly fetch of
+  either is logged, not an issue. DFEDTAR ended on 2008-12-15, so it is in `HISTORY_ONLY_SERIES`, for the backfill
+  only, never fetched nightly. `fredterms` lists it for its licence notes.
+- **Tests** (`tests/test_industries.py`). The whole nightly save runs twice on the synthetic market: with the 16
+  stored, and as before the build (no lookup rows, no prices). The pack, `pack_hash`, the `build_requests` body and
+  `instruments()` are identical. A missing JETS close, a failed XRT re-fetch and a failed DFII10 fetch each leave the
+  day complete.
+- **The board** (`mca/industries.py`, `web/fixtures/industries.json`).
+  - The pack's held-back names and the pack's suspect-move screen apply. A fund caught by either is listed under
+    `missing` with its reason. `quality.SUSPECT_MOVE` has no `industry` class, so the default 45% applies until the
+    planner sets one.
+  - A fund's own `missing` lists the return fields it cannot fill (`ret.ytd`: no close in the prior year).
+  - A fit whose driver did not move returns null with a reason.

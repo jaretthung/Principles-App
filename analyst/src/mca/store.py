@@ -18,6 +18,7 @@ from . import corrections
 from .data import fred
 from .panel import Panel
 from .stats.types import clean
+from .universe import INDUSTRY
 
 log = logging.getLogger(__name__)
 
@@ -56,9 +57,9 @@ class Store(Protocol):
     def insert_macro_if_absent(self, df: pd.DataFrame) -> int: ...
     def macro_sources(self, prefix: str) -> dict[str, set[str]]: ...
     def stored_events(self) -> pd.DataFrame: ...
-    def instruments(self) -> pd.DataFrame: ...
+    def instruments(self, industry: bool = False) -> pd.DataFrame: ...
     def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame: ...
-    def load_panel(self, start: str | None = None, intraday_day=None) -> Panel: ...
+    def load_panel(self, start: str | None = None, intraday_day=None, industry: bool = False) -> Panel: ...
     def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]: ...
     def save_day(self, result, report_text: str) -> None: ...
     def has_day(self, day) -> bool: ...
@@ -171,7 +172,35 @@ def macro_long(wide: pd.DataFrame, source: str) -> pd.DataFrame:
     return out[MACRO_COLS]
 
 
-def build_panel(prices: pd.DataFrame, macro: pd.DataFrame, meta: pd.DataFrame, events: pd.DataFrame) -> Panel:
+def without_industry(prices: pd.DataFrame, meta: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """`prices` and `meta` without the industry funds (asset_class "industry"): what every part of the pack reads.
+
+    They are dropped before the panel is built, so no check, card, table, brief section or completeness rule can
+    see them, and a pack is the same whether or not they are stored (the reviewer's A, 2026-12-02). Only the
+    industries board asks for them (load_panel(industry=True))."""
+    if meta.empty or "asset_class" not in meta.columns:
+        return prices, meta
+    ind = set(meta.index[meta["asset_class"].astype(str) == INDUSTRY])
+    if not ind:
+        return prices, meta
+    return prices[~prices["ticker"].isin(ind)], meta.drop(index=sorted(ind))
+
+
+def only_pack_names(meta: pd.DataFrame, industry: bool = False) -> pd.DataFrame:
+    """The lookup table as the pack and the brief see it: without the industry funds' rows unless `industry`.
+
+    Every reader but the daily save (which stores the funds' closes) and the industries board takes it this way,
+    so the brief's validator, the writer and the case research never learn the funds' names ("Banks",
+    "Airlines") and a brief passes or fails exactly as it would with the funds unstored (the reviewer's A)."""
+    if industry or meta.empty or "asset_class" not in meta.columns:
+        return meta
+    return meta[meta["asset_class"].astype(str) != INDUSTRY]
+
+
+def build_panel(prices: pd.DataFrame, macro: pd.DataFrame, meta: pd.DataFrame, events: pd.DataFrame,
+                industry: bool = False) -> Panel:
+    if not industry:
+        prices, meta = without_industry(prices, meta)
     prices = prices.copy()
     prices["date"] = pd.to_datetime(prices["date"])
     px = prices["adj_close"].where(prices["adj_close"].notna(), prices["close"])
@@ -273,8 +302,9 @@ class CacheStore:
             out = new
         out[["ticker", *INSTRUMENT_COLS]].astype({"index_weight": float}).to_parquet(self._path("instruments"), index=False)
 
-    def instruments(self) -> pd.DataFrame:
-        return self._read("instruments", ["ticker", *INSTRUMENT_COLS]).set_index("ticker")
+    def instruments(self, industry: bool = False) -> pd.DataFrame:
+        """The lookup table; the industry funds' rows only if `industry` (only_pack_names)."""
+        return only_pack_names(self._read("instruments", ["ticker", *INSTRUMENT_COLS]).set_index("ticker"), industry)
 
     def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame:
         df = self._read("prices", PRICE_COLS)
@@ -372,15 +402,17 @@ class CacheStore:
         ev = self._read("events", ["id", *EVENT_COLS])
         return ev[ev["event_key"].astype(str).str.startswith("EARNINGS:")].reset_index(drop=True)
 
-    def load_panel(self, start: str | None = None, intraday_day=None) -> Panel:
-        """The stored panel; `intraday` holds the 5-minute bars of `intraday_day` (default: the last date)."""
+    def load_panel(self, start: str | None = None, intraday_day=None, industry: bool = False) -> Panel:
+        """The stored panel; `intraday` holds the 5-minute bars of `intraday_day` (default: the last date).
+        The industry funds are left out unless `industry` (build_panel)."""
         prices = self._read("prices", PRICE_COLS)
         if prices.empty:
             raise RuntimeError(f"no prices in {self.root}; run `mca bootstrap` first")
         if start:
             prices = prices[pd.to_datetime(prices["date"]) >= pd.Timestamp(start)]
         meta = self._read("instruments", ["ticker", *INSTRUMENT_COLS]).set_index("ticker")
-        panel = build_panel(prices, self._read("macro", MACRO_COLS), meta, self._read("events", ["id", *EVENT_COLS]))
+        panel = build_panel(prices, self._read("macro", MACRO_COLS), meta, self._read("events", ["id", *EVENT_COLS]),
+                            industry=industry)
         intr = self._read("intraday", ["ticker", "ts"])
         if not intr.empty:
             last = pd.Timestamp(intraday_day).normalize() if intraday_day is not None else panel.last_date()
@@ -622,8 +654,10 @@ class PgStore:
         self._copy_upsert("instruments", cols, self._rows(x, cols), ["ticker"],
                           keep_existing=["name", "sector", "industry", "index_weight", "stands_for"])
 
-    def instruments(self) -> pd.DataFrame:
-        return self._frame(f"select ticker, {', '.join(INSTRUMENT_COLS)} from instruments").set_index("ticker")
+    def instruments(self, industry: bool = False) -> pd.DataFrame:
+        """The lookup table; the industry funds' rows only if `industry` (only_pack_names)."""
+        return only_pack_names(self._frame(f"select ticker, {', '.join(INSTRUMENT_COLS)} from instruments")
+                               .set_index("ticker"), industry)
 
     def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame:
         return self._frame(f"select {', '.join(PRICE_COLS)} from prices_daily "
@@ -707,20 +741,21 @@ class PgStore:
             cols = [d.name for d in cur.description]
             return pd.DataFrame(cur.fetchall(), columns=cols)
 
-    def load_panel(self, start: str | None = None, intraday_day=None) -> Panel:
-        """The stored panel; `intraday` holds the 5-minute bars of `intraday_day` (default: the last date)."""
+    def load_panel(self, start: str | None = None, intraday_day=None, industry: bool = False) -> Panel:
+        """The stored panel; `intraday` holds the 5-minute bars of `intraday_day` (default: the last date).
+        The industry funds are left out unless `industry` (build_panel)."""
         where, params = ("where date >= %s", (start,)) if start else ("", ())
         prices = self._frame(f"select {', '.join(PRICE_COLS)} from prices_daily {where}", params)
         if prices.empty:
             raise RuntimeError("no prices in the database; run `mca bootstrap` first")
         macro = self._frame(f"select {', '.join(MACRO_COLS)} from macro_series {where}", params)
-        meta = self.instruments()
+        meta = self.instruments(industry=True)       # build_panel drops the funds unless `industry`
         events = self._frame(f"select id, {', '.join(EVENT_COLS)} from calendar_events")
         for c in ("open", "high", "low", "close", "adj_close", "volume"):
             prices[c] = pd.to_numeric(prices[c])
         for c in ("actual", "expected", "prior"):
             events[c] = pd.to_numeric(events[c])
-        panel = build_panel(prices, macro, meta, events)
+        panel = build_panel(prices, macro, meta, events, industry=industry)
         last = pd.Timestamp(intraday_day).normalize() if intraday_day is not None else panel.last_date()
         intr = self._frame("select ticker, ts, open, high, low, close, volume from prices_intraday "
                            "where ts >= %s and ts < %s", (last.to_pydatetime(), (last + pd.Timedelta(days=1)).to_pydatetime()))
