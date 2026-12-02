@@ -1,0 +1,129 @@
+"""The pack's page-only `display` section (mca.display): hidden from the model and from the brief's checks."""
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from mca import display
+from mca.brief import numbers, writer
+
+
+@pytest.fixture(scope="module")
+def result(day_results, plants):
+    return day_results[plants.chip_crash]
+
+
+@pytest.fixture(scope="module")
+def pack(result):
+    return result.data_pack()
+
+
+def _without(pack):
+    return {k: v for k, v in pack.items() if k != "display"}
+
+
+def test_the_pack_carries_a_display_section(pack):
+    d = pack["display"]
+    assert set(d) == {"version", "glance", "names", "unnamed"} and d["version"] == display.VERSION
+    assert [r["id"] for r in d["glance"]["rows"]] == [g[0] for g in display.GLANCE]
+    assert d["glance"]["window"] == display.WINDOW
+
+
+@pytest.mark.parametrize("explainers", [False, True])
+def test_display_changes_no_request_body(pack, explainers):
+    old = _without(pack)
+    assert writer.model_view(pack, explainers) == writer.model_view(old, explainers)
+    assert writer.research_pack(pack, explainers) == writer.research_pack(old, explainers)
+    for req in (writer.research_request, writer.write_request):
+        assert (json.dumps(req(pack, explainers=explainers), sort_keys=True)
+                == json.dumps(req(old, explainers=explainers), sort_keys=True))
+
+
+def test_display_changes_no_number_or_name_the_brief_is_checked_against(pack):
+    old = _without(pack)
+    assert numbers.pack_values(pack) == numbers.pack_values(old)
+    assert numbers.pack_names(pack) == numbers.pack_names(old)
+
+
+def test_a_pack_without_display_still_reads(result):
+    res = result.__class__(**{**result.__dict__, "display_glance": {}})
+    old = res.data_pack()
+    assert "display" not in old and numbers.pack_values(old) and writer.model_view(old)
+
+
+def test_glance_rows_carry_their_units_and_the_pack_yardstick(pack, panel, plants):
+    rows = {r["id"]: r for r in pack["display"]["glance"]["rows"]}
+    day = pd.Timestamp(plants.chip_crash)
+    spy = rows["SPY"]
+    rets = panel.close["SPY"].pct_change()
+    assert spy["change"] == pytest.approx(rets.loc[day] * 100, abs=1e-3) and spy["change_units"] == "%"
+    assert spy["level"] == pytest.approx(panel.close.at[day, "SPY"], abs=1e-4) and spy["level_units"] == "price"
+    assert spy["observed"] == str(day.date()) and spy["stale"] is False and spy["name"] == "S&P 500 (SPY)"
+    assert spy["n_history"] and spy["history_since"] and 0 <= spy["percentile"] <= 1
+    two = rows["DGS2"]
+    s = panel.macro_series("DGS2").loc[:day].dropna()
+    assert two["change_units"] == "bp" and two["change"] == pytest.approx((s.iloc[-1] - s.iloc[-2]) * 100, abs=0.01)
+    assert rows["VIX"]["change_units"] == "points" and rows["2s10s"]["level_units"] == "% points"
+    credit = rows["HYG-IEF"]
+    assert credit["level"] is None and credit["change_units"] == "percentage points"
+    assert credit["context"]["series"] == display.CREDIT_CONTEXT and credit["context"]["observed"]
+
+
+def test_a_series_not_yet_published_is_marked_stale_with_its_own_date(panel, plants):
+    day = pd.Timestamp(plants.chip_crash)
+    s = panel.macro_series("DGS10").loc[:day].copy()
+    s.iloc[-1] = np.nan
+    row = display._dated(s, day, "yield")
+    assert row["stale"] is True and row["observed"] < str(day.date())
+    assert display._dated(s.iloc[:1], day, "yield") == {"missing": "only one value stored"}
+
+
+def test_a_fund_with_no_return_that_day_is_missing_not_zero(panel, plants):
+    day = pd.Timestamp(plants.chip_crash)
+    rets = panel.close.pct_change()
+    rets.loc[day, "GLD"] = np.nan
+    row = display._row(panel, rets, day, "GLD", "fund", "Gold (GLD)")
+    assert row["change"] is None and row["z"] is None and "missing" in row
+
+
+def test_names_cover_every_id_or_list_it_as_unnamed(pack):
+    d = pack["display"]
+    ids = display.ids_in(pack) | {r["id"] for r in d["glance"]["rows"]}
+    assert set(d["names"]) | set(d["unnamed"]) == ids and not set(d["names"]) & set(d["unnamed"])
+    assert all(n and n != i for i, n in d["names"].items())
+
+
+def test_name_forms():
+    book = {"NVDA": "NVIDIA", "SPY": "S&P 500 (SPY)", "CPIAUCSL": "CPI, m/m"}
+    assert display.name_of("event:CPIAUCSL", book) == "CPI, m/m"
+    assert display.name_of("EARNINGS:NVDA", book) == "NVIDIA (NVDA) results"
+    assert display.name_of("EARNINGS:ZZZ", book) is None
+    assert display.name_of("topic:tariffs", book) == "News volume: tariffs"
+    assert display.name_of("SPY:200d", book) == "S&P 500 (SPY), distance from its 200-day average"
+    assert display.name_of("NVDA|SPY", book) == "NVIDIA against S&P 500 (SPY)"
+    assert display.name_of("NVDA|ZZZ", book) is None
+    assert display.name_of("market:breadth", book) == "Market breadth"
+
+
+def test_a_name_that_is_the_id_is_unnamed_and_held_back_names_count():
+    glance = {"rows": []}
+    pack = {"cards": [{"subject": "AAA"}, {"subject": "BBB"}], "held_back_names": {"BBB": "Bee Corp"}}
+    d = display.section(glance, {"AAA": "AAA"}, pack)
+    assert d["unnamed"] == ["AAA"] and d["names"] == {"BBB": "Bee Corp"}
+
+
+def test_series_rows_name_their_series():
+    pack = {"conditions": {"rows": [{"series": "XYZ", "name": "Some spread"}]}}
+    assert display.section({"rows": []}, {}, pack)["names"] == {"XYZ": "Some spread"}
+
+
+def test_vix_and_the_stored_fred_series_are_named(pack):
+    from mca.panel import MACRO_SERIES
+    d = pack["display"]
+    assert d["names"]["VIX"] == "VIX (CBOE Volatility Index)"
+    ids = display.ids_in(pack) | {r["id"] for r in d["glance"]["rows"]}
+    assert {i for i in ids if i in MACRO_SERIES} and not {i for i in d["unnamed"] if i in MACRO_SERIES}
+    assert display.name_book(display.Panel(close=pd.DataFrame(), volume=pd.DataFrame(), macro=pd.DataFrame(),
+                                           meta=pd.DataFrame()))["SOFR"] == MACRO_SERIES["SOFR"]

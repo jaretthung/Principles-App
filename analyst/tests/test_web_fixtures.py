@@ -58,7 +58,11 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "V5_OUT", tmp_path / "rendered-briefs-v5.json")
     monkeypatch.setattr(mod, "LIBRARY_OUT", tmp_path / "library.json")
     monkeypatch.setattr(mod, "INDUSTRIES_OUT", tmp_path / "industries.json")
+    retimes = FIXTURE.parent / "brief-retimes.json"
+    (tmp_path / "brief-retimes.json").write_text(retimes.read_text())
+    monkeypatch.setattr(mod, "RETIMES", tmp_path / "brief-retimes.json")
     mod.main()
+    _check_retimes(mod, retimes.read_text(), json.loads(FIXTURE.read_text()))
     _check_industries(json.loads((FIXTURE.parent / "industries.json").read_text()),
                       json.loads((tmp_path / "industries.json").read_text()), json.loads(FIXTURE.read_text()))
     _check_library(json.loads((FIXTURE.parent / "library.json").read_text()),
@@ -151,6 +155,22 @@ def test_mask_hashes_checks_form_and_dates():
     found = _mask_hashes(doc)
     assert found == [("2024-10-11", "sha256:" + "a" * 64)] * 2
     assert doc["briefs"][0]["pack_hash"] == doc["briefs"][0]["rendered"]["pack_hash"] == "<hash>"
+
+
+def _check_retimes(mod, committed: str, briefs: dict):
+    """web/fixtures/brief-retimes.json follows the pack: each row retimed against its day's pack carries that
+    day's committed briefs.json pack_hash (the hash the page reads), the other-pack row keeps its own, and
+    make_fixtures rewrites nothing else in the file."""
+    hashes = {b["date"]: b["pack_hash"] for b in briefs["briefs"]}
+    rows = json.loads(committed)["rows"]
+    pinned = [r for r in rows if r["pack_hash"] != mod.OTHER_PACK]
+    assert pinned and all(r["pack_hash"] == hashes[r["date"]] for r in pinned), "brief-retimes.json is stale"
+    assert any(r["pack_hash"] == mod.OTHER_PACK for r in rows)
+    assert mod.retimes_following(committed, hashes) == committed
+    moved = mod.retimes_following(committed, {d: "sha256:" + "1" * 64 for d in hashes})
+    assert [r["pack_hash"] for r in json.loads(moved)["rows"]] == [
+        r["pack_hash"] if r["pack_hash"] == mod.OTHER_PACK else "sha256:" + "1" * 64 for r in rows]
+    assert len(moved) == len(committed)
 
 
 def _check_industries(committed, fresh, briefs):

@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from . import clock, conditions, explainers, surprises
+from . import clock, conditions, display, explainers, surprises
 from .config import Settings
 from .panel import Panel
 from .stats import (analogs, benchmark, candidates, checks, comovement, decompose, events, features, flags,
@@ -83,10 +83,13 @@ class DailyResult:
     conditions: dict = field(default_factory=dict)
     surprises: dict = field(default_factory=dict)   # surprises.py: the day's releases; the daily run fills them
     event_explainers: dict = field(default_factory=dict)   # explainers.py: rebuilt when the surprises are
+    # display.py: the page-only glance, and the names known before the pack is assembled (`display` in the pack).
+    display_glance: dict = field(default_factory=dict)
+    names_book: dict = field(default_factory=dict)
 
     def data_pack(self) -> dict[str, Any]:
-        """Everything the brief may cite, JSON-safe."""
-        return clean({
+        """Everything the brief may cite, JSON-safe, and the page-only `display` section."""
+        pack = clean({
             "date": self.date.date().isoformat(),
             "chance": {
                 "tests": self.chance.tests, "flags": self.chance.flags,
@@ -125,6 +128,9 @@ class DailyResult:
             "event_explainers": self.event_explainers,
             "surprises": self.surprises,
         })
+        if self.display_glance:      # page only (writer.NOT_FOR_MODEL_TOP); packs from before display/1 have none
+            pack["display"] = clean(display.section(self.display_glance, self.names_book, pack))
+        return pack
 
 
 def _glance(p: Panel, rets: pd.DataFrame, asof) -> list[dict]:
@@ -463,6 +469,11 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
     except Exception as e:  # noqa: BLE001 - as above
         result.conditions = {"label": conditions.LABEL, "blocks": [], "missing": [],
                              "error": f"{type(e).__name__}: {e}"[:200]}
+    try:
+        result.display_glance = display.glance(p, rets, asof)
+    except Exception as e:  # noqa: BLE001 - as above
+        result.display_glance = {"window": display.WINDOW, "rows": [], "error": f"{type(e).__name__}: {e}"[:200]}
+    result.names_book = display.name_book(p)
     try:
         result.surprises = surprises.build(asof, result.events_today, None)
     except Exception as e:  # noqa: BLE001 - as above
