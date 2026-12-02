@@ -639,7 +639,7 @@ def cmd_write(a, s):
         return cmd_write_send(a, s)
     if a.nightly:
         return cmd_write_nightly(a, s)
-    if a.template:
+    if getattr(a, "template", False):
         return cmd_write_template(a, s)
     if not a.dry_run:
         print("Give --dry-run (build and estimate, sends nothing) or --send (one day, paid; manual workflow only).")
