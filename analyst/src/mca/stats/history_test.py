@@ -320,6 +320,7 @@ class Cases:
     known: pd.Series
     dates: pd.DatetimeIndex  # triggers kept after min_gap, window closed
     pending: pd.DatetimeIndex
+    stretched: dict | None = None   # extended only: trigger -> reason, a window over more than h + 2 sessions
 
 
 def _cases(panel: Panel, spec: dict, asof=None, labels: list[dict] | None = None, extended: bool = False,
@@ -357,6 +358,18 @@ def _cases(panel: Panel, spec: dict, asof=None, labels: list[dict] | None = None
                 raise SpecError(f"no price history for benchmark '{bench}'")
             fr = fr - forward_returns(p.close[bench], h)
         fr = fr.reindex(p.dates)
+        if extended:
+            # A window counted over a fund's own closes stretches past a missing one. One missing close is
+            # tolerated; a window over more than h + 2 sessions (a halt or a hole in the provider's closes) is
+            # not scored (the reviewer, 2026-12-02). run() keeps its rule.
+            stretched = {}
+            for t in [tgt] + ([bench] if bench else []):
+                pos = pd.Series(np.arange(len(p.dates)), index=p.dates)[p.close[t].reindex(p.dates).notna()]
+                span = pos.shift(-h) - pos
+                for d, n in span[span > h + 2].items():
+                    stretched.setdefault(d, f"the {t} window covers {int(n)} sessions for {h} closes (a halt or "
+                                            "a gap in the provider's closes)")
+            fr[list(stretched)] = np.nan
     known = fr.notna()
     if spec.get("start"):
         known &= p.dates >= pd.Timestamp(spec["start"])
@@ -364,7 +377,8 @@ def _cases(panel: Panel, spec: dict, asof=None, labels: list[dict] | None = None
     dates = trigger_dates(mask & known, spec.get("min_gap", h))
     end = h - 1 if prior else h
     pending = trigger_dates(mask & ~known & (p.dates >= p.dates[max(0, len(p.dates) - max(end, 1))]), 1)
-    return Cases(p, spec, res, mask, evaluable, fr, known, dates, pending)
+    return Cases(p, spec, res, mask, evaluable, fr, known, dates, pending,
+                 stretched if extended and not prior and not tgt.startswith("macro:") else None)
 
 
 def cases(panel: Panel, spec: dict, asof=None, labels: list[dict] | None = None,

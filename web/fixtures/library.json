@@ -1107,173 +1107,6 @@
    "superseded_by": null
   },
   {
-   "id": "real_yields_up_gold_down",
-   "version": 1,
-   "kind": "forward",
-   "theme": "rates_policy",
-   "target_label": "GLD",
-   "statement": "After a sharp rise in real yields, gold falls over the following month.",
-   "claim": "Claim: After a sharp rise in real yields, gold falls over the following month.",
-   "fails_when": "When central-bank buying or a geopolitical shock drives gold, it can rise together with real yields.",
-   "chain": {
-    "event": null,
-    "chain_if": null,
-    "steps": [
-     {
-      "text": "Real (inflation-protected) 10-year yields rise",
-      "instrument": "DFII10",
-      "sign": 1
-     },
-     {
-      "text": "Holding gold, which pays nothing, costs more in forgone real interest",
-      "instrument": null,
-      "sign": 0
-     },
-     {
-      "text": "Gold falls",
-      "instrument": "GLD",
-      "sign": -1
-     }
-    ]
-   },
-   "test_spec": {
-    "conditions": [
-     {
-      "series": "macro_chg_20d_bp:DFII10",
-      "op": ">=",
-      "value": 25
-     }
-    ],
-    "target": "GLD",
-    "horizon": 20,
-    "expect": "down"
-   },
-   "display": null,
-   "spec_text": "10-year real yield (TIPS) rose 25 bp or more over 20 sessions → GLD lower over the next 20 sessions",
-   "units": "%",
-   "regimes": [
-    "policy",
-    "curve",
-    "credit",
-    "inflation"
-   ],
-   "added": "2022-06-30",
-   "note": null,
-   "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
-    "base_label": "all sessions with data",
-    "asof": "2022-06-30",
-    "n": 25,
-    "hits": 15,
-    "hit_rate": 0.6,
-    "too_few": false,
-    "median": -0.7498,
-    "p25": -4.8985,
-    "p75": 0.7983,
-    "base_n": 3219,
-    "base_rate": 0.4905,
-    "base_median": 0.0643,
-    "p_value_vs_base": 0.1855,
-    "unscored": [],
-    "first_case": "2010-04-07",
-    "last_case": "2022-02-15",
-    "by_regime": {
-     "policy": [
-      {
-       "id": "hikes_priced",
-       "label": "hikes priced",
-       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
-       "n": 25,
-       "too_few": false,
-       "hit_rate": 0.6,
-       "median": -0.7498
-      },
-      {
-       "id": "flat",
-       "label": "no move priced",
-       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
-       "n": 0,
-       "too_few": true,
-       "hit_rate": null,
-       "median": null
-      },
-      {
-       "id": "cuts_priced",
-       "label": "cuts priced",
-       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
-       "n": 0,
-       "too_few": true,
-       "hit_rate": null,
-       "median": null
-      }
-     ],
-     "curve": [
-      {
-       "id": "inverted",
-       "label": "curve inverted",
-       "detail": "curve inverted (10-year below 2-year)",
-       "n": 0,
-       "too_few": true,
-       "hit_rate": null,
-       "median": null
-      },
-      {
-       "id": "normal",
-       "label": "curve not inverted",
-       "detail": "curve not inverted",
-       "n": 25,
-       "too_few": false,
-       "hit_rate": 0.6,
-       "median": -0.7498
-      }
-     ],
-     "credit": [
-      {
-       "id": "credit_tight",
-       "label": "credit tight",
-       "detail": "credit tight (HYG/IEF above its 1-year median)",
-       "n": 17,
-       "too_few": true,
-       "hit_rate": null,
-       "median": null
-      },
-      {
-       "id": "credit_wide",
-       "label": "credit wide",
-       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
-       "n": 7,
-       "too_few": true,
-       "hit_rate": null,
-       "median": null
-      }
-     ],
-     "inflation": [
-      {
-       "id": "breakeven_above_2_5",
-       "label": "breakeven above 2.5%",
-       "detail": "10-year breakeven above 2.5%",
-       "n": 0,
-       "too_few": true,
-       "hit_rate": null,
-       "median": null
-      },
-      {
-       "id": "breakeven_at_or_below_2_5",
-       "label": "breakeven 2.5% or below",
-       "detail": "10-year breakeven at or below 2.5%",
-       "n": 25,
-       "too_few": false,
-       "hit_rate": 0.6,
-       "median": -0.7498
-      }
-     ]
-    },
-    "note": null
-   },
-   "history_error": null,
-   "superseded_by": null
-  },
-  {
    "id": "real_yields_up_igv_under",
    "version": 1,
    "kind": "forward",
@@ -8983,7 +8816,15 @@
       }
      }
     ],
-    "missing": []
+    "missing": [
+     {
+      "id": "real_yields_up_gold_down",
+      "statement": "After a sharp rise in real yields, gold falls over the following month.",
+      "theme": "rates_policy",
+      "target_label": "GLD",
+      "reason": "history not backfilled yet: DFII10 starts 2010-01-04, expected 2003-01-02; GLD starts 2010-01-04, expected 2004-11-18; DGS2 starts 2010-01-04, expected 1996-01-01; DFEDTAR not stored, expected from 1996-01-01; DFEDTARU starts 2010-01-04, expected 2008-12-16; DFEDTARL starts 2010-01-04, expected 2008-12-16; T10Y2Y starts 2010-01-04, expected 1996-01-01; HYG starts 2010-01-04, expected 2007-04-11; IEF starts 2010-01-04, expected 2002-07-30; T10YIE starts 2010-01-04, expected 2003-01-02"
+     }
+    ]
    },
    "computed_at": "2024-12-03T22:41:07Z"
   }

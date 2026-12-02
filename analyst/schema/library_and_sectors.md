@@ -469,9 +469,16 @@ latest `library_board` row.
                   "note": "cannot be scored on our history (about 4 recessions since 1990)"}
     }
   ],
-  "missing": [{"id": "real_yields_up_gold_down", "reason": "DFII10 not stored yet"}]
+  "missing": [{"id": "real_yields_up_gold_down",
+               "statement": "After a sharp rise in real yields, gold falls over the following month.",
+               "theme": "rates_policy", "target_label": "GLD",
+               "reason": "history not backfilled yet: DFII10 starts 2010-01-04, expected 2003-01-02; ..."}]
 }
 ```
+
+Each `missing` item carries the entry's `statement`, `theme` and `target_label` from library.toml, so the page can
+show "Claim: … — not scored yet: <reason>". An entry is listed once. Its reason is the freeze guard's when the
+guard kept it out of `library_versions` tonight; otherwise it is the error that stopped its row.
 
 Null rules:
 
@@ -783,8 +790,44 @@ The planner moved these into the (iii)+(iv) push, so the migration draft and the
      and DFII10, SAHMREALTIME and DFEDTAR (3 FRED calls). Stored values are never changed.
   3. `firstprints`, then `firstprints --write`: ALFRED, one request per series per year from 1996, so about 31 × 4
      free calls. Stored ones are kept.
-  4. `library-versions`, then `library-versions --write`. Each version's history is frozen at `added` and written
-     once, so this runs only after steps 2 and 3. It is never nightly. It also sets `superseded_by` on an older
-     version when a newer one is added.
+  4. `library-versions`, then `library-versions --write`. No provider calls. Each version's history is frozen at
+     `added` and written once. The dry run shows which entries would freeze and which still wait. It also sets
+     `superseded_by` on an older version when a newer one is added.
 - **Before the backfills,** the nightly boards still write. Entries whose series are not stored yet (the surprise
   entries, the JETS, KRE and XHB targets) are listed under the board's `missing`.
+
+### The reviewer's four items (2026-12-02), with step (v)
+
+1. **Evaluable span** (`library.span_start`, `in_span`). A firing before the target's or benchmark's first valid close
+   (plus one session for the prior close) is not a case at all, so it is neither scored nor unscored. JETS, listed
+   2017-10-02, has no unscored slots before then.
+2. **Stretched windows** (`history_test`, extended path only). A close window that covers more than h+2 panel
+   sessions for h closes is unscored, with the reason "the {t} window covers {n} sessions for {h} closes (a halt or
+   a gap in the provider's closes)". A single missing close (h+1) is still scored, as before. The owner's `run()`
+   is unchanged: the golden outputs are byte-equal.
+3. **The freeze guard** (`library.freeze_refusal`, `depth_gaps`). A forward version is frozen, nightly or by hand,
+   only when every series its history reads reaches back to its expected start:
+   - **Close and macro series:** from `DEPTH_FLOOR` (1996-01-01), or from the series' own first day if that is
+     later (`FIRST_DATES`: fund inceptions; DFII10 and T10YIE from 2003-01-02; DFEDTARU and DFEDTARL from
+     2008-12-16). The tolerance is 10 days.
+   - **DFEDTAR:** needed from the floor, and only when the floor is before 2008-12-16, the day it ended.
+   - **First prints:** from `FIRST_PRINT_FLOOR` (1996-01-01). The tolerance is 62 days, one monthly release.
+   - **What a series is read for:** its conditions, target, benchmark and regime blocks (`stored_series`). VIX is
+     the close if it is stored, otherwise VIXCLS.
+
+   An entry that fails gets no row that night. It is listed in the board's `missing` as "history not backfilled
+   yet: <series> starts <date>, expected <date>" (or "<series> not stored, expected from <date>"). Nothing is ever
+   frozen partly. Trackers and slow entries have no history to freeze and are written at once.
+
+   The nightly step runs this before the library board (`done["library_versions"]`), so the versions appear on
+   their own once steps 2 and 3 are written. If the live store is shallower than the table expects, nothing freezes
+   and the board says why. That is a safe failure, and the table changes only in a reviewed commit.
+4. **A malformed re-fetch** of an industry fund (any exception, not only SourceError) is recorded as a failed
+   re-fetch, and the fund shows `basis_stale`. It never raises out of the save. For a pack name, anything other
+   than a SourceError still raises.
+
+### How `added` is set
+
+`added` stays the pre-registration close (2026-12-02 for the first entries) and is never moved. The freeze is
+computed later from data up to `added` only, and only once the depth check passes. Counting the days between
+`added` and the freeze as in-sample would mislabel days that are genuinely out of sample.

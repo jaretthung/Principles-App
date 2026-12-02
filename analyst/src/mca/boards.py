@@ -2,16 +2,20 @@
 
 Nightly, `mca boards --today DAY`, last of the work (after retime): for a day saved complete, the day's first
 prints are appended from the pack's own surprise table (no extra request), then the principles board and the
-industries board are each written once for (day, pack_hash). Each part is isolated: one failing is logged and the
-others still run. Nothing here touches the pack, its hash, the brief or the save's exit status; no model is called.
+industries board are each written once for (day, pack_hash). A library version not stored yet is frozen that night
+only if each of its own series reaches back to its expected start (library.freeze_refusal); until then it is
+listed in the board's `missing` with the reason, and nothing is frozen early. Each part is isolated: one failing is
+logged and the others still run. Nothing here touches the pack, its hash, the brief or the save's exit status; no
+model is called.
 
 By hand, dispatched by the planner (manual.yml):
 - `industry-history [--write]`: the 16 industry funds' lookup rows and full price history (16 EODHD calls), and the
   full FRED history of DFII10, SAHMREALTIME and DFEDTAR (3 calls). Stored values are never changed.
 - `firstprints [--write] [--start YYYY-MM-DD]`: the first prints of the library's surprise series from ALFRED, one
   request per series per year. Stored ones are kept.
-- `library-versions [--write]`: library_versions rows, each history frozen at its `added`. Run after both
-  backfills: a version is written once, so a history computed before them would stay short for good.
+- `library-versions [--write]`: library_versions rows, each history frozen at its `added`, with the same depth
+  check as the nightly step (an entry that fails it is refused and listed). The nightly step does the same work;
+  this task shows, before any freeze, which entries would freeze and which wait.
 - `probe-industries --day D`: one bulk request; whether each fund has a row dated D. Writes nothing.
 """
 
@@ -61,7 +65,8 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
 
     issues = issues if issues is not None else []
     day = pd.Timestamp(day).date()
-    done: dict = {"day": str(day), "first_prints": 0, "library_board": None, "industry_board": None}
+    done: dict = {"day": str(day), "first_prints": 0, "library_versions": None, "library_board": None,
+                  "industry_board": None}
     if not store.has_library_tables():
         log_fn("boards: the library tables are not there yet (migration 1400); nothing done")
         return done | {"note": "no tables"}
@@ -91,9 +96,15 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
         log_fn(f"boards {day}: the day is not in the stored prices; nothing written")
         return done | {"note": "day not in prices"}
 
+    fps = store.stored_first_prints()
+    refused: dict[str, str] = {}
+    # A version not stored yet is frozen tonight only if its own series reach back far enough; otherwise it waits,
+    # and the board says why (no partial freeze, ever).
+    done["library_versions"] = part("library versions", lambda: len(
+        library_versions(store, write=True, log_fn=log_fn, panel=panel.asof(asof), fps=fps, refused=refused)))
+
     def lib():
-        entries = library.load()
-        b = library.board(entries, panel.asof(asof), h, store.stored_first_prints())
+        b = library.board(library.load(), panel.asof(asof), h, fps, refused=refused)
         return store.save_board("library_board", {"date": day, "pack_hash": h, "version": library.VERSION,
                                                   "board": b})
 
@@ -104,7 +115,8 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
 
     done["library_board"] = part("library board", lib)
     done["industry_board"] = part("industry board", ind)
-    log_fn(f"boards {day}: first prints +{done['first_prints']}; library board "
+    log_fn(f"boards {day}: first prints +{done['first_prints']}; library versions +{done['library_versions']}; "
+           f"library board "
            f"{_said(done['library_board'])}; industry board {_said(done['industry_board'])}")
     return done
 
@@ -116,16 +128,24 @@ def _said(v) -> str:
 # ---------------------------------------------------------------- one-off tasks, by hand
 
 
-def library_versions(store: Store, write: bool = False, log_fn=print) -> list[dict]:
+def library_versions(store: Store, write: bool = False, log_fn=print, panel=None, fps=None,
+                     refused: dict | None = None) -> list[dict]:
     """The version rows not yet stored (each history frozen at `added`), and superseded_by set on older versions.
-    Writes only with `write`. Returns the new rows."""
+    Writes only with `write`. Returns the new rows. An entry whose own series do not yet reach back to their
+    expected start (library.freeze_refusal) gets no row, now or in a dry run: its reason goes to `refused`."""
     entries = library.load()
     stored = store.stored_library_versions()
-    panel = store.load_panel(industry=True)
-    fps = store.stored_first_prints()
+    panel = panel if panel is not None else store.load_panel(industry=True)
+    fps = fps if fps is not None else store.stored_first_prints()
+    refused = refused if refused is not None else {}
     new = []
     for e in library.current(entries):
         if (e["id"], int(e["version"])) in stored:
+            continue
+        why = library.freeze_refusal(e, panel, fps)
+        if why:
+            refused[e["id"]] = why
+            log_fn(f"  {e['id']} v{e['version']}: not frozen: {why}")
             continue
         row = library.version_row(e, entries, panel, fps) | {"engine_version": library.VERSION}
         new.append(row)
@@ -139,7 +159,8 @@ def library_versions(store: Store, write: bool = False, log_fn=print) -> list[di
             later = [w for (j, w) in keys if j == i and w > v]
             if later:
                 store.supersede_library_version(i, v, min(later))
-    log_fn(f"library-versions: {len(new)} new version(s)" + ("" if write else " (dry run: nothing written)"))
+    log_fn(f"library-versions: {len(new)} new version(s), {len(refused)} not backfilled yet"
+           + ("" if write else " (dry run: nothing written)"))
     return new
 
 

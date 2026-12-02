@@ -328,12 +328,39 @@ def chain_dates(c: history_test.Cases, within: pd.Series | None = None) -> pd.Da
     spec, p = c.spec, c.panel
     end = spec["horizon"] - (1 if spec.get("window_from") == "prior_close" else 0)
     closed = pd.Series(np.arange(len(p.dates)) + end <= len(p.dates) - 1, index=p.dates)
-    m = c.mask & closed
+    m = c.mask & closed & in_span(p, spec)
     if spec.get("start"):
         m &= p.dates >= pd.Timestamp(spec["start"])
     if within is not None:
         m &= within
     return trigger_dates(m, spec.get("min_gap", spec["horizon"]))
+
+
+def span_start(p: Panel, spec: dict) -> pd.Timestamp | None:
+    """The first close a window may start at: the target's (and the benchmark's) first stored value. Before it a
+    firing is no case and holds no slot (the reviewer, 2026-12-02: a fund listed in 2015 must not turn nine years
+    of firings into `unscored`). None when the target has no value at all."""
+    firsts = []
+    for name in [spec["target"]] + ([spec["benchmark"]] if spec.get("benchmark") else []):
+        if name.startswith("macro:"):
+            sid = name.split(":", 1)[1]
+            s = p.macro[sid] if sid in p.macro.columns else pd.Series(dtype=float)
+        else:
+            s = p.close[name] if name in p.close.columns else pd.Series(dtype=float)
+        f = s.reindex(p.dates).first_valid_index()
+        if f is None:
+            return None
+        firsts.append(f)
+    return max(firsts)
+
+
+def in_span(p: Panel, spec: dict) -> pd.Series:
+    """Triggers whose window starts on or after span_start (a prior_close window starts the session before)."""
+    first = span_start(p, spec)
+    if first is None:
+        return pd.Series(False, index=p.dates)
+    i = p.dates.get_loc(first) + (1 if spec.get("window_from") == "prior_close" else 0)
+    return pd.Series(np.arange(len(p.dates)) >= i, index=p.dates)
 
 
 def _unscored_reason(p: Panel, spec: dict, d: pd.Timestamp) -> str:
@@ -374,7 +401,8 @@ def panel_card(c: history_test.Cases, cases_at: pd.DatetimeIndex, base_mask: pd.
         pv = round(float(sps.binomtest(card["hits"], card["n"], card["base_rate"], alternative="greater").pvalue), 4)
     card["p_value_vs_base"] = pv
     kept = case_vals.dropna()
-    card["unscored"] = [{"date": d.date().isoformat(), "reason": _unscored_reason(p, spec, d)}
+    why = c.stretched or {}
+    card["unscored"] = [{"date": d.date().isoformat(), "reason": why.get(d) or _unscored_reason(p, spec, d)}
                         for d in case_vals.index[case_vals.isna()]]
     card["first_case"] = kept.index[0].date().isoformat() if len(kept) else None
     card["last_case"] = kept.index[-1].date().isoformat() if len(kept) else None
@@ -564,6 +592,102 @@ def reading(e: dict, p: Panel) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- the freeze guard
+#
+# A version's history is frozen once (library_versions is written once), so it is never computed on a short store.
+# Each entry's own series must reach back to its expected first date (the reviewer, 2026-12-02). The stored history
+# starts at DEPTH_FLOOR (bootstrap: 30 years before 2026) or at the series' first day, whichever is later. A wrong
+# date here can only delay a freeze (the entry shows "history not backfilled yet"); it never lets one through early.
+DEPTH_FLOOR = "1996-01-01"
+DEPTH_TOLERANCE_DAYS = 10          # a listing a few sessions after the nominal date, or the floor's first session
+FIRST_PRINT_FLOOR = "1996-01-01"   # boards.FIRST_PRINT_START: the ALFRED backfill's first year
+FIRST_PRINT_TOLERANCE_DAYS = 62    # a monthly series' first release in the backfill's first year can be in February
+FIRST_DATES = {
+    # Funds: first trading day (EODHD history may start a few sessions later).
+    "SPY": "1993-01-29", "IWM": "2000-05-26", "XLE": "1998-12-22", "XLU": "1998-12-22", "XLY": "1998-12-22",
+    "XLP": "1998-12-22", "IGV": "2001-07-13", "SMH": "2000-06-05", "IEF": "2002-07-30", "GLD": "2004-11-18",
+    "XHB": "2006-02-06", "USO": "2006-04-10", "KRE": "2006-06-22", "DBA": "2007-01-05", "UUP": "2007-02-20",
+    "HYG": "2007-04-11", "CPER": "2011-11-15", "JETS": "2015-04-30",
+    # FRED: the series' first observation where it is after the floor.
+    "DFII10": "2003-01-02", "T10YIE": "2003-01-02", "DFEDTARU": "2008-12-16", "DFEDTARL": "2008-12-16",
+}
+# What each regime block reads (BUCKETS); its history is frozen with the version too.
+RANGE_START = "2008-12-16"      # the first day of the funds target range (DFEDTAR ended the day before)
+REGIME_SERIES = {"policy": ["macro:DGS2", "macro:DFEDTAR", "macro:DFEDTARU", "macro:DFEDTARL"],
+                 "curve": ["macro:T10Y2Y"], "credit": ["close:HYG", "close:IEF"], "inflation": ["macro:T10YIE"]}
+FEATURE_SERIES = {"curve_chg_20d_bp": ["macro:DGS10", "macro:DGS2"], "y10_chg_20d_bp": ["macro:DGS10"],
+                  "vix_chg_1d": ["vix:VIX"]}     # Panel.vix(): the VIX price feed if stored, else FRED's VIXCLS
+
+
+def stored_series(e: dict) -> list[str]:
+    """Every stored series a forward entry's frozen history reads, as "close:T", "macro:SID" or "first_print:SID"."""
+    spec = e["test_spec"]
+    out = []
+    for cond in spec["conditions"]:
+        kind, _, arg = cond["series"].partition(":")
+        if kind == "surprise":
+            out.append(f"first_print:{arg}")
+        elif kind == "feature":
+            out += FEATURE_SERIES[arg]
+        elif kind.startswith("macro"):
+            out.append(f"macro:{arg}")
+        else:                                   # return_Nd:T, ratio_chg_Nd:A/B
+            out += [f"close:{t}" for t in arg.split("/")]
+    for name in [spec["target"]] + ([spec["benchmark"]] if spec.get("benchmark") else []):
+        out.append(name if name.startswith("macro:") else f"close:{name}")
+    for block in e.get("regimes", []):
+        out += REGIME_SERIES[block]
+    return list(dict.fromkeys(out))
+
+
+def expected_start(series: str) -> pd.Timestamp:
+    kind, _, sid = series.partition(":")
+    if kind == "first_print":
+        return pd.Timestamp(FIRST_PRINT_FLOOR)
+    if sid == "DFEDTAR":                        # ended 2008-12-15: needed from the floor, not after
+        return pd.Timestamp(DEPTH_FLOOR)
+    return max(pd.Timestamp(DEPTH_FLOOR), pd.Timestamp(FIRST_DATES.get(sid, DEPTH_FLOOR)))
+
+
+def depth_gaps(e: dict, p: Panel, first_prints: dict | None) -> list[str]:
+    """Why `e`'s history may not be frozen yet: each series that does not reach back to its expected start, as
+    "<series> starts <date>, expected <date>" (or "not stored"). Empty when the freeze may go ahead."""
+    gaps = []
+    for name in stored_series(e):
+        kind, _, sid = name.partition(":")
+        if sid == "DFEDTAR" and pd.Timestamp(DEPTH_FLOOR) >= pd.Timestamp(RANGE_START):
+            continue                            # the single target ended before the floor: nothing to reach back to
+        if kind == "first_print":
+            fp = (first_prints or {}).get(sid)
+            first = pd.Timestamp(fp["released"].min()) if fp is not None and len(fp) else None
+            tol = FIRST_PRINT_TOLERANCE_DAYS
+        else:
+            if kind == "vix":
+                kind, sid = ("close", "VIX") if p.has("VIX") else ("macro", "VIXCLS")
+            frame = p.macro if kind == "macro" else p.close
+            s = frame[sid].dropna() if sid in frame.columns else pd.Series(dtype=float)
+            first = s.index.min() if len(s) else None
+            tol = DEPTH_TOLERANCE_DAYS
+        want = expected_start(name)
+        if first is None:
+            gaps.append(f"{sid}{' first prints' if kind == 'first_print' else ''} not stored, expected from {want.date()}")
+        elif first > want + pd.Timedelta(days=tol):
+            gaps.append(f"{sid}{' first prints' if kind == 'first_print' else ''} starts {first.date()}, "
+                        f"expected {want.date()}")
+    return gaps
+
+
+def freeze_refusal(e: dict, p: Panel, first_prints: dict | None) -> str | None:
+    """None when `e`'s version row may be written tonight; else the board's reason. A tracker or slow entry has no
+    history to freeze."""
+    if e["kind"] != "forward":
+        return None
+    if pd.Timestamp(e["added"]) > p.last_date():
+        return f"added {pd.Timestamp(e['added']).date()} is after the last stored close"
+    gaps = depth_gaps(e, p, first_prints)
+    return f"history not backfilled yet: {'; '.join(gaps)}" if gaps else None
+
+
 def version_row(e: dict, entries: list[dict], p: Panel, first_prints=None, labels=None) -> dict:
     """A library_versions row: the definition and (forward) its frozen in-sample history."""
     row = {"id": e["id"], "version": e["version"], "kind": e["kind"], "theme": e["theme"],
@@ -582,8 +706,17 @@ def version_row(e: dict, entries: list[dict], p: Panel, first_prints=None, label
     return row
 
 
-def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labels=None) -> dict:
-    """The library_board document for the panel's last close."""
+def missing_entry(e: dict, reason: str) -> dict:
+    """A `missing` item: the entry's own words from library.toml with the reason, so the page can show
+    "Claim: … — not scored yet: <reason>" (the front end, 2026-12-02)."""
+    return {"id": e["id"], "statement": e["statement"], "theme": e["theme"],
+            "target_label": labels_of(e)["target_label"], "reason": reason}
+
+
+def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labels=None,
+          refused: dict[str, str] | None = None) -> dict:
+    """The library_board document for the panel's last close. `refused` (id -> reason) lists the entries the
+    freeze guard kept out of library_versions tonight; each appears once in `missing`, with that reason."""
     cur = current(entries)
     reg = regimes(p)
     rows = [entry_board(e, entries, p, reg, first_prints, labels) for e in cur]
@@ -596,4 +729,5 @@ def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labe
             "triggered": [r["id"] for r in scored if r["triggered_today"]],
             "due": [r["id"] for r in scored if r["due_today"]],
             "entries": rows,
-            "missing": [{"id": r["id"], "reason": r["error"]} for r in rows if r["error"]]}
+            "missing": [missing_entry(e, (refused or {}).get(e["id"]) or r["error"])
+                        for e, r in zip(cur, rows) if (refused or {}).get(e["id"]) or r["error"]]}

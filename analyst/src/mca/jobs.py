@@ -643,13 +643,16 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
             done.append(t)
             if t in board_only:
                 _record_refetch(store, t, day, True, None, log_fn)
-        except SourceError as e:
+        except Exception as e:  # one of the 16 never raises out of the save (the reviewer)
             if t in board_only:
                 # Not in the pack, so nothing to hold back and no issue: the board flags the fund basis_stale.
-                log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {e}")
-                _record_refetch(store, t, day, False, f"history not re-fetched after a split or dividend ({e})",
+                why = str(e) if isinstance(e, SourceError) else f"{type(e).__name__}: {e}"
+                log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {why}")
+                _record_refetch(store, t, day, False, f"history not re-fetched after a split or dividend ({why})",
                                 log_fn)
                 continue
+            if not isinstance(e, SourceError):
+                raise
             held_back[t] = f"history not re-fetched after a split or dividend ({e}); adjusted closes are on the old basis"
             issues.append(f"{t} held back: history not re-fetched after a split or dividend")
             log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}")

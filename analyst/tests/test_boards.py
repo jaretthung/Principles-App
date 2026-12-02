@@ -163,14 +163,76 @@ def test_surprise_series_are_the_libraries():
 
 
 @pytest.mark.usefixtures("fake_sources")
-def test_library_versions_dry_run_then_written_once_and_superseded(tmp_path, world, monkeypatch):
+def _deep_enough(monkeypatch, world, store):
+    """The synthetic store as if fully backfilled: its first close is the depth floor and the first prints of the
+    library's surprise series are stored from then on."""
+    from mca.library_sample import sample_entries, sample_first_prints, sample_panel
+    from mca.store import macro_long
+
+    start = str(world.dates[0].date())
+    monkeypatch.setattr(library, "DEPTH_FLOOR", start)
+    monkeypatch.setattr(library, "FIRST_PRINT_FLOOR", start)
+    monkeypatch.setattr(library, "FIRST_DATES", {})
+    extra = ["T10Y2Y", "T10Y3M", "T10YIE", "DFII10", "DFEDTAR", "DFEDTARU", "DFEDTARL", "SAHMREALTIME"]
+    store.insert_macro_if_absent(macro_long(sample_panel().macro[extra], "fred"))
+    fps = sample_first_prints(world)
+    store.save_first_prints([{"series": k, "release_date": r["released"], "period": r["observed"],
+                              "value": float(r["value"]), "vintage_date": r["released"]}
+                             for k, v in fps.items() for r in v.to_dict("records")])
+    entries = sample_entries()                      # `added` inside the synthetic history
+    monkeypatch.setattr(library, "load", lambda path=None: entries)
+    return entries
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_no_history_is_frozen_before_the_backfill(tmp_path, world, monkeypatch):
+    """The reviewer (2026-12-02): a version whose own series do not reach back to their expected start gets no row,
+    in a dry run or for real; it is listed with the reason. Trackers and slow entries have no history to freeze."""
+    from mca.library_sample import sample_entries
+
     _, store = _booted(tmp_path, monkeypatch)
-    new = boards.library_versions(store, write=False, log_fn=lambda *_: None)
+    entries = sample_entries()
+    monkeypatch.setattr(library, "load", lambda path=None: entries)
+    refused: dict = {}
+    new = boards.library_versions(store, write=True, log_fn=lambda *_: None, refused=refused)
+    assert {r["kind"] for r in new} == {"tracker", "slow"} and len(new) == 3
+    assert len(refused) == 22 and all(r.startswith("history not backfilled yet: ") for r in refused.values())
+    assert "DFII10 not stored, expected from 2003-01-02" in refused["real_yields_up_gold_down"]
+    assert "GLD starts 2010-01-04, expected 2004-11-18" in refused["real_yields_up_gold_down"]
+    assert "CPILFESL first prints" in refused["cpi_hot_2y_up"]
+    assert {k for k, _ in store.stored_library_versions()} == {r["id"] for r in new}
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_the_nightly_step_freezes_only_what_passes_the_depth_check(tmp_path, world, monkeypatch):
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    from mca.library_sample import sample_entries
+
+    entries = sample_entries()
+    monkeypatch.setattr(library, "load", lambda path=None: entries)
+    out = boards.run(s, store, day, log_fn=lambda *_: None)
+    assert out["library_versions"] == 3                # the trackers; every forward entry waits
+    missing = store.stored_board("library_board", day)["board"]["missing"]
+    miss = {m["id"]: m["reason"] for m in missing}
+    assert all(miss[e["id"]].startswith("history not backfilled yet: ") for e in entries if e["kind"] == "forward")
+    assert len(missing) == len(miss)                    # each entry once, whatever else is missing for it
+    e = next(x for x in entries if x["id"] == "cpi_hot_2y_up")
+    assert next(m for m in missing if m["id"] == e["id"]) == {
+        "id": e["id"], "statement": e["statement"], "theme": e["theme"], "target_label": "2-year Treasury yield",
+        "reason": miss[e["id"]]}
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_library_versions_written_once_and_superseded_once_backfilled(tmp_path, world, monkeypatch):
+    _, store = _booted(tmp_path, monkeypatch)
+    entries = _deep_enough(monkeypatch, world, store)
+    refused: dict = {}
+    new = boards.library_versions(store, write=False, log_fn=lambda *_: None, refused=refused)
+    assert refused == {}, refused
     assert len(new) == 25 and store.stored_library_versions() == {}
     boards.library_versions(store, write=True, log_fn=lambda *_: None)
     assert len(store.stored_library_versions()) == 25
     assert boards.library_versions(store, write=True, log_fn=lambda *_: None) == []
-    entries = library.load()
     v2 = dict(entries[0], version=2)
     monkeypatch.setattr(library, "load", lambda path=None: [*entries, v2])
     got = boards.library_versions(store, write=True, log_fn=lambda *_: None)

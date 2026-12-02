@@ -188,6 +188,27 @@ def test_the_funds_are_stored_and_refetched_from_inception(tmp_path, world, monk
 
 
 @pytest.mark.usefixtures("fake_sources")
+def test_a_malformed_refetch_of_a_fund_never_raises_out_of_the_save(tmp_path, world, monkeypatch):
+    """The reviewer (2026-12-02): any error re-fetching one of the 16 is a failed re-fetch, not a failed save."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = world.dates[-4].date()
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
+        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": ["XRT"]})})
+    real = eodhd.history
+
+    def history(sym, key, start=None, end=None):
+        if sym.startswith("XRT.") and end is None:
+            raise ValueError("malformed")
+        return real(sym, key, start, end)
+
+    monkeypatch.setattr(eodhd, "history", history)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "complete"
+    assert store.stale_funds(day)["XRT"]["reason"] == ("history not re-fetched after a split or dividend "
+                                                       "(ValueError: malformed)")
+
+
+@pytest.mark.usefixtures("fake_sources")
 def test_a_failed_board_only_macro_fetch_is_not_an_issue(tmp_path, world, monkeypatch):
     s, store = _booted(tmp_path, monkeypatch)
     day = world.dates[-4].date()

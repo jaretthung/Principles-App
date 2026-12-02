@@ -274,6 +274,53 @@ def test_a_trigger_missing_its_target_for_good_keeps_its_slot(world, panel_name)
     assert card["n"] == before["n"] - 1 and before["unscored"] == []
 
 
+@pytest.mark.parametrize("panel_name", ["history", "since_added"])
+def test_firings_before_the_target_exists_are_no_cases(world, panel_name):
+    """The reviewer's repro (2026-12-02): JETS listed in 2017 must not turn the earlier USO firings into `unscored`
+    cases that hold min_gap slots. The chain starts at the target's (and benchmark's) first close."""
+    from mca.library_sample import with_industries
+
+    _, fps, entries = world
+    q = with_industries(sample_panel(), listed={"JETS": "2017-10-02"})
+    e = entry(entries, "oil_up_airlines_under")
+    first = q.close["JETS"].first_valid_index()
+    card = (library.history(e, q, fps) if panel_name == "history"
+            else library.entry_board(e, entries, q, library.regimes(q), fps)["since_added"])
+    assert all(pd.Timestamp(u["date"]) >= first for u in card["unscored"])
+    if panel_name == "history":
+        assert card["unscored"] == [] and pd.Timestamp(card["first_case"]) >= first and card["n"] > 0
+        c = history_test.cases(q, e["test_spec"], asof=pd.Timestamp(e["added"]), first_prints=fps)
+        chain = library.chain_dates(c)
+        assert chain[0] >= first
+    assert library.span_start(q, e["test_spec"]) == first
+
+
+def test_a_window_stretched_over_a_halt_is_unscored_and_one_gap_is_not(world):
+    """The reviewer (2026-12-02): on the library's (extended) path, a window over more than h + 2 sessions is
+    `unscored` with a reason; a single missing close still stretches the window by one."""
+    p, fps, entries = world
+    e = entry(entries, "dollar_up_gold_down")
+    spec, h = e["test_spec"], e["test_spec"]["horizon"]
+    since = library.chain_dates(history_test.cases(p, spec, first_prints=fps),
+                                pd.Series(p.dates > pd.Timestamp(e["added"]), index=p.dates))
+    d = since[0]
+    i = p.dates.get_loc(d)
+    halt, one = p.close.copy(), p.close.copy()
+    halt.loc[p.dates[i + 3]:p.dates[i + 8], "GLD"] = np.nan     # six sessions without a close inside the window
+    one.loc[p.dates[i + 3], "GLD"] = np.nan
+    for close, scored in ((halt, False), (one, True)):
+        q = replace(p, close=close)
+        card = library.entry_board(e, entries, q, library.regimes(q), fps)["since_added"]
+        hit = [u for u in card["unscored"] if u["date"] == d.date().isoformat()]
+        if scored:
+            assert not hit
+        else:
+            assert hit and hit[0]["reason"] == (f"the GLD window covers {h + 6} sessions for {h} closes (a halt or a "
+                                                "gap in the provider's closes)")
+    # history_test.run (the owner's principles) keeps its own rule: its golden outputs are pinned in
+    # test_history_golden.
+
+
 def test_a_reading_says_how_old_its_value_is(world):
     p, fps, entries = world
     e = entry(entries, "sahm_rule")
@@ -412,3 +459,132 @@ def test_labels_states_and_base_labels(world):
     assert library._state(True, last, last) == "scored"
     assert library._state(False, last + pd.Timedelta(days=1), last) == "open"
     assert library._state(False, last, last) == "pending"
+
+
+# ---------------------------------------------------------------- the freeze guard (the reviewer, 2026-12-02)
+
+
+def _entry(id_):
+    return next(e for e in sample_entries() if e["id"] == id_)
+
+
+def test_a_history_reaching_its_expected_start_may_be_frozen_and_one_short_of_it_may_not(monkeypatch):
+    p = sample_panel()
+    fps = sample_first_prints(p)
+    start = str(p.dates[0].date())
+    monkeypatch.setattr(library, "FIRST_DATES", {})
+    monkeypatch.setattr(library, "DEPTH_FLOOR", start)
+    monkeypatch.setattr(library, "FIRST_PRINT_FLOOR", start)
+    e = _entry("cpi_hot_2y_up")
+    assert library.depth_gaps(e, p, fps) == [] and library.freeze_refusal(e, p, fps) is None
+    # Within the tolerance: a close series starting a week late, first prints a month late, still freeze.
+    late = (p.dates[0] + pd.Timedelta(days=7))
+    p7 = replace(p, macro=p.macro.assign(DGS2=p.macro["DGS2"].where(p.macro.index >= late)))
+    fps30 = {**fps, "CPILFESL": fps["CPILFESL"][fps["CPILFESL"]["released"] >= p.dates[0] + pd.Timedelta(days=30)]}
+    assert library.freeze_refusal(e, p7, fps30) is None
+    # Beyond it: refused, every short series named, nothing else.
+    p30 = replace(p, macro=p.macro.assign(DGS2=p.macro["DGS2"].where(p.macro.index >= p.dates[0] + pd.Timedelta(days=30))))
+    fps90 = {**fps, "CPILFESL": fps["CPILFESL"][fps["CPILFESL"]["released"] >= p.dates[0] + pd.Timedelta(days=90)]}
+    why = library.freeze_refusal(e, p30, fps90)
+    assert why.startswith("history not backfilled yet: ") and "DGS2 starts" in why and f"expected {start}" in why
+    assert "CPILFESL first prints starts" in why and len(library.depth_gaps(e, p30, fps90)) == 2
+    assert "CPILFESL first prints not stored" in library.freeze_refusal(e, p, {k: v for k, v in fps.items()
+                                                                              if k != "CPILFESL"})
+
+
+def test_the_default_depth_wants_thirty_years_and_each_series_from_its_own_first_day():
+    p = sample_panel()
+    fps = sample_first_prints(p)
+    gaps = library.depth_gaps(_entry("real_yields_up_gold_down"), p, fps)
+    assert "DFII10 starts 2010-01-04, expected 2003-01-02" in gaps
+    assert "GLD starts 2010-01-04, expected 2004-11-18" in gaps
+    assert library.expected_start("close:SPY") == pd.Timestamp("1996-01-01")
+    assert library.expected_start("macro:DFEDTARU") == pd.Timestamp("2008-12-16")
+    assert library.expected_start("first_print:ICSA") == pd.Timestamp("1996-01-01")
+
+
+def test_the_single_funds_target_is_needed_only_when_the_floor_is_before_it_ended(monkeypatch):
+    p = sample_panel()
+    p = replace(p, macro=p.macro.drop(columns=["DFEDTAR"]))
+    e = next(x for x in sample_entries() if "policy" in x.get("regimes", []))
+    assert any(g.startswith("DFEDTAR not stored") for g in library.depth_gaps(e, p, sample_first_prints(p)))
+    monkeypatch.setattr(library, "DEPTH_FLOOR", "2010-01-04")
+    assert not any(g.startswith("DFEDTAR ") for g in library.depth_gaps(e, p, sample_first_prints(p)))
+
+
+def test_trackers_and_slow_entries_are_never_refused_and_a_forward_entry_added_after_the_data_is():
+    p = sample_panel()
+    for e in sample_entries():
+        if e["kind"] != "forward":
+            assert library.freeze_refusal(e, p, {}) is None
+    e = dict(_entry("cpi_hot_2y_up"), added=(p.dates[-1] + pd.Timedelta(days=1)).date())
+    assert library.freeze_refusal(e, p, {}).startswith("added ")
+
+
+# ---------------------------------------------------------------- units (the planner, 2026-12-02)
+
+
+def _stepped(sid: str, at: int, before: float, after: float):
+    """The sample panel with `sid` flat at `before` and stepping to `after` at session `at`."""
+    p = sample_panel()
+    m = p.macro.copy()
+    m[sid] = np.where(np.arange(len(p.dates)) >= at, after, before)
+    return replace(p, macro=m)
+
+
+@pytest.mark.parametrize("sid", ["DGS2", "T10YIE"])
+@pytest.mark.parametrize("window", ["close", "prior_close"])
+def test_a_macro_target_in_percent_moves_in_basis_points(sid, window):
+    # prior_close needs a condition known before the move: a jobless claims release, any size.
+    spec = {"conditions": [{"series": "surprise:ICSA", "op": ">", "value": -1e9}], "target": f"macro:{sid}",
+            "horizon": 1, "expect": "up", "window_from": window}
+    p0 = sample_panel()
+    fps = sample_first_prints(p0)
+    fired = history_test.cases(p0, spec, first_prints=fps).mask
+    d = fired[fired].index[-20]
+    i = p0.dates.get_loc(d)
+    at = i + 1 if window == "close" else i                   # the step falls inside d's window either way
+    p = _stepped(sid, at, 2.00, 2.10)
+    c = history_test.cases(p, spec, first_prints=fps)
+    assert c.outcome[d] == pytest.approx(10.0) and library.units(spec) == "bp"
+    assert library._shown(c.outcome[d], "bp") == pytest.approx(10.0)
+    assert c.outcome.drop(d).dropna().abs().max() == pytest.approx(0.0)
+
+
+def test_an_n_session_change_condition_is_in_basis_points_too():
+    p = _stepped("DGS2", 300, 2.00, 2.10)
+    s = history_test.cases(p, {"conditions": [{"series": "macro_chg_5d_bp:DGS2", "op": ">=", "value": 10}],
+                               "target": "macro:DGS10", "horizon": 1, "expect": "up"}).res.series(
+        "macro_chg_5d_bp:DGS2")
+    assert s.iloc[300:305].round(6).tolist() == [10.0] * 5 and s.iloc[305] == pytest.approx(0.0)
+
+
+def test_every_forward_entrys_units_match_its_outcome(world):
+    """Recomputed from the stored series: a macro: target's move is the level change × 100 (bp); a fund's is its
+    return as a fraction, shown in % (or, against a benchmark, the difference, shown in percentage points)."""
+    p, fps, entries = world
+    checked = 0
+    for e in library.current(entries):
+        if e["kind"] != "forward":
+            continue
+        spec = e["test_spec"]
+        c = history_test.cases(p, spec, first_prints=fps)
+        scored = c.outcome[c.mask & c.outcome.notna()]
+        if scored.empty:
+            continue
+        d = scored.index[len(scored) // 2]
+        end = library._end(c.panel, d, spec)
+        start = c.panel.dates[c.panel.dates.get_loc(d) - (1 if spec.get("window_from") == "prior_close" else 0)]
+        if spec["target"].startswith("macro:"):
+            lvl = c.panel.macro[spec["target"].split(":", 1)[1]]
+            want, u = (lvl[end] - lvl[start]) * 100, "bp"
+        else:
+            close = c.panel.close
+            want = close[spec["target"]][end] / close[spec["target"]][start] - 1
+            if spec.get("benchmark"):
+                want -= close[spec["benchmark"]][end] / close[spec["benchmark"]][start] - 1
+            u = "pp" if spec["expect"] in ("over", "under") else "%"
+        assert library.units(spec) == u, e["id"]
+        assert scored[d] == pytest.approx(want, rel=1e-9, abs=1e-12), e["id"]
+        checked += 1
+    assert checked >= 18
