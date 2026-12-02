@@ -294,6 +294,10 @@ export interface MacroGlance {
   y30?: number;
   y30_change_bp?: number;
   y30_as_of?: string;
+  /** Where the run day's curve came from (analyst 7ce60b5); null when no source had it. Older packs lack it. */
+  curve_source?: "treasury" | "treasury_xml" | "treasury_daily_xml" | "fred" | string | null;
+  /** Set only when the day was saved with yields from an earlier day, e.g. a bond-market holiday. */
+  curve_note?: string | null;
 }
 
 export interface DataQualityRow {
@@ -610,6 +614,15 @@ export interface Completeness {
   reasons?: string[];
   /** Optional sources with no key: not a failure. */
   not_configured?: string[];
+  /** A complete day with a few small stocks that had no close (analyst 7ce60b5). Older packs lack it. */
+  held_back?: {
+    names?: string[];
+    reason?: string | null;
+    rule?: string | null;
+    breadth?: { stocks?: number; members?: number } | null;
+  } | null;
+  /** Closes a second call filled in: {ticker: how}. Provenance only. */
+  recovered?: Record<string, string> | null;
 }
 
 /** One row of the `briefs` table. */
