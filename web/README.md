@@ -337,7 +337,26 @@ Beside the brief, from the data pack:
   from an earlier day (`macro_glance.curve_note`) is one quiet line under the
   yields; where the curve came from (`curve_source`) and closes a second call
   filled in (`completeness.recovered`) are quiet lines in "How the checks
-  work". All optional: older packs show nothing.
+  work", and so is each earlier day's held-back close this run fetched late
+  (`completeness.late_closes`, one line per name: "HLT: its close for Dec 1,
+  2026 arrived a day late and was added."). The shape carries no run date,
+  so the line gives none. All optional: older packs show nothing.
+- **Timed later** (`lib/retime.ts`, `lib/retimes-read.ts`): a card saved
+  before the day's 5-minute bars were published may be timed again by a later
+  run, which stores one row in `brief_retimes` (migration 20261201001300).
+  The open card reads its row with the reader's own session, by date, card id
+  and the day's current `briefs.pack_hash`, and shows it only when all three
+  match, so a row for an earlier version of the pack never shows. It is a
+  later note at the end of "The move" ("Timed later, from bars published after
+  the brief, on Oct 12, 2024, 7:02 a.m. ET." and the new timing), or, when
+  the bars never came, "Intraday bars for this move were never published, so
+  its timing could not be checked later." The brief's cause checked against
+  the new timing sits with the explanation, behind the same gate, and only
+  beside a written cause. The pack and the brief's words never change. The
+  read never fails the page: a missing table, a refused read or a thrown
+  error is no note, said only in the server log. Fixtures mode reads
+  `fixtures/brief-retimes.json` (synthetic rows for 2024-10-11, one stored
+  against another pack hash that must never show).
 - **Robust z** is defined once, under the glance table (in "The day at a glance"), in usual daily
   swings: a robust standard deviation, about two days in three within it.
 
