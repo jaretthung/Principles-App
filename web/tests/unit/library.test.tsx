@@ -365,8 +365,14 @@ describe("library: reviewer's fixes", () => {
   it("a reading prints the unit it carries, and none when it carries none", () => {
     const c = claimOf("stock_bond_corr");
     const e = c.entry as WatchEntry;
-    const plain = text(renderToStaticMarkup(<WatchRow claim={c} />));
+    // The fixture's reading prints whatever unit the analyst gives it, if any (a correlation has none).
+    const own = text(renderToStaticMarkup(<WatchRow claim={c} />));
+    const u = e.reading!.units?.trim();
+    expect(own).toContain(u ? `−0.57${u === "%" ? "%" : ` ${u}`} the 60-session` : "−0.57 the 60-session");
+    const none: Claim = { ...c, entry: { ...e, reading: { ...e.reading!, units: null, with: { ...e.reading!.with!, units: null } } } };
+    const plain = text(renderToStaticMarkup(<WatchRow claim={none} />));
     expect(plain).toContain("−0.57 the 60-session");
+    expect(plain).toContain("1.81 macro:T10YIE");
     const withUnits: Claim = { ...c, entry: { ...e, reading: { ...e.reading!, units: "corr", with: { ...e.reading!.with!, units: "%" } } } };
     const t = text(renderToStaticMarkup(<WatchRow claim={withUnits} />));
     expect(t).toContain("−0.57 corr");
