@@ -8,7 +8,7 @@ import { cardId } from "@/lib/describe";
 import type { Card, Completeness } from "@/lib/types";
 import type { WrittenRow } from "@/lib/written";
 import {
-  NEVER_SERVED_TEXT, causeFitText, etDateTime, matchRetimes, readRetime, timingText, type Retime,
+  NEVER_SERVED_TEXT, causeFitText, neverServedText, etDateTime, matchRetimes, readRetime, timingText, type Retime,
 } from "@/lib/retime";
 import { lateClosesText } from "@/lib/provenance";
 
@@ -88,6 +88,8 @@ describe("brief_retimes: words", () => {
     expect(causeFitText({ verdict: "too_late" })).toBe("Checked again with the new timing: most of the move came before the brief’s cause.");
     expect(causeFitText({ verdict: "something_new", reason: "x" })).toBeNull();
     expect(causeFitText(null)).toBeNull();
+    // A reason that isn't text is left out, never called on.
+    expect(causeFitText({ verdict: "fits", reason: 3 as unknown as string })).toBe("Checked again with the new timing: the brief’s cause fits this timing.");
   });
 });
 
@@ -123,7 +125,12 @@ describe("brief_retimes: the card panel", () => {
 
   it("a never-served card says what it means for the reader", () => {
     const html = panel("size-ma", readRetime(rowFor("size-ma")));
-    expect(text(html)).toContain(NEVER_SERVED_TEXT);
+    expect(text(html)).toContain(`${NEVER_SERVED_TEXT} MA: no 5-minute bars stored.`);
+    expect(NEVER_SERVED_TEXT).not.toMatch(/never published/);
+    // With no reason, or one that isn't text, the sentence stands alone.
+    const r = readRetime(rowFor("size-ma"))!;
+    expect(neverServedText({ ...r, timing: { status: "unavailable" } })).toBe(NEVER_SERVED_TEXT);
+    expect(neverServedText({ ...r, timing: { status: "unavailable", reason: 7 as unknown as string } })).toBe(NEVER_SERVED_TEXT);
     expect(html).not.toContain("Timed later");
     expect(html).not.toContain("card-retime-fit");
   });

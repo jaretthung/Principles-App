@@ -155,3 +155,23 @@ export async function neighbours(date: string): Promise<{ newer: string | null; 
   if (i === -1) return { newer: null, older: null };
   return { newer: dates[i - 1] ?? null, older: dates[i + 1] ?? null };
 }
+
+/**
+ * Each listed day's current pack hash, for matching later rows (boards,
+ * retimes) to the pack they were computed from. A day with no brief is absent.
+ * Fixtures mode reads the fixture briefs as stored, with no sample swapped in.
+ */
+export async function packHashesFor(dates: string[]): Promise<Map<string, string | null>> {
+  await requireReader();
+  const wanted = [...new Set(dates)];
+  if (wanted.length === 0) return new Map();
+  if (dataSource() === "supabase") {
+    const { createClient } = await import("./supabase/server");
+    const db = await createClient();
+    const { data, error } = await db.from("briefs").select("date,pack_hash").in("date", wanted);
+    if (error) throw new Error(`Could not load pack hashes: ${error.message}`);
+    return new Map((data as { date: string; pack_hash: string | null }[]).map((r) => [String(r.date).slice(0, 10), r.pack_hash ?? null]));
+  }
+  const all = await fixtureBriefs();
+  return new Map(all.filter((b) => wanted.includes(b.date)).map((b) => [b.date, b.pack_hash ?? null]));
+}
