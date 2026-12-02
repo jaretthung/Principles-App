@@ -1,0 +1,599 @@
+"""The standard principles library: library.toml's claims, scored by the same engine as the owner's principles.
+
+Design: analyst/schema/library_and_sectors.md (as amended by the planner and the reviewer, 2026-12-02). No model
+is called. Two panels per version, never blended:
+- history (in-sample): computed once on the panel as of the version's `added` close, then frozen in
+  library_versions;
+- since added (out of sample): triggers dated after `added`, recomputed nightly into library_board.
+A trigger in (added - horizon, added] falls in neither: its window straddles the day the claim was added.
+"""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from . import clock, explainers, surprises
+from .panel import BOARD_ONLY_MACRO, Panel
+from .stats import features as feats
+from .stats import history_test
+from .stats.analogs import trigger_dates
+from .stats.history_test import NO_DISPLAY, Resolver, SpecError
+
+VERSION = "library/1"
+PATH = Path(__file__).with_name("library.toml")
+MIN_N = 20
+KINDS = ("forward", "tracker", "slow")
+REGIMES = ("policy", "curve", "credit", "inflation")
+POLICY_BAND = 0.25            # POLICY_PATH beyond +/- one standard move (percentage points) is a move priced
+BREAKEVEN = 2.5               # 10-year breakeven, %
+CREDIT_WINDOW = 250           # HYG/IEF against its trailing median over this many sessions
+LAST_N = 5
+HISTORY_LABEL = "History — the claim was written knowing this period (in-sample)"
+SINCE_LABEL = "Since added (out of sample)"
+TRIGGERED_NOTE = "fired (may not count as a new case)"
+BUCKETS = {
+    "policy": {"hikes_priced": "hikes priced (2-year above the funds target mid by more than 0.25)",
+               "flat": "no move priced (2-year within 0.25 of the funds target mid)",
+               "cuts_priced": "cuts priced (2-year below the funds target mid by more than 0.25)"},
+    "curve": {"inverted": "curve inverted (10-year below 2-year)", "normal": "curve not inverted"},
+    "credit": {"credit_tight": "credit tight (HYG/IEF above its 1-year median)",
+               "credit_wide": "credit wide (HYG/IEF at or below its 1-year median)"},
+    "inflation": {"breakeven_above_2_5": "10-year breakeven above 2.5%",
+                  "breakeven_at_or_below_2_5": "10-year breakeven at or below 2.5%"},
+}
+# The page's short label for each bucket; BUCKETS holds the full definition (shown as `detail`).
+BUCKET_LABELS = {"hikes_priced": "hikes priced", "flat": "no move priced", "cuts_priced": "cuts priced",
+                 "inverted": "curve inverted", "normal": "curve not inverted",
+                 "credit_tight": "credit tight", "credit_wide": "credit wide",
+                 "breakeven_above_2_5": "breakeven above 2.5%", "breakeven_at_or_below_2_5": "breakeven 2.5% or below"}
+THEMES = {"rates_policy": "Rates and the Fed", "inflation": "Inflation", "dollar_commodities": "Dollar and commodities",
+          "credit": "Credit", "equity_leadership": "Equity leadership", "volatility": "Volatility"}
+# Plain names for the FRED series the library reads (a fund is shown by its ticker).
+SERIES_LABELS = {"DGS2": "2-year Treasury yield", "DGS10": "10-year Treasury yield",
+                 "DFII10": "10-year real yield (TIPS)", "T10YIE": "10-year breakeven inflation", "VIXCLS": "VIX",
+                 "T10Y3M": "10-year minus 3-month Treasury spread", "T10Y2Y": "10-year minus 2-year Treasury spread",
+                 "SAHMREALTIME": "Sahm rule recession indicator"}
+# Features a library condition reads: (what, unit, sessions). "log" is a log change, shown as a percent.
+FEATURE_WORDS = {"curve_chg_20d_bp": ("the 2s10s curve (10-year minus 2-year)", "bp", 20),
+                 "y10_chg_20d_bp": ("the 10-year Treasury yield", "bp", 20),
+                 "vix_chg_1d": ("VIX", "log", 1),
+                 "stock_bond_corr_60d": ("the 60-session stock-bond correlation", "level", None)}
+# The unit of a condition's value, by series kind: the threshold in library.toml is in this unit (test_library).
+KIND_UNITS = {"return": "fraction", "ratio_chg": "fraction", "macro_chg": "bp", "surprise": "typical surprises",
+              "macro": "level"}
+RELEASE_WORDS = {"JOBS": "jobs report", "RETAIL_SALES": "retail sales", "JOBLESS_CLAIMS": "jobless claims",
+                 "INDUSTRIAL_PRODUCTION": "industrial production", "HOUSING_STARTS": "housing starts"}
+ERRORS = (SpecError, KeyError, TypeError, ValueError)
+_ID = re.compile(r"^[a-z0-9_]+$")
+
+
+class LibraryError(ValueError):
+    pass
+
+
+# ---------------------------------------------------------------- the file
+
+
+def load(path: Path = PATH) -> list[dict]:
+    """Every entry, validated. Refuses the file (LibraryError) rather than skip a bad entry."""
+    raw = tomllib.loads(Path(path).read_text())
+    entries = raw.get("principle") or []
+    seen = set()
+    keys = set(explainers.calendar_keys()) | set(explainers._toml())
+    for e in entries:
+        where = f"{e.get('id')} v{e.get('version')}"
+        if not isinstance(e.get("id"), str) or not _ID.match(e["id"]):
+            raise LibraryError(f"{where}: id must be a lower-case slug")
+        if not isinstance(e.get("version"), int) or e["version"] < 1:
+            raise LibraryError(f"{where}: version must be 1, 2, ...")
+        if (e["id"], e["version"]) in seen:
+            raise LibraryError(f"{where}: duplicate id and version")
+        seen.add((e["id"], e["version"]))
+        if e.get("kind") not in KINDS:
+            raise LibraryError(f"{where}: kind must be one of {KINDS}")
+        if e.get("theme") not in THEMES:
+            raise LibraryError(f"{where}: theme must be one of {tuple(THEMES)}")
+        if not str(e.get("statement", "")).strip():
+            raise LibraryError(f"{where}: a statement is required")
+        if not hasattr(e.get("added"), "isoformat"):
+            raise LibraryError(f"{where}: added must be a date")
+        if ("chain" in e) == ("steps" in e):
+            raise LibraryError(f"{where}: give a chain (an explainers.toml key) or inline steps, not both")
+        if "chain" in e and e["chain"] not in keys:
+            raise LibraryError(f"{where}: unknown chain '{e['chain']}'")
+        for st in e.get("steps", []):
+            if set(st) - {"text", "instrument", "sign"} or st.get("sign") not in (-1, 0, 1) or not st.get("text"):
+                raise LibraryError(f"{where}: bad step {st}")
+        if not set(e.get("regimes", [])) <= set(REGIMES):
+            raise LibraryError(f"{where}: regimes must be among {REGIMES}")
+        if e["kind"] == "forward":
+            if not str(e.get("fails_when", "")).strip():
+                raise LibraryError(f"{where}: a forward entry needs fails_when")
+            try:
+                history_test.validate(dict(e["test_spec"]), extended=True)
+            except (SpecError, KeyError, TypeError) as err:
+                raise LibraryError(f"{where}: {err}") from err
+        else:
+            if "test_spec" in e or not isinstance(e.get("display"), dict) or not e["display"].get("series"):
+                raise LibraryError(f"{where}: a {e['kind']} entry has a display series and no test_spec")
+        words = set(re.findall(r"[A-Za-z0-9_]+", repr(e)))
+        if words & NO_DISPLAY:
+            raise LibraryError(f"{where}: not allowed (licence): {sorted(words & NO_DISPLAY)}")
+    return entries
+
+
+def current(entries: list[dict]) -> list[dict]:
+    """The newest version of each id, in file order."""
+    top: dict[str, int] = {}
+    for e in entries:
+        top[e["id"]] = max(top.get(e["id"], 0), e["version"])
+    return [e for e in entries if e["version"] == top[e["id"]]]
+
+
+def superseded_count(entries: list[dict], e: dict) -> int:
+    return sum(1 for x in entries if x["id"] == e["id"] and x["version"] < e["version"])
+
+
+def chain(e: dict) -> dict:
+    if "chain" in e:
+        t = explainers._toml()[e["chain"]]
+        return {"event": e["chain"], "chain_if": t.get("chain_if"),
+                "steps": [{"text": s["text"], "instrument": s.get("instrument") or None, "sign": s.get("sign", 0)}
+                          for s in t.get("steps", [])]}
+    return {"event": None, "chain_if": None,
+            "steps": [{"text": s["text"], "instrument": s.get("instrument") or None, "sign": s["sign"]}
+                      for s in e["steps"]]}
+
+
+# ---------------------------------------------------------------- words and units
+
+
+def units(spec: dict) -> str:
+    if spec["target"].startswith("macro:"):
+        return "bp"
+    return "pp" if spec["expect"] in ("over", "under") else "%"
+
+
+def _shown(v: float, u: str) -> float:
+    """An outcome in the page's units: bp as computed, fractions as percent or percentage points."""
+    return float(v) if u == "bp" else float(v) * 100
+
+
+def _num(x: float) -> str:
+    return f"{x:g}"
+
+
+def series_label(name: str) -> str:
+    """A target or display series in plain words: a fund by its ticker, a FRED series by its name."""
+    kind, _, arg = name.partition(":")
+    if kind == "macro":
+        return SERIES_LABELS.get(arg, arg)
+    if kind == "feature":
+        return FEATURE_WORDS.get(arg, (feats.FEATURES.get(arg, arg),))[0]
+    return arg or name
+
+
+def target_label(spec: dict) -> str:
+    """"2-year Treasury yield", "XLE vs SPY"."""
+    t = series_label(spec["target"])
+    return f"{t} vs {spec['benchmark']}" if spec.get("benchmark") else t
+
+
+def condition_unit(series: str) -> str:
+    """The unit a condition's value is written in (KIND_UNITS; a feature's from FEATURE_WORDS)."""
+    kind, _, arg = series.partition(":")
+    if kind == "feature":
+        return {"bp": "bp", "log": "log", "level": "level"}[FEATURE_WORDS[arg][1]]
+    m = re.match(r"^(return|ratio_chg|macro_chg)_\d+d(_bp)?$", kind)
+    return KIND_UNITS[m.group(1) if m else kind]
+
+
+def _amount(v: float, op: str, unit: str) -> str:
+    """'3% or more', 'more than 25 bp', 'about 22% or more'."""
+    x = abs(v)
+    shown = {"fraction": f"{_num(round(x * 100, 4))}%", "bp": f"{_num(x)} bp",
+             "log": f"about {_num(round((np.exp(x) - 1) * 100))}%"}[unit]
+    return f"{shown} or more" if op in (">=", "<=") else f"more than {shown}"
+
+
+def condition_text(c: dict) -> str:
+    name, op, v = c["series"], c["op"], c["value"]
+    kind, _, arg = name.partition(":")
+    up = op in (">", ">=")
+    unit = condition_unit(name)
+    if kind == "surprise":
+        stat = surprises.SERIES_STAT.get(arg)
+        title = next((n for rels in surprises.RELEASES.values() for s, n, _u, _t in rels if s == arg), arg)
+        rule = "the previous first print" if stat == "level" else f"the mean of the last {surprises.TREND_N} first prints"
+        n = _num(abs(v))
+        many = "s" if abs(v) != 1 else ""
+        more = f"{n} typical surprise{many} or more" if op in (">=", "<=") else f"more than {n} typical surprise{many}"
+        return f"{title} {more} {'above' if up else 'below'} a naive proxy ({rule}, not a consensus forecast)"
+    m = re.match(r"^(return|ratio_chg|macro_chg)_(\d+)d(_bp)?$", kind)
+    if m:
+        what = arg if m.group(1) == "return" else f"the {arg} ratio" if m.group(1) == "ratio_chg" else series_label(f"macro:{arg}")
+        return f"{what} {'rose' if up else 'fell'} {_amount(v, op, unit)} over {m.group(2)} sessions"
+    if kind == "feature" and unit in ("bp", "log"):
+        what, _u, n = FEATURE_WORDS[arg]
+        when = "in a day" if n == 1 else f"over {n} sessions"
+        return f"{what} {'rose' if up else 'fell'} {_amount(v, op, unit)} {when}"
+    words = {">=": "at {} or above", ">": "above {}", "<=": "at {} or below", "<": "below {}"}
+    return f"{series_label(name)} {words[op].format(_num(v))}"
+
+
+def spec_text(spec: dict) -> str:
+    h, t = spec["horizon"], spec["target"]
+    tname = series_label(t)
+    if spec["expect"] in ("over", "under"):
+        move = f"{tname} {'beats' if spec['expect'] == 'over' else 'lags'} {spec['benchmark']}"
+    else:
+        move = f"{tname} {'higher' if spec['expect'] == 'up' else 'lower'}"
+    if spec.get("window_from") == "prior_close":
+        when = "by the close" if h == 1 else f"from the prior close over {h} sessions"
+    else:
+        when = f"over the next {h} session{'s' if h != 1 else ''}"
+    return " and ".join(condition_text(c) for c in spec["conditions"]) + f" → {move} {when}"
+
+
+# ---------------------------------------------------------------- regimes
+
+
+def regimes(p: Panel) -> pd.DataFrame:
+    """Each session's bucket in every regime block, from daily series we store (None where a series has no
+    value at that close)."""
+    res = Resolver(p, extended=True)
+    idx = p.dates
+    out = pd.DataFrame(index=idx, columns=list(REGIMES), dtype=object)
+
+    def macro(name):
+        try:
+            return res.macro(name).reindex(idx).ffill(limit=3)
+        except SpecError:
+            return pd.Series(np.nan, index=idx)
+
+    pp = macro(history_test.POLICY_PATH)
+    out["policy"] = np.where(pp.isna(), None, np.where(pp > POLICY_BAND, "hikes_priced",
+                                                       np.where(pp < -POLICY_BAND, "cuts_priced", "flat")))
+    curve = macro("T10Y2Y")
+    if curve.isna().all():
+        curve = macro("DGS10") - macro("DGS2")
+    out["curve"] = np.where(curve.isna(), None, np.where(curve < 0, "inverted", "normal"))
+    try:
+        ratio = res.ratio("HYG/IEF")
+        med = ratio.rolling(CREDIT_WINDOW, min_periods=CREDIT_WINDOW).median()
+        out["credit"] = np.where(ratio.isna() | med.isna(), None,
+                                 np.where(ratio > med, "credit_tight", "credit_wide"))
+    except SpecError:
+        out["credit"] = None
+    be = macro("T10YIE")
+    out["inflation"] = np.where(be.isna(), None, np.where(be > BREAKEVEN, "breakeven_above_2_5",
+                                                          "breakeven_at_or_below_2_5"))
+    return out.replace({np.nan: None})
+
+
+# ---------------------------------------------------------------- scoring
+
+
+def _hit(expect: str):
+    return (lambda v: v > 0) if expect in ("up", "over") else (lambda v: v < 0)
+
+
+def _stats(vals: pd.Series, expect: str, u: str) -> dict:
+    v = vals.dropna()
+    n = int(v.size)
+    if n < MIN_N:
+        return {"n": n, "hits": None, "hit_rate": None, "too_few": True, "median": None, "p25": None, "p75": None}
+    hits = int(_hit(expect)(v).sum())
+    shown = v.map(lambda x: _shown(x, u))
+    return {"n": n, "hits": hits, "hit_rate": round(hits / n, 4), "too_few": False,
+            "median": round(float(shown.median()), 4), "p25": round(float(shown.quantile(0.25)), 4),
+            "p75": round(float(shown.quantile(0.75)), 4)}
+
+
+def _regime_day(p: Panel, d: pd.Timestamp, spec: dict) -> pd.Timestamp | None:
+    """The close before the window starts: the prior session for a prior_close window, else the trigger close."""
+    if spec.get("window_from") != "prior_close":
+        return d
+    i = p.dates.get_loc(d)
+    return p.dates[i - 1] if i > 0 else None
+
+
+def bucket_label(block: str, bucket: str | None) -> dict | None:
+    """{"id": "hikes_priced", "label": "hikes priced", "detail": the full definition}; None for no bucket."""
+    if bucket is None:
+        return None
+    return {"id": bucket, "label": BUCKET_LABELS[bucket], "detail": BUCKETS[block][bucket]}
+
+
+def base_label(spec: dict) -> str:
+    """What the base rate is computed over: every release day with a size for a surprise condition (the planner,
+    2026-12-02), else every session with a value for each condition series."""
+    for cond in spec["conditions"]:
+        kind, _, sid = cond["series"].partition(":")
+        if kind == "surprise":
+            rel = next((k for k, rels in surprises.RELEASES.items() for s, *_ in rels if s == sid), sid)
+            return f"all {RELEASE_WORDS.get(rel, rel)} release days"
+    return "all sessions with data"
+
+
+def chain_dates(c: history_test.Cases, within: pd.Series | None = None) -> pd.DatetimeIndex:
+    """The triggers that are cases, after min_gap: every firing whose window has closed, scored or not (the
+    reviewer, 2026-12-02). A trigger whose target value is missing for good keeps its slot (it is listed as
+    `unscored`), so a later firing inside its min_gap is not a new case. history_test.run keeps its own rule."""
+    spec, p = c.spec, c.panel
+    end = spec["horizon"] - (1 if spec.get("window_from") == "prior_close" else 0)
+    closed = pd.Series(np.arange(len(p.dates)) + end <= len(p.dates) - 1, index=p.dates)
+    m = c.mask & closed
+    if spec.get("start"):
+        m &= p.dates >= pd.Timestamp(spec["start"])
+    if within is not None:
+        m &= within
+    return trigger_dates(m, spec.get("min_gap", spec["horizon"]))
+
+
+def _unscored_reason(p: Panel, spec: dict, d: pd.Timestamp) -> str:
+    """Why a closed window has no outcome: which value is missing at its start or end."""
+    end = _end(p, d, spec)
+    start = _regime_day(p, d, spec) or d
+    t = spec["target"]
+    if t.startswith("macro:"):
+        sid = t.split(":", 1)[1]
+        lvl = p.macro[sid] if sid in p.macro.columns else pd.Series(dtype=float)
+        gone = [str(x.date()) for x in (start, end) if pd.isna(lvl.get(x, np.nan))]
+        return f"{sid} has no value for {' and '.join(gone) or 'the window'}"
+    names = [t] + ([spec["benchmark"]] if spec.get("benchmark") else [])
+    gone = [f"{n} on {x.date()}" for n in names for x in (start, end)
+            if n not in p.close.columns or pd.isna(p.close[n].get(x, np.nan))]
+    return "no close for " + (", ".join(gone) if gone else f"{', '.join(names)} over the window")
+
+
+def panel_card(c: history_test.Cases, cases_at: pd.DatetimeIndex, base_mask: pd.Series, reg: pd.DataFrame,
+               e: dict, label: str) -> dict:
+    """One panel's scorecard: the cases at `cases_at`, the base rate over `base_mask` (closed windows on days
+    every condition series has a value)."""
+    spec, p = c.spec, c.panel
+    u = units(spec)
+    case_vals = c.outcome.reindex(cases_at)
+    base_vals = c.outcome[base_mask]
+    card = {"label": label, "base_label": base_label(spec), "asof": p.last_date().date().isoformat(),
+            **_stats(case_vals, spec["expect"], u)}
+    hit = _hit(spec["expect"])
+    bv = base_vals.dropna()
+    card |= {"base_n": int(bv.size),
+             "base_rate": round(float(hit(bv).mean()), 4) if bv.size else None,
+             "base_median": round(float(bv.map(lambda x: _shown(x, u)).median()), 4) if bv.size else None}
+    pv = None
+    if not card["too_few"] and card["base_rate"] is not None and 0 < card["base_rate"] < 1:
+        from scipy import stats as sps
+
+        pv = round(float(sps.binomtest(card["hits"], card["n"], card["base_rate"], alternative="greater").pvalue), 4)
+    card["p_value_vs_base"] = pv
+    kept = case_vals.dropna()
+    card["unscored"] = [{"date": d.date().isoformat(), "reason": _unscored_reason(p, spec, d)}
+                        for d in case_vals.index[case_vals.isna()]]
+    card["first_case"] = kept.index[0].date().isoformat() if len(kept) else None
+    card["last_case"] = kept.index[-1].date().isoformat() if len(kept) else None
+    by = {}
+    for block in e.get("regimes", []):
+        rows = []
+        days = [(_regime_day(p, d, spec), d) for d in kept.index]
+        for bucket in BUCKETS[block]:
+            sel = [d for rd, d in days if rd is not None and reg.at[rd, block] == bucket]
+            s = _stats(kept.reindex(sel), spec["expect"], u)
+            rows.append({**bucket_label(block, bucket), "n": s["n"], "too_few": s["too_few"],
+                         "hit_rate": s["hit_rate"], "median": s["median"]})
+        by[block] = rows
+    card["by_regime"] = by
+    return card
+
+
+def history(e: dict, p: Panel, first_prints: dict | None = None, labels=None) -> dict:
+    """The in-sample panel, as of the version's `added` close (frozen once in library_versions)."""
+    added = pd.Timestamp(e["added"])
+    c = history_test.cases(p, e["test_spec"], asof=added, labels=labels, first_prints=first_prints)
+    reg = regimes(c.panel)
+    base = c.known & c.evaluable
+    return panel_card(c, chain_dates(c), base, reg, e, HISTORY_LABEL) | (
+        {"note": e["note"]} if e.get("note") else {"note": None})
+
+
+def _end(p: Panel, d: pd.Timestamp, spec: dict) -> pd.Timestamp:
+    """The close a trigger's window ends at (past the panel's end: by the NYSE calendar)."""
+    h = spec["horizon"] - (1 if spec.get("window_from") == "prior_close" else 0)
+    i = p.dates.get_loc(d) + h
+    return p.dates[i] if i < len(p.dates) else pd.Timestamp(clock.sessions_after(d.date(), h))
+
+
+def _state(known: bool, end: pd.Timestamp, last: pd.Timestamp) -> str:
+    """scored: the outcome is known; open: the window has not closed; pending: it has, and the value is missing
+    (the row's reason says which)."""
+    return "scored" if known else "open" if end > last else "pending"
+
+
+def _reason(p: Panel, spec: dict, end: pd.Timestamp) -> str | None:
+    """Why a trigger whose window has closed is still open: its target value is missing or not published."""
+    if end > p.last_date():
+        return None
+    t = spec["target"]
+    if t.startswith("macro:"):
+        return f"{t.split(':', 1)[1]} for {end.date()} not published yet"
+    names = [t] + ([spec["benchmark"]] if spec.get("benchmark") else [])
+    return f"no close for {', '.join(names)} on {end.date()} at run time"
+
+
+def labels_of(e: dict) -> dict:
+    """The page's plain labels for an entry: its theme and what it measures."""
+    spec = e.get("test_spec")
+    return {"theme": {"id": e["theme"], "label": THEMES[e["theme"]]},
+            "target_label": target_label(spec) if spec else series_label(e["display"]["series"])}
+
+
+def entry_board(e: dict, entries: list[dict], p: Panel, reg: pd.DataFrame, first_prints=None, labels=None) -> dict:
+    """Tonight's figures for one current entry; `error` holds a short reason if it could not be scored."""
+    base = {"id": e["id"], "version": e["version"], "kind": e["kind"], **labels_of(e),
+            "superseded_count": superseded_count(entries, e), "error": None}
+    if e["kind"] != "forward":
+        try:
+            return base | {"reading": reading(e, p)}
+        except ERRORS as err:
+            return base | {"reading": None, "error": f"{type(err).__name__}: {err}"[:200]}
+    try:
+        return base | _forward_board(e, p, reg, first_prints, labels)
+    except ERRORS as err:
+        return base | {"since_added": None, "triggered_today": None, "due_today": None, "today_reading": None,
+                       "last5": None, "open": None, "regime_today": None,
+                       "error": f"{type(err).__name__}: {err}"[:200]}
+
+
+def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels) -> dict:
+    spec = e["test_spec"]
+    added = pd.Timestamp(e["added"])
+    c = history_test.cases(p, spec, labels=labels, first_prints=first_prints)
+    after = pd.Series(c.panel.dates > added, index=c.panel.dates)
+    since = chain_dates(c, after)                        # a fresh min_gap chain from `added`
+    card = panel_card(c, since, c.known & c.evaluable & after, reg, e, SINCE_LABEL)
+    last = c.panel.last_date()
+    u = units(spec)
+    hit = _hit(spec["expect"])
+
+    fired = trigger_dates(c.mask, 1)                     # every firing, for open windows and today's flags
+    kept = trigger_dates(c.mask, spec.get("min_gap", spec["horizon"]))
+    hist_end = added
+    rows = []
+    for d in kept[-LAST_N:]:
+        end = _end(c.panel, d, spec)
+        v = c.outcome.get(d, np.nan)
+        known = pd.notna(v)
+        panel = ("since_added" if d > added else "history" if end <= hist_end else "neither")
+        rows.append({"date": d.date().isoformat(), "closes": end.date().isoformat(), "panel": panel,
+                     "state": _state(known, end, last),
+                     "move": round(_shown(v, u), 4) if known else None,
+                     "hit": bool(hit(v)) if known else None,
+                     "reason": None if known else _reason(c.panel, spec, end)})
+    open_ = []
+    for d in fired:
+        end = _end(c.panel, d, spec)
+        if end >= last and pd.isna(c.outcome.get(d, np.nan)):
+            open_.append({"date": d.date().isoformat(), "closes": end.date().isoformat(),
+                          "state": _state(False, end, last), "reason": _reason(c.panel, spec, end)})
+    due = any(_end(c.panel, d, spec) == last for d in fired[-(spec["horizon"] + 1):])
+    today = []
+    for cond in spec["conditions"]:
+        s = c.res.series(cond["series"]).reindex(c.panel.dates)
+        val = s.iloc[-1]
+        today.append({"series": cond["series"], "value": None if pd.isna(val) else round(float(val), 6),
+                      "reason": None if pd.notna(val) else _today_reason(cond["series"], last),
+                      "carried_from": _carried_from(c.panel, cond["series"]) if pd.notna(val) else None})
+    return {"since_added": card,
+            "triggered_today": bool(c.mask.iloc[-1]), "due_today": bool(due),
+            "today_reading": today, "last5": rows, "open": open_,
+            "regime_today": {b: bucket_label(b, reg.at[last, b]) for b in e.get("regimes", [])}}
+
+
+def _today_reason(series: str, last: pd.Timestamp) -> str:
+    """Why a condition has no value at the last close. A FRED series the job fetches for the boards only
+    (DFII10, SAHMREALTIME) may be missing without the day being incomplete, so the board says so."""
+    if series.startswith("surprise:"):
+        return "no release today"
+    sid = series.split(":", 1)[1] if ":" in series else series
+    if series.split(":", 1)[0].startswith("macro") and sid in BOARD_ONLY_MACRO:
+        return f"{sid} has no value stored for {last.date()} (fetched for the boards only; not published or not fetched)"
+    return "no value at this close"
+
+
+def _carried_from(p: Panel, series: str) -> str | None:
+    """The engine carries a FRED value forward up to 3 sessions (history_test). When today's reading is such a
+    carried value, the close it was stored for; None when the series has a value stored for the last close."""
+    kind, _, sid = series.partition(":")
+    if not kind.startswith("macro") or sid not in p.macro.columns:
+        return None
+    raw = p.macro[sid].reindex(p.dates)
+    if pd.notna(raw.iloc[-1]) or raw.notna().sum() == 0:
+        return None
+    return raw.last_valid_index().date().isoformat()
+
+
+STALE_SESSIONS = 5
+
+
+def _stored(p: Panel, res: Resolver, series: str) -> pd.Series:
+    """A series as stored, before any carry: the resolver carries a macro value up to 3 sessions."""
+    kind, _, sid = series.partition(":")
+    if kind == "macro" and sid in p.macro.columns:
+        return p.macro[sid].reindex(p.dates)
+    return res.series(series).reindex(p.dates)
+
+
+def _value_age(raw: pd.Series, shown: pd.Series) -> dict:
+    """The close the shown value was stored for, and whether it is older than STALE_SESSIONS sessions (the
+    reviewer, 2026-12-02: no "tonight's" label on a two-month-old value). Both null when there is no value."""
+    if pd.isna(shown.iloc[-1]) or raw.notna().sum() == 0:
+        return {"asof": None, "stale": None}
+    at = raw.last_valid_index()
+    return {"asof": at.date().isoformat(), "stale": bool(len(raw) - 1 - raw.index.get_loc(at) > STALE_SESSIONS)}
+
+
+def reading(e: dict, p: Panel) -> dict:
+    """A tracker's or slow entry's current state: its display series now and over the last year."""
+    res = Resolver(p, extended=True)
+    d = e["display"]
+    s = res.series(d["series"]).reindex(p.dates).ffill(limit=40)   # monthly series hold until the next print
+    raw = _stored(p, res, d["series"])                             # asof and stale say how old the value is
+    year = s.iloc[-250:]
+    sid = d["series"].split(":", 1)[-1]
+    out = {"series": d["series"], "value": None if pd.isna(s.iloc[-1]) else round(float(s.iloc[-1]), 4),
+           **_value_age(raw, s),
+           "reason": None if pd.notna(s.iloc[-1]) else (
+               f"{sid} has no value in the 40 sessions to {p.last_date().date()}"
+               + (" (fetched for the boards only)" if sid in BOARD_ONLY_MACRO else "")),
+           "history_1y": [{"date": i.date().isoformat(), "value": round(float(v), 4)}
+                          for i, v in year.dropna().iloc[::5].items()],
+           "note": e.get("note")}
+    if d.get("with"):
+        w = res.series(d["with"]).reindex(p.dates).ffill(limit=3)
+        wraw = _stored(p, res, d["with"])
+        out["with"] = {"series": d["with"], "value": None if pd.isna(w.iloc[-1]) else round(float(w.iloc[-1]), 4),
+                       **_value_age(wraw, w)}
+    if d["series"] == "macro:T10Y3M":
+        out["days_inverted_last_250"] = int((year < 0).sum())
+    return out
+
+
+def version_row(e: dict, entries: list[dict], p: Panel, first_prints=None, labels=None) -> dict:
+    """A library_versions row: the definition and (forward) its frozen in-sample history."""
+    row = {"id": e["id"], "version": e["version"], "kind": e["kind"], "theme": e["theme"],
+           "target_label": labels_of(e)["target_label"], "statement": e["statement"], "claim": f"Claim: {e['statement']}",
+           "fails_when": e.get("fails_when"), "chain": chain(e),
+           "test_spec": e.get("test_spec"), "display": e.get("display"),
+           "spec_text": spec_text(e["test_spec"]) if e["kind"] == "forward" else None,
+           "units": units(e["test_spec"]) if e["kind"] == "forward" else None,
+           "regimes": list(e.get("regimes", [])), "added": pd.Timestamp(e["added"]).date().isoformat(),
+           "note": e.get("note"), "history": None, "history_error": None, "superseded_by": None}
+    if e["kind"] == "forward":
+        try:
+            row["history"] = history(e, p, first_prints, labels)
+        except ERRORS as err:
+            row["history_error"] = f"{type(err).__name__}: {err}"[:200]
+    return row
+
+
+def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labels=None) -> dict:
+    """The library_board document for the panel's last close."""
+    cur = current(entries)
+    reg = regimes(p)
+    rows = [entry_board(e, entries, p, reg, first_prints, labels) for e in cur]
+    scored = [r for r in rows if r["kind"] == "forward" and r["error"] is None]
+    n = len(scored)
+    return {"asof": p.last_date().date().isoformat(), "pack_hash": pack_hash, "version": VERSION,
+            "multiple_testing_note": (f"{n} claims are tested here; at a 5% threshold about {round(n * 0.05)} "
+                                      f"would look significant by chance."),
+            "triggered_note": TRIGGERED_NOTE,
+            "triggered": [r["id"] for r in scored if r["triggered_today"]],
+            "due": [r["id"] for r in scored if r["due_today"]],
+            "entries": rows,
+            "missing": [{"id": r["id"], "reason": r["error"]} for r in rows if r["error"]]}

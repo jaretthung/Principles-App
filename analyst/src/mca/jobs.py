@@ -14,7 +14,7 @@ from . import clock
 from .config import Settings
 from .data import eodhd, finnhub, fomc, fred, gkg, sp500, stooq, tiingo, treasury
 from .data.http import ClientError, SourceError
-from .panel import MACRO_SERIES
+from .panel import BOARD_ONLY_MACRO, MACRO_SERIES
 from .pipeline import (
     DailyResult,
     attach_timing,
@@ -26,7 +26,13 @@ from .report import render
 from .stats import benchmark, quality, timing
 from .stats import events as ev_stats
 from .store import Store, macro_long, prices_long
-from .universe import BY_TICKER, universe_meta
+from .universe import (
+    BY_TICKER,
+    INDUSTRY,
+    INDUSTRY_BY_TICKER,
+    industry_meta,
+    universe_meta,
+)
 
 log = logging.getLogger(__name__)
 ET = ZoneInfo("America/New_York")
@@ -49,13 +55,14 @@ def exchange(ticker: str) -> str:
 
 # ------------------------------------------------------------------ sectors
 def build_instruments(log_fn=print) -> pd.DataFrame:
-    """Universe rows plus every S&P 500 member, with sector, industry and weight."""
-    meta = universe_meta()
+    """Universe rows, the industry funds (stored for the industries board only) and every S&P 500 member, with
+    sector, industry and weight."""
+    meta = pd.concat([universe_meta(), industry_meta()])
     try:
         sp = sp500.build()
     except (SourceError, ValueError, KeyError) as e:
         log_fn(f"warning: could not build the S&P 500 lookup table ({e}); continuing with the universe only")
-        return meta
+        return _labels(meta)
     for t, row in sp.iterrows():
         if t in meta.index:
             for c in ("sector", "industry", "index_weight"):
@@ -66,11 +73,17 @@ def build_instruments(log_fn=print) -> pd.DataFrame:
             meta.loc[t] = {"name": row["name"], "asset_class": "stock", "sector": row["sector"],
                            "industry": row["industry"], "index_weight": row.get("index_weight"),
                            "is_sp500": True, "in_universe": False}
-    meta["stands_for"] = [BY_TICKER[t].stands_for if t in BY_TICKER else None for t in meta.index]
-    meta["exchange"] = [exchange(t) for t in meta.index]
+    meta = _labels(meta)
     log_fn(f"lookup table: {int(meta['is_sp500'].sum())} S&P 500 members, "
            f"{int(meta['index_weight'].notna().sum())} with index weights")
     meta.attrs["members_fetched"] = True
+    return meta
+
+
+def _labels(meta: pd.DataFrame) -> pd.DataFrame:
+    known = {**BY_TICKER, **INDUSTRY_BY_TICKER}
+    meta["stands_for"] = [known[t].stands_for if t in known else None for t in meta.index]
+    meta["exchange"] = [exchange(t) for t in meta.index]
     return meta
 
 
@@ -123,6 +136,9 @@ def save_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> None:
 
 
 # ---------------------------------------------------------------- bootstrap
+INDUSTRY_START = date(1990, 1, 1)   # the industry funds are stored from inception (all start after 1990)
+
+
 def bootstrap(s: Settings, store: Store, years: int = 30, tickers: list[str] | None = None,
               member_years: int = 11, log_fn=print) -> None:
     """Phase 0: the sector table, 20 to 30 years of prices, macro history and the event calendar.
@@ -139,11 +155,12 @@ def bootstrap(s: Settings, store: Store, years: int = 30, tickers: list[str] | N
     todo = tickers or list(meta.index)
     in_uni = meta["in_universe"].fillna(False).astype(bool)
     log_fn(f"loading daily history for {len(todo)} instruments (one EODHD call each): "
-           f"universe from {start}, other S&P 500 members from {member_start}")
+           f"universe from {start}, industry funds from {INDUSTRY_START}, other S&P 500 members from {member_start}")
     batch, failed = [], []
     for i, t in enumerate(todo, 1):
         try:
-            first = start if (t not in meta.index or in_uni.get(t, True)) else member_start
+            first = (INDUSTRY_START if t in INDUSTRY_BY_TICKER
+                     else start if (t not in meta.index or in_uni.get(t, True)) else member_start)
             bars = eodhd.history(symbol(t), s.eodhd_key, first)
             if not bars.empty:
                 batch.append(prices_long(t, bars))
@@ -217,7 +234,8 @@ def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: boo
             frames.append(macro_long(fred.series(sid, s.fred_key, since).to_frame(sid), "fred"))
         except SourceError as e:
             log_fn(f"  FRED {sid}: {e}")
-            issues.append(_failed(f"FRED series {sid}", e))
+            if sid not in BOARD_ONLY_MACRO:
+                issues.append(_failed(f"FRED series {sid}", e))
     # FRED holds the long history; Treasury adds the same-day value, so recent years suffice.
     this_year = today_et().year
     target = curve_day or today_et()
@@ -518,13 +536,17 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     """
     issues = issues if issues is not None else []
     gaps = gaps if gaps is not None else {}
-    meta = store.instruments()
+    meta = store.instruments(industry=True)       # the funds' closes are stored too (never checked: board_only)
     us = [t for t in meta.index if exchange(t) == "US"]
     # Only universe names and current S&P 500 members must have today's close: a stored name outside both
     # (a delisted symbol, a departed member) feeds nothing, so its absence is not an issue.
     flag = {c: (meta[c].fillna(False).astype(bool) if c in meta.columns else pd.Series(False, index=meta.index))
             for c in ("in_universe", "is_sp500")}
-    checked = [t for t in us if flag["in_universe"].get(t, False) or flag["is_sp500"].get(t, False)]
+    # The industry funds are stored for the industries board only: their close is never required (a missing one
+    # is listed in that board's `missing`), so they are never checked here (the reviewer's A, 2026-12-02).
+    board_only = set(meta.index[meta["asset_class"].astype(str) == INDUSTRY]) if "asset_class" in meta.columns else set()
+    checked = [t for t in us if (flag["in_universe"].get(t, False) or flag["is_sp500"].get(t, False))
+               and t not in board_only]
     bulk = eodhd.bulk_last_day(s.eodhd_key, day)
     if bulk.empty or "SPY" not in bulk.index or pd.Timestamp(bulk.at["SPY", "date"]).date() != day:
         log_fn(f"{day}: no closing prices yet (market holiday, or EODHD has not posted the day)")
@@ -604,13 +626,30 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
         if not df.empty and "code" in df.columns:
             hit |= set(df["code"]) & set(us)
     in_uni = meta["in_universe"].fillna(False).astype(bool)
+    # An industry fund whose earlier re-fetch failed is tried again each night until one succeeds (at most 16
+    # calls, normally none); until then the board flags it basis_stale.
+    try:
+        stale = set(store.stale_funds(day)) & board_only
+    except Exception as e:  # noqa: BLE001 - the board's bookkeeping never costs the day
+        stale = set()
+        log_fn(f"  stale industry funds not read: {type(e).__name__}: {e}")
     done = []
-    for t in sorted(hit):
-        first = date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
+    for t in sorted(hit | stale):
+        # An industry fund is re-fetched from inception, as it was stored, so its adjusted closes are rebased in full
+        # and no return jumps at a depth boundary (the planner, 2026-12-02).
+        first = INDUSTRY_START if t in board_only else date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
         try:
             store.upsert_prices(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first)))
             done.append(t)
+            if t in board_only:
+                _record_refetch(store, t, day, True, None, log_fn)
         except SourceError as e:
+            if t in board_only:
+                # Not in the pack, so nothing to hold back and no issue: the board flags the fund basis_stale.
+                log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {e}")
+                _record_refetch(store, t, day, False, f"history not re-fetched after a split or dividend ({e})",
+                                log_fn)
+                continue
             held_back[t] = f"history not re-fetched after a split or dividend ({e}); adjusted closes are on the old basis"
             issues.append(f"{t} held back: history not re-fetched after a split or dividend")
             log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}")
@@ -621,9 +660,16 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
 
     update_macro(s, store, day - timedelta(days=30), log_fn, news=True, issues=issues, news_day=day,
                  news_provisional=news_provisional, curve_day=day, curve=curve, curve_late_ok=curve_late_ok)
-    update_events(s, store, day - timedelta(days=7), day + timedelta(days=30), set(meta.index), log_fn, issues=issues,
-                  not_configured=not_configured)
+    update_events(s, store, day - timedelta(days=7), day + timedelta(days=30), set(meta.index) - board_only, log_fn,
+                  issues=issues, not_configured=not_configured)
     return True
+
+
+def _record_refetch(store: Store, ticker: str, day: date, ok: bool, reason: str | None, log_fn) -> None:
+    try:
+        store.save_fund_refetch(ticker, day, ok, reason)
+    except Exception as e:  # noqa: BLE001 - never costs the day
+        log_fn(f"  {ticker}: re-fetch outcome not stored: {type(e).__name__}: {e}")
 
 
 def fetch_intraday(s: Settings, store: Store, day: date, tickers: list[str], log_fn=print,

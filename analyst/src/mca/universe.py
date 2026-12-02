@@ -16,6 +16,7 @@ class Instrument:
     ticker: str
     name: str
     asset_class: str  # equity_index | sector | international | rates | credit | commodity | fx | volatility | crypto | stock
+    #                   | industry (INDUSTRY_FUNDS: stored for the industries board only, never in the pack)
     stands_for: str = ""
     exchange: str = "US"
 
@@ -144,6 +145,33 @@ def build_universe() -> list[Instrument]:
 UNIVERSE = build_universe()
 BY_TICKER = {i.ticker: i for i in UNIVERSE}
 
+# Industry funds for the industries & commodities board (schema/library_and_sectors.md, B.1). They are not in
+# UNIVERSE: their closes are stored (the nightly bulk file carries every US name) and read only by the board.
+# store.load_panel leaves them out unless asked (`industry=True`), and the daily save does not count a missing
+# close against completeness, so they never reach a check, a card, the brief or its request body (the reviewer's A).
+INDUSTRY = "industry"
+INDUSTRY_FUNDS = [
+    Instrument("KRE", "SPDR S&P Regional Banking ETF", INDUSTRY, "Regional banks"),
+    Instrument("KBE", "SPDR S&P Bank ETF", INDUSTRY, "Banks"),
+    Instrument("XHB", "SPDR S&P Homebuilders ETF", INDUSTRY, "Homebuilders and building products"),
+    Instrument("ITB", "iShares U.S. Home Construction ETF", INDUSTRY, "Home construction"),
+    Instrument("XBI", "SPDR S&P Biotech ETF", INDUSTRY, "Biotech"),
+    Instrument("XOP", "SPDR S&P Oil & Gas Exploration & Production ETF", INDUSTRY, "Oil and gas producers"),
+    Instrument("OIH", "VanEck Oil Services ETF", INDUSTRY, "Oil services"),
+    Instrument("XME", "SPDR S&P Metals & Mining ETF", INDUSTRY, "Metals and mining"),
+    Instrument("IYT", "iShares U.S. Transportation ETF", INDUSTRY, "Transports"),
+    Instrument("XRT", "SPDR S&P Retail ETF", INDUSTRY, "Retailers"),
+    Instrument("ITA", "iShares U.S. Aerospace & Defense ETF", INDUSTRY, "Aerospace and defense"),
+    Instrument("GDX", "VanEck Gold Miners ETF", INDUSTRY, "Gold miners"),
+    Instrument("URA", "Global X Uranium ETF", INDUSTRY, "Uranium"),
+    Instrument("TAN", "Invesco Solar ETF", INDUSTRY, "Solar"),
+    Instrument("HACK", "Amplify Cybersecurity ETF", INDUSTRY, "Cybersecurity"),
+    Instrument("JETS", "U.S. Global Jets ETF", INDUSTRY, "Airlines"),
+]
+INDUSTRY_BY_TICKER = {i.ticker: i for i in INDUSTRY_FUNDS}
+assert not set(INDUSTRY_BY_TICKER) & {i.ticker for i in UNIVERSE}
+
+
 # Pairs whose usual relationship is worth watching every day
 # ("broken relationship" check). Stocks and bonds is the classic case.
 WATCHED_PAIRS = [
@@ -184,3 +212,13 @@ def universe_meta():
             "industry": None, "index_weight": None, "is_sp500": False, "in_universe": True,
         })
     return pd.DataFrame(rows).set_index("ticker")
+
+
+def industry_meta():
+    """`meta` rows for INDUSTRY_FUNDS, as stored in instruments: outside the universe and the S&P 500, so the
+    daily save neither requires their close nor gives them 30 years on a corporate-action re-fetch."""
+    import pandas as pd
+
+    return pd.DataFrame([{"ticker": i.ticker, "name": i.name, "asset_class": i.asset_class, "sector": None,
+                          "industry": None, "index_weight": None, "is_sp500": False, "in_universe": False}
+                         for i in INDUSTRY_FUNDS]).set_index("ticker")

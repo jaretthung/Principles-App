@@ -16,6 +16,7 @@ from ..panel import Panel
 SUSPECT_MOVE = {
     "equity_index": 0.15, "sector": 0.20, "international": 0.20, "rates": 0.12, "credit": 0.12,
     "commodity": 0.35, "fx": 0.10, "volatility": 1.50, "crypto": 0.40, "stock": 0.45,
+    "industry": 0.30,   # the 16 industry funds (board only; the planner, 2026-12-02)
 }
 SPLIT_RATIOS = (2, 3, 4, 5, 10, 20, 1 / 2, 1 / 3, 1 / 4, 1 / 5, 1 / 10, 1 / 20, 3 / 2, 2 / 3)
 

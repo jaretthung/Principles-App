@@ -126,6 +126,37 @@ def score(fp: pd.DataFrame, day: pd.Timestamp, stat: str) -> dict:
             "size": round(surprise / typical, 2) if typical else None, "n_history": len(past)}
 
 
+SERIES_STAT = {sid: stat for rels in RELEASES.values() for sid, _name, _units, stat in rels}
+
+
+def sizes(fp: pd.DataFrame, stat: str, years: int = YEARS) -> pd.Series:
+    """Every release's size in typical surprises, point-in-time: each one scored as `score` scores it on its own
+    release day, from the first prints released in the `years` before it only (a trailing window, at least
+    MIN_HISTORY earlier surprises), so a library value equals the pack's for the same day. Indexed by release
+    date; NaN where `score` would give no size. `fp` has the columns `first_prints` returns."""
+    if fp.empty:
+        return pd.Series(dtype=float)
+    fp = fp.sort_values("released", kind="stable").reset_index(drop=True)
+    rel = pd.to_datetime(fp["released"]).dt.normalize()
+    v = fp["value"].to_numpy(dtype=float)
+    n = 1 if stat == "level" else TREND_N
+    surprise = np.full(len(v), np.nan)
+    for j in range(n, len(v)):
+        surprise[j] = v[j] - float(np.mean(v[j - n:j]))
+    out = pd.Series(np.nan, index=pd.DatetimeIndex(rel))
+    for i in range(len(v)):
+        lo = int(np.searchsorted(rel.to_numpy(), np.datetime64(rel.iloc[i] - pd.DateOffset(years=years)), side="right"))
+        if i < lo + n:
+            continue                                   # no proxy inside the window
+        past = surprise[lo + n:i]
+        if len(past) < MIN_HISTORY:
+            continue
+        typical = float(np.median(np.abs(past)))
+        if typical:
+            out.iloc[i] = round(surprise[i] / typical, 2)
+    return out[~out.index.duplicated(keep="last")]
+
+
 def previous_now(rows: list[dict], day: pd.Timestamp, stat: str) -> float | None:
     """The prior period's headline as published on `day`: the release's own revision of it."""
     v = as_of(vintages(rows), day)
