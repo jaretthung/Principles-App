@@ -1,6 +1,7 @@
 import type { GlanceRow, MacroGlance } from "@/lib/types";
 import { asExtremeCell, asExtremeNote, bp, commonHistory, delta, level, num, pct, z } from "@/lib/format";
 import { ScrollBox } from "@/components/ScrollBox";
+import { curveNoteText } from "@/lib/provenance";
 import { section, type Section } from "./Ctx";
 
 const YIELDS = [["y2", "2-year"], ["y10", "10-year"], ["y30", "30-year"]] as const;
@@ -72,6 +73,7 @@ export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroG
           );
         })}
       </dl>
+      {curveNoteText(macro) && <p className="quiet-line" data-testid="curve-note">{curveNoteText(macro)}</p>}
     </>
   ));
 }

@@ -1,0 +1,73 @@
+import type { Completeness, MacroGlance } from "@/lib/types";
+import { andList, num } from "@/lib/format";
+
+/*
+ * Where some of the day's numbers came from, and what was left out (analyst
+ * 7ce60b5). Every field is optional: older packs have none of them and show
+ * nothing. Each helper returns one plain sentence, or null.
+ */
+
+const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+const sentence = (s: string) => {
+  const t = s[0]!.toUpperCase() + s.slice(1);
+  return /[.!?]$/.test(t) ? t : `${t}.`;
+};
+const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+/** The yields were carried from an earlier day: the run's own note, as one sentence. */
+export function curveNoteText(macro: MacroGlance | null | undefined): string | null {
+  const note = str(macro?.curve_note);
+  return note ? sentence(note) : null;
+}
+
+const CURVE_SOURCES: Record<string, string> = {
+  treasury: "the Treasury’s daily yield-curve file (CSV)",
+  treasury_xml: "the Treasury’s yield-curve XML feed",
+  treasury_daily_xml: "the Treasury’s daily yield file (yield.xml)",
+  fred: "FRED’s constant-maturity Treasury series",
+};
+
+/** Where the run day's yield curve came from; null when the pack doesn't say or names a source we don't know. */
+export function curveSourceText(macro: MacroGlance | null | undefined): string | null {
+  if (!macro || !("curve_source" in macro)) return null;
+  const s = macro.curve_source;
+  if (s === null) return "No source had a Treasury yield curve for this day.";
+  const name = typeof s === "string" ? CURVE_SOURCES[s] : undefined;
+  return name ? `Today’s Treasury yields came from ${name}.` : null;
+}
+
+/** "Hilton (HLT)" when the run stored the company's name, else the ticker. */
+function named(t: string, names: Record<string, unknown> | null | undefined): string {
+  const n = str(names?.[t]);
+  return n && n !== t ? `${n} (${t})` : t;
+}
+
+/**
+ * A complete day with a few small stocks that had no close: which, that the
+ * brief leaves them out, and what breadth was counted on.
+ */
+export function heldBackText(c: Completeness | null | undefined, names?: Record<string, unknown> | null): string | null {
+  const hb = c?.held_back;
+  const tickers = Array.isArray(hb?.names) ? hb.names.filter((t): t is string => !!str(t)) : [];
+  if (tickers.length === 0) return null;
+  const they = tickers.length === 1 ? "it is" : "they are";
+  let out = `No close from the provider for ${andList(tickers.map((t) => named(t, names)))}, so ${they} left out of today’s brief.`;
+  const b = hb?.breadth;
+  if (b && whole(b.stocks) && whole(b.members) && b.members > 0 && b.stocks < b.members) {
+    out += ` Breadth counted on ${num(b.stocks, 0)} of ${num(b.members, 0)} stocks.`;
+  }
+  return out;
+}
+
+/** Closes filled in by a second call: provenance only, one sentence per reason. */
+export function recoveredText(c: Completeness | null | undefined, names?: Record<string, unknown> | null): string[] {
+  const r = c?.recovered;
+  if (!r || typeof r !== "object" || Array.isArray(r)) return [];
+  const byReason = new Map<string, string[]>();
+  for (const [t, why] of Object.entries(r)) {
+    const reason = str(why);
+    if (!str(t) || !reason) continue;
+    byReason.set(reason, [...(byReason.get(reason) ?? []), t]);
+  }
+  return [...byReason].map(([reason, ts]) => `${andList(ts.sort().map((t) => named(t, names)))}: ${sentence(reason)}`);
+}
