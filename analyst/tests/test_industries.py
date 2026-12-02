@@ -145,6 +145,22 @@ def test_a_failed_refetch_of_a_fund_is_not_an_issue(tmp_path, world, monkeypatch
     assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
     assert store.day_status(day) == "complete"
     assert any("XRT (industry fund, board only)" in str(m) for m in logged)
+    # The planner (2026-12-02): the board says the fund's closes are on the old basis, from the action's day.
+    stale = store.stale_funds(day)
+    assert set(stale) == {"XRT"} and stale["XRT"]["since"] == str(day)
+    b = industries.board(store.load_panel(industry=True), pd.Timestamp(day), "h" * 64, basis_stale=stale)
+    row = next(r for r in b["funds"] if r["ticker"] == "XRT")
+    assert row["basis_stale"] == stale["XRT"]
+    assert all(r["basis_stale"] is None for r in b["funds"] if r["ticker"] != "XRT")
+    # The next night retries it (no new corporate action) and, once it works, the flag is gone.
+    nxt = world.dates[-3].date()
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {})
+    calls = []
+    monkeypatch.setattr(eodhd, "history", lambda sym, key, start=None, end=None: (
+        calls.append((sym, str(start))), real(sym, key, start, end))[1])
+    assert jobs.run_daily(s, store, nxt, None, log_fn=lambda *_: None) == 0
+    assert ("XRT.US", "1990-01-01") in calls
+    assert store.stale_funds(nxt) == {} and set(store.stale_funds(day)) == {"XRT"}
 
 
 @pytest.mark.usefixtures("fake_sources")

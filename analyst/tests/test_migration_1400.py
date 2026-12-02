@@ -1,4 +1,4 @@
-"""Migration 1400 (library_versions, library_board, industry_board, release_first_prints): code-owned, written once
+"""Migration 1400 (library_versions, library_board, industry_board, release_first_prints, fund_refetches): code-owned, written once
 by the daily job (the table owner), read like the other shared tables (test_demo_access.py covers the accounts)."""
 
 import json
@@ -8,8 +8,8 @@ import pytest
 from mca import library
 from mca.library_sample import sample_entries, sample_first_prints, sample_panel
 
-TABLES = ("library_versions", "library_board", "industry_board", "release_first_prints")
-COLS = ("id", "version", "kind", "statement", "fails_when", "chain", "test_spec", "display", "spec_text", "units",
+TABLES = ("library_versions", "library_board", "industry_board", "release_first_prints", "fund_refetches")
+COLS = ("id", "version", "kind", "theme", "target_label", "statement", "fails_when", "chain", "test_spec", "display", "spec_text", "units",
         "regimes", "added", "note", "history", "history_error", "superseded_by", "engine_version")
 JSONB = {"chain", "test_spec", "display", "history"}
 
@@ -39,7 +39,8 @@ def test_every_version_row_fits_and_only_superseded_by_is_ever_set(pg_url, rows)
         got = c.execute("select history, test_spec from library_versions where id = 'cpi_hot_2y_up'").fetchone()
         assert got[0]["n"] == next(r for r in rows if r["id"] == "cpi_hot_2y_up")["history"]["n"]
         fwd = next(r for r in rows if r["kind"] == "forward")
-        for bad in ({"fails_when": None}, {"history": None, "history_error": None}, {"units": "x"}):
+        for bad in ({"fails_when": None}, {"history": None, "history_error": None}, {"units": "x"},
+                    {"theme": "growth"}, {"target_label": ""}):
             with pytest.raises(CheckViolation):
                 _insert_version(c, {**fwd, "version": 7, **bad})
         with pytest.raises(CheckViolation):
@@ -105,6 +106,29 @@ def test_first_prints_are_written_once_and_dated_on_their_release(pg_url):
             with pytest.raises(CheckViolation):
                 c.execute(ins, bad)
         for sql in ("update release_first_prints set value = 0", "delete from release_first_prints"):
+            with pytest.raises(CheckViolation):
+                c.execute(sql)
+
+
+def test_fund_refetches_are_written_once_and_say_which_funds_are_stale(pg_url):
+    import psycopg
+    from psycopg.errors import CheckViolation
+
+    from mca.store import PgStore
+
+    s = PgStore(pg_url)
+    assert s.has_fund_refetch_table() and s.stale_funds("2026-12-08") == {}
+    assert s.save_fund_refetch("XRT", "2026-12-08", False, "history not re-fetched (down)")
+    assert not s.save_fund_refetch("XRT", "2026-12-08", False, "again")          # written once
+    assert s.save_fund_refetch("XRT", "2026-12-09", False, "still down")
+    assert s.stale_funds("2026-12-09") == {"XRT": {"since": "2026-12-08", "reason": "still down"}}
+    assert s.stale_funds("2026-12-07") == {}
+    assert s.save_fund_refetch("XRT", "2026-12-10", True)
+    assert s.stale_funds("2026-12-10") == {} and "XRT" in s.stale_funds("2026-12-09")
+    with psycopg.connect(pg_url, autocommit=True) as c:
+        for sql in ("insert into fund_refetches (ticker, day, ok, reason) values ('JETS', '2026-12-08', false, null)",
+                    "insert into fund_refetches (ticker, day, ok, reason) values ('JETS', '2026-12-08', true, 'x')",
+                    "update fund_refetches set ok = true", "delete from fund_refetches"):
             with pytest.raises(CheckViolation):
                 c.execute(sql)
 

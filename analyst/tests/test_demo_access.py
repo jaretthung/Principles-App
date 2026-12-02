@@ -19,9 +19,10 @@ from mca.report import render
 SHARED = ["instruments", "prices_daily", "prices_intraday", "macro_series", "calendar_events", "daily_features",
           "anomalies", "hypotheses", "analog_sets", "sources", "briefs", "relationships", "event_reactions",
           "case_studies", "episodes", "analogies", "brief_retimes", "library_versions", "library_board",
-          "industry_board", "release_first_prints"]
+          "industry_board", "release_first_prints", "fund_refetches"]
 UNFILLED = ("hypotheses", "sources", "event_reactions", "episodes", "analogies",    # the job writes none here yet
-            "library_versions", "library_board", "industry_board", "release_first_prints")
+            "library_versions", "library_board", "industry_board", "release_first_prints",
+            "fund_refetches")
 PER_USER = ["journal", "principles", "principle_versions", "principle_tests", "predictions", "agent_messages",
             "market_views"]
 

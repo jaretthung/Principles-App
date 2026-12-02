@@ -44,12 +44,25 @@ def library_example(latest: dict) -> dict:
     from mca import library
     from mca.library_sample import SAMPLE_ADDED, sample_entries, sample_first_prints, sample_panel
 
+    from dataclasses import replace
+
+    import numpy as np
+
     p = sample_panel()
     fps = sample_first_prints(p)
     entries = sample_entries()
     day = pd.Timestamp(latest["date"])
     versions = [library.version_row(e, entries, p, fps) for e in library.current(entries)]
-    board = library.board(entries, p.asof(day), latest["pack_hash"], fps) | {
+    # Every state the page shows: initial claims released the day far above trend while DGS2 for the day is not on
+    # FRED yet (claims_up_2y_down fired and is due today, "pending" with a reason), and DFII10 has no value for
+    # the day (today's reading is carried, with carried_from).
+    macro = p.macro.copy()
+    macro.loc[day, ["DGS2", "DFII10"]] = np.nan
+    rel = fps["ICSA"]
+    board_fps = dict(fps, ICSA=pd.concat([rel[rel["released"] < day], pd.DataFrame(
+        {"observed": [day - pd.Timedelta(days=5)], "released": [day], "value": [rel["value"].max() * 2]})],
+        ignore_index=True))
+    board = library.board(entries, replace(p, macro=macro).asof(day), latest["pack_hash"], board_fps) | {
         "computed_at": f"{latest['date']}T22:41:07Z"}
     return {"synthetic": True,
             "note": f"Synthetic market; `added` moved to {SAMPLE_ADDED}. Nothing here describes real markets.",
@@ -61,7 +74,8 @@ def library_example(latest: dict) -> dict:
 def industries_example(latest: dict) -> dict:
     """One industry_board row on the synthetic market for the latest fixture brief's day and pack_hash. It draws
     every state the page shows: a fund listed 100 sessions ago (too few for the 250-session fits, no year-to-date
-    return), a fund with no close today and a ratio that needs it, and a fund the pack held back."""
+    return), a fund with no close today and a ratio that needs it, a fund the pack held back, and a fund whose
+    re-fetch after a dividend failed two sessions ago (basis_stale)."""
     from dataclasses import replace
 
     import numpy as np
@@ -76,7 +90,9 @@ def industries_example(latest: dict) -> dict:
     close = p.close.copy()
     close.loc[day, "CPER"] = np.nan
     board = industries.board(replace(p, close=close), day, latest["pack_hash"], held_back={
-        "XOP": "history not re-fetched after a split or dividend; adjusted closes are on the old basis"})
+        "XOP": "history not re-fetched after a split or dividend; adjusted closes are on the old basis"},
+        basis_stale={"KRE": {"since": str(p.dates[p.dates.get_loc(day) - 2].date()),
+                             "reason": "history not re-fetched after a split or dividend (EODHD: 503)"}})
     return {"synthetic": True, "note": "Synthetic market. Nothing here describes real markets.",
             "industry_board": [{"date": latest["date"], "pack_hash": latest["pack_hash"],
                                 "version": industries.VERSION, "board": board,

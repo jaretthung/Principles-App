@@ -12,6 +12,8 @@
 #   added       the close the version's in-sample history is frozen at (triggers in (added - horizon, added]
 #               fall in neither panel)
 #   kind        forward (scored) | tracker (a reading, no hit rate) | slow (too few cases ever to score)
+#   theme       the page's grouping, one of rates_policy, inflation, dollar_commodities, credit, equity_leadership,
+#               volatility. Stored with the version (library_versions is written once), so a change is a new version
 #   statement   the claim, shown as "Claim: ...", never as a fact
 #   chain       an explainers.toml key whose steps are the mechanism, or
 #   steps       inline steps in the explainers.toml step shape ({text, instrument, sign})
@@ -30,6 +32,7 @@ id = "cpi_hot_2y_up"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "inflation"
 statement = "A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day."
 chain = "CPI"
 fails_when = "When the jump comes from a volatile item traders look through (used cars, airfares), or more hikes are already priced than the print justifies."
@@ -42,6 +45,7 @@ id = "cpi_hot_spx_down"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "inflation"
 statement = "A core CPI print well above its recent trend pushes the S&P 500 down on the day."
 chain = "CPI"
 fails_when = "When growth fear dominates, a hot print can be read as demand strength rather than a policy threat."
@@ -54,6 +58,7 @@ id = "payrolls_strong_2y_up"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "rates_policy"
 statement = "Payroll growth well above its recent trend lifts the 2-year Treasury yield on the day."
 chain = "JOBS"
 fails_when = "When the unemployment rate or wages point the other way, or downward revisions to earlier months offset the headline."
@@ -66,6 +71,7 @@ id = "payrolls_strong_spx"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "equity_leadership"
 statement = "Payroll growth well above its recent trend lifts the S&P 500 on the day; the sign depends on what the Fed is expected to do."
 chain = "JOBS"
 fails_when = "When the Fed is fighting inflation, strong jobs mean more tightening and stocks can fall (good news is bad news)."
@@ -78,6 +84,7 @@ id = "claims_up_2y_down"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "rates_policy"
 statement = "Initial jobless claims well above their recent level pull the 2-year Treasury yield down on the day."
 chain = "JOBLESS_CLAIMS"
 fails_when = "Around holidays, storms and seasonal-adjustment quirks, when claims jump for reasons traders discount."
@@ -90,6 +97,7 @@ id = "retail_weak_xly_under"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "equity_leadership"
 statement = "Retail sales well below their recent trend make consumer-discretionary stocks lag the S&P 500 on the day."
 chain = "RETAIL_SALES"
 fails_when = "When the miss comes from gasoline prices or autos, or earlier months are revised up, the read on discretionary spending is weak."
@@ -102,6 +110,7 @@ id = "real_yields_up_gold_down"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "rates_policy"
 statement = "After a sharp rise in real yields, gold falls over the following month."
 steps = [
   { text = "Real (inflation-protected) 10-year yields rise", instrument = "DFII10", sign = 1 },
@@ -117,6 +126,7 @@ id = "real_yields_up_igv_under"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "rates_policy"
 statement = "After a sharp rise in real yields, software stocks lag the S&P 500 over the following month."
 steps = [
   { text = "Real 10-year yields rise", instrument = "DFII10", sign = 1 },
@@ -132,6 +142,7 @@ id = "dollar_up_gold_down"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "dollar_commodities"
 statement = "After a month-long dollar rally, gold falls over the following month."
 steps = [
   { text = "The dollar strengthens", instrument = "UUP", sign = 1 },
@@ -148,6 +159,7 @@ id = "dollar_up_commodities_down"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "dollar_commodities"
 statement = "After a month-long dollar rally, agricultural commodities fall over the following month."
 steps = [
   { text = "The dollar strengthens", instrument = "UUP", sign = 1 },
@@ -163,6 +175,7 @@ id = "oil_up_energy_over"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "dollar_commodities"
 statement = "After a month-long oil rally, energy stocks beat the S&P 500 over the following month."
 steps = [
   { text = "Oil rises", instrument = "USO", sign = 1 },
@@ -178,6 +191,7 @@ id = "oil_up_breakevens_up"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "inflation"
 statement = "After a month-long oil rally, the 10-year breakeven inflation rate rises over the following month."
 steps = [
   { text = "Oil rises", instrument = "USO", sign = 1 },
@@ -193,6 +207,7 @@ id = "oil_up_airlines_under"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "dollar_commodities"
 statement = "After a month-long oil rally, airline stocks lag the S&P 500 over the following month."
 steps = [
   { text = "Oil rises", instrument = "USO", sign = 1 },
@@ -209,6 +224,7 @@ id = "steeper_banks_over"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "rates_policy"
 statement = "After the yield curve steepens, regional banks beat the S&P 500 over the following month."
 steps = [
   { text = "The gap between 10-year and 2-year yields widens", instrument = "T10Y2Y", sign = 1 },
@@ -224,6 +240,7 @@ id = "credit_widening_smallcaps_under"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "credit"
 statement = "After high-yield bonds fall behind Treasuries, small caps lag the S&P 500 over the next week."
 steps = [
   { text = "High-yield bonds lag Treasuries (credit spreads widen)", instrument = "HYG", sign = -1 },
@@ -240,6 +257,7 @@ id = "y10_drop_homebuilders_over"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "rates_policy"
 statement = "After a sharp fall in the 10-year yield, homebuilders beat the S&P 500 over the following month."
 steps = [
   { text = "The 10-year Treasury yield falls", instrument = "DGS10", sign = -1 },
@@ -255,6 +273,7 @@ id = "y10_drop_utilities_over"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "rates_policy"
 statement = "After a sharp fall in the 10-year yield, utilities beat the S&P 500 over the following month."
 steps = [
   { text = "The 10-year Treasury yield falls", instrument = "DGS10", sign = -1 },
@@ -270,6 +289,7 @@ id = "copper_gold_up_10y_up"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "dollar_commodities"
 statement = "After copper gains on gold, the 10-year Treasury yield rises over the following month."
 steps = [
   { text = "Copper, an industrial metal, gains on gold, a haven", instrument = "CPER", sign = 1 },
@@ -286,6 +306,7 @@ id = "vix_spike_rebound_5"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "volatility"
 statement = "After a VIX spike above 30, the S&P 500 is higher a week later."
 steps = [
   { text = "Fear spikes: the VIX jumps above 30", instrument = "VIX", sign = 1 },
@@ -301,6 +322,7 @@ id = "vix_spike_rebound_20"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "volatility"
 statement = "After a VIX spike above 30, the S&P 500 is higher a month later."
 steps = [
   { text = "Fear spikes: the VIX jumps above 30", instrument = "VIX", sign = 1 },
@@ -316,6 +338,7 @@ id = "cyclicals_fading_spx_weak"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "equity_leadership"
 statement = "After consumer-discretionary stocks lose ground to staples for a month, the S&P 500 falls over the following month."
 steps = [
   { text = "Discretionary stocks lag staples", instrument = "XLY", sign = -1 },
@@ -331,6 +354,7 @@ id = "semis_lagging_spx"
 version = 1
 added = 2026-12-02
 kind = "forward"
+theme = "equity_leadership"
 statement = "After semiconductors lag the S&P 500 for a month, the S&P 500 falls over the following month."
 steps = [
   { text = "Semiconductor stocks lag the index", instrument = "SMH", sign = -1 },
@@ -346,6 +370,7 @@ id = "stock_bond_corr"
 version = 1
 added = 2026-12-02
 kind = "tracker"
+theme = "inflation"
 statement = "When inflation expectations are high, stocks and bonds tend to move together; when they are low, bonds hedge stocks."
 steps = [
   { text = "Inflation is the main risk: rate fears hit stocks and bonds at once", instrument = "", sign = 0 },
@@ -358,6 +383,7 @@ id = "curve_inversion_recession"
 version = 1
 added = 2026-12-02
 kind = "slow"
+theme = "rates_policy"
 statement = "An inverted yield curve (3-month above 10-year) has come before every US recession since the 1970s."
 steps = [
   { text = "Short rates rise above long rates as policy tightens", instrument = "T10Y3M", sign = -1 },
@@ -372,6 +398,7 @@ id = "sahm_rule"
 version = 1
 added = 2026-12-02
 kind = "slow"
+theme = "rates_policy"
 statement = "When the 3-month average unemployment rate rises 0.5 points above its low of the past year, a recession has usually begun."
 steps = [
   { text = "Unemployment starts rising from its low", instrument = "", sign = 0 },

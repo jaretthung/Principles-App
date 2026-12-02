@@ -626,18 +626,29 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
         if not df.empty and "code" in df.columns:
             hit |= set(df["code"]) & set(us)
     in_uni = meta["in_universe"].fillna(False).astype(bool)
+    # An industry fund whose earlier re-fetch failed is tried again each night until one succeeds (at most 16
+    # calls, normally none); until then the board flags it basis_stale.
+    try:
+        stale = set(store.stale_funds(day)) & board_only
+    except Exception as e:  # noqa: BLE001 - the board's bookkeeping never costs the day
+        stale = set()
+        log_fn(f"  stale industry funds not read: {type(e).__name__}: {e}")
     done = []
-    for t in sorted(hit):
+    for t in sorted(hit | stale):
         # An industry fund is re-fetched from inception, as it was stored, so its adjusted closes are rebased in full
         # and no return jumps at a depth boundary (the planner, 2026-12-02).
         first = INDUSTRY_START if t in board_only else date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
         try:
             store.upsert_prices(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first)))
             done.append(t)
+            if t in board_only:
+                _record_refetch(store, t, day, True, None, log_fn)
         except SourceError as e:
             if t in board_only:
-                # Not in the pack, so nothing to hold back and no issue: the board reads the stored closes as they are.
+                # Not in the pack, so nothing to hold back and no issue: the board flags the fund basis_stale.
                 log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {e}")
+                _record_refetch(store, t, day, False, f"history not re-fetched after a split or dividend ({e})",
+                                log_fn)
                 continue
             held_back[t] = f"history not re-fetched after a split or dividend ({e}); adjusted closes are on the old basis"
             issues.append(f"{t} held back: history not re-fetched after a split or dividend")
@@ -652,6 +663,13 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     update_events(s, store, day - timedelta(days=7), day + timedelta(days=30), set(meta.index) - board_only, log_fn,
                   issues=issues, not_configured=not_configured)
     return True
+
+
+def _record_refetch(store: Store, ticker: str, day: date, ok: bool, reason: str | None, log_fn) -> None:
+    try:
+        store.save_fund_refetch(ticker, day, ok, reason)
+    except Exception as e:  # noqa: BLE001 - never costs the day
+        log_fn(f"  {ticker}: re-fetch outcome not stored: {type(e).__name__}: {e}")
 
 
 def fetch_intraday(s: Settings, store: Store, day: date, tickers: list[str], log_fn=print,

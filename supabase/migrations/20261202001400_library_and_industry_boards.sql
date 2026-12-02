@@ -2,7 +2,7 @@
 -- from 1200, and the boards reference briefs).
 --
 -- The standard principles library and the industries & commodities board (analyst/schema/library_and_sectors.md,
--- sections A.4, B.3 and the reviewer's changes G and I, 2026-12-02). Four code-owned tables; the pack, its hash,
+-- sections A.4, B.3 and the reviewer's changes G and I, 2026-12-02). Five code-owned tables; the pack, its hash,
 -- the brief and `principles` are untouched:
 --
 --   * library_versions: one row per (principle, version) of analyst/src/mca/library.toml, with its in-sample
@@ -16,6 +16,9 @@
 --     vintage dated that day), stored once and appended only on a release day, so no night refetches the full
 --     vintage history (the reviewer's I). The library's surprise sizes and the pack's surprise table read the
 --     same first prints.
+--   * fund_refetches: each re-fetch of an industry fund's history after a split or dividend, and whether it
+--     worked. A fund whose last re-fetch failed is shown `basis_stale` on the industries board (its stored
+--     closes are on the old basis), and the nightly job tries it again until one succeeds. Insert-only.
 --
 -- Access: read like the other shared tables (can_read(), migration 1200); anon reads nothing and the browser writes
 -- nothing. The daily job connects as the table owner. Tests: analyst/tests/test_migration_1400.py.
@@ -25,6 +28,9 @@ create table library_versions (
     id             text not null check (id ~ '^[a-z0-9_]+$'),
     version        integer not null check (version >= 1),
     kind           text not null check (kind in ('forward', 'tracker', 'slow')),
+    theme          text not null check (theme in ('rates_policy', 'inflation', 'dollar_commodities', 'credit',
+                                                  'equity_leadership', 'volatility')),
+    target_label   text not null check (target_label <> ''),
     statement      text not null check (statement <> ''),
     fails_when     text check (fails_when is null or fails_when <> ''),
     chain          jsonb not null check (jsonb_typeof(chain) = 'object'),
@@ -51,6 +57,10 @@ create table library_versions (
 comment on table library_versions is
     'One row per version of a library.toml principle, its history frozen at `added`. Written once; superseded_by is '
     'set once.';
+comment on column library_versions.theme is
+    'The page''s grouping (library.toml); the label for each id is shipped in the board (library.THEMES).';
+comment on column library_versions.target_label is
+    'What the claim measures, in plain words: "2-year Treasury yield", "XLE vs SPY"; a tracker''s display series.';
 comment on column library_versions.history is
     'The in-sample scorecard as of `added` (forward claims only); null with history_error when it could not be computed.';
 comment on column library_versions.superseded_by is
@@ -119,7 +129,20 @@ comment on table release_first_prints is
     'Each tracked release''s headline as first published on its release day (ALFRED vintage dated that day); a change '
     'is against the prior period as published that same day. Written once; appended on release days only.';
 
--- ============================================================ Written once (the boards and the first prints)
+-- ============================================================ fund_refetches
+create table fund_refetches (
+    ticker     text not null check (ticker ~ '^[A-Z0-9.]+$'),
+    day        date not null,
+    ok         boolean not null,
+    reason     text check (ok = (reason is null)),
+    created_at timestamptz not null default now(),
+    primary key (ticker, day, ok)
+);
+comment on table fund_refetches is
+    'Each re-fetch of an industry fund''s history after a split or dividend (the 16 board-only funds): a fund whose '
+    'latest one failed is basis_stale on the industries board. Written once; one row per (ticker, day, outcome).';
+
+-- ============================================================ Written once (the boards, first prints, re-fetches)
 create or replace function library_written_once() returns trigger
 language plpgsql set search_path = '' as $$
 begin
@@ -137,12 +160,16 @@ create trigger industry_board_written_once
 create trigger release_first_prints_written_once
     before update or delete on release_first_prints
     for each row execute function library_written_once();
+create trigger fund_refetches_written_once
+    before update or delete on fund_refetches
+    for each row execute function library_written_once();
 
 -- ============================================================ Access
 alter table library_versions enable row level security;
 alter table library_board enable row level security;
 alter table industry_board enable row level security;
 alter table release_first_prints enable row level security;
+alter table fund_refetches enable row level security;
 create policy library_versions_read on library_versions for select to authenticated
     using ((select public.can_read()));
 create policy library_board_read on library_board for select to authenticated
@@ -151,5 +178,9 @@ create policy industry_board_read on industry_board for select to authenticated
     using ((select public.can_read()));
 create policy release_first_prints_read on release_first_prints for select to authenticated
     using ((select public.can_read()));
-revoke all on library_versions, library_board, industry_board, release_first_prints from anon, authenticated;
-grant select on library_versions, library_board, industry_board, release_first_prints to authenticated;
+create policy fund_refetches_read on fund_refetches for select to authenticated
+    using ((select public.can_read()));
+revoke all on library_versions, library_board, industry_board, release_first_prints, fund_refetches
+    from anon, authenticated;
+grant select on library_versions, library_board, industry_board, release_first_prints, fund_refetches
+    to authenticated;

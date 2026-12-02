@@ -73,6 +73,8 @@ class Store(Protocol):
     def brief_state(self, day) -> dict | None: ...
     def stored_draft(self, day) -> dict | None: ...
     def has_retime_table(self) -> bool: ...
+    def stale_funds(self, day) -> dict[str, dict]: ...
+    def save_fund_refetch(self, ticker: str, day, ok: bool, reason: str | None = None) -> bool: ...
     def stored_retimes(self, day, pack_hash: str | None = None) -> dict[str, dict]: ...
     def save_retime(self, row: dict) -> bool: ...
     def month_spend(self, now=None) -> float: ...
@@ -260,6 +262,20 @@ def _analog_rows(result) -> list[dict]:
 
 
 # ------------------------------------------------------------- Parquet store
+def stale_from_refetches(rows: list[dict], day) -> dict[str, dict]:
+    """{ticker: {since, reason}} for each fund whose last re-fetch on or before `day` failed: `since` is its
+    first failure after its last success (a success on the same day as a failure wins)."""
+    d = pd.Timestamp(day).date().isoformat()
+    out: dict[str, dict] = {}
+    for t in sorted({r["ticker"] for r in rows}):
+        mine = sorted((r for r in rows if r["ticker"] == t and r["day"] <= d), key=lambda r: (r["day"], r["ok"]))
+        ok_days = [r["day"] for r in mine if r["ok"]]
+        fails = [r for r in mine if not r["ok"] and (not ok_days or r["day"] > ok_days[-1])]
+        if fails:
+            out[t] = {"since": fails[0]["day"], "reason": fails[-1]["reason"]}
+    return out
+
+
 class CacheStore:
     """Local Parquet files. Good for development and for replays without a database."""
 
@@ -515,6 +531,26 @@ class CacheStore:
         return {"draft": b.get("draft"), "validator": b.get("validator"), "status": b.get("status")}
 
     def has_retime_table(self) -> bool:
+        return True
+
+    def _refetch_path(self) -> Path:
+        return self.root / "library" / "fund_refetches.json"
+
+    def stale_funds(self, day) -> dict[str, dict]:
+        """As PgStore.stale_funds."""
+        p = self._refetch_path()
+        return stale_from_refetches(json.loads(p.read_text()) if p.exists() else [], day)
+
+    def save_fund_refetch(self, ticker: str, day, ok: bool, reason: str | None = None) -> bool:
+        """As PgStore.save_fund_refetch: one row per (ticker, day, ok), written once."""
+        p = self._refetch_path()
+        rows = json.loads(p.read_text()) if p.exists() else []
+        d = pd.Timestamp(day).date().isoformat()
+        if any(r["ticker"] == ticker and r["day"] == d and r["ok"] == ok for r in rows):
+            return False
+        rows.append({"ticker": ticker, "day": d, "ok": bool(ok), "reason": None if ok else reason})
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(rows, indent=1))
         return True
 
     def _retimes_path(self, day) -> Path:
@@ -956,6 +992,37 @@ class PgStore:
 
     RETIME_COLUMNS = ("date", "card_id", "ticker", "outcome", "timing", "cause_fit", "bars", "retime_version",
                       "pack_hash")
+
+    def has_fund_refetch_table(self) -> bool:
+        """Whether migration 1400 (fund_refetches) is applied."""
+        cols = set(self._columns("fund_refetches"))
+        self.conn.rollback()
+        return {"ticker", "day", "ok", "reason"} <= cols
+
+    def stale_funds(self, day) -> dict[str, dict]:
+        """Industry funds whose stored closes are on an old basis on `day`: a re-fetch after a split or dividend
+        failed and none has succeeded since. {} before migration 1400."""
+        if not self.has_fund_refetch_table():
+            return {}
+        with self.conn.cursor() as cur:
+            cur.execute("select ticker, day, ok, reason from fund_refetches where day <= %s",
+                        (pd.Timestamp(day).date(),))
+            rows = [{"ticker": t, "day": d.isoformat(), "ok": ok, "reason": r} for t, d, ok, r in cur.fetchall()]
+        self.conn.rollback()
+        return stale_from_refetches(rows, day)
+
+    def save_fund_refetch(self, ticker: str, day, ok: bool, reason: str | None = None) -> bool:
+        """Record one re-fetch of an industry fund's history after a split or dividend. Written once per
+        (ticker, day, ok); False when already stored or before migration 1400."""
+        if not self.has_fund_refetch_table():
+            return False
+        with self.conn.cursor() as cur:
+            cur.execute("insert into fund_refetches (ticker, day, ok, reason) values (%s, %s, %s, %s) "
+                        "on conflict (ticker, day, ok) do nothing",
+                        (ticker, pd.Timestamp(day).date(), bool(ok), None if ok else reason))
+            done = cur.rowcount == 1
+        self.conn.commit()
+        return done
 
     def has_retime_table(self) -> bool:
         """Whether migration 1300 (brief_retimes) is applied."""

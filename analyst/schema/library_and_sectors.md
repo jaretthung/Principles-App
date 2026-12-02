@@ -711,8 +711,10 @@ applies it.
 
 - **Migration draft `20261202001400_library_and_industry_boards.sql`: not applied.** The reviewer reads it first;
   the planner applies it after 1300.
-- **Four tables, as drafted above, with the reviewer's G and I.**
-  - `library_versions`: keyed by (id, version). It holds the `version_row` fields plus `engine_version`. Its
+- **Five tables: the four drafted above, with the reviewer's G and I, and `fund_refetches` (see the shape notes
+  below).**
+  - `library_versions`: keyed by (id, version). It holds the `version_row` fields (with `theme` and
+    `target_label`) plus `engine_version`. Its
     checks: a forward row has a test, a `fails_when`, units and a history or its error; a tracker or slow row has
     neither test nor history. A keep-fixed trigger allows one change only: `superseded_by`, set once from null,
     to a later version of the same id (a foreign key).
@@ -721,5 +723,46 @@ applies it.
   - `release_first_prints`: keyed by (series, release_date), with `vintage_date = release_date` and a finite
     value. Written once.
 - **Access.** `can_read()` for authenticated readers only. Anon reads nothing and the browser writes nothing.
-  `test_demo_access.py` lists the four tables among the shared tables (unfilled until step v writes them).
+  `test_demo_access.py` lists the five tables among the shared tables (unfilled until they are written).
 - **Tests:** `tests/test_migration_1400.py`.
+
+## Build notes (shapes, with steps iii and iv)
+
+The planner moved these into the (iii)+(iv) push, so the migration draft and the three fixtures are final once.
+
+- **Labels from code (the front end's (a) and (c)).** The page maps nothing:
+  - Every entry has a `theme`, one of `rates_policy`, `inflation`, `dollar_commodities`, `credit`,
+    `equity_leadership` or `volatility`. The validator refuses any other value. The theme is stored on
+    `library_versions` with `target_label`, so a change to either is a new version. The board gives the theme as
+    `{id, label}` (`library.THEMES`).
+  - `target_label` says what the claim measures: "2-year Treasury yield", "XLE vs SPY", or a tracker's series.
+  - Every regime bucket is `{id, label, detail}`, for example "hikes priced" with its full definition. The same
+    shape is used in `by_regime` and in `regime_today`.
+  - `superseded_versions` is renamed `superseded_count`.
+  - Every trigger in `last5` and `open` has a `state`:
+    - `scored`;
+    - `open`: the window has not closed;
+    - `pending`: the window has closed and the target value is missing, and `reason` says which.
+  - Each panel has a `base_label`: "all CPI release days" for a surprise entry, otherwise "all sessions with data".
+- **Words for the thresholds (the planner's 2, the reviewer's VIX item).** Each kind has one unit
+  (`library.KIND_UNITS`; the features' units are in `FEATURE_WORDS`), and the toml value is written in that unit.
+  `spec_text` reads, for example, "the HYG/IEF ratio fell 3% or more over 20 sessions" and "VIX rose about 22% or
+  more in a day". A log change is shown as e^x − 1; no frozen value changed.
+  `test_every_threshold_is_in_its_series_unit` checks every condition the library uses against its series.
+- **The slot rule (the reviewer's 3).** The cases are chosen by `library.chain_dates`: every firing whose window
+  has closed, kept after `min_gap`, whether scored or not. So a trigger whose target value is missing for good
+  keeps its slot. It is listed under the panel's `unscored` with a reason, and a later firing inside its `min_gap`
+  is not a new case. The rule is the same in both panels. `history_test.run`, which serves the owner's
+  principles, keeps its own rule and its golden outputs.
+- **A reading's age (the reviewer's 4).** A tracker or slow reading and its `with` value carry `asof` (the close
+  the value was stored for, before any carry) and `stale` (older than 5 sessions). Today's reading of a forward
+  entry carries `carried_from` while the engine carries a FRED value forward (at most 3 sessions). After that the
+  value is null with a reason.
+- **`basis_stale` (the planner, on the depth answer).** A failed re-fetch of an industry fund after a split or
+  dividend is recorded in `fund_refetches`, the fifth table in draft 1400, which is insert-only. The nightly save
+  then tries that fund again each night (one EODHD call per stale fund, normally none) until a re-fetch succeeds.
+  The industries board shows the fund with `basis_stale = {since, reason}` from `store.stale_funds(day)`. The day
+  and the pack are never affected. Before migration 1400, nothing is recorded.
+- **A fund target's missing close inside a window.** The engine (`analogs.forward_returns`, which is shared and
+  golden-tested) counts the window over the fund's own closes, so the window ends one session later. Only a close
+  missing at the trigger itself makes the trigger `unscored`. This is left as it is.

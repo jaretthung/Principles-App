@@ -141,13 +141,17 @@ def ratio(p: Panel, a: str, b: str, label: str, i: int) -> tuple[dict | None, st
             "pctile_1y": pct, "n": n}, None
 
 
-def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None = None) -> dict:
+def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None = None,
+          basis_stale: dict[str, dict] | None = None) -> dict:
     """The C.2 board for `asof`. `panel` holds the industry funds (load_panel(industry=True)); `held_back` is the
-    pack's held-back names with their reasons (such a fund is listed under `missing` with that reason)."""
+    pack's held-back names with their reasons (such a fund is listed under `missing` with that reason);
+    `basis_stale` is store.stale_funds(asof): a fund whose re-fetch after a split or dividend has failed is shown
+    with `basis_stale` = {since, reason} (the planner, 2026-12-02)."""
     day = pd.Timestamp(asof).normalize()
     p = panel.asof(day)
     i = p.dates.get_loc(day)
     held_back = held_back or {}
+    basis_stale = basis_stale or {}
     spy = p.close[REFERENCE] if REFERENCE in p.close.columns else pd.Series(np.nan, index=p.dates)
     spy_ret = returns(spy, day)
     drv = drivers(p)
@@ -178,6 +182,9 @@ def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None =
             "rel_spy": {k: _r(v - spy_ret[k]) if v is not None and spy_ret[k] is not None else None
                         for k, v in ret.items()},
             "sens": sensitivities(daily[t], drv, i),
+            # A split or dividend whose re-fetch failed: the stored closes are on the old basis since `since`, so
+            # returns spanning it include the dividend drop or the split (the 30% screen misses a dividend).
+            "basis_stale": basis_stale.get(t),
             "missing": [{"field": f"ret.{k}", "reason": _gap_reason(k)} for k, v in ret.items() if v is None],
         })
     ratios = []
