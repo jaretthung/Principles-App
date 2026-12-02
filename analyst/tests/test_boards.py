@@ -1,7 +1,6 @@
 """The nightly boards step and the library's one-off tasks (mca/boards.py; migration 1400; step v)."""
 
 import json
-from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -159,7 +158,7 @@ def test_first_print_backfill_is_written_once(tmp_path):
                                         log_fn=logged.append, today=pd.Timestamp("2021-12-31").date()) == 0
 
 
-def test_fred_today_is_central_time_and_the_current_year_is_clamped_to_it(monkeypatch):
+def test_fred_today_is_central_time_and_the_current_year_is_clamped_to_it(monkeypatch, tmp_path):
     """The planner's firstprints dry run (2026-12-02, 05:50Z): realtime_end 2026-12-31 was refused for being after
     FRED's today (2026-12-01 in Central time), so 2026 had no first prints."""
     from datetime import date
@@ -175,7 +174,7 @@ def test_fred_today_is_central_time_and_the_current_year_is_clamped_to_it(monkey
     assert boards.alfred_year("x", "ICSA", 2027, date(2026, 12, 31)) == [] and len(calls) == 2
     # At 03:00Z on New Year's Day the backfill's last year is still the old one in Central time.
     years = []
-    boards.backfill_first_prints(type("S", (), {"fred_key": "x"})(), CacheStore(Path("/nonexistent")), start="2025-01-01",
+    boards.backfill_first_prints(type("S", (), {"fred_key": "x"})(), CacheStore(tmp_path), start="2025-01-01",
                                  series=["ICSA"], fetch=lambda sid, y: years.append(y) or [], log_fn=lambda *_: None,
                                  today=boards.fred_today(pd.Timestamp("2027-01-01T03:00Z")))
     assert years == [2025, 2026]
