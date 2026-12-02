@@ -77,6 +77,14 @@ class Store(Protocol):
     def save_fund_refetch(self, ticker: str, day, ok: bool, reason: str | None = None) -> bool: ...
     def stored_retimes(self, day, pack_hash: str | None = None) -> dict[str, dict]: ...
     def save_retime(self, row: dict) -> bool: ...
+    def has_library_tables(self) -> bool: ...
+    def stored_library_versions(self) -> dict[tuple[str, int], dict]: ...
+    def save_library_version(self, row: dict) -> bool: ...
+    def supersede_library_version(self, id_: str, version: int, by: int) -> bool: ...
+    def save_board(self, table: str, row: dict) -> bool: ...
+    def stored_board(self, table: str, day, pack_hash: str | None = None) -> dict | None: ...
+    def stored_first_prints(self) -> dict[str, pd.DataFrame]: ...
+    def save_first_prints(self, rows: list[dict]) -> int: ...
     def month_spend(self, now=None) -> float: ...
     def stored_briefs(self) -> list[dict]: ...
     def has_case_table(self) -> bool: ...
@@ -186,6 +194,26 @@ def without_industry(prices: pd.DataFrame, meta: pd.DataFrame) -> tuple[pd.DataF
     if not ind:
         return prices, meta
     return prices[~prices["ticker"].isin(ind)], meta.drop(index=sorted(ind))
+
+
+# Migration 1400 (analyst/schema/library_and_sectors.md): the library's versions, both boards and first prints.
+BOARD_TABLES = ("library_board", "industry_board")
+LIBRARY_VERSION_COLUMNS = ("id", "version", "kind", "theme", "target_label", "statement", "fails_when", "chain",
+                           "test_spec", "display", "spec_text", "units", "regimes", "added", "note", "history", "history_error",
+                           "superseded_by", "engine_version")
+LIBRARY_VERSION_JSON = ("chain", "test_spec", "display", "history")
+FIRST_PRINT_COLUMNS = ("series", "release_date", "period", "value", "vintage_date")
+
+
+def _first_print_frames(rows: list[dict]) -> dict[str, pd.DataFrame]:
+    """Stored first prints as surprises.first_prints frames (observed, released, value), one per series."""
+    out: dict[str, list] = {}
+    for r in rows:
+        out.setdefault(r["series"], []).append({"observed": pd.Timestamp(r["period"]),
+                                                "released": pd.Timestamp(r["release_date"]),
+                                                "value": float(r["value"])})
+    return {k: pd.DataFrame(v).sort_values("released", kind="stable").reset_index(drop=True)
+            for k, v in sorted(out.items())}
 
 
 def only_pack_names(meta: pd.DataFrame, industry: bool = False) -> pd.DataFrame:
@@ -575,6 +603,74 @@ class CacheStore:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(got, indent=1))
         return True
+
+    # ---- migration 1400, as files: written once, like PgStore's tables
+    def has_library_tables(self) -> bool:
+        return True
+
+    def _json(self, name: str, default):
+        p = self.root / "library" / name
+        return json.loads(p.read_text()) if p.exists() else default
+
+    def _put(self, name: str, value) -> None:
+        p = self.root / "library" / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(value, indent=1, default=str))
+
+    def stored_library_versions(self) -> dict[tuple[str, int], dict]:
+        return {(r["id"], int(r["version"])): r for r in self._json("versions.json", [])}
+
+    def save_library_version(self, row: dict) -> bool:
+        rows = self._json("versions.json", [])
+        if any(r["id"] == row["id"] and int(r["version"]) == int(row["version"]) for r in rows):
+            return False
+        self._put("versions.json", [*rows, {**clean({c: row.get(c) for c in LIBRARY_VERSION_COLUMNS}),
+                                            "created_at": pd.Timestamp.now(tz="UTC").isoformat()}])
+        return True
+
+    def supersede_library_version(self, id_: str, version: int, by: int) -> bool:
+        rows = self._json("versions.json", [])
+        keys = {(r["id"], int(r["version"])) for r in rows}
+        hit = [r for r in rows if r["id"] == id_ and int(r["version"]) == version and r.get("superseded_by") is None]
+        if not hit or by <= version or (id_, by) not in keys:
+            return False
+        hit[0]["superseded_by"] = by
+        self._put("versions.json", rows)
+        return True
+
+    def save_board(self, table: str, row: dict) -> bool:
+        assert table in BOARD_TABLES, table
+        name = f"{table}.{pd.Timestamp(row['date']).date().isoformat()}.json"
+        got = self._json(name, {})
+        if row["pack_hash"] in got:
+            return False
+        got[row["pack_hash"]] = {**clean(row), "date": pd.Timestamp(row["date"]).date().isoformat(),
+                                 "computed_at": pd.Timestamp.now(tz="UTC").isoformat()}
+        self._put(name, got)
+        return True
+
+    def stored_board(self, table: str, day, pack_hash: str | None = None) -> dict | None:
+        h = pack_hash if pack_hash is not None else self.stored_pack_hash(day)
+        return self._json(f"{table}.{pd.Timestamp(day).date().isoformat()}.json", {}).get(h) if h else None
+
+    def stored_first_prints(self) -> dict[str, pd.DataFrame]:
+        return _first_print_frames(self._json("first_prints.json", []))
+
+    def save_first_prints(self, rows: list[dict]) -> int:
+        got = self._json("first_prints.json", [])
+        have = {(r["series"], r["release_date"]) for r in got}
+        new = []
+        for r in rows:
+            k = (r["series"], pd.Timestamp(r["release_date"]).date().isoformat())
+            if k in have:
+                continue
+            have.add(k)
+            new.append({"series": r["series"], "release_date": k[1],
+                        "period": pd.Timestamp(r["period"]).date().isoformat(), "value": float(r["value"]),
+                        "vintage_date": pd.Timestamp(r["vintage_date"]).date().isoformat()})
+        if new:
+            self._put("first_prints.json", [*got, *new])
+        return len(new)
 
     def month_spend(self, now=None) -> float:
         """What the writer spent this UTC month, over every stored brief's usage."""
@@ -1062,6 +1158,79 @@ class PgStore:
             done = cur.rowcount == 1
         self.conn.commit()
         return done
+
+    # ---- migration 1400 (library_versions, library_board, industry_board, release_first_prints)
+    def has_library_tables(self) -> bool:
+        """Whether migration 1400 is applied."""
+        ok = all(self._columns(t) for t in ("library_versions", *BOARD_TABLES, "release_first_prints"))
+        self.conn.rollback()
+        return ok
+
+    def stored_library_versions(self) -> dict[tuple[str, int], dict]:
+        df = self._frame(f"select {', '.join(LIBRARY_VERSION_COLUMNS)}, created_at from library_versions")
+        self.conn.commit()
+        return {(r["id"], int(r["version"])): r for r in df.to_dict("records")}
+
+    def save_library_version(self, row: dict) -> bool:
+        """Insert one version, written once; False when (id, version) is already stored."""
+        vals = [json.dumps(clean(row.get(c)), default=str) if c in LIBRARY_VERSION_JSON and row.get(c) is not None
+                else row.get(c) for c in LIBRARY_VERSION_COLUMNS]
+        with self.conn.cursor() as cur:
+            cur.execute(f"insert into library_versions ({', '.join(LIBRARY_VERSION_COLUMNS)}) values "
+                        f"({', '.join(['%s'] * len(LIBRARY_VERSION_COLUMNS))}) on conflict (id, version) do nothing",
+                        vals)
+            done = cur.rowcount == 1
+        self.conn.commit()
+        return done
+
+    def supersede_library_version(self, id_: str, version: int, by: int) -> bool:
+        """Set superseded_by once, from null (the only change migration 1400 allows)."""
+        with self.conn.cursor() as cur:
+            cur.execute("update library_versions set superseded_by = %s where id = %s and version = %s "
+                        "and superseded_by is null", (by, id_, version))
+            done = cur.rowcount == 1
+        self.conn.commit()
+        return done
+
+    def save_board(self, table: str, row: dict) -> bool:
+        """Insert one board for (date, pack_hash), written once: a re-run keeps the first snapshot (False)."""
+        assert table in BOARD_TABLES, table
+        with self.conn.cursor() as cur:
+            cur.execute(f"insert into {table} (date, pack_hash, version, board) values (%s, %s, %s, %s) "
+                        "on conflict (date, pack_hash) do nothing",
+                        (pd.Timestamp(row["date"]).date(), row["pack_hash"], row["version"],
+                         json.dumps(clean(row["board"]), allow_nan=False)))
+            done = cur.rowcount == 1
+        self.conn.commit()
+        return done
+
+    def stored_board(self, table: str, day, pack_hash: str | None = None) -> dict | None:
+        assert table in BOARD_TABLES, table
+        h = pack_hash if pack_hash is not None else self.stored_pack_hash(day)
+        if h is None:
+            return None
+        df = self._frame(f"select date, pack_hash, version, board, computed_at from {table} "
+                         "where date = %s and pack_hash = %s", (pd.Timestamp(day).date(), h))
+        self.conn.commit()
+        return df.to_dict("records")[0] if len(df) else None
+
+    def stored_first_prints(self) -> dict[str, pd.DataFrame]:
+        df = self._frame(f"select {', '.join(FIRST_PRINT_COLUMNS)} from release_first_prints")
+        self.conn.commit()
+        return _first_print_frames(df.to_dict("records"))
+
+    def save_first_prints(self, rows: list[dict]) -> int:
+        """Insert first prints, written once: a stored (series, release_date) is kept. Returns rows written."""
+        n = 0
+        with self.conn.cursor() as cur:
+            for r in rows:
+                cur.execute(f"insert into release_first_prints ({', '.join(FIRST_PRINT_COLUMNS)}) values "
+                            "(%s, %s, %s, %s, %s) on conflict (series, release_date) do nothing",
+                            (r["series"], pd.Timestamp(r["release_date"]).date(), pd.Timestamp(r["period"]).date(),
+                             float(r["value"]), pd.Timestamp(r["vintage_date"]).date()))
+                n += cur.rowcount
+        self.conn.commit()
+        return n
 
     def month_spend(self, now=None) -> float:
         """What the writer spent this UTC month: the cost of every usage entry that ran this month."""

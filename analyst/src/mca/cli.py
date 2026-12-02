@@ -1201,6 +1201,59 @@ def cmd_retime(a, s) -> int:
     return 0
 
 
+def cmd_boards(a, s) -> int:
+    """The principles and industries boards for a day saved complete (boards.run), last of the nightly work. Exit 0
+    whatever happened: a board failing is logged and never fails the run; no model is called."""
+    from . import boards
+
+    today = pd.Timestamp(a.today).date() if a.today else pd.Timestamp.now(tz="America/New_York").date()
+    issues: list[str] = []
+    boards.run(s, _store(s), today, print, issues)
+    if issues:
+        print(f"boards: issues: {'; '.join(issues)}")
+    return 0
+
+
+def cmd_library_versions(a, s) -> int:
+    """library_versions rows not yet stored, each history frozen at `added`. An entry whose series do not reach back
+    to their expected start is refused and listed (the same depth check as the nightly step)."""
+    from . import boards
+
+    boards.library_versions(_store(s), write=a.write)
+    return 0
+
+
+def cmd_firstprints(a, s) -> int:
+    """The first-print backfill for the library's surprise series (ALFRED, free; one request a series a year)."""
+    from . import boards
+
+    if not s.fred_key:
+        print("firstprints: FRED_API_KEY is not set: nothing read")
+        return 0
+    n = boards.backfill_first_prints(s, _store(s), write=a.write, start=a.start)
+    print(f"firstprints: {n} first prints " + ("written" if a.write else "found (dry run: nothing written)"))
+    return 0
+
+
+def cmd_industry_history(a, s) -> int:
+    """The industry funds' lookup rows and history, and DFII10, SAHMREALTIME and DFEDTAR (by hand, once)."""
+    from . import boards
+
+    boards.industry_history(s, _store(s), write=a.write)
+    return 0
+
+
+def cmd_probe_industries(a, s) -> int:
+    """Read-only: one bulk request; does each industry fund have a row dated the day?"""
+    from . import boards
+
+    if not s.eodhd_key:
+        print("probe-industries: no EODHD key; nothing read")
+        return 0
+    boards.probe_industries(s, a.day)
+    return 0
+
+
 def cmd_intraday(a, s):
     """What prices_intraday holds, whether flagged instruments have bars, and what EODHD serves (read-only)."""
     from .data import eodhd
@@ -1595,6 +1648,27 @@ def main(argv: list[str] | None = None) -> int:
     rt.add_argument("--sessions", type=int, default=2, help="trading sessions before today to look at (default 2)")
     rt.add_argument("--today", help="the run's New York date (default: now)")
     rt.set_defaults(fn=cmd_retime)
+    bo = sub.add_parser("boards", help="the principles and industries boards for a day saved complete (written "
+                                       "once per day and pack; no model call; never fails the run)")
+    bo.add_argument("--today", help="the saved day, YYYY-MM-DD (default: today in New York)")
+    bo.set_defaults(fn=cmd_boards)
+    lv = sub.add_parser("library-versions", help="library_versions rows not yet stored, histories frozen at `added` "
+                                                 "(a dry run unless --write; depth-checked; no provider calls)")
+    lv.add_argument("--write", action="store_true")
+    lv.set_defaults(fn=cmd_library_versions)
+    fp = sub.add_parser("firstprints", help="backfill the library's first prints from ALFRED (a dry run unless "
+                                            "--write; free FRED calls; stored ones are kept)")
+    fp.add_argument("--write", action="store_true")
+    fp.add_argument("--start", default="1996-01-01")
+    fp.set_defaults(fn=cmd_firstprints)
+    ih = sub.add_parser("industry-history", help="the 16 industry funds' lookup rows and history, and DFII10, "
+                                                 "SAHMREALTIME, DFEDTAR (a dry run unless --write; 16 EODHD + 3 FRED)")
+    ih.add_argument("--write", action="store_true")
+    ih.set_defaults(fn=cmd_industry_history)
+    pi = sub.add_parser("probe-industries", help="read-only: one bulk request; whether each industry fund has a row "
+                                                 "dated the day")
+    pi.add_argument("--day", required=True)
+    pi.set_defaults(fn=cmd_probe_industries)
     it = sub.add_parser("intraday", help="intraday bar coverage in the database, and an optional EODHD probe (read-only)")
     it.add_argument("--probe", default="", help="TICKER@YYYY-MM-DD,... to fetch from EODHD and describe (not stored)")
     it.add_argument("--brief", default="", help="YYYY-MM-DD: summarise the stored brief's cards and their timing")

@@ -52,7 +52,11 @@ def library_example(latest: dict) -> dict:
     fps = sample_first_prints(p)
     entries = sample_entries()
     day = pd.Timestamp(latest["date"])
-    versions = [library.version_row(e, entries, p, fps) for e in library.current(entries)]
+    # One entry the freeze guard keeps out tonight (its series do not reach back to their expected starts, with
+    # the real depth table): no library_versions row, and listed in the board's `missing` with the reason.
+    held = "real_yields_up_gold_down"
+    refused = {held: library.freeze_refusal(next(e for e in entries if e["id"] == held), p, fps)}
+    versions = [library.version_row(e, entries, p, fps) for e in library.current(entries) if e["id"] not in refused]
     # Every state the page shows: initial claims released the day far above trend while DGS2 for the day is not on
     # FRED yet (claims_up_2y_down fired and is due today, "pending" with a reason), and DFII10 has no value for
     # the day (today's reading is carried, with carried_from).
@@ -62,13 +66,14 @@ def library_example(latest: dict) -> dict:
     board_fps = dict(fps, ICSA=pd.concat([rel[rel["released"] < day], pd.DataFrame(
         {"observed": [day - pd.Timedelta(days=5)], "released": [day], "value": [rel["value"].max() * 2]})],
         ignore_index=True))
-    board = library.board(entries, replace(p, macro=macro).asof(day), latest["pack_hash"], board_fps) | {
-        "computed_at": f"{latest['date']}T22:41:07Z"}
+    board = library.board(entries, replace(p, macro=macro).asof(day), latest["pack_hash"], board_fps,
+                          refused=refused)
     return {"synthetic": True,
             "note": f"Synthetic market; `added` moved to {SAMPLE_ADDED}. Nothing here describes real markets.",
             "library_versions": versions, "library_board": [{"date": latest["date"],
                                                               "pack_hash": latest["pack_hash"],
-                                                              "version": library.VERSION, "board": board}]}
+                                                              "version": library.VERSION, "board": board,
+                                                              "computed_at": f"{latest['date']}T22:41:07Z"}]}
 
 
 def industries_example(latest: dict) -> dict:
