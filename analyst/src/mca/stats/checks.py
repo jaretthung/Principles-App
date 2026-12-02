@@ -223,6 +223,16 @@ def breadth_series(p: Panel, rets: pd.DataFrame, min_coverage: float = 0.5, coun
     return (b, have) if counts else b
 
 
+def breadth_coverage(p: Panel, rets: pd.DataFrame, asof) -> dict | None:
+    """How many of the members breadth counts had a return on `asof`: {"stocks", "members"}; None without
+    breadth (under 20 members)."""
+    members = p.sp500_members() or [t for t in p.tickers() if p.asset_class(t) == "stock"]
+    members = [m for m in members if m in rets.columns]
+    if len(members) < 20 or asof not in rets.index:
+        return None
+    return {"stocks": int(rets.loc[asof, members].notna().sum()), "members": len(members)}
+
+
 def check_under_surface(p: Panel, asof, specs: dict[str, CheckSpec], rets: pd.DataFrame, calm_z: float = 2.0) -> list[CheckResult]:
     """Only asked when the index itself was calm: a 4% selloff always has wide insides."""
     if "SPY" not in rets.columns:

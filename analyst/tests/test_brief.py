@@ -1134,3 +1134,27 @@ def test_each_card_says_how_it_relates_to_the_day(pack):
     assert any("missing" in e["detail"] for e in validate(d, pack)["errors"] if e["rule"] == "relation_to_day")
     d["cards"][0]["relation_to_day"] = "sideways"
     assert any(e["where"].endswith("relation_to_day") and e["rule"] == "render" for e in validate(d, pack)["errors"])
+
+
+def test_prose_naming_a_held_back_name_fails_but_the_held_back_fact_does_not():
+    from mca.brief.validate import held_back_errors
+
+    pack = {"held_back": {"HLT": "no close today from the provider"},
+            "held_back_names": {"HLT": "Hilton Worldwide Holdings Inc."}}
+
+    def texts(*parts):
+        return [("summary", "", [dict(p) for p in parts])]
+
+    bad = [texts({"text": "HLT slipped as it went ex-dividend."}),
+           texts({"text": "Shares of Hilton Worldwide fell."}),
+           texts({"text": "Hilton Worldwide Holdings Inc. was held back."})]
+    for t in bad:
+        errs = held_back_errors(t, pack)
+        assert [e["rule"] for e in errs] == ["held_back_name"], t
+    fine = [texts({"text": "1 name was held back for a data problem: "},
+                  {"text": "HLT", "ref": "{{fact:pack.held_back}}", "path": "pack.held_back"}),
+            texts({"text": "Hotels were quiet; hilton is not a word here, and HLTX and SHLT are other names."}),
+            texts({"text": "Hilton alone is not the stored name."})]
+    for t in fine:
+        assert held_back_errors(t, pack) == [], t
+    assert held_back_errors(bad[0], {"held_back": {}}) == []

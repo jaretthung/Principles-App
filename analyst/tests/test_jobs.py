@@ -639,6 +639,10 @@ def test_a_us_name_missing_from_the_bulk_file_is_an_issue_and_held_back(tmp_path
         return b
 
     monkeypatch.setattr(eodhd, "bulk_last_day", bulk)
+    real_hist = eodhd.history   # the per-symbol end-of-day call has no row for them either
+    monkeypatch.setattr(eodhd, "history", lambda sym, key, start=None, end=None: (
+        pd.DataFrame(columns=eodhd.PRICE_COLS) if sym.split(".")[0] in (gone, stale) and start is not None
+        and start == end else real_hist(sym, key, start, end)))
     assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
     pack = store.load_pack(day)
     assert any("US names have no close today" in r and gone in r and stale in r
@@ -1243,3 +1247,97 @@ def test_the_fallbacks_are_not_asked_when_the_csv_answers(tmp_path, fake_sources
         asked.append(sid) if sid in ("DGS1MO", "DGS5") else None) or real(sid, key, start))
     assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
     assert asked == [] and store.day_status(day) == "complete"
+
+
+# ------------------------------------------------- a name with no close today (the planner, 2026-12-01)
+def _meta(**rows):
+    return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def test_the_gap_bounds_count_share_class_and_weight():
+    stock = {"asset_class": "stock", "is_sp500": True, "index_weight": 0.001}
+    meta = _meta(HLT=stock, ABC=stock, DEF=stock, GHI=stock, SPY={"asset_class": "equity_index", "is_sp500": False},
+                 BIG={**stock, "index_weight": 0.004}, NOW={**stock, "index_weight": float("nan")},
+                 OUT={"asset_class": "stock", "is_sp500": False, "index_weight": float("nan")})
+    assert jobs.tolerable_gap(["HLT"], meta, 546)[0]
+    assert jobs.tolerable_gap(["HLT", "ABC", "DEF"], meta, 546)[0]
+    assert not jobs.tolerable_gap(["HLT", "ABC", "DEF", "GHI"], meta, 546)[0]       # over 3 names
+    assert not jobs.tolerable_gap(["HLT"], meta, 100)[0]                              # 1% of 100 is not under 1%
+    ok, why = jobs.tolerable_gap(["SPY"], meta, 546)
+    assert not ok and "not a stock: SPY" in why                                       # a fund is never tolerated
+    ok, why = jobs.tolerable_gap(["HLT", "BIG"], meta, 546)
+    assert not ok and "0.50%" in why                                                  # 0.5% is not under 0.5%
+    ok, why = jobs.tolerable_gap(["NOW"], meta, 546)
+    assert not ok and "no known index weight" in why
+    assert jobs.tolerable_gap(["OUT"], meta, 546)[0]                                  # outside the index: count only
+
+
+def _missing_from_bulk(monkeypatch, ticker, per_symbol):
+    real_bulk, real_hist = eodhd.bulk_last_day, eodhd.history
+    asked = []
+    monkeypatch.setattr(eodhd, "bulk_last_day", lambda *a, **k: real_bulk(*a, **k).drop(index=ticker, errors="ignore"))
+
+    def history(sym, key, start=None, end=None):
+        if sym.startswith(f"{ticker}.") and start is not None and start == end:
+            asked.append((sym, str(start)))
+            return real_hist(sym, key, start, end).loc[pd.Timestamp(start):] if per_symbol else \
+                pd.DataFrame(columns=eodhd.PRICE_COLS)
+        return real_hist(sym, key, start, end)
+
+    monkeypatch.setattr(eodhd, "history", history)
+    return asked
+
+
+def test_a_close_the_bulk_file_lacks_comes_from_the_per_symbol_call(tmp_path, fake_sources, panel, monkeypatch):
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    asked = _missing_from_bulk(monkeypatch, "AMZN", per_symbol=True)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    pack = store.load_pack(day)
+    assert asked == [("AMZN.US", str(day))]
+    assert store.day_status(day) == "complete" and "AMZN" not in pack["held_back"]
+    assert pack["completeness"]["recovered"] == {"AMZN": jobs.RECOVERED} and "held_back" not in pack["completeness"]
+
+
+def test_a_small_stock_with_no_close_is_held_back_and_the_day_stays_complete(tmp_path, fake_sources, panel,
+                                                                              monkeypatch):
+    monkeypatch.setattr(jobs, "GAP_MAX_SHARE", 0.05)   # the synthetic universe has about 100 names, not 546
+    s, store = _booted(tmp_path, monkeypatch)
+    meta = store.instruments()
+    meta.loc["AMZN", "index_weight"] = 0.001   # synthetic weights are not fractions; a small member here
+    meta.loc["AMZN", "name"] = "Amazon.com Inc."
+    monkeypatch.setattr(store, "instruments", lambda: meta.copy())
+    day = panel.dates[-4].date()
+    _missing_from_bulk(monkeypatch, "AMZN", per_symbol=False)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    pack = store.load_pack(day)
+    assert store.day_status(day) == "complete"
+    assert pack["held_back"] == {"AMZN": jobs.NO_CLOSE} and pack["held_back_names"] == {"AMZN": "Amazon.com Inc."}
+    hb = pack["completeness"]["held_back"]
+    assert hb["names"] == ["AMZN"] and hb["reason"] == jobs.NO_CLOSE
+    assert hb["breadth"]["stocks"] == hb["breadth"]["members"] - 1   # breadth counted without it
+    assert not any(c.get("ticker") == "AMZN" for c in pack["cards"])
+
+
+def test_the_watchdog_notes_a_day_complete_with_a_name_absent():
+    class Store(_Status):
+        def load_pack(self, day):
+            return {"completeness": {"complete": True, "reasons": [], "held_back": {"names": ["HLT"]}}}
+
+    lines = []
+    prev = date(2026, 11, 30)
+    assert jobs.watchdog(Store({prev: "complete"}), datetime(2026, 12, 1, 23, 15, tzinfo=UTC), lines.append,
+                         since=prev) == 0
+    assert lines[0] == f"::notice::{prev}: saved complete with 1 name absent (no close from the provider): HLT"
+
+
+def test_a_fund_with_no_close_still_makes_the_day_incomplete(tmp_path, fake_sources, panel, monkeypatch):
+    monkeypatch.setattr(jobs, "GAP_MAX_SHARE", 0.05)
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    _missing_from_bulk(monkeypatch, "XLY", per_symbol=False)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "incomplete"
+    reasons = store.load_pack(day)["completeness"]["reasons"]
+    assert any(r.startswith("1 US names have no close today in the bulk file (XLY)") and "not a stock: XLY" in r
+               for r in reasons)

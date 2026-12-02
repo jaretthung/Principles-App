@@ -390,9 +390,49 @@ def _failed(what: str, e: Exception) -> str:
 
 
 # -------------------------------------------------------------------- daily
+RETRY_SYMBOLS = 5   # per-symbol end-of-day calls for names the bulk file lacks, at most, a run
+RECOVERED = "today's close from EODHD's per-symbol end-of-day call (the bulk file had no row)"
+NO_CLOSE = "no close today from the provider (not in EODHD's bulk file; the per-symbol call had none either)"
+GAP_MAX_NAMES, GAP_MAX_SHARE, GAP_MAX_WEIGHT = 3, 0.01, 0.005   # the planner, 2026-12-01
+TOLERANCE = (f"stocks only, at most {GAP_MAX_NAMES} names and under {GAP_MAX_SHARE:.0%} of the names checked, "
+             f"their S&P 500 weight under {GAP_MAX_WEIGHT:.1%}")
+
+
+def tolerable_gap(missing: list[str], meta: pd.DataFrame, n_checked: int) -> tuple[bool, str]:
+    """Whether names with no close today may be held back with the day still complete, and why (not).
+
+    Stocks only: a fund, index, currency or crypto symbol feeds the pack's measures, so its gap is always an
+    issue. At most GAP_MAX_NAMES names and under GAP_MAX_SHARE of the names checked; the S&P 500 members among
+    them under GAP_MAX_WEIGHT of the index together. A member with no known weight fails the weight bound; a name
+    outside the index meets the count bounds alone."""
+    if not missing:
+        return True, TOLERANCE
+    if len(missing) > GAP_MAX_NAMES or len(missing) >= GAP_MAX_SHARE * n_checked:
+        return False, f"{len(missing)} of {n_checked} names checked: over the bound ({TOLERANCE})"
+
+    def col(c, t):
+        return meta.at[t, c] if c in meta.columns and t in meta.index else None
+
+    not_stock = [t for t in missing if col("asset_class", t) != "stock"]
+    if not_stock:
+        return False, f"not a stock: {', '.join(not_stock)} (only stocks may be held back with the day complete)"
+    weight = 0.0
+    for t in missing:
+        member = col("is_sp500", t)
+        if member is None or pd.isna(member) or not bool(member):
+            continue
+        w = pd.to_numeric(pd.Series([col("index_weight", t)]), errors="coerce").iloc[0]
+        if pd.isna(w):
+            return False, f"{t} is in the S&P 500 with no known index weight"
+        weight += float(w)
+    if weight >= GAP_MAX_WEIGHT:
+        return False, f"their S&P 500 weight is {weight:.2%}, not under {GAP_MAX_WEIGHT:.1%}"
+    return True, f"{TOLERANCE}; S&P 500 weight {weight:.2%}"
+
+
 def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: dict[str, str] | None = None,
                issues: list[str] | None = None, not_configured: list[str] | None = None,
-               news_provisional: dict | None = None) -> bool:
+               news_provisional: dict | None = None, gaps: dict | None = None) -> bool:
     """Fetch one trading day. Returns False if the day has no closing prices (holiday, or not posted yet).
 
     `held_back` collects tickers whose history could not be re-fetched after a
@@ -403,8 +443,14 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
 
     `issues` collects every fetch that failed; a day with any is saved as
     incomplete, so a later schedule entry recomputes it (run_daily).
+
+    A US name the bulk file has no row for gets one per-symbol end-of-day call (RETRY_SYMBOLS names at most);
+    a row dated the day is used, and `gaps["recovered"]` records it. A name still missing is held back. When
+    every such name passes tolerable_gap, it is not an issue: `gaps["tolerated"]` lists it, and the day can
+    still be complete (the planner, 2026-12-01: one missing close of 546 must not cost the day its brief).
     """
     issues = issues if issues is not None else []
+    gaps = gaps if gaps is not None else {}
     meta = store.instruments()
     us = [t for t in meta.index if exchange(t) == "US"]
     # Only universe names and current S&P 500 members must have today's close: a stored name outside both
@@ -423,12 +469,35 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     # A US name with no row, or only an older row, has no close today: it is held back from the checks.
     today_rows = have[pd.to_datetime(have["date"]).dt.date == day]
     missing = sorted(set(checked) - set(today_rows.index))
-    for t in missing:
-        held_back[t] = "no close for today in the EODHD bulk file"
     if missing:
         shown = ", ".join(missing[:20]) + (f" and {len(missing) - 20} more" if len(missing) > 20 else "")
         log_fn(f"  no close today in the bulk file for {len(missing)} of {len(checked)} US names checked: {shown}")
-        issues.append(f"{len(missing)} US names have no close today in the bulk file ({shown}); held back")
+    # The bulk file can lag on a name's ex-dividend day (HLT, 2026-12-01): ask for that one symbol's day.
+    recovered: dict[str, str] = {}
+    for t in missing[:RETRY_SYMBOLS]:
+        try:
+            h = eodhd.history(symbol(t), s.eodhd_key, day, day)
+        except SourceError as e:
+            log_fn(f"  {t}: the per-symbol end-of-day call failed: {e}")
+            continue
+        if pd.Timestamp(day) in h.index and pd.notna(h.at[pd.Timestamp(day), "close"]):
+            rows.append(prices_long(t, h.loc[[pd.Timestamp(day)]]))
+            recovered[t] = RECOVERED
+    if recovered:
+        gaps["recovered"] = recovered
+        log_fn(f"  the per-symbol end-of-day call had today's close for: {', '.join(sorted(recovered))}")
+    missing = [t for t in missing if t not in recovered]
+    for t in missing:
+        held_back[t] = NO_CLOSE
+    if missing:
+        shown = ", ".join(missing[:20]) + (f" and {len(missing) - 20} more" if len(missing) > 20 else "")
+        ok, why = tolerable_gap(missing, meta, len(checked))
+        if ok:
+            gaps["tolerated"] = {t: why for t in missing}
+            log_fn(f"  held back, the day still complete ({TOLERANCE}): {shown}")
+        else:
+            issues.append(f"{len(missing)} US names have no close today in the bulk file ({shown}); held back "
+                          f"({why})")
     # Index, currency and crypto symbols are not in the US bulk file. Each one here (FX, VIX, bitcoin)
     # trades on every NYSE day, so a missing row for the run day is never a foreign holiday.
     for t in meta.index:
@@ -557,6 +626,20 @@ def attach_alfred(s: Settings, res: DailyResult, panel, log_fn=print) -> None:
     rebuild_explainers(res, panel)   # the outcomes and verdicts follow the surprises just read
 
 
+def held_back_names(store: Store, held_back: dict) -> dict[str, str]:
+    """Each held-back ticker's stored name, for the validator: prose naming one fails (validate.held_back_errors)."""
+    if not held_back:
+        return {}
+    try:
+        meta = store.instruments()
+    except Exception:  # noqa: BLE001 - names only; the tickers are still checked
+        return {}
+    if "name" not in meta.columns:
+        return {}
+    return {t: str(meta.at[t, "name"]) for t in sorted(held_back)
+            if t in meta.index and isinstance(meta.at[t, "name"], str) and meta.at[t, "name"].strip()}
+
+
 def stored_held_back(pack: dict) -> dict[str, str]:
     """The names the run that saved `pack` held back. A pack saved before `held_back` was stored lists them in
     data_quality with the screen's suspects; holding all of those back again is safe (the screen finds its own)."""
@@ -571,6 +654,7 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
     panel = store.load_panel(intraday_day=day)
     pack = store.load_pack(day) or {}
     res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack))
+    res.held_back_names = dict(pack.get("held_back_names") or {})
     # Nothing is fetched here: what the run that saved the day read from ALFRED stays.
     for sec in ("conditions", "surprises"):
         if pack.get(sec):
@@ -588,6 +672,7 @@ def recompute(s: Settings, store: Store, day) -> DailyResult:
     panel = store.load_panel(intraday_day=day)
     pack = store.load_pack(day) or {}
     res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack))
+    res.held_back_names = dict(pack.get("held_back_names") or {})
     res.completeness = pack.get("completeness") or {
         "complete": None, "reasons": ["re-analysed from stored data; completeness not recorded"]}
     attach_alfred(s, res, panel)   # ALFRED as of the day: the same values the day's own run read
@@ -626,6 +711,13 @@ def watchdog(store: Store, now: datetime | None = None, log_fn=print, late_final
         log_fn(f"Watchdog: no trading day to check before {today} and from {since}.")
         return 0
     bad = [(d, st) for d in days if (st := store.day_status(d)) != "complete"]
+    for d in days if hasattr(store, "load_pack") else []:
+        if d in dict(bad):
+            continue
+        absent = (((store.load_pack(d) or {}).get("completeness") or {}).get("held_back") or {}).get("names")
+        if absent:
+            log_fn(f"::notice::{d}: saved complete with {len(absent)} name{'s' if len(absent) > 1 else ''} absent "
+                   f"(no close from the provider): {', '.join(absent)}")
     if briefs:
         unwritten(store, [d for d in days if d not in dict(bad)], log_fn)
     if not bad:
@@ -692,7 +784,8 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
     retry = (f"Nothing retries today: recompute by hand with Actions > Daily close > Run workflow, date {day} "
              f"(or `mca run --date {day}`)." if final else "A later schedule entry retries.")
     prov: dict = {}   # the day's news shares while its UTC day is still open: in the pack, never stored
-    if not update_day(s, store, day, log_fn, held_back, issues, not_configured, news_provisional=prov):
+    gaps: dict = {}   # names recovered by a per-symbol call, and names held back with the day complete
+    if not update_day(s, store, day, log_fn, held_back, issues, not_configured, news_provisional=prov, gaps=gaps):
         if not final:
             log_fn(f"::warning::{day}: a trading day with no closing prices yet; nothing saved. {retry}")
             return 0
@@ -718,6 +811,14 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
     res.completeness = {"complete": not issues, "reasons": list(dict.fromkeys(issues))}
     if not_configured:
         res.completeness["not_configured"] = not_configured
+    res.held_back_names = held_back_names(store, res.held_back)
+    if gaps.get("recovered"):
+        res.completeness["recovered"] = gaps["recovered"]
+    if gaps.get("tolerated"):
+        # Complete with names absent: the watchdog and the page tell this apart from a day with every close.
+        res.completeness["held_back"] = {"names": sorted(gaps["tolerated"]), "reason": NO_CLOSE,
+                                         "rule": next(iter(gaps["tolerated"].values())),
+                                         "breadth": res.breadth_coverage}
     finish(s, store, res, panel, reports_dir, log_fn)
     if issues:
         reasons = res.completeness["reasons"]
