@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import ind from "@/fixtures/industries.json";
+import {
+  basisText, fieldText, grouped, missingText, ordinal, pctileText, queryHref, readQuery, retText, sensWords,
+  type IndustryBoard,
+} from "@/lib/industries";
+
+const board = (ind.industry_board[0] as unknown as { board: IndustryBoard }).board;
+
+describe("industries: the page's toggles", () => {
+  it("reads the URL, anything unknown is the default", () => {
+    expect(readQuery({})).toEqual({ view: "abs", sort: null, window: "w250" });
+    expect(readQuery({ view: "rel", sort: "d20", window: "60" })).toEqual({ view: "rel", sort: "d20", window: "w60" });
+    expect(readQuery({ view: "x", sort: "d7", window: "250" })).toEqual({ view: "abs", sort: null, window: "w250" });
+  });
+
+  it("changes one toggle and keeps the others, leaving defaults out", () => {
+    const q = readQuery({ view: "rel", sort: "ytd" });
+    expect(queryHref(q, { window: "w60" }, "#sens-title")).toBe("/industries?view=rel&sort=ytd&window=60#sens-title");
+    expect(queryHref(q, { view: "abs", sort: null })).toBe("/industries");
+  });
+});
+
+describe("industries: grouping and sorting", () => {
+  it("keeps sectors, industries, commodities in that order, the board's order within", () => {
+    const g = grouped(board.funds, readQuery({}));
+    expect(g.map((x) => x.group)).toEqual(["sector", "industry", "commodity"]);
+    expect(g.flatMap((x) => x.funds)).toHaveLength(34);
+    expect(g[0]!.funds.map((f) => f.ticker)).toEqual(board.funds.filter((f) => f.group === "sector").map((f) => f.ticker));
+  });
+
+  it("sorts each group by one return, largest first, a missing value last", () => {
+    const g = grouped(board.funds, readQuery({ sort: "ytd" }));
+    const industries = g.find((x) => x.group === "industry")!.funds;
+    expect(industries.at(-1)!.ticker).toBe("HACK");
+    const vals = industries.slice(0, -1).map((f) => f.ret.ytd as number);
+    expect(vals).toEqual([...vals].sort((a, b) => b - a));
+  });
+
+  it("sorts on the return against the S&P 500 in that view", () => {
+    const g = grouped(board.funds, readQuery({ view: "rel", sort: "d20" }));
+    const sectors = g[0]!.funds.map((f) => f.rel_spy.d20 as number);
+    expect(sectors).toEqual([...sectors].sort((a, b) => b - a));
+  });
+});
+
+describe("industries: words", () => {
+  it("returns in % and relative returns in pp", () => {
+    expect(retText(1.234, "abs")).toBe("+1.23%");
+    expect(retText(-0.5, "rel")).toBe("−0.50 pp");
+    expect(retText(null, "abs")).toBe("n/a");
+  });
+
+  it("a sensitivity cell in words, too few said plainly", () => {
+    expect(sensWords({ beta: 2.512, r2: 0.41, n: 250 }, "% per +1%")).toBe("+2.51 % per +1%; r² 0.41; 250 days.");
+    expect(sensWords({ beta: null, r2: null, n: 40, too_few: true }, "% per +1%")).toBe("Too few days (n = 40).");
+    expect(sensWords(undefined, "")).toBe("Not computed.");
+  });
+
+  it("HACK has too few days for the past year", () => {
+    const hack = board.funds.find((f) => f.ticker === "HACK")!;
+    const s = hack.sens?.w250?.y10;
+    expect(s?.too_few || typeof s?.beta !== "number").toBe(true);
+  });
+
+  it("percentiles as ordinals, none below a year", () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 69, 100].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "69th", "100th"]);
+    expect(pctileText({ id: "x", label: "x", level: 1, chg_20d: 0, pctile_1y: null, n: 120 })).toBe("Less than a year of data, so no percentile.");
+  });
+
+  it("an old price basis, a missing field and a missing fund each in one line", () => {
+    const kre = board.funds.find((f) => f.ticker === "KRE")!;
+    expect(basisText(kre)).toMatch(/^Prices on an old basis since Nov 29, 2024: /);
+    expect(fieldText("ret.ytd")).toBe("year to date");
+    expect(fieldText("rel_spy.d5")).toBe("Against the S&P 500, 5 days");
+    expect(missingText({ ticker: "XOP", reason: "no close for 2024-12-03." })).toBe("XOP: not shown tonight, no close for 2024-12-03.");
+  });
+
+  it("the board's label is the co-movement words", () => {
+    expect(board.label).toBe("measured co-movement, not cause");
+  });
+});
