@@ -27,6 +27,32 @@ EARNINGS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "past-case-ear
 EXPLAINERS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "event-explainers.json"
 # brief-draft/5 over the explainer day (mca.brief.sample_explainers.v5_fixtures): the page's /5 reading.
 V5_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "rendered-briefs-v5.json"
+# The Principles page: library_versions rows and the library_board row for the latest fixture brief's day and
+# pack_hash (analyst/schema/library_and_sectors.md, C.1).
+LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library.json"
+
+
+def library_example(latest: dict) -> dict:
+    """library_versions and one library_board on the synthetic market, `added` moved to 2022-06-30 so both
+    panels have cases. The board is for the latest fixture brief's date, keyed by that brief's pack_hash (the
+    front end reads the board whose pack_hash equals the day's current briefs.pack_hash)."""
+    import pandas as pd
+
+    from mca import library
+    from mca.library_sample import SAMPLE_ADDED, sample_entries, sample_first_prints, sample_panel
+
+    p = sample_panel()
+    fps = sample_first_prints(p)
+    entries = sample_entries()
+    day = pd.Timestamp(latest["date"])
+    versions = [library.version_row(e, entries, p, fps) for e in library.current(entries)]
+    board = library.board(entries, p.asof(day), latest["pack_hash"], fps) | {
+        "computed_at": f"{latest['date']}T22:41:07Z"}
+    return {"synthetic": True,
+            "note": f"Synthetic market; `added` moved to {SAMPLE_ADDED}. Nothing here describes real markets.",
+            "library_versions": versions, "library_board": [{"date": latest["date"],
+                                                              "pack_hash": latest["pack_hash"],
+                                                              "version": library.VERSION, "board": board}]}
 
 
 def earnings_example(panel, plants) -> dict:
@@ -81,6 +107,7 @@ def main() -> None:
     EARNINGS_OUT.write_text(json.dumps(earnings_example(panel, plants), indent=1) + "\n")
     EXPLAINERS_OUT.write_text(json.dumps(explainers_example(), indent=1) + "\n")
     V5_OUT.write_text(json.dumps(v5_fixtures(), indent=1, ensure_ascii=False) + "\n")
+    LIBRARY_OUT.write_text(json.dumps(library_example(rows[0]), indent=1, ensure_ascii=False, default=str, allow_nan=False) + "\n")
     for r in rows:
         ch = r["data_pack"]["chance"]
         print(r["date"], ch["verdict"], ch["flags"], len(r["data_pack"]["cards"]))

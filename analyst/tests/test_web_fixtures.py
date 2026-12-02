@@ -56,7 +56,10 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "EARNINGS_OUT", tmp_path / "past-case-earnings.json")
     monkeypatch.setattr(mod, "EXPLAINERS_OUT", tmp_path / "event-explainers.json")
     monkeypatch.setattr(mod, "V5_OUT", tmp_path / "rendered-briefs-v5.json")
+    monkeypatch.setattr(mod, "LIBRARY_OUT", tmp_path / "library.json")
     mod.main()
+    _check_library(json.loads((FIXTURE.parent / "library.json").read_text()),
+                   json.loads((tmp_path / "library.json").read_text()), json.loads(FIXTURE.read_text()))
     v5_committed = json.loads((FIXTURE.parent / "rendered-briefs-v5.json").read_text())
     v5_fresh = json.loads((tmp_path / "rendered-briefs-v5.json").read_text())
     # Its pack hashes are over raw floats, like briefs.json's: each is checked for its form and against its own
@@ -145,3 +148,25 @@ def test_mask_hashes_checks_form_and_dates():
     found = _mask_hashes(doc)
     assert found == [("2024-10-11", "sha256:" + "a" * 64)] * 2
     assert doc["briefs"][0]["pack_hash"] == doc["briefs"][0]["rendered"]["pack_hash"] == "<hash>"
+
+
+def _check_library(committed, fresh, briefs):
+    """web/fixtures/library.json (the Principles page, analyst/schema/library_and_sectors.md C.1): current, keyed
+    by the latest fixture brief's pack_hash, and drawing every state the page shows."""
+    board = committed["library_board"][0]
+    latest = max(briefs["briefs"], key=lambda b: b["date"])
+    assert board["date"] == latest["date"] and board["pack_hash"] == latest["pack_hash"] == board["board"]["pack_hash"]
+    _mask_hashes(committed)
+    _mask_hashes(fresh)
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, f"web/fixtures/library.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+    rows = {r["id"]: r for r in committed["library_versions"]}
+    entries = {e["id"]: e for e in committed["library_board"][0]["board"]["entries"]}
+    assert {r["kind"] for r in rows.values()} == {"forward", "tracker", "slow"}
+    hist = [r["history"] for r in rows.values() if r["history"]]
+    assert any(h["too_few"] for h in hist) and any(not h["too_few"] for h in hist)
+    assert any(b["too_few"] for h in hist for rws in h["by_regime"].values() for b in rws)
+    assert any(not b["too_few"] for h in hist for rws in h["by_regime"].values() for b in rws)
+    assert {r["units"] for r in rows.values() if r["units"]} == {"%", "pp", "bp"}
+    assert any(e.get("open") for e in entries.values())
+    assert all(r["claim"].startswith("Claim: ") for r in rows.values())
