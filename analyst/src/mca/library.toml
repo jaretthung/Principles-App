@@ -1,0 +1,381 @@
+# The standard principles library: cause→effect claims every invited reader sees, scored nightly by the same
+# engine as the owner's own principles (stats/history_test.py). Design: analyst/schema/library_and_sectors.md.
+#
+# PRE-REGISTERED. Every threshold, target, horizon and window below was fixed on 2026-12-02, before any history
+# panel was computed and without looking at any outcome. None may be changed after an outcome has been seen; an
+# entry whose threshold gives fewer than 20 cases shows "too few" and is never loosened to get a rate. Any change
+# to test_spec, kind, regimes, statement or fails_when is a NEW version (old versions stay stored and readable).
+#
+# Fields:
+#   id          stable slug, never reused for a different claim
+#   version     1, 2, ... ; a change makes a new version
+#   added       the close the version's in-sample history is frozen at (triggers in (added - horizon, added]
+#               fall in neither panel)
+#   kind        forward (scored) | tracker (a reading, no hit rate) | slow (too few cases ever to score)
+#   statement   the claim, shown as "Claim: ...", never as a fact
+#   chain       an explainers.toml key whose steps are the mechanism, or
+#   steps       inline steps in the explainers.toml step shape ({text, instrument, sign})
+#   fails_when  forward entries: one human-written line naming the main condition under which the link is known
+#               to break. No model writes it; it is reviewed like the statement.
+#   test_spec   forward entries: a history_test spec (validated with extended=True)
+#   regimes     the regime splits shown: policy, curve, credit, inflation
+#   note        optional caveat shown with the numbers
+#
+# Units in test_spec: return_<N>d and ratio_chg_<N>d are fractions (0.03 = 3%); macro_chg_<N>d_bp and the
+# features ending _bp are basis points; surprise:<SERIES> is in typical surprises against a naive proxy;
+# feature:vix_chg_1d is a log change (0.20 is about +22%).
+
+[[principle]]
+id = "cpi_hot_2y_up"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day."
+chain = "CPI"
+fails_when = "When the jump comes from a volatile item traders look through (used cars, airfares), or more hikes are already priced than the print justifies."
+test_spec = { conditions = [{ series = "surprise:CPILFESL", op = ">=", value = 1.0 }], target = "macro:DGS2", horizon = 1, expect = "up", window_from = "prior_close" }
+regimes = ["policy", "curve", "credit", "inflation"]
+note = "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+
+[[principle]]
+id = "cpi_hot_spx_down"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "A core CPI print well above its recent trend pushes the S&P 500 down on the day."
+chain = "CPI"
+fails_when = "When growth fear dominates, a hot print can be read as demand strength rather than a policy threat."
+test_spec = { conditions = [{ series = "surprise:CPILFESL", op = ">=", value = 1.0 }], target = "SPY", horizon = 1, expect = "down", window_from = "prior_close" }
+regimes = ["policy", "curve", "credit", "inflation"]
+note = "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+
+[[principle]]
+id = "payrolls_strong_2y_up"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "Payroll growth well above its recent trend lifts the 2-year Treasury yield on the day."
+chain = "JOBS"
+fails_when = "When the unemployment rate or wages point the other way, or downward revisions to earlier months offset the headline."
+test_spec = { conditions = [{ series = "surprise:PAYEMS", op = ">=", value = 1.0 }], target = "macro:DGS2", horizon = 1, expect = "up", window_from = "prior_close" }
+regimes = ["policy", "curve", "credit", "inflation"]
+note = "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+
+[[principle]]
+id = "payrolls_strong_spx"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "Payroll growth well above its recent trend lifts the S&P 500 on the day; the sign depends on what the Fed is expected to do."
+chain = "JOBS"
+fails_when = "When the Fed is fighting inflation, strong jobs mean more tightening and stocks can fall (good news is bad news)."
+test_spec = { conditions = [{ series = "surprise:PAYEMS", op = ">=", value = 1.0 }], target = "SPY", horizon = 1, expect = "up", window_from = "prior_close" }
+regimes = ["policy", "curve", "credit", "inflation"]
+note = "Read the policy split: the claim is that the sign changes with the policy regime. Surprise is against a naive proxy, not a consensus forecast."
+
+[[principle]]
+id = "claims_up_2y_down"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "Initial jobless claims well above their recent level pull the 2-year Treasury yield down on the day."
+chain = "JOBLESS_CLAIMS"
+fails_when = "Around holidays, storms and seasonal-adjustment quirks, when claims jump for reasons traders discount."
+test_spec = { conditions = [{ series = "surprise:ICSA", op = ">=", value = 1.0 }], target = "macro:DGS2", horizon = 1, expect = "down", window_from = "prior_close" }
+regimes = ["policy", "curve", "credit", "inflation"]
+note = "Surprise is against a naive proxy (the previous week's first print), not a consensus forecast."
+
+[[principle]]
+id = "retail_weak_xly_under"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "Retail sales well below their recent trend make consumer-discretionary stocks lag the S&P 500 on the day."
+chain = "RETAIL_SALES"
+fails_when = "When the miss comes from gasoline prices or autos, or earlier months are revised up, the read on discretionary spending is weak."
+test_spec = { conditions = [{ series = "surprise:RSAFS", op = "<=", value = -1.0 }], target = "XLY", benchmark = "SPY", horizon = 1, expect = "under", window_from = "prior_close" }
+regimes = ["policy", "curve", "credit", "inflation"]
+note = "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+
+[[principle]]
+id = "real_yields_up_gold_down"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After a sharp rise in real yields, gold falls over the following month."
+steps = [
+  { text = "Real (inflation-protected) 10-year yields rise", instrument = "DFII10", sign = 1 },
+  { text = "Holding gold, which pays nothing, costs more in forgone real interest", instrument = "", sign = 0 },
+  { text = "Gold falls", instrument = "GLD", sign = -1 },
+]
+fails_when = "When central-bank buying or a geopolitical shock drives gold, it can rise together with real yields."
+test_spec = { conditions = [{ series = "macro_chg_20d_bp:DFII10", op = ">=", value = 25 }], target = "GLD", horizon = 20, expect = "down" }
+regimes = ["policy", "curve", "credit", "inflation"]
+
+[[principle]]
+id = "real_yields_up_igv_under"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After a sharp rise in real yields, software stocks lag the S&P 500 over the following month."
+steps = [
+  { text = "Real 10-year yields rise", instrument = "DFII10", sign = 1 },
+  { text = "Profits far in the future are discounted more heavily", instrument = "", sign = 0 },
+  { text = "Long-duration growth stocks such as software lag the index", instrument = "IGV", sign = -1 },
+]
+fails_when = "When software earnings are surprising upward, valuations can absorb higher real yields."
+test_spec = { conditions = [{ series = "macro_chg_20d_bp:DFII10", op = ">=", value = 25 }], target = "IGV", benchmark = "SPY", horizon = 20, expect = "under" }
+regimes = ["policy", "curve", "credit", "inflation"]
+
+[[principle]]
+id = "dollar_up_gold_down"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After a month-long dollar rally, gold falls over the following month."
+steps = [
+  { text = "The dollar strengthens", instrument = "UUP", sign = 1 },
+  { text = "Gold, priced in dollars, costs more for buyers using other currencies", instrument = "", sign = 0 },
+  { text = "Gold falls", instrument = "GLD", sign = -1 },
+]
+fails_when = "In a flight to safety both rise."
+test_spec = { conditions = [{ series = "return_20d:UUP", op = ">=", value = 0.03 }], target = "GLD", horizon = 20, expect = "down" }
+regimes = ["policy", "curve", "credit", "inflation"]
+note = "A forward claim. The same-day link (gold and the dollar moving apart) is measured on the industries board as co-movement."
+
+[[principle]]
+id = "dollar_up_commodities_down"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After a month-long dollar rally, agricultural commodities fall over the following month."
+steps = [
+  { text = "The dollar strengthens", instrument = "UUP", sign = 1 },
+  { text = "Dollar-priced commodities cost more abroad, and demand eases", instrument = "", sign = 0 },
+  { text = "Commodity prices fall", instrument = "DBA", sign = -1 },
+]
+fails_when = "When a supply shock (weather, war) drives the commodity, it can rise with the dollar."
+test_spec = { conditions = [{ series = "return_20d:UUP", op = ">=", value = 0.03 }], target = "DBA", horizon = 20, expect = "down" }
+regimes = ["policy", "curve", "credit", "inflation"]
+
+[[principle]]
+id = "oil_up_energy_over"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After a month-long oil rally, energy stocks beat the S&P 500 over the following month."
+steps = [
+  { text = "Oil rises", instrument = "USO", sign = 1 },
+  { text = "Producers' expected profits rise", instrument = "", sign = 0 },
+  { text = "Energy stocks beat the index", instrument = "XLE", sign = 1 },
+]
+fails_when = "When traders expect the rally to reverse, or producers' hedges cap their gain, energy shares lag the oil price."
+test_spec = { conditions = [{ series = "return_20d:USO", op = ">=", value = 0.10 }], target = "XLE", benchmark = "SPY", horizon = 20, expect = "over" }
+regimes = ["policy", "curve", "credit", "inflation"]
+
+[[principle]]
+id = "oil_up_breakevens_up"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After a month-long oil rally, the 10-year breakeven inflation rate rises over the following month."
+steps = [
+  { text = "Oil rises", instrument = "USO", sign = 1 },
+  { text = "Expected inflation rises with energy prices", instrument = "", sign = 0 },
+  { text = "The 10-year breakeven rate rises", instrument = "T10YIE", sign = 1 },
+]
+fails_when = "When the oil rise comes with growth fear, lower expected activity can pull breakevens down."
+test_spec = { conditions = [{ series = "return_20d:USO", op = ">=", value = 0.10 }], target = "macro:T10YIE", horizon = 20, expect = "up" }
+regimes = ["policy", "curve", "credit", "inflation"]
+
+[[principle]]
+id = "oil_up_airlines_under"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After a month-long oil rally, airline stocks lag the S&P 500 over the following month."
+steps = [
+  { text = "Oil rises", instrument = "USO", sign = 1 },
+  { text = "Jet fuel, a large share of airline costs, gets dearer", instrument = "", sign = 0 },
+  { text = "Airline stocks lag the index", instrument = "JETS", sign = -1 },
+]
+fails_when = "When fuel is hedged, or demand is strong enough for fares to pass the cost on."
+test_spec = { conditions = [{ series = "return_20d:USO", op = ">=", value = 0.10 }], target = "JETS", benchmark = "SPY", horizon = 20, expect = "under" }
+regimes = ["policy", "curve", "credit", "inflation"]
+note = "JETS trades only from 2015: expect too few cases for a rate."
+
+[[principle]]
+id = "steeper_banks_over"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After the yield curve steepens, regional banks beat the S&P 500 over the following month."
+steps = [
+  { text = "The gap between 10-year and 2-year yields widens", instrument = "T10Y2Y", sign = 1 },
+  { text = "Banks borrow short and lend long, so their lending margin widens", instrument = "", sign = 0 },
+  { text = "Regional banks beat the index", instrument = "KRE", sign = 1 },
+]
+fails_when = "When the curve steepens because short rates are falling into a downturn, credit losses outweigh the wider margin."
+test_spec = { conditions = [{ series = "feature:curve_chg_20d_bp", op = ">=", value = 25 }], target = "KRE", benchmark = "SPY", horizon = 20, expect = "over" }
+regimes = ["policy", "curve", "credit", "inflation"]
+
+[[principle]]
+id = "credit_widening_smallcaps_under"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After high-yield bonds fall behind Treasuries, small caps lag the S&P 500 over the next week."
+steps = [
+  { text = "High-yield bonds lag Treasuries (credit spreads widen)", instrument = "HYG", sign = -1 },
+  { text = "Smaller, more indebted companies face dearer funding", instrument = "", sign = 0 },
+  { text = "Small caps lag the index", instrument = "IWM", sign = -1 },
+]
+fails_when = "When the widening is already priced and the Fed signals support, small caps can rebound first."
+test_spec = { conditions = [{ series = "ratio_chg_20d:HYG/IEF", op = "<=", value = -0.03 }], target = "IWM", benchmark = "SPY", horizon = 5, expect = "under" }
+regimes = ["policy", "curve", "credit", "inflation"]
+note = "Threshold proposed from the ratio's typical 20-session move, not from outcomes; the planner freezes it."
+
+[[principle]]
+id = "y10_drop_homebuilders_over"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After a sharp fall in the 10-year yield, homebuilders beat the S&P 500 over the following month."
+steps = [
+  { text = "The 10-year Treasury yield falls", instrument = "DGS10", sign = -1 },
+  { text = "Mortgage rates follow it down and homes become more affordable", instrument = "", sign = 0 },
+  { text = "Homebuilders beat the index", instrument = "XHB", sign = 1 },
+]
+fails_when = "When yields fall because a recession is feared, weaker demand for homes outweighs cheaper mortgages."
+test_spec = { conditions = [{ series = "feature:y10_chg_20d_bp", op = "<=", value = -40 }], target = "XHB", benchmark = "SPY", horizon = 20, expect = "over" }
+regimes = ["policy", "curve", "credit", "inflation"]
+
+[[principle]]
+id = "y10_drop_utilities_over"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After a sharp fall in the 10-year yield, utilities beat the S&P 500 over the following month."
+steps = [
+  { text = "The 10-year Treasury yield falls", instrument = "DGS10", sign = -1 },
+  { text = "Steady dividends look better beside lower bond yields", instrument = "", sign = 0 },
+  { text = "Utilities beat the index", instrument = "XLU", sign = 1 },
+]
+fails_when = "When the fall in yields comes with a broad equity rally, defensive sectors lag."
+test_spec = { conditions = [{ series = "feature:y10_chg_20d_bp", op = "<=", value = -40 }], target = "XLU", benchmark = "SPY", horizon = 20, expect = "over" }
+regimes = ["policy", "curve", "credit", "inflation"]
+
+[[principle]]
+id = "copper_gold_up_10y_up"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After copper gains on gold, the 10-year Treasury yield rises over the following month."
+steps = [
+  { text = "Copper, an industrial metal, gains on gold, a haven", instrument = "CPER", sign = 1 },
+  { text = "Markets expect stronger growth", instrument = "", sign = 0 },
+  { text = "The 10-year Treasury yield rises", instrument = "DGS10", sign = 1 },
+]
+fails_when = "When copper moves on supply news (a mine closure) rather than demand, the ratio says little about growth."
+test_spec = { conditions = [{ series = "ratio_chg_20d:CPER/GLD", op = ">=", value = 0.05 }], target = "macro:DGS10", horizon = 20, expect = "up" }
+regimes = ["policy", "curve", "credit", "inflation"]
+note = "CPER trades only from 2011."
+
+[[principle]]
+id = "vix_spike_rebound_5"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After a VIX spike above 30, the S&P 500 is higher a week later."
+steps = [
+  { text = "Fear spikes: the VIX jumps above 30", instrument = "VIX", sign = 1 },
+  { text = "Forced and panicked selling exhausts itself", instrument = "", sign = 0 },
+  { text = "Stocks rebound", instrument = "SPY", sign = 1 },
+]
+fails_when = "When the spike marks the start of a recession or a credit event, the selling continues (2008)."
+test_spec = { conditions = [{ series = "macro:VIXCLS", op = ">=", value = 30 }, { series = "feature:vix_chg_1d", op = ">=", value = 0.20 }], target = "SPY", horizon = 5, expect = "up" }
+regimes = ["policy", "curve", "credit", "inflation"]
+
+[[principle]]
+id = "vix_spike_rebound_20"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After a VIX spike above 30, the S&P 500 is higher a month later."
+steps = [
+  { text = "Fear spikes: the VIX jumps above 30", instrument = "VIX", sign = 1 },
+  { text = "Forced and panicked selling exhausts itself", instrument = "", sign = 0 },
+  { text = "Stocks rebound", instrument = "SPY", sign = 1 },
+]
+fails_when = "When the spike marks the start of a recession or a credit event, the selling continues (2008)."
+test_spec = { conditions = [{ series = "macro:VIXCLS", op = ">=", value = 30 }, { series = "feature:vix_chg_1d", op = ">=", value = 0.20 }], target = "SPY", horizon = 20, expect = "up" }
+regimes = ["policy", "curve", "credit", "inflation"]
+
+[[principle]]
+id = "cyclicals_fading_spx_weak"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After consumer-discretionary stocks lose ground to staples for a month, the S&P 500 falls over the following month."
+steps = [
+  { text = "Discretionary stocks lag staples", instrument = "XLY", sign = -1 },
+  { text = "Investors expect consumers to cut back", instrument = "", sign = 0 },
+  { text = "The broad market weakens", instrument = "SPY", sign = -1 },
+]
+fails_when = "When the rotation comes from one or two very large discretionary names rather than consumer demand."
+test_spec = { conditions = [{ series = "ratio_chg_20d:XLY/XLP", op = "<=", value = -0.05 }], target = "SPY", horizon = 20, expect = "down" }
+regimes = ["policy", "curve", "credit", "inflation"]
+
+[[principle]]
+id = "semis_lagging_spx"
+version = 1
+added = 2026-12-02
+kind = "forward"
+statement = "After semiconductors lag the S&P 500 for a month, the S&P 500 falls over the following month."
+steps = [
+  { text = "Semiconductor stocks lag the index", instrument = "SMH", sign = -1 },
+  { text = "Chips lead the cycle: investors expect weaker demand ahead", instrument = "", sign = 0 },
+  { text = "The broad market weakens", instrument = "SPY", sign = -1 },
+]
+fails_when = "When the weakness is an inventory cycle in the chip industry alone."
+test_spec = { conditions = [{ series = "ratio_chg_20d:SMH/SPY", op = "<=", value = -0.05 }], target = "SPY", horizon = 20, expect = "down" }
+regimes = ["policy", "curve", "credit", "inflation"]
+
+[[principle]]
+id = "stock_bond_corr"
+version = 1
+added = 2026-12-02
+kind = "tracker"
+statement = "When inflation expectations are high, stocks and bonds tend to move together; when they are low, bonds hedge stocks."
+steps = [
+  { text = "Inflation is the main risk: rate fears hit stocks and bonds at once", instrument = "", sign = 0 },
+  { text = "Growth is the main risk: bonds rally when stocks fall", instrument = "", sign = 0 },
+]
+display = { series = "feature:stock_bond_corr_60d", with = "macro:T10YIE" }
+
+[[principle]]
+id = "curve_inversion_recession"
+version = 1
+added = 2026-12-02
+kind = "slow"
+statement = "An inverted yield curve (3-month above 10-year) has come before every US recession since the 1970s."
+steps = [
+  { text = "Short rates rise above long rates as policy tightens", instrument = "T10Y3M", sign = -1 },
+  { text = "Bank lending margins shrink and credit tightens", instrument = "", sign = 0 },
+  { text = "Growth slows, sometimes into recession, usually 6 to 24 months later", instrument = "", sign = 0 },
+]
+display = { series = "macro:T10Y3M" }
+note = "Cannot be scored on our history: about 4 recessions since 1990."
+
+[[principle]]
+id = "sahm_rule"
+version = 1
+added = 2026-12-02
+kind = "slow"
+statement = "When the 3-month average unemployment rate rises 0.5 points above its low of the past year, a recession has usually begun."
+steps = [
+  { text = "Unemployment starts rising from its low", instrument = "", sign = 0 },
+  { text = "Layoffs feed lower spending, which feeds more layoffs", instrument = "", sign = 0 },
+]
+display = { series = "macro:SAHMREALTIME" }
+note = "Cannot be scored on our history: about 4 recessions since 1990."

@@ -656,3 +656,23 @@ applies it.
 - `library_board`: keyed by (date, pack_hash).
 - `industry_board`: keyed by (date, pack_hash).
 - `release_first_prints`: keyed by (series, release_date).
+
+## Build notes (step i, 2026-12-02)
+
+- **`event:<KEY>` is deferred.** `fomc.py` keeps unscheduled meetings in `calendar_events` (March 2020), and the
+  table does not mark them. A series built from it would therefore back-fill unscheduled actions as scheduled
+  days (D). No proposed entry uses `event:`. `window_from = "prior_close"` is accepted only with `surprise:`
+  conditions until the calendar marks scheduled meetings.
+- **`ratio_chg_<N>d` is a simple change as a fraction**, like `return_<N>d` (−0.03 = −3%). It is not a log change.
+  `macro_chg_<N>d_bp` is in basis points.
+- **The VIX spike threshold**, frozen in `library.toml`, is `macro:VIXCLS ≥ 30` and `feature:vix_chg_1d ≥ 0.20`.
+  `vix_chg_1d` is a log change, so 0.20 is about +22% in a day; the A.3 table's "+5" was written as points before
+  the feature's units were checked.
+- **POLICY_PATH before 2008-12-16 needs DFEDTAR stored.** It is not in `MACRO_SERIES` today. It is one FRED call,
+  added in step (iii) with DFII10 and SAHMREALTIME. Until it is stored, the policy bucket is null before 2008-12-16.
+- **The extensions live only behind `extended=True`** (`history_test.cases`).
+  - `run()` and `validate()` without it refuse every new key and kind exactly as before. A test shows this.
+  - `tests/golden/history_run.json` (8 specs × 2 as-of dates) was written by the unchanged engine and is checked
+    byte for byte.
+- **`surprises.sizes()` equals `surprises.score()`** on every release day, checked for all three stats. The
+  library's surprise size is therefore the pack's for the same day.
