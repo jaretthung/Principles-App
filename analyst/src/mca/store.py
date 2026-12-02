@@ -57,6 +57,7 @@ class Store(Protocol):
     def insert_macro_if_absent(self, df: pd.DataFrame) -> int: ...
     def macro_sources(self, prefix: str) -> dict[str, set[str]]: ...
     def stored_events(self) -> pd.DataFrame: ...
+    def listing_cut(self) -> dict[str, pd.Timestamp]: ...
     def instruments(self, industry: bool = False) -> pd.DataFrame: ...
     def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame: ...
     def load_panel(self, start: str | None = None, intraday_day=None, industry: bool = False) -> Panel: ...
@@ -227,8 +228,41 @@ def only_pack_names(meta: pd.DataFrame, industry: bool = False) -> pd.DataFrame:
     return meta[meta["asset_class"].astype(str) != INDUSTRY]
 
 
+def listing_cut(prices: pd.DataFrame) -> dict[str, pd.Timestamp]:
+    """Per ticker, the last date through which its stored company reports are ignored: the session after its first
+    stored price date (its second stored price date). Alpha Vantage returns a row dated on the listing day, which is
+    not an earnings release (ARM 2023-09-14, PLTR 2020-09-30, REAL 2019-06-28), and a report a day later would have
+    no prior session to react from either. `prices` needs `ticker` and `date` and at least each ticker's first two
+    stored dates. A ticker whose first date is the frame's first date is left out: the frame does not show when it
+    listed (a panel loaded from `start`, or a name stored from the first day of the history)."""
+    if prices is None or prices.empty:
+        return {}
+    px = pd.DataFrame({"ticker": prices["ticker"].astype(str).to_numpy(),
+                       "date": pd.to_datetime(prices["date"]).dt.normalize().to_numpy()}).drop_duplicates()
+    floor = px["date"].min()
+    px = px.sort_values(["ticker", "date"])
+    two = px[px.groupby("ticker").cumcount() < 2].groupby("ticker")["date"].agg(["min", "max"])
+    two = two[two["min"] > floor]
+    return {str(t): pd.Timestamp(last) for t, last in two["max"].items()}
+
+
+def without_listing_rows(events: pd.DataFrame, cut: dict[str, pd.Timestamp]) -> pd.DataFrame:
+    """`events` without the EARNINGS:<t> rows dated on or before cut[t] (listing_cut). Every stored earnings
+    history goes through here (build_panel, stored_events), so no reader of it can skip the rule."""
+    if events is None or events.empty or not cut or "event_key" not in events.columns:
+        return events
+    key = events["event_key"].astype(str)
+    tk = key.str.split(":", n=1).str[1].where(key.str.startswith("EARNINGS:"))
+    last = pd.to_datetime(tk.map(cut))
+    drop = last.notna() & (pd.to_datetime(events["date"]).dt.normalize() <= last)
+    return events[~drop.to_numpy()]
+
+
 def build_panel(prices: pd.DataFrame, macro: pd.DataFrame, meta: pd.DataFrame, events: pd.DataFrame,
-                industry: bool = False) -> Panel:
+                industry: bool = False, cut: dict[str, pd.Timestamp] | None = None) -> Panel:
+    """`cut`: listing_cut over every stored price, which a store passes when `prices` start later than the stored
+    history; by default it is read from `prices`."""
+    cut = listing_cut(prices) if cut is None else cut
     if not industry:
         prices, meta = without_industry(prices, meta)
     prices = prices.copy()
@@ -249,7 +283,7 @@ def build_panel(prices: pd.DataFrame, macro: pd.DataFrame, meta: pd.DataFrame, e
     if not events.empty:
         events = events.copy()
         events["date"] = pd.to_datetime(events["date"])
-        events = fred.one_per_month(events)
+        events = without_listing_rows(fred.one_per_month(events), cut)
     return Panel(close=close, volume=volume.reindex(close.index), macro=mac, meta=meta,
                  events=events, news_volume=news.dropna(how="all"), corrections=notes)
 
@@ -444,7 +478,12 @@ class CacheStore:
     def stored_events(self) -> pd.DataFrame:
         """The stored company results (EARNINGS:* rows), without loading prices."""
         ev = self._read("events", ["id", *EVENT_COLS])
-        return ev[ev["event_key"].astype(str).str.startswith("EARNINGS:")].reset_index(drop=True)
+        ev = ev[ev["event_key"].astype(str).str.startswith("EARNINGS:")]
+        return without_listing_rows(ev, self.listing_cut()).reset_index(drop=True)
+
+    def listing_cut(self) -> dict[str, pd.Timestamp]:
+        """listing_cut over the stored prices."""
+        return listing_cut(self._read("prices", ["ticker", "date"]))
 
     def load_panel(self, start: str | None = None, intraday_day=None, industry: bool = False) -> Panel:
         """The stored panel; `intraday` holds the 5-minute bars of `intraday_day` (default: the last date).
@@ -452,11 +491,12 @@ class CacheStore:
         prices = self._read("prices", PRICE_COLS)
         if prices.empty:
             raise RuntimeError(f"no prices in {self.root}; run `mca bootstrap` first")
+        cut = listing_cut(prices)
         if start:
             prices = prices[pd.to_datetime(prices["date"]) >= pd.Timestamp(start)]
         meta = self._read("instruments", ["ticker", *INSTRUMENT_COLS]).set_index("ticker")
         panel = build_panel(prices, self._read("macro", MACRO_COLS), meta, self._read("events", ["id", *EVENT_COLS]),
-                            industry=industry)
+                            industry=industry, cut=cut)
         intr = self._read("intraday", ["ticker", "ts"])
         if not intr.empty:
             last = pd.Timestamp(intraday_day).normalize() if intraday_day is not None else panel.last_date()
@@ -863,9 +903,17 @@ class PgStore:
                                  update=[], written=True)
 
     def stored_events(self) -> pd.DataFrame:
-        """The stored company results (EARNINGS:* rows), without loading prices."""
-        return self._frame(f"select id, {', '.join(EVENT_COLS)} from calendar_events "
-                           "where event_key like 'EARNINGS:%%'")
+        """The stored company results (EARNINGS:* rows), without loading prices, less each name's listing-day rows
+        (listing_cut)."""
+        ev = self._frame(f"select id, {', '.join(EVENT_COLS)} from calendar_events "
+                         "where event_key like 'EARNINGS:%%'")
+        return without_listing_rows(ev, self.listing_cut()).reset_index(drop=True)
+
+    def listing_cut(self) -> dict[str, pd.Timestamp]:
+        """listing_cut over each instrument's first two stored price dates (two index reads per instrument)."""
+        return listing_cut(self._frame(
+            "select i.ticker, x.date from instruments i cross join lateral "
+            "(select p.date from prices_daily p where p.ticker = i.ticker order by p.date limit 2) x"))
 
     def _frame(self, sql: str, params=()) -> pd.DataFrame:
         with self.conn.cursor() as cur:
@@ -887,7 +935,8 @@ class PgStore:
             prices[c] = pd.to_numeric(prices[c])
         for c in ("actual", "expected", "prior"):
             events[c] = pd.to_numeric(events[c])
-        panel = build_panel(prices, macro, meta, events, industry=industry)
+        panel = build_panel(prices, macro, meta, events, industry=industry,
+                            cut=self.listing_cut() if start else None)
         last = pd.Timestamp(intraday_day).normalize() if intraday_day is not None else panel.last_date()
         intr = self._frame("select ticker, ts, open, high, low, close, volume from prices_intraday "
                            "where ts >= %s and ts < %s", (last.to_pydatetime(), (last + pd.Timedelta(days=1)).to_pydatetime()))

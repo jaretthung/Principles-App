@@ -820,6 +820,81 @@ def test_pg_store_never_mixes_earnings_sources(pg_url):
     _check_sources_never_mix(st.PgStore(pg_url))
 
 
+def _check_listing_day_rows(store):
+    """A report dated on a name's first stored price date (Alpha Vantage's listing-day row) is left out by every
+    reader of stored earnings; a name stored from the first date of the history loses nothing."""
+    days = pd.bdate_range("2024-01-02", periods=10)
+    store.upsert_instruments(pd.DataFrame({"name": ["Old Co", "New Co"], "asset_class": ["stock", "stock"],
+                                           "is_sp500": [False, False], "in_universe": [True, True],
+                                           "exchange": ["US", "US"]}, index=["OLD", "NEW"]))
+    for t, ds in (("OLD", days), ("NEW", days[4:])):
+        bars = pd.DataFrame({"open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 100.0}, index=ds)
+        store.upsert_prices(st.prices_long(t, bars, source="test"))
+
+    def earn(t, d):
+        return {"event_key": f"EARNINGS:{t}", "name": f"{t} earnings", "date": d, "time_et": "amc", "ticker": t,
+                "actual": 1.0, "expected": 0.9, "unit": "EPS", "source": "alphavantage",
+                "source_url": "https://alphavantage.example/doc"}
+
+    store.insert_events_if_absent(pd.DataFrame([earn("OLD", days[0]), earn("OLD", days[7]),
+                                                earn("NEW", days[4]), earn("NEW", days[8])]))
+    want = {("EARNINGS:OLD", days[0]), ("EARNINGS:OLD", days[7]), ("EARNINGS:NEW", days[8])}
+
+    def got(ev):
+        return {(k, pd.Timestamp(d)) for k, d in zip(ev["event_key"], ev["date"], strict=True)
+                if str(k).startswith("EARNINGS:")}
+
+    assert store.listing_cut() == {"NEW": days[5]}                 # the session after NEW's first price
+    assert got(store.stored_events()) == want
+    assert got(store.load_panel().events) == want
+    # A panel loaded from a later start does not take its first date for anyone's listing.
+    assert got(store.load_panel(start=str(days[6].date())).events) == want
+
+
+def test_the_listing_filter_changes_a_pack_only_by_the_listing_day_row(panel):
+    """The planner (2026-12-02): built through build_panel, a pack is the same with and without the filter when no
+    listing-day row is stored, and with one stored, the filtered pack is the pack built without that row, while the
+    unfiltered one differs (here through AMD's data-surprise history, which the row would join)."""
+    from mca.brief import pack_hash
+
+    tickers = [t for t in TICKERS if t in panel.close.columns]
+    prices = _long(panel, tickers)
+    first = panel.dates[300]                                   # AMD "lists" 300 sessions into the history
+    prices = prices[(prices["ticker"] != "AMD") | (pd.to_datetime(prices["date"]) >= first)]
+    macro = st.macro_long(panel.macro, "synthetic")
+    meta = panel.meta.loc[tickers]
+    day = panel.dates[-1]
+    reports = [panel.dates[i] for i in range(363, len(panel.dates) - 1, 63)] + [day]
+
+    def earn(d, surprise):
+        return {"event_key": "EARNINGS:AMD", "name": "AMD earnings", "date": d, "time_et": "amc", "ticker": "AMD",
+                "actual": 1.0 + surprise, "expected": 1.0, "unit": "EPS", "source": "alphavantage"}
+
+    real = pd.DataFrame([earn(d, 0.01 * ((i % 5) - 2)) for i, d in enumerate(reports[:-1])] + [earn(day, 0.3)])
+    listing = pd.DataFrame([earn(first, 2.0)])
+    events = pd.concat([panel.events, real], ignore_index=True) if panel.events is not None else real
+
+    def pack(ev, cut=None):
+        return pack_hash(run_day(st.build_panel(prices, macro, meta, ev, cut=cut), day).data_pack())
+
+    without_row = pack(events)
+    assert without_row == pack(events, cut={})                 # no listing-day row: the filter changes nothing
+    with_row = pd.concat([events, listing], ignore_index=True)
+    assert st.listing_cut(prices) == {"AMD": panel.dates[301]}
+    assert pack(with_row) == without_row                       # the filter drops exactly that row
+    assert pack(with_row, cut={}) != without_row               # and the row would otherwise reach the pack
+
+
+def test_cache_store_leaves_out_listing_day_reports(tmp_path):
+    _check_listing_day_rows(st.CacheStore(tmp_path))
+
+
+def test_pg_store_leaves_out_listing_day_reports(pg_url):
+    s = st.PgStore(pg_url)
+    _check_listing_day_rows(s)
+    s.close()
+
+
 def _macro(store) -> list[tuple]:
     if isinstance(store, st.PgStore):
         f = store._frame("select series, date, value, source from macro_series order by series, date")

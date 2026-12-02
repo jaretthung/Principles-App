@@ -163,6 +163,67 @@ def test_run_stops_at_a_refusal_and_reports_each_name():
     assert add.empty and res["no_reports"] == ["AAA"]
 
 
+def test_listing_day_rows_are_counted_per_name_and_never_added():
+    """A name whose first report equals its first price date loses exactly that row; a long-listed name (no entry
+    in the cut) loses nothing."""
+    new = _rows("NEW")                                     # reports 1998-04-20, 2019-10-22, 2020-01-22
+    cut = {"NEW": pd.Timestamp("1998-04-21")}              # first price 1998-04-20, the next session 04-21
+    add, res = eb.run(["NEW", "OLD"], None, lambda t: _rows(t), "2026-12-01", cut=cut)
+    assert res["listing_day_rows"] == {"NEW": 1}
+    assert res["names"]["NEW"]["reports"] == len(new) - 1 and res["names"]["NEW"]["first"] == "2019-10-22"
+    assert res["names"]["OLD"]["reports"] == len(new) and res["names"]["OLD"]["first"] == "1998-04-20"
+    assert not ((add["ticker"] == "NEW") & (add["date"] == pd.Timestamp("1998-04-20"))).any()
+    assert eb.run(["NEW"], None, lambda t: _rows(t), "2026-12-01")[1]["listing_day_rows"] == {}
+
+
+@pytest.mark.parametrize("write", [False, True])
+def test_the_command_counts_listing_day_rows_and_never_writes_them(monkeypatch, capsys, tmp_path, write):
+    import json
+
+    from mca import cli
+
+    written = []
+
+    class Store:
+        def instruments(self):
+            return pd.DataFrame({"asset_class": ["stock"], "in_universe": [True]}, index=["NEW"])
+
+        def stored_events(self):
+            return pd.DataFrame(columns=["event_key", "date", "source", "ticker"])
+
+        def listing_cut(self):
+            return {"NEW": pd.Timestamp("1998-04-21")}
+
+        def price_rows(self, tickers, start, end):
+            return pd.DataFrame(columns=["ticker", "date", "adj_close"])
+
+        def insert_events_if_absent(self, df):
+            written.append(df)
+            return len(df)
+
+    monkeypatch.setattr(cli, "_store", lambda s: Store())
+    monkeypatch.setattr(cli.jobs, "today_et", lambda: pd.Timestamp("2026-12-01").date())
+    monkeypatch.setattr(eb, "PAUSE", 0)
+    monkeypatch.setattr(earnhist, "av_fetch", lambda t, key: {**AV, "symbol": t})
+    a = type("A", (), {"write": write, "compare": False, "asof": "2026-12-01", "limit": 1, "timing_from": 2000,
+                       "reports": str(tmp_path)})()
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 0
+    res = json.loads((tmp_path / "earnbackfill.json").read_text())
+    assert res["listing_day_rows"] == {"NEW": 1} and res["names"]["NEW"]["reports"] == 2
+    assert res["listing_cut"] == {"NEW": "1998-04-21"}
+    if write:
+        assert res["written"] == 2 and len(written) == 1
+        assert pd.Timestamp("1998-04-20") not in set(pd.to_datetime(written[0]["date"]))
+    else:
+        assert res["written"] == 0 and not written
+    assert "their reports through the date shown are left out): NEW through 1998-04-21" in capsys.readouterr().out
+    # --limit 0 asks nobody and still shows which names the rule applies to.
+    a.limit, a.write = 0, False
+    assert cli.cmd_earnbackfill(a, type("S", (), {"alphavantage_key": "k"})()) == 0
+    res = json.loads((tmp_path / "earnbackfill.json").read_text())
+    assert res["asked"] == [] and res["listing_cut"] == {"NEW": "1998-04-21"} and res["to_add"] == 0
+
+
 def test_write_without_the_insert_only_store_method_refuses_cleanly(monkeypatch, capsys, tmp_path):
     from mca import cli
 
