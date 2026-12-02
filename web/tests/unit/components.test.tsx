@@ -25,6 +25,58 @@ describe("data-quality notice", () => {
     expect(html).toContain(`XYZ ${MINUS}62.00%`);
     expect(html).toContain("move beyond 45% for a stock");
   });
+
+  // The two reasons a stock is held back, each with its own lead (pack rows as stored: a missing close has return null).
+  const NO_CLOSE = "no close today from the provider (last bar 2026-12-01)";
+  const missingRow = (ticker: string) => ({ ticker, return: null, reason: NO_CLOSE });
+  const suspectRow = (ticker: string, r: number) => ({ ticker, return: r, reason: "move beyond 45% for a stock" });
+  const text = (html: string) => html.replace(/<[^>]+>/g, "");
+
+  it("a stock with no close: the no-close lead, its name, the provider's reason, and no figure or data-error line", () => {
+    const html = renderToStaticMarkup(<DataQuality rows={[missingRow("AES")]} names={{ AES: "AES Corp" }} />);
+    expect(html).toContain('data-testid="dq-missing"');
+    expect(html).not.toContain('data-testid="dq-suspect"');
+    expect(text(html)).toContain("No closing price had arrived from the data provider when the evening run saved this day.");
+    expect(text(html)).toContain("Its close is added on the next run; this day’s cards and checks do not include it.");
+    expect(text(html)).toContain("AES Corp (AES)");
+    expect(html).toContain(`<span class="dq__reason">${NO_CLOSE}</span>`);
+    expect(text(html)).not.toMatch(/data error|n\/a|%/);
+  });
+
+  it("several stocks with no close: the plural lead, and a stock with no stored name shows its ticker", () => {
+    const html = renderToStaticMarkup(<DataQuality rows={[missingRow("AES"), missingRow("TECH")]} names={{ AES: "AES Corp" }} />);
+    expect(text(html)).toContain("No closing prices had arrived from the data provider");
+    expect(text(html)).toContain("Their closes are added on the next run; this day’s cards and checks do not include them.");
+    expect(text(html)).toContain("AES Corp (AES)");
+    expect(html).toMatch(/<li>TECH: <span class="dq__reason">/);
+    expect(text(html)).not.toMatch(/data error|n\/a/);
+  });
+
+  it("suspect moves only: the data-error lead with each figure, singular and plural", () => {
+    const one = text(renderToStaticMarkup(<DataQuality rows={[suspectRow("XYZ", -0.62)]} />));
+    expect(one).toContain("This move looks like a data error, so the checks skipped it. The cards below do not include it.");
+    expect(one).not.toContain("No closing price");
+    const two = text(renderToStaticMarkup(<DataQuality rows={[suspectRow("XYZ", -0.62), suspectRow("ABC", 0.71)]} />));
+    expect(two).toContain("These moves look like a data error, so the checks skipped them. The cards below do not include them.");
+    expect(two).toContain(`XYZ ${MINUS}62.00%`);
+    expect(two).toContain("ABC +71.00%");
+  });
+
+  it("both kinds together: one heading, each group under its own lead, each row in its own group", () => {
+    const html = renderToStaticMarkup(
+      <DataQuality rows={[suspectRow("XYZ", -0.62), missingRow("AES"), missingRow("TECH")]} names={{}} />,
+    );
+    expect(html.match(/Held back until the data is confirmed/g)).toHaveLength(1);
+    const missing = html.slice(html.indexOf('data-testid="dq-missing"'), html.indexOf('data-testid="dq-suspect"'));
+    const suspect = html.slice(html.indexOf('data-testid="dq-suspect"'));
+    expect(text(missing)).toContain("No closing prices had arrived");
+    expect(text(missing)).toContain("AES");
+    expect(text(missing)).toContain("TECH");
+    expect(text(missing)).not.toContain("XYZ");
+    expect(text(suspect)).toContain("This move looks like a data error");
+    expect(text(suspect)).toContain(`XYZ ${MINUS}62.00%`);
+    expect(text(suspect)).not.toMatch(/AES|TECH/);
+  });
 });
 
 describe("explanation slot: every Phase 2 state has a place", () => {

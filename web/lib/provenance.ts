@@ -37,7 +37,7 @@ export function curveSourceText(macro: MacroGlance | null | undefined): string |
 }
 
 /** "Hilton (HLT)" when the run stored the company's name, else the ticker. */
-function named(t: string, names: Record<string, unknown> | null | undefined): string {
+export function named(t: string, names: Record<string, unknown> | null | undefined): string {
   const n = str(names?.[t]);
   return n && n !== t ? `${n} (${t})` : t;
 }

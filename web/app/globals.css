@@ -457,6 +457,9 @@ details.by-check[open] > summary { margin-bottom: var(--space-2); }
 }
 .notice > * + * { margin-top: var(--space-2); }
 .notice ul { margin: 0; padding-left: 1.1rem; }
+/* The held-back box: each reason its own lead; the provider's own words small beside a stock with no close. */
+.dq__group > * + * { margin-top: var(--space-1); }
+.dq__reason { font-size: var(--text-caption); color: var(--ink-2); }
 
 /* ---------- Tables ---------- */
 
