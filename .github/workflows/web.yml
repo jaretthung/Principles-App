@@ -1,13 +1,17 @@
 name: Web
 
-# The reading view in web/. Runs when web/, the analyst's fixtures or schema
-# (which web/ copies and checks), or this file changes, separately from the
-# analyst's Python job, so neither blocks the other.
+# The reading view in web/. Runs when web/, the analyst's fixtures (rendered-briefs.json and
+# rendered-briefs-invalid.json, which web/scripts/copy-rendered-briefs.mjs copies and
+# tests/unit/written.test.tsx checks byte for byte), or this file changes, separately from the analyst's
+# Python job, so neither blocks the other. Nothing in web/ reads analyst/schema (its notes are cited in
+# comments only), so a schema note alone runs nothing. Pushes run only on the default branch; other
+# branches run through their pull request, once per commit (Actions minutes are a monthly quota).
 on:
   push:
-    paths: ["web/**", "analyst/fixtures/**", "analyst/schema/**", ".github/workflows/web.yml"]
+    branches: [claude/wonderful-curie-h3lp0x]
+    paths: ["web/**", "analyst/fixtures/**", ".github/workflows/web.yml"]
   pull_request:
-    paths: ["web/**", "analyst/fixtures/**", "analyst/schema/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "analyst/fixtures/**", ".github/workflows/web.yml"]
 
 permissions:
   contents: read

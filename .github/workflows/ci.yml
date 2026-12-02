@@ -1,12 +1,31 @@
 name: CI
 
+# The analyst's Python suite. Actions minutes are a monthly quota on this private repo, and this job is most of
+# the spend (about 15 minutes a run), so it runs only where a result is needed: pushes to the default branch and
+# pull requests (not every branch push, and not twice for one PR commit), and only when something it tests
+# changed. Markdown notes are not read by any test or by the code, so a docs-only commit runs nothing. daily.yml
+# and manual.yml are in the list because test_gate and test_casestudies pin their text.
 on:
   push:
+    branches: [claude/wonderful-curie-h3lp0x]
+    paths: ["analyst/**", "!analyst/**/*.md", "supabase/**", ".github/workflows/ci.yml",
+            ".github/workflows/daily.yml", ".github/workflows/manual.yml"]
   pull_request:
+    paths: ["analyst/**", "!analyst/**/*.md", "supabase/**", ".github/workflows/ci.yml",
+            ".github/workflows/daily.yml", ".github/workflows/manual.yml"]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR cancels the run still going for the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:16
