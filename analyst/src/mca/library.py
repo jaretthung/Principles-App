@@ -237,11 +237,12 @@ def spec_text(spec: dict) -> str:
         when = "by the close" if h == 1 else f"from the prior close over {h} sessions"
     else:
         when = f"over the next {h} session{'s' if h != 1 else ''}"
-    # Where a surprise entry's history can start (the planner, 2026-12-02): the first prints ALFRED holds.
-    starts = sorted({expected_start(f"first_print:{c['series'].split(':', 1)[1]}").year
+    # Where a surprise entry's history can start (the planner, 2026-12-02): the first print ALFRED holds, by month
+    # (one print in December 1996 is not "available from 1996").
+    starts = sorted({expected_start(f"first_print:{c['series'].split(':', 1)[1]}")
                      for c in spec["conditions"] if c["series"].startswith("surprise:")})
     return (" and ".join(condition_text(c) for c in spec["conditions"]) + f" → {move} {when}"
-            + (f"; first prints available from {starts[0]}" if starts else ""))
+            + (f"; first prints available from {starts[-1]:%B %Y}" if starts else ""))
 
 
 def surprises_title(sid: str) -> str:
@@ -577,7 +578,8 @@ def _value_age(raw: pd.Series, shown: pd.Series) -> dict:
 
 # The units of each tracker or slow display series (the front end prints them as given; the planner, 2026-12-02).
 # stock_bond_corr_60d is a 60-session correlation coefficient, from -1 to 1; T10Y3M is a yield spread.
-DISPLAY_UNITS = {"feature:stock_bond_corr_60d": "correlation", "macro:T10YIE": "%", "macro:T10Y3M": "pp",
+# A correlation has no unit (null), so the page prints the number alone (the planner, 2026-12-02).
+DISPLAY_UNITS = {"feature:stock_bond_corr_60d": None, "macro:T10YIE": "%", "macro:T10Y3M": "pp",
                  "macro:SAHMREALTIME": "pp"}
 
 
@@ -617,9 +619,10 @@ DEPTH_FLOOR = "1996-01-01"
 DEPTH_TOLERANCE_DAYS = 10          # a listing a few sessions after the nominal date, or the floor's first session
 FIRST_PRINT_FLOOR = "1996-01-01"   # boards.FIRST_PRINT_START: the ALFRED backfill's first year
 FIRST_PRINT_TOLERANCE_DAYS = 62    # a monthly series' first release in the backfill's first year can be in February
-# Where ALFRED's first-print vintages begin later than the floor (the planner's firstprints dry run, 2026-12-02: no
-# ICSA vintages before 2009, no RSAFS before 2001). Tightened from the dry run's per-year counts.
-FIRST_PRINT_STARTS = {"ICSA": "2009-01-01", "RSAFS": "2001-01-01"}
+# Each series' first release in ALFRED from the floor on (the planner's firstprints dry run at 5ca16a3, run
+# 46826541966: ALFRED has no ICSA vintage before 2009-05-28 and no RSAFS vintage before 2001-06-13). The backfill
+# requests no year before these, and the depth check expects first prints from them.
+FIRST_PRINT_STARTS = {"CPILFESL": "1996-12-12", "PAYEMS": "1996-01-19", "RSAFS": "2001-06-13", "ICSA": "2009-05-28"}
 # Recency and completeness (the planner, 2026-12-02): a frozen history can never be corrected, so before a freeze
 # the latest first print must be recent at `added` (one release cycle plus slack) and no full calendar year between
 # the start and `added` may be badly short. (slack days, least releases in a full year)
@@ -776,23 +779,30 @@ def recency_gaps(e: dict, p: Panel, first_prints: dict | None) -> list[str]:
 
 def daily_coverage(entries: list[dict], p: Panel) -> list[str]:
     """For the dry run's log: each daily series the forward entries' conditions, targets and benchmarks read, with
-    its fewest values in a full calendar year to the last close, so DAILY_MIN is checked against stored data."""
+    its fewest values in a full calendar year to the last close, so DAILY_MIN is checked against stored data. Then
+    the series only their regime blocks read, the same way to their own last value (DFEDTAR ended in 2008), marked
+    as not gated: shown so a hole can be seen before a freeze (the planner, 2026-12-02)."""
     names: set[str] = set()
+    regime: set[str] = set()
     for e in current(entries):
         if e["kind"] == "forward":
             try:
                 names |= {n for n in stored_series(e, regimes=False) if not n.startswith("first_print:")}
+                regime |= {n for n in stored_series(e) if not n.startswith("first_print:")}
             except KeyError:
                 continue                        # a bad spec: freeze_refusal already lists that entry
     out = []
-    for name in sorted(names):
-        counts = daily_year_counts(name, p, p.last_date())
+    for name in sorted(names) + sorted(regime - names):
+        have = _stored_values(name, p, None)
+        end = p.last_date() if name in names or not len(have) else min(p.last_date(), have.max())
+        counts = daily_year_counts(name, p, end)
         sid = name.partition(":")[2]
+        note = "" if name in names else " (regime series: not gated)"
         if counts:
             y = min(counts, key=lambda k: (counts[k], k))
-            out.append(f"{sid}: fewest values in a full year {counts[y]} ({y}), over {len(counts)} full years")
+            out.append(f"{sid}: fewest values in a full year {counts[y]} ({y}), over {len(counts)} full years{note}")
         else:
-            out.append(f"{sid}: no full year stored")
+            out.append(f"{sid}: no full year stored{note}")
     return out
 
 
@@ -803,8 +813,15 @@ def freeze_refusal(e: dict, p: Panel, first_prints: dict | None) -> str | None:
         return None
     if pd.Timestamp(e["added"]) > p.last_date():
         return f"added {pd.Timestamp(e['added']).date()} is after the last stored close"
-    gaps = depth_gaps(e, p, first_prints) + recency_gaps(e, p, first_prints)
+    gaps = history_gaps(e, p, first_prints)
     return f"history not backfilled yet: {'; '.join(gaps)}" if gaps else None
+
+
+def history_gaps(e: dict, p: Panel, first_prints: dict | None) -> list[str]:
+    """The depth and recency findings on `e`'s history in the stored data (empty when there are none). The freeze
+    guard checks them once `added` is a stored close; the dry run shows them before that (the planner,
+    2026-12-02)."""
+    return depth_gaps(e, p, first_prints) + recency_gaps(e, p, first_prints)
 
 
 def version_row(e: dict, entries: list[dict], p: Panel, first_prints=None, labels=None) -> dict:
@@ -840,10 +857,12 @@ def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labe
     reg = regimes(p)
     rows = [entry_board(e, entries, p, reg, first_prints, labels) for e in cur]
     scored = [r for r in rows if r["kind"] == "forward" and r["error"] is None]
-    n = len(scored)
+    # Only the claims with a frozen history are tested (the planner, 2026-12-02): an entry in `refused` has none
+    # tonight, so it is not counted, and with none tested there is no note.
+    n = sum(r["id"] not in (refused or {}) for r in scored)
     return {"asof": p.last_date().date().isoformat(), "pack_hash": pack_hash, "version": VERSION,
             "multiple_testing_note": (f"{n} claims are tested here; at a 5% threshold about {round(n * 0.05)} "
-                                      f"would look significant by chance."),
+                                      f"would look significant by chance.") if n else "",
             "triggered_note": TRIGGERED_NOTE,
             "triggered": [r["id"] for r in scored if r["triggered_today"]],
             "due": [r["id"] for r in scored if r["due_today"]],

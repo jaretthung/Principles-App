@@ -880,3 +880,76 @@ computed later from data up to `added` only, and only once the depth check passe
   These items join the same "history not backfilled yet: " list, separated by "; ".
 - **One entry's depth check failing** (an unknown feature name) refuses that entry with "history depth not checked:
   <Error>: <message>". The other entries still freeze.
+
+### Before the first-print write (2026-12-02)
+
+The planner's dry run at 5ca16a3 (run 46826541966) found 1941 first prints and wrote none. The first release of each
+series in ALFRED, from 1996 on, was:
+
+| Series | First release | Count by year |
+|---|---|---|
+| CPILFESL | 1996-12-12 | 1 in 1996, then 12 a year |
+| PAYEMS | 1996-01-19 | 12 a year |
+| RSAFS | 2001-06-13 | 7 in 2001, then 12 a year |
+| ICSA | 2009-05-28 | 32 in 2009, then 51 to 53 a year |
+
+Each series has 11 in 2025.
+
+- **`FIRST_PRINT_STARTS` is each series' first release** (the table above). The depth check expects first prints
+  from these dates. The backfill requests no year before them, so there are no more 400 "does not exist in
+  ALFRED" lines; that run sent 18 such requests.
+- **A surprise entry's `spec_text`** ends "; first prints available from <Month YYYY>". The month matters: one
+  print in December 1996 does not make CPILFESL available from 1996.
+- **Each period once.** `surprises.first_prints` starts each request with no prior observation, so the first
+  vintage in a year is taken as a release even when it only revises earlier months. With one request per year,
+  that could store a false row in January: a period already released in December, dated the revision day. The
+  shared function is unchanged, because the nightly pack uses it. `backfill_first_prints` keeps each period at
+  its earliest release and logs "dropped as repeats: n". The 5ca16a3 counts, exactly 12 in each full year for the
+  monthly series, suggest n is 0. A series' very first row is the first vintage of the first year requested. It is
+  a release only if ALFRED's first vintage fell on a release day, so its date should be checked against the
+  release calendar.
+- **The dry run's sample**, per series:
+  - what `value` means;
+  - the first 3 and last 3 rows;
+  - every gap between releases longer than 45 days (monthly) or 10 days (ICSA);
+  - the rows on the planner's check days (`boards.CHECK_DAYS`).
+- **The correlation reading has no unit** (`units` null). The other readings keep %, pp and bp.
+- **When the nightly read of the stored versions fails,** every forward entry is listed in `missing` as "frozen
+  histories not read tonight" (`boards.NOT_READ`), so none drops off the page. An entry whose version row cannot
+  be computed is listed alone, as "version not computed: <Error>: <message>", and flagged in the nightly run's
+  issues ("library version <id>: <Error>"); the others go on (in the manual --write as well). Any other failure in
+  that step does not mark everything NOT_READ either: the frozen entries keep their scorecards and each forward
+  entry not stored yet is listed as "history not frozen yet". A library.toml that cannot be loaded fails the
+  library parts only; the industry board is still written.
+- **The library-versions dry run shows the whole guard ahead of time.** A forward entry refused because its
+  `added` date is not a stored close yet also logs "history checks in the stored data: …": its depth and recency
+  findings, or "none failing". The reason on the board stays the date.
+
+### The target range's history (2026-12-02)
+
+The planner's library-versions dry run at f6ba422 (run 46834740737) gave every forward entry the same finding:
+"DFEDTARU starts 2024-12-01, expected 2008-12-16; DFEDTARL starts 2024-12-01, expected 2008-12-16". Both series
+were added to MACRO_SERIES after the backfill, so the nightly fetch first saw them FIRST_SIGHT_DAYS (730) back, and
+no task fetched more. The policy regime (POLICY_PATH: DGS2 minus the target midpoint, DFEDTAR before 2008-12-16)
+reads them, and every forward entry has the policy regime.
+
+- **`mca macro-history --series DFEDTARU,DFEDTARL [--write]`** (manual.yml task `macro-history`) fetches each
+  series' full FRED history in one free call and adds only the rows dated before its first stored value. A stored
+  (series, date) is never changed, and a gap after the first stored value is left alone. The dry run logs, per
+  series, FRED's count and range, where the store starts, and how many earlier rows it would add, with their first
+  and last dates.
+- **The other macro series the forward entries read** are DFEDTAR, DFII10, DGS10, DGS2, T10Y2Y, T10YIE and VIXCLS,
+  regime blocks included. The depth check reads every one of them, and in that dry run only DFEDTARU and DFEDTARL
+  fell short. T10Y2Y is read directly by the curve regime and is stored deep enough. DGS10 minus DGS2 is used only
+  if T10Y2Y has no value at all. It is not in the dry run's daily coverage list because that list covers the series
+  a test conditions on, targets or benchmarks against; regime series are checked for depth and recency only.
+- **The pack does not change.** The pack reads DFEDTARU and DFEDTARL only in the conditions panel: the level on
+  the day, its change over 63 and 252 sessions, and the 2-year yield minus the target midpoint. With two years
+  stored, rows before that cannot reach any of these for a day today or later. A test builds the whole pack with and
+  without the older rows and gets the same pack_hash. A stored pack and its pack_hash are write-once and are never
+  rebuilt.
+- **The library-versions dry run also prints the regime series' coverage** (the planner, 2026-12-02): after the
+  gated daily series, each series only a regime block reads (T10Y2Y, DFEDTARU, DFEDTARL, DFEDTAR; HYG, IEF, DGS2
+  and T10YIE are already listed where a test reads them) gets the same "fewest values in a full year" line, counted
+  to its own last value (DFEDTAR ended on 2008-12-15) and marked "(regime series: not gated)". It is printed only:
+  the freeze guard checks regime series for depth and recency, not DAILY_MIN.

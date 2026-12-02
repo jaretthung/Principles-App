@@ -15,6 +15,10 @@ ALPHAVANTAGE_API_KEY, an owner's step; nothing here runs without it.
 Rows come out in finnhub.earnings()' shape, so the store and every reader take them as they are. The quarter is
 named by its fiscal end date, never "Q3 2019": Alpha Vantage gives no fiscal quarter number, and a calendar
 month is not a fiscal quarter for a company whose year ends in September.
+
+Alpha Vantage also returns a row dated on a company's listing day (ARM 2023-09-14, PLTR 2020-09-30), which is not
+an earnings release. The backfill does not write it, and readers leave out the ones already stored
+(store.listing_cut, store.without_listing_rows).
 """
 
 from __future__ import annotations

@@ -1020,6 +1020,8 @@ def cmd_earnbackfill(a, s) -> int:
         lambda t: earnhist.av_rows(earnhist.av_fetch(t, s.alphavantage_key), t, asof), eb.PAUSE)
     if not fetched.empty:
         fetched = fetched[pd.to_datetime(fetched["date"]) <= asof]
+    cut = store.listing_cut() if hasattr(store, "listing_cut") else None
+    fetched, listing = eb.listing_day_rows(fetched, cut)
     add, skipped = eb.plan(fetched, stored, list(stocks))
     # Timing is kept only where the prices support it (earncheck.timing_rule), in a dry run too, so the
     # decisions can be read before anything is written. No further provider call. The summary is built after
@@ -1029,7 +1031,24 @@ def cmd_earnbackfill(a, s) -> int:
     year = getattr(a, "timing_from", None)
     closes = _closes(store, asked, fetched, today) if not fetched.empty else None
     add, decisions = earncheck.timing_rule(add, fetched, closes, year)
-    res = eb.summary(add, skipped, asked, errors)
+    res = eb.summary(add, skipped, asked, errors, listing)
+    # Which tracked names the listing rule applies to at all (a run with --limit 0 makes no call and shows it).
+    res["listing_cut"] = {t: str(d.date()) for t, d in sorted((cut or {}).items()) if t in set(stocks)}
+    print("listing cut (tracked names whose first stored price is later than the history's first date; their "
+          "reports through the date shown are left out): "
+          + (", ".join(f"{t} through {d}" for t, d in res["listing_cut"].items()) or "none"))
+    # The stored rows the rule hides, per name in the cut: expected only the listing-day rows (one each).
+    hidden = store.listing_hidden() if hasattr(store, "listing_hidden") else None
+    res["listing_hidden"] = {t: [] for t in res["listing_cut"]}
+    if hidden is not None and not hidden.empty:
+        tk = hidden["event_key"].astype(str).str.split(":", n=1).str[1]
+        for t, d in sorted(zip(tk, pd.to_datetime(hidden["date"]).dt.date.astype(str), strict=True)):
+            if t in res["listing_hidden"]:
+                res["listing_hidden"][t].append(d)
+    for t, cut_day in res["listing_cut"].items():
+        days = res["listing_hidden"][t]
+        print(f"  {t}: cut {cut_day}; hides {len(days)} stored row{'' if len(days) == 1 else 's'}"
+              + (f": {', '.join(days)}" if days else ""))
     res["asof"], res["written"] = str(asof.date()), 0
     res["timing_from"] = year
     res["timing"] = decisions
@@ -1240,6 +1259,19 @@ def cmd_industry_history(a, s) -> int:
     from . import boards
 
     boards.industry_history(s, _store(s), write=a.write)
+    return 0
+
+
+def cmd_macro_history(a, s) -> int:
+    """The earlier history of stored FRED series (by hand): only rows before each series' first stored value are
+    added; a stored value is never changed. A dry run unless --write."""
+    from . import boards
+
+    try:
+        boards.macro_history(s, _store(s), [x.strip() for x in a.series.split(",") if x.strip()], write=a.write)
+    except ValueError as e:
+        print(f"macro-history: {e}")
+        return 2
     return 0
 
 
@@ -1666,6 +1698,12 @@ def main(argv: list[str] | None = None) -> int:
                                                  "SAHMREALTIME, DFEDTAR (a dry run unless --write; 16 EODHD + 3 FRED)")
     ih.add_argument("--write", action="store_true")
     ih.set_defaults(fn=cmd_industry_history)
+    mh = sub.add_parser("macro-history", help="the earlier FRED history of stored macro series, e.g. "
+                                              "'--series DFEDTARU,DFEDTARL' (a dry run unless --write; one free FRED "
+                                              "call each; only rows before the first stored value are added)")
+    mh.add_argument("--series", required=True)
+    mh.add_argument("--write", action="store_true")
+    mh.set_defaults(fn=cmd_macro_history)
     pi = sub.add_parser("probe-industries", help="read-only: one bulk request; whether each industry fund has a row "
                                                  "dated the day")
     pi.add_argument("--day", required=True)

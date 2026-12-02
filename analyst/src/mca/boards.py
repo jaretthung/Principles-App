@@ -12,7 +12,13 @@ By hand, dispatched by the planner (manual.yml):
 - `industry-history [--write]`: the 16 industry funds' lookup rows and full price history (16 EODHD calls), and the
   full FRED history of DFII10, SAHMREALTIME and DFEDTAR (3 calls). Stored values are never changed.
 - `firstprints [--write] [--start YYYY-MM-DD]`: the first prints of the library's surprise series from ALFRED, one
-  request per series per year. Stored ones are kept.
+  request per series per year from the series' own first release (library.FIRST_PRINT_STARTS), each period kept
+  once at its earliest release. The log shows the coverage by year, a sample of rows with what `value` means, the
+  gaps longer than one release cycle, and the rows on CHECK_DAYS, so values are checked before the write. Stored
+  ones are kept.
+- `macro-history --series A,B [--write]`: the earlier FRED history of stored macro series (one free call each), for
+  one the nightly fetch first saw only two years back (DFEDTARU and DFEDTARL). Only rows dated before each series'
+  first stored value are added; a stored value is never changed.
 - `library-versions [--write]`: the only path that writes a library_versions row. A forward entry's history is
   frozen (at its `added`) only if it passes the freeze guard (library.freeze_refusal: depth, recency and
   completeness); the rest are refused and listed. The planner reads the dry run before any --write.
@@ -22,6 +28,7 @@ By hand, dispatched by the planner (manual.yml):
 from __future__ import annotations
 
 from datetime import date
+from itertools import pairwise
 
 import pandas as pd
 
@@ -29,7 +36,7 @@ from . import industries, library, surprises
 from .config import Settings
 from .data import eodhd, fred
 from .data.http import SourceError
-from .panel import HISTORY_ONLY_SERIES
+from .panel import HISTORY_ONLY_SERIES, MACRO_SERIES
 from .store import Store, macro_long, prices_long
 from .universe import INDUSTRY_FUNDS, industry_meta
 
@@ -100,8 +107,20 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
     refused: dict[str, str] = {}
     # Read only: no library_versions row is ever written here. A forward entry not frozen yet waits for the manual
     # library-versions --write and is listed in the board's missing.
-    part("library versions", lambda: library_versions(store, write=False, log_fn=log_fn, panel=panel.asof(asof),
-                                                      fps=fps, refused=refused, forward=False))
+    stored = part("library versions", store.stored_library_versions)
+    read = None if stored is None else part("library versions", lambda: library_versions(
+        store, write=False, log_fn=log_fn, panel=panel.asof(asof), fps=fps, refused=refused, forward=False,
+        stored=stored, issues=issues))
+    if read is None:
+        # No forward entry drops off the page silently (the reviewer, 2026-12-02). If the stored versions could not
+        # be read, each is listed as NOT_READ. If anything else failed, each one not stored yet is listed as
+        # NOT_FROZEN; the frozen ones keep their scorecards.
+        fwd = part("library entries", lambda: [e for e in library.current(library.load()) if e["kind"] == "forward"])
+        for e in fwd or []:
+            if stored is None:
+                refused[e["id"]] = NOT_READ
+            elif (e["id"], int(e["version"])) not in stored:
+                refused.setdefault(e["id"], NOT_FROZEN)
     done["not_frozen"] = len(refused)
 
     def lib():
@@ -130,17 +149,21 @@ def _said(v) -> str:
 
 
 NOT_FROZEN = "history not frozen yet"
+NOT_READ = "frozen histories not read tonight"
 
 
 def library_versions(store: Store, write: bool = False, log_fn=print, panel=None, fps=None,
-                     refused: dict | None = None, forward: bool = True) -> list[dict]:
+                     refused: dict | None = None, forward: bool = True, stored: dict | None = None,
+                     issues: list[str] | None = None) -> list[dict]:
     """The version rows not yet stored (each history frozen at `added`), and superseded_by set on older versions.
     Writes only with `write`. Returns the new rows. A forward entry that fails the freeze guard
     (library.freeze_refusal) gets no row, now or in a dry run: its reason goes to `refused`. Without `forward` (the
     nightly step, which also passes write=False) a forward entry not stored yet goes to `refused` as NOT_FROZEN,
-    unchecked."""
+    unchecked. A forward entry refused for its `added` date also logs its depth and recency findings. An entry whose
+    version row cannot be computed goes to `refused` with that reason, and to `issues` if given; the others go on.
+    `stored` is the stored versions, if already read."""
     entries = library.load()
-    stored = store.stored_library_versions()
+    stored = stored if stored is not None else store.stored_library_versions()
     panel = panel if panel is not None else store.load_panel(industry=True)
     fps = fps if fps is not None else store.stored_first_prints()
     refused = refused if refused is not None else {}
@@ -158,8 +181,17 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
         if why:
             refused[e["id"]] = why
             log_fn(f"  {e['id']} v{e['version']}: not frozen: {why}")
+            if e["kind"] == "forward" and why.startswith("added "):
+                log_fn(f"    history checks in the stored data: {history_preview(e, panel, fps)}")
             continue
-        row = library.version_row(e, entries, panel, fps) | {"engine_version": library.VERSION}
+        try:
+            row = library.version_row(e, entries, panel, fps) | {"engine_version": library.VERSION}
+        except Exception as err:  # noqa: BLE001 - one entry's failure is that entry's alone (the planner, 2026-12-02)
+            refused[e["id"]] = f"version not computed: {type(err).__name__}: {err}"[:200]
+            log_fn(f"  {e['id']} v{e['version']}: {refused[e['id']]}")
+            if issues is not None:              # the nightly summary flags it (the planner, 2026-12-02)
+                issues.append(f"library version {e['id']}: {type(err).__name__}")
+            continue
         new.append(row)
         h = row["history"]
         log_fn(f"  {e['id']} v{e['version']}: " + (f"n={h['n']}" if h else row["history_error"] or e["kind"]))
@@ -181,6 +213,16 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
     return new
 
 
+def history_preview(e: dict, panel, fps) -> str:
+    """The depth and recency findings for an entry refused for its `added` date, so the whole guard can be read
+    before the day it applies (the planner, 2026-12-02)."""
+    try:
+        gaps = library.history_gaps(e, panel, fps)
+    except Exception as err:  # noqa: BLE001 - a preview never stops the dry run
+        return f"not checked: {type(err).__name__}: {err}"[:200]
+    return "; ".join(gaps) or "none failing"
+
+
 def fred_today(now=None) -> date:
     """FRED's "today": the date in US Central time. A realtime_end after it is refused (400) unless it is
     9999-12-31, and at 05:50Z New York or UTC may already be on the next day while FRED is not."""
@@ -199,19 +241,28 @@ def alfred_year(key: str, sid: str, year: int, today: date | None = None) -> lis
                      realtime_start=f"{year}-01-01", realtime_end=str(end)).get("observations", [])
 
 
+# Release days the planner checks the dry run's values against (2026-12-02).
+CHECK_DAYS = {"PAYEMS": ["2023-02-03", "2020-05-08"], "CPILFESL": ["2022-07-13"], "RSAFS": ["2020-05-15"],
+              "ICSA": ["2020-03-26"]}
+
+
 def backfill_first_prints(s: Settings, store: Store, write: bool = False, start: str = FIRST_PRINT_START,
                           series: list[str] | None = None, fetch=None, log_fn=print, today: date | None = None) -> int:
-    """First prints of the library's surprise series from `start` to today, one ALFRED request per series per year
-    (surprises.first_prints reads each year's vintages; vintages clipped to the year's start are not releases).
-    Stored ones are kept. Returns the rows written (or, in a dry run, found)."""
+    """First prints of the library's surprise series from `start` (or, if later, the series' own first release in
+    ALFRED, library.FIRST_PRINT_STARTS) to today, one ALFRED request per series per year (surprises.first_prints
+    reads each year's vintages; vintages clipped to the year's start are not releases). Each period is kept once,
+    at its earliest release: surprises.first_prints starts each year afresh, so a revision-only vintage early in a
+    year could otherwise repeat a period already released the year before. Stored ones are kept. Returns the rows
+    written (or, in a dry run, found)."""
     today = today or fred_today()
     fetch = fetch or (lambda sid, y: alfred_year(s.fred_key, sid, y, today))
     end = today.year
     total = 0
     for sid in series or surprise_series():
         stat = surprises.SERIES_STAT[sid]
+        first = max(pd.Timestamp(start), pd.Timestamp(library.FIRST_PRINT_STARTS.get(sid, start)))
         rows = []
-        for y in range(pd.Timestamp(start).year, end + 1):
+        for y in range(first.year, end + 1):
             try:
                 fp = surprises.first_prints(fetch(sid, y), stat, pd.Timestamp(f"{y}-01-01"))
             except SourceError as e:
@@ -220,10 +271,14 @@ def backfill_first_prints(s: Settings, store: Store, write: bool = False, start:
             rows += [{"series": sid, "release_date": r["released"], "period": r["observed"], "value": r["value"],
                       "vintage_date": r["released"]} for r in fp.to_dict("records")
                      if r["released"] >= pd.Timestamp(start)]
+        rows, dropped = first_release_per_period(rows)
         n = store.save_first_prints(rows) if write else len(rows)
         total += n
-        log_fn(f"  {sid}: {len(rows)} first prints found" + (f", {n} new written" if write else ""))
+        log_fn(f"  {sid}: {len(rows)} first prints found" + (f", {n} new written" if write else "")
+               + f"; dropped as repeats: {dropped}")
         log_fn("    " + coverage(sid, rows))
+        for line in sample(sid, rows):
+            log_fn("    " + line)
     return total
 
 
@@ -236,6 +291,45 @@ def coverage(sid: str, rows: list[dict]) -> str:
     per = rel.dt.year.value_counts().sort_index()
     return (f"{sid}: earliest {rel.min().date()}, latest {rel.max().date()}; per year "
             + " ".join(f"{y}:{n}" for y, n in per.items()))
+
+
+def first_release_per_period(rows: list[dict]) -> tuple[list[dict], int]:
+    """Each period once, at its earliest release date, in release order; and how many rows were dropped."""
+    best: dict = {}
+    for r in rows:
+        k = pd.Timestamp(r["period"])
+        if k not in best or pd.Timestamp(r["release_date"]) < pd.Timestamp(best[k]["release_date"]):
+            best[k] = r
+    kept = sorted(best.values(), key=lambda r: pd.Timestamp(r["release_date"]))
+    return kept, len(rows) - len(kept)
+
+
+def value_meaning(sid: str) -> str:
+    """What a stored first print's `value` is for `sid` (surprises.SERIES_STAT and the release's units)."""
+    units = next((u for rels in surprises.RELEASES.values() for s, _n, u, _t in rels if s == sid), "")
+    return {"mom": "percent change from the prior month, as first published",
+            "change": f"change from the prior month, in {units}, as first published",
+            "level": f"level, in {units}, as first published"}[surprises.SERIES_STAT[sid]]
+
+
+def sample(sid: str, rows: list[dict]) -> list[str]:
+    """For the dry run, so values can be checked against published numbers before the write-once table is
+    written: the first and last 3 rows, every gap between releases longer than one cycle plus slack, and the
+    rows on CHECK_DAYS."""
+    def show(r):
+        return (f"released {pd.Timestamp(r['release_date']).date()} period {pd.Timestamp(r['period']).date()} "
+                f"value {round(float(r['value']), 4)}")
+
+    out = [f"{sid} value = {value_meaning(sid)}"]
+    out += ["first: " + show(r) for r in rows[:3]] + ["last: " + show(r) for r in rows[-3:]]
+    slack = library.FIRST_PRINT_CADENCE.get(sid, library.MONTHLY_CADENCE)[0]
+    rel = [pd.Timestamp(r["release_date"]) for r in rows]
+    out += [f"gap: {a.date()} to {b.date()} ({(b - a).days} days, more than {slack})"
+            for a, b in pairwise(rel) if (b - a).days > slack]
+    for d in CHECK_DAYS.get(sid, []):
+        hit = [r for r in rows if pd.Timestamp(r["release_date"]) == pd.Timestamp(d)]
+        out += ["check: " + show(r) for r in hit] or [f"check: no first print released {d}"]
+    return out
 
 
 def industry_history(s: Settings, store: Store, write: bool = False, log_fn=print) -> dict:
@@ -272,6 +366,39 @@ def industry_history(s: Settings, store: Store, write: bool = False, log_fn=prin
         log_fn(f"  {t}: from {v[0]}, {v[1]} values" + (f", {v[2]} new" if len(v) > 2 else ""))
     log_fn("industry-history: " + ("written" if write else "dry run: nothing written"))
     return got
+
+
+def macro_history(s: Settings, store: Store, series: list[str], write: bool = False, log_fn=print, fetch=None,
+                  panel=None) -> dict:
+    """The earlier history of stored FRED series (one free call each), for a series the nightly fetch first saw
+    only FIRST_SIGHT_DAYS back: DFEDTARU and DFEDTARL from 2008-12-16 (the planner's library-versions dry run,
+    2026-12-02). Only rows dated before the series' first stored value are added, and a stored (series, date) is
+    never changed (insert_macro_if_absent). Writes only with `write`; logs how many rows it would add and their
+    first and last dates. Returns {series: rows added (written, or in a dry run, found)}."""
+    unknown = [x for x in series if x not in MACRO_SERIES and x not in HISTORY_ONLY_SERIES]
+    if unknown:
+        raise ValueError(f"not a stored FRED series: {', '.join(unknown)}")
+    fetch = fetch or (lambda sid: fred.series(sid, s.fred_key))
+    panel = panel if panel is not None else store.load_panel(industry=True)
+    out: dict[str, int] = {}
+    for sid in series:
+        try:
+            x = fetch(sid).dropna()
+        except SourceError as e:
+            log_fn(f"  FRED {sid}: {e}")
+            continue
+        have = panel.macro_series(sid)
+        first = have.index.min() if len(have) else None
+        old = x[x.index < first] if first is not None else x
+        n = store.insert_macro_if_absent(macro_long(old.to_frame(sid), "fred")) if write and len(old) else len(old)
+        out[sid] = n
+        log_fn(f"  {sid}: FRED {len(x)} values"
+               + (f" from {x.index.min().date()} to {x.index.max().date()}" if len(x) else "")
+               + f"; stored from {first.date() if first is not None else 'nothing'}; {len(old)} earlier rows"
+               + (f" ({old.index.min().date()} to {old.index.max().date()})" if len(old) else "")
+               + (f", {n} written" if write else " to add"))
+    log_fn("macro-history: " + ("written" if write else "dry run: nothing written"))
+    return out
 
 
 def probe_industries(s: Settings, day, log_fn=print) -> list[dict]:

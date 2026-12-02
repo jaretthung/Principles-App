@@ -11,6 +11,10 @@ Rules (agreed with the planner, 2026-12-01):
   compared with each other's estimates.
 - When two sources offer the same report, the earlier source in PRIORITY wins (Alpha Vantage before SEC).
 - Dry run by default: the report says what would be added and what was skipped, and why.
+- No report dated on or before the session after the name's first stored price date (store.listing_cut). Alpha
+  Vantage returns a row dated on the listing day, which is not an earnings release (ARM 2023-09-14, PLTR
+  2020-09-30, REAL 2019-06-28, stored before this rule; every reader drops them, store.without_listing_rows).
+  Such rows are counted per name under `listing_day_rows`, not as reports, in a dry run and a write alike.
 
 The free Alpha Vantage key allows 25 calls a day, one call per company. `pick` chooses which names to ask:
 names with no stored Alpha Vantage row, in a rotation that moves one name each day, so a name that errors or returns
@@ -71,9 +75,21 @@ def pick(tickers, stored: pd.DataFrame | None, limit: int = AV_DAILY_CALLS, sour
     return (first + rest)[:limit]
 
 
+def listing_day_rows(fetched: pd.DataFrame, cut: dict | None) -> tuple[pd.DataFrame, dict[str, int]]:
+    """(`fetched` without the rows dated on or before cut[ticker], how many each name lost). `cut` is
+    store.listing_cut(): the session after each name's first stored price date."""
+    if fetched is None or fetched.empty or not cut:
+        return fetched, {}
+    last = pd.to_datetime(fetched["ticker"].astype(str).map(cut))
+    drop = (last.notna() & (pd.to_datetime(fetched["date"]).dt.normalize() <= last)).to_numpy()
+    counts = fetched.loc[drop, "ticker"].astype(str).value_counts()
+    return fetched[~drop], {str(t): int(n) for t, n in sorted(counts.items())}
+
+
 def plan(fetched: pd.DataFrame, stored: pd.DataFrame | None, tickers,
          window_days: int = WINDOW_DAYS) -> tuple[pd.DataFrame, list[dict]]:
-    """(rows to add, skipped rows with a reason). Nothing is written here."""
+    """(rows to add, skipped rows with a reason). Nothing is written here. Listing-day rows are taken out before
+    (listing_day_rows)."""
     tickers = set(tickers)
     if fetched is None or fetched.empty:
         return pd.DataFrame(columns=list(fetched.columns) if fetched is not None else []), []
@@ -105,8 +121,10 @@ def plan(fetched: pd.DataFrame, stored: pd.DataFrame | None, tickers,
     return add, skipped
 
 
-def summary(add: pd.DataFrame, skipped: list[dict], asked: list[str], errors: dict[str, str]) -> dict:
-    """Per name: reports to add, the earliest, and the share with an estimate and with a timing."""
+def summary(add: pd.DataFrame, skipped: list[dict], asked: list[str], errors: dict[str, str],
+            listing: dict[str, int] | None = None) -> dict:
+    """Per name: reports to add, the earliest, and the share with an estimate and with a timing. `listing`: the
+    listing-day rows each name returned (listing_day_rows), which are not reports and are never added."""
     names = {}
     for t, g in (add.groupby("ticker") if not add.empty else []):
         names[t] = {"reports": len(g), "first": str(g["date"].min().date()), "last": str(g["date"].max().date()),
@@ -117,7 +135,7 @@ def summary(add: pd.DataFrame, skipped: list[dict], asked: list[str], errors: di
         key = s["reason"].split(" on ")[0] if " on " in s["reason"] else s["reason"]
         reasons[key] = reasons.get(key, 0) + 1
     return {"asked": asked, "to_add": len(add), "names": names, "skipped": len(skipped),
-            "skipped_by_reason": reasons, "errors": errors,
+            "skipped_by_reason": reasons, "listing_day_rows": dict(listing or {}), "errors": errors,
             "no_reports": [t for t in asked if t not in names and t not in errors]}
 
 
@@ -144,13 +162,15 @@ def fetch_many(names, fetch, pause: float = 0.0) -> tuple[pd.DataFrame, list[str
 
 
 def run(tickers, stored: pd.DataFrame | None, fetch, asof, limit: int = AV_DAILY_CALLS,
-        today=None, pause: float = 0.0) -> tuple[pd.DataFrame, dict]:
+        today=None, pause: float = 0.0, cut: dict | None = None) -> tuple[pd.DataFrame, dict]:
     """Ask `fetch(ticker) -> rows` for the day's names, then plan. A failed call (an unknown symbol, a network
     error) is reported and the run goes on; after a refusal of the key (Alpha Vantage's daily limit) no further
-    name is asked. Reports dated after `asof` are left out. Returns (rows to add, summary)."""
+    name is asked. Reports dated after `asof`, and listing-day rows (`cut`, listing_day_rows), are left out.
+    Returns (rows to add, summary)."""
     fetched, asked, errors = fetch_many(pick(tickers, stored, limit, day=today if today is not None else asof),
                                         fetch, pause)
     if not fetched.empty:
         fetched = fetched[pd.to_datetime(fetched["date"]) <= pd.Timestamp(asof)]
+    fetched, listing = listing_day_rows(fetched, cut)
     add, skipped = plan(fetched, stored, tickers)
-    return add, summary(add, skipped, asked, errors)
+    return add, summary(add, skipped, asked, errors, listing)
