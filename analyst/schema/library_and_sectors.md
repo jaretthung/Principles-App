@@ -1,6 +1,7 @@
 # Standard principles library and the industries & commodities board: design note
 
-Status: design only, for the planner and the reviewer. No code, migration or workflow change has been made, and none
+Status: design only, for the planner and the reviewer. The planner's decisions (2026-12-02) are folded in and
+listed at the end; the build waits for the reviewer's design verdict. No code, migration or workflow change has been made, and none
 should be made before both approve. Out of scope: news, model summaries, EIA/CFTC/fiscal data, and anything that
 spends money. Nothing here calls a model.
 
@@ -56,7 +57,12 @@ test_spec = { conditions = [{ series = "surprise:CPILFESL", op = ">=", value = 1
               target = "macro:DGS2", horizon = 1, expect = "up", start_at = "prior_close" }
 regimes   = ["policy", "curve", "credit", "inflation"]   # the splits shown (A.2); default: all four
 note      = "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+fails_when = "When growth fear dominates, a hot print can be read as demand strength and the 2-year can fall."
 ```
+
+`fails_when` (required on every `forward` entry): one line of human-written text, reviewed like the statement,
+naming the main condition under which the link is known to break. No model writes it. The page shows the claim,
+then the chain, then `fails_when`, then the numbers.
 
 There is one scoring engine. `test_spec` has the same shape, the same validator and the same `run()` that
 `learn.py` uses for the owner's principles. A `tracker` or `slow` entry has no `test_spec` and has a `display`
@@ -67,7 +73,7 @@ series kind or an optional key, and existing specs keep their meaning:
 
 | Gap | Needed by | Smallest extension |
 |---|---|---|
-| A condition on a release's surprise | CPI, payrolls, retail sales and claims links | Series kind `surprise:<SERIES>`: the size in typical surprises on the release day (as `surprises.py` computes it, first print against the naive proxy); empty on every other day, never 0. Built from the same ALFRED vintages the pack already fetches (one request per series). |
+| A condition on a release's surprise | CPI, payrolls, retail sales and claims links | Series kind `surprise:<SERIES>`: the size in typical surprises on the release day (as `surprises.py` computes it, first print against the naive proxy); empty on every other day, never 0. Built from the same ALFRED vintages the pack already fetches (one request per series). **Scaled point-in-time:** the typical size at a release is the median absolute surprise over the releases in the 8 years before it (a trailing window, at least 12 releases, the same window `surprises.py` uses with YEARS = 8), never the full sample. So tonight's library value equals the pack's. |
 | The window must include the release day | Every same-day event link | Optional key `start_at`: `"close"` (default, today's meaning) or `"prior_close"`, where the window runs from the previous close to the close `horizon` sessions later. The validator allows `prior_close` only when every condition is of kind `surprise:` or `event:`, because those are known before the move they are tested against. A `return:` condition with `prior_close` would test a move against itself. |
 | A condition on a scheduled event day | FOMC-day links | Series kind `event:<EVENT_KEY>`: 1 on the stored calendar's event days and 0 otherwise. |
 | A yield, spread or breakeven as the **target** | "2y up", "2s10s flatter", "breakevens up", "10y up" | `target` may be `macro:<SERIES>`; the outcome is the change in basis points over the window. `expect` is `up` or `down`, and a benchmark is refused. The base rate is the share of all windows in which the series rose (or fell). |
@@ -111,14 +117,14 @@ by a daily series we store, read point-in-time at the trigger's close:
 
 | Block | Buckets | Series (stored) |
 |---|---|---|
-| policy | hikes priced (POLICY_PATH > +0.10), flat, cuts priced (< −0.10) | DGS2, DFEDTARU, DFEDTARL |
+| policy | hikes priced (POLICY_PATH > +0.25), flat, cuts priced (< −0.25): one standard move priced | DGS2, DFEDTARU, DFEDTARL |
 | curve | inverted (T10Y2Y < 0) / normal | T10Y2Y |
 | credit | wide (HY OAS above its trailing 250-session median) / tight | BAMLH0A0HYM2 |
-| inflation | above / below 2.5% 10-year breakeven | T10YIE (from 2003; before that, the bucket is null) |
+| inflation | "10-year breakeven above 2.5%" / "10-year breakeven at or below 2.5%" (these exact labels, never "high inflation") | T10YIE (from 2003; before that, the bucket is null) |
 
 Growth has no point-in-time daily series that we store. SAHMREALTIME and CFNAIMA3 are monthly and revised, so
 growth is left out of the split rather than read with hindsight. I propose adding it once those vintages come from
-ALFRED. The ±0.10 and 2.5% cut-offs are proposals for the planner; the code would not choose them.
+ALFRED. The cut-offs (±0.25, 2.5%) are the planner's (2026-12-02); the code does not choose them.
 
 **Versions.** Any change to `test_spec`, `kind` or `regimes` is a new `version` with a new `added`. The old
 version's frozen history and its last forward scores stay stored and readable, marked `superseded_by`. A change to
@@ -188,7 +194,15 @@ planner, set from the series' typical sizes, not tuned on outcomes.
 | `curve_inversion_recession` (slow) | — | days T10Y3M < 0, SAHMREALTIME |
 | `sahm_rule` (slow) | — | SAHMREALTIME ≥ 0.50: current reading and date first crossed |
 
-Left out, and why: #4 needs a tone measure (phase 3); #18 does not fit the single-target engine.
+**Pre-registration.** The thresholds above are fixed before any outcome has been looked at. None may be changed
+after an outcome is seen. An entry whose threshold gives n < 20 on history shows "too few"; the threshold is never
+loosened to get a rate. `payrolls_strong_spx` stays `expect = "up"` and is read through `by_regime.policy`.
+
+**Deferred, so they are not lost:**
+- #4 FOMC tone → 2y up and 2s10s flatter: needs an independent tone score per statement (phase 3).
+- #18 earnings beat → drift: a pooled cross-section; needs a pooled engine.
+- An `event:FOMC` non-directional entry (how large the FOMC-day move is against ordinary days, no direction):
+  needs an absolute-move expectation the engine does not have.
 
 **New data this needs:**
 
@@ -235,9 +249,12 @@ create table library_board (
 ```
 
 A keep-fixed trigger (as on `principles` and `case_studies`) forbids updates to everything except `superseded_by`,
-which can be set once from null. Re-running a night does `on conflict do nothing`: the board is a snapshot "as
-computed at run time" and is never rewritten. A name held back that night shows as missing in that night's board,
-and the next night's board has it.
+which can be set once from null.
+
+A board row (here and in `industry_board`) is written **only for a day saved complete**. An incomplete day gets no
+row, and the page shows the last complete board with its date. Re-running a complete day does `on conflict do
+nothing`, so the first snapshot is kept and `computed_at` is shown (the planner leans this way; the reviewer
+decides).
 
 **Size.** Each nightly board is roughly 23 entries × ~1.5 KB ≈ 35 KB, or about 9 MB a year. The versions table is
 negligible. This fits inside the free 500 MB alongside the ~300 MB in use today. Supabase compresses jsonb (TOAST),
@@ -390,7 +407,8 @@ latest `library_board` row.
             "steps": [{"text": "...", "instrument": "DGS2", "sign": 1}]},
   "test_spec": {"conditions": [{"series": "surprise:CPILFESL", "op": ">=", "value": 1.0}],
                 "target": "macro:DGS2", "horizon": 1, "expect": "up", "start_at": "prior_close"},
-  "spec_text": "Core CPI at least 1 typical surprise above its naive proxy → 2-year yield higher by the close",
+  "spec_text": "Core CPI at least 1 typical surprise above a naive proxy (the mean of the last 3 first prints, not a consensus forecast) → 2-year yield higher by the close",
+  "fails_when": "When growth fear dominates, a hot print can be read as demand strength and the 2-year can fall.",
   "units": "bp",
   "added": "2026-12-07",
   "history": {
@@ -411,13 +429,18 @@ latest `library_board` row.
 - `units` is `"%"` (a fund, up or down), `"pp"` (over or under) or `"bp"` (a `macro:` target). It applies to
   `median`, `p25`, `p75`, `base_median` and every `move` below.
 - `hit_rate` and `base_rate` are fractions from 0 to 1. The page renders them as percents.
-- `spec_text` is the code's plain-words rendering of the spec, so the page never parses `test_spec`.
+- `spec_text` is the code's plain-words rendering of the spec, so the page never parses `test_spec`. Every
+  surprise entry's `spec_text` itself carries the naive-proxy wording, not only `note`.
+- `statement` is shown as a claim, prefixed "Claim:", never as a fact. `fails_when` is null only for
+  tracker and slow entries.
 
 `library_board.board`:
 
 ```json
 {
-  "asof": "2026-12-08", "version": "library/1",
+  "asof": "2026-12-08", "version": "library/1", "computed_at": "2026-12-08T22:41:07Z",
+  "multiple_testing_note": "22 claims are tested here; at a 5% threshold about 1 would look significant by chance.",
+  "triggered": ["vix_spike_rebound_5", "vix_spike_rebound_20"], "due": ["oil_up_energy_over"],
   "entries": [
     {
       "id": "cpi_hot_2y_up", "version": 1,
@@ -455,6 +478,8 @@ Null rules:
   zeros.
 - `regime_today` buckets are null where the series has no value at that close (for example, T10YIE before 2003).
 - A `since_added` panel is never added to `history`. Show them as two columns.
+- `triggered` and `due` are always lists (empty, never null). `multiple_testing_note` is always present; the page
+  shows it in the header as written and does not compute it.
 
 ### C.2 Industries & commodities page: the latest `industry_board`
 
@@ -498,17 +523,31 @@ With the build, `web/scripts/make_fixtures.py` gains one `library_versions` list
 `industry_board`, generated from the synthetic panel. This follows the same pattern as the pack fixtures. The
 front end can build against them before any table exists.
 
-## Decisions for the planner
+## Decisions (planner, 2026-12-02)
 
-1. The extension set in A.1 (`surprise:`, `event:`, `start_at`, `macro:` targets, N-session and ratio kinds,
-   `POLICY_PATH`), or a smaller subset that drops the surprise-based entries (6 fewer).
-2. Minimum n: 20 for library panels; 40 and 150 for the 60- and 250-session sensitivities.
-3. The regime buckets and their cut-offs (±0.10 policy path, HY OAS against its 1-year median, 2.5% breakeven),
-   and leaving growth out until it is point-in-time.
-4. The thresholds in the A.3 list: proposals, not fitted. Once the history panels exist, any later change is a new
-   version.
-5. Two tables plus one (`library_versions`, `library_board`, `industry_board`) as nightly write-once snapshots,
-   or one shared `boards (date, kind, board)` table.
-6. One combined step (`mca boards`) after `learn`, or two steps.
-7. The manual probe task (`mca probe-industries`, one bulk request) and the 16 + 2 backfill calls: when, and who
-   dispatches.
+1. Extensions: the full A.1 set. Surprise size is scaled point-in-time (trailing 8 years of earlier releases), and
+   every surprise entry's `spec_text` carries the naive-proxy wording.
+2. Minimum n: 20 for panels and regime buckets; 40 and 150 for the 60- and 250-session sensitivities.
+3. Regimes: policy path ±0.25; credit against the trailing 250-session median HY OAS; inflation "10-year breakeven
+   above 2.5%" (that label exactly); growth left out until it is point-in-time.
+4. Thresholds: pre-registered as listed in A.3, never changed after an outcome is seen, never loosened to reach
+   n ≥ 20.
+5. Storage: three tables as drafted. A board row is written only for a day saved complete. Whether a redone complete
+   day keeps its first snapshot is the reviewer's call (the planner leans yes, with `computed_at` shown).
+6. One combined step, `mca boards`, after `learn` and before `retime`, with the A.5 isolation.
+7. `probe-industries` is added to `manual.yml` in the build. The planner dispatches it, then the 16 + 2 backfill
+   calls, after the reviewer clears the build. All 16 ETFs, DFII10 and SAHMREALTIME go in.
+8. `fails_when` on every forward entry (A.1).
+9. Statements are labelled "Claim:"; the board carries `multiple_testing_note`, computed from the number of
+   forward entries scored (N claims; about N × 0.05 would look significant by chance).
+10. The board's top level carries `triggered` and `due` id lists, for a later day-page link. No day-page change in
+    phase 1.
+11. Deferred items are listed in A.3.
+
+Build order once the reviewer clears the design:
+(i) engine extensions and tests, proving `in_sample` and the pack outputs unchanged;
+(ii) `library.toml`, scorecards and fixtures;
+(iii) universe additions, the industry board and isolation tests;
+(iv) a migration draft for the three tables (the reviewer reads it before the planner applies it);
+(v) the workflow step and the manual probe.
+The fixtures and the C.1/C.2 shapes go to the front end as soon as (ii) and (iii) exist.
