@@ -290,11 +290,15 @@ export function libraryView(versions: LibraryVersion[], board: LibraryBoard | nu
     .map((g) => ({ ...g, claims: g.claims.filter((c) => !missingIds.has(c.v.id)) }))
     .filter((g) => g.claims.length > 0);
   const all = groups.flatMap((g) => g.claims);
+  const scored = groups.map((g) => ({ ...g, claims: g.claims.filter((c) => c.v.kind === "forward") })).filter((g) => g.claims.length > 0);
   return {
     all,
-    scored: groups.map((g) => ({ ...g, claims: g.claims.filter((c) => c.v.kind === "forward") })).filter((g) => g.claims.length > 0),
+    scored,
     watched: all.filter((c) => c.v.kind !== "forward"),
     notYet: missingClaims(versions, board),
+    // p-values appear only beside the board's multiple-testing note, and the note only beside a scorecard:
+    // with none drawn it would count claims the page doesn't score.
+    showP: !!board?.multiple_testing_note?.trim() && scored.length > 0,
   };
 }
 

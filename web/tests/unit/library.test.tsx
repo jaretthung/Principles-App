@@ -240,18 +240,18 @@ describe("library: claims not on tonight's board", () => {
     expect(missingClaims(versions, null)).toEqual([]);
   });
 
-  it("tonight's first real board: 22 forward claims not frozen, 3 readings; each drawn exactly once", () => {
-    // The planner's shape: every id in entries; the forward ones also in missing, unfrozen (no version row,
-    // board version null, since-added n = 0, no history); the tracker and slow claims carry their readings.
+  it("tonight's first real board: 22 forward claims refused, 3 readings; each drawn exactly once, no p note", () => {
+    // What the analyst emits tonight: every id in entries with its numeric version; the 22 forward ones also in
+    // missing (history not frozen yet, since-added n = 0), one of them still listed as fired and due; the
+    // tracker and slow claims carry their readings and have version rows (history null).
     const watchedIds = ["stock_bond_corr", "curve_inversion_recession", "sahm_rule"];
     const fwd = board.entries.filter((e) => e.kind === "forward");
     const first: LibraryBoard = {
       ...board,
-      triggered: [], due: [],
+      triggered: ["claims_up_2y_down"], due: ["claims_up_2y_down"],
       entries: board.entries.map((e) =>
         e.kind === "forward"
-          ? { ...e, version: null, triggered_today: false, due_today: false, last5: [], open: [], today_reading: [],
-              since_added: { ...(e as ForwardEntry).since_added, n: 0, hits: 0, rate: null, p: null, error: null } }
+          ? { ...e, since_added: { ...(e as ForwardEntry).since_added, n: 0, hits: 0, rate: null, p: null, error: null } }
           : e),
       missing: fwd.map((e) => ({
         id: e.id, statement: versions.find((v) => v.id === e.id)?.statement ?? e.id, theme: e.theme?.id,
@@ -259,29 +259,36 @@ describe("library: claims not on tonight's board", () => {
       })),
     } as unknown as LibraryBoard;
     expect(first.entries).toHaveLength(25);
+    expect(first.entries.every((e) => typeof e.version === "number")).toBe(true);
     expect(first.missing).toHaveLength(22);
+    expect(first.entries.find((e) => e.id === "claims_up_2y_down")).toMatchObject({ triggered_today: true });
     expect(libraryBoardProblem(first)).toBeNull();
 
-    const onlyWatched = versions.filter((v) => watchedIds.includes(v.id));
+    const onlyWatched = versions.filter((v) => watchedIds.includes(v.id)).map((v) => ({ ...v, history: null }));
     for (const vs of [onlyWatched, versions]) {
       const view = libraryView(vs, first);
       const drawn = [...view.all.map((c) => c.v.id), ...view.notYet.flatMap((g) => g.claims.map((c) => c.id))];
       expect(drawn.sort()).toEqual(board.entries.map((e) => e.id).sort());
       expect(new Set(drawn).size).toBe(25);
       expect(view.scored).toEqual([]);
+      // The board's multiple-testing note counts claims with no scorecard tonight: neither it nor any p shows.
+      expect(view.showP).toBe(false);
       expect(view.watched.map((c) => c.v.id).sort()).toEqual([...watchedIds].sort());
       expect(view.watched.every((c) => c.entry !== null)).toBe(true);
-      // Theme groups carry the board's labels, every claim says why it isn't scored.
+      // Theme groups carry the board's labels, every claim says why it isn't scored, in the board's words.
       expect(view.notYet.map((g) => g.theme.label)).toEqual(
         ["Rates and the Fed", "Inflation", "Dollar and commodities", "Credit", "Equity leadership", "Volatility"]);
       for (const n of view.notYet.flatMap((g) => g.claims)) {
         expect(n.name).toMatch(/^Claim: /);
         expect(n).toMatchObject({ head: "history not frozen yet", items: [] });
       }
+      // A claim the board lists as fired and due, but missing, is not in tonight's block.
+      const t = text(renderToStaticMarkup(<TonightBlock board={first} claims={view.all} />));
+      for (const m of first.missing!) expect(t).not.toContain(m.statement!.slice(0, 40));
+      expect(t).not.toMatch(/0 of 0|went the expected way|p = /);
     }
-    // A tonight block with nothing fired, due or open says nothing about rates or failures.
-    const t = text(renderToStaticMarkup(<TonightBlock board={first} claims={libraryView(versions, first).all} />));
-    expect(t).not.toMatch(/0 of 0|went the expected way|p = /);
+    // The fixture's own board, with scorecards, keeps its note and p-values.
+    expect(libraryView(versions, board).showP).toBe(true);
   });
 
   it("only a backfill reason is split; every other reason is shown whole, as given", () => {

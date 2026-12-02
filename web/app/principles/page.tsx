@@ -40,10 +40,9 @@ export default async function PrinciplesPage({ searchParams }: Props) {
   const row = lib.value.board;
   const board = row?.board ?? null;
   // Each claim once: one on the board's missing list is only under "Not scored yet".
-  const { all, scored, watched, notYet } = libraryView(lib.value.versions, board);
+  // p-values (and the note) only beside the multiple-testing note and at least one scorecard.
+  const { all, scored, watched, notYet, showP } = libraryView(lib.value.versions, board);
   const firedNote = board?.triggered_note?.trim() || "fired";
-  // p-values appear only beside the multiple-testing note; without the note, none anywhere.
-  const showP = !!board?.multiple_testing_note?.trim();
   const open: Claim | undefined = claimParam ? all.find((c) => c.v.id === claimParam && c.v.kind === "forward") : undefined;
 
   return (
@@ -74,7 +73,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
 
       {board && <TonightBlock claims={all} board={board} />}
 
-      <StripKey />
+      {scored.length > 0 && <StripKey />}
       {scored.map((g) => (
         <section key={g.theme.id} className="library__theme" aria-labelledby={`theme-${g.theme.id}`} data-testid="library-theme">
           <h2 id={`theme-${g.theme.id}`}>{g.theme.label}</h2>
