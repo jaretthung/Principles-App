@@ -18,8 +18,10 @@ from mca.report import render
 
 SHARED = ["instruments", "prices_daily", "prices_intraday", "macro_series", "calendar_events", "daily_features",
           "anomalies", "hypotheses", "analog_sets", "sources", "briefs", "relationships", "event_reactions",
-          "case_studies", "episodes", "analogies", "brief_retimes"]
-UNFILLED = ("hypotheses", "sources", "event_reactions", "episodes", "analogies")   # the job writes none here yet
+          "case_studies", "episodes", "analogies", "brief_retimes", "library_versions", "library_board",
+          "industry_board", "release_first_prints"]
+UNFILLED = ("hypotheses", "sources", "event_reactions", "episodes", "analogies",    # the job writes none here yet
+            "library_versions", "library_board", "industry_board", "release_first_prints")
 PER_USER = ["journal", "principles", "principle_versions", "principle_tests", "predictions", "agent_messages",
             "market_views"]
 

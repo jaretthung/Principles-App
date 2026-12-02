@@ -705,3 +705,20 @@ applies it.
     planner sets one.
   - A fund's own `missing` lists the return fields it cannot fill (`ret.ytd`: no close in the prior year).
   - A fit whose driver did not move returns null with a reason.
+
+## Build notes (step iv)
+
+- **Migration draft `20261202001400_library_and_industry_boards.sql`: not applied.** The reviewer reads it first;
+  the planner applies it after 1300.
+- **Four tables, as drafted above, with the reviewer's G and I.**
+  - `library_versions`: keyed by (id, version). It holds the `version_row` fields plus `engine_version`. Its
+    checks: a forward row has a test, a `fails_when`, units and a history or its error; a tracker or slow row has
+    neither test nor history. A keep-fixed trigger allows one change only: `superseded_by`, set once from null,
+    to a later version of the same id (a foreign key).
+  - `library_board` and `industry_board`: keyed by (date, pack_hash), with references to `briefs`. They are
+    written once, and the job inserts with `on conflict do nothing`.
+  - `release_first_prints`: keyed by (series, release_date), with `vintage_date = release_date` and a finite
+    value. Written once.
+- **Access.** `can_read()` for authenticated readers only. Anon reads nothing and the browser writes nothing.
+  `test_demo_access.py` lists the four tables among the shared tables (unfilled until step v writes them).
+- **Tests:** `tests/test_migration_1400.py`.

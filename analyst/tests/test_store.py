@@ -240,8 +240,8 @@ def test_save_day_works_before_the_brief_migration(panel, plants):
             c.execute((Path(__file__).parent / "supabase_shim.sql").read_text())
             for m in MIGRATIONS:
                 # 1200's column grants name 0400's columns: a database without 0400 never gets 1200 either,
-                # and 1300 reads through 1200's can_read().
-                skipped = ("brief_draft_and_render", "invited_viewers", "brief_retimes")
+                # and 1300 and 1400 read through 1200's can_read().
+                skipped = ("brief_draft_and_render", "invited_viewers", "brief_retimes", "library_and_industry_boards")
                 if not any(k in m.name for k in skipped):
                     c.execute(m.read_text())
         from mca.pipeline import run_day
