@@ -586,6 +586,50 @@ def cmd_write_nightly(a, s) -> int:
     return 0
 
 
+def cmd_write_template(a, s) -> int:
+    """--template (the planner, 2026-12-02, option b): store the template brief for one saved, complete day with no
+    cards (a quiet day: the template is the whole brief), as the nightly step would. No model, no key, no send; a
+    day with cards, or one not saved complete, is refused. A kept brief stays unless --force."""
+    from .brief import nightly
+
+    if len(a.dates) != 1:
+        print("--template takes exactly one date.")
+        return 2
+    day = a.dates[0]
+    store = _store(s)
+    status = store.day_status(day)
+    pack = store.load_pack(day) if status is not None else None
+    if pack is None:
+        print(f"::error::{day}: no saved data pack: nothing written")
+        return 1
+    if status != "complete":
+        print(f"::error::{day}: the day is saved {status}, not complete: the template is only for a complete day "
+              "with no cards; nothing written")
+        return 1
+    if pack.get("cards"):
+        print(f"::error::{day}: the pack has {len(pack['cards'])} card(s): the template is only for a day with no "
+              "cards (a card needs the writer); nothing written")
+        return 1
+
+    def no_client():
+        raise RuntimeError("--template never calls the model")
+
+    out = nightly.run(store, day, no_client, force=a.force)
+    rep = Path(a.reports)
+    rep.mkdir(parents=True, exist_ok=True)
+    (rep / f"writer-template-{day}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False, default=str)
+                                                     + "\n")
+    line = f"{day}: {out['action']}" + (f" ({out['note']})" if out.get("note") else "")
+    print(line)
+    if out["action"] == "kept":
+        return 0
+    if out["action"] != "template" or not out.get("ok"):
+        print(f"::error::the {day} template brief was not stored: {line}"
+              + (f": {out['error']}" if out.get("error") else ""))
+        return 1
+    return 0
+
+
 def cmd_write(a, s):
     """The writer. --dry-run: build the two requests for each day, write them, and estimate the cost; nothing
     is sent. --send: one day's calls (cmd_write_send)."""
@@ -595,6 +639,8 @@ def cmd_write(a, s):
         return cmd_write_send(a, s)
     if a.nightly:
         return cmd_write_nightly(a, s)
+    if a.template:
+        return cmd_write_template(a, s)
     if not a.dry_run:
         print("Give --dry-run (build and estimate, sends nothing) or --send (one day, paid; manual workflow only).")
         return 2
@@ -1453,7 +1499,9 @@ def main(argv: list[str] | None = None) -> int:
                       help=f"send one day's calls; needs {SEND_SWITCH}=1 and ANTHROPIC_API_KEY (manual workflow)")
     mode.add_argument("--nightly", action="store_true",
                       help="write and save the day's brief (daily.yml); off unless MCA_WRITER is 'on'")
-    wr.add_argument("--force", action="store_true", help="with --nightly: write again over a kept brief")
+    mode.add_argument("--template", action="store_true",
+                      help="one complete day with no cards: store the template brief (no model call, no key)")
+    wr.add_argument("--force", action="store_true", help="with --nightly or --template: write again over a kept brief")
     wr.add_argument("--month-to-date", type=float, default=0.0, help="spend so far this month, USD, for the guard; used only without a store "
                     "(with one, the store's usage entries give it)")
     wr.add_argument("--recompute", action="store_true",

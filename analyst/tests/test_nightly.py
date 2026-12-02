@@ -581,3 +581,39 @@ def test_no_reservation_when_the_plan_sends_nothing(tmp_path, crash, monkeypatch
     out = nightly.run(s, day, lambda: _client(pack), now="2026-12-02T23:30:00Z")
     assert out["usage"]["fallback_reason"] == "guard" and "settles" not in out["usage"]
     assert [u["written_by"] for u in s.brief_state(day)["usage"]] == ["code"] and "reserved_usd" not in out
+
+
+# The planner's option (b), 2026-12-02: `mca write DAY --template` stores the template brief for a complete day with
+# no cards (11-27), with no key and no model; a day with cards, or not saved complete, is refused.
+def _cli_template(monkeypatch, tmp_path, day, *extra):
+    from mca import cli
+
+    monkeypatch.delenv("MCA_WRITER", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("MCA_CACHE_DIR", str(tmp_path))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    return cli.main(["write", day, "--template", "--reports", str(tmp_path / "reports"), *extra])
+
+
+def test_the_template_command_stores_a_quiet_days_brief_without_the_model(monkeypatch, tmp_path, day_results, capsys):
+    quiet = next((r for r in day_results.values() if not r.data_pack()["cards"]), None)
+    if quiet is None:
+        pytest.skip("no fixture day without cards")
+    s = _saved(tmp_path, quiet)
+    day = str(quiet.date.date())
+    assert _cli_template(monkeypatch, tmp_path, day) == 0
+    state = s.brief_state(day)
+    assert state["status"] == "validated" and [u["written_by"] for u in state["usage"]] == ["code"]
+    assert (tmp_path / "reports" / f"writer-template-{day}.json").exists()
+    assert _cli_template(monkeypatch, tmp_path, day) == 0 and "kept" in capsys.readouterr().out   # once
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_the_template_command_refuses_a_day_with_cards_or_not_complete(monkeypatch, tmp_path, crash, complete, capsys):
+    s = _saved(tmp_path, crash, complete=complete)
+    day = str(crash.date.date())
+    assert _cli_template(monkeypatch, tmp_path, day) == 1
+    said = capsys.readouterr().out
+    assert ("card(s)" if complete else "not complete") in said and "nothing written" in said
+    assert s.brief_state(day) is None or not s.brief_state(day).get("usage")
+    assert _cli_template(monkeypatch, tmp_path, "1999-01-04") == 1   # not saved

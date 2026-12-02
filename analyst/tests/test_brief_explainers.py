@@ -715,6 +715,23 @@ def test_expectation_and_tone_words_outside_the_explainers_need_a_checked_basis(
     assert {e["rule"] for e in errs if e["rule"].endswith("_words")} == {"tone_words"}, errs   # no sourced tone
 
 
+# The reviewer's /5 fix-first (2026-12-02): guidance and tone words tied to no event are left to the verifier; when
+# the verifier did not run, the gate runs again with that skip off and the brief fails closed.
+def test_untied_tone_words_fail_the_brief_when_the_verifier_did_not_run(full):
+    from mca.brief import verify
+
+    _, v = _outside(full, "summary", "The Fed sounded hawkish {{source:1}}.")
+    assert v["ok"], v["errors"]   # tied to no FOMC decision: left to the verifier
+    assert [e["rule"] for e in v["outside_untied"]] == ["tone_words"]
+    for down in (None, {"ok": False, "error": "timed out"}):
+        out = verify.apply(v, down, full, [])
+        assert not out["ok"]
+        assert [(e["where"], e["rule"]) for e in out["errors"]] == [("summary", "outside_unverified")], out["errors"]
+        assert "did not run" in out["errors"][0]["detail"]
+    _, plain = _outside(full, "summary", "Stocks rose on the day {{source:1}}.")
+    assert plain["outside_untied"] == [] and verify.apply(plain, None, full, [])["ok"]
+
+
 @pytest.mark.parametrize("field", ["summary", "watch_next", "cards.what_happened"])
 def test_in_brief_draft_5_ordinary_prose_outside_the_explainers_passes(full, field):
     for sentence in ORDINARY_4:
@@ -808,6 +825,12 @@ ORDINARY_4 = [   # the reviewer's sentences (all but "deeper cuts than anticipat
     "Investors will watch whether CPI and payrolls beat estimates.",
     "The Fed could cut if CPI misses estimates.",
     "Traders look to see if earnings beat estimates this week.",
+    # the new forms as plain verbs, and "crushed"/"smashed" before "on" (the planner, 2026-12-02)
+    "Small caps have beaten the market this year.",
+    "Chip stocks were beating a retreat by midday.",
+    "Shares were crushed on the day after the downgrade.",
+    "Regional banks smashed through their 200-day average.",
+    "Investors will watch whether the company is beating estimates again.",
     ("Jefferies analyst Brent Thill kept a Buy rating and argued that the Gemini Neon model has put Google at the "
      "lead of the AI model race {{source:1}}."),
     ("A bullish analyst view of Google's standing in AI models eased fears for its search business and drew buyers "
@@ -830,6 +853,10 @@ COMPARING_4 = [
     "The company missed on revenue.",
     "The bank beat on both lines.",
     "Stocks rose, and earnings beat estimates.",
+    "The company had beaten estimates for a fifth straight quarter.",   # the planner, 2026-12-02
+    "The chipmaker is beating estimates on data-center demand.",
+    "The retailer crushed analysts' estimates.",
+    "Sales smashed Wall Street expectations.",
     # a modal earlier in the sentence governs another verb (the reviewer, 2026-12-01)
     "Stocks that would have fallen rose as payrolls beat estimates.",
     "Bonds sold off because inflation would not cool and CPI beat estimates.",

@@ -1253,6 +1253,7 @@
      }
     },
     "outside_relied": [],
+    "outside_untied": [],
     "rejected_spans": {
      "pack_number": 0,
      "external_figure": 0,
@@ -17123,6 +17124,7 @@
      }
     },
     "outside_relied": [],
+    "outside_untied": [],
     "rejected_spans": {
      "pack_number": 0,
      "external_figure": 0,

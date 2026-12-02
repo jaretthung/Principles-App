@@ -258,6 +258,14 @@ def apply(v: dict, verified: dict | None, pack: dict, events: list[str]) -> dict
                                   "detail": "the independent check failed: code's own rendering is shown"})
         v["verifier"] = {"ok": False, "model": (verified or {}).get("model", MODEL), "error": why[:300],
                          "claims": [], "paragraphs": []}
+        # Guidance and tone words in a sentence tied to no event are left to the verifier; with no verifier they
+        # fail the brief (validate: outside_untied, the gate run with that skip off).
+        untied = [{"where": e["where"], "rule": "outside_unverified",
+                   "detail": f"{e['detail']}; the independent check did not run ({why[:200]})"}
+                  for e in v.get("outside_untied") or []]
+        if untied:
+            v["errors"] = [*(v.get("errors") or []), *untied]
+            v["ok"] = False
         return _outside(v, {}, None)
     ids = verified.get("ids") or {}
     verdict = {(m["event"], m["key"]): verified["claims"].get(cid) for cid, m in ids.items() if "key" in m}

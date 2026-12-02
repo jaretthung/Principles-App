@@ -584,6 +584,10 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
     # Expectation, guidance and tone words outside the explainers (F1): in every version, code's gate only.
     outside, relied = consensus.outside_errors(draft, pack, sourced)
     errors += outside
+    # brief-draft/5: what the gate finds with the untied skip off, applied only when the verifier did not run
+    # (verify.apply), so guidance and tone words in a sentence tied to no event then fail the brief (fail closed).
+    untied = [e for e in consensus.outside_errors(draft, pack, sourced, untied=True)[0] if e not in outside] \
+        if sourced is not None else []
     if gist if gist is not None else draft.get("version") in (VERSION_GIST, VERSION_EXPLAINERS):
         errors += gist_errors(draft.get("sources") or [], passages)
     if searched_urls is not None:
@@ -602,6 +606,7 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
             **({"sourced": sourced} if sourced is not None else {}),
             # brief-draft/5: the sourced claims a sentence outside the explainers relied on (verify.apply)
             **({"outside_relied": relied} if sourced is not None else {}),
+            **({"outside_untied": untied} if sourced is not None else {}),
             "rejected_spans": spans,
             # For a person to read: capitalised words in sentences with a number that code could not match to
             # a known instrument (a company outside the lists, or not a name at all).

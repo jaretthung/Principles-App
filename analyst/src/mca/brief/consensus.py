@@ -530,8 +530,12 @@ _RESULT_COMPARE = re.compile("|".join(f"(?:{x})" for x in
 # Beat and missed only against an expectation ("earnings beat estimates", "missed on revenue"), never the plain verbs
 # ("missed the rally", "beat a retreat", "beat the market"), and not in a forward-looking clause ("investors will
 # watch whether earnings beat estimates") (the reviewer, 2026-12-01).
-_BEAT_MISS = re.compile(r"\b(?:beats?|missed|misses|miss(?:ing)?)\b(?: on\b| (?:[\w'’.-]+ ){0,3}?(?:estimates?|"
-                        r"expectations?|forecasts?|consensus|views?|projections?|predictions?|guidance|whispers?)\b)",
+# "Beaten", "beating" (the planner, 2026-12-02), and "crushed" or "smashed" only before an expectation noun, never
+# "on" ("crushed on the day" is a price move).
+_EXP_NOUN = r"(?:estimates?|expectations?|forecasts?|consensus|views?|projections?|predictions?|guidance|whispers?)"
+_BEAT_MISS = re.compile(rf"\b(?:beat(?:s|en|ing)?|missed|misses|miss(?:ing)?)\b(?: on\b| (?:[\w'’.-]+ ){{0,3}}?"
+                        rf"{_EXP_NOUN}\b)|"
+                        rf"\b(?:crush|smash)(?:ed|es|ing)?\b (?:[\w'’.-]+ ){{0,3}}?{_EXP_NOUN}\b",
                         re.IGNORECASE)
 # The clause before the match ends at punctuation or a subordinator; "whether" or "if" in it exempts the match
 # ("whether CPI and payrolls beat estimates"), a modal only within its own "and"/"or" part ("inflation would not
@@ -581,12 +585,14 @@ def outside_texts(draft: dict, pack: dict) -> list[tuple[str, str, str | None]]:
     return [(w, t, k) for w, t, k in out if isinstance(t, str) and t.strip()]
 
 
-def outside_errors(draft: dict, pack: dict, sourced: dict[str, dict] | None) -> tuple[list[dict], list[dict]]:
+def outside_errors(draft: dict, pack: dict, sourced: dict[str, dict] | None,
+                   untied: bool = False) -> tuple[list[dict], list[dict]]:
     """(errors, relied): the word errors outside the explainers, and each sourced claim a passing sentence relied
     on ({where, event, key}), so the claim's removal by the independent check fails the brief (verify.apply).
     Only claims comparing a result with expectations count, and in brief-draft/5 guidance and tone words in a
     sentence tied to an event of their kind. `sourced` is None in brief-draft/4 and older: then only the provider's
-    estimate for company results backs a comparison."""
+    estimate for company results backs a comparison. `untied`: guidance and tone words in a sentence tied to no
+    event of their kind are errors too, not left to the verifier (for when the verifier did not run, verify.apply)."""
     kinds = _KINDS_5 if sourced is not None else _KINDS_4
     sourced = sourced or {}
     sources = draft.get("sources") or []
@@ -611,7 +617,7 @@ def outside_errors(draft: dict, pack: dict, sourced: dict[str, dict] | None) -> 
             for kind, m in found:
                 key = {"guidance": "guidance", "tone": "fomc_tone"}.get(kind)
                 own = [eid for eid in tied if kind == "expectation" or items[eid].get("kind") == _KIND_OF[kind]]
-                if kind != "expectation" and not own:
+                if kind != "expectation" and not own and not untied:
                     continue   # tied to no results or FOMC decision: the verifier reads it
                 backed = [eid for eid in own
                           if (basis_left(items[eid], sourced.get(eid) or {}) if kind == "expectation"
