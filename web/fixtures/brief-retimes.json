@@ -1,0 +1,87 @@
+{
+  "_note": "Synthetic brief_retimes rows, stored as the table stores them (migration 20261201001300). For 2024-10-11: streak-pep-200d retimed against the day's pack; size-ma never served (synthetic: its stored timing is ok, the row exists only to show the wording); size-intc retimed against a different pack_hash, so it must never show.",
+  "rows": [
+    {
+      "date": "2024-10-11",
+      "card_id": "streak-pep-200d",
+      "ticker": "PEP",
+      "outcome": "retimed",
+      "timing": {
+        "applicable": true,
+        "status": "ok",
+        "measure": "today's move (the latest day of the run)",
+        "move": -0.0213,
+        "reached": {
+          "p25": "overnight",
+          "p50": "2024-10-11T11:05:00-04:00",
+          "p75": "2024-10-11T14:20:00-04:00"
+        },
+        "reached_phase": {
+          "p25": "overnight",
+          "p50": "rest_of_morning",
+          "p75": "afternoon"
+        },
+        "zone": "America/New_York"
+      },
+      "cause_fit": {
+        "verdict": "fits",
+        "reason": "a cause before the open, and 41% of the move came overnight",
+        "cause": {
+          "from": "event"
+        }
+      },
+      "bars": 78,
+      "retime_version": "retime/1",
+      "pack_hash": "sha256:c708398f0757bd6b16f79700a5665a48f92c2087163785bf699b95f618aaf268",
+      "retimed_at": "2024-10-12T11:02:00Z"
+    },
+    {
+      "date": "2024-10-11",
+      "card_id": "size-ma",
+      "ticker": "MA",
+      "outcome": "never_served",
+      "timing": {
+        "applicable": true,
+        "status": "unavailable",
+        "reason": "MA: no 5-minute bars stored",
+        "zone": "America/New_York"
+      },
+      "cause_fit": null,
+      "bars": 0,
+      "retime_version": "retime/1",
+      "pack_hash": "sha256:c708398f0757bd6b16f79700a5665a48f92c2087163785bf699b95f618aaf268",
+      "retimed_at": "2024-10-14T11:00:00Z"
+    },
+    {
+      "date": "2024-10-11",
+      "card_id": "size-intc",
+      "ticker": "INTC",
+      "outcome": "retimed",
+      "timing": {
+        "applicable": true,
+        "status": "ok",
+        "measure": "today's move (the latest day of the run)",
+        "move": -0.0213,
+        "reached": {
+          "p25": "overnight",
+          "p50": "2024-10-11T11:05:00-04:00",
+          "p75": "2024-10-11T14:20:00-04:00"
+        },
+        "reached_phase": {
+          "p25": "overnight",
+          "p50": "rest_of_morning",
+          "p75": "afternoon"
+        },
+        "zone": "America/New_York"
+      },
+      "cause_fit": {
+        "verdict": "too_late",
+        "reason": "must never appear: this row belongs to an older pack"
+      },
+      "bars": 78,
+      "retime_version": "retime/1",
+      "pack_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "retimed_at": "2024-10-12T11:02:00Z"
+    }
+  ]
+}
