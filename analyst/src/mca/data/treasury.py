@@ -98,6 +98,15 @@ def parse_daily(xml_text: str) -> pd.DataFrame:
     return _frame(rows)
 
 
+# What a Treasury answer can raise when its content is not what the parsers expect (a malformed date, a missing
+# column): each is the source failing, never a crash of the day's run (the reviewer, 2026-12-02).
+BAD_ANSWER = (http.SourceError, ET.ParseError, ValueError, KeyError)
+
+
+def _say(e: Exception) -> str:
+    return str(e) if isinstance(e, http.SourceError) else f"{type(e).__name__}: {e}"
+
+
 def _csv(year: int) -> pd.DataFrame:
     text = http.get(URL.format(year=year), {
         "type": "daily_treasury_yield_curve", "field_tdr_date_value": year, "page": "", "_format": "csv",
@@ -127,12 +136,12 @@ def yield_curve(year: int) -> pd.DataFrame:
         df = _csv(year)
         df.attrs["source"] = SOURCES["csv"]
         return df
-    except http.SourceError as e:
+    except BAD_ANSWER as e:
         first = e
     try:
         df = _feed(year)
-    except (http.SourceError, ET.ParseError) as e:
-        raise http.SourceError(f"CSV: {first}; XML feed: {e}") from e
+    except BAD_ANSWER as e:
+        raise http.SourceError(f"CSV: {_say(first)}; XML feed: {_say(e)}") from e
     df.attrs["source"] = SOURCES["xml"]
     return df
 
@@ -143,5 +152,7 @@ def daily_curve() -> pd.DataFrame:
         df = parse_daily(http.get(DAILY_XML, expect="text"))
     except ET.ParseError as e:
         raise http.SourceError(f"{DAILY_XML} is not XML: {e}") from e
+    except (ValueError, KeyError) as e:   # a date or value code cannot read: the source failed, the run goes on
+        raise http.SourceError(f"{DAILY_XML} could not be read: {_say(e)}") from e
     df.attrs["source"] = SOURCES["daily"]
     return df

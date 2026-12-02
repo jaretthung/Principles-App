@@ -151,6 +151,24 @@ def test_treasury_reads_the_xml_feed_only_when_the_csv_fails(monkeypatch):
     assert treasury.yield_curve(2026).attrs["source"] == "treasury"
 
 
+def test_treasury_answers_with_a_malformed_date_are_source_errors(monkeypatch):
+    bad_feed = FEED.replace("2026-11-30T00:00:00", "not-a-date")
+    bad_daily = DAILY.replace("12-01-2026", "13-45-2026")
+
+    def get(url, params=None, expect="json", **k):
+        if url == treasury.XML_FEED:
+            return bad_feed
+        if url == treasury.DAILY_XML:
+            return bad_daily
+        raise http.ClientError(f"{url} answered 404")
+
+    monkeypatch.setattr(http, "get", get)
+    with pytest.raises(http.SourceError, match="XML feed: .*Error"):
+        treasury.yield_curve(2026)
+    with pytest.raises(http.SourceError, match="could not be read"):
+        treasury.daily_curve()
+
+
 def test_treasury_daily_file_that_is_not_xml_is_a_source_error(monkeypatch):
     monkeypatch.setattr(http, "get", lambda *a, **k: "<!doctype html><html><head><title>404")
     with pytest.raises(http.SourceError, match="is not XML"):

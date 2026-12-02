@@ -13,6 +13,8 @@ from mca.data import eodhd, finnhub, fomc, fred, gkg, sp500, stooq, treasury
 from mca.store import MACRO_COLS, CacheStore
 from mca.universe import BY_TICKER
 
+_YIELD_CURVE, _DAILY_CURVE = treasury.yield_curve, treasury.daily_curve   # before any fixture replaces them
+
 
 @pytest.fixture()
 def fake_sources(monkeypatch, panel):
@@ -48,7 +50,7 @@ def fake_sources(monkeypatch, panel):
     monkeypatch.setattr(fred, "series", lambda sid, key, start=None: panel.macro[sid].loc[:cut] if sid in panel.macro else pd.Series(dtype=float))
     monkeypatch.setattr(fred, "release_dates", lambda key, start, end: pd.DataFrame([
         {"event_key": "CPI", "name": "Consumer Price Index", "date": panel.dates[-4], "time_et": "08:30", "source": "fred"}]))
-    monkeypatch.setattr(treasury, "yield_curve", lambda y: panel.macro[["DGS10", "DGS2"]].loc[str(y)])
+    monkeypatch.setattr(treasury, "yield_curve", lambda y: panel.macro[["DGS10", "DGS2", "DGS30"]].loc[str(y)])
     monkeypatch.setattr(treasury, "daily_curve", lambda: pd.DataFrame())   # never the network in tests
     monkeypatch.setattr(finnhub, "earnings", lambda *a, **k: pd.DataFrame())
     monkeypatch.setattr(fomc, "meetings", lambda: pd.DataFrame([
@@ -1179,6 +1181,7 @@ def test_the_curve_comes_from_the_daily_xml_file_when_the_csv_and_feed_fail(tmp_
     assert store.day_status(day) == "complete"
     row = _stored(store, "UST_5Y", day)
     assert row is not None and row["source"] == "treasury_daily_xml" and row["value"] == pytest.approx(4.3)
+    assert store.load_pack(day)["macro_glance"]["curve_source"] == "treasury_daily_xml"
 
 
 def test_fred_completes_the_day_only_with_a_curve_dated_that_day_and_never_overwrites(tmp_path, fake_sources,
@@ -1204,6 +1207,7 @@ def test_fred_completes_the_day_only_with_a_curve_dated_that_day_and_never_overw
     assert store.day_status(day) == "complete"
     row = _stored(store, "UST_5Y", day)
     assert row is not None and row["source"] == "fred" and row["value"] == 3.0
+    assert store.load_pack(day)["macro_glance"]["curve_source"] == "fred"
     kept = _stored(store, "UST_5Y", earlier)
     assert kept["source"] == "treasury" and kept["value"] == 9.99   # a stored Treasury value is never replaced
 
@@ -1341,3 +1345,72 @@ def test_a_fund_with_no_close_still_makes_the_day_incomplete(tmp_path, fake_sour
     reasons = store.load_pack(day)["completeness"]["reasons"]
     assert any(r.startswith("1 US names have no close today in the bulk file (XLY)") and "not a stock: XLY" in r
                for r in reasons)
+
+
+def test_a_treasury_answer_that_cannot_be_read_saves_the_day_incomplete(tmp_path, fake_sources, panel, monkeypatch):
+    """The reviewer's repros: a malformed date in the XML feed and in the daily file is the source failing."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(treasury, "yield_curve", _YIELD_CURVE)
+    monkeypatch.setattr(treasury, "daily_curve", _DAILY_CURVE)
+    feed = ('<feed xmlns="http://www.w3.org/2005/Atom" xmlns:d="d" xmlns:m="m"><entry><content><m:properties>'
+            '<d:NEW_DATE>not-a-date</d:NEW_DATE><d:BC_10YEAR>4.1</d:BC_10YEAR></m:properties></content></entry></feed>')
+    daily = ("<QR_BC_CM><G_NEW_DATE><G_BC_CAT><BC_10YEAR>4.1</BC_10YEAR></G_BC_CAT>"
+             "<NEW_DATE>13-45-2026</NEW_DATE></G_NEW_DATE></QR_BC_CM>")
+
+    def get(url, params=None, expect="json", **k):
+        if url == treasury.XML_FEED:
+            return feed
+        if url == treasury.DAILY_XML:
+            return daily
+        raise http.ClientError(f"{url} answered 404")
+
+    monkeypatch.setattr(http, "get", get)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "incomplete"
+    reasons = [r for r in store.load_pack(day)["completeness"]["reasons"] if r.startswith("Treasury yield curve")]
+    assert reasons and all("XML feed: " in r and "could not be read" in r for r in reasons)
+
+
+def _treasury_without(panel, day):
+    return lambda y: panel.macro[["DGS10", "DGS2", "DGS30"]].loc[str(y)].loc[:pd.Timestamp(day) - pd.Timedelta(days=1)]
+
+
+def test_a_curve_without_the_run_day_is_retried_by_an_earlier_entry(tmp_path, fake_sources, panel, monkeypatch):
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs, "today_et", lambda now=None: day)   # tonight's run, not a past day
+    monkeypatch.setattr(treasury, "yield_curve", _treasury_without(panel, day))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "incomplete"
+    before = panel.dates[-5].date()
+    assert (f"Treasury yield curve for {day} not published yet (the latest is {before}); a later entry retries"
+            in store.load_pack(day)["completeness"]["reasons"])
+    assert store.load_pack(day)["macro_glance"]["curve_source"] is None
+
+
+@pytest.mark.parametrize("final", [True, False])
+def test_the_final_entry_or_a_past_day_keeps_yields_as_of_the_last_curve(tmp_path, fake_sources, panel, monkeypatch,
+                                                                         final):
+    """A bond-market holiday has no curve: the final entry, or the next morning's run for the day, saves it
+    complete with a plain note, never incomplete for good."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs, "today_et", lambda now=None: day if final else panel.dates[-3].date())
+    monkeypatch.setattr(treasury, "yield_curve", _treasury_without(panel, day))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None, final=final) == 0
+    mg = store.load_pack(day)["macro_glance"]
+    assert store.day_status(day) == "complete"
+    assert mg["curve_note"] == f"no Treasury curve published for {day}; yields as of {panel.dates[-5].date()}"
+
+
+def test_the_pack_names_where_the_curve_came_from(tmp_path, fake_sources, panel, monkeypatch):
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    pack = store.load_pack(day)
+    assert pack["macro_glance"]["curve_source"] == "treasury" and "curve_note" not in pack["macro_glance"]
+    jobs.analyse(s, store, day, None, log_fn=lambda *_: None)   # a re-analysis keeps what the run read
+    assert store.load_pack(day)["macro_glance"]["curve_source"] == "treasury"
