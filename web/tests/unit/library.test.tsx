@@ -201,19 +201,34 @@ describe("library: the claim in full", () => {
 });
 
 describe("library: claims not on tonight's board", () => {
-  it("a claim with no library version yet is not scored yet, named from the board's words only", () => {
+  it("the fixture's claim with no version row is not scored yet, in the board's words", () => {
+    const m = missingClaims(versions, board);
+    expect(versions.some((v) => v.id === "real_yields_up_gold_down")).toBe(false);
+    expect(m.offBoard).toEqual([]);
+    expect(m.notYet).toHaveLength(1);
+    const n = m.notYet[0]!;
+    expect(n.name).toBe("Claim: After a sharp rise in real yields, gold falls over the following month.");
+    expect(n.head).toBe("History not backfilled yet");
+    expect(n.items).toHaveLength(10);
+    expect(n.items[0]).toBe("DFII10 starts Jan 4, 2010, expected Jan 2, 2003");
+    expect(n.items).toContain("DFEDTAR not stored, expected from Jan 1, 1996");
+    // Its board entry has no version, so it is not a scored claim anywhere.
+    expect(claimsByTheme(versions, board).flatMap((g) => g.claims).some((c) => c.v.id === "real_yields_up_gold_down")).toBe(false);
+  });
+
+  it("a name from the statement, else the label, else the id; a version on file keeps its one line", () => {
     const b = {
       ...board,
       missing: [
-        { id: "new_claim", reason: "history not backfilled yet: DFII10 starts 2003.", statement: "Real yields up, gold down." },
-        { id: "bare_claim", reason: "history not backfilled yet: waiting on the run" },
+        { id: "labelled", reason: "history not backfilled yet: X starts 2010-01-04, expected 2003-01-02", label: "Breakevens and gold" },
+        { id: "bare_claim", reason: "waiting on the run." },
         { id: "claims_up_2y_down", reason: "DGS2 not stored yet" },
       ],
     };
     const m = missingClaims(versions, b);
     expect(m.notYet).toEqual([
-      { id: "new_claim", name: "Claim: Real yields up, gold down.", reason: "history not backfilled yet: DFII10 starts 2003" },
-      { id: "bare_claim", name: "bare_claim", reason: "history not backfilled yet: waiting on the run" },
+      { id: "labelled", name: "Breakevens and gold", head: "History not backfilled yet", items: ["X starts Jan 4, 2010, expected Jan 2, 2003"] },
+      { id: "bare_claim", name: "bare_claim", head: "Waiting on the run", items: [] },
     ]);
     expect(m.offBoard.map((x) => x.id)).toEqual(["claims_up_2y_down"]);
     expect(missingClaims(versions, null)).toEqual({ notYet: [], offBoard: [] });

@@ -204,7 +204,7 @@ export function claimsByTheme(versions: LibraryVersion[], board: LibraryBoard | 
  * library has but tonight's board left out.
  */
 export function missingClaims(versions: LibraryVersion[], board: LibraryBoard | null): {
-  notYet: { id: string; name: string; reason: string }[]; offBoard: MissingClaim[];
+  notYet: NotYet[]; offBoard: MissingClaim[];
 } {
   const current = new Set(versions.filter((v) => v.superseded_by == null).map((v) => v.id));
   const all = (board?.missing ?? []).filter((m) => m && typeof m.id === "string" && typeof m.reason === "string");
@@ -213,10 +213,29 @@ export function missingClaims(versions: LibraryVersion[], board: LibraryBoard | 
       id: m.id,
       // The claim's own words when the board gives them, else its label, else its id: nothing is made up.
       name: m.statement?.trim() ? claimText({ statement: m.statement }) : m.label?.trim() || m.id,
-      reason: m.reason.trim().replace(/\.$/, ""),
+      ...splitReason(m.reason),
     })),
     offBoard: all.filter((m) => current.has(m.id)),
   };
+}
+
+export interface NotYet { id: string; name: string; head: string; items: string[] }
+
+const ISO_DATE = /\b(\d{4}-\d{2}-\d{2})\b/g;
+
+/**
+ * "history not backfilled yet: DFII10 starts 2010-01-04, expected 2003-01-02; …"
+ * as a short head ("History not backfilled yet") and one line per series, dates
+ * written as the rest of the site writes them. A reason without that form is the head alone.
+ */
+export function splitReason(reason: string): { head: string; items: string[] } {
+  const r = reason.trim().replace(/\.$/, "");
+  const cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
+  const at = r.indexOf(": ");
+  if (at < 0) return { head: cap(r), items: [] };
+  const items = r.slice(at + 2).split(/;\s*/).map((x) => x.trim()).filter(Boolean)
+    .map((x) => x.replace(ISO_DATE, (d) => mediumDate(d)));
+  return { head: cap(r.slice(0, at)), items };
 }
 
 /** "Claim: …" always leads; the stored statement is the claim's words. */

@@ -73,6 +73,22 @@ test.describe("principles", () => {
     await expect(panel).toHaveCount(0);
   });
 
+  test("a claim whose history isn't filled in yet is listed as not scored, with the short series behind a disclosure", async ({ page }) => {
+    await page.goto("/principles");
+    const item = page.getByTestId("library-not-yet").locator("[data-claim=real_yields_up_gold_down]");
+    await expect(item).toContainText("Claim: After a sharp rise in real yields, gold falls over the following month.");
+    await expect(item.getByTestId("not-yet-reason")).toHaveText("Not scored yet: history not backfilled yet.");
+    // No scorecard for it anywhere: it has no library version.
+    await expect(page.locator("[data-testid=claim-row][data-claim=real_yields_up_gold_down]")).toHaveCount(0);
+    const more = item.locator("details");
+    await expect(more.locator("li").first()).toBeHidden();
+    await more.locator("summary").click();
+    await expect(more.locator("li")).toHaveCount(10);
+    await expect(more.locator("li").first()).toHaveText("DFII10 starts Jan 4, 2010, expected Jan 2, 2003");
+    await noSideScroll(page);
+    await expectNoA11yViolations(page);
+  });
+
   test("a claim's own URL opens straight to it", async ({ page }) => {
     await page.goto("/principles?claim=copper_gold_up_10y_up");
     const panel = page.getByTestId("detail-panel");

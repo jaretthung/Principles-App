@@ -4,7 +4,7 @@ import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { readLibrary } from "@/lib/boards-read";
 import { claimsByTheme, missingClaims, type Claim } from "@/lib/library";
-import { longDate } from "@/lib/format";
+import { longDate, num } from "@/lib/format";
 import { DetailPanel } from "@/components/DetailPanel";
 import { PanelLinks } from "@/components/PanelLinks";
 import { ClaimDetail, ClaimRow, StripKey, TonightBlock, WatchRow } from "@/components/Library";
@@ -101,10 +101,21 @@ export default async function PrinciplesPage({ searchParams }: Props) {
       {missing.notYet.length > 0 && (
         <section className="library__theme" aria-labelledby="not-yet-title" data-testid="library-not-yet">
           <h2 id="not-yet-title">Not scored yet</h2>
-          <p className="quiet-line">In the library, but with no history to score until it is filled in.</p>
+          <p className="quiet-line">These are in the library, but the data they are tested on doesn’t reach back far enough yet, so they have no scorecard until it is filled in.</p>
           <ul className="not-yet">
             {missing.notYet.map((m) => (
-              <li key={m.id} data-claim={m.id}><span className="not-yet__name">{m.name}</span> <span className="quiet-line">{m.reason[0]!.toUpperCase() + m.reason.slice(1)}.</span></li>
+              <li key={m.id} data-claim={m.id} data-testid="not-yet">
+                <span className="not-yet__name">{m.name}</span>
+                <span className="quiet-line" data-testid="not-yet-reason">
+                  Not scored yet: {m.head.toLowerCase()}{m.items.length === 1 ? `: ${m.items[0]}` : ""}.
+                </span>
+                {m.items.length > 1 && (
+                  <details className="not-yet__more">
+                    <summary>The {num(m.items.length, 0)} series still short of their full history</summary>
+                    <ul>{m.items.map((x) => <li key={x}>{x}</li>)}</ul>
+                  </details>
+                )}
+              </li>
             ))}
           </ul>
         </section>

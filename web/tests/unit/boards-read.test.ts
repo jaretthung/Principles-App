@@ -59,7 +59,7 @@ describe("library read, live", () => {
     const r = await readLibrary();
     expect(r.state).toBe("ok");
     if (r.state !== "ok") return;
-    expect(r.value.versions).toHaveLength(25);
+    expect(r.value.versions).toHaveLength(lib.library_versions.length);
     expect(r.value.board?.date).toBe(libRow.date);
     expect(d.calls).toContainEqual(["select", LIBRARY_VERSION_SELECT]);
     expect(d.calls).toContainEqual(["is", "superseded_by", null]);
