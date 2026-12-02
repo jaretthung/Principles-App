@@ -602,6 +602,15 @@ DEPTH_FLOOR = "1996-01-01"
 DEPTH_TOLERANCE_DAYS = 10          # a listing a few sessions after the nominal date, or the floor's first session
 FIRST_PRINT_FLOOR = "1996-01-01"   # boards.FIRST_PRINT_START: the ALFRED backfill's first year
 FIRST_PRINT_TOLERANCE_DAYS = 62    # a monthly series' first release in the backfill's first year can be in February
+# Where ALFRED's first-print vintages begin later than the floor (the planner's firstprints dry run, 2026-12-02: no
+# ICSA vintages before 2009, no RSAFS before 2001). Tightened from the dry run's per-year counts.
+FIRST_PRINT_STARTS = {"ICSA": "2009-01-01", "RSAFS": "2001-01-01"}
+# Recency and completeness (the planner, 2026-12-02): a frozen history can never be corrected, so before a freeze
+# the latest first print must be recent at `added` (one release cycle plus slack) and no full calendar year between
+# the start and `added` may be badly short. (slack days, least releases in a full year)
+FIRST_PRINT_CADENCE = {"ICSA": (10, 40)}
+MONTHLY_CADENCE = (45, 9)
+RECENT_SESSIONS = 5                # a condition, target or benchmark series has a value within 5 sessions of `added`
 FIRST_DATES = {
     # Funds: first trading day (EODHD history may start a few sessions later).
     "SPY": "1993-01-29", "IWM": "2000-05-26", "XLE": "1998-12-22", "XLU": "1998-12-22", "XLY": "1998-12-22",
@@ -619,8 +628,9 @@ FEATURE_SERIES = {"curve_chg_20d_bp": ["macro:DGS10", "macro:DGS2"], "y10_chg_20
                   "vix_chg_1d": ["vix:VIX"]}     # Panel.vix(): the VIX price feed if stored, else FRED's VIXCLS
 
 
-def stored_series(e: dict) -> list[str]:
-    """Every stored series a forward entry's frozen history reads, as "close:T", "macro:SID" or "first_print:SID"."""
+def stored_series(e: dict, regimes: bool = True) -> list[str]:
+    """Every stored series a forward entry's frozen history reads, as "close:T", "macro:SID" or "first_print:SID"
+    (without its regime blocks' series unless `regimes`)."""
     spec = e["test_spec"]
     out = []
     for cond in spec["conditions"]:
@@ -635,7 +645,7 @@ def stored_series(e: dict) -> list[str]:
             out += [f"close:{t}" for t in arg.split("/")]
     for name in [spec["target"]] + ([spec["benchmark"]] if spec.get("benchmark") else []):
         out.append(name if name.startswith("macro:") else f"close:{name}")
-    for block in e.get("regimes", []):
+    for block in (e.get("regimes", []) if regimes else []):
         out += REGIME_SERIES[block]
     return list(dict.fromkeys(out))
 
@@ -643,7 +653,7 @@ def stored_series(e: dict) -> list[str]:
 def expected_start(series: str) -> pd.Timestamp:
     kind, _, sid = series.partition(":")
     if kind == "first_print":
-        return pd.Timestamp(FIRST_PRINT_FLOOR)
+        return max(pd.Timestamp(FIRST_PRINT_FLOOR), pd.Timestamp(FIRST_PRINT_STARTS.get(sid, FIRST_PRINT_FLOOR)))
     if sid == "DFEDTAR":                        # ended 2008-12-15: needed from the floor, not after
         return pd.Timestamp(DEPTH_FLOOR)
     return max(pd.Timestamp(DEPTH_FLOOR), pd.Timestamp(FIRST_DATES.get(sid, DEPTH_FLOOR)))
@@ -677,6 +687,54 @@ def depth_gaps(e: dict, p: Panel, first_prints: dict | None) -> list[str]:
     return gaps
 
 
+def _stored_values(name: str, p: Panel, first_prints: dict | None) -> pd.DatetimeIndex:
+    """The dates `name` has a stored value on (first prints: their release dates)."""
+    kind, _, sid = name.partition(":")
+    if kind == "first_print":
+        fp = (first_prints or {}).get(sid)
+        return pd.DatetimeIndex(fp["released"]) if fp is not None and len(fp) else pd.DatetimeIndex([])
+    if kind == "vix":
+        kind, sid = ("close", "VIX") if p.has("VIX") else ("macro", "VIXCLS")
+    frame = p.macro if kind == "macro" else p.close
+    return frame[sid].dropna().index if sid in frame.columns else pd.DatetimeIndex([])
+
+
+def recency_gaps(e: dict, p: Panel, first_prints: dict | None) -> list[str]:
+    """Why `e`'s history may not be frozen yet at its other end and in its middle (the planner, 2026-12-02):
+    - each condition, target and benchmark series has a value within RECENT_SESSIONS sessions of `added`;
+    - each first-print series' latest release before `added` is within one release cycle plus slack, and no full
+      calendar year from its expected start to `added` has fewer than the least releases.
+    A series with no value at all is left to depth_gaps."""
+    added = pd.Timestamp(e["added"])
+    sessions = p.dates[p.dates <= added]
+    gaps = []
+    for name in stored_series(e, regimes=False):
+        kind, _, sid = name.partition(":")
+        have = _stored_values(name, p, first_prints)
+        have = have[have <= added]
+        if not len(have):
+            continue
+        last = have.max()
+        if kind == "first_print":
+            slack, least = FIRST_PRINT_CADENCE.get(sid, MONTHLY_CADENCE)
+            if (added - last).days > slack:
+                gaps.append(f"{sid} first prints end {last.date()}, expected within {slack} days of added "
+                            f"{added.date()}")
+            start = expected_start(name)
+            for y in range(start.year, added.year):
+                if pd.Timestamp(y, 1, 1) < start:
+                    continue                    # a year the series only partly covers by design
+                n = int((have.year == y).sum())
+                if n < least:
+                    gaps.append(f"{sid} first prints in {y}: {n}, expected at least {least}")
+        else:
+            behind = int((sessions > last).sum())
+            if behind > RECENT_SESSIONS:
+                gaps.append(f"{sid} last value {last.date()}, expected within {RECENT_SESSIONS} sessions of added "
+                            f"{added.date()}")
+    return gaps
+
+
 def freeze_refusal(e: dict, p: Panel, first_prints: dict | None) -> str | None:
     """None when `e`'s version row may be written tonight; else the board's reason. A tracker or slow entry has no
     history to freeze."""
@@ -684,7 +742,7 @@ def freeze_refusal(e: dict, p: Panel, first_prints: dict | None) -> str | None:
         return None
     if pd.Timestamp(e["added"]) > p.last_date():
         return f"added {pd.Timestamp(e['added']).date()} is after the last stored close"
-    gaps = depth_gaps(e, p, first_prints)
+    gaps = depth_gaps(e, p, first_prints) + recency_gaps(e, p, first_prints)
     return f"history not backfilled yet: {'; '.join(gaps)}" if gaps else None
 
 

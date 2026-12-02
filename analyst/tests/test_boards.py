@@ -1,6 +1,7 @@
 """The nightly boards step and the library's one-off tasks (mca/boards.py; migration 1400; step v)."""
 
 import json
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -156,6 +157,37 @@ def test_first_print_backfill_is_written_once(tmp_path):
     assert fp["observed"].iloc[0] == pd.Timestamp("2019-12-01")
     assert boards.backfill_first_prints(s, store, write=True, start="2020-01-01", series=["CPILFESL"], fetch=_alfred,
                                         log_fn=logged.append, today=pd.Timestamp("2021-12-31").date()) == 0
+
+
+def test_fred_today_is_central_time_and_the_current_year_is_clamped_to_it(monkeypatch):
+    """The planner's firstprints dry run (2026-12-02, 05:50Z): realtime_end 2026-12-31 was refused for being after
+    FRED's today (2026-12-01 in Central time), so 2026 had no first prints."""
+    from datetime import date
+
+    assert boards.fred_today(pd.Timestamp("2026-12-02T05:50Z")) == date(2026, 12, 1)
+    assert boards.fred_today(pd.Timestamp("2026-12-02T06:00Z")) == date(2026, 12, 2)
+    assert boards.fred_today(pd.Timestamp("2027-01-01T03:00Z")) == date(2026, 12, 31)
+    calls = []
+    monkeypatch.setattr(fred, "_get", lambda path, key, **kw: calls.append(kw) or {"observations": []})
+    boards.alfred_year("x", "ICSA", 2026, date(2026, 12, 1))
+    boards.alfred_year("x", "ICSA", 2025, date(2026, 12, 1))
+    assert [c["realtime_end"] for c in calls] == ["2026-12-01", "2025-12-31"]
+    assert boards.alfred_year("x", "ICSA", 2027, date(2026, 12, 31)) == [] and len(calls) == 2
+    # At 03:00Z on New Year's Day the backfill's last year is still the old one in Central time.
+    years = []
+    boards.backfill_first_prints(type("S", (), {"fred_key": "x"})(), CacheStore(Path("/nonexistent")), start="2025-01-01",
+                                 series=["ICSA"], fetch=lambda sid, y: years.append(y) or [], log_fn=lambda *_: None,
+                                 today=boards.fred_today(pd.Timestamp("2027-01-01T03:00Z")))
+    assert years == [2025, 2026]
+
+
+def test_the_backfill_logs_each_series_coverage_by_year(tmp_path):
+    logged = []
+    boards.backfill_first_prints(type("S", (), {"fred_key": "x"})(), CacheStore(tmp_path), start="2020-01-01",
+                                 series=["CPILFESL"], fetch=_alfred, log_fn=logged.append,
+                                 today=pd.Timestamp("2021-12-31").date())
+    assert "    CPILFESL: earliest 2020-01-12, latest 2021-12-12; per year 2020:12 2021:12" in logged
+    assert boards.coverage("ICSA", []) == "ICSA: none"
 
 
 def test_surprise_series_are_the_libraries():

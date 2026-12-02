@@ -167,10 +167,22 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
     return new
 
 
-def alfred_year(key: str, sid: str, year: int) -> list[dict]:
-    """One ALFRED request: every vintage of `sid` that started in `year`, with three years of observations."""
+def fred_today(now=None) -> date:
+    """FRED's "today": the date in US Central time. A realtime_end after it is refused (400) unless it is
+    9999-12-31, and at 05:50Z New York or UTC may already be on the next day while FRED is not."""
+    now = pd.Timestamp.now(tz="UTC") if now is None else pd.Timestamp(now)
+    return (now if now.tzinfo else now.tz_localize("UTC")).tz_convert("America/Chicago").date()
+
+
+def alfred_year(key: str, sid: str, year: int, today: date | None = None) -> list[dict]:
+    """One ALFRED request: every vintage of `sid` that started in `year` (up to FRED's today), with three years of
+    observations. A year that has not started yet in Central time is no request."""
+    today = today or fred_today()
+    if date(year, 1, 1) > today:
+        return []
+    end = min(date(year, 12, 31), today)
     return fred._get("series/observations", key, series_id=sid, observation_start=f"{year - 3}-01-01",
-                     realtime_start=f"{year}-01-01", realtime_end=f"{year}-12-31").get("observations", [])
+                     realtime_start=f"{year}-01-01", realtime_end=str(end)).get("observations", [])
 
 
 def backfill_first_prints(s: Settings, store: Store, write: bool = False, start: str = FIRST_PRINT_START,
@@ -178,8 +190,9 @@ def backfill_first_prints(s: Settings, store: Store, write: bool = False, start:
     """First prints of the library's surprise series from `start` to today, one ALFRED request per series per year
     (surprises.first_prints reads each year's vintages; vintages clipped to the year's start are not releases).
     Stored ones are kept. Returns the rows written (or, in a dry run, found)."""
-    fetch = fetch or (lambda sid, y: alfred_year(s.fred_key, sid, y))
-    end = (today or pd.Timestamp.now(tz="America/New_York").date()).year
+    today = today or fred_today()
+    fetch = fetch or (lambda sid, y: alfred_year(s.fred_key, sid, y, today))
+    end = today.year
     total = 0
     for sid in series or surprise_series():
         stat = surprises.SERIES_STAT[sid]
@@ -196,7 +209,19 @@ def backfill_first_prints(s: Settings, store: Store, write: bool = False, start:
         n = store.save_first_prints(rows) if write else len(rows)
         total += n
         log_fn(f"  {sid}: {len(rows)} first prints found" + (f", {n} new written" if write else ""))
+        log_fn("    " + coverage(sid, rows))
     return total
+
+
+def coverage(sid: str, rows: list[dict]) -> str:
+    """One line for the log: the earliest and latest release found and the count in each year, so the first-print
+    starts in library.FIRST_PRINT_STARTS are set from what ALFRED holds."""
+    if not rows:
+        return f"{sid}: none"
+    rel = pd.to_datetime(pd.Series([r["release_date"] for r in rows]))
+    per = rel.dt.year.value_counts().sort_index()
+    return (f"{sid}: earliest {rel.min().date()}, latest {rel.max().date()}; per year "
+            + " ".join(f"{y}:{n}" for y, n in per.items()))
 
 
 def industry_history(s: Settings, store: Store, write: bool = False, log_fn=print) -> dict:

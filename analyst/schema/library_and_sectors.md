@@ -831,3 +831,31 @@ The planner moved these into the (iii)+(iv) push, so the migration draft and the
 `added` stays the pre-registration close (2026-12-02 for the first entries) and is never moved. The freeze is
 computed later from data up to `added` only, and only once the depth check passes. Counting the days between
 `added` and the freeze as in-sample would mislabel days that are genuinely out of sample.
+
+### Follow-ups after go-live (2026-12-02)
+
+- **The current year's ALFRED request.** FRED refuses a `realtime_end` after its own today, which is the date in US
+  Central time (400: "can not be after today's date"). The planner's first dry run, at 05:50Z, therefore got no
+  2026 first prints. `boards.alfred_year` now clamps `realtime_end` to `fred_today()` (America/Chicago), and a year
+  not started yet in Central time is no request. The pack's own fetch is unaffected: its `realtime_end` is the
+  trading day, and a session closes at 21:00Z, when Chicago is already on that date. The nightly append makes no
+  request.
+- **The dry run's coverage line.** For each series it logs the earliest and latest release found and the count in
+  each year, so the first-print starts are set from what ALFRED holds.
+- **Per-series first-print starts** (`FIRST_PRINT_STARTS`). The dry run found no ALFRED vintages for ICSA before
+  2009, or for RSAFS before 2001. Those series are expected from 2009-01-01 and 2001-01-01 (62-day tolerance), to
+  be tightened from the per-year counts. Every other series is expected from 1996-01-01.
+- **Recency and completeness** (`library.recency_gaps`, part of `freeze_refusal`). A frozen history can never be
+  corrected, so a forward entry is also refused when either of these holds:
+  - A condition, target or benchmark series has no value within 5 sessions of `added`. The reason reads "<series>
+    last value <date>, expected within 5 sessions of added <date>". Regime series are not checked, and DFEDTAR
+    ended in 2008.
+  - A first-print series fails one of two checks:
+    - its latest release before `added` is more than 45 days old (monthly) or 10 days old (weekly: ICSA): "<series>
+      first prints end <date>, expected within N days of added <date>";
+    - a full calendar year, from its expected start to `added`, has fewer than 9 monthly or 40 weekly releases:
+      "<series> first prints in <year>: n, expected at least m".
+
+  These items join the same "history not backfilled yet: " list, separated by "; ".
+- **One entry's depth check failing** (an unknown feature name) refuses that entry with "history depth not checked:
+  <Error>: <message>". The other entries still freeze.
