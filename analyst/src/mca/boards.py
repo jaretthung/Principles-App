@@ -142,7 +142,10 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
     for e in library.current(entries):
         if (e["id"], int(e["version"])) in stored:
             continue
-        why = library.freeze_refusal(e, panel, fps)
+        try:
+            why = library.freeze_refusal(e, panel, fps)
+        except Exception as err:  # noqa: BLE001 - one entry's bad spec never stops the others freezing
+            why = f"history depth not checked: {type(err).__name__}: {err}"[:200]
         if why:
             refused[e["id"]] = why
             log_fn(f"  {e['id']} v{e['version']}: not frozen: {why}")

@@ -162,7 +162,6 @@ def test_surprise_series_are_the_libraries():
     assert boards.surprise_series() == ["CPILFESL", "ICSA", "PAYEMS", "RSAFS"]
 
 
-@pytest.mark.usefixtures("fake_sources")
 def _deep_enough(monkeypatch, world, store):
     """The synthetic store as if fully backfilled: its first close is the depth floor and the first prints of the
     library's surprise series are stored from then on."""
@@ -238,6 +237,21 @@ def test_library_versions_written_once_and_superseded_once_backfilled(tmp_path, 
     got = boards.library_versions(store, write=True, log_fn=lambda *_: None)
     assert [(r["id"], r["version"]) for r in got] == [(v2["id"], 2)]
     assert store.stored_library_versions()[(v2["id"], 1)]["superseded_by"] == 2
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_one_entry_whose_depth_cannot_be_checked_is_refused_and_the_others_freeze(tmp_path, world, monkeypatch):
+    """The reviewer (2026-12-02): an unknown feature name raises in the depth check; that entry is refused with the
+    reason and every other entry still freezes."""
+    _, store = _booted(tmp_path, monkeypatch)
+    entries = _deep_enough(monkeypatch, world, store)
+    bad = dict(entries[0], id="bad_feature",
+               test_spec=dict(entries[0]["test_spec"], conditions=[{"series": "feature:nope", "op": ">", "value": 0}]))
+    monkeypatch.setattr(library, "load", lambda path=None: [*entries, bad])
+    refused: dict = {}
+    new = boards.library_versions(store, write=True, log_fn=lambda *_: None, refused=refused)
+    assert len(new) == 25 and list(refused) == ["bad_feature"]
+    assert refused["bad_feature"].startswith("history depth not checked: KeyError")
 
 
 def test_industry_history_backfill(tmp_path, world, monkeypatch):
