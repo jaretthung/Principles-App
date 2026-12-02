@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 
-// The front door and the frame every page shares: / opens the newest day, the
+// The front door and the frame every page shares: / is the newest day, the
 // pages' nav marks the one on screen (a header row, or a tab bar on a phone),
 // controls are big enough to hit, and the font's arrival moves nothing.
 
@@ -10,11 +10,50 @@ const NEWEST = "2024-12-03";
 const nav = (page: Page) => page.getByRole("navigation", { name: "Pages" });
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1000) <= 640;
 
-test("/ opens the newest day, and Today is the page marked", async ({ page }) => {
+test("/ is the newest day itself, with Today marked; the same day by its date is under Days", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveURL(new RegExp(`/days/${NEWEST}$`));
-  await expect(nav(page).getByRole("link", { name: "Today" })).toHaveAttribute("aria-current", "page");
-  await expect(nav(page).locator("[aria-current=page]")).toHaveCount(1);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tuesday, December 3, 2024");
+  await expect(nav(page).locator("[aria-current=page]")).toHaveText("Today");
+  // The Days tab is the way to the list here; the crumb shows only on a day reached by its date.
+  await expect(page.getByRole("link", { name: "All trading days" })).toHaveCount(0);
+  await page.goto(`/days/${NEWEST}`);
+  await expect(nav(page).locator("[aria-current=page]")).toHaveText("Days");
+  await expect(page.getByRole("link", { name: "All trading days" })).toHaveCount(1);
+});
+
+test("the day's section bar ends with the content on a wide screen, and runs edge to edge on a phone", async ({ page }) => {
+  await page.goto(`/days/${NEWEST}`);
+  const bar = (await page.getByTestId("section-nav").boundingBox())!;
+  const head = (await page.locator(".day-head").boundingBox())!;
+  if (isPhone(page)) {
+    expect(bar.x).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(bar.x + bar.width - page.viewportSize()!.width)).toBeLessThanOrEqual(1);
+  } else {
+    expect(Math.abs(bar.x - head.x)).toBeLessThanOrEqual(1);
+  }
+});
+
+test("at /, panels open and close on /, and the earlier day is linked by its date", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#card-volume-ktos a.tile__link").click();
+  await expect(page).toHaveURL(/\/\?card=volume-ktos$/);
+  await expect(page.getByTestId("detail-panel")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+
+  // Reached from outside, Close stays on /.
+  await page.goto("/?ref=sectors");
+  await expect(page.getByRole("dialog", { name: "Sectors" })).toBeVisible();
+  await expect(page.getByTestId("detail-close")).toHaveAttribute("href", "/");
+  await page.getByTestId("detail-close").click();
+  await expect(page).toHaveURL(/\/$/);
+
+  for (const a of await page.locator('main a[href*="?"]').evaluateAll((ls) => ls.map((l) => l.getAttribute("href")!))) {
+    expect(a.startsWith("/?") || !a.startsWith(`/days/${NEWEST}`), a).toBe(true);
+  }
+  await expect(page.getByRole("navigation", { name: "Other trading days" }).getByRole("link")).toHaveAttribute("href", "/days/2024-10-11");
 });
 
 test("each page marks itself; an older day is under Days", async ({ page }) => {
@@ -23,7 +62,7 @@ test("each page marks itself; an older day is under Days", async ({ page }) => {
     await expect(nav(page).locator("[aria-current=page]")).toHaveText(name);
   }
   await expect(nav(page).getByRole("link")).toHaveText(["Today", "Days", "Principles", "Industries", "Your calls"]);
-  await expect(nav(page).getByRole("link", { name: "Today" })).toHaveAttribute("href", `/days/${NEWEST}`);
+  await expect(nav(page).getByRole("link", { name: "Today" })).toHaveAttribute("href", "/");
 });
 
 test("one header row on a wide screen, a tab bar at the foot of a phone, every page link 44px tall", async ({ page }) => {

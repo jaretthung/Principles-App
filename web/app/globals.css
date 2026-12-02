@@ -306,11 +306,13 @@ a:hover { text-decoration-thickness: 2px; }
   position: sticky;
   top: 0;
   z-index: 5;
-  margin-inline: calc(-1 * var(--space-4));
-  padding-inline: var(--space-4);
   background: var(--paper);
   border-bottom: 1px solid var(--rule);
   overflow-x: auto;
+}
+/* On a phone the bar runs to the screen's edges; on a wider screen its rule ends with the content. */
+@media (max-width: 40rem) {
+  .section-nav { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
 }
 .section-nav ul {
   display: flex;
@@ -1333,6 +1335,40 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 .wide .measure, .wide > p:not(.strip-key), .wide > .day-head, .wide > .tonight { max-width: var(--prose); }
 /* The list of days keeps the page's rhythm inside its wrapper. */
 .days-page > * + * { margin-top: var(--space-6); }
+
+/* A day's row: the S&P 500's move, its figure in one column of tabular numerals beside a long bar track (a fixed
+   scale reads best when the track is long), and the badge only when the move was rare. The table is capped so
+   the counts sit by the bar, not at the far edge. */
+.days-page table.days { max-width: 60rem; }
+.days__scale { display: block; font-weight: 400; color: var(--ink-2); font-size: var(--text-caption); }
+.days .spy { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.days .spy__line { display: inline-flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
+.days .spy__bar { display: block; width: 14rem; height: 12px; flex: none; }
+.spy__axis { stroke: var(--ink-2); stroke-width: 1; }
+.spy[data-dir="up"] .spy__fill { fill: var(--up); }
+.spy[data-dir="down"] .spy__fill { fill: var(--down); }
+.spy__break line { stroke: var(--paper); stroke-width: 2; }
+.spy__value { font-variant-numeric: tabular-nums; min-width: 4.4em; text-align: right; }
+.spy--none { color: var(--ink-2); }
+.days .spy__badge { white-space: nowrap; }
+.spy__approx { display: none; }
+.days .narrow-only { display: none; }
+@media (max-width: 40rem) {
+  .roomy-only { display: none; }
+  .days .narrow-only { display: block; margin-top: 2px; }
+  .days th[scope="row"] { font-weight: 400; }
+  .days__verdict { font-size: var(--text-label); }
+  .days__chance { font-size: var(--text-caption); color: var(--ink-2); white-space: nowrap; }
+  /* The figure over its bar, which takes the column's width; the badge shows "≈" for "About" to stay on one line. */
+  .days td.spy-col { width: 40%; }
+  .days .spy { display: flex; }
+  .days .spy__line { flex-direction: column; align-items: stretch; gap: 2px; width: 100%; }
+  .days .spy__value { min-width: 0; text-align: left; }
+  .days .spy__bar { width: 100%; max-width: 9rem; }
+  /* Off screen but still read: the same rule as .visually-hidden. */
+  .days .spy__about { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .days .spy__approx { display: inline; }
+}
 .day > * + * { margin-top: var(--space-6); }
 .day-head,
 .brief,

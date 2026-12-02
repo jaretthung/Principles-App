@@ -90,6 +90,14 @@ test("the owner signs in with the emailed code, reads live briefs, and signs out
 
   await page.goto("/days");
   await expect(page.getByTestId("day-row")).toHaveCount(fixtures.briefs.length);
+  // The list reads SPY's row from the glance.
+  const listRow = (date: string) => page.getByTestId("day-row").filter({ has: page.locator(`a[href="/days/${date}"]`) });
+  await expect(listRow("2024-07-16").getByTestId("spy-move")).toContainText("−4.42%");
+  // The stand-in's list marks 2024-10-11 as SPY's record: the longest badge still fits a 320px screen.
+  const record = listRow("2024-10-11").getByTestId("spy-rarity");
+  await expect(record).toHaveAttribute("data-kind", "record");
+  await expect(record).toHaveText("Rarest on record");
+  await expectNoSidewaysScroll(page);
   await page.getByRole("link", { name: "Quiet", exact: true }).click();
   await expect(page).toHaveURL(/verdict=quiet/);
   await expect(page).toHaveTitle("Trading days | Market Close Analyst");

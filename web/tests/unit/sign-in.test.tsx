@@ -170,7 +170,7 @@ describe("the gate (lib/auth.ts)", () => {
     expect(from).not.toHaveBeenCalled();
   });
 
-  it("the newest day, for / and the Today link: fixtures, live (one date, nothing else), and never before the gate", async () => {
+  it("the newest day, for /: fixtures, live (one date, nothing else), and never before the gate", async () => {
     process.env = { ...saved, MCA_DATA_SOURCE: "fixtures" };
     let m = await import("@/lib/briefs");
     await expect(m.newestBriefDate()).resolves.toBe("2024-12-03");
@@ -198,6 +198,36 @@ describe("the gate (lib/auth.ts)", () => {
     m = await import("@/lib/briefs");
     await expect(m.newestBriefDate()).rejects.toBeInstanceOf(Redirect);
     expect(from).not.toHaveBeenCalled();
+  });
+
+  it("the day list, live: only the counts and the glance, no written text; SPY by ticker", async () => {
+    process.env = { ...saved, ...LIVE };
+    getClaims.mockResolvedValue({ data: { claims: { sub: "u1", email: "me@example.com" } }, error: null });
+    const spy = { ticker: "SPY", return: -0.0215, z: -2.4, percentile: 0.96, n_history: 2520, n_as_extreme: 104 };
+    const rows = [
+      { date: "2023-12-19", status: "complete", verdict: "unusual", flags: "29", expected: "5", tests: "100",
+        glance: [{ ticker: "QQQ", return: 0.01 }, spy] },
+      { date: "2023-12-18", status: "stats_only", verdict: "quiet", flags: "2", expected: "5", tests: "100",
+        glance: [{ ticker: "QQQ", return: 0.01 }] },
+      { date: "2023-12-15", status: "stats_only", verdict: "quiet", flags: "2", expected: "5", tests: "100", glance: null },
+    ];
+    let selected = "";
+    const q = {
+      select: (cols: string) => { selected = cols; return q; },
+      order: () => q,
+      limit: (n: number) => { expect(n).toBe(250); return Promise.resolve({ data: rows, error: null }); },
+    };
+    from.mockImplementation(() => q);
+    const { listBriefs } = await import("@/lib/briefs");
+    const out = await listBriefs();
+    expect(selected.split(",")).toEqual([
+      "date", "status",
+      "verdict:data_pack->chance->>verdict", "flags:data_pack->chance->flags", "expected:data_pack->chance->expected",
+      "tests:data_pack->chance->tests", "glance:data_pack->glance",
+    ]);
+    expect(out[0]).toEqual({ date: "2023-12-19", status: "complete", verdict: "unusual", flags: 29, expected: 5, tests: 100, spy });
+    expect(out[1]).toMatchObject({ spy: null });
+    expect(out[2]).toMatchObject({ spy: null });
   });
 
   it("with a broken setting, reads nothing and falls back to nothing", async () => {

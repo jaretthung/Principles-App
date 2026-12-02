@@ -11,6 +11,7 @@ import "server-only";
  */
 import type { Brief, BriefSummary, Verdict } from "./types";
 import type { WrittenRow } from "./written";
+import { spyOf } from "./day-list";
 import { readConfig } from "./config";
 import { requireReader } from "./auth";
 
@@ -29,6 +30,7 @@ function summarise(b: Brief): BriefSummary {
   return {
     date: b.date, status: b.status, verdict: c.verdict, flags: c.flags,
     expected: c.expected, tests: c.tests,
+    spy: spyOf(b.data_pack.glance),
   };
 }
 
@@ -93,24 +95,34 @@ export function liveWritten(row: Record<string, unknown>): WrittenRow | null {
   };
 }
 
-// PostgREST JSON-path select: the list never pulls whole data packs.
+// PostgREST JSON-path select: the list never pulls whole data packs, only the
+// counts and the glance (for SPY's row).
 const SUMMARY_SELECT = [
   "date", "status",
   "verdict:data_pack->chance->>verdict",
   "flags:data_pack->chance->flags",
   "expected:data_pack->chance->expected",
   "tests:data_pack->chance->tests",
+  "glance:data_pack->glance",
 ].join(",");
+
+/** The list's row as PostgREST returns it. */
+type SummaryRow = Omit<BriefSummary, "spy"> & { glance?: unknown };
+
+/** The days the list reads at most: it is paged by month before this is raised. */
+export const LIST_LIMIT = 250;
 
 async function liveSummaries(verdict?: Verdict): Promise<BriefSummary[]> {
   const { createClient } = await import("./supabase/server");
   const db = await createClient();
-  let q = db.from("briefs").select(SUMMARY_SELECT).order("date", { ascending: false }).limit(250);
+  let q = db.from("briefs").select(SUMMARY_SELECT).order("date", { ascending: false }).limit(LIST_LIMIT);
   if (verdict) q = q.eq("data_pack->chance->>verdict", verdict);
   const { data, error } = await q;
   if (error) throw new Error(`Could not load the day list: ${error.message}`);
-  return (data as unknown as BriefSummary[]).map((r) => ({
-    ...r, flags: Number(r.flags), expected: Number(r.expected), tests: Number(r.tests),
+  return (data as unknown as SummaryRow[]).map((r) => ({
+    date: r.date, status: r.status, verdict: r.verdict,
+    flags: Number(r.flags), expected: Number(r.expected), tests: Number(r.tests),
+    spy: spyOf(r.glance),
   }));
 }
 
@@ -118,7 +130,7 @@ async function liveSummaries(verdict?: Verdict): Promise<BriefSummary[]> {
 export async function listBriefs(verdict?: Verdict): Promise<BriefSummary[]> {
   await requireReader();
   if (dataSource() === "supabase") return liveSummaries(verdict);
-  const all = (await fixtureBriefs()).map(summarise);
+  const all = (await Promise.all((await fixtureBriefs()).map((b) => fixtureBrief(b)))).map(summarise);
   return verdict ? all.filter((b) => b.verdict === verdict) : all;
 }
 
@@ -156,13 +168,17 @@ export async function getBrief(date: string): Promise<Brief | null> {
     };
   }
   const brief = (await fixtureBriefs()).find((b) => b.date === date);
-  if (!brief) return null;
-  const v5 = await fixtureV5(date);
+  return brief ? fixtureBrief(brief) : null;
+}
+
+/** A fixture day with its written brief, as the live read returns it. */
+async function fixtureBrief(brief: Brief): Promise<Brief> {
+  const v5 = await fixtureV5(brief.date);
   if (v5) {
     const { data_pack, ...written } = v5;
     return { ...brief, data_pack, pack_hash: v5.pack_hash ?? null, written };
   }
-  return { ...brief, written: await fixtureWritten(date) };
+  return { ...brief, written: await fixtureWritten(brief.date) };
 }
 
 /** The trading days either side of `date` that have briefs. */

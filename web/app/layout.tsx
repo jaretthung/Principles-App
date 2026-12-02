@@ -6,7 +6,6 @@ import { SiteNav } from "@/components/SiteNav";
 import { connection } from "next/server";
 import { configOrError } from "@/lib/config";
 import { currentReader } from "@/lib/auth";
-import { newestBriefDate } from "@/lib/briefs";
 import { signOutAction } from "./sign-in/actions";
 import { HIDE_WHY_SCRIPT } from "@/lib/hide-why";
 
@@ -18,15 +17,6 @@ export const metadata: Metadata = {
 
 // viewport-fit=cover lets the phone's tab bar sit above the home indicator (it pads by the safe area).
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
-
-/** The newest day for the "Today" link; the header never breaks a page, so a failed read is just no date. */
-async function newestForNav(): Promise<string | null> {
-  try {
-    return await newestBriefDate();
-  } catch {
-    return null;
-  }
-}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Every page is rendered per request: which data source, and who is signed
@@ -41,7 +31,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const showCalls = mode === "fixtures" || user?.access === "owner";
   // The library and the industries board are for every invited reader too.
   const showBoards = mode === "fixtures" || user?.access === "owner" || user?.access === "reader";
-  const today = showBoards ? await newestForNav() : null;
 
   return (
     // suppressHydrationWarning: the script below may mark <html> before React hydrates it.
@@ -55,7 +44,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <header className="site-header">
           <div className="site-header__inner">
             <Link className="site-name" href="/">Market Close Analyst</Link>
-            {showBoards && <SiteNav showCalls={showCalls} today={today} />}
+            {showBoards && <SiteNav showCalls={showCalls} />}
             {user && (
               <form action={signOutAction} className="account" data-testid="account">
                 <span className="account__who" title={user.email ?? undefined}>

@@ -46,8 +46,11 @@ function rarityOf(card: Card): Rarity {
   });
 }
 
-/** The card's own URL: the day page with this card open in the detail panel. */
-export const cardHref = (date: string, card: Card) => `/days/${date}?card=${encodeURIComponent(cardId(card))}`;
+/**
+ * The card's own URL: the day page with this card open in the detail panel.
+ * `at` is the path the day is shown at: its date, or the front door for the newest day.
+ */
+export const cardHref = (date: string, card: Card, at = `/days/${date}`) => `${at}?card=${encodeURIComponent(cardId(card))}`;
 
 /** Name, the move as one figure, and how rare it was: the tile and the panel share these. */
 function Figures({ card, r }: { card: Card; r: Rarity }) {
@@ -78,7 +81,7 @@ function reportedBy(card: WrittenCard, sources: WrittenSource[]): string | null 
  * area covers the tile; nothing else in the tile is interactive, so the
  * tile reads as one control and never nests links.
  */
-export function CardTile({ card, rank, written, withheld = false, date, news }: CardProps & { date: string }) {
+export function CardTile({ card, rank, written, withheld = false, date, at, news }: CardProps & { date: string; at?: string }) {
   const id = cardAnchor(card);
   const r = rarityOf(card);
   const name = cardName(card);
@@ -91,7 +94,7 @@ export function CardTile({ card, rank, written, withheld = false, date, news }: 
         <span className="chip">{card.label}</span>
       </div>
       <h3 id={`${id}-title`} className="tile__name">
-        <Link className="tile__link" href={cardHref(date, card)} scroll={false} data-panel-link="">{name}</Link>
+        <Link className="tile__link" href={cardHref(date, card, at)} scroll={false} data-panel-link="">{name}</Link>
       </h3>
       <p className="card__takeaway" data-testid="card-takeaway">
         {written ? plainText(written.card.title) : describe(card.lead, name)}
@@ -139,8 +142,10 @@ function RetimeNote({ retime }: { retime: Retime }) {
   );
 }
 
-export function CardDetail({ card, rank, status, written, withheld = false, date, call, caseParam, studies, news, retime }: CardProps & {
+export function CardDetail({ card, rank, status, written, withheld = false, date, at = `/days/${date}`, call, caseParam, studies, news, retime }: CardProps & {
   date: string;
+  /** The path the day is shown at (see cardHref). */
+  at?: string;
   call?: YourCallProps;
   /** ?case=: the past case chosen on the chart. */
   caseParam?: string | null;
@@ -155,7 +160,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const name = cardName(card);
   const others = card.members.filter((m) => m !== lead.subject);
   const cands = candidatesOf(card);
-  const robustZ = <a href={`/days/${date}?ref=glance#${ROBUST_Z_ID}`} className="term" data-panel-link="">Robust z</a>;
+  const robustZ = <a href={`${at}?ref=glance#${ROBUST_Z_ID}`} className="term" data-panel-link="">Robust z</a>;
   // The written cause checked again against the later timing: only beside a cause the reader can see.
   const fitAgain = written && retime?.outcome === "retimed" ? causeFitText(retime.cause_fit) : null;
 

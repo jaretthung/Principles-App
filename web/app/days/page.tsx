@@ -7,6 +7,7 @@ import type { BriefSummary, Verdict } from "@/lib/types";
 import { STATUS_TEXT, VERDICT } from "@/lib/verdict";
 import { VerdictMark } from "@/components/VerdictMark";
 import { ScrollBox } from "@/components/ScrollBox";
+import { BAR_SCALE, SpyMove } from "@/components/DayRow";
 
 /** The layout shows a configuration error in place of the page; the title says so too. */
 export function generateMetadata(): Metadata {
@@ -41,7 +42,8 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
       <div className="day-head">
         <h1>Trading days</h1>
         <p className="chance-sub">
-          Each day counts the moves that passed both rarity tests, against how many chance alone would produce.
+          Each day: how the S&amp;P 500 moved, and the moves that passed both rarity tests against how many chance
+          alone would produce.
         </p>
       </div>
 
@@ -71,20 +73,23 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
       ) : (
         <ScrollBox label="Trading days" fit>
           <table className="days">
-            <caption className="visually-hidden">Trading days, newest first, with flags against the number chance would produce</caption>
+            <caption className="visually-hidden">
+              Trading days, newest first: the S&amp;P 500&rsquo;s move, and flags against the number chance would produce
+            </caption>
             <thead>
               <tr>
                 <th scope="col">Day</th>
-                <th scope="col">Verdict</th>
+                <th scope="col" className="roomy-only">Verdict</th>
+                <th scope="col" className="spy-col">S&amp;P 500 <span className="days__scale">bar to ±{BAR_SCALE * 100}%</span></th>
                 <th scope="col" className="n">Flags</th>
-                <th scope="col" className="n">Chance alone</th>
-                <th scope="col" className="n wide-only">Flags vs chance</th>
+                <th scope="col" className="n roomy-only">Chance alone</th>
+                <th scope="col" className="n roomy-only">Flags vs chance</th>
               </tr>
             </thead>
             {byMonth(rows).map(([month, days]) => (
               <tbody key={month}>
                 <tr>
-                  <th scope="rowgroup" colSpan={5}>{monthLabel(`${month}-01`)}</th>
+                  <th scope="rowgroup" colSpan={6}>{monthLabel(`${month}-01`)}</th>
                 </tr>
                 {days.map((d) => (
                   <tr key={d.date} className="day" data-testid="day-row">
@@ -94,11 +99,17 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
                         {shortDate(d.date)}
                       </Link>
                       {d.status !== "stats_only" && <span className="visually-hidden">, {STATUS_TEXT[d.status]}</span>}
+                      {/* On a phone the verdict sits under the date; its column holds it on wider screens. */}
+                      <span className="narrow-only days__verdict"><VerdictMark verdict={d.verdict} /></span>
                     </th>
-                    <td><VerdictMark verdict={d.verdict} /></td>
-                    <td className="n">{num(d.flags, 0)}</td>
-                    <td className="n">{num(d.expected, 0)}</td>
-                    <td className="n wide-only">{vsChanceShort(d.flags, d.expected)}</td>
+                    <td className="roomy-only"><VerdictMark verdict={d.verdict} /></td>
+                    <td className="spy-col"><SpyMove spy={d.spy} /></td>
+                    <td className="n">
+                      {num(d.flags, 0)}
+                      <span className="narrow-only days__chance">{num(d.expected, 0)} by chance</span>
+                    </td>
+                    <td className="n roomy-only">{num(d.expected, 0)}</td>
+                    <td className="n roomy-only">{vsChanceShort(d.flags, d.expected)}</td>
                   </tr>
                 ))}
               </tbody>

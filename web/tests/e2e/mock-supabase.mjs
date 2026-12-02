@@ -131,9 +131,17 @@ const views = [
     cause_type: null, principle_id: null, start_date: "2026-11-30", closes_at: "2026-12-29", move: null, hit: null, outcome: null, scored_at: null },
 ];
 
+// The list's JSON-path select (lib/briefs.ts SUMMARY_SELECT): the counts and the glance.
+// No fixture day is SPY's record, so the list's copy of one day's glance says it is (the
+// day page reads the full pack and is unchanged): the record badge's width gets a real row.
+const RECORD_DAY = "2024-10-11";
 function summary(b) {
   const c = b.data_pack.chance;
-  return { date: b.date, status: b.status, verdict: c.verdict, flags: c.flags, expected: c.expected, tests: c.tests };
+  let glance = b.data_pack.glance ?? null;
+  if (b.date === RECORD_DAY && glance) {
+    glance = glance.map((g) => (g.ticker === "SPY" ? { ...g, n_as_extreme: 0, percentile: 1 } : g));
+  }
+  return { date: b.date, status: b.status, verdict: c.verdict, flags: c.flags, expected: c.expected, tests: c.tests, glance };
 }
 
 createServer(async (req, res) => {

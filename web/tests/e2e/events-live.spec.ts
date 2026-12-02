@@ -99,3 +99,14 @@ test("a day with no event that reacted has one quiet line in the band's place, a
   await expect(page.getByTestId("section-nav").getByRole("link", { name: "Events today" })).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 });
+
+test("at the front door, sign-in comes back to /, and an event opens and closes on /", async ({ page }) => {
+  // The newest day is 2024-12-03, shown at / itself.
+  await signIn(page, `/?event=${CPI}`);
+  await expect(page).toHaveURL(new RegExp(`/\\?event=${CPI}$`));
+  await expect(page.getByTestId("detail-panel")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tuesday, December 3, 2024");
+  await expect(page.locator(`#event-${CPI}`)).toHaveAttribute("href", `/?event=${CPI}`);
+});

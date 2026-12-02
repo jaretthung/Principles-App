@@ -6,7 +6,7 @@ import type { Section } from "./Ctx";
  * one-line hint. A tile opens the section in the detail panel, at its own
  * URL (?ref=<id>). Nothing here is a flag.
  */
-export function ReferenceBand({ sections, date }: { sections: Section[]; date: string }) {
+export function ReferenceBand({ sections, date, at = `/days/${date}` }: { sections: Section[]; date: string; at?: string }) {
   return (
     <section className="reference" aria-labelledby="context-title" id="reference" data-testid="reference">
       <div className="context__head">
@@ -16,7 +16,7 @@ export function ReferenceBand({ sections, date }: { sections: Section[]; date: s
       <ul className="ref-tiles">
         {sections.map((s) => (
           <li key={s.id} id={`ctx-${s.id}`} data-testid={`ctx-${s.id}`}>
-            <Link className="ref-tile" href={`/days/${date}?ref=${s.id}`} scroll={false} data-panel-link="">
+            <Link className="ref-tile" href={`${at}?ref=${s.id}`} scroll={false} data-panel-link="">
               <span className="ref-tile__title">{s.title}</span>
               <span className="ref-tile__hint">{s.hint}</span>
             </Link>
