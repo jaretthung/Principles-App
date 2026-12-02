@@ -880,3 +880,42 @@ computed later from data up to `added` only, and only once the depth check passe
   These items join the same "history not backfilled yet: " list, separated by "; ".
 - **One entry's depth check failing** (an unknown feature name) refuses that entry with "history depth not checked:
   <Error>: <message>". The other entries still freeze.
+
+### Before the first-print write (2026-12-02)
+
+The planner's dry run at 5ca16a3 (run 46826541966) found 1941 first prints and wrote none. The first release of each
+series in ALFRED, from 1996 on, was:
+
+| Series | First release | Count by year |
+|---|---|---|
+| CPILFESL | 1996-12-12 | 1 in 1996, then 12 a year |
+| PAYEMS | 1996-01-19 | 12 a year |
+| RSAFS | 2001-06-13 | 7 in 2001, then 12 a year |
+| ICSA | 2009-05-28 | 32 in 2009, then 51 to 53 a year |
+
+Each series has 11 in 2025.
+
+- **`FIRST_PRINT_STARTS` is each series' first release** (the table above). The depth check expects first prints
+  from these dates. The backfill requests no year before them, so there are no more 400 "does not exist in
+  ALFRED" lines; that run sent 18 such requests.
+- **A surprise entry's `spec_text`** ends "; first prints available from <Month YYYY>". The month matters: one
+  print in December 1996 does not make CPILFESL available from 1996.
+- **Each period once.** `surprises.first_prints` starts each request with no prior observation, so the first
+  vintage in a year is taken as a release even when it only revises earlier months. With one request per year,
+  that could store a false row in January: a period already released in December, dated the revision day. The
+  shared function is unchanged, because the nightly pack uses it. `backfill_first_prints` keeps each period at
+  its earliest release and logs "dropped as repeats: n". The 5ca16a3 counts, exactly 12 in each full year for the
+  monthly series, suggest n is 0. A series' very first row is the first vintage of the first year requested. It is
+  a release only if ALFRED's first vintage fell on a release day, so its date should be checked against the
+  release calendar.
+- **The dry run's sample**, per series:
+  - what `value` means;
+  - the first 3 and last 3 rows;
+  - every gap between releases longer than 45 days (monthly) or 10 days (ICSA);
+  - the rows on the planner's check days (`boards.CHECK_DAYS`).
+- **The correlation reading has no unit** (`units` null). The other readings keep %, pp and bp.
+- **When the nightly read of the stored versions fails,** every forward entry is listed in `missing` as "frozen
+  histories not read tonight" (`boards.NOT_READ`), so none drops off the page.
+- **The library-versions dry run shows the whole guard ahead of time.** A forward entry refused because its
+  `added` date is not a stored close yet also logs "history checks in the stored data: …": its depth and recency
+  findings, or "none failing". The reason on the board stays the date.

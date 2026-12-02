@@ -1,12 +1,13 @@
 """The nightly boards step and the library's one-off tasks (mca/boards.py; migration 1400; step v)."""
 
 import json
+from itertools import pairwise
 
 import pandas as pd
 import pytest
 from test_jobs import _booted, fake_sources  # noqa: F401 - fake_sources is a fixture
 
-from mca import boards, industries, jobs, library
+from mca import boards, industries, jobs, library, surprises
 from mca.brief import pack_hash
 from mca.data import eodhd, fred
 from mca.data.http import SourceError
@@ -158,6 +159,83 @@ def test_first_print_backfill_is_written_once(tmp_path):
                                         log_fn=logged.append, today=pd.Timestamp("2021-12-31").date()) == 0
 
 
+def test_a_revision_only_vintage_early_in_a_year_does_not_repeat_a_period(tmp_path):
+    """The planner (2026-12-02): surprises.first_prints starts each year afresh, so a vintage on 2021-01-05 that
+    only revises earlier months would be read as a first print of 2020-11 (already released 2020-12-12). The
+    backfill keeps each period once, at its earliest release, and says how many it dropped."""
+    def fetch(sid, y):
+        out = _alfred(sid, y)
+        if y == 2021:
+            for k, o in enumerate(["2020-09-01", "2020-10-01", "2020-11-01"]):
+                out.append({"date": o, "realtime_start": "2021-01-05", "realtime_end": "2021-01-11",
+                            "value": str(100 + 2020 * 12 + 9 + k + 0.5)})
+        return out
+
+    raw = surprises.first_prints(fetch("CPILFESL", 2021), "mom", pd.Timestamp("2021-01-01"))
+    assert raw["released"].iloc[0] == pd.Timestamp("2021-01-05")    # the defect, upstream of the backfill
+    logged = []
+    store = CacheStore(tmp_path)
+    assert boards.backfill_first_prints(type("S", (), {"fred_key": "x"})(), store, write=True, start="2020-01-01",
+                                        series=["CPILFESL"], fetch=fetch, log_fn=logged.append,
+                                        today=pd.Timestamp("2021-12-31").date()) == 24
+    fp = store.stored_first_prints()["CPILFESL"]
+    assert not (fp["released"] == pd.Timestamp("2021-01-05")).any()
+    assert fp.set_index("observed").loc[pd.Timestamp("2020-11-01"), "released"] == pd.Timestamp("2020-12-12")
+    assert "  CPILFESL: 24 first prints found, 24 new written; dropped as repeats: 1" in logged
+
+
+def test_the_backfill_requests_no_year_before_a_series_first_release(monkeypatch):
+    years = []
+    monkeypatch.setattr(library, "FIRST_PRINT_STARTS", {"ICSA": "2009-05-28"})
+    boards.backfill_first_prints(type("S", (), {"fred_key": "x"})(), None, start="1996-01-01", series=["ICSA"],
+                                 fetch=lambda sid, y: years.append(y) or [], log_fn=lambda *_: None,
+                                 today=pd.Timestamp("2010-12-31").date())
+    assert years == [2009, 2010]
+
+
+def test_the_dry_run_prints_a_sample_gaps_and_the_check_days(tmp_path, monkeypatch):
+    monkeypatch.setattr(boards, "CHECK_DAYS", {"CPILFESL": ["2020-03-12", "2020-03-13"]})
+
+    def fetch(sid, y):                                        # no release in May 2020
+        return [r for r in _alfred(sid, y) if r["realtime_start"] != "2020-05-12"]
+
+    logged = []
+    boards.backfill_first_prints(type("S", (), {"fred_key": "x"})(), CacheStore(tmp_path), start="2020-01-01",
+                                 series=["CPILFESL"], fetch=fetch, log_fn=logged.append,
+                                 today=pd.Timestamp("2020-12-31").date())
+    lines = [ln.strip() for ln in logged]
+    assert "CPILFESL value = percent change from the prior month, as first published" in lines
+    assert [ln.split(" period")[0] for ln in lines if ln.startswith(("first:", "last:"))] == [
+        "first: released 2020-01-12", "first: released 2020-02-12", "first: released 2020-03-12",
+        "last: released 2020-10-12", "last: released 2020-11-12", "last: released 2020-12-12"]
+    assert "gap: 2020-04-12 to 2020-06-12 (61 days, more than 45)" in lines
+    assert any(ln.startswith("check: released 2020-03-12 period 2020-02-01 value ") for ln in lines)
+    assert "check: no first print released 2020-03-13" in lines
+    assert boards.value_meaning("PAYEMS") == "change from the prior month, in thousands, as first published"
+    assert boards.value_meaning("ICSA") == "level, in claims, as first published"
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_when_the_versions_cannot_be_read_every_forward_entry_is_still_listed(tmp_path, world, monkeypatch):
+    """The reviewer (2026-12-02): if the nightly read of the stored versions fails, no forward entry drops off the
+    page silently; each is listed with that reason, and both boards are still written."""
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    from mca.library_sample import sample_entries
+
+    entries = sample_entries()
+    monkeypatch.setattr(library, "load", lambda path=None: entries)
+
+    def broken():
+        raise RuntimeError("table unreadable")
+
+    store.stored_library_versions = broken
+    issues: list = []
+    out = boards.run(s, store, day, log_fn=lambda *_: None, issues=issues)
+    assert issues == ["library versions: RuntimeError"] and out["library_board"] is True
+    miss = {m["id"]: m["reason"] for m in store.stored_board("library_board", day)["board"]["missing"]}
+    assert {i for i, r in miss.items() if r == boards.NOT_READ} == {e["id"] for e in entries if e["kind"] == "forward"}
+
+
 def test_fred_today_is_central_time_and_the_current_year_is_clamped_to_it(monkeypatch, tmp_path):
     """The planner's firstprints dry run (2026-12-02, 05:50Z): realtime_end 2026-12-31 was refused for being after
     FRED's today (2026-12-01 in Central time), so 2026 had no first prints."""
@@ -271,6 +349,35 @@ def test_the_nightly_step_never_writes_a_version_row(tmp_path, world, monkeypatc
     refused: dict = {}
     boards.library_versions(store, write=False, log_fn=lambda *_: None, refused=refused, forward=False)
     assert refused == {} and store.stored_library_versions() == stored
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_an_entry_added_after_the_last_close_still_shows_its_history_checks(tmp_path, world, monkeypatch):
+    """The planner (2026-12-02): the dry run prints the depth and recency findings for every forward entry, even one
+    refused because its `added` date (here the day after the last stored close) is not a stored close yet, so the
+    whole guard can be read beforehand. The reason stays the date."""
+    from mca.library_sample import sample_entries
+
+    _, store = _booted(tmp_path, monkeypatch)
+    added = str((world.dates[-1] + pd.Timedelta(days=1)).date())
+    why = f"added {added} is after the last stored close"
+
+    def dry_run(entries):
+        monkeypatch.setattr(library, "load", lambda path=None: [dict(e, added=added) for e in entries])
+        refused: dict = {}
+        lines: list[str] = []
+        new = boards.library_versions(store, write=False, log_fn=lines.append, refused=refused)
+        assert len(new) == 3 and len(refused) == 22 and set(refused.values()) == {why}
+        checks = {ln.split()[0]: nxt for ln, nxt in pairwise(lines) if ln.endswith(why)}
+        assert len(checks) == 22
+        assert all(c.startswith("    history checks in the stored data: ") for c in checks.values())
+        return checks
+
+    checks = dry_run(sample_entries())
+    assert "GLD starts 2010-01-04, expected 2004-11-18" in checks["real_yields_up_gold_down"]
+    assert "CPILFESL first prints" in checks["cpi_hot_2y_up"]
+    checks = dry_run(_deep_enough(monkeypatch, world, store))
+    assert all(c.endswith(": none failing") for c in checks.values()), checks
 
 
 @pytest.mark.usefixtures("fake_sources")

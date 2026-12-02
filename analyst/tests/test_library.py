@@ -337,7 +337,7 @@ def test_a_reading_says_how_old_its_value_is(world):
     corr = library.entry_board(entry(entries, "stock_bond_corr"), entries, p, library.regimes(p), fps)["reading"]
     assert {"asof", "stale"} <= set(corr) and {"asof", "stale"} <= set(corr["with"])
     # Every reading and its `with` carry units (the planner, 2026-12-02).
-    assert (corr["units"], corr["with"]["units"]) == ("correlation", "%")
+    assert (corr["units"], corr["with"]["units"]) == (None, "%")        # a correlation has no unit
     assert r["units"] == "pp"
 
 
@@ -345,7 +345,7 @@ def test_every_display_series_has_units():
     for e in library.current(library.load()):
         if e["kind"] != "forward":
             for name in filter(None, (e["display"]["series"], e["display"].get("with"))):
-                assert library.DISPLAY_UNITS[name], name
+                assert name in library.DISPLAY_UNITS, name
 
 
 def test_an_entry_that_fails_does_not_stop_the_board(world):
@@ -416,7 +416,7 @@ def test_spec_text_words():
                               "target": "macro:DGS2", "horizon": 1, "expect": "down",
                               "window_from": "prior_close"}) == (
         "Initial jobless claims 1 typical surprise or more above a naive proxy (the previous first print, "
-        "not a consensus forecast) → 2-year Treasury yield lower by the close; first prints available from 2009")
+        "not a consensus forecast) → 2-year Treasury yield lower by the close; first prints available from May 2009")
     vix = {"conditions": [{"series": "macro:VIXCLS", "op": ">=", "value": 30},
                           {"series": "feature:vix_chg_1d", "op": ">=", "value": 0.20}],
            "target": "SPY", "horizon": 5, "expect": "up"}
@@ -523,9 +523,11 @@ def test_the_default_depth_wants_thirty_years_and_each_series_from_its_own_first
     assert "GLD starts 2010-01-04, expected 2004-11-18" in gaps
     assert library.expected_start("close:SPY") == pd.Timestamp("1996-01-01")
     assert library.expected_start("macro:DFEDTARU") == pd.Timestamp("2008-12-16")
-    assert library.expected_start("first_print:CPILFESL") == pd.Timestamp("1996-01-01")
-    assert library.expected_start("first_print:ICSA") == pd.Timestamp("2009-01-01")      # what ALFRED holds
-    assert library.expected_start("first_print:RSAFS") == pd.Timestamp("2001-01-01")
+    # What ALFRED holds (the planner's firstprints dry run at 5ca16a3).
+    assert library.expected_start("first_print:CPILFESL") == pd.Timestamp("1996-12-12")
+    assert library.expected_start("first_print:PAYEMS") == pd.Timestamp("1996-01-19")
+    assert library.expected_start("first_print:ICSA") == pd.Timestamp("2009-05-28")
+    assert library.expected_start("first_print:RSAFS") == pd.Timestamp("2001-06-13")
 
 
 def test_the_single_funds_target_is_needed_only_when_the_floor_is_before_it_ended(monkeypatch):
