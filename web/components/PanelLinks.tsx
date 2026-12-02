@@ -10,7 +10,7 @@ import { panelHistory } from "@/lib/panel-history";
  */
 export function PanelLinks() {
   const params = useSearchParams();
-  const open = params.has("card") || params.has("ref");
+  const open = params.has("card") || params.has("ref") || params.has("claim");
   useEffect(() => { if (!open) panelHistory.reset(); }, [open]);
   useEffect(() => {
     const onClick = (e: MouseEvent) => {

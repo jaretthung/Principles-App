@@ -31,7 +31,7 @@ test("a retimed card shows the later timing beside the move, and the cause check
 test("a card whose bars never came says so; a row for another pack shows nothing", async ({ page }) => {
   await page.goto("/days/2024-10-11?card=size-ma");
   await expect(page.getByTestId("detail-panel").getByTestId("card-retime")).toHaveText(
-    "Intraday bars for this move were never published, so its timing could not be checked later.",
+    "Intraday bars for this move were still not available two sessions later, so its timing could not be checked. MA: no 5-minute bars stored.",
   );
   await expect(page.getByTestId("card-retime-fit")).toHaveCount(0);
 

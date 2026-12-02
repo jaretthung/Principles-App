@@ -17,7 +17,7 @@ import { YourCall, type YourCallProps } from "./YourCall";
 import { WhyGate } from "./WhyGate";
 import { NewsCitation, ProvisionalMark, citationOf, provisionalText } from "./NewsCoverage";
 import { sourcesCited, type WrittenCard, type WrittenSource } from "@/lib/written";
-import { NEVER_SERVED_TEXT, RETIMED_LABEL, causeFitText, etDateTime, timingText, type Retime } from "@/lib/retime";
+import { RETIMED_LABEL, causeFitText, etDateTime, neverServedText, timingText, type Retime } from "@/lib/retime";
 
 const SHOWN_MEMBERS = 8;
 
@@ -127,7 +127,7 @@ export function CardTile({ card, rank, written, withheld = false, date, news }: 
  */
 function RetimeNote({ retime }: { retime: Retime }) {
   if (retime.outcome === "never_served") {
-    return <p className="card__later" data-testid="card-retime" data-outcome="never_served">{NEVER_SERVED_TEXT}</p>;
+    return <p className="card__later" data-testid="card-retime" data-outcome="never_served">{neverServedText(retime)}</p>;
   }
   return (
     <p className="card__later" data-testid="card-retime" data-outcome="retimed">

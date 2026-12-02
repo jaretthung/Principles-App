@@ -150,8 +150,19 @@ export function causeFitText(fit: CauseFit | null | undefined): string | null {
   // A verdict this page doesn't know says nothing rather than something it can't word.
   const what = fit ? FIT_TEXT[fit.verdict] : undefined;
   if (!fit || !what) return null;
-  return sentence(`Checked again with the new timing: ${what}${fit.reason ? ` (${fit.reason.replace(/[.\s]+$/, "")})` : ""}`);
+  return sentence(`Checked again with the new timing: ${what}${typeof fit.reason === "string" && fit.reason.trim() ? ` (${fit.reason.trim().replace(/[.\s]+$/, "")})` : ""}`);
 }
 
 export const RETIMED_LABEL = "Timed later, from bars published after the brief";
-export const NEVER_SERVED_TEXT = "Intraday bars for this move were never published, so its timing could not be checked later.";
+export const NEVER_SERVED_TEXT = "Intraday bars for this move were still not available two sessions later, so its timing could not be checked.";
+
+/**
+ * A card the later run could still not time. The job writes this whenever the
+ * timing is still unavailable on its last session, a failed fetch included, so
+ * it says the bars were not available, never that they were not published;
+ * the run's own reason follows when it gave one.
+ */
+export function neverServedText(r: Retime): string {
+  const why = typeof r.timing.reason === "string" ? r.timing.reason.trim() : "";
+  return why ? `${NEVER_SERVED_TEXT} ${sentence(why)}` : NEVER_SERVED_TEXT;
+}

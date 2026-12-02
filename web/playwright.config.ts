@@ -19,7 +19,7 @@ const MOCK = 54399;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
 const narrow = { ...devices["Desktop Chrome"], viewport: { width: 320, height: 720 } };
-const LIVE_SPEC = /(sign-in|calls-live|case-studies-live|events-live|google-live)\.spec\.ts/;
+const LIVE_SPEC = /(sign-in|calls-live|case-studies-live|events-live|google-live|boards-live)\.spec\.ts/;
 const WITHHELD_SPEC = /withheld\.spec\.ts/;
 const V5_SPEC = /brief-v5\.spec\.ts/;
 const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC, V5_SPEC];
