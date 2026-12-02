@@ -390,10 +390,12 @@ the server log. Fixtures mode reads `fixtures/library.json` and
   it is meant to work, tonight's readings, the last five firings (a date links
   to its day only when that brief exists), the by-conditions tables and its
   earlier versions. Watched claims show a reading and a year's line, never a
-  hit rate. Without tonight's board the frozen history still shows. A claim
-  on the board's `missing` list with no library version yet (its history isn't
-  backfilled) is listed under "Not scored yet" in its own words, with the
-  reason and, behind a disclosure, each series still short.
+  hit rate. Without tonight's board the frozen history still shows, and
+  before any history is frozen the board alone still shows. Each claim is
+  drawn exactly once (`libraryView`): a claim on the board's `missing` list is
+  only under "Not scored yet", grouped by theme, in its own words with the
+  reason and, for a backfill, each series still short behind a disclosure;
+  never also as a scorecard.
 - **Industries** (`/industries`, `lib/industries.ts`): signal ratios lead with
   the 20-session change and where it sits in the past year, the level after
   it ("as of this snapshot"); returns, own or against the S&P 500 and sortable

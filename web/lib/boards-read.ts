@@ -80,9 +80,10 @@ async function guarded<T>(what: string, read: () => Promise<T | null>): Promise<
 export interface Library { versions: LibraryVersion[]; board: BoardRow<LibraryBoard> | null }
 
 /**
- * Every current library version, and tonight's board. The versions show even
- * without a board (their frozen history doesn't depend on it); with neither,
- * the page is unavailable.
+ * Every current library version, and tonight's board. Either shows without
+ * the other (frozen histories don't depend on the board, and before any is
+ * frozen the board lists every claim as not scored yet); with neither, the
+ * page is unavailable.
  */
 export async function readLibrary(olderFor?: string): Promise<Read<Library>> {
   await requireReader();
@@ -116,7 +117,8 @@ export async function readLibrary(olderFor?: string): Promise<Read<Library>> {
     } catch (e) {
       console.error(`[library_board] read failed, shown without tonight's board: ${e instanceof Error ? e.message : String(e)}`);
     }
-    if (versions.length === 0) return null;
+    // Before any history is frozen the board alone is worth showing; with neither, the page is unavailable.
+    if (versions.length === 0 && !board) return null;
     return { versions, board };
   });
 }

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { readLibrary } from "@/lib/boards-read";
-import { claimsByTheme, missingClaims, type Claim } from "@/lib/library";
+import { libraryView, type Claim } from "@/lib/library";
 import { longDate, num } from "@/lib/format";
 import { DetailPanel } from "@/components/DetailPanel";
 import { PanelLinks } from "@/components/PanelLinks";
@@ -39,11 +39,8 @@ export default async function PrinciplesPage({ searchParams }: Props) {
 
   const row = lib.value.board;
   const board = row?.board ?? null;
-  const groups = claimsByTheme(lib.value.versions, board);
-  const all = groups.flatMap((g) => g.claims);
-  const scored = groups.map((g) => ({ ...g, claims: g.claims.filter((c) => c.v.kind === "forward") })).filter((g) => g.claims.length > 0);
-  const watched = all.filter((c) => c.v.kind !== "forward");
-  const missing = missingClaims(lib.value.versions, board);
+  // Each claim once: one on the board's missing list is only under "Not scored yet".
+  const { all, scored, watched, notYet } = libraryView(lib.value.versions, board);
   const firedNote = board?.triggered_note?.trim() || "fired";
   // p-values appear only beside the multiple-testing note; without the note, none anywhere.
   const showP = !!board?.multiple_testing_note?.trim();
@@ -100,32 +97,33 @@ export default async function PrinciplesPage({ searchParams }: Props) {
         </section>
       )}
 
-      {missing.notYet.length > 0 && (
+      {notYet.length > 0 && (
         <section className="library__theme" aria-labelledby="not-yet-title" data-testid="library-not-yet">
           <h2 id="not-yet-title">Not scored yet</h2>
-          <p className="quiet-line">These are in the library, but the data they are tested on doesn’t reach back far enough yet, so they have no scorecard until it is filled in.</p>
-          <ul className="not-yet">
-            {missing.notYet.map((m) => (
-              <li key={m.id} data-claim={m.id} data-testid="not-yet">
-                <span className="not-yet__name">{m.name}</span>
-                <span className="quiet-line" data-testid="not-yet-reason">
-                  Not scored yet: {m.head}{m.items.length === 1 ? `: ${m.items[0]}` : ""}.
-                </span>
-                {m.items.length > 1 && (
-                  <details className="not-yet__more">
-                    <summary>The {num(m.items.length, 0)} series still short of their full history</summary>
-                    <ul>{m.items.map((x) => <li key={x}>{x}</li>)}</ul>
-                  </details>
-                )}
-              </li>
-            ))}
-          </ul>
+          <p className="quiet-line">These have no scorecard yet; each says why.</p>
+          {notYet.map((g) => (
+            <div key={g.theme.id} className="not-yet__theme" data-testid="not-yet-theme">
+              <h3>{g.theme.label}</h3>
+              <ul className="not-yet">
+                {g.claims.map((m) => (
+                  <li key={m.id} data-claim={m.id} data-testid="not-yet">
+                    <span className="not-yet__name">{m.name}</span>
+                    <span className="quiet-line" data-testid="not-yet-reason">
+                      Not scored yet: {m.head}{m.items.length === 1 ? `: ${m.items[0]}` : ""}.
+                    </span>
+                    {m.items.length > 1 && (
+                      <details className="not-yet__more">
+                        <summary>The {num(m.items.length, 0)} series still short of their full history</summary>
+                        <ul>{m.items.map((x) => <li key={x}>{x}</li>)}</ul>
+                      </details>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </section>
       )}
-
-      {missing.offBoard.map((m) => (
-        <p key={m.id} className="quiet-line" data-testid="library-missing">{m.id}: not on tonight’s board, {m.reason.replace(/\.$/, "")}.</p>
-      ))}
 
       {open && (
         <DetailPanel key={`claim-${open.v.id}`} closeHref="/principles" returnTo={`claim-${open.v.id}`} label={open.entry?.theme?.label ?? "Claim"}>

@@ -117,9 +117,12 @@ describe("library read, live", () => {
     await expect(readLibrary()).resolves.toEqual({ state: "unavailable" });
   });
 
-  it("no versions at all is unavailable", async () => {
+  it("no versions and no board is unavailable; a board before any history is frozen still shows", async () => {
     createClient.mockResolvedValue(db({ library_versions: { data: [], error: null }, library_board: { data: [], error: null } }).client);
     await expect(readLibrary()).resolves.toEqual({ state: "unavailable" });
+    createClient.mockResolvedValue(db({ library_versions: { data: [], error: null }, library_board: { data: lib.library_board, error: null } }).client);
+    const r = await readLibrary();
+    expect(r.state === "ok" && r.value.board?.date).toBe(libRow.date);
   });
 });
 

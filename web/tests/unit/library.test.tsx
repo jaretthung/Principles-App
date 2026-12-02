@@ -4,7 +4,7 @@ import lib from "@/fixtures/library.json";
 import packs from "@/fixtures/briefs.json";
 import { ClaimDetail, ClaimRow, TonightBlock, WatchRow } from "@/components/Library";
 import {
-  SINCE_LABEL, claimText, claimsByTheme, firing, libraryBoardProblem, missingClaims, splitReason, versionOk, historyLabel, moveText, panelView, pickBoard, revisedText, triggerResult,
+  SINCE_LABEL, claimText, claimsByTheme, firing, libraryBoardProblem, libraryView, missingClaims, splitReason, versionOk, historyLabel, moveText, panelView, pickBoard, revisedText, triggerResult,
   type BoardRow, type Claim, type ForwardEntry, type LibraryBoard, type LibraryVersion, type Panel, type WatchEntry,
 } from "@/lib/library";
 
@@ -201,37 +201,87 @@ describe("library: the claim in full", () => {
 });
 
 describe("library: claims not on tonight's board", () => {
-  it("the fixture's claim with no version row is not scored yet, in the board's words", () => {
+  it("the fixture's claim with no version row is not scored yet, in the board's words, under its theme", () => {
     const m = missingClaims(versions, board);
     expect(versions.some((v) => v.id === "real_yields_up_gold_down")).toBe(false);
-    expect(m.offBoard).toEqual([]);
-    expect(m.notYet).toHaveLength(1);
-    const n = m.notYet[0]!;
+    expect(m.map((g) => g.theme)).toEqual([{ id: "rates_policy", label: "Rates and the Fed" }]);
+    expect(m[0]!.claims).toHaveLength(1);
+    const n = m[0]!.claims[0]!;
     expect(n.name).toBe("Claim: After a sharp rise in real yields, gold falls over the following month.");
     expect(n.head).toBe("history not backfilled yet");
     expect(n.items).toHaveLength(10);
     expect(n.items[0]).toBe("DFII10 starts Jan 4, 2010, expected Jan 2, 2003");
     expect(n.items).toContain("DFEDTAR not stored, expected from Jan 1, 1996");
     // Its board entry has no version, so it is not a scored claim anywhere.
-    expect(claimsByTheme(versions, board).flatMap((g) => g.claims).some((c) => c.v.id === "real_yields_up_gold_down")).toBe(false);
+    expect(libraryView(versions, board).all.some((c) => c.v.id === "real_yields_up_gold_down")).toBe(false);
   });
 
-  it("a name from the statement, else the label, else the id; a version on file keeps its one line", () => {
+  it("a name from the statement, else the version's, else the label, else the id; each id once", () => {
     const b = {
       ...board,
       missing: [
         { id: "labelled", reason: "history not backfilled yet: X starts 2010-01-04, expected 2003-01-02", label: "Breakevens and gold" },
         { id: "bare_claim", reason: "waiting on the run." },
-        { id: "claims_up_2y_down", reason: "DGS2 not stored yet" },
+        { id: "claims_up_2y_down", reason: "history not frozen yet" },
+        { id: "claims_up_2y_down", reason: "history not frozen yet" },
       ],
     };
     const m = missingClaims(versions, b);
-    expect(m.notYet).toEqual([
+    expect(m.map((g) => g.theme.label)).toEqual(["Rates and the Fed", "Other claims"]);
+    expect(m[0]!.claims).toEqual([
+      { id: "claims_up_2y_down", name: claimText(versions.find((v) => v.id === "claims_up_2y_down")!), head: "history not frozen yet", items: [] },
+    ]);
+    expect(m[1]!.claims).toEqual([
       { id: "labelled", name: "Breakevens and gold", head: "history not backfilled yet", items: ["X starts Jan 4, 2010, expected Jan 2, 2003"] },
       { id: "bare_claim", name: "bare_claim", head: "waiting on the run", items: [] },
     ]);
-    expect(m.offBoard.map((x) => x.id)).toEqual(["claims_up_2y_down"]);
-    expect(missingClaims(versions, null)).toEqual({ notYet: [], offBoard: [] });
+    // A claim on the missing list is never also a scorecard.
+    expect(libraryView(versions, b).all.some((c) => c.v.id === "claims_up_2y_down")).toBe(false);
+    expect(missingClaims(versions, null)).toEqual([]);
+  });
+
+  it("tonight's first real board: 22 forward claims not frozen, 3 readings; each drawn exactly once", () => {
+    // The planner's shape: every id in entries; the forward ones also in missing, unfrozen (no version row,
+    // board version null, since-added n = 0, no history); the tracker and slow claims carry their readings.
+    const watchedIds = ["stock_bond_corr", "curve_inversion_recession", "sahm_rule"];
+    const fwd = board.entries.filter((e) => e.kind === "forward");
+    const first: LibraryBoard = {
+      ...board,
+      triggered: [], due: [],
+      entries: board.entries.map((e) =>
+        e.kind === "forward"
+          ? { ...e, version: null, triggered_today: false, due_today: false, last5: [], open: [], today_reading: [],
+              since_added: { ...(e as ForwardEntry).since_added, n: 0, hits: 0, rate: null, p: null, error: null } }
+          : e),
+      missing: fwd.map((e) => ({
+        id: e.id, statement: versions.find((v) => v.id === e.id)?.statement ?? e.id, theme: e.theme?.id,
+        target_label: e.target_label, reason: "history not frozen yet",
+      })),
+    } as unknown as LibraryBoard;
+    expect(first.entries).toHaveLength(25);
+    expect(first.missing).toHaveLength(22);
+    expect(libraryBoardProblem(first)).toBeNull();
+
+    const onlyWatched = versions.filter((v) => watchedIds.includes(v.id));
+    for (const vs of [onlyWatched, versions]) {
+      const view = libraryView(vs, first);
+      const drawn = [...view.all.map((c) => c.v.id), ...view.notYet.flatMap((g) => g.claims.map((c) => c.id))];
+      expect(drawn.sort()).toEqual(board.entries.map((e) => e.id).sort());
+      expect(new Set(drawn).size).toBe(25);
+      expect(view.scored).toEqual([]);
+      expect(view.watched.map((c) => c.v.id).sort()).toEqual([...watchedIds].sort());
+      expect(view.watched.every((c) => c.entry !== null)).toBe(true);
+      // Theme groups carry the board's labels, every claim says why it isn't scored.
+      expect(view.notYet.map((g) => g.theme.label)).toEqual(
+        ["Rates and the Fed", "Inflation", "Dollar and commodities", "Credit", "Equity leadership", "Volatility"]);
+      for (const n of view.notYet.flatMap((g) => g.claims)) {
+        expect(n.name).toMatch(/^Claim: /);
+        expect(n).toMatchObject({ head: "history not frozen yet", items: [] });
+      }
+    }
+    // A tonight block with nothing fired, due or open says nothing about rates or failures.
+    const t = text(renderToStaticMarkup(<TonightBlock board={first} claims={libraryView(versions, first).all} />));
+    expect(t).not.toMatch(/0 of 0|went the expected way|p = /);
   });
 
   it("only a backfill reason is split; every other reason is shown whole, as given", () => {
@@ -295,7 +345,9 @@ describe("library: reviewer's fixes", () => {
     expect(libraryBoardProblem({ ...board, entries: {} })).toBe("entries is not an array");
     expect(libraryBoardProblem({ ...board, asof: "" })).toBe("asof missing");
     expect(libraryBoardProblem({ ...board, triggered_note: 3 })).toBe("triggered_note is not text");
-    expect(libraryBoardProblem({ ...board, entries: [{ id: "x" }] })).toMatch(/entries\[0\] has no id or version/);
+    expect(libraryBoardProblem({ ...board, entries: [{ id: "x", version: "1" }] })).toMatch(/entries\[0\] has no id or a bad version/);
+    // An entry not frozen yet has no version.
+    expect(libraryBoardProblem({ ...board, entries: [{ id: "x", version: null }] })).toBeNull();
     expect(libraryBoardProblem({ ...board, entries: [{ id: "x", version: 1, last5: [{ date: "2024-01-02" }] }] })).toMatch(/without a date or state/);
     expect(libraryBoardProblem({ ...board, missing: [{ id: "x" }] })).toMatch(/missing\[0\]/);
     expect(versionOk(versions[0])).toBe(true);

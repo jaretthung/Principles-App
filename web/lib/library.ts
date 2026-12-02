@@ -84,7 +84,7 @@ export interface Labelled { id: string; label: string; detail?: string | null }
 
 interface EntryBase {
   id: string;
-  version: number;
+  version: number | null;
   kind?: Kind;
   theme?: Labelled | null;
   target_label?: string | null;
@@ -128,7 +128,9 @@ export interface LibraryBoard {
 }
 
 /** A claim left off tonight's board, with why; a claim not yet backfilled may also carry its words. */
-export interface MissingClaim { id: string; reason: string; statement?: string | null; label?: string | null }
+export interface MissingClaim {
+  id: string; reason: string; statement?: string | null; label?: string | null; theme?: string | null; target_label?: string | null;
+}
 
 /** "Fired …" from "fired …": a sentence's start, or null for an empty string. */
 export const sentenceStart = (t: string | null | undefined): string | null => {
@@ -153,7 +155,8 @@ export function libraryBoardProblem(b: unknown): string | null {
   if (b.triggered_note != null && typeof b.triggered_note !== "string") return "triggered_note is not text";
   if (b.multiple_testing_note != null && typeof b.multiple_testing_note !== "string") return "multiple_testing_note is not text";
   for (const [i, e] of (b.entries as unknown[]).entries()) {
-    if (!isObj(e) || !isStr(e.id) || typeof e.version !== "number") return `entries[${i}] has no id or version`;
+    // A claim whose history isn't frozen yet may have no version on the board.
+    if (!isObj(e) || !isStr(e.id) || !(typeof e.version === "number" || e.version == null)) return `entries[${i}] has no id or a bad version`;
     for (const k of ["last5", "open", "today_reading"]) if (!optArr(e[k])) return `entries[${i}].${k} is not an array`;
     for (const k of ["last5", "open"]) {
       for (const t of (e[k] as unknown[] | undefined) ?? []) {
@@ -242,27 +245,56 @@ export function claimsByTheme(versions: LibraryVersion[], board: LibraryBoard | 
   const at = (c: Claim) => rank.get(c.v.id) ?? Number.MAX_SAFE_INTEGER;
   for (const list of groups.values()) list.sort((a, b) => at(a) - at(b));
   const order = [...THEME_ORDER, ...[...groups.keys()].filter((t) => !THEME_ORDER.includes(t))];
-  return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? t }, claims: groups.get(t)! }));
+  return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? (t || "Other claims") }, claims: groups.get(t)! }));
 }
 
 /**
- * The board's missing claims, split: those with no current library version
- * (their history isn't backfilled yet, so nothing can be scored) and those the
- * library has but tonight's board left out.
+ * The board's missing claims, each once, grouped by theme in the fixed order
+ * with the board's labels, each with its words and why it isn't scored.
  */
-export function missingClaims(versions: LibraryVersion[], board: LibraryBoard | null): {
-  notYet: NotYet[]; offBoard: MissingClaim[];
-} {
-  const current = new Set(versions.filter((v) => v.superseded_by == null).map((v) => v.id));
+export function missingClaims(versions: LibraryVersion[], board: LibraryBoard | null): { theme: Labelled; claims: NotYet[] }[] {
   const all = (board?.missing ?? []).filter((m) => m && typeof m.id === "string" && typeof m.reason === "string");
-  return {
-    notYet: all.filter((m) => !current.has(m.id)).map((m) => ({
+  const seen = new Set<string>();
+  const current = new Map(versions.filter((v) => v.superseded_by == null).map((v) => [v.id, v]));
+  // Theme labels come from the board's entries, never from this code.
+  const labels = new Map<string, string>();
+  for (const e of board?.entries ?? []) if (e.theme?.id && e.theme.label) labels.set(e.theme.id, e.theme.label);
+  const groups = new Map<string, NotYet[]>();
+  for (const m of all) {
+    if (seen.has(m.id)) continue;
+    seen.add(m.id);
+    const v = current.get(m.id);
+    const statement = m.statement?.trim() || v?.statement?.trim();
+    const theme = m.theme?.trim() || v?.theme || board?.entries.find((e) => e.id === m.id)?.theme?.id || "";
+    const item: NotYet = {
       id: m.id,
-      // The claim's own words when the board gives them, else its label, else its id: nothing is made up.
-      name: m.statement?.trim() ? claimText({ statement: m.statement }) : m.label?.trim() || m.id,
+      // The claim's own words when the board or its version gives them, else its label, else its id: nothing is made up.
+      name: statement ? claimText({ statement }) : m.label?.trim() || m.id,
       ...splitReason(m.reason),
-    })),
-    offBoard: all.filter((m) => current.has(m.id)),
+    };
+    groups.set(theme, [...(groups.get(theme) ?? []), item]);
+  }
+  const order = [...THEME_ORDER, ...[...groups.keys()].filter((t) => !THEME_ORDER.includes(t))];
+  return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? (t || "Other claims") }, claims: groups.get(t)! }));
+}
+
+/**
+ * What /principles draws, each claim exactly once: a claim on the board's
+ * `missing` list is only under "Not scored yet", never also a scorecard or a
+ * reading; every other current claim is a scorecard (forward) or a reading
+ * (tracker, slow).
+ */
+export function libraryView(versions: LibraryVersion[], board: LibraryBoard | null) {
+  const missingIds = new Set((board?.missing ?? []).map((m) => m?.id).filter((x): x is string => typeof x === "string"));
+  const groups = claimsByTheme(versions, board)
+    .map((g) => ({ ...g, claims: g.claims.filter((c) => !missingIds.has(c.v.id)) }))
+    .filter((g) => g.claims.length > 0);
+  const all = groups.flatMap((g) => g.claims);
+  return {
+    all,
+    scored: groups.map((g) => ({ ...g, claims: g.claims.filter((c) => c.v.kind === "forward") })).filter((g) => g.claims.length > 0),
+    watched: all.filter((c) => c.v.kind !== "forward"),
+    notYet: missingClaims(versions, board),
   };
 }
 

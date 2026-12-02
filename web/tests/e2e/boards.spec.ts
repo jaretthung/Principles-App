@@ -83,6 +83,8 @@ test.describe("principles", () => {
 
   test("a claim whose history isn't filled in yet is listed as not scored, with the short series behind a disclosure", async ({ page }) => {
     await page.goto("/principles");
+    // Grouped under its theme, in the board's words for it.
+    await expect(page.getByTestId("not-yet-theme").locator("h3")).toHaveText(["Rates and the Fed"]);
     const item = page.getByTestId("library-not-yet").locator("[data-claim=real_yields_up_gold_down]");
     await expect(item).toContainText("Claim: After a sharp rise in real yields, gold falls over the following month.");
     await expect(item.getByTestId("not-yet-reason")).toHaveText("Not scored yet: history not backfilled yet.");
