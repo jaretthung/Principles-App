@@ -18,10 +18,15 @@ from .universe import COMMODITIES, INDUSTRY_FUNDS, SECTOR_FUNDS, UNIVERSE
 
 VERSION = "industries/4"     # /2 adds score, se, typical_move, per_typical, closes_60, drivers_today, ratio levels and text;
                              # /3 adds beta_within_2se to each sensitivity; /4 adds driver_moves, typical_text,
-                             # closes_60_text and each fund's closes_60_gaps
+                             # closes_60_text, score_text and each fund's closes_60_gaps
 # What industries/4 added, board level (also in `units`) and per fund.
-V4_BOARD = {"driver_moves", "typical_text", "closes_60_text"}
+V4_BOARD = {"driver_moves", "typical_text", "closes_60_text", "score_text"}
 V4_FUND = {"closes_60_gaps"}
+# The units text industries/2 and /3 rows carry for the two keys whose meaning /4 changed (per_typical's size is
+# the board's typical move from /4 on): stored rows keep theirs, and the /3 fixture is written with these.
+UNITS_V3 = {"typical_move": "median absolute daily change of the driver on the fitted days, in the driver's unit",
+            "per_typical": ("% per typical daily move of that driver alone; drivers move together, so these do not "
+                            "add up across drivers")}
 LABEL = "measured co-movement, not cause"
 REFERENCE = "SPY"
 HORIZONS = {"d1": 1, "d5": 5, "d20": 20}
@@ -94,9 +99,13 @@ UNITS = {"ret": "%", "rel_spy": "pp", "y10": "% per +10 bp", "oil": "% per +1%",
                    "than this one, either direction. d5 and d20 changes overlap (neighbouring values share days), so "
                    "their history holds fewer independent values than its count"),
          "se": "HC1 standard error of beta; assumes independent days",
-         "typical_move": "median absolute daily change of the driver on the fitted days, in the driver's unit",
-         "per_typical": ("% per typical daily move of that driver alone; drivers move together, so these do not add "
-                         "up across drivers"),
+         "typical_move": ("median absolute daily change of the driver on this cell's fitted days (the days with both "
+                          "the fund's and the driver's change), in the driver's unit; not the size per_typical is for"),
+         "per_typical": ("% for a rise of the board's typical daily move of that driver over the window "
+                         "(driver_moves.<driver>.typical.<window>), from that driver alone, computed before rounding; "
+                         "not beta times typical_move, which is for the cell's own fitted days and can differ where "
+                         "the fund has fewer days than the driver; drivers move together, so these do not add up "
+                         "across drivers"),
          "drivers_today": ("each driver's latest published daily change, in the unit its beta uses; `stale` means it "
                            "is from an earlier day than the board"),
          "closes_60": "the fund's close on each of sessions_60 (null where none)",
@@ -298,6 +307,14 @@ CLOSES_60_TEXT = ("Each close is the fund's split- and dividend-adjusted close a
                   "a split or dividend on `since` whose history re-fetch failed: closes before `since` are on the old "
                   "basis, and the step from the close before `since` to the close on it includes the split or the "
                   "dividend, not only the market's move.")
+# The percentile's legend for a reader (the planner, 2026-12-03): what fund.score.<horizon>.percentile is, in words
+# the page prints as stored, with no z; the page draws a rarity mark from the stored percentile and count, never
+# from n_as_extreme ÷ n_history.
+SCORE_TEXT = ("Each percentile compares the fund's change over that many sessions with its earlier changes of the "
+              "same length, up to the last 2,520 of them: it is the share of those earlier changes that were closer "
+              "to their median than this one, in either direction, with a tie counted as half. Changes over 5 and "
+              "20 sessions share days with their neighbours, and their history holds fewer separate moves than its "
+              "count.")
 GAP_BEFORE_FIRST = "before the fund's first stored close"
 GAP_NONE = "no stored close"
 # Each driver's reader unit and decimals: the glance strip's unit for its change (display.UNITS), and the factor
@@ -432,6 +449,7 @@ def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None =
     return {"asof": str(day.date()), "pack_hash": pack_hash, "version": VERSION, "label": LABEL,
             "funds": rows, "ratios": ratios, "units": UNITS, "missing": missing, "drivers_today": today,
             "driver_moves": moves, "typical_text": TYPICAL_TEXT, "closes_60_text": CLOSES_60_TEXT,
+            "score_text": SCORE_TEXT,
             "sessions_60": [str(d.date()) for d in p.dates[max(0, i - CLOSES_N + 1):i + 1]],
             "sessions_250": [str(d.date()) for d in p.dates[max(0, i - RATIO_YEAR + 1):i + 1]],
             "read_as_note": READ_AS_NOTE, "r2_negligible_below": R2_NEGLIGIBLE}

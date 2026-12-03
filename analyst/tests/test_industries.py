@@ -366,7 +366,7 @@ V2_FUND = {"score", "closes_60", "closes_60_gaps"}                  # closes_60_
 V2_SENS = {"se", "typical_move", "per_typical", "beta_within_2se"}   # beta_within_2se since /3
 V2_RATIO = {"levels_1y", "read_as", "also_moves_with"}
 V2_BOARD = {"drivers_today", "sessions_60", "sessions_250", "read_as_note", "r2_negligible_below",
-            "driver_moves", "typical_text", "closes_60_text"}                 # the last three since /4
+            "driver_moves", "typical_text", "closes_60_text", "score_text"}   # the last four since /4
 
 
 def test_every_industries_1_number_is_unchanged():
@@ -708,7 +708,36 @@ def test_the_driver_view_sentences_say_co_movement_not_cause():
 
     from test_code_written_text import CAUSAL
 
-    for text in (industries.TYPICAL_TEXT, industries.CLOSES_60_TEXT):
+    for text in (industries.TYPICAL_TEXT, industries.CLOSES_60_TEXT, industries.SCORE_TEXT):
         words = re.sub(r"`[^`]+`", "", text)
         assert not CAUSAL.search(words), CAUSAL.search(words)
     assert "median" in industries.TYPICAL_TEXT and "rose" in industries.TYPICAL_TEXT
+
+
+def test_the_percentile_legend_says_what_is_stored_without_z(board_world):
+    """score_text (the planner, 2026-12-03): the stored percentile in words, printable verbatim; no z, no key names.
+    Its numbers are the scoring's own (robust.score's 2520 prior changes, ties counted half), checked on a cell."""
+    import inspect
+    import re
+
+    from mca.stats import robust
+
+    t = industries.SCORE_TEXT
+    assert not re.search(r"\bz\b|_|`", t) and "2,520" in t and "tie counted as half" in t
+    assert inspect.signature(robust.score).parameters["pct_lookback"].default == 2520
+    b = industries.board(board_world, board_world.dates[-1], "a" * 64)
+    assert b["score_text"] == t and "score_text" not in b["units"]
+    x = next(r for r in b["funds"] if r["score"]["d1"]["percentile"] is not None)["score"]["d1"]
+    assert 0 <= x["percentile"] <= 1 and x["n_history"] <= 2520
+
+
+def test_the_units_text_does_not_pair_typical_move_with_per_typical():
+    """industries/4 (the reviewer's nit, the planner, 2026-12-03): per_typical is for the board's typical move, so the
+    units text names driver_moves and says beta times typical_move is not it; typical_move's says it is not the size
+    per_typical is for. Stored /2 and /3 rows keep their text (UNITS_V3, which the /3 fixture is written with)."""
+    u = industries.UNITS
+    assert "driver_moves" in u["per_typical"] and "not beta times typical_move" in u["per_typical"]
+    assert "not the size per_typical is for" in u["typical_move"]
+    assert "do not add up across drivers" in u["per_typical"]
+    assert set(industries.UNITS_V3) == {"typical_move", "per_typical"}
+    assert all(industries.UNITS_V3[k] != u[k] for k in industries.UNITS_V3)
