@@ -6,6 +6,11 @@ import { SIDES_RELEASE } from "@/lib/library";
 
 import { shownStrings, stringsIn, idLike, type Shown } from "./source-scan";
 
+// The release figure's one name is "simple stand-in" ("the stand-in"): never a forecast, in any words a reader sees.
+// "…, not a consensus forecast" as the contrast is fine.
+const standInForecast = (strings: Shown[]) =>
+  strings.filter((s) => (s.child || !idLike(s.text)) && /\bstand-ins? forecasts?\b/i.test(s.text)).map((s) => `${s.at}: ${s.text.trim()}`);
+
 const claimWords = (strings: Shown[]) =>
   strings.filter((s) => (s.child || !idLike(s.text)) && /\bclaims?\b/i.test(s.text.replace(/\bjobless claims\b/gi, "")))
     .map((s) => `${s.at}: ${s.text.trim()}`);
@@ -29,6 +34,18 @@ describe("wording the front end owns", () => {
     // Ids and URL pieces stay exempt.
     for (const id of ["claim", "?claim=", "claim_id", "claims-up"]) expect(idLike(id), id).toBe(true);
     expect(idLike("Claim")).toBe(false);
+  });
+
+  it("no string a page could show calls the stand-in a forecast", async () => {
+    const strings = await shownStrings();
+    expect(strings.some((s) => s.text.includes("simple stand-in, not a consensus forecast"))).toBe(true);
+    expect(standInForecast(strings)).toEqual([]);
+    // The guard catches it in a constant, a template and a child; the contrast alone passes.
+    const src = `export const A = "read against the stand-in forecast";
+      export const B = (v: string) => \`against a stand-in forecast of \${v}\`;
+      export const C = () => <p>Read against a stand-in forecast</p>;
+      export const D = "a simple stand-in, not a consensus forecast";`;
+    expect(standInForecast(await stringsIn(src, "probe.tsx")).length).toBe(3);
   });
 
   it("the sides sentence, as ruled", () => {

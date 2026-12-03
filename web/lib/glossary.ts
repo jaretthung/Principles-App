@@ -96,8 +96,8 @@ const ENTRIES: readonly GlossaryEntry[] = [
   },
   {
     id: "surprise", name: "Surprise", aliases: ["naive proxy"], method: true, on: ["day", "principles"],
-    short: "How far a release came in from a simple stand-in forecast, not economists’ consensus, counted in the size of its usual miss.",
-    read: "A surprise measures the gap to the stand-in only, not what markets expected. 1 means a miss of the usual size; a principle’s test wording calls the stand-in a naive proxy.",
+    short: "How far a release came in from a simple stand-in, not economists’ consensus, counted in the size of its usual miss.",
+    read: "A surprise measures the gap to the stand-in only, not what markets expected. The stand-in is the previous first print for a level and the mean of the last 3 first prints for a change (older days call it a naive proxy); 1 means a miss of the usual size.",
     caveat: "A surprise measures the gap to the stand-in only, not what markets expected.",
   },
   {

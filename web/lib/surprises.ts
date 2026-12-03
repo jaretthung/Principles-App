@@ -148,7 +148,7 @@ export function surpriseRow(i: SurpriseItem, history: History | null): SurpriseR
   const beyond: -1 | 0 | 1 = size === null || Math.abs(size) <= SIZE_SCALE ? 0 : size < 0 ? -1 : 1;
   const tone = size === null || Math.abs(size) < SIZE_COLOURED ? "neutral" : size > 0 ? "up" : "down";
 
-  const said = [`${i.name}: ${first} against a stand-in forecast of ${proxy}`];
+  const said = [`${i.name}: ${first} against a stand-in of ${proxy}`];
   if (diff && dir) said.push(`${diff} ${dir}`);
   else if (dir) said.push(dir);
   const sizeSaid = size === null ? capFirst(unsized!) : `${num(Math.abs(size), 1)} typical surprises${beyond ? ", past the drawn scale" : ""}`;
@@ -175,8 +175,13 @@ export const anyTicks = (rows: SurpriseRow[]) => rows.some((r) => r.kind === "it
 export const anyDrawn = (rows: SurpriseRow[]) => rows.some((r) => r.kind === "item" && (r.x !== null || r.ticks.length > 0));
 
 /** The band's legend, in the strip's words. */
+/**
+ * What a release is read against, after "a": the figure's one name, "simple stand-in", and never a forecast (the
+ * planner's rule; the stored note on new days says the same words, on old days "naive proxy, …").
+ */
+export const STAND_IN_NOTE = "simple stand-in, not a consensus forecast";
 /** Follows the word "Surprise", which opens the glossary entry: "Surprise is measured against …". */
-export const SURPRISE_BASIS = "is measured against a simple stand-in forecast, not a consensus forecast.";
+export const SURPRISE_BASIS = `is measured against a ${STAND_IN_NOTE}.`;
 /** The basis, then how the dots read: only where a dot or tick is drawn. */
 export const SURPRISE_LEGEND = `${SURPRISE_BASIS} Dot: today, in typical surprises `
   + "(1 = one typical surprise); blue above the stand-in, orange below, at 1 or more.";
@@ -193,5 +198,5 @@ export function basesDisagree(consensusWord: string | null | undefined, proxyWor
   return !!consensusWord && !!proxyWord && DIRECTIONS.includes(consensusWord) && DIRECTIONS.includes(proxyWord)
     && consensusWord !== proxyWord;
 }
-export const DISAGREE_TEXT = "The consensus and the stand-in forecast read this release different ways.";
+export const DISAGREE_TEXT = "The consensus and the stand-in read this release different ways.";
 

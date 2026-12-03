@@ -79,7 +79,7 @@ describe("surprises: one series as a row", () => {
     // 24 releases in the history, the last one today's: 23 ticks.
     expect(core.ticks).toHaveLength(23);
     expect(core.sentence).toBe(
-      "Core CPI, m/m: 0.39% against a stand-in forecast of 0.2%, 0.19% points above the proxy. 4.2 typical surprises, past the drawn scale.");
+      "Core CPI, m/m: 0.39% against a stand-in of 0.2%, 0.19% points above the proxy. 4.2 typical surprises, past the drawn scale.");
   });
 
   it("a size past ±4 sits at the end with a break, and the badge keeps the stored value", () => {
@@ -217,7 +217,7 @@ describe("the band with surprises", () => {
 
   it("each release: the consensus lead first, then one row per series against the proxy", () => {
     const cpi = text(rowHtml(html, "cpi-2026-02-25"));
-    expect(cpi).toMatch(/^.*Cooler than expected \(consensus 0\.6% for Core CPI, m\/m\) The consensus and the stand-in forecast read this release different ways\./);
+    expect(cpi).toMatch(/^.*Cooler than expected \(consensus 0\.6% for Core CPI, m\/m\) The consensus and the stand-in read this release different ways\./);
     expect(cpi).toContain("CPI, m/m 0.34%, stand-in 0.24%: 0.1% points above the proxy");
     expect(cpi).toContain("Core CPI, m/m 0.39%, stand-in 0.2%: 0.19% points above the proxy");
     // The old outcome line (first print and previous) is replaced; previous stays in the panel.
@@ -250,7 +250,7 @@ describe("the band with surprises", () => {
 
   it("the track is drawing only; each series is said in one sentence", () => {
     expect(html).toMatch(/<svg class="srow__svg" aria-hidden="true"/);
-    expect(html).toContain('<span class="visually-hidden">Initial jobless claims: 246,000 claims against a stand-in forecast of 203,510 claims, 42,490 claims above the proxy. 8.5 typical surprises, past the drawn scale.</span>');
+    expect(html).toContain('<span class="visually-hidden">Initial jobless claims: 246,000 claims against a stand-in of 203,510 claims, 42,490 claims above the proxy. 8.5 typical surprises, past the drawn scale.</span>');
   });
 
   it("a pack with no surprises keeps the release's outcome line and draws no legend", () => {
