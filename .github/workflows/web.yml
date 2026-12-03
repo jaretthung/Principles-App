@@ -75,31 +75,31 @@ jobs:
           [ "$tree" = "$p2tree" ] || plain "the tree is not the second parent's ($p2)"
           rel=$(gh api "repos/$REPO/compare/$p1...$p2" --jq .status) || plain "could not compare $p1 with $p2"
           case "$rel" in ahead|identical) ;; *) plain "the first parent $p1 is not in $p2 ($rel)";; esac
-          # A tier counts only as a real green run of it (the reviewer's F1): the newest completed check run of that
-          # name that was not skipped (a job skipped by its `if`, e.g. `web` at ready time, records a check run too),
-          # read back as an Actions job that succeeded with at least one step of its own succeeding. Anything else,
-          # an unreadable answer included, is not a pass, and the tier runs here.
+          # A tier counts only as a real green run of it (the reviewer's F1 and F1b): the newest completed check run of
+          # that name that was not skipped (a job skipped by its `if`, e.g. `web` at ready time, records a check run
+          # too), read back as an Actions job. The decision is web_merge_tiers.sh's, pinned by a table test
+          # (analyst/tests/test_web_merge_tiers.py): only "pass" for both tiers skips, and anything else, an unreadable
+          # answer or an unexpected action included, runs the cheap tier and the PR e2e set here.
           last() {
-            local id
+            local id job
             id=$(gh api "repos/$REPO/commits/$p2/check-runs?check_name=$1" \
               --jq '[.check_runs[] | select(.status == "completed" and .conclusion != "skipped")]
                     | sort_by(.completed_at) | last | if . == null then "" else .id end') || return 1
             [ -n "$id" ] || { echo "none"; return 0; }
-            gh api "repos/$REPO/actions/jobs/$id" \
-              --jq '([.steps[]? | select(.conclusion == "success" and .name != "Set up job" and .name != "Complete job")]
-                     | length) as $ran
-                    | if .conclusion == "success" and $ran > 0 then "success \(.html_url)"
-                      else "\(.conclusion // "unknown") (\($ran) steps ran) \(.html_url)" end'
+            job=$(gh api "repos/$REPO/actions/jobs/$id") || return 1
+            bash .github/scripts/web_merge_tiers.sh job <<<"$job"
           }
           web=$(last web) || web="unread"
           e2e=$(last e2e) || e2e="unread"
-          case "$web $e2e" in
-            success\ *\ success\ *)
-              line="Same tree as $p2, whose web (${web#success }) and e2e (${e2e#success }) checks passed; nothing re-run."
+          action=$(bash .github/scripts/web_merge_tiers.sh decide merge "$web" "$e2e") || action="unread"
+          case "$action" in
+            skip-all)
+              line="Same tree as $p2, whose web (${web#pass }) and e2e (${e2e#pass }) checks passed; nothing re-run."
               echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
               echo "skip=true" >> "$GITHUB_OUTPUT";;
             *)
-              echo "Merge of $p2 without both checks passed (web: $web; e2e: $e2e): the cheap tier and the e2e set run."
+              echo "Merge of $p2 without both checks passed (web: $web; e2e: $e2e; $action):" \
+                "the cheap tier and the e2e set run."
               echo "e2e=true" >> "$GITHUB_OUTPUT";;
           esac
       - if: steps.merge.outputs.skip != 'true'
