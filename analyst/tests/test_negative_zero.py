@@ -294,3 +294,36 @@ def test_no_web_fixture_holds_a_negative_zero_but_the_frozen_older_pack():
     assert list(_negative_zeros(json.loads('{"a": -0e0}'))) == [("a",)]
     found = {p.name: list(_negative_zeros(json.loads(p.read_text()))) for p in sorted(FIXTURES.glob("*.json"))}
     assert len(found) > 20 and {k: v for k, v in found.items() if v} == FROZEN
+
+
+# ---------------------------------------------------------------- a null pack_hash matches nothing
+
+
+def test_a_send_heads_null_pack_hash_is_never_stored_where_a_reuse_or_paid_check_could_match_it(panel, plants):
+    """The head's pack_hash is the stored one, or null for a pack that is not stored (a manual --pack send). It is
+    written to the run's report file only: no usage entry, reserved or settled, carries a pack_hash, so two nulls are
+    never compared, and the kept/paid decisions read the day's stored hash, never the head (the planner, 2026-12-03)."""
+    from mca.brief import send
+
+    pack = run_day(panel, plants.chip_crash).data_pack()
+    no_cards = {**pack, "cards": []}
+    assert send.run(None, no_cards, pack_hash=None)["pack_hash"] is None
+    assert send.run(None, no_cards, pack_hash="sha256:" + "d" * 64)["pack_hash"] == "sha256:" + "d" * 64
+    head = {"date": pack["date"], "model": "m", "pack_hash": None, "estimate": {"low": 0.1, "high": 0.2}}
+    result = {**head, "sent": False}
+    for entry in (nightly.reservation_entry("2026-12-03T23:30:00Z", head, "r1"),
+                  nightly.usage_entry("model", "2026-12-03T23:30:00Z", result, run="manual"),
+                  nightly.usage_entry("code", "2026-12-03T23:30:00Z", result, reason="guard")):
+        assert "pack_hash" not in entry
+
+
+def test_a_day_with_no_stored_hash_is_refused_before_any_paid_call(tmp_path, panel, plants):
+    """The paid/kept decision reads the day's stored hash: with none, nothing is sent and nothing is reused."""
+    res = _complete(run_day(panel, plants.chip_crash))
+    s = st.CacheStore(tmp_path)
+    day = str(res.date.date())
+    s.save_day(res, "report")
+    (tmp_path / "results" / f"{day}.pack_hash").unlink()
+    out = nightly.run(s, day, _never, now="2026-12-02T23:30:00Z")
+    assert not out.get("sent") and "no stored pack_hash" in out["note"]
+    assert not (s.brief_state(day) or {}).get("rendered")
