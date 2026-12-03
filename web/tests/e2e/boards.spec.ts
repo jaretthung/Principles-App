@@ -305,6 +305,23 @@ test.describe("industries", () => {
     });
   }
 
+  test("on a phone the Returns unit sits in each header in plain sight, and each cell is still read with it", async ({ page }) => {
+    test.skip(test.info().project.name !== "mobile-320", "phone width only");
+    for (const [q, unit] of [["", "%"], ["?view=rel", "pp"]] as const) {
+      await page.goto(`/industries${q}`);
+      const table = page.getByTestId("returns-table");
+      for (const name of ["1 day", "5 days", "20 days", "Year to date"]) {
+        const th = table.locator("thead th").filter({ hasText: name });
+        await expect(th.locator(".funds__unit--narrow")).toBeVisible();
+        await expect(th.locator(".funds__unit--narrow")).toHaveText(unit);
+      }
+      // The unit leaves the cell's face (its box is clipped to a pixel), not its accessible text.
+      const cell = table.locator("tr[data-ticker=XLC] td").first();
+      expect(await cell.locator(".funds__u").evaluate((u) => u.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
+      expect(await cell.ariaSnapshot()).toMatch(new RegExp(`- cell "[+−-]\\d+\\.\\d\\d ?${unit}"`));
+    }
+  });
+
   test("both tables fit the screen on a phone: no sideways scroll at 390 and 320", async ({ page }) => {
     test.skip(test.info().project.name !== "mobile-320", "phone widths only");
     for (const width of [390, 320]) {

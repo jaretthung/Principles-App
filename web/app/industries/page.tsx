@@ -59,10 +59,12 @@ function SortHead({ k, q, unit }: { k: (typeof RETURN_KEYS)[number]; q: Query; u
   return (
     <th scope="col" className="n" aria-sort={on ? "descending" : undefined}>
       <Link href={queryHref(q, { sort: on ? null : k }, "#returns-title")} scroll={false} className="sort">
-        {RETURN_HEAD[k]}{on && <span aria-hidden="true"> ↓</span>}
+        {/* A no-break space keeps "1 day" whole in a narrow column; "Year to date" may wrap. */}
+        {RETURN_HEAD[k].replace(/^(\d+) /, "$1\u00a0")}{on && <span aria-hidden="true"> ↓</span>}
         <span className="visually-hidden">{on ? ", sorted largest first; select to undo" : ", select to sort largest first"}</span>
       </Link>
-      {/* On a phone the unit moves from each cell to here; a screen reader still hears it in each cell. */}
+      {/* On a phone the unit moves from each cell to its own line here, as the sensitivities' units sit under their
+          heads; a screen reader still hears it in each cell. One unit per column: the board gives one unit per view. */}
       {unit && <span className="funds__unit funds__unit--narrow" aria-hidden="true">{unit}</span>}
     </th>
   );
