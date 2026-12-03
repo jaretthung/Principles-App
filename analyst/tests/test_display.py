@@ -32,6 +32,26 @@ def test_the_pack_carries_a_display_section(pack):
     assert d["glance"]["window"] == display.WINDOW
 
 
+def test_each_glance_row_has_a_short_label_after_its_name(pack):
+    """The planner (2026-12-03): a short label per row for a narrow strip; `name` keeps the full one, and so does the
+    names book."""
+    rows = pack["display"]["glance"]["rows"]
+    assert [(r["id"], r["short"]) for r in rows] == [
+        ("SPY", "S&P 500"), ("QQQ", "Nasdaq 100"), ("IWM", "Small caps"), ("RSP", "Equal weight"),
+        ("DGS2", "2-year yield"), ("DGS10", "10-year yield"), ("2s10s", "10y minus 2y"), ("UUP", "Dollar"),
+        ("HYG-IEF", "Credit"), ("USO", "Oil"), ("GLD", "Gold"), ("VIX", "VIX")]
+    assert all(list(r)[:3] == ["id", "name", "short"] for r in rows)
+    names = pack["display"]["names"]
+    assert all(names[r["id"]] == r["name"] for r in rows if r["id"] in names)
+
+
+def test_a_value_rounded_to_zero_is_never_stored_as_minus_zero():
+    for x, k in ((-0.00001, 4), (-0.0004, 3), (-0.0, 2)):
+        v = display._r(x, k)
+        assert v == 0.0 and str(v) == "0.0" and json.dumps(v) == "0.0"
+    assert display._r(-0.00051, 3) == -0.001 and display._r(float("nan")) is None and display._r(None) is None
+
+
 @pytest.mark.parametrize("explainers", [False, True])
 def test_display_changes_no_request_body(pack, explainers):
     old = _without(pack)

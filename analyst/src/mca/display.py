@@ -3,10 +3,13 @@
 The writer never sees it (writer.NOT_FOR_MODEL_TOP), and the brief's number and name checks leave it out
 (numbers.PAGE_ONLY), so a brief's request and its validation are the same with or without it.
 
-- `glance`: a fixed cross-asset set, one row each: its level and unit, the day's change in its own unit (% for a
-  fund, bp for a yield or the curve, points for VIX, percentage points for credit), and how unusual that change is
-  by the pack's yardstick (stats/robust.score): the robust z over the prior 252 values and the percentile of its
-  SIZE (its distance from the median, either direction) among up to the prior 2520. The page clamps z for drawing; the value stored is the raw one.
+- `glance`: a fixed cross-asset set, one row each: its name and `short` label (for a narrow strip), its level and
+  unit, the day's change in its own unit (% for a fund, bp for a yield or the curve, points for VIX, percentage
+  points for credit), and how unusual that change is by the pack's yardstick (stats/robust.score): the robust z over
+  the prior 252 values and the percentile of its SIZE (its distance from the median, either direction) among up to
+  the prior 2520. The page clamps z for drawing; the value stored is the raw one. A fund's `level` is its adjusted
+  close (Panel.close, adjusted for dividends and splits), not the quoted price, so it can differ from a quote
+  screen; its change is the same day's return.
   A FRED series is often not published by the run: such a row carries the date its value is for (`observed`) and
   `stale: true`. Credit is HYG's return minus IEF's (same day, long history), with the high-yield spread's level
   and its date as context.
@@ -27,7 +30,7 @@ from .data import fred
 from .panel import HISTORY_ONLY_SERIES, MACRO_SERIES, Panel
 from .stats import robust
 
-VERSION = "display/1"
+VERSION = "display/2"           # /2: each glance row has `short` (the planner, 2026-12-03)
 WINDOW = {"z": "robust z: the change minus the median, over 1.4826 × the median absolute deviation, of the "
                "prior 252 values",
           "percentile": "percentile of size: the share of up to the prior 2520 changes that were closer to "
@@ -40,6 +43,10 @@ GLANCE = [("SPY", "fund", "S&P 500 (SPY)"), ("QQQ", "fund", "Nasdaq 100 (QQQ)"),
           ("HYG-IEF", "credit", "Credit: high-yield bonds (HYG) minus Treasuries (IEF)"),
           ("USO", "fund", "Oil (USO)"), ("GLD", "fund", "Gold (GLD)"),
           ("VIX", "vix", "VIX (CBOE Volatility Index)")]
+# The strip's short label for each row (the planner, 2026-12-03); `name` stays the full one, and the names book uses it.
+SHORT = {"SPY": "S&P 500", "QQQ": "Nasdaq 100", "IWM": "Small caps", "RSP": "Equal weight", "DGS2": "2-year yield",
+         "DGS10": "10-year yield", "2s10s": "10y minus 2y", "UUP": "Dollar", "HYG-IEF": "Credit", "USO": "Oil",
+         "GLD": "Gold", "VIX": "VIX"}
 UNITS = {"fund": ("price", "%"), "yield": ("%", "bp"), "curve": ("% points", "bp"), "vix": ("index points", "points"),
          "credit": (None, "percentage points")}
 CREDIT_CONTEXT = "BAMLH0A0HYM2"
@@ -53,7 +60,8 @@ MARKET_SUBJECTS = {"market:breadth": "Market breadth", "market:equal_weight_gap"
 
 
 def _r(x, k: int = 4) -> float | None:
-    return round(float(x), k) if x is not None and np.isfinite(x) else None
+    """x to k dp; + 0.0 so a tiny negative that rounds to zero is stored as 0.0, never -0.0 (the planner, 2026-12-03)."""
+    return round(float(x), k) + 0.0 if x is not None and np.isfinite(x) else None
 
 
 def _scored(changes: pd.Series, at: pd.Timestamp) -> dict:
@@ -76,9 +84,9 @@ def _dated(s: pd.Series, asof: pd.Timestamp, kind: str) -> dict:
 
 def _row(p: Panel, rets: pd.DataFrame, asof: pd.Timestamp, rid: str, kind: str, name: str) -> dict:
     level_units, change_units = UNITS[kind]
-    out = {"id": rid, "name": name, "kind": kind, "level": None, "level_units": level_units, "change": None,
-           "change_units": change_units, "z": None, "percentile": None, "n_history": None, "n_as_extreme": None,
-           "history_since": None, "observed": None, "stale": None}
+    out = {"id": rid, "name": name, "short": SHORT[rid], "kind": kind, "level": None, "level_units": level_units,
+           "change": None, "change_units": change_units, "z": None, "percentile": None, "n_history": None,
+           "n_as_extreme": None, "history_since": None, "observed": None, "stale": None}
     if kind == "fund":
         if rid not in rets.columns or asof not in rets.index or not np.isfinite(rets.at[asof, rid]):
             return out | {"missing": f"no return for {asof.date()}"}

@@ -34,6 +34,10 @@ LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library.json"
 # The Industries & commodities page: the industry_board row for the latest fixture brief's day and pack_hash
 # (analyst/schema/library_and_sectors.md, C.2).
 INDUSTRIES_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "industries.json"
+# The latest fixture day rerun on a panel without that day's 10-year yield or RSP close: the glance strip's stale and
+# missing rows as they happen live (the planner, 2026-12-03). Regenerated with the others.
+STALE_MISSING_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "briefs-glance-stale-missing.json"
+STALE_ID, MISSING_ID = "DGS10", "RSP"
 # Hand-written brief_retimes rows (the front end's): each row retimed against its day's pack carries that day's
 # current pack_hash, which moves whenever the pack does, so it is rewritten here and never by hand.
 RETIMES = Path(__file__).resolve().parents[1] / "fixtures" / "brief-retimes.json"
@@ -158,26 +162,55 @@ def retimes_following(text: str, hashes: dict[str, str]) -> str:
     return out
 
 
+def brief_row(panel, d, i: int) -> dict:
+    """One briefs-table row for fixture day `d` (index `i` in sample.fixture_days), with the same synthetic 5-minute
+    timing attached as mca.brief.sample._packs."""
+    res = run_day(panel, d)
+    need = timing.tickers_needed(res.cards)
+    missing = (need[-1],) if str(d) == "2024-10-11" and need else ()
+    attach_timing(res, panel, intraday_sessions(panel, d, need, sample.GAP_SHARE[i], missing))
+    pack = res.data_pack()
+    return {
+        "date": res.date.date().isoformat(),
+        "status": "stats_only",
+        # Hashed once, here, as the analyst does when it saves a pack (briefs.pack_hash).
+        "pack_hash": pack_hash(pack),
+        "data_pack": pack,
+        "text_plain": render(res),
+    }
+
+
+def stale_missing_example(panel, plants, latest: str) -> dict:
+    """The latest fixture day rerun on the panel without that day's DGS10 value and RSP close, so the whole pack is
+    consistent with it: the glance strip's DGS10 row is stale (yesterday's value), its 2s10s row too (the curve needs
+    both yields on one date), and its RSP row missing."""
+    from dataclasses import replace
+
+    import pandas as pd
+
+    days = [str(pd.Timestamp(d).date()) for d in sample.fixture_days(plants)]
+    i = days.index(latest)
+    day = pd.Timestamp(latest)
+    macro, close = panel.macro.copy(), panel.close.copy()
+    macro.loc[day, STALE_ID] = float("nan")
+    close.loc[day, MISSING_ID] = float("nan")
+    row = brief_row(replace(panel, macro=macro, close=close), sample.fixture_days(plants)[i], i)
+    return {"synthetic": True,
+            "note": (f"Synthetic market. The fixture day {latest} rerun with no {STALE_ID} value and no {MISSING_ID} "
+                     f"close for that day, by web/scripts/make_fixtures.py. Three glance rows differ from briefs.json: "
+                     f"{STALE_ID} is stale (the prior day's value, stale true), 2s10s is stale too (the curve needs both "
+                     f"yields on one date, so it falls back with the 10-year), and {MISSING_ID} is missing (no return "
+                     f"for the day). The rest of the pack is computed on the same altered panel. Nothing here "
+                     f"describes real markets."),
+            "briefs": [row]}
+
+
 def main() -> None:
     # The analyst's sample days, with the same synthetic 5-minute timing attached as
     # mca.brief.sample._packs, so each pack equals the one its sample brief was rendered
     # from and hashes the same (analyst/fixtures/rendered-briefs.json).
     panel, plants = make_panel()
-    rows = []
-    for i, d in enumerate(sample.fixture_days(plants)):
-        res = run_day(panel, d)
-        need = timing.tickers_needed(res.cards)
-        missing = (need[-1],) if str(d) == "2024-10-11" and need else ()
-        attach_timing(res, panel, intraday_sessions(panel, d, need, sample.GAP_SHARE[i], missing))
-        pack = res.data_pack()
-        rows.append({
-            "date": res.date.date().isoformat(),
-            "status": "stats_only",
-            # Hashed once, here, as the analyst does when it saves a pack (briefs.pack_hash).
-            "pack_hash": pack_hash(pack),
-            "data_pack": pack,
-            "text_plain": render(res),
-        })
+    rows = [brief_row(panel, d, i) for i, d in enumerate(sample.fixture_days(plants))]
     rows.sort(key=lambda r: r["date"], reverse=True)
     OUT.write_text(json.dumps({"synthetic": True, "briefs": rows}, indent=1) + "\n")
     EARNINGS_OUT.write_text(json.dumps(earnings_example(panel, plants), indent=1) + "\n")
@@ -186,6 +219,7 @@ def main() -> None:
     LIBRARY_OUT.write_text(json.dumps(library_example(rows[0]), indent=1, ensure_ascii=False, default=str, allow_nan=False) + "\n")
     INDUSTRIES_OUT.write_text(json.dumps(industries_example(rows[0]), indent=1, ensure_ascii=False, allow_nan=False)
                               + "\n")
+    STALE_MISSING_OUT.write_text(json.dumps(stale_missing_example(panel, plants, rows[0]["date"]), indent=1) + "\n")
     RETIMES.write_text(retimes_following(RETIMES.read_text(), {r["date"]: r["pack_hash"] for r in rows}))
     for r in rows:
         ch = r["data_pack"]["chance"]

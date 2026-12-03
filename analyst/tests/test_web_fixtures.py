@@ -58,6 +58,7 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "V5_OUT", tmp_path / "rendered-briefs-v5.json")
     monkeypatch.setattr(mod, "LIBRARY_OUT", tmp_path / "library.json")
     monkeypatch.setattr(mod, "INDUSTRIES_OUT", tmp_path / "industries.json")
+    monkeypatch.setattr(mod, "STALE_MISSING_OUT", tmp_path / "briefs-glance-stale-missing.json")
     retimes = FIXTURE.parent / "brief-retimes.json"
     (tmp_path / "brief-retimes.json").write_text(retimes.read_text())
     monkeypatch.setattr(mod, "RETIMES", tmp_path / "brief-retimes.json")
@@ -67,6 +68,9 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
                       json.loads((tmp_path / "industries.json").read_text()), json.loads(FIXTURE.read_text()))
     _check_library(json.loads((FIXTURE.parent / "library.json").read_text()),
                    json.loads((tmp_path / "library.json").read_text()), json.loads(FIXTURE.read_text()))
+    _check_stale_missing(json.loads((FIXTURE.parent / "briefs-glance-stale-missing.json").read_text()),
+                         json.loads((tmp_path / "briefs-glance-stale-missing.json").read_text()),
+                         json.loads(FIXTURE.read_text()))
     v5_committed = json.loads((FIXTURE.parent / "rendered-briefs-v5.json").read_text())
     v5_fresh = json.loads((tmp_path / "rendered-briefs-v5.json").read_text())
     # Its pack hashes are over raw floats, like briefs.json's: each is checked for its form and against its own
@@ -189,6 +193,38 @@ def _check_industries(committed, fresh, briefs):
     assert any(s["too_few"] for s in sens) and any(not s["too_few"] for s in sens)
     assert any(f["ret"]["ytd"] is None for f in b["funds"])
     assert {m.get("ticker") or m.get("ratio") for m in b["missing"]} >= {"CPER", "XOP", "CPER/GLD"}
+
+
+def _check_stale_missing(committed, fresh, briefs):
+    """web/fixtures/briefs-glance-stale-missing.json: current, and the latest fixture day with exactly three glance
+    rows unlike briefs.json's: DGS10 and 2s10s stale (the prior day's value), RSP missing."""
+    row = committed["briefs"][0]
+    latest = max(briefs["briefs"], key=lambda b: b["date"])
+    assert row["date"] == latest["date"] and HASH.match(row["pack_hash"]) and row["pack_hash"] != latest["pack_hash"]
+    mine = {r["id"]: r for r in row["data_pack"]["display"]["glance"]["rows"]}
+    theirs = {r["id"]: r for r in latest["data_pack"]["display"]["glance"]["rows"]}
+    assert [i for i in mine if mine[i] != theirs[i]] == ["RSP", "DGS10", "2s10s"]
+    assert mine["RSP"]["missing"] == f"no return for {row['date']}" and mine["RSP"]["change"] is None
+    assert all(mine[i]["stale"] is True and mine[i]["observed"] < row["date"] for i in ("DGS10", "2s10s"))
+    _mask_hashes(committed)
+    _mask_hashes(fresh)
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, f"web/fixtures/briefs-glance-stale-missing.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+
+
+def test_the_no_display_sample_is_a_stripped_day_with_its_own_hash():
+    """web/fixtures/briefs-no-display.json is frozen on purpose (cut once, not regenerated): a fixture day without
+    `display`, as every stored day before 2026-12-02 looks, hashed as such a day is."""
+    from mca.brief import pack_hash
+
+    f = ROOT / "web" / "fixtures" / "briefs-no-display.json"
+    if not f.exists():
+        pytest.skip("no web/ on this branch")
+    d = json.loads(f.read_text())
+    (row,) = d["briefs"]
+    assert d["synthetic"] is True and "Frozen on purpose" in d["note"]
+    assert "display" not in row["data_pack"] and row["data_pack"]["cards"]
+    assert row["pack_hash"] == pack_hash(row["data_pack"])
 
 
 def _check_library(committed, fresh, briefs):

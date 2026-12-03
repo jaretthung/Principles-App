@@ -6,7 +6,7 @@
   {
    "case": "ordinary",
    "date": "2023-12-19",
-   "pack_hash": "sha256:a59e00dd2a6d1cea87f06169525000e32da7e0ced31f493f00a83d6758c21585",
+   "pack_hash": "sha256:59ccf86f9f1d2ac84ebcd0dc2116140bc57e3a131ff0926d6b4a7e17c6e8ea7e",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -200,7 +200,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:a59e00dd2a6d1cea87f06169525000e32da7e0ced31f493f00a83d6758c21585",
+    "pack_hash": "sha256:59ccf86f9f1d2ac84ebcd0dc2116140bc57e3a131ff0926d6b4a7e17c6e8ea7e",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -15845,7 +15845,7 @@
      "note": "no tracked release today"
     },
     "display": {
-     "version": "display/1",
+     "version": "display/2",
      "glance": {
       "window": {
        "z": "robust z: the change minus the median, over 1.4826 × the median absolute deviation, of the prior 252 values",
@@ -15855,6 +15855,7 @@
        {
         "id": "SPY",
         "name": "S&P 500 (SPY)",
+        "short": "S&P 500",
         "kind": "fund",
         "level": 81.6969,
         "level_units": "price",
@@ -15871,6 +15872,7 @@
        {
         "id": "QQQ",
         "name": "Nasdaq 100 (QQQ)",
+        "short": "Nasdaq 100",
         "kind": "fund",
         "level": 230.6414,
         "level_units": "price",
@@ -15887,6 +15889,7 @@
        {
         "id": "IWM",
         "name": "Small caps (IWM)",
+        "short": "Small caps",
         "kind": "fund",
         "level": 185.3895,
         "level_units": "price",
@@ -15903,6 +15906,7 @@
        {
         "id": "RSP",
         "name": "S&P 500 equal weight (RSP)",
+        "short": "Equal weight",
         "kind": "fund",
         "level": 200.5768,
         "level_units": "price",
@@ -15919,6 +15923,7 @@
        {
         "id": "DGS2",
         "name": "2-year Treasury yield",
+        "short": "2-year yield",
         "kind": "yield",
         "level": 5.4522,
         "level_units": "%",
@@ -15935,6 +15940,7 @@
        {
         "id": "DGS10",
         "name": "10-year Treasury yield",
+        "short": "10-year yield",
         "kind": "yield",
         "level": 6.0,
         "level_units": "%",
@@ -15951,6 +15957,7 @@
        {
         "id": "2s10s",
         "name": "10-year minus 2-year Treasury yield",
+        "short": "10y minus 2y",
         "kind": "curve",
         "level": 0.5478,
         "level_units": "% points",
@@ -15967,6 +15974,7 @@
        {
         "id": "UUP",
         "name": "US dollar (UUP)",
+        "short": "Dollar",
         "kind": "fund",
         "level": 116.3777,
         "level_units": "price",
@@ -15983,6 +15991,7 @@
        {
         "id": "HYG-IEF",
         "name": "Credit: high-yield bonds (HYG) minus Treasuries (IEF)",
+        "short": "Credit",
         "kind": "credit",
         "level": null,
         "level_units": null,
@@ -16007,6 +16016,7 @@
        {
         "id": "USO",
         "name": "Oil (USO)",
+        "short": "Oil",
         "kind": "fund",
         "level": 112.9464,
         "level_units": "price",
@@ -16023,6 +16033,7 @@
        {
         "id": "GLD",
         "name": "Gold (GLD)",
+        "short": "Gold",
         "kind": "fund",
         "level": 138.481,
         "level_units": "price",
@@ -16039,6 +16050,7 @@
        {
         "id": "VIX",
         "name": "VIX (CBOE Volatility Index)",
+        "short": "VIX",
         "kind": "vix",
         "level": 29.0941,
         "level_units": "index points",
@@ -16145,7 +16157,7 @@
   {
    "case": "guard",
    "date": "2023-12-19",
-   "pack_hash": "sha256:930be6dd9af2ef4f4aa2ee315184e0c5ac63845d2d8c46925d8bce8b7d094f59",
+   "pack_hash": "sha256:83ab883a2716d5926544789f652a9c5283afb21885082a0fa4078f8c1246ac5b",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -16339,7 +16351,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:930be6dd9af2ef4f4aa2ee315184e0c5ac63845d2d8c46925d8bce8b7d094f59",
+    "pack_hash": "sha256:83ab883a2716d5926544789f652a9c5283afb21885082a0fa4078f8c1246ac5b",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -32077,7 +32089,7 @@
      "note": "no tracked release today"
     },
     "display": {
-     "version": "display/1",
+     "version": "display/2",
      "glance": {
       "window": {
        "z": "robust z: the change minus the median, over 1.4826 × the median absolute deviation, of the prior 252 values",
@@ -32087,6 +32099,7 @@
        {
         "id": "SPY",
         "name": "S&P 500 (SPY)",
+        "short": "S&P 500",
         "kind": "fund",
         "level": 81.6969,
         "level_units": "price",
@@ -32103,6 +32116,7 @@
        {
         "id": "QQQ",
         "name": "Nasdaq 100 (QQQ)",
+        "short": "Nasdaq 100",
         "kind": "fund",
         "level": 230.6414,
         "level_units": "price",
@@ -32119,6 +32133,7 @@
        {
         "id": "IWM",
         "name": "Small caps (IWM)",
+        "short": "Small caps",
         "kind": "fund",
         "level": 185.3895,
         "level_units": "price",
@@ -32135,6 +32150,7 @@
        {
         "id": "RSP",
         "name": "S&P 500 equal weight (RSP)",
+        "short": "Equal weight",
         "kind": "fund",
         "level": 200.5768,
         "level_units": "price",
@@ -32151,6 +32167,7 @@
        {
         "id": "DGS2",
         "name": "2-year Treasury yield",
+        "short": "2-year yield",
         "kind": "yield",
         "level": 5.4522,
         "level_units": "%",
@@ -32167,6 +32184,7 @@
        {
         "id": "DGS10",
         "name": "10-year Treasury yield",
+        "short": "10-year yield",
         "kind": "yield",
         "level": 6.0,
         "level_units": "%",
@@ -32183,6 +32201,7 @@
        {
         "id": "2s10s",
         "name": "10-year minus 2-year Treasury yield",
+        "short": "10y minus 2y",
         "kind": "curve",
         "level": 0.5478,
         "level_units": "% points",
@@ -32199,6 +32218,7 @@
        {
         "id": "UUP",
         "name": "US dollar (UUP)",
+        "short": "Dollar",
         "kind": "fund",
         "level": 116.3777,
         "level_units": "price",
@@ -32215,6 +32235,7 @@
        {
         "id": "HYG-IEF",
         "name": "Credit: high-yield bonds (HYG) minus Treasuries (IEF)",
+        "short": "Credit",
         "kind": "credit",
         "level": null,
         "level_units": null,
@@ -32239,6 +32260,7 @@
        {
         "id": "USO",
         "name": "Oil (USO)",
+        "short": "Oil",
         "kind": "fund",
         "level": 112.9464,
         "level_units": "price",
@@ -32255,6 +32277,7 @@
        {
         "id": "GLD",
         "name": "Gold (GLD)",
+        "short": "Gold",
         "kind": "fund",
         "level": 138.481,
         "level_units": "price",
@@ -32271,6 +32294,7 @@
        {
         "id": "VIX",
         "name": "VIX (CBOE Volatility Index)",
+        "short": "VIX",
         "kind": "vix",
         "level": 29.0941,
         "level_units": "index points",
