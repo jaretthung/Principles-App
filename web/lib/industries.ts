@@ -6,7 +6,7 @@
  *
  * Pure: the read is in lib/boards-read.ts.
  */
-import { delta, mediumDate, num } from "./format";
+import { asExtremeCell, delta, mediumDate, num, share } from "./format";
 
 export const RETURN_KEYS = ["d1", "d5", "d20", "ytd"] as const;
 export type ReturnKey = (typeof RETURN_KEYS)[number];
@@ -15,6 +15,10 @@ export type Driver = (typeof DRIVERS)[number];
 export const WINDOWS = ["w250", "w60"] as const;
 export type Window = (typeof WINDOWS)[number];
 export const GROUPS = ["sector", "industry", "commodity"] as const;
+/** The horizons the board scores (industries/2 on): year to date has no score. */
+export const SCORED_KEYS = ["d1", "d5", "d20"] as const;
+export type ScoredKey = (typeof SCORED_KEYS)[number];
+export const isScored = (k: ReturnKey): k is ScoredKey => (SCORED_KEYS as readonly string[]).includes(k);
 
 export interface Sens {
   beta: number | null;
@@ -35,6 +39,18 @@ export interface Fund {
   sens?: Partial<Record<Window, Partial<Record<Driver, Sens>>>> | null;
   basis_stale?: { since?: string | null; reason?: string | null } | null;
   missing?: { field: string; reason: string }[] | null;
+  /** industries/2: the glance strip's yardstick on each horizon's change (units.score says what it is). */
+  score?: Partial<Record<ScoredKey, Score | null>> | null;
+  /** industries/2: the close on each of the board's sessions_60, null where none. */
+  closes_60?: (number | null)[] | null;
+}
+/** One horizon's score as stored: the change's percentile of size around its median, and its history. */
+export interface Score {
+  z?: number | null;
+  percentile: number | null;
+  n_history: number;
+  n_as_extreme?: number | null;
+  history_since?: string | null;
 }
 export interface Ratio { id: string; label: string; level: number | null; chg_20d: number | null; pctile_1y: number | null; n: number | null }
 export interface IndustryBoard {
@@ -130,13 +146,14 @@ export function windowText(b: IndustryBoard, w: Window): string {
 /** An r² threshold as a percent of the fund's daily moves: 0.02 is "2". */
 export const r2Percent = (x: number) => String(Number((x * 100).toFixed(1)));
 
-export type View = "abs" | "rel";
+/** Own return, against the S&P 500, or how unusual each move is for its fund (industries/2 on). */
+export type View = "abs" | "rel" | "unusual";
 export interface Query { view: View; sort: ReturnKey | null; window: Window }
 
 /** The page's toggles from the URL; anything unknown is the default. */
 export function readQuery(sp: { view?: string; sort?: string; window?: string }): Query {
   return {
-    view: sp.view === "rel" ? "rel" : "abs",
+    view: sp.view === "rel" || sp.view === "unusual" ? sp.view : "abs",
     sort: (RETURN_KEYS as readonly string[]).includes(sp.sort ?? "") ? (sp.sort as ReturnKey) : null,
     window: sp.window === "60" ? "w60" : "w250",
   };
@@ -146,17 +163,26 @@ export function readQuery(sp: { view?: string; sort?: string; window?: string })
 export function queryHref(q: Query, change: Partial<Query>, hash = ""): string {
   const n = { ...q, ...change };
   const p = new URLSearchParams();
-  if (n.view === "rel") p.set("view", "rel");
+  if (n.view !== "abs") p.set("view", n.view);
   if (n.sort) p.set("sort", n.sort);
   if (n.window === "w60") p.set("window", "60");
   const s = p.toString();
   return `/industries${s ? `?${s}` : ""}${hash}`;
 }
 
-/** Each group's funds, in the board's order or sorted by one return (largest first, missing last). */
+/**
+ * Each group's funds, in the board's order or sorted by one column, missing last: a return largest first; in the
+ * "How unusual" view the stored count of days as extreme, fewest first (ties keep the board's order). A fund on an
+ * old price basis is not ranked against current ones there: it sorts with the missing.
+ */
 export function grouped(funds: Fund[], q: Query): { group: string; funds: Fund[] }[] {
   const order = [...GROUPS, ...[...new Set(funds.map((f) => f.group))].filter((g) => !(GROUPS as readonly string[]).includes(g))];
-  const valueOf = (f: Fund) => (q.view === "rel" ? f.rel_spy : f.ret)[q.sort!];
+  const valueOf = (f: Fund) => {
+    if (q.view !== "unusual") return (q.view === "rel" ? f.rel_spy : f.ret)[q.sort!];
+    const k = q.sort!;
+    const c = isScored(k) && !f.basis_stale ? f.score?.[k]?.n_as_extreme : null;
+    return typeof c === "number" ? -c : null;
+  };
   return order
     .map((g) => {
       const list = funds.filter((f) => f.group === g);
@@ -285,4 +311,111 @@ export const listedMissing = (b: IndustryBoard) =>
 export function missingText(m: { ticker?: string; ratio?: string; reason: string }): string {
   const what = m.ticker ?? m.ratio ?? "";
   return `${what}: not shown tonight, ${m.reason.replace(/\.$/, "")}.`;
+}
+
+/* ---------------------------------------------------------------- how unusual (industries/2 on) */
+
+/** Whether the board stores a score for any fund: the "How unusual" view is offered only then. */
+export const hasScores = (b: IndustryBoard) => b.funds.some((f) => SCORED_KEYS.some((k) => !!f.score?.[k]));
+
+/**
+ * The history a column's counts share: the n most rows have (as the glance strip does it), whether every row with a
+ * count has that same n (only then can the counts be ranked), and its first day.
+ */
+export function columnHistory(funds: Fund[], k: ScoredKey): { n?: number; since?: string; rankable: boolean } {
+  const rows = funds.map((f) => f.score?.[k]).filter((s): s is Score => !!s && typeof s.n_history === "number" && s.n_history > 0);
+  const counts = new Map<number, number>();
+  for (const r of rows) counts.set(r.n_history, (counts.get(r.n_history) ?? 0) + 1);
+  let n: number | undefined;
+  for (const [x, c] of counts) if (n === undefined || c > (counts.get(n) ?? 0)) n = x;
+  const since = rows.find((r) => r.n_history === n && r.history_since)?.history_since ?? undefined;
+  const counted = rows.filter((r) => typeof r.n_as_extreme === "number");
+  return { n, since, rankable: counted.length > 1 && counted.every((r) => r.n_history === n) };
+}
+
+/**
+ * The query the page draws: the "How unusual" view only on a board that stores scores (else Own return), and its
+ * sort only on a scored column whose counts share one history.
+ */
+export function shownQuery(q: Query, b: IndustryBoard): Query {
+  if (q.view !== "unusual") return q;
+  if (!hasScores(b)) return { ...q, view: "abs" };
+  const ok = q.sort !== null && isScored(q.sort) && columnHistory(b.funds, q.sort).rankable;
+  return ok ? q : { ...q, sort: null };
+}
+
+/** A count's cell, as the glance strip writes it: a bare count when its history is the column's, else "k of n". */
+export const unusualCell = (s: Score | null | undefined, n: number | undefined) =>
+  s ? asExtremeCell({ percentile: s.percentile, n_history: s.n_history, n_as_extreme: s.n_as_extreme ?? undefined }, n) : "n/a";
+
+/** The same count in a sentence, for a screen reader: "1,449 of the past 2,520 trading days (since 2015) moved at least as far". */
+export function unusualWords(s: Score | null | undefined): string {
+  const since = s?.history_since ? ` (since ${s.history_since.slice(0, 4)})` : "";
+  if (s && s.n_history && typeof s.n_as_extreme === "number") {
+    return `${num(s.n_as_extreme, 0)} of the past ${num(s.n_history, 0)} trading days${since} moved at least as far, up or down`;
+  }
+  // No stored count: the strip's own fallback, the stored share, floored.
+  if (s && s.n_history && typeof s.percentile === "number" && Number.isFinite(s.percentile)) {
+    return `bigger than ${share(s.percentile)} of the past ${num(s.n_history, 0)} trading days${since}, up or down`;
+  }
+  return "how unusual: not available";
+}
+
+/** The d5/d20 caveat in units.score, in a reader's words. */
+export const OVERLAP_TEXT = "5- and 20-day changes overlap from one day to the next, so their history holds fewer separate moves than its count.";
+export const UNRANKED_TEXT = "The funds’ histories differ in length, so the counts cannot be ranked.";
+
+/* ---------------------------------------------------------------- 60-session line (industries/2 on) */
+
+/** "Sep 11" (with the year when the two ends fall in different years). */
+const dayText = (iso: string, withYear: boolean) =>
+  new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
+
+/** The column's dates, from the board's stored first and last of sessions_60: "Sep 11 – Dec 3". */
+export function sessionsRange(b: IndustryBoard): string | null {
+  const s = b.sessions_60;
+  if (!Array.isArray(s) || s.length < 2) return null;
+  const [a, z] = [s[0]!, s[s.length - 1]!];
+  const years = a.slice(0, 4) !== z.slice(0, 4);
+  return `${dayText(a, years)} – ${dayText(z, years)}`;
+}
+
+/** Whether the board carries the closes to draw: sessions_60 and at least one fund's closes_60. */
+export const hasCloses = (b: IndustryBoard) =>
+  Array.isArray(b.sessions_60) && b.sessions_60.length >= 2 && b.funds.some((f) => Array.isArray(f.closes_60));
+
+/**
+ * A price line on its own scale: the fund's lowest close at the bottom of the box and its highest at the top, no zero
+ * line (a price is never near it), a missing close breaking the line, a flat run drawn across the middle. The last
+ * drawn point is returned for its dot.
+ */
+export function pricePath(closes: (number | null)[], w: number, h: number): { d: string; last: { x: number; y: number } | null } {
+  const ok = (v: number | null): v is number => typeof v === "number" && Number.isFinite(v);
+  const vals = closes.filter(ok);
+  if (vals.length < 2) return { d: "", last: null };
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const x = (i: number) => Number(((i / (closes.length - 1)) * w).toFixed(1));
+  const y = (v: number) => Number((hi === lo ? h / 2 : h - ((v - lo) / (hi - lo)) * h).toFixed(1));
+  let d = "", pen = false, last: { x: number; y: number } | null = null;
+  closes.forEach((v, i) => {
+    if (!ok(v)) { pen = false; return; }
+    d += `${pen ? "L" : "M"}${x(i)} ${y(v)}`;
+    pen = true;
+    last = { x: x(i), y: y(v) };
+  });
+  return { d, last };
+}
+
+/**
+ * The line in words, from two stored closes and their stored sessions: "Closes over the past 60 sessions: from 117.19
+ * on Sep 11, 2024 to 121.40 on Dec 3, 2024." A fund whose first close comes later says its own first date. Null when
+ * the closes don't line up with the sessions or fewer than two exist.
+ */
+export function closesWords(f: Fund, b: IndustryBoard): string | null {
+  const s = b.sessions_60, c = f.closes_60;
+  if (!Array.isArray(s) || !Array.isArray(c) || c.length !== s.length) return null;
+  const idx = c.flatMap((v, i) => (typeof v === "number" && Number.isFinite(v) ? [i] : []));
+  if (idx.length < 2) return null;
+  const [i, j] = [idx[0]!, idx[idx.length - 1]!];
+  return `Closes over the past ${num(s.length, 0)} sessions: from ${num(c[i], 2)} on ${mediumDate(s[i]!)} to ${num(c[j], 2)} on ${mediumDate(s[j]!)}.`;
 }

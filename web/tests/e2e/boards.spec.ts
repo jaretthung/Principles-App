@@ -3,6 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import ind from "../../fixtures/industries.json" with { type: "json" };
 import lib from "../../fixtures/library.json" with { type: "json" };
+import { asExtremeNote, num } from "../../lib/format";
+import { withUnit } from "../../lib/industries";
 
 // The principles library and the industries board, from fixtures/library.json
 // and fixtures/industries.json (synthetic). Tonight's board is 2024-12-03:
@@ -24,6 +26,24 @@ const industryBoard = ind.industry_board[0]!.board as unknown as {
   funds: { ticker: string; sens: Record<"w250" | "w60", Record<string, SensCell>> }[]; sessions_250: string[]; sessions_60: string[];
 };
 const sensCells = (w: "w250" | "w60") => industryBoard.funds.flatMap((f) => Object.values(f.sens[w]));
+/** The Returns table's "How unusual" figures and 60-session column: the stored counts and returns, and the head's dates. */
+type ScoreCell = { n_history: number; n_as_extreme: number; history_since: string };
+const scoredFund = (t: string) =>
+  (industryBoard.funds as unknown as { ticker: string; ret: Record<"d1", number>; score: Record<"d1" | "d5" | "d20", ScoreCell> }[])
+    .find((f) => f.ticker === t)!;
+const UNUSUAL = (() => {
+  const xlc = scoredFund("XLC"), hack = scoredFund("HACK");
+  const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const s = industryBoard.sessions_60;
+  return {
+    xlc: [num(xlc.score.d1.n_as_extreme, 0), withUnit(xlc.ret.d1, "%")] as const,
+    hack: `${num(hack.score.d1.n_as_extreme, 0)} of ${num(hack.score.d1.n_history, 0)}`,
+    note: asExtremeNote(xlc.score.d1.n_history, xlc.score.d1.history_since),
+    days: num(xlc.score.d1.n_history, 0),
+    range: `${day(s[0]!)} – ${day(s[s.length - 1]!)}`,
+    funds: industryBoard.funds.length,
+  };
+})();
 const tooFewTicker = industryBoard.funds.find((f) => Object.values(f.sens.w250).some((s) => s.too_few))!.ticker;
 
 // The library's facts, read from the fixture rather than copied: one place per claim. A regenerated library.json moves
@@ -51,7 +71,7 @@ const CPI = (() => {
       + `95% range ${pct(h.ci95[0])} to ${pct(h.ci95[1])}%. Base rate ${base}.`,
     marks: { dot: h.hit_rate * 100, tick: h.base_rate * 100, ci95: h.ci95[0] * 100 },
     count: `${h.hits} of ${h.n} cases went the expected way (${pct(h.hit_rate)}%). Base rate: ${pct(h.base_rate)}% of ${h.base_n} ${h.base_label}.`,
-    p: `History: p = ${p.toFixed(3)} against the base rate.`,
+    p: `History: p = ${p < 0.001 ? "< 0.001" : num(p, 3)} against the base rate.`,
     since: `Since added ${e.since_added!.n} cases, too few for a rate`,
     side: `expected: ${e.expect_words}`,
     cases: { history: h.outcomes!.length, since: e.since_added!.outcomes!.length },
@@ -60,7 +80,7 @@ const CPI = (() => {
 /** claims_up_2y_down's condition reading at tonight's close, by its stored label. */
 const CLAIMS_READING = (() => {
   const r = libEntry("claims_up_2y_down").today_reading![0]!;
-  return `At this close, ${r.label}: ${r.value!.toFixed(2)}.`;
+  return `At this close, ${r.label}: ${num(r.value, 2)}.`;
 })();
 
 async function noSideScroll(page: Page) {
@@ -344,6 +364,58 @@ test.describe("industries", () => {
     });
   }
 
+  test("how unusual: reached by a click, keeping the window and the place on the page; counts with their returns, no z", async ({ page }) => {
+    await page.goto("/industries?window=60");
+    const returns = page.getByTestId("returns");
+    await page.locator("#returns-title").scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, 120));
+    const top = await page.locator("#returns-title").evaluate((h) => h.getBoundingClientRect().top);
+    await returns.getByRole("link", { name: "How unusual" }).click();
+    await expect(page).toHaveURL(/\/industries\?view=unusual&window=60#returns-title$/);
+    const table = page.getByTestId("returns-table");
+    await expect(table).toHaveAttribute("data-view", "unusual");
+    expect(Math.abs((await page.locator("#returns-title").evaluate((h) => h.getBoundingClientRect().top)) - top)).toBeLessThanOrEqual(2);
+    // The sensitivities keep their window.
+    await expect(page.getByTestId("sens-table")).toHaveAttribute("data-window", "w60");
+
+    // Seen: the count, its return under it; heard: the same two in a sentence.
+    const xlc = table.locator("tr[data-ticker=XLC] [data-testid=unusual-cell]").first();
+    await expect(xlc.locator("[aria-hidden=true]")).toHaveText(`${UNUSUAL.xlc[0]}${UNUSUAL.xlc[1]}`);
+    await expect(xlc.locator(".visually-hidden")).toContainText(`${UNUSUAL.xlc[1]}; ${UNUSUAL.xlc[0]} of the past ${UNUSUAL.days} trading days`);
+    await expect(table.locator("tr[data-ticker=HACK] [data-testid=unusual-cell]").first()).toContainText(UNUSUAL.hack);
+    await expect(table.locator("thead th").filter({ hasText: "Year to date" })).toHaveCount(0);
+    await expect(returns).toContainText("Year to date is not scored.");
+    await expect(returns.getByTestId("unusual-note")).toHaveText(UNUSUAL.note);
+    await expect(returns.getByTestId("overlap-note")).toBeVisible();
+    // HACK's shorter history: the counts are not ranked, and no head offers it.
+    await expect(returns.getByTestId("unranked-note")).toBeVisible();
+    await expect(table.locator("thead a.sort")).toHaveCount(0);
+    expect(await returns.innerText()).not.toMatch(/Robust z|\bz [+−-]\d/);
+
+    // Back through the window toggle below: the view stays.
+    await page.getByTestId("sensitivities").getByRole("link", { name: /^Past year/ }).click();
+    await expect(page).toHaveURL(/\/industries\?view=unusual#sens-title$/);
+    await expect(table).toHaveAttribute("data-view", "unusual");
+    await noSideScroll(page);
+    await expectNoA11yViolations(page);
+  });
+
+  test("each fund's 60 closes: a line at desktop widths, its dates in the head; not drawn on a phone", async ({ page }) => {
+    await page.goto("/industries");
+    const head = page.getByTestId("spark-head");
+    if (test.info().project.name === "mobile-320") {
+      await expect(head).toBeHidden();
+      await expect(page.getByTestId("fund-spark").first()).toBeHidden();
+      await expect(page.getByTestId("spark-note")).toBeHidden();
+      return;
+    }
+    await expect(head).toContainText(UNUSUAL.range);
+    await expect(page.getByTestId("fund-spark").locator("svg path")).toHaveCount(UNUSUAL.funds);
+    await expect(page.getByTestId("fund-spark").first()).toContainText("Closes over the past 60 sessions: from ");
+    await expect(page.locator("tr[data-ticker=KRE] [data-testid=fund-spark]")).toHaveAttribute("data-stale", "");
+    await expect(page.getByTestId("spark-note")).toHaveText("Each line is on its own scale: read its shape, not its height against another row’s.");
+  });
+
   test("on a phone the Returns unit sits in each header in plain sight, and each cell is still read with it", async ({ page }) => {
     test.skip(test.info().project.name !== "mobile-320", "phone width only");
     for (const [q, unit] of [["", "%"], ["?view=rel", "pp"]] as const) {
@@ -365,7 +437,7 @@ test.describe("industries", () => {
     test.skip(test.info().project.name !== "mobile-320", "phone widths only");
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 720 });
-      for (const q of ["", "?view=rel&window=60"]) {
+      for (const q of ["", "?view=rel&window=60", "?view=unusual"]) {
         await page.goto(`/industries${q}`);
         for (const id of ["returns-table", "sens-table"]) {
           const [inner, box] = await page.getByTestId(id).evaluate((t) => [t.scrollWidth, t.parentElement!.clientWidth]);

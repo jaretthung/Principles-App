@@ -3,11 +3,12 @@ import Link from "next/link";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { readIndustries } from "@/lib/boards-read";
-import { longDate, num } from "@/lib/format";
+import { asExtremeNote, longDate, num } from "@/lib/format";
 import {
-  DRIVERS, GROUP_TEXT, LOW_R2, RETURN_HEAD, RETURN_KEYS, WINDOWS, basisText, betaText, fieldText, greyRule, grouped,
-  listedMissing, missingText, pctileText, queryHref, r2Percent, readQuery, sensState, sensWords, unitParts, unitWords, windowN, windowText,
-  withUnit, type Fund, type GreyRule, type IndustryBoard, type Query,
+  DRIVERS, GROUP_TEXT, LOW_R2, OVERLAP_TEXT, RETURN_HEAD, RETURN_KEYS, SCORED_KEYS, UNRANKED_TEXT, WINDOWS, basisText, betaText,
+  closesWords, columnHistory, fieldText, greyRule, grouped, hasCloses, hasScores, isScored, listedMissing, missingText, pctileText,
+  pricePath, queryHref, r2Percent, readQuery, sensState, sensWords, sessionsRange, shownQuery, unitParts, unitWords, unusualCell,
+  unusualWords, windowN, windowText, withUnit, type Fund, type GreyRule, type IndustryBoard, type Query, type ReturnKey,
 } from "@/lib/industries";
 import { ScrollBox } from "@/components/ScrollBox";
 import { sentenceStart } from "@/lib/library";
@@ -54,18 +55,31 @@ function Ratios({ board }: { board: IndustryBoard }) {
   );
 }
 
-function SortHead({ k, q, unit }: { k: (typeof RETURN_KEYS)[number]; q: Query; unit: string }) {
+/** A return column's head; in the "How unusual" view it says what the main figure is, and sorts only where the counts rank. */
+function SortHead({ k, q, unit, sortable }: { k: ReturnKey; q: Query; unit: string; sortable: boolean }) {
   const on = q.sort === k;
+  const unusual = q.view === "unusual";
+  // A no-break space keeps "1 day" whole in a narrow column; "Year to date" may wrap.
+  const name = RETURN_HEAD[k].replace(/^(\d+) /, "$1\u00a0");
+  const what = unusual ? "days as extreme" : null;
   return (
     <th scope="col" className="n" aria-sort={on ? "descending" : undefined}>
-      <Link href={queryHref(q, { sort: on ? null : k }, "#returns-title")} scroll={false} className="sort">
-        {/* A no-break space keeps "1 day" whole in a narrow column; "Year to date" may wrap. */}
-        {RETURN_HEAD[k].replace(/^(\d+) /, "$1\u00a0")}{on && <span aria-hidden="true"> ↓</span>}
-        <span className="visually-hidden">{on ? ", sorted largest first; select to undo" : ", select to sort largest first"}</span>
-      </Link>
+      {sortable ? (
+        <Link href={queryHref(q, { sort: on ? null : k }, "#returns-title")} scroll={false} className="sort">
+          {name}{on && <span aria-hidden="true"> ↓</span>}
+          <span className="visually-hidden">
+            {what ? `, ${what}` : ""}
+            {on ? ", sorted " : ", select to sort "}{unusual ? "most unusual first" : "largest first"}{on ? "; select to undo" : ""}
+          </span>
+        </Link>
+      ) : (
+        <>{name}{what && <span className="visually-hidden">, {what}</span>}</>
+      )}
+      {/* In the "How unusual" view, what the main figure is, under the head; the screen reader hears it with the name. */}
+      {what && <span className="funds__unit" aria-hidden="true">{what}</span>}
       {/* On a phone the unit moves from each cell to its own line here, as the sensitivities' units sit under their
           heads; a screen reader still hears it in each cell. One unit per column: the board gives one unit per view. */}
-      {unit && <span className="funds__unit funds__unit--narrow" aria-hidden="true">{unit}</span>}
+      {!unusual && unit && <span className="funds__unit funds__unit--narrow" aria-hidden="true">{unit}</span>}
     </th>
   );
 }
@@ -79,9 +93,67 @@ function NameCell({ f }: { f: Fund }) {
   );
 }
 
+const SPARK_W = 96, SPARK_H = 24;
+
+/** The fund's closes over the board's 60 sessions, on its own scale, in one ink; read aloud as two stored closes. */
+function SparkCell({ f, board }: { f: Fund; board: IndustryBoard }) {
+  const words = closesWords(f, board);
+  const { d, last } = words ? pricePath(f.closes_60!, SPARK_W, SPARK_H) : { d: "", last: null };
+  return (
+    <td className="funds__spark" data-testid="fund-spark" data-stale={f.basis_stale ? "" : undefined}>
+      {d && last ? (
+        <svg className="spark" viewBox={`-3 -3 ${SPARK_W + 6} ${SPARK_H + 6}`} width={SPARK_W + 6} height={SPARK_H + 6} aria-hidden="true" focusable="false">
+          <path d={d} />
+          <circle cx={last.x} cy={last.y} r="2.5" />
+        </svg>
+      ) : (
+        <span className="sens__few" aria-hidden="true">not available</span>
+      )}
+      <span className="visually-hidden">
+        {words ? `${words}${f.basis_stale ? " On an old price basis." : ""}` : "Closes over the past sessions: not available."}
+      </span>
+    </td>
+  );
+}
+
+/** One return cell: the stored return, or in the "How unusual" view the stored count with the return under it. */
+function ReturnCell({ f, k, q, unit, n }: { f: Fund; k: ReturnKey; q: Query; unit: string; n: number | undefined }) {
+  if (q.view !== "unusual") {
+    const x = (q.view === "rel" ? f.rel_spy : f.ret)[k];
+    const [fig, u] = unitParts(x, unit);
+    return (
+      <td className="n" data-sign={typeof x === "number" ? Math.sign(x) : undefined}>
+        {fig}{u && <span className="funds__u">{u}</span>}
+      </td>
+    );
+  }
+  const s = isScored(k) ? f.score?.[k] : null;
+  const ret = withUnit(f.ret[k], unit);
+  return (
+    <td className="n unusual" data-state={f.basis_stale ? "stale" : s ? undefined : "na"} data-testid="unusual-cell">
+      <span aria-hidden="true">
+        {unusualCell(s, n)}
+        <span className="unusual__ret">{ret}</span>
+      </span>
+      <span className="visually-hidden">{`${ret}; ${unusualWords(s)}${f.basis_stale ? "; on an old price basis" : ""}`}</span>
+    </td>
+  );
+}
+
 function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
   const groups = grouped(board.funds, q);
+  const unusual = q.view === "unusual";
   const unit = q.view === "rel" ? board.units.rel_spy : board.units.ret;
+  const scores = hasScores(board);
+  const spark = hasCloses(board);
+  const range = spark ? sessionsRange(board) : null;
+  const hist = new Map(SCORED_KEYS.map((k) => [k, columnHistory(board.funds, k)] as const));
+  const sortable = (k: ReturnKey) => !unusual || (isScored(k) && hist.get(k)!.rankable);
+  const unranked = unusual && SCORED_KEYS.some((k) => !hist.get(k)!.rankable);
+  const d1 = hist.get("d1")!;
+  // Year to date has no score: the "How unusual" view leaves its column out and says so once.
+  const keys: readonly ReturnKey[] = unusual ? SCORED_KEYS : RETURN_KEYS;
+  const cols = 1 + keys.length + (spark ? 1 : 0);
   const notes = board.funds.flatMap((f) => [
     ...(basisText(f) ? [`${f.label} (${f.ticker}): ${basisText(f)}`] : []),
     ...(f.missing ?? []).map((m) => `${f.label} (${f.ticker}), ${fieldText(m.field)}: ${m.reason}.`),
@@ -92,39 +164,54 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
       <Toggle label="Returns shown" options={[
         { href: queryHref(q, { view: "abs" }, "#returns-title"), text: "Own return", on: q.view === "abs" },
         { href: queryHref(q, { view: "rel" }, "#returns-title"), text: "Against the S&P 500", on: q.view === "rel" },
+        ...(scores ? [{ href: queryHref(q, { view: "unusual" }, "#returns-title"), text: "How unusual", on: unusual }] : []),
       ]} />
       <p className="quiet-line">
-        {q.view === "rel"
-          ? `Each fund’s return minus SPY’s, in ${unitWords(board.units.rel_spy)}.`
-          : `Each fund’s return, in ${unitWords(board.units.ret)}.`}
-        {q.sort ? ` Sorted by ${RETURN_HEAD[q.sort].toLowerCase()}, largest first, within each group.` : ""}
+        {unusual
+          ? "For each fund’s move over 1, 5 and 20 days: how many of its past trading days moved at least as far, up or down. Its return is under each count. Year to date is not scored."
+          : q.view === "rel"
+            ? `Each fund’s return minus SPY’s, in ${unitWords(board.units.rel_spy)}.`
+            : `Each fund’s return, in ${unitWords(board.units.ret)}.`}
+        {q.sort ? ` Sorted by ${RETURN_HEAD[q.sort].toLowerCase()}, ${unusual ? "most unusual" : "largest"} first, within each group.` : ""}
       </p>
       <ScrollBox labelledBy="returns-title">
         <table className="funds" data-testid="returns-table" data-view={q.view}>
           <thead>
-            <tr><th scope="col">Fund</th>{RETURN_KEYS.map((k) => <SortHead key={k} k={k} q={q} unit={unit?.trim() ?? ""} />)}</tr>
+            <tr>
+              <th scope="col">Fund</th>
+              {keys.map((k) => <SortHead key={k} k={k} q={q} unit={unit?.trim() ?? ""} sortable={sortable(k)} />)}
+              {spark && (
+                <th scope="col" className="funds__spark" data-testid="spark-head">
+                  Closes, past {num(board.sessions_60!.length, 0)} sessions
+                  {range && <span className="funds__unit">{range}</span>}
+                </th>
+              )}
+            </tr>
           </thead>
           {groups.map((g) => (
             <tbody key={g.group}>
-              <tr className="funds__group"><th scope="colgroup" colSpan={5}>{GROUP_TEXT[g.group] ?? g.group}</th></tr>
+              <tr className="funds__group"><th scope="colgroup" colSpan={cols}>{GROUP_TEXT[g.group] ?? g.group}</th></tr>
               {g.funds.map((f) => (
                 <tr key={f.ticker} data-ticker={f.ticker}>
                   <NameCell f={f} />
-                  {RETURN_KEYS.map((k) => {
-                    const x = (q.view === "rel" ? f.rel_spy : f.ret)[k];
-                    const [fig, u] = unitParts(x, unit);
-                    return (
-                      <td key={k} className="n" data-sign={typeof x === "number" ? Math.sign(x) : undefined}>
-                        {fig}{u && <span className="funds__u">{u}</span>}
-                      </td>
-                    );
-                  })}
+                  {keys.map((k) => (
+                    <ReturnCell key={k} f={f} k={k} q={q} unit={unusual ? board.units.ret ?? "" : unit ?? ""} n={isScored(k) ? hist.get(k)!.n : undefined} />
+                  ))}
+                  {spark && <SparkCell f={f} board={board} />}
                 </tr>
               ))}
             </tbody>
           ))}
         </table>
       </ScrollBox>
+      {unusual && (
+        <>
+          <p className="footnote" data-testid="unusual-note">{asExtremeNote(d1.n, d1.since)}</p>
+          <p className="footnote" data-testid="overlap-note">{OVERLAP_TEXT}</p>
+          {unranked && <p className="footnote" data-testid="unranked-note">{UNRANKED_TEXT}</p>}
+        </>
+      )}
+      {spark && <p className="footnote funds__spark-note" data-testid="spark-note">Each line is on its own scale: read its shape, not its height against another row’s.</p>}
       {notes.map((n) => <p key={n} className="quiet-line" data-testid="fund-note">{n}</p>)}
     </section>
   );
@@ -242,7 +329,7 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
 
 /** Returns, measured co-movement and signal ratios for every sector, industry and commodity fund. */
 export default async function IndustriesPage({ searchParams }: Props) {
-  const q = readQuery(await searchParams);
+  const asked = readQuery(await searchParams);
   const [read, briefs] = await Promise.all([readIndustries(), listBriefs()]);
   const latest = briefs[0]?.date ?? null;
   return (
@@ -261,8 +348,8 @@ export default async function IndustriesPage({ searchParams }: Props) {
             )}
           </div>
           <Ratios board={read.value.board} />
-          <Returns board={read.value.board} q={q} />
-          <Sensitivities board={read.value.board} q={q} />
+          <Returns board={read.value.board} q={shownQuery(asked, read.value.board)} />
+          <Sensitivities board={read.value.board} q={shownQuery(asked, read.value.board)} />
           {listedMissing(read.value.board).map((m) => (
             <p key={"ticker" in m ? m.ticker : m.ratio} className="quiet-line" data-testid="industries-missing">{missingText(m)}</p>
           ))}

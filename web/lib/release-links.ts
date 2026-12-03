@@ -25,7 +25,7 @@ export interface PrincipleLine {
 }
 
 export type ReleaseLinksView =
-  /** `sizeText`: the board's today_size_text, only when a line says today's figure decided; printed once on the page. */
+  /** `sizeText`: the board's today_size_text, only when a line says today's figure decided; printed once in each such release's gate. */
   | { state: "links"; byKey: Map<string, PrincipleLine[]>; sizeText: string | null }
   | { state: "error" }
   | { state: "older" }
