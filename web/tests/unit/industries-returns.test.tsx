@@ -24,7 +24,7 @@ const v1 = boardV1 as unknown as IndustryBoard;
 const fund = (t: string) => board.funds.find((f) => f.ticker === t)!;
 /** The same board with one history length throughout: HACK (98 days of history) left out. */
 const even: IndustryBoard = { ...board, funds: board.funds.filter((f) => f.ticker !== "HACK") };
-const q = (over: Partial<Query> = {}): Query => ({ view: "unusual", sort: null, window: "w250", ...over });
+const q = (over: Partial<Query> = {}): Query => ({ view: "unusual", sort: null, window: "w250", driver: "y10", ...over });
 
 async function page(b: unknown, sp: Record<string, string> = {}) {
   read.board = b;

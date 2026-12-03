@@ -27,6 +27,22 @@ export interface Sens {
   too_few?: boolean;
   /** industries/3: true when |beta| < 2 se (the analyst decides it, on unrounded values); null whenever beta is. */
   beta_within_2se?: boolean | null;
+  /**
+   * industries/4: the fund's move, in %, for a rise of the board's typical daily move of the driver over the window
+   * (driver_moves.<driver>.typical.<window>). On /3 it meant a different typical move: read only from a /4 board.
+   */
+  per_typical?: number | null;
+}
+/** industries/4: a driver's typical daily move over one window, in its reader unit; too_few below min_n sessions. */
+export interface DriverTypical { value: number | null; n: number | null; min_n: number | null; too_few: boolean }
+/** industries/4: a driver's latest daily change and its typical move, in the reader's unit (`unit`). */
+export interface DriverMove {
+  label: string;
+  unit: string;
+  change: number | null;
+  observed: string | null;
+  stale: boolean | null;
+  typical: Partial<Record<Window, DriverTypical | null>>;
 }
 export interface Fund {
   ticker: string;
@@ -52,7 +68,19 @@ export interface Score {
   n_as_extreme?: number | null;
   history_since?: string | null;
 }
-export interface Ratio { id: string; label: string; level: number | null; chg_20d: number | null; pctile_1y: number | null; n: number | null }
+export interface Ratio {
+  id: string;
+  label: string;
+  level: number | null;
+  chg_20d: number | null;
+  pctile_1y: number | null;
+  n: number | null;
+  /** The ratio's level on each of sessions_250, null where an input has no close. */
+  levels_1y?: (number | null)[] | null;
+  /** A common market reading of the ratio, and what else moves it: printed verbatim, never the page's own. */
+  read_as?: string | null;
+  also_moves_with?: string | null;
+}
 export interface IndustryBoard {
   asof: string;
   pack_hash: string;
@@ -68,6 +96,12 @@ export interface IndustryBoard {
   sessions_250?: string[] | null;
   /** industries/2: below this r², a sensitivity is drawn grey (for industries/2 boards; /3 greys on the flag). */
   r2_negligible_below?: number | null;
+  /** industries/4: each driver's latest change and typical move (the driver view reads these). */
+  driver_moves?: Partial<Record<Driver, DriverMove | null>> | null;
+  /** industries/4: what a typical move is and how a fund's figure follows from it, printed verbatim. */
+  typical_text?: string | null;
+  /** The heading of the ratios' common readings, printed verbatim. */
+  read_as_note?: string | null;
 }
 export type BoardMissing = { ticker: string; reason: string } | { ratio: string; reason: string } | { driver: string; reason: string };
 
@@ -148,11 +182,12 @@ export const r2Percent = (x: number) => String(Number((x * 100).toFixed(1)));
 
 /** Own return, against the S&P 500, or how unusual each move is for its fund (industries/2 on). */
 export type View = "abs" | "rel" | "unusual";
-export interface Query { view: View; sort: ReturnKey | null; window: Window }
+export interface Query { view: View; sort: ReturnKey | null; window: Window; driver: Driver }
 
 /** The page's toggles from the URL; anything unknown is the default. */
-export function readQuery(sp: { view?: string; sort?: string; window?: string }): Query {
+export function readQuery(sp: { view?: string; sort?: string; window?: string; driver?: string }): Query {
   return {
+    driver: (DRIVERS as readonly string[]).includes(sp.driver ?? "") ? (sp.driver as Driver) : "y10",
     view: sp.view === "rel" || sp.view === "unusual" ? sp.view : "abs",
     sort: (RETURN_KEYS as readonly string[]).includes(sp.sort ?? "") ? (sp.sort as ReturnKey) : null,
     window: sp.window === "60" ? "w60" : "w250",
@@ -166,6 +201,7 @@ export function queryHref(q: Query, change: Partial<Query>, hash = ""): string {
   if (n.view !== "abs") p.set("view", n.view);
   if (n.sort) p.set("sort", n.sort);
   if (n.window === "w60") p.set("window", "60");
+  if (n.driver !== "y10") p.set("driver", n.driver);
   const s = p.toString();
   return `/industries${s ? `?${s}` : ""}${hash}`;
 }
@@ -322,8 +358,8 @@ export const hasScores = (b: IndustryBoard) => b.funds.some((f) => SCORED_KEYS.s
 
 /**
  * The history a column's counts share: the n most rows have (as the glance strip does it) and its first day; whether
- * at least two counts share it (only then is the column ranked, over those rows alone); and whether some count is
- * over a history of another length (that row is not ranked: it sorts last).
+ * at least two counts that the sort will rank (not on an old price basis) share it (only then is the column ranked,
+ * over those rows alone); and whether some such count is over a history of another length (not ranked: it sorts last).
  */
 export function columnHistory(funds: Fund[], k: ScoredKey): { n?: number; since?: string; rankable: boolean; uneven: boolean } {
   const rows = funds.map((f) => f.score?.[k]).filter((s): s is Score => !!s && typeof s.n_history === "number" && s.n_history > 0);
@@ -332,7 +368,9 @@ export function columnHistory(funds: Fund[], k: ScoredKey): { n?: number; since?
   let n: number | undefined;
   for (const [x, c] of counts) if (n === undefined || c > (counts.get(n) ?? 0)) n = x;
   const since = rows.find((r) => r.n_history === n && r.history_since)?.history_since ?? undefined;
-  const counted = rows.filter((r) => typeof r.n_as_extreme === "number");
+  // Only rows the sort will rank count toward "two share it": a fund on an old price basis is never ranked.
+  const counted = funds.filter((f) => !f.basis_stale).map((f) => f.score?.[k])
+    .filter((s): s is Score => !!s && typeof s.n_history === "number" && s.n_history > 0 && typeof s.n_as_extreme === "number");
   const shared = counted.filter((r) => r.n_history === n).length;
   return { n, since, rankable: shared > 1, uneven: shared < counted.length };
 }
@@ -446,4 +484,110 @@ export function closesWords(f: Fund, b: IndustryBoard): string | null {
   if (idx.length < 2) return null;
   const [i, j] = [idx[0]!, idx[idx.length - 1]!];
   return `Closes over the past ${num(s.length, 0)} sessions: from ${num(c[i], 2)} on ${mediumDate(s[i]!)} to ${num(c[j], 2)} on ${mediumDate(s[j]!)}.`;
+}
+
+/* ---------------------------------------------------------------- by driver (industries/4) */
+
+/**
+ * The driver view reads industries/4's per_typical against its board-level typical moves. On /3, per_typical was for
+ * each cell's own fitted days, so a /3 board (or any other version) gets no driver view.
+ */
+export const hasDriverView = (b: IndustryBoard) => b.version === "industries/4" && isObj(b.driver_moves);
+
+/**
+ * A driver's amount at the precision the board stores it: bp to one place ("+1.0 bp", so a 0.4 bp move is not "+0 bp"),
+ * % and any other unit to two; % attached, any other unit after a space. The change and the typical move share it.
+ */
+export function driverAmount(x: number | null | undefined, unit: string, signed = true): string {
+  if (typeof x !== "number" || !Number.isFinite(x)) return "n/a";
+  const u = unit.trim();
+  const digits = u === "bp" ? 1 : 2;
+  const fig = signed ? delta(x, digits) : num(x, digits);
+  return u === "%" ? `${fig}%` : `${fig} ${u}`;
+}
+
+/** "Dec 2", with the year only when it differs from the board's. */
+function dayOf(iso: string, asof: string): string {
+  return iso.slice(0, 4) === asof.slice(0, 4) ? sessionDay(iso) : mediumDate(iso);
+}
+
+/**
+ * The driver's latest change, as stored: today's; a stale one with its date ("from Dec 2"), never "earlier"; none,
+ * with the board's own reason for that driver when it gives one.
+ */
+export function driverTodayText(b: IndustryBoard, d: Driver): string {
+  const m = b.driver_moves?.[d];
+  if (!m || typeof m.change !== "number" || !Number.isFinite(m.change)) {
+    const why = (b.missing ?? []).find((x): x is { driver: string; reason: string } => "driver" in x && x.driver === d)?.reason;
+    return `Its latest daily change: not available${why ? `, ${why.replace(/\.$/, "")}` : ""}.`;
+  }
+  const amount = driverAmount(m.change, m.unit);
+  if (m.stale && m.observed) return `Its latest daily change, from ${dayOf(m.observed, b.asof)}: ${amount}.`;
+  return `Its daily change on ${dayOf(b.asof, b.asof)}: ${amount}.`;
+}
+
+/** The typical daily move the funds' figures are for, over the window; or why there is none. */
+export function driverTypicalText(b: IndustryBoard, d: Driver, w: Window): string {
+  const m = b.driver_moves?.[d];
+  const t = m?.typical?.[w];
+  const over = w === "w250" ? "the past year" : "this window";
+  if (!m || !t) return `A typical day’s move over ${over}: not available.`;
+  if (t.too_few || typeof t.value !== "number") {
+    return typeof t.n === "number" && typeof t.min_n === "number"
+      ? `A typical day’s move over ${over}: too few sessions (${num(t.n, 0)} sessions, ${num(t.min_n, 0)} needed).`
+      : `A typical day’s move over ${over}: not available.`;
+  }
+  return `A typical day’s move over ${over}${typeof t.n === "number" ? ` (${num(t.n, 0)} sessions)` : ""}: ${driverAmount(t.value, m.unit, false)}.`;
+}
+
+export interface DriverRow { fund: Fund; sens: Sens | undefined; state: SensState }
+export interface DriverGroups { rise: DriverRow[]; fall: DriverRow[]; none: DriverRow[] }
+
+/**
+ * The funds for one driver and window, in three groups decided by the board's flag and the stored sign of
+ * per_typical alone: tended to rise with it (largest first), tended to fall with it (most negative first), and no
+ * detectable link (grey in the board's order, then too few, then not available). A coloured figure whose per_typical
+ * is exactly 0 or missing has no side: it goes with no detectable link, reported through `odd`.
+ */
+export function driverGroups(b: IndustryBoard, d: Driver, w: Window, odd: (why: string) => void = () => {}): DriverGroups {
+  const rule = greyRule(b);
+  const rows: DriverRow[] = b.funds.map((f) => {
+    const s = f.sens?.[w]?.[d];
+    return { fund: f, sens: s, state: sensState(s, rule, (why) => odd(`${f.ticker}: ${why}`)) };
+  });
+  const p = (r: DriverRow) => r.sens?.per_typical;
+  const rise: DriverRow[] = [], fall: DriverRow[] = [], none: DriverRow[] = [];
+  for (const r of rows) {
+    const x = p(r);
+    if (r.state === "clear" && typeof x === "number" && Number.isFinite(x) && x !== 0) (x > 0 ? rise : fall).push(r);
+    else {
+      if (r.state === "clear") odd(`${r.fund.ticker}: a figure that stands out with per_typical ${JSON.stringify(x ?? null)}`);
+      none.push(r);
+    }
+  }
+  rise.sort((a, c) => p(c)! - p(a)!);
+  fall.sort((a, c) => p(a)! - p(c)!);
+  const rank = (r: DriverRow) => (r.state === "few" ? 1 : r.state === "na" ? 2 : 0);
+  none.sort((a, c) => rank(a) - rank(c));
+  return { rise, fall, none };
+}
+
+/** "Dec 2": a session's month and day. */
+export function sessionDay(iso: string): string {
+  return new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/* ---------------------------------------------------------------- ratios over the year */
+
+/**
+ * A ratio's year of levels in words, from its first and last stored levels on sessions_250: "From 0.6527 on Dec 5,
+ * 2023 to 0.6812 on Dec 3, 2024." Null when the levels don't line up with the sessions or fewer than two exist.
+ */
+export function levelsWords(r: Ratio, b: IndustryBoard): string | null {
+  const s = b.sessions_250, l = r.levels_1y;
+  if (!Array.isArray(s) || !Array.isArray(l) || l.length !== s.length) return null;
+  const idx = l.flatMap((v, i) => (typeof v === "number" && Number.isFinite(v) ? [i] : []));
+  if (idx.length < 2) return null;
+  const [i, j] = [idx[0]!, idx[idx.length - 1]!];
+  return `From ${num(l[i], 4)} on ${mediumDate(s[i]!)} to ${num(l[j], 4)} on ${mediumDate(s[j]!)}.`;
 }
