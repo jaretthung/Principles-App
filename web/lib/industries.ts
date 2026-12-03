@@ -523,6 +523,11 @@ export function driverTodayText(b: IndustryBoard, d: Driver): string {
   }
   const amount = driverAmount(m.change, m.unit);
   if (m.stale && m.observed) return `Its latest daily change, from ${dayOf(m.observed, b.asof)}: ${amount}.`;
+  if (m.stale) {
+    // Stale with no date: never the board's date, which would be wrong; dateless, and logged.
+    console.warn(`[industries] driver ${d}: stale with no observed date`);
+    return `Its latest daily change: ${amount}.`;
+  }
   return `Its daily change on ${dayOf(b.asof, b.asof)}: ${amount}.`;
 }
 

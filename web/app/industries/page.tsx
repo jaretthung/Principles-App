@@ -460,8 +460,8 @@ function ByDriver({ board, q }: { board: IndustryBoard; q: Query }) {
         </p>
       )}
       {!tooFew && <p className="quiet-line driver__key" data-testid="driver-key">
-        Each fund’s figure is how much it has tended to move on a day the driver rose by a typical amount. Under it, the same fit
-        per unit ({board.units[d] ?? "unit not given"}) and r²: the share of the fund’s daily moves it accounts for.
+        Each fund’s figure is how much it has tended to move on a day the driver rose by a typical amount. Under it, the fitted figure
+        {board.units[d] ? ` in ${board.units[d]}` : " (unit not given)"} and r²: the share of the fund’s daily moves it accounts for.
       </p>}
       {board.typical_text && (
         <details className="sens__how" data-testid="driver-how">

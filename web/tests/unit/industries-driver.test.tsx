@@ -73,6 +73,21 @@ describe("a driver's amounts and its head line", () => {
     expect(driverTodayText(b, "y10")).toBe("Its latest daily change, from Dec 29, 2023: +1.0 bp.");
   });
 
+  it("a stale change with no date says no date, never the board's, and is logged", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const b = { ...v4, driver_moves: { ...v4.driver_moves, y10: { ...v4.driver_moves!.y10!, observed: null, stale: true } } } as IndustryBoard;
+    expect(driverTodayText(b, "y10")).toBe("Its latest daily change: +1.0 bp.");
+    expect(warn).toHaveBeenCalledWith("[industries] driver y10: stale with no observed date");
+    warn.mockRestore();
+  });
+
+  it("the key names the fitted figure in the board's unit, or says the unit is not given", async () => {
+    const key = (html: string) => text(html.split('data-testid="driver-key"')[1]!.split("</p>")[0]!);
+    expect(key(await page(v4, { driver: "oil", window: "60" }))).toContain(`Under it, the fitted figure in ${v4.units.oil} and r²`);
+    const bare = { ...v4, units: { ...v4.units, oil: undefined } } as unknown as IndustryBoard;
+    expect(key(await page(bare, { driver: "oil", window: "60" }))).toContain("Under it, the fitted figure (unit not given) and r²");
+  });
+
   it("the typical move over the window; too few sessions said with the counts; none said plainly", () => {
     const oil = v4.driver_moves!.oil!;
     const t = oil.typical.w250!;
