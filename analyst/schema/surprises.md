@@ -9,9 +9,9 @@ joined on `event_key`).
 |---|---|
 | `version` | `surprises/2` (`/1` had no `surprise_units` or `kind`; stored days keep it) |
 | `label`, `rule` | the section's title, and one line on the method to show as its note |
-| `proxy_note` | "naive proxy, not a consensus forecast": **always show it next to the proxy** |
+| `proxy_note` | "simple stand-in, not a consensus forecast": **always show it next to the stand-in** (older packs: see below the tables) |
 | `items` | one row per series of each tracked release on the day |
-| `missing` | the same keys as an item's first seven, plus `reason` and `kind`. The reasons, with their kind: "no vintage dated the release day" (FRED was late; `no_release_vintage`), "too few earlier prints for the proxy" (`no_proxy`), "fetch failed: <ExceptionType>" (`fetch_failed`), "not fetched (stored data only)" (`not_fetched`); a reason added later and not yet listed reads `other` (never a failed section). Tell them apart by `kind`, never by the words of `reason` |
+| `missing` | the same keys as an item's first seven, plus `reason` and `kind`. The reasons, with their kind: "no vintage dated the release day" (FRED was late; `no_release_vintage`), "too few earlier prints for the stand-in" (`no_proxy`), "fetch failed: <ExceptionType>" (`fetch_failed`), "not fetched (stored data only)" (`not_fetched`); a reason added later and not yet listed reads `other` (never a failed section). Tell them apart by `kind`, never by the words of `reason` |
 | `note` | "no tracked release today", or null |
 
 Each item:
@@ -28,11 +28,13 @@ Each item:
 | `previous_now`, `revision` | the prior period's headline as published on this release day, and `previous_now` minus `previous`: the release's revision of last period. Null when the vintage lacks it |
 | `proxy`, `proxy_rule` | for a level, "previous first print"; for a change, "mean of the last 3 first prints" |
 | `surprise` | `first_print` minus `proxy`, in `surprise_units` |
-| `direction` | "above the proxy", "below the proxy" or "at the proxy". **Use only these words for the sign**, never "good", "bad", "beat" or "miss" |
+| `direction` | "above the stand-in", "below the stand-in" or "at the stand-in". **Use only these words for the sign**, never "good", "bad", "beat" or "miss" |
 | `typical` | the median absolute surprise over earlier releases (from about 8 years of vintages); null below 12 |
 | `size` | `surprise` / `typical`: "1.8 typical surprises"; null when `typical` is null or 0 |
 | `n_history` | how many earlier surprises `typical` is from |
 | `size_reason` | null when `size` is given; else why not, in the reader's words: "N earlier releases, 12 needed", or "most earlier releases came in exactly as expected, so there is no typical surprise to measure this one against" (`typical` 0). Print it as stored. On every item from 2026-12-03; packs stored before then lack the key |
+
+Packs stored before the stand-in wording landed keep the older words: "naive proxy, not a consensus forecast", "above/below/at the proxy", "too few earlier prints for the proxy"; the keys and `kind` values are unchanged.
 
 UMICH_SENTIMENT is not tracked: FRED does not always carry the preliminary print on its release day. The daily
 run and evaluation packs read ALFRED, one request per series. `mca analyse` fetches nothing and keeps what the

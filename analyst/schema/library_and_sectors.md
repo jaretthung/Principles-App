@@ -56,7 +56,7 @@ chain     = "CPI"                    # an explainers.toml key: its steps are the
 test_spec = { conditions = [{ series = "surprise:CPILFESL", op = ">=", value = 1.0 }],
               target = "macro:DGS2", horizon = 1, expect = "up", window_from = "prior_close" }
 regimes   = ["policy", "curve", "credit", "inflation"]   # the splits shown (A.2); default: all four
-note      = "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+note      = "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast."
 fails_when = "When growth fear dominates, a hot print can be read as demand strength and the 2-year can fall."
 ```
 
@@ -422,7 +422,7 @@ latest `library_board` row.
       "policy": [{"bucket": "hikes_priced", "n": 9, "too_few": true, "hit_rate": null, "median": null}, ...],
       "curve": [...], "credit": [...], "inflation": [...]
     },
-    "note": "Surprise is against a naive proxy, not a consensus forecast."
+    "note": "Surprise is against a simple stand-in, not a consensus forecast."
   },
   "superseded_by": null
 }
