@@ -204,16 +204,26 @@ def _eps(r) -> dict:
             "estimate_note": src["estimate_note"], "eps_note": src["eps_note"], "missing": missing}
 
 
+UNTIMED_NOTE = "reported that day, time not stored: this day or the next session was the first that could react"
+
+
 def _reaction(event: dict, case_day: str, move: dict) -> dict:
     """How the stock moved on the session that reacted to the report: the case day itself, unless the report
-    came after that day's close (then the case day's move came before it, and the reaction is not this case)."""
+    came after that day's close (then the case day's move came before it, and the reaction is not this case).
+    A report on the case day with no time stored (the planner, 2026-12-03) may have come after the close, so its
+    note names this day or the next as the first that could react; the numbers stay the case day's, as stored.
+    An untimed report on the prior session is never matched to the case day (_event_on), the conservative side."""
     after_close = event.get("time_et") == "amc"
     if event["date"] == case_day and after_close:
         return {"session": None, "return": None, "net_return": None, "benchmark": move["benchmark"],
                 "note": "reported after this day's close: this day's move came before the report"}
+    if event["date"] == case_day and not isinstance(event.get("time_et"), str):
+        return {"session": case_day, "return": move["return"], "net_return": move["net_return"],
+                "benchmark": move["benchmark"],
+                "note": UNTIMED_NOTE}
     when = ("reported after the prior close" if event["date"] != case_day else
             "reported before the open" if event.get("time_et") == "bmo" else
-            "reported during the session" if ":" in str(event.get("time_et") or "") else "reported that day")
+            "reported during the session" if ":" in str(event.get("time_et")) else "reported that day")
     return {"session": case_day, "return": move["return"], "net_return": move["net_return"],
             "benchmark": move["benchmark"], "note": f"{when}; this day is the first session that could react"}
 

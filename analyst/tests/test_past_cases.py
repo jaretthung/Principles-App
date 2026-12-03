@@ -438,3 +438,15 @@ def test_a_report_dated_on_a_weekend_never_attaches_to_a_case(panel, plants):
     q = replace(p, events=ev)
     for i in range(len(dates) - 62, len(dates)):
         assert pc._event_on(q, "XLV", dates[i], dates[i - 1], own_releases=False) is None
+
+
+def test_an_untimed_report_that_day_names_this_day_or_the_next_as_the_first_that_could_react(panel, plants):
+    """The planner (2026-12-03): with no time stored, a report on the case day may have come after the close, so the
+    note does not claim this day reacted; the numbers stay the case day's. An untimed report on the prior session
+    is not matched to the case day at all (conservative: no case is invented)."""
+    case, d = _earnings_case(panel, plants, None)
+    r = case["event"]["earnings"]["reaction"]
+    assert r["note"] == pc.UNTIMED_NOTE == ("reported that day, time not stored: this day or the next session was "
+                                            "the first that could react")
+    assert r["session"] == str(d.date()) and r["return"] == case["move"]["return"]
+    assert _earnings_case(panel, plants, None, on_prior=True)[0]["event"] is None
