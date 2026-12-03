@@ -78,7 +78,7 @@ export const LOW_R2 = 0.05;
 
 /**
  * How a board says which sensitivities to draw grey: decided by its version field alone, never by the page.
- *  - flag: industries/3, each sensitivity's own beta_within_2se;
+ *  - flag: industries/3 and /4 (same field, same meaning), each sensitivity's own beta_within_2se;
  *  - r2: industries/2, the board's r2_negligible_below;
  *  - legacy: industries/1, which stores no rule: faint under LOW_R2, as before;
  *  - unknown: any other version, or a rule the board does not carry: no greying claim at all.
@@ -86,7 +86,7 @@ export const LOW_R2 = 0.05;
 export type GreyRule = { kind: "flag" } | { kind: "r2"; below: number } | { kind: "legacy" } | { kind: "unknown"; version: string };
 
 export function greyRule(b: IndustryBoard): GreyRule {
-  if (b.version === "industries/3") return { kind: "flag" };
+  if (b.version === "industries/3" || b.version === "industries/4") return { kind: "flag" };
   if (b.version === "industries/2" && typeof b.r2_negligible_below === "number" && Number.isFinite(b.r2_negligible_below)) {
     return { kind: "r2", below: b.r2_negligible_below };
   }
@@ -97,7 +97,7 @@ export function greyRule(b: IndustryBoard): GreyRule {
 
 /**
  * One sensitivity's state under the board's rule:
- *  - clear: coloured by sign; grey: under the board's rule (two standard errors on industries/3, the r² threshold
+ *  - clear: coloured by sign; grey: under the board's rule (two standard errors on industries/3 and /4, the r² threshold
  *    on industries/2);
  *  - few: too few days, said with its n; na: no figure and no reason given, reported through `missing` so the
  *    page can log them once per render;
