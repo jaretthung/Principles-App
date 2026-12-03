@@ -1024,6 +1024,7 @@ def cmd_earnbackfill(a, s) -> int:
         fetched = fetched[pd.to_datetime(fetched["date"]) <= asof]
     cut = store.listing_cut() if hasattr(store, "listing_cut") else None
     fetched, listing = eb.listing_day_rows(fetched, cut)
+    fetched, unconfirmed = eb.unconfirmed_date_rows(fetched, stored)
     add, skipped = eb.plan(fetched, stored, list(stocks))
     # Timing is kept only where the prices support it (earncheck.timing_rule), in a dry run too, so the
     # decisions can be read before anything is written. No further provider call. The summary is built after
@@ -1033,7 +1034,7 @@ def cmd_earnbackfill(a, s) -> int:
     year = getattr(a, "timing_from", None)
     closes = _closes(store, asked, fetched, today) if not fetched.empty else None
     add, decisions = earncheck.timing_rule(add, fetched, closes, year)
-    res = eb.summary(add, skipped, asked, errors, listing)
+    res = eb.summary(add, skipped, asked, errors, listing, unconfirmed)
     # Which tracked names the listing rule applies to at all (a run with --limit 0 makes no call and shows it).
     res["listing_cut"] = {t: str(d.date()) for t, d in sorted((cut or {}).items()) if t in set(stocks)}
     print("listing cut (tracked names whose first stored price is later than the history's first date; their "
