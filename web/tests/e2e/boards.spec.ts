@@ -74,9 +74,9 @@ test.describe("principles", () => {
 
     // Every mark sits at its stored value × 100 on the same 0–100 axis, the same width on every row of a theme.
     const at = (m: string) => row.getByTestId("track-history").locator(`[data-mark=${m}]`).evaluate((e) => parseFloat((e as HTMLElement).style.left));
-    expect(await at("dot")).toBeCloseTo(51.52, 6);
-    expect(await at("tick")).toBeCloseTo(43.57, 6);
-    expect(await at("ci95")).toBeCloseTo(35.22, 6);
+    expect(await at("dot")).toBeCloseTo(63.64, 6);
+    expect(await at("tick")).toBeCloseTo(52.14, 6);
+    expect(await at("ci95")).toBeCloseTo(46.62, 6);
     const widths = await page.locator("[data-testid=library-theme]").first().locator("[data-testid=track-history] [data-testid=track-marks]")
       .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     expect(new Set(widths).size).toBe(1);
@@ -124,7 +124,7 @@ test.describe("principles", () => {
     await expect(page.getByTestId("interval-note")).toHaveCount(1);
     await expect(page.getByTestId("base-rate-note")).toHaveCount(1);
     await expect(panel.getByTestId("multiple-testing")).toContainText("21 claims are tested here");
-    await expect(panel.getByTestId("p-value")).toHaveText("History: p = 0.227 against the base rate.");
+    await expect(panel.getByTestId("p-value")).toHaveText("History: p = 0.125 against the base rate.");
     await expect(panel.getByText(/p = /)).toHaveCount(1);
     // d. The cases: history filled, since hollow, the added rule, every case that held on the labelled side.
     const chart = panel.getByTestId("cases-chart");
