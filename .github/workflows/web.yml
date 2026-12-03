@@ -4,13 +4,15 @@ name: Web
 # it is needed (the planner, 2026-12-03):
 # - `web`, the cheap tier (npm ci, unit and component tests, type check, production build), on every pull request
 #   commit and on a push to the default branch.
-# - `e2e`, end-to-end on desktop and mobile-320, once per pull request: when the planner marks it ready for review.
-#   The planner merges only when it is green on that exact head.
+# - `e2e`, once per pull request, when the planner marks it ready for review: every *-desktop project (each spec
+#   file runs at least once: the main fixture's, sign-in, the live save-call specs and each small one on its own
+#   server) and mobile-320. The planner merges only when it is green on that exact head; desktop-dark and the other
+#   320 variants wait for the nightly.
 # - `nightly`, every end-to-end project, Mon-Fri 21:20 UTC and when dispatched by hand. A scheduled run exits early,
 #   green, when the tree it tests is the one the last green full run passed.
 # A push that merges a pull request (two parents, the tree of the second, the first contained in the second) stands on
 # that head's `web` and `e2e` checks when both passed, and runs nothing; when the e2e never passed it runs the cheap
-# tier and the e2e pair. Paths: web/, the analyst's fixtures (rendered-briefs.json and rendered-briefs-invalid.json,
+# tier and the PR e2e set. Paths: web/, the analyst's fixtures (rendered-briefs.json and rendered-briefs-invalid.json,
 # which web/scripts/copy-rendered-briefs.mjs copies and tests/unit/written.test.tsx checks byte for byte), and this
 # workflow's own files.
 on:
@@ -53,7 +55,7 @@ jobs:
       - uses: actions/checkout@v5
       # A merge push: the pull request's runs tested this tree (the merge ref of a head that holds its base is the
       # head's tree). Both of the head's checks passed: nothing re-runs. Merge-shaped but the head's `web` or `e2e`
-      # did not pass: the cheap tier and the e2e pair run here. Anything else (not a merge, a different tree, an API
+      # did not pass: the cheap tier and the PR e2e set run here. Anything else (not a merge, a different tree, an API
       # error) is an ordinary push: the cheap tier.
       - id: merge
         if: github.event_name == 'push'
@@ -73,10 +75,21 @@ jobs:
           [ "$tree" = "$p2tree" ] || plain "the tree is not the second parent's ($p2)"
           rel=$(gh api "repos/$REPO/compare/$p1...$p2" --jq .status) || plain "could not compare $p1 with $p2"
           case "$rel" in ahead|identical) ;; *) plain "the first parent $p1 is not in $p2 ($rel)";; esac
+          # A tier counts only as a real green run of it (the reviewer's F1): the newest completed check run of that
+          # name that was not skipped (a job skipped by its `if`, e.g. `web` at ready time, records a check run too),
+          # read back as an Actions job that succeeded with at least one step of its own succeeding. Anything else,
+          # an unreadable answer included, is not a pass, and the tier runs here.
           last() {
-            gh api "repos/$REPO/commits/$p2/check-runs?check_name=$1" \
-              --jq '[.check_runs[] | select(.status == "completed")] | sort_by(.completed_at) | last
-                    | if . == null then "none" else "\(.conclusion) \(.html_url)" end'
+            local id
+            id=$(gh api "repos/$REPO/commits/$p2/check-runs?check_name=$1" \
+              --jq '[.check_runs[] | select(.status == "completed" and .conclusion != "skipped")]
+                    | sort_by(.completed_at) | last | if . == null then "" else .id end') || return 1
+            [ -n "$id" ] || { echo "none"; return 0; }
+            gh api "repos/$REPO/actions/jobs/$id" \
+              --jq '([.steps[]? | select(.conclusion == "success" and .name != "Set up job" and .name != "Complete job")]
+                     | length) as $ran
+                    | if .conclusion == "success" and $ran > 0 then "success \(.html_url)"
+                      else "\(.conclusion // "unknown") (\($ran) steps ran) \(.html_url)" end'
           }
           web=$(last web) || web="unread"
           e2e=$(last e2e) || e2e="unread"
@@ -86,7 +99,7 @@ jobs:
               echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
               echo "skip=true" >> "$GITHUB_OUTPUT";;
             *)
-              echo "Merge of $p2 without both checks passed (web: $web; e2e: $e2e): the cheap tier and the e2e pair run."
+              echo "Merge of $p2 without both checks passed (web: $web; e2e: $e2e): the cheap tier and the e2e set run."
               echo "e2e=true" >> "$GITHUB_OUTPUT";;
           esac
       - if: steps.merge.outputs.skip != 'true'
@@ -121,8 +134,10 @@ jobs:
       - uses: ./.github/actions/web-setup
         with:
           browser: "true"
-      - name: End-to-end tests, desktop and mobile-320 (builds and serves the app)
-        run: npx playwright test --trace off --project desktop --project mobile-320
+      # Every *-desktop project and mobile-320 (the planner, 2026-12-03): about 390 s of tests on the 2026-12-03 run
+      # of e4526d7, against 280 s for desktop and mobile-320 alone and 640 s for every project.
+      - name: End-to-end tests, every desktop project and mobile-320 (builds and serves the app)
+        run: npx playwright test --trace off --project '*-desktop' --project desktop --project mobile-320
 
   nightly:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
