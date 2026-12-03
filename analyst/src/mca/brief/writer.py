@@ -69,7 +69,7 @@ MAX_SEARCHES_EXPLAINERS = 30              # the cap with explainers
 CACHE = {"type": "ephemeral"}             # 5 minutes: a rewrite follows the first attempt within minutes
 # What the research step reads: what explains the cards, not the whole pack.
 NOT_FOR_MODEL = ("chart", "past_cases")   # card keys for the page only (model_view)
-NOT_FOR_MODEL_TOP = ("conditions", "surprises", "event_explainers")   # pack sections for the page only, not yet in the writer's facts
+NOT_FOR_MODEL_TOP = ("conditions", "surprises", "event_explainers", "display")   # pack sections for the page only, not yet in the writer's facts
 RESEARCH_KEYS = ("date", "session", "cards", "events_today", "events_prior", "reactions", "news")
 EXPLAINER_KEY = "event_explainers"        # shown to the model only for brief-draft/5
 WEB_SEARCH_TOOL = "web_search_20260209"   # the current version, with dynamic filtering of results

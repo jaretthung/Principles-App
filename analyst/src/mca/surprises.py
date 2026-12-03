@@ -11,7 +11,8 @@ release on the day:
 - Size: (first print - proxy) / the median absolute surprise over earlier releases only (at least MIN_HISTORY),
   so it reads "1.8 typical surprises". Its sign reads only as above or below the proxy, never good or bad.
 
-One ALFRED request per series, over YEARS of vintages. The ALFRED probe (run 46466596997) found FRED adds the
+One ALFRED request per series, over YEARS of vintages, for the table; when the page's history is wanted, a second,
+separate request over FETCH_YEARS, used for the history only. The ALFRED probe (run 46466596997) found FRED adds the
 vintage on the release day for each series here; when it has not (GDP once in twelve), the release is listed
 as missing, never filled from a later vintage. UMICH_SENTIMENT is left out: FRED does not always carry the
 preliminary print on its day.
@@ -31,6 +32,9 @@ VERSION = "surprises/1"
 YEARS = 8
 MIN_HISTORY = 12
 TREND_N = 3
+HISTORY_N = 24            # the page's history: the last 24 releases of a series (display.surprise_history)
+FETCH_YEARS = 2 * YEARS   # the history's read, one length for every series: YEARS behind the oldest of the 24 rows
+                          # for the slowest tracked series (quarterly: 24 releases span ~6 years), with ~2 to spare
 PROXY_NOTE = "naive proxy, not a consensus forecast"
 RULE = ("First print as published on the release day (ALFRED); proxy: the previous first print for a level, the "
         "mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.")
@@ -157,6 +161,47 @@ def sizes(fp: pd.DataFrame, stat: str, years: int = YEARS) -> pd.Series:
     return out[~out.index.duplicated(keep="last")]
 
 
+def window(rows: list[dict], start: pd.Timestamp, end: pd.Timestamp) -> list[dict]:
+    """`rows` as ALFRED returns a read from `start` to `end` (observation_start = realtime_start = start,
+    realtime_end = end): observations before `start` and value periods that began after `end` or ended before
+    `start` are dropped, and a period live at `start` begins there (ALFRED clips it to the query's start).
+
+    Edges are kept on purpose: an observation dated before `start` is not in the read, so a quarter that began
+    before the window is missing from it even when released inside it. The table has that edge (its own 8-year
+    read) and the history mirrors it here, so both give the same numbers for a day; do not "fix" one side alone."""
+    s, e = str(pd.Timestamp(start).date()), str(pd.Timestamp(end).date())
+    return [r | {"realtime_start": max(r["realtime_start"], s)} for r in rows
+            if r["date"] >= s and r["realtime_start"] <= e and r["realtime_end"] >= s]
+
+
+def history(rows: list[dict], stat: str, day, since: pd.Timestamp, years: int = YEARS,
+            last: int = HISTORY_N) -> list[dict]:
+    """The last `last` releases of a series up to `day`, each as the table scored it on its own release day:
+    `score` over the first prints of the `years` before that day, read from `rows` as ALFRED returned that day's
+    read (`window`). `rows` is one read from `since`, which must reach `years` behind the oldest of them
+    (the history's read is FETCH_YEARS; a series that does not go back that far is sized on what exists, and
+    `n_earlier` says so). `size` and `typical` are None while fewer than MIN_HISTORY earlier surprises
+    exist, and `n_earlier` says how many there were; `proxy` and `surprise` are None for the first releases,
+    which have no proxy."""
+    day = pd.Timestamp(day).normalize()
+    fp = first_prints(rows, stat, since)
+    out = []
+    for d in [pd.Timestamp(r) for r in fp["released"] if r <= day][-last:]:
+        start = pd.Timestamp((d - pd.DateOffset(years=years)).date())
+        own = first_prints(window(rows, start, d), stat, start)
+        got = score(own, d, stat)
+        if got.get("missing") == "too few earlier prints for the proxy":
+            first = own[own["released"] == d].iloc[-1]
+            got = {"observed": str(first["observed"].date()), "released": str(d.date()),
+                   "first_print": round(float(first["value"]), 4), "proxy": None, "surprise": None,
+                   "typical": None, "size": None, "n_history": 0}
+        elif "missing" in got:
+            raise ValueError(f"{d.date()}: {got['missing']}")
+        out.append({k: got[k] for k in ("released", "observed", "first_print", "proxy", "surprise", "typical",
+                                         "size")} | {"n_earlier": got["n_history"]})
+    return out
+
+
 def previous_now(rows: list[dict], day: pd.Timestamp, stat: str) -> float | None:
     """The prior period's headline as published on `day`: the release's own revision of it."""
     v = as_of(vintages(rows), day)
@@ -172,12 +217,13 @@ def _revision(got: dict, now: float | None) -> dict:
             "revision": round(now - prev, 4) if now is not None and prev is not None else None}
 
 
-def alfred_fetch(key: str) -> Fetch:
-    """One ALFRED request per series: every vintage period from YEARS before the day to the day."""
+def alfred_fetch(key: str, years: int = YEARS) -> Fetch:
+    """One ALFRED request per series: every vintage period from `years` before the day to the day (the table's
+    read; the history's is FETCH_YEARS)."""
     from .data import fred
 
     def get(sid: str, day: pd.Timestamp) -> list[dict]:
-        start = (day - pd.DateOffset(years=YEARS)).date()
+        start = (day - pd.DateOffset(years=years)).date()
         data = fred._get("series/observations", key, series_id=sid, observation_start=str(start),
                          realtime_start=str(start), realtime_end=str(day.date()))
         return data.get("observations", [])
@@ -185,10 +231,15 @@ def alfred_fetch(key: str) -> Fetch:
     return get
 
 
-def build(day, events_today: list[dict], fetch: Fetch | None) -> dict:
-    """The pack's `surprises` section for the tracked releases among `events_today`."""
+def build(day, events_today: list[dict], fetch: Fetch | None, histories: dict | None = None,
+          history_fetch: Fetch | None = None, log_fn: Callable[[str], None] = print) -> dict:
+    """The pack's `surprises` section for the tracked releases among `events_today`. `histories`, when given, is
+    filled with each fetched series' last HISTORY_N releases (`history`), for the page only, from a second read
+    (`history_fetch`, FETCH_YEARS back; without one, the table's own read): it is not in the section, so the section
+    is the same with or without it, and a series whose history fails is left out of `histories` (logged)."""
     day = pd.Timestamp(day).normalize()
     start = pd.Timestamp((day - pd.DateOffset(years=YEARS)).date())
+    since = pd.Timestamp((day - pd.DateOffset(years=FETCH_YEARS)).date()) if history_fetch else start
     keys = list(dict.fromkeys(e.get("event_key") for e in events_today if e.get("event_key") in RELEASES))
     items, missing = [], []
     for key in keys:
@@ -198,6 +249,7 @@ def build(day, events_today: list[dict], fetch: Fetch | None) -> dict:
             if fetch is None:
                 missing.append(base | {"reason": "not fetched (stored data only)"})
                 continue
+            rows = None
             try:
                 rows = fetch(sid, day)
                 got = score(first_prints(rows, stat, start), day, stat)
@@ -209,6 +261,13 @@ def build(day, events_today: list[dict], fetch: Fetch | None) -> dict:
                 missing.append(base | {"reason": got["missing"]})
             else:
                 items.append(base | got)
+            if histories is not None and rows is not None:
+                try:
+                    wide = history_fetch(sid, day) if history_fetch else rows
+                    histories[sid] = {"event_key": key, "name": name, "units": units, "stat": stat,
+                                      "releases": history(wide, stat, day, since)}
+                except Exception as e:  # noqa: BLE001 - the page's history is an aid; the table stands without it
+                    log_fn(f"  surprises: no history for {sid} ({type(e).__name__}: {e})"[:200])
     return {"version": VERSION, "label": LABEL, "asof": str(day.date()), "rule": RULE, "proxy_note": PROXY_NOTE,
             "items": items, "missing": missing,
             "note": None if keys else "no tracked release today"}

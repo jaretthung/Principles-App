@@ -114,8 +114,16 @@ EXEMPT_WORDS = re.compile(
     r"|\b(?:of|on\s+the)\s+record\b", re.IGNORECASE)
 
 
+# Pack sections for the page only that a brief's checks leave out, so they check the same with or without them.
+PAGE_ONLY = ("display",)
+
+
+def _checked(pack: dict) -> dict:
+    return {k: v for k, v in pack.items() if k not in PAGE_ONLY}
+
+
 def pack_names(pack: dict) -> set[str]:
-    """Strings with digits that name things in the pack: tickers, instruments, events."""
+    """Strings with digits that name things in the pack: tickers, instruments, events (not PAGE_ONLY)."""
     out: set[str] = set()
 
     def walk(o, key=None):
@@ -130,7 +138,7 @@ def pack_names(pack: dict) -> set[str]:
                 if _DIGIT.search(part):
                     out.add(part.strip())
 
-    walk(pack)
+    walk(_checked(pack))
     return {n for n in out if n}
 
 
@@ -141,7 +149,7 @@ _CLASS = {"portion": "percent", "pct": "percent", "abs_pct": "percent", "pct1": 
 
 
 def pack_values(pack: dict) -> dict[str, list[float]]:
-    """Every numeric field of the pack, in the units code would display it in, grouped by kind."""
+    """Every numeric field of the pack (not PAGE_ONLY), in the units code would display it in, grouped by kind."""
     from .refs import default_format
 
     out: dict[str, list[float]] = {}
@@ -162,7 +170,7 @@ def pack_values(pack: dict) -> dict[str, list[float]]:
 
     for c in pack.get("cards", []):
         walk(c, "card")
-    walk({k: v for k, v in pack.items() if k != "cards"}, "pack")
+    walk({k: v for k, v in _checked(pack).items() if k != "cards"}, "pack")
     return out
 
 

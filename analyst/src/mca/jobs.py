@@ -723,15 +723,20 @@ def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path
 
 def attach_alfred(s: Settings, res: DailyResult, panel, log_fn=print) -> None:
     """The conditions panel's revised series and the surprise table's first prints, read from ALFRED as of the
-    day (about 10 free requests, plus one or two a series for the day's tracked releases). Without a FRED key
+    day (about 10 free requests, plus two a series for the day's tracked releases: the table's read and, separately,
+    the page history's longer one). Without a FRED key
     the pack keeps run_day's sections, those series listed as not fetched. A failed series is listed in its
     section; it never makes the day incomplete (neither section is scored)."""
     if not s.fred_key:
         return
     from . import conditions, surprises
 
+    hist: dict = {}   # the surprise table's per-series history, for the page (display.surprise_history)
     builds = {"conditions": lambda: conditions.build(panel, res.date, conditions.alfred_fetch(s.fred_key)),
-              "surprises": lambda: surprises.build(res.date, res.events_today, surprises.alfred_fetch(s.fred_key))}
+              "surprises": lambda: surprises.build(res.date, res.events_today, surprises.alfred_fetch(s.fred_key),
+                                                   histories=hist, log_fn=log_fn,
+                                                   history_fetch=surprises.alfred_fetch(s.fred_key,
+                                                                                        surprises.FETCH_YEARS))}
     for name, build in builds.items():
         try:
             sec = build()
@@ -739,6 +744,8 @@ def attach_alfred(s: Settings, res: DailyResult, panel, log_fn=print) -> None:
             log_fn(f"  {name}: not read from ALFRED ({type(e).__name__})")
             continue
         setattr(res, name, sec)
+        if name == "surprises":
+            res.surprise_history = hist
         failed = [m["series"] for m in sec.get("missing", []) if m["reason"].startswith("fetch failed")]
         if failed:
             log_fn(f"  {name}: ALFRED failed for {', '.join(failed)} (listed in the pack)")
@@ -781,6 +788,8 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
     for sec in ("conditions", "surprises"):
         if pack.get(sec):
             setattr(res, sec, pack[sec])
+    # The page's surprise history, as the run that read the surprises built it.
+    res.surprise_history = dict(((pack.get("display") or {}).get("surprise_history") or {}).get("series") or {})
     rebuild_explainers(res, panel)   # from the stored surprises: the same outcomes, today's code
     # Nothing is fetched here, so the day is only as complete as the run that fetched it said.
     old = pack.get("completeness")

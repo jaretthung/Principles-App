@@ -21,6 +21,7 @@ import { PanelLinks } from "@/components/PanelLinks";
 import { RevealedTiles } from "@/components/WhyGate";
 import { PracticeLine } from "@/components/Practice";
 import { DataQuality } from "@/components/DataQuality";
+import { heldBackNameMap } from "@/lib/provenance";
 import { Completeness } from "@/components/Completeness";
 import { NewsCoverageLine } from "@/components/NewsCoverage";
 import { KeyNumbers } from "@/components/KeyNumbers";
@@ -67,6 +68,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const shown = written.state === "shown";
   const hasCards = pack.cards.length > 0;
   const hasEvents = (pack.events_today ?? []).length > 0 || (pack.reactions ?? []).length > 0;
+  // Held-back tickers by name: the run's held_back_names, then the pack's display names, else the ticker.
+  const heldNames = heldBackNameMap(pack as { held_back_names?: unknown; display?: unknown });
   const dayHref = at;
   const sections = referenceSections(pack, date);
   const cardProps = (c: Card, i: number) => ({
@@ -176,8 +179,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
         <div className="day-notices">
           {/* A check that did not run, so that no news flag is not read as quiet news. */}
           <NewsCoverageLine news={pack.news} />
-          <DataQuality rows={pack.data_quality} names={pack.held_back_names as Record<string, unknown> | null | undefined} />
-          <Completeness value={pack.completeness} names={pack.held_back_names as Record<string, unknown> | null | undefined} />
+          <DataQuality rows={pack.data_quality} names={heldNames} />
+          <Completeness value={pack.completeness} names={heldNames} />
           <BenchmarkNotice benchmark={pack.benchmark} date={date} place="notices" />
         </div>
       </div>

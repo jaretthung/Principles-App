@@ -74,9 +74,9 @@ def fake_sources(monkeypatch, panel):
 
     monkeypatch.setattr(conditions, "alfred_fetch", alfred)
 
-    def first_prints(key):   # the surprise table's vintages: CPI's index rising 0.2% a month, first printed monthly
-        def get(sid, day):
-            calls.setdefault("surprises", []).append((sid, str(day.date())))
+    def first_prints(key, years=surprises.YEARS):   # CPI's index rising 0.2% a month, first printed monthly
+        def get(sid, day):   # the table's read (YEARS back) and, separately, the page history's (FETCH_YEARS)
+            calls.setdefault("surprises" if years == surprises.YEARS else "long_reads", []).append((sid, str(day.date())))
             months = pd.date_range(end=day - pd.DateOffset(months=1), periods=30, freq="MS")
             rel = [min((m + pd.DateOffset(months=1)).replace(day=day.day), day) for m in months]
             rel[-1] = day
@@ -1138,6 +1138,10 @@ def test_the_daily_pack_carries_conditions_and_surprises_and_a_reanalysis_keeps_
     assert [i["series"] for i in sur["items"]] == ["CPIAUCSL", "CPILFESL"]
     assert sur["items"][0]["first_print"] == pytest.approx(0.2) and sur["items"][0]["released"] == str(day)
     assert not {"conditions", "surprises", "event_explainers"} & set(writer.model_view(store.load_pack(day)))   # not in the facts
+    hist = store.load_pack(day)["display"]["surprise_history"]                  # the page's history: its own read
+    assert sorted(calls["long_reads"]) == sorted(calls["surprises"])
+    assert sorted(hist["series"]) == ["CPIAUCSL", "CPILFESL"]
+    assert hist["series"]["CPIAUCSL"]["releases"][-1]["first_print"] == sur["items"][0]["first_print"]
     # A series the store holds no row for is fetched from two years back; a stored one from the usual 30 days.
     first = pd.Timestamp(jobs.today_et() - pd.Timedelta(days=jobs.FIRST_SIGHT_DAYS))
     assert pd.Timestamp(starts["T10Y3M"][0]) <= first and pd.Timestamp(starts["DGS2"][0]) > first
@@ -1145,7 +1149,8 @@ def test_the_daily_pack_carries_conditions_and_surprises_and_a_reanalysis_keeps_
     n = len(calls["alfred"])
     jobs.analyse(s, store, day, log_fn=lambda *_: None)
     assert len(calls["alfred"]) == n and store.load_pack(day)["conditions"] == cond
-    assert len(calls["surprises"]) == 2 and store.load_pack(day)["surprises"] == sur
+    assert len(calls["surprises"]) == len(calls["long_reads"]) == 2 and store.load_pack(day)["surprises"] == sur
+    assert store.load_pack(day)["display"]["surprise_history"] == hist           # kept, not refetched
     # The event explainers follow the surprises read from ALFRED, and a re-analysis rebuilds the same ones.
     ex = store.load_pack(day)["event_explainers"]
     cpi = next(i for i in ex["items"] if i["event_key"] == "CPI")

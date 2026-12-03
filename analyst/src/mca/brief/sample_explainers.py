@@ -57,8 +57,8 @@ def explainers_example(day_moves: dict | None = None, note: str | None = None) -
     import numpy as np
     import pandas as pd
 
+    from .. import display, surprises
     from .. import explainers as ex
-    from .. import surprises
     from ..panel import Panel
 
     rng = np.random.default_rng(11)
@@ -106,7 +106,14 @@ def explainers_example(day_moves: dict | None = None, note: str | None = None) -
               "ticker": "ZZZ", "actual": None, "expected": 0.40}]
     prior_ev = [{"event_key": "EARNINGS:ADI", "name": "ADI earnings (Q4 2025)", "date": prior, "time_et": "amc",
                  "ticker": "ADI", "actual": 2.10, "expected": 1.95}]
-    sur = surprises.build(day, today, fetch)
+    hist: dict = {}
+    sur = surprises.build(day, today, fetch, histories=hist)
+    # One series with a short history (8 releases of a level), read through the same code on its own so the day's
+    # surprises and explainers stay as above; only its history is kept: rows "too few earlier surprises to size".
+    short_rng = np.random.default_rng(12)
+    sf, sg = _series(short_rng, 8, 7600.0, -40.0, 60.0, 7400.0, "level")
+    short_rows = _alfred(sf, sg, monthly[-8:])
+    surprises.build(day, [{"event_key": "JOLTS"}], lambda _sid, _day: short_rows, histories=hist)
     cap = ex.MAX_EARNINGS
     ex.MAX_EARNINGS = 2           # two company results shown, so `more_earnings` is above 0 in a small file
     try:
@@ -117,8 +124,11 @@ def explainers_example(day_moves: dict | None = None, note: str | None = None) -
             "note": "Synthetic market and releases, built by explainers.build and surprises.build (real code) from "
                     f"made-up prices and ALFRED-style vintages. Company results shown are capped at 2 here (the "
                     f"real cap is {cap}). Several releases share one day only to show every state in one file. "
-                    "The shape of event_explainers (analyst/schema/event_explainers.md)." + (f" {note}" if note else ""),
-            "date": str(day.date()), "surprises": sur, "event_explainers": section}
+                    "The shape of event_explainers (analyst/schema/event_explainers.md). surprise_history also holds "
+                    "job openings (JTSJOL) with only 8 releases, read on its own, to show rows too short to size."
+                    + (f" {note}" if note else ""),
+            "date": str(day.date()), "surprises": sur, "event_explainers": section,
+            "surprise_history": display.surprise_history(hist)}
 
 
 # ---------------------------------------------------------------- brief-draft/5 over the explainer day
