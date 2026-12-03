@@ -240,7 +240,7 @@ function Outcome({ e, r, sources }: { e: EventExplainer; r: EventReading; source
       {r.refused.map((k) => REFUSED_TEXT[k] && <p key={k} className="quiet-line" data-testid="event-refused">{REFUSED_TEXT[k]}</p>)}
       {ex && r.basis === "proxy" && (
         <p data-testid="event-basis">
-          Read against a proxy, {withUnits(ex.value, ex.units)} ({ex.proxy_rule}): a {ex.note}.
+          Read against a stand-in forecast, {withUnits(ex.value, ex.units)} ({ex.proxy_rule}): a {ex.note}.
         </p>
       )}
       {ex && r.basis === "none" && ex.note && <p className="quiet-line" data-testid="event-basis">Not read against anything: {ex.note}.</p>}

@@ -290,7 +290,7 @@ describe("brief-draft/5: the panel and the band", () => {
     expect(text(html)).toContain(REFUSED_TEXT.consensus);
     expect(text(html)).toContain(PROXY_TODAY_TEXT);
     expect(html).not.toContain("event-consensus");
-    expect(text(html)).toContain("(read against the proxy)");
+    expect(text(html)).toContain("(read against the stand-in forecast)");
   });
 
   it("FOMC: the tone the news read, quoted; ADI: its guidance, quoted, with the estimate it beat", () => {

@@ -47,17 +47,17 @@ describe("surprises: what the pack gives", () => {
 
 describe("surprises: one series as a row", () => {
   it("prints first print and proxy in the release's units, and the difference in surprise_units, never converted", () => {
-    expect(rowOf("CPILFESL").text).toBe("Core CPI, m/m 0.39%, proxy 0.2%: 0.19% points above the proxy");
-    expect(rowOf("PAYEMS").text).toBe("Payrolls, monthly change 260 thousand, proxy 166.2 thousand: 93.78 thousand above the proxy");
-    expect(rowOf("ICSA").text).toBe("Initial jobless claims 246,000 claims, proxy 203,510 claims: 42,490 claims above the proxy");
-    expect(rowOf("JTSJOL").text).toBe("Job openings 7,400 thousand, proxy 7,457 thousand: 57.47 thousand below the proxy");
+    expect(rowOf("CPILFESL").text).toBe("Core CPI, m/m 0.39%, stand-in 0.2%: 0.19% points above the proxy");
+    expect(rowOf("PAYEMS").text).toBe("Payrolls, monthly change 260 thousand, stand-in 166.2 thousand: 93.78 thousand above the proxy");
+    expect(rowOf("ICSA").text).toBe("Initial jobless claims 246,000 claims, stand-in 203,510 claims: 42,490 claims above the proxy");
+    expect(rowOf("JTSJOL").text).toBe("Job openings 7,400 thousand, stand-in 7,457 thousand: 57.47 thousand below the proxy");
     for (const r of s.items.map((i) => surpriseRow(i, s.history))) expect(r.kind === "item" && r.text).not.toMatch(/\bpts?\b/);
   });
 
   it("before surprises/2 (no surprise_units) the difference is left out; the direction word and the size stay", () => {
     const old: SurpriseItem = { ...item("CPILFESL"), surprise_units: undefined };
     const r = surpriseRow(old, s.history) as Extract<SurpriseRow, { kind: "item" }>;
-    expect(r.text).toBe("Core CPI, m/m 0.39%, proxy 0.2%: above the proxy");
+    expect(r.text).toBe("Core CPI, m/m 0.39%, stand-in 0.2%: above the proxy");
     expect(r.badge).toBe("+4.2 typical");
   });
 
@@ -77,7 +77,7 @@ describe("surprises: one series as a row", () => {
     // 24 releases in the history, the last one today's: 23 ticks.
     expect(core.ticks).toHaveLength(23);
     expect(core.sentence).toBe(
-      "Core CPI, m/m: 0.39% against a naive proxy of 0.2%, 0.19% points above the proxy. 4.2 typical surprises, past the drawn scale.");
+      "Core CPI, m/m: 0.39% against a stand-in forecast of 0.2%, 0.19% points above the proxy. 4.2 typical surprises, past the drawn scale.");
   });
 
   it("a size past ±4 sits at the end with a break, and the badge keeps the stored value", () => {
@@ -211,9 +211,9 @@ describe("the band with surprises", () => {
 
   it("each release: the consensus lead first, then one row per series against the proxy", () => {
     const cpi = text(rowHtml(html, "cpi-2026-02-25"));
-    expect(cpi).toMatch(/^.*Cooler than expected \(consensus 0\.6% for Core CPI, m\/m\) The consensus and the naive proxy read this release different ways\./);
-    expect(cpi).toContain("CPI, m/m 0.34%, proxy 0.24%: 0.1% points above the proxy");
-    expect(cpi).toContain("Core CPI, m/m 0.39%, proxy 0.2%: 0.19% points above the proxy");
+    expect(cpi).toMatch(/^.*Cooler than expected \(consensus 0\.6% for Core CPI, m\/m\) The consensus and the stand-in forecast read this release different ways\./);
+    expect(cpi).toContain("CPI, m/m 0.34%, stand-in 0.24%: 0.1% points above the proxy");
+    expect(cpi).toContain("Core CPI, m/m 0.39%, stand-in 0.2%: 0.19% points above the proxy");
     // The old outcome line (first print and previous) is replaced; previous stays in the panel.
     expect(cpi).not.toContain("previous");
     expect(rowHtml(html, "cpi-2026-02-25").match(/data-testid="surprise-row"/g)).toHaveLength(2);
@@ -244,7 +244,7 @@ describe("the band with surprises", () => {
 
   it("the track is drawing only; each series is said in one sentence", () => {
     expect(html).toMatch(/<svg class="srow__svg" aria-hidden="true"/);
-    expect(html).toContain('<span class="visually-hidden">Initial jobless claims: 246,000 claims against a naive proxy of 203,510 claims, 42,490 claims above the proxy. 8.5 typical surprises, past the drawn scale.</span>');
+    expect(html).toContain('<span class="visually-hidden">Initial jobless claims: 246,000 claims against a stand-in forecast of 203,510 claims, 42,490 claims above the proxy. 8.5 typical surprises, past the drawn scale.</span>');
   });
 
   it("a pack with no surprises keeps the release's outcome line and draws no legend", () => {

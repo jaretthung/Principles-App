@@ -126,7 +126,7 @@ export function surpriseRow(i: SurpriseItem, history: History | null): SurpriseR
   const unit = str(i.surprise_units);
   const diff = unit && finite(i.surprise) && i.surprise !== 0 ? surpriseText(i.surprise, unit) : null;
   const reading = diff && dir ? `${diff} ${dir}` : dir;
-  const text = `${i.name} ${first}, proxy ${proxy}${reading ? `: ${reading}` : ""}`;
+  const text = `${i.name} ${first}, stand-in ${proxy}${reading ? `: ${reading}` : ""}`;
 
   const series = history?.series?.[i.series];
   const ticks = (series?.releases ?? [])
@@ -148,7 +148,7 @@ export function surpriseRow(i: SurpriseItem, history: History | null): SurpriseR
   const beyond: -1 | 0 | 1 = size === null || Math.abs(size) <= SIZE_SCALE ? 0 : size < 0 ? -1 : 1;
   const tone = size === null || Math.abs(size) < SIZE_COLOURED ? "neutral" : size > 0 ? "up" : "down";
 
-  const said = [`${i.name}: ${first} against a naive proxy of ${proxy}`];
+  const said = [`${i.name}: ${first} against a stand-in forecast of ${proxy}`];
   if (diff && dir) said.push(`${diff} ${dir}`);
   else if (dir) said.push(dir);
   const sizeSaid = size === null ? capFirst(unsized!) : `${num(Math.abs(size), 1)} typical surprises${beyond ? ", past the drawn scale" : ""}`;
@@ -175,8 +175,9 @@ export const anyTicks = (rows: SurpriseRow[]) => rows.some((r) => r.kind === "it
 export const anyDrawn = (rows: SurpriseRow[]) => rows.some((r) => r.kind === "item" && (r.x !== null || r.ticks.length > 0));
 
 /** The band's legend, in the strip's words. */
-export const SURPRISE_LEGEND = "Against a naive proxy, not a consensus forecast. Dot: today, in typical surprises (1 = one typical "
-  + "surprise); blue above the proxy, orange below, at 1 or more.";
+/** Follows the word "Surprise", which opens the glossary entry: "Surprise is measured against …". */
+export const SURPRISE_LEGEND = "is measured against a simple stand-in forecast, not a consensus forecast. Dot: today, in typical surprises "
+  + "(1 = one typical surprise); blue above the stand-in, orange below, at 1 or more.";
 export const TICKS_LEGEND = "Ticks: earlier releases.";
 
 /**
@@ -188,5 +189,5 @@ export function basesDisagree(consensusWord: string | null | undefined, proxyWor
   return !!consensusWord && !!proxyWord && DIRECTIONS.includes(consensusWord) && DIRECTIONS.includes(proxyWord)
     && consensusWord !== proxyWord;
 }
-export const DISAGREE_TEXT = "The consensus and the naive proxy read this release different ways.";
+export const DISAGREE_TEXT = "The consensus and the stand-in forecast read this release different ways.";
 

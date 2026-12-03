@@ -54,7 +54,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
         <p className="events-band__sub">{capFirst(section.label)}.</p>
         {anyDrawn(allRows) && (
           <p className="events-band__legend" data-testid="surprise-legend">
-            <Term id="surprise">Surprise</Term>: {SURPRISE_LEGEND}{anyTicks(allRows) && <> <span data-testid="surprise-legend-ticks">{TICKS_LEGEND}</span></>}
+            <Term id="surprise">Surprise</Term> {SURPRISE_LEGEND}{anyTicks(allRows) && <> <span data-testid="surprise-legend-ticks">{TICKS_LEGEND}</span></>}
           </p>
         )}
         {releases && links.state === "error" && <p className="events-band__legend" data-testid="links-error">{LINKS_ERROR_TEXT}</p>}

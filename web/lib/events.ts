@@ -99,7 +99,7 @@ export const PENDING_TEXT = "Reported after today’s close: it reacts at the ne
 export const USUALLY_SMALL_TEXT = "Markets rarely move much on this release.";
 /** Between the general rule and today's verdicts, when today is read against a proxy. */
 export const PROXY_TODAY_TEXT =
-  "That is the general rule. Today is read against a naive proxy, not a consensus forecast, so the verdicts below say only how prices moved against the usual direction, not how today compared with what anyone forecast.";
+  "That is the general rule. Today is read against a simple stand-in forecast, not a consensus forecast, so the verdicts below say only how prices moved against the usual direction, not how today compared with what anyone forecast.";
 /** In place of the proxy's note, when a consensus code accepted is the basis. */
 export const CONSENSUS_TODAY_TEXT =
   "That is the general rule. Today is read against the consensus forecast quoted above: the verdicts below say how prices moved against the usual direction, given how the release came in against that forecast.";
@@ -260,7 +260,7 @@ export function basisTag(r: Pick<EventReading, "basis">, e: EventExplainer): str
   switch (r.basis) {
     case "consensus": return "read against the consensus";
     case "tone": return "read against the news’s reading of the Fed’s tone";
-    case "proxy": return "read against the proxy";
+    case "proxy": return "read against the stand-in forecast";
     case "provider_estimate": return `read against ${e.expectations?.note ?? "the provider’s estimate"}`;
     default: return null;
   }

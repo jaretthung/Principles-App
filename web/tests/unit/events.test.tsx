@@ -124,7 +124,7 @@ describe("events today: the panel", () => {
   it("CPI: the numbers as first printed, read against the proxy, each step with its move, the caveat", () => {
     const html = render(item("cpi"));
     const t = text(html);
-    expect(t).toContain("Read against a proxy, 0.2% (mean of the last 3 first prints): a naive proxy, not a consensus forecast.");
+    expect(t).toContain("Read against a stand-in forecast, 0.2% (mean of the last 3 first prints): a naive proxy, not a consensus forecast.");
     expect(t).toContain("0.21%, revised to 0.27%");
     expect(t).toContain("Above the proxy : hotter than the average of the last 3 releases");
     expect(t).toContain("2-year Treasury yield moved +12.0 bp ( +2.6 usual daily swings ):");
