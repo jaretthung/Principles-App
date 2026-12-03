@@ -71,8 +71,9 @@ KINDS = {NOT_FETCHED: "not_fetched", NO_VINTAGE: "no_release_vintage", NO_PROXY:
 
 
 def missing_kind(reason: str) -> str:
-    """not_fetched | fetch_failed | no_release_vintage | no_proxy, from a missing row's reason."""
-    return "fetch_failed" if reason.startswith("fetch failed") else KINDS[reason]
+    """not_fetched | fetch_failed | no_release_vintage | no_proxy, from a missing row's reason; "other" for a reason
+    not listed in KINDS, so a new reason is a gap in the table, never a failed section (the reviewer, 2026-12-03)."""
+    return "fetch_failed" if reason.startswith("fetch failed") else KINDS.get(reason, "other")
 
 
 def _stat(v: pd.DataFrame, stat: str) -> float | None:
@@ -150,6 +151,9 @@ def score(fp: pd.DataFrame, day: pd.Timestamp, stat: str) -> dict:
 
 TYPICAL_ZERO = ("most earlier releases came in exactly as expected, so there is no typical surprise to measure this "
                 "one against")
+# For a release score did size: unreachable while the board's surprise series and score agree, but a reason is never
+# the bare words "no size" (the reviewer, 2026-12-03).
+SIZED_ELSEWHERE = "the stored first prints and the day's surprise table disagree on whether it has a size"
 
 
 def size_reason(n_history: int | None, typical: float | None) -> str:
@@ -158,7 +162,7 @@ def size_reason(n_history: int | None, typical: float | None) -> str:
     n = int(n_history or 0)
     if n < MIN_HISTORY:
         return f"{n} earlier release{'' if n == 1 else 's'}, {MIN_HISTORY} needed"
-    return TYPICAL_ZERO if not typical else "no size"
+    return TYPICAL_ZERO if not typical else SIZED_ELSEWHERE
 
 
 SERIES_STAT = {sid: stat for rels in RELEASES.values() for sid, _name, _units, stat in rels}

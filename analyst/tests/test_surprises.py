@@ -358,3 +358,21 @@ def test_histories_leave_the_section_unchanged():
     assert len(hist["PAYEMS"]["releases"]) == sp.HISTORY_N and hist["UNRATE"]["stat"] == "level"
     (item,) = [i for i in with_h["items"] if i["series"] == "PAYEMS"]
     assert hist["PAYEMS"]["releases"][-1]["size"] == item["size"]
+
+
+def test_a_missing_reason_not_listed_is_other_and_every_reason_written_is_listed():
+    """The reviewer (2026-12-03): a reason missing_kind does not know is a gap in the table ("other"), never a failed
+    section; and every reason surprises.py writes into a missing row has its own kind, so "other" stays unused."""
+    import ast
+    import inspect
+
+    assert sp.missing_kind("a reason added later") == "other"
+    tree = ast.parse(inspect.getsource(sp))
+    written = [v for n in ast.walk(tree) if isinstance(n, ast.Dict)
+               for k, v in zip(n.keys, n.values) if isinstance(k, ast.Constant) and k.value == "missing"]
+    names = {v.id for v in written if isinstance(v, ast.Name)} - {"missing"}     # the section's own list of rows
+    strings = [v for v in written if not isinstance(v, ast.Name)]
+    assert names == {"NO_VINTAGE", "NO_PROXY"} and all(getattr(sp, n) in sp.KINDS for n in names)
+    # the one other form is the fetch failure, "fetch failed: <ExceptionType>"
+    assert len(strings) == 1 and ast.unparse(strings[0]).startswith("f'fetch failed: ")
+    assert sp.NOT_FETCHED in sp.KINDS

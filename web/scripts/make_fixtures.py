@@ -18,6 +18,7 @@ from pathlib import Path
 
 from mca.brief import pack_hash, sample
 from mca.brief.sample_explainers import (
+    causes_fixtures,
     events_day_fixture,
     explainers_example,
     v5_fixtures,
@@ -32,6 +33,11 @@ EARNINGS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "past-case-ear
 EXPLAINERS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "event-explainers.json"
 # brief-draft/5 over the explainer day (mca.brief.sample_explainers.v5_fixtures): the page's /5 reading.
 V5_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "rendered-briefs-v5.json"
+# Model-written briefs that name causes, and a no-cards day as code writes it, for the page that hides a model's cause
+# text and shows code's (mca.brief.sample_explainers.causes_fixtures; the planner, 2026-12-03). Its no-display case
+# is rendered over the frozen briefs-no-display.json day, read here, never rewritten.
+CAUSES_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "rendered-briefs-causes.json"
+NO_DISPLAY = Path(__file__).resolve().parents[1] / "fixtures" / "briefs-no-display.json"
 # The Principles page: library_versions rows and the library_board row for the latest fixture brief's day and
 # pack_hash (analyst/schema/library_and_sectors.md, C.1).
 LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library.json"
@@ -341,6 +347,8 @@ def main() -> None:
     EARNINGS_OUT.write_text(json.dumps(earnings_example(panel, plants), indent=1) + "\n")
     EXPLAINERS_OUT.write_text(json.dumps(explainers_example(), indent=1) + "\n")
     V5_OUT.write_text(json.dumps(v5_fixtures(), indent=1, ensure_ascii=False) + "\n")
+    no_display = json.loads(NO_DISPLAY.read_text())["briefs"][0]["data_pack"]
+    CAUSES_OUT.write_text(json.dumps(causes_fixtures(no_display), indent=1, ensure_ascii=False) + "\n")
     LIBRARY_OUT.write_text(json.dumps(library_example(rows[0]), indent=1, ensure_ascii=False, default=str, allow_nan=False) + "\n")
     LIBRARY_LINKS_OUT.write_text(json.dumps(library_links_example(), indent=1, ensure_ascii=False, allow_nan=False)
                                  + "\n")

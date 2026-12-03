@@ -348,7 +348,8 @@ def unresearched_day_cause() -> dict:
 
 def template_draft(pack: dict) -> dict:
     """The draft for a day with no cards, written by code from the pack's facts: no model, no search, and
-    nothing a model could get wrong. It renders and validates like any draft."""
+    nothing a model could get wrong. It renders and validates like any draft, and says code wrote it (written_by
+    "code", no fallback_reason: code is the writer such a day is meant to have, the planner, 2026-12-03)."""
     if pack.get("cards"):
         raise ValueError("template_draft is for a day with no cards")
     have = {f.name for f in facts_mod.available(pack)}
@@ -359,7 +360,7 @@ def template_draft(pack: dict) -> dict:
             "day_cause": unresearched_day_cause(),
             "watch_next": ("{{fact:pack.next}}." if "pack.next" in have
                            else "Nothing scheduled stands out for the next session."),
-            "cards": [], "sources": []}
+            "cards": [], "sources": [], "written_by": "code"}
 
 
 def build_requests(pack: dict, count_tokens: bool = False, **kw) -> dict:
