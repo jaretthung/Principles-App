@@ -17,8 +17,8 @@ const KEEP_DAYS = 60;
 /**
  * Runs inline in <head>, before first paint, and does not need the page's code (the JavaScript bundle). It:
  *  - marks data-js, and data-hide-why unless the reader turned practice mode off;
- *  - once the page is parsed, opens the gates and tiles this browser already revealed (data-shown on a gate,
- *    data-revealed on a tile);
+ *  - once the page is parsed, opens the gates, tiles and card lines this browser already revealed (data-shown on a
+ *    gate, data-revealed on a tile or on a card's lines elsewhere, [data-why-card]);
  *  - until the page's code takes over (html[data-live], set by WhyGate and PracticeSwitch on mount), answers primary
  *    clicks (and the click a key press on a button makes) on "Show the explanation" (data-why-show), "Record your
  *    call to see why" (data-why-call) and the practice switch (data-practice-switch) itself. All three are buttons,
@@ -50,6 +50,10 @@ export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string,
     each(document.querySelectorAll(".why-gate[data-why-date]"), function (g: any) {
       if (g.getAttribute("data-why-date") === date && open.indexOf(g.getAttribute("data-why-key")) >= 0) g.setAttribute("data-shown", "");
     });
+    // A card's lines elsewhere (the principles page), keyed by the same card id and day.
+    each(document.querySelectorAll("[data-why-card][data-why-date]"), function (c: any) {
+      if (c.getAttribute("data-why-date") === date && open.indexOf(c.getAttribute("data-why-key")) >= 0) c.setAttribute("data-revealed", "");
+    });
     var day = document.querySelector("[data-day]");
     if (day && day.getAttribute("data-day") === date) {
       each(document.querySelectorAll("article.tile[data-card-id]"), function (t: any) {
@@ -71,7 +75,7 @@ export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string,
   document.addEventListener("DOMContentLoaded", function () {
     var day = document.querySelector("[data-day]"), dates: any = {};
     if (day) dates[day.getAttribute("data-day") as string] = 1;
-    each(document.querySelectorAll(".why-gate[data-why-date]"), function (g: any) { dates[g.getAttribute("data-why-date")] = 1; });
+    each(document.querySelectorAll(".why-gate[data-why-date], [data-why-card][data-why-date]"), function (g: any) { dates[g.getAttribute("data-why-date")] = 1; });
     each(Object.keys(dates), mark);
     // The server renders the switch as on; say what it really is, for assistive tech, before the page's code does.
     var state = d.hasAttribute("data-hide-why") ? "true" : "false";

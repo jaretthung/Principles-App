@@ -11,6 +11,11 @@ import "server-only";
  *
  * MCA_DATA_SOURCE=fixtures reads fixtures/library.json and
  * fixtures/industries.json (synthetic, stored as the tables store them).
+ * With MCA_LIBRARY_SAMPLE (fixtures only) the library board is the build
+ * session's links board, library-links-synthetic.json ("links") or its twin
+ * that could not look, library-links-error-synthetic.json ("links_error"):
+ * made-up cards and releases on a day with no brief, shown as the current
+ * board, with library.json's versions.
  */
 import { requireReader } from "./auth";
 import { readConfig } from "./config";
@@ -29,12 +34,34 @@ const RECENT = 10;
 export type Read<T> = { state: "ok"; value: T } | { state: "unavailable" };
 
 type Fixture = { library_versions: LibraryVersion[]; library_board: unknown[]; industry_board: unknown[] };
+
+/** The links sample's board, or null: fixtures mode only, so it never reaches a live read. */
+const librarySample = () => {
+  const s = process.env.MCA_LIBRARY_SAMPLE?.trim() ?? "";
+  return s === "links" || s === "links_error" ? s : null;
+};
+
 /**
- * The fixtures' library: library.json, or on the events day's servers (MCA_PACK_SAMPLE, lib/briefs.ts) the build
- * session's board for that day, events-day-library-synthetic.json, with its own versions: its "links" row, or for
- * events_day_links_error its "links_error" twin (release_links null, as when the analyst could not look).
+ * The fixtures' library: library.json (with MCA_LIBRARY_SAMPLE, the links sample's board), or on the events day's
+ * servers (MCA_PACK_SAMPLE, lib/briefs.ts) the build session's board for that day, events-day-library-synthetic.json,
+ * with its own versions: its "links" row, or for events_day_links_error its "links_error" twin (release_links null,
+ * as when the analyst could not look).
  */
 async function fixture(): Promise<Fixture> {
+  const links = librarySample();
+  if (links) {
+    const [lib, ind, board] = await Promise.all([
+      import("@/fixtures/library.json"),
+      import("@/fixtures/industries.json"),
+      links === "links" ? import("@/fixtures/library-links-synthetic.json") : import("@/fixtures/library-links-error-synthetic.json"),
+    ]);
+    const b = board.default.library_board as unknown as LibraryBoard;
+    return {
+      library_versions: lib.default.library_versions as unknown as LibraryVersion[],
+      library_board: [{ date: b.asof, pack_hash: b.pack_hash, version: b.version, board: b }],
+      industry_board: (ind.default as unknown as { industry_board: unknown[] }).industry_board,
+    };
+  }
   const sample = process.env.MCA_PACK_SAMPLE?.trim() ?? "";
   const events = sample === "events_day" || sample === "events_day_links_error";
   const [lib, ind] = await Promise.all([
@@ -68,7 +95,11 @@ async function latestBoard<B extends { pack_hash?: string }>(
 ): Promise<BoardRow<B> | null> {
   const rows = await boardRows(table);
   const dates = rows.map((r) => (r && typeof r === "object" ? String((r as { date?: unknown }).date ?? "").slice(0, 10) : ""));
-  const hashes = await packHashesFor(dates.filter(Boolean));
+  const hashes = new Map(await packHashesFor(dates.filter(Boolean)));
+  // The links sample is tied to no brief: its own hash stands for its day's (fixtures only).
+  if (!live() && table === "library_board" && librarySample()) {
+    for (const r of rows as BoardRow<B>[]) hashes.set(r.date, r.pack_hash);
+  }
   const row = pickBoard<B>(rows, hashes);
   const wrong = row ? problem(row.board) : null;
   if (row && wrong) throw new Error(`malformed board for ${row.date}: ${wrong}`);

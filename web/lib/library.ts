@@ -13,6 +13,9 @@ import { delta, mediumDate, num } from "./format";
 export type Kind = "forward" | "tracker" | "slow";
 export type Units = "%" | "pp" | "bp";
 
+/** A Wilson range [lo, hi] for a hit rate (library/2); null under 20 cases. */
+export type Interval = [number, number];
+
 export interface RegimeBucket {
   id: string;
   label: string;
@@ -21,7 +24,16 @@ export interface RegimeBucket {
   too_few: boolean;
   hit_rate: number | null;
   median: number | null;
+  /** library/2 */
+  hits?: number | null;
+  ci50?: Interval | null;
+  ci95?: Interval | null;
 }
+
+/** One scored case (library/2), in the claim's units; `hit` is the stored verdict, never recomputed. */
+export interface Outcome { date: string; closes?: string | null; move: number | null; hit: boolean | null }
+/** Over 150 cases: the moves' 21 quantiles at 0, 5, …, 100 (min and max included). */
+export interface Quantiles { at: number[]; values: number[] }
 
 /** One scorecard: the frozen history, or the since-added panel. */
 export interface Panel {
@@ -44,6 +56,17 @@ export interface Panel {
   last_case?: string | null;
   by_regime?: Record<string, RegimeBucket[]> | null;
   note?: string | null;
+  /** library/2: "history" or "since_added", and since-added's start (= the version's `added`). */
+  sample?: string | null;
+  since?: string | null;
+  frozen_at?: string | null;
+  ci50?: Interval | null;
+  ci95?: Interval | null;
+  /** Exactly one of the two is a value, unless `check` failed. */
+  outcomes?: Outcome[] | null;
+  quantiles?: Quantiles | null;
+  /** "ok", or the stored reason the history did not recompute. */
+  check?: string | null;
 }
 
 export interface ChainStep { text: string; instrument?: string | null; sign?: number | null }
@@ -67,6 +90,8 @@ export interface LibraryVersion {
   history: Panel | null;
   history_error: string | null;
   superseded_by: number | null;
+  /** Only `expect` is read: the side a case's move is judged against ("up", "down", "over", "under"). */
+  test_spec?: { expect?: string | null } | null;
 }
 
 export type TriggerState = "scored" | "open" | "pending";
@@ -91,8 +116,15 @@ interface EntryBase {
   superseded_count?: number | null;
   error?: string | null;
 }
+export interface Evidence { history?: string | null; since_added?: string | null; label?: string | null }
+export interface Funds { target?: string | null; benchmark?: string | null; conditions?: string[] | null }
+
 export interface ForwardEntry extends EntryBase {
   since_added: Panel | null;
+  /** library/2: the frozen history as the board carries it, with its ranges and cases. */
+  history?: Panel | null;
+  evidence?: Evidence | null;
+  funds?: Funds | null;
   triggered_today: boolean;
   due_today: boolean;
   today_reading?: TodayReading[] | null;
@@ -125,7 +157,18 @@ export interface LibraryBoard {
   due?: string[] | null;
   entries: Entry[];
   missing?: MissingClaim[] | null;
+  /** library/2: every key below is optional on an older board. */
+  evidence_rubric?: { text?: string | null; watch_text?: string | null } | null;
+  interval_note?: string | null;
+  base_rate_note?: string | null;
+  card_links?: CardLink[] | null;
+  card_links_error?: string | null;
+  release_links?: { claim: string; key: string; fired: boolean; reason: string | null; name?: string | null }[] | null;
+  release_links_error?: string | null;
 }
+
+/** A card tied to a principle through its own ticker: the claim's target, or a fund its condition reads. */
+export interface CardLink { card: string; claim: string; via: string; key: string; fired: boolean; opened: string | null; name?: string | null }
 
 /** A claim left off tonight's board, with why; a claim not yet backfilled may also carry its words. */
 export interface MissingClaim {
@@ -166,6 +209,19 @@ export function libraryBoardProblem(b: unknown): string | null {
     if (e.theme != null && !isObj(e.theme)) return `entries[${i}].theme is not an object`;
     if (e.since_added != null && !isObj(e.since_added)) return `entries[${i}].since_added is not an object`;
     if (e.reading != null && (!isObj(e.reading) || !optArr(e.reading.history_1y))) return `entries[${i}].reading is malformed`;
+    // library/2: the cases the detail draws.
+    for (const k of ["history", "since_added"]) {
+      const p = e[k];
+      if (p != null && !isObj(p)) return `entries[${i}].${k} is not an object`;
+      if (isObj(p) && !optArr(p.outcomes)) return `entries[${i}].${k}.outcomes is not an array`;
+      if (isObj(p) && p.quantiles != null && (!isObj(p.quantiles) || !isArr(p.quantiles.values))) return `entries[${i}].${k}.quantiles is malformed`;
+    }
+  }
+  for (const k of ["card_links", "release_links"]) {
+    if (!optArr(b[k])) return `${k} is not an array`;
+    for (const l of (b[k] as unknown[] | undefined) ?? []) {
+      if (!isObj(l) || !isStr(l.claim) || !isStr(l.key)) return `${k} has a row without a claim or key`;
+    }
   }
   for (const [i, m] of ((b.missing as unknown[] | undefined) ?? []).entries()) {
     if (!isObj(m) || !isStr(m.id) || typeof m.reason !== "string") return `missing[${i}] has no id or reason`;
@@ -182,10 +238,10 @@ export function versionOk(v: unknown): v is LibraryVersion {
 /** A stored board row: (date, pack_hash) is its key. */
 export interface BoardRow<B> { date: string; pack_hash: string; version: string; board: B; computed_at?: string | null }
 
-/** The columns the page reads from `library_versions`; never engine_version, test_spec or created_at. */
+/** The columns the page reads from `library_versions`; never engine_version or created_at. test_spec only for `expect`. */
 export const LIBRARY_VERSION_COLUMNS = [
   "id", "version", "kind", "theme", "target_label", "statement", "fails_when", "chain", "display", "spec_text",
-  "units", "regimes", "added", "note", "history", "history_error", "superseded_by",
+  "units", "regimes", "added", "note", "history", "history_error", "superseded_by", "test_spec",
 ] as const;
 export const BOARD_COLUMNS = ["date", "pack_hash", "version", "board", "computed_at"] as const;
 
@@ -220,10 +276,17 @@ export interface Claim {
   older: LibraryVersion[];
 }
 
-/** The page's grouping; each label comes from the board. */
-export const THEME_ORDER = ["rates_policy", "inflation", "dollar_commodities", "credit", "equity_leadership", "volatility"];
+/**
+ * The themes in the order they first appear on the board (the library's own order), then any the board doesn't
+ * list in the order they first appear in `rest`. Nothing is sorted here.
+ */
+function themeOrder(board: LibraryBoard | null, rest: string[]): string[] {
+  const seen: string[] = [];
+  for (const t of [...(board?.entries ?? []).map((e) => e.theme?.id ?? ""), ...rest]) if (t && !seen.includes(t)) seen.push(t);
+  return rest.includes("") ? [...seen, ""] : seen;
+}
 
-/** Current versions joined to tonight's board, grouped by theme in a fixed order, the library's own order within. */
+/** Current versions joined to tonight's board, grouped by theme in the board's order, the library's own order within. */
 export function claimsByTheme(versions: LibraryVersion[], board: LibraryBoard | null): { theme: Labelled; claims: Claim[] }[] {
   const current = versions.filter((v) => v.superseded_by === null || v.superseded_by === undefined);
   const entries = new Map((board?.entries ?? []).map((e) => [e.id, e]));
@@ -244,12 +307,12 @@ export function claimsByTheme(versions: LibraryVersion[], board: LibraryBoard | 
   const rank = new Map((board?.entries ?? []).map((e, i) => [e.id, i]));
   const at = (c: Claim) => rank.get(c.v.id) ?? Number.MAX_SAFE_INTEGER;
   for (const list of groups.values()) list.sort((a, b) => at(a) - at(b));
-  const order = [...THEME_ORDER, ...[...groups.keys()].filter((t) => !THEME_ORDER.includes(t))];
+  const order = themeOrder(board, [...groups.keys()]);
   return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? (t || "Other claims") }, claims: groups.get(t)! }));
 }
 
 /**
- * The board's missing claims, each once, grouped by theme in the fixed order
+ * The board's missing claims, each once, grouped by theme in the board's order
  * with the board's labels, each with its words and why it isn't scored.
  */
 export function missingClaims(versions: LibraryVersion[], board: LibraryBoard | null): { theme: Labelled; claims: NotYet[] }[] {
@@ -274,7 +337,7 @@ export function missingClaims(versions: LibraryVersion[], board: LibraryBoard | 
     };
     groups.set(theme, [...(groups.get(theme) ?? []), item]);
   }
-  const order = [...THEME_ORDER, ...[...groups.keys()].filter((t) => !THEME_ORDER.includes(t))];
+  const order = themeOrder(board, [...groups.keys()]);
   return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? (t || "Other claims") }, claims: groups.get(t)! }));
 }
 
@@ -326,9 +389,6 @@ export function splitReason(reason: string): { head: string; items: string[] } {
 /** "Claim: …" always leads; the stored statement is the claim's words. */
 export const claimText = (v: Pick<LibraryVersion, "statement">) => `Claim: ${v.statement.replace(/^Claim:\s*/i, "")}`;
 
-/** The two strips' labels, exactly as the planner set them. */
-export const historyLabel = (added: string) => `History to ${mediumDate(added)} — written knowing this period (in-sample)`;
-export const SINCE_LABEL = "Since added (out of sample)";
 
 /** A fraction as a whole percent: 0.5152 → "52%". */
 export const rate = (x: number | null | undefined) =>

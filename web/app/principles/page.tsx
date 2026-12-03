@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { readLibrary } from "@/lib/boards-read";
-import { libraryView, type Claim } from "@/lib/library";
-import { longDate, num } from "@/lib/format";
+import { libraryView, sentenceStart, type Claim } from "@/lib/library";
+import { historyOf, sinceOf } from "@/lib/principles";
+import { longDate } from "@/lib/format";
 import { DetailPanel } from "@/components/DetailPanel";
 import { PanelLinks } from "@/components/PanelLinks";
-import { ClaimDetail, ClaimRow, StripKey, TonightBlock, WatchRow } from "@/components/Library";
+import { RevealedLinks } from "@/components/WhyGate";
+import { ClaimDetail, ThemeTable, TodayBlock, TrackKey, WatchRow } from "@/components/Library";
 
 export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Principles" };
@@ -38,47 +40,48 @@ export default async function PrinciplesPage({ searchParams }: Props) {
   const row = lib.value.board;
   const board = row?.board ?? null;
   // Each claim once: one on the board's missing list is only under "Not scored yet".
-  // p-values (and the note) only beside the multiple-testing note and at least one scorecard.
+  // p-values (and the multiple-testing note) only in a claim's detail, beside each other.
   const { all, scored, watched, notYet, showP } = libraryView(lib.value.versions, board);
-  const firedNote = board?.triggered_note?.trim() || "fired";
   const open: Claim | undefined = claimParam ? all.find((c) => c.v.id === claimParam && c.v.kind === "forward") : undefined;
+  const asof = board?.asof ?? null;
+  const ranges = scored.some((g) => g.claims.some((c) => historyOf(c)?.ci95 || sinceOf(c)?.ci95));
+  const watchText = board?.version === "library/2" ? board.evidence_rubric?.watch_text?.trim() || null : null;
 
   return (
     <div className="library wide">
       <PanelLinks />
       <h1>Principles</h1>
-      <p className="lede">
-        Well-known market claims, each tested the same way: a condition known at a close, what should move, over
-        how many sessions, and which way. A claim’s rate means something only beside the base rate, how often the
-        same thing happened on every comparable day.
-      </p>
+      <p className="lede">Each claim’s hit rate, beside the base rate for the same days.</p>
       {board ? (
-        <div className="library__meta" data-testid="library-meta">
-          <p>Scored after the close on {longDate(row!.date)}.</p>
-          {latest && latest > row!.date && (
-            <p className="notice notice--compact" data-testid="library-stale">
-              This board is from {longDate(row!.date)}; the latest brief is {longDate(latest)}.
-            </p>
-          )}
-          {showP && <p data-testid="multiple-testing">{board.multiple_testing_note}</p>}
-        </div>
+        latest && latest > row!.date && (
+          <p className="notice notice--compact" data-testid="library-stale">
+            This board is from {longDate(row!.date)}; the latest brief is {longDate(latest)}.
+          </p>
+        )
       ) : (
         <p className="quiet-line" data-testid="library-no-board">
           Tonight’s board isn’t available, so only each claim’s history is shown.
         </p>
       )}
 
-      {board && <TonightBlock claims={all} board={board} />}
+      {board && <TodayBlock claims={all} board={board} briefDates={briefDates} />}
+      {board && <RevealedLinks date={board.asof} />}
 
-      {scored.length > 0 && <StripKey />}
-      {scored.map((g) => (
-        <section key={g.theme.id} className="library__theme" aria-labelledby={`theme-${g.theme.id}`} data-testid="library-theme">
-          <h2 id={`theme-${g.theme.id}`}>{g.theme.label}</h2>
-          <ol className="claims">
-            {g.claims.map((c) => <ClaimRow key={c.v.id} claim={c} firedNote={firedNote} asof={board?.asof ?? null} showP={showP} />)}
-          </ol>
-        </section>
-      ))}
+      {scored.length > 0 && (
+        <div className="library__reading" data-testid="library-reading">
+          <p data-testid="reading-sentence">
+            Read each principle against its base rate, the tick on its row. A dot on its tick means the principle held
+            no more often than the same move happened on every comparable day.
+            {ranges && " A dot whose range covers its tick is not shown to differ from it."}
+          </p>
+          <TrackKey ranges={ranges} />
+        </div>
+      )}
+      {scored.map((g) => <ThemeTable key={g.theme.id} id={g.theme.id} label={g.theme.label} claims={g.claims} asof={asof} />)}
+      {/* What the small label under each claim is, said once, after the claims it labels. */}
+      {scored.length > 0 && board?.evidence_rubric?.text && (
+        <p className="quiet-line library__rubric" data-testid="rubric-text">{board.evidence_rubric.text}</p>
+      )}
 
       {watched.length > 0 && (
         <section className="library__theme" aria-labelledby="watched-title" data-testid="library-watched">
@@ -88,7 +91,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
             score honestly. Each shows where it stands now.
           </p>
           <ol className="claims">
-            {watched.map((c) => <WatchRow key={c.v.id} claim={c} />)}
+            {watched.map((c) => <WatchRow key={c.v.id} claim={c} watchText={watchText} />)}
           </ol>
         </section>
       )}
@@ -96,7 +99,6 @@ export default async function PrinciplesPage({ searchParams }: Props) {
       {notYet.length > 0 && (
         <section className="library__theme" aria-labelledby="not-yet-title" data-testid="library-not-yet">
           <h2 id="not-yet-title">Not scored yet</h2>
-          <p className="quiet-line">These have no scorecard yet; each says why.</p>
           {notYet.map((g) => (
             <div key={g.theme.id} className="not-yet__theme" data-testid="not-yet-theme">
               <h3>{g.theme.label}</h3>
@@ -104,15 +106,12 @@ export default async function PrinciplesPage({ searchParams }: Props) {
                 {g.claims.map((m) => (
                   <li key={m.id} data-claim={m.id} data-testid="not-yet">
                     <span className="not-yet__name">{m.name}</span>
-                    <span className="quiet-line" data-testid="not-yet-reason">
-                      Not scored yet: {m.head}{m.items.length === 1 ? `: ${m.items[0]}` : ""}.
-                    </span>
-                    {m.items.length > 1 && (
-                      <details className="not-yet__more">
-                        <summary>The {num(m.items.length, 0)} series still short of their full history</summary>
-                        <ul>{m.items.map((x) => <li key={x}>{x}</li>)}</ul>
-                      </details>
-                    )}
+                    <span className="quiet-line" data-testid="not-yet-reason">Not scored yet.</span>
+                    <details className="not-yet__more" data-testid="not-yet-why">
+                      <summary>Why</summary>
+                      <p>{sentenceStart(m.head)}{m.items.length === 0 ? "." : ":"}</p>
+                      {m.items.length > 0 && <ul>{m.items.map((x) => <li key={x}>{x}</li>)}</ul>}
+                    </details>
                   </li>
                 ))}
               </ul>
@@ -123,7 +122,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
 
       {open && (
         <DetailPanel key={`claim-${open.v.id}`} closeHref="/principles" returnTo={`claim-${open.v.id}`} label={open.entry?.theme?.label ?? "Claim"}>
-          <ClaimDetail claim={open} asof={board?.asof ?? null} briefDates={briefDates} firedNote={firedNote} showP={showP} />
+          <ClaimDetail claim={open} board={board} asof={asof} briefDates={briefDates} showP={showP} />
         </DetailPanel>
       )}
     </div>

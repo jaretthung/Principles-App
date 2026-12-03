@@ -65,7 +65,9 @@ describe("library read, live", () => {
     expect(d.calls).toContainEqual(["is", "superseded_by", null]);
     expect(d.calls).toContainEqual(["select", BOARD_SELECT]);
     expect(BOARD_SELECT).toBe("date,pack_hash,version,board,computed_at");
-    expect(LIBRARY_VERSION_SELECT).not.toMatch(/engine_version|test_spec|created_at/);
+    expect(LIBRARY_VERSION_SELECT).not.toMatch(/engine_version|created_at/);
+    // The detail's expected side reads test_spec.expect, nothing else of the spec.
+    expect(LIBRARY_VERSION_SELECT.split(",")).toContain("test_spec");
   });
 
   it("asks for a claim's older versions only for a safe id", async () => {
