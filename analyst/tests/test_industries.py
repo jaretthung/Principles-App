@@ -657,6 +657,9 @@ def test_driver_moves_are_in_the_readers_unit_and_match_the_strip(board_world):
         m, t = b["driver_moves"][d], b["drivers_today"][d]
         kind, name = names[rid]
         assert (m["label"], m["unit"]) == (name, display.UNITS[kind][1])
+        # The strip row's id, stored (optional within /4: absent on older /4 boards, which then show no link).
+        assert m["strip_id"] == rid and rid in names
+        assert set(m) == {"label", "unit", "change", "observed", "stale", "typical"} | industries.V4_OPTIONAL_DRIVER_MOVE
         dp = industries.DRIVER_DP[m["unit"]]
         assert m["change"] == round(t["change"] / factor, dp) and (m["observed"], m["stale"]) == (t["observed"],
                                                                                                     t["stale"])

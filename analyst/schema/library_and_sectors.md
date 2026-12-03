@@ -717,10 +717,14 @@ every number but `per_typical` (below) is computed as before; the units text of 
 changes with it (below). The driver view (pick a driver, see which funds have tended to move with it) prints these as stored: the
 page never multiplies, converts or picks a value out of a cell.
 
-- Board level, `driver_moves.<driver>: {label, unit, change, observed, stale, typical: {w60, w250}}` for all four
-  drivers:
+- Board level, `driver_moves.<driver>: {label, unit, strip_id, change, observed, stale, typical: {w60, w250}}` for
+  all four drivers:
   - `label` and `unit` are the glance strip's: the row's name and its change unit ("bp" for the 10-year yield, "%"
     for oil and the dollar, "percentage points" for credit).
+  - `strip_id`: the id of that glance strip row (y10 DGS10, oil USO, dollar UUP, credit HYG-IEF), so the page links
+    a strip row and its driver from a stored id. Added within /4 without a version bump (the planner, 2026-12-03:
+    an additive, optional field whose absence only removes an affordance): a /4 board stored before it has none,
+    and the page then shows no link.
   - `change`, `observed`, `stale` are `drivers_today`'s in that unit (the 10-year yield ×10: bp, 1 decimal; the
     others 2 decimals). Three states: today's change (`stale` false), an earlier day's (`stale` true, `observed` the
     day it is for), or none (all three null, with `missing` `{"driver", "reason"}` as in industries/2).

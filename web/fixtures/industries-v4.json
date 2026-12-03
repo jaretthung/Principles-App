@@ -7960,6 +7960,7 @@
      "y10": {
       "label": "10-year Treasury yield",
       "unit": "bp",
+      "strip_id": "DGS10",
       "change": 1.0,
       "observed": "2024-12-02",
       "stale": true,
@@ -7981,6 +7982,7 @@
      "oil": {
       "label": "Oil (USO)",
       "unit": "%",
+      "strip_id": "USO",
       "change": -0.86,
       "observed": "2024-12-03",
       "stale": false,
@@ -8002,6 +8004,7 @@
      "dollar": {
       "label": "US dollar (UUP)",
       "unit": "%",
+      "strip_id": "UUP",
       "change": null,
       "observed": null,
       "stale": null,
@@ -8023,6 +8026,7 @@
      "credit": {
       "label": "Credit: high-yield bonds (HYG) minus Treasuries (IEF)",
       "unit": "percentage points",
+      "strip_id": "HYG-IEF",
       "change": -0.06,
       "observed": "2024-12-03",
       "stale": false,
