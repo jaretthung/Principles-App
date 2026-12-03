@@ -13,7 +13,7 @@ import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
 import { CardDetail, CardTile } from "@/components/CardView";
 import { BenchmarkNotice } from "@/components/BenchmarkNotice";
 import { ChancePanel } from "@/components/ChancePanel";
-import { referenceSections } from "@/components/Context";
+import { FUND_LINK_SECTIONS, referenceSections } from "@/components/Context";
 import { sectionTitleId } from "@/components/Ctx";
 import { ReferenceBand } from "@/components/ReferenceBand";
 import { DetailPanel } from "@/components/DetailPanel";
@@ -82,7 +82,6 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // Held-back tickers by name: the run's held_back_names, then the pack's display names, else the ticker.
   const heldNames = heldBackNameMap(pack as { held_back_names?: unknown; display?: unknown });
   const dayHref = at;
-  const sections = referenceSections(pack, date, await industryTickers());
   const cardProps = (c: Card, i: number) => ({
     card: c, rank: i + 1, status: brief.status, date, at,
     written: shown ? { card: written.byCard.get(cardId(c))!, sources: written.brief.sources } : undefined,
@@ -108,6 +107,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const studies = await readCaseStudies(openCard >= 0 ? pack.cards[openCard]!.past_cases?.items ?? [] : []);
   // Its later timing, if any, for this pack only; a failed or missing read is no note.
   const retime = openCard >= 0 ? await readCardRetime(date, brief.pack_hash, cardId(pack.cards[openCard]!)) : null;
+  // The board's tickers are read only for a panel whose names link to it: no board read on any other view.
+  const sections = referenceSections(pack, date, refParam && FUND_LINK_SECTIONS.has(refParam) ? await industryTickers() : new Set<string>());
   const openRef = refParam ? sections.find((s) => s.id === refParam) : undefined;
 
   const nav = [

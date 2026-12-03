@@ -12,7 +12,9 @@ import { targetText } from "../../lib/industries";
 
 const BOARD = ind.industry_board[0]!;
 const ON_BOARD = new Set(BOARD.board.funds.map((f) => f.ticker));
-const DAY = "2024-12-03";
+// The fixtures' day the board is from: a regenerated fixture that moves either fails here, not quietly below.
+const DAY = BOARD.date;
+if (!briefs.briefs.some((b) => b.date === DAY)) throw new Error(`fixtures/briefs.json has no day for the industries board's date ${DAY}`);
 
 async function expectNoA11yViolations(page: import("@playwright/test").Page) {
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
@@ -31,9 +33,13 @@ for (const from of [BOARD.date, OTHER]) {
     await expect(panel.getByRole("heading", { level: 2, name: "Sectors" })).toBeVisible();
     await expect(links.first()).toBeVisible();
     // Every sector fund on the board is a link, and only those.
+    const rows = await panel.locator("tbody th[scope=row]").evaluateAll((ths) => ths.map((th) => ({
+      ticker: th.querySelector(".ticker")!.textContent!.trim(), linked: th.querySelector("a[data-testid=fund-link]") !== null,
+    })));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) expect(r.linked, r.ticker).toBe(ON_BOARD.has(r.ticker));
     const tickers = await links.evaluateAll((as) => as.map((a) => a.getAttribute("data-ticker")!));
     expect(tickers.length).toBeGreaterThan(0);
-    for (const t of tickers) expect(ON_BOARD.has(t)).toBe(true);
     const t = tickers[tickers.length - 1]!;
 
     await panel.locator(`[data-testid=fund-link][data-ticker="${t}"]`).click();

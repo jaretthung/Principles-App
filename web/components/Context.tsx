@@ -20,7 +20,10 @@ import { RELEASE_NAMES } from "@/lib/principles";
  * here is a flag. Sections with nothing to show still appear, with a plain
  * empty state, so the page has the same shape every day.
  */
-/** `funds`: the tickers on the industries board, whose names link to their rows there. */
+/** The sections whose fund names link to the industries board: only these need the board's tickers. */
+export const FUND_LINK_SECTIONS: ReadonlySet<string> = new Set(["glance", "sectors"]);
+
+/** `funds`: the tickers on the industries board, whose names link to their rows there (FUND_LINK_SECTIONS only). */
 export function referenceSections(pack: DataPack, date: string, funds: ReadonlySet<string> = new Set()): Section[] {
   return [
     Glance({ rows: pack.glance, macro: pack.macro_glance, date, funds }),

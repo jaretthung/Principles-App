@@ -19,6 +19,7 @@ import "server-only";
  * made-up cards and releases on a day with no brief, shown as the current
  * board, with library.json's versions.
  */
+import { cache } from "react";
 import { requireReader } from "./auth";
 import { readConfig } from "./config";
 import { packHashesFor } from "./briefs";
@@ -190,11 +191,14 @@ export async function readIndustries(): Promise<Read<BoardRow<IndustryBoard>>> {
   return guarded("industry_board", () => latestBoard<IndustryBoard>("industry_board", industryBoardProblem));
 }
 
-/** The tickers on tonight's industries board, which a page may link to their rows (lib/entities.ts); none unread. */
-export async function industryTickers(): Promise<ReadonlySet<string>> {
+/**
+ * The tickers on tonight's industries board, which a page may link to their rows (lib/entities.ts); none unread.
+ * Once per request at most (React cache), and only where a panel shows fund names (components/DayView.tsx).
+ */
+export const industryTickers = cache(async (): Promise<ReadonlySet<string>> => {
   const r = await readIndustries();
   return new Set(r.state === "ok" ? r.value.board.funds.map((f) => f.ticker) : []);
-}
+});
 
 /**
  * Which principles the day's releases tested (lib/release-links.ts), from tonight's library board. Read only for a
