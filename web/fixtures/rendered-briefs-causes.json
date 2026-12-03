@@ -5,7 +5,7 @@
   {
    "case": "causes",
    "date": "2023-12-19",
-   "pack_hash": "sha256:2848cea0735cb47bcf1917b74029ee9c06df7cfb4b5a953573c29cfaaa9aa214",
+   "pack_hash": "sha256:906194acf5012b105e00f09b1153a411cd24adb9fce65bdd220e3d413c579036",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags. Chip stocks fell after new export rules {{source:5}}.",
@@ -210,7 +210,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:2848cea0735cb47bcf1917b74029ee9c06df7cfb4b5a953573c29cfaaa9aa214",
+    "pack_hash": "sha256:906194acf5012b105e00f09b1153a411cd24adb9fce65bdd220e3d413c579036",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -15938,7 +15938,8 @@
         "n_as_extreme": 104,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "QQQ",
@@ -15955,7 +15956,8 @@
         "n_as_extreme": 1030,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "IWM",
@@ -15972,7 +15974,8 @@
         "n_as_extreme": 782,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "RSP",
@@ -15989,7 +15992,8 @@
         "n_as_extreme": 1777,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "DGS2",
@@ -16006,7 +16010,8 @@
         "n_as_extreme": 2507,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "DGS10",
@@ -16023,7 +16028,8 @@
         "n_as_extreme": 2520,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "2s10s",
@@ -16040,7 +16046,8 @@
         "n_as_extreme": 2002,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "UUP",
@@ -16057,7 +16064,8 @@
         "n_as_extreme": 830,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "HYG-IEF",
@@ -16075,6 +16083,7 @@
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
         "stale": false,
+        "spans": 1,
         "context": {
          "series": "BAMLH0A0HYM2",
          "name": "High-yield spread (option-adjusted)",
@@ -16099,7 +16108,8 @@
         "n_as_extreme": 1381,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "GLD",
@@ -16116,7 +16126,8 @@
         "n_as_extreme": 2517,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "VIX",
@@ -16133,7 +16144,8 @@
         "n_as_extreme": 76,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        }
       ]
      },
@@ -30793,7 +30805,7 @@
   {
    "case": "code_no_cards",
    "date": "2024-09-24",
-   "pack_hash": "sha256:537d5316607d5254bd6f1f52137c77071ae09168c41480b3e85e78fee5ef4dc5",
+   "pack_hash": "sha256:6a9cce9f5df15a0311fe4054530db0c69b354c6498d7956abe91059018f1fdb9",
    "draft": {
     "version": "brief-draft/3",
     "date": "2024-09-24",
@@ -30817,7 +30829,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2024-09-24",
-    "pack_hash": "sha256:537d5316607d5254bd6f1f52137c77071ae09168c41480b3e85e78fee5ef4dc5",
+    "pack_hash": "sha256:6a9cce9f5df15a0311fe4054530db0c69b354c6498d7956abe91059018f1fdb9",
     "written_by": "code",
     "fallback_reason": null,
     "headline": [
@@ -32229,7 +32241,8 @@
         "n_as_extreme": 2287,
         "history_since": "2015-01-27",
         "observed": "2024-09-24",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "QQQ",
@@ -32246,7 +32259,8 @@
         "n_as_extreme": 1401,
         "history_since": "2015-01-27",
         "observed": "2024-09-24",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "IWM",
@@ -32263,7 +32277,8 @@
         "n_as_extreme": 2116,
         "history_since": "2015-01-27",
         "observed": "2024-09-24",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "RSP",
@@ -32280,7 +32295,8 @@
         "n_as_extreme": 2032,
         "history_since": "2015-01-27",
         "observed": "2024-09-24",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "DGS2",
@@ -32297,7 +32313,8 @@
         "n_as_extreme": 2269,
         "history_since": "2015-01-27",
         "observed": "2024-09-24",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "DGS10",
@@ -32314,7 +32331,8 @@
         "n_as_extreme": 2520,
         "history_since": "2015-01-27",
         "observed": "2024-09-24",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "2s10s",
@@ -32331,7 +32349,8 @@
         "n_as_extreme": 2238,
         "history_since": "2015-01-27",
         "observed": "2024-09-24",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "UUP",
@@ -32348,7 +32367,8 @@
         "n_as_extreme": 1547,
         "history_since": "2015-01-27",
         "observed": "2024-09-24",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "HYG-IEF",
@@ -32366,6 +32386,7 @@
         "history_since": "2015-01-27",
         "observed": "2024-09-24",
         "stale": false,
+        "spans": 1,
         "context": {
          "series": "BAMLH0A0HYM2",
          "name": "High-yield spread (option-adjusted)",
@@ -32390,7 +32411,8 @@
         "n_as_extreme": 1256,
         "history_since": "2015-01-27",
         "observed": "2024-09-24",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "GLD",
@@ -32407,7 +32429,8 @@
         "n_as_extreme": 1266,
         "history_since": "2015-01-27",
         "observed": "2024-09-24",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "VIX",
@@ -32424,7 +32447,8 @@
         "n_as_extreme": 255,
         "history_since": "2015-01-27",
         "observed": "2024-09-24",
-        "stale": false
+        "stale": false,
+        "spans": 1
        }
       ]
      },

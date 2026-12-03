@@ -25,8 +25,10 @@ V4_FUND = {"closes_60_gaps"}
 # Added to each driver_moves entry within industries/4, without a version bump (the planner's rule, 2026-12-03: an
 # additive, optional field whose absence only removes an affordance needs none). strip_id: the id of the day's glance
 # strip row the driver is read from (DRIVER_GLANCE), so the page links the two from a stored id. An older /4 board
-# lacks it, and the page then shows no link.
-V4_OPTIONAL_DRIVER_MOVE = {"strip_id"}
+# lacks it, and the page then shows no link. spans (with spans_reason and spans_caveat when it is over 1): as the day's
+# glance row has them, beside the "N× typical" (the planner, 2026-12-03); absent on a board read from a strip stored
+# before spans (not recorded, never 1).
+V4_OPTIONAL_DRIVER_MOVE = {"strip_id", "spans", "spans_reason", "spans_caveat"}
 # The units text industries/2 and /3 rows carry for the two keys whose meaning /4 changed (per_typical's size is
 # the board's typical move from /4 on): stored rows keep theirs, and the /3 fixture is written with these.
 UNITS_V3 = {"typical_move": "median absolute daily change of the driver on the fitted days, in the driver's unit",
@@ -112,7 +114,8 @@ UNITS = {"ret": "%", "rel_spy": "pp", "y10": "% per +10 bp", "oil": "% per +1%",
                          "the fund has fewer days than the driver; drivers move together, so these do not add up "
                          "across drivers"),
          "drivers_today": ("each driver's latest published daily change, in the unit its beta uses; `stale` means it "
-                           "is from an earlier day than the board"),
+                           "is from an earlier day than the board; `spans`, `spans_reason` and `spans_caveat` as "
+                           "the day's glance row has them (no `spans` on a day stored before it: not recorded)"),
          "closes_60": "the fund's close on each of sessions_60 (null where none)",
          "driver_moves": ("each driver's latest daily change and its typical daily move per window, in the reader's "
                           "unit (`unit`), as the glance strip states the change"),
@@ -283,7 +286,7 @@ def drivers_today(p: Panel, day: pd.Timestamp, glance: dict | None = None) -> tu
     (y10: the strip's bp / 10). The pack's own `display.glance` row is used when given, so the board and the day's
     strip never show two different moves for one day (FRED may publish the day's DGS10 after the pack was built);
     without one (a pack from before display/1) the row is built by the strip's code on this panel. Returns
-    ({driver: {change, observed, stale}}, missing)."""
+    ({driver: {change, observed, stale[, spans, spans_reason, spans_caveat]}}, missing)."""
     from . import display
 
     stored = {r.get("id"): r for r in (glance or {}).get("rows") or [] if isinstance(r, dict)}
@@ -293,12 +296,18 @@ def drivers_today(p: Panel, day: pd.Timestamp, glance: dict | None = None) -> tu
     for d, (rid, factor) in DRIVER_GLANCE.items():
         row = stored.get(rid) or display._row(p, rets, day, rid, *kinds[rid])
         ch = row.get("change")
+        # `spans` and its two strings as the row has them: a row stored before spans has none (not recorded).
+        spans = {k: row[k] for k in SPANS_KEYS if k in row}
         if ch is None or "missing" in row:
-            out[d] = {"change": None, "observed": None, "stale": None}
+            out[d] = {"change": None, "observed": None, "stale": None, **({"spans": None} if spans else {})}
             missing.append({"driver": d, "reason": f"{DRIVER_GAP[d]} for {day.date()} yet"})
             continue
-        out[d] = {"change": _r(float(ch) * factor, 4), "observed": row.get("observed"), "stale": row.get("stale")}
+        out[d] = {"change": _r(float(ch) * factor, 4), "observed": row.get("observed"), "stale": row.get("stale"),
+                  **spans}
     return out, missing
+
+
+SPANS_KEYS = ("spans", "spans_reason", "spans_caveat")
 
 
 # The driver view's sentences (the planner, 2026-12-03): printed by the page as stored. Co-movement words only.
@@ -358,7 +367,8 @@ def driver_moves(today: dict, typicals: dict) -> dict:
         out[d] = {"label": name, "unit": unit, "strip_id": rid,
                   "change": None if t["change"] is None else _r0(t["change"] / factor, dp),
                   "observed": t["observed"], "stale": t["stale"],
-                  "typical": {w: _typical_head(typicals[w][d], factor, dp, WINDOWS[w][1]) for w in WINDOWS}}
+                  "typical": {w: _typical_head(typicals[w][d], factor, dp, WINDOWS[w][1]) for w in WINDOWS},
+                  **{k: t[k] for k in SPANS_KEYS if k in t}}   # beside the "N× typical" the page draws from it
     return out
 
 

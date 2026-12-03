@@ -53,6 +53,9 @@ def test_a_rerun_of_a_saved_day_the_same_by_value_keeps_its_hash_and_the_boards_
     logs: list[str] = []
     assert jobs.run_daily(s, store, day, None, log_fn=logs.append) == 0
     assert f"{day}: pack unchanged by value; stored hash kept ({pack_hash(old)})" in logs
+    # One line per saved day: the glance yardsticks' changes that cover more than one session (the log only).
+    counts = [m for m in logs if m.startswith(f"{day}: glance changes covering more than one session, ")]
+    assert len(counts) == 1 and all(f"{rid} " in counts[0] for rid in ("DGS2", "DGS10", "2s10s", "VIX"))
     assert store.stored_pack_hash(day) == pack_hash(old)
     out = boards.run(s, store, day, log_fn=lambda *_: None)
     assert out["library_board"] is True and out["industry_board"] is True

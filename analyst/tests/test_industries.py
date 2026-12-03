@@ -534,7 +534,9 @@ def test_drivers_today_are_in_the_units_beta_is_per(board_world):
         assert got["change"] == pytest.approx(drv[d].iloc[-1], abs=1e-3) and got["stale"] is False
         assert got["observed"] == str(day.date()) and industries.UNITS[d].startswith("% per ")
     assert b["units"]["drivers_today"] == ("each driver's latest published daily change, in the unit its beta uses; "
-                                           "`stale` means it is from an earlier day than the board")
+                                           "`stale` means it is from an earlier day than the board; `spans`, "
+                                           "`spans_reason` and `spans_caveat` as the day's glance row has them (no "
+                                           "`spans` on a day stored before it: not recorded)")
 
 
 def _glance(p, day):
@@ -570,7 +572,14 @@ def test_the_packs_strip_wins_over_a_later_value(board_world):
     dgs10 = next(r for r in g["rows"] if r["id"] == "DGS10")
     dgs10.update({"change": 7.0, "observed": str(p.dates[-2].date()), "stale": True})
     t = industries.board(p, day, "a" * 64, glance=g)["drivers_today"]
-    assert t["y10"] == {"change": 0.7, "observed": str(p.dates[-2].date()), "stale": True}
+    assert t["y10"] == {"change": 0.7, "observed": str(p.dates[-2].date()), "stale": True,
+                        **{k: dgs10[k] for k in industries.SPANS_KEYS if k in dgs10}}
+    # A strip stored before spans: the entry has no spans (not recorded), never 1.
+    for k in industries.SPANS_KEYS:
+        dgs10.pop(k, None)
+    t = industries.board(p, day, "a" * 64, glance=g)
+    assert t["drivers_today"]["y10"] == {"change": 0.7, "observed": str(p.dates[-2].date()), "stale": True}
+    assert not set(industries.SPANS_KEYS) & set(t["driver_moves"]["y10"])
 
 
 def test_a_driver_with_nothing_usable_is_null_and_never_reads_as_unchanged(board_world):
@@ -580,7 +589,7 @@ def test_a_driver_with_nothing_usable_is_null_and_never_reads_as_unchanged(board
     close = p.close.copy()
     close.loc[day, "IEF"] = np.nan
     b = industries.board(replace(p, close=close), day, "a" * 64)
-    assert b["drivers_today"]["credit"] == {"change": None, "observed": None, "stale": None}
+    assert b["drivers_today"]["credit"] == {"change": None, "observed": None, "stale": None, "spans": None}
     assert b["drivers_today"]["oil"]["change"] is not None
     assert {"driver": "credit", "reason": f"no HYG or IEF close for {day.date()} yet"} in b["missing"]
     q = replace(p, macro=p.macro.drop(columns="DGS10"))
@@ -660,7 +669,9 @@ def test_driver_moves_are_in_the_readers_unit_and_match_the_strip(board_world):
         # The strip row's id, stored (optional within /4: absent on older /4 boards, which then show no link).
         assert m["strip_id"] == rid and rid in names
         base = {"label", "unit", "change", "observed", "stale", "typical"}
-        assert set(m) == base | industries.V4_OPTIONAL_DRIVER_MOVE
+        assert base | {"strip_id", "spans"} <= set(m) <= base | industries.V4_OPTIONAL_DRIVER_MOVE
+        assert all(m[k] == t[k] for k in industries.SPANS_KEYS if k in t) and set(m) - base - {"strip_id"} == (
+            set(t) & set(industries.SPANS_KEYS))
         dp = industries.DRIVER_DP[m["unit"]]
         assert m["change"] == round(t["change"] / factor, dp) and (m["observed"], m["stale"]) == (t["observed"],
                                                                                                     t["stale"])

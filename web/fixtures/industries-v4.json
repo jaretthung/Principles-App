@@ -4,11 +4,11 @@
  "industry_board": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:7dffb20e45ee62a17635edf7c83632b7c319e856fb9edcce17116874ae98557f",
+   "pack_hash": "sha256:b27bcb541e80b4f88336403f9312e1b1e9acc1f5198aceaecf0676043d8c228e",
    "version": "industries/4",
    "board": {
     "asof": "2024-12-03",
-    "pack_hash": "sha256:7dffb20e45ee62a17635edf7c83632b7c319e856fb9edcce17116874ae98557f",
+    "pack_hash": "sha256:b27bcb541e80b4f88336403f9312e1b1e9acc1f5198aceaecf0676043d8c228e",
     "version": "industries/4",
     "label": "measured co-movement, not cause",
     "funds": [
@@ -7909,7 +7909,7 @@
      "se": "HC1 standard error of beta; assumes independent days",
      "typical_move": "median absolute daily change of the driver on this cell's fitted days (the days with both the fund's and the driver's change), in the driver's unit; not the size per_typical is for",
      "per_typical": "% for a rise of the board's typical daily move of that driver over the window (driver_moves.<driver>.typical.<window>), from that driver alone, computed before rounding; not beta times typical_move, which is for the cell's own fitted days and can differ where the fund has fewer days than the driver; drivers move together, so these do not add up across drivers",
-     "drivers_today": "each driver's latest published daily change, in the unit its beta uses; `stale` means it is from an earlier day than the board",
+     "drivers_today": "each driver's latest published daily change, in the unit its beta uses; `stale` means it is from an earlier day than the board; `spans`, `spans_reason` and `spans_caveat` as the day's glance row has them (no `spans` on a day stored before it: not recorded)",
      "closes_60": "the fund's close on each of sessions_60 (null where none)",
      "driver_moves": "each driver's latest daily change and its typical daily move per window, in the reader's unit (`unit`), as the glance strip states the change",
      "levels_1y": "the ratio's level on each of sessions_250 (null where an input has no close)",
@@ -7938,22 +7938,26 @@
      "y10": {
       "change": 0.1,
       "observed": "2024-12-02",
-      "stale": true
+      "stale": true,
+      "spans": 1
      },
      "oil": {
       "change": -0.857,
       "observed": "2024-12-03",
-      "stale": false
+      "stale": false,
+      "spans": 1
      },
      "dollar": {
       "change": null,
       "observed": null,
-      "stale": null
+      "stale": null,
+      "spans": null
      },
      "credit": {
       "change": -0.058,
       "observed": "2024-12-03",
-      "stale": false
+      "stale": false,
+      "spans": 1
      }
     },
     "driver_moves": {
@@ -7977,7 +7981,8 @@
         "min_n": 150,
         "too_few": true
        }
-      }
+      },
+      "spans": 1
      },
      "oil": {
       "label": "Oil (USO)",
@@ -7999,7 +8004,8 @@
         "min_n": 150,
         "too_few": false
        }
-      }
+      },
+      "spans": 1
      },
      "dollar": {
       "label": "US dollar (UUP)",
@@ -8021,7 +8027,8 @@
         "min_n": 150,
         "too_few": false
        }
-      }
+      },
+      "spans": null
      },
      "credit": {
       "label": "Credit: high-yield bonds (HYG) minus Treasuries (IEF)",
@@ -8043,7 +8050,8 @@
         "min_n": 150,
         "too_few": false
        }
-      }
+      },
+      "spans": 1
      }
     },
     "typical_text": "A typical move is the median size of the driver's daily moves, up or down, over the window's sessions. Each fund's figure is how much it has tended to move on a day the driver rose by that much, from the line fitted over the window; for a fall of the same size, reverse the sign. Each figure is computed before either number is rounded, and multiplying the two printed numbers can give a slightly different answer. Drivers move together, and the figures do not add up across drivers.",

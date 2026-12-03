@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import clock
+from . import clock, display
 from .config import Settings
 from .data import eodhd, finnhub, fomc, fred, gkg, sp500, stooq, tiingo, treasury
 from .data.http import ClientError, SourceError
@@ -896,6 +896,9 @@ def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path
     h, kept = store.save_day(res, text)
     if kept:   # a rerun of a saved day: visible in the run's log (the planner, 2026-12-03)
         log_fn(f"{res.date.date()}: pack unchanged by value; stored hash kept ({h})")
+    # How many changes the glance rows' yardsticks hold that cover more than one session: the log only, never the
+    # pack (the planner, 2026-12-03).
+    log_fn(f"{res.date.date()}: " + display.multi_session_line(display.multi_session_counts(panel, res.date)))
     if reports_dir:
         reports_dir.mkdir(parents=True, exist_ok=True)
         (reports_dir / f"{res.date.date()}.txt").write_text(text)

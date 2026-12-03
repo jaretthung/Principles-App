@@ -693,6 +693,12 @@ it has. Every `industries/1` number is computed as before; tests/golden/industri
     HYG-IEF), so the board and the glance strip show the same move; a pack with no glance gets the same rows rebuilt
     by the strip's code on the same panel. `change` is null only when nothing is usable; then `observed` and `stale`
     are null too and `missing` gets `{"driver", "reason"}`, e.g. "no DGS10 value for <day> yet". Never "no change".
+    Each entry also carries the glance row's `spans` (how many equity sessions the change covers: 1, or more when the
+    sessions between two stored values have none, e.g. the session after a bond-market holiday with stocks open; null
+    with no change) and, when it is over 1, `spans_reason` and `spans_caveat`, printed by the page verbatim, the
+    reason beside the change and the caveat beside the "N× typical". Added within /4 without a version bump (the
+    planner, 2026-12-03); a board read from a strip stored before it has no `spans` key: not recorded, never 1.
+    Every figure is kept as computed.
   - `sessions_60` and `sessions_250`.
   - `read_as_note`.
   - `r2_negligible_below` (0.02): a display threshold. The page greys a sensitivity whose r2 is under it.
@@ -731,6 +737,7 @@ page never multiplies, converts or picks a value out of a cell.
     a strip row and its driver from a stored id. Added within /4 without a version bump (the planner, 2026-12-03:
     an additive, optional field whose absence only removes an affordance): a /4 board stored before it has none,
     and the page then shows no link.
+  - `spans`, `spans_reason`, `spans_caveat`: `drivers_today`'s, as they are (absent where it has none).
   - `change`, `observed`, `stale` are `drivers_today`'s in that unit (the 10-year yield ×10: bp, 1 decimal; the
     others 2 decimals). Three states: today's change (`stale` false), an earlier day's (`stale` true, `observed` the
     day it is for), or none (all three null, with `missing` `{"driver", "reason"}` as in industries/2).

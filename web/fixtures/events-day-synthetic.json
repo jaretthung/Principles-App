@@ -6,7 +6,7 @@
   {
    "case": "events",
    "date": "2023-12-19",
-   "pack_hash": "sha256:19229873f43259f0c94a322c85a09007c7c5107e93eba38ef12c5eb21a13fe9e",
+   "pack_hash": "sha256:70650905ffa6bb81af850771fc01b66bbaf48a61d85871ee5a68dda0004c32ed",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -200,7 +200,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:19229873f43259f0c94a322c85a09007c7c5107e93eba38ef12c5eb21a13fe9e",
+    "pack_hash": "sha256:70650905ffa6bb81af850771fc01b66bbaf48a61d85871ee5a68dda0004c32ed",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -16293,7 +16293,8 @@
         "n_as_extreme": 104,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "QQQ",
@@ -16310,7 +16311,8 @@
         "n_as_extreme": 1030,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "IWM",
@@ -16327,7 +16329,8 @@
         "n_as_extreme": 782,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "RSP",
@@ -16344,7 +16347,8 @@
         "n_as_extreme": 1777,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "DGS2",
@@ -16361,7 +16365,8 @@
         "n_as_extreme": 2507,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "DGS10",
@@ -16378,7 +16383,8 @@
         "n_as_extreme": 2520,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "2s10s",
@@ -16395,7 +16401,8 @@
         "n_as_extreme": 2002,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "UUP",
@@ -16412,7 +16419,8 @@
         "n_as_extreme": 830,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "HYG-IEF",
@@ -16430,6 +16438,7 @@
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
         "stale": false,
+        "spans": 1,
         "context": {
          "series": "BAMLH0A0HYM2",
          "name": "High-yield spread (option-adjusted)",
@@ -16454,7 +16463,8 @@
         "n_as_extreme": 1381,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "GLD",
@@ -16471,7 +16481,8 @@
         "n_as_extreme": 2517,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "VIX",
@@ -16488,7 +16499,8 @@
         "n_as_extreme": 76,
         "history_since": "2014-04-22",
         "observed": "2023-12-19",
-        "stale": false
+        "stale": false,
+        "spans": 1
        }
       ]
      },

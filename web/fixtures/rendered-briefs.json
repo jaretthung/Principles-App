@@ -4,7 +4,7 @@
  "briefs": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:7dffb20e45ee62a17635edf7c83632b7c319e856fb9edcce17116874ae98557f",
+   "pack_hash": "sha256:b27bcb541e80b4f88336403f9312e1b1e9acc1f5198aceaecf0676043d8c228e",
    "draft": {
     "version": "brief-draft/3",
     "date": "2024-12-03",
@@ -81,7 +81,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2024-12-03",
-    "pack_hash": "sha256:7dffb20e45ee62a17635edf7c83632b7c319e856fb9edcce17116874ae98557f",
+    "pack_hash": "sha256:b27bcb541e80b4f88336403f9312e1b1e9acc1f5198aceaecf0676043d8c228e",
     "written_by": "code",
     "fallback_reason": "guard",
     "headline": [
@@ -549,7 +549,7 @@
   },
   {
    "date": "2024-10-11",
-   "pack_hash": "sha256:d6bfc753f46b22be666ef0b0483f6d6074b61e5346df8a776ef055c7a88f8ad4",
+   "pack_hash": "sha256:d81daef8f59a5b0d717cc26d5a61908fff4f128e05e9f4ca3c2160f87844def5",
    "draft": {
     "date": "2024-10-11",
     "headline": "{{fact:pack.verdict}}. {{card:size-acn.display}} led the day's flags.",
@@ -649,7 +649,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2024-10-11",
-    "pack_hash": "sha256:d6bfc753f46b22be666ef0b0483f6d6074b61e5346df8a776ef055c7a88f8ad4",
+    "pack_hash": "sha256:d81daef8f59a5b0d717cc26d5a61908fff4f128e05e9f4ca3c2160f87844def5",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -1453,7 +1453,7 @@
   },
   {
    "date": "2024-07-16",
-   "pack_hash": "sha256:3aa87ab8a0a84cb73bcaaaf5e033e6777227b6de1fcf5fc3d6604cce92d96782",
+   "pack_hash": "sha256:4cc4032b1eeaaaaae1024e033a38568cf8ffd6d970542ddcffc79ccb87492b9e",
    "draft": {
     "date": "2024-07-16",
     "headline": "{{fact:pack.verdict}}. {{card:broken-pair-spy-tlt.display}} led the day's flags.",
@@ -1581,7 +1581,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2024-07-16",
-    "pack_hash": "sha256:3aa87ab8a0a84cb73bcaaaf5e033e6777227b6de1fcf5fc3d6604cce92d96782",
+    "pack_hash": "sha256:4cc4032b1eeaaaaae1024e033a38568cf8ffd6d970542ddcffc79ccb87492b9e",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -2465,7 +2465,7 @@
   },
   {
    "date": "2024-05-07",
-   "pack_hash": "sha256:f3fa3d6c0d8d8502cf0c9aa35897ad348ac007a82e2df169ec7b692d872d7fae",
+   "pack_hash": "sha256:76dad9ff0f6262eed8e660df9f42b2cdff111e1d9127f2e577d88be8a0e50a6a",
    "draft": {
     "date": "2024-05-07",
     "headline": "{{fact:pack.verdict}}.",
@@ -2513,7 +2513,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2024-05-07",
-    "pack_hash": "sha256:f3fa3d6c0d8d8502cf0c9aa35897ad348ac007a82e2df169ec7b692d872d7fae",
+    "pack_hash": "sha256:76dad9ff0f6262eed8e660df9f42b2cdff111e1d9127f2e577d88be8a0e50a6a",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -2769,7 +2769,7 @@
   },
   {
    "date": "2023-12-19",
-   "pack_hash": "sha256:cec5db8bcd68bdfc1efc4ff470c7ad4eb1089ca5868ac8a130eb6b56996eaff7",
+   "pack_hash": "sha256:392e5a5a81323d03100dda92d95ab3cddc260e9d397f05615d7167e64a3ca907",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -2877,7 +2877,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2023-12-19",
-    "pack_hash": "sha256:cec5db8bcd68bdfc1efc4ff470c7ad4eb1089ca5868ac8a130eb6b56996eaff7",
+    "pack_hash": "sha256:392e5a5a81323d03100dda92d95ab3cddc260e9d397f05615d7167e64a3ca907",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [

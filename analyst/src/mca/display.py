@@ -13,6 +13,11 @@ The writer never sees it (writer.NOT_FOR_MODEL_TOP), and the brief's number and 
   A FRED series is often not published by the run: such a row carries the date its value is for (`observed`) and
   `stale: true`. Credit is HYG's return minus IEF's (same day, long history), with the high-yield spread's level
   and its date as context.
+  `spans`: how many equity sessions the change covers, 1 + the sessions strictly between the two stored values it
+  is the difference of (a fund's or credit's change is always 1: a missing prior close makes the row missing);
+  null when the row has no change. When it is over 1 the row also carries `spans_reason` (which sessions have no
+  value stored) and `spans_caveat`, both printed by the page as stored; neither key is there otherwise. A row stored
+  before spans has no `spans` key: not recorded, never 1. The z and percentile are kept as computed.
 - `surprise_history`: for each tracked release series read from ALFRED that day, its last 24 first prints, each
   against the naive proxy (never a consensus) and sized by the surprises of the releases before it
   (surprises.history), with `n_earlier`; the size is null with fewer than 12 earlier. Empty when nothing was read.
@@ -50,6 +55,10 @@ SHORT = {"SPY": "S&P 500", "QQQ": "Nasdaq 100", "IWM": "Small caps", "RSP": "Equ
 UNITS = {"fund": ("price", "%"), "yield": ("%", "bp"), "curve": ("% points", "bp"), "vix": ("index points", "points"),
          "credit": (None, "percentage points")}
 CREDIT_CONTEXT = "BAMLH0A0HYM2"
+# What `spans_reason` names as not stored, for the rows whose change is the difference of two stored values.
+SPANS_WHAT = {"DGS2": "2-year Treasury yield", "DGS10": "10-year Treasury yield", "VIX": "VIX close"}
+# Printed beside the z and the "N× typical" when a change covers more than one session (the planner, 2026-12-03).
+SPANS_CAVEAT = "measured against a history of mostly one-session changes; this change covers {n} sessions"
 HISTORY_RULE = ("Each release's first print against the simple stand-in (the previous first print for a level, the "
                 "mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in "
                 "the trailing 8 years; no size with fewer than 12 earlier surprises.")
@@ -70,35 +79,83 @@ def _scored(changes: pd.Series, at: pd.Timestamp) -> dict:
             **robust.counts(sc)}
 
 
-def _dated(s: pd.Series, asof: pd.Timestamp, kind: str) -> dict:
-    """A FRED-style row: the last value on or before `asof`, its date, and its change in bp (points for VIX)."""
+def spans_between(sessions: pd.DatetimeIndex, dates: pd.DatetimeIndex) -> np.ndarray:
+    """For each change between consecutive stored `dates`: 1 + the equity sessions strictly between the two values
+    (so 1 for adjacent sessions and for a value dated on a day that is not a session, 2 across one missing session,
+    never 0). One entry per date after the first."""
+    sessions = pd.DatetimeIndex(sessions)
+    hi = sessions.searchsorted(dates[1:], side="left")
+    lo = sessions.searchsorted(dates[:-1], side="right")
+    return 1 + np.maximum(hi - lo, 0)
+
+
+def _gap_days(sessions: pd.DatetimeIndex, prev: pd.Timestamp, at: pd.Timestamp) -> list[pd.Timestamp]:
+    return [d for d in sessions if prev < d < at]
+
+
+def _day_list(days: list[pd.Timestamp]) -> str:
+    words = [f"{d:%b} {d.day}" for d in days]
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " or " + words[-1]
+
+
+def spans_fields(n: int | None, reason: str | None) -> dict:
+    """`spans`, and when it is over 1 `spans_reason` and `spans_caveat`."""
+    if n is None or n <= 1:
+        return {"spans": n}
+    return {"spans": n, "spans_reason": f"covers {n} sessions: {reason}", "spans_caveat": SPANS_CAVEAT.format(n=n)}
+
+
+def _what_is_missing(rid: str, p: Panel, days: list[pd.Timestamp]) -> str:
+    """Which stored value is absent on `days`, the sessions a change steps over (the store cannot tell a gap in the
+    source from a late fill or a missed fetch, so it says what is stored, never what was published)."""
+    when = _day_list(days)
+    if rid != "2s10s":
+        return f"no {SPANS_WHAT[rid]} is stored for {when}"
+    has = {sid: p.macro_series(sid).dropna().index for sid in ("DGS2", "DGS10")}
+    lacks = {sid: [d not in has[sid] for d in days] for sid in has}
+    if all(lacks["DGS2"]) and all(lacks["DGS10"]):
+        return f"neither the 2-year nor the 10-year Treasury yield is stored for {when}"
+    for sid, other in (("DGS10", "DGS2"), ("DGS2", "DGS10")):
+        if all(lacks[sid]) and not any(lacks[other]):
+            return f"no {SPANS_WHAT[sid]} is stored for {when}"
+    return f"the 2-year and 10-year Treasury yields are not both stored for {when}"
+
+
+def _dated(s: pd.Series, asof: pd.Timestamp, kind: str, p: Panel | None = None, rid: str | None = None) -> dict:
+    """A FRED-style row: the last value on or before `asof`, its date, its change in bp (points for VIX), and how
+    many equity sessions that change covers (`spans`)."""
     s = s.loc[:asof].dropna()
     if len(s) < 2:
         return {"missing": "not stored" if s.empty else "only one value stored"}
     at = s.index[-1]
     per = 1 if kind == "vix" else 100
     ch = s.diff() * per
-    return {"level": _r(s.iloc[-1]), "change": _r(ch.iloc[-1], 2), "observed": str(at.date()),
-            "stale": bool(at < asof), **_scored(ch, at)}
+    out = {"level": _r(s.iloc[-1]), "change": _r(ch.iloc[-1], 2), "observed": str(at.date()),
+           "stale": bool(at < asof), **_scored(ch, at)}
+    if p is None:
+        return out
+    sessions = p.dates[p.dates <= asof]
+    n = int(spans_between(sessions, s.index[-2:])[0])
+    return out | spans_fields(n, _what_is_missing(rid, p, _gap_days(sessions, s.index[-2], at)) if n > 1 else None)
 
 
 def _row(p: Panel, rets: pd.DataFrame, asof: pd.Timestamp, rid: str, kind: str, name: str) -> dict:
     level_units, change_units = UNITS[kind]
     out = {"id": rid, "name": name, "short": SHORT[rid], "kind": kind, "level": None, "level_units": level_units,
            "change": None, "change_units": change_units, "z": None, "percentile": None, "n_history": None,
-           "n_as_extreme": None, "history_since": None, "observed": None, "stale": None}
+           "n_as_extreme": None, "history_since": None, "observed": None, "stale": None, "spans": None}
     if kind == "fund":
         if rid not in rets.columns or asof not in rets.index or not np.isfinite(rets.at[asof, rid]):
             return out | {"missing": f"no return for {asof.date()}"}
         return out | {"level": _r(p.close.at[asof, rid]), "change": _r(rets.at[asof, rid] * 100, 3),
-                      "observed": str(asof.date()), "stale": False, **_scored(rets[rid], asof)}
+                      "observed": str(asof.date()), "stale": False, **_scored(rets[rid], asof), "spans": 1}
     if kind == "yield":
-        return out | _dated(p.macro_series(rid), asof, kind)
+        return out | _dated(p.macro_series(rid), asof, kind, p, rid)
     if kind == "curve":
         both = pd.concat([p.macro_series("DGS10"), p.macro_series("DGS2")], axis=1).dropna()
-        return out | _dated(both.iloc[:, 0] - both.iloc[:, 1], asof, kind)
+        return out | _dated(both.iloc[:, 0] - both.iloc[:, 1], asof, kind, p, rid)
     if kind == "vix":
-        return out | _dated(p.vix(), asof, kind)
+        return out | _dated(p.vix(), asof, kind, p, rid)
     # credit: HYG's daily return minus IEF's, in percentage points; the spread's level is context only.
     if not {"HYG", "IEF"} <= set(rets.columns):
         return out | {"missing": "HYG or IEF not stored"}
@@ -111,13 +168,42 @@ def _row(p: Panel, rets: pd.DataFrame, asof: pd.Timestamp, rid: str, kind: str, 
                 "stale": bool(ctx.index[-1] < asof)} if not ctx.empty else
                {"series": CREDIT_CONTEXT, "missing": "not stored"})
     return out | {"change": _r(d.at[asof], 3), "observed": str(asof.date()), "stale": False,
-                  **_scored(d, asof), "context": context}
+                  **_scored(d, asof), "spans": 1, "context": context}
 
 
 def glance(p: Panel, rets: pd.DataFrame, asof) -> dict:
     """The `display.glance` block for `asof` (the panel is cut at the day already)."""
     asof = pd.Timestamp(asof).normalize()
     return {"window": WINDOW, "rows": [_row(p, rets, asof, rid, kind, name) for rid, kind, name in GLANCE]}
+
+
+def multi_session_counts(p: Panel, asof, z_lookback: int = 252, pct_lookback: int = 2520) -> dict[str, tuple]:
+    """For each row whose change is the difference of two stored values (DGS2, DGS10, 2s10s, VIX): how many of the
+    changes its z and its percentile are measured against cover more than one session, as (in the z window, its
+    size, in the percentile window, its size). Fund and credit changes never do. For the run's log only (the
+    planner, 2026-12-03): nothing of it is stored."""
+    asof = pd.Timestamp(asof).normalize()
+    sessions = p.dates[p.dates <= asof]
+    both = pd.concat([p.macro_series("DGS10"), p.macro_series("DGS2")], axis=1).dropna()
+    series = {"DGS2": p.macro_series("DGS2"), "DGS10": p.macro_series("DGS10"),
+              "2s10s": both.iloc[:, 0] - both.iloc[:, 1] if not both.empty else pd.Series(dtype=float),
+              "VIX": p.vix()}
+    out = {}
+    for rid, s in series.items():
+        idx = s.loc[:asof].dropna().index
+        if len(idx) < 3:
+            out[rid] = (0, 0, 0, 0)
+            continue
+        multi = spans_between(sessions, idx)[:-1] > 1   # the changes before the latest one: its history
+        z, pct = multi[-z_lookback:], multi[-pct_lookback:]
+        out[rid] = (int(z.sum()), len(z), int(pct.sum()), len(pct))
+    return out
+
+
+def multi_session_line(counts: dict[str, tuple]) -> str:
+    parts = [f"{rid} {a}/{n} and {b}/{m}" for rid, (a, n, b, m) in counts.items()]
+    return ("glance changes covering more than one session, in the z window and the percentile window: "
+            + ", ".join(parts))
 
 
 def name_book(p: Panel, held_back_names: dict | None = None) -> dict[str, str]:

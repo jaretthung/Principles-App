@@ -4,11 +4,11 @@
  "industry_board": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:7dffb20e45ee62a17635edf7c83632b7c319e856fb9edcce17116874ae98557f",
+   "pack_hash": "sha256:b27bcb541e80b4f88336403f9312e1b1e9acc1f5198aceaecf0676043d8c228e",
    "version": "industries/3",
    "board": {
     "asof": "2024-12-03",
-    "pack_hash": "sha256:7dffb20e45ee62a17635edf7c83632b7c319e856fb9edcce17116874ae98557f",
+    "pack_hash": "sha256:b27bcb541e80b4f88336403f9312e1b1e9acc1f5198aceaecf0676043d8c228e",
     "version": "industries/3",
     "label": "measured co-movement, not cause",
     "funds": [
@@ -7875,7 +7875,7 @@
      "se": "HC1 standard error of beta; assumes independent days",
      "typical_move": "median absolute daily change of the driver on the fitted days, in the driver's unit",
      "per_typical": "% per typical daily move of that driver alone; drivers move together, so these do not add up across drivers",
-     "drivers_today": "each driver's latest published daily change, in the unit its beta uses; `stale` means it is from an earlier day than the board",
+     "drivers_today": "each driver's latest published daily change, in the unit its beta uses; `stale` means it is from an earlier day than the board; `spans`, `spans_reason` and `spans_caveat` as the day's glance row has them (no `spans` on a day stored before it: not recorded)",
      "closes_60": "the fund's close on each of sessions_60 (null where none)",
      "levels_1y": "the ratio's level on each of sessions_250 (null where an input has no close)",
      "beta_within_2se": "true when beta is within two HC1 standard errors of zero (|beta| < 2 se, from the unrounded values): this driver alone shows no detectable linear relation with the fund over the window, and the page draws the sensitivity in grey. Assumes independent days; with this many cells some will look real by chance, so it is a reading aid, not a test result. Null when beta is",
@@ -7899,22 +7899,26 @@
      "y10": {
       "change": -0.4,
       "observed": "2024-12-03",
-      "stale": false
+      "stale": false,
+      "spans": 1
      },
      "oil": {
       "change": -0.857,
       "observed": "2024-12-03",
-      "stale": false
+      "stale": false,
+      "spans": 1
      },
      "dollar": {
       "change": 0.178,
       "observed": "2024-12-03",
-      "stale": false
+      "stale": false,
+      "spans": 1
      },
      "credit": {
       "change": -0.058,
       "observed": "2024-12-03",
-      "stale": false
+      "stale": false,
+      "spans": 1
      }
     },
     "sessions_60": [

@@ -5,7 +5,7 @@
   {
    "date": "2024-12-03",
    "status": "stats_only",
-   "pack_hash": "sha256:0ccedc4570d9f8c2b0ace6a81cbffb4b2300a7fb360ed0615bac10973687e63f",
+   "pack_hash": "sha256:26da1d0dec093942b7d7f759052d35941ea2a2123f5e196055803e07dc864c3f",
    "data_pack": {
     "date": "2024-12-03",
     "chance": {
@@ -13969,7 +13969,8 @@
         "n_as_extreme": 1176,
         "history_since": "2015-04-07",
         "observed": "2024-12-03",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "QQQ",
@@ -13986,7 +13987,8 @@
         "n_as_extreme": 1272,
         "history_since": "2015-04-07",
         "observed": "2024-12-03",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "IWM",
@@ -14003,7 +14005,8 @@
         "n_as_extreme": 693,
         "history_since": "2015-04-07",
         "observed": "2024-12-03",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "RSP",
@@ -14021,6 +14024,7 @@
         "history_since": null,
         "observed": null,
         "stale": null,
+        "spans": null,
         "missing": "no return for 2024-12-03"
        },
        {
@@ -14038,7 +14042,8 @@
         "n_as_extreme": 2174,
         "history_since": "2015-04-07",
         "observed": "2024-12-03",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "DGS10",
@@ -14055,7 +14060,8 @@
         "n_as_extreme": 2520,
         "history_since": "2015-04-06",
         "observed": "2024-12-02",
-        "stale": true
+        "stale": true,
+        "spans": 1
        },
        {
         "id": "2s10s",
@@ -14072,7 +14078,8 @@
         "n_as_extreme": 2030,
         "history_since": "2015-04-06",
         "observed": "2024-12-02",
-        "stale": true
+        "stale": true,
+        "spans": 1
        },
        {
         "id": "UUP",
@@ -14089,7 +14096,8 @@
         "n_as_extreme": 1257,
         "history_since": "2015-04-07",
         "observed": "2024-12-03",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "HYG-IEF",
@@ -14107,6 +14115,7 @@
         "history_since": "2015-04-07",
         "observed": "2024-12-03",
         "stale": false,
+        "spans": 1,
         "context": {
          "series": "BAMLH0A0HYM2",
          "name": "High-yield spread (option-adjusted)",
@@ -14131,7 +14140,8 @@
         "n_as_extreme": 1318,
         "history_since": "2015-04-07",
         "observed": "2024-12-03",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "GLD",
@@ -14148,7 +14158,8 @@
         "n_as_extreme": 670,
         "history_since": "2015-04-07",
         "observed": "2024-12-03",
-        "stale": false
+        "stale": false,
+        "spans": 1
        },
        {
         "id": "VIX",
@@ -14165,7 +14176,8 @@
         "n_as_extreme": 103,
         "history_since": "2015-04-07",
         "observed": "2024-12-03",
-        "stale": false
+        "stale": false,
+        "spans": 1
        }
       ]
      },
