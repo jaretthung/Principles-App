@@ -110,7 +110,8 @@ test.describe("principles", () => {
     // The reading, said once above the tables; the label's rubric once, after them.
     await expect(page.getByTestId("reading-sentence")).toHaveText(
       "Read each principle against its base rate, the tick on its row. A dot on its tick means the principle held no more "
-      + "often than its base rate. A dot whose range covers its tick is not shown to differ from it.", { useInnerText: true });
+      + "often than its base rate. Each rate is out of its cases. A dot whose range covers its tick is not shown to differ "
+      + "from it.", { useInnerText: true });
     await expect(page.getByTestId("rubric-text")).toHaveCount(1);
     // The first label links to what the labels mean, which sits after the tables.
     await expect(page.getByTestId("labels-link")).toHaveCount(1);
