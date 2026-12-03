@@ -86,12 +86,15 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
         log_fn(f"boards {day}: no stored pack_hash; nothing written")
         return done | {"note": "no pack_hash"}
 
+    failed: dict[str, str] = {}
+
     def part(name, fn):
         try:
             return fn()
         except Exception as e:  # noqa: BLE001 - one part failing never stops the others
             log_fn(f"boards {day} {name}: failed: {type(e).__name__}: {e}")
             issues.append(f"{name}: {type(e).__name__}")
+            failed[name] = type(e).__name__
             return None
 
     done["first_prints"] = part("first prints", lambda: store.save_first_prints(pack_first_prints(pack))) or 0
@@ -124,7 +127,15 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
     done["not_frozen"] = len(refused)
 
     def lib():
-        b = library.board(library.load(), panel.asof(asof), h, fps, refused=refused)
+        # The links are a reading aid: one that cannot be built is null on the board, with its type in *_error, and is
+        # flagged here; the board is still written (the planner, 2026-12-03).
+        releases = part("release links", lambda: release_keys(pack))
+        b = library.board(library.load(), panel.asof(asof), h, fps, refused=refused, stored=stored,
+                          cards=pack.get("cards"), releases=releases, release_error=failed.get("release links"))
+        for name, key in (("card links", "card_links_error"), ("release links", "release_links_error")):
+            if b[key] and name not in failed:
+                log_fn(f"boards {day} {name}: failed: {b[key]}")
+                issues.append(f"{name}: {b[key]}")
         return store.save_board("library_board", {"date": day, "pack_hash": h, "version": library.VERSION,
                                                   "board": b})
 
@@ -139,6 +150,16 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
            f"library board "
            f"{_said(done['library_board'])}; industry board {_said(done['industry_board'])}")
     return done
+
+
+def release_keys(pack: dict) -> list[str]:
+    """The event_keys of the day's releases, in the pack's order: the events with no ticker that the
+    cause-candidates rule allows for the day's move (stats.candidates.in_window: not after the close, not stale), so
+    the same releases every card's cause candidates list. The key is the pack's events_today / events_prior
+    `event_key`."""
+    from .stats import candidates
+
+    return list(dict.fromkeys(e["event_key"] for e in candidates.in_window(pack) if not e.get("ticker")))
 
 
 def _said(v) -> str:
