@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import ind from "@/fixtures/industries.json";
+import boardV1 from "./data/industries-1-board.json";
 import boardA from "./data/industries-2-board-a.json";
 import { industryBoardProblem, listedMissing, type IndustryBoard } from "@/lib/industries";
 
@@ -21,7 +21,7 @@ vi.mock("@/lib/boards-read", async () => {
 });
 vi.mock("@/lib/briefs", () => ({ listBriefs: async () => [] }));
 
-const v1 = (ind.industry_board[0] as unknown as { board: IndustryBoard }).board;
+const v1 = boardV1 as unknown as IndustryBoard;
 const A = boardA as unknown as Record<string, unknown>;
 const B = (() => {
   const b = structuredClone(A) as Record<string, unknown> & { drivers_today: Record<string, unknown>; missing: unknown[] };
