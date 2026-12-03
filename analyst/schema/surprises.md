@@ -7,11 +7,11 @@ joined on `event_key`).
 
 | field | meaning |
 |---|---|
-| `version` | `surprises/1` |
+| `version` | `surprises/2` (`/1` had no `surprise_units` or `kind`; stored days keep it) |
 | `label`, `rule` | the section's title, and one line on the method to show as its note |
 | `proxy_note` | "naive proxy, not a consensus forecast": **always show it next to the proxy** |
 | `items` | one row per series of each tracked release on the day |
-| `missing` | the same keys as an item's first six, plus `reason`. The reasons: "no vintage dated the release day" (FRED was late), "too few earlier prints for the proxy", "fetch failed: ...", "not fetched (stored data only)" |
+| `missing` | the same keys as an item's first seven, plus `reason` and `kind`. The reasons, with their kind: "no vintage dated the release day" (FRED was late; `no_release_vintage`), "too few earlier prints for the proxy" (`no_proxy`), "fetch failed: <ExceptionType>" (`fetch_failed`), "not fetched (stored data only)" (`not_fetched`). Tell them apart by `kind`, never by the words of `reason` |
 | `note` | "no tracked release today", or null |
 
 Each item:
@@ -20,13 +20,14 @@ Each item:
 |---|---|
 | `event_key` | JOBS, CPI, PPI, GDP, PCE, RETAIL_SALES, JOBLESS_CLAIMS, JOLTS, INDUSTRIAL_PRODUCTION or HOUSING_STARTS |
 | `series`, `name`, `units` | the FRED series and what its headline is. For example, PAYEMS is "Payrolls, monthly change" in thousands |
+| `surprise_units` | the unit of `surprise` (and `typical`): "% points" when `units` is "%" (a difference of percentages), else the same as `units` |
 | `stat` | `level`, `change` (in units) or `mom` (% month on month) |
 | `observed`, `released` | the period the release is for, and the release day |
 | `first_print` | the headline as published that day. A change is against the prior period as published that same day |
 | `previous` | the prior period's headline as first printed (its own release day) |
 | `previous_now`, `revision` | the prior period's headline as published on this release day, and `previous_now` minus `previous`: the release's revision of last period. Null when the vintage lacks it |
 | `proxy`, `proxy_rule` | for a level, "previous first print"; for a change, "mean of the last 3 first prints" |
-| `surprise` | `first_print` minus `proxy`, in `units` |
+| `surprise` | `first_print` minus `proxy`, in `surprise_units` |
 | `direction` | "above the proxy", "below the proxy" or "at the proxy". **Use only these words for the sign**, never "good", "bad", "beat" or "miss" |
 | `typical` | the median absolute surprise over earlier releases (from about 8 years of vintages); null below 12 |
 | `size` | `surprise` / `typical`: "1.8 typical surprises"; null when `typical` is |

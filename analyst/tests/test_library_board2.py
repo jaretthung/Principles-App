@@ -314,6 +314,29 @@ def test_release_links_belong_to_the_day(links):
     assert re.fullmatch(r"Core CPI, m/m surprise was [+-]\d\.\d\d typical surprises; the claim needs 1 or more",
                         reasons["cpi_hot_2y_up"])
     assert b["links_note"] == library.LINKS_NOTE and "release_links" in b["links_note"]
+    assert not [x for x in b["release_links"] if not x["fired"] and x["reason"] is None]
+
+
+def test_a_release_link_that_did_not_fire_always_says_why():
+    """Every way a release's claim can miss today has a reader's sentence, never a null (the planner, 2026-12-03):
+    no reading, no first print, too small a surprise, and a large enough surprise with another condition unmet."""
+    sur = {"series": "surprise:ICSA", "op": ">=", "value": 1.0}
+    ret = {"series": "return_1d:SPY", "op": "<=", "value": -0.01}
+    one, two = {"conditions": [sur]}, {"conditions": [sur, ret]}
+
+    def today(*vals):
+        return [{"series": c["series"], "value": v} for c, v in zip(two["conditions"], vals)]
+
+    why = library._release_reason
+    assert why(one, ["ICSA"], []) == "Initial jobless claims: no reading stored for today"
+    assert why(one, ["ICSA"], today(None)) == (
+        "Initial jobless claims: no first print stored for today, so the surprise has no size")
+    assert why(one, ["ICSA"], today(0.5)) == (
+        "Initial jobless claims surprise was +0.50 typical surprises; the claim needs 1 or more")
+    also = f"the claim also needs {library.condition_text(ret)}"
+    assert why(two, ["ICSA"], today(2.0, 0.0)) == f"{also}, and that was not met today"
+    assert why(two, ["ICSA"], today(2.0, None)) == f"{also}, and that has no reading for today"
+    assert why(two, ["ICSA"], today(2.0, -0.02)) == "not every condition of the claim was met at today's close"
 
 
 def test_card_links_go_only_through_the_cards_own_ticker(links):

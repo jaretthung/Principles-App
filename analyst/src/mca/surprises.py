@@ -28,7 +28,7 @@ import pandas as pd
 from .conditions import as_of, vintages
 
 LABEL = "Release surprises against a naive proxy"
-VERSION = "surprises/1"
+VERSION = "surprises/2"
 YEARS = 8
 MIN_HISTORY = 12
 TREND_N = 3
@@ -55,6 +55,24 @@ RELEASES = {
 }
 
 Fetch = Callable[[str, pd.Timestamp], list[dict]]
+
+
+def surprise_units(units: str) -> str:
+    """The unit a surprise is in: a difference of percentages is percentage points; any other unit is its own."""
+    return "% points" if units == "%" else units
+
+
+# A missing row's `kind`, so the page tells reasons apart without reading them (the planner, 2026-12-03). `reason`
+# keeps its words: jobs.py matches "fetch failed" for the retry list.
+NOT_FETCHED = "not fetched (stored data only)"
+NO_VINTAGE = "no vintage dated the release day"
+NO_PROXY = "too few earlier prints for the proxy"
+KINDS = {NOT_FETCHED: "not_fetched", NO_VINTAGE: "no_release_vintage", NO_PROXY: "no_proxy"}
+
+
+def missing_kind(reason: str) -> str:
+    """not_fetched | fetch_failed | no_release_vintage | no_proxy, from a missing row's reason."""
+    return "fetch_failed" if reason.startswith("fetch failed") else KINDS[reason]
 
 
 def _stat(v: pd.DataFrame, stat: str) -> float | None:
@@ -106,12 +124,12 @@ def score(fp: pd.DataFrame, day: pd.Timestamp, stat: str) -> dict:
     """The release on `day` against its proxy, sized by earlier surprises only."""
     today = fp[fp["released"] == day]
     if today.empty:
-        return {"missing": "no vintage dated the release day"}
+        return {"missing": NO_VINTAGE}
     i = int(today.index[-1])
     vals = fp["value"]
     proxy = _proxy(vals.iloc[:i], stat)
     if proxy is None:
-        return {"missing": "too few earlier prints for the proxy"}
+        return {"missing": NO_PROXY}
     past = []
     for k in range(i):
         pk = _proxy(vals.iloc[:k], stat)
@@ -190,7 +208,7 @@ def history(rows: list[dict], stat: str, day, since: pd.Timestamp, years: int = 
         start = pd.Timestamp((d - pd.DateOffset(years=years)).date())
         own = first_prints(window(rows, start, d), stat, start)
         got = score(own, d, stat)
-        if got.get("missing") == "too few earlier prints for the proxy":
+        if got.get("missing") == NO_PROXY:
             first = own[own["released"] == d].iloc[-1]
             got = {"observed": str(first["observed"].date()), "released": str(d.date()),
                    "first_print": round(float(first["value"]), 4), "proxy": None, "surprise": None,
@@ -244,10 +262,11 @@ def build(day, events_today: list[dict], fetch: Fetch | None, histories: dict | 
     items, missing = [], []
     for key in keys:
         for sid, name, units, stat in RELEASES[key]:
-            base = {"event_key": key, "series": sid, "name": name, "units": units, "stat": stat,
+            base = {"event_key": key, "series": sid, "name": name, "units": units,
+                    "surprise_units": surprise_units(units), "stat": stat,
                     "proxy_rule": "previous first print" if stat == "level" else f"mean of the last {TREND_N} first prints"}
             if fetch is None:
-                missing.append(base | {"reason": "not fetched (stored data only)"})
+                missing.append(base | {"reason": NOT_FETCHED, "kind": "not_fetched"})
                 continue
             rows = None
             try:
@@ -258,7 +277,7 @@ def build(day, events_today: list[dict], fetch: Fetch | None, histories: dict | 
             except Exception as e:  # noqa: BLE001 - one series failing is a gap in the table, not a stop
                 got = {"missing": f"fetch failed: {type(e).__name__}"[:120]}
             if "missing" in got:
-                missing.append(base | {"reason": got["missing"]})
+                missing.append(base | {"reason": got["missing"], "kind": missing_kind(got["missing"])})
             else:
                 items.append(base | got)
             if histories is not None and rows is not None:

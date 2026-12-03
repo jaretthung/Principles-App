@@ -17,7 +17,11 @@ import re
 from pathlib import Path
 
 from mca.brief import pack_hash, sample
-from mca.brief.sample_explainers import explainers_example, v5_fixtures
+from mca.brief.sample_explainers import (
+    events_day_fixture,
+    explainers_example,
+    v5_fixtures,
+)
 from mca.pipeline import attach_timing, run_day
 from mca.report import render
 from mca.stats import timing
@@ -34,6 +38,11 @@ LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library.json"
 # A library/2 board with every kind of link (mca.library_sample.links_example, the tests' own): synthetic market and
 # made-up cards, for the page's link tests. Not tied to any brief.
 LIBRARY_LINKS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library-links-synthetic.json"
+# The same board when neither link list could be built: both null, each with its error (the planner, 2026-12-03).
+LIBRARY_LINKS_ERROR_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library-links-error-synthetic.json"
+# One served day (a rendered-briefs-v5.json row) for the page's events band: surprises with every case the band
+# draws, the day's surprise history, and a /5 brief whose consensus differs from the proxy (the planner, 2026-12-03).
+EVENTS_DAY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "events-day-synthetic.json"
 # The Industries & commodities page: the industry_board row for the latest fixture brief's day and pack_hash
 # (analyst/schema/library_and_sectors.md, C.2).
 INDUSTRIES_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "industries.json"
@@ -92,17 +101,22 @@ def library_example(latest: dict) -> dict:
                                                               "computed_at": f"{latest['date']}T22:41:07Z"}]}
 
 
-def library_links_example() -> dict:
+def library_links_example(link_errors: bool = False) -> dict:
     """mca.library_sample.links_example's board: card_links of both kinds (a target fired today, a target whose window
-    opened sessions earlier, condition links) and release_links fired and not fired, with the reason."""
+    opened sessions earlier, condition links) and release_links fired and not fired, with the reason. With
+    `link_errors`, the same board when neither list could be built (both null, with their errors)."""
     from mca.library_sample import links_example
 
-    ex = links_example()
-    return {"synthetic": True,
-            "note": ("Synthetic market and made-up cards (synthetic-spy, -xle, -uso, -gld) and releases, built by "
-                     "mca.library_sample.links_example for the page's link tests. Not tied to any brief; nothing here "
-                     "describes real markets."),
-            "cards": ex["cards"], "releases": ex["releases"], "library_board": ex["board"]}
+    ex = links_example(link_errors)
+    note = ("Synthetic market and made-up cards (synthetic-spy, -xle, -uso, -gld) and releases, built by "
+            "mca.library_sample.links_example for the page's link tests. Not tied to any brief; nothing here "
+            "describes real markets.")
+    if link_errors:
+        note = ("Synthetic, built by mca.library_sample.links_example(link_errors=True): the same board as "
+                "library-links-synthetic.json when neither link list could be built: card_links and release_links "
+                "are null, each with its error (the exception's type). Nothing here describes real markets.")
+    return {"synthetic": True, "note": note, "cards": ex["cards"], "releases": ex["releases"],
+            "library_board": ex["board"]}
 
 
 def industries_example(latest: dict) -> dict:
@@ -237,6 +251,9 @@ def main() -> None:
     LIBRARY_OUT.write_text(json.dumps(library_example(rows[0]), indent=1, ensure_ascii=False, default=str, allow_nan=False) + "\n")
     LIBRARY_LINKS_OUT.write_text(json.dumps(library_links_example(), indent=1, ensure_ascii=False, allow_nan=False)
                                  + "\n")
+    LIBRARY_LINKS_ERROR_OUT.write_text(json.dumps(library_links_example(link_errors=True), indent=1, ensure_ascii=False,
+                                                  allow_nan=False) + "\n")
+    EVENTS_DAY_OUT.write_text(json.dumps(events_day_fixture(), indent=1, ensure_ascii=False) + "\n")
     INDUSTRIES_OUT.write_text(json.dumps(industries_example(rows[0]), indent=1, ensure_ascii=False, allow_nan=False)
                               + "\n")
     STALE_MISSING_OUT.write_text(json.dumps(stale_missing_example(panel, plants, rows[0]["date"]), indent=1) + "\n")

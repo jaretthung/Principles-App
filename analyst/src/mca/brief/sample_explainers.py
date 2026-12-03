@@ -48,12 +48,17 @@ def _series(rng, n: int, start: float, step: float, noise: float, last: float, k
     return firsts, revised
 
 
-def explainers_example(day_moves: dict | None = None, note: str | None = None) -> dict:
+def explainers_example(day_moves: dict | None = None, note: str | None = None, events_day: bool = False) -> dict:
     """One day's event_explainers, built by explainers.build and surprises.build from synthetic inputs: a hotter
     core CPI (outcome rows, a revision, the naive proxy, a direction), a mixed jobs report, FOMC (no number read),
     jobless claims (usually small; a words-only step), company results that reacted (a beat, with its run-up and
     the session it shares) and after-close results still pending, one unknown event (withheld), more company
-    results than shown, and the day's price and yield moves. `day_moves` replaces EX_DAY (the planted returns)."""
+    results than shown, and the day's price and yield moves. `day_moves` replaces EX_DAY (the planted returns).
+
+    `events_day` (web/fixtures/events-day-synthetic.json, the page's events band): the same day with two more
+    releases today and the history read as the daily run reads it (a second, longer read): job openings released
+    today on only 8 releases (a surprise with no size), PPI whose read fails (missing, kind fetch_failed), and the
+    unemployment rate's history read failing (in items, with no history). Off, the output is as it always was."""
     import numpy as np
     import pandas as pd
 
@@ -107,13 +112,32 @@ def explainers_example(day_moves: dict | None = None, note: str | None = None) -
     prior_ev = [{"event_key": "EARNINGS:ADI", "name": "ADI earnings (Q4 2025)", "date": prior, "time_et": "amc",
                  "ticker": "ADI", "actual": 2.10, "expected": 1.95}]
     hist: dict = {}
-    sur = surprises.build(day, today, fetch, histories=hist)
-    # One series with a short history (8 releases of a level), read through the same code on its own so the day's
-    # surprises and explainers stay as above; only its history is kept: rows "too few earlier surprises to size".
+    # One series with a short history (8 releases of a level): rows "too few earlier surprises to size".
     short_rng = np.random.default_rng(12)
     sf, sg = _series(short_rng, 8, 7600.0, -40.0, 60.0, 7400.0, "level")
     short_rows = _alfred(sf, sg, monthly[-8:])
-    surprises.build(day, [{"event_key": "JOLTS"}], lambda _sid, _day: short_rows, histories=hist)
+    if events_day:
+        rows["JTSJOL"] = short_rows
+        today = today[:3] + [{"event_key": "JOLTS", "name": "Job openings (JOLTS)", "date": day, "time_et": "10:00"},
+                             {"event_key": "PPI", "name": "Producer price index", "date": day, "time_et": "08:30"}
+                             ] + today[3:]
+
+        def table(sid, _day):
+            if sid == "PPIFIS":
+                raise ConnectionError("synthetic: the read failed")
+            return rows[sid]
+
+        def longer(sid, _day):
+            if sid == "UNRATE":
+                raise TimeoutError("synthetic: the history read failed")
+            return rows[sid]
+
+        sur = surprises.build(day, today, table, histories=hist, history_fetch=longer, log_fn=lambda _m: None)
+    else:
+        sur = surprises.build(day, today, fetch, histories=hist)
+        # Read through the same code on its own so the day's surprises and explainers stay as above; only its
+        # history is kept.
+        surprises.build(day, [{"event_key": "JOLTS"}], lambda _sid, _day: short_rows, histories=hist)
     cap = ex.MAX_EARNINGS
     ex.MAX_EARNINGS = 2           # two company results shown, so `more_earnings` is above 0 in a small file
     try:
@@ -128,7 +152,7 @@ def explainers_example(day_moves: dict | None = None, note: str | None = None) -
                     "job openings (JTSJOL) with only 8 releases, read on its own, to show rows too short to size."
                     + (f" {note}" if note else ""),
             "date": str(day.date()), "surprises": sur, "event_explainers": section,
-            "surprise_history": display.surprise_history(hist)}
+            "surprise_history": display.surprise_history(hist), **({"histories": hist} if events_day else {})}
 
 
 # ---------------------------------------------------------------- brief-draft/5 over the explainer day
@@ -152,7 +176,7 @@ def all_supported(payload: dict) -> dict:
                            for p in payload["paragraphs"]}}
 
 
-def v5_draft(pack: dict, cpi_consensus: float) -> tuple[dict, list[dict]]:
+def v5_draft(pack: dict, cpi_consensus: float, cpi_what: str | None = None) -> tuple[dict, list[dict]]:
     """A brief-draft/5 over `pack` (a sample day carrying explainers_example's section), and the research's cited
     passages. The cases: core CPI with a consensus the passage confirms; the jobs report on code's proxy (no
     consensus written); jobless claims with a consensus whose quote is not in its passage (refused, a warning);
@@ -184,7 +208,7 @@ def v5_draft(pack: dict, cpi_consensus: float) -> tuple[dict, list[dict]]:
                 "what_happened": what, "why_it_mattered": why}
 
     d["explainers"] = [
-        ex("CPI", "In this made-up market, core prices rose faster than forecasters expected {{source:1}}.",
+        ex("CPI", cpi_what or "In this made-up market, core prices rose faster than forecasters expected {{source:1}}.",
            "It kept the question of rate cuts open {{source:1}}.",
            consensus={"value": cpi_consensus, "units": "%", "source": 1, "quote": quote}),
         ex("JOBS", "In this made-up market, the jobs report was released in the morning {{source:1}}.",
@@ -203,7 +227,7 @@ def v5_draft(pack: dict, cpi_consensus: float) -> tuple[dict, list[dict]]:
     return d, passages
 
 
-def v5_brief(pack: dict, cpi_consensus: float, case: str) -> dict:
+def v5_brief(pack: dict, cpi_consensus: float, case: str, cpi_what: str | None = None) -> dict:
     """One fixture row as the nightly writer stores it: the draft, the rendered brief with the page's values
     (consensus.recompute, as store.save_brief does), the validator's findings with the independent check's answers
     applied (simulated: all_supported) and the pack it was rendered from."""
@@ -211,7 +235,7 @@ def v5_brief(pack: dict, cpi_consensus: float, case: str) -> dict:
     from .render import pack_hash, render
     from .validate import validate
 
-    draft, passages = v5_draft(pack, cpi_consensus)
+    draft, passages = v5_draft(pack, cpi_consensus, cpi_what)
     h = pack_hash(pack)
     r = render(draft, pack, pack_hash=h)
     v = validate(draft, pack, r, passages=passages)
@@ -247,3 +271,40 @@ def v5_fixtures(packs=None) -> dict:
                     "a validator warning); FOMC with a sourced tone; ADI with sourced guidance; the guard row's "
                     "session moved far more than the releases (code.guard on CPI, the pack's guard on FOMC).",
             "briefs": rows}
+
+
+EVENTS_CONSENSUS = 0.6   # core CPI's sourced consensus on the events day: above its first print, which is above the proxy
+EVENTS_CPI_WHAT = "In this made-up market, core prices rose less than forecasters expected {{source:1}}."
+
+
+def events_day_fixture(packs=None) -> dict:
+    """web/fixtures/events-day-synthetic.json: one served day (a rendered-briefs-v5.json row) for the page's events
+    band. Its pack is the chip-crash sample day's with the events day attached (explainers_example(events_day=True)):
+    `surprises`, `event_explainers`, and `display` rebuilt by display.section with that day's surprise history. The
+    cases: jobless claims sized beyond 4 typical surprises; job openings released today with no size (8 releases);
+    PPI missing (fetch_failed); the unemployment rate in items with no history; CPI with both series. Its /5 brief
+    gives core CPI a consensus the passage confirms (EVENTS_CONSENSUS) that its first print came in below, while the
+    first print is above the proxy: the two directions differ, as the page shows them side by side."""
+    import json
+
+    from .. import display
+    from ..stats.types import clean
+    from .sample import _packs
+    from .schema import VERSION_EXPLAINERS
+
+    plants, packs = packs or _packs()
+    pack = json.loads(json.dumps(dict(packs)[plants.chip_crash]))
+    ex = explainers_example(events_day=True)
+    pack["surprises"], pack["event_explainers"] = ex["surprises"], ex["event_explainers"]
+    shown = pack.pop("display")
+    pack["display"] = clean(display.section(shown["glance"], shown["names"], pack, ex["histories"]))
+    row = v5_brief(pack, EVENTS_CONSENSUS, "events", EVENTS_CPI_WHAT)
+    return {"synthetic": True, "version": VERSION_EXPLAINERS,
+            "note": "Synthetic: the chip-crash sample day's pack with a made-up day of releases and event explainers "
+                    "attached (explainers_example with events_day), its display rebuilt with that day's surprise "
+                    "history, and a brief-draft/5 written in code, stored as the nightly writer stores it (as in "
+                    "rendered-briefs-v5.json). Cases: jobless claims sized beyond 4 typical surprises; job openings "
+                    "released today with no size (8 releases); PPI missing (fetch_failed); the unemployment rate in "
+                    "items with no history; CPI with both series; core CPI above the proxy but below a sourced "
+                    f"consensus of {EVENTS_CONSENSUS}%. Nothing here describes real markets.",
+            "briefs": [row]}

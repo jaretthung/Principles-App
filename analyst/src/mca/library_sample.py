@@ -95,12 +95,16 @@ def released_today(fps: dict[str, pd.DataFrame], p: Panel, sid: str, value: floa
         {"observed": [day - pd.Timedelta(days=5)], "released": [day], "value": [value]})], ignore_index=True)})
 
 
-def links_example() -> dict:
+def links_example(link_errors: bool = False) -> dict:
     """A library/2 board with every kind of link, for the tests and web/fixtures/library-links-synthetic.json. At the
     last close: initial claims are released far above trend (claims_up_2y_down fires), core CPI a little above its
     trend (the CPI claims do not fire, with the size as the reason), and USO jumps 20% (the oil claims fire: XLE is a
     target, USO a condition); UUP jumped three sessions earlier (dollar_up_gold_down's window is open on GLD, not
-    fired today). The four cards are made up; FOMC is a release no claim reads."""
+    fired today). The four cards are made up; FOMC is a release no claim reads.
+
+    `link_errors` (web/fixtures/library-links-error-synthetic.json): the same board when neither list could be
+    built: a card list the board cannot read (AttributeError) and release keys that could not be read (KeyError),
+    so both lists are null with their error; `cards` and `releases` are then None."""
     p = sample_panel()
     fps = sample_first_prints(p)
     entries = sample_entries()
@@ -116,5 +120,8 @@ def links_example() -> dict:
     cards = [{"id": f"synthetic-{t.lower()}", "ticker": t, "cause_candidates": {"items": [], "more": 0}}
              for t in ("SPY", "XLE", "USO", "GLD")]
     releases = ["JOBLESS_CLAIMS", "CPI", "FOMC"]
+    if link_errors:
+        return {"stored": stored, "cards": None, "releases": None,
+                "board": library.board(entries, p, "s" * 64, fps, stored=stored, cards=[None], release_error="KeyError")}
     return {"stored": stored, "cards": cards, "releases": releases,
             "board": library.board(entries, p, "s" * 64, fps, stored=stored, cards=cards, releases=releases)}

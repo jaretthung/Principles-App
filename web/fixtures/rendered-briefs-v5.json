@@ -6,7 +6,7 @@
   {
    "case": "ordinary",
    "date": "2023-12-19",
-   "pack_hash": "sha256:59ccf86f9f1d2ac84ebcd0dc2116140bc57e3a131ff0926d6b4a7e17c6e8ea7e",
+   "pack_hash": "sha256:29d4d8e85ba4b58dfb2c002049a8e4f0968f844360311f54013a62bfc46567fe",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -200,7 +200,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:59ccf86f9f1d2ac84ebcd0dc2116140bc57e3a131ff0926d6b4a7e17c6e8ea7e",
+    "pack_hash": "sha256:29d4d8e85ba4b58dfb2c002049a8e4f0968f844360311f54013a62bfc46567fe",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -15835,7 +15835,7 @@
      "note": null
     },
     "surprises": {
-     "version": "surprises/1",
+     "version": "surprises/2",
      "label": "Release surprises against a naive proxy",
      "asof": "2023-12-19",
      "rule": "First print as published on the release day (ALFRED); proxy: the previous first print for a level, the mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.",
@@ -16157,7 +16157,7 @@
   {
    "case": "guard",
    "date": "2023-12-19",
-   "pack_hash": "sha256:83ab883a2716d5926544789f652a9c5283afb21885082a0fa4078f8c1246ac5b",
+   "pack_hash": "sha256:1c93b8bcadb70d12f39b96b29209df5af5149996babd9604ff38f1bafe795066",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -16351,7 +16351,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:83ab883a2716d5926544789f652a9c5283afb21885082a0fa4078f8c1246ac5b",
+    "pack_hash": "sha256:1c93b8bcadb70d12f39b96b29209df5af5149996babd9604ff38f1bafe795066",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -32079,7 +32079,7 @@
      "note": null
     },
     "surprises": {
-     "version": "surprises/1",
+     "version": "surprises/2",
      "label": "Release surprises against a naive proxy",
      "asof": "2023-12-19",
      "rule": "First print as published on the release day (ALFRED); proxy: the previous first print for a level, the mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.",

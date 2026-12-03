@@ -1027,22 +1027,29 @@ def _short_of(x: float, op: str, v: float) -> str:
     return f"{x:+g}"
 
 
-def _release_reason(spec: dict, sids: list[str], today: list[dict]) -> str | None:
-    """Why a claim whose release came out today did not fire, from today's reading, when the board knows: the
-    surprise size against the threshold, or why there is no size. None if its surprise condition was met."""
+def _release_reason(spec: dict, sids: list[str], today: list[dict]) -> str:
+    """Why a claim whose release came out today did not fire, from today's reading: the surprise size against the
+    threshold, or why there is no size; failing that, the first other condition not met today. Never None: a link
+    that did not fire always says why (the planner, 2026-12-03)."""
     for cond in spec["conditions"]:
         sid = cond["series"].partition(":")[2]
         if not cond["series"].startswith("surprise:") or sid not in sids:
             continue
         r = next((t for t in today if t["series"] == cond["series"]), None)
         if r is None:
-            continue
+            return f"{surprises_title(sid)}: no reading stored for today"
         if r["value"] is None:                  # the card lists the release, so not "no release today"
             return f"{surprises_title(sid)}: no first print stored for today, so the surprise has no size"
         if not _meets(r["value"], cond["op"], cond["value"]):
             return (f"{surprises_title(sid)} surprise was {_short_of(r['value'], cond['op'], cond['value'])} typical "
                     f"surprises; the claim needs {_need(cond['op'], cond['value'])}")
-    return None
+    for cond in spec["conditions"]:             # the release's surprise was large enough: another condition was not met
+        r = next((t for t in today if t["series"] == cond["series"]), None)
+        if r is None or r["value"] is None:
+            return f"the claim also needs {condition_text(cond)}, and that has no reading for today"
+        if not _meets(r["value"], cond["op"], cond["value"]):
+            return f"the claim also needs {condition_text(cond)}, and that was not met today"
+    return "not every condition of the claim was met at today's close"
 
 
 def release_links(keys: list[str] | None, rows: list[dict], cur: list[dict], live: dict) -> list[dict]:

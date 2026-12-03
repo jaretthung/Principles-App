@@ -95,12 +95,34 @@ def test_the_section_covers_only_the_days_tracked_releases_and_lists_gaps():
     (item,) = out["items"]
     assert item["series"] == "PAYEMS" and item["first_print"] == 150 and item["proxy_rule"] == "mean of the last 3 first prints"
     assert out["missing"] == [{"event_key": "JOBS", "series": "UNRATE", "name": "Unemployment rate", "units": "%",
-                               "stat": "level", "proxy_rule": "previous first print",
-                               "reason": "fetch failed: TimeoutError"}]
+                               "surprise_units": "% points", "stat": "level", "proxy_rule": "previous first print",
+                               "reason": "fetch failed: TimeoutError", "kind": "fetch_failed"}]
     assert out["proxy_note"] == "naive proxy, not a consensus forecast" and out["note"] is None
     assert sp.build(DAY, [{"event_key": "FOMC"}], fetch)["note"] == "no tracked release today"
     off = sp.build(DAY, ev, None)
     assert off["items"] == [] and {m["reason"] for m in off["missing"]} == {"not fetched (stored data only)"}
+    assert {m["kind"] for m in off["missing"]} == {"not_fetched"}
+
+
+def test_every_row_says_the_unit_of_its_surprise_and_every_missing_row_its_kind():
+    """A difference of percentages is percentage points; any other unit is the surprise's own (the planner,
+    2026-12-03). Each of the four reasons has its kind, so the page never matches on a reason's words."""
+    units = {u for rels in sp.RELEASES.values() for _s, _n, u, _t in rels}
+    assert units == {"%", "thousands", "claims", "thousands, annual rate"}
+    assert {u: sp.surprise_units(u) for u in units} == {"%": "% points", "thousands": "thousands",
+                                                         "claims": "claims", "thousands, annual rate": "thousands, annual rate"}
+    assert {r: sp.missing_kind(r) for r in (sp.NOT_FETCHED, "fetch failed: TimeoutError", sp.NO_VINTAGE, sp.NO_PROXY)} == {
+        sp.NOT_FETCHED: "not_fetched", "fetch failed: TimeoutError": "fetch_failed",
+        sp.NO_VINTAGE: "no_release_vintage", sp.NO_PROXY: "no_proxy"}
+    levels = [100.0 + 2 * k for k in range(30)]
+    late = sp.build(DAY + pd.Timedelta(days=1), [{"event_key": "HOUSING_STARTS"}], lambda sid, day: _monthly(levels))
+    short = sp.build(DAY, [{"event_key": "CPI"}], lambda sid, day: _monthly(levels[-3:]))
+    assert [(m["reason"], m["kind"], m["surprise_units"]) for m in late["missing"]] == [
+        (sp.NO_VINTAGE, "no_release_vintage", "thousands, annual rate")]
+    assert {(m["reason"], m["kind"], m["surprise_units"]) for m in short["missing"]} == {
+        (sp.NO_PROXY, "no_proxy", "% points")}
+    item = sp.build(DAY, [{"event_key": "JOBS"}], lambda sid, day: _monthly(levels))["items"]
+    assert {i["series"]: i["surprise_units"] for i in item} == {"PAYEMS": "thousands", "UNRATE": "% points"}
 
 
 def test_the_release_revises_last_periods_print_and_the_table_says_by_how_much():
@@ -287,6 +309,24 @@ def test_the_history_has_its_own_read_and_the_section_is_unchanged(kind, events)
     for sid, h in hist.items():
         item = next(i for i in with_h["items"] if i["series"] == sid)
         assert h["releases"][-1]["size"] == item["size"] and h["releases"][-1]["n_earlier"] == item["n_history"]
+
+
+@pytest.mark.parametrize(("kind", "events"), [("index", ["CPI", "JOBS"]), ("quarterly", ["GDP"])])
+def test_todays_history_row_is_the_item_on_every_field(kind, events):
+    """The page draws today's dot from `items` and earlier ones from the history: on a day both exist, the history's
+    last row equals the item on every field the two share (the planner, 2026-12-03), for an m/m series (CPI), a
+    change (payrolls) and a level (the unemployment rate, GDP)."""
+    model, day = _model(kind)
+    hist: dict = {}
+    out = sp.build(day, [{"event_key": e} for e in events], lambda sid, d: _read(model, _years(d, sp.YEARS), d),
+                   histories=hist, history_fetch=lambda sid, d: _read(model, _years(d, sp.FETCH_YEARS), d))
+    stats = {i["stat"] for i in out["items"]}
+    assert stats == ({"mom", "change", "level"} if kind == "index" else {"level"}) and sorted(hist) == sorted(
+        i["series"] for i in out["items"])
+    for item in out["items"]:
+        last = hist[item["series"]]["releases"][-1]
+        assert last == {k: item[k] for k in ("released", "observed", "first_print", "proxy", "surprise", "typical",
+                                             "size")} | {"n_earlier": item["n_history"]}
 
 
 @pytest.mark.parametrize("where", ["history", "history_fetch"])

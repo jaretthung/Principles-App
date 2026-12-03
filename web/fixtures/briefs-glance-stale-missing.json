@@ -5,7 +5,7 @@
   {
    "date": "2024-12-03",
    "status": "stats_only",
-   "pack_hash": "sha256:9a031c81564f9ffd996f617e14ab5dc6dfa7e88789fd76ca563fcb16504fd025",
+   "pack_hash": "sha256:88cbf9e6cc65ee0f9d49b5444367f5f40c4d560bfadcf7b766a171d4436f40b6",
    "data_pack": {
     "date": "2024-12-03",
     "chance": {
@@ -13937,7 +13937,7 @@
      "note": "no event reacted today"
     },
     "surprises": {
-     "version": "surprises/1",
+     "version": "surprises/2",
      "label": "Release surprises against a naive proxy",
      "asof": "2024-12-03",
      "rule": "First print as published on the release day (ALFRED); proxy: the previous first print for a level, the mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.",

@@ -60,6 +60,8 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "INDUSTRIES_OUT", tmp_path / "industries.json")
     monkeypatch.setattr(mod, "STALE_MISSING_OUT", tmp_path / "briefs-glance-stale-missing.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_OUT", tmp_path / "library-links-synthetic.json")
+    monkeypatch.setattr(mod, "LIBRARY_LINKS_ERROR_OUT", tmp_path / "library-links-error-synthetic.json")
+    monkeypatch.setattr(mod, "EVENTS_DAY_OUT", tmp_path / "events-day-synthetic.json")
     retimes = FIXTURE.parent / "brief-retimes.json"
     (tmp_path / "brief-retimes.json").write_text(retimes.read_text())
     monkeypatch.setattr(mod, "RETIMES", tmp_path / "brief-retimes.json")
@@ -79,6 +81,11 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
                          json.loads(FIXTURE.read_text()))
     _check_library_links(json.loads((FIXTURE.parent / "library-links-synthetic.json").read_text()),
                          json.loads((tmp_path / "library-links-synthetic.json").read_text()))
+    _check_library_links_error(json.loads((FIXTURE.parent / "library-links-error-synthetic.json").read_text()),
+                               json.loads((tmp_path / "library-links-error-synthetic.json").read_text()),
+                               json.loads((FIXTURE.parent / "library-links-synthetic.json").read_text()))
+    _check_events_day(json.loads((FIXTURE.parent / "events-day-synthetic.json").read_text()),
+                      json.loads((tmp_path / "events-day-synthetic.json").read_text()))
     v5_committed = json.loads((FIXTURE.parent / "rendered-briefs-v5.json").read_text())
     v5_fresh = json.loads((tmp_path / "rendered-briefs-v5.json").read_text())
     # Its pack hashes are over raw floats, like briefs.json's: each is checked for its form and against its own
@@ -245,6 +252,46 @@ def _check_library_links(committed, fresh):
     assert {("target", True), ("target", False), ("condition", True)} <= cards
     rel = b["release_links"]
     assert any(x["fired"] and x["reason"] is None for x in rel) and any(not x["fired"] and x["reason"] for x in rel)
+
+
+def _check_library_links_error(committed, fresh, links):
+    """web/fixtures/library-links-error-synthetic.json: current, both link lists null with their errors, and
+    otherwise the same board as library-links-synthetic.json."""
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, f"web/fixtures/library-links-error-synthetic.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+    b = committed["library_board"]
+    assert committed["synthetic"] is True and committed["cards"] is None and committed["releases"] is None
+    assert (b["card_links"], b["card_links_error"], b["release_links"], b["release_links_error"]) == (
+        None, "AttributeError", None, "KeyError")
+    assert b["entries"] == links["library_board"]["entries"]
+
+
+def _check_events_day(committed, fresh):
+    """web/fixtures/events-day-synthetic.json: current, and one served day with every case the events band draws
+    (the planner, 2026-12-03): claims beyond 4 typical surprises, a release with no size, a fetch failure, a series
+    in items with no history, CPI with both series, and a sourced consensus whose direction differs from the proxy's."""
+    from mca import surprises
+
+    (row,) = committed["briefs"]
+    assert HASH.match(row["pack_hash"]) and row["rendered"]["pack_hash"] == row["pack_hash"]
+    _mask_hashes(committed)
+    _mask_hashes(fresh)
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, f"web/fixtures/events-day-synthetic.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+    pack = row["data_pack"]
+    sur, hist = pack["surprises"], pack["display"]["surprise_history"]["series"]
+    items = {i["series"]: i for i in sur["items"]}
+    assert sur["version"] == surprises.VERSION and all(i["surprise_units"] for i in sur["items"])
+    assert items["ICSA"]["size"] > 4 and items["JTSJOL"]["size"] is None
+    assert items["JTSJOL"]["n_history"] < pack["display"]["surprise_history"]["min_earlier"]
+    assert [(m["series"], m["kind"]) for m in sur["missing"]] == [("PPIFIS", "fetch_failed")]
+    assert "UNRATE" not in hist and set(hist) == set(items) - {"UNRATE"}
+    assert {"CPIAUCSL", "CPILFESL"} <= set(items)
+    cpi = next(e for e in row["rendered"]["explainers"] if e["event"].startswith("cpi-"))
+    proxy = next(e for e in pack["event_explainers"]["items"] if e["event_key"] == "CPI")
+    assert cpi["code"]["basis"] == "consensus" and proxy["expectations"]["basis"] == "proxy"
+    assert cpi["code"]["direction"]["word"] != proxy["direction"]["word"]
+    assert not row["validator"].get("withheld_explainers")
 
 
 def _check_library(committed, fresh, briefs):

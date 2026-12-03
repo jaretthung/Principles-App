@@ -547,9 +547,11 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
     pack's in-window events without a ticker (`candidates.in_window`, the rule the cards' cause candidates use), and
     `key` is the event's `event_key`, the same key the day page's surprise history uses. A claim is linked when its
     condition is a surprise in one of that release's series (surprises.RELEASES), only for scored claims with a frozen
-    history. Listed fired or not; when not, `reason` gives the surprise size against the threshold (rounded away
-    from the threshold, never shown as -0.00), or says there is no first print for today. Ordered by release, then
-    claim id. A release no claim reads gives no row;
+    history. Listed fired or not. `reason` is null exactly when `fired` is true; when not fired it is always a
+    sentence: the surprise size against the threshold (rounded away from the threshold, never shown as -0.00), or
+    that there is no first print (or no reading) for today, or, when the surprise was large enough, the claim's other
+    condition that was not met or had no reading. Ordered by release, then claim id. A release no claim reads gives
+    no row. The sibling fixture web/fixtures/library-links-error-synthetic.json has both lists null with their errors;
   - `card_links_error`, `release_links_error`: null on a healthy night. A list that could not be built that night is
     null, with its `*_error` the exception type (e.g. "KeyError"): [] means looked and found none, null means could
     not look, so the page can say "not available tonight". A reading aid never costs the night its board: the
