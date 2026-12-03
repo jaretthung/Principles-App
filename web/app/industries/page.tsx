@@ -277,7 +277,7 @@ function Returns({ board, q, date }: { board: IndustryBoard; q: Query; date: str
 /** How the figures are marked, said once above the table: by the board's own rule, never the page's. */
 function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
   const fitted = <>Each figure is the fund’s average daily move for one unit of the driver (its <Term id="beta">beta</Term>), fitted on that driver alone{n !== null ? ` over ${num(n, 0)} sessions` : ""}.</>;
-  const below = <>Below it, its <Term id="r2">r²</Term>.</>;
+  const below = <>Below it, its <Term id="r2">r²</Term>, and its <Term id="n">n</Term> where that differs from the window’s.</>;
   if (rule.kind === "legacy") {
     return (
       <p className="quiet-line" data-testid="sens-rule">

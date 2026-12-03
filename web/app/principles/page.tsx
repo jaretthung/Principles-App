@@ -73,7 +73,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
         <div className="library__reading" data-testid="library-reading">
           <p data-testid="reading-sentence">
             Read each principle against its base rate, the tick on its row. A dot on its tick means the principle held
-            no more often than its base rate.
+            no more often than its base rate. Each rate is out of its <Term id="n">cases</Term>.
             {ranges && <> A dot whose <Term id="ranges">range</Term> covers its tick is not shown to differ from it.</>}
           </p>
           <TrackKey ranges={ranges} />

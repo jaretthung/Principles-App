@@ -114,6 +114,14 @@ test("no term sits inside a link, button, summary or sorting header", async ({ p
   expect(await page.locator("a .term-pop, button .term-pop, summary .term-pop, a [popover]").count()).toBe(0);
 });
 
+test("n is a term once on a page, in a key line, never in a table cell", async ({ page }) => {
+  for (const url of ["/industries", "/principles"]) {
+    await page.goto(url);
+    await expect(page.locator(".term-pop[data-term-id=n]"), url).toHaveCount(1);
+    await expect(page.locator(":is(td, th) .term-pop[data-term-id=n]"), url).toHaveCount(0);
+  }
+});
+
 test("/glossary: every entry, by its id, in the glossary's own words", async ({ page }) => {
   await page.goto("/glossary");
   await expect(page.getByRole("heading", { level: 1, name: "Terms" })).toBeVisible();

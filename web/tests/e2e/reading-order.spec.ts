@@ -32,12 +32,15 @@ test("the cards come before the reference figures, and the brief can jump straig
   );
   await expect(page.getByTestId("cards")).not.toContainText("expected by chance");
 
-  // By keyboard: the link moves focus to the cards heading; the next Tab is the practice-mode switch, then the first card.
+  // By keyboard: the link moves focus to the cards heading; the next Tab is the practice-mode term (its line explains
+  // the switch), then the switch, then the first card.
   const jump = page.getByTestId("brief-jump").getByRole("link", { name: "Go to the flagged events" });
   await jump.focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#cards-title")).toBeFocused();
   await expect(page.locator("#cards-title")).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("practice-on").getByRole("button", { name: "Practice mode" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("practice").getByTestId("practice-switch")).toBeFocused();
   await page.keyboard.press("Tab");

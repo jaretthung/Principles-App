@@ -7,12 +7,9 @@ const entries = glossaryEntries();
 const sentences = (s: string) => s.split(/(?<=[.!?])\s+(?=[A-Z0-9“])/).filter(Boolean);
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
-/**
- * Entries the pages do not open yet: the industries and principles pages' terms, which the second part of this unit
- * (G2, by page) puts there. The list only shrinks; an entry left here at the end of G2 is glossary-only by ruling.
- */
-const NOT_ON_A_PAGE_YET = new Set([
-  "n", "percentage-point", "stale",
+/** Entries no page opens, by the planner's ruling: each is listed on /glossary only. */
+const GLOSSARY_ONLY = new Set([
+  "percentage-point", "stale",
 ]);
 
 describe("the glossary: one wording per term", () => {
@@ -49,16 +46,16 @@ describe("the glossary: one wording per term", () => {
     }
   });
 
-  it("every term a page names exists, and every entry is used on a page or listed as not yet", async () => {
+  it("every term a page names exists, and every entry is used on a page or listed as glossary-only", async () => {
     const uses = await termUses();
     // The scan reads the code: it finds what it must, or it proves nothing.
     expect(uses.some((u) => u.id === "robust-z" && u.at.endsWith("CardView.tsx"))).toBe(true);
     expect(uses.filter((u) => !GLOSSARY.has(u.id))).toEqual([]);
     const used = new Set(uses.map((u) => u.id));
     for (const e of entries) {
-      expect(used.has(e.id) || NOT_ON_A_PAGE_YET.has(e.id), `${e.id} is on no page`).toBe(true);
-      // A listed entry that a page has started to use comes off the list.
-      expect(used.has(e.id) && NOT_ON_A_PAGE_YET.has(e.id), `${e.id} is used: take it off the list`).toBe(false);
+      expect(used.has(e.id) || GLOSSARY_ONLY.has(e.id), `${e.id} is on no page`).toBe(true);
+      // A glossary-only entry that a page starts to use comes off the list.
+      expect(used.has(e.id) && GLOSSARY_ONLY.has(e.id), `${e.id} is used: take it off the list`).toBe(false);
     }
   });
 });

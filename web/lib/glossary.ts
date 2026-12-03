@@ -87,9 +87,9 @@ const ENTRIES: readonly GlossaryEntry[] = [
     read: "Missing, not zero: the figure can appear once more days have built up.",
   },
   {
-    id: "surprise", name: "Surprise", method: true, on: ["day", "principles"],
+    id: "surprise", name: "Surprise", aliases: ["naive proxy"], method: true, on: ["day", "principles"],
     short: "How far a release came in from a simple stand-in forecast, not economists’ consensus, counted in the size of its usual miss.",
-    read: "1 means a miss of the usual size. It measures the gap to the stand-in only, not what markets expected.",
+    read: "1 means a miss of the usual size. It measures the gap to the stand-in only, not what markets expected; a principle’s test wording calls the stand-in a naive proxy.",
   },
   {
     id: "earnings-surprise", name: "Earnings surprise", method: true, on: ["day"],
@@ -107,7 +107,7 @@ const ENTRIES: readonly GlossaryEntry[] = [
     read: "Read it beside the base rate on the same row, never alone.",
   },
   {
-    id: "n", name: "n", aliases: ["cases"], method: true, on: ["day", "principles"],
+    id: "n", name: "n", aliases: ["cases"], method: true, on: ["industries", "principles"],
     short: "How many past cases with a known outcome, or past days, a figure is built from; the fewer, the less it can be leaned on.",
   },
   {
