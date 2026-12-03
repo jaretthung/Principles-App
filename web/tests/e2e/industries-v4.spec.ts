@@ -166,6 +166,30 @@ test("industries/4, by driver: the pickers change the driver and the window in p
   await expectNoA11yViolations(page);
 });
 
+test("industries/4: the definitions stay open across a picker click: none of them changes with the driver or window", async ({ page }) => {
+  await page.goto("/industries");
+  await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
+  const view = page.getByTestId("by-driver");
+  const figured = view.getByTestId("driver-how");
+  const decided = page.getByTestId("sens-how");
+  const read = page.getByTestId("ratio-read").first();
+  for (const f of [figured, decided, read]) {
+    await f.locator("summary").click();
+    await expect(f).toHaveAttribute("open", "");
+  }
+  // A driver and a window by the driver view's pickers, then a window by the grid's own toggle.
+  await view.getByRole("navigation", { name: "Driver", exact: true }).getByRole("link", { name: "Credit" }).click();
+  await expect(view).toHaveAttribute("data-driver", "credit");
+  for (const f of [figured, decided, read]) await expect(f).toHaveAttribute("open", "");
+  await view.getByRole("navigation", { name: "Window, by driver" }).getByRole("link", { name: /^Past 60/ }).click();
+  await expect(view).toHaveAttribute("data-window", "w60");
+  for (const f of [figured, decided, read]) await expect(f).toHaveAttribute("open", "");
+  await page.getByTestId("sensitivities").getByRole("navigation", { name: "Window", exact: true }).getByRole("link", { name: /^Past year/ }).click();
+  await expect(page.getByTestId("sens-table")).toHaveAttribute("data-window", "w250");
+  for (const f of [figured, decided, read]) await expect(f).toHaveAttribute("open", "");
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
+});
+
 test("industries/4: ratios, returns, by driver, all four drivers, each reached from the links under the heading", async ({ page }) => {
   await page.goto("/industries");
   const ids = await page.locator("main section[data-testid]").evaluateAll((s) => s.map((x) => x.getAttribute("data-testid")));

@@ -451,6 +451,11 @@ function ByDriver({ board, q }: { board: IndustryBoard; q: Query }) {
         <p data-testid="driver-today">{driverTodayText(board, d)}</p>
         <p data-testid="driver-typical">{driverTypicalText(board, d, q.window)}</p>
       </div>
+      {tooFew && (
+        <p className="quiet-line driver__key" data-testid="driver-too-few">
+          The funds’ figures for this driver need more sessions in this window.
+        </p>
+      )}
       {!tooFew && <p className="quiet-line driver__key" data-testid="driver-key">
         Each fund’s figure is how much it has tended to move on a day the driver rose by a typical amount. Under it, the same fit
         per unit ({board.units[d] ?? "unit not given"}) and r²: the share of the fund’s daily moves it accounts for.
