@@ -1137,6 +1137,10 @@ def test_every_model_shown_string_naming_the_stand_in_trips_the_word_rules_only_
         "surprises.RULE": (surprises.RULE, ["surprise", "surprise"], []),
         "surprises.LABEL": (surprises.LABEL, ["surprises"], []),
         "display.HISTORY_RULE": (display.HISTORY_RULE, ["surprise", "surprises"], ["12 earlier surprises"]),
+        # Page-printed as stored, not shown to a writer, but pinned the same way (the planner, 2026-12-03): the reason a
+        # surprise has no size, and the reason a release has no stand-in.
+        "surprises.TYPICAL_ZERO": (surprises.TYPICAL_ZERO, ["surprise"], []),
+        "surprises.NO_PROXY": (surprises.NO_PROXY, [], []),
         "schema": (_explainers_schema(["x"], ["%"])["description"],
                    ["expectation", "expected", "consensus", "forecast", "beat", "missed", "expected", "consensus",
                     "estimate", "consensus"], ["cooler than expected"]),

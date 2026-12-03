@@ -152,8 +152,10 @@ def score(fp: pd.DataFrame, day: pd.Timestamp, stat: str) -> dict:
             "size": round(surprise / typical, 2) if typical else None, "n_history": len(past)}
 
 
-TYPICAL_ZERO = ("most earlier releases came in exactly as expected, so there is no typical surprise to measure this "
-                "one against")
+# Printed as stored beside a release read against the stand-in, so it never says "expected" (the planner, 2026-12-03);
+# days stored before keep "came in exactly as expected".
+TYPICAL_ZERO = ("most earlier releases came in exactly at the stand-in, so there is no typical surprise to measure "
+                "this one against")
 # For a release score did size: unreachable while the board's surprise series and score agree, but a reason is never
 # the bare words "no size" (the reviewer, 2026-12-03).
 SIZED_ELSEWHERE = "the stored first prints and the day's surprise table disagree on whether it has a size"

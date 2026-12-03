@@ -32,9 +32,9 @@ Each item:
 | `typical` | the median absolute surprise over earlier releases (from about 8 years of vintages); null below 12 |
 | `size` | `surprise` / `typical`: "1.8 typical surprises"; null when `typical` is null or 0 |
 | `n_history` | how many earlier surprises `typical` is from |
-| `size_reason` | null when `size` is given; else why not, in the reader's words: "N earlier releases, 12 needed", or "most earlier releases came in exactly as expected, so there is no typical surprise to measure this one against" (`typical` 0). Print it as stored. On every item from 2026-12-03; packs stored before then lack the key |
+| `size_reason` | null when `size` is given; else why not, in the reader's words: "N earlier releases, 12 needed", or "most earlier releases came in exactly at the stand-in, so there is no typical surprise to measure this one against" (`typical` 0). Print it as stored. On every item from 2026-12-03; packs stored before then lack the key |
 
-Packs stored before the stand-in wording landed keep the older words: "naive proxy, not a consensus forecast", "above/below/at the proxy", "too few earlier prints for the proxy"; the keys and `kind` values are unchanged.
+Packs stored before the stand-in wording landed keep the older words: "naive proxy, not a consensus forecast", "above/below/at the proxy", "too few earlier prints for the proxy", and the `size_reason` "most earlier releases came in exactly as expected, so there is no typical surprise to measure this one against"; the keys and `kind` values are unchanged.
 
 UMICH_SENTIMENT is not tracked: FRED does not always carry the preliminary print on its release day. The daily
 run and evaluation packs read ALFRED, one request per series. `mca analyse` fetches nothing and keeps what the
