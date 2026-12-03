@@ -18,6 +18,7 @@ import { defineConfig, devices } from "@playwright/test";
 //   3113  fixtures, with briefs whose text names causes (rendered-briefs-causes.json): practice mode's day gate
 //   3114  fixtures, the links board where today's figure and the stored history fall on different sides of the CPI
 //         claims' threshold (library-links-sides-synthetic.json)
+//   3115  fixtures, the industries page on the build session's industries/4 board (industries-v4.json)
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -33,6 +34,7 @@ const LIBRARY_LINKS = 3111;
 const LIBRARY_LINKS_ERROR = 3112;
 const CAUSES = 3113;
 const LIBRARY_LINKS_SIDES = 3114;
+const INDUSTRIES_V4 = 3115;
 const MOCK = 54399;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
@@ -44,7 +46,8 @@ const SAMPLES_SPEC = /strip-samples\.spec\.ts/;
 const EVENTS_SPEC = /events-day\.spec\.ts/;
 const LINKS_SPEC = /principles-links\.spec\.ts/;
 const CAUSES_SPEC = /practice-coverage\.spec\.ts/;
-const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC];
+const INDUSTRIES_V4_SPEC = /industries-v4\.spec\.ts/;
+const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC, INDUSTRIES_V4_SPEC];
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -78,6 +81,9 @@ export default defineConfig({
     // practice-coverage.spec.ts names its server itself (the causes briefs).
     { name: "causes-desktop", testMatch: CAUSES_SPEC, use: desktop },
     { name: "causes-320", testMatch: CAUSES_SPEC, use: narrow },
+    // industries-v4.spec.ts names its server itself (the industries/4 board).
+    { name: "ind4-desktop", testMatch: INDUSTRIES_V4_SPEC, use: desktop },
+    { name: "ind4-320", testMatch: INDUSTRIES_V4_SPEC, use: narrow },
   ],
   // Started in order: the first builds the app, the others reuse that build.
   webServer: [
@@ -134,5 +140,11 @@ export default defineConfig({
       env: { MCA_DATA_SOURCE: "fixtures", MCA_LIBRARY_SAMPLE: sample },
       reuseExistingServer: !process.env.CI,
     })),
+    {
+      command: `npx next start -p ${INDUSTRIES_V4}`,
+      url: `http://localhost:${INDUSTRIES_V4}/days`,
+      env: { MCA_DATA_SOURCE: "fixtures", MCA_INDUSTRIES_SAMPLE: "v4" },
+      reuseExistingServer: !process.env.CI,
+    },
   ],
 });

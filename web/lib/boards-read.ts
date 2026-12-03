@@ -44,6 +44,13 @@ const librarySample = () => {
 };
 
 /**
+ * The fixtures' industry board: industries.json (industries/3), or with MCA_INDUSTRIES_SAMPLE=v4 the build session's
+ * industries/4 board, industries-v4.json. Fixtures mode only, so it never reaches a live read.
+ */
+const industriesFixture = () =>
+  process.env.MCA_INDUSTRIES_SAMPLE?.trim() === "v4" ? import("@/fixtures/industries-v4.json") : import("@/fixtures/industries.json");
+
+/**
  * The fixtures' library: library.json (with MCA_LIBRARY_SAMPLE, the links sample's board), or on the events day's
  * servers (MCA_PACK_SAMPLE, lib/briefs.ts) the build session's board for that day, events-day-library-synthetic.json,
  * with its own versions: its "links" row, or for events_day_links_error its "links_error" twin (release_links null,
@@ -54,7 +61,7 @@ async function fixture(): Promise<Fixture> {
   if (links) {
     const [lib, ind, board] = await Promise.all([
       import("@/fixtures/library.json"),
-      import("@/fixtures/industries.json"),
+      industriesFixture(),
       links === "links" ? import("@/fixtures/library-links-synthetic.json")
         : links === "links_sides" ? import("@/fixtures/library-links-sides-synthetic.json")
         : import("@/fixtures/library-links-error-synthetic.json"),
@@ -70,7 +77,7 @@ async function fixture(): Promise<Fixture> {
   const events = sample === "events_day" || sample === "events_day_links_error";
   const [lib, ind] = await Promise.all([
     events ? import("@/fixtures/events-day-library-synthetic.json") : import("@/fixtures/library.json"),
-    import("@/fixtures/industries.json"),
+    industriesFixture(),
   ]);
   const l = lib.default as unknown as { library_versions: LibraryVersion[]; library_board: { case?: string }[] };
   const i = ind.default as unknown as { industry_board: unknown[] };

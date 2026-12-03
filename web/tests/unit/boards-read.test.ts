@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import lib from "@/fixtures/library.json";
 import ind from "@/fixtures/industries.json";
+import ind4 from "@/fixtures/industries-v4.json";
 
 // The two board reads, with the database and the briefs' hashes replaced. A
 // missing table, a failed read or no board for a current pack is
@@ -166,6 +167,22 @@ describe("board reads, fixtures", () => {
     expect(l.state === "ok" && l.value.board?.date).toBe(libRow.date);
     const i = await readIndustries();
     expect(i.state).toBe("ok");
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("MCA_INDUSTRIES_SAMPLE=v4 serves the industries/4 board in fixtures mode; unset, the /3 board", async () => {
+    mode.value = "fixtures";
+    const row4 = ind4.industry_board[0] as unknown as { date: string; pack_hash: string };
+    hashes.mockResolvedValue(new Map([[indRow.date, indRow.pack_hash], [row4.date, row4.pack_hash]]));
+    vi.stubEnv("MCA_INDUSTRIES_SAMPLE", "v4");
+    try {
+      const i = await readIndustries();
+      expect(i.state === "ok" && i.value.board.version).toBe("industries/4");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const i = await readIndustries();
+    expect(i.state === "ok" && i.value.board.version).toBe("industries/3");
     expect(createClient).not.toHaveBeenCalled();
   });
 });
