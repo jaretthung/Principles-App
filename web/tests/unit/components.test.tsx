@@ -1,6 +1,5 @@
-import { withoutPopovers } from "./text";
+import { textOf, withoutPopovers } from "./text";
 import { entry } from "@/lib/glossary";
-import { textOf } from "./text";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DataQuality, isScreenReason } from "@/components/DataQuality";
