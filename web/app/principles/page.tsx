@@ -8,7 +8,7 @@ import { longDate } from "@/lib/format";
 import { DetailPanel } from "@/components/DetailPanel";
 import { PanelLinks } from "@/components/PanelLinks";
 import { RevealedLinks } from "@/components/WhyGate";
-import { ClaimDetail, ThemeTable, TodayBlock, TrackKey, WatchRow } from "@/components/Library";
+import { ClaimDetail, LABELS_ID, ThemeTable, TodayBlock, TrackKey, WatchRow } from "@/components/Library";
 
 export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Principles" };
@@ -45,6 +45,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
   const open: Claim | undefined = claimParam ? all.find((c) => c.v.id === claimParam && c.v.kind === "forward") : undefined;
   const asof = board?.asof ?? null;
   const ranges = scored.some((g) => g.claims.some((c) => historyOf(c)?.ci95 || sinceOf(c)?.ci95));
+  const rubric = board?.evidence_rubric?.text?.trim() || null;
   const watchText = board?.version === "library/2" ? board.evidence_rubric?.watch_text?.trim() || null : null;
 
   return (
@@ -77,10 +78,12 @@ export default async function PrinciplesPage({ searchParams }: Props) {
           <TrackKey ranges={ranges} />
         </div>
       )}
-      {scored.map((g) => <ThemeTable key={g.theme.id} id={g.theme.id} label={g.theme.label} claims={g.claims} asof={asof} />)}
-      {/* What the small label under each claim is, said once, after the claims it labels. */}
-      {scored.length > 0 && board?.evidence_rubric?.text && (
-        <p className="quiet-line library__rubric" data-testid="rubric-text">{board.evidence_rubric.text}</p>
+      {scored.map((g, i) => (
+        <ThemeTable key={g.theme.id} id={g.theme.id} label={g.theme.label} claims={g.claims} asof={asof} labelsLink={i === 0 && !!rubric} />
+      ))}
+      {/* What the small label under each claim is, said once, after the claims it labels; the first label links here. */}
+      {scored.length > 0 && rubric && (
+        <p className="quiet-line library__rubric" id={LABELS_ID} tabIndex={-1} data-testid="rubric-text">{rubric}</p>
       )}
 
       {watched.length > 0 && (

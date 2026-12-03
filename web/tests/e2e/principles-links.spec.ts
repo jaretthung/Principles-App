@@ -31,15 +31,17 @@ test("releases: one line per release, fired in the board's words, not fired with
   const releases = page.getByTestId("today-release");
   await expect(releases).toHaveCount(2);
   const claims = releases.filter({ has: page.locator("[data-claim=claims_up_2y_down]") });
-  await expect(claims).toContainText("JOBLESS_CLAIMS: tests 1 principle.");
+  await expect(claims).toContainText("Weekly jobless claims: tests 1 principle.");
   await expect(claims.locator("li")).toHaveText(
     ["Claim: Initial jobless claims well above their recent level pull the 2-year Treasury yield down on the day. Fired (may not count as a new case)."]);
   const cpi = page.locator("[data-testid=today-release][data-key=CPI]");
-  await expect(cpi).toContainText("CPI: tests 2 principles.");
+  await expect(cpi).toContainText("Consumer prices (CPI): tests 2 principles.");
   await expect(cpi.locator("li")).toHaveCount(2);
   for (const li of await cpi.locator("li").all()) await expect(li).toContainText(NOT_FIRED);
   await expect(cpi.locator("li").first().getByRole("link")).toHaveAttribute("href", "/principles?claim=cpi_hot_2y_up");
   await expect(releases.first()).toBeVisible();
+  // No raw event key reaches a reader (the board has no names yet: the known names stand in).
+  expect(await page.getByTestId("today").innerText()).not.toMatch(/JOBLESS_CLAIMS|\bCPI:/);
   await noA11yViolations(page);
 });
 
@@ -81,6 +83,16 @@ test("cards: arriving by a link, the page's code marks the opened card", async (
   await expect(card(page, "synthetic-xle")).toBeHidden();
 });
 
+test("cards: a card opened on the day shows in a claim's detail opened by a click on the index", async ({ page }) => {
+  await revealed(page, ["synthetic-xle"]);
+  await page.goto(`${LINKS}/principles`);
+  await page.locator("[data-testid=claim-row][data-claim=oil_up_energy_over]").getByRole("link").click();
+  await expect(page).toHaveURL(/\?claim=oil_up_energy_over$/);
+  const panel = page.getByTestId("detail-panel");
+  await expect(panel.locator("[data-testid=detail-card][data-why-key=synthetic-xle]")).toBeVisible();
+  await expect(panel.locator("[data-testid=detail-card][data-why-key=synthetic-uso]")).toBeHidden();
+});
+
 test("cards, practice off: every card's lines, and no count", async ({ page }) => {
   await practiceOff(page);
   await page.goto(`${LINKS}/principles`);
@@ -111,7 +123,7 @@ test.describe("without JavaScript", () => {
 test("a claim's detail: where it fired lists today's release and card lines, the cards by the same rule", async ({ page }) => {
   await page.goto(`${LINKS}/principles?claim=cpi_hot_2y_up`);
   const panel = page.getByTestId("detail-panel");
-  await expect(panel.getByTestId("detail-release")).toContainText("CPI: tests 1 principle.");
+  await expect(panel.getByTestId("detail-release")).toContainText("Consumer prices (CPI): tests 1 principle.");
   await expect(panel.getByTestId("detail-release")).toContainText(NOT_FIRED);
   await expect(panel.getByTestId("detail-card")).toHaveCount(0);
 

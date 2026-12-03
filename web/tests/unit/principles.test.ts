@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import lib from "@/fixtures/library.json";
 import links from "@/fixtures/library-links-synthetic.json";
 import linksError from "@/fixtures/library-links-error-synthetic.json";
-import { claimsByTheme, type Claim, type LibraryBoard, type LibraryVersion, type Panel } from "@/lib/library";
+import { claimsByTheme, libraryBoardProblem, type Claim, type LibraryBoard, type LibraryVersion, type Panel } from "@/lib/library";
 import {
-  cardGroups, cardLinkText, cardsCount, casesOf, claimTracks, countSentence, expectSide, regimeLine, releaseGroups, trackLine,
+  RELEASE_NAMES, cardGroups, cardLinkText, cardsCount, casesOf, claimTracks, countSentence, expectSide, regimeLine, releaseGroups,
+  releaseName, trackLine,
 } from "@/lib/principles";
 
 const versions = lib.library_versions as unknown as LibraryVersion[];
@@ -91,6 +92,8 @@ describe("principles: today's links", () => {
     expect(r.state).toBe("list");
     if (r.state !== "list") return;
     expect(r.items.map((g) => [g.key, g.lines.length])).toEqual([["JOBLESS_CLAIMS", 1], ["CPI", 2]]);
+    // No stored name yet: the reader's name for each key, never the key.
+    expect(r.items.map((g) => g.name)).toEqual(["Weekly jobless claims", "Consumer prices (CPI)"]);
     expect(r.items[0]!.lines[0]!.fired).toBe(true);
   });
 
@@ -119,6 +122,35 @@ describe("principles: today's links", () => {
   it("a claim the page doesn't show is left out, never printed by id", () => {
     const r = cardGroups({ ...linksBoard, card_links: [{ card: "c", claim: "not_a_claim", via: "target", key: "X", fired: true, opened: null }] }, claims);
     expect(r).toEqual({ state: "list", items: [] });
+  });
+
+  it("a release's name: the stored one wins, else the known name; an unknown key is never printed", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(releaseName("CPI", "Consumer price index, November")).toBe("Consumer price index, November");
+    expect(releaseName("CPI", "  ")).toBe("Consumer prices (CPI)");
+    expect(warn).not.toHaveBeenCalled();
+    expect(releaseName("NEW_SURVEY", null)).toBe("A release");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("NEW_SURVEY"));
+    const r = releaseGroups({ ...linksBoard, release_links: [{ claim: "cpi_hot_2y_up", key: "NEW_SURVEY", fired: true, reason: null }] }, claims);
+    expect(r.state === "list" && r.items[0]!.name).toBe("A release");
+    for (const name of Object.values(RELEASE_NAMES)) expect(name).not.toMatch(/^[A-Z_]+$/);
+    warn.mockRestore();
+  });
+
+  it("one link row the page can't read costs that list only, said in the server log; the board still draws", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const badCard = { ...linksBoard, card_links: [...linksBoard.card_links!, { card: "x", claim: 3, via: "target", key: "X", fired: true }] } as unknown as LibraryBoard;
+    expect(cardGroups(badCard, claims).state).toBe("error");
+    expect(releaseGroups(badCard, claims).state).toBe("list");
+    const badRelease = { ...linksBoard, release_links: [...linksBoard.release_links!, { claim: "cpi_hot_2y_up", key: null, fired: false }] } as unknown as LibraryBoard;
+    expect(releaseGroups(badRelease, claims).state).toBe("error");
+    expect(cardGroups(badRelease, claims).state).toBe("list");
+    expect(warn).toHaveBeenCalledTimes(2);
+    // Neither is a malformed board.
+    expect(libraryBoardProblem(badCard)).toBeNull();
+    expect(libraryBoardProblem(badRelease)).toBeNull();
+    expect(libraryBoardProblem({ ...linksBoard, card_links: "x" })).toBeNull();
+    warn.mockRestore();
   });
 
   it("the count", () => {

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { mediumDate, num } from "@/lib/format";
 import { capFirst } from "@/lib/events";
+import { RevealedLinks } from "@/components/WhyGate";
 import {
   claimText, firing, isForward, panelView, readingText, revisedText, sentenceStart, sparkPath, triggerResult, moveText,
   type Claim, type ForwardEntry, type LibraryBoard, type Outcome, type RegimeBucket, type WatchEntry,
@@ -71,19 +72,34 @@ export function TrackKey({ ranges }: { ranges: boolean }) {
 
 /* ---------------------------------------------------------------- the index */
 
-/** The row's small line: the board's evidence label, and "Fired today" / "Revised 2 times" when true. */
-function RowNotes({ claim, asof }: { claim: Claim; asof: string | null }) {
+/** Where the rubric that explains the evidence labels sits on the page (after the tables). */
+export const LABELS_ID = "what-the-labels-mean";
+
+/**
+ * The row's small line: the board's evidence label, and "Fired today" / "Revised 2 times" when true. The first label
+ * on the page links to the rubric that says what the labels mean.
+ */
+function RowNotes({ claim, asof, labelsLink = false }: { claim: Claim; asof: string | null; labelsLink?: boolean }) {
   const notes = [evidenceOf(claim), firing(claim.entry, asof).fired ? "Fired today" : null, revisedText(claim.entry?.superseded_count)]
     .filter((x): x is string => !!x);
   if (notes.length === 0) return null;
-  return <p className="claim-cell__notes" data-testid="claim-notes">{notes.join("; ")}</p>;
+  return (
+    <p className="claim-cell__notes" data-testid="claim-notes">
+      {notes.join("; ")}
+      {labelsLink && <> <a href={`#${LABELS_ID}`} className="claim-cell__what" data-testid="labels-link">(what the labels mean)</a></>}
+    </p>
+  );
 }
 
 /**
  * One theme as a table: the claim, then its track (history and since added on one axis). Roles are explicit so the
  * table stays a table for assistive tech when a phone lays its cells out as blocks.
  */
-export function ThemeTable({ id, label, claims, asof }: { id: string; label: string; claims: Claim[]; asof: string | null }) {
+export function ThemeTable({ id, label, claims, asof, labelsLink = false }: {
+  id: string; label: string; claims: Claim[]; asof: string | null; labelsLink?: boolean;
+}) {
+  // The link to what the labels mean sits beside the first label on the page.
+  const first = labelsLink ? claims.find((c) => evidenceOf(c))?.v.id : undefined;
   return (
     <section className="library__theme" aria-labelledby={`theme-${id}`} data-testid="library-theme">
       <h2 id={`theme-${id}`}>{label}</h2>
@@ -101,7 +117,7 @@ export function ThemeTable({ id, label, claims, asof }: { id: string; label: str
               <tr key={c.v.id} role="row" id={`claim-${c.v.id}`} data-testid="claim-row" data-claim={c.v.id}>
                 <th scope="row" role="rowheader" className="claim-cell">
                   <span className="claim-cell__title"><ClaimLink claim={c} /></span>
-                  <RowNotes claim={c} asof={asof} />
+                  <RowNotes claim={c} asof={asof} labelsLink={c.v.id === first} />
                 </th>
                 <td role="cell" className="claim-track">
                   <TrackRow line={t.history} which="history" testid="track-history" />
@@ -380,8 +396,13 @@ export function CasesChart({ claim, asof }: { claim: Claim; asof: string | null 
         )}
         <line x1={L} x2={W - R} y1={zero} y2={zero} className="cases__zero" />
         <text x={L - 6} y={zero + 4} textAnchor="end" className="cases__axis">0</text>
-        <text x={L - 6} y={T + 4} textAnchor="end" className="cases__axis">{moveText(hi, units)}</text>
-        <text x={L - 6} y={H - B} textAnchor="end" className="cases__axis">{moveText(lo, units)}</text>
+        {/* The largest and smallest moves, labelled where they sit (the plot is padded beyond them); none on zero. */}
+        {Math.abs(y(hi) - zero) >= 12 && (
+          <text x={L - 6} y={y(hi) + 4} textAnchor="end" className="cases__axis" data-testid="cases-max">{moveText(hi, units)}</text>
+        )}
+        {Math.abs(y(lo) - zero) >= 12 && (
+          <text x={L - 6} y={y(lo) + 4} textAnchor="end" className="cases__axis" data-testid="cases-min">{moveText(lo, units)}</text>
+        )}
         {Number.isFinite(t0) && <text x={L + band} y={H - 8} className="cases__axis">{year(t0)}</text>}
         {Number.isFinite(t1) && <text x={W - R} y={H - 8} textAnchor="end" className="cases__axis">{year(t1)}</text>}
         {!q && Number.isFinite(time(added)) && time(added) > t0 && time(added) < t1 && (
@@ -624,6 +645,8 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
         {myCards.state === "list" && myCards.items.length > 0 && board && (
           <div data-testid="detail-cards">
             <CardList groups={myCards.items} date={board.asof} dayHref={briefDates.has(board.asof) ? `/days/${board.asof}` : null} testid="detail-card" />
+            {/* The panel arrives by a client-side link, after the page's marking ran: mark its card lines as it opens. */}
+            <RevealedLinks date={board.asof} />
           </div>
         )}
         {myCards.state === "error" && <p className="quiet-line" data-testid="detail-cards-error">Cards: {LINKS_UNAVAILABLE.toLowerCase()}</p>}

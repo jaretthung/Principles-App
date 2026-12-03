@@ -2135,6 +2135,7 @@ html[data-hide-why] .why-gate--inline:not([data-open]):not([data-shown]) > .why-
 .claim-cell__title a { color: inherit; text-decoration-color: var(--rule-strong); }
 .claim-cell__title a:hover { text-decoration-color: currentColor; }
 .claim-cell__notes { margin-top: var(--space-1); font-size: var(--step--1); color: var(--ink-2); line-height: 1.35; }
+.claim-cell__what { white-space: nowrap; }
 @media (min-width: 48rem) {
   .claims-table__claim { width: 36%; }
   .claims-table tbody th { padding-right: var(--space-5); }

@@ -30,7 +30,7 @@ export type ReleaseLinksView =
 export const LINKS_ERROR_TEXT = "Principles tested: not available tonight.";
 export const LINKS_OLDER_TEXT = "Which principles a release tested is kept for the latest day only (see Principles).";
 
-const isLink = (l: unknown): l is ReleaseLink => !!l && typeof l === "object"
+export const isLink = (l: unknown): l is ReleaseLink => !!l && typeof l === "object"
   && typeof (l as ReleaseLink).claim === "string" && typeof (l as ReleaseLink).key === "string" && typeof (l as ReleaseLink).fired === "boolean";
 
 /** The entry's statement: the version on tonight's board, else the claim's current version, else a missing claim's own. */
@@ -61,8 +61,13 @@ export function releaseLinksView(
   // library/1 boards have no links at all: nothing to say.
   if (!("release_links" in board)) return { state: "none" };
   if (!Array.isArray(board.release_links)) return { state: "error" };
+  // One bad row costs this list, never the board: "not available tonight", said in the server log.
+  if (!board.release_links.every(isLink)) {
+    console.warn(`[release_links] ${date}: a row without a claim, key or fired flag; shown as not available`);
+    return { state: "error" };
+  }
   const byKey = new Map<string, PrincipleLine[]>();
-  for (const l of board.release_links.filter(isLink)) {
+  for (const l of board.release_links as ReleaseLink[]) {
     const statement = statementOf(l.claim, board, versions);
     // A claim the library can't word is left out, said only in the server log: a raw id is never shown.
     if (!statement) { console.warn(`[release_links] ${date}: no statement for ${l.claim}; left out`); continue; }

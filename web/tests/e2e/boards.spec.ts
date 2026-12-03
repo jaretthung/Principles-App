@@ -45,6 +45,11 @@ test.describe("principles", () => {
       "Read each principle against its base rate, the tick on its row. A dot on its tick means the principle held no more "
       + "often than the same move happened on every comparable day. A dot whose range covers its tick is not shown to differ from it.");
     await expect(page.getByTestId("rubric-text")).toHaveCount(1);
+    // The first label links to what the labels mean, which sits after the tables.
+    await expect(page.getByTestId("labels-link")).toHaveCount(1);
+    await page.getByTestId("labels-link").click();
+    await expect(page).toHaveURL(/#what-the-labels-mean$/);
+    await expect(page.getByTestId("rubric-text")).toBeInViewport();
     await expect(page.getByTestId("multiple-testing")).toHaveCount(0);
     await expect(page.getByText(/p = /)).toHaveCount(0);
 
@@ -57,7 +62,8 @@ test.describe("principles", () => {
     for (const t of await page.locator(".claim-cell__title").allTextContents()) expect(t.trim()).toMatch(/^Claim: /);
 
     const row = page.locator("[data-testid=claim-row][data-claim=cpi_hot_2y_up]");
-    await expect(row.getByTestId("claim-notes")).toHaveText("thin history, few cases since added");
+    // The first label on the page carries the link to what the labels mean.
+    await expect(row.getByTestId("claim-notes")).toHaveText("thin history, few cases since added (what the labels mean)");
     await expect(row.getByTestId("track-history")).toContainText("History 17 of 33 · 52% · base 44% of 140 days");
     await expect(row.getByTestId("track-history-said")).toHaveText(
       "History: held in 17 of 33 cases, 52%; 50% range 46 to 57%, 95% range 35 to 68%. Base rate 44% of 140 days.");
@@ -131,6 +137,10 @@ test.describe("principles", () => {
       return els.map((e) => ({ hit: e.hasAttribute("data-hit"), above: Number(e.getAttribute("cy")) < zero }));
     });
     for (const s of sides) expect(s.above).toBe(s.hit);
+    // The axis labels sit at the largest and smallest moves, not at the padded edges.
+    const ys = await chart.locator("circle.cases__pt").evaluateAll((els) => els.map((e) => Number(e.getAttribute("cy"))));
+    expect(Number(await chart.getByTestId("cases-max").getAttribute("y")) - 4).toBeCloseTo(Math.min(...ys), 6);
+    expect(Number(await chart.getByTestId("cases-min").getAttribute("y")) - 4).toBeCloseTo(Math.max(...ys), 6);
     await panel.getByTestId("cases-table").locator("summary").click();
     await expect(panel.getByTestId("cases-table").locator("tbody tr")).toHaveCount(39);
     // e. A regime with too few cases shows n and no rate.

@@ -217,12 +217,7 @@ export function libraryBoardProblem(b: unknown): string | null {
       if (isObj(p) && p.quantiles != null && (!isObj(p.quantiles) || !isArr(p.quantiles.values))) return `entries[${i}].${k}.quantiles is malformed`;
     }
   }
-  for (const k of ["card_links", "release_links"]) {
-    if (!optArr(b[k])) return `${k} is not an array`;
-    for (const l of (b[k] as unknown[] | undefined) ?? []) {
-      if (!isObj(l) || !isStr(l.claim) || !isStr(l.key)) return `${k} has a row without a claim or key`;
-    }
-  }
+  // card_links and release_links are not checked here: a bad link row costs only its own list (lib/principles.ts).
   for (const [i, m] of ((b.missing as unknown[] | undefined) ?? []).entries()) {
     if (!isObj(m) || !isStr(m.id) || typeof m.reason !== "string") return `missing[${i}] has no id or reason`;
   }

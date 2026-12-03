@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import lib from "@/fixtures/library.json";
+import linksFixture from "@/fixtures/library-links-synthetic.json";
 import packs from "@/fixtures/briefs.json";
 import { ClaimDetail, ThemeTable, TodayBlock, WatchRow } from "@/components/Library";
 import {
@@ -203,6 +204,29 @@ describe("library: the claim in full", () => {
     const html = renderToStaticMarkup(<ClaimDetail claim={c} board={b} asof={ASOF} briefDates={new Set()} showP={false} />);
     expect(text(html)).toContain("No cases yet.");
     expect(html).not.toContain('data-testid="cases-chart"');
+  });
+
+  it("the first label on the page links to what the labels mean; no other row does", () => {
+    const claims = claimsByTheme(versions, board).flatMap((g) => g.claims);
+    const html = renderToStaticMarkup(<ThemeTable id="t" label="T" claims={claims} asof={ASOF} labelsLink />);
+    expect(html.match(/data-testid="labels-link"/g)).toHaveLength(1);
+    expect(html).toContain('href="#what-the-labels-mean"');
+    expect(text(html)).toContain("(what the labels mean)");
+    expect(renderToStaticMarkup(<ThemeTable id="t" label="T" claims={claims} asof={ASOF} />)).not.toContain("labels-link");
+  });
+
+  it("one bad card link row: the cards say not available, the releases and the rest still draw", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const lb = (linksFixture as unknown as { library_board: LibraryBoard }).library_board;
+    const b = { ...lb, card_links: [...lb.card_links!, { card: "", claim: "oil_up_energy_over", via: "target", key: "XLE", fired: true, opened: null }] };
+    const claims = claimsByTheme(versions, b).flatMap((g) => g.claims);
+    const html = renderToStaticMarkup(<TodayBlock claims={claims} board={b} briefDates={new Set()} />);
+    expect(html).toContain('data-testid="today-cards-error"');
+    expect(html).not.toContain('data-testid="today-card"');
+    expect(html).toContain('data-testid="today-release"');
+    expect(html).toContain('data-testid="today-fired"');
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it("without tonight's board the frozen history still shows, and says the board is missing", () => {

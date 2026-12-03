@@ -8,7 +8,7 @@
  * and each of those is simply not drawn.
  */
 import { mediumDate, num } from "./format";
-import { linkResult } from "./release-links";
+import { isLink, linkResult } from "./release-links";
 import {
   isForward, type CardLink, type Claim, type ForwardEntry, type Interval, type LibraryBoard, type Outcome, type Panel,
   type Quantiles, type RegimeBucket,
@@ -172,10 +172,54 @@ export interface CardGroup { card: string; name: string; lines: { claim: Claim; 
 
 export type Links<T> = { state: "list"; items: T[] } | { state: "error" } | { state: "none" };
 
-/** A list the board looked for ([]), could not ("not available tonight"), or never had (library/1). */
+const isStr = (x: unknown): x is string => typeof x === "string" && x.length > 0;
+const isCardLink = (l: unknown): l is CardLink => !!l && typeof l === "object"
+  && isStr((l as CardLink).card) && isStr((l as CardLink).claim) && isStr((l as CardLink).key) && typeof (l as CardLink).fired === "boolean";
+
+/**
+ * A list the board looked for ([]), could not ("not available tonight"), or never had (library/1). A list with one
+ * row the page can't read is "not available tonight" too, said in the server log: a reading aid never costs the
+ * reader the board, and a list is never shown with a row quietly missing.
+ */
 function linksState(board: LibraryBoard, key: "card_links" | "release_links"): "list" | "error" | "none" {
   if (!(key in board)) return "none";
-  return Array.isArray(board[key]) ? "list" : "error";
+  const rows: unknown = board[key];
+  if (!Array.isArray(rows)) return "error";
+  if (!rows.every(key === "card_links" ? isCardLink : isLink)) {
+    console.warn(`[${key}] ${board.asof}: a row without a claim, key or fired flag; shown as not available`);
+    return "error";
+  }
+  return "list";
+}
+
+/**
+ * Reader names for the releases a principle can be tested by, until the board stores `name`: the names the events
+ * band prints for these keys, as the analyst's analyst/src/mca/explainers.toml gives them (copied, not invented).
+ */
+export const RELEASE_NAMES: Readonly<Record<string, string>> = {
+  JOBS: "Jobs report (Employment Situation)",
+  CPI: "Consumer prices (CPI)",
+  PPI: "Producer prices (PPI)",
+  PCE: "Spending and PCE prices (Personal Income and Outlays)",
+  GDP: "Economic growth (GDP)",
+  RETAIL_SALES: "Retail sales",
+  JOBLESS_CLAIMS: "Weekly jobless claims",
+  JOLTS: "Job openings and labor turnover (JOLTS)",
+  INDUSTRIAL_PRODUCTION: "Industrial production",
+  HOUSING_STARTS: "Housing starts and building permits",
+  UMICH_SENTIMENT: "Consumer sentiment (University of Michigan)",
+  FOMC: "Fed rate decision (FOMC)",
+};
+export const UNKNOWN_RELEASE = "A release";
+
+/** The stored name, else the known name for the key; never the key itself ("A release", said in the server log). */
+export function releaseName(key: string, stored: string | null | undefined): string {
+  const own = typeof stored === "string" ? stored.trim() : "";
+  if (own) return own;
+  const known = RELEASE_NAMES[key];
+  if (known) return known;
+  console.warn(`[release_links] no reader name for release key ${key}; shown as "${UNKNOWN_RELEASE}"`);
+  return UNKNOWN_RELEASE;
 }
 
 /** The board's release links grouped by release. A claim the page doesn't show is left out: no raw id is printed. */
@@ -186,9 +230,9 @@ export function releaseGroups(board: LibraryBoard, claims: Claim[]): Links<Relea
   const groups: ReleaseGroup[] = [];
   for (const l of board.release_links ?? []) {
     const claim = byId.get(l.claim);
-    if (!claim || typeof l.fired !== "boolean") continue;
+    if (!claim) continue;
     let g = groups.find((x) => x.key === l.key);
-    if (!g) groups.push((g = { key: l.key, name: l.name?.trim() || l.key, lines: [] }));
+    if (!g) groups.push((g = { key: l.key, name: releaseName(l.key, l.name), lines: [] }));
     // The day page's words for the same link (lib/release-links.ts).
     g.lines.push({ claim, fired: l.fired, result: linkResult(l, board.triggered_note) });
   }
@@ -212,7 +256,7 @@ export function cardGroups(board: LibraryBoard, claims: Claim[]): Links<CardGrou
   const groups: CardGroup[] = [];
   for (const l of board.card_links ?? []) {
     const claim = byId.get(l.claim);
-    if (!claim || typeof l.card !== "string" || !l.card) continue;
+    if (!claim) continue;
     let g = groups.find((x) => x.card === l.card);
     if (!g) groups.push((g = { card: l.card, name: l.name?.trim() || l.key, lines: [] }));
     g.lines.push({ claim, text: cardLinkText(l, board.triggered_note) });
