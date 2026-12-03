@@ -1,28 +1,31 @@
 name: CI
 
-# The analyst's Python suite. Actions minutes are a monthly quota on this private repo, and this job is most of
-# the spend (15 to 25 minutes a run), so it runs only where a result is needed: pushes to the default branch and
-# pull requests (not every branch push, and not twice for one PR commit), and only when something it tests
-# changed. Markdown notes are not read by any test or by the code, so a docs-only commit runs nothing. daily.yml
-# and manual.yml are in the list because test_gate and test_casestudies pin their text.
+# The analyst's Python suite. Actions minutes are a monthly quota on this private repo and this suite is 15 to 27
+# minutes a run, so it is not run per push (the planner, 2026-12-03): every push to the default branch is preceded by
+# the full suite on the exact tree in a fresh worktree, stated with its exit line to the planner and the reviewer.
+# Here it runs as the clean-checkout proof: Mon-Fri at 21:20 UTC, before the first Daily close entry (22:15), when
+# dispatched by hand, and on a pull request that touches what it tests. A scheduled run exits early, green, when
+# the tree it tests (Markdown aside: no test or code reads it) is the one the last green full run passed. The
+# nightly's verdict is the newest scheduled run's conclusion (actions/workflows/ci.yml/runs?event=schedule), or the
+# `test` check on the head it ran on. daily.yml and manual.yml are in the paths because test_gate and
+# test_casestudies pin their text.
 on:
-  push:
-    branches: [claude/wonderful-curie-h3lp0x]
-    paths: ["analyst/**", "!analyst/**/*.md", "supabase/**", "web/fixtures/**", "web/scripts/make_fixtures.py",
-            ".github/workflows/ci.yml",
-            ".github/workflows/daily.yml", ".github/workflows/manual.yml"]
+  schedule:
+    - cron: "20 21 * * 1-5"
+  workflow_dispatch:
   pull_request:
     paths: ["analyst/**", "!analyst/**/*.md", "supabase/**", "web/fixtures/**", "web/scripts/make_fixtures.py",
-            ".github/workflows/ci.yml",
+            ".github/workflows/ci.yml", ".github/scripts/**",
             ".github/workflows/daily.yml", ".github/workflows/manual.yml"]
 
 permissions:
   contents: read
+  actions: read
 
-# A newer commit to a pull request cancels the run still going for the older one. Pushes to the default branch each
-# get a group of their own, so none is cancelled or replaced while pending: each pushed commit gets its own result.
+# A newer commit to a pull request cancels the run still going for the older one. A scheduled or dispatched run has a
+# group of its own: none is cancelled or replaced while pending.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -44,11 +47,25 @@ jobs:
         working-directory: analyst
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: uv sync --locked --python 3.12 --extra dev
+      - id: same
+        if: github.event_name == 'schedule'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: >-
+          bash .github/scripts/same_as_last_green.sh --no-md ci.yml analyst supabase web/fixtures
+          web/scripts/make_fixtures.py .github/workflows/ci.yml .github/workflows/daily.yml
+          .github/workflows/manual.yml .github/scripts
+      - if: steps.same.outputs.skip != 'true'
+        uses: astral-sh/setup-uv@v5
+      - if: steps.same.outputs.skip != 'true'
+        run: uv sync --locked --python 3.12 --extra dev
       # The runner's CPUs (pytest -n auto starts one worker per CPU) and their model: the same image ran the suite in
       # 17 to 26 minutes on 2026-12-03, every test about 1.5 times slower on the slow runs.
       - name: Runner
+        if: steps.same.outputs.skip != 'true'
         run: |
           echo "nproc $(nproc)"
           .venv/bin/python -c "import os; print('cpu_count', os.cpu_count(), 'usable', len(os.sched_getaffinity(0)))"
@@ -56,11 +73,16 @@ jobs:
       # Each Postgres test makes its own database, but roles are cluster-wide: create the two Supabase roles once,
       # before the parallel workers, so no two workers race to create them (the shim's create is then a no-op).
       - name: Supabase roles
+        if: steps.same.outputs.skip != 'true'
         env:
           MCA_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: psql "$MCA_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c "create role anon nologin" -c "create role authenticated nologin"
       - name: Tests (engine, stores, schema and row level security)
+        if: steps.same.outputs.skip != 'true'
         env:
           MCA_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-        # --durations: the 25 slowest tests, to see where the time goes before making the suite faster.
-        run: .venv/bin/python -m pytest -q -n auto --durations=25
+          # Scheduled runs use 4 workers on the runner's CPUs, measured for three nights before anything else uses
+          # them (the planner, 2026-12-03); other runs keep one per CPU.
+          WORKERS: ${{ github.event_name == 'schedule' && '4' || 'auto' }}
+        # --durations: the 25 slowest tests, to see where the time goes.
+        run: .venv/bin/python -m pytest -q -n "$WORKERS" --durations=25
