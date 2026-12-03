@@ -2341,6 +2341,34 @@ html[data-hide-why] [data-why-card]:not([data-revealed]) { display: none; }
   /* Off screen but still read: the same rule as .visually-hidden. */
   .funds__u { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+/* The page's sections as plain links: not sticky; they wrap to a second line on a phone. */
+.page-sections ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); font-size: var(--step--1); }
+.page-sections a { display: inline-flex; align-items: center; min-height: 24px; }
+/* By driver (industries/4): the driver picked, its latest change and typical move, then the funds in three groups. */
+.driver__pickers { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: start; }
+.driver__head { border-left: 3px solid var(--ink); padding-left: var(--space-3); max-width: 70ch; }
+.driver__head > * + * { margin-top: var(--space-1); }
+.driver__name { font-size: var(--step-1); font-weight: 650; }
+.funds--driver { max-width: 40rem; }
+.funds--driver td.driver__day { color: var(--ink-2); }
+.driver__none > summary { cursor: pointer; color: var(--accent); font-weight: 600; padding-block: var(--space-2); }
+.driver__key { max-width: 70ch; }
+.driver__none[open] > summary { margin-bottom: var(--space-2); }
+.funds--driver td.quiet-line { color: var(--ink-2); font-size: var(--step--1); }
+/* Four drivers on a phone: two rows of two, so no name is squeezed. */
+@media (max-width: 30rem) {
+  .toggle--four { grid-auto-flow: row; grid-template-columns: 1fr 1fr; width: 100%; }
+  .toggle--four .toggle__opt { padding-inline: var(--space-2); }
+  .toggle--four .toggle__opt:nth-child(3) { border-left: 0; }
+  .toggle--four .toggle__opt:nth-child(n + 3) { border-top: 1px solid var(--rule-strong); }
+}
+/* A ratio's year: one ink, its own scale; how it is commonly read, closed until asked. */
+.ratio__year { display: grid; gap: var(--space-1); }
+.ratio__year-words { font-size: var(--step--1); color: var(--ink-2); }
+.ratio__read { font-size: var(--step--1); color: var(--ink-2); }
+.ratio__read > summary { cursor: pointer; color: var(--accent); min-height: 24px; }
+.ratio__read > * + * { margin-top: var(--space-1); }
+.ratio__note { font-style: italic; }
 .not-yet { padding-left: 0; list-style: none; display: grid; gap: var(--space-2); }
 .not-yet__name { font-weight: 600; }
 .not-yet .quiet-line { display: block; }

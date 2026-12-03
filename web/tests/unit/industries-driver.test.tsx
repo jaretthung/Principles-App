@@ -1,0 +1,218 @@
+import { describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import ind from "@/fixtures/industries.json";
+import ind4 from "@/fixtures/industries-v4.json";
+import {
+  DRIVERS, columnHistory, driverAmount, driverGroups, driverTodayText, driverTypicalText, greyRule, hasDriverView, levelsWords, sensState,
+  type Fund, type IndustryBoard,
+} from "@/lib/industries";
+import { mediumDate, num } from "@/lib/format";
+
+// The driver view and the ratios' year (industries/4: driver_moves, per_typical, typical_text, levels_1y, read_as),
+// drawn from fixtures/industries-v4.json. Every group and count is worked out from the fixture, never typed in.
+
+vi.mock("server-only", () => ({}));
+const read = vi.hoisted(() => ({ board: null as unknown }));
+vi.mock("@/lib/boards-read", () => ({
+  readIndustries: async () => ({ state: "ok", value: { date: "2024-12-03", board: read.board } }),
+}));
+vi.mock("@/lib/briefs", () => ({ listBriefs: async () => [] }));
+
+const v4 = ind4.industry_board[0]!.board as unknown as IndustryBoard;
+const v3 = ind.industry_board[0]!.board as unknown as IndustryBoard;
+
+async function page(b: unknown, sp: Record<string, string> = {}) {
+  read.board = b;
+  const { default: IndustriesPage } = await import("@/app/industries/page");
+  return renderToStaticMarkup(await IndustriesPage({ searchParams: Promise.resolve(sp) }));
+}
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+
+describe("which boards get the driver view", () => {
+  it("industries/4 with driver_moves only", () => {
+    expect(hasDriverView(v4)).toBe(true);
+    expect(hasDriverView(v3)).toBe(false);
+    expect(hasDriverView({ ...v4, driver_moves: undefined })).toBe(false);
+    expect(hasDriverView({ ...v3, driver_moves: v4.driver_moves })).toBe(false);
+  });
+});
+
+describe("a driver's amounts and its head line", () => {
+  it("bp to one place, % to two, any other unit after a space", () => {
+    expect(driverAmount(1, "bp")).toBe("+1.0 bp");
+    expect(driverAmount(0.4, "bp")).toBe("+0.4 bp");
+    expect(driverAmount(3.2, "bp", false)).toBe("3.2 bp");
+    expect(driverAmount(-0.86, "%")).toBe("−0.86%");
+    expect(driverAmount(-0.06, "percentage points")).toBe("−0.06 percentage points");
+    expect(driverAmount(1.03, "%", false)).toBe("1.03%");
+    expect(driverAmount(null, "%")).toBe("n/a");
+    expect(driverAmount(Number.NaN, "bp")).toBe("n/a");
+    expect(driverAmount(-0.06, "%")).toBe("−0.06%");
+  });
+
+  it("today's change, a stale one with its own date, a missing one with the board's reason", () => {
+    for (const d of DRIVERS) {
+      const m = v4.driver_moves![d]!;
+      const said = driverTodayText(v4, d);
+      if (typeof m.change !== "number") {
+        const why = v4.missing!.find((x) => "driver" in x && x.driver === d) as { reason: string } | undefined;
+        expect(said).toBe(`Its latest daily change: not available${why ? `, ${why.reason.replace(/\.$/, "")}` : ""}.`);
+      } else if (m.stale) {
+        expect(said).toBe(`Its latest daily change, from ${mediumDate(m.observed!).replace(/, \d{4}$/, "")}: ${driverAmount(m.change, m.unit)}.`);
+      } else {
+        expect(said).toBe(`Its daily change on ${mediumDate(v4.asof).replace(/, \d{4}$/, "")}: ${driverAmount(m.change, m.unit)}.`);
+      }
+    }
+    // The fixture holds one of each.
+    expect(DRIVERS.filter((d) => v4.driver_moves![d]!.stale === true).length).toBeGreaterThan(0);
+    expect(DRIVERS.filter((d) => typeof v4.driver_moves![d]!.change !== "number").length).toBeGreaterThan(0);
+  });
+
+  it("a stale change from another year keeps its year", () => {
+    const b = { ...v4, driver_moves: { ...v4.driver_moves, y10: { ...v4.driver_moves!.y10!, observed: "2023-12-29", stale: true } } };
+    expect(driverTodayText(b, "y10")).toBe("Its latest daily change, from Dec 29, 2023: +1.0 bp.");
+  });
+
+  it("the typical move over the window; too few sessions said with the counts; none said plainly", () => {
+    const oil = v4.driver_moves!.oil!;
+    const t = oil.typical.w250!;
+    expect(driverTypicalText(v4, "oil", "w250")).toBe(`A typical day’s move over the past year (${num(t.n, 0)} sessions): ${driverAmount(t.value, "%", false)}.`);
+    const few = { ...v4, driver_moves: { ...v4.driver_moves, oil: { ...oil, typical: { ...oil.typical, w250: { value: null, n: 139, min_n: 150, too_few: true } } } } };
+    expect(driverTypicalText(few, "oil", "w250")).toBe("A typical day’s move over the past year: too few sessions (139 sessions, 150 needed).");
+    expect(driverTypicalText({ ...v4, driver_moves: {} }, "oil", "w60")).toBe("A typical day’s move over this window: not available.");
+  });
+});
+
+describe("the funds for one driver, in three groups", () => {
+  for (const d of DRIVERS) {
+    for (const w of ["w60", "w250"] as const) {
+      it(`${d}, ${w}: by the board's flag and the sign of per_typical, every fund once`, () => {
+        const rule = greyRule(v4);
+        const g = driverGroups(v4, d, w);
+        const pt = (f: Fund) => f.sens?.[w]?.[d]?.per_typical as number;
+        const clear = v4.funds.filter((f) => sensState(f.sens?.[w]?.[d], rule) === "clear");
+        expect(g.rise.map((r) => r.fund.ticker)).toEqual(clear.filter((f) => pt(f) > 0).sort((a, b) => pt(b) - pt(a)).map((f) => f.ticker));
+        expect(g.fall.map((r) => r.fund.ticker)).toEqual(clear.filter((f) => pt(f) < 0).sort((a, b) => pt(a) - pt(b)).map((f) => f.ticker));
+        expect(g.rise.length + g.fall.length + g.none.length).toBe(v4.funds.length);
+        // No link: grey first, then too few, then not available.
+        const order = { grey: 0, few: 1, na: 2 } as Record<string, number>;
+        const ranks = g.none.map((r) => order[r.state]);
+        expect(ranks).toEqual([...ranks].sort((a, b) => a! - b!));
+      });
+    }
+  }
+
+  it("a figure that stands out with no side goes with no link, and is reported", () => {
+    const f = v4.funds.find((x) => x.sens?.w250?.oil?.beta_within_2se === false)!;
+    const zero = { ...f, sens: { ...f.sens, w250: { ...f.sens!.w250, oil: { ...f.sens!.w250!.oil!, per_typical: 0 } } } } as Fund;
+    const odd: string[] = [];
+    const g = driverGroups({ ...v4, funds: [zero] }, "oil", "w250", (why) => odd.push(why));
+    expect(g.none.map((r) => r.fund.ticker)).toEqual([f.ticker]);
+    expect(odd).toEqual([`${f.ticker}: a figure that stands out with per_typical 0`]);
+  });
+});
+
+describe("a ratio's year of levels", () => {
+  it("its first and last stored levels on the board's sessions; nothing when they don't line up", () => {
+    const r = v4.ratios.find((x) => Array.isArray(x.levels_1y))!;
+    const s = v4.sessions_250!;
+    const idx = r.levels_1y!.flatMap((v, i) => (typeof v === "number" ? [i] : []));
+    expect(levelsWords(r, v4)).toBe(
+      `From ${num(r.levels_1y![idx[0]!], 4)} on ${mediumDate(s[idx[0]!]!)} to ${num(r.levels_1y![idx.at(-1)!], 4)} on ${mediumDate(s[idx.at(-1)!]!)}.`,
+    );
+    expect(levelsWords({ ...r, levels_1y: r.levels_1y!.slice(1) }, v4)).toBeNull();
+    expect(levelsWords({ ...r, levels_1y: s.map(() => null) }, v4)).toBeNull();
+    expect(levelsWords({ ...r, levels_1y: undefined }, v4)).toBeNull();
+  });
+});
+
+describe("a shared history counts only funds on the current price basis", () => {
+  it("two funds share a length but one is on an old basis: not rankable", () => {
+    const base = v3.funds.find((f) => !f.basis_stale && f.score?.d1)!;
+    const sc = (n: number) => ({ ...base.score!.d1!, n_history: n, n_as_extreme: 1 });
+    const funds = [
+      { ...base, ticker: "A", score: { ...base.score, d1: sc(100) } },
+      { ...base, ticker: "B", score: { ...base.score, d1: sc(100) }, basis_stale: "old" },
+      { ...base, ticker: "C", score: { ...base.score, d1: sc(90) } },
+    ] as unknown as Fund[];
+    expect(columnHistory(funds, "d1").rankable).toBe(false);
+    expect(columnHistory([...funds, { ...funds[0]!, ticker: "D" }], "d1").rankable).toBe(true);
+  });
+});
+
+describe("the page", () => {
+  it("industries/4: ratios, returns, by driver, all four drivers; a link to each under the heading", async () => {
+    const html = await page(v4);
+    const at = (id: string) => html.indexOf(`data-testid="${id}"`);
+    expect(at("page-sections")).toBeGreaterThan(-1);
+    expect(at("ratios")).toBeGreaterThan(at("page-sections"));
+    expect(at("returns")).toBeGreaterThan(at("ratios"));
+    expect(at("by-driver")).toBeGreaterThan(at("returns"));
+    expect(at("sensitivities")).toBeGreaterThan(at("by-driver"));
+    const nav = html.split('data-testid="page-sections"')[1]!.split("</nav>")[0]!;
+    expect([...nav.matchAll(/href="([^"]+)">([^<]+)</g)].map((m) => [m[1], m[2]])).toEqual([
+      ["#ratios-title", "Signal ratios"], ["#returns-title", "Returns"], ["#driver-title", "By driver"], ["#sens-title", "All four drivers at once"],
+    ]);
+    for (const id of ["ratios-title", "returns-title", "driver-title", "sens-title"]) expect(html).toContain(`id="${id}"`);
+    expect(text(html)).toContain("All four drivers at once");
+    expect(text(html)).toContain(v4.typical_text!);
+    expect(text(html)).toContain(v4.read_as_note!);
+  });
+
+  it("each fund's figure per typical move at its stored three places, beside its own day", async () => {
+    const html = await page(v4, { driver: "oil" });
+    const g = driverGroups(v4, "oil", "w250");
+    const f = g.rise[0]!;
+    const row = html.split('data-testid="by-driver"')[1]!.split(`data-ticker="${f.fund.ticker}"`)[1]!.split("</tr>")[0]!;
+    const pt = f.sens!.per_typical!;
+    expect(text(row)).toContain(`${pt < 0 ? "−" : "+"}${Math.abs(pt).toFixed(3)}%`);
+  });
+
+  it("too few sessions for the window: the head line says so and there are no groups at all", async () => {
+    const y10 = v4.driver_moves!.y10!;
+    const few = { ...v4, driver_moves: { ...v4.driver_moves, y10: { ...y10, typical: { ...y10.typical, w250: { value: null, n: 139, min_n: 150, too_few: true } } } } };
+    const view = (await page(few)).split('data-testid="by-driver"')[1]!.split('data-testid="sensitivities"')[0]!;
+    expect(text(view)).toContain("too few sessions (139 sessions, 150 needed)");
+    expect(text(view)).toContain("Funds’ figures for this driver need more sessions in this window.");
+    expect(text(view)).not.toContain("Every fund has too few sessions");
+    for (const id of ["driver-table", "driver-none", "driver-key", "driver-empty"]) expect(view).not.toContain(`data-testid="${id}"`);
+    expect(text(view)).not.toMatch(/None over this window|Tended to|No detectable link/);
+    // The pickers stay, so the reader can move to the other window.
+    expect(view).toContain('aria-label="Window, by driver"');
+    expect(view).toContain('aria-label="Driver"');
+    // Every fund too few with the typical move fine: on a driver whose typical over the past year is not too few.
+    const ok = DRIVERS.find((d) => v4.driver_moves![d]!.typical.w250 && !v4.driver_moves![d]!.typical.w250!.too_few)!;
+    const allFew = { ...v4, funds: v4.funds.map((f) => ({ ...f, sens: { ...f.sens, w250: { ...f.sens!.w250, [ok]: { beta: null, r2: null, n: 139, too_few: true } } } })) } as IndustryBoard;
+    const allView = (await page(allFew, { driver: ok })).split('data-testid="by-driver"')[1]!.split('data-testid="sensitivities"')[0]!;
+    for (const id of ["driver-table", "driver-none", "driver-key"]) expect(allView).not.toContain(`data-testid="${id}"`);
+    expect(text(allView)).toContain("Every fund has too few sessions over this window.");
+    expect(text(allView)).not.toContain("need more sessions in this window");
+    expect(allView).toContain('aria-label="Window, by driver"');
+    // The other window still has its groups.
+    expect((await page(few, { window: "60" })).split('data-testid="by-driver"')[1]).toContain('data-testid="driver-table"');
+    expect((await page(few, { window: "60" })).split('data-testid="by-driver"')[1]).not.toContain('data-testid="driver-too-few"');
+  });
+
+  it("no tally on the groups: only the hidden list's bare length on its fold", async () => {
+    const view = text((await page(v4, { driver: "oil" })).split('data-testid="by-driver"')[1]!.split('data-testid="sensitivities"')[0]!);
+    const g = driverGroups(v4, "oil", "w250");
+    expect(view).toContain(`No detectable link over this window: ${g.none.length} funds`);
+    expect(view).not.toMatch(/\d+ of \d+|%\s*of|percent/i);
+    expect(view).not.toMatch(/Tended to (rise|fall) with it:? *\d/);
+  });
+
+  it("the driver asked for is the one shown; anything else is the 10-year yield", async () => {
+    expect(await page(v4, { driver: "credit" })).toContain('data-driver="credit"');
+    expect(text(await page(v4, { driver: "credit" }))).toContain(v4.driver_moves!.credit!.label);
+    expect(await page(v4, { driver: "gold" })).toContain('data-driver="y10"');
+  });
+
+  it("industries/3: no driver view, the grid keeps its title, nothing per typical move", async () => {
+    const html = await page(v3);
+    expect(html).not.toContain('data-testid="by-driver"');
+    expect(html).not.toContain('href="#driver-title"');
+    expect(html).toContain('href="#sens-title">What each fund has moved with<');
+    expect(text(html)).toContain("What each fund has moved with");
+    expect(text(html)).not.toMatch(/typical move|per typical/i);
+  });
+});

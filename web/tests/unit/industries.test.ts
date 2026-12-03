@@ -9,15 +9,18 @@ const board = (ind.industry_board[0] as unknown as { board: IndustryBoard }).boa
 
 describe("industries: the page's toggles", () => {
   it("reads the URL, anything unknown is the default", () => {
-    expect(readQuery({})).toEqual({ view: "abs", sort: null, window: "w250" });
-    expect(readQuery({ view: "rel", sort: "d20", window: "60" })).toEqual({ view: "rel", sort: "d20", window: "w60" });
-    expect(readQuery({ view: "x", sort: "d7", window: "250" })).toEqual({ view: "abs", sort: null, window: "w250" });
+    expect(readQuery({})).toEqual({ view: "abs", sort: null, window: "w250", driver: "y10" });
+    expect(readQuery({ view: "rel", sort: "d20", window: "60", driver: "oil" })).toEqual({ view: "rel", sort: "d20", window: "w60", driver: "oil" });
+    expect(readQuery({ view: "x", sort: "d7", window: "250", driver: "gold" })).toEqual({ view: "abs", sort: null, window: "w250", driver: "y10" });
   });
 
   it("changes one toggle and keeps the others, leaving defaults out", () => {
     const q = readQuery({ view: "rel", sort: "ytd" });
     expect(queryHref(q, { window: "w60" }, "#sens-title")).toBe("/industries?view=rel&sort=ytd&window=60#sens-title");
     expect(queryHref(q, { view: "abs", sort: null })).toBe("/industries");
+    // The driver picker keeps the rest; the default driver is left out.
+    expect(queryHref(q, { driver: "credit" }, "#driver-title")).toBe("/industries?view=rel&sort=ytd&driver=credit#driver-title");
+    expect(queryHref({ ...q, driver: "oil" }, { driver: "y10" })).toBe("/industries?view=rel&sort=ytd");
   });
 });
 
