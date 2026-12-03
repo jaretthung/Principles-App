@@ -416,8 +416,11 @@ export function rarityAt(s: Score | null | undefined, odd: (why: string) => void
   return p;
 }
 
-/** The mark in words, floored so a near-top percentile never reads as the top: "42nd percentile". */
-export const rarityWords = (p: number) => `${ordinal(p >= 1 ? 100 : Math.floor(p * 100))} percentile`;
+/**
+ * The mark in words, floored so a near-top percentile never reads as the top: "42nd percentile". Rounded to the
+ * stored precision first: in floating point 0.29 × 100 is 28.999…, which a bare floor would print as 28th.
+ */
+export const rarityWords = (p: number) => `${ordinal(p >= 1 ? 100 : Math.floor(Math.round(p * 1e6) / 1e4))} percentile`;
 
 /** The d5/d20 caveat in units.score, in a reader's words. */
 export const OVERLAP_TEXT = "5- and 20-day changes overlap from one day to the next, so their history holds fewer separate moves than its count.";

@@ -255,7 +255,8 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
             </div>
           )}
           {unusualNotes(hist).map((t) => <p key={t} className="footnote" data-testid="unusual-note">{t}</p>)}
-          <p className="footnote" data-testid="overlap-note">{OVERLAP_TEXT}</p>
+          {/* score_text, shown with the marks, already says this: one saying of one thing per view. */}
+          {!marks && <p className="footnote" data-testid="overlap-note">{OVERLAP_TEXT}</p>}
           {unranked && <p className="footnote" data-testid="unranked-note">{UNRANKED_TEXT}</p>}
           {otherLength && <p className="footnote" data-testid="other-length-note">{OTHER_LENGTH_TEXT}</p>}
         </>

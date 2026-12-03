@@ -262,6 +262,8 @@ describe("the rarity mark (How unusual, industries/4)", () => {
     expect(rarityAt({ percentile: 76.3, n_history: 2520 }, (w) => odd.push(w))).toBeNull();
     expect(odd).toEqual(["percentile 76.3 outside 0 to 1"]);
     expect([0, 0.425, 0.7631, 0.995, 1].map(rarityWords)).toEqual(["0th percentile", "42nd percentile", "76th percentile", "99th percentile", "100th percentile"]);
+    // Stored values a bare floor of p × 100 gets wrong in floating point.
+    expect([0.29, 0.57, 0.58].map(rarityWords)).toEqual(["29th percentile", "57th percentile", "58th percentile"]);
   });
 
   it("each scored cell carries its mark at the stored percentile, with score_text verbatim as the legend; the hidden words say it", async () => {
@@ -278,6 +280,12 @@ describe("the rarity mark (How unusual, industries/4)", () => {
     expect(text(key.split('data-testid="score-text"')[1]!.split("</p>")[0]!).replace(/^>/, "").trim()).toBe(v4.score_text);
     // No tally and no share worked out from a count.
     expect(text(key)).not.toMatch(/\d+ of \d+/);
+  });
+
+  it("the overlap note only where score_text is not shown: it would say the same thing twice", async () => {
+    const returnsOf = (html: string) => html.split('data-testid="returns"')[1]!.split('data-testid="by-driver"')[0]!;
+    expect(returnsOf(await page(v4, { view: "unusual" }))).not.toContain('data-testid="overlap-note"');
+    expect(returnsOf(await page({ ...v4, score_text: null }, { view: "unusual" }))).toContain('data-testid="overlap-note"');
   });
 
   it("only in the How unusual view, and only on a board that says what a percentile is", async () => {

@@ -287,7 +287,9 @@ test("industries/4: ratios, returns, by driver, all four drivers, each reached f
 // records the fold's state and its heading's place in the page, from the first frame the fold exists. The place is
 // measured in the page, not on screen: while it is still loading, the browser paints a long page from its top and
 // only then scrolls to the address's section, on any page; what the fold must not do is move the heading in the page.
-type Frame = { open: boolean; top: number };
+// `shown` is whether the table is drawn at all (null until it is parsed): the fault a reader would see. Measured with
+// checkVisibility, not by size: a closed <details> hides its content with content-visibility, which keeps a size.
+type Frame = { open: boolean; top: number; shown: boolean | null };
 async function recordFrames(page: Page) {
   await page.addInitScript(() => {
     const w = window as unknown as { __frames: Frame[] };
@@ -295,7 +297,8 @@ async function recordFrames(page: Page) {
     const tick = () => {
       const fold = document.getElementById("sens-fold") as HTMLDetailsElement | null;
       const h = document.getElementById("sens-title");
-      if (fold && h) w.__frames.push({ open: fold.open, top: h.getBoundingClientRect().top + window.scrollY });
+      const table = document.querySelector<HTMLElement>("[data-testid=sens-table]");
+      if (fold && h) w.__frames.push({ open: fold.open, top: h.getBoundingClientRect().top + window.scrollY, shown: table ? table.checkVisibility() : null });
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -315,6 +318,9 @@ test("industries/4, the grid's fold: landing on its heading, it is drawn in its 
   await expect(fold).toHaveAttribute("open", "");
   const frames = await framesOf(page);
   expect(frames.length).toBeGreaterThan(0);
+  // The fault a reader sees first, then the attribute behind it.
+  expect(frames.some((f) => f.shown !== null)).toBe(true);
+  expect(frames.filter((f) => f.shown === false), "a frame painted without the table").toEqual([]);
   expect(frames.filter((f) => !f.open), "a frame painted closed").toEqual([]);
   const inPage = await page.locator("#sens-title").evaluate((h) => h.getBoundingClientRect().top + window.scrollY);
   expect(Math.max(...frames.map((f) => Math.abs(f.top - inPage))), "the heading moved after first paint").toBeLessThanOrEqual(2);
@@ -332,6 +338,8 @@ test("industries/4, the grid's fold: open on a wide screen and closed on a phone
   await hydrated(page);
   const full = await framesOf(page);
   expect(full.length).toBeGreaterThan(0);
+  expect(full.some((f) => f.shown !== null)).toBe(true);
+  expect(full.filter((f) => f.shown !== null && f.shown !== wide), "a frame with the table in the other state").toEqual([]);
   expect(full.filter((f) => f.open !== wide), "a frame painted in the other state").toEqual([]);
   await expect(fold.locator(":scope > summary")).toHaveText("Show the table for every fund");
   // The summary is shown only where the fold is closed or on a phone; no count on it.
@@ -352,6 +360,7 @@ test("industries/4, the grid's fold: open on a wide screen and closed on a phone
   expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
   const client = await framesOf(page);
   expect(client.length).toBeGreaterThan(0);
+  expect(client.filter((f) => f.shown !== null && f.shown !== wide), "a frame with the table in the other state").toEqual([]);
   expect(client.filter((f) => f.open !== wide), "a frame painted in the other state").toEqual([]);
   await noSideScroll(page);
   await expectNoA11yViolations(page);
