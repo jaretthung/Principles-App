@@ -56,6 +56,9 @@ for (const s of SETTINGS) {
         const res = await page.goto(p.path, { waitUntil: "networkidle", timeout: 60_000 });
         await expectDayPage(page, res?.status(), p);
         await expect(page.locator("html")).toHaveAttribute("data-live", ""); // the page's code has run, too
+        // The run measured the mode it names: on hides the explanations, off does not.
+        if (practice === "on") await expect(page.locator("html")).toHaveAttribute("data-hide-why", "");
+        else await expect(page.locator("html")).not.toHaveAttribute("data-hide-why");
         await page.waitForTimeout(500);
         expect(await page.evaluate(() => (window as unknown as { cls: number }).cls)).toBe(0);
         await context.close();
