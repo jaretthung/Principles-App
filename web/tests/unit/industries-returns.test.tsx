@@ -165,7 +165,7 @@ describe("how unusual: the stored count, fewest first, ranked over the history t
     expect(unusualWords(null)).toBe("how unusual: not available");
   });
 
-  it("the notes: what the count is and the 5- and 20-day overlap; the shorter-history line only once sorted", async () => {
+  it("the notes: what the count is and the 5- and 20-day overlap; the different-length line only once sorted", async () => {
     const html = returnsOf(await page(board, { view: "unusual" }));
     expect(html.match(/data-testid="unusual-note"/g)).toHaveLength(1);
     expect(text(html)).toContain(asExtremeNote(2520, "2015-04-07"));
