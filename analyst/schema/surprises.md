@@ -36,6 +36,14 @@ Each item:
 
 Packs stored before the stand-in wording landed keep the older words: "naive proxy, not a consensus forecast", "above/below/at the proxy", "too few earlier prints for the proxy", and the `size_reason` "most earlier releases came in exactly as expected, so there is no typical surprise to measure this one against"; the keys and `kind` values are unchanged.
 
+Since `surprises.OBS_BACK` reached the default branch (the push that added this paragraph; its date is that commit's
+in git log) the table's ALFRED read (and the page history's copy, `display.surprise_history`) takes observations from
+a year before the 8-year window, so a release inside the window whose period began before it counts, as it does in
+the stored first prints the library sizes from. Packs saved before then, whatever date the code was written, read
+observations from the 8-year mark only: their `typical`, `size` and `n_history` (and the history's `n_earlier`) can
+differ slightly from the stored history's for the same release. Their `first_print`, `proxy`, `surprise` and
+`direction` are the same. Nothing recomputes a stored pack.
+
 UMICH_SENTIMENT is not tracked: FRED does not always carry the preliminary print on its release day. The daily
 run and evaluation packs read ALFRED, one request per series. `mca analyse` fetches nothing and keeps what the
 day's run stored.
