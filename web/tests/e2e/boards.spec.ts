@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import ind from "../../fixtures/industries.json" with { type: "json" };
+import lib from "../../fixtures/library.json" with { type: "json" };
 
 // The principles library and the industries board, from fixtures/library.json
 // and fixtures/industries.json (synthetic). Tonight's board is 2024-12-03:
@@ -24,6 +25,43 @@ const industryBoard = ind.industry_board[0]!.board as unknown as {
 };
 const sensCells = (w: "w250" | "w60") => industryBoard.funds.flatMap((f) => Object.values(f.sens[w]));
 const tooFewTicker = industryBoard.funds.find((f) => Object.values(f.sens.w250).some((s) => s.too_few))!.ticker;
+
+// The library's facts, read from the fixture rather than copied: one place per claim. A regenerated library.json moves
+// the stored numbers, never what is claimed of them.
+type Hist = {
+  n: number; hits: number; hit_rate: number; base_rate: number; base_n: number; base_label: string;
+  ci50: [number, number]; ci95: [number, number]; outcomes?: unknown[] | null;
+};
+type LibEntry = {
+  id: string; history?: Hist; since_added?: { n: number; outcomes?: unknown[] | null }; expect_words?: string | null;
+  today_reading?: { label?: string | null; value: number | null }[] | null;
+};
+const libEntry = (id: string) => (lib.library_board[0]!.board as unknown as { entries: LibEntry[] }).entries.find((e) => e.id === id)!;
+const pct = (x: number) => Math.round(x * 100);
+/** cpi_hot_2y_up: its frozen history (the board's copy, ranges and cases), the version's p, and since added. */
+const CPI = (() => {
+  const e = libEntry("cpi_hot_2y_up");
+  const h = e.history!;
+  const p = (lib.library_versions as unknown as { id: string; history: { p_value_vs_base: number } }[])
+    .find((v) => v.id === "cpi_hot_2y_up")!.history.p_value_vs_base;
+  const base = `${pct(h.base_rate)}% of ${h.base_n} days`;
+  return {
+    track: `History ${h.hits} of ${h.n} · ${pct(h.hit_rate)}% · base ${base}`,
+    said: `History: held in ${h.hits} of ${h.n} cases, ${pct(h.hit_rate)}%; 50% range ${pct(h.ci50[0])} to ${pct(h.ci50[1])}%, `
+      + `95% range ${pct(h.ci95[0])} to ${pct(h.ci95[1])}%. Base rate ${base}.`,
+    marks: { dot: h.hit_rate * 100, tick: h.base_rate * 100, ci95: h.ci95[0] * 100 },
+    count: `${h.hits} of ${h.n} cases went the expected way (${pct(h.hit_rate)}%). Base rate: ${pct(h.base_rate)}% of ${h.base_n} ${h.base_label}.`,
+    p: `History: p = ${p.toFixed(3)} against the base rate.`,
+    since: `Since added ${e.since_added!.n} cases, too few for a rate`,
+    side: `expected: ${e.expect_words}`,
+    cases: { history: h.outcomes!.length, since: e.since_added!.outcomes!.length },
+  };
+})();
+/** claims_up_2y_down's condition reading at tonight's close, by its stored label. */
+const CLAIMS_READING = (() => {
+  const r = libEntry("claims_up_2y_down").today_reading![0]!;
+  return `At this close, ${r.label}: ${r.value!.toFixed(2)}.`;
+})();
 
 async function noSideScroll(page: Page) {
   const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
@@ -73,19 +111,18 @@ test.describe("principles", () => {
     const row = page.locator("[data-testid=claim-row][data-claim=cpi_hot_2y_up]");
     // The first label on the page carries the link to what the labels mean.
     await expect(row.getByTestId("claim-notes")).toHaveText("thin history, few cases since added (what the labels mean)");
-    await expect(row.getByTestId("track-history")).toContainText("History 21 of 33 · 64% · base 52% of 140 days");
-    await expect(row.getByTestId("track-history-said")).toHaveText(
-      "History: held in 21 of 33 cases, 64%; 50% range 58 to 69%, 95% range 47 to 78%. Base rate 52% of 140 days.");
+    await expect(row.getByTestId("track-history")).toContainText(CPI.track);
+    await expect(row.getByTestId("track-history-said")).toHaveText(CPI.said);
     // Too few since added: no marks, no hits counted.
-    await expect(row.getByTestId("track-since")).toContainText("Since added 6 cases, too few for a rate");
+    await expect(row.getByTestId("track-since")).toContainText(CPI.since);
     await expect(row.getByTestId("track-since").locator("[data-mark]")).toHaveCount(0);
     await expect(page.locator("[data-claim=claims_up_2y_down] [data-testid=claim-notes]")).toHaveText("long history, tested since added; Fired today");
 
     // Every mark sits at its stored value × 100 on the same 0–100 axis, the same width on every row of a theme.
     const at = (m: string) => row.getByTestId("track-history").locator(`[data-mark=${m}]`).evaluate((e) => parseFloat((e as HTMLElement).style.left));
-    expect(await at("dot")).toBeCloseTo(63.64, 6);
-    expect(await at("tick")).toBeCloseTo(52.14, 6);
-    expect(await at("ci95")).toBeCloseTo(46.62, 6);
+    expect(await at("dot")).toBeCloseTo(CPI.marks.dot, 6);
+    expect(await at("tick")).toBeCloseTo(CPI.marks.tick, 6);
+    expect(await at("ci95")).toBeCloseTo(CPI.marks.ci95, 6);
     const widths = await page.locator("[data-testid=library-theme]").first().locator("[data-testid=track-history] [data-testid=track-marks]")
       .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     expect(new Set(widths).size).toBe(1);
@@ -129,17 +166,17 @@ test.describe("principles", () => {
     await expect(panel.getByTestId("chain")).toContainText("If prices rose faster than expected (a hotter reading):");
     await expect(panel.getByTestId("chain").locator("li").nth(1)).toContainText("DGS2 up");
     // c. The count sentence and the notes, each printed once; p only beside the multiple-testing note.
-    await expect(panel.getByTestId("count-sentence")).toHaveText("21 of 33 cases went the expected way (64%). Base rate: 52% of 140 all CPI release days.");
+    await expect(panel.getByTestId("count-sentence")).toHaveText(CPI.count);
     await expect(page.getByTestId("interval-note")).toHaveCount(1);
     await expect(page.getByTestId("base-rate-note")).toHaveCount(1);
     await expect(panel.getByTestId("multiple-testing")).toContainText("21 claims are tested here");
-    await expect(panel.getByTestId("p-value")).toHaveText("History: p = 0.125 against the base rate.");
+    await expect(panel.getByTestId("p-value")).toHaveText(CPI.p);
     await expect(panel.getByText(/p = /)).toHaveCount(1);
     // d. The cases: history filled, since hollow, the added rule, every case that held on the labelled side.
     const chart = panel.getByTestId("cases-chart");
-    await expect(chart.getByTestId("cases-side")).toHaveText("expected: higher");
-    await expect(chart.locator("circle.cases__pt:not([data-since])")).toHaveCount(33);
-    await expect(chart.locator("circle.cases__pt[data-since]")).toHaveCount(6);
+    await expect(chart.getByTestId("cases-side")).toHaveText(CPI.side);
+    await expect(chart.locator("circle.cases__pt:not([data-since])")).toHaveCount(CPI.cases.history);
+    await expect(chart.locator("circle.cases__pt[data-since]")).toHaveCount(CPI.cases.since);
     await expect(chart.getByTestId("cases-added")).toContainText("Added Jun 30, 2022");
     const sides = await chart.locator("circle.cases__pt").evaluateAll((els) => {
       const zero = Number(document.querySelector(".cases__zero")!.getAttribute("y1"));
@@ -151,7 +188,7 @@ test.describe("principles", () => {
     expect(Number(await chart.getByTestId("cases-max").getAttribute("y")) - 4).toBeCloseTo(Math.min(...ys), 6);
     expect(Number(await chart.getByTestId("cases-min").getAttribute("y")) - 4).toBeCloseTo(Math.max(...ys), 6);
     await panel.getByTestId("cases-table").locator("summary").click();
-    await expect(panel.getByTestId("cases-table").locator("tbody tr")).toHaveCount(39);
+    await expect(panel.getByTestId("cases-table").locator("tbody tr")).toHaveCount(CPI.cases.history + CPI.cases.since);
     // e. A regime with too few cases shows n and no rate.
     await expect(panel.getByTestId("regime-row").filter({ hasText: "n = 0, too few for a rate" }).first()).toBeVisible();
     await expect(panel.getByTestId("regime-row").filter({ hasText: "n = 0, too few for a rate" }).first().locator("[data-mark]")).toHaveCount(0);
@@ -173,7 +210,9 @@ test.describe("principles", () => {
     await expect(panel.locator("circle.cases__pt:not([data-since])")).toHaveCount(0);
     await expect(panel.locator("circle.cases__pt[data-since]")).toHaveCount(32);
     await expect(panel.getByTestId("cases-side")).toHaveText("expected: lower");
-    await expect(panel.getByTestId("claim-reading")).toContainText("condition reading: 21.45");
+    // By its stored label; the raw series id is never shown.
+    await expect(panel.getByTestId("claim-reading")).toHaveText(CLAIMS_READING);
+    await expect(panel.getByTestId("claim-reading")).not.toContainText(/surprise:[A-Z]/);
     const last5 = panel.getByTestId("claim-last5");
     // 2024-12-03 has a brief; the other four days don't.
     await expect(last5.getByTestId("last5-day")).toHaveCount(1);

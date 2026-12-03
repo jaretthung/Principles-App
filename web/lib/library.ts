@@ -51,6 +51,8 @@ export interface Panel {
   base_rate: number | null;
   base_median: number | null;
   p_value_vs_base: number | null;
+  /** Board only, 2026-12-03 on: why `p_value_vs_base` is null, in the reader's words; null exactly when p is given. */
+  p_value_reason?: string | null;
   unscored?: { date: string; reason: string }[] | null;
   first_case?: string | null;
   last_case?: string | null;
@@ -104,7 +106,15 @@ export interface Trigger {
   hit?: boolean | null;
   reason?: string | null;
 }
-export interface TodayReading { series: string; value: number | null; reason: string | null; carried_from?: string | null }
+/**
+ * A condition's value at tonight's close. From 2026-12-03 `label` names the series in a reader's words (never the raw
+ * `series` id, which is not shown); a surprise reading adds `source`, the stored first prints' `board_value`, and
+ * `sides_differ` when the two fall on opposite sides of the condition's threshold (today's `value` decided).
+ */
+export interface TodayReading {
+  series: string; value: number | null; reason: string | null; carried_from?: string | null;
+  label?: string | null; source?: string | null; board_value?: number | null; sides_differ?: boolean | null;
+}
 export interface Labelled { id: string; label: string; detail?: string | null }
 
 interface EntryBase {
@@ -125,6 +135,8 @@ export interface ForwardEntry extends EntryBase {
   history?: Panel | null;
   evidence?: Evidence | null;
   funds?: Funds | null;
+  /** The claimed side in words ("higher", "XLY behind SPY"), 2026-12-03 on; null for tracker and slow entries. */
+  expect_words?: string | null;
   triggered_today: boolean;
   due_today: boolean;
   today_reading?: TodayReading[] | null;
@@ -163,8 +175,10 @@ export interface LibraryBoard {
   base_rate_note?: string | null;
   card_links?: CardLink[] | null;
   card_links_error?: string | null;
-  release_links?: { claim: string; key: string; fired: boolean; reason: string | null; name?: string | null }[] | null;
+  release_links?: { claim: string; key: string; fired: boolean; reason: string | null; name?: string | null; sides_differ?: boolean | null }[] | null;
   release_links_error?: string | null;
+  /** The today-size rule in a reader's words, printed verbatim once where a sides_differ line shows (2026-12-03 on). */
+  today_size_text?: string | null;
 }
 
 /** A card tied to a principle through its own ticker: the claim's target, or a fund its condition reads. */
@@ -447,6 +461,26 @@ export function triggerResult(t: Trigger, units: Units | null): string {
 export function readingText(r: TodayReading): string {
   if (typeof r.value !== "number") return r.reason ? r.reason[0]!.toUpperCase() + r.reason.slice(1) : "No value tonight";
   return `${num(r.value, 2)}${r.carried_from ? `, carried from ${mediumDate(r.carried_from)}` : ""}`;
+}
+
+/** Where today's figure and the stored history fall on different sides of the claim's threshold (the planner's words). */
+export const SIDES_RELEASE = "Today’s figure decided; measured from the stored history, this release falls on the other side of the claim’s threshold.";
+
+/** Whether a reading is one where today's figure decided against the stored history's side: only when the board says so. */
+export const sidesDiffer = (r: TodayReading) => r.sides_differ === true && typeof r.value === "number";
+
+/**
+ * A condition reading as one sentence, named by the board's stored label (else "condition reading"; the raw series
+ * id is never shown): "At this close, Core CPI, m/m surprise: 1.50 — today’s figure, which decided. The stored
+ * history reads 0.55, on the other side of the threshold." The second part only where `sides_differ` is true.
+ */
+export function readingLine(r: TodayReading): string {
+  const name = r.label?.trim() || "condition reading";
+  const value = typeof r.value === "number" ? readingText(r) : (r.reason?.trim() || "no value tonight");
+  if (!sidesDiffer(r)) return `At this close, ${name}: ${value}.`;
+  const stored = typeof r.board_value === "number" && Number.isFinite(r.board_value)
+    ? ` The stored history reads ${num(r.board_value, 2)}, on the other side of the threshold.` : "";
+  return `At this close, ${name}: ${value} — today’s figure, which decided.${stored}`;
 }
 
 /**

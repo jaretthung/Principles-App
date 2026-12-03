@@ -8,7 +8,7 @@ import {
 import {
   DISAGREE_TEXT, SURPRISE_LEGEND, TICKS_LEGEND, anyDrawn, anyTicks, basesDisagree, surpriseRows, type SurpriseRow, type surprisesOf,
 } from "@/lib/surprises";
-import { LINKS_ERROR_TEXT, LINKS_OLDER_TEXT, testedCount, type PrincipleLine, type ReleaseLinksView } from "@/lib/release-links";
+import { LINKS_ERROR_TEXT, LINKS_OLDER_TEXT, SIDES_RELEASE, testedCount, type PrincipleLine, type ReleaseLinksView } from "@/lib/release-links";
 import { PrinciplesGate } from "./WhyGate";
 
 /**
@@ -40,6 +40,12 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
   const rowsOf = new Map(items.map((e) => [e.id, e.status === "pass" && e.kind === "release" && surprises ? surpriseRows(e.event_key, surprises) : []]));
   const allRows = [...rowsOf.values()].flat();
   const releases = items.some((e) => e.status === "pass" && e.kind === "release");
+  const linesOf = (e: (typeof items)[number]) =>
+    links.state === "links" && rowState(e) !== "withheld" ? links.byKey.get(e.event_key) ?? [] : [];
+  // The board's today-size rule, once on the page: under the first release, in the band's order, whose line says
+  // today's figure decided.
+  const sizeText = links.state === "links" ? links.sizeText : null;
+  const sizeAt = sizeText ? items.find((e) => linesOf(e).some((l) => l.sides))?.id ?? null : null;
   return (
     <section className="events-band" aria-labelledby="events-title" data-testid="events-band">
       <div className="events-band__head">
@@ -58,7 +64,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
           const state = rowState(e);
           const r = readings?.get(e.id) ?? readEvent(e, section);
           const rows = rowsOf.get(e.id) ?? [];
-          const lines = links.state === "links" && state !== "withheld" ? links.byKey.get(e.event_key) ?? [] : [];
+          const lines = linesOf(e);
           return (
             <li key={e.id} className="event-row" data-state={state} data-testid="event-row" data-event={e.id}>
               <p className="event-row__head">
@@ -76,7 +82,9 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
               ) : (
                 <OneLine e={e} r={r} />
               )}
-              {lines.length > 0 && <Principles date={date} eventKey={e.event_key} lines={lines} />}
+              {lines.length > 0 && (
+                <Principles date={date} eventKey={e.event_key} lines={lines} sizeText={e.id === sizeAt ? sizeText : null} />
+              )}
             </li>
           );
         })}
@@ -219,7 +227,7 @@ function SurpriseTrack({ row }: { row: Extract<SurpriseRow, { kind: "item" }> })
  * they wait behind the count, which is a fact: printing the claim beside the release would hand over the direction
  * for the cards below. The same reveal as the cards' (lib/hide-why.ts), so it opens without the page's code too.
  */
-function Principles({ date, eventKey, lines }: { date: string; eventKey: string; lines: PrincipleLine[] }) {
+function Principles({ date, eventKey, lines, sizeText }: { date: string; eventKey: string; lines: PrincipleLine[]; sizeText: string | null }) {
   const id = `tested-${eventKey.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
     <PrinciplesGate date={date} revealKey={`release:${eventKey}`} count={testedCount(lines.length)} focusId={id}>
@@ -227,9 +235,11 @@ function Principles({ date, eventKey, lines }: { date: string; eventKey: string;
         {lines.map((l) => (
           <li key={l.claim} data-fired={l.fired ? "" : undefined}>
             Principle tested: <Link href={`/principles?claim=${encodeURIComponent(l.claim)}`}>{l.statement.replace(/\.$/, "")}</Link>. {l.result}.
+            {l.sides && <> <span data-testid="sides-differ">{SIDES_RELEASE}</span></>}
           </li>
         ))}
       </ul>
+      {sizeText && <p className="quiet-line" data-testid="today-size-text">{sizeText}</p>}
     </PrinciplesGate>
   );
 }

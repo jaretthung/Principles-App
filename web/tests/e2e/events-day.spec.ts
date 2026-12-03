@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import eventsLib from "../../fixtures/events-day-library-synthetic.json" with { type: "json" };
 
 // The build session's day of releases (web/fixtures/events-day-synthetic.json), served on 3109 with
 // MCA_PACK_SAMPLE=events_day (playwright.config.ts): claims beyond 4 typical surprises, job openings with no size,
@@ -198,4 +199,23 @@ test("the band fits: no sideways scroll, and the screen reader hears each series
     "Initial jobless claims: 246,000 claims against a naive proxy of 203,510 claims, 42,490 claims above the proxy. 8.5 typical surprises, past the drawn scale.");
   const results = await new AxeBuilder({ page }).include("[data-testid=events-band]").withTags(A11Y_TAGS).analyze();
   expect(results.violations).toEqual([]);
+});
+
+// The board's deliberate degenerate case: claims_up_2y_down's since-added base rate is exactly 0, so p is not given
+// and the board says why. Read from the fixture's "links" row.
+const P_REASON = (() => {
+  const board = (eventsLib.library_board as { case?: string; board: { entries: { id: string; since_added?: { p_value_reason?: string | null } }[] } }[])
+    .find((r) => r.case === "links")!.board;
+  return board.entries.find((e) => e.id === "claims_up_2y_down")!.since_added!.p_value_reason!;
+})();
+
+test("where a p-value would be and none is given, the board's reason, once; arrived at by a click from the index", async ({ page }) => {
+  await page.goto(`${EVENTS}/principles`);
+  await page.locator("[data-testid=claim-row][data-claim=claims_up_2y_down]").getByRole("link", { name: /^Claim: / }).click();
+  await expect(page).toHaveURL(/\/principles\?claim=claims_up_2y_down$/);
+  const panel = page.getByTestId("detail-panel");
+  await expect(panel.getByTestId("p-reason")).toHaveText(`Since added, no p-value: ${P_REASON}.`);
+  await expect(panel.getByTestId("p-reason")).toHaveCount(1);
+  // No p is printed for since added.
+  await expect(panel.getByText(/Since added: p = /)).toHaveCount(0);
 });

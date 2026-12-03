@@ -64,8 +64,20 @@ describe("principles: a track line prints the stored numbers", () => {
 
 describe("principles: the expected side is the stored test_spec.expect", () => {
   const withExpect = (c: Claim, expect: string | undefined): Claim => ({ ...c, v: { ...c.v, test_spec: { expect } } } as Claim);
-  it("up, down, over and under, with the stored funds for relative claims", () => {
+  const withoutWords = (c: Claim): Claim => ({ ...c, entry: { ...c.entry, expect_words: undefined } } as Claim);
+
+  it("the words are the board's stored expect_words; the side is still test_spec.expect", () => {
     const c = claimOf("oil_up_energy_over", linksBoard);
+    expect(expectSide(c)).toEqual({ sign: 1, words: "XLE ahead of SPY" });
+    const words = { ...c, entry: { ...c.entry, expect_words: "the stored words" } } as Claim;
+    expect(expectSide(words)).toEqual({ sign: 1, words: "the stored words" });
+    expect(expectSide(withExpect(words, "under"))).toEqual({ sign: -1, words: "the stored words" });
+    // No stored side, no mark, whatever the words.
+    expect(expectSide(withExpect(words, undefined))).toBeNull();
+  });
+
+  it("a board before 2026-12-03 (no expect_words): up, down, over and under, with the stored funds for relative claims", () => {
+    const c = withoutWords(claimOf("oil_up_energy_over", linksBoard));
     expect(expectSide(withExpect(c, "up"))).toEqual({ sign: 1, words: "higher" });
     expect(expectSide(withExpect(c, "down"))).toEqual({ sign: -1, words: "lower" });
     expect(expectSide(withExpect(c, "over"))).toEqual({ sign: 1, words: "XLE ahead of SPY" });
