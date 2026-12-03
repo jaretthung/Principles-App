@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from test_brief import same_up_to_float_noise
 
-from mca import industries
+from mca import industries, library
 from mca.brief.sample_explainers import GUIDE_SENTENCE
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -385,8 +385,9 @@ def _check_events_library(committed, fresh, events_day):
     assert all(x["name"] and x["name"] != x["key"] for x in b["release_links"])
     deg = next(e for e in b["entries"] if e["id"] == "claims_up_2y_down")["since_added"]
     assert (deg["base_rate"], deg["too_few"], deg["p_value_vs_base"]) == (0, False, None)
-    assert deg["p_value_reason"] == ("the target never moved the claimed way on a comparable day, so there is "
-                                     "nothing to test the hit rate against")
+    assert deg["p_value_reason"] == library.P_BASE_NONE == ("the target never moved the way the principle expects on a "
+                                                            "comparable day, so there is nothing to test the hit "
+                                                            "rate against")
     assert {k: v for k, v in err.items() if not k.startswith("release_links")} == {
         k: v for k, v in b.items() if not k.startswith("release_links")}
     assert not any(x["sides_differ"] for x in b["release_links"])

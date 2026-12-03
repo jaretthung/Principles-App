@@ -189,7 +189,7 @@ test.describe("principles", () => {
     await expect(panel.getByTestId("count-sentence")).toHaveText(CPI.count);
     await expect(page.getByTestId("interval-note")).toHaveCount(1);
     await expect(page.getByTestId("base-rate-note")).toHaveCount(1);
-    await expect(panel.getByTestId("multiple-testing")).toContainText("21 claims are tested here");
+    await expect(panel.getByTestId("multiple-testing")).toContainText("21 principles are tested here");
     await expect(panel.getByTestId("p-value")).toHaveText(CPI.p);
     await expect(panel.getByText(/p = /)).toHaveCount(1);
     // d. The cases: history filled, since hollow, the added rule, every case that held on the labelled side.

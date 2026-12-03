@@ -88,7 +88,7 @@ const CPI_LINES = [
   `Principle tested: A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day. ${FIRED}`,
   `Principle tested: A core CPI print well above its recent trend pushes the S&P 500 down on the day. ${FIRED}`,
   "Principle tested: (Synthetic, this file only.) A core CPI print far above its recent trend lifts the 2-year Treasury yield on the day. "
-    + "Not fired: Core CPI, m/m surprise was +4.19 typical surprises; the claim needs 5 or more.",
+    + "Not fired: Core CPI, m/m surprise was +4.19 typical surprises; the principle needs 5 or more.",
 ];
 const JOBS_LINES = [
   `Principle tested: Payroll growth well above its recent trend lifts the 2-year Treasury yield on the day. ${FIRED}`,

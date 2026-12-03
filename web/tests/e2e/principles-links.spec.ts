@@ -17,7 +17,7 @@ const ERROR = "http://localhost:3112";
 const SIDES = "http://localhost:3114";
 const DAY = "2025-06-30";
 const BUNDLE = /\/_next\/static\/.*\.js(\?|$)/;
-const NOT_FIRED = "Not fired: Core CPI, m/m surprise was +0.55 typical surprises; the claim needs 1 or more.";
+const NOT_FIRED = "Not fired: Core CPI, m/m surprise was +0.55 typical surprises; the principle needs 1 or more.";
 
 const practiceOff = (page: Page) => page.addInitScript(() => localStorage.setItem("mca.hideWhy", "0"));
 const revealed = (page: Page, ids: string[]) =>

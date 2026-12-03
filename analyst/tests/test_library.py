@@ -354,7 +354,7 @@ def test_an_entry_that_fails_does_not_stop_the_board(world):
     bad = [r for r in b["entries"] if r["id"].startswith("payrolls")]
     assert all(r["error"] and r["since_added"] is None for r in bad)
     assert {m["id"] for m in b["missing"]} == {r["id"] for r in bad}
-    assert b["multiple_testing_note"].startswith("20 claims are tested here")
+    assert b["multiple_testing_note"].startswith("20 principles are tested here")
 
 
 def test_the_multiple_testing_note_counts_only_frozen_claims(world):
@@ -363,7 +363,7 @@ def test_the_multiple_testing_note_counts_only_frozen_claims(world):
     p, fps, entries = world
     fwd = [e["id"] for e in library.current(entries) if e["kind"] == "forward"]
     part = library.board(entries, p, "h" * 64, fps, refused={i: "history not frozen yet" for i in fwd[:7]})
-    assert part["multiple_testing_note"] == ("15 claims are tested here; at a 5% threshold about 1 would look "
+    assert part["multiple_testing_note"] == ("15 principles are tested here; at a 5% threshold about 1 would look "
                                              "significant by chance.")
     assert {m["id"] for m in part["missing"]} == set(fwd[:7])
     none = library.board(entries, p, "h" * 64, fps, refused={i: "history not frozen yet" for i in fwd})
@@ -374,7 +374,7 @@ def test_board_shape(world):
     p, fps, entries = world
     b = library.board(entries, p, "a" * 64, fps)
     assert b["pack_hash"] == "a" * 64 and b["version"] == library.VERSION
-    assert b["multiple_testing_note"] == ("22 claims are tested here; at a 5% threshold about 1 would look "
+    assert b["multiple_testing_note"] == ("22 principles are tested here; at a 5% threshold about 1 would look "
                                           "significant by chance.")
     assert isinstance(b["triggered"], list) and isinstance(b["due"], list)
     for r in b["entries"]:

@@ -520,9 +520,15 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
   `hits`, `ci50`, `ci95`. Its `base_rate` (with `base_n`, `base_label`) was already there: the since-added base rate
   is `since_added.base_rate`, the history one `history.base_rate`. `p_value_reason` (board only; the frozen
   version rows keep their shape) is null exactly when `p_value_vs_base` is given, else why not: "too few cases to
-  test", "no comparable days", "the target moved the claimed way on every comparable day, so there is nothing to test
-  the hit rate against" (base rate 1), or "the target never moved the claimed way on a comparable day, so there is
-  nothing to test the hit rate against" (base rate 0).
+  test", "no comparable days", "the target moved the way the principle expects on every comparable day, so there is
+  nothing to test the hit rate against" (base rate 1), or "the target never moved the way the principle expects on a
+  comparable day, so there is nothing to test the hit rate against" (base rate 0). Reader-facing text on the board
+  says "principle", never "claim" (the planner, 2026-12-03; boards stored before then keep their words).
+- Per entry, `note` (optional within library/2, no version bump; the planner, 2026-12-03): the entry's caveat as
+  library.toml words it tonight, only for an entry whose stored version row has a note. The page prints it when
+  present, else the stored row's `note`. The stored row's `note` stays the record, what was written when the version
+  was frozen (library_versions is written once); the board's is a display caveat that may differ from it in wording
+  only, never a new caveat (a new caveat is a new version).
 - Per entry, `expect_words`: the claimed side in words, for a chart of `move`: "higher", "lower", "XLY ahead of
   SPY", "XLY behind SPY"; null for tracker and slow entries. For every claim, relative ones included, `move` is the
   target's change over the window, minus the benchmark's whenever the claim has one (over/under need one; up/down
@@ -831,7 +837,8 @@ The reviewer's verdict was BUILD WITH CHANGES, and the planner accepted every po
 **SHOULD** (all in the build)
 
 - **F. Labels and the boundary.**
-  - The history panel is labelled "History — the claim was written knowing this period (in-sample)".
+  - The history panel is labelled "History — the principle was written knowing this period (in-sample)" (rows
+    frozen before 2026-12-04 say "the claim"; the page prints its own "History", not this label).
   - The since-added panel is labelled "Since added (out of sample)". It is the only out-of-sample figure.
   - Each entry shows its count of superseded versions, and old versions stay readable with their numbers.
   - The A.3 thresholds are frozen in the **first** build commit, before anyone computes a history panel.
