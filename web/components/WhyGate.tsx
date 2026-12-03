@@ -54,6 +54,9 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
   const wasOpen = useRef<boolean | null>(null);
   // Set when the reader opens it here; the move happens once the open state is on screen (the effect below).
   const goThere = useRef(false);
+  // A day gate opens for more than its own Show (the last card's, or another day gate's on the page): it moves focus
+  // only when its own Show was clicked, so the reader is never pulled away from the card or panel they are in.
+  const asked = useRef(false);
   const cardsKey = dayCards.join(" ");
   useEffect(() => {
     // From here on the page's code answers the buttons; the head script stands down (lib/hide-why.ts).
@@ -63,7 +66,7 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
       const now = isDay ? dayOpenOn(date, cards) : revealedOn(date).has(revealKey);
       if (isDay) setLeft(cardsLeft(date, cards));
       // Opened by the reader on this page (not already open when it loaded), while it was hidden: go to it.
-      if (now && wasOpen.current === false && focusId && document.documentElement.hasAttribute("data-hide-why")) goThere.current = true;
+      if (now && wasOpen.current === false && focusId && (!isDay || asked.current) && document.documentElement.hasAttribute("data-hide-why")) goThere.current = true;
       wasOpen.current = now;
       setOpen(now);
     };
@@ -85,7 +88,7 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
   // data-why-*: the head script answers these before (or without) the page's code.
   const show = (
     <button type="button" className="button button--outline" data-testid="why-show" data-why-show="" data-why-focus={focusId}
-      onClick={() => reveal(date, [revealKey])}>{SHOW}</button>
+      onClick={() => { asked.current = true; reveal(date, [revealKey]); }}>{SHOW}</button>
   );
   const toCall = () => {
     const call = callId ? document.getElementById(callId) : null;

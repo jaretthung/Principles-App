@@ -75,9 +75,10 @@ test("each card opens on its own; the day opens when the last card is opened by 
       await expect(page.locator("#brief-headline")).toBeHidden();
     }
   }
-  // The last card's Show opened the day, on this page and on the next.
+  // The last card's Show opened the day, on this page and on the next; focus stays on the card's answer.
   await expect(page.locator("[data-day]")).toHaveAttribute("data-day-open", "");
   await expect(page.locator("#brief-headline")).toBeVisible();
+  await expect(page.getByTestId("detail-panel").getByRole("heading", { level: 3, name: "Why it moved" })).toBeFocused();
   await page.goto(DAY);
   await expect(page.locator("#brief-headline")).toContainText(CAUSE);
   await expect(page.getByTestId("brief-sources")).toBeVisible();

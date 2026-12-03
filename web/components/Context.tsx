@@ -250,7 +250,6 @@ function EventItem({ e, withDate }: { e: CalendarEvent; withDate?: boolean }) {
   );
 }
 
-
 /**
  * A reaction table's caption: prices after the release, measured, never "how prices reacted to" it, which reads as
  * the cause before the reader has called the day. The release by its reader name, never its key (lib/principles.ts).

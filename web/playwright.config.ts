@@ -72,7 +72,7 @@ export default defineConfig({
     // principles-links.spec.ts names its two servers itself.
     { name: "links-desktop", testMatch: LINKS_SPEC, use: desktop },
     { name: "links-320", testMatch: LINKS_SPEC, use: narrow },
-    // practice-coverage.spec.ts names its servers itself (the causes briefs, and the plain fixtures for practice off).
+    // practice-coverage.spec.ts names its server itself (the causes briefs).
     { name: "causes-desktop", testMatch: CAUSES_SPEC, use: desktop },
     { name: "causes-320", testMatch: CAUSES_SPEC, use: narrow },
   ],
