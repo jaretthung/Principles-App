@@ -13,6 +13,7 @@ import {
   evidenceOf, expectSide, historyOf, pReason, regimeLine, releaseGroups, sinceOf, type CardGroup, type Links, type ReleaseGroup,
   type TrackLine,
 } from "@/lib/principles";
+import { Term } from "@/components/Term";
 
 export const claimHref = (id: string) => hrefFor({ kind: "principle", id });
 
@@ -154,7 +155,7 @@ function ReleaseList({ groups, testid }: { groups: ReleaseGroup[]; testid: strin
             {g.lines.map((l) => (
               <li key={l.claim.v.id} data-claim={l.claim.v.id} data-fired={l.fired || undefined}>
                 <ClaimLink claim={l.claim} /> <span className="today__result">{l.result}.</span>
-                {l.sides && <> <span className="today__result" data-testid="sides-differ">{SIDES_RELEASE}</span></>}
+                {l.sides && <> <Term id="sides">Sides differ</Term>: <span className="today__result" data-testid="sides-differ">{SIDES_RELEASE}</span></>}
               </li>
             ))}
           </ul>
@@ -584,6 +585,7 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
         {(pHist || pSince) && board?.multiple_testing_note && (
           <p className="quiet-line" data-testid="multiple-testing">
             {board.multiple_testing_note}{" "}
+            <Term id="p-value">p-values</Term>:{" "}
             <span className="detail__p" data-testid="p-value">
               {pHist && <>History: {pHist}</>}{pHist && pSince ? " " : ""}{pSince && <>Since added: {pSince}</>}
             </span>

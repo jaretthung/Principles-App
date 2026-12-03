@@ -138,7 +138,7 @@ test("a volume card's price trigger is labelled, and few past cases carry a warn
   await page.goto("/days/2024-07-16?card=volume-lqd");
   const card = page.getByTestId("detail-panel");
   await expect(card.getByRole("heading", { name: "What usually followed days the price also moved sharply (all matching days)" })).toBeVisible();
-  await expect(card.getByTestId("small-n")).toHaveText("Only 9 past cases. Too few to lean on, so no range is drawn.");
+  await expect(card.getByTestId("small-n")).toHaveText("Only 9 past cases. Too few to lean on, so no range is drawn.", { useInnerText: true });
   await expect(card.getByTestId("range-rows")).toHaveCount(0);
   await expect(card.getByTestId("trigger-cases").locator("li")).toHaveCount(9);
   await expect(card.getByTestId("trigger-all-days")).toContainText("For comparison, all days rose");

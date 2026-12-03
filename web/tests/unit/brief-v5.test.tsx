@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import v5 from "@/fixtures/rendered-briefs-v5.json";
@@ -14,7 +15,7 @@ type Row = WrittenRow & { case: string; data_pack: DataPack };
 const rows = (v5 as unknown as { briefs: Row[] }).briefs;
 const fresh = (which: string): Row => structuredClone(rows.find((r) => r.case === which)!);
 const text = (html: string) =>
-  html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 function check(row: Row) {
   const section = explainersOf(row.data_pack)!;

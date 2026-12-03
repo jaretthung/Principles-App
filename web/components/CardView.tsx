@@ -138,7 +138,7 @@ function RetimeNote({ retime }: { retime: Retime }) {
   return (
     <p className="card__later" data-testid="card-retime" data-outcome="retimed">
       <span className="card__later-label">
-        {RETIMED_LABEL}, on <time dateTime={retime.retimed_at}>{etDateTime(retime.retimed_at)}</time>.
+        <Term id="retimed">{RETIMED_LABEL}</Term>, on <time dateTime={retime.retimed_at}>{etDateTime(retime.retimed_at)}</time>.
       </span>{" "}
       {timingText(retime.timing)}
     </p>
@@ -208,7 +208,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         {citesNews(card, news) && <p className="card__sources" data-testid="card-news-citation"><NewsCitation news={news} />.</p>}
         {card.check === "news_spike" && provisionalText(news) && (
           <p className="card__sources" data-testid="card-news-provisional">
-            <ProvisionalMark news={news} /> {provisionalText(news)}
+            <ProvisionalMark news={news} term /> {provisionalText(news)}
           </p>
         )}
         {retime && <RetimeNote retime={retime} />}

@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Completeness } from "@/components/Completeness";
@@ -22,7 +23,7 @@ function packWith(extra: { macro?: object; completeness?: object; names?: object
 }
 const body = (pack: DataPack, id: string) =>
   renderToStaticMarkup(<>{referenceSections(pack, brief.date).find((s) => s.id === id)!.body}</>);
-const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;|&#39;/g, "'");
+const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, "").replace(/&#x27;|&#39;/g, "'");
 
 describe("held-back stocks on a complete day", () => {
   const hb = { names: ["HLT"], reason: NO_CLOSE, rule: "stocks only, at most 3 names", breadth: { stocks: 499, members: 500 } };

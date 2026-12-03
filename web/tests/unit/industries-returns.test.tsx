@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import boardV1 from "./data/industries-1-board.json";
@@ -35,7 +36,7 @@ async function page(b: unknown, sp: Record<string, string> = {}) {
 }
 const returnsOf = (html: string) => html.split('data-testid="returns"')[1]!.split('data-testid="sensitivities"')[0]!;
 const rowOf = (html: string, t: string) => html.split(`data-ticker="${t}"`)[1]!.split("</tr>")[0]!;
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("the 60-session line: the fund's own closes, on its own scale", () => {
   it("lowest close at the bottom, highest at the top, no zero line; a missing close breaks the line", () => {

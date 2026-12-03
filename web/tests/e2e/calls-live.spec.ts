@@ -64,7 +64,7 @@ test("with the explanation held back, recording a call opens that card's own, an
   await expect(panel.getByTestId("cause-candidates")).toBeHidden();
   await expect(panel.getByTestId("why-bar")).toHaveAttribute("data-bar", "record");
   // The owner can record a call, so here the top line offers one.
-  await expect(page.getByTestId("practice-on")).toHaveText("Practice mode is on: causes stay hidden until you make a call or choose to show them.");
+  await expect(page.getByTestId("practice-on")).toHaveText("Practice mode is on: causes stay hidden until you make a call or choose to show them.", { useInnerText: true });
   await panel.getByTestId("why-record").click();
   await expect(panel.getByTestId("your-call").getByRole("radio", { name: "Up" })).toBeFocused();
   const call = panel.getByTestId("your-call");

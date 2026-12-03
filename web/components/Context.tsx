@@ -74,7 +74,7 @@ function Sectors({ pack, date, funds }: { pack: DataPack; date: string; funds: R
                 <tr>
                   <th scope="col">Sector</th>
                   <th scope="col" className="n">Return</th>
-                  <th scope="col" className="n wide-only">vs S&amp;P 500</th>
+                  <th scope="col" className="n wide-only"><Term id="vs-spx">vs S&amp;P 500</Term></th>
                   <th scope="col" className="n wide-only">Robust z</th>
                   <th scope="col" className="n">Days as extreme</th>
                 </tr>
@@ -442,7 +442,7 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
           const rate = falseAlarmRate(c.expected, c.tests);
           return (
             <div key={key}>
-              <dt>{CHECK_LABELS[key] ?? key}{key === "news_spike" && <> <ProvisionalMark news={pack.news} /></>}</dt>
+              <dt>{CHECK_LABELS[key] ?? key}{key === "news_spike" && <> <ProvisionalMark news={pack.news} term /></>}</dt>
               <dd>
                 {CHECK_HELP[key] ?? ""}{" "}
                 {key === "news_spike" && citationOf(pack.news) && <><NewsCitation news={pack.news} />. </>}

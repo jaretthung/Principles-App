@@ -236,7 +236,7 @@ function Principles({ date, eventKey, lines, sizeText }: { date: string; eventKe
         {lines.map((l) => (
           <li key={l.claim} data-fired={l.fired ? "" : undefined}>
             Principle tested: <Link href={hrefFor({ kind: "principle", id: l.claim })}>{l.statement.replace(/\.$/, "")}</Link>. {l.result}.
-            {l.sides && <> <span data-testid="sides-differ">{SIDES_RELEASE}</span></>}
+            {l.sides && <> <Term id="sides">Sides differ</Term>: <span data-testid="sides-differ">{SIDES_RELEASE}</span></>}
           </li>
         ))}
       </ul>

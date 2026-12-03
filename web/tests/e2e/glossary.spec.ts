@@ -64,6 +64,24 @@ test("a term is told from a link by the line's shape, not colour alone", async (
   expect(await link.evaluate((e) => getComputedStyle(e).textDecorationStyle)).toBe("solid");
 });
 
+test("industries: a term in the sensitivities key opens; a window click closes it, and it opens again there", async ({ page }) => {
+  await page.goto("/industries#sens-title");
+  const sens = page.getByTestId("sensitivities");
+  // Below 48rem the table and its key are folded: open the fold, as a reader would.
+  const fold = sens.getByText("Show the table for every fund");
+  if (await fold.isVisible()) await fold.click();
+  const term = sens.getByRole("button", { name: "r²" }).first();
+  await term.click();
+  await expect(page.locator(":popover-open")).toHaveCount(1);
+  await expect(page.locator(":popover-open")).toContainText(entry("r2").short);
+  // The window toggle is a client navigation to a sibling view of the same table.
+  await sens.getByRole("link", { name: /60/ }).first().click();
+  await expect(page).toHaveURL(/window=w?60/);
+  await expect(page.locator(":popover-open")).toHaveCount(0);
+  await sens.getByRole("button", { name: "r²" }).first().click();
+  await expect(page.locator(":popover-open")).toHaveCount(1);
+});
+
 test("open, then click to a sibling view: the sentence is closed there, and the term opens it again", async ({ page }) => {
   await page.goto(DAY);
   const strip = page.getByTestId("market-strip");
@@ -86,7 +104,8 @@ test("open, then click to a sibling view: the sentence is closed there, and the 
 });
 
 test("no term sits inside a link, button, summary or sorting header", async ({ page }) => {
-  for (const url of [DAY, `${DAY}?ref=glance`, `${DAY}?ref=checks`, `${DAY}?ref=context`, "/glossary"]) {
+  for (const url of [DAY, `${DAY}?ref=glance`, `${DAY}?ref=checks`, `${DAY}?ref=context`, "/glossary", "/industries",
+    "/industries?view=rel", "/industries?view=unusual", "/industries?driver=oil", "/principles"]) {
     await page.goto(url);
     const nested = await page.locator("a .term-pop, button .term-pop, summary .term-pop, th .term-pop:has(~ a.sort), a [popover], summary [popover]").count();
     expect(nested, url).toBe(0);

@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { entry } from "@/lib/glossary";
 import { textOf } from "./text";
 import { describe, expect, it } from "vitest";
@@ -35,7 +36,7 @@ describe("data-quality notice", () => {
   const missingRow = (ticker: string) => ({ ticker, return: null, reason: NO_CLOSE });
   const otherRow = (ticker: string, reason = "delisted overnight; no longer traded") => ({ ticker, return: null, reason });
   const suspectRow = (ticker: string, r: number) => ({ ticker, return: r, reason: "move beyond 45% for a stock" });
-  const text = (html: string) => html.replace(/<[^>]+>/g, "");
+  const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, "");
   const LEAD_ONE = "No closing price had arrived from the data provider when the evening run saved this day. The next run asks the provider for it again. This day’s cards and checks do not include it either way.";
   const LEAD_MANY = "No closing prices had arrived from the data provider when the evening run saved this day. The next run asks the provider for them again. This day’s cards and checks do not include them either way.";
 
@@ -121,7 +122,7 @@ describe("held-back moves with a figure: the data-error lead only for the suspic
     "move beyond 45% for a stock; price ratio matches a common split",
   ];
   const REFETCH = "history not re-fetched after a split or dividend (EODHD: 503); adjusted closes are on the old basis";
-  const text = (html: string) => html.replace(/<[^>]+>/g, "");
+  const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, "");
 
   it.each(SCREEN)("the screen's reason %j is a data error, with its figure", (reason) => {
     expect(isScreenReason(reason)).toBe(true);

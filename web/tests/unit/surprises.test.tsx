@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import eventsDay from "@/fixtures/events-day-synthetic.json";
@@ -29,7 +30,7 @@ const s = surprisesOf(pack);
 const item = (series: string) => s.items.find((i) => i.series === series)!;
 const rowOf = (series: string) => surpriseRow(item(series), s.history) as Extract<SurpriseRow, { kind: "item" }>;
 const text = (html: string) =>
-  html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 describe("surprises: what the pack gives", () => {
   it("reads surprises/2 items, missing rows and the history", () => {

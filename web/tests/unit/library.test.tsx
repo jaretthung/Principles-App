@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import lib from "@/fixtures/library.json";
@@ -14,7 +15,7 @@ const row = lib.library_board[0] as unknown as BoardRow<LibraryBoard>;
 const board = row.board;
 const ASOF = board.asof;
 const text = (html: string) =>
-  html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const claimOf = (id: string): Claim => claimsByTheme(versions, board).flatMap((g) => g.claims).find((c) => c.v.id === id)!;
 
 describe("library: which board shows", () => {

@@ -30,7 +30,7 @@ export function Glance({ rows, macro, date, funds = new Set() }: {
               <th scope="col">Ticker</th>
               <th scope="col" className="n">Return</th>
               <th scope="col" className="n">Robust z</th>
-              <th scope="col" className="n">Days as extreme</th>
+              <th scope="col" className="n"><Term id="days-as-extreme">Days as extreme</Term></th>
             </tr>
           </thead>
           <tbody>

@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import ind from "@/fixtures/industries.json";
@@ -26,7 +27,7 @@ async function page(b: unknown, sp: Record<string, string> = {}) {
   const { default: IndustriesPage } = await import("@/app/industries/page");
   return renderToStaticMarkup(await IndustriesPage({ searchParams: Promise.resolve(sp) }));
 }
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("which boards get the driver view", () => {
   it("industries/4 with driver_moves only", () => {
@@ -83,9 +84,9 @@ describe("a driver's amounts and its head line", () => {
 
   it("the key names the fitted figure in the board's unit, or says the unit is not given", async () => {
     const key = (html: string) => text(html.split('data-testid="driver-key"')[1]!.split("</p>")[0]!);
-    expect(key(await page(v4, { driver: "oil", window: "60" }))).toContain(`Under it, the fitted figure in ${v4.units.oil} and r²`);
+    expect(key(await page(v4, { driver: "oil", window: "60" }))).toContain(`Under it, the fitted figure in ${v4.units.oil} and its r²`);
     const bare = { ...v4, units: { ...v4.units, oil: undefined } } as unknown as IndustryBoard;
-    expect(key(await page(bare, { driver: "oil", window: "60" }))).toContain("Under it, the fitted figure (unit not given) and r²");
+    expect(key(await page(bare, { driver: "oil", window: "60" }))).toContain("Under it, the fitted figure (unit not given) and its r²");
   });
 
   it("the typical move over the window; too few sessions said with the counts; none said plainly", () => {
@@ -276,7 +277,7 @@ describe("the rarity mark (How unusual, industries/4)", () => {
     expect(row).toContain(`left:${at * 100}%`);
     expect(text(row)).toContain(rarityWords(at));
     const key = returns.split('data-testid="rarity-key"')[1]!;
-    expect(text(key)).toContain("Under each count, a line from 0 to 100 with a mark at its percentile.");
+    expect(text(key)).toContain("Under each count, a line from 0 to 100 with a mark at its percentile");
     expect(text(key.split('data-testid="score-text"')[1]!.split("</p>")[0]!).replace(/^>/, "").trim()).toBe(v4.score_text);
     // No tally and no share worked out from a count.
     expect(text(key)).not.toMatch(/\d+ of \d+/);

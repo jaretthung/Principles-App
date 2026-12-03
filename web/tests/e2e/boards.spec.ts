@@ -92,7 +92,7 @@ test.describe("principles", () => {
   test("the index: the close first, then one table per theme, one row per claim in the board's order", async ({ page }) => {
     await page.goto("/principles");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Principles");
-    await expect(page.locator(".lede")).toHaveText("Each principle’s hit rate, beside the base rate for the same days.");
+    await expect(page.locator(".lede")).toHaveText("Each principle’s hit rate, beside the base rate for the same days.", { useInnerText: true });
 
     const today = page.getByTestId("today");
     await expect(today.getByRole("heading", { level: 2 })).toHaveText("At the close on Dec 3, 2024");
@@ -110,7 +110,7 @@ test.describe("principles", () => {
     // The reading, said once above the tables; the label's rubric once, after them.
     await expect(page.getByTestId("reading-sentence")).toHaveText(
       "Read each principle against its base rate, the tick on its row. A dot on its tick means the principle held no more "
-      + "often than the same move happened on every comparable day. A dot whose range covers its tick is not shown to differ from it.");
+      + "often than its base rate. A dot whose range covers its tick is not shown to differ from it.", { useInnerText: true });
     await expect(page.getByTestId("rubric-text")).toHaveCount(1);
     // The first label links to what the labels mean, which sits after the tables.
     await expect(page.getByTestId("labels-link")).toHaveCount(1);
@@ -291,7 +291,7 @@ test.describe("industries", () => {
     await page.goto("/industries");
     const table = page.getByTestId("returns-table");
     await expect(table.locator("tbody tr[data-ticker]")).toHaveCount(34);
-    await expect(table.locator("tr[data-ticker=KRE]").getByTestId("basis-stale")).toHaveText("Old price basis");
+    await expect(table.locator("tr[data-ticker=KRE]").getByTestId("basis-stale")).toHaveText("Old price basis", { useInnerText: true });
     await expect(page.getByTestId("fund-note").first()).toContainText("Regional banks (KRE): Prices on an old basis since Nov 29, 2024");
     await expect(page.getByTestId("returns")).toContainText("Cybersecurity (HACK), year to date: no close in the prior year.");
     await expect(page.getByTestId("industries-missing").filter({ hasText: "XOP" })).toContainText("XOP: not shown tonight");
@@ -354,7 +354,7 @@ test.describe("industries", () => {
       expect(wrong).toEqual([]);
       const legend = sens.getByTestId("sens-legend");
       await expect(legend).toBeVisible();
-      await expect(legend).toContainText("Blue: the fund has tended to rise when the driver rises.");
+      await expect(legend).toContainText("Blue: the fund has tended to rise when the driver rises.", { useInnerText: true });
       await expect(legend).toContainText("Orange: it has tended to fall.");
       await expect(legend).toContainText("Grey: too weak to tell apart from noise over this window.");
       await expect(sens.getByTestId("sens-rule")).toContainText("treat a single coloured cell as a lead, not a finding.");

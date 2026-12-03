@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import packs from "@/fixtures/briefs.json";
@@ -18,7 +19,7 @@ const HASH = day.pack_hash;
 const rows = (retimes as unknown as { rows: Record<string, unknown>[] }).rows;
 const rowFor = (id: string) => structuredClone(rows.find((r) => r.card_id === id)!);
 const cardOf = (id: string) => day.data_pack.cards.find((c) => cardId(c) === id)!;
-const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 
 describe("brief_retimes: which rows show", () => {
   it("matches on date, card id and the day's current pack hash", () => {

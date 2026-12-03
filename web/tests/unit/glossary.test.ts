@@ -12,9 +12,7 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
  * (G2, by page) puts there. The list only shrinks; an entry left here at the end of G2 is glossary-only by ruling.
  */
 const NOT_ON_A_PAGE_YET = new Set([
-  "days-as-extreme", "r2", "typical-move", "tended-to", "no-detectable-link", "base-rate",
-  "hit-rate", "n", "p-value", "ranges", "sides", "vs-spx", "percentage-point", "session", "window", "withheld",
-  "provisional", "retimed", "practice-mode", "stale", "old-price-basis",
+  "n", "percentage-point", "stale",
 ]);
 
 describe("the glossary: one wording per term", () => {

@@ -14,7 +14,7 @@ describe("wording the front end owns", () => {
   it("no string a page could show calls a principle a claim", async () => {
     const strings = await shownStrings();
     // The scan reads the code: it finds what it must, or it proves nothing.
-    expect(strings.some((s) => s.text.includes("Each principle’s hit rate"))).toBe(true);
+    expect(strings.some((s) => s.text.includes("Read each principle against its base rate"))).toBe(true);
     expect(claimWords(strings)).toEqual([]);
   });
 

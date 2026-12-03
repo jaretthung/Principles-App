@@ -18,6 +18,7 @@ test("a retimed card shows the later timing beside the move, and the cause check
   const note = panel.getByTestId("card-numbers").getByTestId("card-retime");
   await expect(note).toHaveText(
     "Timed later, from bars published after the brief, on Oct 12, 2024, 7:02 a.m. ET. Half the move was in place by 11:05 a.m. ET, later in the morning.",
+    { useInnerText: true },
   );
   // In practice mode the cause check waits with the rest of the why; the later timing is part of the move, so it stays.
   await expect(panel.getByTestId("card-retime-fit")).toBeHidden();

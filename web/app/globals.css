@@ -2429,6 +2429,11 @@ summary { min-height: 24px; }
   text-decoration: underline dotted;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
+  /* A control at least 24px tall (WCAG 2.2, 2.5.8), as a.term above, without moving the line. */
+  display: inline-block;
+  min-height: 24px;
+  padding-block: 2px;
+  line-height: inherit;
 }
 .term-pop:hover { text-decoration-thickness: 2px; }
 .term-pop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

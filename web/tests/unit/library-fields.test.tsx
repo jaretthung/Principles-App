@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import lib from "@/fixtures/library.json";
@@ -23,7 +24,7 @@ const claimsOf = (b: LibraryBoard, v = versions) => claimsByTheme(v, b).flatMap(
 const claimOf = (id: string, b: LibraryBoard, v = versions): Claim => claimsOf(b, v).find((c) => c.v.id === id)!;
 const readingsOf = (id: string, b: LibraryBoard) => (claimOf(id, b).entry as ForwardEntry).today_reading ?? [];
 const text = (html: string) =>
-  html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const count = (html: string, s: string) => html.split(s).length - 1;
 const SIZE_TEXT = sidesBoard.today_size_text!;
 

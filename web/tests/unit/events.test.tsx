@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import dev from "@/fixtures/event-explainers.json";
@@ -14,7 +15,7 @@ const section = (dev as unknown as { event_explainers: EventExplainers }).event_
 const date = (dev as unknown as { date: string }).date;
 const item = (id: string) => section.items.find((e) => e.id.startsWith(id))!;
 const text = (html: string) =>
-  html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 /**
  * The text exempt from the wording rule: the general rule (chain.if), the

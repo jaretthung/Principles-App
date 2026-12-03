@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import real from "@/fixtures/pack-2026-11-24.real.json";
@@ -23,7 +24,7 @@ const xlv = realCards.find((c) => c.lead.subject.startsWith("XLV"))!.past_cases!
 const days = (fixtures as unknown as { briefs: { date: string; data_pack: { cards: Card[] } }[] }).briefs;
 const cardOn = (date: string, id: string) => days.find((d) => d.date === date)!.data_pack.cards.find((c) => c.id === id)!;
 const text = (html: string) =>
-  html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 // swing_note cleared: the move tests pin the wording without it (the note has its own test).
 const base: PastCase = { ...txn.items[0]!, swing_note: null };

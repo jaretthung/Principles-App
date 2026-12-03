@@ -16,6 +16,7 @@ import {
 import { ScrollBox } from "@/components/ScrollBox";
 import { WideFold } from "@/components/WideFold";
 import { sentenceStart } from "@/lib/library";
+import { Term } from "@/components/Term";
 
 export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Industries and commodities" };
@@ -62,7 +63,7 @@ function Ratios({ board }: { board: IndustryBoard }) {
         {board.ratios.map((r) => (
           <li key={r.id} className="ratio" data-testid="ratio" data-ratio={r.id}>
             <p className="ratio__label">{r.label}</p>
-            <p className="ratio__chg">{withUnit(r.chg_20d, board.units.chg_20d)} <span className="ratio__unit">over 20 sessions</span></p>
+            <p className="ratio__chg">{withUnit(r.chg_20d, board.units.chg_20d)} <span className="ratio__unit">over 20 <Term id="session">sessions</Term></span></p>
             {typeof r.pctile_1y === "number" ? (
               <div className="ratio__bar" aria-hidden="true"><span style={{ left: `${r.pctile_1y}%` }} /></div>
             ) : null}
@@ -122,7 +123,7 @@ function NameCell({ f, target }: { f: Fund; target?: string }) {
   return (
     <th scope="row" className="fund">
       <span className="fund__label">{f.label}</span> <span className="fund__ticker">{f.ticker}</span>
-      {f.basis_stale && <> <span className="chip chip--provisional" data-testid="basis-stale">Old price basis</span></>}
+      {f.basis_stale && <> <span className="chip chip--provisional" data-testid="basis-stale"><Term id="old-price-basis">Old price basis</Term></span></>}
       {target && <span className="fund__target" data-testid="fund-target">{target}</span>}
     </th>
   );
@@ -213,9 +214,9 @@ function Returns({ board, q, date }: { board: IndustryBoard; q: Query; date: str
       ]} />
       <p className="quiet-line">
         {unusual
-          ? "For each fund’s move over 1, 5 and 20 days: how many of its past trading days moved at least as far, up or down. Its return is under each count. Year to date is not scored."
+          ? <>For each fund’s move over 1, 5 and 20 days: its <Term id="days-as-extreme">days as extreme</Term>, counting moves up or down. Its return is under each count. Year to date is not scored.</>
           : q.view === "rel"
-            ? `Each fund’s return minus SPY’s, in ${unitWords(board.units.rel_spy)}.`
+            ? <>Each fund’s return <Term id="vs-spx">against the S&amp;P 500</Term>, in {unitWords(board.units.rel_spy)}.</>
             : `Each fund’s return, in ${unitWords(board.units.ret)}.`}
         {q.sort ? ` Sorted by ${RETURN_HEAD[q.sort].toLowerCase()}, ${unusual ? "most unusual" : "largest"} first, within each group.` : ""}
       </p>
@@ -255,7 +256,7 @@ function Returns({ board, q, date }: { board: IndustryBoard; q: Query; date: str
             <div className="footnote rarity-key" data-testid="rarity-key">
               <p>
                 <span className="rarity-key__line" aria-hidden="true">0<span className="rarity"><span className="rarity__at" style={{ left: "50%" }} /></span>100</span>
-                Under each count, a line from 0 to 100 with a mark at its percentile.
+                Under each count, a line from 0 to 100 with a mark at its <Term id="percentile">percentile</Term>.
               </p>
               <p data-testid="score-text">{board.score_text}</p>
             </div>
@@ -275,18 +276,19 @@ function Returns({ board, q, date }: { board: IndustryBoard; q: Query; date: str
 
 /** How the figures are marked, said once above the table: by the board's own rule, never the page's. */
 function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
-  const fitted = `Each figure is the fund’s average daily move for one unit of the driver, fitted on that driver alone${n !== null ? ` over ${num(n, 0)} sessions` : ""}.`;
+  const fitted = <>Each figure is the fund’s average daily move for one unit of the driver (its <Term id="beta">beta</Term>), fitted on that driver alone{n !== null ? ` over ${num(n, 0)} sessions` : ""}.</>;
+  const below = <>Below it, its <Term id="r2">r²</Term>.</>;
   if (rule.kind === "legacy") {
     return (
       <p className="quiet-line" data-testid="sens-rule">
-        {fitted} Below it, r²: the share of the fund’s daily moves it accounts for. Figures under {num(LOW_R2, 2)} are faint.
+        {fitted} {below} Figures under {num(LOW_R2, 2)} are faint.
       </p>
     );
   }
   if (rule.kind === "unknown") {
     return (
       <>
-        <p className="quiet-line">{fitted} Below it, r²: the share of the fund’s daily moves it accounts for.</p>
+        <p className="quiet-line">{fitted} {below}</p>
         <p className="quiet-line" data-testid="sens-rule">How these figures are marked is not available for this board.</p>
       </>
     );
@@ -295,22 +297,22 @@ function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
   const r2 = rule.kind === "r2" ? r2Percent(rule.below) : null;
   return (
     <>
-      <p className="quiet-line">{fitted} Below it, r²: the share of the fund’s daily moves it accounts for.</p>
+      <p className="quiet-line">{fitted} {below}</p>
       <p className="quiet-line" data-testid="sens-rule">
         {r2 !== null
-          ? `Grey figures are those where the driver explains under ${r2}% of the fund’s daily moves over this window.`
-          : "Grey figures are too weak to tell apart from noise over this window: on its own, this driver shows no detectable link with the fund. Coloured figures stand out. With this many figures on one page, a few will stand out by chance, so treat a single coloured cell as a lead, not a finding."}
+          ? <>Grey figures are those whose fit lines up with under {r2}% of the variation in the fund’s daily moves over this <Term id="window">window</Term>.</>
+          : <>Grey figures show <Term id="no-detectable-link">no detectable link</Term> over this <Term id="window">window</Term>. Coloured figures stand out; treat a single coloured cell as a lead, not a finding.</>}
       </p>
       <details className="sens__how" data-testid="sens-how">
         <summary>How this is decided</summary>
         <p>
           {r2 === null
             ? "A figure is grey when it lies within two standard errors of zero. Each figure is fitted against one driver alone, and the calculation treats each day as independent. It is a reading aid, not a test."
-            : `A figure is grey when the driver explains under ${r2}% of the fund’s daily moves (r²).`}
+            : `A figure is grey when its fit lines up with under ${r2}% of the variation in the fund’s daily moves (r²).`}
         </p>
       </details>
       <ul className="sens__legend" data-testid="sens-legend">
-        <li><span className="sens__swatch" data-sign="1" aria-hidden="true" />Blue: the fund has tended to rise when the driver rises.</li>
+        <li><span className="sens__swatch" data-sign="1" aria-hidden="true" />Blue: the fund has <Term id="tended-to">tended to rise</Term> when the driver rises.</li>
         <li><span className="sens__swatch" data-sign="-1" aria-hidden="true" />Orange: it has tended to fall.</li>
         <li><span className="sens__swatch" data-state="grey" aria-hidden="true" />
           {r2 !== null ? "Grey: under the board’s r² threshold." : "Grey: too weak to tell apart from noise over this window."}</li>
@@ -496,12 +498,12 @@ function ByDriver({ board, q }: { board: IndustryBoard; q: Query }) {
           since the tables' "too few (n = …)" go with them. */}
       {tooFew && (
         <p className="quiet-line driver__key" data-testid="driver-too-few" data-cause={typicalFew ? "typical" : "funds"}>
-          {typicalFew ? "Funds’ figures for this driver need more sessions in this window." : "Every fund has too few sessions over this window."}
+          {typicalFew ? "Funds’ figures for this driver need more sessions in this window." : <>Every fund has <Term id="too-few">too few</Term> sessions over this window.</>}
         </p>
       )}
       {!tooFew && <p className="quiet-line driver__key" data-testid="driver-key">
-        Each fund’s figure is how much it has tended to move on a day the driver rose by a typical amount. Under it, the fitted figure
-        {board.units[d] ? ` in ${board.units[d]}` : " (unit not given)"} and r²: the share of the fund’s daily moves it accounts for.
+        Each fund’s figure is how much it has tended to move on a day the driver rose by a <Term id="typical-move">typical move</Term>. Under it, the
+        fitted figure{board.units[d] ? ` in ${board.units[d]}` : " (unit not given)"} and its <Term id="r2">r²</Term>.
       </p>}
       {board.typical_text && (
         <details className="sens__how" data-testid="driver-how">
