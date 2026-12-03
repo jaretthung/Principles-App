@@ -60,8 +60,11 @@ test("a call is recorded, said back in words, and listed under Your calls", asyn
 test("with the explanation held back, recording a call opens that card's and the day's own", async ({ page }) => {
   await signIn(page, "/days/2024-10-11?card=size-acn");
   const panel = page.getByTestId("detail-panel");
-  await panel.getByTestId("hide-why").check();
+  // Practice mode is on at first, and a call can be recorded here, so the bar offers both.
   await expect(panel.getByTestId("cause-candidates")).toBeHidden();
+  await expect(panel.getByTestId("why-bar")).toHaveAttribute("data-bar", "record");
+  await panel.getByTestId("why-record").click();
+  await expect(panel.getByTestId("your-call").getByRole("radio", { name: "Up" })).toBeFocused();
   const call = panel.getByTestId("your-call");
   await call.getByRole("radio", { name: "Up" }).check();
   await call.getByLabel("Reason, in a line").fill("Momentum");

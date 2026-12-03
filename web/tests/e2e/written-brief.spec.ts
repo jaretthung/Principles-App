@@ -1,12 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { practiceOff } from "./practice";
 import written from "../../fixtures/rendered-briefs.json" with { type: "json" };
 
 // The written brief (Phase 2), in fixture mode. Every fixture day has one;
 // the day without a brief is live mode's, covered in sign-in.spec.ts.
 const text = (segs: { text: string }[]) => segs.map((s) => s.text).join("");
 const briefOf = (date: string) => written.briefs.find((b) => b.date === date)!.rendered;
+
+// These read the written words themselves, so practice mode (which holds them back until a call) is off.
+test.beforeEach(async ({ page }) => { await practiceOff(page); });
 
 async function expectNoA11yViolations(page: Page) {
   // Let a detail panel finish sliding in: mid-fade, text is measured at part opacity.
@@ -83,7 +87,8 @@ test("on 2024-07-16 the first card's cause is inferred, and the pair is named in
   await expect(card.getByTestId("basis")).toHaveText(c.basis_text);
   await expect(card.getByTestId("card-takeaway")).toHaveText(text(c.title));
   await expect(card.getByRole("heading", { level: 2 })).toHaveText("SPY and TLT");
-  await expect(card.getByRole("heading", { level: 3, name: `Why: ${text(c.title)}` })).toBeAttached();
+  // "Why it moved" heads the explanation; the title follows it, under the same gate.
+  await expect(card.getByTestId("card-why").getByRole("heading", { level: 3, name: "Why it moved" })).toBeVisible();
   await expectNoA11yViolations(page);
 });
 
@@ -198,14 +203,14 @@ test("a card leads with its cause and the news behind it, linked, above the move
   expect([...tileOrder].sort((a, b) => a - b)).toEqual(tileOrder);
   if (src.publisher) await expect(tile.getByTestId("tile-sources")).toContainText(src.publisher);
 
-  // The panel: the title, why with the reported cause and its sources linked, then history, then the move.
+  // The panel: the move, then history, then (after the call) why: the title, the reported cause and its sources linked.
   const panel = await panelFor(page, date, w.id);
   await expect(panel.getByTestId("cause-sources").getByRole("link", { name: `“${src.title}”` })).toHaveAttribute("href", src.url);
   const order = await page.evaluate(() => {
     const all = [...document.querySelectorAll("dialog *")];
     const at = (sel: string) => all.indexOf(document.querySelector(`dialog ${sel}`)!);
-    return ["[data-testid=card-takeaway]", "[data-testid=reported]", "[data-testid=cause-sources]", "[data-testid=past-cases]",
-      "[data-testid=similar-trigger]", "[data-testid=card-numbers]"].map(at);
+    return ["[data-testid=card-numbers]", "[data-testid=past-cases]", "[data-testid=similar-trigger]", "[data-testid=your-call]",
+      "[data-testid=card-takeaway]", "[data-testid=reported]", "[data-testid=cause-sources]"].map(at);
   });
   expect(order.every((i) => i >= 0)).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);

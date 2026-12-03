@@ -19,6 +19,7 @@ import { DetailPanel } from "@/components/DetailPanel";
 import { TileRow } from "@/components/TileRow";
 import { PanelLinks } from "@/components/PanelLinks";
 import { RevealedTiles } from "@/components/WhyGate";
+import { PracticeLine } from "@/components/Practice";
 import { DataQuality } from "@/components/DataQuality";
 import { Completeness } from "@/components/Completeness";
 import { NewsCoverageLine } from "@/components/NewsCoverage";
@@ -155,6 +156,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
               Flags that moved together share a card, and the rarest {num(pack.cards.length, 0)} are shown.
             </p>
           )}
+          {hasCards && <PracticeLine />}
         </div>
         {!hasCards ? (
           <p className="empty">No move passed both the z-score and the percentile test today.</p>

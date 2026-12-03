@@ -96,8 +96,11 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
       <h3 id={`${id}-title`} className="tile__name">
         <Link className="tile__link" href={cardHref(date, card, at)} scroll={false} data-panel-link="">{name}</Link>
       </h3>
-      <p className="card__takeaway" data-testid="card-takeaway">
-        {written ? plainText(written.card.title) : describe(card.lead, name)}
+      {/* The writer's title may name the cause, so in practice mode, until this card is revealed, the tile
+          shows the pack's own sentence instead (CSS: html[data-hide-why] .tile:not([data-revealed])). */}
+      {written && <p className="card__takeaway card__takeaway--written" data-testid="card-takeaway">{plainText(written.card.title)}</p>}
+      <p className={`card__takeaway${written ? " card__takeaway--pack" : ""}`} data-testid={written ? "card-takeaway-pack" : "card-takeaway"}>
+        {describe(card.lead, name)}
       </p>
       <CauseLineView line={line} />
       {from && <p className="card__sources" data-testid="tile-sources">{from}</p>}
@@ -113,16 +116,15 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
 }
 
 /**
- * Everything a card has, in the detail panel. The cause comes first: the
- * brief's title for the card, why it moved and the news behind it, linked,
- * then same-day candidates. Then history: the closest past days one by one on
- * a chart, and what followed every matching day. Then the move and how rare it
- * was, your call, and the evidence: what moved with it, and how much was the
- * market and how much its own. The headings start at h2, the panel's own.
+ * Everything a card has, in the detail panel, in the order of a lesson: the
+ * facts of the move, then history (the base rates), then your call, then why it
+ * moved, then the evidence. The reader predicts before reading the answer.
+ * The head is built from pack facts only; the writer's title, which may name
+ * the cause, opens the "Why it moved" section. The headings start at h2, the
+ * panel's own.
  *
- * With "hide the explanation" on, the cause's place shows the bar that holds
- * it back, and the evidence waits quietly behind a second gate that opens
- * with the first. History stays in view: it is a base rate for the call.
+ * In practice mode (on unless turned off) "Why it moved" and the evidence wait
+ * behind the gate under the call until the reader records a call or shows them.
  */
 /**
  * The card timed again from bars published after the brief (lib/retime.ts): a
@@ -164,6 +166,11 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   // The written cause checked again against the later timing: only beside a cause the reader can see.
   const fitAgain = written && retime?.outcome === "retimed" ? causeFitText(retime.cause_fit) : null;
 
+  const whyId = `${id}-why`;
+  const callId = `${id}-call`;
+  // A call can be saved here only on the live site, by the owner, about a single fund or stock.
+  const canRecord = Boolean(call && call.enabled && !call.readerOnly && call.target.instruments.length > 0);
+
   return (
     <article className="detail-card card" aria-labelledby="panel-title" data-card-id={cardId(card)}>
       <div className="card__head">
@@ -171,60 +178,6 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         <span className="chip">{card.label}</span>
       </div>
       <h2 id="panel-title" tabIndex={-1}>{name}</h2>
-      {written && (
-        <p className="card__takeaway" data-testid="card-takeaway"><Segments segs={written.card.title} sources={written.sources} /></p>
-      )}
-
-      <WhyGate date={date} revealKey={cardId(card)}>
-        {written ? (
-          <WrittenWhy card={written.card} sources={written.sources} headingId={`${id}-why`} />
-        ) : (
-          <Explanation value={withheld ? { state: "held_back" } : explanationFor(cardId(card), status)} headingId={`${id}-why`} about={name} />
-        )}
-        {fitAgain && <p className="card__later" data-testid="card-retime-fit">{fitAgain}</p>}
-
-        {cands && (
-          <section className="candidates" aria-labelledby={`${id}-cands`} data-testid="cause-candidates">
-            <h3 id={`${id}-cands`}>Also on this day</h3>
-            {cands.items.length === 0 && <p className="quiet-line">No same-day candidates were found.</p>}
-            {cands.items.length > 0 && <ul>
-              {cands.items.map((it, k) => (
-                <li key={k} data-kind={it.kind}>
-                  <span className="candidates__label">{typeof it.label === "string" && it.label ? it.label : CANDIDATE_LABEL}:</span>{" "}
-                  {candidateSentence(it)}.
-                </li>
-              ))}
-            </ul>}
-            {cands.more > 0 && <p className="quiet-line">{num(cands.more, 0)} more found, not listed.</p>}
-            {cands.peerNote && <p className="quiet-line" data-testid="peer-note">{cands.peerNote}</p>}
-          </section>
-        )}
-      </WhyGate>
-
-      {/*
-        History: the closest past days one by one, then what followed every
-        matching day. These are base rates, what a forecaster should use, so
-        they show even while today's explanation is held back for a call.
-      */}
-      {(card.past_cases || card.similar_trigger) && (
-        <div className="card__history" data-testid="card-history">
-          {card.past_cases && (
-            <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam} studies={studies}
-              history={card.chart?.history} ticker={card.ticker} />
-          )}
-          {card.similar_trigger && (
-            <SimilarTrigger
-              trigger={card.similar_trigger}
-              subject={name}
-              check={card.check}
-              headingId={`${id}-trigger`}
-              context={relationOf(card, card.similar_trigger) === "context"}
-              flagMeasures={typeset(card.flag_measures)}
-              afterChart={Boolean(card.past_cases?.items.length)}
-            />
-          )}
-        </div>
-      )}
 
       <section className="card__numbers" aria-labelledby={`${id}-move`} data-testid="card-numbers">
         <h3 id={`${id}-move`}>The move</h3>
@@ -254,10 +207,67 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         {retime && <RetimeNote retime={retime} />}
       </section>
 
-      {/* Your call. With the explanation held back, it is the way to open it. */}
-      {call && <YourCall {...call} />}
+      {/*
+        History: the closest past days one by one, then what followed every
+        matching day. These are base rates, what a forecaster should use, so
+        they come before the call and are never held back.
+      */}
+      {(card.past_cases || card.similar_trigger) && (
+        <div className="card__history" data-testid="card-history">
+          {card.past_cases && (
+            <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam} studies={studies}
+              history={card.chart?.history} ticker={card.ticker} />
+          )}
+          {card.similar_trigger && (
+            <SimilarTrigger
+              trigger={card.similar_trigger}
+              subject={name}
+              check={card.check}
+              headingId={`${id}-trigger`}
+              context={relationOf(card, card.similar_trigger) === "context"}
+              flagMeasures={typeset(card.flag_measures)}
+              afterChart={Boolean(card.past_cases?.items.length)}
+            />
+          )}
+        </div>
+      )}
 
-      <WhyGate date={date} revealKey={cardId(card)} bar={false}>
+      {call && <div id={callId} className="card__call"><YourCall {...call} /></div>}
+
+      {/* The answer. In practice mode its bar sits right under the call. */}
+      <WhyGate date={date} revealKey={cardId(card)} bar={canRecord ? "record" : "decide"} focusId={whyId} callId={callId}>
+        <section className="card__why" aria-labelledby={whyId} data-testid="card-why">
+          <h3 id={whyId} className="card__why-head" tabIndex={-1}>Why it moved</h3>
+          {written && (
+            <p className="card__takeaway" data-testid="card-takeaway"><Segments segs={written.card.title} sources={written.sources} /></p>
+          )}
+          {written ? (
+            <WrittenWhy card={written.card} sources={written.sources} headingId={`${id}-why-written`} heading={false} />
+          ) : (
+            <Explanation value={withheld ? { state: "held_back" } : explanationFor(cardId(card), status)} headingId={`${id}-why-slot`} about={name} heading={false} />
+          )}
+          {fitAgain && <p className="card__later" data-testid="card-retime-fit">{fitAgain}</p>}
+
+          {cands && (
+            <section className="candidates" aria-labelledby={`${id}-cands`} data-testid="cause-candidates">
+              <h4 id={`${id}-cands`}>Also on this day</h4>
+              {cands.items.length === 0 && <p className="quiet-line">No same-day candidates were found.</p>}
+              {cands.items.length > 0 && <ul>
+                {cands.items.map((it, k) => (
+                  <li key={k} data-kind={it.kind}>
+                    <span className="candidates__label">{typeof it.label === "string" && it.label ? it.label : CANDIDATE_LABEL}:</span>{" "}
+                    {candidateSentence(it)}.
+                  </li>
+                ))}
+              </ul>}
+              {cands.more > 0 && <p className="quiet-line">{num(cands.more, 0)} more found, not listed.</p>}
+              {cands.peerNote && <p className="quiet-line" data-testid="peer-note">{cands.peerNote}</p>}
+            </section>
+          )}
+        </section>
+      </WhyGate>
+
+      <WhyGate date={date} revealKey={cardId(card)}>
         {others.length > 0 && (
           <div className="members">
             <p className="members__label">

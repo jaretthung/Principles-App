@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useActionState, useEffect, useId, useState } from "react";
+import { useActionState, useEffect, useId } from "react";
 import { recordCall } from "@/app/calls/actions";
 import { CALL_CAUSE_TYPES, HORIZONS, IDLE, REASON_MAX, callText, causeTypeText, type CallState, type CallTarget } from "@/lib/calls";
 import { mediumDate } from "@/lib/format";
-import { CALL_RECORDED, DAY_KEY, HIDE_WHY_KEY, reveal, setHideWhy, type CallRecordedDetail } from "@/lib/hide-why";
+import { CALL_RECORDED, DAY_KEY, reveal, type CallRecordedDetail } from "@/lib/hide-why";
+import { PracticeSwitch } from "./Practice";
 
 export interface YourCallProps {
   /** The day and card the call is made from: a recorded call opens their explanations. */
@@ -42,10 +43,6 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
   const { instruments } = target;
   const [state, action, pending] = useActionState<CallState, FormData>(recordCall, IDLE);
   const id = useId();
-  const [hide, setHide] = useState<boolean | null>(null);
-  useEffect(() => {
-    try { setHide(localStorage.getItem(HIDE_WHY_KEY) === "1"); } catch { setHide(false); }
-  }, []);
   useEffect(() => {
     if (state.status !== "saved") return;
     // The call is written: this card's explanation and the day's own may show.
@@ -58,6 +55,7 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
       <section className="call" aria-labelledby={`${id}-title`} data-testid="your-call">
         <h3 id={`${id}-title`}>Your call</h3>
         <p className="quiet-line">This card has no single fund or stock to make a call on.</p>
+        <div className="call__practice"><PracticeSwitch /></div>
       </section>
     );
   }
@@ -79,15 +77,7 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
     <section className="call" aria-labelledby={`${id}-title`} data-testid="your-call">
       <h3 id={`${id}-title`}>Your call</h3>
       <p className="quiet-line">Before reading why: where does it go from here?</p>
-      {hide !== null && !readerOnly && (
-        <label className="call__hide">
-          <input
-            type="checkbox" checked={hide} data-testid="hide-why"
-            onChange={(e) => { setHide(e.target.checked); setHideWhy(e.target.checked); }}
-          />{" "}
-          Hide the explanation until I’ve written my call
-        </label>
-      )}
+      <div className="call__practice"><PracticeSwitch /></div>
       {readerOnly ? (
         <p className="call__off" data-testid="call-reader">
           You’re signed in as an invited reader. Making calls is for the app’s owner, so the form is switched off.

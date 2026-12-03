@@ -21,8 +21,8 @@ export function BriefTop({ brief, jump, date }: { brief: Rendered; jump?: { to: 
       {brief.summary.length > 0 && (
         <p className="brief__summary"><Segments segs={brief.summary} sources={brief.sources} /></p>
       )}
-      {/* Held back with the cards' causes while the reader writes their call first: with few cards it gives the answer away. */}
-      <WhyGate date={date} revealKey={DAY_KEY}>
+      {/* Held back with the cards' causes in practice mode: with few cards it gives the answer away. */}
+      <WhyGate date={date} revealKey={DAY_KEY} bar="day">
         <section className="day-cause" aria-labelledby="day-cause-title" data-testid="day-cause" data-basis={brief.day_cause.basis}>
           <h3 id="day-cause-title" className="day-cause__head">{brief.day_cause.label}</h3>
           {/* No timing line: the day's cause is never timed against one instrument, so it would show every day. */}
@@ -183,16 +183,22 @@ export function CitedSources({ cited, label }: { cited: ReturnType<typeof source
 }
 
 /** The "why" on a card with a written brief: its basis in words, then the cause. */
-export function WrittenWhy({ card, sources, headingId }: { card: WrittenCard; sources: Rendered["sources"]; headingId: string }) {
+export function WrittenWhy({ card, sources, headingId, heading = true }: {
+  card: WrittenCard; sources: Rendered["sources"]; headingId: string;
+  /** false: the card's panel gives the section its own visible "Why it moved" heading. */
+  heading?: boolean;
+}) {
   return (
     <div className="why" data-basis={card.basis} data-testid="written-why">
       {/* Out of context (a screen reader's list of headings) every card's "Why" would read the same. */}
       {/* The visible word is hidden from screen readers, which hear the whole name instead:
           a hidden suffix beside it would be read as "Why : …", with a stray space. */}
-      <h3 id={headingId} className="why__head">
-        <span aria-hidden="true">Why</span>
-        <span className="visually-hidden">{`Why: ${card.title.map((s) => s.text).join("")}`}</span>
-      </h3>
+      {heading && (
+        <h3 id={headingId} className="why__head">
+          <span aria-hidden="true">Why</span>
+          <span className="visually-hidden">{`Why: ${card.title.map((s) => s.text).join("")}`}</span>
+        </h3>
+      )}
       <CauseBody cause={card} sources={sources} relation={card.relation_to_day} />
     </div>
   );
