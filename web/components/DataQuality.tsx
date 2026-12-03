@@ -5,21 +5,27 @@ import { named } from "@/lib/provenance";
 /**
  * Moves held back from the checks, shown above the cards because they change what the cards mean.
  * Three groups share the box, each with its own lead, so a lead never contradicts the reason beside it:
- *  - no close: no number stored (`return: null`) and the run's reason says no close came today; the row
- *    names the stock and shows no figure;
- *  - any other row with no number: left out for a reason this page does not recognise (if the analyst ever
- *    rewords the no-close reason, those rows land here, which is the safe failure); the reason is the text;
- *  - a suspect move: a close arrived but the move looks like a data error, so the figure is shown.
+ *  - no close: the run's reason says no close came today (analyst jobs.NO_CLOSE). Keyed on the reason, not
+ *    on `return: null`: a day re-analysed after the close arrived later keeps the reason with a number. The
+ *    row names the stock and shows no figure either way;
+ *  - a suspect move: a number, and every part of the reason is one the suspicious-move screen writes
+ *    (analyst stats/quality.py suspect_moves, parts joined with "; "), so the figure is shown;
+ *  - anything else: left out for another reason (a failed split re-fetch, a price-basis reason, a reason
+ *    this page does not recognise), shown with its reason and no figure, since a figure on a wrong price
+ *    basis is not a move to show. If the analyst ever rewords a reason, its rows land here: the safe failure.
  * No new read: all three come from the pack's data_quality rows as stored.
  */
 export const NO_CLOSE_PREFIX = "no close today";
+/** The parts of a reason the suspicious-move screen writes (stats/quality.py), each matched whole. */
+const SCREEN_PARTS = [/^move beyond \d+% for an? [a-z_]+$/, /^price ratio matches a common split$/, /^stale price with zero volume$/];
+export const isScreenReason = (reason: unknown): boolean =>
+  typeof reason === "string" && reason.split("; ").every((part) => SCREEN_PARTS.some((re) => re.test(part)));
 
 export function DataQuality({ rows, names }: { rows: DataQualityRow[]; names?: Record<string, unknown> | null }) {
   if (!rows.length) return null;
-  const noNumber = rows.filter((r) => typeof r.return !== "number");
-  const missing = noNumber.filter((r) => typeof r.reason === "string" && r.reason.startsWith(NO_CLOSE_PREFIX));
-  const other = noNumber.filter((r) => !missing.includes(r));
-  const suspect = rows.filter((r) => typeof r.return === "number");
+  const missing = rows.filter((r) => typeof r.reason === "string" && r.reason.startsWith(NO_CLOSE_PREFIX));
+  const suspect = rows.filter((r) => !missing.includes(r) && typeof r.return === "number" && isScreenReason(r.reason));
+  const other = rows.filter((r) => !missing.includes(r) && !suspect.includes(r));
   const item = (r: DataQualityRow) => (
     <li key={r.ticker}>
       {named(r.ticker, names)}
