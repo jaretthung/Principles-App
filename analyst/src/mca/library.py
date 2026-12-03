@@ -22,9 +22,10 @@ from .panel import BOARD_ONLY_MACRO, HISTORY_ONLY_SERIES, Panel
 from .stats import features as feats
 from .stats import history_test
 from .stats.analogs import trigger_dates
+from .stats.causes import wilson
 from .stats.history_test import NO_DISPLAY, Resolver, SpecError
 
-VERSION = "library/1"
+VERSION = "library/2"
 PATH = Path(__file__).with_name("library.toml")
 MIN_N = 20
 KINDS = ("forward", "tracker", "slow")
@@ -69,6 +70,41 @@ KIND_UNITS = {"return": "fraction", "ratio_chg": "fraction", "macro_chg": "bp", 
 RELEASE_WORDS = {"JOBS": "jobs report", "RETAIL_SALES": "retail sales", "JOBLESS_CLAIMS": "jobless claims",
                  "INDUSTRIAL_PRODUCTION": "industrial production", "HOUSING_STARTS": "housing starts"}
 ERRORS = (SpecError, KeyError, TypeError, ValueError)
+# library/2 (the planner, 2026-12-03). Each number below belongs to exactly one sample: `history` (frozen at `added`)
+# or `since_added`; nothing on the board combines the two.
+Z50, Z95 = 0.6745, 1.96         # Wilson intervals for the hit rate, 50% and 95%
+OUTCOMES_MAX = 150              # a sample with more scored cases is given as quantiles instead of every outcome
+QUANTILE_AT = list(range(0, 101, 5))
+EVIDENCE_HISTORY = [{"min": 0, "max": 19, "label": "too few cases"},
+                    {"min": 20, "max": 59, "label": "thin history"},
+                    {"min": 60, "max": None, "label": "long history"}]
+EVIDENCE_SINCE = [{"min": 0, "max": 0, "label": "not yet tested since added"},
+                  {"min": 1, "max": 19, "label": "few cases since added"},
+                  {"min": 20, "max": None, "label": "tested since added"}]
+EVIDENCE_JOINER = ", "
+EVIDENCE_TEXT = ("The label counts cases only. It does not say whether the claim held, and no p-value or significance "
+                 "test is used.")
+WATCH_TEXT = "Watched, not scored: no forward test is defined for this entry."
+# "windows do not overlap" holds by construction: load() refuses a min_gap below the horizon, and chain_dates keeps
+# cases at least min_gap sessions apart, so one case's outcome window ends at or before the next one's starts. The
+# history and since-added samples are chained separately and a trigger whose window straddles `added` is in neither.
+INTERVAL_NOTE = ("Ranges are Wilson intervals for the hit rate: 50% and 95%. They assume cases are independent; "
+                 "windows do not overlap, but market conditions come in runs, so the true uncertainty is wider.")
+BASE_RATE_NOTE = ("Base rate: in the same sample as the hit rate, the share of days on which the target moved the "
+                  "claimed way over a window of the same length and start as a case, whether or not the claim "
+                  "fired. The days are those its base label names (every release day for a surprise claim, else "
+                  "every session on which each condition series has a value) whose window has closed with a known "
+                  "outcome: up to the day the claim was added for history, after it for since added. These windows "
+                  "overlap one another, so the base rate is given without a range.")
+CHECK_OK = "ok"
+# The frozen panel's figures tonight's recomputation must match before its outcomes are shown.
+CHECKED = ("n", "hits", "hit_rate", "median", "p25", "p75", "first_case", "last_case")
+RATE_ROUNDING = 0.00005         # hit rates are stored to 4 dp
+LINK_VIAS = ("target", "condition")
+LINKS_NOTE = ("card_links ties a card to a principle only through the card's own ticker: the claim's target (via "
+              "target) or a fund its condition reads (via condition). A release belongs to the day, not to a card, so "
+              "the principles a release tests are in release_links, keyed by the release's event_key, never in "
+              "card_links.")
 _ID = re.compile(r"^[a-z0-9_]+$")
 
 
@@ -118,6 +154,9 @@ def load(path: Path = PATH) -> list[dict]:
                 history_test.validate(dict(e["test_spec"]), extended=True)
             except (SpecError, KeyError, TypeError) as err:
                 raise LibraryError(f"{where}: {err}") from err
+            spec = e["test_spec"]
+            if spec.get("min_gap", spec["horizon"]) < spec["horizon"]:
+                raise LibraryError(f"{where}: min_gap below the horizon would let case windows overlap")
         else:
             if "test_spec" in e or not isinstance(e.get("display"), dict) or not e["display"].get("series"):
                 raise LibraryError(f"{where}: a {e['kind']} entry has a display series and no test_spec")
@@ -390,9 +429,10 @@ def _unscored_reason(p: Panel, spec: dict, d: pd.Timestamp) -> str:
 
 
 def panel_card(c: history_test.Cases, cases_at: pd.DatetimeIndex, base_mask: pd.Series, reg: pd.DataFrame,
-               e: dict, label: str) -> dict:
+               e: dict, label: str, regime_hits: bool = False) -> dict:
     """One panel's scorecard: the cases at `cases_at`, the base rate over `base_mask` (closed windows on days
-    every condition series has a value)."""
+    every condition series has a value). With `regime_hits` (the board's since-added panel; not the frozen version
+    row, whose shape is fixed) each regime bucket also carries its hits and their intervals."""
     spec, p = c.spec, c.panel
     u = units(spec)
     case_vals = c.outcome.reindex(cases_at)
@@ -424,20 +464,127 @@ def panel_card(c: history_test.Cases, cases_at: pd.DatetimeIndex, base_mask: pd.
             sel = [d for rd, d in days if rd is not None and reg.at[rd, block] == bucket]
             s = _stats(kept.reindex(sel), spec["expect"], u)
             rows.append({**bucket_label(block, bucket), "n": s["n"], "too_few": s["too_few"],
-                         "hit_rate": s["hit_rate"], "median": s["median"]})
+                         "hit_rate": s["hit_rate"], "median": s["median"]}
+                        | (_bounds(s["hits"], s["n"]) | {"hits": s["hits"]} if regime_hits else {}))
         by[block] = rows
     card["by_regime"] = by
     return card
 
 
-def history(e: dict, p: Panel, first_prints: dict | None = None, labels=None) -> dict:
-    """The in-sample panel, as of the version's `added` close (frozen once in library_versions)."""
+def interval(hits: int | None, n: int, z: float) -> list[float] | None:
+    """The Wilson interval [lo, hi] for hits/n, 4 dp, its edges pinned at 0 and 1 (stats.causes.wilson); None under
+    MIN_N cases, as the hit rate is."""
+    if hits is None or n < MIN_N:
+        return None
+    lo, hi = wilson(hits / n, n, z)
+    return [round(lo, 4), round(hi, 4)]
+
+
+def _bounds(hits: int | None, n: int) -> dict:
+    return {"ci50": interval(hits, n, Z50), "ci95": interval(hits, n, Z95)}
+
+
+def distribution(c: history_test.Cases, cases_at: pd.DatetimeIndex) -> dict:
+    """The scored cases at `cases_at`: every outcome when there are at most OUTCOMES_MAX, else 21 quantiles (0, 5,
+    ..., 100: min and max included; the same interpolation as p25 and p75). Exactly one of the two is not None."""
+    spec = c.spec
+    u = units(spec)
+    hit = _hit(spec["expect"])
+    kept = c.outcome.reindex(cases_at).dropna()
+    if len(kept) <= OUTCOMES_MAX:
+        return {"outcomes": [{"date": d.date().isoformat(), "closes": _end(c.panel, d, spec).date().isoformat(),
+                              "move": round(_shown(v, u), 4), "hit": bool(hit(v))} for d, v in kept.items()],
+                "quantiles": None}
+    shown = kept.map(lambda x: _shown(x, u))
+    return {"outcomes": None,
+            "quantiles": {"at": QUANTILE_AT, "values": [round(float(shown.quantile(q / 100)), 4) for q in QUANTILE_AT]}}
+
+
+def _history_cases(e: dict, p: Panel, first_prints=None, labels=None) -> tuple[dict, dict]:
+    """history(e, p) recomputed tonight, with its case list."""
     added = pd.Timestamp(e["added"])
     c = history_test.cases(p, e["test_spec"], asof=added, labels=labels, first_prints=first_prints)
-    reg = regimes(c.panel)
-    base = c.known & c.evaluable
-    return panel_card(c, chain_dates(c), base, reg, e, HISTORY_LABEL) | (
-        {"note": e["note"]} if e.get("note") else {"note": None})
+    at = chain_dates(c)
+    return panel_card(c, at, c.known & c.evaluable, regimes(c.panel), e, HISTORY_LABEL), distribution(c, at)
+
+
+def _frozen_regimes(by: dict) -> tuple[dict, list[str]]:
+    """The frozen by_regime rows with hits and intervals. A frozen row stores no hits, so they are round(hit_rate x n),
+    kept only where that count gives back the stored rate within its 4-dp rounding (never a count that could be off
+    by one); otherwise hits and intervals are None and the row is named in the second value."""
+    out, bad = {}, []
+    for block, rows in by.items():
+        out[block] = []
+        for r in rows:
+            hits = None
+            if not r.get("too_few") and r.get("hit_rate") is not None and r.get("n"):
+                h = round(r["hit_rate"] * r["n"])
+                if abs(h / r["n"] - r["hit_rate"]) <= RATE_ROUNDING + 1e-12:
+                    hits = h
+                else:
+                    bad.append(f"{block} {r.get('label')}: n {r['n']}, rate {r['hit_rate']}")
+            out[block].append({**r, "hits": hits, **_bounds(hits, r.get("n") or 0)})
+    return out, bad
+
+
+def history_block(e: dict, row: dict | None, p: Panel, first_prints=None, labels=None) -> dict | None:
+    """The frozen in-sample panel on tonight's board (sample "history"): its counts, rate and base rate copied from
+    the stored version row, with intervals, the case outcomes and `check`. The outcomes come from recomputing the
+    history as of `added` tonight; they are shown only if that recomputation gives the frozen figures (CHECKED).
+    None when the version has no stored history."""
+    fh = (row or {}).get("history")
+    if not fh:
+        return None
+    out = {"sample": "history", "frozen_at": row.get("added") or pd.Timestamp(e["added"]).date().isoformat(),
+           **{k: fh.get(k) for k in ("n", "hits", "hit_rate", "too_few", "base_n", "base_rate", "base_label")},
+           **_bounds(fh.get("hits"), fh.get("n") or 0)}
+    problems = []
+    dist = {"outcomes": None, "quantiles": None}
+    try:
+        tonight, got = _history_cases(e, p, first_prints, labels)
+    except ERRORS as err:
+        problems.append(f"history not recomputed tonight: {type(err).__name__}: {err}"[:200])
+    else:
+        if any(tonight.get(k) != fh.get(k) for k in CHECKED):
+            problems.append(f"history list differs from the frozen version (frozen: n {fh.get('n')}, hits "
+                            f"{fh.get('hits')}; tonight: n {tonight['n']}, hits {tonight['hits']})")
+        else:
+            dist = got
+    by, bad = _frozen_regimes(fh.get("by_regime") or {})
+    if bad:
+        problems.append("a regime count cannot be recovered from its frozen rate (" + "; ".join(bad) + ")")
+        dist = {"outcomes": None, "quantiles": None}
+    return out | dist | {"by_regime": by, "check": "; ".join(problems) if problems else CHECK_OK}
+
+
+def _band(n: int, rubric: list[dict]) -> str:
+    return next(r["label"] for r in rubric if n >= r["min"] and (r["max"] is None or n <= r["max"]))
+
+
+def evidence(hist: dict | None, since: dict | None) -> dict:
+    """The evidence label, from case counts only (EVIDENCE_HISTORY, EVIDENCE_SINCE)."""
+    h = _band(hist["n"], EVIDENCE_HISTORY) if hist and hist.get("n") is not None else None
+    s = _band(since["n"], EVIDENCE_SINCE) if since and since.get("n") is not None else None
+    return {"history": h, "since_added": s, "label": EVIDENCE_JOINER.join(x for x in (h, s) if x) or None}
+
+
+def funds(spec: dict) -> dict:
+    """The tickers a claim names: its target and benchmark when they are funds, and the funds its conditions read
+    (return_Nd:X -> X, ratio_chg_Nd:A/B -> A, B). FRED, feature and surprise series are not funds."""
+    conds = []
+    for c in spec["conditions"]:
+        kind, _, arg = c["series"].partition(":")
+        if re.match(r"^(return|ratio_chg)_\d+d$", kind):
+            conds += arg.split("/")
+    t = spec["target"]
+    return {"target": None if t.startswith("macro:") else t, "benchmark": spec.get("benchmark"),
+            "conditions": list(dict.fromkeys(conds))}
+
+
+def history(e: dict, p: Panel, first_prints: dict | None = None, labels=None) -> dict:
+    """The in-sample panel, as of the version's `added` close (frozen once in library_versions)."""
+    card, _ = _history_cases(e, p, first_prints, labels)
+    return card | ({"note": e["note"]} if e.get("note") else {"note": None})
 
 
 def _end(p: Panel, d: pd.Timestamp, spec: dict) -> pd.Timestamp:
@@ -471,30 +618,38 @@ def labels_of(e: dict) -> dict:
             "target_label": target_label(spec) if spec else series_label(e["display"]["series"])}
 
 
-def entry_board(e: dict, entries: list[dict], p: Panel, reg: pd.DataFrame, first_prints=None, labels=None) -> dict:
-    """Tonight's figures for one current entry; `error` holds a short reason if it could not be scored."""
+def entry_board(e: dict, entries: list[dict], p: Panel, reg: pd.DataFrame, first_prints=None, labels=None,
+                row: dict | None = None, live: dict | None = None) -> dict:
+    """Tonight's figures for one current entry; `error` holds a short reason if it could not be scored. `row` is the
+    entry's stored version row (its frozen history), if any; `live` collects what card_links needs."""
     base = {"id": e["id"], "version": e["version"], "kind": e["kind"], **labels_of(e),
             "superseded_count": superseded_count(entries, e), "error": None}
     if e["kind"] != "forward":
+        base |= {"evidence": None, "funds": None}
         try:
             return base | {"reading": reading(e, p)}
         except ERRORS as err:
             return base | {"reading": None, "error": f"{type(err).__name__}: {err}"[:200]}
+    hist = history_block(e, row, p, first_prints, labels)
+    base |= {"history": hist, "funds": funds(e["test_spec"])}
     try:
-        return base | _forward_board(e, p, reg, first_prints, labels)
+        out = base | _forward_board(e, p, reg, first_prints, labels, live)
     except ERRORS as err:
-        return base | {"since_added": None, "triggered_today": None, "due_today": None, "today_reading": None,
-                       "last5": None, "open": None, "regime_today": None,
-                       "error": f"{type(err).__name__}: {err}"[:200]}
+        out = base | {"since_added": None, "triggered_today": None, "due_today": None, "today_reading": None,
+                      "last5": None, "open": None, "regime_today": None,
+                      "error": f"{type(err).__name__}: {err}"[:200]}
+    return out | {"evidence": evidence(hist, out["since_added"])}
 
 
-def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels) -> dict:
+def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels, live: dict | None = None) -> dict:
     spec = e["test_spec"]
     added = pd.Timestamp(e["added"])
     c = history_test.cases(p, spec, labels=labels, first_prints=first_prints)
     after = pd.Series(c.panel.dates > added, index=c.panel.dates)
     since = chain_dates(c, after)                        # a fresh min_gap chain from `added`
-    card = panel_card(c, since, c.known & c.evaluable & after, reg, e, SINCE_LABEL)
+    card = panel_card(c, since, c.known & c.evaluable & after, reg, e, SINCE_LABEL, regime_hits=True)
+    card |= {"sample": "since_added", "since": added.date().isoformat(), **_bounds(card["hits"], card["n"]),
+             **distribution(c, since)}
     last = c.panel.last_date()
     u = units(spec)
     hit = _hit(spec["expect"])
@@ -527,6 +682,12 @@ def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels) -
         today.append({"series": cond["series"], "value": None if pd.isna(val) else round(float(val), 6),
                       "reason": None if pd.notna(val) else _today_reason(cond["series"], last),
                       "carried_from": _carried_from(c.panel, cond["series"]) if pd.notna(val) else None})
+    if live is not None:
+        # The firing whose outcome window takes in today's session (a prior_close window starts the session
+        # before its trigger), or today's own firing: card_links' "target" kind.
+        spanning = [d for d in fired if d == last or (_regime_day(c.panel, d, spec) or d) < last <= _end(c.panel, d, spec)]
+        live[e["id"]] = {"fired": bool(c.mask.iloc[-1]), "today": today,
+                         "opened": spanning[-1].date().isoformat() if spanning else None}
     return {"since_added": card,
             "triggered_today": bool(c.mask.iloc[-1]), "due_today": bool(due),
             "today_reading": today, "last5": rows, "open": open_,
@@ -849,14 +1010,105 @@ def missing_entry(e: dict, reason: str) -> dict:
             "target_label": labels_of(e)["target_label"], "reason": reason}
 
 
+def _need(op: str, v: float) -> str:
+    return {">=": f"{_num(v)} or more", ">": f"more than {_num(v)}", "<=": f"{_num(v)} or less",
+            "<": f"less than {_num(v)}"}[op]
+
+
+def _meets(x: float, op: str, v: float) -> bool:
+    return {">=": x >= v, ">": x > v, "<=": x <= v, "<": x < v}[op]
+
+
+def _short_of(x: float, op: str, v: float) -> str:
+    """x to 2 dp, or to as many more as it takes for the shown value not to meet the threshold."""
+    for d in range(2, 7):
+        if not _meets(round(x, d), op, v):
+            return f"{round(x, d) + 0.0:+.{d}f}"           # + 0.0: a value rounded to zero never shows as -0.00
+    return f"{x:+g}"
+
+
+def _release_reason(spec: dict, sids: list[str], today: list[dict]) -> str | None:
+    """Why a claim whose release came out today did not fire, from today's reading, when the board knows: the
+    surprise size against the threshold, or why there is no size. None if its surprise condition was met."""
+    for cond in spec["conditions"]:
+        sid = cond["series"].partition(":")[2]
+        if not cond["series"].startswith("surprise:") or sid not in sids:
+            continue
+        r = next((t for t in today if t["series"] == cond["series"]), None)
+        if r is None:
+            continue
+        if r["value"] is None:                  # the card lists the release, so not "no release today"
+            return f"{surprises_title(sid)}: no first print stored for today, so the surprise has no size"
+        if not _meets(r["value"], cond["op"], cond["value"]):
+            return (f"{surprises_title(sid)} surprise was {_short_of(r['value'], cond['op'], cond['value'])} typical "
+                    f"surprises; the claim needs {_need(cond['op'], cond['value'])}")
+    return None
+
+
+def release_links(keys: list[str] | None, rows: list[dict], cur: list[dict], live: dict) -> list[dict]:
+    """The principles each of the day's releases tests (the planner, 2026-12-03): `keys` are the event_keys of the
+    pack's in-window releases (boards.release_keys: the cause-candidates rule, so a release after the close or stale
+    is not one), and a claim is listed for key K when its condition is a surprise in one of K's series. Listed fired
+    or not; `reason` says why not, when the board knows. Only scored claims with a frozen history. By release, then
+    claim id."""
+    spec_of = {e["id"]: e["test_spec"] for e in cur if e["kind"] == "forward"}
+    claims = sorted((r for r in rows if r["kind"] == "forward" and r["error"] is None and r.get("history")
+                     and r["id"] in live), key=lambda r: r["id"])
+    out = []
+    for k in dict.fromkeys(keys or []):
+        sids = [s for s, *_ in surprises.RELEASES.get(k, [])]
+        for r in claims:
+            spec, lv = spec_of[r["id"]], live[r["id"]]
+            if any(c["series"].startswith("surprise:") and c["series"].partition(":")[2] in sids
+                   for c in spec["conditions"]):
+                out.append({"claim": r["id"], "key": k, "fired": lv["fired"],
+                            "reason": None if lv["fired"] else _release_reason(spec, sids, lv["today"])})
+    return out
+
+
+def card_links(cards: list[dict] | None, rows: list[dict], live: dict) -> list[dict]:
+    """The day's pack cards tied to claims through the card's own ticker, exactly (the planner, 2026-12-03); nothing
+    matched by theme or name (releases are the day's, in release_links):
+    - "target": the card's ticker is the claim's target and the claim fired today or an earlier firing's window
+      takes in today (`opened`: that firing's date);
+    - "condition": the card's ticker is one of the funds the claim's conditions read and the claim fired today.
+    Only scored claims with a frozen history. By card, then LINK_VIAS order, then claim id."""
+    claims = [r for r in rows if r["kind"] == "forward" and r["error"] is None and r.get("history")
+              and r["id"] in live]
+    out = []
+    for card in cards or []:
+        tk = card.get("ticker")
+        if not tk:
+            continue
+        for r in claims:
+            lv = live[r["id"]]
+            if tk == r["funds"]["target"] and lv["opened"]:
+                out.append({"card": card.get("id"), "claim": r["id"], "via": "target", "key": tk,
+                            "fired": lv["fired"], "opened": lv["opened"]})
+            if tk in r["funds"]["conditions"] and lv["fired"]:
+                out.append({"card": card.get("id"), "claim": r["id"], "via": "condition", "key": tk, "fired": True,
+                            "opened": None})
+    vias = {v: i for i, v in enumerate(LINK_VIAS)}
+    order = {c.get("id"): i for i, c in enumerate(cards or [])}
+    return sorted(out, key=lambda x: (order[x["card"]], vias[x["via"]], x["claim"]))
+
+
 def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labels=None,
-          refused: dict[str, str] | None = None) -> dict:
+          refused: dict[str, str] | None = None, stored: dict | None = None, cards: list[dict] | None = None,
+          releases: list[str] | None = None, release_error: str | None = None) -> dict:
     """The library_board document for the panel's last close. `refused` (id -> reason) lists the entries the
-    freeze guard kept out of library_versions tonight; each appears once in `missing`, with that reason."""
+    freeze guard kept out of library_versions tonight; each appears once in `missing`, with that reason. `stored`
+    is the stored version rows ({(id, version): row}); `cards` the day's pack cards, for card_links; `releases` the
+    event_keys of the day's in-window releases, for release_links; `release_error` the exception type if they could
+    not be read. A link list that cannot be built is null, with its `*_error` the exception type: [] means looked
+    and found none, null could not look; a reading aid never costs the night its board (the planner, 2026-12-03)."""
     cur = current(entries)
     reg = regimes(p)
-    rows = [entry_board(e, entries, p, reg, first_prints, labels) for e in cur]
+    live: dict = {}
+    rows = [entry_board(e, entries, p, reg, first_prints, labels, (stored or {}).get((e["id"], int(e["version"]))),
+                        live) for e in cur]
     scored = [r for r in rows if r["kind"] == "forward" and r["error"] is None]
+    linked = [r for r in rows if r["id"] not in (refused or {})]
     # Only the claims with a frozen history are tested (the planner, 2026-12-02): an entry in `refused` has none
     # tonight, so it is not counted, and with none tested there is no note.
     n = sum(r["id"] not in (refused or {}) for r in scored)
@@ -868,4 +1120,20 @@ def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labe
             "due": [r["id"] for r in scored if r["due_today"]],
             "entries": rows,
             "missing": [missing_entry(e, (refused or {}).get(e["id"]) or r["error"])
-                        for e, r in zip(cur, rows) if (refused or {}).get(e["id"]) or r["error"]]}
+                        for e, r in zip(cur, rows) if (refused or {}).get(e["id"]) or r["error"]],
+            "evidence_rubric": {"history": EVIDENCE_HISTORY, "since_added": EVIDENCE_SINCE, "joiner": EVIDENCE_JOINER,
+                                "text": EVIDENCE_TEXT, "watch_text": WATCH_TEXT},
+            "interval_note": INTERVAL_NOTE, "base_rate_note": BASE_RATE_NOTE,
+            "links_note": LINKS_NOTE,
+            **_links("card_links", lambda: card_links(cards, linked, live)),
+            **_links("release_links", lambda: release_links(releases, linked, cur, live), release_error)}
+
+
+def _links(key: str, build, error: str | None = None) -> dict:
+    """{key: the list, key_error: None}, or {key: None, key_error: the exception type} when it could not be built."""
+    if error is None:
+        try:
+            return {key: build(), f"{key}_error": None}
+        except Exception as e:  # noqa: BLE001 - a link list is a reading aid; the board is written without it
+            error = type(e).__name__
+    return {key: None, f"{key}_error": error}

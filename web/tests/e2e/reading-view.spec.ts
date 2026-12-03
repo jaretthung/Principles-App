@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { practiceOff } from "./practice";
 import fixtures from "../../fixtures/briefs.json" with { type: "json" };
 
 const days = fixtures.briefs.map((b) => ({
@@ -121,6 +122,7 @@ test("details open with the keyboard", async ({ page }) => {
 });
 
 test("a stock card shows where its move came from and what followed similar days", async ({ page }) => {
+  await practiceOff(page); // where the move came from is evidence for the why, which practice mode holds back
   await page.goto("/days/2024-10-11?card=size-acn");
   const card = page.getByTestId("detail-panel");
   await expect(card.getByRole("heading", { name: "Where the move came from" })).toBeVisible();

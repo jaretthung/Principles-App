@@ -1,0 +1,5053 @@
+{
+ "asof": "2025-06-30",
+ "due": [],
+ "entries": [
+  {
+   "due_today": false,
+   "error": null,
+   "id": "cpi_hot_2y_up",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2023-12-21",
+     "date": "2023-12-21",
+     "hit": true,
+     "move": 0.0323,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-03-19",
+     "date": "2024-03-19",
+     "hit": true,
+     "move": 0.0257,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-12-09",
+     "date": "2024-12-09",
+     "hit": true,
+     "move": 0.0039,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-01-07",
+     "date": "2025-01-07",
+     "hit": true,
+     "move": 0.0014,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-06-03",
+     "date": "2025-06-03",
+     "hit": false,
+     "move": -0.0112,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all CPI release days",
+    "base_median": 0.0323,
+    "base_n": 37,
+    "base_rate": 0.8649,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 9,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 9,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 9,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 9,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2023-02-01",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-06-03",
+    "median": null,
+    "n": 9,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "2-year Treasury yield",
+   "theme": {
+    "id": "inflation",
+    "label": "Inflation"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": "no release today",
+     "series": "surprise:CPILFESL",
+     "value": null
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "cpi_hot_spx_down",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2023-12-21",
+     "date": "2023-12-21",
+     "hit": true,
+     "move": -0.9079,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-03-19",
+     "date": "2024-03-19",
+     "hit": false,
+     "move": 1.6304,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-12-09",
+     "date": "2024-12-09",
+     "hit": false,
+     "move": 1.2045,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-01-07",
+     "date": "2025-01-07",
+     "hit": true,
+     "move": -0.6123,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-06-03",
+     "date": "2025-06-03",
+     "hit": true,
+     "move": -1.071,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all CPI release days",
+    "base_median": -0.3667,
+    "base_n": 37,
+    "base_rate": 0.6216,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 9,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 9,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 9,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 9,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2023-02-01",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-06-03",
+    "median": null,
+    "n": 9,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "SPY",
+   "theme": {
+    "id": "inflation",
+    "label": "Inflation"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": "no release today",
+     "series": "surprise:CPILFESL",
+     "value": null
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "payrolls_strong_2y_up",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2024-07-15",
+     "date": "2024-07-15",
+     "hit": true,
+     "move": 0.0163,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-09-11",
+     "date": "2024-09-11",
+     "hit": true,
+     "move": 0.0114,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-11-08",
+     "date": "2024-11-08",
+     "hit": true,
+     "move": 0.0064,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-12-09",
+     "date": "2024-12-09",
+     "hit": true,
+     "move": 0.0039,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-04-04",
+     "date": "2025-04-04",
+     "hit": false,
+     "move": -0.0062,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all jobs report release days",
+    "base_median": 0.0323,
+    "base_n": 37,
+    "base_rate": 0.8649,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 9,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 10,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 10,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 10,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-08-09",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-04-04",
+    "median": null,
+    "n": 10,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "2-year Treasury yield",
+   "theme": {
+    "id": "rates_policy",
+    "label": "Rates and the Fed"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": "no release today",
+     "series": "surprise:PAYEMS",
+     "value": null
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "payrolls_strong_spx",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2024-07-15",
+     "date": "2024-07-15",
+     "hit": false,
+     "move": -0.572,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-09-11",
+     "date": "2024-09-11",
+     "hit": false,
+     "move": -0.3667,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-11-08",
+     "date": "2024-11-08",
+     "hit": false,
+     "move": -2.8546,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-12-09",
+     "date": "2024-12-09",
+     "hit": true,
+     "move": 1.2045,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-04-04",
+     "date": "2025-04-04",
+     "hit": true,
+     "move": 0.7133,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all jobs report release days",
+    "base_median": -0.3667,
+    "base_n": 37,
+    "base_rate": 0.3784,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 9,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 10,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 10,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 10,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-08-09",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-04-04",
+    "median": null,
+    "n": 10,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "SPY",
+   "theme": {
+    "id": "equity_leadership",
+    "label": "Equity leadership"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": "no release today",
+     "series": "surprise:PAYEMS",
+     "value": null
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "claims_up_2y_down",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2025-01-09",
+     "date": "2025-01-09",
+     "hit": false,
+     "move": 0.0011,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-02-27",
+     "date": "2025-02-27",
+     "hit": true,
+     "move": -0.0031,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-03-20",
+     "date": "2025-03-20",
+     "hit": true,
+     "move": -0.0049,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-05-22",
+     "date": "2025-05-22",
+     "hit": true,
+     "move": -0.0102,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-06-12",
+     "date": "2025-06-12",
+     "hit": true,
+     "move": -0.012,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all jobless claims release days",
+    "base_median": 0.0316,
+    "base_n": 156,
+    "base_rate": 0.1474,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": 0.0606,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": 0.0381,
+       "n": 33,
+       "too_few": false
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 5,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": 0.1053,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": 0.0374,
+       "n": 38,
+       "too_few": false
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": 0.1053,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": 0.0374,
+       "n": 38,
+       "too_few": false
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": 0.1053,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": 0.0374,
+       "n": 38,
+       "too_few": false
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-07-21",
+    "hit_rate": 0.1053,
+    "hits": 4,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-06-12",
+    "median": 0.0374,
+    "n": 38,
+    "p25": 0.0136,
+    "p75": 0.0503,
+    "p_value_vs_base": 0.8315,
+    "too_few": false,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "2-year Treasury yield",
+   "theme": {
+    "id": "rates_policy",
+    "label": "Rates and the Fed"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": "no release today",
+     "series": "surprise:ICSA",
+     "value": null
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "retail_weak_xly_under",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2023-12-21",
+     "date": "2023-12-21",
+     "hit": false,
+     "move": 1.0375,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-03-19",
+     "date": "2024-03-19",
+     "hit": true,
+     "move": -0.0249,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-08-13",
+     "date": "2024-08-13",
+     "hit": true,
+     "move": -1.1768,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-12-09",
+     "date": "2024-12-09",
+     "hit": true,
+     "move": -0.2644,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-01-07",
+     "date": "2025-01-07",
+     "hit": false,
+     "move": 0.4135,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all retail sales release days",
+    "base_median": -0.0205,
+    "base_n": 37,
+    "base_rate": 0.5405,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 11,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 11,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 11,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 11,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-07-11",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-01-07",
+    "median": null,
+    "n": 11,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "XLY vs SPY",
+   "theme": {
+    "id": "equity_leadership",
+    "label": "Equity leadership"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": "no release today",
+     "series": "surprise:RSAFS",
+     "value": null
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "real_yields_up_gold_down",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2022-12-19",
+     "date": "2022-11-21",
+     "hit": false,
+     "move": 1.4385,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2023-04-26",
+     "date": "2023-03-29",
+     "hit": false,
+     "move": 0.4964,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-02-01",
+     "date": "2024-01-04",
+     "hit": true,
+     "move": -3.4659,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-08-01",
+     "date": "2024-07-04",
+     "hit": true,
+     "move": -1.8313,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-12-02",
+     "date": "2024-11-04",
+     "hit": false,
+     "move": 5.5193,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": 0.2291,
+    "base_n": 762,
+    "base_rate": 0.4724,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 5,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 5,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 5,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 5,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-11-21",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2024-11-04",
+    "median": null,
+    "n": 5,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "GLD",
+   "theme": {
+    "id": "rates_policy",
+    "label": "Rates and the Fed"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "macro_chg_20d_bp:DFII10",
+     "value": 11.54826
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "real_yields_up_igv_under",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2022-12-19",
+     "date": "2022-11-21",
+     "hit": false,
+     "move": 2.2816,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2023-04-26",
+     "date": "2023-03-29",
+     "hit": false,
+     "move": 0.344,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-02-01",
+     "date": "2024-01-04",
+     "hit": true,
+     "move": -1.0226,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-08-01",
+     "date": "2024-07-04",
+     "hit": true,
+     "move": -1.662,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-12-02",
+     "date": "2024-11-04",
+     "hit": false,
+     "move": 3.4495,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": 1.3821,
+    "base_n": 762,
+    "base_rate": 0.3176,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 5,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 5,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 5,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 5,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-11-21",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2024-11-04",
+    "median": null,
+    "n": 5,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "IGV vs SPY",
+   "theme": {
+    "id": "rates_policy",
+    "label": "Rates and the Fed"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "macro_chg_20d_bp:DFII10",
+     "value": 11.54826
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "dollar_up_gold_down",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2018-04-11",
+     "date": "2018-03-14",
+     "hit": true,
+     "move": -0.9607,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2019-11-04",
+     "date": "2019-10-07",
+     "hit": false,
+     "move": 11.5426,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2022-11-09",
+     "date": "2022-10-12",
+     "hit": false,
+     "move": 1.206,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2023-08-08",
+     "date": "2023-07-11",
+     "hit": true,
+     "move": -1.923,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-03-15",
+     "date": "2024-02-16",
+     "hit": false,
+     "move": 10.3537,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": 0.2291,
+    "base_n": 762,
+    "base_rate": 0.4724,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-10-12",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2024-02-16",
+    "median": null,
+    "n": 3,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "GLD",
+   "theme": {
+    "id": "dollar_commodities",
+    "label": "Dollar and commodities"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "return_20d:UUP",
+     "value": 0.008447
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "dollar_up_commodities_down",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2018-04-11",
+     "date": "2018-03-14",
+     "hit": true,
+     "move": -0.7561,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2019-11-04",
+     "date": "2019-10-07",
+     "hit": true,
+     "move": -3.1453,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2022-11-09",
+     "date": "2022-10-12",
+     "hit": false,
+     "move": 0.8923,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2023-08-08",
+     "date": "2023-07-11",
+     "hit": false,
+     "move": 6.1798,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-03-15",
+     "date": "2024-02-16",
+     "hit": false,
+     "move": 1.364,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": 0.312,
+    "base_n": 762,
+    "base_rate": 0.4816,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-10-12",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2024-02-16",
+    "median": null,
+    "n": 3,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "DBA",
+   "theme": {
+    "id": "dollar_commodities",
+    "label": "Dollar and commodities"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "return_20d:UUP",
+     "value": 0.008447
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "oil_up_energy_over",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2024-05-23",
+     "date": "2024-04-25",
+     "hit": false,
+     "move": -2.1775,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-06-26",
+     "date": "2024-05-29",
+     "hit": true,
+     "move": 8.3377,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-08-02",
+     "date": "2024-07-05",
+     "hit": true,
+     "move": 8.044,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-09-27",
+     "date": "2024-08-30",
+     "hit": true,
+     "move": 1.5872,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-06-24",
+     "date": "2025-05-27",
+     "hit": false,
+     "move": -2.1474,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": 0.6147,
+    "base_n": 762,
+    "base_rate": 0.5997,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 6,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 7,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 7,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 7,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-08-29",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-05-27",
+    "median": null,
+    "n": 7,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "XLE vs SPY",
+   "theme": {
+    "id": "dollar_commodities",
+    "label": "Dollar and commodities"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "return_20d:USO",
+     "value": -0.001361
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "oil_up_breakevens_up",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2024-05-23",
+     "date": "2024-04-25",
+     "hit": false,
+     "move": -1.204,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-06-26",
+     "date": "2024-05-29",
+     "hit": false,
+     "move": -4.372,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-08-02",
+     "date": "2024-07-05",
+     "hit": true,
+     "move": 1.6417,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-09-27",
+     "date": "2024-08-30",
+     "hit": true,
+     "move": 7.3489,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-06-24",
+     "date": "2025-05-27",
+     "hit": true,
+     "move": 0.5542,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": 1.0253,
+    "base_n": 762,
+    "base_rate": 0.5945,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 6,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 7,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 7,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 7,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-08-29",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-05-27",
+    "median": null,
+    "n": 7,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "10-year breakeven inflation",
+   "theme": {
+    "id": "inflation",
+    "label": "Inflation"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "return_20d:USO",
+     "value": -0.001361
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "oil_up_airlines_under",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2024-05-23",
+     "date": "2024-04-25",
+     "hit": false,
+     "move": 3.7036,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-06-26",
+     "date": "2024-05-29",
+     "hit": false,
+     "move": 2.0766,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-08-02",
+     "date": "2024-07-05",
+     "hit": false,
+     "move": 11.1729,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-09-27",
+     "date": "2024-08-30",
+     "hit": false,
+     "move": 8.5587,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-06-24",
+     "date": "2025-05-27",
+     "hit": false,
+     "move": 5.2166,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": 0.028,
+    "base_n": 762,
+    "base_rate": 0.4974,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 6,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 7,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 7,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 7,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-08-29",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-05-27",
+    "median": null,
+    "n": 7,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "JETS vs SPY",
+   "theme": {
+    "id": "dollar_commodities",
+    "label": "Dollar and commodities"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "return_20d:USO",
+     "value": -0.001361
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "steeper_banks_over",
+   "kind": "forward",
+   "last5": [],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": -0.6199,
+    "base_n": 762,
+    "base_rate": 0.4541,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": null,
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": null,
+    "median": null,
+    "n": 0,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "KRE vs SPY",
+   "theme": {
+    "id": "rates_policy",
+    "label": "Rates and the Fed"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "feature:curve_chg_20d_bp",
+     "value": 0.245461
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "credit_widening_smallcaps_under",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2021-05-31",
+     "date": "2021-05-24",
+     "hit": false,
+     "move": 0.773,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2021-06-08",
+     "date": "2021-06-01",
+     "hit": true,
+     "move": -1.1278,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2022-12-29",
+     "date": "2022-12-22",
+     "hit": false,
+     "move": 0.4788,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2023-12-20",
+     "date": "2023-12-13",
+     "hit": false,
+     "move": 0.8112,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2023-12-27",
+     "date": "2023-12-20",
+     "hit": false,
+     "move": 0.9005,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": 0.1849,
+    "base_n": 777,
+    "base_rate": 0.4324,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-12-22",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2023-12-20",
+    "median": null,
+    "n": 3,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "IWM vs SPY",
+   "theme": {
+    "id": "credit",
+    "label": "Credit"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "ratio_chg_20d:HYG/IEF",
+     "value": -0.017162
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "y10_drop_homebuilders_over",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2015-02-03",
+     "date": "2015-01-06",
+     "hit": false,
+     "move": -1.6547,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2018-10-24",
+     "date": "2018-09-26",
+     "hit": true,
+     "move": 8.8569,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2019-09-03",
+     "date": "2019-08-06",
+     "hit": false,
+     "move": -8.8283,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2020-02-27",
+     "date": "2020-01-30",
+     "hit": false,
+     "move": -12.0802,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2020-08-10",
+     "date": "2020-07-13",
+     "hit": true,
+     "move": 2.1485,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": 0.0965,
+    "base_n": 762,
+    "base_rate": 0.5131,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": null,
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": null,
+    "median": null,
+    "n": 0,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "XHB vs SPY",
+   "theme": {
+    "id": "rates_policy",
+    "label": "Rates and the Fed"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "feature:y10_chg_20d_bp",
+     "value": 0.0
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "y10_drop_utilities_over",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2015-02-03",
+     "date": "2015-01-06",
+     "hit": false,
+     "move": -1.553,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2018-10-24",
+     "date": "2018-09-26",
+     "hit": false,
+     "move": -1.5387,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2019-09-03",
+     "date": "2019-08-06",
+     "hit": true,
+     "move": 0.1751,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2020-02-27",
+     "date": "2020-01-30",
+     "hit": true,
+     "move": 0.3179,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2020-08-10",
+     "date": "2020-07-13",
+     "hit": true,
+     "move": 0.5122,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": 0.7703,
+    "base_n": 762,
+    "base_rate": 0.6378,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": null,
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": null,
+    "median": null,
+    "n": 0,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "XLU vs SPY",
+   "theme": {
+    "id": "rates_policy",
+    "label": "Rates and the Fed"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "feature:y10_chg_20d_bp",
+     "value": 0.0
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "copper_gold_up_10y_up",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2024-10-21",
+     "date": "2024-09-23",
+     "hit": false,
+     "move": 0.0,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-12-05",
+     "date": "2024-11-07",
+     "hit": false,
+     "move": 0.0,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-01-21",
+     "date": "2024-12-24",
+     "hit": false,
+     "move": 0.0,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-03-20",
+     "date": "2025-02-20",
+     "hit": false,
+     "move": 0.0,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-04-25",
+     "date": "2025-03-28",
+     "hit": false,
+     "move": 0.0,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": 0.0,
+    "base_n": 762,
+    "base_rate": 0.0092,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 13,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 16,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 16,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 16,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-07-01",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-03-28",
+    "median": null,
+    "n": 16,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "10-year Treasury yield",
+   "theme": {
+    "id": "dollar_commodities",
+    "label": "Dollar and commodities"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "ratio_chg_20d:CPER/GLD",
+     "value": -0.038556
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "vix_spike_rebound_5",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2020-02-03",
+     "date": "2020-01-27",
+     "hit": true,
+     "move": 3.0025,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-05-30",
+     "date": "2025-05-23",
+     "hit": false,
+     "move": -1.2479,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": -0.0404,
+    "base_n": 777,
+    "base_rate": 0.4865,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2025-05-23",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-05-23",
+    "median": null,
+    "n": 1,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "SPY",
+   "theme": {
+    "id": "volatility",
+    "label": "Volatility"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "macro:VIXCLS",
+     "value": 44.429949
+    },
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "feature:vix_chg_1d",
+     "value": 0.058989
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "vix_spike_rebound_20",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2020-02-24",
+     "date": "2020-01-27",
+     "hit": true,
+     "move": 12.6233,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-06-20",
+     "date": "2025-05-23",
+     "hit": true,
+     "move": 2.2432,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": -0.4781,
+    "base_n": 762,
+    "base_rate": 0.4541,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2025-05-23",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-05-23",
+    "median": null,
+    "n": 1,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "SPY",
+   "theme": {
+    "id": "volatility",
+    "label": "Volatility"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "macro:VIXCLS",
+     "value": 44.429949
+    },
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "feature:vix_chg_1d",
+     "value": 0.058989
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "cyclicals_fading_spx_weak",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2022-03-03",
+     "date": "2022-02-03",
+     "hit": false,
+     "move": 2.4723,
+     "panel": "history",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2022-11-14",
+     "date": "2022-10-17",
+     "hit": false,
+     "move": 3.2594,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-01-05",
+     "date": "2023-12-08",
+     "hit": false,
+     "move": 4.7057,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-05-05",
+     "date": "2025-04-07",
+     "hit": false,
+     "move": 9.702,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-06-11",
+     "date": "2025-05-14",
+     "hit": false,
+     "move": 2.1731,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": -0.4781,
+    "base_n": 762,
+    "base_rate": 0.5459,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 3,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 4,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 4,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 4,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-10-17",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-05-14",
+    "median": null,
+    "n": 4,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "SPY",
+   "theme": {
+    "id": "equity_leadership",
+    "label": "Equity leadership"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "ratio_chg_20d:XLY/XLP",
+     "value": -0.028854
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "due_today": false,
+   "error": null,
+   "id": "semis_lagging_spx",
+   "kind": "forward",
+   "last5": [
+    {
+     "closes": "2024-04-10",
+     "date": "2024-03-13",
+     "hit": false,
+     "move": 2.8159,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-05-17",
+     "date": "2024-04-19",
+     "hit": false,
+     "move": 3.7018,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-09-03",
+     "date": "2024-08-06",
+     "hit": true,
+     "move": -3.3814,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2024-10-02",
+     "date": "2024-09-04",
+     "hit": true,
+     "move": -1.4098,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    },
+    {
+     "closes": "2025-04-10",
+     "date": "2025-03-13",
+     "hit": false,
+     "move": 6.28,
+     "panel": "since_added",
+     "reason": null,
+     "state": "scored"
+    }
+   ],
+   "open": [],
+   "regime_today": {
+    "credit": {
+     "detail": "credit tight (HYG/IEF above its 1-year median)",
+     "id": "credit_tight",
+     "label": "credit tight"
+    },
+    "curve": {
+     "detail": "curve not inverted",
+     "id": "normal",
+     "label": "curve not inverted"
+    },
+    "inflation": {
+     "detail": "10-year breakeven at or below 2.5%",
+     "id": "breakeven_at_or_below_2_5",
+     "label": "breakeven 2.5% or below"
+    },
+    "policy": {
+     "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+     "id": "hikes_priced",
+     "label": "hikes priced"
+    }
+   },
+   "since_added": {
+    "asof": "2025-06-30",
+    "base_label": "all sessions with data",
+    "base_median": -0.4781,
+    "base_n": 762,
+    "base_rate": 0.5459,
+    "by_regime": {
+     "credit": [
+      {
+       "detail": "credit tight (HYG/IEF above its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_tight",
+       "label": "credit tight",
+       "median": null,
+       "n": 7,
+       "too_few": true
+      },
+      {
+       "detail": "credit wide (HYG/IEF at or below its 1-year median)",
+       "hit_rate": null,
+       "id": "credit_wide",
+       "label": "credit wide",
+       "median": null,
+       "n": 1,
+       "too_few": true
+      }
+     ],
+     "curve": [
+      {
+       "detail": "curve inverted (10-year below 2-year)",
+       "hit_rate": null,
+       "id": "inverted",
+       "label": "curve inverted",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "curve not inverted",
+       "hit_rate": null,
+       "id": "normal",
+       "label": "curve not inverted",
+       "median": null,
+       "n": 8,
+       "too_few": true
+      }
+     ],
+     "inflation": [
+      {
+       "detail": "10-year breakeven above 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_above_2_5",
+       "label": "breakeven above 2.5%",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "10-year breakeven at or below 2.5%",
+       "hit_rate": null,
+       "id": "breakeven_at_or_below_2_5",
+       "label": "breakeven 2.5% or below",
+       "median": null,
+       "n": 8,
+       "too_few": true
+      }
+     ],
+     "policy": [
+      {
+       "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "hikes_priced",
+       "label": "hikes priced",
+       "median": null,
+       "n": 8,
+       "too_few": true
+      },
+      {
+       "detail": "no move priced (2-year within 0.25 of the funds target mid)",
+       "hit_rate": null,
+       "id": "flat",
+       "label": "no move priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      },
+      {
+       "detail": "cuts priced (2-year below the funds target mid by more than 0.25)",
+       "hit_rate": null,
+       "id": "cuts_priced",
+       "label": "cuts priced",
+       "median": null,
+       "n": 0,
+       "too_few": true
+      }
+     ]
+    },
+    "first_case": "2022-10-06",
+    "hit_rate": null,
+    "hits": null,
+    "label": "Since added (out of sample)",
+    "last_case": "2025-03-13",
+    "median": null,
+    "n": 8,
+    "p25": null,
+    "p75": null,
+    "p_value_vs_base": null,
+    "too_few": true,
+    "unscored": []
+   },
+   "superseded_count": 0,
+   "target_label": "SPY",
+   "theme": {
+    "id": "equity_leadership",
+    "label": "Equity leadership"
+   },
+   "today_reading": [
+    {
+     "carried_from": null,
+     "reason": null,
+     "series": "ratio_chg_20d:SMH/SPY",
+     "value": 0.004352
+    }
+   ],
+   "triggered_today": false,
+   "version": 1
+  },
+  {
+   "error": null,
+   "id": "stock_bond_corr",
+   "kind": "tracker",
+   "reading": {
+    "asof": "2025-06-30",
+    "history_1y": [
+     {
+      "date": "2024-07-16",
+      "value": -0.0074
+     },
+     {
+      "date": "2024-07-23",
+      "value": -0.0051
+     },
+     {
+      "date": "2024-07-30",
+      "value": 0.0086
+     },
+     {
+      "date": "2024-08-06",
+      "value": 0.0066
+     },
+     {
+      "date": "2024-08-13",
+      "value": 0.0343
+     },
+     {
+      "date": "2024-08-20",
+      "value": 0.0757
+     },
+     {
+      "date": "2024-08-27",
+      "value": 0.2033
+     },
+     {
+      "date": "2024-09-03",
+      "value": 0.1655
+     },
+     {
+      "date": "2024-09-10",
+      "value": 0.1692
+     },
+     {
+      "date": "2024-09-17",
+      "value": 0.137
+     },
+     {
+      "date": "2024-09-24",
+      "value": 0.0269
+     },
+     {
+      "date": "2024-10-01",
+      "value": 0.0126
+     },
+     {
+      "date": "2024-10-08",
+      "value": -0.3498
+     },
+     {
+      "date": "2024-10-15",
+      "value": -0.4053
+     },
+     {
+      "date": "2024-10-22",
+      "value": -0.4066
+     },
+     {
+      "date": "2024-10-29",
+      "value": -0.3725
+     },
+     {
+      "date": "2024-11-05",
+      "value": -0.389
+     },
+     {
+      "date": "2024-11-12",
+      "value": -0.4632
+     },
+     {
+      "date": "2024-11-19",
+      "value": -0.4944
+     },
+     {
+      "date": "2024-11-26",
+      "value": -0.5281
+     },
+     {
+      "date": "2024-12-03",
+      "value": -0.5724
+     },
+     {
+      "date": "2024-12-10",
+      "value": -0.6029
+     },
+     {
+      "date": "2024-12-17",
+      "value": -0.6034
+     },
+     {
+      "date": "2024-12-24",
+      "value": -0.59
+     },
+     {
+      "date": "2024-12-31",
+      "value": -0.5785
+     },
+     {
+      "date": "2025-01-07",
+      "value": -0.5547
+     },
+     {
+      "date": "2025-01-14",
+      "value": -0.5389
+     },
+     {
+      "date": "2025-01-21",
+      "value": -0.5868
+     },
+     {
+      "date": "2025-01-28",
+      "value": -0.5812
+     },
+     {
+      "date": "2025-02-04",
+      "value": -0.5139
+     },
+     {
+      "date": "2025-02-11",
+      "value": -0.5109
+     },
+     {
+      "date": "2025-02-18",
+      "value": -0.4596
+     },
+     {
+      "date": "2025-02-25",
+      "value": -0.358
+     },
+     {
+      "date": "2025-03-04",
+      "value": -0.4474
+     },
+     {
+      "date": "2025-03-11",
+      "value": -0.4486
+     },
+     {
+      "date": "2025-03-18",
+      "value": -0.5079
+     },
+     {
+      "date": "2025-03-25",
+      "value": -0.5162
+     },
+     {
+      "date": "2025-04-01",
+      "value": -0.5573
+     },
+     {
+      "date": "2025-04-08",
+      "value": -0.6173
+     },
+     {
+      "date": "2025-04-15",
+      "value": -0.6743
+     },
+     {
+      "date": "2025-04-22",
+      "value": -0.6238
+     },
+     {
+      "date": "2025-04-29",
+      "value": -0.6285
+     },
+     {
+      "date": "2025-05-06",
+      "value": -0.6057
+     },
+     {
+      "date": "2025-05-13",
+      "value": -0.6367
+     },
+     {
+      "date": "2025-05-20",
+      "value": -0.6861
+     },
+     {
+      "date": "2025-05-27",
+      "value": -0.7383
+     },
+     {
+      "date": "2025-06-03",
+      "value": -0.739
+     },
+     {
+      "date": "2025-06-10",
+      "value": -0.739
+     },
+     {
+      "date": "2025-06-17",
+      "value": -0.7608
+     },
+     {
+      "date": "2025-06-24",
+      "value": -0.7559
+     }
+    ],
+    "note": null,
+    "reason": null,
+    "series": "feature:stock_bond_corr_60d",
+    "stale": false,
+    "units": null,
+    "value": -0.7568,
+    "with": {
+     "asof": "2025-06-30",
+     "series": "macro:T10YIE",
+     "stale": false,
+     "units": "%",
+     "value": 1.8075
+    }
+   },
+   "superseded_count": 0,
+   "target_label": "the 60-session stock-bond correlation",
+   "theme": {
+    "id": "inflation",
+    "label": "Inflation"
+   },
+   "version": 1
+  },
+  {
+   "error": null,
+   "id": "curve_inversion_recession",
+   "kind": "slow",
+   "reading": {
+    "asof": "2025-06-30",
+    "days_inverted_last_250": 0,
+    "history_1y": [
+     {
+      "date": "2024-07-16",
+      "value": 0.811
+     },
+     {
+      "date": "2024-07-23",
+      "value": 0.8102
+     },
+     {
+      "date": "2024-07-30",
+      "value": 0.8095
+     },
+     {
+      "date": "2024-08-06",
+      "value": 0.8087
+     },
+     {
+      "date": "2024-08-13",
+      "value": 0.808
+     },
+     {
+      "date": "2024-08-20",
+      "value": 0.8074
+     },
+     {
+      "date": "2024-08-27",
+      "value": 0.8067
+     },
+     {
+      "date": "2024-09-03",
+      "value": 0.8061
+     },
+     {
+      "date": "2024-09-10",
+      "value": 0.8055
+     },
+     {
+      "date": "2024-09-17",
+      "value": 0.805
+     },
+     {
+      "date": "2024-09-24",
+      "value": 0.8044
+     },
+     {
+      "date": "2024-10-01",
+      "value": 0.8039
+     },
+     {
+      "date": "2024-10-08",
+      "value": 0.8035
+     },
+     {
+      "date": "2024-10-15",
+      "value": 0.803
+     },
+     {
+      "date": "2024-10-22",
+      "value": 0.8026
+     },
+     {
+      "date": "2024-10-29",
+      "value": 0.8022
+     },
+     {
+      "date": "2024-11-05",
+      "value": 0.8019
+     },
+     {
+      "date": "2024-11-12",
+      "value": 0.8016
+     },
+     {
+      "date": "2024-11-19",
+      "value": 0.8013
+     },
+     {
+      "date": "2024-11-26",
+      "value": 0.801
+     },
+     {
+      "date": "2024-12-03",
+      "value": 0.8008
+     },
+     {
+      "date": "2024-12-10",
+      "value": 0.8006
+     },
+     {
+      "date": "2024-12-17",
+      "value": 0.8004
+     },
+     {
+      "date": "2024-12-24",
+      "value": 0.8003
+     },
+     {
+      "date": "2024-12-31",
+      "value": 0.8002
+     },
+     {
+      "date": "2025-01-07",
+      "value": 0.8001
+     },
+     {
+      "date": "2025-01-14",
+      "value": 0.8
+     },
+     {
+      "date": "2025-01-21",
+      "value": 0.8
+     },
+     {
+      "date": "2025-01-28",
+      "value": 0.8
+     },
+     {
+      "date": "2025-02-04",
+      "value": 0.8
+     },
+     {
+      "date": "2025-02-11",
+      "value": 0.8001
+     },
+     {
+      "date": "2025-02-18",
+      "value": 0.8002
+     },
+     {
+      "date": "2025-02-25",
+      "value": 0.8003
+     },
+     {
+      "date": "2025-03-04",
+      "value": 0.8005
+     },
+     {
+      "date": "2025-03-11",
+      "value": 0.8007
+     },
+     {
+      "date": "2025-03-18",
+      "value": 0.8009
+     },
+     {
+      "date": "2025-03-25",
+      "value": 0.8012
+     },
+     {
+      "date": "2025-04-01",
+      "value": 0.8014
+     },
+     {
+      "date": "2025-04-08",
+      "value": 0.8017
+     },
+     {
+      "date": "2025-04-15",
+      "value": 0.8021
+     },
+     {
+      "date": "2025-04-22",
+      "value": 0.8025
+     },
+     {
+      "date": "2025-04-29",
+      "value": 0.8029
+     },
+     {
+      "date": "2025-05-06",
+      "value": 0.8033
+     },
+     {
+      "date": "2025-05-13",
+      "value": 0.8037
+     },
+     {
+      "date": "2025-05-20",
+      "value": 0.8042
+     },
+     {
+      "date": "2025-05-27",
+      "value": 0.8047
+     },
+     {
+      "date": "2025-06-03",
+      "value": 0.8053
+     },
+     {
+      "date": "2025-06-10",
+      "value": 0.8059
+     },
+     {
+      "date": "2025-06-17",
+      "value": 0.8065
+     },
+     {
+      "date": "2025-06-24",
+      "value": 0.8071
+     }
+    ],
+    "note": "Cannot be scored on our history: about 4 recessions since 1990.",
+    "reason": null,
+    "series": "macro:T10Y3M",
+    "stale": false,
+    "units": "pp",
+    "value": 0.8076
+   },
+   "superseded_count": 0,
+   "target_label": "10-year minus 3-month Treasury spread",
+   "theme": {
+    "id": "rates_policy",
+    "label": "Rates and the Fed"
+   },
+   "version": 1
+  },
+  {
+   "error": null,
+   "id": "sahm_rule",
+   "kind": "slow",
+   "reading": {
+    "asof": "2025-06-30",
+    "history_1y": [
+     {
+      "date": "2024-07-16",
+      "value": -0.03
+     },
+     {
+      "date": "2024-07-23",
+      "value": -0.06
+     },
+     {
+      "date": "2024-07-30",
+      "value": 0.01
+     },
+     {
+      "date": "2024-08-06",
+      "value": 0.01
+     },
+     {
+      "date": "2024-08-13",
+      "value": 0.03
+     },
+     {
+      "date": "2024-08-20",
+      "value": 0.04
+     },
+     {
+      "date": "2024-08-27",
+      "value": 0.07
+     },
+     {
+      "date": "2024-09-03",
+      "value": 0.05
+     },
+     {
+      "date": "2024-09-10",
+      "value": 0.02
+     },
+     {
+      "date": "2024-09-17",
+      "value": -0.02
+     },
+     {
+      "date": "2024-09-24",
+      "value": -0.04
+     },
+     {
+      "date": "2024-10-01",
+      "value": -0.04
+     },
+     {
+      "date": "2024-10-08",
+      "value": -0.06
+     },
+     {
+      "date": "2024-10-15",
+      "value": -0.07
+     },
+     {
+      "date": "2024-10-22",
+      "value": -0.13
+     },
+     {
+      "date": "2024-10-29",
+      "value": -0.15
+     },
+     {
+      "date": "2024-11-05",
+      "value": -0.15
+     },
+     {
+      "date": "2024-11-12",
+      "value": -0.19
+     },
+     {
+      "date": "2024-11-19",
+      "value": -0.2
+     },
+     {
+      "date": "2024-11-26",
+      "value": -0.15
+     },
+     {
+      "date": "2024-12-03",
+      "value": -0.16
+     },
+     {
+      "date": "2024-12-10",
+      "value": -0.16
+     },
+     {
+      "date": "2024-12-17",
+      "value": -0.14
+     },
+     {
+      "date": "2024-12-24",
+      "value": -0.13
+     },
+     {
+      "date": "2024-12-31",
+      "value": -0.08
+     },
+     {
+      "date": "2025-01-07",
+      "value": -0.09
+     },
+     {
+      "date": "2025-01-14",
+      "value": -0.09
+     },
+     {
+      "date": "2025-01-21",
+      "value": -0.12
+     },
+     {
+      "date": "2025-01-28",
+      "value": -0.1
+     },
+     {
+      "date": "2025-02-04",
+      "value": -0.11
+     },
+     {
+      "date": "2025-02-11",
+      "value": -0.13
+     },
+     {
+      "date": "2025-02-18",
+      "value": -0.13
+     },
+     {
+      "date": "2025-02-25",
+      "value": -0.12
+     },
+     {
+      "date": "2025-03-04",
+      "value": -0.09
+     },
+     {
+      "date": "2025-03-11",
+      "value": -0.08
+     },
+     {
+      "date": "2025-03-18",
+      "value": -0.13
+     },
+     {
+      "date": "2025-03-25",
+      "value": -0.12
+     },
+     {
+      "date": "2025-04-01",
+      "value": -0.15
+     },
+     {
+      "date": "2025-04-08",
+      "value": -0.14
+     },
+     {
+      "date": "2025-04-15",
+      "value": -0.13
+     },
+     {
+      "date": "2025-04-22",
+      "value": -0.12
+     },
+     {
+      "date": "2025-04-29",
+      "value": -0.15
+     },
+     {
+      "date": "2025-05-06",
+      "value": -0.13
+     },
+     {
+      "date": "2025-05-13",
+      "value": -0.11
+     },
+     {
+      "date": "2025-05-20",
+      "value": -0.08
+     },
+     {
+      "date": "2025-05-27",
+      "value": -0.05
+     },
+     {
+      "date": "2025-06-03",
+      "value": -0.07
+     },
+     {
+      "date": "2025-06-10",
+      "value": -0.1
+     },
+     {
+      "date": "2025-06-17",
+      "value": -0.11
+     },
+     {
+      "date": "2025-06-24",
+      "value": -0.11
+     }
+    ],
+    "note": "Cannot be scored on our history: about 4 recessions since 1990.",
+    "reason": null,
+    "series": "macro:SAHMREALTIME",
+    "stale": false,
+    "units": "pp",
+    "value": -0.12
+   },
+   "superseded_count": 0,
+   "target_label": "Sahm rule recession indicator",
+   "theme": {
+    "id": "rates_policy",
+    "label": "Rates and the Fed"
+   },
+   "version": 1
+  }
+ ],
+ "missing": [
+  {
+   "id": "claims_up_2y_down",
+   "reason": "history not frozen yet",
+   "statement": "Initial jobless claims well above their recent level pull the 2-year Treasury yield down on the day.",
+   "target_label": "2-year Treasury yield",
+   "theme": "rates_policy"
+  }
+ ],
+ "multiple_testing_note": "21 claims are tested here; at a 5% threshold about 1 would look significant by chance.",
+ "pack_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "triggered": [],
+ "triggered_note": "fired (may not count as a new case)",
+ "version": "library/1"
+}

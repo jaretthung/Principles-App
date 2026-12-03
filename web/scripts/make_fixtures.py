@@ -31,6 +31,9 @@ V5_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "rendered-briefs-v5.
 # The Principles page: library_versions rows and the library_board row for the latest fixture brief's day and
 # pack_hash (analyst/schema/library_and_sectors.md, C.1).
 LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library.json"
+# A library/2 board with every kind of link (mca.library_sample.links_example, the tests' own): synthetic market and
+# made-up cards, for the page's link tests. Not tied to any brief.
+LIBRARY_LINKS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library-links-synthetic.json"
 # The Industries & commodities page: the industry_board row for the latest fixture brief's day and pack_hash
 # (analyst/schema/library_and_sectors.md, C.2).
 INDUSTRIES_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "industries.json"
@@ -52,7 +55,7 @@ def library_example(latest: dict) -> dict:
     front end reads the board whose pack_hash equals the day's current briefs.pack_hash)."""
     import pandas as pd
 
-    from mca import library
+    from mca import boards, library
     from mca.library_sample import SAMPLE_ADDED, sample_entries, sample_first_prints, sample_panel
 
     from dataclasses import replace
@@ -77,14 +80,29 @@ def library_example(latest: dict) -> dict:
     board_fps = dict(fps, ICSA=pd.concat([rel[rel["released"] < day], pd.DataFrame(
         {"observed": [day - pd.Timedelta(days=5)], "released": [day], "value": [rel["value"].max() * 2]})],
         ignore_index=True))
+    stored = {(v["id"], v["version"]): json.loads(json.dumps(v, default=str)) for v in versions}
     board = library.board(entries, replace(p, macro=macro).asof(day), latest["pack_hash"], board_fps,
-                          refused=refused)
+                          refused=refused, stored=stored, cards=(latest.get("data_pack") or {}).get("cards"),
+                          releases=boards.release_keys(latest.get("data_pack") or {}))
     return {"synthetic": True,
             "note": f"Synthetic market; `added` moved to {SAMPLE_ADDED}. Nothing here describes real markets.",
             "library_versions": versions, "library_board": [{"date": latest["date"],
                                                               "pack_hash": latest["pack_hash"],
                                                               "version": library.VERSION, "board": board,
                                                               "computed_at": f"{latest['date']}T22:41:07Z"}]}
+
+
+def library_links_example() -> dict:
+    """mca.library_sample.links_example's board: card_links of both kinds (a target fired today, a target whose window
+    opened sessions earlier, condition links) and release_links fired and not fired, with the reason."""
+    from mca.library_sample import links_example
+
+    ex = links_example()
+    return {"synthetic": True,
+            "note": ("Synthetic market and made-up cards (synthetic-spy, -xle, -uso, -gld) and releases, built by "
+                     "mca.library_sample.links_example for the page's link tests. Not tied to any brief; nothing here "
+                     "describes real markets."),
+            "cards": ex["cards"], "releases": ex["releases"], "library_board": ex["board"]}
 
 
 def industries_example(latest: dict) -> dict:
@@ -217,6 +235,8 @@ def main() -> None:
     EXPLAINERS_OUT.write_text(json.dumps(explainers_example(), indent=1) + "\n")
     V5_OUT.write_text(json.dumps(v5_fixtures(), indent=1, ensure_ascii=False) + "\n")
     LIBRARY_OUT.write_text(json.dumps(library_example(rows[0]), indent=1, ensure_ascii=False, default=str, allow_nan=False) + "\n")
+    LIBRARY_LINKS_OUT.write_text(json.dumps(library_links_example(), indent=1, ensure_ascii=False, allow_nan=False)
+                                 + "\n")
     INDUSTRIES_OUT.write_text(json.dumps(industries_example(rows[0]), indent=1, ensure_ascii=False, allow_nan=False)
                               + "\n")
     STALE_MISSING_OUT.write_text(json.dumps(stale_missing_example(panel, plants, rows[0]["date"]), indent=1) + "\n")

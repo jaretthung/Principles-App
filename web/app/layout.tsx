@@ -36,8 +36,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // suppressHydrationWarning: the script below may mark <html> before React hydrates it.
     <html lang="en" className={sourceSans3.variable} suppressHydrationWarning>
       <head>
-        {/* Hiding the explanations until a call is written makes no sense for a reader who can't write one. */}
-        {user?.access !== "reader" && <script dangerouslySetInnerHTML={{ __html: HIDE_WHY_SCRIPT }} />}
+        {/* Practice mode, before first paint: everyone, a reader who can't record a call included (they decide in
+            their head, then show the explanation). */}
+        <script dangerouslySetInnerHTML={{ __html: HIDE_WHY_SCRIPT }} />
       </head>
       <body className={showBoards ? "has-nav" : undefined}>
         <a className="skip-link" href="#main">Skip to content</a>

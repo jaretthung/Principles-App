@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { practiceOff } from "./practice";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 
 // The day page as tiles: what happened first, why next, detail in a panel with its own URL.
@@ -15,6 +16,7 @@ async function expectNoA11yViolations(page: Page) {
 }
 
 test("cards are tiles: name, move, rarity, gist and cause, and nothing more until opened", async ({ page }) => {
+  await practiceOff(page);
   await page.goto("/days/2023-12-19");
   const tiles = page.locator("article.tile");
   await expect(tiles).toHaveCount(packOf("2023-12-19").cards.length);
@@ -29,7 +31,21 @@ test("cards are tiles: name, move, rarity, gist and cause, and nothing more unti
   await expect(page.getByTestId("detail-panel")).toHaveCount(0);
 });
 
+test("in practice mode a tile says what happened in the pack's words, and holds its title and cause back", async ({ page }) => {
+  await page.goto("/days/2023-12-19");
+  const first = page.locator("article.tile").first();
+  await expect(first.getByRole("heading", { level: 3 })).toHaveText("SMH");
+  await expect(first.getByTestId("card-move")).toBeVisible();
+  await expect(first.getByTestId("card-takeaway-pack")).toBeVisible();
+  // The written title can name the cause, so it waits with the cause line and its sources.
+  await expect(first.getByTestId("card-takeaway")).toBeHidden();
+  await expect(first.getByTestId("cause-line")).toBeHidden();
+  await expect(first.getByTestId("tile-sources")).toBeHidden();
+  await expectNoA11yViolations(page);
+});
+
 test("a tile opens its card in a panel with its own URL; Escape closes it and focus returns to the tile", async ({ page }) => {
+  await page.goto("/days");
   await page.goto("/days/2023-12-19");
   const link = page.locator("#card-own-way-xlv a.tile__link");
   await link.focus();
@@ -45,9 +61,9 @@ test("a tile opens its card in a panel with its own URL; Escape closes it and fo
   await expect(page).toHaveURL(/\/days\/2023-12-19$/);
   await expect(page.getByTestId("detail-panel")).toHaveCount(0);
   await expect(link).toBeFocused();
-  // Back after closing does not reopen it: closing went back, not forward.
+  // Back after closing does not reopen it, or land on the day again: closing went back, not forward.
   await page.goBack();
-  await expect(page).not.toHaveURL(/card=/);
+  await expect(page).toHaveURL(/\/days$/);
 });
 
 test("a card's URL works on its own: refresh, share, and the browser's Back", async ({ page }) => {
@@ -116,27 +132,20 @@ test("on a phone the tiles are one swiped row with a count, and arrow keys move 
   await expect(links.nth(n - 1)).toBeInViewport();
 });
 
-test("the count against chance, the story and the key numbers are never behind a click", async ({ page }) => {
+test("the count against chance, the story and the markets are never behind a click", async ({ page }) => {
   for (const b of packs.briefs) {
     await page.goto(`/days/${b.date}`);
     const { flags } = b.data_pack.chance;
     await expect(page.getByTestId("head-chance")).toBeVisible();
     await expect(page.getByTestId("head-chance")).toContainText(`${flags} flag`);
     await expect(page.getByTestId("brief")).toBeVisible();
-    await expect(page.getByTestId("key-numbers")).toBeVisible();
+    // Every fixture day carries display.glance, so Markets today stands in for the older key numbers.
+    await expect(page.getByTestId("market-strip")).toBeVisible();
+    await expect(page.getByTestId("key-numbers")).toHaveCount(0);
     await expect(page.locator("#chance-title")).toBeVisible();
     await expect(page.getByTestId("verdict-meaning")).toBeVisible();
     await expect(page.getByTestId("test-grid")).toBeHidden();
   }
-});
-
-test("key numbers show only what the pack has", async ({ page }) => {
-  await page.goto("/days/2024-07-16");
-  const strip = page.getByTestId("key-numbers");
-  await expect(strip.locator("dl > div")).toHaveCount(5);
-  await expect(strip).toContainText("S&P 500");
-  await expect(strip).toContainText("10-year yield");
-  await expect(strip).toContainText("VIX");
 });
 
 test("the section nav links only sections the day has, stays in reach, and opens reference sections", async ({ page }) => {

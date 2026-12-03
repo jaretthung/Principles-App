@@ -19,14 +19,12 @@ test("a retimed card shows the later timing beside the move, and the cause check
   await expect(note).toHaveText(
     "Timed later, from bars published after the brief, on Oct 12, 2024, 7:02 a.m. ET. Half the move was in place by 11:05 a.m. ET, later in the morning.",
   );
-  await expect(panel.getByTestId("why-gate").getByTestId("card-retime-fit")).toContainText("Checked again with the new timing: the brief’s cause fits this timing");
-  await expectNoA11yViolations(page);
-
-  // Hidden with the explanation until a call, like the rest of the why.
-  await panel.getByTestId("hide-why").check();
+  // In practice mode the cause check waits with the rest of the why; the later timing is part of the move, so it stays.
   await expect(panel.getByTestId("card-retime-fit")).toBeHidden();
+  await panel.getByTestId("why-show").click();
+  await expect(panel.getByTestId("why-gate").getByTestId("card-retime-fit")).toContainText("Checked again with the new timing: the brief’s cause fits this timing");
   await expect(note).toBeVisible();
-  await panel.getByTestId("hide-why").uncheck();
+  await expectNoA11yViolations(page);
 });
 
 test("a card whose bars never came says so; a row for another pack shows nothing", async ({ page }) => {

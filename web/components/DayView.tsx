@@ -19,11 +19,14 @@ import { DetailPanel } from "@/components/DetailPanel";
 import { TileRow } from "@/components/TileRow";
 import { PanelLinks } from "@/components/PanelLinks";
 import { RevealedTiles } from "@/components/WhyGate";
+import { PracticeLine } from "@/components/Practice";
 import { DataQuality } from "@/components/DataQuality";
 import { heldBackNameMap } from "@/lib/provenance";
 import { Completeness } from "@/components/Completeness";
 import { NewsCoverageLine } from "@/components/NewsCoverage";
 import { KeyNumbers } from "@/components/KeyNumbers";
+import { MarketStrip } from "@/components/MarketStrip";
+import { marketStrip } from "@/lib/market-strip";
 import { SectionNav } from "@/components/SectionNav";
 import { VerdictMark } from "@/components/VerdictMark";
 import { EventsBand } from "@/components/EventsBand";
@@ -47,7 +50,12 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const pack = brief.data_pack;
   // Calls are written only on the live site; the synthetic copy shows the form switched off.
   const liveMode = (() => { const r = configOrError(); return "config" in r && r.config.mode === "supabase"; })();
+  const readerOnly = isInvitedReader(await currentReader());
+  // Whether this reader can record a call here at all: practice mode's wording promises a call only then.
+  const canCall = liveMode && !readerOnly;
   const { chance } = pack;
+  // Markets today, from the pack's optional display.glance; an older pack keeps the key numbers strip.
+  const strip = marketStrip(pack, date);
   const nav_ = await neighbours(date);
   const v = VERDICT[chance.verdict];
   // The written brief, if any, joined to the pack's cards by id. Fails closed: see lib/written.ts.
@@ -105,7 +113,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
 
   // Reading order: what happened, then why, then how sure, then the reference.
   return (
-    <div className="day">
+    // data-day: the head script opens this day's revealed tiles even before (or without) the page's code.
+    <div className="day" data-day={date}>
       <PanelLinks />
       <RevealedTiles date={date} />
       {/* At the front door the nav's Days tab is the way to the list; a crumb there would repeat it. */}
@@ -127,19 +136,25 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
 
       <SectionNav links={nav} />
 
-      {/* The story and the numbers side by side on wide screens. With no story to sit beside,
-          the numbers are one compact strip, so the cards are not pushed below an empty column. */}
-      <div className={shown || written.state === "withheld" ? "day-top day-top--beside" : "day-top"} data-testid="day-top">
+      {/* What the markets did, before anyone's story of why: facts only, so never held back. */}
+      {strip && <MarketStrip rows={strip} />}
+
+      {/* The story and the key numbers side by side on wide screens (older packs, with no strip above). With no
+          story to sit beside, the numbers are one compact strip, so the cards are not pushed below an empty column. */}
+      {(!strip || shown || written.state === "withheld") && (
+      <div className={!strip && (shown || written.state === "withheld") ? "day-top day-top--beside" : "day-top"} data-testid="day-top">
         {shown && (
           <BriefTop
             date={date}
             brief={written.brief}
+            canCall={canCall}
             jump={hasCards ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to today’s rarest moves" : "Go to the flagged events" } : undefined}
           />
         )}
         {written.state === "withheld" && <BriefWithheld />}
-        <KeyNumbers rows={pack.glance} macro={pack.macro_glance} date={date} />
+        {!strip && <KeyNumbers rows={pack.glance} macro={pack.macro_glance} date={date} />}
       </div>
+      )}
 
       {/* A gap today changes how SPY reads, so it comes before the cards. */}
       <BenchmarkNotice benchmark={pack.benchmark} date={date} place="top" />
@@ -158,6 +173,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
               Flags that moved together share a card, and the rarest {num(pack.cards.length, 0)} are shown.
             </p>
           )}
+          {hasCards && <PracticeLine canCall={canCall} />}
         </div>
         {!hasCards ? (
           <p className="empty">No move passed both the z-score and the percentile test today.</p>
@@ -207,7 +223,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
                 ? { date: pack.session.next_date, close: pack.session.next_close } : null,
               benchmarks: pack.glance.map((g) => g.ticker),
               enabled: liveMode,
-              readerOnly: isInvitedReader(await currentReader()),
+              readerOnly,
             }}
           />
         </DetailPanel>

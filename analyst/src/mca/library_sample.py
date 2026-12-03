@@ -85,3 +85,36 @@ def board_panel(listed: dict[str, str] | None = None, seed: int = 6) -> Panel:
     m = p.macro.copy()
     m["DGS10"] = (4 + np.cumsum(rng.normal(0, 0.05, len(m)))).round(2)
     return replace(p, macro=m)
+
+
+def released_today(fps: dict[str, pd.DataFrame], p: Panel, sid: str, value: float) -> dict[str, pd.DataFrame]:
+    """`fps` with a first print of `value` for `sid` released at the panel's last close."""
+    day = p.dates[-1]
+    rel = fps[sid]
+    return dict(fps, **{sid: pd.concat([rel[rel["released"] < day], pd.DataFrame(
+        {"observed": [day - pd.Timedelta(days=5)], "released": [day], "value": [value]})], ignore_index=True)})
+
+
+def links_example() -> dict:
+    """A library/2 board with every kind of link, for the tests and web/fixtures/library-links-synthetic.json. At the
+    last close: initial claims are released far above trend (claims_up_2y_down fires), core CPI a little above its
+    trend (the CPI claims do not fire, with the size as the reason), and USO jumps 20% (the oil claims fire: XLE is a
+    target, USO a condition); UUP jumped three sessions earlier (dollar_up_gold_down's window is open on GLD, not
+    fired today). The four cards are made up; FOMC is a release no claim reads."""
+    p = sample_panel()
+    fps = sample_first_prints(p)
+    entries = sample_entries()
+    stored = {(e["id"], e["version"]): library.version_row(e, entries, p, fps) for e in library.current(entries)}
+    day = p.dates[-1]
+    fps = released_today(fps, p, "ICSA", float(fps["ICSA"]["value"].max() * 2))
+    cpi = fps["CPILFESL"]
+    fps = released_today(fps, p, "CPILFESL", float(cpi[cpi["released"] < day]["value"].tail(3).mean()) + 0.05)
+    close = p.close.copy()
+    close.loc[day, "USO"] *= 1.2
+    close.loc[p.dates[-3], "UUP"] *= 1.1
+    p = replace(p, close=close)
+    cards = [{"id": f"synthetic-{t.lower()}", "ticker": t, "cause_candidates": {"items": [], "more": 0}}
+             for t in ("SPY", "XLE", "USO", "GLD")]
+    releases = ["JOBLESS_CLAIMS", "CPI", "FOMC"]
+    return {"stored": stored, "cards": cards, "releases": releases,
+            "board": library.board(entries, p, "s" * 64, fps, stored=stored, cards=cards, releases=releases)}

@@ -245,9 +245,33 @@ describe("the written brief on the page", () => {
     expect(out).toContain('data-testid="what-happened"');
     expect(out).toContain("Cause reported by a cited source");
     expect(out).not.toContain("No explanation yet");
-    // The cause first, then history, then the move.
-    expect(out.indexOf("Cause reported by a cited source")).toBeLessThan(out.indexOf("Similar past days"));
-    expect(out.indexOf("Similar past days")).toBeLessThan(out.indexOf("what-happened"));
+    // A lesson's order: the move, then history, then why it moved, opened by the writer's title.
+    const t = textOf(out);
+    const at = (x: string) => { const i = t.indexOf(x); expect(i, x).toBeGreaterThanOrEqual(0); return i; };
+    expect(at("The move")).toBeLessThan(at("Similar past days"));
+    expect(at("Similar past days")).toBeLessThan(at("Why it moved"));
+    expect(at("Why it moved")).toBeLessThan(at("SMH broke from QQQ"));
+    expect(at("SMH broke from QQQ")).toBeLessThan(at("Cause reported by a cited source"));
+  });
+
+  // A title can name the cause, so practice mode must be able to hold it back (the CSS hides by these hooks).
+  it("keeps a title that names the cause out of the panel's head and under the gate, and marks it on the tile", () => {
+    const card = packOf("2023-12-19").cards[0] as unknown as Card;
+    const w = structuredClone(r.cards.find((c) => c.id === cardId(card))!);
+    const TITLE = "Export rules sank the chip makers";
+    w.title = [{ text: TITLE }];
+    const out = html(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" written={{ card: w, sources: r.sources }} />);
+    // Nowhere before the gate; the first time it appears is inside the gate's body, after "Why it moved".
+    const gateBody = out.indexOf('class="why-gate__body"');
+    expect(gateBody).toBeGreaterThan(0);
+    expect(out.indexOf(TITLE)).toBeGreaterThan(gateBody);
+    expect(out.slice(0, gateBody)).not.toContain(TITLE);
+    expect(textOf(out.slice(gateBody)).indexOf("Why it moved")).toBeLessThan(textOf(out.slice(gateBody)).indexOf(TITLE));
+    // The tile: the title in its own hidable line, and the pack's sentence ready to stand in for it.
+    const tile = html(<CardTile card={card} rank={1} status="stats_only" date="2023-12-19" written={{ card: w, sources: r.sources }} />);
+    expect(tile).toMatch(new RegExp(`<p class="card__takeaway card__takeaway--written" data-testid="card-takeaway">${TITLE}</p>`));
+    expect(tile).toContain('class="card__takeaway card__takeaway--pack" data-testid="card-takeaway-pack"');
+    expect(textOf(tile)).toContain("SMH fell");
   });
 
   it("says the explanation was held back when the brief was withheld", () => {

@@ -92,6 +92,67 @@ def test_one_board_failing_does_not_stop_the_other(tmp_path, world, monkeypatch)
     assert any("industry board failed" in m for m in logged)
 
 
+def _with_pack(store, change):
+    """The store, with the day's pack read back changed by `change` (a copy; the stored pack is untouched)."""
+    load = store.load_pack
+
+    def changed(d):
+        pack = json.loads(json.dumps(load(d)))
+        change(pack)
+        return pack
+
+    store.load_pack = changed
+
+
+def _release(pack, **kw):
+    pack["events_today"] = [*(pack.get("events_today") or []),
+                            {"event_key": "CPI", "name": "CPI", "time_et": "08:30", **kw}]
+
+
+def _library_board(tmp_path, monkeypatch, world, change=None):
+    """One nightly boards step on a freshly saved day, with the day's pack read back changed by `change`; returns
+    (out, the stored library board, issues, log lines)."""
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    if change is not None:
+        _with_pack(store, change)
+    issues: list = []
+    logged: list = []
+    out = boards.run(s, store, day, logged.append, issues)
+    row = store.stored_board("library_board", day)
+    return out, row and row["board"], issues, logged
+
+
+@pytest.mark.usefixtures("fake_sources")
+@pytest.mark.parametrize("change", [
+    lambda p: (_release(p, date=p["date"]), p.pop("date")),         # a pack without date
+    lambda p: _release(p),                                           # a ticker-less event without date
+], ids=["pack-without-date", "release-without-date"])
+def test_release_links_that_cannot_be_built_never_cost_the_library_board(tmp_path, world, monkeypatch, change):
+    """The planner (2026-12-03): the release links are read in their own part; on any failure the board is still
+    written, with release_links null (could not look, unlike [], looked and found none), the exception type in
+    release_links_error, and the failure in the issues; everything else on it is as before."""
+    *_, healthy, ok_issues, _ = _library_board(tmp_path / "healthy", monkeypatch, world)
+    assert ok_issues == [] and healthy["release_links"] == [] and healthy["release_links_error"] is None
+    out, b, issues, logged = _library_board(tmp_path / "broken", monkeypatch, world, change)
+    assert issues == ["release links: KeyError"]
+    assert any("release links: failed: KeyError: 'date'" in m for m in logged)
+    assert out["library_board"] is True and b["release_links"] is None and b["release_links_error"] == "KeyError"
+    mine = {"release_links", "release_links_error"}
+    assert {k: v for k, v in b.items() if k not in mine} == {k: v for k, v in healthy.items() if k not in mine}
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_card_links_that_cannot_be_built_never_cost_the_library_board(tmp_path, world, monkeypatch):
+    """card_links can raise the same way, on a pack whose cards are not objects: null, with the type, and flagged;
+    the board is still written."""
+    out, b, issues, logged = _library_board(tmp_path, monkeypatch, world,
+                                            lambda p: p.__setitem__("cards", ["not a card"]))
+    assert issues == ["card links: AttributeError"] and any("card links: failed: AttributeError" in m for m in logged)
+    assert out["library_board"] is True and b["entries"]
+    assert b["card_links"] is None and b["card_links_error"] == "AttributeError"
+    assert b["release_links"] == [] and b["release_links_error"] is None
+
+
 @pytest.mark.usefixtures("fake_sources")
 def test_no_board_for_a_day_not_saved_complete(tmp_path, world, monkeypatch):
     s, store = _booted(tmp_path, monkeypatch)
@@ -272,6 +333,10 @@ def test_one_entry_that_fails_in_the_versions_step_is_listed_alone(tmp_path, wor
         tracker["id"]: "version not computed: ValueError: bad display spec", fwd["id"]: boards.NOT_FROZEN}
     scored = [r for r in board["entries"] if r["kind"] == "forward" and r["error"] is None and r["id"] != fwd["id"]]
     assert len(scored) == 21 and board["multiple_testing_note"].startswith("21 claims are tested here")
+    # library/2: each frozen claim's stored history is on the board and reproduces tonight; the new version has none.
+    assert all(r["history"]["sample"] == "history" and r["history"]["check"] == "ok" for r in scored)
+    assert next(r for r in board["entries"] if r["id"] == fwd["id"])["history"] is None
+    assert isinstance(board["card_links"], list) and isinstance(board["release_links"], list)
 
 
 @pytest.mark.usefixtures("fake_sources")

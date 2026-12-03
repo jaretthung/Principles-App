@@ -491,6 +491,75 @@ Null rules:
 - `triggered` and `due` are always lists (empty, never null). `multiple_testing_note` is always present; the page
   shows it in the header as written and does not compute it.
 
+#### library/2 (planner, 2026-12-03): what the page adds
+
+Rows written from this version on carry `"version": "library/2"`. Rows already stored stay `library/1`, since board
+rows are write-once, so the page treats every key below as optional and reads `version` to know which shape it has.
+Every `library/1` number is computed as before; tests/golden/library_v1_board.json pins that. `library_versions` rows
+are unchanged.
+
+Each number belongs to one sample: `history` (frozen at `added`) or `since_added`. Nothing combines the two.
+
+- Per forward entry, `history` (null when the version has no stored row: not frozen yet, or the versions not read):
+  - `sample: "history"`, `frozen_at` (the version's `added`);
+  - `n`, `hits`, `hit_rate`, `too_few`, `base_n`, `base_rate`, `base_label`: copied from the stored
+    `library_versions.history`, never recomputed;
+  - `ci50`, `ci95`: Wilson [lo, hi] for hits/n (z 0.6745 and 1.96), 4 dp, edges pinned at 0 and 1; null under 20
+    cases, as `hit_rate` is;
+  - `outcomes: [{date, closes, move, hit}]` (scored cases, in the claim's unit, as `last5` shows them) when n ≤ 150,
+    else `quantiles: {"at": [0, 5, …, 100], "values": [21 numbers]}` (min and max included; the same interpolation
+    as p25 and p75). Exactly one is non-null, unless `check` failed: then both are null;
+  - `check`: "ok" when the history recomputed tonight as of `added` gives the frozen n, hits, hit_rate, median,
+    p25, p75, first_case and last_case. Otherwise the reason, e.g. "history list differs from the frozen version
+    (frozen: n 41, hits 27; tonight: n 40, hits 26)";
+  - `by_regime`: the frozen rows, each with `hits`, `ci50`, `ci95`. The frozen row stores no hits, so hits is
+    round(hit_rate × n), kept only when it gives back the stored rate within its 4-dp rounding; otherwise hits and
+    both bounds are null and `check` names the row. A reconstructed count is never off by one.
+- `since_added` gains `sample: "since_added"`, `since` (= `added`, so n 0 can read "No cases since <date>"), `ci50`,
+  `ci95`, and `outcomes`/`quantiles` by the same rules (n 0: `outcomes` is [], not null). Its `by_regime` rows gain
+  `hits`, `ci50`, `ci95`. Its `base_rate` (with `base_n`, `base_label`) was already there: the since-added base rate
+  is `since_added.base_rate`, the history one `history.base_rate`.
+- Per entry, `evidence: {history, since_added, label}`, from case counts only: history under 20 "too few cases",
+  20–59 "thin history", 60 or more "long history"; since added 0 "not yet tested since added", 1–19 "few cases since
+  added", 20 or more "tested since added"; `label` joins the two with ", ". Null for tracker and slow entries.
+- Per entry, `funds: {target, benchmark, conditions}`: the tickers the test spec names (a FRED target gives null;
+  conditions from return_Nd:X and ratio_chg_Nd:A/B). Null for tracker and slow entries.
+- A forward entry with `error` still has `history` and `funds` (neither depends on tonight's scoring); its
+  `evidence` then reads the history alone.
+- Board level:
+  - `evidence_rubric: {history: [{min, max, label}], since_added: [{min, max, label}], joiner, text, watch_text}`;
+    `watch_text` is "Watched, not scored: no forward test is defined for this entry.";
+  - `interval_note`. "windows do not overlap" holds by construction: `load()` refuses a `min_gap` below the horizon,
+    and `chain_dates` keeps cases at least `min_gap` sessions apart, so a case's window ends at or before the next
+    one's starts; the two samples are chained separately and a trigger whose window straddles `added` is in neither;
+  - `base_rate_note`: what the base rate is (same sample, same window length and start, every day the base label
+    names, fired or not; those windows overlap, so it has no range);
+  - `links_note`: card_links ties a card to a principle only through the card's own ticker (the claim's target, or
+    a fund its condition reads); a release belongs to the day, not to a card, so the principles a release tests are
+    in `release_links`, never in `card_links`;
+  - `card_links: [{card, claim, via, key, fired, opened}]`, from the day's pack cards, exact (no theme or name
+    matching), only for scored claims with a frozen history; cards without a ticker are skipped. Ordered by card,
+    then via (target, condition), then claim id:
+    - `target`: the card's ticker is the claim's target, and the claim fired today or an earlier firing's window
+      takes in today. `opened` is that firing's date (today's when it fired today); `fired` is today's firing only;
+    - `condition`: the card's ticker is one of `funds.conditions` and the claim fired today;
+  - `release_links: [{claim, key, fired, reason}]`, board level, one row per (release, claim): the releases are the
+    pack's in-window events without a ticker (`candidates.in_window`, the rule the cards' cause candidates use), and
+    `key` is the event's `event_key`, the same key the day page's surprise history uses. A claim is linked when its
+    condition is a surprise in one of that release's series (surprises.RELEASES), only for scored claims with a frozen
+    history. Listed fired or not; when not, `reason` gives the surprise size against the threshold (rounded away
+    from the threshold, never shown as -0.00), or says there is no first print for today. Ordered by release, then
+    claim id. A release no claim reads gives no row;
+  - `card_links_error`, `release_links_error`: null on a healthy night. A list that could not be built that night is
+    null, with its `*_error` the exception type (e.g. "KeyError"): [] means looked and found none, null means could
+    not look, so the page can say "not available tonight". A reading aid never costs the night its board: the
+    failure is logged and in the run's issues ("release links: KeyError"), and the rest of the board is unchanged;
+  - all eight board keys are always present.
+- Fixtures: `web/fixtures/library.json` (the real-data sample; its pack has no cards and no in-window release, so both
+  lists are []) and `web/fixtures/library-links-synthetic.json` (`mca.library_sample.links_example()`, made-up
+  cards and prints, `synthetic: true`), which carries fired and not-fired target links, a condition link, and fired
+  and not-fired release links.
+
 ### C.2 Industries & commodities page: the latest `industry_board`
 
 ```json
