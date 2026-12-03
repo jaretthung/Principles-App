@@ -345,10 +345,12 @@ def _check_events_library(committed, fresh, events_day):
     every link state the day page's principle lines draw (the planner, 2026-12-03): CPI with two claims fired and one
     not (with its reason), jobless claims fired, a link whose key has no event that day, statements for every linked
     claim, and the error twin. Each release the board reads today is sized as the pack's surprises item: one release,
-    one size on the page."""
+    one size on the page. The links_sides twin: two releases (CPI, JOBS) whose stored first prints fall on the other
+    side of their claims' threshold from the pack's size, so they carry sides lines, and one (jobless claims) that
+    does not."""
     (day,) = events_day["briefs"]
     rows = {r["case"]: r for r in committed["library_board"]}
-    assert committed["synthetic"] is True and list(rows) == ["links", "links_error"]
+    assert committed["synthetic"] is True and list(rows) == ["links", "links_error", "links_sides"]
     for r in rows.values():
         assert (r["date"], r["pack_hash"], r["version"]) == (day["date"], day["pack_hash"], "library/2")
         assert (r["board"]["asof"], r["board"]["pack_hash"]) == (day["date"], day["pack_hash"])
@@ -387,6 +389,33 @@ def _check_events_library(committed, fresh, events_day):
                                      "nothing to test the hit rate against")
     assert {k: v for k, v in err.items() if not k.startswith("release_links")} == {
         k: v for k, v in b.items() if not k.startswith("release_links")}
+    assert not any(x["sides_differ"] for x in b["release_links"])
+    _check_events_library_sides(b, rows["links_sides"]["board"], sizes)
+
+
+def _check_events_library_sides(b, sb, sizes):
+    """The links_sides row (the planner, 2026-12-03): the same links as links except sides_differ, true on every fired
+    CPI and JOBS link and false elsewhere; each of those claims' readings takes the pack's size as `value` with the
+    stored first prints' size (0.5) as `board_value`, on opposite sides of 1; jobless claims reads the same from both.
+    The page prints today_size_text with a sides line."""
+    board_size = {"CPILFESL": 0.5, "PAYEMS": 0.5}        # make_fixtures.SIDES_DAY_BOARD_SIZE
+    high_cpi = "cpi_very_hot_2y_up"                       # threshold 5: 4.19 and 0.5 are both below it
+    strip = (lambda links: [{k: v for k, v in x.items() if k != "sides_differ"} for x in links])
+    assert strip(sb["release_links"]) == strip(b["release_links"])
+    sides = {(x["key"], x["claim"]) for x in sb["release_links"] if x["sides_differ"]}
+    assert sides == {(x["key"], x["claim"]) for x in sb["release_links"] if x["fired"] and x["key"] in ("CPI", "JOBS")}
+    assert {k for k, _ in sides} == {"CPI", "JOBS"}
+    read = {(e["id"], r["series"]): r for e in sb["entries"] for r in e.get("today_reading") or []
+            if r["series"].startswith("surprise:") and r.get("source") == "pack"}
+    assert {s.partition(":")[2] for _, s in read} == {"CPILFESL", "PAYEMS", "ICSA"}
+    assert not any(r.get("sides_differ") for e in sb["entries"] for r in e.get("today_reading") or []
+                   if r.get("source") != "pack")
+    for (eid, series), r in read.items():
+        sid = series.partition(":")[2]
+        assert r["value"] == sizes[sid], (eid, r)
+        assert r["board_value"] == pytest.approx(board_size.get(sid, sizes[sid]), abs=1e-6), (eid, r)
+        assert r["sides_differ"] == (sid in board_size and eid != high_cpi), (eid, r)
+    assert sb["today_size_text"] and sb["today_size_text"] == b["today_size_text"]
 
 
 def _cites(segs) -> bool:
