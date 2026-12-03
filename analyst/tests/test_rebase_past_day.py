@@ -163,15 +163,16 @@ def test_a_split_after_the_day_is_re_based_or_held_back_with_its_rows_unchanged(
         assert f"{t} held back: history not re-fetched after a split or dividend" in pack["completeness"]["reasons"]
 
 
-# Same-night run on 7a04376 (before H0), this scenario: the pack's bytes and the provider calls, pinned.
-SAME_NIGHT_PACK_SHA256 = "1b97bf03a22f7d9b71fc5e1a8b386c4674aee3ea8faacee77efbdab3c01de746"
+# Same-night run of this scenario on the same code without H0: the pack's bytes and the provider calls,
+# pinned. A commit that changes the pack moves the pin to what the code without H0 gives.
+SAME_NIGHT_PACK_SHA256 = "3c81cdf27833e80c77e71ca9b436240c77735f87db8b8810a6ca0d5484a87528"
 SAME_NIGHT_CALLS_SHA256 = "6817265b0b40392789dd12dd8d09f88a1100eb795bbed4444fd4a9a32adff233"
 
 
 @pytest.mark.usefixtures("fake_sources")
 def test_a_same_night_run_is_unchanged(tmp_path, panel, monkeypatch):
     """(c) The day is the run date: one list call, for the day; the same calls and the same pack bytes as before
-    H0 (both pinned on 7a04376), and no re-based line."""
+    H0 (both pinned on the same code without H0), and no re-based line."""
     s, store = _booted(tmp_path, monkeypatch)
     day, t = panel.dates[-4].date(), "SPY"
     monkeypatch.setattr(jobs, "today_et", lambda: day)

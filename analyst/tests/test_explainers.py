@@ -92,10 +92,10 @@ def test_a_hotter_cpi_pairs_each_step_with_its_own_move_and_the_day_moves_are_li
     assert cpi["id"] == f"cpi-{day.date()}" and cpi["when"] == "8:30 a.m. ET" and cpi["session"] == str(day.date())
     assert cpi["name"] == "Consumer prices (CPI), October 2026" and cpi["glossary"]["watch"][0] == "Core CPI, month on month"
     assert cpi["glossary"]["usually_small"] is False
-    assert cpi["direction"]["word"] == "above" and cpi["direction"]["label"] == "above the proxy"
+    assert cpi["direction"]["word"] == "above" and cpi["direction"]["label"] == "above the stand-in"
     assert cpi["direction"]["reading"] == "hotter than the average of the last 3 releases"
     assert cpi["expectations"] | {} == cpi["expectations"] and cpi["expectations"]["basis"] == "proxy"
-    assert cpi["expectations"]["note"] == "naive proxy, not a consensus forecast"
+    assert cpi["expectations"]["note"] == "simple stand-in forecast, not a consensus forecast"
     st = _steps(cpi)
     assert cpi["chain"]["steps"][0] == {"text": cpi["chain"]["steps"][0]["text"], "instrument": None}   # words only
     assert st["DGS2"]["expected"] == "up" and st["DGS2"]["observed"]["move"] == pytest.approx(12.0, abs=0.05)

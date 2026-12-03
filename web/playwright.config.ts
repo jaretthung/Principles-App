@@ -10,7 +10,7 @@ import { defineConfig, devices } from "@playwright/test";
 //   3106  fixtures, the same on a day the size guard fired
 //   3107  fixtures, the latest day's pack with stale and missing Markets today rows
 //   3108  fixtures, the latest day's pack with no `display` (as every day stored before 2026-12-02)
-//   3109  fixtures, the build session's day of releases: surprises against the proxy (events-day-synthetic.json),
+//   3109  fixtures, the build session's day of releases: surprises against the stand-in (events-day-synthetic.json),
 //         with its library board (events-day-library-synthetic.json): the principles each release tested
 //   3110  fixtures, the same day with the board that could not look (release_links null)
 //   3111  fixtures, the principles page with the build session's links board (made-up cards and releases)

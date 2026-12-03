@@ -126,4 +126,3 @@ def test_pull_requests_run_only_into_the_default_branch():
     push, pr = on.split("\n  pull_request:\n")
     assert push.count("    branches: [claude/wonderful-curie-h3lp0x]\n") == 1
     assert pr.startswith("    branches: [claude/wonderful-curie-h3lp0x]\n") and "branches-ignore" not in on
-

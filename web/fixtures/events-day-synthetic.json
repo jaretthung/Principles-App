@@ -6,7 +6,7 @@
   {
    "case": "events",
    "date": "2023-12-19",
-   "pack_hash": "sha256:5a9db3484f511773abd774057c7618d5c47241276cb47a8b37a95b8f8b95a928",
+   "pack_hash": "sha256:14e6b01e7c540b8d000db4f67f7fc2442718617c89ee9c5e9e1c120607683498",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -200,7 +200,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:5a9db3484f511773abd774057c7618d5c47241276cb47a8b37a95b8f8b95a928",
+    "pack_hash": "sha256:14e6b01e7c540b8d000db4f67f7fc2442718617c89ee9c5e9e1c120607683498",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -1012,7 +1012,7 @@
        "basis": "proxy",
        "direction": {
         "word": "above",
-        "label": "above the proxy",
+        "label": "above the stand-in",
         "reading": "weaker than the previous release",
         "threshold": "in line within 0.25 typical surprises (1,248)"
        },
@@ -14977,13 +14977,13 @@
         "units": "%",
         "units_words": "percent change from the month before",
         "proxy_rule": "mean of the last 3 first prints",
-        "note": "naive proxy, not a consensus forecast",
+        "note": "simple stand-in forecast, not a consensus forecast",
         "surprise": 0.187,
         "size": 4.19
        },
        "direction": {
         "word": "above",
-        "label": "above the proxy",
+        "label": "above the stand-in",
         "reading": "hotter than the average of the last 3 releases",
         "threshold": "in line within 0.25 typical surprises (0.011)"
        },
@@ -15173,7 +15173,7 @@
         "units": "thousands",
         "units_words": "thousand jobs added, change from the month before",
         "proxy_rule": "mean of the last 3 first prints",
-        "note": "naive proxy, not a consensus forecast",
+        "note": "simple stand-in forecast, not a consensus forecast",
         "surprise": 93.7777,
         "size": 2.98
        },
@@ -15339,13 +15339,13 @@
         "units": "claims",
         "units_words": "claims filed in the week",
         "proxy_rule": "previous first print",
-        "note": "naive proxy, not a consensus forecast",
+        "note": "simple stand-in forecast, not a consensus forecast",
         "surprise": 42490.062,
         "size": 8.51
        },
        "direction": {
         "word": "above",
-        "label": "above the proxy",
+        "label": "above the stand-in",
         "reading": "weaker than the previous release",
         "threshold": "in line within 0.25 typical surprises (1,248)"
        },
@@ -15489,13 +15489,13 @@
         "units": "thousands",
         "units_words": "thousand openings",
         "proxy_rule": "previous first print",
-        "note": "naive proxy, not a consensus forecast",
+        "note": "simple stand-in forecast, not a consensus forecast",
         "surprise": -57.467,
         "size": null
        },
        "direction": {
         "word": "below",
-        "label": "below the proxy",
+        "label": "below the stand-in",
         "reading": "weaker than the previous release",
         "threshold": "no in-line band (too few earlier releases to size a surprise)"
        },
@@ -16136,7 +16136,7 @@
        "previous": 0.207,
        "proxy": 0.2445,
        "surprise": 0.0952,
-       "direction": "above the proxy",
+       "direction": "above the stand-in",
        "typical": 0.0531,
        "size": 1.79,
        "n_history": 35,
@@ -16158,7 +16158,7 @@
        "previous": 0.2002,
        "proxy": 0.2028,
        "surprise": 0.187,
-       "direction": "above the proxy",
+       "direction": "above the stand-in",
        "typical": 0.0447,
        "size": 4.19,
        "n_history": 35,
@@ -16180,7 +16180,7 @@
        "previous": 178.255,
        "proxy": 166.2223,
        "surprise": 93.7777,
-       "direction": "above the proxy",
+       "direction": "above the stand-in",
        "typical": 31.483,
        "size": 2.98,
        "n_history": 35,
@@ -16202,7 +16202,7 @@
        "previous": 4.243,
        "proxy": 4.243,
        "surprise": 0.157,
-       "direction": "above the proxy",
+       "direction": "above the stand-in",
        "typical": 0.04,
        "size": 3.93,
        "n_history": 38,
@@ -16224,7 +16224,7 @@
        "previous": 203509.938,
        "proxy": 203509.938,
        "surprise": 42490.062,
-       "direction": "above the proxy",
+       "direction": "above the stand-in",
        "typical": 4993.934,
        "size": 8.51,
        "n_history": 38,
@@ -16246,7 +16246,7 @@
        "previous": 7457.467,
        "proxy": 7457.467,
        "surprise": -57.467,
-       "direction": "below the proxy",
+       "direction": "below the stand-in",
        "typical": null,
        "size": null,
        "n_history": 6,

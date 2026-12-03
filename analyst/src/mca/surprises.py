@@ -143,8 +143,8 @@ def score(fp: pd.DataFrame, day: pd.Timestamp, stat: str) -> dict:
     return {"observed": str(fp["observed"].iloc[i].date()), "released": str(day.date()),
             "first_print": round(first, 4), "previous": round(previous, 4) if previous is not None else None,
             "proxy": round(proxy, 4), "surprise": round(surprise, 4),
-            "direction": ("above the proxy" if surprise > 0 else "below the proxy" if surprise < 0
-                          else "at the proxy"),
+            "direction": ("above the stand-in" if surprise > 0 else "below the stand-in" if surprise < 0
+                          else "at the stand-in"),
             "typical": round(typical, 4) if typical is not None else None,
             "size": round(surprise / typical, 2) if typical else None, "n_history": len(past)}
 

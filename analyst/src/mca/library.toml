@@ -40,7 +40,7 @@ chain = "CPI"
 fails_when = "When the jump comes from a volatile item traders look through (used cars, airfares), or more hikes are already priced than the print justifies."
 test_spec = { conditions = [{ series = "surprise:CPILFESL", op = ">=", value = 1.0 }], target = "macro:DGS2", horizon = 1, expect = "up", window_from = "prior_close" }
 regimes = ["policy", "curve", "credit", "inflation"]
-note = "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+note = "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast."
 
 [[principle]]
 id = "cpi_hot_spx_down"
@@ -53,7 +53,7 @@ chain = "CPI"
 fails_when = "When growth fear dominates, a hot print can be read as demand strength rather than a policy threat."
 test_spec = { conditions = [{ series = "surprise:CPILFESL", op = ">=", value = 1.0 }], target = "SPY", horizon = 1, expect = "down", window_from = "prior_close" }
 regimes = ["policy", "curve", "credit", "inflation"]
-note = "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+note = "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast."
 
 [[principle]]
 id = "payrolls_strong_2y_up"
@@ -66,7 +66,7 @@ chain = "JOBS"
 fails_when = "When the unemployment rate or wages point the other way, or downward revisions to earlier months offset the headline."
 test_spec = { conditions = [{ series = "surprise:PAYEMS", op = ">=", value = 1.0 }], target = "macro:DGS2", horizon = 1, expect = "up", window_from = "prior_close" }
 regimes = ["policy", "curve", "credit", "inflation"]
-note = "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+note = "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast."
 
 [[principle]]
 id = "payrolls_strong_spx"
@@ -79,7 +79,7 @@ chain = "JOBS"
 fails_when = "When the Fed is fighting inflation, strong jobs mean more tightening and stocks can fall (good news is bad news)."
 test_spec = { conditions = [{ series = "surprise:PAYEMS", op = ">=", value = 1.0 }], target = "SPY", horizon = 1, expect = "up", window_from = "prior_close" }
 regimes = ["policy", "curve", "credit", "inflation"]
-note = "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a naive proxy, not a consensus forecast."
+note = "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in forecast, not a consensus forecast."
 
 [[principle]]
 id = "claims_up_2y_down"
@@ -92,7 +92,7 @@ chain = "JOBLESS_CLAIMS"
 fails_when = "Around holidays, storms and seasonal-adjustment quirks, when claims jump for reasons traders discount."
 test_spec = { conditions = [{ series = "surprise:ICSA", op = ">=", value = 1.0 }], target = "macro:DGS2", horizon = 1, expect = "down", window_from = "prior_close" }
 regimes = ["policy", "curve", "credit", "inflation"]
-note = "Surprise is against a naive proxy (the previous week's first print), not a consensus forecast."
+note = "Surprise is against a simple stand-in forecast (the previous week's first print), not a consensus forecast."
 
 [[principle]]
 id = "retail_weak_xly_under"
@@ -105,7 +105,7 @@ chain = "RETAIL_SALES"
 fails_when = "When the miss comes from gasoline prices or autos, or earlier months are revised up, the read on discretionary spending is weak."
 test_spec = { conditions = [{ series = "surprise:RSAFS", op = "<=", value = -1.0 }], target = "XLY", benchmark = "SPY", horizon = 1, expect = "under", window_from = "prior_close" }
 regimes = ["policy", "curve", "credit", "inflation"]
-note = "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+note = "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast."
 
 [[principle]]
 id = "real_yields_up_gold_down"

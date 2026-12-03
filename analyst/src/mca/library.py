@@ -101,7 +101,7 @@ CHECK_OK = "ok"
 CHECKED = ("n", "hits", "hit_rate", "median", "p25", "p75", "first_case", "last_case")
 RATE_ROUNDING = 0.00005         # hit rates are stored to 4 dp
 LINK_VIAS = ("target", "condition")
-LINKS_NOTE = ("card_links ties a card to a principle only through the card's own ticker: the claim's target (via "
+LINKS_NOTE = ("card_links ties a card to a principle only through the card's own ticker: the principle's target (via "
               "target) or a fund its condition reads (via condition). A release belongs to the day, not to a card, so "
               "the principles a release tests are in release_links, keyed by the release's event_key, never in "
               "card_links.")

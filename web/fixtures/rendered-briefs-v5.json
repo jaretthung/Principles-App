@@ -6,7 +6,7 @@
   {
    "case": "ordinary",
    "date": "2023-12-19",
-   "pack_hash": "sha256:29d4d8e85ba4b58dfb2c002049a8e4f0968f844360311f54013a62bfc46567fe",
+   "pack_hash": "sha256:9e6295777c89e6f4e539631ad428e0ef6d40f94958ee5087a0f8c7e6aab67a76",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -200,7 +200,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:29d4d8e85ba4b58dfb2c002049a8e4f0968f844360311f54013a62bfc46567fe",
+    "pack_hash": "sha256:9e6295777c89e6f4e539631ad428e0ef6d40f94958ee5087a0f8c7e6aab67a76",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -1012,7 +1012,7 @@
        "basis": "proxy",
        "direction": {
         "word": "above",
-        "label": "above the proxy",
+        "label": "above the stand-in",
         "reading": "weaker than the previous release",
         "threshold": "in line within 0.25 typical surprises (1,248)"
        },
@@ -14977,13 +14977,13 @@
         "units": "%",
         "units_words": "percent change from the month before",
         "proxy_rule": "mean of the last 3 first prints",
-        "note": "naive proxy, not a consensus forecast",
+        "note": "simple stand-in forecast, not a consensus forecast",
         "surprise": 0.187,
         "size": 4.19
        },
        "direction": {
         "word": "above",
-        "label": "above the proxy",
+        "label": "above the stand-in",
         "reading": "hotter than the average of the last 3 releases",
         "threshold": "in line within 0.25 typical surprises (0.011)"
        },
@@ -15171,7 +15171,7 @@
         "units": "thousands",
         "units_words": "thousand jobs added, change from the month before",
         "proxy_rule": "mean of the last 3 first prints",
-        "note": "naive proxy, not a consensus forecast",
+        "note": "simple stand-in forecast, not a consensus forecast",
         "surprise": 93.7777,
         "size": 2.98
        },
@@ -15335,13 +15335,13 @@
         "units": "claims",
         "units_words": "claims filed in the week",
         "proxy_rule": "previous first print",
-        "note": "naive proxy, not a consensus forecast",
+        "note": "simple stand-in forecast, not a consensus forecast",
         "surprise": 42490.062,
         "size": 8.51
        },
        "direction": {
         "word": "above",
-        "label": "above the proxy",
+        "label": "above the stand-in",
         "reading": "weaker than the previous release",
         "threshold": "in line within 0.25 typical surprises (1,248)"
        },
@@ -16157,7 +16157,7 @@
   {
    "case": "guard",
    "date": "2023-12-19",
-   "pack_hash": "sha256:1c93b8bcadb70d12f39b96b29209df5af5149996babd9604ff38f1bafe795066",
+   "pack_hash": "sha256:66b51fd162660cb6522ed2f719b1040c41157d2459cc0769458a27362ec198c6",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -16351,7 +16351,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:1c93b8bcadb70d12f39b96b29209df5af5149996babd9604ff38f1bafe795066",
+    "pack_hash": "sha256:66b51fd162660cb6522ed2f719b1040c41157d2459cc0769458a27362ec198c6",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -17177,7 +17177,7 @@
        "basis": "proxy",
        "direction": {
         "word": "above",
-        "label": "above the proxy",
+        "label": "above the stand-in",
         "reading": "weaker than the previous release",
         "threshold": "in line within 0.25 typical surprises (1,248)"
        },
@@ -31156,13 +31156,13 @@
         "units": "%",
         "units_words": "percent change from the month before",
         "proxy_rule": "mean of the last 3 first prints",
-        "note": "naive proxy, not a consensus forecast",
+        "note": "simple stand-in forecast, not a consensus forecast",
         "surprise": 0.187,
         "size": 4.19
        },
        "direction": {
         "word": "above",
-        "label": "above the proxy",
+        "label": "above the stand-in",
         "reading": "hotter than the average of the last 3 releases",
         "threshold": "in line within 0.25 typical surprises (0.011)"
        },
@@ -31363,7 +31363,7 @@
         "units": "thousands",
         "units_words": "thousand jobs added, change from the month before",
         "proxy_rule": "mean of the last 3 first prints",
-        "note": "naive proxy, not a consensus forecast",
+        "note": "simple stand-in forecast, not a consensus forecast",
         "surprise": 93.7777,
         "size": 2.98
        },
@@ -31540,13 +31540,13 @@
         "units": "claims",
         "units_words": "claims filed in the week",
         "proxy_rule": "previous first print",
-        "note": "naive proxy, not a consensus forecast",
+        "note": "simple stand-in forecast, not a consensus forecast",
         "surprise": 42490.062,
         "size": 8.51
        },
        "direction": {
         "word": "above",
-        "label": "above the proxy",
+        "label": "above the stand-in",
         "reading": "weaker than the previous release",
         "threshold": "in line within 0.25 typical surprises (1,248)"
        },

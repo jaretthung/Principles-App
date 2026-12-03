@@ -38,7 +38,7 @@ LABEL = "What happened, and what it usually means"
 DAY_MOVES_LABEL = "The day's moves (every event on the day shares them)"
 CHAIN_NOTE = "usually, not always"
 CAVEAT = "fits or not, this does not show the release caused the move"
-PROXY_NOTE = "naive proxy, not a consensus forecast"
+PROXY_NOTE = "simple stand-in forecast, not a consensus forecast"
 FLAT_SWINGS = 0.5        # |move| under half a usual daily swing: flat, not judged either way
 INLINE_SIZE = 0.25       # a release within a quarter of a typical surprise of its proxy: in line
 EPS_INLINE = eps.EPS_INLINE
@@ -355,7 +355,7 @@ def _macro(key: str, entry: dict, e: dict, surprises: dict, mv: _Moves, sp) -> d
                            "units_words": UNITS_WORDS.get(head), "proxy_rule": rule, "note": PROXY_NOTE,
                            "surprise": hi.get("surprise"), "size": hi.get("size")}
     out["direction"] = {"word": word,
-                        "label": {"above": "above the proxy", "below": "below the proxy", "inline": "in line with the proxy",
+                        "label": {"above": "above the stand-in", "below": "below the stand-in", "inline": "in line with the stand-in",
                                   "mixed": "mixed"}[word],
                         "reading": reading_words, "threshold": thr}
     chain_reading = None if word == "mixed" else r

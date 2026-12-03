@@ -25,7 +25,7 @@ test("each release: the consensus lead first, then its series against the proxy,
   await expect(cpi.getByTestId("event-disagree")).toHaveText("The consensus and the naive proxy read this release different ways.");
   await expect(page.getByTestId("event-disagree")).toHaveCount(1);
   await expect(cpi.getByTestId("surprise-row")).toHaveCount(2);
-  await expect(cpi.locator("[data-series=CPILFESL] .srow__text")).toHaveText("Core CPI, m/m 0.39%, proxy 0.2%: 0.19% points above the proxy");
+  await expect(cpi.locator("[data-series=CPILFESL] .srow__text")).toHaveText("Core CPI, m/m 0.39%, proxy 0.2%: 0.19% points above the stand-in");
   await expect(cpi.locator("[data-series=CPILFESL]").getByTestId("surprise-size")).toHaveText("+4.2 typical");
   // The old outcome line is replaced: previous and its revision are in the panel.
   await expect(cpi).not.toContainText("previous");
@@ -196,7 +196,7 @@ test("the band fits: no sideways scroll, and the screen reader hears each series
   await expect(page.locator(".srow__svg[aria-hidden=true]")).toHaveCount(5);
   await expect(page.locator(".srow__text[aria-hidden=true]")).toHaveCount(6);
   await expect(page.locator(`${row("jobless-claims")} [data-series=ICSA] .visually-hidden`)).toHaveText(
-    "Initial jobless claims: 246,000 claims against a naive proxy of 203,510 claims, 42,490 claims above the proxy. 8.5 typical surprises, past the drawn scale.");
+    "Initial jobless claims: 246,000 claims against a naive proxy of 203,510 claims, 42,490 claims above the stand-in. 8.5 typical surprises, past the drawn scale.");
   const results = await new AxeBuilder({ page }).include("[data-testid=events-band]").withTags(A11Y_TAGS).analyze();
   expect(results.violations).toEqual([]);
 });
