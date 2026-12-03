@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ind from "@/fixtures/industries.json";
 import ind4 from "@/fixtures/industries-v4.json";
 import {
-  DRIVERS, columnHistory, driverAmount, driverGroups, driverTodayText, driverTypicalText, greyRule, hasDriverView, levelsWords, sensState,
+  DRIVERS, columnHistory, driverAmount, driverGroups, driverTodayText, driverTypicalText, greyRule, hasDriverView, levelsWords, rarityAt, rarityWords, sensState,
   type Fund, type IndustryBoard,
 } from "@/lib/industries";
 import { mediumDate, num } from "@/lib/format";
@@ -248,5 +248,41 @@ describe("the page", () => {
     expect(before).toContain('aria-label="Window"');
     // One copy of the table on the page.
     expect(html.split('data-testid="sens-table"').length).toBe(2);
+  });
+});
+
+describe("the rarity mark (How unusual, industries/4)", () => {
+  it("sits at the stored percentile alone; none without one; out of range is logged, not drawn", () => {
+    const odd: string[] = [];
+    expect(rarityAt({ percentile: 0.425, n_history: 2520, n_as_extreme: 1449 })).toBe(0.425);
+    // Never the count over its history, even where the two disagree.
+    expect(rarityAt({ percentile: 0.9, n_history: 100, n_as_extreme: 50 })).toBe(0.9);
+    expect(rarityAt({ percentile: null, n_history: 2520, n_as_extreme: 1449 })).toBeNull();
+    expect(rarityAt(undefined)).toBeNull();
+    expect(rarityAt({ percentile: 76.3, n_history: 2520 }, (w) => odd.push(w))).toBeNull();
+    expect(odd).toEqual(["percentile 76.3 outside 0 to 1"]);
+    expect([0, 0.425, 0.7631, 0.995, 1].map(rarityWords)).toEqual(["0th percentile", "42nd percentile", "76th percentile", "99th percentile", "100th percentile"]);
+  });
+
+  it("each scored cell carries its mark at the stored percentile, with score_text verbatim as the legend; the hidden words say it", async () => {
+    const html = await page(v4, { view: "unusual" });
+    const returns = html.split('data-testid="returns"')[1]!.split('data-testid="by-driver"')[0]!;
+    const f = v4.funds.find((x) => typeof x.score?.d20?.percentile === "number")!;
+    const row = returns.split(`data-ticker="${f.ticker}"`)[1]!.split("</tr>")[0]!;
+    const at = f.score!.d20!.percentile!;
+    expect(row).toContain(`data-at="${at}"`);
+    expect(row).toContain(`left:${at * 100}%`);
+    expect(text(row)).toContain(rarityWords(at));
+    const key = returns.split('data-testid="rarity-key"')[1]!;
+    expect(text(key)).toContain("Under each count, a line from 0 to 100 with a mark at its percentile.");
+    expect(text(key.split('data-testid="score-text"')[1]!.split("</p>")[0]!).replace(/^>/, "").trim()).toBe(v4.score_text);
+    // No tally and no share worked out from a count.
+    expect(text(key)).not.toMatch(/\d+ of \d+/);
+  });
+
+  it("only in the How unusual view, and only on a board that says what a percentile is", async () => {
+    expect(await page(v4)).not.toContain('data-testid="rarity"');
+    expect(await page({ ...v4, score_text: null }, { view: "unusual" })).not.toContain('data-testid="rarity');
+    expect(await page(v3, { view: "unusual" })).not.toContain('data-testid="rarity');
   });
 });

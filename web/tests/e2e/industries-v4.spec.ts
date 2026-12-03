@@ -453,3 +453,45 @@ test.describe("without script", () => {
     await expect(page.getByTestId("sens-table")).toBeVisible();
   });
 });
+
+test("industries/4, How unusual: each count's mark at its stored percentile, in the cell's padding, with no row taller for it", async ({ page }) => {
+  await page.goto("/industries");
+  const returns = page.getByTestId("returns");
+  const table = page.getByTestId("returns-table");
+  const shown = returns.getByRole("navigation", { name: "Returns shown" });
+  await expect(table.getByTestId("rarity")).toHaveCount(0);
+  // Reached by click, a client navigation.
+  await shown.getByRole("link", { name: "How unusual" }).click();
+  await expect(table).toHaveAttribute("data-view", "unusual");
+  const expected = board.funds.flatMap((f) => (["d1", "d5", "d20"] as const).map((k) => ({ t: f.ticker, k, p: (f.score as Record<string, { percentile?: number | null } | undefined>)[k]?.percentile })))
+    .filter((x) => typeof x.p === "number" && x.p >= 0 && x.p <= 1);
+  await expect(table.getByTestId("rarity")).toHaveCount(expected.length);
+  const first = expected[0]!;
+  const col = ["d1", "d5", "d20"].indexOf(first.k);
+  await expect(table.locator(`tr[data-ticker="${first.t}"] [data-testid=unusual-cell]`).nth(col).getByTestId("rarity")).toHaveAttribute("data-at", String(first.p));
+  await expect(returns.getByTestId("score-text")).toHaveText((board as unknown as { score_text: string }).score_text);
+  // Each mark below its return and inside its cell.
+  const fits = await table.locator("[data-testid=unusual-cell]").evaluateAll((cells) => cells.every((td) => {
+    const mark = td.querySelector(".rarity__at");
+    if (!mark) return true;
+    const m = mark.getBoundingClientRect(), c = td.getBoundingClientRect(), r = td.querySelector(".unusual__ret")!.getBoundingClientRect();
+    return m.top >= r.bottom - 0.5 && m.bottom <= c.bottom + 0.5 && m.left >= c.left - 1 && m.right <= c.right + 1;
+  }));
+  expect(fits).toBe(true);
+  // No row is taller for the marks.
+  const heights = () => table.locator("tr[data-ticker]").evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height));
+  const withMarks = await heights();
+  await page.addStyleTag({ content: ".rarity { display: none !important; }" });
+  expect(await heights()).toEqual(withMarks);
+  await page.addStyleTag({ content: ".rarity { display: block !important; }" });
+  // A sibling view by click keeps the view and its marks; Own return has none.
+  await page.getByTestId("by-driver").getByRole("navigation", { name: "Driver", exact: true }).getByRole("link", { name: "Credit" }).click();
+  await expect(page.getByTestId("by-driver")).toHaveAttribute("data-driver", "credit");
+  await expect(table.getByTestId("rarity")).toHaveCount(expected.length);
+  await shown.getByRole("link", { name: "Own return" }).click();
+  await expect(table).toHaveAttribute("data-view", "abs");
+  await expect(table.getByTestId("rarity")).toHaveCount(0);
+  await expect(returns.getByTestId("rarity-key")).toHaveCount(0);
+  await noSideScroll(page);
+  await expectNoA11yViolations(page);
+});

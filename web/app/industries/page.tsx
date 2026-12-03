@@ -8,7 +8,7 @@ import {
   DRIVERS, GROUP_TEXT, LOW_R2, OVERLAP_TEXT, RETURN_HEAD, RETURN_KEYS, SCORED_KEYS, OTHER_LENGTH_TEXT, UNRANKED_TEXT, WINDOWS, basisText, betaText,
   closesWords, columnHistory, driverGroups, driverTodayText, driverTypicalText, fieldText, greyRule, grouped, hasCloses, hasDriverView,
   hasScores, isScored, levelsWords, listedMissing, missingText, pctileText,
-  pricePath, queryHref, r2Percent, readQuery, retText, sensState, sessionDay, sensWords, sessionsRange, shownQuery, unitParts, unitWords, unusualCell,
+  pricePath, queryHref, r2Percent, rarityAt, rarityWords, readQuery, retText, sensState, sessionDay, sensWords, sessionsRange, shownQuery, unitParts, unitWords, unusualCell,
   unusualNotes, unusualWords, windowN, windowText, withUnit, type Driver, type DriverRow, type Fund, type Ratio, type GreyRule, type IndustryBoard, type Query, type SensState,
   type ReturnKey,
 } from "@/lib/industries";
@@ -146,7 +146,9 @@ function SparkCell({ f, board }: { f: Fund; board: IndustryBoard }) {
 }
 
 /** One return cell: the stored return, or in the "How unusual" view the stored count with the return under it. */
-function ReturnCell({ f, k, q, unit, n }: { f: Fund; k: ReturnKey; q: Query; unit: string; n: number | undefined }) {
+function ReturnCell({ f, k, q, unit, n, marks = false }: {
+  f: Fund; k: ReturnKey; q: Query; unit: string; n: number | undefined; marks?: boolean;
+}) {
   if (q.view !== "unusual") {
     const x = (q.view === "rel" ? f.rel_spy : f.ret)[k];
     const [fig, u] = unitParts(x, unit);
@@ -158,13 +160,18 @@ function ReturnCell({ f, k, q, unit, n }: { f: Fund; k: ReturnKey; q: Query; uni
   }
   const s = isScored(k) ? f.score?.[k] : null;
   const ret = withUnit(f.ret[k], unit);
+  const at = marks ? rarityAt(s, (why) => console.warn(`[industries] ${f.ticker} ${k}: ${why}, no mark`)) : null;
   return (
     <td className="n unusual" data-state={f.basis_stale ? "stale" : s ? undefined : "na"} data-testid="unusual-cell">
       <span aria-hidden="true">
         {unusualCell(s, n)}
         <span className="unusual__ret">{ret}</span>
+        {/* In the cell's bottom padding: no row is taller for it. */}
+        {at !== null && <span className="rarity" data-testid="rarity" data-at={at}><span className="rarity__at" style={{ left: `${at * 100}%` }} /></span>}
       </span>
-      <span className="visually-hidden">{`${ret}; ${unusualWords(s)}${f.basis_stale ? "; on an old price basis" : ""}`}</span>
+      <span className="visually-hidden">
+        {`${ret}; ${unusualWords(s)}${at !== null ? `; ${rarityWords(at)}` : ""}${f.basis_stale ? "; on an old price basis" : ""}`}
+      </span>
     </td>
   );
 }
@@ -172,6 +179,8 @@ function ReturnCell({ f, k, q, unit, n }: { f: Fund; k: ReturnKey; q: Query; uni
 function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
   const groups = grouped(board.funds, q);
   const unusual = q.view === "unusual";
+  // The rarity mark needs its legend: only on a board that says what a percentile is.
+  const marks = unusual && typeof board.score_text === "string" && board.score_text.trim() !== "";
   const unit = q.view === "rel" ? board.units.rel_spy : board.units.ret;
   const scores = hasScores(board);
   const spark = hasCloses(board);
@@ -225,7 +234,7 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
                 <tr key={f.ticker} data-ticker={f.ticker}>
                   <NameCell f={f} />
                   {keys.map((k) => (
-                    <ReturnCell key={k} f={f} k={k} q={q} unit={unusual ? board.units.ret ?? "" : unit ?? ""} n={isScored(k) ? hist.get(k)!.n : undefined} />
+                    <ReturnCell key={k} f={f} k={k} q={q} unit={unusual ? board.units.ret ?? "" : unit ?? ""} n={isScored(k) ? hist.get(k)!.n : undefined} marks={marks} />
                   ))}
                   {spark && <SparkCell f={f} board={board} />}
                 </tr>
@@ -236,6 +245,15 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
       </ScrollBox>
       {unusual && (
         <>
+          {marks && (
+            <div className="footnote rarity-key" data-testid="rarity-key">
+              <p>
+                <span className="rarity-key__line" aria-hidden="true">0<span className="rarity"><span className="rarity__at" style={{ left: "50%" }} /></span>100</span>
+                Under each count, a line from 0 to 100 with a mark at its percentile.
+              </p>
+              <p data-testid="score-text">{board.score_text}</p>
+            </div>
+          )}
           {unusualNotes(hist).map((t) => <p key={t} className="footnote" data-testid="unusual-note">{t}</p>)}
           <p className="footnote" data-testid="overlap-note">{OVERLAP_TEXT}</p>
           {unranked && <p className="footnote" data-testid="unranked-note">{UNRANKED_TEXT}</p>}

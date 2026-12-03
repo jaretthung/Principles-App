@@ -102,6 +102,8 @@ export interface IndustryBoard {
   typical_text?: string | null;
   /** The heading of the ratios' common readings, printed verbatim. */
   read_as_note?: string | null;
+  /** What a count's percentile is, printed verbatim as the legend of its mark. */
+  score_text?: string | null;
 }
 export type BoardMissing = { ticker: string; reason: string } | { ratio: string; reason: string } | { driver: string; reason: string };
 
@@ -402,6 +404,20 @@ export function unusualWords(s: Score | null | undefined): string {
   }
   return "how unusual: not available";
 }
+
+/**
+ * Where a count's mark sits on its 0–100 line: the stored percentile alone (0 to 1), never a share worked out from the
+ * count. None without one, or with one out of range (logged).
+ */
+export function rarityAt(s: Score | null | undefined, odd: (why: string) => void = () => {}): number | null {
+  const p = s?.percentile;
+  if (typeof p !== "number" || !Number.isFinite(p)) return null;
+  if (p < 0 || p > 1) { odd(`percentile ${p} outside 0 to 1`); return null; }
+  return p;
+}
+
+/** The mark in words, floored so a near-top percentile never reads as the top: "42nd percentile". */
+export const rarityWords = (p: number) => `${ordinal(p >= 1 ? 100 : Math.floor(p * 100))} percentile`;
 
 /** The d5/d20 caveat in units.score, in a reader's words. */
 export const OVERLAP_TEXT = "5- and 20-day changes overlap from one day to the next, so their history holds fewer separate moves than its count.";
