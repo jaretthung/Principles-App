@@ -35,8 +35,9 @@ def built_once(tmp_path_factory, name: str, build) -> bytes:
     path = root / f"{name}.pickle"
     with open(root / f"{name}.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if not path.exists():
-            path.write_bytes(pickle.dumps(build(), protocol=pickle.HIGHEST_PROTOCOL))
+        if not path.exists():   # written beside it, then renamed: a worker killed mid-write leaves no half file
+            (tmp := root / f"{name}.pickle.tmp").write_bytes(pickle.dumps(build(), protocol=pickle.HIGHEST_PROTOCOL))
+            os.replace(tmp, path)
         return path.read_bytes()
 
 
