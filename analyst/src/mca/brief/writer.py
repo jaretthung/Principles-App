@@ -371,7 +371,8 @@ def build_requests(pack: dict, count_tokens: bool = False, **kw) -> dict:
     explainers = use_explainers(pack, bool(kw.get("explainers")))
     gist = bool(kw.get("gist")) or explainers
     pinned = draft_schema(pack, gist, explainers)
-    head = {"dry_run": True, "sent": False, "date": pack["date"], "pack_hash": pack_hash(pack),
+    # A dry run's own hash of the pack it was given, for reading only: the stored hash is the one in force.
+    head = {"dry_run": True, "sent": False, "date": pack["date"], "pack_hash_recomputed": pack_hash(pack),
             "version": VERSION_EXPLAINERS if explainers else VERSION_GIST if gist else VERSION,
             "explainers": explainer_ids(pack) if explainers else []}
     if not _cards(pack):

@@ -517,7 +517,8 @@ def cmd_write_send(a, s) -> int:
     out.mkdir(parents=True, exist_ok=True)
     try:
         result = send.run(client, pack, month_to_date_usd=mtd, instruments=inst, model=a.model,
-                          explainers=nightly.explainers_enabled(), day_spent_usd=day_spent)
+                          explainers=nightly.explainers_enabled(), day_spent_usd=day_spent,
+                          pack_hash=store.stored_pack_hash(day) if source == "the stored pack" else None)
     except send.SendError as e:
         entry = nightly.usage_entry("model", now, error=str(e), run="manual", partial=e,
                                     finished=pd.Timestamp.now(tz="UTC"))

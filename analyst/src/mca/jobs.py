@@ -893,7 +893,9 @@ def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path
     # on a re-saved pack, it would change the stored hash, clear the kept brief and let a later entry pay for
     # another (the reviewer, 2026-12-01).
     text = render(res)
-    store.save_day(res, text)
+    h, kept = store.save_day(res, text)
+    if kept:   # a rerun of a saved day: visible in the run's log (the planner, 2026-12-03)
+        log_fn(f"{res.date.date()}: pack unchanged by value; stored hash kept ({h})")
     if reports_dir:
         reports_dir.mkdir(parents=True, exist_ok=True)
         (reports_dir / f"{res.date.date()}.txt").write_text(text)

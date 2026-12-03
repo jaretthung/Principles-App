@@ -4,7 +4,7 @@
  "briefs": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:1482d9af7845d179dda4fddbb9b326728396254474361aba2a760e54b9f8b214",
+   "pack_hash": "sha256:7dffb20e45ee62a17635edf7c83632b7c319e856fb9edcce17116874ae98557f",
    "draft": {
     "version": "brief-draft/3",
     "date": "2024-12-03",
@@ -81,7 +81,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2024-12-03",
-    "pack_hash": "sha256:1482d9af7845d179dda4fddbb9b326728396254474361aba2a760e54b9f8b214",
+    "pack_hash": "sha256:7dffb20e45ee62a17635edf7c83632b7c319e856fb9edcce17116874ae98557f",
     "written_by": "code",
     "fallback_reason": "guard",
     "headline": [

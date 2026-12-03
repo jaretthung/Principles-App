@@ -63,7 +63,7 @@ class Store(Protocol):
     def price_rows(self, tickers: list[str], start: str, end: str) -> pd.DataFrame: ...
     def load_panel(self, start: str | None = None, intraday_day=None, industry: bool = False) -> Panel: ...
     def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]: ...
-    def save_day(self, result, report_text: str) -> None: ...
+    def save_day(self, result, report_text: str) -> tuple[str | None, bool]: ...
     def has_day(self, day) -> bool: ...
     def day_status(self, day) -> str | None: ...
     def load_pack(self, day) -> dict | None: ...
@@ -136,6 +136,22 @@ def total_spend(ledger_total: float, ledger_research: float, tables: float) -> f
 
 
 # A brief rendered from a pack with no stored hash could not show which pack it was checked against.
+def same_pack(a, b) -> bool:
+    """Whether two packs are the same by value, as Postgres jsonb equality decides it: key order, 1 against 1.0 and
+    -0.0 against 0.0 do not matter; a bool equals only a bool (jsonb: true is not 1); a missing key is not a null.
+    Both stores use it to decide that a re-saved day is the same pack, which keeps its stored hash (the planner,
+    2026-12-03)."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return isinstance(a, bool) and isinstance(b, bool) and a == b
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(same_pack(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(same_pack(x, y) for x, y in zip(a, b))
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return a == b
+    return type(a) is type(b) and a == b
+
+
 _NO_HASH = ("the pack for {d} has no stored pack_hash (saved before migration 20261129000400): re-save the day "
             "first (mca analyse --date {d}), then save the brief")
 
@@ -582,16 +598,24 @@ class CacheStore:
         p = self.root / "results" / f"{pd.Timestamp(day).date().isoformat()}.json"
         return json.loads(p.read_text()) if p.exists() else None
 
-    def save_day(self, result, report_text: str) -> None:
+    def save_day(self, result, report_text: str) -> tuple[str | None, bool]:
+        """As PgStore.save_day: a pack the same by value as the stored one (same_pack) is left as stored, bytes
+        and hash; returns (the hash in force, whether it was kept)."""
         out = self.root / "results"
         out.mkdir(exist_ok=True)
         d = result.date.date().isoformat()
         from .brief import pack_hash
 
         pack = result.data_pack()
-        (out / f"{d}.pack_hash").write_text(pack_hash(pack) + "\n")  # hashed once, as saved
+        pj, hp = out / f"{d}.json", out / f"{d}.pack_hash"
+        if pj.exists() and hp.exists() and same_pack(json.loads(pj.read_text()), pack):
+            (out / f"{d}.txt").write_text(report_text)
+            return hp.read_text().strip(), True
+        h = pack_hash(pack)
+        hp.write_text(h + "\n")  # hashed once, as saved
         (out / f"{d}.txt").write_text(report_text)
-        (out / f"{d}.json").write_text(json.dumps(pack, indent=1))  # last: its presence means the day is saved
+        pj.write_text(json.dumps(pack, indent=1))  # last: its presence means the day is saved
+        return h, False
 
     def has_brief_columns(self) -> bool:
         return True   # files have no columns to migrate
@@ -1045,14 +1069,17 @@ class PgStore:
             return None
         return row[0] if isinstance(row[0], dict) else json.loads(row[0])
 
-    def save_day(self, result, report_text: str) -> None:
+    def save_day(self, result, report_text: str) -> tuple[str | None, bool]:
+        """Save the day; returns (the pack_hash in force, whether a stored hash was kept). A pack the same by value
+        as the stored one (same_pack) keeps the stored hash and brief: every later step of the run reads that hash
+        back (stored_pack_hash), so one hash is in force per day. None: migration 0400 is not applied."""
         try:
-            self._save_day(result, report_text)
+            return self._save_day(result, report_text)
         except BaseException:
             self.conn.rollback()   # nothing of a failed save is kept
             raise
 
-    def _save_day(self, result, report_text: str) -> None:
+    def _save_day(self, result, report_text: str) -> tuple[str | None, bool]:
         d = result.date.date()
         # One transaction for every table the day writes, the briefs row last: a briefs row (has_day,
         # day_status) means every other table was written, and a crash leaves the day as it was.
@@ -1113,13 +1140,21 @@ class PgStore:
 
             pack_dict = result.data_pack()
             pack = json.dumps(pack_dict)
-            # Hashed once, here, from the pack as saved; never recomputed to compare (brief.pack_hash).
-            h = pack_hash(pack_dict)
+            hashed = self.has_brief_columns()
+            # One decision, same_pack, as CacheStore makes it: a pack the same by value is the same pack. Its
+            # stored hash is kept (when it has one), so a re-save never re-hashes a stored day (the planner,
+            # 2026-12-03); otherwise hashed once, here, from the pack as saved, never recomputed to compare.
+            cur.execute(f"select data_pack{', pack_hash' if hashed else ''} from briefs where date = %s for update",
+                        (d,))
+            row = cur.fetchone()
+            stored = None if row is None else row[0] if isinstance(row[0], dict) else json.loads(row[0])
+            is_same = row is not None and same_pack(stored, pack_dict)
+            kept = is_same and hashed and row[1] is not None
+            h = row[1] if kept else pack_hash(pack_dict)
             # A brief rendered from an older pack no longer matches it: clear the render, keep the draft.
-            same = "briefs.data_pack = excluded.data_pack"
+            same = "true" if is_same else "false"
             stale = (f"text_final = case when {same} then briefs.text_final end, "
                      f"validator = case when {same} then briefs.validator end, ")
-            hashed = self.has_brief_columns()
             if hashed:
                 stale += (f"rendered = case when {same} then briefs.rendered end, "
                           "pack_hash = excluded.pack_hash, "
@@ -1133,6 +1168,7 @@ class PgStore:
                         "on conflict (date) do update set data_pack = excluded.data_pack, "
                         f"text_plain = excluded.text_plain, {stale}updated_at = now()", vals)
         self.conn.commit()
+        return (h if hashed else None), kept
 
 
     def has_brief_columns(self) -> bool:

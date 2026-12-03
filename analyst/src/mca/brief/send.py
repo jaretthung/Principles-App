@@ -336,14 +336,16 @@ def plan_requests(pack: dict, month_to_date_usd: float, model: str = writer.MODE
 
 def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool = True, instruments=None,
         model: str = writer.MODEL, reserve=None, gist: bool = False, explainers: bool = False,
-        day_spent_usd: float = 0.0) -> dict:
+        day_spent_usd: float = 0.0, pack_hash: str | None = None) -> dict:
     """The day's two calls and everything recorded. Refuses (sends nothing) on a day with no cards or when
     cost.plan says no. `reserve(head)`, when given, is called once the plan says send and before the first
     paid call (head carries the estimate); if it raises, nothing is sent and ReserveError is raised.
     `explainers`: brief-draft/5 when the pack has one and it fits the stops (plan_requests). `day_spent_usd`: what
-    earlier runs for the day spent, checked with this run's high estimate against the daily cap."""
+    earlier runs for the day spent, checked with this run's high estimate against the daily cap. `pack_hash`: the
+    hash stored with the pack, recorded as it is (one hash per day: the planner, 2026-12-03); None when the pack
+    sent is not a stored one. It is never recomputed here, and the request bodies never carry it."""
     req, est, pl = plan_requests(pack, month_to_date_usd, model, gist, explainers, count_tokens, day_spent_usd)
-    head = {"date": pack["date"], "model": model, "pack_hash": req["pack_hash"], "cards": len(pack.get("cards") or []),
+    head = {"date": pack["date"], "model": model, "pack_hash": pack_hash, "cards": len(pack.get("cards") or []),
             "search_cap": req.get("search_cap"), "version": req["version"],
             "explainers_plan": req["explainers_plan"],
             "estimate": {k: est[k]["usd"]["total"] for k in ("low", "high")} if req["calls"] else None,

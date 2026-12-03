@@ -4,11 +4,11 @@
  "industry_board": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:1482d9af7845d179dda4fddbb9b326728396254474361aba2a760e54b9f8b214",
+   "pack_hash": "sha256:7dffb20e45ee62a17635edf7c83632b7c319e856fb9edcce17116874ae98557f",
    "version": "industries/4",
    "board": {
     "asof": "2024-12-03",
-    "pack_hash": "sha256:1482d9af7845d179dda4fddbb9b326728396254474361aba2a760e54b9f8b214",
+    "pack_hash": "sha256:7dffb20e45ee62a17635edf7c83632b7c319e856fb9edcce17116874ae98557f",
     "version": "industries/4",
     "label": "measured co-movement, not cause",
     "funds": [
@@ -6443,7 +6443,7 @@
          "beta_within_2se": true
         },
         "oil": {
-         "beta": -0.0,
+         "beta": 0.0,
          "r2": 0.0,
          "n": 60,
          "too_few": false,

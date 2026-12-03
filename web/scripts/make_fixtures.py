@@ -25,6 +25,7 @@ from mca.brief.sample_explainers import (
 )
 from mca.pipeline import attach_timing, run_day
 from mca.report import render
+from mca.stats.types import clean
 from mca.stats import timing
 from mca.synthetic import intraday_sessions, make_panel
 
@@ -123,6 +124,7 @@ def library_example(latest: dict, notes: bool = False) -> dict:
         {"observed": [day - pd.Timedelta(days=5)], "released": [day], "value": [rel["value"].max() * 2]})],
         ignore_index=True))
     stored = {(v["id"], v["version"]): json.loads(json.dumps(v, default=str)) for v in versions}
+    # Every board and card goes through clean, as the store writes it (no -0.0: the planner, 2026-12-03).
     board = library.board(entries, replace(p, macro=macro).asof(day), latest["pack_hash"], board_fps,
                           refused=refused, stored=stored, cards=(latest.get("data_pack") or {}).get("cards"),
                           releases=boards.release_keys(latest.get("data_pack") or {}),
@@ -137,7 +139,7 @@ def library_example(latest: dict, notes: bool = False) -> dict:
                     "events-day-library-synthetic.json). Nothing here describes real markets." + said,
             "library_versions": versions, "library_board": [{"date": latest["date"],
                                                               "pack_hash": latest["pack_hash"],
-                                                              "version": library.VERSION, "board": board,
+                                                              "version": library.VERSION, "board": clean(board),
                                                               "computed_at": f"{latest['date']}T22:41:07Z"}]}
 
 
@@ -245,7 +247,7 @@ def events_day_library(ev: dict) -> dict:
         board = library.board(entries, at, ev["pack_hash"], first_prints, stored=stored, cards=pack.get("cards"),
                               today_sizes=today_sizes, names=(pack.get("display") or {}).get("names"), **kw)
         return {"case": case, "date": ev["date"], "pack_hash": ev["pack_hash"], "version": library.VERSION,
-                "board": board, "computed_at": f"{ev['date']}T22:41:07Z"}
+                "board": clean(board), "computed_at": f"{ev['date']}T22:41:07Z"}
 
     return {"synthetic": True,
             "note": "Synthetic market (`added` moved to " + SAMPLE_ADDED + ") cut at the events day, for the principle "
@@ -318,7 +320,7 @@ def industries_example(latest: dict, v4: bool = False) -> dict:
         board = industries_v3(board, panel, day)
     return {"synthetic": True, "note": "Synthetic market. Nothing here describes real markets.",
             "industry_board": [{"date": latest["date"], "pack_hash": latest["pack_hash"],
-                                "version": board["version"], "board": board,
+                                "version": board["version"], "board": clean(board),
                                 "computed_at": f"{latest['date']}T22:41:09Z"}]}
 
 
@@ -361,7 +363,7 @@ def earnings_example(panel, plants) -> dict:
     return {"synthetic": True,
             "note": "Synthetic market; the earnings reports are planted. The shape of past_cases.items[].event.earnings "
                     "and chart.history (analyst/schema/past_cases.md).",
-            "date": str(asof.date()), "card": {"ticker": "NVDA", "past_cases": past, "chart": chart}}
+            "date": str(asof.date()), "card": clean({"ticker": "NVDA", "past_cases": past, "chart": chart})}
 
 
 def retimes_following(text: str, hashes: dict[str, str]) -> str:

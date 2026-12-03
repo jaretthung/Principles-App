@@ -300,7 +300,7 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
     try:
         result = send.run(client_factory(), pack, month_to_date_usd=store.total_month_spend(now),
                           instruments=instruments, model=model, reserve=reserve, gist=gist, explainers=explainers,
-                          day_spent_usd=day_spent)
+                          day_spent_usd=day_spent, pack_hash=store.stored_pack_hash(day))
     except send.ReserveError as e:
         return {"date": day, "action": "blocked", "ok": False, "error": str(e)[:400],
                 "note": "the spend could not be reserved before the first paid call: nothing sent"}

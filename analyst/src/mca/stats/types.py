@@ -56,7 +56,10 @@ class CheckResult:
 
 
 def _clean(obj: Any) -> Any:
-    """Make a structure JSON-safe: NaN/inf -> None, numpy scalars -> Python."""
+    """Make a structure JSON-safe: NaN/inf -> None, numpy scalars -> Python, -0.0 -> 0.0.
+
+    Every pack and board write passes through here, so no negative zero is written: JSON would keep "-0.0" in
+    the hashed text while Postgres jsonb stores 0.0 (the planner, 2026-12-03). Ints and bools are untouched."""
     if isinstance(obj, dict):
         return {str(k): _clean(v) for k, v in obj.items()}
     if isinstance(obj, (list, tuple)):
@@ -66,8 +69,8 @@ def _clean(obj: Any) -> Any:
             obj = obj.item()
         except (ValueError, AttributeError):
             pass
-    if isinstance(obj, float) and not math.isfinite(obj):
-        return None
+    if isinstance(obj, float):
+        return obj + 0.0 if math.isfinite(obj) else None   # -0.0 + 0.0 is 0.0; every other float is unchanged
     if hasattr(obj, "isoformat"):
         return obj.isoformat()
     return obj

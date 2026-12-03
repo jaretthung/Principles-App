@@ -38,6 +38,29 @@ def _saved(tmp_path, monkeypatch, world):
 
 
 @pytest.mark.usefixtures("fake_sources")
+def test_a_rerun_of_a_saved_day_the_same_by_value_keeps_its_hash_and_the_boards_use_it(tmp_path, world, monkeypatch):
+    """A day saved by an older run whose text held a -0.0 (and whose hash is that text's): the rerun logs that the
+    stored hash is kept, and the boards step writes under that hash, the one the day's brief carries (the planner,
+    2026-12-03, condition 1)."""
+    from test_negative_zero import _set, _zero_path
+
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    res = store.root / "results"
+    old = store.load_pack(day)
+    _set(old, _zero_path(old), -0.0)
+    (res / f"{day}.json").write_text(json.dumps(old, indent=1))
+    (res / f"{day}.pack_hash").write_text(pack_hash(old) + "\n")
+    logs: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logs.append) == 0
+    assert f"{day}: pack unchanged by value; stored hash kept ({pack_hash(old)})" in logs
+    assert store.stored_pack_hash(day) == pack_hash(old)
+    out = boards.run(s, store, day, log_fn=lambda *_: None)
+    assert out["library_board"] is True and out["industry_board"] is True
+    for table in ("library_board", "industry_board"):
+        assert store.stored_board(table, day)["pack_hash"] == pack_hash(old) == store.stored_pack_hash(day)
+
+
+@pytest.mark.usefixtures("fake_sources")
 def test_both_boards_are_written_once_for_the_days_pack_and_the_pack_is_untouched(tmp_path, world, monkeypatch):
     s, store, day = _saved(tmp_path, monkeypatch, world)
     before = json.dumps(store.load_pack(day), sort_keys=True)
