@@ -1975,23 +1975,56 @@ html[data-hide-why] .practice-switch__knob { transform: translateX(1rem); }
 .events-band__head > * + * { margin-top: var(--space-1); }
 .events-band__sub { color: var(--ink-2); }
 .events-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; border-top: 1px solid var(--rule); }
-.event-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.15rem var(--space-3);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--rule);
-}
+.events-band__legend { font-size: var(--step--1); color: var(--ink-2); max-width: 75ch; }
+/* Each row: the name with its time inline, then one line in the small step; the rest is in the event's panel. */
+.event-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--rule); }
+.event-row > * { margin: 0; }
+.event-row > * + * { margin-top: 0.15rem; }
 .event-row__name { font-weight: 600; }
-.event-row__when { color: var(--ink-2); font-size: var(--step--1); text-align: right; }
-.event-row__line { grid-column: 1 / -1; max-width: 75ch; }
+.event-row__when { color: var(--ink-2); font-size: var(--step--1); }
+.event-row__line { font-size: var(--step--1); line-height: 1.4; max-width: 75ch; }
 .event-row__label { font-weight: 600; }
-.event-row__basis, .event-row[data-state="withheld"] .event-row__line,
+.event-row__basis, .event-row__note, .event-row[data-state="withheld"] .event-row__line,
 .event-row[data-state="pending"] .event-row__line { color: var(--ink-2); }
-@media (max-width: 30rem) {
-  .event-row { grid-template-columns: minmax(0, 1fr); }
-  .event-row__when { text-align: left; }
+
+/* A release's series against the naive proxy: text, then the shared track and the size (lib/surprises.ts). On a
+   phone the text takes its own line; from 40rem the three sit side by side, so every track lines up. */
+.srows { list-style: none; margin: 0; padding: 0; }
+.srow {
+  --mark: var(--mark-neutral);
+  display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem; column-gap: var(--space-2); align-items: center;
+  font-size: var(--step--1); line-height: 1.35; margin-top: 0.2rem;
 }
+.srow[data-tone="up"] { --mark: var(--up); }
+.srow[data-tone="down"] { --mark: var(--down); }
+.srow__text { grid-column: 1 / -1; }
+.srow__unsized { color: var(--ink-2); }
+.srow--missing { display: block; color: var(--ink-2); }
+.srow__track { position: relative; height: 1.25rem; }
+.srow__track:empty { height: 0; }
+.srow__svg { position: absolute; inset: 0 1rem; width: calc(100% - 2rem); height: 100%; overflow: visible; }
+.srow__axis { stroke: var(--rule); stroke-width: 1; }
+.srow__centre { stroke: var(--mark-neutral); stroke-width: 1; }
+.srow__tick { stroke: var(--mark-neutral); stroke-opacity: 0.45; stroke-width: 1; }
+.srow__dot { fill: var(--mark); }
+.srow__break line { stroke: var(--mark); stroke-width: 2; stroke-linecap: round; }
+.srow__badge .badge { font-size: 0.75rem; }
+@media (min-width: 40rem) {
+  .srow { grid-template-columns: minmax(0, 1.3fr) minmax(8rem, 1fr) 6rem; column-gap: var(--space-3); }
+  .srow__text { grid-column: auto; }
+}
+/* The principles a release tested: the count and Show while practice mode holds them back, the lines after. */
+.why-gate--inline > .why-gate__bar { font-size: var(--step--1); color: var(--ink-2); margin: 0.15rem 0 0; }
+html[data-hide-why] .why-gate--inline:not([data-open]):not([data-shown]) > .why-gate__bar {
+  display: block; margin-top: 0.15rem; padding: 0; border: 0;
+}
+.event-tested { list-style: none; margin: 0.15rem 0 0; padding: 0; font-size: var(--step--1); color: var(--ink-2); }
+.event-tested:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.link-button {
+  font: inherit; color: var(--accent); background: none; border: 0; padding: 0; min-height: 24px; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 0.18em;
+}
+.link-button:hover { text-decoration-thickness: 2px; }
 .events-moves { margin-top: var(--space-3); }
 .events-moves table { margin-top: var(--space-2); }
 

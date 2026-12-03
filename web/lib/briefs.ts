@@ -82,15 +82,21 @@ async function fixtureV5(date: string): Promise<(WrittenRow & { data_pack: Brief
  * in the same day with no `display`, as every day stored before 2026-12-02 is.
  * Each carries its own pack_hash, so the day's written brief, rendered from
  * the other pack, is withheld (lib/written.ts). Fixtures mode only, for the
- * end-to-end tests; any other value is ignored.
+ * end-to-end tests; any other value is ignored. MCA_PACK_SAMPLE=events_day swaps in the build session's day of
+ * releases (events-day-synthetic.json: surprises against the proxy, a consensus that reads the other way) with its
+ * own written brief.
  */
 async function fixturePackSample(date: string): Promise<Brief | null> {
   const which = process.env.MCA_PACK_SAMPLE?.trim() ?? "";
   const mod = which === "glance_stale_missing" ? await import("@/fixtures/briefs-glance-stale-missing.json")
     : which === "no_display" ? await import("@/fixtures/briefs-no-display.json")
+    : which === "events_day" ? await import("@/fixtures/events-day-synthetic.json")
     : null;
   if (!mod) return null;
-  return (mod.default as unknown as { briefs: Brief[] }).briefs.find((b) => b.date === date) ?? null;
+  const row = (mod.default as unknown as { briefs: (Brief & Record<string, unknown>)[] }).briefs.find((b) => b.date === date);
+  if (!row) return null;
+  // A sample stored with its written brief (events_day) carries it as a brief-draft row does.
+  return "rendered" in row ? { ...row, written: liveWritten(row) } : row;
 }
 
 /*
@@ -198,7 +204,10 @@ async function fixtureBrief(brief: Brief): Promise<Brief> {
   }
   const sample = await fixturePackSample(brief.date);
   if (sample) {
-    return { ...brief, data_pack: sample.data_pack, pack_hash: sample.pack_hash ?? null, written: await fixtureWritten(brief.date) };
+    return {
+      ...brief, data_pack: sample.data_pack, pack_hash: sample.pack_hash ?? null,
+      written: sample.written !== undefined ? sample.written : await fixtureWritten(brief.date),
+    };
   }
   return { ...brief, written: await fixtureWritten(brief.date) };
 }
