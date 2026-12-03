@@ -296,8 +296,9 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
                                [e.get("event") for e in last["rendered"].get("explainers") or []])
         if not applied["ok"]:
             out["ok"] = False
-            out["verify_problems"] = [f"{e['where']}: {e['rule']}: {e['detail']}" for e in applied["errors"]
-                                      if e["rule"] == "outside_unverified"]
+            failed = [e for e in applied["errors"] if e["rule"] == "outside_unverified"]
+            out["verify_problems"] = [f"{e['where']}: {e['rule']}: {e['detail']}" for e in failed]
+            out["verify_errors"] = [{k: e[k] for k in ("rule", "where", "detail")} for e in failed]
     return out
 
 

@@ -980,6 +980,13 @@ def test_the_writer_falls_back_when_the_check_fails_the_text_outside_the_explain
     assert len(out["attempts"]) == 1 and out["attempts"][0]["problems"] == [], out["attempts"][0]["problems"]
     assert not out["ok"] and out["verify"]["ok"]
     assert any(p.startswith("summary: outside_unverified") for p in out["verify_problems"])
+    # The same errors, structured, for the usage entry's `refused` (nightly.refused): its own "verify" entry.
+    assert [f"{e['where']}: {e['rule']}: {e['detail']}" for e in out["verify_errors"]] == out["verify_problems"]
+    from mca.brief import nightly
+
+    got = nightly.refused({"sent": True, "write": out})
+    assert [(r["attempt"], r["step"]) for r in got] == [(1, "verify")]
+    assert got[0]["errors"][0]["where"] == "summary" and got[0]["errors"][0]["rule"] == "outside_unverified"
 
 
 def test_the_verifiers_input_cannot_close_its_wrapper():

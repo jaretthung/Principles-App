@@ -224,6 +224,69 @@ def test_a_failed_fallback_is_kept(tmp_path, crash):
     assert nightly.run(s, day, _never, now="2026-12-03T00:20:00Z")["action"] == "kept"
 
 
+def test_a_refused_run_keeps_why_each_draft_was_refused(tmp_path, crash, monkeypatch, capsys):
+    """The planner, 2026-12-03: a night that fell back is diagnosable from the row. The usage entry (and the write
+    step's log) has, per refused attempt, the checks it failed, as the validator wrote them."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    bad = {**sample_draft(pack), "summary": "Chips fell 7.8% today."}
+    out = nightly.run(s, day, lambda: FakeClient([*_research_turns(), _msg([_text(json.dumps(bad))]),
+                                                  _msg([_text(json.dumps(bad))])]), now="2026-12-02T23:30:00Z")
+    u = out["usage"]
+    assert u["fallback_reason"] == "failed" and u["attempts"] == 2
+    attempts = out["result"]["write"]["attempts"]
+    want = [{"attempt": n, "step": "write", "more": 0,
+             "errors": [{"rule": e["rule"], "where": e["where"], "detail": e["detail"]}
+                        for e in a["validator"]["errors"]]} for n, a in enumerate(attempts, 1)]
+    assert u["refused"] == want and all(r["errors"] for r in want)
+    assert any(e["where"] == "summary" for e in want[0]["errors"])
+    assert s.brief_state(day)["usage"][-1]["refused"] == want            # kept with the row
+    # The validator and problems stored are the template's (it passed); the refusals are only in the entry.
+    assert out["ok"] and out["validator"]["errors"] == []
+    # A clean model run says nothing was refused; a run that sent nothing has no key.
+    clean = nightly.run(s, day, lambda: _client(pack), force=True, now="2026-12-02T23:45:00Z")
+    assert clean["action"] == "model" and clean["usage"]["refused"] == []
+    assert "refused" not in nightly.usage_entry("code", "2026-12-02", reason="incomplete")
+    # The write step prints the same: one line per attempt, one per check (nightly.run replaced from here on).
+    assert _cli_nightly(monkeypatch, tmp_path, {k: out[k] for k in ("action", "ok", "usage")}) == 1
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[1:1 + len(nightly.refused_lines(u))] == nightly.refused_lines(u)
+    first = want[0]["errors"][0]
+    assert f"attempt 1 refused by the checks: {len(want[0]['errors'])} failed" in printed
+    assert f"  {first['rule']} at {first['where']}: {first['detail']}" in printed
+
+
+def test_why_a_draft_was_refused_is_bounded_and_one_line_per_field():
+    """No line break in any field (a quoted sentence cannot start a log line, so it cannot be a workflow
+    command), at most MAX_REFUSED checks per attempt and DETAIL_MAX characters per detail; a reply that was no
+    draft says so (rule "reply"); the schema's stripped constraints (rule "schema"); the independent check's own
+    entry (step "verify")."""
+    evil = "the sentence\n::error::was refused " + "x" * 400
+    errs = [{"rule": "fact_frame", "where": f"cards.c{i}\n::warning::", "detail": evil} for i in range(25)]
+    result = {"sent": True, "write": {
+        "attempts": [{"problems": ["the reply is not JSON (Expecting value: line 1 column 1 (char 0)); stop_reason end_turn"],
+                      "draft": "not json"},
+                     {"problems": ["x"], "stripped": ["$.headline: 400 characters, more than 300"],
+                      "validator": {"errors": errs}}],
+        "verify_errors": [{"rule": "outside_unverified", "where": "summary", "detail": "relied on claim 2"}]}}
+    got = nightly.refused(result)
+    assert [(r["attempt"], r["step"], len(r["errors"]), r["more"]) for r in got] == [
+        (1, "write", 1, 0), (2, "write", nightly.MAX_REFUSED, 26 - nightly.MAX_REFUSED), (2, "verify", 1, 0)]
+    assert got[0]["errors"][0]["rule"] == "reply" and "not JSON" in got[0]["errors"][0]["detail"]
+    assert got[1]["errors"][0] == {"rule": "schema", "where": "$.headline", "detail": "400 characters, more than 300"}
+    for r in got:
+        for e in r["errors"]:
+            assert all("\n" not in v and "\r" not in v for v in e.values())
+            assert len(e["detail"]) <= nightly.DETAIL_MAX
+    lines = nightly.refused_lines({"refused": got})
+    assert not any(x.startswith("::") for x in lines)
+    assert lines[0] == "attempt 1 refused by the checks: 1 failed"
+    assert f"  and {26 - nightly.MAX_REFUSED} more" in lines
+    assert "attempt 2 refused by the independent check: 1 failed" in lines
+    assert nightly.refused({"sent": False}) == [] and nightly.refused(None) == []
+
+
 def test_a_model_draft_is_stored_as_the_models_and_may_not_say_who_wrote_it(tmp_path, crash):
     # N8: code sets written_by on a model draft; a reply that sets it (or a fallback reason) is rejected
     s = _saved(tmp_path, crash)
