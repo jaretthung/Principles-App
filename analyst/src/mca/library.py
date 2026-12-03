@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import clock, explainers, surprises
+from . import clock, display, explainers, surprises
 from .panel import BOARD_ONLY_MACRO, HISTORY_ONLY_SERIES, Panel
 from .stats import features as feats
 from .stats import history_test
@@ -754,6 +754,9 @@ def entry_board(e: dict, entries: list[dict], p: Panel, reg: pd.DataFrame, first
     return out | {"evidence": evidence(hist, out["since_added"])}
 
 
+VIX_CHANGE = "feature:vix_chg_1d"   # today's VIX change (features.py), read across any missing VIX close
+
+
 def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels, live: dict | None = None,
                    today_sizes: dict | None = None) -> dict:
     spec = e["test_spec"]
@@ -796,6 +799,14 @@ def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels, l
     fired_today = (all(r["value"] is not None and _meets(r["value"], cond["op"], cond["value"])
                        for r, cond in zip(today, spec["conditions"]))
                    and (not spec.get("start") or last >= pd.Timestamp(spec["start"])))
+    if fired_today and any(cond["series"] == VIX_CHANGE for cond in spec["conditions"]):
+        # Fired on a VIX change that covers more than one session (a VIX close missing in between): that reading
+        # carries the glance VIX row's spans keys, for the page only (the board is never in a request; the planner,
+        # 2026-12-03). No key on any other day.
+        sp = display.vix_spans(p, last)
+        for r in today if sp else []:
+            if r["series"] == VIX_CHANGE:
+                r.update(sp)
     if live is not None:
         # The firing whose outcome window takes in today's session (a prior_close window starts the session
         # before its trigger), or today's own firing: card_links' "target" kind.

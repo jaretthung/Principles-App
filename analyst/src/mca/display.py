@@ -59,6 +59,9 @@ CREDIT_CONTEXT = "BAMLH0A0HYM2"
 SPANS_WHAT = {"DGS2": "2-year Treasury yield", "DGS10": "10-year Treasury yield", "VIX": "VIX close"}
 # Printed beside the z and the "N× typical" when a change covers more than one session (the planner, 2026-12-03).
 SPANS_CAVEAT = "measured against a history of mostly one-session changes; this change covers {n} sessions"
+# The fear_gauge card's model-visible marker on a day its VIX change covers more than one session: no number and no
+# date (the brief's numbers rule), and it says where the gap is (the planner, 2026-12-03). Absent on every other day.
+VIX_COVERS = "more than one session: no VIX close is stored for the {before}"
 HISTORY_RULE = ("Each release's first print against the simple stand-in (the previous first print for a level, the "
                 "mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in "
                 "the trailing 8 years; no size with fewer than 12 earlier surprises.")
@@ -119,6 +122,42 @@ def _what_is_missing(rid: str, p: Panel, days: list[pd.Timestamp]) -> str:
         if all(lacks[sid]) and not any(lacks[other]):
             return f"no {SPANS_WHAT[sid]} is stored for {when}"
     return f"the 2-year and 10-year Treasury yields are not both stored for {when}"
+
+
+def vix_spans(p: Panel, asof) -> dict:
+    """On a day whose stored VIX change (Panel.vix(), as fear_gauge and the glance VIX row read it) covers more
+    than one session: `spans`, `spans_reason` and `spans_caveat`, as the glance VIX row has them. Otherwise {}:
+    a one-session change, or no VIX close stored for `asof`."""
+    asof = pd.Timestamp(asof)
+    s = p.vix().loc[:asof].dropna()
+    if len(s) < 2 or s.index[-1] != asof:
+        return {}
+    sessions = p.dates[p.dates <= asof]
+    n = int(spans_between(sessions, s.index[-2:])[0])
+    if n <= 1:
+        return {}
+    return spans_fields(n, _what_is_missing("VIX", p, _gap_days(sessions, s.index[-2], asof)))
+
+
+def over_sessions(n) -> str:
+    """" over N sessions" for a change covering N > 1 sessions, else "": the one wording the brief's facts and the
+    saved text report add to a VIX move (the planner, 2026-12-03)."""
+    return f" over {n:,} sessions" if isinstance(n, int) and not isinstance(n, bool) and n > 1 else ""
+
+
+def glance_row(pack: dict, rid: str) -> dict | None:
+    """The pack's display.glance row `rid` when its change is the day's own (observed on the pack's date) and covers
+    more than one session; else None (one session, stale, missing, or a pack stored without display)."""
+    rows = (((pack.get("display") or {}).get("glance") or {}).get("rows")) or []
+    row = next((r for r in rows if isinstance(r, dict) and r.get("id") == rid), None)
+    if row is None or row.get("observed") != pack.get("date") or not over_sessions(row.get("spans")):
+        return None
+    return row
+
+
+def vix_covers(n: int) -> str:
+    """The model-visible marker for a VIX change over `n` > 1 sessions (VIX_COVERS)."""
+    return VIX_COVERS.format(before="session before" if n == 2 else "sessions before")
 
 
 def _dated(s: pd.Series, asof: pd.Timestamp, kind: str, p: Panel | None = None, rid: str | None = None) -> dict:

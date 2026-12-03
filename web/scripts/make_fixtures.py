@@ -82,6 +82,15 @@ STALE_ID, MISSING_ID = "DGS10", "RSP"
 SPANS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "briefs-glance-spans-synthetic.json"
 INDUSTRIES_SPANS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "industries-spans-synthetic.json"
 SPANS_ID = "DGS10"
+# The latest fixture day rerun with no VIX close the session before it and the day's close at the close two sessions
+# back x VIX_PLANT: a VIX change over 2 sessions, set against SPY's one-day return, that fires fear_gauge (the card's
+# "over 2 sessions" facts, page-only spans keys and its vix_change_covers marker) and the library's VIX claims on
+# feature:vix_chg_1d (that reading's page-only spans keys). The pack, its sample brief rendered, and the library board
+# for that pack (the planner, 2026-12-03). Regenerated with the others; no other fixture changes.
+VIX_SPANS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "briefs-vix-spans-synthetic.json"
+VIX_SPANS_RENDERED_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "rendered-briefs-vix-spans-synthetic.json"
+LIBRARY_VIX_SPANS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library-vix-spans-synthetic.json"
+VIX_PLANT = 1.30
 # Hand-written brief_retimes rows (the front end's): each row retimed against its day's pack carries that day's
 # current pack_hash, which moves whenever the pack does, so it is rewritten here and never by hand.
 RETIMES = Path(__file__).resolve().parents[1] / "fixtures" / "brief-retimes.json"
@@ -487,6 +496,59 @@ def industries_spans_example(spans: dict) -> dict:
                                 "board": clean(board), "computed_at": f"{row['date']}T22:41:09Z"}]}
 
 
+def vix_gap(p, day):
+    """`p` with no VIX close the session before `day` and `day`'s at the close two sessions back x VIX_PLANT (the
+    price feed and FRED's VIXCLS alike, so Panel.vix() reads the same whichever it uses)."""
+    from dataclasses import replace
+
+    i = p.dates.get_loc(day)
+    gap, before = p.dates[i - 1], p.dates[i - 2]
+    close, macro = p.close.copy(), p.macro.copy()
+    for df, col in ((close, "VIX"), (macro, "VIXCLS")):
+        if col in df.columns:
+            df.loc[day, col] = df.at[before, col] * VIX_PLANT
+            df.loc[gap, col] = float("nan")
+    return replace(p, close=close, macro=macro)
+
+
+def vix_spans_example(panel, plants, latest: str) -> tuple[dict, dict, dict]:
+    """(the pack, its sample brief rendered, the library board) for the latest fixture day on vix_gap's panel."""
+    import pandas as pd
+
+    from mca import boards, library
+    from mca.library_sample import sample_entries, sample_first_prints, sample_panel
+
+    days = [str(pd.Timestamp(d).date()) for d in sample.fixture_days(plants)]
+    i = days.index(latest)
+    day = pd.Timestamp(latest)
+    gap, before = panel.dates[panel.dates.get_loc(day) - 1], panel.dates[panel.dates.get_loc(day) - 2]
+    row = brief_row(vix_gap(panel, day), sample.fixture_days(plants)[i], i)
+    pack = row["data_pack"]
+    said = (f"Synthetic market. The fixture day {latest} rerun with no VIX close for the session before it "
+            f"({gap.date()}) and its close set to {before.date()}'s x {VIX_PLANT:g}, by web/scripts/make_fixtures.py: "
+            f"the VIX change covers 2 sessions while SPY's return covers one.")
+    briefs = {"synthetic": True,
+              "note": said + (" The fear_gauge card fires: its move and rarity facts say \"over 2 sessions\", it "
+                              "carries spans, spans_reason and spans_caveat for the page and vix_change_covers for the "
+                              "model. Nothing here describes real markets."),
+              "briefs": [row]}
+    rendered = {"synthetic": True, "version": sample.VERSION,
+                "note": "The sample brief for briefs-vix-spans-synthetic.json's pack, rendered and validated as "
+                        "analyst/fixtures/rendered-briefs.json's are. Nothing here describes real markets.",
+                "briefs": [sample._brief(sample.sample_draft(pack), pack)]}
+    p = vix_gap(sample_panel(rates_noise=True), day)
+    board = library.board(sample_entries(), p.asof(day), row["pack_hash"], sample_first_prints(p),
+                          cards=pack.get("cards"), releases=boards.release_keys(pack),
+                          names=(pack.get("display") or {}).get("names"))
+    lib = {"synthetic": True,
+           "note": said + (" The library board for that pack (library_sample's market, the same VIX): the VIX claims "
+                           "on feature:vix_chg_1d fire, and that reading carries spans, spans_reason and spans_caveat "
+                           "for the page. Nothing here describes real markets."),
+           "library_board": [{"date": latest, "pack_hash": row["pack_hash"], "version": library.VERSION,
+                              "board": clean(board), "computed_at": f"{latest}T22:41:07Z"}]}
+    return briefs, rendered, lib
+
+
 def main() -> None:
     # The analyst's sample days, with the same synthetic 5-minute timing attached as
     # mca.brief.sample._packs, so each pack equals the one its sample brief was rendered
@@ -522,6 +584,11 @@ def main() -> None:
     SPANS_OUT.write_text(json.dumps(spans, indent=1) + "\n")
     INDUSTRIES_SPANS_OUT.write_text(json.dumps(industries_spans_example(spans), indent=1, ensure_ascii=False,
                                                allow_nan=False) + "\n")
+    vix_briefs, vix_rendered, vix_library = vix_spans_example(panel, plants, rows[0]["date"])
+    VIX_SPANS_OUT.write_text(json.dumps(vix_briefs, indent=1) + "\n")
+    VIX_SPANS_RENDERED_OUT.write_text(json.dumps(vix_rendered, indent=1, ensure_ascii=False) + "\n")
+    LIBRARY_VIX_SPANS_OUT.write_text(json.dumps(vix_library, indent=1, ensure_ascii=False, default=str,
+                                                allow_nan=False) + "\n")
     RETIMES.write_text(retimes_following(RETIMES.read_text(), {r["date"]: r["pack_hash"] for r in rows}))
     for r in rows:
         ch = r["data_pack"]["chance"]

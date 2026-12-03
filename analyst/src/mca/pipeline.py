@@ -249,6 +249,14 @@ def _card(p: Panel, cl: flags.Cluster, rets: pd.DataFrame, asof) -> dict:
     if lead.check == "broken_pair":
         a, b = lead.detail["a"], lead.detail["b"]
         card["pair_history"] = {"a": a, "b": b}
+    if lead.check == "fear_gauge":
+        # A VIX change over more than one session (a VIX close missing in between), set against SPY's one-day
+        # return: the page's spans keys (writer.NOT_FOR_MODEL) and the model's marker, on such a day only; the
+        # move and rarity facts say "over N sessions" (the planner, 2026-12-03). No key on any other day.
+        sp = display.vix_spans(p, asof)
+        if sp:
+            card.update(sp)
+            card["vix_change_covers"] = display.vix_covers(sp["spans"])
     return card
 
 

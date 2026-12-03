@@ -64,6 +64,9 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "STALE_MISSING_OUT", tmp_path / "briefs-glance-stale-missing.json")
     monkeypatch.setattr(mod, "SPANS_OUT", tmp_path / "briefs-glance-spans-synthetic.json")
     monkeypatch.setattr(mod, "INDUSTRIES_SPANS_OUT", tmp_path / "industries-spans-synthetic.json")
+    monkeypatch.setattr(mod, "VIX_SPANS_OUT", tmp_path / "briefs-vix-spans-synthetic.json")
+    monkeypatch.setattr(mod, "VIX_SPANS_RENDERED_OUT", tmp_path / "rendered-briefs-vix-spans-synthetic.json")
+    monkeypatch.setattr(mod, "LIBRARY_VIX_SPANS_OUT", tmp_path / "library-vix-spans-synthetic.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_OUT", tmp_path / "library-links-synthetic.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_ERROR_OUT", tmp_path / "library-links-error-synthetic.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_SIDES_OUT", tmp_path / "library-links-sides-synthetic.json")
@@ -101,6 +104,7 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
                  json.loads((FIXTURE.parent / "industries-spans-synthetic.json").read_text()),
                  json.loads((tmp_path / "industries-spans-synthetic.json").read_text()),
                  json.loads(FIXTURE.read_text()))
+    _check_vix_spans(tmp_path, json.loads(FIXTURE.read_text()))
     _check_library_links(json.loads((FIXTURE.parent / "library-links-synthetic.json").read_text()),
                          json.loads((tmp_path / "library-links-synthetic.json").read_text()))
     _check_library_links_error(json.loads((FIXTURE.parent / "library-links-error-synthetic.json").read_text()),
@@ -320,6 +324,21 @@ def _check_spans(committed, fresh, board, fresh_board, briefs):
     assert all(x["spans"] == 1 for d, x in b["board"]["driver_moves"].items() if d != "y10")
     for name, mine, theirs in (("briefs-glance-spans-synthetic.json", committed, fresh),
                                ("industries-spans-synthetic.json", board, fresh_board)):
+        _mask_hashes(mine)
+        _mask_hashes(theirs)
+        diffs = same_up_to_float_noise(mine, theirs)
+        assert not diffs, f"web/fixtures/{name} is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+
+
+def _check_vix_spans(tmp_path, briefs):
+    """briefs-vix-spans-synthetic.json, rendered-briefs-vix-spans-synthetic.json and library-vix-spans-synthetic.json:
+    current, for the latest fixture day with a planted VIX gap (their content is pinned in test_vix_spans.py)."""
+    latest = max(briefs["briefs"], key=lambda b: b["date"])
+    for name in ("briefs-vix-spans-synthetic.json", "rendered-briefs-vix-spans-synthetic.json",
+                 "library-vix-spans-synthetic.json"):
+        mine, theirs = json.loads((FIXTURE.parent / name).read_text()), json.loads((tmp_path / name).read_text())
+        rows = mine.get("briefs") or mine.get("library_board")
+        assert rows[0]["date"] == latest["date"] and rows[0]["pack_hash"] != latest["pack_hash"]
         _mask_hashes(mine)
         _mask_hashes(theirs)
         diffs = same_up_to_float_noise(mine, theirs)

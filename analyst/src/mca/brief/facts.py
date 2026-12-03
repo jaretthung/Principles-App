@@ -38,7 +38,7 @@ from typing import Any
 
 import pandas as pd
 
-from .. import clock
+from .. import clock, display
 from .refs import FORMATS, MINUS, RefError, _date, _num, _pct
 
 FACT_REF = re.compile(r"^fact:(?P<name>\S+)$")
@@ -169,6 +169,12 @@ def _series(xs: list[str], serial: bool = False) -> str:
 
 def _count(n: int, one: str, many: str) -> str:
     return f"{n:,} {one if n == 1 else many}"
+
+
+# The fear_gauge rarity on a day its VIX change covers more than one session: the history it is ranked in is mostly
+# one-session changes, and SPY's move, the other side of the fit, is one session (the planner, 2026-12-03).
+VIX_RARITY_TAIL = (", measured against a history of mostly one-session changes; this VIX change covers {n} sessions, "
+                   "SPY's move only the latest one")
 
 
 def _rarity(r: Reader, obj: dict, base: str, n_path: str, k_path: str, since_path: str, what: str,
@@ -445,12 +451,21 @@ def _card_builders(card: dict, pack: dict) -> dict[str, Callable[[Reader], tuple
 
         out.update(distance=distance, today=today, split=split, rarity=rarity_of(what))
     elif kind == "fear_gauge":
+        def spans(r) -> int | None:
+            # A VIX change over more than one session (pipeline._card, page-only `spans`): read through the Reader,
+            # so the count has a recorded source like every number in a fact. None on every other day.
+            n = card.get("spans")
+            if isinstance(n, int) and not isinstance(n, bool) and n > 1:
+                return int(r.get(card, base, "spans", "int"))
+            return None
+
         def move(r):
             chg = r.get(card, base, f"{L}.vix_change_pct", "move1")
             lvl = r.get(card, base, f"{L}.vix", "num2")
+            over = display.over_sessions(spans(r))
             if _zero(chg, 1):
-                return f"the VIX was unchanged at {_num(lvl, 2)}", frozenset({"VIX"})
-            return f"the VIX {_move(chg, 1)} to {_num(lvl, 2)}", frozenset({"VIX"})
+                return f"the VIX was unchanged at {_num(lvl, 2)}{over}", frozenset({"VIX"})
+            return f"the VIX {_move(chg, 1)} to {_num(lvl, 2)}{over}", frozenset({"VIX"})
 
         def expected(r):
             spy = r.get(card, base, f"{L}.spy_return", "abs_pct")
@@ -461,8 +476,14 @@ def _card_builders(card: dict, pack: dict) -> dict[str, Callable[[Reader], tuple
             verb = "lift" if x > 0 else "lower"
             return f"{lead} would usually {verb} the VIX by about {_p(x, 1)}", frozenset({"SPY", "VIX"})
 
-        out.update(move=move, expected=expected,
-                   rarity=rarity_of(lambda r: "a VIX move this far from what SPY's move implied"))
+        plain_rarity = rarity_of(lambda r: "a VIX move this far from what SPY's move implied")
+
+        def rarity(r):
+            text, own = plain_rarity(r)
+            n = spans(r)
+            return (text if n is None else text + VIX_RARITY_TAIL.format(n=f"{n:,}")), own
+
+        out.update(move=move, expected=expected, rarity=rarity)
     elif kind == "under_surface":
         out.update(_under_surface(card, pack, base, subj))
         out["rarity"] = rarity_of(lambda r: f"a reading this extreme in {subj()[0]}")
@@ -680,10 +701,14 @@ def _pack_builders(pack: dict) -> dict[str, Callable[[Reader], tuple[str, frozen
         def vix(r):
             lvl = r.get(pack, "pack", "macro_glance.vix", "num2")
             chg = r.get(pack, "pack", "macro_glance.vix_change", "num2")
+            # A change over more than one session (a VIX close missing in between): the glance VIX row's count, read
+            # through the Reader, on such a day only, card or no card (the planner, 2026-12-03).
+            row = display.glance_row(pack, "VIX")
+            over = display.over_sessions(int(r.get(row, "pack.display.glance.VIX", "spans", "int"))) if row else ""
             if round(chg, 2) == 0:
-                return f"the VIX closed at {_num(lvl, 2)}, unchanged", frozenset({"VIX"})
-            return (f"the VIX closed at {_num(lvl, 2)}, {'up' if chg > 0 else 'down'} {abs(chg):,.2f} points"), \
-                frozenset({"VIX"})
+                return f"the VIX closed at {_num(lvl, 2)}, unchanged{over}", frozenset({"VIX"})
+            return (f"the VIX closed at {_num(lvl, 2)}, {'up' if chg > 0 else 'down'} {abs(chg):,.2f} points"
+                    f"{over}"), frozenset({"VIX"})
         out["pack.macro.vix"] = vix
         for k in sorted({"y2", "y10", "y30"} | {x for x in mg if re.fullmatch(r"y\d+", x)}, key=lambda x: int(x[1:])):
             def yld(r, k=k):

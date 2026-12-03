@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from . import display
 from .pipeline import DailyResult
 from .stats.types import CHECK_LABELS
 
@@ -49,8 +50,9 @@ def rarity_phrase(d: dict) -> str:
     return ", ".join(bits)
 
 
-def describe(d: dict) -> str:
-    """One line for a check result, in plain terms."""
+def describe(d: dict, spans: int | None = None) -> str:
+    """One line for a check result, in plain terms. `spans`: the card's, for a VIX change over more than one session
+    (the same " over N sessions" as the brief's fact)."""
     c, s, det = d["check"], d["subject"], d.get("detail") or {}
     if c == "size":
         return f"{s} {'rose' if d['value'] > 0 else 'fell'} {pct(abs(d['value']), sign=False)}"
@@ -71,7 +73,8 @@ def describe(d: dict) -> str:
             return f"{m}: {pct(det['gap'])} with the S&P at {pct(det.get('spy_return'))}"
         return f"{m}: {pct(det.get('spread'), sign=False)} ({det.get('best')} best, {det.get('worst')} worst)"
     if c == "fear_gauge":
-        return (f"VIX {pct(det.get('vix_change_pct'), 1)} to {num(det.get('vix'))} when the S&P move of "
+        return (f"VIX {pct(det.get('vix_change_pct'), 1)} to {num(det.get('vix'))}{display.over_sessions(spans)} "
+                f"when the S&P move of "
                 f"{pct(det.get('spy_return'))} usually implies {pct(det.get('expected_change_pct'), 1)}")
     if c == "streak":
         if det.get("measure") == "run length":
@@ -149,7 +152,8 @@ def render(res: DailyResult) -> str:
     if m:
         bits = []
         if "vix" in m:
-            bits.append(f"VIX {num(m['vix'])} ({m['vix_change']:+.1f})")
+            row = display.glance_row(pack, "VIX")
+            bits.append(f"VIX {num(m['vix'])} ({m['vix_change']:+.1f}{display.over_sessions(row and row['spans'])})")
         for k, lab in (("y2", "2y"), ("y10", "10y"), ("y30", "30y")):
             if k in m:
                 bits.append(f"{lab} {m[k]:.2f}% ({m[k + '_change_bp']:+.0f} bp)")
@@ -178,7 +182,7 @@ def render(res: DailyResult) -> str:
         L.append("  None. Nothing passed both the z-score and the percentile test.")
     for i, c in enumerate(pack["cards"], 1):
         lead = c["lead"]
-        L.append(f"{i}. [{c['label']}] {describe(lead)}")
+        L.append(f"{i}. [{c['label']}] {describe(lead, c.get('spans'))}")
         L.append(f"   {rarity_phrase(lead)}; chance on an ordinary day about 1 in {1 / max(lead['tail'], 1e-9):,.0f}")
         others = [s for s in c["members"] if s != lead["subject"]]
         if others:
