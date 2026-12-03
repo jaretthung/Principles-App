@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import sides from "../../fixtures/library-links-sides-synthetic.json" with { type: "json" };
 import { num } from "../../lib/format";
+import { SIDES_RELEASE } from "../../lib/library";
 
 // The principles page with the build session's links board (fixtures/library-links-synthetic.json, served on 3111
 // by MCA_LIBRARY_SAMPLE=links; made-up cards and releases, 2025-06-30, a day with no brief), and its twin that could
@@ -150,7 +151,7 @@ test("a busy day: the first claim row's place is measured, and nothing scrolls s
 });
 
 // The sides board's facts, read from the fixture: today's figure and the stored history's for cpi_hot_2y_up.
-const SIDES_LINE = "Today’s figure decided; measured from the stored history, this release falls on the other side of the claim’s threshold.";
+const SIDES_LINE = SIDES_RELEASE;
 const SIZE_TEXT = sides.library_board.today_size_text;
 const CPI_READING = (() => {
   const e = (sides.library_board.entries as { id: string; today_reading?: { label: string; value: number; board_value: number }[] }[])

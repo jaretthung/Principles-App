@@ -1,13 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { SIDES_RELEASE } from "../../lib/library";
 import eventsLib from "../../fixtures/events-day-library-synthetic.json" with { type: "json" };
 
 // The build session's day of releases (web/fixtures/events-day-synthetic.json), served on 3109 with
 // MCA_PACK_SAMPLE=events_day (playwright.config.ts): claims beyond 4 typical surprises, job openings with no size,
 // PPI not fetched, the unemployment rate with no history, CPI with both series, and core CPI above the proxy but
 // below a sourced consensus. Its library board (events-day-library-synthetic.json) says which principles each release
-// tested; 3110 serves the same day with the board's twin that could not look.
+// tested; 3110 serves the same day with the board's twin that could not look, and 3116 with its "links_sides" row:
+// CPI's and the jobs report's fired lines each fall on the other side of the threshold from the stored history.
 
 const EVENTS = "http://localhost:3109";
 const DAY = "2023-12-19";
@@ -219,3 +221,45 @@ test("where a p-value would be and none is given, the board's reason, once; arri
   // No p is printed for since added.
   await expect(panel.getByText(/Since added: p = /)).toHaveCount(0);
 });
+
+// The links_sides row: CPI and the jobs report each have two fired lines whose sizes differ from the stored history.
+const SIDES = "http://localhost:3116";
+const SIDES_SIZE_TEXT = (eventsLib.library_board as { case?: string; board: { today_size_text?: string } }[])
+  .find((r) => r.case === "links_sides")!.board.today_size_text!;
+
+for (const arrival of ["a full load", "a click from the days list"] as const) {
+  test(`each release with a sides line carries the size text in its own gate, opened in either order; by ${arrival}`, async ({ page }) => {
+    if (arrival === "a full load") await page.goto(`${SIDES}/days/${DAY}`);
+    else {
+      await page.goto(`${SIDES}/days`);
+      await page.locator(`a.day-link[href="/days/${DAY}"]`).click();
+      await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
+    }
+    const cpi = page.locator(gate("cpi"));
+    const jobs = page.locator(gate("jobs"));
+    const claims = page.locator(gate("jobless-claims"));
+    // Practice on: nothing of it shows until its release is opened.
+    await expect(page.getByTestId("today-size-text")).toHaveCount(2);
+    for (const g of [cpi, jobs, claims]) await expect(g.getByTestId("event-tested")).toBeHidden();
+
+    // The later release first: its own gate holds the rule, so it never shows the line without it.
+    await jobs.getByTestId("tested-show").click();
+    await expect(jobs.getByTestId("sides-differ")).toHaveText([SIDES_RELEASE, SIDES_RELEASE]);
+    await expect(jobs.getByTestId("today-size-text")).toBeVisible();
+    await expect(jobs.getByTestId("today-size-text")).toHaveText(SIDES_SIZE_TEXT);
+    await expect(cpi.getByTestId("event-tested")).toBeHidden();
+
+    await cpi.getByTestId("tested-show").click();
+    await expect(cpi.getByTestId("sides-differ")).toHaveText([SIDES_RELEASE, SIDES_RELEASE]);
+    await expect(cpi.getByTestId("today-size-text")).toBeVisible();
+    await expect(cpi.getByTestId("today-size-text")).toHaveText(SIDES_SIZE_TEXT);
+    // The not-fired CPI line has no sides line: two of its three lines carry one.
+    await expect(cpi.locator("[data-testid=event-tested] > li")).toHaveCount(3);
+
+    // A release with no sides line shows neither.
+    await claims.getByTestId("tested-show").click();
+    await expect(claims.getByTestId("event-tested")).toBeVisible();
+    await expect(claims.getByTestId("sides-differ")).toHaveCount(0);
+    await expect(claims.getByTestId("today-size-text")).toHaveCount(0);
+  });
+}

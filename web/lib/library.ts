@@ -463,8 +463,8 @@ export function readingText(r: TodayReading): string {
   return `${num(r.value, 2)}${r.carried_from ? `, carried from ${mediumDate(r.carried_from)}` : ""}`;
 }
 
-/** Where today's figure and the stored history fall on different sides of the claim's threshold (the planner's words). */
-export const SIDES_RELEASE = "Today’s figure decided; measured from the stored history, this release falls on the other side of the claim’s threshold.";
+/** Where today's figure and the stored history fall on different sides of the principle's threshold (the planner's words). */
+export const SIDES_RELEASE = "Today’s figure decided; measured from the stored history, this release falls on the other side of the principle’s threshold.";
 
 /** Whether a reading is one where today's figure decided against the stored history's side: only when the board says so. */
 export const sidesDiffer = (r: TodayReading) => r.sides_differ === true && typeof r.value === "number";
