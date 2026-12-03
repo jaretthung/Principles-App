@@ -9,12 +9,18 @@ const swc = createRequire(import.meta.url)("next/dist/build/swc") as {
 };
 export type Node = { type?: string; [k: string]: unknown };
 
-/** Not shown to a reader: module paths, the server log, and attributes a reader never sees (class, id, test ids, hrefs). */
-const READER_ATTRS = new Set(["aria-label", "title", "alt", "placeholder", "label"]);
+/**
+ * Not shown to a reader: module paths, the server log, and the few attributes a reader never sees (class, id, key,
+ * href, data-*). Every other attribute is read, a component's own props included: a label passed down is shown.
+ */
+const HIDDEN_ATTRS = new Set(["className", "id", "key", "href"]);
 const name = (n: unknown) => (n as { value?: string } | null)?.value;
 function skipped(n: Node): boolean {
   if (n.type === "ImportDeclaration" || n.type === "ExportAllDeclaration" || n.type === "ExportNamedDeclaration" && n.source) return true;
-  if (n.type === "JSXAttribute") return !READER_ATTRS.has(name(n.name) ?? "");
+  if (n.type === "JSXAttribute") {
+    const a = name(n.name) ?? "";
+    return HIDDEN_ATTRS.has(a) || a.startsWith("data-");
+  }
   if (n.type === "CallExpression") {
     const c = n.callee as Node;
     return c.type === "MemberExpression" && name(c.object) === "console";
@@ -36,28 +42,35 @@ export function sourceFiles(): string[] {
   return files;
 }
 
-/** Every string this code could show: string literals, template parts and JSX text in lib/, components/ and app/. */
-export async function shownStrings(): Promise<{ at: string; text: string }[]> {
+/** Every string a source text could show: string literals, template parts and JSX text. */
+export async function stringsIn(src: string, at: string): Promise<{ at: string; text: string }[]> {
   await swc.loadBindings();
   const out: { at: string; text: string }[] = [];
-  const files = sourceFiles();
-  for (const at of files) {
-    const visit = (n: unknown): void => {
-      if (Array.isArray(n)) return n.forEach(visit);
-      if (!n || typeof n !== "object") return;
-      const node = n as Node;
-      if (skipped(node)) return;
-      if (node.type === "StringLiteral" || node.type === "JSXText") out.push({ at, text: String(node.value) });
-      if (node.type === "TemplateElement") out.push({ at, text: String(node.cooked ?? node.raw) });
-      for (const [k, v] of Object.entries(node)) if (k !== "span") visit(v);
-    };
-    visit(await swc.parse(readFileSync(at, "utf8"), { filename: at, isModule: true }));
-  }
+  const visit = (n: unknown): void => {
+    if (Array.isArray(n)) return n.forEach(visit);
+    if (!n || typeof n !== "object") return;
+    const node = n as Node;
+    if (skipped(node)) return;
+    if (node.type === "StringLiteral" || node.type === "JSXText") out.push({ at, text: String(node.value) });
+    if (node.type === "TemplateElement") out.push({ at, text: String(node.cooked ?? node.raw) });
+    for (const [k, v] of Object.entries(node)) if (k !== "span") visit(v);
+  };
+  visit(await swc.parse(src, { filename: at, isModule: true }));
   return out;
 }
 
-/** A URL piece, a key or an id ("?claim=", "claim-", "claim"): no space and no sentence punctuation. */
-export const idLike = (s: string) => /^[\w?=/&.#-]*$/.test(s);
+/** Every string this code could show, in lib/, components/ and app/. */
+export async function shownStrings(): Promise<{ at: string; text: string }[]> {
+  const out: { at: string; text: string }[] = [];
+  for (const at of sourceFiles()) out.push(...await stringsIn(readFileSync(at, "utf8"), at));
+  return out;
+}
+
+/**
+ * A URL piece, a key or an id ("?claim=", "claim_id", "claim"): no space or sentence punctuation, and either a URL or
+ * key character (? = - _) or all lower case. A bare "Claim" is a label, not an id.
+ */
+export const idLike = (s: string) => /^[\w?=/&.#-]*$/.test(s) && (/[?=_-]/.test(s) || s === s.toLowerCase());
 
 
 /** Every glossary id the code names: <Term id="…"> and entry("…"), with the file it is in. */

@@ -396,7 +396,11 @@ export function splitReason(reason: string): { head: string; items: string[] } {
 }
 
 /** "Principle: …" always leads; the stored statement is the principle's words (an older one may start "Claim:"). */
-export const claimText = (v: Pick<LibraryVersion, "statement">) => `Principle: ${v.statement.replace(/^(?:Claim|Principle):\s*/i, "")}`;
+/**
+ * The page's own label, then the stored statement. A stored leading "Claim: " is a label too, and gives way to the
+ * page's; the rest of the statement prints exactly as stored, and a statement without that prefix prints whole.
+ */
+export const claimText = (v: Pick<LibraryVersion, "statement">) => `Principle: ${v.statement.replace(/^Claim: /, "")}`;
 
 
 /** A fraction as a whole percent: 0.5152 → "52%". */

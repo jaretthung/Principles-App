@@ -4,15 +4,27 @@ import { SIDES_RELEASE } from "@/lib/library";
 // The thing a principle names is a principle, never a "claim": the planner's rule. Jobless claims are the release,
 // and stay. Stored text a page prints verbatim is the build session's, and is not checked here.
 
-import { shownStrings, idLike } from "./source-scan";
+import { shownStrings, stringsIn, idLike } from "./source-scan";
+
+const claimWords = (strings: { at: string; text: string }[]) =>
+  strings.filter((s) => !idLike(s.text) && /\bclaims?\b/i.test(s.text.replace(/\bjobless claims\b/gi, "")))
+    .map((s) => `${s.at}: ${s.text.trim()}`);
 
 describe("wording the front end owns", () => {
   it("no string a page could show calls a principle a claim", async () => {
     const strings = await shownStrings();
     // The scan reads the code: it finds what it must, or it proves nothing.
     expect(strings.some((s) => s.text.includes("Each principle’s hit rate"))).toBe(true);
-    const bad = strings.filter((s) => !idLike(s.text) && /\bclaims?\b/i.test(s.text.replace(/\bjobless claims\b/gi, "")));
-    expect(bad.map((s) => `${s.at}: ${s.text.trim()}`)).toEqual([]);
+    expect(claimWords(strings)).toEqual([]);
+  });
+
+  it("the guard catches a bare label and a label passed in a component's own prop", async () => {
+    const src = `export const L = "Claim";
+      export const A = () => <Row heading="Claim: oil up" className="claim" data-testid="claim-row" href="/principles?claim=x" />;`;
+    expect(claimWords(await stringsIn(src, "probe.tsx"))).toEqual(["probe.tsx: Claim", "probe.tsx: Claim: oil up"]);
+    // Ids and URL pieces stay exempt.
+    for (const id of ["claim", "?claim=", "claim_id", "claims-up"]) expect(idLike(id), id).toBe(true);
+    expect(idLike("Claim")).toBe(false);
   });
 
   it("the sides sentence, as ruled", () => {

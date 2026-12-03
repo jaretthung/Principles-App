@@ -70,7 +70,12 @@ describe("library: claims and their words", () => {
   it("every statement leads with Principle:, once, an older stored \"Claim:\" replaced", () => {
     expect(claimText({ statement: "Oil up, airlines down." })).toBe("Principle: Oil up, airlines down.");
     expect(claimText({ statement: "Claim: Oil up." })).toBe("Principle: Oil up.");
-    expect(claimText({ statement: "Principle: Oil up." })).toBe("Principle: Oil up.");
+    // After the prefix, the stored statement byte for byte; without it, the stored text whole and unchanged.
+    const odd = "Oil  up ≥2%,\u00a0'claims' & “jobless claims” — Claim: no.";
+    expect(claimText({ statement: `Claim: ${odd}` })).toBe(`Principle: ${odd}`);
+    for (const t of [odd, "claim: lower case stays.", " Claim: a leading space stays.", "Claims are tested here.", "Claim:no space stays."]) {
+      expect(claimText({ statement: t })).toBe(`Principle: ${t}`);
+    }
   });
 
   it("moves are worded in the claim's units", () => {
