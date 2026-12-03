@@ -78,7 +78,7 @@ jobs:
             .github/workflows/daily.yml .github/workflows/manual.yml .github/scripts 2>&1) || true
           echo "$said"
           if ! grep -qx "skip=true" "$out"; then
-            why=$(grep -m1 '^Full run: ' <<<"$said"); why=${why#Full run: }
+            why=$(grep -m1 '^Full run: ' <<<"$said" || true); why=${why#Full run: }
             echo "::warning title=No green nightly for this analyst code::${why:-the check could not run}"
           fi
           exit 0

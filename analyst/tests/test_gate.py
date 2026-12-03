@@ -284,8 +284,6 @@ def test_weekend_and_holiday_due_days():
     assert not gate.decide(datetime(2026, 12, 5, 20, 0, tzinfo=UTC), "schedule", gate.WATCH_ENTRY).go
 
 
-
-
 def test_daily_yml_warns_without_a_green_nightly_and_never_blocks():
     """The planner (2026-12-03): before the gate, a step warns when the checked-out analyst code is not the code of
     CI's last green full run. It cannot fail the job (continue-on-error, an explicit exit 0, its own short limit),
@@ -309,3 +307,31 @@ def test_daily_yml_warns_without_a_green_nightly_and_never_blocks():
     same = ci[ci.index("- id: same"):]
     same = same[:same.index("\n      - ", 1)]
     assert args(warn) == args(same) and args(warn)[:2] == ["--no-md", "ci.yml"]
+
+
+def _warn_step_script() -> str:
+    text = DAILY.read_text()
+    step = text[text.index("      - name: Warn when the analyst code has no green nightly"):]
+    step = step[:step.index("\n      - ", 1)]
+    return "\n".join(line[10:] for line in step.split("        run: |\n", 1)[1].splitlines()) + "\n"
+
+
+@pytest.mark.parametrize("stub, said", [
+    (None, "the check could not run"),                                          # the script missing or renamed
+    ("echo 'Full run: no green full run of ci.yml on b yet.'; exit 0", "no green full run of ci.yml on b yet."),
+    ("echo 'Full run: could not list the green runs of ci.yml.'; exit 1", "could not list the green runs of ci.yml."),
+    ("echo 'something else'; exit 3", "the check could not run"),
+    ("echo 'Same tree as run 1.'; echo skip=true >> \"$GITHUB_OUTPUT\"", None),
+])
+def test_the_nightly_warning_step_warns_and_exits_0_under_bash_e(tmp_path, stub, said):
+    """The reviewer's C1 (2026-12-03): Actions runs a step with bash -e, so every path through the warning step,
+    a missing script and a report with no "Full run:" line included, must reach its warning (or none, on a match)
+    and exit 0."""
+    if stub is not None:
+        (tmp_path / ".github" / "scripts").mkdir(parents=True)
+        (tmp_path / ".github" / "scripts" / "same_as_last_green.sh").write_text(stub + "\n")
+    r = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", _warn_step_script()], cwd=tmp_path,
+                       capture_output=True, text=True, timeout=30, env={"PATH": "/usr/bin:/bin"})
+    assert r.returncode == 0, r
+    warnings = [x for x in r.stdout.splitlines() if x.startswith("::warning")]
+    assert warnings == ([] if said is None else [f"::warning title=No green nightly for this analyst code::{said}"])
