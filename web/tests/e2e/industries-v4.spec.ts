@@ -39,6 +39,12 @@ test("the board is industries/4", () => {
   expect(board.version).toBe("industries/4");
 });
 
+test("the fixture holds a driver and window with too few sessions: the 10-year yield over the past year", () => {
+  // The e2e on y10 / 250 sessions below would otherwise test only the listed case.
+  expect(tooFewOf("y10", "w250")).toBe("typical");
+  expect(tooFewOf("y10", "w60")).toBeNull();
+});
+
 for (const w of WINDOWS) {
   test(`industries/4, ${w}: each driver's figures grey on the board's flag, coloured otherwise, too few said; the flag's words`, async ({ page }) => {
     await page.goto(w === "w60" ? "/industries?window=60" : "/industries");

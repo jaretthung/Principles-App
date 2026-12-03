@@ -180,9 +180,10 @@ describe("the page", () => {
     // The pickers stay, so the reader can move to the other window.
     expect(view).toContain('aria-label="Window, by driver"');
     expect(view).toContain('aria-label="Driver"');
-    // Every fund too few, whatever the typical move: the same.
-    const allFew = { ...v4, funds: v4.funds.map((f) => ({ ...f, sens: { ...f.sens, w250: { ...f.sens!.w250, y10: { beta: null, r2: null, n: 139, too_few: true } } } })) } as IndustryBoard;
-    const allView = (await page(allFew)).split('data-testid="by-driver"')[1]!.split('data-testid="sensitivities"')[0]!;
+    // Every fund too few with the typical move fine: on a driver whose typical over the past year is not too few.
+    const ok = DRIVERS.find((d) => v4.driver_moves![d]!.typical.w250 && !v4.driver_moves![d]!.typical.w250!.too_few)!;
+    const allFew = { ...v4, funds: v4.funds.map((f) => ({ ...f, sens: { ...f.sens, w250: { ...f.sens!.w250, [ok]: { beta: null, r2: null, n: 139, too_few: true } } } })) } as IndustryBoard;
+    const allView = (await page(allFew, { driver: ok })).split('data-testid="by-driver"')[1]!.split('data-testid="sensitivities"')[0]!;
     for (const id of ["driver-table", "driver-none", "driver-key"]) expect(allView).not.toContain(`data-testid="${id}"`);
     expect(text(allView)).toContain("Every fund has too few sessions over this window.");
     expect(text(allView)).not.toContain("need more sessions in this window");
