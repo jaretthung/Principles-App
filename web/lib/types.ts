@@ -646,4 +646,6 @@ export interface BriefSummary {
   flags: number;
   expected: number;
   tests: number;
+  /** SPY's row of the day's glance (lib/day-list.ts); null when the pack has none. */
+  spy: GlanceRow | null;
 }

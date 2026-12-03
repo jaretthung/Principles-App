@@ -145,7 +145,8 @@ export function sharedText(e: EventExplainer, all: EventExplainer[]): string | n
 }
 
 /** The URL that opens an event in the panel. */
-export const eventHref = (date: string, e: Pick<EventExplainer, "id">) => `/days/${date}?event=${encodeURIComponent(e.id)}`;
+/** `at`: the path the day is shown at, its date or the front door (see cardHref). */
+export const eventHref = (date: string, e: Pick<EventExplainer, "id">, at = `/days/${date}`) => `${at}?event=${encodeURIComponent(e.id)}`;
 /** An id from the URL, only in the schema's form. */
 export const isEventId = (v: string | undefined | null): v is string => typeof v === "string" && /^[a-z0-9-]{1,120}$/.test(v);
 

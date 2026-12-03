@@ -8,6 +8,7 @@ import { ChancePanel } from "@/components/ChancePanel";
 import { KeyNumbers } from "@/components/KeyNumbers";
 import { NewsCoverageLine, newsGap } from "@/components/NewsCoverage";
 import { Completeness } from "@/components/Completeness";
+import { heldBackNameMap, named } from "@/lib/provenance";
 import type { DataPack } from "@/lib/types";
 import { MINUS } from "@/lib/format";
 import type { Card, Chance } from "@/lib/types";
@@ -24,6 +25,102 @@ describe("data-quality notice", () => {
     expect(html).toContain("Held back until the data is confirmed");
     expect(html).toContain(`XYZ ${MINUS}62.00%`);
     expect(html).toContain("move beyond 45% for a stock");
+  });
+
+  // The three groups, each with its own lead (pack rows as stored: a missing close has return null).
+  const NO_CLOSE = "no close today from the provider (last bar 2026-12-01)";
+  const missingRow = (ticker: string) => ({ ticker, return: null, reason: NO_CLOSE });
+  const otherRow = (ticker: string, reason = "delisted overnight; no longer traded") => ({ ticker, return: null, reason });
+  const suspectRow = (ticker: string, r: number) => ({ ticker, return: r, reason: "move beyond 45% for a stock" });
+  const text = (html: string) => html.replace(/<[^>]+>/g, "");
+  const LEAD_ONE = "No closing price had arrived from the data provider when the evening run saved this day. The next run asks the provider for it again. This day’s cards and checks do not include it either way.";
+  const LEAD_MANY = "No closing prices had arrived from the data provider when the evening run saved this day. The next run asks the provider for them again. This day’s cards and checks do not include them either way.";
+
+  it("a stock with no close: the no-close lead, its name, the provider's reason, and no figure or data-error line", () => {
+    const html = renderToStaticMarkup(<DataQuality rows={[missingRow("AES")]} names={{ AES: "AES Corp" }} />);
+    expect(html).toContain('data-testid="dq-missing"');
+    expect(html).not.toMatch(/data-testid="dq-(suspect|other)"/);
+    expect(text(html)).toContain(LEAD_ONE);
+    expect(text(html)).not.toContain("is added on the next run");
+    expect(text(html)).toContain("AES Corp (AES)");
+    expect(html).toContain(`<span class="dq__reason">${NO_CLOSE}</span>`);
+    expect(text(html)).not.toMatch(/data error|n\/a|%/);
+  });
+
+  it("several stocks with no close: the plural lead, and a stock with no stored name shows its ticker", () => {
+    const html = renderToStaticMarkup(<DataQuality rows={[missingRow("AES"), missingRow("TECH")]} names={{ AES: "AES Corp" }} />);
+    expect(text(html)).toContain(LEAD_MANY);
+    expect(text(html)).toContain("AES Corp (AES)");
+    expect(html).toMatch(/<li>TECH: <span class="dq__reason">/);
+    expect(text(html)).not.toMatch(/data error|n\/a/);
+  });
+
+  it("a row with no number for another reason: the neutral lead, its reason as the text, no figure", () => {
+    const one = renderToStaticMarkup(<DataQuality rows={[otherRow("ZZZ")]} names={{ ZZZ: "Zed Co" }} />);
+    expect(one).toContain('data-testid="dq-other"');
+    expect(one).not.toMatch(/data-testid="dq-(missing|suspect)"/);
+    expect(text(one)).toContain("This name was left out of this day’s checks.");
+    expect(text(one)).toContain("Zed Co (ZZZ): delisted overnight; no longer traded");
+    expect(text(one)).not.toMatch(/No closing price|data error|%/);
+    const two = text(renderToStaticMarkup(<DataQuality rows={[otherRow("ZZZ"), otherRow("YYY")]} />));
+    expect(two).toContain("These names were left out of this day’s checks.");
+  });
+
+  it("a no-close reason worded differently lands in the neutral group, never under a lead that could contradict it", () => {
+    const html = renderToStaticMarkup(<DataQuality rows={[otherRow("AES", "No close from the provider today")]} />);
+    expect(html).toContain('data-testid="dq-other"');
+    expect(html).not.toContain('data-testid="dq-missing"');
+    expect(text(html)).toContain("AES: No close from the provider today");
+  });
+
+  it("suspect moves only: the data-error lead with each figure, singular and plural", () => {
+    const one = text(renderToStaticMarkup(<DataQuality rows={[suspectRow("XYZ", -0.62)]} />));
+    expect(one).toContain("This move looks like a data error, so the checks skipped it. The cards below do not include it.");
+    expect(one).not.toContain("No closing price");
+    const two = text(renderToStaticMarkup(<DataQuality rows={[suspectRow("XYZ", -0.62), suspectRow("ABC", 0.71)]} />));
+    expect(two).toContain("These moves look like a data error, so the checks skipped them. The cards below do not include them.");
+    expect(two).toContain(`XYZ ${MINUS}62.00%`);
+    expect(two).toContain("ABC +71.00%");
+  });
+
+  it("a mixed day: one heading, each row in its own group under its own lead", () => {
+    const html = renderToStaticMarkup(
+      <DataQuality rows={[suspectRow("XYZ", -0.62), missingRow("AES"), otherRow("ZZZ"), missingRow("TECH")]} names={{}} />,
+    );
+    expect(html.match(/Held back until the data is confirmed/g)).toHaveLength(1);
+    const at = (id: string) => html.indexOf(`data-testid="${id}"`);
+    expect(at("dq-missing")).toBeLessThan(at("dq-other"));
+    expect(at("dq-other")).toBeLessThan(at("dq-suspect"));
+    const missing = text(html.slice(at("dq-missing"), at("dq-other")));
+    const other = text(html.slice(at("dq-other"), at("dq-suspect")));
+    const suspect = text(html.slice(at("dq-suspect")));
+    expect(missing).toContain(LEAD_MANY);
+    expect(missing).toMatch(/AES[\s\S]*TECH/);
+    expect(missing).not.toMatch(/XYZ|ZZZ/);
+    expect(other).toContain("This name was left out of this day’s checks.");
+    expect(other).toContain("ZZZ");
+    expect(other).not.toMatch(/AES|TECH|XYZ/);
+    expect(suspect).toContain(`XYZ ${MINUS}62.00%`);
+    expect(suspect).not.toMatch(/AES|TECH|ZZZ/);
+  });
+});
+
+describe("held-back names", () => {
+  it("the run's held_back_names first, then the pack's display names, else the ticker", () => {
+    const names = heldBackNameMap({
+      held_back_names: { AES: "AES Corp", TECH: null },
+      display: { names: { AES: "AES (display)", TECH: "Bio-Techne", KRE: "Regional banks" } },
+    });
+    expect(named("AES", names)).toBe("AES Corp (AES)");
+    expect(named("TECH", names)).toBe("Bio-Techne (TECH)");
+    expect(named("KRE", names)).toBe("Regional banks (KRE)");
+    expect(named("ZZZ", names)).toBe("ZZZ");
+  });
+
+  it("an older pack with neither, or a display section of the wrong shape, falls back to the ticker", () => {
+    expect(heldBackNameMap({})).toEqual({});
+    expect(heldBackNameMap({ display: "x", held_back_names: [] })).toEqual({});
+    expect(heldBackNameMap({ display: { names: ["AES"] } })).toEqual({});
   });
 });
 

@@ -1,7 +1,8 @@
-import "@fontsource-variable/source-sans-3";
 import "./globals.css";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { sourceSans3 } from "./fonts";
 import Link from "next/link";
+import { SiteNav } from "@/components/SiteNav";
 import { connection } from "next/server";
 import { configOrError } from "@/lib/config";
 import { currentReader } from "@/lib/auth";
@@ -14,6 +15,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+// viewport-fit=cover lets the phone's tab bar sit above the home indicator (it pads by the safe area).
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Every page is rendered per request: which data source, and who is signed
   // in, are read at request time, never baked in when the app is built.
@@ -25,41 +29,39 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const user = reader?.kind === "user" ? reader : null;
   // Calls are the owner's: an invited reader, or an account without access, has none to list.
   const showCalls = mode === "fixtures" || user?.access === "owner";
+  // The library and the industries board are for every invited reader too.
+  const showBoards = mode === "fixtures" || user?.access === "owner" || user?.access === "reader";
 
   return (
     // suppressHydrationWarning: the script below may mark <html> before React hydrates it.
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={sourceSans3.variable} suppressHydrationWarning>
       <head>
         {/* Hiding the explanations until a call is written makes no sense for a reader who can't write one. */}
         {user?.access !== "reader" && <script dangerouslySetInnerHTML={{ __html: HIDE_WHY_SCRIPT }} />}
       </head>
-      <body>
+      <body className={showBoards ? "has-nav" : undefined}>
         <a className="skip-link" href="#main">Skip to content</a>
         <header className="site-header">
           <div className="site-header__inner">
-            <Link className="site-name" href="/days">Market Close Analyst</Link>
-            {mode === "fixtures" && (
-              <p className="synthetic-note" data-testid="synthetic-note">
-                Synthetic data: a made-up market with planted shocks. Nothing here describes real markets.
-              </p>
-            )}
-            {(mode === "fixtures" || user) && (
-              <div className="site-header__end">
-                {showCalls && <Link className="site-nav__link" href="/calls">Your calls</Link>}
-                {user && (
-                  <form action={signOutAction} className="account" data-testid="account">
-                    <span className="account__who">
-                      Signed in{user.email ? <> as <span className="account__email">{user.email}</span></> : null}
-                    </span>
-                    {user.access === "reader" && (
-                      <span className="account__role" data-testid="reader-badge">Invited reader</span>
-                    )}
-                    <button type="submit" className="button button--quiet">Sign out</button>
-                  </form>
+            <Link className="site-name" href="/">Market Close Analyst</Link>
+            {showBoards && <SiteNav showCalls={showCalls} />}
+            {user && (
+              <form action={signOutAction} className="account" data-testid="account">
+                <span className="account__who" title={user.email ?? undefined}>
+                  Signed in{user.email ? <> as <span className="account__email">{user.email}</span></> : null}
+                </span>
+                {user.access === "reader" && (
+                  <span className="account__role" data-testid="reader-badge">Invited reader</span>
                 )}
-              </div>
+                <button type="submit" className="button button--quiet">Sign out</button>
+              </form>
             )}
           </div>
+          {mode === "fixtures" && (
+            <p className="synthetic-note" data-testid="synthetic-note">
+              Synthetic data: a made-up market with planted shocks. Nothing here describes real markets.
+            </p>
+          )}
         </header>
         <main id="main" className="page">
           {"error" in result ? (
