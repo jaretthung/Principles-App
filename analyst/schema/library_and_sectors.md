@@ -712,16 +712,18 @@ lacks every key below because of its age, never because something failed. Every 
 unchanged. The driver view (pick a driver, see which funds have tended to move with it) prints these as stored: the
 page never multiplies, converts or picks a value out of a cell.
 
-- Board level, `driver_moves.<driver>: {label, unit, change, observed, stale, typical: {w60, w250},
-  typical_n: {w60, w250}}` for all four drivers:
+- Board level, `driver_moves.<driver>: {label, unit, change, observed, stale, typical: {w60, w250}}` for all four
+  drivers:
   - `label` and `unit` are the glance strip's: the row's name and its change unit ("bp" for the 10-year yield, "%"
     for oil and the dollar, "percentage points" for credit).
   - `change`, `observed`, `stale` are `drivers_today`'s in that unit (the 10-year yield ×10: bp, 1 decimal; the
     others 2 decimals). Three states: today's change (`stale` false), an earlier day's (`stale` true, `observed` the
     day it is for), or none (all three null, with `missing` `{"driver", "reason"}` as in industries/2).
-  - `typical.<w>`: the median absolute daily change of the driver over the window's sessions where it has a value,
-    in the same unit; `typical_n.<w>` how many such sessions. Null when that is under the window's minimum (40 of 60,
-    150 of 250, the cells' rule), so a null typical means every cell of that window and driver is `too_few`.
+  - `typical.<w>: {value, n, min_n, too_few}`, shaped as a cell's too_few: `value` the median absolute daily change
+    of the driver over the window's sessions where it has a value, in the same unit; `n` how many such sessions;
+    `min_n` the window's minimum (40 of 60, 150 of 250, the cells' rule). `value` is null exactly when `too_few`
+    (n under min_n), so the page can say "N sessions, M needed", and then every cell of that window and driver is
+    `too_few` too.
   - No negative zero: a change that rounds to 0 is 0.
 - Board level, `typical_text`: the sentence that defines the typical move and `per_typical`, printed verbatim. It
   says "has tended to move", never a cause.
@@ -731,8 +733,10 @@ page never multiplies, converts or picks a value out of a cell.
   "before the fund's first stored close" or "no stored close". [] when the line has no null.
 - `per_typical` is null exactly when `beta` is (tested). Its meaning differs by version, so the page never mixes the
   two under one head line: industries/2 and /3, beta × the cell's own fitted days' typical move (`typical_move`);
-  industries/4, beta × the board's `driver_moves.<driver>.typical.<window>` (unrounded), the same size for every
-  fund. Every cell with `beta_within_2se` false is nonzero with beta's sign; a grey cell may round to 0.
+  industries/4, beta × the board's typical move for the window and driver, the same size for every fund: the move
+  `driver_moves.<driver>.typical.<window>.value` states in the reader's unit, taken unrounded in the unit beta uses
+  (for the 10-year yield, bp ÷ 10). Every cell with `beta_within_2se` false is nonzero with beta's sign; a grey cell
+  may round to 0.
 - Fixtures: `web/fixtures/industries.json` stays industries/3 (the page's main fixture until its driver view reads
   /4); `web/fixtures/industries-v4.json` is the same board as industries/4, with the pack's glance built before the
   day's 10-year yield (stale) and without the dollar fund's close (missing), so the head line's three states are
