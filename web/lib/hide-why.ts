@@ -11,10 +11,107 @@ export const HIDE_WHY_KEY = "mca.hideWhy";
 const OFF = "0";
 const ON = "1";
 
+const REVEALED_KEY = "mca.revealed";
+const KEEP_DAYS = 60;
+
+/**
+ * Runs inline in <head>, before first paint, and does not need the page's code (the JavaScript bundle). It:
+ *  - marks data-js, and data-hide-why unless the reader turned practice mode off;
+ *  - once the page is parsed, opens the gates and tiles this browser already revealed (data-shown on a gate,
+ *    data-revealed on a tile);
+ *  - until the page's code takes over (html[data-live], set by WhyGate and PracticeSwitch on mount), answers clicks
+ *    on "Show the explanation" (data-why-show), "Record your call to see why" (data-why-call) and the practice
+ *    switch (data-practice-switch) itself. So a bundle that never loads (network, a blocker) never leaves a cause
+ *    out of reach behind a dead button.
+ * It writes the same storage as reveal() and setHideWhy(), so the page's code reads the same state when it arrives.
+ * Plain ES5, self-contained: it is sent as its own source text (bootPractice.toString()).
+ */
+/* eslint-disable */
+export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string, KEEP: number): void {
+  var d: any = document.documentElement, v: any = null;
+  d.setAttribute("data-js", "");
+  try { v = localStorage.getItem(HIDE); } catch (e) {}
+  if (v !== OFF) d.setAttribute("data-hide-why", "");
+  function each(list: any, f: any) { for (var i = 0; i < list.length; i++) f(list[i]); }
+  function read(): any {
+    try {
+      var o = JSON.parse(localStorage.getItem(REV) || "{}");
+      return o && typeof o === "object" && !Array.isArray(o) ? o : {};
+    } catch (e) { return {}; }
+  }
+  var page: any = {};
+  function opened(date: string): string[] {
+    var ids = read()[date];
+    return (Array.isArray(ids) ? ids : []).concat(page[date] || []);
+  }
+  function mark(date: string) {
+    var open = opened(date);
+    each(document.querySelectorAll(".why-gate[data-why-date]"), function (g: any) {
+      if (g.getAttribute("data-why-date") === date && open.indexOf(g.getAttribute("data-why-key")) >= 0) g.setAttribute("data-shown", "");
+    });
+    var day = document.querySelector("[data-day]");
+    if (day && day.getAttribute("data-day") === date) {
+      each(document.querySelectorAll("article.tile[data-card-id]"), function (t: any) {
+        if (open.indexOf(t.getAttribute("data-card-id")) >= 0) t.setAttribute("data-revealed", "");
+      });
+    }
+  }
+  function reveal(date: string, key: string) {
+    // Kept for this page even with storage off.
+    page[date] = (page[date] || []).concat([key]);
+    var all = read(), ids = Array.isArray(all[date]) ? all[date] : [];
+    if (ids.indexOf(key) < 0) ids.push(key);
+    all[date] = ids;
+    var kept: any = {}, days = Object.keys(all).sort().slice(-KEEP);
+    each(days, function (k: string) { kept[k] = all[k]; });
+    try { localStorage.setItem(REV, JSON.stringify(kept)); } catch (e) {}
+    mark(date);
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    var day = document.querySelector("[data-day]"), dates: any = {};
+    if (day) dates[day.getAttribute("data-day") as string] = 1;
+    each(document.querySelectorAll(".why-gate[data-why-date]"), function (g: any) { dates[g.getAttribute("data-why-date")] = 1; });
+    each(Object.keys(dates), mark);
+    // The server renders the switch as on; say what it really is, for assistive tech, before the page's code does.
+    var state = d.hasAttribute("data-hide-why") ? "true" : "false";
+    each(document.querySelectorAll("[data-practice-switch]"), function (s: any) { s.setAttribute("aria-checked", state); });
+  });
+  document.addEventListener("click", function (e: any) {
+    if (d.hasAttribute("data-live") || e.button !== 0) return;
+    var t = e.target && e.target.closest ? e.target.closest("[data-why-show],[data-why-call],[data-practice-switch]") : null;
+    if (!t) return;
+    if (t.hasAttribute("data-practice-switch")) {
+      var on = !d.hasAttribute("data-hide-why");
+      try { localStorage.setItem(HIDE, on ? ON : OFF); } catch (e2) {}
+      if (on) d.setAttribute("data-hide-why", ""); else d.removeAttribute("data-hide-why");
+      each(document.querySelectorAll("[data-practice-switch]"), function (s: any) { s.setAttribute("aria-checked", on ? "true" : "false"); });
+      return;
+    }
+    if (t.hasAttribute("data-why-call")) {
+      var call = document.getElementById(t.getAttribute("data-why-call"));
+      if (call) {
+        call.scrollIntoView({ block: "start" });
+        var input: any = call.querySelector("input:not([type=hidden]):not(:disabled), select:not(:disabled)");
+        if (input) input.focus({ preventScroll: true });
+      }
+      return;
+    }
+    var gate = t.closest(".why-gate");
+    if (!gate) return;
+    reveal(gate.getAttribute("data-why-date"), gate.getAttribute("data-why-key"));
+    var h = document.getElementById(t.getAttribute("data-why-focus") || "");
+    if (h) { h.focus({ preventScroll: true }); h.scrollIntoView({ block: "start" }); }
+  });
+}
+/* eslint-enable */
+
 export const HIDE_WHY_SCRIPT =
-  `(function(){var d=document.documentElement,v=null;d.setAttribute("data-js","");` +
-  `try{v=localStorage.getItem(${JSON.stringify(HIDE_WHY_KEY)})}catch(e){}` +
-  `if(v!==${JSON.stringify(OFF)})d.setAttribute("data-hide-why","")})()`;
+  `(${bootPractice.toString()})(${[HIDE_WHY_KEY, OFF, ON, REVEALED_KEY].map((x) => JSON.stringify(x)).join(",")},${KEEP_DAYS})`;
+
+/** Marks that the page's code is running, so the head script leaves clicks to it. */
+export function markLive(): void {
+  document.documentElement.setAttribute("data-live", "");
+}
 
 /** Fired when practice mode is switched, so every switch on the page follows. */
 export const PRACTICE_CHANGED = "mca:practice-changed";
@@ -40,9 +137,6 @@ export interface CallRecordedDetail { date: string; cardId: string }
 
 /** The day's own cause, held back with the cards' while the choice is on. */
 export const DAY_KEY = "day";
-const REVEALED_KEY = "mca.revealed";
-const KEEP_DAYS = 60;
-
 type Revealed = Record<string, string[]>;
 
 function readRevealed(): Revealed {

@@ -12,7 +12,11 @@ import { JumpLink } from "./JumpLink";
  * The top of the day: who wrote the brief (when it was code), the headline
  * and summary, what drove the day, then a way straight to the cards.
  */
-export function BriefTop({ brief, jump, date }: { brief: Rendered; jump?: { to: string; text: string }; date: string }) {
+export function BriefTop({ brief, jump, date, canCall = true }: {
+  brief: Rendered; jump?: { to: string; text: string }; date: string;
+  /** Whether this reader can record a call: the practice-mode bar promises one only then. */
+  canCall?: boolean;
+}) {
   const byCode = writtenByCode(brief);
   return (
     <section className="brief" aria-labelledby="brief-headline" data-testid="brief">
@@ -22,7 +26,7 @@ export function BriefTop({ brief, jump, date }: { brief: Rendered; jump?: { to: 
         <p className="brief__summary"><Segments segs={brief.summary} sources={brief.sources} /></p>
       )}
       {/* Held back with the cards' causes in practice mode: with few cards it gives the answer away. */}
-      <WhyGate date={date} revealKey={DAY_KEY} bar="day">
+      <WhyGate date={date} revealKey={DAY_KEY} bar="day" canCall={canCall}>
         <section className="day-cause" aria-labelledby="day-cause-title" data-testid="day-cause" data-basis={brief.day_cause.basis}>
           <h3 id="day-cause-title" className="day-cause__head">{brief.day_cause.label}</h3>
           {/* No timing line: the day's cause is never timed against one instrument, so it would show every day. */}

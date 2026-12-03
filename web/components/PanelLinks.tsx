@@ -15,11 +15,11 @@ export function PanelLinks() {
   useEffect(() => { if (!open) panelHistory.reset(); }, [open]);
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       if ((e.target as Element | null)?.closest?.("a[data-panel-link]")) panelHistory.opened();
     };
     // Capture phase: next/link prevents the default in its own handler, so by the bubble phase every
-    // panel link looks prevented and none would be counted.
+    // panel link looks prevented. Here nothing has run yet, so there is nothing to check for.
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, []);

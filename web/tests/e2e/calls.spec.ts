@@ -72,7 +72,8 @@ test("practice mode is on at first: the why waits, history stays, and showing it
 
   // The tiles: this card's cause is back; the others show what happened, in the pack's words, and no cause yet.
   await page.goto("/days/2024-10-11");
-  await expect(page.getByTestId("practice-on")).toHaveText("Practice mode is on: causes stay hidden until you make a call or choose to show them.");
+  // The synthetic copy records no calls, so the wording promises only what is true here.
+  await expect(page.getByTestId("practice-on")).toHaveText("Practice mode is on: causes stay hidden until you choose to show them.");
   await expect(page.locator("#card-size-acn").getByTestId("cause-line")).toBeVisible();
   const other = page.locator("article.tile").nth(1);
   await expect(other.getByTestId("cause-line")).toBeHidden();
@@ -80,6 +81,7 @@ test("practice mode is on at first: the why waits, history stays, and showing it
   // The day's own cause waits for a call too, or for the reader to show it.
   await expect(page.getByTestId("day-cause")).toBeHidden();
   await expect(page.getByTestId("brief").getByTestId("why-bar")).toHaveAttribute("data-bar", "day");
+  await expect(page.getByTestId("brief").getByTestId("why-bar")).toContainText("Practice mode: the day’s cause stays hidden until you choose to show it.");
   await expectNoA11yViolations(page);
 });
 

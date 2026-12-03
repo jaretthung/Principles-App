@@ -172,7 +172,8 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
 
       </form>
 
-      <div aria-live="polite" className="call__status" data-testid="call-status">
+      {/* role=status from the first render, so the confirmation is announced although focus then moves to "Why it moved". */}
+      <div role="status" aria-live="polite" className="call__status" data-testid="call-status">
         {state.status === "refused" && (
           <div role="alert" className="call__refused">
             <p>{state.message}</p>

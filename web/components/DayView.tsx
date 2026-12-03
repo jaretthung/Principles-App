@@ -48,6 +48,9 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const pack = brief.data_pack;
   // Calls are written only on the live site; the synthetic copy shows the form switched off.
   const liveMode = (() => { const r = configOrError(); return "config" in r && r.config.mode === "supabase"; })();
+  const readerOnly = isInvitedReader(await currentReader());
+  // Whether this reader can record a call here at all: practice mode's wording promises a call only then.
+  const canCall = liveMode && !readerOnly;
   const { chance } = pack;
   const nav_ = await neighbours(date);
   const v = VERDICT[chance.verdict];
@@ -106,7 +109,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
 
   // Reading order: what happened, then why, then how sure, then the reference.
   return (
-    <div className="day">
+    // data-day: the head script opens this day's revealed tiles even before (or without) the page's code.
+    <div className="day" data-day={date}>
       <PanelLinks />
       <RevealedTiles date={date} />
       {/* At the front door the nav's Days tab is the way to the list; a crumb there would repeat it. */}
@@ -135,6 +139,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
           <BriefTop
             date={date}
             brief={written.brief}
+            canCall={canCall}
             jump={hasCards ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to today’s rarest moves" : "Go to the flagged events" } : undefined}
           />
         )}
@@ -159,7 +164,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
               Flags that moved together share a card, and the rarest {num(pack.cards.length, 0)} are shown.
             </p>
           )}
-          {hasCards && <PracticeLine />}
+          {hasCards && <PracticeLine canCall={canCall} />}
         </div>
         {!hasCards ? (
           <p className="empty">No move passed both the z-score and the percentile test today.</p>
@@ -209,7 +214,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
                 ? { date: pack.session.next_date, close: pack.session.next_close } : null,
               benchmarks: pack.glance.map((g) => g.ticker),
               enabled: liveMode,
-              readerOnly: isInvitedReader(await currentReader()),
+              readerOnly,
             }}
           />
         </DetailPanel>
