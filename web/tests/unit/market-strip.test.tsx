@@ -104,6 +104,8 @@ describe("Markets today rows", () => {
   it("the pack's own short name wins; the fallback table covers the twelve; any other id prints its full name", () => {
     expect(stripRow(row({ short: "Stocks" }), "2024-12-02").short).toBe("Stocks");
     expect(Object.keys(SHORT_NAMES)).toEqual(pack.display.glance.rows.map((r) => r.id));
+    // The fallback names a display/1 row exactly as display/2 ships it, so an older day reads the same.
+    expect(pack.display.glance.rows.map((r) => [r.id, r.short])).toEqual(Object.entries(SHORT_NAMES));
     expect(stripRow(row({ id: "EFA", name: "Developed markets (EFA)" }), "2024-12-02").short).toBe("Developed markets (EFA)");
   });
 

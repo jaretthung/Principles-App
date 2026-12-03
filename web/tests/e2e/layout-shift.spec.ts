@@ -14,12 +14,17 @@ const SETTINGS = [
 ] as const;
 
 const withStrip = (date: string) => !!(packs.briefs.find((b) => b.date === date)!.data_pack as { display?: unknown }).display;
+/** The no-display sample (MCA_PACK_SAMPLE=no_display, playwright.config.ts): the latest day as every day stored
+ * before 2026-12-02 looks, with the key numbers beside the story and no Markets today. */
+const NO_DISPLAY = "http://localhost:3108";
 const PAGES = [
-  { path: "/", date: packs.briefs[0]!.date, card: false },
-  { path: "/days/2023-12-19", date: "2023-12-19", card: false },
-  { path: "/days/2023-12-19?card=own-way-smh", date: "2023-12-19", card: true },
+  { path: "/", date: packs.briefs[0]!.date, card: false, strip: withStrip(packs.briefs[0]!.date) },
+  { path: "/days/2023-12-19", date: "2023-12-19", card: false, strip: withStrip("2023-12-19") },
+  { path: "/days/2023-12-19?card=own-way-smh", date: "2023-12-19", card: true, strip: withStrip("2023-12-19") },
   // Badges and marks past the drawn scale.
-  { path: "/days/2024-07-16", date: "2024-07-16", card: false },
+  { path: "/days/2024-07-16", date: "2024-07-16", card: false, strip: withStrip("2024-07-16") },
+  // An older pack: key numbers, no strip.
+  { path: `${NO_DISPLAY}/days/2024-12-03`, date: "2024-12-03", card: false, strip: false },
 ];
 
 async function expectDayPage(page: Page, status: number | undefined, p: (typeof PAGES)[number]) {
@@ -29,7 +34,8 @@ async function expectDayPage(page: Page, status: number | undefined, p: (typeof 
   expect(await page.locator("[data-testid=cards] article.tile").count()).toBeGreaterThan(0);
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.getByTestId("detail-panel")).toHaveCount(p.card ? 1 : 0);
-  await expect(page.getByTestId("market-strip")).toHaveCount(withStrip(p.date) ? 1 : 0);
+  await expect(page.getByTestId("market-strip")).toHaveCount(p.strip ? 1 : 0);
+  await expect(page.getByTestId("key-numbers")).toHaveCount(p.strip ? 0 : 1);
 }
 
 for (const s of SETTINGS) {
