@@ -135,7 +135,7 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
         today_sizes = part("surprise sizes", lambda: library.pack_sizes_today(pack, day)) or {}
         b = library.board(library.load(), panel.asof(asof), h, fps, refused=refused, stored=stored,
                           cards=pack.get("cards"), releases=releases, release_error=failed.get("release links"),
-                          today_sizes=today_sizes)
+                          today_sizes=today_sizes, names=(pack.get("display") or {}).get("names"))
         for line in part("surprise sizes", lambda: library.size_pairs(today_sizes, fps, asof)) or []:
             log_fn(f"boards {day} {line}")
         for name, key in (("card links", "card_links_error"), ("release links", "release_links_error")):
@@ -159,14 +159,26 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
     return done
 
 
+class NoReleaseKeys(LookupError):
+    """The pack explains releases that reacted today, but no release key was found for them: release_links is null
+    with this as its error, since [] means looked and found none (the planner, 2026-12-03)."""
+
+
 def release_keys(pack: dict) -> list[str]:
     """The event_keys of the day's releases, in the pack's order: the events with no ticker that the
     cause-candidates rule allows for the day's move (stats.candidates.in_window: not after the close, not stale), so
     the same releases every card's cause candidates list. The key is the pack's events_today / events_prior
-    `event_key`."""
+    `event_key`. Raises NoReleaseKeys when none is found while the pack's event_explainers hold a release or rate
+    decision that reacted today (state "reacted"; a "pending" one reacts after the close, so none found is right)."""
     from .stats import candidates
 
-    return list(dict.fromkeys(e["event_key"] for e in candidates.in_window(pack) if not e.get("ticker")))
+    keys = list(dict.fromkeys(e["event_key"] for e in candidates.in_window(pack) if not e.get("ticker")))
+    if not keys:
+        reacted = [i.get("event_key") for i in (pack.get("event_explainers") or {}).get("items") or []
+                   if isinstance(i, dict) and i.get("kind") in ("release", "fomc") and i.get("state") == "reacted"]
+        if reacted:
+            raise NoReleaseKeys(f"no release key found, but the pack explains {', '.join(map(str, reacted))}")
+    return keys
 
 
 def _said(v) -> str:

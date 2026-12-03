@@ -21,12 +21,22 @@ from .universe import INDUSTRY_FUNDS, industry_meta
 SAMPLE_ADDED = "2022-06-30"
 
 
-def sample_panel(seed: int = 2) -> Panel:
+# The 2-year yield's daily noise with `rates_noise` (bp sd), from its own generator so every other series is
+# unchanged: the synthetic DGS2 is a smooth wave, so over a stretch it only rises (or only falls) and a 2-year claim's
+# base rate is exactly 1 (or 0) (the planner, 2026-12-03).
+DGS2_NOISE_SD, DGS2_NOISE_SEED = 0.04, 9
+
+
+def sample_panel(seed: int = 2, rates_noise: bool = False) -> Panel:
+    """The library's synthetic market. `rates_noise` adds daily noise to DGS2 (and so T10Y2Y); off by default, so
+    the tests' and the golden board's market is unchanged."""
     p, _ = make_panel()
     rng = np.random.default_rng(seed)
     idx = p.dates
     n = len(idx)
     m = p.macro.reindex(idx).copy()
+    if rates_noise:
+        m["DGS2"] = m["DGS2"] + np.random.default_rng(DGS2_NOISE_SEED).normal(0, DGS2_NOISE_SD, n)
     m["T10Y2Y"] = m["DGS10"] - m["DGS2"]
     m["T10Y3M"] = m["DGS10"] - m["DGS3MO"]
     m["T10YIE"] = 2.3 + np.cumsum(rng.normal(0, 0.01, n))
@@ -95,6 +105,10 @@ def released_today(fps: dict[str, pd.DataFrame], p: Panel, sid: str, value: floa
         {"observed": [day - pd.Timedelta(days=5)], "released": [day], "value": [value]})], ignore_index=True)})
 
 
+# links_example's stand-in for a pack's display.names (made up for the synthetic cards).
+LINK_NAMES = {"XLE": "Energy Select Sector (synthetic)", "GLD": "Gold trust (synthetic)"}
+
+
 def links_example(link_errors: bool = False) -> dict:
     """A library/2 board with every kind of link, for the tests and web/fixtures/library-links-synthetic.json. At the
     last close: initial claims are released far above trend (claims_up_2y_down fires), core CPI a little above its
@@ -104,7 +118,10 @@ def links_example(link_errors: bool = False) -> dict:
 
     `link_errors` (web/fixtures/library-links-error-synthetic.json): the same board when neither list could be
     built: a card list the board cannot read (AttributeError) and release keys that could not be read (KeyError),
-    so both lists are null with their error; `cards` and `releases` are then None."""
+    so both lists are null with their error; `cards` and `releases` are then None.
+
+    `names` stands in for the pack's display.names: XLE and GLD are named, SPY and USO are not, so a card_links row
+    shows both a stored name and the ticker in its place."""
     p = sample_panel()
     fps = sample_first_prints(p)
     entries = sample_entries()
@@ -121,7 +138,8 @@ def links_example(link_errors: bool = False) -> dict:
              for t in ("SPY", "XLE", "USO", "GLD")]
     releases = ["JOBLESS_CLAIMS", "CPI", "FOMC"]
     if link_errors:
-        return {"stored": stored, "cards": None, "releases": None,
+        return {"stored": stored, "cards": None, "releases": None, "names": None,
                 "board": library.board(entries, p, "s" * 64, fps, stored=stored, cards=[None], release_error="KeyError")}
-    return {"stored": stored, "cards": cards, "releases": releases,
-            "board": library.board(entries, p, "s" * 64, fps, stored=stored, cards=cards, releases=releases)}
+    return {"stored": stored, "cards": cards, "releases": releases, "names": LINK_NAMES,
+            "board": library.board(entries, p, "s" * 64, fps, stored=stored, cards=cards, releases=releases,
+                                   names=LINK_NAMES)}

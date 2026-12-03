@@ -81,7 +81,7 @@ def library_example(latest: dict) -> dict:
 
     import numpy as np
 
-    p = sample_panel()
+    p = sample_panel(rates_noise=True)
     fps = sample_first_prints(p)
     entries = sample_entries()
     day = pd.Timestamp(latest["date"])
@@ -102,9 +102,13 @@ def library_example(latest: dict) -> dict:
     stored = {(v["id"], v["version"]): json.loads(json.dumps(v, default=str)) for v in versions}
     board = library.board(entries, replace(p, macro=macro).asof(day), latest["pack_hash"], board_fps,
                           refused=refused, stored=stored, cards=(latest.get("data_pack") or {}).get("cards"),
-                          releases=boards.release_keys(latest.get("data_pack") or {}))
+                          releases=boards.release_keys(latest.get("data_pack") or {}),
+                          names=((latest.get("data_pack") or {}).get("display") or {}).get("names"))
     return {"synthetic": True,
-            "note": f"Synthetic market; `added` moved to {SAMPLE_ADDED}. Nothing here describes real markets.",
+            "note": f"Synthetic market; `added` moved to {SAMPLE_ADDED}. The 2-year yield has daily noise "
+                    "(library_sample.sample_panel(rates_noise=True)): without it the synthetic yield is a smooth wave "
+                    "and a 2-year claim's base rate is exactly 0 or 1 (that case is kept on purpose in "
+                    "events-day-library-synthetic.json). Nothing here describes real markets.",
             "library_versions": versions, "library_board": [{"date": latest["date"],
                                                               "pack_hash": latest["pack_hash"],
                                                               "version": library.VERSION, "board": board,
@@ -119,8 +123,9 @@ def library_links_example(link_errors: bool = False) -> dict:
 
     ex = links_example(link_errors)
     note = ("Synthetic market and made-up cards (synthetic-spy, -xle, -uso, -gld) and releases, built by "
-            "mca.library_sample.links_example for the page's link tests. Not tied to any brief; nothing here "
-            "describes real markets.")
+            "mca.library_sample.links_example for the page's link tests. A card_links row's name stands in for the "
+            "pack's display name: XLE and GLD carry made-up names, SPY and USO have none and show the ticker. Not "
+            "tied to any brief; nothing here describes real markets.")
     if link_errors:
         note = ("Synthetic, built by mca.library_sample.links_example(link_errors=True): the same board as "
                 "library-links-synthetic.json when neither link list could be built: card_links and release_links "
@@ -197,7 +202,7 @@ def events_day_library(ev: dict) -> dict:
 
     def row(case: str, **kw) -> dict:
         board = library.board(entries, at, ev["pack_hash"], board_fps, stored=stored, cards=pack.get("cards"),
-                              today_sizes=today_sizes, **kw)
+                              today_sizes=today_sizes, names=(pack.get("display") or {}).get("names"), **kw)
         return {"case": case, "date": ev["date"], "pack_hash": ev["pack_hash"], "version": library.VERSION,
                 "board": board, "computed_at": f"{ev['date']}T22:41:07Z"}
 
@@ -212,7 +217,10 @@ def events_day_library(ev: dict) -> dict:
                     "(their own release dates are the explainer day's); and "
                     f"{HIGH_CPI}, a claim in this file's library only (core CPI at {HIGH_CPI_BAR:g} or more), so two "
                     "CPI claims fire and one does not. Case links_error: the same board when the release keys could "
-                    "not be read. Nothing here describes real markets.",
+                    "not be read. Kept on purpose on the plain synthetic market (no noise on the 2-year yield, unlike "
+                    "library.json): the 2-year claims' since-added base rates are exactly 0 or 1, so p_value_vs_base "
+                    "is null with its p_value_reason (claims_up_2y_down: a base rate of 0 with enough cases). "
+                    "Nothing here describes real markets.",
             "release_keys": keys,
             "library_versions": versions,
             "library_board": [row("links", releases=keys), row("links_error", release_error="KeyError")]}

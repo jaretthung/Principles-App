@@ -39,9 +39,9 @@ def _row(b, eid):
 V2_BOARD = {"evidence_rubric", "interval_note", "base_rate_note", "links_note", "card_links", "card_links_error",
             "release_links", "release_links_error", "today_size_note"}
 V2_TODAY_SURPRISE = {"source", "board_value", "sides_differ"}     # on a surprise condition's today_reading
-V2_FORWARD = {"history", "evidence", "funds"}
-V2_WATCH = {"evidence", "funds"}
-V2_SINCE = {"sample", "since", "ci50", "ci95", "outcomes", "quantiles"}
+V2_FORWARD = {"history", "evidence", "funds", "expect_words"}
+V2_WATCH = {"evidence", "funds", "expect_words"}
+V2_SINCE = {"sample", "since", "ci50", "ci95", "outcomes", "quantiles", "p_value_reason"}
 V2_SINCE_REGIME = {"hits", "ci50", "ci95"}
 
 
@@ -314,7 +314,7 @@ def test_release_links_belong_to_the_day(links):
     got = [(x["key"], x["claim"], x["fired"]) for x in b["release_links"]]
     assert got == [("JOBLESS_CLAIMS", "claims_up_2y_down", True), ("CPI", "cpi_hot_2y_up", False),
                    ("CPI", "cpi_hot_spx_down", False)]
-    assert all(set(x) == {"claim", "key", "fired", "reason", "sides_differ"} for x in b["release_links"])
+    assert all(set(x) == {"claim", "key", "name", "fired", "reason", "sides_differ"} for x in b["release_links"])
     assert not any(x["sides_differ"] for x in b["release_links"])
     reasons = {x["claim"]: x["reason"] for x in b["release_links"]}
     assert reasons["claims_up_2y_down"] is None
@@ -355,7 +355,7 @@ def test_card_links_go_only_through_the_cards_own_ticker(links):
         ("synthetic-uso", "condition", c, True, None)
         for c in ("oil_up_airlines_under", "oil_up_breakevens_up", "oil_up_energy_over")]
     assert all(x["via"] in library.LINK_VIAS for x in b["card_links"])
-    assert all(set(x) == {"card", "claim", "via", "key", "fired", "opened"} for x in b["card_links"])
+    assert all(set(x) == {"card", "claim", "via", "key", "name", "fired", "opened"} for x in b["card_links"])
     order = [(x["card"], library.LINK_VIAS.index(x["via"]), x["claim"]) for x in b["card_links"]]
     cards_at = {c["id"]: i for i, c in enumerate(links["cards"])}
     assert order == sorted(order, key=lambda t: (cards_at[t[0]], t[1], t[2]))
@@ -368,7 +368,7 @@ def test_a_target_link_after_an_earlier_firing_is_not_fired_and_says_when(links)
     assert "dollar_up_gold_down" not in b["triggered"]
     gld = [x for x in b["card_links"] if x["claim"] == "dollar_up_gold_down"]
     assert gld == [{"card": "synthetic-gld", "claim": "dollar_up_gold_down", "via": "target", "key": "GLD",
-                    "fired": False, "opened": gld[0]["opened"]}]
+                    "name": "Gold trust (synthetic)", "fired": False, "opened": gld[0]["opened"]}]
     assert gld[0]["opened"] < b["asof"]
 
 
@@ -468,7 +468,7 @@ def test_todays_surprise_is_sized_as_the_pack_sized_it(world):
     # The card whose ticker is the claim's target opens today, as the firing does.
     spy = [x for x in hot["card_links"] if x["claim"] == "cpi_hot_spx_down"]
     assert spy == [{"card": "synthetic-spy", "claim": "cpi_hot_spx_down", "via": "target", "key": "SPY",
-                    "fired": True, "opened": str(day.date())}]
+                    "name": "SPY", "fired": True, "opened": str(day.date())}]
     assert not [x for x in plain["card_links"] if x["claim"] == "cpi_hot_spx_down" and x["opened"] == str(day.date())]
     # The case lists stay on the stored first prints: since_added and history are the same on both boards.
     for eid in ("cpi_hot_2y_up", "cpi_hot_spx_down"):
@@ -535,3 +535,81 @@ def test_pack_sizes_today_reads_the_days_items_only():
                                     {"series": "CPILFESL", "released": "2026-12-02", "size": 1.0}]}}
     assert library.pack_sizes_today(pack, "2026-12-03") == {"ICSA": pack["surprises"]["items"][0]}
     assert library.pack_sizes_today({}, "2026-12-03") == {}
+
+
+# ---------------------------------------------------------------- stored words for the page (ask B)
+
+
+def test_move_is_judged_against_expect_for_every_claim(world):
+    """`move` is the target's change, minus the benchmark's for over/under; a hit is move > 0 for up and over and
+    move < 0 for down and under, for every claim, relative ones included (the planner, 2026-12-03). expect_words
+    names that side."""
+    p, fps, entries, stored = world
+    b = library.board(entries, p, "a" * 64, fps, stored=stored)
+    spec = {e["id"]: e.get("test_spec") for e in library.current(entries)}
+    seen = 0
+    for r in b["entries"]:
+        s = spec[r["id"]]
+        if s is None:
+            assert r["expect_words"] is None
+            continue
+        up = s["expect"] in ("up", "over")
+        for x in ((r.get("since_added") or {}).get("outcomes") or []) + ((r.get("history") or {}).get("outcomes")
+                                                                          or []):
+            assert x["hit"] == (x["move"] > 0 if up else x["move"] < 0), (r["id"], x)
+            seen += 1
+    assert seen > 100
+    words = {r["id"]: r["expect_words"] for r in b["entries"]}
+    assert words["retail_weak_xly_under"] == "XLY behind SPY" and spec["retail_weak_xly_under"]["expect"] == "under"
+    assert words["oil_up_energy_over"] == "XLE ahead of SPY"
+    assert words["cpi_hot_2y_up"] == "higher" and words["claims_up_2y_down"] == "lower"
+
+
+def test_every_tracked_release_has_a_reader_name():
+    """release_links' name is the glossary's (explainers.toml), the name the release's explainer shows."""
+    from mca import explainers, surprises
+
+    for k in [*surprises.RELEASES, "FOMC"]:
+        assert library.release_name(k) == explainers.text()[k]["name"] != k
+    assert library.release_name("NOT_A_RELEASE") == "NOT_A_RELEASE"
+
+
+def test_link_rows_carry_stored_names(links):
+    b = links["board"]
+    assert {x["key"]: x["name"] for x in b["release_links"]} == {"JOBLESS_CLAIMS": "Weekly jobless claims",
+                                                                 "CPI": "Consumer prices (CPI)"}
+    names = {x["key"]: x["name"] for x in b["card_links"]}
+    assert names["XLE"] == "Energy Select Sector (synthetic)" and names["GLD"] == "Gold trust (synthetic)"
+    assert names["USO"] == "USO"           # no display name: the ticker
+    assert set(names) == {"XLE", "GLD", "USO"}
+
+
+def test_a_since_added_panel_without_p_says_why(world):
+    """p_value_reason is null exactly when p_value_vs_base is given; else why (the planner, 2026-12-03). Board only:
+    the frozen version rows keep their shape."""
+    f = library.p_value_reason
+    card = {"p_value_vs_base": None, "too_few": False, "base_rate": 0.5}
+    assert f(card | {"p_value_vs_base": 0.2}) is None
+    assert f(card | {"too_few": True, "base_rate": 1.0}) == library.P_TOO_FEW == "too few cases to test"
+    assert f(card | {"base_rate": None}) == library.P_NO_BASE == "no comparable days"
+    assert f(card | {"base_rate": 1.0}) == library.P_BASE_ALL and f(card | {"base_rate": 0.0}) == library.P_BASE_NONE
+    p, fps, entries, stored = world
+    b = library.board(entries, p, "a" * 64, fps, stored=stored)
+    for r in b["entries"]:
+        sa = r.get("since_added")
+        if sa:
+            assert (sa["p_value_vs_base"] is None) == (sa["p_value_reason"] is not None), r["id"]
+    for row in stored.values():
+        assert "p_value_reason" not in (row["history"] or {})
+
+
+def test_the_rates_noise_moves_only_the_2_year_yield():
+    """sample_panel(rates_noise=True), for web/fixtures/library.json: DGS2 gets daily noise from its own generator,
+    T10Y2Y follows it, and every other series is the plain panel's (the plain panel stays the tests' and the golden
+    board's)."""
+    a, b = sample_panel(), sample_panel(rates_noise=True)
+    assert not a.macro["DGS2"].equals(b.macro["DGS2"])
+    assert (b.macro["T10Y2Y"] - (b.macro["DGS10"] - b.macro["DGS2"])).abs().max() < 1e-12
+    for c in a.macro.columns.drop(["DGS2", "T10Y2Y"]):
+        assert a.macro[c].equals(b.macro[c]), c
+    assert a.close.equals(b.close)

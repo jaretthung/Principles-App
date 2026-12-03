@@ -141,6 +141,38 @@ def test_release_links_that_cannot_be_built_never_cost_the_library_board(tmp_pat
     assert {k: v for k, v in b.items() if k not in mine} == {k: v for k, v in healthy.items() if k not in mine}
 
 
+def _explained(pack, state):
+    pack["event_explainers"] = {"items": [{"event_key": "CPI", "kind": "release", "state": state},
+                                          {"event_key": "EARNINGS:XYZ", "kind": "earnings", "state": "reacted"}]}
+
+
+def test_release_keys_found_none_while_the_pack_explains_a_release_is_an_error():
+    """[] means looked and found none (the planner, 2026-12-03): a pack that explains a release or rate decision that
+    reacted today, with no release key found, raises NoReleaseKeys; one whose releases react after the close
+    ("pending") or explains only company results has none today, honestly."""
+    pack = {"events_today": [], "events_prior": []}
+    assert boards.release_keys(pack) == []
+    _explained(pack, "pending")
+    assert boards.release_keys(pack) == []
+    _explained(pack, "reacted")
+    with pytest.raises(boards.NoReleaseKeys, match="explains CPI"):
+        boards.release_keys(pack)
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_board_whose_release_keys_went_missing_says_so(tmp_path, world, monkeypatch):
+    *_, healthy, _, _ = _library_board(tmp_path / "healthy", monkeypatch, world)
+    def change(p):
+        p["events_today"], p["events_prior"] = [], []
+        _explained(p, "reacted")
+
+    out, b, issues, _ = _library_board(tmp_path / "missing", monkeypatch, world, change)
+    assert issues == ["release links: NoReleaseKeys"]
+    assert out["library_board"] is True and b["release_links"] is None and b["release_links_error"] == "NoReleaseKeys"
+    mine = {"release_links", "release_links_error"}
+    assert {k: v for k, v in b.items() if k not in mine} == {k: v for k, v in healthy.items() if k not in mine}
+
+
 @pytest.mark.usefixtures("fake_sources")
 def test_card_links_that_cannot_be_built_never_cost_the_library_board(tmp_path, world, monkeypatch):
     """card_links can raise the same way, on a pack whose cards are not objects: null, with the type, and flagged;

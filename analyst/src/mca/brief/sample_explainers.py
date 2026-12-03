@@ -358,8 +358,8 @@ def causes_fixtures(no_display: dict, packs=None) -> dict:
     summary, watch_next and a card's what_happened, and explainers whose why_it_mattered cite a cause. Case
     `causes_no_display`: brief-draft/4 over `no_display` (web/fixtures/briefs-no-display.json's stored day: no
     `display`, no explainers), the same sentences outside explainers. Case `code_no_cards`: a day with no cards as
-    nightly now stores it (no_cards_pack, writer.template_draft: written_by "code", fallback_reason null). Each row is stored as
-    the nightly writer stores it and passes validate as a real brief does."""
+    nightly now stores it (no_cards_pack, writer.template_draft: written_by "code", fallback_reason null). Each row
+    is stored as the nightly writer stores it and passes validate as a real brief does."""
     import json
 
     from . import writer

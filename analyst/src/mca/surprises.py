@@ -296,7 +296,10 @@ def build(day, events_today: list[dict], fetch: Fetch | None, histories: dict | 
             if "missing" in got:
                 missing.append(base | {"reason": got["missing"], "kind": missing_kind(got["missing"])})
             else:
-                items.append(base | got)
+                # Every item says why it has no size, in the reader's words; null when sized (the planner,
+                # 2026-12-03).
+                items.append(base | got | {"size_reason": None if got["size"] is not None
+                                           else size_reason(got["n_history"], got["typical"])})
             if histories is not None and rows is not None:
                 try:
                     wide = history_fetch(sid, day) if history_fetch else rows

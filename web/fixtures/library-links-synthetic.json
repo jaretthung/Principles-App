@@ -1,6 +1,6 @@
 {
  "synthetic": true,
- "note": "Synthetic market and made-up cards (synthetic-spy, -xle, -uso, -gld) and releases, built by mca.library_sample.links_example for the page's link tests. Not tied to any brief; nothing here describes real markets.",
+ "note": "Synthetic market and made-up cards (synthetic-spy, -xle, -uso, -gld) and releases, built by mca.library_sample.links_example for the page's link tests. A card_links row's name stands in for the pack's display name: XLE and GLD carry made-up names, SPY and USO have none and show the ticker. Not tied to any brief; nothing here describes real markets.",
  "cards": [
   {
    "id": "synthetic-spy",
@@ -65,6 +65,7 @@
      "label": "Inflation"
     },
     "target_label": "2-year Treasury yield",
+    "expect_words": "higher",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -573,6 +574,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -731,6 +733,7 @@
      "label": "Inflation"
     },
     "target_label": "SPY",
+    "expect_words": "lower",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -1239,6 +1242,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -1397,6 +1401,7 @@
      "label": "Rates and the Fed"
     },
     "target_label": "2-year Treasury yield",
+    "expect_words": "higher",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -1899,6 +1904,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -2063,6 +2069,7 @@
      "label": "Equity leadership"
     },
     "target_label": "SPY",
+    "expect_words": "higher",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -2565,6 +2572,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -2729,6 +2737,7 @@
      "label": "Rates and the Fed"
     },
     "target_label": "2-year Treasury yield",
+    "expect_words": "lower",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -3115,6 +3124,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": null,
      "ci50": [
       0.0963,
       0.1686
@@ -3459,6 +3469,7 @@
      "label": "Equity leadership"
     },
     "target_label": "XLY vs SPY",
+    "expect_words": "XLY behind SPY",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -3949,6 +3960,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -4119,6 +4131,7 @@
      "label": "Rates and the Fed"
     },
     "target_label": "GLD",
+    "expect_words": "lower",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -4573,6 +4586,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -4704,6 +4718,7 @@
      "label": "Rates and the Fed"
     },
     "target_label": "IGV vs SPY",
+    "expect_words": "IGV behind SPY",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -5158,6 +5173,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -5289,6 +5305,7 @@
      "label": "Dollar and commodities"
     },
     "target_label": "GLD",
+    "expect_words": "lower",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -5643,6 +5660,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -5769,6 +5787,7 @@
      "label": "Dollar and commodities"
     },
     "target_label": "DBA",
+    "expect_words": "lower",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -6123,6 +6142,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -6249,6 +6269,7 @@
      "label": "Dollar and commodities"
     },
     "target_label": "XLE vs SPY",
+    "expect_words": "XLE ahead of SPY",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -6801,6 +6822,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -6951,6 +6973,7 @@
      "label": "Inflation"
     },
     "target_label": "10-year breakeven inflation",
+    "expect_words": "higher",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -7503,6 +7526,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -7653,6 +7677,7 @@
      "label": "Dollar and commodities"
     },
     "target_label": "JETS vs SPY",
+    "expect_words": "JETS behind SPY",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -8205,6 +8230,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -8355,6 +8381,7 @@
      "label": "Rates and the Fed"
     },
     "target_label": "KRE vs SPY",
+    "expect_words": "KRE ahead of SPY",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -8634,6 +8661,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [],
@@ -8688,6 +8716,7 @@
      "label": "Credit"
     },
     "target_label": "IWM vs SPY",
+    "expect_words": "IWM behind SPY",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -9115,6 +9144,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -9234,6 +9264,7 @@
      "label": "Rates and the Fed"
     },
     "target_label": "XHB vs SPY",
+    "expect_words": "XHB ahead of SPY",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -9568,6 +9599,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [],
@@ -9668,6 +9700,7 @@
      "label": "Rates and the Fed"
     },
     "target_label": "XLU vs SPY",
+    "expect_words": "XLU ahead of SPY",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -10002,6 +10035,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [],
@@ -10102,6 +10136,7 @@
      "label": "Dollar and commodities"
     },
     "target_label": "10-year Treasury yield",
+    "expect_words": "higher",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -10805,6 +10840,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -11002,6 +11038,7 @@
      "label": "Volatility"
     },
     "target_label": "SPY",
+    "expect_words": "higher",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -11288,6 +11325,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -11374,6 +11412,7 @@
      "label": "Volatility"
     },
     "target_label": "SPY",
+    "expect_words": "higher",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -11660,6 +11699,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -11746,6 +11786,7 @@
      "label": "Equity leadership"
     },
     "target_label": "SPY",
+    "expect_words": "lower",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -12233,6 +12274,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -12358,6 +12400,7 @@
      "label": "Equity leadership"
     },
     "target_label": "SPY",
+    "expect_words": "lower",
     "superseded_count": 0,
     "error": null,
     "history": {
@@ -12845,6 +12888,7 @@
      },
      "sample": "since_added",
      "since": "2022-06-30",
+     "p_value_reason": "too few cases to test",
      "ci50": null,
      "ci95": null,
      "outcomes": [
@@ -12994,6 +13038,7 @@
      "label": "Inflation"
     },
     "target_label": "the 60-session stock-bond correlation",
+    "expect_words": null,
     "superseded_count": 0,
     "error": null,
     "evidence": null,
@@ -13226,6 +13271,7 @@
      "label": "Rates and the Fed"
     },
     "target_label": "10-year minus 3-month Treasury spread",
+    "expect_words": null,
     "superseded_count": 0,
     "error": null,
     "evidence": null,
@@ -13452,6 +13498,7 @@
      "label": "Rates and the Fed"
     },
     "target_label": "Sahm rule recession indicator",
+    "expect_words": null,
     "superseded_count": 0,
     "error": null,
     "evidence": null,
@@ -13719,6 +13766,7 @@
     "claim": "oil_up_energy_over",
     "via": "target",
     "key": "XLE",
+    "name": "Energy Select Sector (synthetic)",
     "fired": true,
     "opened": "2025-06-30"
    },
@@ -13727,6 +13775,7 @@
     "claim": "oil_up_airlines_under",
     "via": "condition",
     "key": "USO",
+    "name": "USO",
     "fired": true,
     "opened": null
    },
@@ -13735,6 +13784,7 @@
     "claim": "oil_up_breakevens_up",
     "via": "condition",
     "key": "USO",
+    "name": "USO",
     "fired": true,
     "opened": null
    },
@@ -13743,6 +13793,7 @@
     "claim": "oil_up_energy_over",
     "via": "condition",
     "key": "USO",
+    "name": "USO",
     "fired": true,
     "opened": null
    },
@@ -13751,6 +13802,7 @@
     "claim": "dollar_up_gold_down",
     "via": "target",
     "key": "GLD",
+    "name": "Gold trust (synthetic)",
     "fired": false,
     "opened": "2025-06-26"
    }
@@ -13760,6 +13812,7 @@
    {
     "claim": "claims_up_2y_down",
     "key": "JOBLESS_CLAIMS",
+    "name": "Weekly jobless claims",
     "fired": true,
     "reason": null,
     "sides_differ": false
@@ -13767,6 +13820,7 @@
    {
     "claim": "cpi_hot_2y_up",
     "key": "CPI",
+    "name": "Consumer prices (CPI)",
     "fired": false,
     "reason": "Core CPI, m/m surprise was +0.55 typical surprises; the claim needs 1 or more",
     "sides_differ": false
@@ -13774,6 +13828,7 @@
    {
     "claim": "cpi_hot_spx_down",
     "key": "CPI",
+    "name": "Consumer prices (CPI)",
     "fired": false,
     "reason": "Core CPI, m/m surprise was +0.55 typical surprises; the claim needs 1 or more",
     "sides_differ": false

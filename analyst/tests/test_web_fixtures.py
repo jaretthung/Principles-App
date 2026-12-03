@@ -315,6 +315,13 @@ def _check_events_library(committed, fresh, events_day):
     current = {e["id"]: e["version"] for e in b["entries"]}
     assert all((x["claim"], current[x["claim"]]) in versions for x in b["release_links"])
     assert (err["release_links"], err["release_links_error"]) == (None, "KeyError")
+    # Names the page prints as stored, and the deliberate degenerate base rate (the plain synthetic market): a rate of
+    # 0 with enough cases, no p, and the stored reason.
+    assert all(x["name"] and x["name"] != x["key"] for x in b["release_links"])
+    deg = next(e for e in b["entries"] if e["id"] == "claims_up_2y_down")["since_added"]
+    assert (deg["base_rate"], deg["too_few"], deg["p_value_vs_base"]) == (0, False, None)
+    assert deg["p_value_reason"] == ("the target never moved the claimed way on a comparable day, so there is "
+                                     "nothing to test the hit rate against")
     assert {k: v for k, v in err.items() if not k.startswith("release_links")} == {
         k: v for k, v in b.items() if not k.startswith("release_links")}
 
@@ -376,6 +383,8 @@ def _check_events_day(committed, fresh):
     assert sur["version"] == surprises.VERSION and all(i["surprise_units"] for i in sur["items"])
     assert items["ICSA"]["size"] > 4 and items["JTSJOL"]["size"] is None
     assert items["JTSJOL"]["n_history"] < pack["display"]["surprise_history"]["min_earlier"]
+    assert items["JTSJOL"]["size_reason"] == f"{items['JTSJOL']['n_history']} earlier releases, 12 needed"
+    assert all((i["size"] is None) == (i["size_reason"] is not None) for i in sur["items"])
     assert [(m["series"], m["kind"]) for m in sur["missing"]] == [("PPIFIS", "fetch_failed")]
     assert "UNRATE" not in hist and set(hist) == set(items) - {"UNRATE"}
     assert {"CPIAUCSL", "CPILFESL"} <= set(items)
@@ -406,3 +415,12 @@ def _check_library(committed, fresh, briefs):
     assert {r["units"] for r in rows.values() if r["units"]} == {"%", "pp", "bp"}
     assert any(e.get("open") for e in entries.values())
     assert all(r["claim"].startswith("Claim: ") for r in rows.values())
+    # The 2-year yield has noise here (sample_panel(rates_noise=True)), so no base rate is exactly 0 or 1; that case
+    # is events-day-library-synthetic.json's, on purpose.
+    for e in entries.values():
+        for sample in ("history", "since_added"):
+            assert (e.get(sample) or {}).get("base_rate") not in (0, 1), (e["id"], sample)
+        sa = e.get("since_added")
+        if sa:
+            assert (sa["p_value_vs_base"] is None) == (sa["p_value_reason"] is not None), e["id"]
+        assert (e["expect_words"] is None) == (e["kind"] != "forward"), e["id"]

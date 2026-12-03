@@ -518,7 +518,15 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
 - `since_added` gains `sample: "since_added"`, `since` (= `added`, so n 0 can read "No cases since <date>"), `ci50`,
   `ci95`, and `outcomes`/`quantiles` by the same rules (n 0: `outcomes` is [], not null). Its `by_regime` rows gain
   `hits`, `ci50`, `ci95`. Its `base_rate` (with `base_n`, `base_label`) was already there: the since-added base rate
-  is `since_added.base_rate`, the history one `history.base_rate`.
+  is `since_added.base_rate`, the history one `history.base_rate`. `p_value_reason` (board only; the frozen
+  version rows keep their shape) is null exactly when `p_value_vs_base` is given, else why not: "too few cases to
+  test", "no comparable days", "the target moved the claimed way on every comparable day, so there is nothing to test
+  the hit rate against" (base rate 1), or "the target never moved the claimed way on a comparable day, so there is
+  nothing to test the hit rate against" (base rate 0).
+- Per entry, `expect_words`: the claimed side in words, for a chart of `move`: "higher", "lower", "XLY ahead of
+  SPY", "XLY behind SPY"; null for tracker and slow entries. For every claim, relative ones included, `move` is the
+  target's change over the window, minus the benchmark's for over/under (in the claim's unit), and `hit` is
+  move > 0 for `expect` up and over, move < 0 for down and under.
 - Per entry, `evidence: {history, since_added, label}`, from case counts only: history under 20 "too few cases",
   20–59 "thin history", 60 or more "long history"; since added 0 "not yet tested since added", 1–19 "few cases since
   added", 20 or more "tested since added"; `label` joins the two with ", ". Null for tracker and slow entries.
@@ -537,13 +545,16 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
   - `links_note`: card_links ties a card to a principle only through the card's own ticker (the claim's target, or
     a fund its condition reads); a release belongs to the day, not to a card, so the principles a release tests are
     in `release_links`, never in `card_links`;
-  - `card_links: [{card, claim, via, key, fired, opened}]`, from the day's pack cards, exact (no theme or name
-    matching), only for scored claims with a frozen history; cards without a ticker are skipped. Ordered by card,
-    then via (target, condition), then claim id:
+  - `card_links: [{card, claim, via, key, name, fired, opened}]`, from the day's pack cards, exact (no theme or
+    name matching), only for scored claims with a frozen history; cards without a ticker are skipped. `name` is the
+    pack's `display.names` entry for the card's ticker, else the ticker. Ordered by card, then via (target,
+    condition), then claim id:
     - `target`: the card's ticker is the claim's target, and the claim fired today or an earlier firing's window
       takes in today. `opened` is that firing's date (today's when it fired today); `fired` is today's firing only;
     - `condition`: the card's ticker is one of `funds.conditions` and the claim fired today;
-  - `release_links: [{claim, key, fired, reason}]`, board level, one row per (release, claim): the releases are the
+  - `release_links: [{claim, key, name, fired, reason, sides_differ}]`, board level, one row per (release, claim);
+    `name` is the release's explainers.toml glossary name (the name its explainer shows, e.g. "Weekly jobless
+    claims"; the key when the glossary has none). The releases are the
     pack's in-window events without a ticker (`candidates.in_window`, the rule the cards' cause candidates use), and
     `key` is the event's `event_key`, the same key the day page's surprise history uses. A claim is linked when its
     condition is a surprise in one of that release's series (surprises.RELEASES), only for scored claims with a frozen
@@ -554,8 +565,11 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
     no row. The sibling fixture web/fixtures/library-links-error-synthetic.json has both lists null with their errors;
   - `card_links_error`, `release_links_error`: null on a healthy night. A list that could not be built that night is
     null, with its `*_error` the exception type (e.g. "KeyError"): [] means looked and found none, null means could
-    not look, so the page can say "not available tonight". A reading aid never costs the night its board: the
-    failure is logged and in the run's issues ("release links: KeyError"), and the rest of the board is unchanged;
+    not look, so the page can say "not available tonight". `release_links_error` is "NoReleaseKeys" when no release
+    key was found while the pack's `event_explainers` hold a release or rate decision that reacted today (state
+    "reacted"; one "pending" reacts after the close, so finding none then is [] as usual). A reading aid never costs
+    the night its board: the failure is logged and in the run's issues ("release links: KeyError"), and the rest of
+    the board is unchanged;
   - all eight board keys are always present.
   - Today's surprise size is the pack's (the planner, 2026-12-03): `library.board(today_sizes=pack_sizes_today(pack,
     day))`. A surprise condition's `today_reading` entry adds `source` ("pack" when the day's pack has an item for the
@@ -586,6 +600,12 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
   pack's surprises item), and one claim in that file's library only (`cpi_very_hot_2y_up`, core CPI at 5 or more).
   For a link whose key joins no event, the reason reads as if the release came out ("no first print stored for
   today"), so the page should rely on the join, not on the reason, to say there is no event.
+  The 2-year yield: the synthetic one is a smooth wave, so over a stretch it only rises (or only falls) and a 2-year
+  claim's base rate is exactly 1 (or 0). library.json is built on `sample_panel(rates_noise=True)` (daily noise on
+  DGS2 from its own generator; T10Y2Y follows, every other series unchanged). events-day-library-synthetic.json stays
+  on the plain panel on purpose: it is the page's tested case of a base rate of exactly 0 or 1 with
+  `p_value_vs_base` null and its `p_value_reason` (claims_up_2y_down: since-added base rate 0 with enough cases).
+  The tests and the library/1 golden board keep the plain panel.
 
 ### C.2 Industries & commodities page: the latest `industry_board`
 

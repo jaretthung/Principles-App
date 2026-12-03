@@ -125,6 +125,23 @@ def test_every_row_says_the_unit_of_its_surprise_and_every_missing_row_its_kind(
     assert {i["series"]: i["surprise_units"] for i in item} == {"PAYEMS": "thousands", "UNRATE": "% points"}
 
 
+def test_every_item_says_why_it_has_no_size():
+    """size_reason on every item: null when sized, else the reader's words (the planner, 2026-12-03): too few earlier
+    surprises, or a typical surprise of 0. So the page never prints "too few" for a release with plenty."""
+    def item(levels):
+        (it,) = sp.build(DAY, [{"event_key": "HOUSING_STARTS"}], lambda sid, day: _monthly(levels))["items"]
+        return it
+
+    sized = item(_noisy(40))
+    assert sized["size"] is not None and sized["size_reason"] is None
+    flat = item([4.0] * 39 + [4.1])            # every earlier release came in at its proxy
+    assert flat["size"] is None and flat["n_history"] >= sp.MIN_HISTORY and flat["typical"] == 0
+    assert flat["size_reason"] == sp.TYPICAL_ZERO
+    short = item(_noisy(8))
+    assert short["size"] is None and short["n_history"] < sp.MIN_HISTORY
+    assert short["size_reason"] == f"{short['n_history']} earlier releases, {sp.MIN_HISTORY} needed"
+
+
 def test_the_release_revises_last_periods_print_and_the_table_says_by_how_much():
     levels = [100.0 + 2 * k for k in range(30)]
     rows = _monthly(levels, revise_by=1.0)
