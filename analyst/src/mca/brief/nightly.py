@@ -118,6 +118,65 @@ def _steps(calls: list[dict]) -> list[dict]:
              "usd": c["spend"]["total_usd"]} for c in calls]
 
 
+# Why each refused draft was refused, kept with the run's usage entry and printed by the write step (the planner,
+# 2026-12-03: a night that fell back must be diagnosable). Bounded: checks per attempt, characters per detail.
+MAX_REFUSED = 20
+DETAIL_MAX = 300
+
+
+def _check(rule: str, where: str, detail: str) -> dict:
+    """One failed check, each field on one line (no line break, so a quoted sentence or a model-typed id cannot start
+    a log line of its own: a "::command::" reads only at the start of a line, and each printed line starts with text
+    code wrote), with "##[" broken to "## [" (the runner reads its older "##[command]" form anywhere in a line), and
+    cut: the detail to DETAIL_MAX characters."""
+    def line(x, n):
+        one = " ".join(str(x).split()).replace("##[", "## [")   # the runner's older ##[command] form, read anywhere
+        return one if len(one) <= n else one[:n - 1] + "…"
+
+    return {"rule": line(rule, 60), "where": line(where, 120), "detail": line(detail, DETAIL_MAX)}
+
+
+def _capped(attempt: int, step: str, checks: list[dict]) -> dict:
+    return {"attempt": attempt, "step": step, "errors": checks[:MAX_REFUSED], "more": max(0, len(checks) - MAX_REFUSED)}
+
+
+def refused(result: dict | None) -> list[dict]:
+    """For a sent run, each refused draft and why: per write attempt with problems, the checks it failed as the
+    checks wrote them (rule, where, detail): the schema's stripped constraints (rule "schema"), the validator's
+    errors, or, for a reply that was no draft at all, the reason (rule "reply": declined, or not JSON); then the
+    independent check's errors (step "verify") when it failed a brief the validator passed. No draft text beyond
+    what a check's own detail quotes. [] when nothing was refused."""
+    if not result or not result.get("sent"):
+        return []
+    out = []
+    attempts = result["write"]["attempts"]
+    for n, rec in enumerate(attempts, 1):
+        if not rec.get("problems"):
+            continue
+        checks = [_check("schema", w, d) for w, _, d in (p.partition(": ") for p in rec.get("stripped") or [])]
+        if rec.get("validator") is not None:
+            checks += [_check(e["rule"], e["where"], e["detail"]) for e in rec["validator"]["errors"]]
+        else:
+            checks += [_check("reply", "$", p) for p in rec["problems"]]
+        out.append(_capped(n, "write", checks))
+    verified = result["write"].get("verify_errors") or []
+    if verified:
+        out.append(_capped(len(attempts), "verify", [_check(e["rule"], e["where"], e["detail"]) for e in verified]))
+    return out
+
+
+def refused_lines(entry: dict | None) -> list[str]:
+    """The write step's log lines for a usage entry's `refused`: one per refused attempt, then one per check."""
+    L = []
+    for r in (entry or {}).get("refused") or []:
+        L.append(f"attempt {r['attempt']} refused by the {'independent check' if r['step'] == 'verify' else 'checks'}: "
+                 f"{len(r['errors']) + r['more']} failed")
+        L += [f"  {e['rule']} at {e['where']}: {e['detail']}" for e in r["errors"]]
+        if r["more"]:
+            L.append(f"  and {r['more']} more")
+    return L
+
+
 def usage_entry(written_by: str, now, result: dict | None = None, reason: str | None = None,
                 error: str | None = None, run: str = "nightly", partial=None, finished=None) -> dict:
     """One writer run, as stored in briefs.usage: which run (nightly, manual), who wrote it and, when the model
@@ -145,6 +204,7 @@ def usage_entry(written_by: str, now, result: dict | None = None, reason: str | 
             e["served_models"] = result.get("served_models")
             e["cost_usd"] = result.get("spent_usd", 0.0)
             e["attempts"] = len(result["write"]["attempts"])
+            e["refused"] = refused(result)
             e["searches"] = len(result["research"]["searches"])
             e["steps"] = _steps(calls)
         else:

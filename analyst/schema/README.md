@@ -436,6 +436,20 @@ from `../fixtures/` after reading it.
    `finished_at` existed is taken to have finished at `at` plus two hours
    (the longest workflow timeout).
 
+   **Why a draft was refused.** Each usage entry from a run that sent the
+   model's calls also has `refused` ([] when no draft was refused; absent on
+   entries stored before it and on runs that sent nothing): per refused
+   write attempt, `{attempt, step: "write", errors: [{rule, where, detail}],
+   more}`, the checks it failed as the checks wrote them: the schema's
+   stripped constraints (rule "schema"), the validator's errors, or for a
+   reply that was no draft (declined, not JSON) rule "reply"; then, when the
+   independent check failed a brief the validator passed, one with
+   `step: "verify"` and its errors. At most 20 checks per attempt (`more`
+   counts the rest); each field on one line, with "##[" written "## ["
+   (log commands), a detail at most 300 characters. Nothing of the draft
+   beyond what a check's own detail quotes. The write step prints the same,
+   one line per attempt and one per check.
+
 10. **What a z measures; under-the-surface facts.** The pack gains fields;
    a stored pack without them has no fact that needs them.
    - Every card's `lead.detail` adds `median` (the centre its z is measured

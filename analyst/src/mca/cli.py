@@ -553,6 +553,8 @@ def cmd_write_nightly(a, s) -> int:
     if out.get("usage"):
         line += f"; cost ${out['usage']['cost_usd']:.4f}"
     print(line)
+    for x in nightly.refused_lines(out.get("usage")):   # why each refused draft was refused (also in the usage entry)
+        print(x)
     md = send.summary(out["result"]) if out.get("result", {}).get("sent") else line
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
