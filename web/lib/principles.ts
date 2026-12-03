@@ -135,7 +135,7 @@ export function expectSide(c: Claim): { sign: 1 | -1; words: string } | null {
 
 /**
  * Where a panel's p-value would be, when it has none: the board's stored reason ("Since added, no p-value: the
- * target never moved the claimed way on a comparable day, …"). Only for a panel with a rate: with too few cases the
+ * target never moved the expected way on a comparable day, …"). Only for a panel with a rate: with too few cases the
  * track already says so, and no p is ever shown there.
  */
 export function pReason(which: "history" | "since", p: Panel | null | undefined): string | null {

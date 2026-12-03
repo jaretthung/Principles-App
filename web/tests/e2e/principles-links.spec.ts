@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import sides from "../../fixtures/library-links-sides-synthetic.json" with { type: "json" };
+import links from "../../fixtures/library-links-synthetic.json" with { type: "json" };
 import { num } from "../../lib/format";
 import { SIDES_RELEASE } from "../../lib/library";
 
@@ -18,7 +19,9 @@ const ERROR = "http://localhost:3112";
 const SIDES = "http://localhost:3114";
 const DAY = "2025-06-30";
 const BUNDLE = /\/_next\/static\/.*\.js(\?|$)/;
-const NOT_FIRED = "Not fired: Core CPI, m/m surprise was +0.55 typical surprises; the claim needs 1 or more.";
+// A principle's line when its release did not fire it: the page's "Not fired:", then the board's stored reason verbatim.
+const notFired = (claim: string) => `Not fired: ${(links.library_board.release_links as { claim: string; reason?: string | null }[])
+  .find((l) => l.claim === claim)!.reason!}.`;
 
 const practiceOff = (page: Page) => page.addInitScript(() => localStorage.setItem("mca.hideWhy", "0"));
 const revealed = (page: Page, ids: string[]) =>
@@ -43,7 +46,9 @@ test("releases: one line per release, fired in the board's words, not fired with
   const cpi = page.locator("[data-testid=today-release][data-key=CPI]");
   await expect(cpi).toContainText("Consumer prices (CPI): tests 2 principles.");
   await expect(cpi.locator("li")).toHaveCount(2);
-  for (const li of await cpi.locator("li").all()) await expect(li).toContainText(NOT_FIRED);
+  for (const id of ["cpi_hot_2y_up", "cpi_hot_spx_down"]) {
+    await expect(cpi.locator(`li[data-claim=${id}]`)).toContainText(notFired(id));
+  }
   await expect(cpi.locator("li").first().getByRole("link")).toHaveAttribute("href", "/principles?claim=cpi_hot_2y_up");
   await expect(releases.first()).toBeVisible();
   // No raw event key reaches a reader: each release by the board's stored name.
@@ -130,7 +135,7 @@ test("a claim's detail: where it fired lists today's release and card lines, the
   await page.goto(`${LINKS}/principles?claim=cpi_hot_2y_up`);
   const panel = page.getByTestId("detail-panel");
   await expect(panel.getByTestId("detail-release")).toContainText("Consumer prices (CPI): tests 1 principle.");
-  await expect(panel.getByTestId("detail-release")).toContainText(NOT_FIRED);
+  await expect(panel.getByTestId("detail-release")).toContainText(notFired("cpi_hot_2y_up"));
   await expect(panel.getByTestId("detail-card")).toHaveCount(0);
 
   await page.goto(`${LINKS}/principles?claim=oil_up_energy_over`);

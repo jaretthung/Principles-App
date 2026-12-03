@@ -84,13 +84,17 @@ test("the panel keeps what left the row: previous and its revision, and the esti
 // ---------- The principles each release tested (the build session's board for this day) ----------
 
 const ERROR = "http://localhost:3110";
-// The lines as stored in events-day-library-synthetic.json: each claim's statement, then the board's own words.
+// The lines as stored in events-day-library-synthetic.json: each principle's statement, then the board's own words.
 const FIRED = "Fired (may not count as a new case).";
+/** The board's stored reason a release did not fire a principle, read from the fixture's "links" row: the page prints it verbatim. */
+const reasonFor = (claim: string) =>
+  (eventsLib.library_board as { case?: string; board: { release_links?: { claim: string; reason?: string | null }[] | null } }[])
+    .find((r) => r.case === "links")!.board.release_links!.find((l) => l.claim === claim)!.reason!;
 const CPI_LINES = [
   `Principle tested: A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day. ${FIRED}`,
   `Principle tested: A core CPI print well above its recent trend pushes the S&P 500 down on the day. ${FIRED}`,
   "Principle tested: (Synthetic, this file only.) A core CPI print far above its recent trend lifts the 2-year Treasury yield on the day. "
-    + "Not fired: Core CPI, m/m surprise was +4.19 typical surprises; the claim needs 5 or more.",
+    + `Not fired: ${reasonFor("cpi_very_hot_2y_up")}.`,
 ];
 const JOBS_LINES = [
   `Principle tested: Payroll growth well above its recent trend lifts the 2-year Treasury yield on the day. ${FIRED}`,
