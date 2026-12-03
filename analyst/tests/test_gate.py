@@ -283,3 +283,29 @@ def test_weekend_and_holiday_due_days():
     # The Saturday watchdog entry is never a catch-up.
     assert not gate.decide(datetime(2026, 12, 5, 20, 0, tzinfo=UTC), "schedule", gate.WATCH_ENTRY).go
 
+
+
+
+def test_daily_yml_warns_without_a_green_nightly_and_never_blocks():
+    """The planner (2026-12-03): before the gate, a step warns when the checked-out analyst code is not the code of
+    CI's last green full run. It cannot fail the job (continue-on-error, an explicit exit 0, its own short limit),
+    gets no secret, and compares exactly the paths ci.yml's nightly compares, so the two never disagree on what
+    "the analyst code" is."""
+    text = DAILY.read_text()
+    steps = re.split(r"\n      - ", text.split("\n    steps:\n", 1)[1])
+    assert steps[1].startswith("uses: actions/checkout@v4")
+    warn = steps[2]
+    assert warn.startswith("name: Warn when the analyst code has no green nightly (never blocks)")
+    assert "python3 -I src/mca/gate.py" in steps[3]
+    assert "continue-on-error: true" in warn and "timeout-minutes: 2" in warn and "\n        if:" not in warn
+    assert warn.rstrip().endswith("exit 0") and "::warning" in warn
+    assert "secrets." not in warn and "GH_TOKEN: ${{ github.token }}" in warn
+    assert "permissions:\n      contents: read\n      actions: read\n" in text
+
+    def args(block: str) -> list[str]:
+        return block.replace("\\\n", " ").split("same_as_last_green.sh", 1)[1].split("2>&1")[0].split()
+
+    ci = (DAILY.parent / "ci.yml").read_text()
+    same = ci[ci.index("- id: same"):]
+    same = same[:same.index("\n      - ", 1)]
+    assert args(warn) == args(same) and args(warn)[:2] == ["--no-md", "ci.yml"]

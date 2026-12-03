@@ -41,6 +41,10 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # contents: the checkout; actions: the nightly check below reads CI's runs.
+    permissions:
+      contents: read
+      actions: read
     defaults:
       run:
         working-directory: analyst
@@ -54,6 +58,30 @@ jobs:
       # The gate is src/mca/gate.py (tested in tests/test_gate.py): standard library only, so it runs
       # before the package is installed.
       - uses: actions/checkout@v4
+      # CI's suite runs nightly, not per push (ci.yml): every push is preceded by the full suite on its exact tree
+      # by hand. This step warns, in the run's annotations, when the analyst code checked out here is not the code
+      # of CI's last green full run (ci.yml's paths, Markdown aside: same_as_last_green.sh), so a night that runs
+      # untested code says so. A warning only (the planner, 2026-12-03): it never blocks the run and cannot fail
+      # the job; any doubt (no green run yet, an API or fetch error) is said in the warning.
+      - name: Warn when the analyst code has no green nightly (never blocks)
+        continue-on-error: true
+        timeout-minutes: 2
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          out=$(mktemp)
+          said=$(GITHUB_OUTPUT="$out" GITHUB_STEP_SUMMARY=/dev/null bash .github/scripts/same_as_last_green.sh \
+            --no-md ci.yml analyst supabase web/fixtures web/scripts/make_fixtures.py .github/workflows/ci.yml \
+            .github/workflows/daily.yml .github/workflows/manual.yml .github/scripts 2>&1) || true
+          echo "$said"
+          if ! grep -qx "skip=true" "$out"; then
+            why=$(grep -m1 '^Full run: ' <<<"$said"); why=${why#Full run: }
+            echo "::warning title=No green nightly for this analyst code::${why:-the check could not run}"
+          fi
+          exit 0
       - name: Only between 6 pm and midnight Eastern (6 to 10 pm for the earlier entries)
         id: gate
         env:
