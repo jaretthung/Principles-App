@@ -19,8 +19,11 @@ const row = (over: Record<string, unknown>) => ({
 describe("Markets today rows", () => {
   it("each kind prints its own figures and units, and a fund prints no level (an adjusted close)", () => {
     const spy = stripRow(rowOf("SPY"), DAY);
-    expect([spy.short, spy.level, spy.change, spy.tone, spy.beyond, spy.badge]).toEqual(["S&P 500", null, `${MINUS}4.42%`, "down", -1, "About 1 in 230 days"]);
-    expect(spy.sentence).toBe(`S&P 500 (SPY): down 4.42%. Robust z ${MINUS}5.1, past the drawn scale, about 1 in 230 days.`);
+    expect([spy.short, spy.level, spy.change, spy.tone, spy.beyond]).toEqual(["S&P 500", null, `${MINUS}4.42%`, "down", -1]);
+    expect(spy.badge).toEqual({ rate: "≈\u00a01 in 230", counts: "11 of 2,520 days" });
+    expect(spy.sentence).toBe(
+      `S&P 500 (SPY): down 4.42%. Robust z ${MINUS}5.1, past the drawn scale. As extreme on 11 of the past 2,520 days (about 1 in 230, since 2014).`,
+    );
     expect(stripRow(rowOf("DGS2"), DAY)).toMatchObject({ short: "2-year yield", level: "5.49%", change: "0 bp" });
     expect(stripRow(rowOf("2s10s"), DAY)).toMatchObject({ short: "10y minus 2y", level: "0.51 pts", change: "0 bp" });
     expect(stripRow(rowOf("HYG-IEF"), DAY)).toMatchObject({ short: "Credit", level: "spread 3.70 pts", change: `${MINUS}0.02 pts` });
@@ -42,6 +45,40 @@ describe("Markets today rows", () => {
     expect(tone({ z: -1.4, change: 0.02 })).toBe("neutral"); // below the median, yet up: the colour would contradict the sign
     expect(tone({ z: 1.4, change: 0 })).toBe("neutral");
     expect(tone({ z: 2, change: 1, stale: true, observed: "2024-11-29" })).toBe("neutral");
+  });
+
+  // A rate never shows without the counts it is taken over, in the badge and in the sentence; and the rarer the move,
+  // the more surely it has a badge (the second-rarest move once had none, while the third-rarest did).
+  describe("the rarity ladder, over 2,520 days", () => {
+    const at = (over: Record<string, unknown>) => stripRow(row({ z: 4, change: 3, n_history: 2520, history_since: "2015-01-02", ...over }), "2024-12-02");
+    it("the record: rarest of the days counted", () => {
+      const r = at({ n_as_extreme: 0 });
+      expect(r.badge).toEqual({ rate: null, counts: "Rarest of 2,520 days" });
+      expect(r.sentence).toContain(". The most extreme of the 2,520 days on record (since 2015).");
+    });
+    it("as extreme on one other day: its own ratio, so the count alone", () => {
+      const r = at({ n_as_extreme: 1 });
+      expect(r.badge).toEqual({ rate: null, counts: "1 of 2,520 days" });
+      expect(r.sentence).toContain(". As extreme on 1 of the past 2,520 days (since 2015).");
+    });
+    it("on two: the rate and the counts", () => {
+      const r = at({ n_as_extreme: 2 });
+      expect(r.badge).toEqual({ rate: "≈\u00a01 in 1,300", counts: "2 of 2,520 days" });
+      expect(r.sentence).toContain(". As extreme on 2 of the past 2,520 days (about 1 in 1,300, since 2015).");
+    });
+    it("up to a tenth of days still earns it; past a tenth, no badge and no rarity in the sentence", () => {
+      const edge = at({ n_as_extreme: 252 });
+      expect(edge.badge).toEqual({ rate: "≈\u00a01 in 10", counts: "252 of 2,520 days" });
+      expect(edge.sentence).toContain("As extreme on 252 of the past 2,520 days (about 1 in 10, since 2015).");
+      const above = at({ n_as_extreme: 253 });
+      expect(above.badge).toBeNull();
+      expect(above.sentence).not.toContain("2,520");
+    });
+    it("a record from the percentile alone still carries its n", () => {
+      const r = at({ n_as_extreme: undefined, percentile: 1 });
+      expect(r.badge).toEqual({ rate: null, counts: "Rarest of 2,520 days" });
+      expect(r.sentence).toContain("The most extreme of the 2,520 days on record");
+    });
   });
 
   it("an earlier day's value says so, is quieter, and claims no rarity", () => {
@@ -85,6 +122,8 @@ describe("MarketStrip", () => {
     expect(html.match(/data-testid="strip-row"/g)).toHaveLength(12);
     expect(html.match(/data-testid="strip-mark"/g)).toHaveLength(11);
     expect(html).toContain('<span class="visually-hidden">S&amp;P 500 (SPY): down 4.42%.');
+    // The badge: the rate and its counts, the counts always.
+    expect(html).toContain('data-testid="strip-rate">≈\u00a01 in 230 · </span><span data-testid="strip-counts">11 of 2,520 days</span>');
   });
   it("draws on the server, hidden from assistive tech, which has the sentence", () => {
     expect(html.match(/<svg class="mstrip__svg" aria-hidden="true"/g)).toHaveLength(12);

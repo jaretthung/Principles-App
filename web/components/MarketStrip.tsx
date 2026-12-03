@@ -65,8 +65,14 @@ export function MarketStrip({ rows }: { rows: StripRow[] }) {
                 <span className="mstrip__change num" aria-hidden="true" data-testid="strip-change">{r.change}</span>
                 <span className="mstrip__track"><Track row={r} /></span>
                 <span className="mstrip__badge" aria-hidden="true">
-                  {/* "≈" for "About" to keep the column narrow; the row's sentence says "about". */}
-                  {r.badge && <span className="badge" data-testid="strip-rarity">{r.badge.replace(/^About /, "≈\u00a0")}</span>}
+                  {/* "≈" for "about" to keep the column narrow; the row's sentence says it in full. The counts always
+                      show; where the column is narrow (two blocks, wide screens) the rate is the part that goes. */}
+                  {r.badge && (
+                    <span className="badge" data-testid="strip-rarity">
+                      {r.badge.rate && <span className="mstrip__rate" data-testid="strip-rate">{r.badge.rate}{" · "}</span>}
+                      <span data-testid="strip-counts">{r.badge.counts}</span>
+                    </span>
+                  )}
                 </span>
               </>
             )}

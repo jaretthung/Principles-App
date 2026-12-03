@@ -39,16 +39,21 @@ test("Markets today sits under the section nav, before the story and the cards, 
   await expectNoA11yViolations(page);
 });
 
-test("a row reads as one sentence: the full name, the change, and how unusual it was", async ({ page }) => {
+test("a row reads as one sentence: the full name, the change, and how unusual it was", async ({ page }, info) => {
   await page.goto(`/days/${DAY}`);
   const spy = page.locator("[data-testid=strip-row][data-id=SPY]");
-  await expect(spy).toContainText("S&P 500 (SPY): down 4.42%. Robust z −5.1, past the drawn scale, about 1 in 230 days.");
+  await expect(spy).toContainText(
+    "S&P 500 (SPY): down 4.42%. Robust z −5.1, past the drawn scale. As extreme on 11 of the past 2,520 days (about 1 in 230, since 2014).",
+  );
   await expect(spy.getByTestId("strip-change")).toHaveText("−4.42%");
   // A fund's level is an adjusted close, so it is not shown; the change is the fact.
   await expect(spy.getByTestId("strip-level")).toHaveCount(0);
   await expect(spy).toHaveAttribute("data-tone", "down");
   await expect(spy.getByTestId("strip-beyond")).toHaveCount(1);
-  await expect(spy.getByTestId("strip-rarity")).toHaveText("≈\u00a01 in 230 days");
+  // The counts always show beside a rate; on wide screens (two blocks) the rate is the part that goes.
+  await expect(spy.getByTestId("strip-counts")).toHaveText("11 of 2,520 days");
+  if (info.project.name === "mobile-320") await expect(spy.getByTestId("strip-rarity")).toHaveText("≈\u00a01 in 230 · 11 of 2,520 days");
+  else await expect(spy.getByTestId("strip-rate")).toBeHidden();
   // No score for the day: no mark, and the sentence says so.
   const ten = page.locator("[data-testid=strip-row][data-id=DGS10]");
   await expect(ten.getByTestId("strip-mark")).toHaveCount(0);

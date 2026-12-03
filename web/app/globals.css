@@ -412,7 +412,7 @@ h2[id], h3[id], article.card, details.ctx, #chance { scroll-margin-top: 3.25rem;
 .mstrip__break line { stroke: var(--mark); stroke-width: 2; stroke-linecap: round; }
 @media (min-width: 40rem) {
   .mstrip__row {
-    grid-template-columns: 9rem 5rem minmax(6rem, 1fr) 9.5rem;
+    grid-template-columns: 9rem 5rem minmax(6rem, 1fr) 10.25rem;
     grid-template-areas: "name change track badge" "level change track badge";
   }
   .mstrip__badge { padding-bottom: 0; }
@@ -424,10 +424,13 @@ h2[id], h3[id], article.card, details.ctx, #chance { scroll-margin-top: 3.25rem;
 @media (min-width: 72rem) {
   .mstrip__legend { max-width: none; }
   .mstrip__row {
-    grid-template-columns: 7.25rem 6.75rem 4.5rem minmax(6rem, 1fr) 7.25rem;
+    grid-template-columns: 7rem 6.5rem 4.5rem minmax(6rem, 1fr) 8rem;
     grid-template-areas: "name level change track badge";
   }
   .mstrip__name { padding-top: 0; }
+  /* Two blocks leave the badge too narrow for both parts; the counts stay, and the rate is the part that goes (the
+     row's sentence still says it). */
+  .mstrip__rate { display: none; }
   .mstrip__rows {
     display: grid;
     grid-template-columns: 1fr 1fr;

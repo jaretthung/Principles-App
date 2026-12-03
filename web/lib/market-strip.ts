@@ -6,7 +6,6 @@
  * colour. `display` is optional, so a pack without it gives null and the page keeps its older numbers strip.
  */
 import { MINUS, mediumDate, monthDay, num, rarity, z as zText } from "@/lib/format";
-import { rarityBadge } from "@/lib/summary";
 
 /** The drawn scale: the axis runs to ±3 usual daily swings, and a mark past it sits at the end with a break. */
 export const Z_SCALE = 3;
@@ -49,8 +48,12 @@ export interface StripRow {
   /** Past the drawn scale: −1 below, 1 above, 0 inside. */
   beyond: -1 | 0 | 1;
   tone: "up" | "down" | "neutral";
-  /** "About 1 in 40 days" or "Rarest on record", only when the move earned it. */
-  badge: string | null;
+  /**
+   * The rarity, only when the move earned it, and always with its counts: a rate never shows without the n it is
+   * taken over. `rate` ("≈ 1 in 230") is the short form, and the first part to go where width is short; `counts`
+   * ("2 of 2,520 days", "Rarest of 2,520 days") always shows.
+   */
+  badge: { rate: string | null; counts: string } | null;
   /** The whole row in one sentence, for screen readers. */
   sentence: string;
 }
@@ -135,13 +138,20 @@ export function stripRow(raw: unknown, asof: string): StripRow {
     percentile: finite(row.percentile) ? row.percentile : null, n_history: nHistory,
     n_as_extreme: finite(row.n_as_extreme) ? row.n_as_extreme : undefined, history_since: str(row.history_since),
   });
-  // The rarity of an earlier day's value would read as today's, so a stale row has none.
-  const badge = !stale && zv !== null && (r.kind === "record" || r.oneIn) ? rarityBadge(r, nHistory) : null;
+  // The rarity of an earlier day's value would read as today's, so a stale row has none. A badge for the record, for
+  // a move as extreme on only one other day ("1 of N" is its own ratio), and for one with a ratio (k/n up to a tenth).
+  const k = r.kind === "count" ? r.atLeast ?? null : null;
+  const earned = nHistory > 0 && (r.kind === "record" || r.oneIn !== undefined || k === 1);
+  const badge = stale || zv === null || !earned ? null : {
+    rate: r.oneIn ? `≈\u00a01 in ${num(r.oneIn, 0)}` : null,
+    counts: r.kind === "record" ? `Rarest of ${num(nHistory, 0)} days` : `${num(k ?? 0, 0)} of ${num(nHistory, 0)} days`,
+  };
 
   const from = stale ? monthDay(observed!) : lv.from;
   const said = [lv.said, ch.said].filter(Boolean).join(", ");
   const asOf = stale ? `, as of ${mediumDate(observed!)}` : "";
-  const unusual = zv === null ? "No score for the day" : `Robust z ${zText(zv)}${beyond ? ", past the drawn scale" : ""}${badge ? `, ${badge.charAt(0).toLowerCase()}${badge.slice(1)}` : ""}`;
+  // The rarity is said whole, with its counts and the history it is counted over, wherever the badge shows.
+  const unusual = zv === null ? "No score for the day" : `Robust z ${zText(zv)}${beyond ? ", past the drawn scale" : ""}${badge ? `. ${r.text}` : ""}`;
   return {
     ...base, level: lv.shown, change: ch.shown, from, stale, missing: null, x, beyond, tone, badge,
     sentence: `${name}: ${said}${asOf}. ${unusual}.`,
