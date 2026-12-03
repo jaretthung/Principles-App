@@ -76,8 +76,10 @@ test("an invited reader reads the day, with calls switched off and said so", asy
   await expect(call.locator("fieldset.call__fields")).toHaveAttribute("disabled", "");
   await expect(call.getByLabel("Reason, in a line")).toBeDisabled();
   await expect(call.getByRole("button", { name: "Record my call" })).toHaveCount(0);
-  await expect(call.getByTestId("hide-why")).toHaveCount(0);
-  await expect(page.locator("html")).not.toHaveAttribute("data-hide-why", "");
+  // Practice mode works for a reader too: no call to record, so they decide, then show the explanation.
+  await expect(page.locator("html")).toHaveAttribute("data-hide-why", "");
+  await expect(page.getByTestId("detail-panel").getByTestId("why-bar")).toHaveAttribute("data-bar", "decide");
+  await expect(page.getByTestId("practice-on")).toHaveText("Practice mode is on: causes stay hidden until you choose to show them.");
   await expectNoSidewaysScroll(page);
   await expectNoA11yViolations(page);
 

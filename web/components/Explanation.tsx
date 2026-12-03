@@ -1,7 +1,11 @@
 import { TIMING_TEXT, type Explanation as E } from "@/lib/explanation";
 
 /** The "why" slot of a card. Every Phase 2 state has a place here already. */
-export function Explanation({ value, headingId, about }: { value: E; headingId: string; about?: string }) {
+export function Explanation({ value, headingId, about, heading = true }: {
+  value: E; headingId: string; about?: string;
+  /** false: the card's panel gives the section its own visible "Why it moved" heading. */
+  heading?: boolean;
+}) {
   if (value.state === "not_written") {
     return (
       <div className="explanation explanation--pending" data-state="not_written">
@@ -23,7 +27,7 @@ export function Explanation({ value, headingId, about }: { value: E; headingId: 
   return (
     <div className={`explanation ${isNoCause ? "explanation--no-cause" : "explanation--prose"}`} data-state={value.state}>
       <div className="explanation__head">
-        <h3 id={headingId} className="visually-hidden">Explanation{about ? `: ${about}` : ""}</h3>
+        {heading && <h3 id={headingId} className="visually-hidden">Explanation{about ? `: ${about}` : ""}</h3>}
         <span className="chip">{TIMING_TEXT[value.timing]}</span>
       </div>
       {isNoCause ? (
