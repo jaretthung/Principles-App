@@ -1,22 +1,139 @@
 /**
- * "Hide the explanation until I've written my call", remembered per browser.
- * The choice lives in localStorage and shows as data-hide-why on <html>,
- * set before first paint by HIDE_WHY_SCRIPT (in the layout), so the
- * explanation never flashes. Without JavaScript nothing is hidden.
+ * Practice mode: each card's cause stays hidden until the reader makes a call
+ * or chooses to show it. It is on unless the reader turned it off: the choice
+ * lives in localStorage ("0" off, "1" on, unset on) and shows as
+ * data-hide-why on <html>, set before first paint by HIDE_WHY_SCRIPT (in the
+ * layout), so nothing flashes either way. The same script marks data-js, so a
+ * page without JavaScript, which cannot reveal anything, hides nothing and
+ * shows no switch.
  */
 export const HIDE_WHY_KEY = "mca.hideWhy";
+const OFF = "0";
+const ON = "1";
+
+const REVEALED_KEY = "mca.revealed";
+const KEEP_DAYS = 60;
+
+/**
+ * Runs inline in <head>, before first paint, and does not need the page's code (the JavaScript bundle). It:
+ *  - marks data-js, and data-hide-why unless the reader turned practice mode off;
+ *  - once the page is parsed, opens the gates and tiles this browser already revealed (data-shown on a gate,
+ *    data-revealed on a tile);
+ *  - until the page's code takes over (html[data-live], set by WhyGate and PracticeSwitch on mount), answers primary
+ *    clicks (and the click a key press on a button makes) on "Show the explanation" (data-why-show), "Record your
+ *    call to see why" (data-why-call) and the practice switch (data-practice-switch) itself. All three are buttons,
+ *    and React answers a button with a modifier key held the same as without, so this does too. So a bundle that
+ *    never loads (network, a blocker) never leaves a cause out of reach behind a dead button.
+ * It writes the same storage as reveal() and setHideWhy(), so the page's code reads the same state when it arrives.
+ * Plain ES5, self-contained: it is sent as its own source text (bootPractice.toString()).
+ */
+/* eslint-disable */
+export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string, KEEP: number): void {
+  var d: any = document.documentElement, v: any = null;
+  d.setAttribute("data-js", "");
+  try { v = localStorage.getItem(HIDE); } catch (e) {}
+  if (v !== OFF) d.setAttribute("data-hide-why", "");
+  function each(list: any, f: any) { for (var i = 0; i < list.length; i++) f(list[i]); }
+  function read(): any {
+    try {
+      var o = JSON.parse(localStorage.getItem(REV) || "{}");
+      return o && typeof o === "object" && !Array.isArray(o) ? o : {};
+    } catch (e) { return {}; }
+  }
+  var page: any = {};
+  function opened(date: string): string[] {
+    var ids = read()[date];
+    return (Array.isArray(ids) ? ids : []).concat(page[date] || []);
+  }
+  function mark(date: string) {
+    var open = opened(date);
+    each(document.querySelectorAll(".why-gate[data-why-date]"), function (g: any) {
+      if (g.getAttribute("data-why-date") === date && open.indexOf(g.getAttribute("data-why-key")) >= 0) g.setAttribute("data-shown", "");
+    });
+    var day = document.querySelector("[data-day]");
+    if (day && day.getAttribute("data-day") === date) {
+      each(document.querySelectorAll("article.tile[data-card-id]"), function (t: any) {
+        if (open.indexOf(t.getAttribute("data-card-id")) >= 0) t.setAttribute("data-revealed", "");
+      });
+    }
+  }
+  function reveal(date: string, key: string) {
+    // Kept for this page even with storage off.
+    page[date] = (page[date] || []).concat([key]);
+    var all = read(), ids = Array.isArray(all[date]) ? all[date] : [];
+    if (ids.indexOf(key) < 0) ids.push(key);
+    all[date] = ids;
+    var kept: any = {}, days = Object.keys(all).sort().slice(-KEEP);
+    each(days, function (k: string) { kept[k] = all[k]; });
+    try { localStorage.setItem(REV, JSON.stringify(kept)); } catch (e) {}
+    mark(date);
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    var day = document.querySelector("[data-day]"), dates: any = {};
+    if (day) dates[day.getAttribute("data-day") as string] = 1;
+    each(document.querySelectorAll(".why-gate[data-why-date]"), function (g: any) { dates[g.getAttribute("data-why-date")] = 1; });
+    each(Object.keys(dates), mark);
+    // The server renders the switch as on; say what it really is, for assistive tech, before the page's code does.
+    var state = d.hasAttribute("data-hide-why") ? "true" : "false";
+    each(document.querySelectorAll("[data-practice-switch]"), function (s: any) { s.setAttribute("aria-checked", state); });
+  });
+  document.addEventListener("click", function (e: any) {
+    if (d.hasAttribute("data-live") || e.button !== 0) return;
+    var t = e.target && e.target.closest ? e.target.closest("[data-why-show],[data-why-call],[data-practice-switch]") : null;
+    if (!t) return;
+    // Handled here, so nothing else answers this click. React listens on the document too (Next hydrates the whole
+    // document), after this script; a click in the moment after hydration starts and before the first mount effect
+    // marks data-live would otherwise be answered twice, and the switch would flip and flip back.
+    e.stopImmediatePropagation();
+    if (t.hasAttribute("data-practice-switch")) {
+      var on = !d.hasAttribute("data-hide-why");
+      try { localStorage.setItem(HIDE, on ? ON : OFF); } catch (e2) {}
+      if (on) d.setAttribute("data-hide-why", ""); else d.removeAttribute("data-hide-why");
+      each(document.querySelectorAll("[data-practice-switch]"), function (s: any) { s.setAttribute("aria-checked", on ? "true" : "false"); });
+      return;
+    }
+    if (t.hasAttribute("data-why-call")) {
+      var call = document.getElementById(t.getAttribute("data-why-call"));
+      if (call) {
+        call.scrollIntoView({ block: "start" });
+        var input: any = call.querySelector("input:not([type=hidden]):not(:disabled), select:not(:disabled)");
+        if (input) input.focus({ preventScroll: true });
+      }
+      return;
+    }
+    var gate = t.closest(".why-gate");
+    if (!gate) return;
+    reveal(gate.getAttribute("data-why-date"), gate.getAttribute("data-why-key"));
+    var h = document.getElementById(t.getAttribute("data-why-focus") || "");
+    if (h) { h.focus({ preventScroll: true }); h.scrollIntoView({ block: "start" }); }
+  });
+}
+/* eslint-enable */
 
 export const HIDE_WHY_SCRIPT =
-  `try{if(localStorage.getItem(${JSON.stringify(HIDE_WHY_KEY)})==="1")document.documentElement.setAttribute("data-hide-why","")}catch(e){}`;
+  `(${bootPractice.toString()})(${[HIDE_WHY_KEY, OFF, ON, REVEALED_KEY].map((x) => JSON.stringify(x)).join(",")},${KEEP_DAYS})`;
+
+/** Marks that the page's code is running, so the head script leaves clicks to it. */
+export function markLive(): void {
+  document.documentElement.setAttribute("data-live", "");
+}
+
+/** Fired when practice mode is switched, so every switch on the page follows. */
+export const PRACTICE_CHANGED = "mca:practice-changed";
+
+/** Whether practice mode is on in this page: the attribute the head script set, then each switch keeps it. */
+export function practiceOn(): boolean {
+  return typeof document !== "undefined" && document.documentElement.hasAttribute("data-hide-why");
+}
 
 export function setHideWhy(on: boolean): void {
   try {
-    if (on) localStorage.setItem(HIDE_WHY_KEY, "1");
-    else localStorage.removeItem(HIDE_WHY_KEY);
+    localStorage.setItem(HIDE_WHY_KEY, on ? ON : OFF);
   } catch {
     // Storage off: the choice lasts for this page only.
   }
   document.documentElement.toggleAttribute("data-hide-why", on);
+  window.dispatchEvent(new CustomEvent(PRACTICE_CHANGED, { detail: { on } }));
 }
 
 /** Fired when a call is recorded; detail says which day and card. */
@@ -25,9 +142,6 @@ export interface CallRecordedDetail { date: string; cardId: string }
 
 /** The day's own cause, held back with the cards' while the choice is on. */
 export const DAY_KEY = "day";
-const REVEALED_KEY = "mca.revealed";
-const KEEP_DAYS = 60;
-
 type Revealed = Record<string, string[]>;
 
 function readRevealed(): Revealed {

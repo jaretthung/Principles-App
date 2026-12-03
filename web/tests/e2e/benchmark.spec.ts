@@ -68,6 +68,9 @@ test("a gap on an earlier day only is one dated line, with the detail behind a d
   for (const t of await line.locator("li time").all()) await expect(t).toHaveAttribute("datetime", "2024-11-29");
   await expect(line.locator("li").nth(0)).toHaveText("Nov 29, 2024: SPY closed 0.57% below the S&P 500 (SPY −1.12%, S&P 500 −0.56%, rebuilt from its members).");
   await expect(line.locator("li").nth(1)).toContainText("as published by FRED (SP500))");
+  // Opening it scrolled the page; where the scroll stopped, a tile's name can sit under the sticky section links,
+  // which axe's target-size rule counts as obscured. Check the page as it loads, with the disclosure still open.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectNoA11yViolations(page);
 });
 

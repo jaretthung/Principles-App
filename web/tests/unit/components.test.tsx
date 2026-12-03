@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DataQuality } from "@/components/DataQuality";
+import { DataQuality, isScreenReason } from "@/components/DataQuality";
 import { Explanation } from "@/components/Explanation";
 import { CardDetail, CardTile } from "@/components/CardView";
 import { Glance } from "@/components/Glance";
@@ -102,6 +102,71 @@ describe("data-quality notice", () => {
     expect(other).not.toMatch(/AES|TECH|XYZ/);
     expect(suspect).toContain(`XYZ ${MINUS}62.00%`);
     expect(suspect).not.toMatch(/AES|TECH|ZZZ/);
+  });
+});
+
+describe("held-back moves with a figure: the data-error lead only for the suspicious-move screen's reasons", () => {
+  // The reasons as the analyst writes them (stats/quality.py suspect_moves joins its parts with "; ";
+  // jobs.py writes the re-fetch reason). If either side rewords them, this pins the change.
+  const SCREEN = [
+    "move beyond 45% for a stock",
+    "move beyond 150% for a volatility",
+    "move beyond 15% for a equity_index",
+    "move beyond 30% for a industry",
+    "price ratio matches a common split",
+    "stale price with zero volume",
+    "move beyond 45% for a stock; price ratio matches a common split",
+  ];
+  const REFETCH = "history not re-fetched after a split or dividend (EODHD: 503); adjusted closes are on the old basis";
+  const text = (html: string) => html.replace(/<[^>]+>/g, "");
+
+  it.each(SCREEN)("the screen's reason %j is a data error, with its figure", (reason) => {
+    expect(isScreenReason(reason)).toBe(true);
+    const html = renderToStaticMarkup(<DataQuality rows={[{ ticker: "XYZ", return: -0.62, reason }]} />);
+    expect(html).toContain('data-testid="dq-suspect"');
+    expect(text(html)).toContain(`XYZ ${MINUS}62.00%: ${reason}`);
+  });
+
+  it.each([
+    REFETCH,
+    "held back by the run that saved the day",
+    "move beyond 45% for a stock; adjusted closes are on the old basis",
+    "Move beyond 45% for a stock",
+    "",
+  ])("any other reason with a figure, %j, is left out of the checks with no figure", (reason) => {
+    expect(isScreenReason(reason)).toBe(false);
+    const html = renderToStaticMarkup(<DataQuality rows={[{ ticker: "KRE", return: 0.031, reason }]} names={{ KRE: "Regional banks" }} />);
+    expect(html).toContain('data-testid="dq-other"');
+    expect(html).not.toMatch(/data-testid="dq-(suspect|missing)"/);
+    expect(text(html)).toContain("This name was left out of this day’s checks.");
+    expect(text(html)).toContain("Regional banks (KRE)");
+    expect(text(html)).not.toMatch(/3\.10%|%:|data error/);
+  });
+
+  // jobs.NO_CLOSE exactly. Re-analysed after the close arrived later, the same reason can carry a number.
+  const NO_CLOSE_EXACT = "no close today from the provider (not in EODHD's bulk file; the per-symbol call had none either)";
+  it.each([[null], [0.012]])("the run's no-close reason, with return %j, is in the no-close group and shows no figure", (ret) => {
+    const html = renderToStaticMarkup(<DataQuality rows={[{ ticker: "HLT", return: ret, reason: NO_CLOSE_EXACT }]} names={{ HLT: "Hilton" }} />);
+    expect(html).toContain('data-testid="dq-missing"');
+    expect(html).not.toMatch(/data-testid="dq-(suspect|other)"/);
+    expect(text(html)).toContain("Hilton (HLT): no close today from the provider");
+    expect(text(html)).not.toMatch(/1\.20%|data error/);
+  });
+
+  it("a mixed day: a screen suspect keeps its figure; a re-fetch failure with a number sits with the other left-out names", () => {
+    const html = renderToStaticMarkup(
+      <DataQuality rows={[
+        { ticker: "XYZ", return: -0.62, reason: "move beyond 45% for a stock" },
+        { ticker: "KRE", return: 0.031, reason: REFETCH },
+        { ticker: "ZZZ", return: null, reason: "delisted overnight" },
+      ]} />,
+    );
+    const at = (id: string) => html.indexOf(`data-testid="${id}"`);
+    const other = text(html.slice(at("dq-other"), at("dq-suspect")));
+    expect(other).toContain("These names were left out of this day’s checks.");
+    expect(other).toMatch(/KRE[\s\S]*ZZZ/);
+    expect(other).not.toContain("%");
+    expect(text(html.slice(at("dq-suspect")))).toContain(`XYZ ${MINUS}62.00%`);
   });
 });
 

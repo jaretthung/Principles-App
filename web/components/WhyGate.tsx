@@ -1,45 +1,113 @@
 "use client";
-import { useEffect, useState } from "react";
-import { CALL_RECORDED, REVEALED, revealedOn, reveal } from "@/lib/hide-why";
+import { useEffect, useRef, useState } from "react";
+import { CALL_RECORDED, REVEALED, markLive, revealedOn, reveal } from "@/lib/hide-why";
 
 /**
- * Holds an explanation back while the reader has asked to write their call
- * first (html[data-hide-why]; see lib/hide-why.ts). It opens, and stays open
- * in this browser, once a call is recorded on that card (which also opens the
- * day's own cause), or on request. CSS does the hiding, so a server render and
- * a page without JavaScript show everything.
+ * What the bar offers while the explanation is hidden:
+ *  - "record": a call can be saved here, so both ways forward are equal buttons;
+ *  - "decide": it can't (synthetic copy, an invited reader, a card with no single fund or stock),
+ *    so the reader decides in their head, then shows it;
+ *  - "day": the day's own cause, at the top of the day, where there is no call to make.
  */
-export function WhyGate({ date, revealKey, bar = true, children }: {
+export type GateBar = "record" | "decide" | "day";
+
+const SHOW = "Show the explanation";
+
+/**
+ * Holds an explanation back while practice mode is on (html[data-hide-why];
+ * see lib/hide-why.ts). It opens, and stays open in this browser, once a call
+ * is recorded on that card (which also opens the day's own cause), or on
+ * request. CSS does the hiding with display:none, so hidden text is out of the
+ * accessibility tree too, and a page without JavaScript shows everything.
+ *
+ * When the reader opens it, focus moves to `focusId` (the "Why it moved"
+ * heading), so they land on the answer they asked for.
+ */
+export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true, children }: {
   date: string;
   revealKey: string;
-  /** false: a later part of the same explanation, hidden quietly; the first gate carries the bar. */
-  bar?: boolean;
+  /** Which bar to show; none for a later part of the same explanation, hidden quietly with the first. */
+  bar?: GateBar;
+  /** The heading to move focus to when the reader opens it. */
+  focusId?: string;
+  /** The call form's section, for "Record your call to see why". */
+  callId?: string;
+  /** The day bar: whether this reader can record a call at all, so it only promises what is true. */
+  canCall?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const wasOpen = useRef<boolean | null>(null);
+  // Set when the reader opens it here; the move happens once the open state is on screen (the effect below).
+  const goThere = useRef(false);
   useEffect(() => {
-    const check = () => setOpen(revealedOn(date).has(revealKey));
+    // From here on the page's code answers the buttons; the head script stands down (lib/hide-why.ts).
+    markLive();
+    const check = () => {
+      const now = revealedOn(date).has(revealKey);
+      // Opened by the reader on this page (not already open when it loaded), while it was hidden: go to it.
+      if (now && wasOpen.current === false && focusId && document.documentElement.hasAttribute("data-hide-why")) goThere.current = true;
+      wasOpen.current = now;
+      setOpen(now);
+    };
     check();
     window.addEventListener(CALL_RECORDED, check);
     window.addEventListener(REVEALED, check);
     return () => { window.removeEventListener(CALL_RECORDED, check); window.removeEventListener(REVEALED, check); };
-  }, [date, revealKey]);
+  }, [date, revealKey, focusId]);
+  // After the commit that shows it: a hidden heading can't take focus, and an update made from another effect (a
+  // saved call) can commit after the next frame, so this waits for the render rather than for a frame.
+  useEffect(() => {
+    if (!open || !goThere.current || !focusId) return;
+    goThere.current = false;
+    const h = document.getElementById(focusId);
+    h?.focus({ preventScroll: true });
+    h?.scrollIntoView({ block: "start" });
+  }, [open, focusId]);
+
+  // data-why-*: the head script answers these before (or without) the page's code.
+  const show = (
+    <button type="button" className="button button--outline" data-testid="why-show" data-why-show="" data-why-focus={focusId}
+      onClick={() => reveal(date, [revealKey])}>{SHOW}</button>
+  );
+  const toCall = () => {
+    const call = callId ? document.getElementById(callId) : null;
+    call?.scrollIntoView({ block: "start" });
+    call?.querySelector<HTMLElement>("input:not([type=hidden]):not(:disabled), select:not(:disabled)")?.focus({ preventScroll: true });
+  };
+
   return (
-    <div className="why-gate" data-open={open ? "" : undefined} data-testid={bar ? "why-gate" : "why-gate-more"}>
+    <div className="why-gate" data-open={open ? "" : undefined} data-why-date={date} data-why-key={revealKey} data-testid={bar ? "why-gate" : "why-gate-more"}>
       {bar && (
-        <p className="why-gate__bar">
-          Explanation hidden until you record a call.{" "}
-          <button type="button" className="button button--quiet" onClick={() => { reveal(date, [revealKey]); setOpen(true); }}>
-            Show it
-          </button>
-        </p>
+        <div className="why-gate__bar" data-bar={bar} data-testid="why-bar">
+          {bar === "record" && (
+            <>
+              <button type="button" className="button button--outline" data-testid="why-record" data-why-call={callId} onClick={toCall}>Record your call to see why</button>
+              {show}
+            </>
+          )}
+          {bar === "decide" && (
+            <>
+              <p>Decide what you think happens next, then show the explanation.</p>
+              {show}
+            </>
+          )}
+          {bar === "day" && (
+            <>
+              <p>{canCall
+                ? "Practice mode: the day’s cause stays hidden until you make a call on a card, or choose to show it."
+                : "Practice mode: the day’s cause stays hidden until you choose to show it."}</p>
+              {show}
+            </>
+          )}
+        </div>
       )}
       <div className="why-gate__body">{children}</div>
     </div>
   );
 }
 
-/** Marks the day's tiles whose explanation is open, so their one-line cause shows again. */
+/** Marks the day's tiles whose explanation is open, so their written title and one-line cause show again. */
 export function RevealedTiles({ date }: { date: string }) {
   useEffect(() => {
     const mark = () => {

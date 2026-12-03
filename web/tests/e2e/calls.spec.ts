@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 
 // "Your call" on the synthetic copy: the form shows, switched off with a note,
-// and "hide the explanation until I've written my call" is remembered per browser.
+// and practice mode (the explanation waits for a call) is on unless switched off.
 
 async function expectNoA11yViolations(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
@@ -11,7 +11,7 @@ async function expectNoA11yViolations(page: Page) {
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
-test("a card's panel puts the cause first, then the move, your call, and the evidence; here the form is switched off", async ({ page }) => {
+test("a card's panel goes move, history, your call, then why and the evidence; here the form is switched off", async ({ page }) => {
   await page.goto("/days/2024-10-11?card=size-acn");
   const panel = page.getByTestId("detail-panel");
   const call = panel.getByTestId("your-call");
@@ -20,14 +20,18 @@ test("a card's panel puts the cause first, then the move, your call, and the evi
   await expect(call.getByRole("radio", { name: "Up" })).toBeDisabled();
   await expect(call.getByRole("button", { name: "Record my call" })).toBeDisabled();
   await expect(call.getByTestId("call-fixed")).toHaveText("A recorded call can’t be edited or deleted. To change your mind, record a new one.");
-  // The owner's order: the cause, then history, then the move, then the call, then the evidence.
+  // The owner's order: what happened, what usually follows, your call, then why it moved and the evidence.
   const order = await page.evaluate(() => {
     const all = [...document.querySelectorAll("dialog *")];
     const at = (sel: string) => all.indexOf(document.querySelector(`dialog ${sel}`)!);
-    return ["[data-testid=why-gate]", "[data-testid=card-history]", "[data-testid=card-numbers]", "[data-testid=your-call]", "[data-testid=why-gate-more]"].map(at);
+    return ["[data-testid=card-numbers]", "[data-testid=card-history]", "[data-testid=your-call]", "[data-testid=why-gate]", "[data-testid=why-gate-more]"].map(at);
   });
   expect(order.every((i) => i >= 0)).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);
+  // No call can be saved here, so the bar asks the reader to decide, then offers the explanation.
+  await expect(panel.getByTestId("why-bar")).toHaveAttribute("data-bar", "decide");
+  await expect(panel.getByTestId("why-bar")).toContainText("Decide what you think happens next, then show the explanation.");
+  await expect(panel.getByTestId("why-record")).toHaveCount(0);
   await expectNoA11yViolations(page);
 });
 
@@ -45,40 +49,69 @@ test("the benchmark field shows only for a call against one; a pair card offers 
   await expect(pairCall.getByLabel("Benchmark", { exact: true })).toHaveValue("TLT");
 });
 
-test("hiding the explanation is remembered, hides the tiles' cause lines too, and can be undone", async ({ page }) => {
+test("practice mode is on at first: the why waits, history stays, and showing it lands on the answer", async ({ page }) => {
   await page.goto("/days/2024-10-11?card=size-acn");
   const panel = page.getByTestId("detail-panel");
-  await expect(panel.getByTestId("why-gate").getByRole("heading", { name: /^Why/ })).toBeVisible();
-  await panel.getByTestId("hide-why").check();
-  await expect(panel.getByText("Explanation hidden until you record a call.")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-hide-why", "");
+  await expect(panel.getByTestId("practice-switch")).toHaveAttribute("aria-checked", "true");
+  await expect(panel.getByTestId("card-why")).toBeHidden();
   await expect(panel.getByTestId("cause-candidates")).toBeHidden();
+  await expect(panel.getByTestId("card-takeaway")).toBeHidden();
   // History is a base rate for the call: it stays in view.
   await expect(panel.getByTestId("past-cases").getByRole("heading", { name: "Similar past days" })).toBeVisible();
   await expect(panel.getByTestId("similar-trigger")).toBeVisible();
   await expectNoA11yViolations(page);
 
-  // Remembered on the next visit, before anything paints: the tiles' causes and the day's own wait too.
-  await page.goto("/days/2024-10-11");
-  await expect(page.getByTestId("cause-line").first()).toBeHidden();
-  await expect(page.getByTestId("day-cause")).toBeHidden();
-  await expect(page.getByTestId("brief").getByText("Explanation hidden until you record a call.")).toBeVisible();
-  await page.goto("/days/2024-10-11?card=size-acn");
-  await expect(page.getByTestId("hide-why")).toBeChecked();
-  await expect(page.getByTestId("cause-candidates")).toBeHidden();
+  // Shown on request: focus moves to "Why it moved", and it is remembered for this card.
+  await panel.getByTestId("why-show").click();
+  await expect(panel.getByRole("heading", { level: 3, name: "Why it moved" })).toBeFocused();
+  await expect(panel.getByTestId("card-why")).toBeVisible();
+  await expect(panel.getByTestId("cause-candidates")).toBeVisible();
+  await expect(panel.getByTestId("why-bar")).toBeHidden();
+  await expectNoA11yViolations(page);
 
-  // Shown on request, for this card, and remembered.
-  await page.getByTestId("detail-panel").getByRole("button", { name: "Show it" }).click();
-  await expect(page.getByTestId("cause-candidates")).toBeVisible();
+  // The tiles: this card's cause is back; the others show what happened, in the pack's words, and no cause yet.
   await page.goto("/days/2024-10-11");
+  // The synthetic copy records no calls, so the wording promises only what is true here.
+  await expect(page.getByTestId("practice-on")).toHaveText("Practice mode is on: causes stay hidden until you choose to show them.");
   await expect(page.locator("#card-size-acn").getByTestId("cause-line")).toBeVisible();
-  await expect(page.locator("article.tile").nth(1).getByTestId("cause-line")).toBeHidden();
+  const other = page.locator("article.tile").nth(1);
+  await expect(other.getByTestId("cause-line")).toBeHidden();
+  await expect(other.getByTestId("card-takeaway-pack")).toBeVisible();
+  // The day's own cause waits for a call too, or for the reader to show it.
   await expect(page.getByTestId("day-cause")).toBeHidden();
-  await page.goto("/days/2024-10-11?card=size-acn");
+  await expect(page.getByTestId("brief").getByTestId("why-bar")).toHaveAttribute("data-bar", "day");
+  await expect(page.getByTestId("brief").getByTestId("why-bar")).toContainText("Practice mode: the day’s cause stays hidden until you choose to show it.");
+  await expectNoA11yViolations(page);
+});
 
-  // Turned off: everything is back.
-  await page.getByTestId("hide-why").uncheck();
+test("practice mode switched off stays off, across a reload and on other days, and can be turned back on", async ({ page }) => {
   await page.goto("/days/2024-10-11");
+  const sw = page.getByTestId("practice").getByTestId("practice-switch");
+  await expect(sw).toHaveAccessibleName("Practice mode");
+  await sw.click();
+  await expect(sw).toHaveAttribute("aria-checked", "false");
+  await expect(page.locator("html")).not.toHaveAttribute("data-hide-why", "");
+  await expect(page.getByTestId("practice-on")).toBeHidden();
   await expect(page.getByTestId("cause-line").first()).toBeVisible();
+  await expect(page.getByTestId("day-cause")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByTestId("cause-line").first()).toBeVisible();
+  await expect(sw).toHaveAttribute("aria-checked", "false");
+  await page.goto("/days/2024-07-16");
+  await expect(page.getByTestId("cause-line").first()).toBeVisible();
+  // The panel's switch is the same setting.
+  await page.locator("article.tile a.tile__link").first().click();
+  const panel = page.getByTestId("detail-panel");
+  await expect(panel.getByTestId("practice-switch")).toHaveAttribute("aria-checked", "false");
+  await expect(panel.getByTestId("card-why")).toBeVisible();
+  await panel.getByTestId("practice-switch").click();
+  await expect(panel.getByTestId("card-why")).toBeHidden();
+  await expect(panel.getByTestId("why-bar")).toBeVisible();
+  await page.goto("/days/2024-07-16");
+  await expect(page.getByTestId("practice-switch")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("cause-line").first()).toBeHidden();
 });
 
 test("Your calls says there are none on the synthetic copy", async ({ page }) => {

@@ -1135,6 +1135,9 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   text-decoration-thickness: 1px;
 }
 .button--quiet:hover { text-decoration-thickness: 2px; }
+/* Two choices of equal weight, neither the "right" one: the practice-mode bar. */
+.button--outline { background: transparent; color: var(--ink); border: 1px solid var(--rule-strong); }
+.button--outline:hover { border-color: var(--ink); }
 
 /* Google's sign-in button, as its branding asks: neutral fill, thin outline, the "G" left of the words. */
 .button--google {
@@ -1579,7 +1582,7 @@ html:has(dialog.detail[open]) { overflow: hidden; }
 .detail-ref h2:focus { outline: none; }
 
 .candidates > * + * { margin-top: var(--space-2); }
-.candidates h3 { font-size: var(--step-0); font-weight: 650; }
+.candidates :is(h3, h4) { font-size: var(--step-0); font-weight: 650; }
 .candidates ul { margin: 0; padding: 0; list-style: none; }
 .candidates li {
   border-left: 2px dashed var(--rule-strong);
@@ -1628,27 +1631,64 @@ html:has(dialog.detail[open]) { overflow: hidden; }
 .call__bench input { max-width: 10rem; text-transform: uppercase; }
 .call__cause > summary { cursor: pointer; font-weight: 600; padding-block: var(--space-2); }
 .call__cause > .choice { margin-top: var(--space-2); }
-.call__hide { display: flex; align-items: center; gap: var(--space-2); font-size: var(--step--1); min-height: 44px; }
-.call__hide input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+.call__practice { margin-top: var(--space-1); }
 .call__status:empty { display: none; }
 .call__refused { border-left: 4px solid var(--notice-rule); background: var(--notice); padding: var(--space-2) var(--space-3); font-weight: 600; }
 .call__refused .field__hint { font-weight: 400; }
 .call__saved { border-left: 4px solid var(--accent); padding: var(--space-2) var(--space-3); background: var(--surface); }
 
-/* The explanation, held back while the reader writes their call first (lib/hide-why.ts). */
+/* Practice mode (lib/hide-why.ts): the explanation waits for a call. The head script sets html[data-js] and, unless
+   the reader turned it off, html[data-hide-why], before first paint. Hidden parts use display:none, so they are out of
+   the accessibility tree too; without JavaScript nothing is hidden and no switch shows. */
 .why-gate__bar { display: none; }
-html[data-hide-why] .why-gate:not([data-open]) > .why-gate__body { display: none; }
-html[data-hide-why] .why-gate:not([data-open]) > .why-gate__bar {
-  display: block;
-  margin-top: var(--space-4); padding: var(--space-2) var(--space-3); border: 1px dashed var(--rule-strong); border-radius: 6px;
-  color: var(--ink-2);
+/* data-open: set by the page's code; data-shown: set by the head script, which works without it (lib/hide-why.ts). */
+html[data-hide-why] .why-gate:not([data-open]):not([data-shown]) > .why-gate__body { display: none; }
+html[data-hide-why] .why-gate:not([data-open]):not([data-shown]) > .why-gate__bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-4); padding: var(--space-3); border: 1px dashed var(--rule-strong); border-radius: 6px;
 }
-.why-gate__bar .button--quiet { min-height: 44px; padding-block: 0; }
+.why-gate__bar p { margin: 0; flex: 1 1 100%; color: var(--ink-2); }
+.why-gate__bar .button { padding-inline: var(--space-4); }
 .why-gate__body > * + * { margin-top: var(--space-2); }
 .why-gate__body > .candidates,
 .why-gate__body > .members { margin-top: var(--space-5); }
-/* On the tiles too: the one-line cause waits with the rest. */
-html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources) { display: none; }
+.card__why > * + * { margin-top: var(--space-2); }
+.card__why > .candidates { margin-top: var(--space-5); }
+.card__why-head:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+/* On the tiles: the writer's title (it may name the cause) and the one-line cause wait with the rest; the pack's
+   own sentence about the move stands in for the title. */
+/* Two classes, to outrank the tile's line clamp (.tile .card__takeaway), which sets display. */
+.tile .card__takeaway--pack { display: none; }
+html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources, .card__takeaway--written) { display: none; }
+html[data-hide-why] .tile:not([data-revealed]) .card__takeaway--pack { display: -webkit-box; }
+
+/* The practice line at the top of the cards, and the one switch (here and beside the call). */
+.practice { display: none; }
+html[data-js] .practice {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4);
+  margin-top: var(--space-2);
+}
+.practice__on { display: none; margin: 0; color: var(--ink-2); max-width: 60ch; }
+html[data-hide-why] .practice__on { display: block; }
+html:not([data-js]) :is(.practice-switch, .call__practice) { display: none; }
+.practice-switch {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 44px; padding: 0; background: none; border: 0;
+  font: inherit; font-size: var(--step--1); font-weight: 600; color: var(--ink); cursor: pointer;
+}
+.practice-switch__track {
+  position: relative; flex: none; width: 2.25rem; height: 1.25rem; border-radius: 999px;
+  background: var(--ink-2); /* off: 7:1 on paper, so the control's edge reads at 3:1 and more */
+}
+.practice-switch__knob {
+  position: absolute; top: 0.1875rem; left: 0.1875rem; width: 0.875rem; height: 0.875rem; border-radius: 50%;
+  background: var(--paper);
+}
+html[data-hide-why] .practice-switch__track { background: var(--accent); }
+html[data-hide-why] .practice-switch__knob { transform: translateX(1rem); }
+@media (prefers-reduced-motion: no-preference) {
+  .practice-switch__track, .practice-switch__knob { transition: background-color 0.15s, transform 0.15s; }
+}
 
 /* ---------- Your calls page ---------- */
 .calls > * + * { margin-top: var(--space-4); }

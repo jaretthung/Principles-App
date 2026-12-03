@@ -118,7 +118,10 @@ describe("brief_retimes: the card panel", () => {
     const r = readRetime(rowFor("streak-pep-200d"))!;
     const html = panel("streak-pep-200d", r);
     expect(html).toContain('data-testid="card-retime-fit"');
-    expect(html.indexOf('data-testid="card-retime-fit"')).toBeLessThan(html.indexOf('data-testid="card-numbers"'));
+    // In the "Why it moved" section, behind the gate, which now comes after the move and the call.
+    const why = html.indexOf('data-testid="card-why"');
+    expect(why).toBeGreaterThan(html.indexOf('data-testid="card-numbers"'));
+    expect(html.indexOf('data-testid="card-retime-fit"')).toBeGreaterThan(why);
     expect(panel("streak-pep-200d", r, false)).not.toContain("card-retime-fit");
     expect(panel("streak-pep-200d", { ...r, cause_fit: null })).not.toContain("card-retime-fit");
   });
