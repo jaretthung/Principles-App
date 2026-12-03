@@ -729,7 +729,14 @@ page never multiplies, converts or picks a value out of a cell.
   before `since` on the old basis, so the step into `since` includes the split or dividend.
 - Per fund, `closes_60_gaps: [{from, to, reason}]`: the runs of `sessions_60` where `closes_60` is null, `reason`
   "before the fund's first stored close" or "no stored close". [] when the line has no null.
-- `per_typical` is null exactly when `beta` is (tested).
+- `per_typical` is null exactly when `beta` is (tested). Its meaning differs by version, so the page never mixes the
+  two under one head line: industries/2 and /3, beta × the cell's own fitted days' typical move (`typical_move`);
+  industries/4, beta × the board's `driver_moves.<driver>.typical.<window>` (unrounded), the same size for every
+  fund. Every cell with `beta_within_2se` false is nonzero with beta's sign; a grey cell may round to 0.
+- Fixtures: `web/fixtures/industries.json` stays industries/3 (the page's main fixture until its driver view reads
+  /4); `web/fixtures/industries-v4.json` is the same board as industries/4, with the pack's glance built before the
+  day's 10-year yield (stale) and without the dollar fund's close (missing), so the head line's three states are
+  there.
 
 ### Fixtures
 

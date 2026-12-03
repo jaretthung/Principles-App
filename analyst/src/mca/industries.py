@@ -19,6 +19,9 @@ from .universe import COMMODITIES, INDUSTRY_FUNDS, SECTOR_FUNDS, UNIVERSE
 VERSION = "industries/4"     # /2 adds score, se, typical_move, per_typical, closes_60, drivers_today, ratio levels and text;
                              # /3 adds beta_within_2se to each sensitivity; /4 adds driver_moves, typical_text,
                              # closes_60_text and each fund's closes_60_gaps
+# What industries/4 added, board level (also in `units`) and per fund.
+V4_BOARD = {"driver_moves", "typical_text", "closes_60_text"}
+V4_FUND = {"closes_60_gaps"}
 LABEL = "measured co-movement, not cause"
 REFERENCE = "SPY"
 HORIZONS = {"d1": 1, "d5": 5, "d20": 20}

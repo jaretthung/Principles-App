@@ -5,11 +5,11 @@
   {
    "date": "2024-12-03",
    "pack_hash": "sha256:ff724720ad28a6cb3c7caf27faeb4e934ded36728a5e44f07a4130f1391297e6",
-   "version": "industries/4",
+   "version": "industries/3",
    "board": {
     "asof": "2024-12-03",
     "pack_hash": "sha256:ff724720ad28a6cb3c7caf27faeb4e934ded36728a5e44f07a4130f1391297e6",
-    "version": "industries/4",
+    "version": "industries/3",
     "label": "measured co-movement, not cause",
     "funds": [
      {
@@ -201,7 +201,6 @@
        115.3289,
        115.7906
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -394,7 +393,6 @@
        127.271,
        126.3466
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -587,7 +585,6 @@
        185.6006,
        185.4852
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -780,7 +777,6 @@
        475.0513,
        473.2579
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -973,7 +969,6 @@
        183.4121,
        179.8426
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -1166,7 +1161,6 @@
        120.2629,
        117.6874
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -1359,7 +1353,6 @@
        188.436,
        188.2112
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -1552,7 +1545,6 @@
        279.3369,
        277.9664
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -1745,7 +1737,6 @@
        242.4628,
        239.7574
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -1938,7 +1929,6 @@
        185.2371,
        184.7195
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -2131,7 +2121,6 @@
        296.3263,
        294.1382
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -2324,7 +2313,6 @@
        115.2212,
        114.2972
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -2517,7 +2505,6 @@
        120.7425,
        119.974
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -2710,7 +2697,6 @@
        260.039,
        258.4282
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -2903,7 +2889,6 @@
        14.3468,
        14.0685
       ],
-      "closes_60_gaps": [],
       "basis_stale": {
        "since": "2024-11-29",
        "reason": "history not re-fetched after a split or dividend (EODHD: 503)"
@@ -3099,7 +3084,6 @@
        61.7413,
        60.6053
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -3292,7 +3276,6 @@
        65.8943,
        65.7063
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -3485,7 +3468,6 @@
        39.5264,
        38.8267
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -3678,7 +3660,6 @@
        62.361,
        61.4635
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -3871,7 +3852,6 @@
        16.588,
        16.6682
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -4064,7 +4044,6 @@
        57.281,
        56.6856
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -4257,7 +4236,6 @@
        22.7539,
        22.6513
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -4450,7 +4428,6 @@
        23.4924,
        23.4596
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -4643,7 +4620,6 @@
        8.2995,
        8.1957
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -4836,7 +4812,6 @@
        10.2041,
        10.2249
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -5029,7 +5004,6 @@
        14.0891,
        14.0099
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -5222,7 +5196,6 @@
        19.4316,
        19.5123
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -5415,7 +5388,6 @@
        8.5734,
        8.5961
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": [
        {
@@ -5613,7 +5585,6 @@
        124.8516,
        125.0701
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -5806,7 +5777,6 @@
        139.4679,
        138.2727
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -5999,7 +5969,6 @@
        143.7762,
        144.9056
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -6192,7 +6161,6 @@
        165.5081,
        167.6627
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -6385,7 +6353,6 @@
        85.5763,
        85.6756
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      },
@@ -6578,7 +6545,6 @@
        326.8651,
        328.2063
       ],
-      "closes_60_gaps": [],
       "basis_stale": null,
       "missing": []
      }
@@ -7911,7 +7877,6 @@
      "per_typical": "% per typical daily move of that driver alone; drivers move together, so these do not add up across drivers",
      "drivers_today": "each driver's latest published daily change, in the unit its beta uses; `stale` means it is from an earlier day than the board",
      "closes_60": "the fund's close on each of sessions_60 (null where none)",
-     "driver_moves": "each driver's latest daily change and its typical daily move per window, in the reader's unit (`unit`), as the glance strip states the change",
      "levels_1y": "the ratio's level on each of sessions_250 (null where an input has no close)",
      "beta_within_2se": "true when beta is within two HC1 standard errors of zero (|beta| < 2 se, from the unrounded values): this driver alone shows no detectable linear relation with the fund over the window, and the page draws the sensitivity in grey. Assumes independent days; with this many cells some will look real by chance, so it is a reading aid, not a test result. Null when beta is",
      "r2_negligible_below": "below this share of the variation in the fund's daily moves explained by this driver, the page draws the sensitivity in grey; a display threshold, not a test. For industries/2 boards only: from industries/3 the page greys on beta_within_2se"
@@ -7926,19 +7891,15 @@
       "reason": "no close for 2024-12-03"
      },
      {
-      "driver": "dollar",
-      "reason": "no UUP close for 2024-12-03 yet"
-     },
-     {
       "ratio": "CPER/GLD",
       "reason": "no close for CPER on 2024-12-03"
      }
     ],
     "drivers_today": {
      "y10": {
-      "change": 0.1,
-      "observed": "2024-12-02",
-      "stale": true
+      "change": -0.4,
+      "observed": "2024-12-03",
+      "stale": false
      },
      "oil": {
       "change": -0.857,
@@ -7946,9 +7907,9 @@
       "stale": false
      },
      "dollar": {
-      "change": null,
-      "observed": null,
-      "stale": null
+      "change": 0.178,
+      "observed": "2024-12-03",
+      "stale": false
      },
      "credit": {
       "change": -0.058,
@@ -7956,94 +7917,6 @@
       "stale": false
      }
     },
-    "driver_moves": {
-     "y10": {
-      "label": "10-year Treasury yield",
-      "unit": "bp",
-      "change": 1.0,
-      "observed": "2024-12-02",
-      "stale": true,
-      "typical": {
-       "w60": {
-        "value": 3.0,
-        "n": 60,
-        "min_n": 40,
-        "too_few": false
-       },
-       "w250": {
-        "value": 3.0,
-        "n": 250,
-        "min_n": 150,
-        "too_few": false
-       }
-      }
-     },
-     "oil": {
-      "label": "Oil (USO)",
-      "unit": "%",
-      "change": -0.86,
-      "observed": "2024-12-03",
-      "stale": false,
-      "typical": {
-       "w60": {
-        "value": 1.27,
-        "n": 60,
-        "min_n": 40,
-        "too_few": false
-       },
-       "w250": {
-        "value": 1.03,
-        "n": 250,
-        "min_n": 150,
-        "too_few": false
-       }
-      }
-     },
-     "dollar": {
-      "label": "US dollar (UUP)",
-      "unit": "%",
-      "change": null,
-      "observed": null,
-      "stale": null,
-      "typical": {
-       "w60": {
-        "value": 0.18,
-        "n": 60,
-        "min_n": 40,
-        "too_few": false
-       },
-       "w250": {
-        "value": 0.19,
-        "n": 250,
-        "min_n": 150,
-        "too_few": false
-       }
-      }
-     },
-     "credit": {
-      "label": "Credit: high-yield bonds (HYG) minus Treasuries (IEF)",
-      "unit": "percentage points",
-      "change": -0.06,
-      "observed": "2024-12-03",
-      "stale": false,
-      "typical": {
-       "w60": {
-        "value": 0.27,
-        "n": 60,
-        "min_n": 40,
-        "too_few": false
-       },
-       "w250": {
-        "value": 0.2,
-        "n": 250,
-        "min_n": 150,
-        "too_few": false
-       }
-      }
-     }
-    },
-    "typical_text": "A typical move is the median size of the driver's daily moves, up or down, over the window's sessions. Each fund's figure is how much it has tended to move on a day the driver rose by that much, from the line fitted over the window; for a fall of the same size, reverse the sign. Each figure is computed before either number is rounded, and multiplying the two printed numbers can give a slightly different answer. Drivers move together, and the figures do not add up across drivers.",
-    "closes_60_text": "Each close is the fund's split- and dividend-adjusted close as stored. A fund marked basis_stale had a split or dividend on `since` whose history re-fetch failed: closes before `since` are on the old basis, and the step from the close before `since` to the close on it includes the split or the dividend, not only the market's move.",
     "sessions_60": [
      "2024-09-11",
      "2024-09-12",
