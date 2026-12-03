@@ -555,8 +555,10 @@ export default async function IndustriesPage({ searchParams }: Props) {
   return (
     <div className="industries wide">
       <h1>Industries and commodities</h1>
-      {read.state === "no-match" ? (
-        <p className="quiet-line" data-testid="industries-no-match">No board matches the last {BRIEF_DAYS} days’ briefs.</p>
+      {read.state === "no-days" ? (
+        <p className="quiet-line" data-testid="industries-no-days">No days are stored yet.</p>
+      ) : read.state === "no-match" ? (
+        <p className="quiet-line" data-testid="industries-no-match">There is no up-to-date board for any of the last {BRIEF_DAYS} days.</p>
       ) : read.state !== "ok" ? (
         <p className="quiet-line" data-testid="industries-unavailable">Tonight’s board isn’t available.</p>
       ) : (

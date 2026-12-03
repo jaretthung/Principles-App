@@ -134,9 +134,9 @@ describe("library read, live", () => {
     await expect(readLibrary()).resolves.toEqual({ state: "unavailable" });
   });
 
-  it("no versions and no board is unavailable; a board before any history is frozen still shows", async () => {
+  it("no versions and no matching board is the no-match state; a board before any history is frozen still shows", async () => {
     createClient.mockResolvedValue(db({ library_versions: { data: [], error: null }, library_board: { data: [], error: null } }).client);
-    await expect(readLibrary()).resolves.toEqual({ state: "unavailable" });
+    await expect(readLibrary()).resolves.toEqual({ state: "no-match" });
     createClient.mockResolvedValue(db({ library_versions: { data: [], error: null }, library_board: { data: lib.library_board, error: null } }).client);
     const r = await readLibrary();
     expect(r.state === "ok" && r.value.board?.date).toBe(libRow.date);
@@ -226,7 +226,7 @@ describe("board reads match the newest briefs, then read one board row", () => {
     createClient.mockResolvedValue(library([row(day(10), hex(11))]).client);
     const l = await readLibrary();
     expect(l.state === "ok" && l.value.board).toBeNull();
-    expect(l.state === "ok" && l.value.noMatch).toBe(true);
+    expect(l.state === "ok" && l.value.noBoard).toBe("no-match");
     const ind0 = ind.industry_board[0] as unknown as { board: Record<string, unknown> };
     const old = { ...ind0, date: day(10), pack_hash: hex(11), board: { ...ind0.board, pack_hash: hex(11) } };
     createClient.mockResolvedValue(db({ industry_board: { data: [old], error: null } }).client);
@@ -237,7 +237,7 @@ describe("board reads match the newest briefs, then read one board row", () => {
     hashes.mockResolvedValue(briefs(10));
     createClient.mockResolvedValue(db({ library_versions: { data: lib.library_versions, error: null }, library_board: MISSING }).client);
     const l = await readLibrary();
-    expect(l.state === "ok" && l.value.noMatch).toBe(false);
+    expect(l.state === "ok" && l.value.noBoard).toBeNull();
     hashes.mockRejectedValue(new Error("briefs read failed"));
     createClient.mockResolvedValue(db({ industry_board: { data: ind.industry_board, error: null } }).client);
     await expect(readIndustries()).resolves.toEqual({ state: "unavailable" });
@@ -258,7 +258,7 @@ describe("board reads match the newest briefs, then read one board row", () => {
     const d = library(Array.from({ length: 15 }, (_, i) => row(day(i), hex(i + 1), hex(999))));
     createClient.mockResolvedValue(d.client);
     const r = await readLibrary();
-    expect(r.state === "ok" && r.value.noMatch).toBe(true);
+    expect(r.state === "ok" && r.value.noBoard).toBe("no-match");
     expect(boardReads(d.calls)).toBe(BRIEF_DAYS);
   });
 
@@ -280,12 +280,38 @@ describe("board reads match the newest briefs, then read one board row", () => {
     expect(pairFilter([])).toBe("");
   });
 
-  it("no briefs with a hash: no board is read at all", async () => {
+  it("no brief stored at all: no-days, and no board is read", async () => {
+    hashes.mockResolvedValue(new Map());
+    const d = library([row(day(0), hex(1))]);
+    createClient.mockResolvedValue(d.client);
+    const l = await readLibrary();
+    expect(l.state === "ok" && l.value.noBoard).toBe("no-days");
+    expect(boardReads(d.calls)).toBe(0);
+    createClient.mockResolvedValue(db({ industry_board: { data: ind.industry_board, error: null } }).client);
+    await expect(readIndustries()).resolves.toEqual({ state: "no-days" });
+  });
+
+  it("no versions and no matching board: the no-board state, logged as that, not as a failed read", async () => {
+    const warns = vi.spyOn(console, "warn").mockImplementation(() => {});
+    warns.mockClear();
+    errors.mockClear();
+    hashes.mockResolvedValue(briefs(10));
+    createClient.mockResolvedValue(db({ library_versions: { data: [], error: null }, library_board: { data: [], error: null } }).client);
+    await expect(readLibrary()).resolves.toEqual({ state: "no-match" });
+    expect(warns.mock.calls.map((c) => String(c[0]))).toContain("[library] no board matches the last 10 days' briefs");
+    expect(errors.mock.calls.map((c: unknown[]) => String(c[0])).join("\n")).not.toContain("read failed");
+    // With the board read failing as well, it is a failed read.
+    createClient.mockResolvedValue(db({ library_versions: { data: [], error: null }, library_board: MISSING }).client);
+    await expect(readLibrary()).resolves.toEqual({ state: "unavailable" });
+    expect(errors.mock.calls.map((c: unknown[]) => String(c[0])).join("\n")).toContain("[library] read failed");
+  });
+
+  it("briefs stored, none with a hash: no-match (the days exist), and no board is read", async () => {
     hashes.mockResolvedValue(new Map([[day(0), null]]));
     const d = library([row(day(0), hex(1))]);
     createClient.mockResolvedValue(d.client);
     const r = await readLibrary();
-    expect(r.state === "ok" && r.value.noMatch).toBe(true);
+    expect(r.state === "ok" && r.value.noBoard).toBe("no-match");
     expect(boardReads(d.calls)).toBe(0);
   });
 });
