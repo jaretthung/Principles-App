@@ -368,7 +368,7 @@ export function unusualWords(s: Score | null | undefined): string {
 /** The d5/d20 caveat in units.score, in a reader's words. */
 export const OVERLAP_TEXT = "5- and 20-day changes overlap from one day to the next, so their history holds fewer separate moves than its count.";
 export const UNRANKED_TEXT = "The funds’ histories differ in length, so the counts cannot be ranked.";
-export const SHORTER_TEXT = "Funds with a shorter history are listed last: their counts cannot be ranked against the others.";
+export const OTHER_LENGTH_TEXT = "Funds whose history is a different length are listed last: their counts cannot be ranked against the others.";
 
 /**
  * The "How unusual" view's note on what a count is: one note when the shown columns share one history (as on every

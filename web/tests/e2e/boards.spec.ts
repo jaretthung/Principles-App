@@ -398,7 +398,7 @@ test.describe("industries", () => {
     await expect(table.locator("th[aria-sort=ascending]")).toHaveCount(1);
     const hackGroup = table.locator("tbody").filter({ has: page.locator("tr[data-ticker=HACK]") });
     await expect(hackGroup.locator("tr[data-ticker]").last()).toHaveAttribute("data-ticker", "HACK");
-    await expect(returns.getByTestId("shorter-note")).toBeVisible();
+    await expect(returns.getByTestId("other-length-note")).toBeVisible();
 
     // Back through the window toggle below: the view stays.
     await page.getByTestId("sensitivities").getByRole("link", { name: /^Past year/ }).click();

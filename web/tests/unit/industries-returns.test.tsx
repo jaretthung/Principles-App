@@ -4,7 +4,7 @@ import boardV1 from "./data/industries-1-board.json";
 import ind from "@/fixtures/industries.json";
 import { asExtremeNote, num } from "@/lib/format";
 import {
-  OVERLAP_TEXT, SHORTER_TEXT, UNRANKED_TEXT, closesWords, columnHistory, grouped, hasCloses, hasScores, pricePath, sessionsRange, shownQuery,
+  OVERLAP_TEXT, OTHER_LENGTH_TEXT, UNRANKED_TEXT, closesWords, columnHistory, grouped, hasCloses, hasScores, pricePath, sessionsRange, shownQuery,
   unusualCell, unusualNotes, unusualWords, withUnit,
   type Fund, type IndustryBoard, type Query,
 } from "@/lib/industries";
@@ -123,7 +123,7 @@ describe("how unusual: the stored count, fewest first, ranked over the history t
     expect(order[order.length - 1]).toBe("HACK");
     // Fewer days as extreme than any other industry, and still last: its count is not ranked against theirs.
     expect(fund("HACK").score!.d1!.n_as_extreme!).toBeLessThan(Math.min(...order.slice(0, -2).map((t) => fund(t).score!.d1!.n_as_extreme!)));
-    expect(text(html)).toContain(SHORTER_TEXT);
+    expect(text(html)).toContain(OTHER_LENGTH_TEXT);
     expect(text(html)).not.toContain(UNRANKED_TEXT);
     // Still "k of n", where the bare counts are over the shared history.
     expect(text(rowOf(html, "HACK"))).toContain(`of ${num(fund("HACK").score!.d1!.n_history, 0)}`);
@@ -171,7 +171,7 @@ describe("how unusual: the stored count, fewest first, ranked over the history t
     expect(text(html)).toContain(asExtremeNote(2520, "2015-04-07"));
     expect(text(html)).toContain(OVERLAP_TEXT);
     expect(text(html)).not.toContain(UNRANKED_TEXT);
-    expect(text(html)).not.toContain(SHORTER_TEXT);
+    expect(text(html)).not.toContain(OTHER_LENGTH_TEXT);
     // Heads say what the figure is, and offer the sort.
     const head = html.split("<thead>")[1]!.split("</thead>")[0]!;
     expect(head.match(/class="sort"/g)).toHaveLength(3);
@@ -187,7 +187,7 @@ describe("how unusual: the stored count, fewest first, ranked over the history t
     expect(head.match(/class="sort"/g)?.length ?? 0).toBe(2);
     expect(html).not.toContain("aria-sort");
     expect(text(html)).toContain(UNRANKED_TEXT);
-    expect(text(html)).not.toContain(SHORTER_TEXT);
+    expect(text(html)).not.toContain(OTHER_LENGTH_TEXT);
     expect(text(html)).not.toContain("Sorted by");
   });
 
