@@ -33,7 +33,7 @@ test("the band reads CPI against the accepted consensus, and shows guidance and 
   const band = page.getByTestId("events-band");
   await expect(band.locator(`[data-event="${CPI}"]`)).toContainText("Hotter than expected: Core CPI, m/m: 0.39% (consensus 0.3%, previous");
   await expect(band.locator(`[data-event="${CPI}"]`)).not.toContainText("stand-in");
-  await expect(band.locator('[data-event="jobless-claims-2026-02-25"]')).toContainText("simple stand-in forecast, not a consensus forecast");
+  await expect(band.locator('[data-event="jobless-claims-2026-02-25"]')).toContainText("simple stand-in, not a consensus forecast");
   await expect(band.locator('[data-event="earnings-adi-2026-02-24"]')).toContainText("; guidance raised");
   // The compact band (the planner, 2026-12-03): the tone is said once, and the estimate's value is in the panel.
   await expect(band.locator('[data-event="fomc-2026-02-25"]')).toContainText("More hawkish than expected, as the news read the Fed’s tone");

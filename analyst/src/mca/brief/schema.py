@@ -281,7 +281,7 @@ def _explainers_schema(ids: list[str], units: list[str]) -> dict[str, Any]:
         "description": "One entry per event explainer you have something sourced to say about (at most one each). "
                        "An expectation word (expected, consensus, forecast, beat, missed, hotter or cooler than "
                        "expected) needs a validated `consensus` for that event (or, for company results, code's "
-                       "provider estimate). Code never treats its naive proxy as a consensus.",
+                       "provider estimate). Code never treats its simple stand-in as a consensus.",
         "items": {
             "type": "object", "additionalProperties": False,
             "required": ["event", "consensus", "guidance", "fomc_tone", "what_happened", "why_it_mattered"],

@@ -483,7 +483,7 @@ def word_errors(draft: dict, pack: dict, sourced: dict[str, dict]) -> list[dict]
             elif not basis_left(item, got):
                 basis = (item.get("expectations") or {}).get("basis")
                 err("expectation_words", f"“{m.group(0)}” with no validated consensus"
-                    + (": the naive proxy is never a consensus" if basis == "proxy" else ""))
+                    + (": the stand-in is never a consensus" if basis == "proxy" else ""))
             else:
                 for d in _expect_direction(plain, item, got):
                     err("expectation_words", d)

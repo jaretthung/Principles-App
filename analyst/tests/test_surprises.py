@@ -97,7 +97,7 @@ def test_the_section_covers_only_the_days_tracked_releases_and_lists_gaps():
     assert out["missing"] == [{"event_key": "JOBS", "series": "UNRATE", "name": "Unemployment rate", "units": "%",
                                "surprise_units": "% points", "stat": "level", "proxy_rule": "previous first print",
                                "reason": "fetch failed: TimeoutError", "kind": "fetch_failed"}]
-    assert out["proxy_note"] == "naive proxy, not a consensus forecast" and out["note"] is None
+    assert out["proxy_note"] == "simple stand-in, not a consensus forecast" and out["note"] is None
     assert sp.build(DAY, [{"event_key": "FOMC"}], fetch)["note"] == "no tracked release today"
     off = sp.build(DAY, ev, None)
     assert off["items"] == [] and {m["reason"] for m in off["missing"]} == {"not fetched (stored data only)"}

@@ -27,7 +27,10 @@ import pandas as pd
 
 from .conditions import as_of, vintages
 
-LABEL = "Release surprises against a naive proxy"
+# The comparison figure's name wherever a page or a model reads it (the planner, 2026-12-03). Never "forecast":
+# brief/consensus.py's expectation words include it, so a writer naming the figure would be refused.
+STAND_IN = "simple stand-in"
+LABEL = f"Release surprises against a {STAND_IN}"
 VERSION = "surprises/2"
 YEARS = 8
 MIN_HISTORY = 12
@@ -35,8 +38,8 @@ TREND_N = 3
 HISTORY_N = 24            # the page's history: the last 24 releases of a series (display.surprise_history)
 FETCH_YEARS = 2 * YEARS   # the history's read, one length for every series: YEARS behind the oldest of the 24 rows
                           # for the slowest tracked series (quarterly: 24 releases span ~6 years), with ~2 to spare
-PROXY_NOTE = "naive proxy, not a consensus forecast"
-RULE = ("First print as published on the release day (ALFRED); proxy: the previous first print for a level, the "
+PROXY_NOTE = f"{STAND_IN}, not a consensus forecast"
+RULE = ("First print as published on the release day (ALFRED); stand-in: the previous first print for a level, the "
         "mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.")
 
 # event_key -> [(series, name, units, stat)]; stat: level, change (in units), mom (% m/m)
@@ -66,7 +69,7 @@ def surprise_units(units: str) -> str:
 # keeps its words: jobs.py matches "fetch failed" for the retry list.
 NOT_FETCHED = "not fetched (stored data only)"
 NO_VINTAGE = "no vintage dated the release day"
-NO_PROXY = "too few earlier prints for the proxy"
+NO_PROXY = "too few earlier prints for the stand-in"
 KINDS = {NOT_FETCHED: "not_fetched", NO_VINTAGE: "no_release_vintage", NO_PROXY: "no_proxy"}
 
 

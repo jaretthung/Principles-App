@@ -1,6 +1,7 @@
 """Stage 2: brief-draft/5, the writer's words on the day's event explainers (analyst/schema/event_explainers.md)."""
 
 import copy
+import inspect
 import json
 
 import pytest
@@ -260,7 +261,7 @@ def test_expectation_words_need_a_validated_consensus_and_must_agree_with_code(f
     url = _draft(full)["sources"][0]["url"]
     ps = [{"url": url, "text": PASSAGE}]
     hot = "Core prices came in hotter than expected {{source:1}}."
-    assert "naive proxy is never a consensus" in _errs(full, _ex(what_happened=hot), ps, "expectation_words")[0]
+    assert "stand-in is never a consensus" in _errs(full, _ex(what_happened=hot), ps, "expectation_words")[0]
     assert _errs(full, _ex(what_happened=hot, consensus=GOOD_C), ps, "expectation_words") == []
     cool = "Core prices came in cooler than expected {{source:1}}."
     assert _errs(full, _ex(what_happened=cool, consensus=GOOD_C), ps, "expectation_words")       # actual 0.4 > 0.3
@@ -1086,3 +1087,66 @@ def test_the_packs_guard_overrides_a_tone_which_has_no_size(fomc_pack):
     assert code["guard"]["fired"] and code["guard"]["measure"] == "fomc_tone" and code["guard"]["value"] is None
     assert {s["verdict"] for s in code["steps"]} == {"not_judged"}
 
+
+# The stand-in (the planner, 2026-12-03): the comparison figure is named "simple stand-in", never "stand-in forecast",
+# because "forecast" is an expectation word (consensus._EXP) and a writer naming the figure as the pack does would be
+# refused. The rules are unchanged; the wording is what moved.
+@pytest.mark.parametrize("sentence", ["Core prices came in above the stand-in {{source:1}}.",
+                                      "Core prices came in below the stand-in {{source:1}}.",
+                                      "Core prices came in against a simple stand-in {{source:1}}.",
+                                      "Core prices were measured against the simple stand-in {{source:1}}."])
+def test_a_writer_naming_the_stand_in_passes_the_word_rules_inside_and_outside_the_explainers(full, sentence):
+    assert _errs(full, _ex(what_happened=sentence), _ps(full, PASSAGE)) == []
+    errs, _ = _outside(full, "summary", sentence)
+    assert [e for e in errs if e["rule"].endswith("_words")] == [], errs
+
+
+def test_a_stand_in_called_a_forecast_still_fails_both_rules(full):
+    """The rule is not loosened: the wording that would have been refused still is."""
+    bad = "Core prices came in above a simple stand-in forecast {{source:1}}."
+    assert "the stand-in is never a consensus" in _errs(full, _ex(what_happened=bad), _ps(full, PASSAGE),
+                                                         "expectation_words")[0]
+    errs, _ = _outside(full, "summary", bad)
+    assert "expectation_words" in {e["rule"] for e in errs}, errs
+
+
+def test_the_verifier_the_pack_and_the_page_name_the_stand_in_from_one_constant():
+    from mca import explainers, surprises
+    from mca.brief import consensus, verify
+
+    assert explainers.PROXY_NOTE is surprises.PROXY_NOTE == f"{surprises.STAND_IN}, not a consensus forecast"
+    assert verify._BASIS["proxy"] == "a " + surprises.PROXY_NOTE        # the page prints "a {note}" too
+    assert consensus.EXPECT.search(surprises.STAND_IN) is None and "forecast" not in surprises.STAND_IN
+    assert surprises.LABEL == f"Release surprises against a {surprises.STAND_IN}"
+
+
+def test_every_model_shown_string_naming_the_stand_in_trips_the_word_rules_only_on_its_known_words():
+    """Each string a writer or verifier is shown that names the stand-in, as if echoed: the words the rules catch are
+    pinned per string, and none is in the stand-in's own name, so a new failing word cannot hide among the known ones
+    ("not a consensus forecast", and words about surprises and estimates that every rule text has always held)."""
+    from mca import display, explainers, surprises
+    from mca.brief import consensus, verify
+    from mca.brief.schema import _explainers_schema
+
+    labels = {"above the stand-in", "below the stand-in", "in line with the stand-in"}
+    known = {
+        "note": (explainers.PROXY_NOTE, ["consensus", "forecast"], []),
+        "basis": (verify._BASIS["proxy"], ["consensus", "forecast"], []),
+        **{lab: (lab, [], []) for lab in sorted(labels)},
+        "explainers.RULE": (explainers.RULE, ["surprise", "surprises", "estimate"], ["0.25 typical surprises"]),
+        "surprises.RULE": (surprises.RULE, ["surprise", "surprise"], []),
+        "surprises.LABEL": (surprises.LABEL, ["surprises"], []),
+        "display.HISTORY_RULE": (display.HISTORY_RULE, ["surprise", "surprises"], ["12 earlier surprises"]),
+        "schema": (_explainers_schema(["x"], ["%"])["description"],
+                   ["expectation", "expected", "consensus", "forecast", "beat", "missed", "expected", "consensus",
+                    "estimate", "consensus"], ["cooler than expected"]),
+    }
+    for name, (text, expect, compare) in known.items():
+        assert "stand-in" in text, name
+        assert [m.group(0).lower() for m in consensus.EXPECT.finditer(text)] == expect, name
+        assert [m.group(0) for m in consensus._RESULT_COMPARE.finditer(text)] == compare, name
+        for m in [*consensus.EXPECT.finditer(text), *consensus._RESULT_COMPARE.finditer(text)]:
+            assert "stand-in" not in m.group(0), (name, m.group(0))
+    # The labels are literals in explainers._macro: the ones pinned here are the ones the pack carries.
+    src = inspect.getsource(explainers._macro)
+    assert all(f'"{lab}"' in src for lab in labels) and "the proxy" not in src

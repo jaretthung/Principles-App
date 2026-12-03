@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from ..surprises import PROXY_NOTE
 from .consensus import _item, around, basis_left, outside_texts, own_passages, reading
 
 MODEL = "claude-haiku-5-5"   # the cheapest current model; it classifies, it never writes the brief
@@ -89,7 +90,7 @@ SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
-_BASIS = {"consensus": "the sourced consensus", "proxy": "a naive proxy (not a forecast)",
+_BASIS = {"consensus": "the sourced consensus", "proxy": "a " + PROXY_NOTE,
           "provider_estimate": "the data provider's estimate"}
 
 

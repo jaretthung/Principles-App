@@ -85,7 +85,7 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+   "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
    "history": {
     "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all CPI release days",
@@ -195,7 +195,7 @@
       }
      ]
     },
-    "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast."
+    "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -273,7 +273,7 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+   "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
    "history": {
     "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all CPI release days",
@@ -383,7 +383,7 @@
       }
      ]
     },
-    "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast."
+    "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -456,7 +456,7 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+   "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
    "history": {
     "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all jobs report release days",
@@ -566,7 +566,7 @@
       }
      ]
     },
-    "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast."
+    "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -639,7 +639,7 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in forecast, not a consensus forecast.",
+   "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in, not a consensus forecast.",
    "history": {
     "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all jobs report release days",
@@ -749,7 +749,7 @@
       }
      ]
     },
-    "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in forecast, not a consensus forecast."
+    "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in, not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -817,7 +817,7 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Surprise is against a simple stand-in forecast (the previous week's first print), not a consensus forecast.",
+   "note": "Surprise is against a simple stand-in (the previous week's first print), not a consensus forecast.",
    "history": {
     "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all jobless claims release days",
@@ -927,7 +927,7 @@
       }
      ]
     },
-    "note": "Surprise is against a simple stand-in forecast (the previous week's first print), not a consensus forecast."
+    "note": "Surprise is against a simple stand-in (the previous week's first print), not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -1001,7 +1001,7 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+   "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
    "history": {
     "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all retail sales release days",
@@ -1111,7 +1111,7 @@
       }
      ]
     },
-    "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast."
+    "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -3998,7 +3998,7 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+   "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
    "history": {
     "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all CPI release days",
@@ -4108,7 +4108,7 @@
       }
      ]
     },
-    "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast."
+    "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -4118,11 +4118,11 @@
   {
    "case": "links",
    "date": "2023-12-19",
-   "pack_hash": "sha256:14e6b01e7c540b8d000db4f67f7fc2442718617c89ee9c5e9e1c120607683498",
+   "pack_hash": "sha256:19229873f43259f0c94a322c85a09007c7c5107e93eba38ef12c5eb21a13fe9e",
    "version": "library/2",
    "board": {
     "asof": "2023-12-19",
-    "pack_hash": "sha256:14e6b01e7c540b8d000db4f67f7fc2442718617c89ee9c5e9e1c120607683498",
+    "pack_hash": "sha256:19229873f43259f0c94a322c85a09007c7c5107e93eba38ef12c5eb21a13fe9e",
     "version": "library/2",
     "multiple_testing_note": "23 principles are tested here; at a 5% threshold about 1 would look significant by chance.",
     "triggered_note": "fired (may not count as a new case)",
@@ -4155,7 +4155,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -4801,7 +4801,7 @@
       "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -5447,7 +5447,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -6081,7 +6081,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
-      "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in forecast, not a consensus forecast.",
+      "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in, not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -6715,7 +6715,7 @@
       "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the previous week's first print), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the previous week's first print), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -7347,7 +7347,7 @@
       "expect_words": "XLY behind SPY",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -17353,7 +17353,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -17794,11 +17794,11 @@
   {
    "case": "links_error",
    "date": "2023-12-19",
-   "pack_hash": "sha256:14e6b01e7c540b8d000db4f67f7fc2442718617c89ee9c5e9e1c120607683498",
+   "pack_hash": "sha256:19229873f43259f0c94a322c85a09007c7c5107e93eba38ef12c5eb21a13fe9e",
    "version": "library/2",
    "board": {
     "asof": "2023-12-19",
-    "pack_hash": "sha256:14e6b01e7c540b8d000db4f67f7fc2442718617c89ee9c5e9e1c120607683498",
+    "pack_hash": "sha256:19229873f43259f0c94a322c85a09007c7c5107e93eba38ef12c5eb21a13fe9e",
     "version": "library/2",
     "multiple_testing_note": "23 principles are tested here; at a 5% threshold about 1 would look significant by chance.",
     "triggered_note": "fired (may not count as a new case)",
@@ -17831,7 +17831,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -18477,7 +18477,7 @@
       "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -19123,7 +19123,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -19757,7 +19757,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
-      "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in forecast, not a consensus forecast.",
+      "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in, not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -20391,7 +20391,7 @@
       "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the previous week's first print), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the previous week's first print), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -21023,7 +21023,7 @@
       "expect_words": "XLY behind SPY",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -31029,7 +31029,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -31413,11 +31413,11 @@
   {
    "case": "links_sides",
    "date": "2023-12-19",
-   "pack_hash": "sha256:14e6b01e7c540b8d000db4f67f7fc2442718617c89ee9c5e9e1c120607683498",
+   "pack_hash": "sha256:19229873f43259f0c94a322c85a09007c7c5107e93eba38ef12c5eb21a13fe9e",
    "version": "library/2",
    "board": {
     "asof": "2023-12-19",
-    "pack_hash": "sha256:14e6b01e7c540b8d000db4f67f7fc2442718617c89ee9c5e9e1c120607683498",
+    "pack_hash": "sha256:19229873f43259f0c94a322c85a09007c7c5107e93eba38ef12c5eb21a13fe9e",
     "version": "library/2",
     "multiple_testing_note": "23 principles are tested here; at a 5% threshold about 1 would look significant by chance.",
     "triggered_note": "fired (may not count as a new case)",
@@ -31446,7 +31446,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -32086,7 +32086,7 @@
       "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -32726,7 +32726,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -33354,7 +33354,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
-      "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in forecast, not a consensus forecast.",
+      "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in, not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -33982,7 +33982,7 @@
       "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the previous week's first print), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the previous week's first print), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -34614,7 +34614,7 @@
       "expect_words": "XLY behind SPY",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -44620,7 +44620,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
-      "note": "Surprise is against a simple stand-in forecast (the mean of the last 3 first prints), not a consensus forecast.",
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
