@@ -264,7 +264,7 @@ export function releaseGroups(board: LibraryBoard, claims: Claim[]): Links<Relea
 
 /** How a card is tied to a claim, and what the claim did: the board's `via`, `fired` and `opened`, in words. */
 export function cardLinkText(l: CardLink, triggeredNote: string | null | undefined): string {
-  const how = l.via === "target" ? `${l.key} is the claim’s target` : `the claim’s condition reads ${l.key}`;
+  const how = l.via === "target" ? `${l.key} is the principle’s target` : `the principle’s condition reads ${l.key}`;
   const what = l.fired
     ? (triggeredNote ?? "").trim().replace(/^fired\b/i, "fired today") || "fired today"
     : l.opened ? `fired ${mediumDate(l.opened)}, and its window takes in today` : "fired earlier, and its window takes in today";

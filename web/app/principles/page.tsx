@@ -53,7 +53,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
     <div className="library wide">
       <PanelLinks />
       <h1>Principles</h1>
-      <p className="lede">Each claim’s hit rate, beside the base rate for the same days.</p>
+      <p className="lede">Each principle’s hit rate, beside the base rate for the same days.</p>
       {board ? (
         latest && latest > row!.date && (
           <p className="notice notice--compact" data-testid="library-stale">
@@ -62,7 +62,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
         )
       ) : (
         <p className="quiet-line" data-testid="library-no-board">
-          Tonight’s board isn’t available, so only each claim’s history is shown.
+          Tonight’s board isn’t available, so only each principle’s history is shown.
         </p>
       )}
 
@@ -124,7 +124,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
       )}
 
       {open && (
-        <DetailPanel key={`claim-${open.v.id}`} closeHref="/principles" returnTo={`claim-${open.v.id}`} label={open.entry?.theme?.label ?? "Claim"}>
+        <DetailPanel key={`claim-${open.v.id}`} closeHref="/principles" returnTo={`claim-${open.v.id}`} label={open.entry?.theme?.label ?? "Principle"}>
           <ClaimDetail claim={open} board={board} asof={asof} briefDates={briefDates} showP={showP} />
         </DetailPanel>
       )}

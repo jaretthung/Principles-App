@@ -317,7 +317,7 @@ export function claimsByTheme(versions: LibraryVersion[], board: LibraryBoard | 
   const at = (c: Claim) => rank.get(c.v.id) ?? Number.MAX_SAFE_INTEGER;
   for (const list of groups.values()) list.sort((a, b) => at(a) - at(b));
   const order = themeOrder(board, [...groups.keys()]);
-  return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? (t || "Other claims") }, claims: groups.get(t)! }));
+  return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? (t || "Other principles") }, claims: groups.get(t)! }));
 }
 
 /**
@@ -347,7 +347,7 @@ export function missingClaims(versions: LibraryVersion[], board: LibraryBoard | 
     groups.set(theme, [...(groups.get(theme) ?? []), item]);
   }
   const order = themeOrder(board, [...groups.keys()]);
-  return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? (t || "Other claims") }, claims: groups.get(t)! }));
+  return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? (t || "Other principles") }, claims: groups.get(t)! }));
 }
 
 /**
@@ -395,8 +395,8 @@ export function splitReason(reason: string): { head: string; items: string[] } {
   return { head: BACKFILL.slice(0, -2), items };
 }
 
-/** "Claim: …" always leads; the stored statement is the claim's words. */
-export const claimText = (v: Pick<LibraryVersion, "statement">) => `Claim: ${v.statement.replace(/^Claim:\s*/i, "")}`;
+/** "Principle: …" always leads; the stored statement is the principle's words (an older one may start "Claim:"). */
+export const claimText = (v: Pick<LibraryVersion, "statement">) => `Principle: ${v.statement.replace(/^(?:Claim|Principle):\s*/i, "")}`;
 
 
 /** A fraction as a whole percent: 0.5152 → "52%". */

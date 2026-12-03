@@ -57,9 +57,11 @@ const industriesFixture = () =>
  * as when the analyst could not look), or for events_day_links_sides its "links_sides" row (today's CPI and jobs sizes
  * on the other side of four fired principles' thresholds from the stored history).
  */
-const EVENTS_ROWS: Record<string, string | undefined> = {
-  events_day: "links", events_day_links_error: "links_error", events_day_links_sides: "links_sides",
-};
+const EVENTS_ROWS: ReadonlyMap<string, string> = new Map([
+  ["events_day", "links"], ["events_day_links_error", "links_error"], ["events_day_links_sides", "links_sides"],
+]);
+/** The library row for an MCA_PACK_SAMPLE value: only the listed samples, never a property every object has. */
+export const eventsRow = (sample: string): string | undefined => EVENTS_ROWS.get(sample);
 
 async function fixture(): Promise<Fixture> {
   const links = librarySample();
@@ -79,7 +81,7 @@ async function fixture(): Promise<Fixture> {
     };
   }
   const sample = process.env.MCA_PACK_SAMPLE?.trim() ?? "";
-  const row = EVENTS_ROWS[sample];
+  const row = eventsRow(sample);
   const [lib, ind] = await Promise.all([
     row ? import("@/fixtures/events-day-library-synthetic.json") : import("@/fixtures/library.json"),
     industriesFixture(),

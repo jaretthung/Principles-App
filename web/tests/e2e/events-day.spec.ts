@@ -213,7 +213,7 @@ const P_REASON = (() => {
 
 test("where a p-value would be and none is given, the board's reason, once; arrived at by a click from the index", async ({ page }) => {
   await page.goto(`${EVENTS}/principles`);
-  await page.locator("[data-testid=claim-row][data-claim=claims_up_2y_down]").getByRole("link", { name: /^Claim: / }).click();
+  await page.locator("[data-testid=claim-row][data-claim=claims_up_2y_down]").getByRole("link", { name: /^Principle: / }).click();
   await expect(page).toHaveURL(/\/principles\?claim=claims_up_2y_down$/);
   const panel = page.getByTestId("detail-panel");
   await expect(panel.getByTestId("p-reason")).toHaveText(`Since added, no p-value: ${P_REASON}.`);

@@ -237,7 +237,7 @@ export function TodayBlock({ claims, board, briefDates }: { claims: Claim[]; boa
     <section className="today" aria-labelledby="today-title" data-testid="today">
       <h2 id="today-title">At the close on {mediumDate(board.asof)}</h2>
       {!any ? (
-        <p className="quiet-line">No claim’s condition held at this close, and none is waiting to be scored.</p>
+        <p className="quiet-line">No principle’s condition held at this close, and none is waiting to be scored.</p>
       ) : (
         <dl className="today__list">
           {kinds.map(([k, term]) => of(k).length > 0 && (
@@ -312,7 +312,7 @@ export function WatchRow({ claim, watchText }: { claim: Claim; watchText: string
               <p className="quiet-line">Inverted on {num(r.days_inverted_last_250, 0)} of the past 250 sessions.</p>
             )}
             {/* library/2: the rubric's own words for a watched entry; an older board, the reading's note. */}
-            <p className="watch__note" data-testid="watch-note">{watchText ?? r.note ?? v.note ?? "Watched, not scored: there is no hit rate for this claim."}</p>
+            <p className="watch__note" data-testid="watch-note">{watchText ?? r.note ?? v.note ?? "Watched, not scored: there is no hit rate for this principle."}</p>
           </div>
           {spark.d && (
             <svg className="watch__spark" viewBox="0 0 240 48" role="img"
@@ -601,7 +601,7 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
           <p className="quiet-line" data-testid="cases-none">No cases yet.</p>
         ) : (
           <>
-            {!side && <p className="quiet-line">The expected side isn’t stored for this claim, so it isn’t marked.</p>}
+            {!side && <p className="quiet-line">The expected side isn’t stored for this principle, so it isn’t marked.</p>}
             <CasesChart claim={claim} asof={asof} />
             <CasesTable claim={claim} briefDates={briefDates} />
           </>

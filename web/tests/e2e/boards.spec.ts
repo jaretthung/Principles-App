@@ -92,7 +92,7 @@ test.describe("principles", () => {
   test("the index: the close first, then one table per theme, one row per claim in the board's order", async ({ page }) => {
     await page.goto("/principles");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Principles");
-    await expect(page.locator(".lede")).toHaveText("Each claim’s hit rate, beside the base rate for the same days.");
+    await expect(page.locator(".lede")).toHaveText("Each principle’s hit rate, beside the base rate for the same days.");
 
     const today = page.getByTestId("today");
     await expect(today.getByRole("heading", { level: 2 })).toHaveText("At the close on Dec 3, 2024");
@@ -101,7 +101,7 @@ test.describe("principles", () => {
     await expect(today.getByTestId("today-fired")).toContainText("Waiting: DGS2 for 2024-12-03 not published yet.");
     await expect(today.getByTestId("today-waiting")).toHaveCount(0);
     await expect(today.getByTestId("today-due")).toHaveCount(0);
-    await expect(today.getByTestId("today-open")).toContainText("Claim: After copper gains on gold");
+    await expect(today.getByTestId("today-open")).toContainText("Principle: After copper gains on gold");
     await expect(today.getByTestId("today-open")).toContainText("Next closes Dec 6, 2024.");
     // library.json looked and found no card or release links ([]): nothing is drawn for them.
     await expect(today.getByTestId("today-releases")).toHaveCount(0);
@@ -126,7 +126,7 @@ test.describe("principles", () => {
     await expect(page.locator("[data-testid=library-theme] table")).toHaveCount(6);
     await expect(page.locator("[data-testid=library-theme]").first().getByTestId("claim-row")).toHaveCount(3);
     await expect(page.locator("[data-testid=library-theme]").first().getByTestId("claim-row").first()).toHaveAttribute("data-claim", "cpi_hot_2y_up");
-    for (const t of await page.locator(".claim-cell__title").allTextContents()) expect(t.trim()).toMatch(/^Claim: /);
+    for (const t of await page.locator(".claim-cell__title").allTextContents()) expect(t.trim()).toMatch(/^Principle: /);
 
     const row = page.locator("[data-testid=claim-row][data-claim=cpi_hot_2y_up]");
     // The first label on the page carries the link to what the labels mean.
@@ -161,7 +161,7 @@ test.describe("principles", () => {
     const table = page.locator("[data-testid=library-theme] table").first();
     await expect(table).toHaveAttribute("role", "table");
     await expect(page.getByRole("table", { name: "Inflation" }).getByRole("row")).toHaveCount(4);
-    await expect(page.getByRole("table", { name: "Inflation" }).getByRole("rowheader").first()).toContainText("Claim: A core CPI print");
+    await expect(page.getByRole("table", { name: "Inflation" }).getByRole("rowheader").first()).toContainText("Principle: A core CPI print");
     const heights = await page.getByTestId("claim-row").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
     expect(Math.max(...heights)).toBeLessThanOrEqual(200);
     // On a quiet day the first claim starts in the first screen.
@@ -173,10 +173,10 @@ test.describe("principles", () => {
   test("a claim opens in the panel, its parts in order, and closes back to its row", async ({ page }) => {
     await page.goto("/principles");
     const row = page.locator('[data-testid=claim-row][data-claim=cpi_hot_2y_up]');
-    await row.getByRole("link", { name: /^Claim: A core CPI print/ }).click();
+    await row.getByRole("link", { name: /^Principle: A core CPI print/ }).click();
     await expect(page).toHaveURL(/\/principles\?claim=cpi_hot_2y_up$/);
     const panel = page.getByTestId("detail-panel");
-    await expect(panel.getByRole("heading", { level: 2 })).toHaveText(/^Claim: A core CPI print/);
+    await expect(panel.getByRole("heading", { level: 2 })).toHaveText(/^Principle: A core CPI print/);
     // a–g, in order.
     await expect(panel.locator("[data-part]")).toHaveCount(7);
     expect(await panel.locator("[data-part]").evaluateAll((els) => els.map((e) => e.getAttribute("data-part")))).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
@@ -250,7 +250,7 @@ test.describe("principles", () => {
     // Grouped under its theme, in the board's words for it.
     await expect(page.getByTestId("not-yet-theme").locator("h3")).toHaveText(["Rates and the Fed"]);
     const item = page.getByTestId("library-not-yet").locator("[data-claim=real_yields_up_gold_down]");
-    await expect(item).toContainText("Claim: After a sharp rise in real yields, gold falls over the following month.");
+    await expect(item).toContainText("Principle: After a sharp rise in real yields, gold falls over the following month.");
     await expect(item.getByTestId("not-yet-reason")).toHaveText("Not scored yet.");
     // No scorecard for it anywhere: it has no library version.
     await expect(page.locator("[data-testid=claim-row][data-claim=real_yields_up_gold_down]")).toHaveCount(0);
