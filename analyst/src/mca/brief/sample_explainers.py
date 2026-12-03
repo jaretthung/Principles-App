@@ -231,11 +231,16 @@ def v5_brief(pack: dict, cpi_consensus: float, case: str, cpi_what: str | None =
     """One fixture row as the nightly writer stores it: the draft, the rendered brief with the page's values
     (consensus.recompute, as store.save_brief does), the validator's findings with the independent check's answers
     applied (simulated: all_supported) and the pack it was rendered from."""
+    draft, passages = v5_draft(pack, cpi_consensus, cpi_what)
+    return v5_brief_of(pack, draft, passages, case)
+
+
+def v5_brief_of(pack: dict, draft: dict, passages: list[dict], case: str) -> dict:
+    """v5_brief for a draft already written."""
     from . import consensus, verify
     from .render import pack_hash, render
     from .validate import validate
 
-    draft, passages = v5_draft(pack, cpi_consensus, cpi_what)
     h = pack_hash(pack)
     r = render(draft, pack, pack_hash=h)
     v = validate(draft, pack, r, passages=passages)
@@ -308,3 +313,99 @@ def events_day_fixture(packs=None) -> dict:
                     "items with no history; CPI with both series; core CPI above the proxy but below a sourced "
                     f"consensus of {EVENTS_CONSENSUS}%. Nothing here describes real markets.",
             "briefs": [row]}
+
+
+# ---------------------------------------------------------------- model-written briefs that name causes
+# The cause sentences a model-written brief may carry outside the explainers: fact-free sentences that cite a source
+# (attribution rule 1 refuses a {{fact}} and a cause in one sentence, so the page hides whole fields, never parts).
+CAUSE_SOURCE = {"url": EXAMPLE_URL + "chip-export-rules", "title": "Example story: new export rules for chips",
+                "publisher": "Example News", "synthetic": True,
+                "gist": "A made-up story about new export rules, used to show a cause named in a brief."}
+
+
+def _with_causes(d: dict, n: int, what: str) -> dict:
+    """`d` with a cited cause sentence (source `n`) in its headline, summary, watch_next and first card's
+    what_happened."""
+    cite = f"{{{{source:{n}}}}}"
+    d["headline"] += f" {what} after new export rules {cite}."
+    d["summary"] += f" In this made-up market, the selling followed new export rules for chips {cite}."
+    d["watch_next"] = f"Whether the export rules are widened {cite} is the next thing to watch."
+    d["cards"][0]["what_happened"] += f" The shares moved after new export rules {cite}."
+    d["written_by"] = "model"             # as nightly stores a model's draft
+    return d
+
+
+def no_cards_pack() -> dict:
+    """The pack of a synthetic quiet day with no cards (plants.quiet[1]), built as sample._packs builds the fixture
+    days."""
+    from ..pipeline import attach_timing, run_day
+    from ..stats import timing
+    from ..synthetic import intraday_sessions, make_panel
+
+    panel, plants = make_panel()
+    day = plants.quiet[1]
+    res = run_day(panel, day)
+    if res.cards:
+        raise ValueError(f"{day.date()} has cards: no_cards_pack needs a day without")
+    attach_timing(res, panel, intraday_sessions(panel, day, timing.tickers_needed(res.cards), 0.45, ()))
+    return res.data_pack()
+
+
+def causes_fixtures(no_display: dict, packs=None) -> dict:
+    """web/fixtures/rendered-briefs-causes.json: model-written briefs that name causes, for the page that hides a
+    model's cause text and shows code's (the planner, 2026-12-03). Case `causes`: brief-draft/5 over the chip-crash
+    day with the explainer day (as rendered-briefs-v5.json's ordinary row), a cited cause sentence in the headline,
+    summary, watch_next and a card's what_happened, and explainers whose why_it_mattered cite a cause. Case
+    `causes_no_display`: brief-draft/4 over `no_display` (web/fixtures/briefs-no-display.json's stored day: no
+    `display`, no explainers), the same sentences outside explainers. Case `code_no_cards`: a day with no cards as
+    nightly now stores it (no_cards_pack, writer.template_draft: written_by "code", fallback_reason null). Each row is stored as
+    the nightly writer stores it and passes validate as a real brief does."""
+    import json
+
+    from . import writer
+    from .render import pack_hash, render
+    from .sample import _packs, sample_draft
+    from .schema import VERSION_GIST
+    from .validate import validate
+
+    plants, packs = packs or _packs()
+    pack = json.loads(json.dumps(dict(packs)[plants.chip_crash]))
+    pack["event_explainers"] = explainers_example()["event_explainers"]
+    draft, passages = v5_draft(pack, 0.3)
+    draft["sources"].append({**CAUSE_SOURCE, "about": [pack["cards"][0]["id"]]})
+    _with_causes(draft, len(draft["sources"]), "Chip stocks fell")
+    row = v5_brief_of(pack, draft, passages, "causes")
+
+    nd = json.loads(json.dumps(no_display))
+    d = sample_draft(nd)
+    d["version"], d["sources"] = VERSION_GIST, [dict(CAUSE_SOURCE)]
+    _with_causes(d, 1, "The flagged stocks moved")
+    h = pack_hash(nd)
+    r = render(d, nd, pack_hash=h)
+    nd_row = {"case": "causes_no_display", "date": nd["date"], "pack_hash": h, "draft": d, "passages": [],
+              "rendered": r.to_dict(), "text_final": r.text(), "validator": validate(d, nd, r, gist=True),
+              "data_pack": nd}
+
+    quiet = no_cards_pack()
+    t = writer.template_draft(quiet)
+    h = pack_hash(quiet)
+    r = render(t, quiet, pack_hash=h)
+    code_row = {"case": "code_no_cards", "date": quiet["date"], "pack_hash": h, "draft": t, "passages": [],
+                "rendered": r.to_dict(), "text_final": r.text(), "validator": validate(t, quiet, r),
+                "data_pack": quiet}
+    return {"synthetic": True,
+            "note": "Synthetic: briefs stored as the nightly writer stores them, written in code (no model is called). "
+                    "Case causes: brief-draft/5 (written_by model) over the chip-crash sample day with the explainer "
+                    "day attached, as rendered-briefs-v5.json's ordinary row, plus a made-up export-rules story "
+                    "cited by a cause sentence in the headline, summary, watch_next and the first card's "
+                    "what_happened; its explainers' why_it_mattered cite causes as in that file, and its two validator "
+                    "warnings are that file's (ADI's quarter, the refused claims consensus). Case "
+                    "causes_no_display: brief-draft/4 (written_by model) over briefs-no-display.json's stored day (no "
+                    "display, no explainers, its own pack_hash), the same kind of sentences, no warnings. Case "
+                    "code_no_cards: a quiet day with no cards (2024-09-24) as nightly stores it from now on "
+                    "(writer.template_draft: written_by code, fallback_reason null; only facts, no cause). The "
+                    "sample_draft rows in rendered-briefs.json and "
+                    "rendered-briefs-v5.json keep written_by model on purpose: they stand in for model-written briefs "
+                    "in the web tests. A cause sits only in sentences with no {{fact}} (attribution rule 1), so the "
+                    "page can hide whole fields. Nothing here describes real markets.",
+            "briefs": [row, nd_row, code_row]}

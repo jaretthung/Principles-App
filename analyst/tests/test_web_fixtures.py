@@ -63,6 +63,10 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "LIBRARY_LINKS_ERROR_OUT", tmp_path / "library-links-error-synthetic.json")
     monkeypatch.setattr(mod, "EVENTS_DAY_OUT", tmp_path / "events-day-synthetic.json")
     monkeypatch.setattr(mod, "EVENTS_LIBRARY_OUT", tmp_path / "events-day-library-synthetic.json")
+    monkeypatch.setattr(mod, "CAUSES_OUT", tmp_path / "rendered-briefs-causes.json")
+    # An input, read only: a copy, so the guard below holds for every path into web/fixtures.
+    (tmp_path / "briefs-no-display.json").write_text((FIXTURE.parent / "briefs-no-display.json").read_text())
+    monkeypatch.setattr(mod, "NO_DISPLAY", tmp_path / "briefs-no-display.json")
     retimes = FIXTURE.parent / "brief-retimes.json"
     (tmp_path / "brief-retimes.json").write_text(retimes.read_text())
     monkeypatch.setattr(mod, "RETIMES", tmp_path / "brief-retimes.json")
@@ -90,6 +94,9 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     _check_events_library(json.loads((FIXTURE.parent / "events-day-library-synthetic.json").read_text()),
                           json.loads((tmp_path / "events-day-library-synthetic.json").read_text()),
                           json.loads((FIXTURE.parent / "events-day-synthetic.json").read_text()))
+    _check_causes(json.loads((FIXTURE.parent / "rendered-briefs-causes.json").read_text()),
+                  json.loads((tmp_path / "rendered-briefs-causes.json").read_text()),
+                  json.loads((FIXTURE.parent / "briefs-no-display.json").read_text()))
     v5_committed = json.loads((FIXTURE.parent / "rendered-briefs-v5.json").read_text())
     v5_fresh = json.loads((tmp_path / "rendered-briefs-v5.json").read_text())
     # Its pack hashes are over raw floats, like briefs.json's: each is checked for its form and against its own
@@ -310,6 +317,45 @@ def _check_events_library(committed, fresh, events_day):
     assert (err["release_links"], err["release_links_error"]) == (None, "KeyError")
     assert {k: v for k, v in err.items() if not k.startswith("release_links")} == {
         k: v for k, v in b.items() if not k.startswith("release_links")}
+
+
+def _cites(segs) -> bool:
+    return isinstance(segs, list) and any(s.get("format") == "source" for s in segs)
+
+
+def _check_causes(committed, fresh, no_display):
+    """web/fixtures/rendered-briefs-causes.json: current, and the cases the page's hiding is tested on (the planner,
+    2026-12-03): model-written briefs with a cited cause in every field the page hides (headline, summary,
+    watch_next, a card's what_happened, and on /5 an explainer's why_it_mattered), one of them on the stored day with
+    no `display`; and a day with no cards as code writes it (written_by code, no fallback reason, no citation). Each
+    passes validate as a real brief does."""
+    rows = {r["case"]: r for r in committed["briefs"]}
+    assert committed["synthetic"] is True and list(rows) == ["causes", "causes_no_display", "code_no_cards"]
+    for r in committed["briefs"]:
+        assert HASH.match(r["pack_hash"]) and r["rendered"]["pack_hash"] == r["pack_hash"], r["case"]
+        assert r["validator"]["ok"] and r["rendered"]["problems"] == [], r["case"]
+    # The no-display row is rendered over the frozen day itself: the same pack, so the same stored hash.
+    (nd,) = no_display["briefs"]
+    assert rows["causes_no_display"]["pack_hash"] == nd["pack_hash"] and rows["causes_no_display"]["data_pack"] == nd[
+        "data_pack"]
+    _mask_hashes(committed)
+    _mask_hashes(fresh)
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, f"web/fixtures/rendered-briefs-causes.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+    for case, version in (("causes", "brief-draft/5"), ("causes_no_display", "brief-draft/4")):
+        r = rows[case]
+        ren = r["rendered"]
+        assert r["draft"]["version"] == version and ren["written_by"] == "model" and ren["fallback_reason"] is None
+        assert all(_cites(ren[f]) for f in ("headline", "summary", "watch_next")), case
+        assert _cites(ren["cards"][0]["what_happened"]), case
+    assert "display" not in rows["causes_no_display"]["data_pack"]
+    assert "display" in rows["causes"]["data_pack"]
+    assert any(_cites(e["why_it_mattered"]) for e in rows["causes"]["rendered"]["explainers"])
+    code = rows["code_no_cards"]
+    ren = code["rendered"]
+    assert (ren["written_by"], ren["fallback_reason"], ren["cards"], ren["sources"]) == ("code", None, [], [])
+    assert not code["data_pack"]["cards"] and not code["validator"]["warnings"]
+    assert not any(_cites(ren[f]) for f in ("headline", "summary", "watch_next"))
 
 
 def _check_events_day(committed, fresh):

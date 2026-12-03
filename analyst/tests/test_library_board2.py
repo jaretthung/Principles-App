@@ -513,6 +513,8 @@ def test_size_reason_in_the_readers_words():
     assert surprises.size_reason(0, None) == "0 earlier releases, 12 needed"
     assert surprises.size_reason(11, 0.2) == "11 earlier releases, 12 needed"
     assert surprises.size_reason(40, 0.0) == surprises.TYPICAL_ZERO
+    # A release score did size has no "no size" reason: a fixed sentence (the reviewer, 2026-12-03).
+    assert surprises.size_reason(40, 0.2) == surprises.SIZED_ELSEWHERE
 
 
 def test_each_night_logs_both_sizes_of_every_release(world):

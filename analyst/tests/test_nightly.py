@@ -130,6 +130,11 @@ def test_a_day_with_no_cards_takes_the_template(tmp_path, day_results, plants):
     out = nightly.run(s, str(quiet.date.date()), lambda: pytest.fail("no model on a day with no cards"),
                       now="2026-12-02T23:30:00Z")
     assert out["action"] == "template" and out["ok"] and out["usage"]["written_by"] == "code"
+    # The brief says code wrote it, with no fallback reason: code is the writer such a day is meant to have (the
+    # planner, 2026-12-03; stored before this, such a brief read written_by "model").
+    b = json.loads((tmp_path / "results" / f"{quiet.date.date()}.brief.json").read_text())
+    assert b["draft"]["written_by"] == "code" and "fallback_reason" not in b["draft"]
+    assert b["rendered"]["written_by"] == "code" and b["rendered"]["fallback_reason"] is None
 
 
 def test_a_day_not_saved_writes_nothing(tmp_path):

@@ -379,7 +379,24 @@ from `../fixtures/` after reading it.
    **Who wrote it.** The rendered brief carries `written_by` ("model", or
    "code" for a brief the nightly writer wrote without the model) and
    `fallback_reason` (null, or incomplete, guard, failed, unreachable). The
-   reading view should label a code-written brief.
+   reading view should label a code-written brief. A day with no cards
+   (writer.template_draft) is written by code too: `written_by` "code" with
+   `fallback_reason` null, since code is the writer such a day is meant to
+   have, so the page shows no fallback notice for it. Briefs stored before
+   2026-12-03 for such a day read `written_by` "model" (the render's default);
+   the text is the same template. A brief code writes holds facts only: its
+   headline, summary and watch_next cite no source and name no cause, apart
+   from the one fixed summary sentence "This brief was written by code because
+   <reason>." (tests/test_code_written_text.py, over every sample pack and
+   reason). A model's cause sits only in sentences that hold no {{fact}}
+   (attribution rule 1), so a page that hides a model's cause text hides whole
+   fields. `web/fixtures/rendered-briefs-causes.json`
+   (sample_explainers.causes_fixtures) carries model-written briefs with a
+   cited cause in every such field (cases `causes`, /5, and
+   `causes_no_display`, /4 over the frozen briefs-no-display.json day) and a
+   no-cards day as code writes it (`code_no_cards`). The sample_draft rows in
+   rendered-briefs.json and rendered-briefs-v5.json keep `written_by` "model"
+   on purpose: they stand in for model-written briefs in the web tests.
 
    **Source dates.** `date_status` takes a third value, "from the link": the
    search gave no date, and the date is the one in the link's path
