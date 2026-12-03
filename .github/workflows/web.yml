@@ -15,10 +15,13 @@ on:
 
 permissions:
   contents: read
+  checks: read
 
+# A newer commit to a pull request cancels the run still going for the older one. Pushes to the default branch each
+# get a group of their own, so none is cancelled or replaced while pending: each pushed commit gets its own result.
 concurrency:
-  group: web-${{ github.ref }}
-  cancel-in-progress: true
+  group: web-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   web:
@@ -31,11 +34,46 @@ jobs:
       CI: "true"
     steps:
       - uses: actions/checkout@v5
+      # A pull request merged with a merge commit lands here as a push whose tree is the head's tree, with the default
+      # already in the head. Its pull request run tested that same tree (the merge ref of a head that holds its base is
+      # the head's tree), so when that head's web check passed, this push re-runs nothing and names the check it stands
+      # on. Anything else (another push, a failed or missing check, an API error) runs in full, as does every pull
+      # request run.
+      - id: same
+        if: github.event_name == 'push'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          full() { echo "Full run: $1."; exit 0; }
+          commit=$(gh api "repos/$REPO/commits/$SHA") || full "could not read $SHA"
+          parents=$(jq -r '.parents[].sha' <<<"$commit") || full "could not read $SHA's parents"
+          [ "$(wc -l <<<"$parents")" -eq 2 ] || full "$SHA is not a merge of two parents"
+          p1=$(sed -n 1p <<<"$parents"); p2=$(sed -n 2p <<<"$parents")
+          tree=$(jq -r .commit.tree.sha <<<"$commit") || full "could not read $SHA's tree"
+          p2tree=$(gh api "repos/$REPO/commits/$p2" --jq .commit.tree.sha) || full "could not read $p2"
+          [ "$tree" = "$p2tree" ] || full "the tree is not the second parent's ($p2)"
+          rel=$(gh api "repos/$REPO/compare/$p1...$p2" --jq .status) || full "could not compare $p1 with $p2"
+          case "$rel" in ahead|identical) ;; *) full "the first parent $p1 is not in $p2 ($rel)";; esac
+          last=$(gh api "repos/$REPO/commits/$p2/check-runs?check_name=web" \
+            --jq '[.check_runs[] | select(.status == "completed")] | sort_by(.completed_at) | last
+                  | if . == null then "none" else "\(.conclusion) \(.html_url)" end') || full "could not read $p2's checks"
+          case "$last" in success\ *) ;; *) full "$p2's last web check is not a pass ($last)";; esac
+          line="Same tree as $p2, whose web check passed (${last#success }); nothing re-run."
+          echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          echo "skip=true" >> "$GITHUB_OUTPUT"
       # A branch without web/ (the analyst's, before the reading view merges) has nothing to test;
       # it runs this job only because the analyst's fixtures or schema changed.
       - id: has
         working-directory: .
-        run: if [ -f web/package.json ]; then echo "web=true" >> "$GITHUB_OUTPUT"; else echo "No web/ on this branch; skipping."; fi
+        env:
+          SAME: ${{ steps.same.outputs.skip }}
+        run: |
+          if [ "$SAME" = "true" ]; then echo "Standing on the pull request's web check."
+          elif [ -f web/package.json ]; then echo "web=true" >> "$GITHUB_OUTPUT"
+          else echo "No web/ on this branch; skipping."; fi
       - if: steps.has.outputs.web == 'true'
         uses: actions/setup-node@v5
         with:

@@ -19,10 +19,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same branch or PR cancels the run still going for the older one.
+# A newer commit to a pull request cancels the run still going for the older one. Pushes to the default branch each
+# get a group of their own, so none is cancelled or replaced while pending: each pushed commit gets its own result.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
