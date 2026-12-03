@@ -557,6 +557,20 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
     not look, so the page can say "not available tonight". A reading aid never costs the night its board: the
     failure is logged and in the run's issues ("release links: KeyError"), and the rest of the board is unchanged;
   - all eight board keys are always present.
+  - Today's surprise size is the pack's (the planner, 2026-12-03): `library.board(today_sizes=pack_sizes_today(pack,
+    day))`. A surprise condition's `today_reading` entry adds `source` ("pack" when the day's pack has an item for the
+    series released that day, else "stored first prints"), `board_value` (the stored first prints' reading,
+    surprises.sizes, which the case lists use) and `sides_differ` (true when `value` and `board_value` fall on
+    opposite sides of the condition's threshold). `value` decides `triggered_today`, `release_links` (their `fired`,
+    the number in their `reason`, and their own `sides_differ`) and card_links' `opened` for today's firing; the case
+    lists and `since_added` stay on the stored first prints, so with `sides_differ` today's firing and today's place in
+    the case list can disagree (`today_size_note` says so on the board). A release with a print but no size reads
+    "<release>: the surprise has no size (<surprises.size_reason>)": "N earlier releases, 12 needed", or "most earlier
+    releases came in exactly as expected, so there is no typical surprise to measure this one against"; "no first
+    print stored for today" is only for a release with none. Each night logs one line per series released that day:
+    "boards <day> surprise <SID>: pack X, stored first prints Y, gap ±Z". A library/2 board written before this (no
+    `today_size_note`, no `source` on its readings) was decided by the stored first prints: absent means "stored
+    first prints".
 - Fixtures: `web/fixtures/library.json` (the real-data sample; its pack has no cards and no in-window release, so both
   lists are []) and `web/fixtures/library-links-synthetic.json` (`mca.library_sample.links_example()`, made-up
   cards and prints, `synthetic: true`), which carries fired and not-fired target links, a condition link, and fired

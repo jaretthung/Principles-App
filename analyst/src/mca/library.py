@@ -105,6 +105,12 @@ LINKS_NOTE = ("card_links ties a card to a principle only through the card's own
               "target) or a fund its condition reads (via condition). A release belongs to the day, not to a card, so "
               "the principles a release tests are in release_links, keyed by the release's event_key, never in "
               "card_links.")
+TODAY_SIZE_NOTE = ("Today's surprise sizes are the day's pack's (its surprise table, read on the release day): they "
+                   "decide triggered_today and release_links. The case lists and since_added size every release from "
+                   "the stored first prints; today_reading keeps that reading too (board_value), and sides_differ marks "
+                   "a condition whose two readings fall on opposite sides of its threshold, where today's firing and "
+                   "today's place in the case list can disagree. A reading with no source was decided by the stored "
+                   "first prints.")
 _ID = re.compile(r"^[a-z0-9_]+$")
 
 
@@ -282,6 +288,30 @@ def spec_text(spec: dict) -> str:
                      for c in spec["conditions"] if c["series"].startswith("surprise:")})
     return (" and ".join(condition_text(c) for c in spec["conditions"]) + f" → {move} {when}"
             + (f"; first prints available from {starts[-1]:%B %Y}" if starts else ""))
+
+
+def pack_sizes_today(pack: dict, day) -> dict:
+    """The pack's surprises items released on `day`, by series: what library.board reads today's surprise sizes
+    from."""
+    d = str(pd.Timestamp(day).date())
+    return {it["series"]: it for it in (pack.get("surprises") or {}).get("items") or [] if it.get("released") == d}
+
+
+def size_pairs(today_sizes: dict, first_prints, day) -> list[str]:
+    """One line per series released `day`: the pack's size and the stored first prints' (surprises.sizes), so the
+    gap between the two can be measured over the nights (the planner, 2026-12-03)."""
+    d = pd.Timestamp(day).normalize()
+    out = []
+    for sid, it in sorted(today_sizes.items()):
+        fp = (first_prints or {}).get(sid)
+        own = None
+        if fp is not None and not fp.empty and sid in surprises.SERIES_STAT:
+            v = surprises.sizes(fp.assign(released=pd.to_datetime(fp["released"]).dt.normalize()),
+                                surprises.SERIES_STAT[sid]).get(d)
+            own = None if v is None or pd.isna(v) else float(v)
+        gap = "" if it.get("size") is None or own is None else f", gap {own - float(it['size']):+.2f}"
+        out.append(f"surprise {sid}: pack {it.get('size')}, stored first prints {own}{gap}")
+    return out
 
 
 def surprises_title(sid: str) -> str:
@@ -619,7 +649,7 @@ def labels_of(e: dict) -> dict:
 
 
 def entry_board(e: dict, entries: list[dict], p: Panel, reg: pd.DataFrame, first_prints=None, labels=None,
-                row: dict | None = None, live: dict | None = None) -> dict:
+                row: dict | None = None, live: dict | None = None, today_sizes: dict | None = None) -> dict:
     """Tonight's figures for one current entry; `error` holds a short reason if it could not be scored. `row` is the
     entry's stored version row (its frozen history), if any; `live` collects what card_links needs."""
     base = {"id": e["id"], "version": e["version"], "kind": e["kind"], **labels_of(e),
@@ -633,7 +663,7 @@ def entry_board(e: dict, entries: list[dict], p: Panel, reg: pd.DataFrame, first
     hist = history_block(e, row, p, first_prints, labels)
     base |= {"history": hist, "funds": funds(e["test_spec"])}
     try:
-        out = base | _forward_board(e, p, reg, first_prints, labels, live)
+        out = base | _forward_board(e, p, reg, first_prints, labels, live, today_sizes)
     except ERRORS as err:
         out = base | {"since_added": None, "triggered_today": None, "due_today": None, "today_reading": None,
                       "last5": None, "open": None, "regime_today": None,
@@ -641,7 +671,8 @@ def entry_board(e: dict, entries: list[dict], p: Panel, reg: pd.DataFrame, first
     return out | {"evidence": evidence(hist, out["since_added"])}
 
 
-def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels, live: dict | None = None) -> dict:
+def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels, live: dict | None = None,
+                   today_sizes: dict | None = None) -> dict:
     spec = e["test_spec"]
     added = pd.Timestamp(e["added"])
     c = history_test.cases(p, spec, labels=labels, first_prints=first_prints)
@@ -675,30 +706,82 @@ def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels, l
             open_.append({"date": d.date().isoformat(), "closes": end.date().isoformat(),
                           "state": _state(False, end, last), "reason": _reason(c.panel, spec, end)})
     due = any(_end(c.panel, d, spec) == last for d in fired[-(spec["horizon"] + 1):])
-    today = []
-    for cond in spec["conditions"]:
-        s = c.res.series(cond["series"]).reindex(c.panel.dates)
-        val = s.iloc[-1]
-        today.append({"series": cond["series"], "value": None if pd.isna(val) else round(float(val), 6),
-                      "reason": None if pd.notna(val) else _today_reason(cond["series"], last),
-                      "carried_from": _carried_from(c.panel, cond["series"]) if pd.notna(val) else None})
+    today = [_today_condition(c, cond, last, first_prints, today_sizes) for cond in spec["conditions"]]
+    # Today's firing is judged on today's readings (a surprise sized as the pack sized it, the planner, 2026-12-03);
+    # the case lists above stay on the stored first prints.
+    fired_today = (all(r["value"] is not None and _meets(r["value"], cond["op"], cond["value"])
+                       for r, cond in zip(today, spec["conditions"]))
+                   and (not spec.get("start") or last >= pd.Timestamp(spec["start"])))
     if live is not None:
         # The firing whose outcome window takes in today's session (a prior_close window starts the session
         # before its trigger), or today's own firing: card_links' "target" kind.
-        spanning = [d for d in fired if d == last or (_regime_day(c.panel, d, spec) or d) < last <= _end(c.panel, d, spec)]
-        live[e["id"]] = {"fired": bool(c.mask.iloc[-1]), "today": today,
+        spanning = [d for d in fired if d != last and (_regime_day(c.panel, d, spec) or d) < last <= _end(c.panel, d, spec)]
+        spanning += [last] if fired_today else []
+        live[e["id"]] = {"fired": fired_today, "today": today,
                          "opened": spanning[-1].date().isoformat() if spanning else None}
     return {"since_added": card,
-            "triggered_today": bool(c.mask.iloc[-1]), "due_today": bool(due),
+            "triggered_today": fired_today, "due_today": bool(due),
             "today_reading": today, "last5": rows, "open": open_,
             "regime_today": {b: bucket_label(b, reg.at[last, b]) for b in e.get("regimes", [])}}
 
 
-def _today_reason(series: str, last: pd.Timestamp) -> str:
+def _today_condition(c: history_test.Cases, cond: dict, last: pd.Timestamp, first_prints, today_sizes) -> dict:
+    """One condition's reading at the last close. A surprise released today takes the pack's size (`today_sizes`:
+    series -> the pack's surprises item) as `value`, with the stored first prints' reading as `board_value` and
+    `sides_differ` when the two fall on opposite sides of the threshold; with no pack item it is the stored
+    reading (`source` says which)."""
+    s = c.res.series(cond["series"]).reindex(c.panel.dates)
+    val = s.iloc[-1]
+    own = None if pd.isna(val) else round(float(val), 6)
+    out = {"series": cond["series"], "value": own,
+           "reason": None if own is not None else _today_reason(cond["series"], last, first_prints,
+                                                                c.panel.dates[-2] if len(c.panel.dates) > 1 else None),
+           "carried_from": _carried_from(c.panel, cond["series"]) if own is not None else None}
+    kind, _, sid = cond["series"].partition(":")
+    if kind != "surprise":
+        return out
+    item = (today_sizes or {}).get(sid)
+    if item is None:
+        return out | {"source": "stored first prints", "board_value": own, "sides_differ": False}
+    v = item.get("size")
+    v = None if v is None else float(v)
+    return out | {"value": v, "reason": None if v is not None else surprises.size_reason(item.get("n_history"),
+                                                                                         item.get("typical")),
+                  "carried_from": None, "source": "pack", "board_value": own,
+                  "sides_differ": bool(v is not None and own is not None
+                                       and _meets(v, cond["op"], cond["value"]) != _meets(own, cond["op"], cond["value"]))}
+
+
+def _landed_today(fp: pd.DataFrame | None, prev: pd.Timestamp, last: pd.Timestamp) -> pd.Timestamp | None:
+    """The release day of a first print the resolver lands on the session `last` (the first session on or after its
+    release day, within 4 days: released after the session before, `prev`), or None."""
+    if fp is None or fp.empty:
+        return None
+    rel = pd.to_datetime(fp["released"]).dt.normalize()
+    rel = rel[(rel > prev) & (rel <= last) & ((last - rel).dt.days <= 4)]
+    return rel.max() if len(rel) else None
+
+
+def _no_size_reason(fp: pd.DataFrame, sid: str, day: pd.Timestamp) -> str:
+    """Why the stored first prints give the release on `day` no size, scored as surprises.sizes scores it (the
+    8 years before)."""
+    fp = fp.assign(released=pd.to_datetime(fp["released"]).dt.normalize())
+    fp = fp[(fp["released"] > day - pd.DateOffset(years=surprises.YEARS)) & (fp["released"] <= day)]
+    sc = surprises.score(fp.sort_values("released", kind="stable").reset_index(drop=True), day,
+                         surprises.SERIES_STAT.get(sid, "level"))
+    return surprises.size_reason(sc.get("n_history"), sc.get("typical"))
+
+
+def _today_reason(series: str, last: pd.Timestamp, first_prints=None, prev: pd.Timestamp | None = None) -> str:
     """Why a condition has no value at the last close. A FRED series the job fetches for the boards only
     (DFII10, SAHMREALTIME) may be missing without the day being incomplete, so the board says so."""
     if series.startswith("surprise:"):
-        return "no release today"
+        sid = series.partition(":")[2]
+        fp = (first_prints or {}).get(sid)
+        day = _landed_today(fp, prev, last) if prev is not None else None
+        # Released today with no size: the stored first prints hold too few earlier surprises, or their typical one
+        # is 0 (never "no first print": the print is there, the planner, 2026-12-03).
+        return "no release today" if day is None else _no_size_reason(fp, sid, day)
     sid = series.split(":", 1)[1] if ":" in series else series
     if series.split(":", 1)[0].startswith("macro") and sid in BOARD_ONLY_MACRO:
         return f"{sid} has no value stored for {last.date()} (fetched for the boards only; not published or not fetched)"
@@ -1039,6 +1122,8 @@ def _release_reason(spec: dict, sids: list[str], today: list[dict]) -> str:
         if r is None:
             return f"{surprises_title(sid)}: no reading stored for today"
         if r["value"] is None:                  # the card lists the release, so not "no release today"
+            if r.get("reason") and r["reason"] != "no release today":     # the print is there, with no size
+                return f"{surprises_title(sid)}: the surprise has no size ({r['reason']})"
             return f"{surprises_title(sid)}: no first print stored for today, so the surprise has no size"
         if not _meets(r["value"], cond["op"], cond["value"]):
             return (f"{surprises_title(sid)} surprise was {_short_of(r['value'], cond['op'], cond['value'])} typical "
@@ -1069,7 +1154,8 @@ def release_links(keys: list[str] | None, rows: list[dict], cur: list[dict], liv
             if any(c["series"].startswith("surprise:") and c["series"].partition(":")[2] in sids
                    for c in spec["conditions"]):
                 out.append({"claim": r["id"], "key": k, "fired": lv["fired"],
-                            "reason": None if lv["fired"] else _release_reason(spec, sids, lv["today"])})
+                            "reason": None if lv["fired"] else _release_reason(spec, sids, lv["today"]),
+                            "sides_differ": any(t.get("sides_differ") for t in lv["today"])})
     return out
 
 
@@ -1102,18 +1188,21 @@ def card_links(cards: list[dict] | None, rows: list[dict], live: dict) -> list[d
 
 def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labels=None,
           refused: dict[str, str] | None = None, stored: dict | None = None, cards: list[dict] | None = None,
-          releases: list[str] | None = None, release_error: str | None = None) -> dict:
+          releases: list[str] | None = None, release_error: str | None = None,
+          today_sizes: dict | None = None) -> dict:
     """The library_board document for the panel's last close. `refused` (id -> reason) lists the entries the
     freeze guard kept out of library_versions tonight; each appears once in `missing`, with that reason. `stored`
     is the stored version rows ({(id, version): row}); `cards` the day's pack cards, for card_links; `releases` the
     event_keys of the day's in-window releases, for release_links; `release_error` the exception type if they could
     not be read. A link list that cannot be built is null, with its `*_error` the exception type: [] means looked
-    and found none, null could not look; a reading aid never costs the night its board (the planner, 2026-12-03)."""
+    and found none, null could not look; a reading aid never costs the night its board (the planner, 2026-12-03).
+    `today_sizes` (pack_sizes_today) is the day's pack's surprises items released at the last close, by series:
+    today's reading of a surprise condition is the pack's size (TODAY_SIZE_NOTE)."""
     cur = current(entries)
     reg = regimes(p)
     live: dict = {}
     rows = [entry_board(e, entries, p, reg, first_prints, labels, (stored or {}).get((e["id"], int(e["version"]))),
-                        live) for e in cur]
+                        live, today_sizes) for e in cur]
     scored = [r for r in rows if r["kind"] == "forward" and r["error"] is None]
     linked = [r for r in rows if r["id"] not in (refused or {})]
     # Only the claims with a frozen history are tested (the planner, 2026-12-02): an entry in `refused` has none
@@ -1131,7 +1220,7 @@ def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labe
             "evidence_rubric": {"history": EVIDENCE_HISTORY, "since_added": EVIDENCE_SINCE, "joiner": EVIDENCE_JOINER,
                                 "text": EVIDENCE_TEXT, "watch_text": WATCH_TEXT},
             "interval_note": INTERVAL_NOTE, "base_rate_note": BASE_RATE_NOTE,
-            "links_note": LINKS_NOTE,
+            "links_note": LINKS_NOTE, "today_size_note": TODAY_SIZE_NOTE,
             **_links("card_links", lambda: card_links(cards, linked, live)),
             **_links("release_links", lambda: release_links(releases, linked, cur, live), release_error)}
 

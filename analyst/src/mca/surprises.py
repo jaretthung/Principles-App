@@ -148,6 +148,19 @@ def score(fp: pd.DataFrame, day: pd.Timestamp, stat: str) -> dict:
             "size": round(surprise / typical, 2) if typical else None, "n_history": len(past)}
 
 
+TYPICAL_ZERO = ("most earlier releases came in exactly as expected, so there is no typical surprise to measure this "
+                "one against")
+
+
+def size_reason(n_history: int | None, typical: float | None) -> str:
+    """Why a release scored by `score` has no size, in the reader's words (the planner, 2026-12-03): too few earlier
+    surprises, or a typical surprise of 0 (a level printed to one decimal that rarely moves)."""
+    n = int(n_history or 0)
+    if n < MIN_HISTORY:
+        return f"{n} earlier release{'' if n == 1 else 's'}, {MIN_HISTORY} needed"
+    return TYPICAL_ZERO if not typical else "no size"
+
+
 SERIES_STAT = {sid: stat for rels in RELEASES.values() for sid, _name, _units, stat in rels}
 
 

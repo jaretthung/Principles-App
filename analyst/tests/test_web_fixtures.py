@@ -272,7 +272,7 @@ def _check_library_links_error(committed, fresh, links):
 
 def _check_events_library(committed, fresh, events_day):
     """web/fixtures/events-day-library-synthetic.json: current, for the events day's date and pack_hash, and with
-    every link state the day page's principle lines draw (the planner, 2026-12-03): CPI with one claim fired and one
+    every link state the day page's principle lines draw (the planner, 2026-12-03): CPI with two claims fired and one
     not (with its reason), jobless claims fired, a link whose key has no event that day, statements for every linked
     claim, and the error twin. Each release the board reads today is sized as the pack's surprises item: one release,
     one size on the page."""

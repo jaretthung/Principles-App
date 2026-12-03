@@ -37,7 +37,8 @@ def _row(b, eid):
 # ---------------------------------------------------------------- library/1 is unchanged
 
 V2_BOARD = {"evidence_rubric", "interval_note", "base_rate_note", "links_note", "card_links", "card_links_error",
-            "release_links", "release_links_error"}
+            "release_links", "release_links_error", "today_size_note"}
+V2_TODAY_SURPRISE = {"source", "board_value", "sides_differ"}     # on a surprise condition's today_reading
 V2_FORWARD = {"history", "evidence", "funds"}
 V2_WATCH = {"evidence", "funds"}
 V2_SINCE = {"sample", "since", "ci50", "ci95", "outcomes", "quantiles"}
@@ -58,6 +59,11 @@ def test_every_library_1_number_is_unchanged(world):
         assert new <= set(r)
         for k in new:
             del r[k]
+        for t in r.get("today_reading") or []:
+            if t["series"].startswith("surprise:"):
+                assert V2_TODAY_SURPRISE <= set(t)
+                for k in V2_TODAY_SURPRISE:
+                    del t[k]
         sa = r.get("since_added")
         if sa:
             assert V2_SINCE <= set(sa)
@@ -308,7 +314,8 @@ def test_release_links_belong_to_the_day(links):
     got = [(x["key"], x["claim"], x["fired"]) for x in b["release_links"]]
     assert got == [("JOBLESS_CLAIMS", "claims_up_2y_down", True), ("CPI", "cpi_hot_2y_up", False),
                    ("CPI", "cpi_hot_spx_down", False)]
-    assert all(set(x) == {"claim", "key", "fired", "reason"} for x in b["release_links"])
+    assert all(set(x) == {"claim", "key", "fired", "reason", "sides_differ"} for x in b["release_links"])
+    assert not any(x["sides_differ"] for x in b["release_links"])
     reasons = {x["claim"]: x["reason"] for x in b["release_links"]}
     assert reasons["claims_up_2y_down"] is None
     assert re.fullmatch(r"Core CPI, m/m surprise was [+-]\d\.\d\d typical surprises; the claim needs 1 or more",
@@ -411,3 +418,118 @@ def test_the_release_keys_are_the_packs_event_keys_the_candidates_rule_allows():
     from mca.stats import candidates
     allowed = [e["event_key"] for e in candidates.in_window(pack) if not e.get("ticker")]
     assert boards.release_keys(pack) == allowed
+
+
+# ---------------------------------------------------------------- today's surprise size is the pack's
+
+
+def _today_board(world, size=None, item=None, fps=None):
+    """The links world's day: core CPI's first print sized about 0.55 by the stored first prints, and the pack's
+    surprises item for it (`size`, or `item` as given) as today_sizes."""
+    p, base_fps, entries, stored = world
+    fps = base_fps if fps is None else fps
+    day = p.dates[-1]
+    cpi = fps["CPILFESL"]
+    fps = released_today(fps, p, "CPILFESL", float(cpi[cpi["released"] < day]["value"].tail(3).mean()) + 0.05)
+    it = item if item is not None else {"series": "CPILFESL", "released": str(day.date()), "size": size,
+                                        "n_history": 40, "typical": 0.09}
+    cards = [{"id": "synthetic-spy", "ticker": "SPY", "cause_candidates": {"items": [], "more": 0}}]
+    return day, fps, library.board(entries, p, "s" * 64, fps, stored=stored, cards=cards, releases=["CPI"],
+                                   today_sizes={"CPILFESL": it})
+
+
+def _cpi_reading(b, eid="cpi_hot_spx_down"):
+    return next(t for t in _row(b, eid)["today_reading"] if t["series"] == "surprise:CPILFESL")
+
+
+def test_todays_surprise_is_sized_as_the_pack_sized_it(world):
+    """The planner (2026-12-03): one release, one size on the page. The pack's size decides today's firing, the
+    release link and the number in its reason; the stored first prints' reading is kept beside it (board_value), and
+    a condition whose two readings fall on opposite sides of the threshold says so (sides_differ). The case lists
+    are not touched: the board's own reading of the day stays on the stored first prints."""
+    day, _fps, plain = _today_board(world, size=0.3)
+    t = _cpi_reading(plain)
+    assert (t["value"], t["source"], t["sides_differ"]) == (0.3, "pack", False)
+    assert 0.5 < t["board_value"] < 1                                   # the stored prints' own reading, kept
+    links = {x["claim"]: x for x in plain["release_links"]}
+    assert links["cpi_hot_spx_down"]["reason"] == (
+        "Core CPI, m/m surprise was +0.30 typical surprises; the claim needs 1 or more")
+    assert plain["today_size_note"] == library.TODAY_SIZE_NOTE
+
+    _, _, hot = _today_board(world, size=1.5)
+    t = _cpi_reading(hot)
+    assert (t["value"], t["source"], t["sides_differ"]) == (1.5, "pack", True)
+    assert t["board_value"] == _cpi_reading(plain)["board_value"]
+    links = {x["claim"]: x for x in hot["release_links"]}
+    assert all(links[c]["fired"] and links[c]["reason"] is None and links[c]["sides_differ"]
+               for c in ("cpi_hot_2y_up", "cpi_hot_spx_down"))
+    assert {"cpi_hot_2y_up", "cpi_hot_spx_down"} <= set(hot["triggered"])
+    assert _row(hot, "cpi_hot_spx_down")["triggered_today"] is True
+    # The card whose ticker is the claim's target opens today, as the firing does.
+    spy = [x for x in hot["card_links"] if x["claim"] == "cpi_hot_spx_down"]
+    assert spy == [{"card": "synthetic-spy", "claim": "cpi_hot_spx_down", "via": "target", "key": "SPY",
+                    "fired": True, "opened": str(day.date())}]
+    assert not [x for x in plain["card_links"] if x["claim"] == "cpi_hot_spx_down" and x["opened"] == str(day.date())]
+    # The case lists stay on the stored first prints: since_added and history are the same on both boards.
+    for eid in ("cpi_hot_2y_up", "cpi_hot_spx_down"):
+        assert _row(hot, eid)["since_added"] == _row(plain, eid)["since_added"]
+        assert _row(hot, eid)["history"] == _row(plain, eid)["history"]
+
+
+def test_a_release_with_no_size_says_why_never_no_first_print(world):
+    """A pack item with no size carries the reader's reason (typical 0, or too few earlier releases), and so does a
+    release the stored first prints cannot size; "no first print stored for today" is only for a release with none
+    (the planner, 2026-12-03)."""
+    from mca import surprises
+
+    day, _fps, b = _today_board(world, item={"series": "CPILFESL", "released": "x", "size": None, "n_history": 40,
+                                             "typical": 0.0})
+    t = _cpi_reading(b)
+    assert (t["value"], t["reason"]) == (None, surprises.TYPICAL_ZERO)
+    links = {x["claim"]: x for x in b["release_links"]}
+    assert links["cpi_hot_2y_up"]["reason"] == f"Core CPI, m/m: the surprise has no size ({surprises.TYPICAL_ZERO})"
+
+    # The stored first prints hold 8 earlier prints (5 earlier surprises): released today, with no size.
+    p, fps, entries, stored = world
+    cpi = fps["CPILFESL"]
+    short = dict(fps, CPILFESL=cpi[cpi["released"] < day].tail(8).reset_index(drop=True))
+    short = released_today(short, p, "CPILFESL", 0.3)
+    b = library.board(entries, p, "s" * 64, short, stored=stored, releases=["CPI"])
+    t = _cpi_reading(b)
+    assert (t["value"], t["source"], t["reason"]) == (None, "stored first prints", "5 earlier releases, 12 needed")
+    links = {x["claim"]: x for x in b["release_links"]}
+    assert links["cpi_hot_2y_up"]["reason"] == "Core CPI, m/m: the surprise has no size (5 earlier releases, 12 needed)"
+    # No print today at all: as before.
+    b = library.board(entries, p, "s" * 64, fps, stored=stored, releases=["CPI"])
+    assert _cpi_reading(b)["reason"] == "no release today"
+    assert {x["claim"]: x for x in b["release_links"]}["cpi_hot_2y_up"]["reason"] == (
+        "Core CPI, m/m: no first print stored for today, so the surprise has no size")
+
+
+def test_size_reason_in_the_readers_words():
+    from mca import surprises
+
+    assert surprises.size_reason(1, None) == "1 earlier release, 12 needed"
+    assert surprises.size_reason(0, None) == "0 earlier releases, 12 needed"
+    assert surprises.size_reason(11, 0.2) == "11 earlier releases, 12 needed"
+    assert surprises.size_reason(40, 0.0) == surprises.TYPICAL_ZERO
+
+
+def test_each_night_logs_both_sizes_of_every_release(world):
+    """One line per series released today: the pack's size and the stored first prints', with the gap (the planner,
+    2026-12-03: measured from the live rows over a few weeks)."""
+    day, fps, b = _today_board(world, size=1.5)
+    board_value = _cpi_reading(b)["board_value"]
+    (line,) = library.size_pairs({"CPILFESL": {"size": 1.5}}, fps, day)
+    assert line == f"surprise CPILFESL: pack 1.5, stored first prints {board_value}, gap {board_value - 1.5:+.2f}"
+    assert library.size_pairs({"CPILFESL": {"size": None}}, fps, day) == [
+        f"surprise CPILFESL: pack None, stored first prints {board_value}"]
+    assert library.size_pairs({"PPIFIS": {"size": 0.4}}, fps, day) == [
+        "surprise PPIFIS: pack 0.4, stored first prints None"]
+
+
+def test_pack_sizes_today_reads_the_days_items_only():
+    pack = {"surprises": {"items": [{"series": "ICSA", "released": "2026-12-03", "size": 2.0},
+                                    {"series": "CPILFESL", "released": "2026-12-02", "size": 1.0}]}}
+    assert library.pack_sizes_today(pack, "2026-12-03") == {"ICSA": pack["surprises"]["items"][0]}
+    assert library.pack_sizes_today({}, "2026-12-03") == {}

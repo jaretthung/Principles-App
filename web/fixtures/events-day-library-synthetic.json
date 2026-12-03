@@ -1,6 +1,6 @@
 {
  "synthetic": true,
- "note": "Synthetic market (`added` moved to 2022-06-30) cut at the events day, for the principle lines on that day (events-day-synthetic.json: same date and pack_hash). Built by library.version_row and library.board (real code). Hand-set: the release keys (the events pack's events_today is empty, so they are its event_explainers releases in order, plus RETAIL_SALES, which has no event that day); the board's first prints for the day, each set so the board's size equals the pack's surprises item (initial claims, core CPI and payrolls: the same number on the page from both); and cpi_very_hot_2y_up, a claim in this file's library only (core CPI at 5 or more), so two CPI claims fire and one does not. Case links_error: the same board when the release keys could not be read. Nothing here describes real markets.",
+ "note": "Synthetic market (`added` moved to 2022-06-30) cut at the events day, for the principle lines on that day (events-day-synthetic.json: same date and pack_hash). Built by library.version_row and library.board (real code). Hand-set: the release keys (the events pack's events_today is empty, so they are its event_explainers releases in order, plus RETAIL_SALES, which has no event that day); the board's first prints for the day, each set so the board's size equals the pack's surprises item (initial claims, core CPI and payrolls: the same number on the page from both), and the pack's surprises items passed as today's sizes (their own release dates are the explainer day's); and cpi_very_hot_2y_up, a claim in this file's library only (core CPI at 5 or more), so two CPI claims fire and one does not. Case links_error: the same board when the release keys could not be read. Nothing here describes real markets.",
  "release_keys": [
   "CPI",
   "JOBS",
@@ -4703,7 +4703,10 @@
         "series": "surprise:CPILFESL",
         "value": 4.19,
         "reason": null,
-        "carried_from": null
+        "carried_from": null,
+        "source": "pack",
+        "board_value": 4.19,
+        "sides_differ": false
        }
       ],
       "last5": [
@@ -5342,7 +5345,10 @@
         "series": "surprise:CPILFESL",
         "value": 4.19,
         "reason": null,
-        "carried_from": null
+        "carried_from": null,
+        "source": "pack",
+        "board_value": 4.19,
+        "sides_differ": false
        }
       ],
       "last5": [
@@ -5969,7 +5975,10 @@
         "series": "surprise:PAYEMS",
         "value": 2.98,
         "reason": null,
-        "carried_from": null
+        "carried_from": null,
+        "source": "pack",
+        "board_value": 2.98,
+        "sides_differ": false
        }
       ],
       "last5": [
@@ -6596,7 +6605,10 @@
         "series": "surprise:PAYEMS",
         "value": 2.98,
         "reason": null,
-        "carried_from": null
+        "carried_from": null,
+        "source": "pack",
+        "board_value": 2.98,
+        "sides_differ": false
        }
       ],
       "last5": [
@@ -7221,7 +7233,10 @@
         "series": "surprise:ICSA",
         "value": 8.51,
         "reason": null,
-        "carried_from": null
+        "carried_from": null,
+        "source": "pack",
+        "board_value": 8.51,
+        "sides_differ": false
        }
       ],
       "last5": [
@@ -7848,7 +7863,10 @@
         "series": "surprise:RSAFS",
         "value": null,
         "reason": "no release today",
-        "carried_from": null
+        "carried_from": null,
+        "source": "stored first prints",
+        "board_value": null,
+        "sides_differ": false
        }
       ],
       "last5": [
@@ -17540,7 +17558,10 @@
         "series": "surprise:CPILFESL",
         "value": 4.19,
         "reason": null,
-        "carried_from": null
+        "carried_from": null,
+        "source": "pack",
+        "board_value": 4.19,
+        "sides_differ": false
        }
       ],
       "last5": [],
@@ -17617,6 +17638,7 @@
     "interval_note": "Ranges are Wilson intervals for the hit rate: 50% and 95%. They assume cases are independent; windows do not overlap, but market conditions come in runs, so the true uncertainty is wider.",
     "base_rate_note": "Base rate: in the same sample as the hit rate, the share of days on which the target moved the claimed way over a window of the same length and start as a case, whether or not the claim fired. The days are those its base label names (every release day for a surprise claim, else every session on which each condition series has a value) whose window has closed with a known outcome: up to the day the claim was added for history, after it for since added. These windows overlap one another, so the base rate is given without a range.",
     "links_note": "card_links ties a card to a principle only through the card's own ticker: the claim's target (via target) or a fund its condition reads (via condition). A release belongs to the day, not to a card, so the principles a release tests are in release_links, keyed by the release's event_key, never in card_links.",
+    "today_size_note": "Today's surprise sizes are the day's pack's (its surprise table, read on the release day): they decide triggered_today and release_links. The case lists and since_added size every release from the stored first prints; today_reading keeps that reading too (board_value), and sides_differ marks a condition whose two readings fall on opposite sides of its threshold, where today's firing and today's place in the case list can disagree. A reading with no source was decided by the stored first prints.",
     "card_links": [],
     "card_links_error": null,
     "release_links": [
@@ -17624,43 +17646,50 @@
       "claim": "cpi_hot_2y_up",
       "key": "CPI",
       "fired": true,
-      "reason": null
+      "reason": null,
+      "sides_differ": false
      },
      {
       "claim": "cpi_hot_spx_down",
       "key": "CPI",
       "fired": true,
-      "reason": null
+      "reason": null,
+      "sides_differ": false
      },
      {
       "claim": "cpi_very_hot_2y_up",
       "key": "CPI",
       "fired": false,
-      "reason": "Core CPI, m/m surprise was +4.19 typical surprises; the claim needs 5 or more"
+      "reason": "Core CPI, m/m surprise was +4.19 typical surprises; the claim needs 5 or more",
+      "sides_differ": false
      },
      {
       "claim": "payrolls_strong_2y_up",
       "key": "JOBS",
       "fired": true,
-      "reason": null
+      "reason": null,
+      "sides_differ": false
      },
      {
       "claim": "payrolls_strong_spx",
       "key": "JOBS",
       "fired": true,
-      "reason": null
+      "reason": null,
+      "sides_differ": false
      },
      {
       "claim": "claims_up_2y_down",
       "key": "JOBLESS_CLAIMS",
       "fired": true,
-      "reason": null
+      "reason": null,
+      "sides_differ": false
      },
      {
       "claim": "retail_weak_xly_under",
       "key": "RETAIL_SALES",
       "fired": false,
-      "reason": "Retail sales, m/m: no first print stored for today, so the surprise has no size"
+      "reason": "Retail sales, m/m: no first print stored for today, so the surprise has no size",
+      "sides_differ": false
      }
     ],
     "release_links_error": null
@@ -18255,7 +18284,10 @@
         "series": "surprise:CPILFESL",
         "value": 4.19,
         "reason": null,
-        "carried_from": null
+        "carried_from": null,
+        "source": "pack",
+        "board_value": 4.19,
+        "sides_differ": false
        }
       ],
       "last5": [
@@ -18894,7 +18926,10 @@
         "series": "surprise:CPILFESL",
         "value": 4.19,
         "reason": null,
-        "carried_from": null
+        "carried_from": null,
+        "source": "pack",
+        "board_value": 4.19,
+        "sides_differ": false
        }
       ],
       "last5": [
@@ -19521,7 +19556,10 @@
         "series": "surprise:PAYEMS",
         "value": 2.98,
         "reason": null,
-        "carried_from": null
+        "carried_from": null,
+        "source": "pack",
+        "board_value": 2.98,
+        "sides_differ": false
        }
       ],
       "last5": [
@@ -20148,7 +20186,10 @@
         "series": "surprise:PAYEMS",
         "value": 2.98,
         "reason": null,
-        "carried_from": null
+        "carried_from": null,
+        "source": "pack",
+        "board_value": 2.98,
+        "sides_differ": false
        }
       ],
       "last5": [
@@ -20773,7 +20814,10 @@
         "series": "surprise:ICSA",
         "value": 8.51,
         "reason": null,
-        "carried_from": null
+        "carried_from": null,
+        "source": "pack",
+        "board_value": 8.51,
+        "sides_differ": false
        }
       ],
       "last5": [
@@ -21400,7 +21444,10 @@
         "series": "surprise:RSAFS",
         "value": null,
         "reason": "no release today",
-        "carried_from": null
+        "carried_from": null,
+        "source": "stored first prints",
+        "board_value": null,
+        "sides_differ": false
        }
       ],
       "last5": [
@@ -31092,7 +31139,10 @@
         "series": "surprise:CPILFESL",
         "value": 4.19,
         "reason": null,
-        "carried_from": null
+        "carried_from": null,
+        "source": "pack",
+        "board_value": 4.19,
+        "sides_differ": false
        }
       ],
       "last5": [],
@@ -31169,6 +31219,7 @@
     "interval_note": "Ranges are Wilson intervals for the hit rate: 50% and 95%. They assume cases are independent; windows do not overlap, but market conditions come in runs, so the true uncertainty is wider.",
     "base_rate_note": "Base rate: in the same sample as the hit rate, the share of days on which the target moved the claimed way over a window of the same length and start as a case, whether or not the claim fired. The days are those its base label names (every release day for a surprise claim, else every session on which each condition series has a value) whose window has closed with a known outcome: up to the day the claim was added for history, after it for since added. These windows overlap one another, so the base rate is given without a range.",
     "links_note": "card_links ties a card to a principle only through the card's own ticker: the claim's target (via target) or a fund its condition reads (via condition). A release belongs to the day, not to a card, so the principles a release tests are in release_links, keyed by the release's event_key, never in card_links.",
+    "today_size_note": "Today's surprise sizes are the day's pack's (its surprise table, read on the release day): they decide triggered_today and release_links. The case lists and since_added size every release from the stored first prints; today_reading keeps that reading too (board_value), and sides_differ marks a condition whose two readings fall on opposite sides of its threshold, where today's firing and today's place in the case list can disagree. A reading with no source was decided by the stored first prints.",
     "card_links": [],
     "card_links_error": null,
     "release_links": null,

@@ -130,8 +130,14 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
         # The links are a reading aid: one that cannot be built is null on the board, with its type in *_error, and is
         # flagged here; the board is still written (the planner, 2026-12-03).
         releases = part("release links", lambda: release_keys(pack))
+        # Today's surprise sizes are the pack's (the planner, 2026-12-03); if they cannot be read, the stored first
+        # prints' are used and the night is flagged.
+        today_sizes = part("surprise sizes", lambda: library.pack_sizes_today(pack, day)) or {}
         b = library.board(library.load(), panel.asof(asof), h, fps, refused=refused, stored=stored,
-                          cards=pack.get("cards"), releases=releases, release_error=failed.get("release links"))
+                          cards=pack.get("cards"), releases=releases, release_error=failed.get("release links"),
+                          today_sizes=today_sizes)
+        for line in part("surprise sizes", lambda: library.size_pairs(today_sizes, fps, asof)) or []:
+            log_fn(f"boards {day} {line}")
         for name, key in (("card links", "card_links_error"), ("release links", "release_links_error")):
             if b[key] and name not in failed:
                 log_fn(f"boards {day} {name}: failed: {b[key]}")

@@ -185,8 +185,13 @@ def events_day_library(ev: dict) -> dict:
     keys = [i["event_key"] for i in pack["event_explainers"]["items"] if i["kind"] in ("release", "fomc")]
     keys.append(NO_EVENT_KEY)
 
+    # Today's sizes are the pack's items (library.pack_sizes_today on a live night; here hand-set as today's, since the
+    # explainer day's items carry their own synthetic release dates).
+    today_sizes = {it["series"]: it for it in pack["surprises"]["items"]}
+
     def row(case: str, **kw) -> dict:
-        board = library.board(entries, at, ev["pack_hash"], board_fps, stored=stored, cards=pack.get("cards"), **kw)
+        board = library.board(entries, at, ev["pack_hash"], board_fps, stored=stored, cards=pack.get("cards"),
+                              today_sizes=today_sizes, **kw)
         return {"case": case, "date": ev["date"], "pack_hash": ev["pack_hash"], "version": library.VERSION,
                 "board": board, "computed_at": f"{ev['date']}T22:41:07Z"}
 
@@ -197,7 +202,8 @@ def events_day_library(ev: dict) -> dict:
                     "pack's events_today is empty, so they are its event_explainers releases in order, plus "
                     f"{NO_EVENT_KEY}, which has no event that day); the board's first prints for the day, each set so "
                     "the board's size equals the pack's surprises item (initial claims, core CPI and payrolls: "
-                    "the same number on the page from both); and "
+                    "the same number on the page from both), and the pack's surprises items passed as today's sizes "
+                    "(their own release dates are the explainer day's); and "
                     f"{HIGH_CPI}, a claim in this file's library only (core CPI at {HIGH_CPI_BAR:g} or more), so two "
                     "CPI claims fire and one does not. Case links_error: the same board when the release keys could "
                     "not be read. Nothing here describes real markets.",
