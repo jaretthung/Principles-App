@@ -107,6 +107,20 @@ describe("Markets today rows", () => {
     expect(stripRow(row({ id: "EFA", name: "Developed markets (EFA)" }), "2024-12-02").short).toBe("Developed markets (EFA)");
   });
 
+  it("reads display/1 and display/2 alike: the version is not checked, and `short` is optional in either", () => {
+    const glanceRows = pack.display.glance.rows;
+    // display/1, as stored for 2026-12-02: no `short`, so the fixed table names the rows.
+    const v1 = marketStrip({ display: { version: "display/1", glance: { rows: glanceRows.map(({ short: _s, ...r }) => r) } } }, DAY)!;
+    expect(v1.map((r) => r.short)).toEqual(Object.values(SHORT_NAMES));
+    // display/2 adds `short` to each row, which wins over the table; a row without one still falls back.
+    const v2rows = glanceRows.map((r, i) => (i === 0 ? { ...r, short: undefined } : { ...r, short: `${SHORT_NAMES[r.id as string]} (pack)` }));
+    const v2 = marketStrip({ display: { version: "display/2", glance: { rows: v2rows } } }, DAY)!;
+    expect(v2[0]!.short).toBe("S&P 500");
+    expect(v2[1]!.short).toBe("Nasdaq 100 (pack)");
+    // Everything but the name is the same either way.
+    expect(v2.map(({ short: _s, ...r }) => r)).toEqual(v1.map(({ short: _s, ...r }) => r));
+  });
+
   it("a pack without display.glance, or with no rows, has no strip", () => {
     expect(marketStrip({}, DAY)).toBeNull();
     expect(marketStrip({ display: { glance: { rows: [] } } }, DAY)).toBeNull();
