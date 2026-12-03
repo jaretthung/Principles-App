@@ -126,10 +126,11 @@ DETAIL_MAX = 300
 
 def _check(rule: str, where: str, detail: str) -> dict:
     """One failed check, each field on one line (no line break, so a quoted sentence or a model-typed id cannot start
-    a log line of its own: a GitHub workflow command reads only at the start of a line) and cut: the detail to
-    DETAIL_MAX characters."""
+    a log line of its own: a "::command::" reads only at the start of a line, and each printed line starts with text
+    code wrote), with "##[" broken to "## [" (the runner reads its older "##[command]" form anywhere in a line), and
+    cut: the detail to DETAIL_MAX characters."""
     def line(x, n):
-        one = " ".join(str(x).split())
+        one = " ".join(str(x).split()).replace("##[", "## [")   # the runner's older ##[command] form, read anywhere
         return one if len(one) <= n else one[:n - 1] + "…"
 
     return {"rule": line(rule, 60), "where": line(where, 120), "detail": line(detail, DETAIL_MAX)}

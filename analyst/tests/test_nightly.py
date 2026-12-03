@@ -262,7 +262,7 @@ def test_why_a_draft_was_refused_is_bounded_and_one_line_per_field():
     command), at most MAX_REFUSED checks per attempt and DETAIL_MAX characters per detail; a reply that was no
     draft says so (rule "reply"); the schema's stripped constraints (rule "schema"); the independent check's own
     entry (step "verify")."""
-    evil = "the sentence\n::error::was refused " + "x" * 400
+    evil = "the sentence\n::error::was refused ##[error]x ##[add-mask]y " + "x" * 400
     errs = [{"rule": "fact_frame", "where": f"cards.c{i}\n::warning::", "detail": evil} for i in range(25)]
     result = {"sent": True, "write": {
         "attempts": [{"problems": ["the reply is not JSON (Expecting value: line 1 column 1 (char 0)); stop_reason end_turn"],
@@ -280,7 +280,8 @@ def test_why_a_draft_was_refused_is_bounded_and_one_line_per_field():
             assert all("\n" not in v and "\r" not in v for v in e.values())
             assert len(e["detail"]) <= nightly.DETAIL_MAX
     lines = nightly.refused_lines({"refused": got})
-    assert not any(x.startswith("::") for x in lines)
+    assert not any(x.lstrip().startswith("::") or "##[" in x for x in lines)
+    assert "## [error]x ## [add-mask]y" in got[1]["errors"][1]["detail"]
     assert lines[0] == "attempt 1 refused by the checks: 1 failed"
     assert f"  and {26 - nightly.MAX_REFUSED} more" in lines
     assert "attempt 2 refused by the independent check: 1 failed" in lines

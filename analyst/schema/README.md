@@ -445,9 +445,10 @@ from `../fixtures/` after reading it.
    reply that was no draft (declined, not JSON) rule "reply"; then, when the
    independent check failed a brief the validator passed, one with
    `step: "verify"` and its errors. At most 20 checks per attempt (`more`
-   counts the rest); each field on one line, a detail at most 300
-   characters. Nothing of the draft beyond what a check's own detail quotes.
-   The write step prints the same, one line per attempt and one per check.
+   counts the rest); each field on one line, with "##[" written "## ["
+   (log commands), a detail at most 300 characters. Nothing of the draft
+   beyond what a check's own detail quotes. The write step prints the same,
+   one line per attempt and one per check.
 
 10. **What a z measures; under-the-surface facts.** The pack gains fields;
    a stored pack without them has no fact that needs them.
