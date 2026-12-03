@@ -42,10 +42,9 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
   const releases = items.some((e) => e.status === "pass" && e.kind === "release");
   const linesOf = (e: (typeof items)[number]) =>
     links.state === "links" && rowState(e) !== "withheld" ? links.byKey.get(e.event_key) ?? [] : [];
-  // The board's today-size rule, once on the page: under the first release, in the band's order, whose line says
-  // today's figure decided.
+  // The board's today-size rule, once in each release's gate whose line says today's figure decided: each gate opens on
+  // its own, so a reader who opens only one of them still finds the rule beside its line.
   const sizeText = links.state === "links" ? links.sizeText : null;
-  const sizeAt = sizeText ? items.find((e) => linesOf(e).some((l) => l.sides))?.id ?? null : null;
   return (
     <section className="events-band" aria-labelledby="events-title" data-testid="events-band">
       <div className="events-band__head">
@@ -83,7 +82,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
                 <OneLine e={e} r={r} />
               )}
               {lines.length > 0 && (
-                <Principles date={date} eventKey={e.event_key} lines={lines} sizeText={e.id === sizeAt ? sizeText : null} />
+                <Principles date={date} eventKey={e.event_key} lines={lines} sizeText={lines.some((l) => l.sides) ? sizeText : null} />
               )}
             </li>
           );

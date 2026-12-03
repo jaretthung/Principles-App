@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import sides from "../../fixtures/library-links-sides-synthetic.json" with { type: "json" };
+import { num } from "../../lib/format";
 
 // The principles page with the build session's links board (fixtures/library-links-synthetic.json, served on 3111
 // by MCA_LIBRARY_SAMPLE=links; made-up cards and releases, 2025-06-30, a day with no brief), and its twin that could
@@ -155,8 +156,8 @@ const CPI_READING = (() => {
   const e = (sides.library_board.entries as { id: string; today_reading?: { label: string; value: number; board_value: number }[] }[])
     .find((x) => x.id === "cpi_hot_2y_up")!;
   const r = e.today_reading![0]!;
-  return `At this close, ${r.label}: ${r.value.toFixed(2)} — today’s figure, which decided. `
-    + `The stored history reads ${r.board_value.toFixed(2)}, on the other side of the threshold.`;
+  return `At this close, ${r.label}: ${num(r.value, 2)} — today’s figure, which decided. `
+    + `The stored history reads ${num(r.board_value, 2)}, on the other side of the threshold.`;
 })();
 
 test("today's figure decided: said on each such line, and the board's rule once in each view", async ({ page }) => {

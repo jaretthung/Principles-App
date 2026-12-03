@@ -2310,6 +2310,19 @@ html[data-hide-why] [data-why-card]:not([data-revealed]) { display: none; }
 .sens__how > summary { cursor: pointer; color: var(--accent); min-height: 24px; }
 .sens__how > summary::marker { color: var(--accent); }
 .sens__how[open] > summary { margin-bottom: var(--space-1); }
+/* "How unusual": the stored count, its return under it in secondary ink. No colour by sign or by size: the board
+   stores no cut-off, so nothing here marks a move as unusual; the count says it. */
+.funds td.unusual { color: var(--ink); }
+.unusual__ret { display: block; font-size: var(--step--1); color: var(--ink-2); }
+.funds td.unusual:is([data-state="stale"], [data-state="na"]) { color: var(--ink-2); }
+/* The 60-session line: one ink, its own scale, the last close dotted. Desktop only: on a phone the column is not drawn. */
+.funds th.funds__spark { min-width: 7.5rem; }
+.funds td.funds__spark { padding-top: var(--space-1); padding-bottom: var(--space-1); vertical-align: middle; }
+.spark { display: block; overflow: visible; }
+.spark path { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark circle { fill: var(--ink); }
+.funds__spark[data-stale] .spark path { stroke: var(--ink-2); stroke-dasharray: 3 2; }
+.funds__spark[data-stale] .spark circle { fill: var(--ink-2); }
 /* On a phone both tables fit the screen: no sideways scroll. Names and figures step down a size, headers may
    wrap, the Returns table's unit moves into its header, and the gaps between columns tighten. */
 .funds__unit--narrow { display: none; }
@@ -2324,6 +2337,7 @@ html[data-hide-why] [data-why-card]:not([data-revealed]) { display: none; }
   .funds :is(th, td):not(:last-child) { padding-right: 0; }
   .funds--sens .sens__few { white-space: normal; }
   .funds__unit--narrow { display: block; }
+  .funds__spark, .funds__spark-note { display: none; }
   /* Off screen but still read: the same rule as .visually-hidden. */
   .funds__u { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }

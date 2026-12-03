@@ -34,10 +34,10 @@ const B = (() => {
   return b;
 })();
 
-async function page(board: unknown) {
+async function page(board: unknown, sp: Record<string, string> = {}) {
   read.board = board;
   const { default: IndustriesPage } = await import("@/app/industries/page");
-  return renderToStaticMarkup(await IndustriesPage({ searchParams: Promise.resolve({}) }));
+  return renderToStaticMarkup(await IndustriesPage({ searchParams: Promise.resolve(sp) }));
 }
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
@@ -102,8 +102,10 @@ describe("industries: which sensitivities are grey, by the board's version", () 
     expect(greyRule(v3)).toEqual({ kind: "flag" });
     expect(greyRule(A as unknown as IndustryBoard)).toEqual({ kind: "r2", below: 0.02 });
     expect(greyRule(v1)).toEqual({ kind: "legacy" });
+    // industries/4 keeps /3's flag, field and meaning alike; a version past it stays neutral until taught.
+    expect(greyRule({ ...v3, version: "industries/4" })).toEqual({ kind: "flag" });
     expect(warn).not.toHaveBeenCalled();
-    expect(greyRule({ ...v3, version: "industries/4" })).toEqual({ kind: "unknown", version: "industries/4" });
+    expect(greyRule({ ...v3, version: "industries/5" })).toEqual({ kind: "unknown", version: "industries/5" });
     expect(greyRule({ ...(A as unknown as IndustryBoard), r2_negligible_below: null }).kind).toBe("unknown");
     expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();
@@ -170,6 +172,22 @@ describe("industries: which sensitivities are grey, by the board's version", () 
     expect(t).not.toContain("are faint");
   });
 
+  it("industries/4: the same flag, the same words, and the Returns table's line and How unusual view as on /3", async () => {
+    const v4 = { ...v3, version: "industries/4" };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const out = await page(v4);
+    const all = cells(v4, "w250");
+    expect(count(out, 'data-state="grey"')).toBe(all.filter((s) => s?.beta_within_2se === true).length);
+    expect(count(out, 'data-state="clear"')).toBe(all.filter((s) => s?.beta_within_2se === false).length);
+    expect(text(out)).toContain("A figure is grey when it lies within two standard errors of zero.");
+    expect(text(out)).not.toContain("How these figures are marked is not available");
+    expect(out.match(/data-testid="fund-spark"/g)).toHaveLength(v4.funds.length);
+    const unusual = await page(v4, { view: "unusual" });
+    expect(unusual).toContain('data-view="unusual"');
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it("industries/2: grey under the board's own r² threshold, said as a percent, and nothing said about noise", async () => {
     const t = text(await page(A));
     expect(t).toContain("Grey figures are those where the driver explains under 2% of the fund’s daily moves over this window.");
@@ -188,12 +206,12 @@ describe("industries: which sensitivities are grey, by the board's version", () 
 
   it("an unknown version: the neutral line, no grey, no colour, no legend, and a server warning", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const html = await page({ ...v3, version: "industries/9" });
+    const html = await page({ ...v3, version: "industries/5" });
     expect(text(html)).toContain("How these figures are marked is not available for this board.");
     expect(html).not.toMatch(/data-state="(grey|clear|faint)"/);
     expect(html).not.toMatch(/class="n sens"[^>]*data-sign/);
     expect(html).not.toContain('data-testid="sens-legend"');
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("industries/9"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("industries/5"));
     warn.mockRestore();
   });
 
