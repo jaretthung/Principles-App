@@ -560,7 +560,16 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
 - Fixtures: `web/fixtures/library.json` (the real-data sample; its pack has no cards and no in-window release, so both
   lists are []) and `web/fixtures/library-links-synthetic.json` (`mca.library_sample.links_example()`, made-up
   cards and prints, `synthetic: true`), which carries fired and not-fired target links, a condition link, and fired
-  and not-fired release links.
+  and not-fired release links. `web/fixtures/events-day-library-synthetic.json` (make_fixtures.events_day_library)
+  is the board for the events day (`events-day-synthetic.json`: same date and pack_hash) on the synthetic market cut
+  at that date, with its `library_versions`: CPI linked to two claims that fired and one that did not, jobless claims
+  and the jobs report's claims fired, and a link whose key (RETAIL_SALES) has no event that day; its second
+  row (`case: links_error`) is the same board with `release_links` null and `release_links_error` "KeyError".
+  Hand-set there: the release keys (that pack's `events_today` is empty, so they are its `event_explainers`
+  releases plus RETAIL_SALES), the board's first prints for the day (each set so the board's size equals the
+  pack's surprises item), and one claim in that file's library only (`cpi_very_hot_2y_up`, core CPI at 5 or more).
+  For a link whose key joins no event, the reason reads as if the release came out ("no first print stored for
+  today"), so the page should rely on the join, not on the reason, to say there is no event.
 
 ### C.2 Industries & commodities page: the latest `industry_board`
 

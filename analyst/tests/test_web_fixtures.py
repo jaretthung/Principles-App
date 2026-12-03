@@ -62,6 +62,7 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "LIBRARY_LINKS_OUT", tmp_path / "library-links-synthetic.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_ERROR_OUT", tmp_path / "library-links-error-synthetic.json")
     monkeypatch.setattr(mod, "EVENTS_DAY_OUT", tmp_path / "events-day-synthetic.json")
+    monkeypatch.setattr(mod, "EVENTS_LIBRARY_OUT", tmp_path / "events-day-library-synthetic.json")
     retimes = FIXTURE.parent / "brief-retimes.json"
     (tmp_path / "brief-retimes.json").write_text(retimes.read_text())
     monkeypatch.setattr(mod, "RETIMES", tmp_path / "brief-retimes.json")
@@ -86,6 +87,9 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
                                json.loads((FIXTURE.parent / "library-links-synthetic.json").read_text()))
     _check_events_day(json.loads((FIXTURE.parent / "events-day-synthetic.json").read_text()),
                       json.loads((tmp_path / "events-day-synthetic.json").read_text()))
+    _check_events_library(json.loads((FIXTURE.parent / "events-day-library-synthetic.json").read_text()),
+                          json.loads((tmp_path / "events-day-library-synthetic.json").read_text()),
+                          json.loads((FIXTURE.parent / "events-day-synthetic.json").read_text()))
     v5_committed = json.loads((FIXTURE.parent / "rendered-briefs-v5.json").read_text())
     v5_fresh = json.loads((tmp_path / "rendered-briefs-v5.json").read_text())
     # Its pack hashes are over raw floats, like briefs.json's: each is checked for its form and against its own
@@ -264,6 +268,48 @@ def _check_library_links_error(committed, fresh, links):
     assert (b["card_links"], b["card_links_error"], b["release_links"], b["release_links_error"]) == (
         None, "AttributeError", None, "KeyError")
     assert b["entries"] == links["library_board"]["entries"]
+
+
+def _check_events_library(committed, fresh, events_day):
+    """web/fixtures/events-day-library-synthetic.json: current, for the events day's date and pack_hash, and with
+    every link state the day page's principle lines draw (the planner, 2026-12-03): CPI with one claim fired and one
+    not (with its reason), jobless claims fired, a link whose key has no event that day, statements for every linked
+    claim, and the error twin. Each release the board reads today is sized as the pack's surprises item: one release,
+    one size on the page."""
+    (day,) = events_day["briefs"]
+    rows = {r["case"]: r for r in committed["library_board"]}
+    assert committed["synthetic"] is True and list(rows) == ["links", "links_error"]
+    for r in rows.values():
+        assert (r["date"], r["pack_hash"], r["version"]) == (day["date"], day["pack_hash"], "library/2")
+        assert (r["board"]["asof"], r["board"]["pack_hash"]) == (day["date"], day["pack_hash"])
+    _mask_hashes(committed)
+    _mask_hashes(fresh)
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, (f"web/fixtures/events-day-library-synthetic.json is stale; run web/scripts/make_fixtures.py: "
+                       f"{diffs[:10]}")
+    b, err = rows["links"]["board"], rows["links_error"]["board"]
+    assert b["release_links_error"] is None and b["release_links"]
+    by = {}
+    for x in b["release_links"]:
+        by.setdefault(x["key"], []).append(x)
+        assert (x["reason"] is None) == x["fired"], x
+    assert {x["fired"] for x in by["CPI"]} == {True, False}
+    assert [x["fired"] for x in by["JOBLESS_CLAIMS"]] == [True]
+    keys = {i["event_key"] for i in day["data_pack"]["event_explainers"]["items"]}
+    assert set(by) - keys, "no link whose key has no event that day"
+    assert set(committed["release_keys"]) == set(by) | {"JOLTS", "PPI", "FOMC", "NEW_SURVEY"}
+    sizes = {i["series"]: i["size"] for i in day["data_pack"]["surprises"]["items"]}
+    read = [(r["series"].partition(":")[2], r["value"]) for e in b["entries"] for r in e.get("today_reading") or []
+            if r["series"].startswith("surprise:") and r["value"] is not None]
+    assert {sid for sid, _ in read} == {"CPILFESL", "PAYEMS", "ICSA"}
+    assert all(v == sizes[sid] for sid, v in read), read
+    assert all(f"{sizes['CPILFESL']:+.2f} typical surprises" in x["reason"] for x in by["CPI"] if not x["fired"])
+    versions = {(v["id"], v["version"]) for v in committed["library_versions"]}
+    current = {e["id"]: e["version"] for e in b["entries"]}
+    assert all((x["claim"], current[x["claim"]]) in versions for x in b["release_links"])
+    assert (err["release_links"], err["release_links_error"]) == (None, "KeyError")
+    assert {k: v for k, v in err.items() if not k.startswith("release_links")} == {
+        k: v for k, v in b.items() if not k.startswith("release_links")}
 
 
 def _check_events_day(committed, fresh):

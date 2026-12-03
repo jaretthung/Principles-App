@@ -43,6 +43,10 @@ LIBRARY_LINKS_ERROR_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "li
 # One served day (a rendered-briefs-v5.json row) for the page's events band: surprises with every case the band
 # draws, the day's surprise history, and a /5 brief whose consensus differs from the proxy (the planner, 2026-12-03).
 EVENTS_DAY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "events-day-synthetic.json"
+# The principles lines on that day: library_versions and a library/2 board for the events day's date and pack_hash,
+# with release_links joining its event keys, and the same board when release_links could not be built (the planner,
+# 2026-12-03).
+EVENTS_LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "events-day-library-synthetic.json"
 # The Industries & commodities page: the industry_board row for the latest fixture brief's day and pack_hash
 # (analyst/schema/library_and_sectors.md, C.2).
 INDUSTRIES_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "industries.json"
@@ -117,6 +121,89 @@ def library_links_example(link_errors: bool = False) -> dict:
                 "are null, each with its error (the exception's type). Nothing here describes real markets.")
     return {"synthetic": True, "note": note, "cards": ex["cards"], "releases": ex["releases"],
             "library_board": ex["board"]}
+
+
+# A claim in this file's library only: core CPI at 5 typical surprises or more, so on the day's reading (the pack's
+# 4.19) the two sample CPI claims (1 or more) fire and this one does not; every sample CPI claim reads the same
+# condition, so without it CPI could not show both.
+HIGH_CPI = "cpi_very_hot_2y_up"
+HIGH_CPI_STATEMENT = ("(Synthetic, this file only.) A core CPI print far above its recent trend lifts the 2-year "
+                      "Treasury yield on the day.")
+HIGH_CPI_BAR = 5.0
+# A release key with no event that day, so one link's key joins nothing on the page.
+NO_EVENT_KEY = "RETAIL_SALES"
+
+
+def _print_for_size(fps: dict, sid: str, day, size: float) -> float:
+    """The first print for `sid` released on `day` that the board sizes at `size` typical surprises: the proxy and
+    the typical surprise are surprises.score's over the first prints the board reads (the 8 years before `day`),
+    which do not depend on the day's own print."""
+    import pandas as pd
+    from mca import surprises
+
+    fp = fps[sid]
+    fp = fp[(fp["released"] > day - pd.DateOffset(years=surprises.YEARS)) & (fp["released"] < day)]
+    probe = pd.concat([fp, pd.DataFrame({"observed": [day - pd.Timedelta(days=5)], "released": [day], "value": [0.0]})],
+                      ignore_index=True)
+    s = surprises.score(probe, day, surprises.SERIES_STAT[sid])
+    return s["proxy"] + size * s["typical"]
+
+
+def events_day_library(ev: dict) -> dict:
+    """library_versions and a library/2 board for the events day (`ev`, the events-day-synthetic.json row): its date
+    and pack_hash, on the synthetic market cut at that date. Built by library.version_row and library.board; hand-set:
+    the release keys (the pack's events_today is empty, so boards.release_keys reads none: they are its event_explainers
+    releases in order, plus NO_EVENT_KEY), the day's first prints (library_sample.released_today), each set so the
+    board sizes it as the pack's surprises item does, and HIGH_CPI. The second row is the same board when the release
+    keys could not be read (release_links null, release_links_error KeyError)."""
+    import pandas as pd
+    from mca import library
+    from mca.library_sample import (
+        SAMPLE_ADDED,
+        released_today,
+        sample_entries,
+        sample_first_prints,
+        sample_panel,
+    )
+
+    pack, day = ev["data_pack"], pd.Timestamp(ev["date"])
+    p = sample_panel()
+    fps = sample_first_prints(p)
+    entries = sample_entries()
+    hot = next(e for e in entries if e["id"] == "cpi_hot_2y_up")
+    entries = entries + [dict(hot, id=HIGH_CPI, statement=HIGH_CPI_STATEMENT, test_spec=dict(
+        hot["test_spec"], conditions=[dict(hot["test_spec"]["conditions"][0], value=HIGH_CPI_BAR)]))]
+    versions = [library.version_row(e, entries, p, fps) for e in library.current(entries)]
+    stored = {(v["id"], v["version"]): json.loads(json.dumps(v, default=str)) for v in versions}
+    at = p.asof(day)
+    # The day's prints, each set so the board's size equals the pack's surprises item for that series: one release,
+    # one size on the page.
+    board_fps = fps
+    for it in pack["surprises"]["items"]:
+        if it["series"] in fps and it["size"] is not None:
+            board_fps = released_today(board_fps, at, it["series"], _print_for_size(fps, it["series"], day, it["size"]))
+    keys = [i["event_key"] for i in pack["event_explainers"]["items"] if i["kind"] in ("release", "fomc")]
+    keys.append(NO_EVENT_KEY)
+
+    def row(case: str, **kw) -> dict:
+        board = library.board(entries, at, ev["pack_hash"], board_fps, stored=stored, cards=pack.get("cards"), **kw)
+        return {"case": case, "date": ev["date"], "pack_hash": ev["pack_hash"], "version": library.VERSION,
+                "board": board, "computed_at": f"{ev['date']}T22:41:07Z"}
+
+    return {"synthetic": True,
+            "note": "Synthetic market (`added` moved to " + SAMPLE_ADDED + ") cut at the events day, for the principle "
+                    "lines on that day (events-day-synthetic.json: same date and pack_hash). Built by "
+                    "library.version_row and library.board (real code). Hand-set: the release keys (the events "
+                    "pack's events_today is empty, so they are its event_explainers releases in order, plus "
+                    f"{NO_EVENT_KEY}, which has no event that day); the board's first prints for the day, each set so "
+                    "the board's size equals the pack's surprises item (initial claims, core CPI and payrolls: "
+                    "the same number on the page from both); and "
+                    f"{HIGH_CPI}, a claim in this file's library only (core CPI at {HIGH_CPI_BAR:g} or more), so two "
+                    "CPI claims fire and one does not. Case links_error: the same board when the release keys could "
+                    "not be read. Nothing here describes real markets.",
+            "release_keys": keys,
+            "library_versions": versions,
+            "library_board": [row("links", releases=keys), row("links_error", release_error="KeyError")]}
 
 
 def industries_example(latest: dict) -> dict:
@@ -253,7 +340,10 @@ def main() -> None:
                                  + "\n")
     LIBRARY_LINKS_ERROR_OUT.write_text(json.dumps(library_links_example(link_errors=True), indent=1, ensure_ascii=False,
                                                   allow_nan=False) + "\n")
-    EVENTS_DAY_OUT.write_text(json.dumps(events_day_fixture(), indent=1, ensure_ascii=False) + "\n")
+    events_day = events_day_fixture()
+    EVENTS_DAY_OUT.write_text(json.dumps(events_day, indent=1, ensure_ascii=False) + "\n")
+    EVENTS_LIBRARY_OUT.write_text(json.dumps(events_day_library(events_day["briefs"][0]), indent=1, ensure_ascii=False,
+                                             default=str, allow_nan=False) + "\n")
     INDUSTRIES_OUT.write_text(json.dumps(industries_example(rows[0]), indent=1, ensure_ascii=False, allow_nan=False)
                               + "\n")
     STALE_MISSING_OUT.write_text(json.dumps(stale_missing_example(panel, plants, rows[0]["date"]), indent=1) + "\n")
