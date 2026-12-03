@@ -20,7 +20,11 @@ on:
     branches: [claude/wonderful-curie-h3lp0x]
     paths: ["web/**", "analyst/fixtures/**", ".github/workflows/web.yml", ".github/actions/web-setup/**",
             ".github/scripts/**"]
+  # Pull requests into the default branch only (the reviewer's F1b residual, the planner, 2026-12-03): the e2e runs on
+  # the pull request's merge ref, so a pass the merge push stands on was run against the default branch as base, never
+  # against another branch's commits.
   pull_request:
+    branches: [claude/wonderful-curie-h3lp0x]
     types: [opened, synchronize, reopened, ready_for_review]
     paths: ["web/**", "analyst/fixtures/**", ".github/workflows/web.yml", ".github/actions/web-setup/**",
             ".github/scripts/**"]

@@ -115,3 +115,15 @@ def test_the_workflow_decides_through_the_script_and_skips_only_on_skip_all():
     assert arms[1].startswith("*)") and 'echo "e2e=true" >> "$GITHUB_OUTPUT"' in arms[1] and "skip=true" not in arms[1]
     # The script's path is one the workflow's own triggers watch.
     assert text.count('".github/scripts/**"') == 2
+
+
+def test_pull_requests_run_only_into_the_default_branch():
+    """The reviewer's F1b residual (the planner, 2026-12-03): a pass the merge push stands on is a pull request's e2e
+    on its merge ref, so it must have been run with the default branch as base. A pull request into any other branch
+    runs nothing here, and the push trigger is the default branch's too."""
+    text = WEB.read_text()
+    on = text[text.index("\non:\n"):text.index("\n  schedule:\n")]
+    push, pr = on.split("\n  pull_request:\n")
+    assert push.count("    branches: [claude/wonderful-curie-h3lp0x]\n") == 1
+    assert pr.startswith("    branches: [claude/wonderful-curie-h3lp0x]\n") and "branches-ignore" not in on
+
