@@ -2,7 +2,9 @@ import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import ind from "../../fixtures/industries.json" with { type: "json" };
-import { longDate, mediumDate } from "../../lib/format";
+import briefs from "../../fixtures/briefs.json" with { type: "json" };
+import { longDate } from "../../lib/format";
+import { targetText } from "../../lib/industries";
 
 // Links between pages (lib/entities.ts): a fund named on the day page goes to its row on the industries board, which
 // says which board's date it is; a ticker the board does not have stays plain; the board's date goes to its day.
@@ -17,40 +19,56 @@ async function expectNoA11yViolations(page: import("@playwright/test").Page) {
   expect(results.violations).toEqual([]);
 }
 
-test("a fund named in Sectors goes to its row on the industries board, marked with the board's date; a Returns view keeps it", async ({ page }) => {
-  await page.goto(`/days/${DAY}`);
-  await page.locator("#ctx-sectors a").click();
-  const panel = page.getByRole("dialog", { name: "Sectors" });
-  const links = panel.getByTestId("fund-link");
-  await expect(panel.getByRole("heading", { level: 2, name: "Sectors" })).toBeVisible();
-  await expect(links.first()).toBeVisible();
-  // Every sector fund on the board is a link, and only those.
-  const tickers = await links.evaluateAll((as) => as.map((a) => a.getAttribute("data-ticker")!));
-  expect(tickers.length).toBeGreaterThan(0);
-  for (const t of tickers) expect(ON_BOARD.has(t)).toBe(true);
-  const t = tickers[tickers.length - 1]!;
+// The board's own day, and an earlier fixture day: the second says the board is not the day the reader came from.
+const OTHER = briefs.briefs.map((b) => b.date).find((d) => d !== BOARD.date)!;
+for (const from of [BOARD.date, OTHER]) {
+  test(`a fund named in Sectors on ${from} goes to its row on the industries board, marked with the board's date; every Returns toggle keeps it`, async ({ page }) => {
+    const line = targetText(BOARD.date, from);
+    await page.goto(`/days/${from}`);
+    await page.locator("#ctx-sectors a").click();
+    const panel = page.getByRole("dialog", { name: "Sectors" });
+    const links = panel.getByTestId("fund-link");
+    await expect(panel.getByRole("heading", { level: 2, name: "Sectors" })).toBeVisible();
+    await expect(links.first()).toBeVisible();
+    // Every sector fund on the board is a link, and only those.
+    const tickers = await links.evaluateAll((as) => as.map((a) => a.getAttribute("data-ticker")!));
+    expect(tickers.length).toBeGreaterThan(0);
+    for (const t of tickers) expect(ON_BOARD.has(t)).toBe(true);
+    const t = tickers[tickers.length - 1]!;
 
-  await panel.locator(`[data-testid=fund-link][data-ticker="${t}"]`).click();
-  await expect(page).toHaveURL(new RegExp(`/industries\\?fund=${t}#fund-${t}$`));
-  const row = page.locator(`#fund-${t}`);
-  await expect(row).toHaveAttribute("data-target", "");
-  await expect(row.getByTestId("fund-target")).toHaveText(`After the close on ${mediumDate(BOARD.date)}`);
-  await expect(row).toBeInViewport();
-  await expect(page.locator("tr[data-target]")).toHaveCount(1);
-  // The page's title is swapped in just after a client navigation lands: check once it has.
-  await expect(page).toHaveTitle(/Industries/);
-  await expectNoA11yViolations(page);
+    await panel.locator(`[data-testid=fund-link][data-ticker="${t}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`/industries\\?fund=${t}&from=${from}#fund-${t}$`));
+    const marked = async () => {
+      const row = page.locator(`#fund-${t}`);
+      await expect(row).toHaveAttribute("data-target", "");
+      await expect(row.getByTestId("fund-target")).toHaveText(line);
+      await expect(page.locator("tr[data-target]")).toHaveCount(1);
+      // Every toggle on the page keeps the fund and the day the link sat on.
+      const hrefs = await page.locator('main a[href^="/industries?"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
+      expect(hrefs.length).toBeGreaterThan(0);
+      for (const h of hrefs) expect(h, h).toContain(`fund=${t}&from=${from}`);
+    };
+    await marked();
+    // Found where it lands: its name, mark and date line whole on screen, with no sideways scroll at any width.
+    await expect(page.locator(`#fund-${t} th.fund`)).toBeInViewport({ ratio: 1 });
+    // The page's title is swapped in just after a client navigation lands: check once it has.
+    await expect(page).toHaveTitle(/Industries/);
+    await expectNoA11yViolations(page);
 
-  // The reader changes the view: the row stays marked, under the same date.
-  await page.getByRole("link", { name: "Against the S&P 500" }).click();
-  await expect(page).toHaveURL(/view=rel/);
-  await expect(page.locator(`#fund-${t}`)).toHaveAttribute("data-target", "");
-  await expect(page.locator(`#fund-${t}`).getByTestId("fund-target")).toHaveText(`After the close on ${mediumDate(BOARD.date)}`);
+    // The reader changes the view, then the sort: the row stays marked, under the same line.
+    await page.getByRole("link", { name: "Against the S&P 500" }).click();
+    await expect(page).toHaveURL(/view=rel/);
+    await marked();
+    await page.getByTestId("returns-table").locator("a.sort").first().click();
+    await expect(page).toHaveURL(/sort=/);
+    await expect(page.getByTestId("returns-table").locator("th[aria-sort]")).toHaveCount(1);
+    await marked();
 
-  // And the board's date goes back to its day.
-  await page.getByTestId("asof-day").click();
-  await expect(page).toHaveURL(new RegExp(`/days/${BOARD.date}$`));
-});
+    // And the board's date goes back to its day.
+    await page.getByTestId("asof-day").click();
+    await expect(page).toHaveURL(new RegExp(`/days/${BOARD.date}$`));
+  });
+}
 
 test("in the day at a glance, only tickers on the board are links; the rest stay plain", async ({ page }) => {
   await page.goto(`/days/${DAY}?ref=glance`);

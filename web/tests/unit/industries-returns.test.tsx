@@ -24,7 +24,7 @@ const v1 = boardV1 as unknown as IndustryBoard;
 const fund = (t: string) => board.funds.find((f) => f.ticker === t)!;
 /** The same board with one history length throughout: HACK (98 days of history) left out. */
 const even: IndustryBoard = { ...board, funds: board.funds.filter((f) => f.ticker !== "HACK") };
-const q = (over: Partial<Query> = {}): Query => ({ view: "unusual", sort: null, window: "w250", driver: "y10", fund: null, ...over });
+const q = (over: Partial<Query> = {}): Query => ({ view: "unusual", sort: null, window: "w250", driver: "y10", fund: null, from: null, ...over });
 
 async function page(b: unknown, sp: Record<string, string> = {}) {
   read.board = b;
@@ -224,6 +224,14 @@ describe("a fund reached by a link from another page (lib/entities.ts)", () => {
     expect(rows.match(/data-testid="fund-target"/g)).toHaveLength(1);
     expect(rows).toContain('id="fund-XLE"');
     expect(html).not.toContain('data-testid="fund-missing"');
+  });
+
+  it("reached from another day: the same line says this is the latest board, not that day; from its own day, it does not", async () => {
+    const other = text(rowOf(returnsOf(await page(board, { fund: "XLK", from: "2024-11-29" })), "XLK"));
+    expect(other).toContain(`After the close on ${mediumDate("2024-12-03")}: the latest board, not the day you came from`);
+    const same = text(rowOf(returnsOf(await page(board, { fund: "XLK", from: "2024-12-03" })), "XLK"));
+    expect(same).toContain(`After the close on ${mediumDate("2024-12-03")}`);
+    expect(same).not.toContain("not the day you came from");
   });
 
   it("a ticker not on the board: one plain line, nothing marked", async () => {

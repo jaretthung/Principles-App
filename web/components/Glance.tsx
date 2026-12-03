@@ -38,7 +38,7 @@ export function Glance({ rows, macro, date, funds = new Set() }: {
           <tbody>
             {rows.map((g) => (
               <tr key={g.ticker}>
-                <th scope="row"><FundLink ticker={g.ticker} funds={funds}>{g.ticker}</FundLink></th>
+                <th scope="row"><FundLink ticker={g.ticker} funds={funds} from={date}>{g.ticker}</FundLink></th>
                 <td className="n">{pct(g.return)}</td>
                 <td className="n">{z(g.z)}</td>
                 <td className="n">{asExtremeCell(g, h.n)}</td>

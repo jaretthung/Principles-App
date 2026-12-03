@@ -3,12 +3,12 @@ import Link from "next/link";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { readIndustries } from "@/lib/boards-read";
-import { delta, longDate, mediumDate, num } from "@/lib/format";
+import { delta, longDate, num } from "@/lib/format";
 import { fundRowId, hrefFor } from "@/lib/entities";
 import {
   DRIVERS, GROUP_TEXT, LOW_R2, OVERLAP_TEXT, RETURN_HEAD, RETURN_KEYS, SCORED_KEYS, OTHER_LENGTH_TEXT, UNRANKED_TEXT, WINDOWS, basisText, betaText,
   closesWords, columnHistory, driverGroups, driverTodayText, driverTypicalText, fieldText, greyRule, grouped, hasCloses, hasDriverView,
-  hasScores, isScored, levelsWords, listedMissing, missingText, pctileText,
+  hasScores, isScored, levelsWords, listedMissing, missingText, pctileText, targetText,
   pricePath, queryHref, r2Percent, rarityAt, rarityWords, readQuery, retText, sensState, sessionDay, sensWords, sessionsRange, shownQuery, unitParts, unitWords, unusualCell,
   unusualNotes, unusualWords, windowN, windowText, withUnit, type Driver, type DriverRow, type Fund, type Ratio, type GreyRule, type IndustryBoard, type Query, type SensState,
   type ReturnKey,
@@ -21,7 +21,7 @@ export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Industries and commodities" };
 }
 
-type Props = { searchParams: Promise<{ view?: string; sort?: string; window?: string; driver?: string; fund?: string }> };
+type Props = { searchParams: Promise<{ view?: string; sort?: string; window?: string; driver?: string; fund?: string; from?: string }> };
 
 // A non-breaking hyphen: a narrow column must not split "10-" from "year".
 const DRIVER_HEAD: Record<string, string> = { y10: "10\u2011year yield", oil: "Oil", dollar: "Dollar", credit: "Credit" };
@@ -114,13 +114,16 @@ function SortHead({ k, q, unit, sortable }: { k: ReturnKey; q: Query; unit: stri
   );
 }
 
-/** A fund's name; on the row a link asked for, the board's date under it, so the reader knows which day it is from. */
+/**
+ * A fund's name; on the row a link asked for, the board's date under it, so the reader knows which day it is from,
+ * and, when the link sat on another day, that this is not that day.
+ */
 function NameCell({ f, target }: { f: Fund; target?: string }) {
   return (
     <th scope="row" className="fund">
       <span className="fund__label">{f.label}</span> <span className="fund__ticker">{f.ticker}</span>
       {f.basis_stale && <> <span className="chip chip--provisional" data-testid="basis-stale">Old price basis</span></>}
-      {target && <span className="fund__target" data-testid="fund-target">After the close on {target}</span>}
+      {target && <span className="fund__target" data-testid="fund-target">{target}</span>}
     </th>
   );
 }
@@ -235,7 +238,7 @@ function Returns({ board, q, date }: { board: IndustryBoard; q: Query; date: str
               <tr className="funds__group"><th scope="colgroup" colSpan={cols}>{GROUP_TEXT[g.group] ?? g.group}</th></tr>
               {g.funds.map((f) => (
                 <tr key={f.ticker} id={fundRowId(f.ticker)} data-ticker={f.ticker} data-target={q.fund === f.ticker ? "" : undefined}>
-                  <NameCell f={f} target={q.fund === f.ticker ? mediumDate(date) : undefined} />
+                  <NameCell f={f} target={q.fund === f.ticker ? targetText(date, q.from) : undefined} />
                   {keys.map((k) => (
                     <ReturnCell key={k} f={f} k={k} q={q} unit={unusual ? board.units.ret ?? "" : unit ?? ""} n={isScored(k) ? hist.get(k)!.n : undefined} marks={marks} />
                   ))}

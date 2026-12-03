@@ -24,7 +24,7 @@ import { RELEASE_NAMES } from "@/lib/principles";
 export function referenceSections(pack: DataPack, date: string, funds: ReadonlySet<string> = new Set()): Section[] {
   return [
     Glance({ rows: pack.glance, macro: pack.macro_glance, date, funds }),
-    Sectors({ pack, funds }),
+    Sectors({ pack, date, funds }),
     Drivers({ pack }),
     Movers({ pack }),
     MovedTogether({ pack }),
@@ -50,7 +50,7 @@ function Scroll({ label, children }: { label: string; children: ReactNode }) {
 
 /* ---------- 1. Sectors ---------- */
 
-function Sectors({ pack, funds }: { pack: DataPack; funds: ReadonlySet<string> }): Section {
+function Sectors({ pack, date, funds }: { pack: DataPack; date: string; funds: ReadonlySet<string> }): Section {
   const rows = pack.sector_table ?? [];
   const sorted = [...rows].sort((a, b) => (b.return ?? -Infinity) - (a.return ?? -Infinity));
   const best = sorted[0];
@@ -78,7 +78,7 @@ function Sectors({ pack, funds }: { pack: DataPack; funds: ReadonlySet<string> }
               <tbody>
                 {sorted.map((r) => (
                   <tr key={r.ticker}>
-                    <th scope="row"><FundLink ticker={r.ticker} funds={funds}>{r.sector} <span className="ticker">{r.ticker}</span></FundLink></th>
+                    <th scope="row"><FundLink ticker={r.ticker} funds={funds} from={date}>{r.sector} <span className="ticker">{r.ticker}</span></FundLink></th>
                     <td className="n">{pct(r.return)}</td>
                     <td className="n wide-only">{pct(r.vs_spy)}</td>
                     <td className="n wide-only">{z(r.z)}</td>

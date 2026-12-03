@@ -1,8 +1,9 @@
 import { fundRowId, hrefFor } from "@/lib/entities";
 import { describe, expect, it } from "vitest";
+import { mediumDate } from "@/lib/format";
 import ind from "@/fixtures/industries.json";
 import {
-  basisText, fieldText, grouped, industryBoardProblem, missingText, unitWords, withUnit, ordinal, pctileText, queryHref, readQuery, retText, sensWords,
+  basisText, fieldText, grouped, industryBoardProblem, missingText, unitWords, withUnit, ordinal, pctileText, queryHref, readQuery, retText, sensWords, targetText,
   type IndustryBoard,
 } from "@/lib/industries";
 
@@ -10,9 +11,9 @@ const board = (ind.industry_board[0] as unknown as { board: IndustryBoard }).boa
 
 describe("industries: the page's toggles", () => {
   it("reads the URL, anything unknown is the default", () => {
-    expect(readQuery({})).toEqual({ view: "abs", sort: null, window: "w250", driver: "y10", fund: null });
-    expect(readQuery({ view: "rel", sort: "d20", window: "60", driver: "oil" })).toEqual({ view: "rel", sort: "d20", window: "w60", driver: "oil", fund: null });
-    expect(readQuery({ view: "x", sort: "d7", window: "250", driver: "gold" })).toEqual({ view: "abs", sort: null, window: "w250", driver: "y10", fund: null });
+    expect(readQuery({})).toEqual({ view: "abs", sort: null, window: "w250", driver: "y10", fund: null, from: null });
+    expect(readQuery({ view: "rel", sort: "d20", window: "60", driver: "oil" })).toEqual({ view: "rel", sort: "d20", window: "w60", driver: "oil", fund: null, from: null });
+    expect(readQuery({ view: "x", sort: "d7", window: "250", driver: "gold" })).toEqual({ view: "abs", sort: null, window: "w250", driver: "y10", fund: null, from: null });
   });
 
   it("changes one toggle and keeps the others, leaving defaults out", () => {
@@ -30,17 +31,33 @@ describe("industries: the page's toggles", () => {
     expect(queryHref(q, { view: "rel" }, "#returns-title")).toBe("/industries?view=rel&fund=XLK#returns-title");
     expect(queryHref(q, { driver: "oil" }, "#driver-title")).toBe("/industries?driver=oil&fund=XLK#driver-title");
   });
+  it("the day the link sat on: a date only, only beside a fund, kept across every toggle", () => {
+    const q = readQuery({ fund: "XLK", from: "2024-12-02" });
+    expect(q.from).toBe("2024-12-02");
+    for (const bad of ["2024-12-2", "Dec 2", "2024-12-02T00:00", ""]) expect(readQuery({ fund: "XLK", from: bad }).from).toBeNull();
+    expect(readQuery({ from: "2024-12-02" }).from).toBeNull();
+    expect(queryHref(q, { view: "rel" }, "#returns-title")).toBe("/industries?view=rel&fund=XLK&from=2024-12-02#returns-title");
+    expect(queryHref(q, { sort: "d5" }, "#returns-title")).toBe("/industries?sort=d5&fund=XLK&from=2024-12-02#returns-title");
+    expect(queryHref(q, { window: "w60" }, "#sens-title")).toBe("/industries?window=60&fund=XLK&from=2024-12-02#sens-title");
+  });
+  it("the marked row's date line says when the board is not the day the reader came from, by equality alone", () => {
+    expect(targetText("2024-12-03", null)).toBe(`After the close on ${mediumDate("2024-12-03")}`);
+    expect(targetText("2024-12-03", "2024-12-03")).toBe(`After the close on ${mediumDate("2024-12-03")}`);
+    expect(targetText("2024-12-03", "2024-11-29")).toBe(`After the close on ${mediumDate("2024-12-03")}: the latest board, not the day you came from`);
+  });
 });
 
 describe("hrefFor: where each named thing is shown", () => {
   it("one URL per kind, from ids only", () => {
     expect(hrefFor({ kind: "day", date: "2024-12-03" })).toBe("/days/2024-12-03");
     expect(hrefFor({ kind: "fund", ticker: "XLK" })).toBe("/industries?fund=XLK#fund-XLK");
+    expect(hrefFor({ kind: "fund", ticker: "XLK", from: "2024-12-02" })).toBe("/industries?fund=XLK&from=2024-12-02#fund-XLK");
     expect(hrefFor({ kind: "driver", id: "oil" })).toBe("/industries?driver=oil#driver-title");
     expect(hrefFor({ kind: "principle", id: "cpi_hot_2y_up" })).toBe("/principles?claim=cpi_hot_2y_up");
     // The fund's link lands on its row, and the page reads the same ticker back.
-    const url = new URL(hrefFor({ kind: "fund", ticker: "BRK.B" }), "http://x");
+    const url = new URL(hrefFor({ kind: "fund", ticker: "BRK.B", from: "2024-12-02" }), "http://x");
     expect(readQuery(Object.fromEntries(url.searchParams)).fund).toBe("BRK.B");
+    expect(readQuery(Object.fromEntries(url.searchParams)).from).toBe("2024-12-02");
     expect(url.hash).toBe(`#${fundRowId("BRK.B")}`);
   });
 });
