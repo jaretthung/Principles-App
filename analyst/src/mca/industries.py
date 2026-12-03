@@ -16,8 +16,12 @@ from .stats import robust
 from .stats.quality import SPLIT_RATIOS, SUSPECT_MOVE
 from .universe import COMMODITIES, INDUSTRY_FUNDS, SECTOR_FUNDS, UNIVERSE
 
-VERSION = "industries/3"     # /2 adds score, se, typical_move, per_typical, closes_60, drivers_today, ratio levels and text;
-                             # /3 adds beta_within_2se to each sensitivity
+VERSION = "industries/4"     # /2 adds score, se, typical_move, per_typical, closes_60, drivers_today, ratio levels and text;
+                             # /3 adds beta_within_2se to each sensitivity; /4 adds driver_moves, typical_text,
+                             # closes_60_text and each fund's closes_60_gaps
+# What industries/4 added, board level (also in `units`) and per fund.
+V4_BOARD = {"driver_moves", "typical_text", "closes_60_text"}
+V4_FUND = {"closes_60_gaps"}
 LABEL = "measured co-movement, not cause"
 REFERENCE = "SPY"
 HORIZONS = {"d1": 1, "d5": 5, "d20": 20}
@@ -96,6 +100,8 @@ UNITS = {"ret": "%", "rel_spy": "pp", "y10": "% per +10 bp", "oil": "% per +1%",
          "drivers_today": ("each driver's latest published daily change, in the unit its beta uses; `stale` means it "
                            "is from an earlier day than the board"),
          "closes_60": "the fund's close on each of sessions_60 (null where none)",
+         "driver_moves": ("each driver's latest daily change and its typical daily move per window, in the reader's "
+                          "unit (`unit`), as the glance strip states the change"),
          "levels_1y": "the ratio's level on each of sessions_250 (null where an input has no close)",
          "beta_within_2se": ("true when beta is within two HC1 standard errors of zero (|beta| < 2 se, from the "
                              "unrounded values): this driver alone shows no detectable linear relation with the fund "
@@ -118,6 +124,12 @@ def funds() -> list[dict]:
 
 def _r(x, nd=2):
     return None if x is None or not np.isfinite(x) else round(float(x), nd)
+
+
+def _r0(x, nd):
+    """_r for the driver view's fields, with no negative zero (a change that rounds to 0 reads 0)."""
+    v = _r(x, nd)
+    return None if v is None else v + 0.0
 
 
 def _ret(c: pd.Series, i: int, k: int) -> float | None:
@@ -172,10 +184,12 @@ def drivers(p: Panel) -> pd.DataFrame:
                          "credit": col("HYG") - col("IEF")}, index=p.dates)
 
 
-def fit(y: pd.Series, x: pd.Series, min_n: int) -> dict:
+def fit(y: pd.Series, x: pd.Series, min_n: int, size: float | None = None) -> dict:
     """Univariate least squares of y on x with an intercept: beta, r2 and n (days with both values); beta's HC1
     standard error (`se`); the driver's typical daily move on those same days (`typical_move`, the median absolute
-    change) and the fund's move for it (`per_typical` = beta × typical_move, in %); `beta_within_2se`, whether
+    change) and the fund's move for a rise of `size` (`per_typical` = beta × size, in %, from the unrounded values;
+    `size` is the board's window_typicals value from industries/4, so every fund's figure is for the same size of
+    move; without one, typical_move, as in industries/2 and /3); `beta_within_2se`, whether
     |beta| < 2 se, decided on the unrounded values (the stored ones are rounded to 3 places, so the page never
     recomputes it)."""
     ok = np.isfinite(y.to_numpy(dtype=float)) & np.isfinite(x.to_numpy(dtype=float))
@@ -194,17 +208,17 @@ def fit(y: pd.Series, x: pd.Series, min_n: int) -> dict:
     se = float(np.sqrt(n / (n - 2) * float((xd ** 2) @ (e ** 2)) / sxx ** 2)) if n > 2 else None
     typical = float(np.median(np.abs(xv)))
     return {"beta": round(beta, 3), "r2": round(r2, 3), "n": n, "too_few": False, "se": _r(se, 3),
-            "typical_move": _r(typical, 3), "per_typical": _r(beta * typical, 3),
+            "typical_move": _r(typical, 3), "per_typical": _r0(beta * (typical if size is None else size), 3),
             # beta == 0: a fund (or driver window) that did not move has se 0 too, and no relation is within any band
             "beta_within_2se": bool(abs(beta) < 2 * se or beta == 0) if se is not None else None}
 
 
-def sensitivities(fund_ret: pd.Series, drv: pd.DataFrame, i: int) -> dict:
+def sensitivities(fund_ret: pd.Series, drv: pd.DataFrame, i: int, typicals: dict | None = None) -> dict:
     out = {}
     for w, (size, min_n) in WINDOWS.items():
         lo = max(0, i - size + 1)
         y = fund_ret.iloc[lo:i + 1]
-        out[w] = {d: fit(y, drv[d].iloc[lo:i + 1], min_n) for d in DRIVERS}
+        out[w] = {d: fit(y, drv[d].iloc[lo:i + 1], min_n, typicals[w][d][0] if typicals else None) for d in DRIVERS}
     return out
 
 
@@ -273,6 +287,87 @@ def drivers_today(p: Panel, day: pd.Timestamp, glance: dict | None = None) -> tu
     return out, missing
 
 
+# The driver view's sentences (the planner, 2026-12-03): printed by the page as stored. Co-movement words only.
+TYPICAL_TEXT = ("A typical move is the median size of the driver's daily moves, up or down, over the window's "
+                "sessions. Each fund's figure is how much it has tended to move on a day the driver rose by that much, "
+                "from the line fitted over the window; for a fall of the same size, reverse the sign. Each figure is "
+                "computed before either number is rounded, and multiplying the two printed numbers can give a slightly "
+                "different answer. "
+                "Drivers move together, and the figures do not add up across drivers.")
+CLOSES_60_TEXT = ("Each close is the fund's split- and dividend-adjusted close as stored. A fund marked basis_stale had "
+                  "a split or dividend on `since` whose history re-fetch failed: closes before `since` are on the old "
+                  "basis, and the step from the close before `since` to the close on it includes the split or the "
+                  "dividend, not only the market's move.")
+GAP_BEFORE_FIRST = "before the fund's first stored close"
+GAP_NONE = "no stored close"
+# Each driver's reader unit and decimals: the glance strip's unit for its change (display.UNITS), and the factor
+# from the unit its beta uses (drivers()) to that one.
+DRIVER_DP = {"bp": 1, "%": 2, "percentage points": 2}
+
+
+def window_typicals(drv: pd.DataFrame, i: int) -> dict:
+    """{window: {driver: (typical, n)}}: the median absolute daily change of each driver over the window's sessions
+    where the driver has a value, in the unit its beta uses, and how many such sessions; typical None when n is
+    under the window's minimum (the cells' rule, so a null typical means every cell of it is too_few)."""
+    out = {}
+    for w, (size, min_n) in WINDOWS.items():
+        lo = max(0, i - size + 1)
+        out[w] = {}
+        for d in DRIVERS:
+            x = drv[d].iloc[lo:i + 1].to_numpy(dtype=float)
+            x = x[np.isfinite(x)]
+            out[w][d] = (float(np.median(np.abs(x))) if len(x) >= min_n else None, len(x))
+    return out
+
+
+def driver_moves(today: dict, typicals: dict) -> dict:
+    """The driver view's head line, per driver, in the reader's unit: the glance row's name and change unit, today's
+    change as drivers_today has it, and the window typicals (the planner, 2026-12-03). The page prints these as
+    stored; it never converts a unit."""
+    from . import display
+
+    names = {rid: (kind, name) for rid, kind, name in display.GLANCE}
+    out = {}
+    for d, (rid, factor) in DRIVER_GLANCE.items():
+        kind, name = names[rid]
+        unit = display.UNITS[kind][1]
+        dp = DRIVER_DP[unit]
+        t = today[d]
+        out[d] = {"label": name, "unit": unit,
+                  "change": None if t["change"] is None else _r0(t["change"] / factor, dp),
+                  "observed": t["observed"], "stale": t["stale"],
+                  "typical": {w: _typical_head(typicals[w][d], factor, dp, WINDOWS[w][1]) for w in WINDOWS}}
+    return out
+
+
+def _typical_head(t: tuple, factor: float, dp: int, min_n: int) -> dict:
+    """One window's head-line typical, in the reader's unit, shaped as a cell's too_few: {value, n, min_n,
+    too_few}; value null exactly when too_few (n under min_n), so the page can say "N sessions, M needed"."""
+    value, n = t
+    return {"value": None if value is None else _r0(value / factor, dp), "n": n, "min_n": min_n,
+            "too_few": value is None}
+
+
+def closes_gaps(c: pd.Series, i: int, n: int) -> list[dict]:
+    """The runs of sessions in the fund's `_line(c, i, n)` with no close: [{from, to, reason}], the reason being
+    GAP_BEFORE_FIRST for sessions before its first stored close, else GAP_NONE."""
+    part = c.iloc[max(0, i - n + 1):i + 1]
+    first = c.first_valid_index()
+    runs: list[dict] = []
+    for d, v in part.items():
+        if np.isfinite(v):
+            continue
+        why = GAP_BEFORE_FIRST if first is None or d < first else GAP_NONE
+        day = str(d.date())
+        if runs and runs[-1]["reason"] == why and runs[-1]["_next"] == d:
+            runs[-1]["to"] = day
+        else:
+            runs.append({"from": day, "to": day, "reason": why})
+        nxt = part.index.get_loc(d) + 1
+        runs[-1]["_next"] = part.index[nxt] if nxt < len(part) else None
+    return [{k: v for k, v in r.items() if k != "_next"} for r in runs]
+
+
 def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None = None,
           basis_stale: dict[str, dict] | None = None, glance: dict | None = None) -> dict:
     """The C.2 board for `asof`. `panel` holds the industry funds (load_panel(industry=True)); `held_back` is the
@@ -288,6 +383,7 @@ def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None =
     spy = p.close[REFERENCE] if REFERENCE in p.close.columns else pd.Series(np.nan, index=p.dates)
     spy_ret = returns(spy, day)
     drv = drivers(p)
+    typicals = window_typicals(drv, i)
     daily = p.returns() * 100
     rows, missing = [], []
     for f in funds():
@@ -315,8 +411,9 @@ def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None =
             "rel_spy": {k: _r(v - spy_ret[k]) if v is not None and spy_ret[k] is not None else None
                         for k, v in ret.items()},
             "score": scores(c, day),
-            "sens": sensitivities(daily[t], drv, i),
+            "sens": sensitivities(daily[t], drv, i, typicals),
             "closes_60": _line(c, i, CLOSES_N),
+            "closes_60_gaps": closes_gaps(c, i, CLOSES_N),
             # A split or dividend whose re-fetch failed: the stored closes are on the old basis since `since`, so
             # returns spanning it include the dividend drop or the split (the 30% screen misses a dividend).
             "basis_stale": basis_stale.get(t),
@@ -324,6 +421,7 @@ def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None =
         })
     today, gaps = drivers_today(p, day, glance)
     missing += gaps
+    moves = driver_moves(today, typicals)
     ratios = []
     for a, b, label in RATIOS:
         row, why = ratio(p, a, b, label, i)
@@ -333,6 +431,7 @@ def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None =
             ratios.append(row)
     return {"asof": str(day.date()), "pack_hash": pack_hash, "version": VERSION, "label": LABEL,
             "funds": rows, "ratios": ratios, "units": UNITS, "missing": missing, "drivers_today": today,
+            "driver_moves": moves, "typical_text": TYPICAL_TEXT, "closes_60_text": CLOSES_60_TEXT,
             "sessions_60": [str(d.date()) for d in p.dates[max(0, i - CLOSES_N + 1):i + 1]],
             "sessions_250": [str(d.date()) for d in p.dates[max(0, i - RATIO_YEAR + 1):i + 1]],
             "read_as_note": READ_AS_NOTE, "r2_negligible_below": R2_NEGLIGIBLE}

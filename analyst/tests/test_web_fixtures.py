@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from test_brief import same_up_to_float_noise
 
+from mca import industries
 from mca.brief.sample_explainers import GUIDE_SENTENCE
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -58,6 +59,7 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "V5_OUT", tmp_path / "rendered-briefs-v5.json")
     monkeypatch.setattr(mod, "LIBRARY_OUT", tmp_path / "library.json")
     monkeypatch.setattr(mod, "INDUSTRIES_OUT", tmp_path / "industries.json")
+    monkeypatch.setattr(mod, "INDUSTRIES_V4_OUT", tmp_path / "industries-v4.json")
     monkeypatch.setattr(mod, "STALE_MISSING_OUT", tmp_path / "briefs-glance-stale-missing.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_OUT", tmp_path / "library-links-synthetic.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_ERROR_OUT", tmp_path / "library-links-error-synthetic.json")
@@ -80,6 +82,9 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     _check_retimes(mod, retimes.read_text(), json.loads(FIXTURE.read_text()))
     _check_industries(json.loads((FIXTURE.parent / "industries.json").read_text()),
                       json.loads((tmp_path / "industries.json").read_text()), json.loads(FIXTURE.read_text()))
+    _check_industries_v4(json.loads((FIXTURE.parent / "industries-v4.json").read_text()),
+                         json.loads((tmp_path / "industries-v4.json").read_text()),
+                         json.loads((FIXTURE.parent / "industries.json").read_text()))
     _check_library(json.loads((FIXTURE.parent / "library.json").read_text()),
                    json.loads((tmp_path / "library.json").read_text()), json.loads(FIXTURE.read_text()))
     _check_stale_missing(json.loads((FIXTURE.parent / "briefs-glance-stale-missing.json").read_text()),
@@ -223,6 +228,29 @@ def _check_industries(committed, fresh, briefs):
     assert any(s["too_few"] for s in sens) and any(not s["too_few"] for s in sens)
     assert any(f["ret"]["ytd"] is None for f in b["funds"])
     assert {m.get("ticker") or m.get("ratio") for m in b["missing"]} >= {"CPER", "XOP", "CPER/GLD"}
+    # The page's main fixture stays industries/3 until the front end's driver view reads /4 (the planner,
+    # 2026-12-03): no /4 key, and per_typical for each cell's own fitted days.
+    assert b["version"] == row["version"] == "industries/3" and not set(b) & industries.V4_BOARD
+    assert not any(set(f) & industries.V4_FUND for f in b["funds"])
+
+
+def _check_industries_v4(committed, fresh, v3):
+    """web/fixtures/industries-v4.json: current, the same board as industries.json as industries/4 (the driver
+    view's fields), and with the head line's three states, one driver each (the planner, 2026-12-03)."""
+    _mask_hashes(committed)
+    _mask_hashes(fresh)
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, f"web/fixtures/industries-v4.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+    row, b, old = committed["industry_board"][0], committed["industry_board"][0]["board"], v3["industry_board"][0]
+    assert (row["date"], b["version"], row["version"]) == (old["date"], "industries/4", "industries/4")
+    assert set(b) - set(old["board"]) == industries.V4_BOARD and b["typical_text"] and b["closes_60_text"]
+    assert [f["ticker"] for f in b["funds"]] == [f["ticker"] for f in old["board"]["funds"]]
+    m = b["driver_moves"]
+    assert m["y10"]["stale"] is True and m["y10"]["observed"] < row["date"] and m["y10"]["unit"] == "bp"
+    assert (m["dollar"]["change"], m["dollar"]["stale"]) == (None, None)
+    assert [x["driver"] for x in b["missing"] if "driver" in x] == ["dollar"]
+    assert m["oil"]["stale"] is False and m["oil"]["observed"] == row["date"]
+    assert all(v["value"] is not None and not v["too_few"] for d in m.values() for v in d["typical"].values())
 
 
 def _check_stale_missing(committed, fresh, briefs):
@@ -452,3 +480,20 @@ def _check_library(committed, fresh, briefs):
         if sa:
             assert (sa["p_value_vs_base"] is None) == (sa["p_value_reason"] is not None), e["id"]
         assert (e["expect_words"] is None) == (e["kind"] != "forward"), e["id"]
+
+
+def test_release_keys_raises_on_the_older_synthetic_packs():
+    """boards.release_keys raises NoReleaseKeys on these synthetic packs (their explainers are for a day before the
+    pack's events), and no served path passes them to it: a future caller on them meets this, not a silent [] (the
+    reviewer, 2026-12-03)."""
+    from mca import boards
+
+    raised = set()
+    for name in ("events-day-synthetic.json", "rendered-briefs-v5.json", "rendered-briefs-causes.json"):
+        for r in json.loads((FIXTURE.parent / name).read_text())["briefs"]:
+            try:
+                boards.release_keys(r["data_pack"])
+            except boards.NoReleaseKeys:
+                raised.add((name, r["date"]))
+    assert raised == {("events-day-synthetic.json", "2023-12-19"), ("rendered-briefs-v5.json", "2023-12-19"),
+                      ("rendered-briefs-causes.json", "2023-12-19")}

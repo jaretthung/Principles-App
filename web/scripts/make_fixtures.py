@@ -59,6 +59,9 @@ EVENTS_LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "events-
 # The Industries & commodities page: the industry_board row for the latest fixture brief's day and pack_hash
 # (analyst/schema/library_and_sectors.md, C.2).
 INDUSTRIES_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "industries.json"
+# The same board as industries/4 (the driver view's fields), for the front end to build against while the main
+# fixture stays on /3 (the planner, 2026-12-03).
+INDUSTRIES_V4_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "industries-v4.json"
 # The latest fixture day rerun on a panel without that day's 10-year yield or RSP close: the glance strip's stale and
 # missing rows as they happen live (the planner, 2026-12-03). Regenerated with the others.
 STALE_MISSING_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "briefs-glance-stale-missing.json"
@@ -236,17 +239,24 @@ def events_day_library(ev: dict) -> dict:
             "library_board": [row("links", releases=keys), row("links_error", release_error="KeyError")]}
 
 
-def industries_example(latest: dict) -> dict:
+def industries_example(latest: dict, v4: bool = False) -> dict:
     """One industry_board row on the synthetic market for the latest fixture brief's day and pack_hash. It draws
     every state the page shows: a fund listed 100 sessions ago (too few for the 250-session fits, no year-to-date
     return), a fund with no close today and a ratio that needs it, a fund the pack held back, and a fund whose
-    re-fetch after a dividend failed two sessions ago (basis_stale)."""
+    re-fetch after a dividend failed two sessions ago (basis_stale).
+
+    The board is written as industries/3 (industries.json, the page's main fixture until the front end's driver view
+    reads /4: the planner, 2026-12-03), with every /3 number as that version computed it. With `v4`
+    (industries-v4.json) it is the current board, and the pack's glance strip, which the driver view's head line
+    reads, was built before the day's 10-year yield was published (stale: the session before) and without the
+    dollar fund's close (missing), so the head line's three states are all there; the fits read the panel, which
+    has both."""
     from dataclasses import replace
 
     import numpy as np
     import pandas as pd
 
-    from mca import industries
+    from mca import display, industries
     from mca.library_sample import board_panel
 
     day = pd.Timestamp(latest["date"])
@@ -254,14 +264,37 @@ def industries_example(latest: dict) -> dict:
     p = board_panel(listed={"HACK": str(p.dates[p.dates.get_loc(day) - 99].date())})
     close = p.close.copy()
     close.loc[day, "CPER"] = np.nan
-    board = industries.board(replace(p, close=close), day, latest["pack_hash"], held_back={
+    glance = None
+    if v4:
+        early = replace(p, close=close.assign(UUP=close["UUP"].where(close.index != day)),
+                        macro=p.macro.assign(DGS10=p.macro["DGS10"].where(p.macro.index != day))).asof(day)
+        glance = display.glance(early, early.returns(), day)
+    panel = replace(p, close=close)
+    board = industries.board(panel, day, latest["pack_hash"], glance=glance, held_back={
         "XOP": "history not re-fetched after a split or dividend; adjusted closes are on the old basis"},
         basis_stale={"KRE": {"since": str(p.dates[p.dates.get_loc(day) - 2].date()),
                              "reason": "history not re-fetched after a split or dividend (EODHD: 503)"}})
+    if not v4:
+        board = industries_v3(board, panel, day)
     return {"synthetic": True, "note": "Synthetic market. Nothing here describes real markets.",
             "industry_board": [{"date": latest["date"], "pack_hash": latest["pack_hash"],
-                                "version": industries.VERSION, "board": board,
+                                "version": board["version"], "board": board,
                                 "computed_at": f"{latest['date']}T22:41:09Z"}]}
+
+
+def industries_v3(board: dict, panel, day) -> dict:
+    """The industries/3 board the same inputs gave before industries/4: without the /4 keys, and with each
+    sensitivity's per_typical for its own fitted days' typical move (industries.fit without a size)."""
+    from mca import industries
+
+    p = panel.asof(day)
+    i = p.dates.get_loc(day)
+    drv, daily = industries.drivers(p), p.returns() * 100
+    out = {k: v for k, v in board.items() if k not in industries.V4_BOARD} | {"version": "industries/3"}
+    out["units"] = {k: v for k, v in board["units"].items() if k not in industries.V4_BOARD}
+    out["funds"] = [{k: v for k, v in r.items() if k not in industries.V4_FUND}
+                    | {"sens": industries.sensitivities(daily[r["ticker"]], drv, i)} for r in board["funds"]]
+    return out
 
 
 def earnings_example(panel, plants) -> dict:
@@ -380,6 +413,8 @@ def main() -> None:
                                              default=str, allow_nan=False) + "\n")
     INDUSTRIES_OUT.write_text(json.dumps(industries_example(rows[0]), indent=1, ensure_ascii=False, allow_nan=False)
                               + "\n")
+    INDUSTRIES_V4_OUT.write_text(json.dumps(industries_example(rows[0], v4=True), indent=1, ensure_ascii=False,
+                                            allow_nan=False) + "\n")
     STALE_MISSING_OUT.write_text(json.dumps(stale_missing_example(panel, plants, rows[0]["date"]), indent=1) + "\n")
     RETIMES.write_text(retimes_following(RETIMES.read_text(), {r["date"]: r["pack_hash"] for r in rows}))
     for r in rows:

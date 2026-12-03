@@ -169,7 +169,10 @@ def release_keys(pack: dict) -> list[str]:
     cause-candidates rule allows for the day's move (stats.candidates.in_window: not after the close, not stale), so
     the same releases every card's cause candidates list. The key is the pack's events_today / events_prior
     `event_key`. Raises NoReleaseKeys when none is found while the pack's event_explainers hold a release or rate
-    decision that reacted today (state "reacted"; a "pending" one reacts after the close, so none found is right)."""
+    decision that reacted today (state "reacted"; a "pending" one reacts after the close, so none found is right).
+    It raises on the synthetic 2023-12-19 packs in web/fixtures events-day-synthetic.json, rendered-briefs-v5.json
+    and rendered-briefs-causes.json (explainers for an older day than the pack's events), which no served path
+    passes here (the reviewer, 2026-12-03; pinned in test_web_fixtures)."""
     from .stats import candidates
 
     keys = list(dict.fromkeys(e["event_key"] for e in candidates.in_window(pack) if not e.get("ticker")))

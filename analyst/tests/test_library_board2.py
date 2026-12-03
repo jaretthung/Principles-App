@@ -642,3 +642,22 @@ def test_the_board_says_the_today_size_rule_to_a_reader(world):
     assert b["today_size_text"] == library.TODAY_SIZE_TEXT
     keys = ("triggered_today", "release_links", "since_added", "board_value", "sides_differ", "today_reading", "_")
     assert not any(k in b["today_size_text"] for k in keys)
+
+
+def test_an_up_or_down_claim_with_a_benchmark_is_worded_as_relative():
+    """history_test lets up/down take a benchmark, and then judges target minus benchmark exactly as over/under do
+    (the same cases, hits and base rate): the words must say so, never "higher" against a relative chart (the
+    reviewer, 2026-12-03). A test-only claim: no library claim does this today."""
+    from mca.stats import history_test
+
+    p = sample_panel()
+    over = next(e for e in library.current(sample_entries()) if e["id"] == "oil_up_energy_over")["test_spec"]
+    spec = dict(over) | {"expect": "up"}                 # XLE vs SPY, as an up claim
+    history_test.validate(spec)
+    keys = ("n", "hits", "hit_rate", "ordinary_hit_rate")
+    for plain, rel in (("up", "over"), ("down", "under")):
+        a, b = history_test.run(p, spec | {"expect": plain}), history_test.run(p, spec | {"expect": rel})
+        assert a["n"] > 0 and {k: a[k] for k in keys} == {k: b[k] for k in keys}
+        assert library.expect_words(spec | {"expect": plain}) == library.expect_words(spec | {"expect": rel})
+    assert library.expect_words(spec) == "XLE ahead of SPY"
+    assert library.expect_words(spec | {"expect": "down"}) == "XLE behind SPY"

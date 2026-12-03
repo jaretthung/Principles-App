@@ -525,8 +525,9 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
   nothing to test the hit rate against" (base rate 0).
 - Per entry, `expect_words`: the claimed side in words, for a chart of `move`: "higher", "lower", "XLY ahead of
   SPY", "XLY behind SPY"; null for tracker and slow entries. For every claim, relative ones included, `move` is the
-  target's change over the window, minus the benchmark's for over/under (in the claim's unit), and `hit` is
-  move > 0 for `expect` up and over, move < 0 for down and under.
+  target's change over the window, minus the benchmark's whenever the claim has one (over/under need one; up/down
+  may take one), in the claim's unit, and `hit` is move > 0 for `expect` up and over, move < 0 for down and under.
+  The words follow the benchmark: an up claim with a benchmark reads "<target> ahead of <benchmark>".
 - Per entry, `evidence: {history, since_added, label}`, from case counts only: history under 20 "too few cases",
   20–59 "thin history", 60 or more "long history"; since added 0 "not yet tested since added", 1–19 "few cases since
   added", 20 or more "tested since added"; `label` joins the two with ", ". Null for tracker and slow entries.
@@ -703,6 +704,43 @@ industries/2 key and number is unchanged.
   independent days, and with 288 cells some will look real by chance, so it is a reading aid, not a test result
   (`units.beta_within_2se`). The economic size is `per_typical`; a slope can be detectable and still small.
 - `r2_negligible_below` stays on the board, unchanged, for industries/2 rows; the page greys those on r2 as before.
+
+#### industries/4 (planner, 2026-12-03): the driver view
+
+Rows written from this version on carry `"version": "industries/4"`; stored rows keep their version, so a /3 row
+lacks every key below because of its age, never because something failed. Every industries/3 key and number is
+unchanged. The driver view (pick a driver, see which funds have tended to move with it) prints these as stored: the
+page never multiplies, converts or picks a value out of a cell.
+
+- Board level, `driver_moves.<driver>: {label, unit, change, observed, stale, typical: {w60, w250}}` for all four
+  drivers:
+  - `label` and `unit` are the glance strip's: the row's name and its change unit ("bp" for the 10-year yield, "%"
+    for oil and the dollar, "percentage points" for credit).
+  - `change`, `observed`, `stale` are `drivers_today`'s in that unit (the 10-year yield ×10: bp, 1 decimal; the
+    others 2 decimals). Three states: today's change (`stale` false), an earlier day's (`stale` true, `observed` the
+    day it is for), or none (all three null, with `missing` `{"driver", "reason"}` as in industries/2).
+  - `typical.<w>: {value, n, min_n, too_few}`, shaped as a cell's too_few: `value` the median absolute daily change
+    of the driver over the window's sessions where it has a value, in the same unit; `n` how many such sessions;
+    `min_n` the window's minimum (40 of 60, 150 of 250, the cells' rule). `value` is null exactly when `too_few`
+    (n under min_n), so the page can say "N sessions, M needed", and then every cell of that window and driver is
+    `too_few` too.
+  - No negative zero: a change that rounds to 0 is 0.
+- Board level, `typical_text`: the sentence that defines the typical move and `per_typical`, printed verbatim. It
+  says "has tended to move", never a cause.
+- Board level, `closes_60_text`: what `closes_60` holds: adjusted closes as stored, and under `basis_stale` closes
+  before `since` on the old basis, so the step into `since` includes the split or dividend.
+- Per fund, `closes_60_gaps: [{from, to, reason}]`: the runs of `sessions_60` where `closes_60` is null, `reason`
+  "before the fund's first stored close" or "no stored close". [] when the line has no null.
+- `per_typical` is null exactly when `beta` is (tested). Its meaning differs by version, so the page never mixes the
+  two under one head line: industries/2 and /3, beta × the cell's own fitted days' typical move (`typical_move`);
+  industries/4, beta × the board's typical move for the window and driver, the same size for every fund: the move
+  `driver_moves.<driver>.typical.<window>.value` states in the reader's unit, taken unrounded in the unit beta uses
+  (for the 10-year yield, bp ÷ 10). Every cell with `beta_within_2se` false is nonzero with beta's sign; a grey cell
+  may round to 0.
+- Fixtures: `web/fixtures/industries.json` stays industries/3 (the page's main fixture until its driver view reads
+  /4); `web/fixtures/industries-v4.json` is the same board as industries/4, with the pack's glance built before the
+  day's 10-year yield (stale) and without the dollar fund's close (missing), so the head line's three states are
+  there.
 
 ### Fixtures
 

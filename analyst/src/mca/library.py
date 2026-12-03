@@ -703,12 +703,13 @@ def labels_of(e: dict) -> dict:
 
 def expect_words(spec: dict) -> str:
     """The claimed side in words, for a chart of `move` (the planner, 2026-12-03). `move` is the target's change over
-    the window, minus the benchmark's for over/under (history_test), for every claim; a hit is move > 0 for up and
-    over, move < 0 for down and under. "higher", "lower", "XLY ahead of SPY", "XLY behind SPY"."""
-    t, ex = series_label(spec["target"]), spec["expect"]
-    if ex in ("over", "under"):
-        return f"{t} {'ahead of' if ex == 'over' else 'behind'} {spec['benchmark']}"
-    return "higher" if ex == "up" else "lower"
+    the window, minus the benchmark's whenever the claim has one (history_test: over/under need one, and up/down may
+    take one), for every claim; a hit is move > 0 for up and over, move < 0 for down and under. So the words follow
+    the benchmark, not `expect` alone: "higher", "lower", "XLY ahead of SPY", "XLY behind SPY" (the reviewer)."""
+    t, up = series_label(spec["target"]), spec["expect"] in ("up", "over")
+    if spec.get("benchmark"):
+        return f"{t} {'ahead of' if up else 'behind'} {spec['benchmark']}"
+    return "higher" if up else "lower"
 
 
 def release_name(key: str) -> str:
