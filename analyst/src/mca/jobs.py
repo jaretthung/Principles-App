@@ -893,9 +893,14 @@ def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path
     # on a re-saved pack, it would change the stored hash, clear the kept brief and let a later entry pay for
     # another (the reviewer, 2026-12-01).
     text = render(res)
+    before = store.stored_pack_hash(res.date.date())
     h, kept = store.save_day(res, text)
     if kept:   # a rerun of a saved day: visible in the run's log (the planner, 2026-12-03)
         log_fn(f"{res.date.date()}: pack unchanged by value; stored hash kept ({h})")
+    elif before is not None and h != before:
+        # A re-save that is not the same by value is never silent: the stored hash is replaced and the brief kept for
+        # the old pack is cleared, so a later entry may pay for another (the planner, 2026-12-03).
+        log_fn(f"{res.date.date()}: pack changed by value; stored hash replaced ({before} -> {h}); kept brief cleared")
     # How many changes the glance rows' yardsticks hold that cover more than one session: the log only, never the
     # pack (the planner, 2026-12-03).
     log_fn(f"{res.date.date()}: " + display.multi_session_line(display.multi_session_counts(panel, res.date)))

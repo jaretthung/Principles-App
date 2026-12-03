@@ -279,6 +279,32 @@ def test_a_real_difference_replaces_the_hash_and_withholds_the_brief_on_postgres
     s.close()
 
 
+def test_a_resave_that_replaces_the_hash_says_so_in_the_run_log_on_postgres(pg_url, panel, plants):
+    """jobs.finish names the old and the new hash when a re-save is not the same by value (the planner,
+    2026-12-03): the stored row is Postgres's, as on the live store."""
+    from mca import jobs
+    from mca.config import Settings
+
+    s, res, day = _pg_saved_with_brief(pg_url, panel, plants)
+    old = "sha256:" + "c" * 64
+    with s.conn.cursor() as cur:
+        cur.execute("update briefs set data_pack = jsonb_set(data_pack, '{probe}', 'null'::jsonb, true), "
+                    "pack_hash = %s where date = %s", (old, day))
+    s.conn.commit()
+    logs: list[str] = []
+    jobs.finish(Settings(eodhd_key="x", fred_key="x", finnhub_key="x"), s, _complete(run_day(panel, plants.chip_crash)),
+                panel, log_fn=logs.append)
+    now = _row(s, day)[0]          # finish times the cards first: the hash of the pack as finish saved it
+    assert now != old and now == s.stored_pack_hash(day)
+    assert f"{day}: pack changed by value; stored hash replaced ({old} -> {now}); kept brief cleared" in logs
+    logs.clear()
+    jobs.finish(Settings(eodhd_key="x", fred_key="x", finnhub_key="x"), s, _complete(run_day(panel, plants.chip_crash)),
+                panel, log_fn=logs.append)
+    assert f"{day}: pack unchanged by value; stored hash kept ({now})" in logs
+    assert not [m for m in logs if "stored hash replaced" in m]
+    s.close()
+
+
 # ---------------------------------------------------------------- the fixtures
 
 

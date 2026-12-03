@@ -355,6 +355,38 @@ def test_an_incomplete_save_goes_red_and_the_next_entry_recomputes_it(tmp_path, 
     assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None, skip_if_saved=True) == 0
 
 
+def test_a_scheduled_recompute_of_an_incomplete_day_says_whether_its_hash_was_kept_or_replaced(
+        tmp_path, fake_sources, panel, monkeypatch):
+    """The scheduled way a saved day is re-saved: an incomplete day recomputed by the next entry (the planner,
+    2026-12-03). The same by value: the "kept" line; changed by value (the source answered): the "replaced" line,
+    with the old and the new hash."""
+    from mca.data.http import SourceError
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    # A same-night run, as the scheduled recompute is: on a run for a past day a failed list refuses the run
+    # (test_rebase_past_day.py).
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
+    ok_actions = eodhd.corporate_actions
+    monkeypatch.setattr(eodhd, "corporate_actions",
+                        lambda *a, **k: (_ for _ in ()).throw(SourceError("EODHD: 503")))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None, skip_if_saved=True) == 0
+    first = store.stored_pack_hash(day)
+    logged: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append, skip_if_saved=True) == 0
+    assert logged[0] == f"{day}: saved earlier but incomplete; recomputing."
+    assert f"{day}: pack unchanged by value; stored hash kept ({first})" in logged
+    assert not [m for m in logged if "stored hash replaced" in m] and store.day_status(day) == "incomplete"
+    monkeypatch.setattr(eodhd, "corporate_actions", ok_actions)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append, skip_if_saved=True) == 0
+    assert logged[0] == f"{day}: saved earlier but incomplete; recomputing." and store.day_status(day) == "complete"
+    now = store.stored_pack_hash(day)
+    assert now != first
+    assert f"{day}: pack changed by value; stored hash replaced ({first} -> {now}); kept brief cleared" in logged
+    assert not [m for m in logged if "stored hash kept" in m]
+
+
 def test_a_failed_macro_or_intraday_fetch_marks_the_day_incomplete(tmp_path, fake_sources, panel, monkeypatch):
     from mca.data.http import SourceError
 

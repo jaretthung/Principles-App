@@ -64,6 +64,33 @@ def test_a_rerun_of_a_saved_day_the_same_by_value_keeps_its_hash_and_the_boards_
 
 
 @pytest.mark.usefixtures("fake_sources")
+def test_a_rerun_of_a_saved_day_that_changed_by_value_says_its_hash_was_replaced(tmp_path, world, monkeypatch):
+    """A re-save that is not the same by value (a day stored before a unit that adds pack keys) is never silent: one
+    line names the old and the new hash (the planner, 2026-12-03). A rerun the same by value, and a first save, do
+    not log it."""
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    res = store.root / "results"
+    old = store.load_pack(day)
+    old["display"]["older_key"] = 1                     # as stored by an older run: not the same by value as tonight's
+    (res / f"{day}.json").write_text(json.dumps(old, indent=1))
+    (res / f"{day}.pack_hash").write_text(pack_hash(old) + "\n")
+    logs: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logs.append) == 0
+    new = store.stored_pack_hash(day)
+    assert new != pack_hash(old)
+    line = f"{day}: pack changed by value; stored hash replaced ({pack_hash(old)} -> {new}); kept brief cleared"
+    assert logs.count(line) == 1 and not [m for m in logs if "stored hash kept" in m]
+    again: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=again.append) == 0
+    assert f"{day}: pack unchanged by value; stored hash kept ({new})" in again
+    assert not [m for m in again if "stored hash replaced" in m]
+    first: list[str] = []
+    s2, store2 = _booted(tmp_path / "fresh", monkeypatch)
+    assert jobs.run_daily(s2, store2, day, None, log_fn=first.append) == 0
+    assert not [m for m in first if "stored hash replaced" in m or "stored hash kept" in m]
+
+
+@pytest.mark.usefixtures("fake_sources")
 def test_both_boards_are_written_once_for_the_days_pack_and_the_pack_is_untouched(tmp_path, world, monkeypatch):
     s, store, day = _saved(tmp_path, monkeypatch, world)
     before = json.dumps(store.load_pack(day), sort_keys=True)
