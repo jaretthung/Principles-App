@@ -178,9 +178,10 @@ def _macro_glance(p: Panel, asof) -> dict:
                 if n > 1 or ser.index[-1] != asof:
                     out[f"{key}_spans"] = n
     # The high-yield spread and the day it was stored, so its fact names a day that is not the pack's and states the
-    # stored day's level, read from one place. The level is written while features would still carry it forward
-    # (stats.features._macro: at most HY_CARRY equity sessions after the day it was stored); the date whenever a
-    # value is stored (the planner, 2026-12-03).
+    # stored day's level, read from one place. The level is written while it is at most HY_CARRY equity sessions
+    # after the day it was stored (the limit features._macro uses); the date whenever a value is stored (the planner,
+    # 2026-12-03). The two can differ: a level stored on a day stocks were closed is dropped by features' reindex, so
+    # features may carry an older session's level, or none, where this writes the stored day's (the reviewer).
     hy = p.macro_series(display.CREDIT_CONTEXT).loc[:asof]
     if len(hy):
         on = hy.index[-1]

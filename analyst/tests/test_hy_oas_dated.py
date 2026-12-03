@@ -87,8 +87,9 @@ def _validated(pack: dict, names: list[str]) -> dict:
     return sample._brief(draft, pack)
 
 
-def test_the_carry_is_features_carry(panel, plants):
-    """hy_oas is in the pack exactly when features.hy_oas is a number, for a value 1 to 5 sessions old."""
+def test_on_session_days_the_level_is_present_when_features_carry_it(panel, plants):
+    """For a value stored on an equity session, 0 to 5 sessions old: hy_oas is in the pack exactly when it is at
+    most HY_CARRY sessions old, which here is also when features.hy_oas is a number (the next test: not always)."""
     day = _day(plants)
     i = panel.dates.get_loc(day)
     assert HY_CARRY == 3
@@ -102,6 +103,23 @@ def test_the_carry_is_features_carry(panel, plants):
         assert ("hy_oas" in mg) == bool(np.isfinite(f["hy_oas"])) == (gap <= HY_CARRY), gap
         if "hy_oas" in mg:
             assert mg["hy_oas"] == f["hy_oas"] == macro.at[panel.dates[i - gap], display.CREDIT_CONTEXT]
+
+
+def test_a_closed_day_level_is_stated_where_features_carry_none(panel, plants):
+    """The reviewer's probe: Thursday and Friday not stored, Saturday stored, Monday and Tuesday not. features drop
+    Saturday (not a session) and carry Wednesday's level only to Monday, so on Tuesday they hold none; the pack holds
+    Saturday's level, 2 sessions old, and the fact states it, true and dated."""
+    day = _day(plants)
+    sat = pd.Timestamp("2024-11-30")
+    macro = panel.macro.copy()
+    macro.loc[sat, display.CREDIT_CONTEXT] = 5.556
+    macro = macro.sort_index()
+    for d in ("2024-11-28", "2024-11-29", "2024-12-02", "2024-12-03"):
+        macro.loc[pd.Timestamp(d), display.CREDIT_CONTEXT] = np.nan
+    pack = _run(panel, day, macro).data_pack()
+    assert pack["features"]["hy_oas"] is None
+    assert pack["macro_glance"]["hy_oas"] == 5.556 and pack["macro_glance"]["hy_oas_as_of"] == "2024-11-30"
+    assert _text(pack) == "high-yield bond spreads stood at 556 bp on November 30, 2024"
 
 
 def test_the_planted_stale_day(panel, plants):
