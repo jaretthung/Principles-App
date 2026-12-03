@@ -58,15 +58,23 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "V5_OUT", tmp_path / "rendered-briefs-v5.json")
     monkeypatch.setattr(mod, "LIBRARY_OUT", tmp_path / "library.json")
     monkeypatch.setattr(mod, "INDUSTRIES_OUT", tmp_path / "industries.json")
+    monkeypatch.setattr(mod, "LIBRARY_LINKS_OUT", tmp_path / "library-links-synthetic.json")
     retimes = FIXTURE.parent / "brief-retimes.json"
     (tmp_path / "brief-retimes.json").write_text(retimes.read_text())
     monkeypatch.setattr(mod, "RETIMES", tmp_path / "brief-retimes.json")
+    # No file the script writes may land in the checkout: every module-level path into web/fixtures must have been
+    # pointed at tmp_path above, so an output added later without that fails here (the planner, 2026-12-03).
+    unpatched = [n for n, v in vars(mod).items()
+                 if isinstance(v, Path) and FIXTURE.parent.resolve() in v.resolve().parents]
+    assert not unpatched, f"make_fixtures outputs not redirected to tmp_path: {unpatched}"
     mod.main()
     _check_retimes(mod, retimes.read_text(), json.loads(FIXTURE.read_text()))
     _check_industries(json.loads((FIXTURE.parent / "industries.json").read_text()),
                       json.loads((tmp_path / "industries.json").read_text()), json.loads(FIXTURE.read_text()))
     _check_library(json.loads((FIXTURE.parent / "library.json").read_text()),
                    json.loads((tmp_path / "library.json").read_text()), json.loads(FIXTURE.read_text()))
+    _check_library_links(json.loads((FIXTURE.parent / "library-links-synthetic.json").read_text()),
+                         json.loads((tmp_path / "library-links-synthetic.json").read_text()))
     v5_committed = json.loads((FIXTURE.parent / "rendered-briefs-v5.json").read_text())
     v5_fresh = json.loads((tmp_path / "rendered-briefs-v5.json").read_text())
     # Its pack hashes are over raw floats, like briefs.json's: each is checked for its form and against its own
@@ -189,6 +197,18 @@ def _check_industries(committed, fresh, briefs):
     assert any(s["too_few"] for s in sens) and any(not s["too_few"] for s in sens)
     assert any(f["ret"]["ytd"] is None for f in b["funds"])
     assert {m.get("ticker") or m.get("ratio") for m in b["missing"]} >= {"CPER", "XOP", "CPER/GLD"}
+
+
+def _check_library_links(committed, fresh):
+    """web/fixtures/library-links-synthetic.json: current, and carrying every link state the page draws."""
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, f"web/fixtures/library-links-synthetic.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+    b = committed["library_board"]
+    assert committed["synthetic"] is True and b["card_links_error"] is None and b["release_links_error"] is None
+    cards = {(x["via"], x["fired"]) for x in b["card_links"]}
+    assert {("target", True), ("target", False), ("condition", True)} <= cards
+    rel = b["release_links"]
+    assert any(x["fired"] and x["reason"] is None for x in rel) and any(not x["fired"] and x["reason"] for x in rel)
 
 
 def _check_library(committed, fresh, briefs):
