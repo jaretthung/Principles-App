@@ -16,6 +16,8 @@ import { defineConfig, devices } from "@playwright/test";
 //   3111  fixtures, the principles page with the build session's links board (made-up cards and releases)
 //   3112  fixtures, the same with the board that could not build its links (card_links and release_links null)
 //   3113  fixtures, with briefs whose text names causes (rendered-briefs-causes.json): practice mode's day gate
+//   3114  fixtures, the links board where today's figure and the stored history fall on different sides of the CPI
+//         claims' threshold (library-links-sides-synthetic.json)
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -30,6 +32,7 @@ const EVENTS_LINKS_ERROR = 3110;
 const LIBRARY_LINKS = 3111;
 const LIBRARY_LINKS_ERROR = 3112;
 const CAUSES = 3113;
+const LIBRARY_LINKS_SIDES = 3114;
 const MOCK = 54399;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
@@ -125,7 +128,7 @@ export default defineConfig({
       env: { MCA_DATA_SOURCE: "fixtures", MCA_PACK_SAMPLE: sample },
       reuseExistingServer: !process.env.CI,
     })),
-    ...([[LIBRARY_LINKS, "links"], [LIBRARY_LINKS_ERROR, "links_error"]] as const).map(([port, sample]) => ({
+    ...([[LIBRARY_LINKS, "links"], [LIBRARY_LINKS_ERROR, "links_error"], [LIBRARY_LINKS_SIDES, "links_sides"]] as const).map(([port, sample]) => ({
       command: `npx next start -p ${port}`,
       url: `http://localhost:${port}/days`,
       env: { MCA_DATA_SOURCE: "fixtures", MCA_LIBRARY_SAMPLE: sample },

@@ -12,8 +12,10 @@ import "server-only";
  * MCA_DATA_SOURCE=fixtures reads fixtures/library.json and
  * fixtures/industries.json (synthetic, stored as the tables store them).
  * With MCA_LIBRARY_SAMPLE (fixtures only) the library board is the build
- * session's links board, library-links-synthetic.json ("links") or its twin
- * that could not look, library-links-error-synthetic.json ("links_error"):
+ * session's links board, library-links-synthetic.json ("links"), its twin
+ * that could not look, library-links-error-synthetic.json ("links_error"), or
+ * the same day where today's figure and the stored history fall on different
+ * sides of the CPI claims' threshold, library-links-sides-synthetic.json ("links_sides"):
  * made-up cards and releases on a day with no brief, shown as the current
  * board, with library.json's versions.
  */
@@ -38,7 +40,7 @@ type Fixture = { library_versions: LibraryVersion[]; library_board: unknown[]; i
 /** The links sample's board, or null: fixtures mode only, so it never reaches a live read. */
 const librarySample = () => {
   const s = process.env.MCA_LIBRARY_SAMPLE?.trim() ?? "";
-  return s === "links" || s === "links_error" ? s : null;
+  return s === "links" || s === "links_error" || s === "links_sides" ? s : null;
 };
 
 /**
@@ -53,7 +55,9 @@ async function fixture(): Promise<Fixture> {
     const [lib, ind, board] = await Promise.all([
       import("@/fixtures/library.json"),
       import("@/fixtures/industries.json"),
-      links === "links" ? import("@/fixtures/library-links-synthetic.json") : import("@/fixtures/library-links-error-synthetic.json"),
+      links === "links" ? import("@/fixtures/library-links-synthetic.json")
+        : links === "links_sides" ? import("@/fixtures/library-links-sides-synthetic.json")
+        : import("@/fixtures/library-links-error-synthetic.json"),
     ]);
     const b = board.default.library_board as unknown as LibraryBoard;
     return {

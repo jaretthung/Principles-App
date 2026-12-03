@@ -3,12 +3,13 @@ import type { ReactNode } from "react";
 import { mediumDate, num } from "@/lib/format";
 import { capFirst } from "@/lib/events";
 import {
-  claimText, firing, isForward, panelView, readingText, revisedText, sentenceStart, sparkPath, triggerResult, moveText,
+  SIDES_RELEASE, claimText, firing, isForward, panelView, readingLine, revisedText, sentenceStart, sidesDiffer, sparkPath,
+  triggerResult, moveText,
   type Claim, type ForwardEntry, type LibraryBoard, type Outcome, type RegimeBucket, type WatchEntry,
 } from "@/lib/library";
 import {
   LINKS_UNAVAILABLE, NO_CASES_TEXT, QUANTILE_NOTE, baseSentence, cardGroups, cardsCount, casesOf, claimTracks, countSentence,
-  evidenceOf, expectSide, historyOf, regimeLine, releaseGroups, sinceOf, type CardGroup, type Links, type ReleaseGroup,
+  evidenceOf, expectSide, historyOf, pReason, regimeLine, releaseGroups, sinceOf, type CardGroup, type Links, type ReleaseGroup,
   type TrackLine,
 } from "@/lib/principles";
 
@@ -133,6 +134,13 @@ export function ThemeTable({ id, label, claims, asof, labelsLink = false }: {
 
 /* ---------------------------------------------------------------- today */
 
+/** The board's today-size rule, verbatim: once in a view, and only where a line says today's figure decided. */
+function SizeText({ board, show }: { board: LibraryBoard | null; show: boolean }) {
+  const t = typeof board?.today_size_text === "string" ? board.today_size_text.trim() : "";
+  return show && t ? <p className="quiet-line" data-testid="today-size-text">{t}</p> : null;
+}
+const anySides = (groups: ReleaseGroup[]) => groups.some((g) => g.lines.some((l) => l.sides));
+
 const Unavailable = ({ testid }: { testid: string }) => <p className="quiet-line" data-testid={testid}>{LINKS_UNAVAILABLE}</p>;
 
 function ReleaseList({ groups, testid }: { groups: ReleaseGroup[]; testid: string }) {
@@ -145,6 +153,7 @@ function ReleaseList({ groups, testid }: { groups: ReleaseGroup[]; testid: strin
             {g.lines.map((l) => (
               <li key={l.claim.v.id} data-claim={l.claim.v.id} data-fired={l.fired || undefined}>
                 <ClaimLink claim={l.claim} /> <span className="today__result">{l.result}.</span>
+                {l.sides && <> <span className="today__result" data-testid="sides-differ">{SIDES_RELEASE}</span></>}
               </li>
             ))}
           </ul>
@@ -243,7 +252,10 @@ export function TodayBlock({ claims, board, briefDates }: { claims: Claim[]; boa
           ))}
           {releases.state === "error" && <Row term="Releases" testid="today-releases"><Unavailable testid="today-releases-error" /></Row>}
           {releases.state === "list" && releases.items.length > 0 && (
-            <Row term="Releases" testid="today-releases"><ReleaseList groups={releases.items} testid="today-release" /></Row>
+            <Row term="Releases" testid="today-releases">
+              <ReleaseList groups={releases.items} testid="today-release" />
+              <SizeText board={board} show={anySides(releases.items)} />
+            </Row>
           )}
           {cards.state === "error" && <Row term="Cards" testid="today-cards"><Unavailable testid="today-cards-error" /></Row>}
           {cards.state === "list" && cards.items.length > 0 && (
@@ -526,6 +538,9 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
   const pSince = showP && sv?.kind === "scored" ? sv.p : null;
   const myReleases = board ? releaseGroups(board, [claim]) : ({ state: "none" } as const);
   const myCards = board ? cardGroups(board, [claim]) : ({ state: "none" } as const);
+  const readings = e?.today_reading ?? [];
+  // Where a p-value would be, the board's reason there is none (a panel with a rate only).
+  const pReasons = [pReason("history", hist), pReason("since", since)].filter((x): x is string => !!x);
   const drawn = (cs.history.outcomes ?? []).some((o) => typeof o.move === "number") || cs.history.quantiles !== null
     || cs.since.outcomes.some((o) => typeof o.move === "number");
   return (
@@ -573,6 +588,7 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
             </span>
           </p>
         )}
+        {pReasons.length > 0 && <p className="quiet-line" data-testid="p-reason">{pReasons.join(" ")}</p>}
       </section>
 
       {/* d. The cases. */}
@@ -613,8 +629,8 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
       {/* g. Where it fired. */}
       <section aria-labelledby="claim-where" data-testid="detail-where" data-part="g">
         <h3 id="claim-where">Where it fired</h3>
-        {e && (e.today_reading ?? []).map((r) => (
-          <p key={r.series} data-testid="claim-reading">At this close, condition reading: {readingText(r)} <code>{r.series}</code>.</p>
+        {readings.map((r) => (
+          <p key={r.series} data-testid="claim-reading" data-sides-differ={sidesDiffer(r) || undefined}>{readingLine(r)}</p>
         ))}
         {e && (e.last5 ?? []).length > 0 ? (
           <table data-testid="claim-last5">
@@ -640,6 +656,8 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
         {myReleases.state === "list" && myReleases.items.length > 0 && (
           <div data-testid="detail-releases"><ReleaseList groups={myReleases.items} testid="detail-release" /></div>
         )}
+        {/* The panel is a view of its own (a modal over the index): the rule is said once here as well. */}
+        <SizeText board={board} show={readings.some(sidesDiffer) || (myReleases.state === "list" && anySides(myReleases.items))} />
         {myReleases.state === "error" && <p className="quiet-line" data-testid="detail-releases-error">Releases: {LINKS_UNAVAILABLE.toLowerCase()}</p>}
         {myCards.state === "list" && myCards.items.length > 0 && board && (
           <div data-testid="detail-cards">

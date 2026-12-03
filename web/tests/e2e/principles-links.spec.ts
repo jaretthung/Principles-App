@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import sides from "../../fixtures/library-links-sides-synthetic.json" with { type: "json" };
 
 // The principles page with the build session's links board (fixtures/library-links-synthetic.json, served on 3111
 // by MCA_LIBRARY_SAMPLE=links; made-up cards and releases, 2025-06-30, a day with no brief), and its twin that could
@@ -8,8 +9,11 @@ import { A11Y_TAGS } from "./a11y";
 //   release_links: JOBLESS_CLAIMS → claims_up_2y_down fired; CPI → cpi_hot_2y_up and cpi_hot_spx_down not fired.
 //   card_links: synthetic-xle (XLE, target of oil_up_energy_over, fired); synthetic-uso (USO, read by three oil
 //   claims' conditions, fired); synthetic-gld (GLD, target of dollar_up_gold_down, fired Jun 26, window open).
+// 3114 serves the same day where both CPI claims fire on the pack's figure while the stored first prints size the same
+// print below their threshold (library-links-sides-synthetic.json: sides_differ on their release links and readings).
 const LINKS = "http://localhost:3111";
 const ERROR = "http://localhost:3112";
+const SIDES = "http://localhost:3114";
 const DAY = "2025-06-30";
 const BUNDLE = /\/_next\/static\/.*\.js(\?|$)/;
 const NOT_FIRED = "Not fired: Core CPI, m/m surprise was +0.55 typical surprises; the claim needs 1 or more.";
@@ -40,7 +44,7 @@ test("releases: one line per release, fired in the board's words, not fired with
   for (const li of await cpi.locator("li").all()) await expect(li).toContainText(NOT_FIRED);
   await expect(cpi.locator("li").first().getByRole("link")).toHaveAttribute("href", "/principles?claim=cpi_hot_2y_up");
   await expect(releases.first()).toBeVisible();
-  // No raw event key reaches a reader (the board has no names yet: the known names stand in).
+  // No raw event key reaches a reader: each release by the board's stored name.
   expect(await page.getByTestId("today").innerText()).not.toMatch(/JOBLESS_CLAIMS|\bCPI:/);
   await noA11yViolations(page);
 });
@@ -142,6 +146,48 @@ test("a busy day: the first claim row's place is measured, and nothing scrolls s
   const top = await page.getByTestId("claim-row").first().evaluate((e) => Math.round(e.getBoundingClientRect().top + scrollY));
   info.annotations.push({ type: "first claim row at 390", description: `${top}px` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+// The sides board's facts, read from the fixture: today's figure and the stored history's for cpi_hot_2y_up.
+const SIDES_LINE = "Today’s figure decided; measured from the stored history, this release falls on the other side of the claim’s threshold.";
+const SIZE_TEXT = sides.library_board.today_size_text;
+const CPI_READING = (() => {
+  const e = (sides.library_board.entries as { id: string; today_reading?: { label: string; value: number; board_value: number }[] }[])
+    .find((x) => x.id === "cpi_hot_2y_up")!;
+  const r = e.today_reading![0]!;
+  return `At this close, ${r.label}: ${r.value.toFixed(2)} — today’s figure, which decided. `
+    + `The stored history reads ${r.board_value.toFixed(2)}, on the other side of the threshold.`;
+})();
+
+test("today's figure decided: said on each such line, and the board's rule once in each view", async ({ page }) => {
+  await page.goto(`${SIDES}/principles`);
+  const today = page.getByTestId("today");
+  await expect(today.locator("[data-testid=today-release][data-key=CPI]").getByTestId("sides-differ")).toHaveText([SIDES_LINE, SIDES_LINE]);
+  await expect(today.locator("[data-testid=today-release][data-key=JOBLESS_CLAIMS]").getByTestId("sides-differ")).toHaveCount(0);
+  await expect(page.getByTestId("today-size-text")).toHaveCount(1);
+  await expect(page.getByTestId("today-size-text")).toHaveText(SIZE_TEXT);
+
+  // Opened by a click on its row (client navigation): the reading and the release line say it, the rule once more.
+  await page.locator("[data-testid=claim-row][data-claim=cpi_hot_2y_up]").getByRole("link", { name: /^Claim: / }).click();
+  await expect(page).toHaveURL(/\/principles\?claim=cpi_hot_2y_up$/);
+  const panel = page.getByTestId("detail-panel");
+  await expect(panel.locator("[data-testid=claim-reading][data-sides-differ]")).toHaveText(CPI_READING);
+  await expect(panel.getByTestId("sides-differ")).toHaveText(SIDES_LINE);
+  await expect(panel.getByTestId("today-size-text")).toHaveCount(1);
+  await expect(panel.getByTestId("today-size-text")).toHaveText(SIZE_TEXT);
+  // No raw series id anywhere in the panel.
+  expect(await panel.innerText()).not.toMatch(/surprise:[A-Z]|CPILFESL/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await noA11yViolations(page);
+});
+
+test("where nothing differs, nothing is said: no line, no rule", async ({ page }) => {
+  await page.goto(`${LINKS}/principles`);
+  await expect(page.getByTestId("sides-differ")).toHaveCount(0);
+  await expect(page.getByTestId("today-size-text")).toHaveCount(0);
+  await page.goto(`${SIDES}/principles?claim=claims_up_2y_down`);
+  await expect(page.getByTestId("detail-panel").getByTestId("claim-reading")).toHaveText(/^At this close, Initial jobless claims surprise: /);
+  await expect(page.getByTestId("detail-panel").getByTestId("today-size-text")).toHaveCount(0);
 });
 
 test("the board that could not build its links: one quiet line each, never the error", async ({ page }) => {

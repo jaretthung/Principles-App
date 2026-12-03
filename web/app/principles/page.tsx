@@ -3,7 +3,7 @@ import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { readLibrary } from "@/lib/boards-read";
 import { libraryView, sentenceStart, type Claim } from "@/lib/library";
-import { historyOf, sinceOf } from "@/lib/principles";
+import { historyOf, labelsTableIndex, sinceOf } from "@/lib/principles";
 import { longDate } from "@/lib/format";
 import { DetailPanel } from "@/components/DetailPanel";
 import { PanelLinks } from "@/components/PanelLinks";
@@ -45,6 +45,8 @@ export default async function PrinciplesPage({ searchParams }: Props) {
   const asof = board?.asof ?? null;
   const ranges = scored.some((g) => g.claims.some((c) => historyOf(c)?.ci95 || sinceOf(c)?.ci95));
   const rubric = board?.evidence_rubric?.text?.trim() || null;
+  // The link to what the labels mean goes beside the first label on the page, in whichever table it is.
+  const labelsAt = labelsTableIndex(scored, rubric);
   const watchText = board?.version === "library/2" ? board.evidence_rubric?.watch_text?.trim() || null : null;
 
   return (
@@ -77,7 +79,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
         </div>
       )}
       {scored.map((g, i) => (
-        <ThemeTable key={g.theme.id} id={g.theme.id} label={g.theme.label} claims={g.claims} asof={asof} labelsLink={i === 0 && !!rubric} />
+        <ThemeTable key={g.theme.id} id={g.theme.id} label={g.theme.label} claims={g.claims} asof={asof} labelsLink={i === labelsAt} />
       ))}
       {/* What the small label under each claim is, said once, after the claims it labels; the first label links here. */}
       {scored.length > 0 && rubric && (
