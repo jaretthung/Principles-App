@@ -53,8 +53,8 @@ const ENTRIES: readonly GlossaryEntry[] = [
   },
   {
     id: "chance", name: "Chance", method: true, on: ["day"],
-    short: "About how many flags an ordinary day would produce at most with nothing going on, since each check flags some ordinary days by accident.",
-    read: "A day with about as many flags as chance produces may hold nothing at all: read its cards as rare moves, not news.",
+    short: "Roughly the average number of flags an ordinary day would produce with nothing going on, since each check flags some ordinary days by accident.",
+    read: "An ordinary day often shows somewhat more than this; a day near it may hold nothing at all, so read its cards as rare moves, not news.",
   },
   {
     id: "beta", name: "Beta", method: true, on: ["day", "industries"],

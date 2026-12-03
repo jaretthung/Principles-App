@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { SIDES_RELEASE } from "../../lib/library";
 import eventsLib from "../../fixtures/events-day-library-synthetic.json" with { type: "json" };
+import { stored } from "../stored";
 
 // The build session's day of releases (web/fixtures/events-day-synthetic.json), served on 3109 with
 // MCA_PACK_SAMPLE=events_day (playwright.config.ts): claims beyond 4 typical surprises, job openings with no size,
@@ -87,9 +88,9 @@ const ERROR = "http://localhost:3110";
 // The lines as stored in events-day-library-synthetic.json: each principle's statement, then the board's own words.
 const FIRED = "Fired (may not count as a new case).";
 /** The board's stored reason a release did not fire a principle, read from the fixture's "links" row: the page prints it verbatim. */
-const reasonFor = (claim: string) =>
+const reasonFor = (claim: string) => stored(
   (eventsLib.library_board as { case?: string; board: { release_links?: { claim: string; reason?: string | null }[] | null } }[])
-    .find((r) => r.case === "links")!.board.release_links!.find((l) => l.claim === claim)!.reason!;
+    .find((r) => r.case === "links")!.board.release_links!.find((l) => l.claim === claim)!.reason, `release_links ${claim}.reason`);
 const CPI_LINES = [
   `Principle tested: A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day. ${FIRED}`,
   `Principle tested: A core CPI print well above its recent trend pushes the S&P 500 down on the day. ${FIRED}`,
@@ -212,7 +213,7 @@ test("the band fits: no sideways scroll, and the screen reader hears each series
 const P_REASON = (() => {
   const board = (eventsLib.library_board as { case?: string; board: { entries: { id: string; since_added?: { p_value_reason?: string | null } }[] } }[])
     .find((r) => r.case === "links")!.board;
-  return board.entries.find((e) => e.id === "claims_up_2y_down")!.since_added!.p_value_reason!;
+  return stored(board.entries.find((e) => e.id === "claims_up_2y_down")!.since_added!.p_value_reason, "since_added.p_value_reason");
 })();
 
 test("where a p-value would be and none is given, the board's reason, once; arrived at by a click from the index", async ({ page }) => {
@@ -228,8 +229,8 @@ test("where a p-value would be and none is given, the board's reason, once; arri
 
 // The links_sides row: CPI and the jobs report each have two fired lines whose sizes differ from the stored history.
 const SIDES = "http://localhost:3116";
-const SIDES_SIZE_TEXT = (eventsLib.library_board as { case?: string; board: { today_size_text?: string } }[])
-  .find((r) => r.case === "links_sides")!.board.today_size_text!;
+const SIDES_SIZE_TEXT = stored((eventsLib.library_board as { case?: string; board: { today_size_text?: string } }[])
+  .find((r) => r.case === "links_sides")!.board.today_size_text, "links_sides today_size_text");
 
 for (const arrival of ["a full load", "a click from the days list"] as const) {
   test(`each release with a sides line carries the size text in its own gate, opened in either order; by ${arrival}`, async ({ page }) => {

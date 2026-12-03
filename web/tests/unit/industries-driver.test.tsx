@@ -1,4 +1,5 @@
 import { withoutPopovers } from "./text";
+import { stored } from "../stored";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import ind from "@/fixtures/industries.json";
@@ -171,8 +172,8 @@ describe("the page", () => {
     ]);
     for (const id of ["ratios-title", "returns-title", "driver-title", "sens-title"]) expect(html).toContain(`id="${id}"`);
     expect(text(html)).toContain("All four drivers at once");
-    expect(text(html)).toContain(v4.typical_text!);
-    expect(text(html)).toContain(v4.read_as_note!);
+    expect(text(html)).toContain(stored(v4.typical_text, "typical_text"));
+    expect(text(html)).toContain(stored(v4.read_as_note, "read_as_note"));
   });
 
   it("each fund's figure per typical move at its stored three places, beside its own day", async () => {

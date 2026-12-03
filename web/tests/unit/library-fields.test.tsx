@@ -1,4 +1,5 @@
 import { withoutPopovers } from "./text";
+import { stored } from "../stored";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import lib from "@/fixtures/library.json";
@@ -26,7 +27,7 @@ const readingsOf = (id: string, b: LibraryBoard) => (claimOf(id, b).entry as For
 const text = (html: string) =>
   withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const count = (html: string, s: string) => html.split(s).length - 1;
-const SIZE_TEXT = sidesBoard.today_size_text!;
+const SIZE_TEXT = stored(sidesBoard.today_size_text, "today_size_text");
 
 describe("a condition reading: its stored label, never the series id", () => {
   it("named by the board's label, the value as before", () => {

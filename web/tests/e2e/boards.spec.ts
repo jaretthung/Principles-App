@@ -3,6 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import ind from "../../fixtures/industries.json" with { type: "json" };
 import lib from "../../fixtures/library.json" with { type: "json" };
+import { stored } from "../stored";
+import { entry } from "@/lib/glossary";
 import { asExtremeNote, num } from "../../lib/format";
 import { withUnit } from "../../lib/industries";
 
@@ -192,7 +194,7 @@ test.describe("principles", () => {
     await expect(page.getByTestId("base-rate-note")).toHaveCount(1);
     // The board's own note, printed verbatim: read from the fixture.
     await expect(panel.getByTestId("multiple-testing")).toContainText(
-      (lib.library_board[0]!.board as unknown as { multiple_testing_note: string }).multiple_testing_note);
+      stored((lib.library_board[0]!.board as unknown as { multiple_testing_note?: string }).multiple_testing_note, "multiple_testing_note"));
     await expect(panel.getByTestId("p-value")).toHaveText(CPI.p);
     await expect(panel.getByText(/p = /)).toHaveCount(1);
     // d. The cases: history filled, since hollow, the added rule, every case that held on the labelled side.
@@ -360,7 +362,9 @@ test.describe("industries", () => {
       await expect(legend).toContainText("Blue: the fund has tended to rise when the driver rises.", { useInnerText: true });
       await expect(legend).toContainText("Orange: it has tended to fall.");
       await expect(legend).toContainText("Grey: too weak to tell apart from noise over this window.");
-      await expect(sens.getByTestId("sens-rule")).toContainText("treat a single coloured cell as a lead, not a finding.");
+      // Why a single coloured cell is only a lead, visible on the line itself (the glossary entry's words), then the lead.
+      await expect(sens.getByTestId("sens-rule")).toContainText(
+        `${entry("no-detectable-link").read} Treat a single coloured cell as a lead, not a finding.`, { useInnerText: true });
       await sens.getByTestId("sens-how").getByText("How this is decided").click();
       await expect(sens.getByTestId("sens-how")).toContainText("A figure is grey when it lies within two standard errors of zero.");
       await expectNoA11yViolations(page);

@@ -1,4 +1,5 @@
 import { withoutPopovers } from "./text";
+import { stored } from "../stored";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import eventsDay from "@/fixtures/events-day-synthetic.json";
@@ -264,7 +265,7 @@ const linksBoard = (links as unknown as { library_board: LibraryBoard }).library
 const errorBoard = (linksError as unknown as { library_board: LibraryBoard }).library_board;
 const sidesBoard = (linksSides as unknown as { library_board: LibraryBoard }).library_board;
 /** The board's stored reason a release did not fire a principle: the page prints it verbatim after "Not fired: ". */
-const reasonOf = (claim: string) => linksBoard.release_links!.find((l) => l.claim === claim)!.reason!;
+const reasonOf = (claim: string) => stored(linksBoard.release_links!.find((l) => l.claim === claim)!.reason, `release_links ${claim}.reason`);
 
 describe("principles tested: the join", () => {
   it("groups the board's release_links by event_key, worded with the entry's statement and the board's own 'fired'", () => {
@@ -353,7 +354,7 @@ describe("principles tested: on the band", () => {
     expect(text(cpi)).toContain(SIDES_RELEASE);
     expect(html.match(/data-testid="today-size-text"/g)).toHaveLength(1);
     expect(cpi).toContain('data-testid="today-size-text"');
-    expect(text(cpi)).toContain(sidesBoard.today_size_text!);
+    expect(text(cpi)).toContain(stored(sidesBoard.today_size_text, "today_size_text"));
     // Behind the same gate as the lines: the body follows the Show button.
     expect(cpi.indexOf("today-size-text")).toBeGreaterThan(cpi.indexOf("data-why-show"));
     expect(rowHtml(html, "jobless-claims-2026-02-25")).not.toContain("sides-differ");

@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import sides from "../../fixtures/library-links-sides-synthetic.json" with { type: "json" };
 import links from "../../fixtures/library-links-synthetic.json" with { type: "json" };
+import { stored } from "../stored";
 import { num } from "../../lib/format";
 import { SIDES_RELEASE } from "../../lib/library";
 
@@ -20,8 +21,8 @@ const SIDES = "http://localhost:3114";
 const DAY = "2025-06-30";
 const BUNDLE = /\/_next\/static\/.*\.js(\?|$)/;
 // A principle's line when its release did not fire it: the page's "Not fired:", then the board's stored reason verbatim.
-const notFired = (claim: string) => `Not fired: ${(links.library_board.release_links as { claim: string; reason?: string | null }[])
-  .find((l) => l.claim === claim)!.reason!}.`;
+const notFired = (claim: string) => `Not fired: ${stored((links.library_board.release_links as { claim: string; reason?: string | null }[])
+  .find((l) => l.claim === claim)!.reason, `release_links ${claim}.reason`)}.`;
 
 const practiceOff = (page: Page) => page.addInitScript(() => localStorage.setItem("mca.hideWhy", "0"));
 const revealed = (page: Page, ids: string[]) =>
@@ -157,7 +158,7 @@ test("a busy day: the first claim row's place is measured, and nothing scrolls s
 
 // The sides board's facts, read from the fixture: today's figure and the stored history's for cpi_hot_2y_up.
 const SIDES_LINE = SIDES_RELEASE;
-const SIZE_TEXT = sides.library_board.today_size_text;
+const SIZE_TEXT = stored(sides.library_board.today_size_text, "today_size_text");
 const CPI_READING = (() => {
   const e = (sides.library_board.entries as { id: string; today_reading?: { label: string; value: number; board_value: number }[] }[])
     .find((x) => x.id === "cpi_hot_2y_up")!;

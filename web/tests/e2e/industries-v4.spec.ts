@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import v4 from "../../fixtures/industries-v4.json" with { type: "json" };
+import { stored } from "../stored";
 import { DRIVERS, WINDOWS } from "../../lib/industries";
 
 // The industries page on the build session's industries/4 board (fixtures/industries-v4.json, synthetic), served on
@@ -165,7 +166,7 @@ for (const d of DRIVERS) {
 test("industries/4, by driver: the pickers change the driver and the window in place, keeping the rest", async ({ page }) => {
   await page.goto("/industries?view=rel");
   const view = page.getByTestId("by-driver");
-  await expect(view.getByTestId("driver-how")).toContainText(board.typical_text);
+  await expect(view.getByTestId("driver-how")).toContainText(stored(board.typical_text, "typical_text"));
   await expect(view.getByTestId("driver-how").getByText(board.typical_text)).toBeHidden();
   await page.locator("#driver-title").scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollBy(0, 120));

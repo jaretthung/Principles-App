@@ -1,4 +1,5 @@
 import { withoutPopovers } from "./text";
+import { stored } from "../stored";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import lib from "@/fixtures/library.json";
@@ -372,7 +373,7 @@ describe("library: reviewer's fixes", () => {
     for (const c of scored) {
       const html = renderToStaticMarkup(<ClaimDetail claim={c} board={board} asof={ASOF} briefDates={new Set()} showP />);
       const note = html.match(/data-testid="multiple-testing"[^>]*>([\s\S]*?)<\/p>/)![1]!;
-      expect(text(note)).toContain(board.multiple_testing_note!);
+      expect(text(note)).toContain(stored(board.multiple_testing_note, "multiple_testing_note"));
       expect(text(note)).toMatch(/History: p = /);
       // Exactly once, and only there.
       expect(html.match(/p = /g)!.length).toBe(text(note).match(/p = /g)!.length);

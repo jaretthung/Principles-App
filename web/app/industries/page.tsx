@@ -17,6 +17,7 @@ import { ScrollBox } from "@/components/ScrollBox";
 import { WideFold } from "@/components/WideFold";
 import { sentenceStart } from "@/lib/library";
 import { Term } from "@/components/Term";
+import { entry } from "@/lib/glossary";
 
 export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Industries and commodities" };
@@ -293,6 +294,9 @@ function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
       </>
     );
   }
+  // How far a coloured figure can be trusted is said where the figures are, not only in the term's popover: the
+  // glossary's own words, so there is still one wording.
+  const noiseCaveat = entry("no-detectable-link").read;
   // industries/2's r² threshold is not a test against noise, so its words claim nothing about noise or standing out.
   const r2 = rule.kind === "r2" ? r2Percent(rule.below) : null;
   return (
@@ -301,7 +305,7 @@ function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
       <p className="quiet-line" data-testid="sens-rule">
         {r2 !== null
           ? <>Grey figures are those whose fit lines up with under {r2}% of the variation in the fund’s daily moves over this <Term id="window">window</Term>.</>
-          : <>Grey figures show <Term id="no-detectable-link">no detectable link</Term> over this <Term id="window">window</Term>. Coloured figures stand out; treat a single coloured cell as a lead, not a finding.</>}
+          : <>Grey figures show <Term id="no-detectable-link">no detectable link</Term> over this <Term id="window">window</Term>. {noiseCaveat} Treat a single coloured cell as a lead, not a finding.</>}
       </p>
       <details className="sens__how" data-testid="sens-how">
         <summary>How this is decided</summary>

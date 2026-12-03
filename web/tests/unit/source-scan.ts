@@ -42,33 +42,51 @@ export function sourceFiles(): string[] {
   return files;
 }
 
+/**
+ * A string a source text could show. `child` marks text in JSX child position (<th>claims</th>, {"claims"},
+ * {ok ? "claims" : …} between tags): a reader always sees it, so it is never taken for an id.
+ */
+export type Shown = { at: string; text: string; child: boolean };
+
+/** Nodes through which a JSX child's value still lands between the tags as text. */
+const PASS_THROUGH = new Set(["JSXExpressionContainer", "ConditionalExpression", "BinaryExpression", "ParenthesisExpression", "TemplateLiteral"]);
+
 /** Every string a source text could show: string literals, template parts and JSX text. */
-export async function stringsIn(src: string, at: string): Promise<{ at: string; text: string }[]> {
+export async function stringsIn(src: string, at: string): Promise<Shown[]> {
   await swc.loadBindings();
-  const out: { at: string; text: string }[] = [];
-  const visit = (n: unknown): void => {
-    if (Array.isArray(n)) return n.forEach(visit);
+  const out: Shown[] = [];
+  const visit = (n: unknown, child: boolean): void => {
+    if (Array.isArray(n)) return n.forEach((x) => visit(x, child));
     if (!n || typeof n !== "object") return;
     const node = n as Node;
     if (skipped(node)) return;
-    if (node.type === "StringLiteral" || node.type === "JSXText") out.push({ at, text: String(node.value) });
-    if (node.type === "TemplateElement") out.push({ at, text: String(node.cooked ?? node.raw) });
-    for (const [k, v] of Object.entries(node)) if (k !== "span") visit(v);
+    if (node.type === "JSXText") out.push({ at, text: String(node.value), child: true });
+    if (node.type === "StringLiteral") out.push({ at, text: String(node.value), child });
+    if (node.type === "TemplateElement") out.push({ at, text: String(node.cooked ?? node.raw), child });
+    const jsx = node.type === "JSXElement" || node.type === "JSXFragment";
+    for (const [k, v] of Object.entries(node)) {
+      if (k === "span") continue;
+      // A tag's children are child text; anything else under them stays child text only through a pass-through node
+      // (a ternary's branches, a `&&`'s right side, a template), never through a call's arguments or an attribute.
+      const next = jsx ? k === "children" : child && PASS_THROUGH.has(String(node.type)) && k !== "test";
+      visit(v, next);
+    }
   };
-  visit(await swc.parse(src, { filename: at, isModule: true }));
+  visit(await swc.parse(src, { filename: at, isModule: true }), false);
   return out;
 }
 
 /** Every string this code could show, in lib/, components/ and app/. */
-export async function shownStrings(): Promise<{ at: string; text: string }[]> {
-  const out: { at: string; text: string }[] = [];
+export async function shownStrings(): Promise<Shown[]> {
+  const out: Shown[] = [];
   for (const at of sourceFiles()) out.push(...await stringsIn(readFileSync(at, "utf8"), at));
   return out;
 }
 
 /**
  * A URL piece, a key or an id ("?claim=", "claim_id", "claim"): no space or sentence punctuation, and either a URL or
- * key character (? = - _) or all lower case. A bare "Claim" is a label, not an id.
+ * key character (? = - _) or all lower case. A bare "Claim" is a label, not an id. Applies to attribute values and
+ * plain string literals only: text in JSX child position is shown, whatever its case (see Shown.child).
  */
 export const idLike = (s: string) => /^[\w?=/&.#-]*$/.test(s) && (/[?=_-]/.test(s) || s === s.toLowerCase());
 
