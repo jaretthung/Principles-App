@@ -20,6 +20,7 @@
   --notice-rule: #9a6a00;
   /* Direction colours, charts only (blue/orange, distinguishable with colour-blindness). */
   --up: #1f5c99;
+  --mark-neutral: #7a8594; /* neutral chart marks: 3.4:1 on paper */
   --down: #a14b00;
 
   --font: var(--font-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -65,6 +66,7 @@
     --notice: #2a2312;
     --notice-rule: #d9a53a;
     --up: #7fb3e6;
+    --mark-neutral: #7d8896; /* 5.1:1 on paper */
     --down: #f0a35e;
   }
 }
@@ -362,6 +364,78 @@ h2[id], h3[id], article.card, details.ctx, #chance { scroll-margin-top: 3.25rem;
 .keynums__value { font-size: var(--step-1); font-weight: 650; }
 .keynums__change,
 .keynums__note { display: block; font-size: var(--step--1); color: var(--ink-2); }
+
+/* ---------- Markets today (components/MarketStrip.tsx) ---------- */
+/* One shared axis per block: each row's track draws the centre and the ±1, ±2 lines over its full height, and rows
+   touch, so the lines run unbroken down the block and marks compare by position. */
+.mstrip__title { font-size: var(--step-0); font-weight: 650; margin: 0; }
+.mstrip__legend { margin: var(--space-1) 0 var(--space-3); font-size: var(--step--1); color: var(--ink-2); max-width: 70ch; }
+.mstrip__rows {
+  list-style: none; margin: 0; padding: 0;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.mstrip__row {
+  --mark: var(--mark-neutral);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem 7.25rem;
+  grid-template-areas: "name change track" "level change track" "badge badge track";
+  column-gap: var(--space-2);
+  align-items: center;
+  min-height: 1.75rem;
+  border-bottom: 1px solid var(--rule);
+}
+.mstrip__row[data-tone="up"] { --mark: var(--up); }
+.mstrip__row[data-tone="down"] { --mark: var(--down); }
+.mstrip__row[data-stale] { color: var(--ink-2); }
+.mstrip__name { grid-area: name; font-size: var(--step--1); font-weight: 600; line-height: 1.25; padding-top: var(--space-1); }
+/* On a phone the level goes (the row's sentence still says it), so each row is one line unless it earned a badge
+   or its value is from an earlier day, which always shows. */
+.mstrip__level { grid-area: level; font-size: 0.8125rem; color: var(--ink-2); line-height: 1.25; }
+.mstrip__lv { display: none; }
+.mstrip__from { white-space: nowrap; }
+.mstrip__change { grid-area: change; text-align: right; font-size: var(--step--1); font-weight: 600; white-space: nowrap; }
+.mstrip__badge { grid-area: badge; padding-bottom: var(--space-1); }
+.mstrip__badge:empty { display: none; }
+.mstrip__badge .badge { font-size: 0.75rem; }
+.mstrip__missing { grid-column: 2 / -1; grid-row: 1 / -1; font-size: var(--step--1); color: var(--ink-2); padding-block: var(--space-1); }
+/* The track takes the row's height from its text, and the drawing fills it edge to edge (rows touch). */
+.mstrip__track { grid-area: track; align-self: stretch; position: relative; min-height: 1.75rem; }
+/* Side room for the break glyph past either end. */
+.mstrip__svg { position: absolute; inset: 0 0.875rem; width: calc(100% - 1.75rem); height: 100%; overflow: visible; }
+@media (min-width: 40rem) {
+  .mstrip__svg { inset: 0 1.25rem; width: calc(100% - 2.5rem); }
+}
+.mstrip__grid { stroke: var(--rule); stroke-width: 1; }
+.mstrip__centre { stroke: var(--mark-neutral); stroke-width: 1; }
+.mstrip__dot { fill: var(--mark); }
+.mstrip__row[data-stale] .mstrip__dot { fill: var(--surface); stroke: var(--mark-neutral); stroke-width: 2; }
+.mstrip__break line { stroke: var(--mark); stroke-width: 2; stroke-linecap: round; }
+@media (min-width: 40rem) {
+  .mstrip__row {
+    grid-template-columns: 9rem 5rem minmax(6rem, 1fr) 9.5rem;
+    grid-template-areas: "name change track badge" "level change track badge";
+  }
+  .mstrip__badge { padding-bottom: 0; }
+  .mstrip__badge:empty { display: block; }
+  .mstrip__lv { display: inline; }
+}
+/* Wide: two blocks of six side by side, filled down each column first, each with its own aligned axis; one line
+   a row, so the strip stays short enough to leave the cards in the first screen. */
+@media (min-width: 72rem) {
+  .mstrip__legend { max-width: none; }
+  .mstrip__row {
+    grid-template-columns: 7.25rem 6.75rem 4.5rem minmax(6rem, 1fr) 7.25rem;
+    grid-template-areas: "name level change track badge";
+  }
+  .mstrip__name { padding-top: 0; }
+  .mstrip__rows {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: repeat(var(--rows), auto);
+    grid-auto-flow: column;
+    column-gap: var(--space-6);
+  }
+}
 
 .day-nav {
   display: flex;

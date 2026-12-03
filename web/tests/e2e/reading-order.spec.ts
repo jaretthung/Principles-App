@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 
-// The day page's reading order (phase 3): the brief, the key numbers, the
+// The day page's reading order: what the markets did (Markets today), the brief, the
 // cards, then the chance panel and notices; the reference sections last.
 
 /** Where an element comes in reading (document) order: what a screen reader and a narrow screen follow. */
@@ -14,8 +14,8 @@ test("the cards come before the reference figures, and the brief can jump straig
   await page.goto("/days/2023-12-19");
   const order = [
     await top(page, "[data-testid=head-chance]"),
+    await top(page, "[data-testid=market-strip]"),
     await top(page, "[data-testid=brief]"),
-    await top(page, "[data-testid=key-numbers]"),
     await top(page, "[data-testid=cards]"),
     await top(page, "#chance-title"),
     await top(page, "[data-testid=brief-sources]"),

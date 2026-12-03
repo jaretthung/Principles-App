@@ -1,0 +1,78 @@
+import type { StripRow } from "@/lib/market-strip";
+import { Z_DRAWN } from "@/lib/market-strip";
+
+/** Where a z of `v` sits across the track, in %. */
+const at = (v: number) => 50 + (v / Z_DRAWN) * 50;
+
+/**
+ * One row's track: the shared axis (centre line, faint lines at ±1 and ±2 usual daily swings) and the mark.
+ * The lines run the row's full height, and rows touch, so every row of a block shares them. Percent x with a
+ * nested svg per mark keeps the dot round at any width (as the S&P bar does). Drawing only: aria-hidden.
+ */
+function Track({ row }: { row: StripRow }) {
+  return (
+    <svg className="mstrip__svg" aria-hidden="true" focusable="false">
+      {[-2, -1, 1, 2].map((v) => (
+        <line key={v} x1={`${at(v)}%`} x2={`${at(v)}%`} y1="0" y2="100%" className="mstrip__grid" />
+      ))}
+      <line x1="50%" x2="50%" y1="0" y2="100%" className="mstrip__centre" />
+      {row.x !== null && (
+        <svg x={`${row.x}%`} y="50%" width="1" height="1" overflow="visible" data-testid="strip-mark">
+          {/* Past the scale: the dot sits at the end and a break follows it, so the shape says it, not the colour. */}
+          {row.beyond !== 0 && (
+            <g className="mstrip__break" transform={row.beyond < 0 ? "scale(-1 1)" : undefined} data-testid="strip-beyond">
+              <line x1="8" y1="5" x2="11" y2="-5" />
+              <line x1="12" y1="5" x2="15" y2="-5" />
+            </g>
+          )}
+          <circle r={row.stale ? 4 : 5} className="mstrip__dot" />
+        </svg>
+      )}
+    </svg>
+  );
+}
+
+/**
+ * "Markets today": twelve fixed markets on one shared axis of how unusual the day's change was. Comparing the
+ * marks by position on one axis is the point, so the axis is aligned across every row of a block. Facts only:
+ * never held back in practice mode, and the same without JavaScript (it is server-rendered SVG).
+ */
+export function MarketStrip({ rows }: { rows: StripRow[] }) {
+  return (
+    <section className="mstrip" aria-labelledby="mstrip-title" data-testid="market-strip">
+      <h2 id="mstrip-title" className="mstrip__title">Markets today</h2>
+      <p className="mstrip__legend" data-testid="strip-legend">
+        How unusual each change was against the past year: the centre line is a typical day, the faint lines one and
+        two usual daily swings, a break past the end more than three. Blue dots rose, orange dots fell, by more than
+        one usual swing.
+      </p>
+      <ol className="mstrip__rows" style={{ "--rows": Math.ceil(rows.length / 2) } as React.CSSProperties}>
+        {rows.map((r) => (
+          <li key={r.id} className="mstrip__row" data-id={r.id} data-tone={r.tone} data-stale={r.stale ? "" : undefined}
+            data-missing={r.missing ? "" : undefined} data-testid="strip-row">
+            <span className="visually-hidden">{r.sentence}</span>
+            <span className="mstrip__name" aria-hidden="true">{r.short}</span>
+            {r.missing ? (
+              <span className="mstrip__missing" aria-hidden="true" data-testid="strip-missing">{r.missing}</span>
+            ) : (
+              <>
+                {(r.level || r.from) && (
+                  <span className="mstrip__level" aria-hidden="true" data-testid="strip-level">
+                    {r.level && <span className="mstrip__lv">{r.level}</span>}
+                    {r.from && <span className="mstrip__from" data-testid="strip-from">{r.level ? " " : ""}from {r.from}</span>}
+                  </span>
+                )}
+                <span className="mstrip__change num" aria-hidden="true" data-testid="strip-change">{r.change}</span>
+                <span className="mstrip__track"><Track row={r} /></span>
+                <span className="mstrip__badge" aria-hidden="true">
+                  {/* "≈" for "About" to keep the column narrow; the row's sentence says "about". */}
+                  {r.badge && <span className="badge" data-testid="strip-rarity">{r.badge.replace(/^About /, "≈\u00a0")}</span>}
+                </span>
+              </>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}

@@ -177,17 +177,41 @@ test("signing in from the day list lands on the day list", async ({ page }) => {
   await expect(page.getByTestId("day-row")).toHaveCount(fixtures.briefs.length);
 });
 
-test("a day with no written brief puts its cards in the first screen, not below an empty column", async ({ page }, info) => {
-  test.skip(info.project.name === "live-320", "wide screens: the story and the numbers sit side by side only there");
+// Requirement changed by the planner's decision for Markets today (unit 3). This test used to ask for the first card
+// tile half in view at 1280x768 (tile top <= ~660). The strip now sits at the top of every day, the same place on
+// every day, so on this day the tile starts at 822. What it still guards: a no-brief day wastes no space before the
+// cards. The cards heading is in the first screen, nothing empty sits between the strip and it (only the events
+// note that renders, in a gap measured at 69px), and there is no empty column beside anything.
+test("a day with no written brief wastes no space: Markets today, the events note, then the cards heading in the first screen", async ({ page }, info) => {
+  test.skip(info.project.name === "live-320", "a laptop screen: the question is the first screen at 1280x768");
   // A laptop screen, on the live day with statistics only (no written brief yet).
   await page.setViewportSize({ width: 1280, height: 768 });
   const day = NOT_WRITTEN_YET;
   await signIn(page, `/days/${day}`);
   await expect(page).toHaveURL(new RegExp(`/days/${day}$`));
   await expect(page.getByTestId("brief")).toHaveCount(0);
-  await expect(page.getByTestId("day-top")).not.toHaveClass(/day-top--beside/);
+  await expect(page.getByTestId("market-strip")).toBeVisible();
   await expect(page.locator("#cards-title")).toBeInViewport();
-  await expect(page.locator("article.tile").first()).toBeInViewport({ ratio: 0.5 });
+
+  // Between the strip and the cards heading: only what renders (this day, the one-line events note), and no more space
+  // than its line and the usual section spacing.
+  const between = await page.evaluate(() => {
+    const strip = document.querySelector("[data-testid=market-strip]")!.getBoundingClientRect();
+    const head = document.querySelector("#cards-title")!.getBoundingClientRect();
+    const inGap = [...document.querySelectorAll("body *")].filter((e) => {
+      const r = e.getBoundingClientRect();
+      return r.height > 0 && r.top >= strip.bottom - 1 && r.bottom <= head.top + 1;
+    });
+    // Outermost only: an element whose parent is also in the gap is part of it.
+    const outer = inGap.filter((e) => !inGap.includes(e.parentElement!));
+    return { gap: head.top - strip.bottom, what: outer.map((e) => e.getAttribute("data-testid") ?? e.tagName.toLowerCase()) };
+  });
+  expect(between.what).toEqual(["events-none"]);
+  expect(between.gap).toBeLessThanOrEqual(72);
+
+  // No empty column: with no story, there is no top block to sit beside.
+  await expect(page.getByTestId("day-top")).toHaveCount(0);
+  await expect(page.locator(".day-top--beside")).toHaveCount(0);
 });
 
 test("a live server with a setting missing shows nothing but the problem", async ({ page }) => {
