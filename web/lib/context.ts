@@ -11,7 +11,11 @@ const ret: Fmt = (x) => pct(x);
 const share: Fmt = (x) => pct(x, { digits: 0, sign: false });
 
 /** analyst/src/mca/stats/features.py FEATURES: the conditions "similar conditions" matches on. */
-export const FEATURES: { key: string; label: string; fmt: Fmt }[] = [
+/**
+ * `term`: the glossary entry for a market the label names, and the words of the label it sits on (this module's own
+ * words, never a stored name). One per term: the first row that names it.
+ */
+export const FEATURES: { key: string; label: string; fmt: Fmt; term?: { id: string; words: string } }[] = [
   { key: "spy_ret_1d", label: "S&P 500 (SPY) return today", fmt: ret },
   { key: "spy_ret_5d", label: "SPY return over 5 days", fmt: ret },
   { key: "spy_ret_20d", label: "SPY return over 20 days", fmt: ret },
@@ -19,13 +23,13 @@ export const FEATURES: { key: string; label: string; fmt: Fmt }[] = [
   { key: "spy_rvol_20d", label: "SPY volatility over 20 days, annualized", fmt: (x) => pct(x, { digits: 1, sign: false }) },
   { key: "vix_level", label: "VIX level", fmt: (x) => num(x) },
   { key: "vix_chg_1d", label: "VIX change today (log change)", fmt: (x) => delta(x, 3) },
-  { key: "y10_chg_1d_bp", label: "10-year yield change today", fmt: (x) => bp(x) },
+  { key: "y10_chg_1d_bp", label: "10-year yield change today", fmt: (x) => bp(x), term: { id: "treasury-yield", words: "10-year yield" } },
   { key: "y10_chg_20d_bp", label: "10-year yield change over 20 days", fmt: (x) => bp(x) },
   { key: "curve_2s10s", label: "10-year minus 2-year yield", fmt: (x) => level(x) },
   { key: "curve_chg_20d_bp", label: "Change in that gap over 20 days", fmt: (x) => bp(x) },
-  { key: "hy_oas", label: "High-yield credit spread", fmt: (x) => level(x) },
+  { key: "hy_oas", label: "High-yield credit spread", fmt: (x) => level(x), term: { id: "credit-spread", words: "High-yield credit spread" } },
   { key: "hy_oas_chg_20d_bp", label: "High-yield spread change over 20 days", fmt: (x) => bp(x) },
-  { key: "dollar_ret_20d", label: "US dollar return over 20 days", fmt: ret },
+  { key: "dollar_ret_20d", label: "US dollar return over 20 days", fmt: ret, term: { id: "dollar-index", words: "US dollar" } },
   { key: "oil_ret_20d", label: "Oil return over 20 days", fmt: ret },
   { key: "gold_ret_20d", label: "Gold return over 20 days", fmt: ret },
   { key: "breadth_1d", label: "Share of S&P 500 stocks rising today", fmt: share },
@@ -52,4 +56,11 @@ export const CHECK_HELP: Record<string, string> = {
 export function falseAlarmRate(expected: number, tests: number): string | null {
   if (!(tests > 0) || !(expected > 0)) return null;
   return `1 in ${num(Math.round(tests / expected), 0)}`;
+}
+
+/** A label in parts, with its term's words marked, for a page to put the Term on; the plain label when it has none. */
+export function labelParts(f: { label: string; term?: { id: string; words: string } }): [string, { id: string; words: string } | null, string] {
+  const at = f.term ? f.label.indexOf(f.term.words) : -1;
+  if (!f.term || at < 0) return [f.label, null, ""];
+  return [f.label.slice(0, at), f.term, f.label.slice(at + f.term.words.length)];
 }

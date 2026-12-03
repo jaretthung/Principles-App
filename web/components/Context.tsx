@@ -4,7 +4,7 @@ import { NewsCitation, ProvisionalMark, citationOf, newsGap, notCoveredText, pro
 import {
   asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, corr, mediumDate, num, pct, z,
 } from "@/lib/format";
-import { CHECK_HELP, FEATURES, falseAlarmRate } from "@/lib/context";
+import { CHECK_HELP, FEATURES, falseAlarmRate, labelParts } from "@/lib/context";
 import { CHECK_LABELS } from "@/lib/describe";
 import { FundLink } from "@/components/FundLink";
 import { RangeRows } from "./RangeRows";
@@ -331,6 +331,13 @@ function Events({ pack }: { pack: DataPack }): Section {
 
 /* ---------- 6. Similar conditions ---------- */
 
+/** The entries a matched measure's label opens (lib/context.ts FEATURES `term`), each id written out for the glossary scan. */
+const FEATURE_TERM: Record<string, (words: string) => ReactNode> = {
+  "treasury-yield": (w) => <Term id="treasury-yield">{w}</Term>,
+  "credit-spread": (w) => <Term id="credit-spread">{w}</Term>,
+  "dollar-index": (w) => <Term id="dollar-index">{w}</Term>,
+};
+
 function SimilarConditions({ pack }: { pack: DataPack }): Section {
   const an = pack.analogs;
   const days = an?.days ?? [];
@@ -366,12 +373,15 @@ function SimilarConditions({ pack }: { pack: DataPack }): Section {
                     <tr><th scope="col">Measure</th><th scope="col" className="n">Today</th></tr>
                   </thead>
                   <tbody>
-                    {matched.map((f) => (
-                      <tr key={f.key}>
-                        <th scope="row">{f.label}</th>
+                    {matched.map((f) => {
+                      const [before, term, after] = labelParts(f);
+                      return (
+                      <tr key={f.key} data-feature={f.key}>
+                        <th scope="row">{before}{term && FEATURE_TERM[term.id]?.(term.words)}{after}</th>
                         <td className="n">{f.fmt(features[f.key] ?? null)}</td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </Scroll>

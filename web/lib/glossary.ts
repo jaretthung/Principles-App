@@ -140,6 +140,40 @@ const ENTRIES: readonly GlossaryEntry[] = [
     id: "vs-spx", name: "Against the S&P 500", aliases: ["vs S&P 500"], method: true, on: ["day", "industries"],
     short: "A fund’s return minus SPY’s over the same days: how far it did better or worse than a fund tracking the S&P 500.",
   },
+  // The markets the strip and the driver tables name. Facts about instruments: build signed off the wording against the
+  // series and fund holdings (DGS2/DGS10, BAMLH0A0HYM2, HYG and IEF, UUP, DFII10, T10YIE).
+  {
+    id: "treasury-yield", name: "Treasury yield", aliases: ["10-year yield", "2-year yield"], on: ["day", "industries"],
+    short: "The yearly return a US government bond pays if held to maturity, read from its market price: when the price falls, the yield rises.",
+    read: "The 2-year sits closer to expected Fed policy and the 10-year also to longer-run growth and inflation; “10y minus 2y” is the gap between them.",
+  },
+  {
+    id: "credit-spread", name: "Credit spread", aliases: ["high-yield spread"], on: ["day"],
+    short: "How much more yield company bonds pay than Treasuries of similar length: a wider spread means lenders ask more to take on default risk.",
+    read: "The figure here is for high-yield bonds (ICE BofA, option-adjusted). It is not the Credit row, which compares two funds’ returns.",
+  },
+  {
+    id: "high-yield", name: "High yield", aliases: ["junk bonds"], on: ["day", "industries"],
+    short: "Bonds from companies rated below investment grade, with a higher risk of default and higher yields than safer bonds; also called junk bonds.",
+  },
+  {
+    id: "credit-row", name: "Credit (HYG minus IEF)", method: true, on: ["day", "industries"],
+    short: "The day’s return on a high-yield bond fund (HYG) minus a Treasury fund’s (IEF), in percentage points: a return gap, not a spread.",
+    read: "It also rises on a plain rise in Treasury yields with no change in credit risk; the credit spread is the cleaner measure.",
+  },
+  {
+    id: "dollar-index", name: "Dollar index", aliases: ["DXY", "US dollar", "UUP"], on: ["day", "industries"],
+    short: "The US dollar’s value against six major currencies, most heavily the euro; here the dollar is followed through UUP, a fund holding dollar-index futures.",
+  },
+  {
+    id: "real-nominal", name: "Real and nominal yields", aliases: ["real yield", "TIPS"], on: ["principles"],
+    short: "A nominal yield is the rate as quoted; a real yield is what is left after expected inflation, read from inflation-protected Treasuries (TIPS).",
+  },
+  {
+    id: "breakeven", name: "Breakeven inflation", aliases: ["breakevens"], on: ["principles"],
+    short: "The inflation rate markets imply over a term: the gap between a nominal Treasury yield and the TIPS yield of the same length.",
+    read: "It also holds risk and liquidity premiums, so it is not a pure inflation forecast.",
+  },
   {
     id: "basis-point", name: "Basis point (bp)", on: ["day", "industries"],
     short: "One hundredth of a percentage point: a yield going from 4.00% to 4.10% has risen 10 basis points.",

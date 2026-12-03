@@ -1,5 +1,4 @@
-import type { StripRow } from "@/lib/market-strip";
-import { Z_DRAWN } from "@/lib/market-strip";
+import { Z_DRAWN, stripNote, type StripRow } from "@/lib/market-strip";
 import { Term } from "@/components/Term";
 
 /** Where a z of `v` sits across the track, in %. */
@@ -39,6 +38,7 @@ function Track({ row }: { row: StripRow }) {
  * never held back in practice mode, and the same without JavaScript (it is server-rendered SVG).
  */
 export function MarketStrip({ rows }: { rows: StripRow[] }) {
+  const note = stripNote(rows);
   return (
     <section className="mstrip" aria-labelledby="mstrip-title" data-testid="market-strip">
       <h2 id="mstrip-title" className="mstrip__title">Markets today</h2>
@@ -80,6 +80,21 @@ export function MarketStrip({ rows }: { rows: StripRow[] }) {
           </li>
         ))}
       </ol>
+      {/* What the three least plain names stand for, in words a reader keeps without opening a term (the planner's
+          wording). Each sentence goes with its row only. */}
+      {note && (
+        <p className="mstrip__note" data-testid="strip-note">
+          {[
+            note.yields && <span key="y" data-testid="strip-note-yields">Yields are <Term id="treasury-yield">Treasury yields</Term>.</span>,
+            note.dollar && <span key="d" data-testid="strip-note-dollar">Dollar is the fund <Term id="dollar-index">UUP</Term>.</span>,
+            note.credit && (
+              <span key="c" data-testid="strip-note-credit">
+                <Term id="credit-row">Credit</Term> is HYG’s return minus IEF’s.
+              </span>
+            ),
+          ].filter(Boolean).flatMap((x, i) => (i ? [" ", x] : [x]))}
+        </p>
+      )}
     </section>
   );
 }

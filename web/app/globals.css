@@ -370,6 +370,8 @@ h2[id], h3[id], article.card, details.ctx, #chance, #brief { scroll-margin-top: 
    touch, so the lines run unbroken down the block and marks compare by position. */
 .mstrip__title { font-size: var(--step-0); font-weight: 650; margin: 0; }
 .mstrip__legend { margin: var(--space-1) 0 var(--space-3); font-size: var(--step--1); color: var(--ink-2); max-width: 70ch; }
+/* What the least plain row names stand for: the legend's small type, close under the rows. */
+.mstrip__note { margin: var(--space-2) 0 0; font-size: var(--step--1); color: var(--ink-2); max-width: 70ch; }
 .mstrip__rows {
   list-style: none; margin: 0; padding: 0;
   font-variant-numeric: tabular-nums lining-nums;
@@ -423,6 +425,7 @@ h2[id], h3[id], article.card, details.ctx, #chance, #brief { scroll-margin-top: 
    a row, so the strip stays short enough to leave the cards in the first screen. */
 @media (min-width: 72rem) {
   .mstrip__legend { max-width: none; }
+  .mstrip__note { max-width: none; }
   .mstrip__row {
     grid-template-columns: 7rem 6.5rem 4.5rem minmax(6rem, 1fr) 8rem;
     grid-template-areas: "name level change track badge";
