@@ -156,6 +156,10 @@ HIGH_CPI_STATEMENT = ("(Synthetic, this file only.) A core CPI print far above i
 HIGH_CPI_BAR = 5.0
 # A release key with no event that day, so one link's key joins nothing on the page.
 NO_EVENT_KEY = "RETAIL_SALES"
+# The events day's "links_sides" case (the planner, 2026-12-03): the board's own first prints for core CPI and
+# payrolls sized below their claims' threshold of 1, while the pack sizes them above it (4.19 and 2.98), so both
+# releases' links and readings carry sides_differ true; jobless claims stays on one side (no sides line).
+SIDES_DAY_BOARD_SIZE = {"CPILFESL": 0.5, "PAYEMS": 0.5}
 
 
 def _print_for_size(fps: dict, sid: str, day, size: float) -> float:
@@ -179,7 +183,9 @@ def events_day_library(ev: dict) -> dict:
     the release keys (the pack's events_today is empty, so boards.release_keys reads none: they are its event_explainers
     releases in order, plus NO_EVENT_KEY), the day's first prints (library_sample.released_today), each set so the
     board sizes it as the pack's surprises item does, and HIGH_CPI. The second row is the same board when the release
-    keys could not be read (release_links null, release_links_error KeyError)."""
+    keys could not be read (release_links null, release_links_error KeyError); the third ("links_sides") the same
+    board with the day's stored core CPI and payrolls prints sized below their claims' threshold
+    (SIDES_DAY_BOARD_SIZE) while the pack's sizes are above it, so two releases carry a sides line."""
     import pandas as pd
     from mca import library
     from mca.library_sample import (
@@ -202,10 +208,12 @@ def events_day_library(ev: dict) -> dict:
     at = p.asof(day)
     # The day's prints, each set so the board's size equals the pack's surprises item for that series: one release,
     # one size on the page.
-    board_fps = fps
+    board_fps = sides_fps = fps
     for it in pack["surprises"]["items"]:
         if it["series"] in fps and it["size"] is not None:
             board_fps = released_today(board_fps, at, it["series"], _print_for_size(fps, it["series"], day, it["size"]))
+            size = SIDES_DAY_BOARD_SIZE.get(it["series"], it["size"])
+            sides_fps = released_today(sides_fps, at, it["series"], _print_for_size(fps, it["series"], day, size))
     keys = [i["event_key"] for i in pack["event_explainers"]["items"] if i["kind"] in ("release", "fomc")]
     keys.append(NO_EVENT_KEY)
 
@@ -213,8 +221,8 @@ def events_day_library(ev: dict) -> dict:
     # explainer day's items carry their own synthetic release dates).
     today_sizes = {it["series"]: it for it in pack["surprises"]["items"]}
 
-    def row(case: str, **kw) -> dict:
-        board = library.board(entries, at, ev["pack_hash"], board_fps, stored=stored, cards=pack.get("cards"),
+    def row(case: str, first_prints=board_fps, **kw) -> dict:
+        board = library.board(entries, at, ev["pack_hash"], first_prints, stored=stored, cards=pack.get("cards"),
                               today_sizes=today_sizes, names=(pack.get("display") or {}).get("names"), **kw)
         return {"case": case, "date": ev["date"], "pack_hash": ev["pack_hash"], "version": library.VERSION,
                 "board": board, "computed_at": f"{ev['date']}T22:41:07Z"}
@@ -230,13 +238,17 @@ def events_day_library(ev: dict) -> dict:
                     "(their own release dates are the explainer day's); and "
                     f"{HIGH_CPI}, a claim in this file's library only (core CPI at {HIGH_CPI_BAR:g} or more), so two "
                     "CPI claims fire and one does not. Case links_error: the same board when the release keys could "
-                    "not be read. Kept on purpose on the plain synthetic market (no noise on the 2-year yield, unlike "
+                    "not be read. Case links_sides: the same board with the day's stored first prints for core CPI "
+                    "and payrolls sized at 0.5 typical surprises, below the claims' threshold of 1, while the pack "
+                    "sizes them at 4.19 and 2.98: those two releases' links and readings carry sides_differ true, and "
+                    "jobless claims, sized the same by both, does not. Kept on purpose on the plain synthetic market (no noise on the 2-year yield, unlike "
                     "library.json): the 2-year claims' since-added base rates are exactly 0 or 1, so p_value_vs_base "
                     "is null with its p_value_reason (claims_up_2y_down: a base rate of 0 with enough cases). "
                     "Nothing here describes real markets.",
             "release_keys": keys,
             "library_versions": versions,
-            "library_board": [row("links", releases=keys), row("links_error", release_error="KeyError")]}
+            "library_board": [row("links", releases=keys), row("links_error", release_error="KeyError"),
+                              row("links_sides", first_prints=sides_fps, releases=keys)]}
 
 
 def industries_example(latest: dict, v4: bool = False) -> dict:

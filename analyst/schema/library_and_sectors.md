@@ -606,7 +606,11 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
   is the board for the events day (`events-day-synthetic.json`: same date and pack_hash) on the synthetic market cut
   at that date, with its `library_versions`: CPI linked to two claims that fired and one that did not, jobless claims
   and the jobs report's claims fired, and a link whose key (RETAIL_SALES) has no event that day; its second
-  row (`case: links_error`) is the same board with `release_links` null and `release_links_error` "KeyError".
+  row (`case: links_error`) is the same board with `release_links` null and `release_links_error` "KeyError";
+  its third (`case: links_sides`, the planner, 2026-12-03) is the same board with the day's stored core CPI and
+  payrolls first prints sized at 0.5 typical surprises (below the claims' threshold of 1) while the pack sizes them
+  at 4.19 and 2.98, so the fired CPI and JOBS links and those claims' readings carry `sides_differ` true (two
+  releases with a sides line) and jobless claims, sized the same by both, does not.
   Hand-set there: the release keys (that pack's `events_today` is empty, so they are its `event_explainers`
   releases plus RETAIL_SALES), the board's first prints for the day (each set so the board's size equals the
   pack's surprises item), and one claim in that file's library only (`cpi_very_hot_2y_up`, core CPI at 5 or more).
