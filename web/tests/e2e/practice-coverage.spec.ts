@@ -85,6 +85,72 @@ test("each card opens on its own; the day opens when the last card is opened by 
   await expect(brief(page).getByTestId("why-bar")).toBeHidden();
 });
 
+// Every reveal is also checked on the client-side path: opened, left, and come back to by a click, not a page load.
+// A node that mounts after the page loaded (here the panel's card) is marked when it mounts (RevealMarks).
+test("a card shown, left and opened again by its tile shows its own words from its first frame", async ({ page }) => {
+  await page.goto(DAY);
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+  await page.locator("#card-own-way-smh a.tile__link").click();
+  const panel = page.getByTestId("detail-panel");
+  await expect(panel.getByTestId("what-happened-pack")).toBeVisible();
+  await panel.getByTestId("why-show").click();
+  await expect(panel.getByTestId("what-happened")).toContainText(CAUSE);
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  // The tile is marked as it was.
+  await expect(page.locator("#card-own-way-smh")).toHaveAttribute("data-revealed", "");
+
+  // Every frame the browser draws while the panel opens: was its card ever on screen unmarked (the pack's sentence)?
+  await page.evaluate(() => {
+    const w = window as unknown as { unmarked: number; frames: number };
+    w.unmarked = 0;
+    w.frames = 0;
+    const tick = () => {
+      const a = document.querySelector("[data-testid=detail-panel] article[data-card-id]");
+      if (a) { w.frames++; if (!a.hasAttribute("data-revealed")) w.unmarked++; }
+      if (w.frames < 30) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.locator("#card-own-way-smh a.tile__link").click();
+  await expect(page).toHaveURL(/\?card=own-way-smh$/);
+  await expect(panel.locator("article[data-card-id]")).toHaveAttribute("data-revealed", "");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { frames: number }).frames)).toBe(30);
+  expect(await page.evaluate(() => (window as unknown as { unmarked: number }).unmarked)).toBe(0);
+  await expect(panel.getByTestId("what-happened")).toBeVisible();
+  await expect(panel.getByTestId("what-happened")).toContainText(CAUSE);
+  await expect(panel.getByTestId("what-happened-pack")).toBeHidden();
+  await expect(panel.getByTestId("rarity-pack")).toBeHidden();
+  await expect(panel.getByTestId("why-bar")).toBeHidden();
+  // A card not shown, opened by its tile on the same visit, still holds back.
+  await page.keyboard.press("Escape");
+  await page.locator("#card-volume-cper a.tile__link").click();
+  await expect(panel.getByTestId("what-happened-pack")).toBeVisible();
+  await expect(panel.getByTestId("what-happened")).toBeHidden();
+  await expect(panel.locator("article[data-card-id]")).not.toHaveAttribute("data-revealed", "");
+});
+
+test("the day's story shown, then come back to from another day by a click, is still open", async ({ page }) => {
+  await page.goto(DAY);
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+  await brief(page).getByTestId("why-show").click();
+  await expect(page.locator("[data-day]")).toHaveAttribute("data-day-open", "");
+  // Away to the list of days and back, by links: no page load, so only the page's code can mark the day.
+  // The list has no gate, so nothing marks the page's code as running: wait for the page to settle.
+  await page.goto(`${CAUSES}/days`, { waitUntil: "networkidle" });
+  await page.locator('a[href="/days/2024-12-03"]').first().click();
+  await expect(page).toHaveURL(/\/days\/2024-12-03$/);
+  await expect(page.locator("[data-day]")).not.toHaveAttribute("data-day-open", "");
+  await expect(page.locator("#brief-headline")).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/days$/);
+  await page.locator('a[href="/days/2023-12-19"]').first().click();
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await expect(page.locator("[data-day]")).toHaveAttribute("data-day-open", "");
+  await expect(page.locator("#brief-headline")).toContainText(CAUSE);
+  await expect(page.getByTestId("brief-sources")).toBeVisible();
+});
+
 test("the event panel holds why it mattered and the chain back with the day, its own facts in view", async ({ page }) => {
   await page.goto(`${DAY}?event=cpi-2026-02-25`);
   await expect(page.locator("html")).toHaveAttribute("data-live", "");

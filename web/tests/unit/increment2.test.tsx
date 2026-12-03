@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BenchmarkNotice } from "@/components/BenchmarkNotice";
 import {
@@ -9,7 +9,7 @@ import { falseAlarmRate } from "@/lib/context";
 import { RangeRows, ticks } from "@/components/RangeRows";
 import { SplitBar } from "@/components/SplitBar";
 import { SimilarTrigger } from "@/components/SimilarTrigger";
-import { referenceSections } from "@/components/Context";
+import { reactionCaptions, referenceSections } from "@/components/Context";
 
 /** The reference sections as markup, each as its tile's title and hint followed by its panel body. */
 function Context({ pack, date }: { pack: DataPack; date: string }) {
@@ -19,6 +19,7 @@ import { CardDetail as CardView } from "@/components/CardView";
 import { relationOf } from "@/lib/describe";
 import type { Card, DataPack, Outcomes } from "@/lib/types";
 import fixtures from "@/fixtures/briefs.json";
+import real from "@/fixtures/pack-2026-11-24.real.json";
 
 const packOf = (date: string) => fixtures.briefs.find((b) => b.date === date)!.data_pack as unknown as DataPack;
 
@@ -297,12 +298,58 @@ describe("context sections", () => {
     expect(html).toContain('href="https://fred.stlouisfed.org/x"');
     expect(html).not.toContain("javascript:");
     expect(html).toContain("Time not given");
-    // Prices after the release, by its reader name; never "how prices reacted to" it, nor its raw key.
-    expect(html).toContain("<caption>Prices after the Consumer prices (CPI) release</caption>");
+    // Prices after the release, by the pack's own name for it (the list above prints it); never "how prices reacted
+    // to" it, nor its raw key.
+    expect(html).toContain("<caption>Prices after the Consumer prices release</caption>");
     expect(html).not.toContain("reacted");
     expect(html).toContain(`${MINUS}0.40%`);
     expect(html).toContain("May 8, 2024, 14:00 ET");
     expect(html).toContain("FOMC statement");
+  });
+});
+
+describe("reaction tables' captions", () => {
+  it("say what kind of event it was: a data release, the Fed's decision, a company's results", () => {
+    expect(reactionCaptions(["CPI", "FOMC", "EARNINGS:TXN"], [])).toEqual([
+      "Prices after the Consumer prices (CPI) release",
+      "Prices after the Fed rate decision (FOMC)",
+      "Prices after TXN’s quarterly results",
+    ]);
+  });
+  it("use the pack's own name for the event when it has one", () => {
+    const today = [
+      { event_key: "EARNINGS:TXN", name: "TXN earnings (Q4 2025)" },
+      { event_key: "FOMC", name: "FOMC statement" },
+      { event_key: "INDUSTRIAL_PRODUCTION", name: "Industrial Production and Capacity Utilization" },
+      { event_key: "CPI", name: "  " },
+    ];
+    expect(reactionCaptions(["EARNINGS:TXN", "FOMC", "INDUSTRIAL_PRODUCTION", "CPI"], today)).toEqual([
+      "Prices after TXN earnings (Q4 2025)",
+      "Prices after the FOMC statement",
+      "Prices after the Industrial Production and Capacity Utilization release",
+      "Prices after the Consumer prices (CPI) release",
+    ]);
+  });
+  it("never print a raw key, and never give two tables the same caption", () => {
+    const caps = reactionCaptions(["ODD_ONE", "Event", "EARNINGS:A"], []);
+    expect(caps).toEqual(["Prices after a release (1 of 2)", "Prices after a release (2 of 2)", "Prices after A’s quarterly results"]);
+    expect(caps.join(" ")).not.toMatch(/ODD_ONE|EARNINGS/);
+  });
+  it("on the real pack: every table has its own caption, earnings by company, and the server logs nothing", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const pack = ((real as { pack?: unknown }).pack ?? real) as unknown as DataPack;
+    const html = renderToStaticMarkup(<Context pack={pack} date={pack.date} />);
+    const caps = [...html.matchAll(/<caption>([^<]*)<\/caption>/g)].map((m) => m[1]!.replace(/&#x27;/g, "'"));
+    const keys = new Set((pack.reactions ?? []).map((r) => r.event_key));
+    expect(caps).toHaveLength(keys.size);
+    expect(new Set(caps).size).toBe(caps.length);
+    expect(caps).toContain("Prices after ADI earnings (Q4 2026)");
+    // An earnings reaction with no event listed today (reported after yesterday's close): the company's results.
+    expect(caps).toContain("Prices after HPE’s quarterly results");
+    expect(caps).toContain("Prices after the Industrial Production and Capacity Utilization release");
+    expect(caps.join(" ")).not.toMatch(/EARNINGS:|a release/);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 

@@ -11,7 +11,7 @@ import { ScrollBox } from "@/components/ScrollBox";
 import { section, type Section } from "./Ctx";
 import { curveSourceText, lateClosesText, recoveredText } from "@/lib/provenance";
 import { Glance } from "./Glance";
-import { UNKNOWN_RELEASE, releaseName } from "@/lib/principles";
+import { RELEASE_NAMES } from "@/lib/principles";
 
 /**
  * Background for the cards: ten sections, the day at a glance first, each
@@ -251,12 +251,30 @@ function EventItem({ e, withDate }: { e: CalendarEvent; withDate?: boolean }) {
 }
 
 /**
- * A reaction table's caption: prices after the release, measured, never "how prices reacted to" it, which reads as
- * the cause before the reader has called the day. The release by its reader name, never its key (lib/principles.ts).
+ * The reaction tables' captions: prices after the event, measured, never "how prices reacted to" it, which reads as
+ * the cause before the reader has called the day. Each says what kind of event it was (a data release, the Fed's
+ * decision, a company's results) by the pack's own name for it (the name the list above prints), else the known name
+ * (lib/principles.ts); never the raw key. Two tables on one page never share a caption (it is their accessible name).
  */
-function pricesAfter(key: string): string {
-  const name = releaseName(key, null);
-  return name === UNKNOWN_RELEASE ? "Prices after a release" : `Prices after the ${name} release`;
+export function reactionCaptions(keys: readonly string[], today: readonly CalendarEvent[]): string[] {
+  const named = new Map<string, string>();
+  for (const e of today) {
+    const n = e.name?.trim();
+    if (e.event_key && n && !named.has(e.event_key)) named.set(e.event_key, n);
+  }
+  const captions = keys.map((key) => {
+    const own = named.get(key);
+    const ticker = /^EARNINGS:(.+)$/.exec(key)?.[1]?.trim();
+    if (ticker) return own ? `Prices after ${own}` : `Prices after ${ticker}’s quarterly results`;
+    if (key === "FOMC") return `Prices after the ${own ?? RELEASE_NAMES.FOMC}`;
+    const name = own ?? RELEASE_NAMES[key];
+    return name ? `Prices after the ${name} release` : "Prices after a release";
+  });
+  // Only events with no name at all can collide: number those ("Prices after a release (2 of 3)").
+  return captions.map((c, i) => {
+    const same = captions.flatMap((x, j) => (x === c ? [j] : []));
+    return same.length < 2 ? c : `${c} (${same.indexOf(i) + 1} of ${same.length})`;
+  });
 }
 
 function Events({ pack }: { pack: DataPack }): Section {
@@ -267,6 +285,7 @@ function Events({ pack }: { pack: DataPack }): Section {
     const k = r.event_key || "Event";
     byEvent.set(k, [...(byEvent.get(k) ?? []), r]);
   }
+  const captions = reactionCaptions([...byEvent.keys()], today);
   const hint = today.length || rx.length
     ? `${num(today.length, 0)} ${today.length === 1 ? "release" : "releases"} today`
     : "None in the data";
@@ -275,10 +294,10 @@ function Events({ pack }: { pack: DataPack }): Section {
       {today.length === 0 ? <Empty>No scheduled releases in the data today.</Empty> : (
         <ul className="plain-list events">{today.map((e, i) => <EventItem key={i} e={e} />)}</ul>
       )}
-      {[...byEvent].map(([key, rows]) => (
-        <Scroll key={key} label={pricesAfter(key)}>
+      {[...byEvent].map(([key, rows], i) => (
+        <Scroll key={key} label={captions[i]!}>
           <table>
-            <caption>{pricesAfter(key)}</caption>
+            <caption>{captions[i]}</caption>
             <thead>
               <tr>
                 <th scope="col">Ticker</th>

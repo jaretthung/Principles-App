@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { CALL_RECORDED, DAY_KEY, REVEALED, cardsLeft, dayOpenOn, markLive, revealedOn, reveal } from "@/lib/hide-why";
+import { CALL_RECORDED, DAY_KEY, MARKED, REVEALED, cardsLeft, dayOpenOn, markLive, markRevealed, revealedOn, reveal } from "@/lib/hide-why";
 
 /**
  * What the bar offers while the explanation is hidden:
@@ -192,44 +192,30 @@ export function PrinciplesGate({ date, revealKey, count, focusId, children }: {
 }
 
 /**
- * Marks the day's cards whose explanation is open (the tile, and the panel when open), so their written title,
- * one-line cause and written "The move" show again; and the day itself (data-day-open) once its story is open, for
- * the parts held back with it outside a gate (an event's sources cited only by why it mattered).
+ * The one way the page's code marks what this browser has opened on the nodes that carry it as an attribute (a
+ * card's tile and its panel, a card's lines on the principles page, the day itself; lib/hide-why.ts MARKED). It
+ * marks them when one mounts, however it arrived: a page load, a tile or link clicked (a client-side navigation,
+ * where the head script does not run again), a panel opened; and when an explanation is opened or a call recorded.
+ * Mounted once, in the layout. A MutationObserver answers before the browser paints the new node, so a card the
+ * reader already opened never shows the pack's sentence first.
  */
-export function RevealedTiles({ date, cards }: { date: string; cards: readonly string[] }) {
-  const cardsKey = cards.join(" ");
+export function RevealMarks() {
   useEffect(() => {
-    const ids = cardsKey ? cardsKey.split(" ") : [];
-    const mark = () => {
-      const open = revealedOn(date);
-      for (const t of document.querySelectorAll<HTMLElement>("article[data-card-id]")) {
-        t.toggleAttribute("data-revealed", open.has(t.dataset.cardId ?? ""));
-      }
-      document.querySelector<HTMLElement>("[data-day]")?.toggleAttribute("data-day-open", dayOpenOn(date, ids));
+    markRevealed();
+    const holds = (n: Node) => n instanceof Element && (n.matches(MARKED) || n.querySelector(MARKED) !== null);
+    const seen = new MutationObserver((records) => {
+      // A new node to mark, or the day's own attributes changed (the same element reused for another day).
+      if (records.some((r) => r.type === "attributes" || [...r.addedNodes].some(holds))) markRevealed();
+    });
+    // markRevealed sets data-revealed and data-day-open, which are not watched, so it never wakes itself.
+    seen.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-day", "data-day-cards", "data-card-id", "data-why-key", "data-why-date"] });
+    window.addEventListener(CALL_RECORDED, markRevealed);
+    window.addEventListener(REVEALED, markRevealed);
+    return () => {
+      seen.disconnect();
+      window.removeEventListener(CALL_RECORDED, markRevealed);
+      window.removeEventListener(REVEALED, markRevealed);
     };
-    mark();
-    window.addEventListener(CALL_RECORDED, mark);
-    window.addEventListener(REVEALED, mark);
-    return () => { window.removeEventListener(CALL_RECORDED, mark); window.removeEventListener(REVEALED, mark); };
-  }, [date, cardsKey]);
-  return null;
-}
-
-/**
- * Marks a card's lines away from the day page ([data-why-card], on /principles) whose card this browser has revealed
- * on that day, as the head script does on load; this also covers arriving by a client-side link, where it doesn't run.
- */
-export function RevealedLinks({ date }: { date: string }) {
-  useEffect(() => {
-    const mark = () => {
-      const open = revealedOn(date);
-      for (const c of document.querySelectorAll<HTMLElement>("[data-why-card][data-why-date]")) {
-        if (c.dataset.whyDate === date) c.toggleAttribute("data-revealed", open.has(c.dataset.whyKey ?? ""));
-      }
-    };
-    mark();
-    window.addEventListener(REVEALED, mark);
-    return () => window.removeEventListener(REVEALED, mark);
-  }, [date]);
+  }, []);
   return null;
 }

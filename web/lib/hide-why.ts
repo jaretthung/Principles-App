@@ -195,6 +195,36 @@ export function dayOpenOn(date: string, cards: readonly string[]): boolean {
   return revealedOn(date).has(DAY_KEY) || (cards.length > 0 && cardsLeft(date, cards) === 0);
 }
 
+/**
+ * The nodes the page's code marks rather than renders open (a gate renders its own state): a card's tile and panel
+ * (data-revealed), a card's lines away from the day page ([data-why-card], data-revealed), and the day
+ * (data-day-open), all as the head script marks them on load.
+ */
+export const MARKED = "article[data-card-id], [data-why-card][data-why-date], [data-day]";
+
+/** Marks every such node on the page by what this browser has opened. RevealMarks runs it as each one mounts. */
+export function markRevealed(): void {
+  const day = document.querySelector<HTMLElement>("[data-day]");
+  const date = day?.dataset.day;
+  if (day && date) {
+    let cards: unknown = [];
+    try {
+      cards = JSON.parse(day.dataset.dayCards ?? "[]");
+    } catch {
+      // A malformed list counts as no cards: the story then opens only on its own Show.
+    }
+    const ids = Array.isArray(cards) ? cards.filter((c): c is string => typeof c === "string") : [];
+    day.toggleAttribute("data-day-open", dayOpenOn(date, ids));
+    const open = revealedOn(date);
+    for (const t of document.querySelectorAll<HTMLElement>("article[data-card-id]")) {
+      t.toggleAttribute("data-revealed", open.has(t.dataset.cardId ?? ""));
+    }
+  }
+  for (const c of document.querySelectorAll<HTMLElement>("[data-why-card][data-why-date]")) {
+    c.toggleAttribute("data-revealed", revealedOn(c.dataset.whyDate ?? "").has(c.dataset.whyKey ?? ""));
+  }
+}
+
 /** Fired when explanations are opened (a recorded call or "Show it"), so every gate and tile of the day follows. */
 export const REVEALED = "mca:revealed";
 

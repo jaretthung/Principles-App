@@ -18,7 +18,6 @@ import { ReferenceBand } from "@/components/ReferenceBand";
 import { DetailPanel } from "@/components/DetailPanel";
 import { TileRow } from "@/components/TileRow";
 import { PanelLinks } from "@/components/PanelLinks";
-import { RevealedTiles } from "@/components/WhyGate";
 import { PracticeLine } from "@/components/Practice";
 import { DataQuality } from "@/components/DataQuality";
 import { heldBackNameMap } from "@/lib/provenance";
@@ -124,7 +123,6 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     // data-day: the head script opens this day's revealed tiles even before (or without) the page's code.
     <div className="day" data-day={date} data-day-cards={hasCards ? JSON.stringify(ids) : undefined}>
       <PanelLinks />
-      <RevealedTiles date={date} cards={ids} />
       {/* At the front door the nav's Days tab is the way to the list; a crumb there would repeat it. */}
       {at !== "/" && <p className="crumb"><Link href="/days">All trading days</Link></p>}
 
