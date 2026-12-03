@@ -9,6 +9,7 @@ import { DetailPanel } from "@/components/DetailPanel";
 import { PanelLinks } from "@/components/PanelLinks";
 import { ClaimDetail, LABELS_ID, ThemeTable, TodayBlock, TrackKey, WatchRow } from "@/components/Library";
 import { Term } from "@/components/Term";
+import { caveatOf } from "@/lib/glossary";
 
 export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Principles" };
@@ -74,7 +75,8 @@ export default async function PrinciplesPage({ searchParams }: Props) {
           <p data-testid="reading-sentence">
             Read each principle against its base rate, the tick on its row. A dot on its tick means the principle held
             no more often than its base rate. Each rate is out of its <Term id="n">cases</Term>.
-            {ranges && <> A dot whose <Term id="ranges">range</Term> covers its tick is not shown to differ from it.</>}
+            {/* How far the ranges can be trusted, on the line itself: the glossary entry's own words. */}
+            {ranges && <> A dot whose <Term id="ranges">range</Term> covers its tick is not shown to differ from it. {caveatOf("ranges")}</>}
           </p>
           <TrackKey ranges={ranges} />
         </div>

@@ -17,7 +17,7 @@ import { ScrollBox } from "@/components/ScrollBox";
 import { WideFold } from "@/components/WideFold";
 import { sentenceStart } from "@/lib/library";
 import { Term } from "@/components/Term";
-import { entry } from "@/lib/glossary";
+import { caveatOf } from "@/lib/glossary";
 
 export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Industries and commodities" };
@@ -277,8 +277,10 @@ function Returns({ board, q, date }: { board: IndustryBoard; q: Query; date: str
 
 /** How the figures are marked, said once above the table: by the board's own rule, never the page's. */
 function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
-  const fitted = <>Each figure is the fund’s average daily move for one unit of the driver (its <Term id="beta">beta</Term>), fitted on that driver alone{n !== null ? ` over ${num(n, 0)} sessions` : ""}.</>;
-  const below = <>Below it, its <Term id="r2">r²</Term>, and its <Term id="n">n</Term> where that differs from the window’s.</>;
+  // How far the figures can be trusted is said on the key lines themselves, not only in the terms' popovers: each in
+  // its glossary entry's own words (lib/glossary.ts `caveat`), so there is still one wording.
+  const fitted = <>Each figure is the fund’s average daily move for one unit of the driver (its <Term id="beta">beta</Term>), fitted on that driver alone{n !== null ? ` over ${num(n, 0)} sessions` : ""}. {caveatOf("tended-to")}</>;
+  const below = <>Below it, its <Term id="r2">r²</Term>, and its <Term id="n">n</Term> where that differs from the window’s. {caveatOf("r2")}</>;
   if (rule.kind === "legacy") {
     return (
       <p className="quiet-line" data-testid="sens-rule">
@@ -294,9 +296,6 @@ function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
       </>
     );
   }
-  // How far a coloured figure can be trusted is said where the figures are, not only in the term's popover: the
-  // glossary's own words, so there is still one wording.
-  const noiseCaveat = entry("no-detectable-link").read;
   // industries/2's r² threshold is not a test against noise, so its words claim nothing about noise or standing out.
   const r2 = rule.kind === "r2" ? r2Percent(rule.below) : null;
   return (
@@ -305,7 +304,7 @@ function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
       <p className="quiet-line" data-testid="sens-rule">
         {r2 !== null
           ? <>Grey figures are those whose fit lines up with under {r2}% of the variation in the fund’s daily moves over this <Term id="window">window</Term>.</>
-          : <>Grey figures show <Term id="no-detectable-link">no detectable link</Term> over this <Term id="window">window</Term>. {noiseCaveat} Treat a single coloured cell as a lead, not a finding.</>}
+          : <>Grey figures show <Term id="no-detectable-link">no detectable link</Term> over this <Term id="window">window</Term>. {caveatOf("no-detectable-link")} Treat a single coloured cell as a lead, not a finding.</>}
       </p>
       <details className="sens__how" data-testid="sens-how">
         <summary>How this is decided</summary>
@@ -507,7 +506,7 @@ function ByDriver({ board, q }: { board: IndustryBoard; q: Query }) {
       )}
       {!tooFew && <p className="quiet-line driver__key" data-testid="driver-key">
         Each fund’s figure is how much it has tended to move on a day the driver rose by a <Term id="typical-move">typical move</Term>. Under it, the
-        fitted figure{board.units[d] ? ` in ${board.units[d]}` : " (unit not given)"} and its <Term id="r2">r²</Term>.
+        fitted figure{board.units[d] ? ` in ${board.units[d]}` : " (unit not given)"} and its <Term id="r2">r²</Term>. {caveatOf("r2")}
       </p>}
       {board.typical_text && (
         <details className="sens__how" data-testid="driver-how">

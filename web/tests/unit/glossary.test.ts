@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { GLOSSARY, glossaryEntries } from "@/lib/glossary";
 import { sourceFiles, termUses } from "./source-scan";
+import { CAVEATS } from "../caveats";
 
 const entries = glossaryEntries();
 const sentences = (s: string) => s.split(/(?<=[.!?])\s+(?=[A-Z0-9“])/).filter(Boolean);
@@ -19,6 +20,18 @@ describe("the glossary: one wording per term", () => {
       expect(words(e.short), e.id).toBeLessThanOrEqual(26);
       if (e.read) expect(sentences(e.read).length, e.id).toBeLessThanOrEqual(2);
     }
+  });
+
+  it("a caveat is one whole sentence of its entry's read, verbatim: still one wording", () => {
+    for (const e of entries.filter((x) => x.caveat)) {
+      expect(sentences(e.caveat!), e.id).toHaveLength(1);
+      expect(sentences(e.read ?? ""), e.id).toContain(e.caveat);
+    }
+  });
+
+  it("every entry with a caveat is listed with the views that must show it, and only those", () => {
+    expect(entries.filter((e) => e.caveat).map((e) => e.id).sort()).toEqual(Object.keys(CAVEATS).sort());
+    for (const [id, c] of Object.entries(CAVEATS)) expect(c.views.length + (c.stored?.length ?? 0), id).toBeGreaterThan(0);
   });
 
   it("no entry says one thing makes another happen; only the disclaimer \"not a cause\" names a cause", () => {

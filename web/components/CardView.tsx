@@ -19,6 +19,7 @@ import { NewsCitation, ProvisionalMark, citationOf, provisionalText } from "./Ne
 import { sourcesCited, type WrittenCard, type WrittenSource } from "@/lib/written";
 import { RETIMED_LABEL, causeFitText, etDateTime, neverServedText, timingText, type Retime } from "@/lib/retime";
 import { Term } from "@/components/Term";
+import { caveatOf } from "@/lib/glossary";
 
 const SHOWN_MEMBERS = 8;
 
@@ -164,6 +165,9 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const others = card.members.filter((m) => m !== lead.subject);
   const cands = candidatesOf(card);
   const robustZ = <Term id="robust-z">Robust z</Term>;
+  // The card is a view of its own, without the day's verdict line: how far one flag can be trusted is said here, in
+  // the glossary entry's own words.
+  const flagCaveat = <span data-testid="flag-caveat">{caveatOf("flag")}</span>;
   // The written cause checked again against the later timing: only beside a cause the reader can see.
   const fitAgain = written && retime?.outcome === "retimed" ? causeFitText(retime.cause_fit) : null;
 
@@ -193,7 +197,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             <p className="card__what card__what--pack" data-testid="what-happened-pack">{describe(lead, name)}</p>
             <p className="card__rarity">
               <span className="card__rarity--pack" data-testid="rarity-pack">{r.text}. </span>
-              <span className="card__z">{robustZ} {z(lead.z)}.</span>
+              <span className="card__z">{robustZ} {z(lead.z)}.</span>{" "}
+              {flagCaveat}
             </p>
           </>
         ) : (
@@ -201,7 +206,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             <p className="card__what" data-testid="what-happened">{describe(lead, name)}</p>
             <p className="card__rarity">
               {r.text}.{" "}
-              <span className="card__z">{robustZ} {z(lead.z)}.</span>
+              <span className="card__z">{robustZ} {z(lead.z)}.</span>{" "}
+              {flagCaveat}
             </p>
           </>
         )}

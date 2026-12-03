@@ -7,7 +7,7 @@ import {
   withUnits, type EventReading,
 } from "@/lib/events";
 import {
-  DISAGREE_TEXT, SURPRISE_LEGEND, TICKS_LEGEND, anyDrawn, anyTicks, basesDisagree, surpriseRows, type SurpriseRow, type surprisesOf,
+  DISAGREE_TEXT, SURPRISE_BASIS, SURPRISE_LEGEND, TICKS_LEGEND, anyDrawn, anyItem, anyTicks, basesDisagree, surpriseRows, type SurpriseRow, type surprisesOf,
 } from "@/lib/surprises";
 import { LINKS_ERROR_TEXT, LINKS_OLDER_TEXT, SIDES_RELEASE, testedCount, type PrincipleLine, type ReleaseLinksView } from "@/lib/release-links";
 import { PrinciplesGate } from "./WhyGate";
@@ -52,9 +52,11 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
       <div className="events-band__head">
         <h2 id="events-title">Events today</h2>
         <p className="events-band__sub">{capFirst(section.label)}.</p>
-        {anyDrawn(allRows) && (
+        {/* Wherever a surprise figure prints, the line says what it is measured against (not a consensus), drawn or not. */}
+        {anyItem(allRows) && (
           <p className="events-band__legend" data-testid="surprise-legend">
-            <Term id="surprise">Surprise</Term> {SURPRISE_LEGEND}{anyTicks(allRows) && <> <span data-testid="surprise-legend-ticks">{TICKS_LEGEND}</span></>}
+            <Term id="surprise">Surprise</Term> {anyDrawn(allRows) ? SURPRISE_LEGEND : SURPRISE_BASIS}
+            {anyTicks(allRows) && <> <span data-testid="surprise-legend-ticks">{TICKS_LEGEND}</span></>}
           </p>
         )}
         {releases && links.state === "error" && <p className="events-band__legend" data-testid="links-error">{LINKS_ERROR_TEXT}</p>}

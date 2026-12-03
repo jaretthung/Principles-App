@@ -4,7 +4,7 @@ import { A11Y_TAGS } from "./a11y";
 import ind from "../../fixtures/industries.json" with { type: "json" };
 import lib from "../../fixtures/library.json" with { type: "json" };
 import { stored } from "../stored";
-import { entry } from "@/lib/glossary";
+import { caveatOf } from "@/lib/glossary";
 import { asExtremeNote, num } from "../../lib/format";
 import { withUnit } from "../../lib/industries";
 
@@ -113,7 +113,7 @@ test.describe("principles", () => {
     await expect(page.getByTestId("reading-sentence")).toHaveText(
       "Read each principle against its base rate, the tick on its row. A dot on its tick means the principle held no more "
       + "often than its base rate. Each rate is out of its cases. A dot whose range covers its tick is not shown to differ "
-      + "from it.", { useInnerText: true });
+      + `from it. ${caveatOf("ranges")}`, { useInnerText: true });
     await expect(page.getByTestId("rubric-text")).toHaveCount(1);
     // The first label links to what the labels mean, which sits after the tables.
     await expect(page.getByTestId("labels-link")).toHaveCount(1);
@@ -364,7 +364,7 @@ test.describe("industries", () => {
       await expect(legend).toContainText("Grey: too weak to tell apart from noise over this window.");
       // Why a single coloured cell is only a lead, visible on the line itself (the glossary entry's words), then the lead.
       await expect(sens.getByTestId("sens-rule")).toContainText(
-        `${entry("no-detectable-link").read} Treat a single coloured cell as a lead, not a finding.`, { useInnerText: true });
+        `${caveatOf("no-detectable-link")} Treat a single coloured cell as a lead, not a finding.`, { useInnerText: true });
       await sens.getByTestId("sens-how").getByText("How this is decided").click();
       await expect(sens.getByTestId("sens-how")).toContainText("A figure is grey when it lies within two standard errors of zero.");
       await expectNoA11yViolations(page);

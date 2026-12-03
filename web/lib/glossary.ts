@@ -6,7 +6,9 @@
  * Rules, enforced by tests/unit/glossary.test.ts:
  * - `short` is one sentence of about 25 words or fewer. It holds no threshold, window length or count that a board
  *   carries: those stay in the board's own text.
- * - `read` (optional) is one sentence on how a reader uses the figure.
+ * - `read` (optional) is at most two sentences on how a reader uses the figure.
+ * - `caveat` (optional) is one whole sentence of `read`, verbatim: how far the figure can be trusted. A page prints it
+ *   where the figure is, so a reader who never opens the popover still sees it (tests/caveats.ts lists where).
  * - No causal words. A "tended to" entry says plainly that it is past co-movement and not a cause.
  * - A `short` appears nowhere else in the source. A page shows it through this module.
  *
@@ -22,6 +24,8 @@ export type GlossaryEntry = {
   name: string;
   short: string;
   read?: string;
+  /** The sentence of `read` that says how far the figure can be trusted, printed where the figure is. */
+  caveat?: string;
   /** Other names a reader may know it by. */
   aliases?: readonly string[];
   /** Its meaning depends on how a figure is computed, so the analyst checked it against the code. */
@@ -49,7 +53,8 @@ const ENTRIES: readonly GlossaryEntry[] = [
   {
     id: "flag", name: "Flag", method: true, on: ["day"],
     short: "A test where both rarity measures agree: the move was far from usual by robust z and ranked among the largest past days.",
-    read: "One flag on a day can be chance alone; the day’s verdict compares the count of flags with chance.",
+    read: "One flag on a day can be chance alone. The day’s verdict compares the count of flags with chance.",
+    caveat: "One flag on a day can be chance alone.",
   },
   {
     id: "chance", name: "Chance", method: true, on: ["day"],
@@ -64,7 +69,8 @@ const ENTRIES: readonly GlossaryEntry[] = [
   {
     id: "r2", name: "r²", aliases: ["r squared"], method: true, on: ["day", "industries"],
     short: "The share of the variation in one measure’s daily moves that lines up with a straight-line fit to another, from 0 (none) to 1 (all).",
-    read: "Near 0, a fitted figure says little about any single day, however large its beta; near 1, days mostly followed the fit.",
+    read: "Near 0, a fitted figure says little about any single day, however large its beta. Near 1, days mostly followed the fit.",
+    caveat: "Near 0, a fitted figure says little about any single day, however large its beta.",
   },
   {
     id: "typical-move", name: "Typical move", method: true, on: ["industries"],
@@ -74,12 +80,14 @@ const ENTRIES: readonly GlossaryEntry[] = [
   {
     id: "tended-to", name: "Tended to rise / fall with it", method: true, on: ["industries"],
     short: "The fund’s fitted move for a typical rise in the driver was up (or down) and clear of noise: past co-movement, not a cause.",
-    read: "It says what happened together before, not that the driver moves the fund; drivers move together, so figures for different drivers do not add up.",
+    read: "It says what happened together before, not that the driver moves the fund. Drivers move together, so figures for different drivers do not add up.",
+    caveat: "Drivers move together, so figures for different drivers do not add up.",
   },
   {
     id: "no-detectable-link", name: "No detectable link", aliases: ["grey"], method: true, on: ["industries"],
     short: "A fitted figure too small, for its uncertainty, to tell apart from zero over the window shown; alone, the driver shows no detectable link.",
     read: "Grey is not proof of no link. With many figures on one page, a few coloured ones will stand out by chance.",
+    caveat: "With many figures on one page, a few coloured ones will stand out by chance.",
   },
   {
     id: "too-few", name: "Too few", aliases: ["small sample"], method: true, on: ["day", "industries", "principles"],
@@ -89,7 +97,8 @@ const ENTRIES: readonly GlossaryEntry[] = [
   {
     id: "surprise", name: "Surprise", aliases: ["naive proxy"], method: true, on: ["day", "principles"],
     short: "How far a release came in from a simple stand-in forecast, not economists’ consensus, counted in the size of its usual miss.",
-    read: "1 means a miss of the usual size. It measures the gap to the stand-in only, not what markets expected; a principle’s test wording calls the stand-in a naive proxy.",
+    read: "A surprise measures the gap to the stand-in only, not what markets expected. 1 means a miss of the usual size; a principle’s test wording calls the stand-in a naive proxy.",
+    caveat: "A surprise measures the gap to the stand-in only, not what markets expected.",
   },
   {
     id: "earnings-surprise", name: "Earnings surprise", method: true, on: ["day"],
@@ -113,12 +122,14 @@ const ENTRIES: readonly GlossaryEntry[] = [
   {
     id: "p-value", name: "p-value", method: true, on: ["principles"],
     short: "How often luck alone would put a hit rate at least this far above the base rate, if the principle added nothing.",
-    read: "Small means hard to put down to luck. It is not the chance the principle is true, and across many rows a few small ones turn up by luck.",
+    read: "Small means hard to put down to luck, not the chance the principle is true. Across many rows, a few small p-values turn up by luck.",
+    caveat: "Across many rows, a few small p-values turn up by luck.",
   },
   {
     id: "ranges", name: "50% and 95% ranges", method: true, on: ["principles"],
     short: "Two bands of hit rates the past cases leave plausible: the narrow one at 50%, the wide one at 95%; fewer cases widen both.",
-    read: "If the base rate’s tick sits inside the wide band, the cases do not clearly show a hit rate different from it. Both assume the cases are independent.",
+    read: "If the base rate’s tick sits inside the wide band, the cases do not clearly show a hit rate different from it. Both ranges assume the cases are independent.",
+    caveat: "Both ranges assume the cases are independent.",
   },
   {
     id: "sides", name: "Sides differ", method: true, on: ["day"],
@@ -184,6 +195,13 @@ export function entry(id: string): GlossaryEntry {
   const e = GLOSSARY.get(id);
   if (!e) throw new Error(`No glossary entry "${id}"`);
   return e;
+}
+
+/** The entry's trust caveat, printed where its figure is: one wording, the entry's own. */
+export function caveatOf(id: string): string {
+  const c = entry(id).caveat;
+  if (!c) throw new Error(`Glossary entry "${id}" has no caveat`);
+  return c;
 }
 
 export const glossaryHref = (id: string): string => `/glossary#${id}`;

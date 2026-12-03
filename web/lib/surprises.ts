@@ -176,8 +176,12 @@ export const anyDrawn = (rows: SurpriseRow[]) => rows.some((r) => r.kind === "it
 
 /** The band's legend, in the strip's words. */
 /** Follows the word "Surprise", which opens the glossary entry: "Surprise is measured against …". */
-export const SURPRISE_LEGEND = "is measured against a simple stand-in forecast, not a consensus forecast. Dot: today, in typical surprises "
+export const SURPRISE_BASIS = "is measured against a simple stand-in forecast, not a consensus forecast.";
+/** The basis, then how the dots read: only where a dot or tick is drawn. */
+export const SURPRISE_LEGEND = `${SURPRISE_BASIS} Dot: today, in typical surprises `
   + "(1 = one typical surprise); blue above the stand-in, orange below, at 1 or more.";
+/** Whether any series row prints a figure against the stand-in, drawn or not. */
+export const anyItem = (rows: SurpriseRow[]) => rows.some((r) => r.kind === "item");
 export const TICKS_LEGEND = "Ticks: earlier releases.";
 
 /**

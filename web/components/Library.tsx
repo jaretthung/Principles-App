@@ -14,6 +14,7 @@ import {
   type TrackLine,
 } from "@/lib/principles";
 import { Term } from "@/components/Term";
+import { caveatOf } from "@/lib/glossary";
 
 export const claimHref = (id: string) => hrefFor({ kind: "principle", id });
 
@@ -541,6 +542,11 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
   const myReleases = board ? releaseGroups(board, [claim]) : ({ state: "none" } as const);
   const myCards = board ? cardGroups(board, [claim]) : ({ state: "none" } as const);
   const readings = e?.today_reading ?? [];
+  // How far a figure can be trusted is said on this view, never only in a popover: by the board's or the version's
+  // stored note where one is printed here, else by the glossary entry's caveat. Never both.
+  const versionNote = v.note || v.history?.note || null;
+  const rangesDrawn = !!(hist?.ci95 || since?.ci95);
+  const surpriseShown = readings.some((r) => r.series.startsWith("surprise:"));
   // Where a p-value would be, the board's reason there is none (a panel with a rate only).
   const pReasons = [pReason("history", hist), pReason("since", since)].filter((x): x is string => !!x);
   const drawn = (cs.history.outcomes ?? []).some((o) => typeof o.move === "number") || cs.history.quantiles !== null
@@ -580,11 +586,14 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
             {k === "history" ? "History" : "Since added"}, not scored: {p!.unscored!.map((u) => `${mediumDate(u.date)} (${u.reason})`).join("; ")}.
           </p>
         ))}
-        {board?.interval_note && <p className="quiet-line" data-testid="interval-note">{board.interval_note}</p>}
+        {board?.interval_note
+          ? <p className="quiet-line" data-testid="interval-note">{board.interval_note}</p>
+          : rangesDrawn && <p className="quiet-line" data-testid="interval-caveat">{caveatOf("ranges")}</p>}
         {board?.base_rate_note && <p className="quiet-line" data-testid="base-rate-note">{board.base_rate_note}</p>}
-        {(pHist || pSince) && board?.multiple_testing_note && (
+        {/* p is never shown bare: beside the board's note on testing many principles, else the entry's caveat. */}
+        {(pHist || pSince) && (
           <p className="quiet-line" data-testid="multiple-testing">
-            {board.multiple_testing_note}{" "}
+            {board?.multiple_testing_note || caveatOf("p-value")}{" "}
             <Term id="p-value">p-values</Term>:{" "}
             <span className="detail__p" data-testid="p-value">
               {pHist && <>History: {pHist}</>}{pHist && pSince ? " " : ""}{pSince && <>Since added: {pSince}</>}
@@ -635,6 +644,7 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
         {readings.map((r) => (
           <p key={r.series} data-testid="claim-reading" data-sides-differ={sidesDiffer(r) || undefined}>{readingLine(r)}</p>
         ))}
+        {surpriseShown && !versionNote && <p className="quiet-line" data-testid="surprise-caveat">{caveatOf("surprise")}</p>}
         {e && (e.last5 ?? []).length > 0 ? (
           <table data-testid="claim-last5">
             <caption className="visually-hidden">The last five times it fired</caption>
@@ -670,7 +680,7 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
         {myCards.state === "error" && <p className="quiet-line" data-testid="detail-cards-error">Cards: {LINKS_UNAVAILABLE.toLowerCase()}</p>}
       </section>
 
-      {(v.note || v.history?.note) && <p className="quiet-line">{v.note ?? v.history?.note}</p>}
+      {versionNote && <p className="quiet-line" data-testid="version-note">{versionNote}</p>}
 
       {claim.older.length > 0 && (
         <section aria-labelledby="claim-older" data-testid="claim-older">

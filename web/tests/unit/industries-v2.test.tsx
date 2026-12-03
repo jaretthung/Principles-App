@@ -1,5 +1,5 @@
 import { withoutPopovers } from "./text";
-import { entry } from "@/lib/glossary";
+import { caveatOf } from "@/lib/glossary";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import boardV1 from "./data/industries-1-board.json";
@@ -167,8 +167,9 @@ describe("industries: which sensitivities are grey, by the board's version", () 
     expect(out.match(/data-state="clear" data-sign="-?1"/g)?.length).toBe(all.filter((s) => s?.beta_within_2se === false && s.beta !== 0).length);
     expect(out).not.toMatch(/data-state="grey" data-sign/);
     const t = text(out);
-    // The caveat is visible on the key line, in the glossary entry's own words, not only in its popover.
-    expect(t).toContain(`Grey figures show no detectable link over this window . ${entry("no-detectable-link").read} Treat a single coloured cell as a lead, not a finding.`);
+    // The caveats are visible on the key lines, in the glossary entries' own words, not only in their popovers.
+    expect(t).toContain(`fitted on that driver alone over ${windowN(v3, w)} sessions. ${caveatOf("tended-to")} Below it, its r² , and its n where that differs from the window’s. ${caveatOf("r2")}`);
+    expect(t).toContain(`Grey figures show no detectable link over this window . ${caveatOf("no-detectable-link")} Treat a single coloured cell as a lead, not a finding.`);
     expect(t).toContain("A figure is grey when it lies within two standard errors of zero. Each figure is fitted against one driver alone, and the calculation treats each day as independent. It is a reading aid, not a test.");
     expect(t).toContain("Blue: the fund has tended to rise when the driver rises.");
     expect(t).toContain(`fitted on that driver alone over ${windowN(v3, w)} sessions.`);

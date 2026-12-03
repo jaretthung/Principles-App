@@ -14,7 +14,7 @@ import { checkWritten, type WrittenRow } from "@/lib/written";
 import { cardId } from "@/lib/describe";
 import { explainersOf, readEvent } from "@/lib/events";
 import {
-  DISAGREE_TEXT, SIZE_SCALE, SURPRISE_LEGEND, TICKS_LEGEND, basesDisagree, missingText, sizeText, surpriseRow, surpriseRows,
+  DISAGREE_TEXT, SIZE_SCALE, SURPRISE_BASIS, SURPRISE_LEGEND, TICKS_LEGEND, basesDisagree, missingText, sizeText, surpriseRow, surpriseRows,
   surpriseText, surprisesOf, type SurpriseItem, type SurpriseRow,
 } from "@/lib/surprises";
 import { LINKS_ERROR_TEXT, LINKS_OLDER_TEXT, SIDES_RELEASE, linkResult, releaseLinksView, testedCount } from "@/lib/release-links";
@@ -202,12 +202,16 @@ describe("the band with surprises", () => {
     expect(bare).not.toContain(TICKS_LEGEND);
   });
 
-  it("no legend when nothing is drawn: a band of missing or unsized rows only", () => {
+  it("no legend for missing rows only; an unsized figure still says what it is measured against, with no dot legend", () => {
     const onlyMissing = band({ surprises: { items: [], missing: s.missing, history: s.history } });
     expect(onlyMissing).not.toContain("surprise-legend");
     expect(text(onlyMissing)).toContain("PPI final demand, m/m: not available tonight.");
+    // A figure against the stand-in prints, so the line saying it is not a consensus prints too (never popover-only);
+    // nothing is drawn, so the dot and tick legend does not.
     const onlyUnsized = band({ surprises: { items: s.items.filter((i) => i.series === "JTSJOL"), missing: [], history: s.history } });
-    expect(onlyUnsized).not.toContain("surprise-legend");
+    const legend = onlyUnsized.match(/data-testid="surprise-legend"[^>]*>([\s\S]*?)<\/p>/)![1]!;
+    expect(text(legend).trim()).toBe(`Surprise ${SURPRISE_BASIS}`);
+    expect(text(onlyUnsized)).not.toContain("Dot:");
     expect(text(onlyUnsized)).toContain("not sized: 6 earlier releases, 12 needed");
   });
 
