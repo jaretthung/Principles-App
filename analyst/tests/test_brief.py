@@ -404,13 +404,13 @@ def _fixture_diffs(path, fresh):
     return same_up_to_float_noise(old, fresh)
 
 
-def test_invalid_fixtures_are_current_and_withheld():
+def test_invalid_fixtures_are_current_and_withheld(sample_packs):
     from pathlib import Path
 
     from mca.brief import sample
 
     path = Path(__file__).parents[1] / "fixtures" / "rendered-briefs-invalid.json"
-    fresh = json.loads(json.dumps(sample.build_invalid_fixtures(), ensure_ascii=False))
+    fresh = json.loads(json.dumps(sample.build_invalid_fixtures(sample_packs), ensure_ascii=False))
     diffs = _fixture_diffs(path, json.loads(json.dumps(fresh)))
     assert not diffs, f"invalid fixtures are stale; regenerate them: {diffs[:10]}"
     why = {b["withheld_because"]: b for b in fresh["briefs"]}
@@ -420,7 +420,7 @@ def test_invalid_fixtures_are_current_and_withheld():
     assert not late["rendered"]["problems"] and [e["verdict"] for e in late["validator"]["errors"]] == ["after_close"]
 
 
-def test_rendered_fixtures_are_current_and_clean():
+def test_rendered_fixtures_are_current_and_clean(sample_packs):
     """analyst/fixtures/rendered-briefs.json (the reading view's sample briefs) matches the code, and every
     sample draft passes the validator with no findings. Regenerate with:
     python -c "from mca.brief import sample; sample.write_fixtures('fixtures/rendered-briefs.json')"  (also writes rendered-briefs-invalid.json)
@@ -430,7 +430,7 @@ def test_rendered_fixtures_are_current_and_clean():
     from mca.brief import sample
 
     path = Path(__file__).parents[1] / "fixtures" / "rendered-briefs.json"
-    fresh = json.loads(json.dumps(sample.build_fixtures(), ensure_ascii=False))
+    fresh = json.loads(json.dumps(sample.build_fixtures(sample_packs), ensure_ascii=False))
     diffs = _fixture_diffs(path, json.loads(json.dumps(fresh)))
     assert not diffs, f"fixtures are stale; regenerate them (see the docstring): {diffs[:10]}"
     for b in fresh["briefs"]:
@@ -457,7 +457,7 @@ def test_rendered_fixtures_are_current_and_clean():
     assert not any("|" in b["text_final"] for b in fresh["briefs"])
     # Synthetic bars give the fixtures each timing status, and the reported event cause a checked verdict
     # (the reported condition, flows, has no single time: unchecked).
-    packs = {c["id"]: c for _, pk in sample._packs()[1] for c in pk["cards"]}
+    packs = {c["id"]: c for _, pk in sample_packs[1] for c in pk["cards"]}
     statuses = {c["timing"].get("status") if c["timing"]["applicable"] else "not_applicable" for c in packs.values()}
     assert {"ok", "small_move", "unavailable", "not_applicable"} <= statuses
     assert sorted((c["cause_type"], c["cause_fit"]["verdict"]) for c in cards if c["basis"] == "reported") == [
