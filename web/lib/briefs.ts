@@ -84,13 +84,14 @@ async function fixtureV5(date: string): Promise<(WrittenRow & { data_pack: Brief
  * the other pack, is withheld (lib/written.ts). Fixtures mode only, for the
  * end-to-end tests; any other value is ignored. MCA_PACK_SAMPLE=events_day swaps in the build session's day of
  * releases (events-day-synthetic.json: surprises against the proxy, a consensus that reads the other way) with its
- * own written brief.
+ * own written brief; events_day_links_error is the same day, its library board the one that could not look
+ * (lib/boards-read.ts).
  */
 async function fixturePackSample(date: string): Promise<Brief | null> {
   const which = process.env.MCA_PACK_SAMPLE?.trim() ?? "";
   const mod = which === "glance_stale_missing" ? await import("@/fixtures/briefs-glance-stale-missing.json")
     : which === "no_display" ? await import("@/fixtures/briefs-no-display.json")
-    : which === "events_day" ? await import("@/fixtures/events-day-synthetic.json")
+    : which === "events_day" || which === "events_day_links_error" ? await import("@/fixtures/events-day-synthetic.json")
     : null;
   if (!mod) return null;
   const row = (mod.default as unknown as { briefs: (Brief & Record<string, unknown>)[] }).briefs.find((b) => b.date === date);
@@ -223,7 +224,8 @@ export async function neighbours(date: string): Promise<{ newer: string | null; 
 /**
  * Each listed day's current pack hash, for matching later rows (boards,
  * retimes) to the pack they were computed from. A day with no brief is absent.
- * Fixtures mode reads the fixture briefs as stored, with no sample swapped in.
+ * Fixtures mode reads the fixture briefs as stored; a day whose pack MCA_PACK_SAMPLE swaps in takes that pack's
+ * hash, so a board computed from the pack on screen matches it (as live, where the brief row holds that pack).
  */
 export async function packHashesFor(dates: string[]): Promise<Map<string, string | null>> {
   await requireReader();
@@ -237,5 +239,8 @@ export async function packHashesFor(dates: string[]): Promise<Map<string, string
     return new Map((data as { date: string; pack_hash: string | null }[]).map((r) => [String(r.date).slice(0, 10), r.pack_hash ?? null]));
   }
   const all = await fixtureBriefs();
-  return new Map(all.filter((b) => wanted.includes(b.date)).map((b) => [b.date, b.pack_hash ?? null]));
+  return new Map(await Promise.all(all.filter((b) => wanted.includes(b.date)).map(async (b): Promise<[string, string | null]> => {
+    const sample = await fixturePackSample(b.date);
+    return [b.date, (sample ? sample.pack_hash : b.pack_hash) ?? null];
+  })));
 }

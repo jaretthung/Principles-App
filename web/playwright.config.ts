@@ -10,7 +10,9 @@ import { defineConfig, devices } from "@playwright/test";
 //   3106  fixtures, the same on a day the size guard fired
 //   3107  fixtures, the latest day's pack with stale and missing Markets today rows
 //   3108  fixtures, the latest day's pack with no `display` (as every day stored before 2026-12-02)
-//   3109  fixtures, the build session's day of releases: surprises against the proxy (events-day-synthetic.json)
+//   3109  fixtures, the build session's day of releases: surprises against the proxy (events-day-synthetic.json),
+//         with its library board (events-day-library-synthetic.json): the principles each release tested
+//   3110  fixtures, the same day with the board that could not look (release_links null)
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -21,6 +23,7 @@ const V5_GUARD = 3106;
 const GLANCE_STALE_MISSING = 3107;
 const NO_DISPLAY = 3108;
 const EVENTS_DAY = 3109;
+const EVENTS_LINKS_ERROR = 3110;
 const MOCK = 54399;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
@@ -54,7 +57,7 @@ export default defineConfig({
     // strip-samples.spec.ts names its two servers itself.
     { name: "samples-desktop", testMatch: SAMPLES_SPEC, use: desktop },
     { name: "samples-320", testMatch: SAMPLES_SPEC, use: narrow },
-    // events-day.spec.ts names its server itself.
+    // events-day.spec.ts names its two servers itself.
     { name: "events-desktop", testMatch: EVENTS_SPEC, use: desktop },
     { name: "events-320", testMatch: EVENTS_SPEC, use: narrow },
     { name: "events-dark", testMatch: EVENTS_SPEC, use: { ...desktop, colorScheme: "dark" } },
@@ -101,7 +104,8 @@ export default defineConfig({
       env: { MCA_DATA_SOURCE: "fixtures", MCA_WRITTEN_SAMPLE: sample },
       reuseExistingServer: !process.env.CI,
     })),
-    ...([[GLANCE_STALE_MISSING, "glance_stale_missing"], [NO_DISPLAY, "no_display"], [EVENTS_DAY, "events_day"]] as const).map(([port, sample]) => ({
+    ...([[GLANCE_STALE_MISSING, "glance_stale_missing"], [NO_DISPLAY, "no_display"], [EVENTS_DAY, "events_day"],
+      [EVENTS_LINKS_ERROR, "events_day_links_error"]] as const).map(([port, sample]) => ({
       command: `npx next start -p ${port}`,
       url: `http://localhost:${port}/days`,
       env: { MCA_DATA_SOURCE: "fixtures", MCA_PACK_SAMPLE: sample },
