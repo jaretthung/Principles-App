@@ -360,6 +360,19 @@ describe("principles tested: on the band", () => {
     expect(plain).not.toContain("today-size-text");
   });
 
+  it("two releases with such a line: each gate carries the rule, so either opened alone explains its line", () => {
+    const both = structuredClone(sidesBoard);
+    for (const l of both.release_links ?? []) if (l.key === "JOBLESS_CLAIMS") l.sides_differ = true;
+    const html = band({ links: releaseLinksView(day.date, boardRow(both), versions) });
+    const rowOf = (id: string) => html.split(`data-event="${id}"`)[1]!.split("data-event=")[0]!;
+    expect(html.match(/data-testid="today-size-text"/g)).toHaveLength(2);
+    for (const id of ["cpi-2026-02-25", "jobless-claims-2026-02-25"]) {
+      const row = rowOf(id);
+      expect(row.match(/data-testid="today-size-text"/g)).toHaveLength(1);
+      expect(row.indexOf("today-size-text")).toBeGreaterThan(row.indexOf("data-why-show"));
+    }
+  });
+
   it("could not look: one quiet legend line, never the error, no row empty state", () => {
     const html = band({ links: releaseLinksView(day.date, boardRow(errorBoard), versions) });
     expect(html.match(/data-testid="links-error"/g)).toHaveLength(1);
