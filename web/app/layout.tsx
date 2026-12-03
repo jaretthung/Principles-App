@@ -8,6 +8,7 @@ import { configOrError } from "@/lib/config";
 import { currentReader } from "@/lib/auth";
 import { signOutAction } from "./sign-in/actions";
 import { HIDE_WHY_SCRIPT } from "@/lib/hide-why";
+import { TERM_FALLBACK_SCRIPT } from "@/lib/glossary";
 import { RevealMarks } from "@/components/WhyGate";
 
 export const metadata: Metadata = {
@@ -40,6 +41,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Practice mode, before first paint: everyone, a reader who can't record a call included (they decide in
             their head, then show the explanation). */}
         <script dangerouslySetInnerHTML={{ __html: HIDE_WHY_SCRIPT }} />
+        {/* A term opens its popover; a browser without popovers goes to the term on /glossary instead. */}
+        <script dangerouslySetInnerHTML={{ __html: TERM_FALLBACK_SCRIPT }} />
       </head>
       <body className={showBoards ? "has-nav" : undefined}>
         <a className="skip-link" href="#main">Skip to content</a>

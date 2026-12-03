@@ -1,3 +1,4 @@
+import { textOf } from "./text";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BenchmarkNotice } from "@/components/BenchmarkNotice";
@@ -188,7 +189,7 @@ describe("split bar", () => {
   it("says where the move came from, in words and printed values", () => {
     const html = renderToStaticMarkup(<SplitBar split={split} headingId="s" />);
     expect(html).toContain("Of ACN’s +7.73%, +3.66% came with the market, +1.62% with its sector (XLK), and +2.45% was ACN’s own.");
-    expect(html).toContain("beta of 1.36");
+    expect(textOf(html)).toContain("beta of 1.36");
     expect(html).toContain('aria-hidden="true"');
   });
   it("leaves the sector out when there is no sector fund", () => {
@@ -217,7 +218,7 @@ describe("similar trigger and range rows", () => {
     const html = renderToStaticMarkup(<SimilarTrigger trigger={trigger} subject="LQD" check="volume" headingId="t" />);
     expect(html).toContain("What usually followed days the price also moved sharply (all matching days)");
     expect(html).toContain("Days when LQD fell at least 5.7 typical daily moves: 9 past days since 2011, most recent Nov 14, 2023.");
-    expect(html).toContain("Only 9 past cases. Too few to lean on, so no range is drawn.");
+    expect(textOf(html)).toContain("Only 9 past cases. Too few to lean on, so no range is drawn.");
     expect(html).not.toContain("range-rows");
     expect(html).not.toContain("8 in 10");
     expect(html).toContain("The 9 past days:");

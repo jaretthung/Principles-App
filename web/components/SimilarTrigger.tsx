@@ -1,6 +1,7 @@
 import type { Outcomes, SimilarTrigger as Trigger } from "@/lib/types";
 import { mediumDate, num, pct, roseOn } from "@/lib/format";
 import { RangeRows, SMALL_N, casesOf } from "./RangeRows";
+import { Term } from "@/components/Term";
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const horizonsOf = (o: Outcomes) => Object.keys(o).sort((a, b) => Number(a) - Number(b));
@@ -72,7 +73,7 @@ export function SimilarTrigger({
       {small ? (
         <>
           <p className="small-n" data-testid="small-n">
-            Only {num(cases, 0)} past {cases === 1 ? "case" : "cases"}. Too few to lean on, so no range is drawn.
+            Only {num(cases, 0)} past {cases === 1 ? "case" : "cases"}. <Term id="too-few">Too few</Term> to lean on, so no range is drawn.
           </p>
           {trigger.cases && trigger.cases.length > 0 ? (
             <>

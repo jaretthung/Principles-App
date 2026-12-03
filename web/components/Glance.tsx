@@ -4,13 +4,11 @@ import { ScrollBox } from "@/components/ScrollBox";
 import { FundLink } from "@/components/FundLink";
 import { curveNoteText } from "@/lib/provenance";
 import { section, type Section } from "./Ctx";
+import { Term } from "@/components/Term";
 
 const YIELDS = [["y2", "2-year"], ["y10", "10-year"], ["y30", "30-year"]] as const;
 
-/** The id of the one definition of "robust z"; cards link to it. */
-export const ROBUST_Z_ID = "robust-z";
-
-/** The day at a glance: every fund's move, the VIX and yields, and the one definition of robust z. */
+/** The day at a glance: every fund's move, the VIX and yields, and how robust z is counted. */
 export function Glance({ rows, macro, date, funds = new Set() }: {
   rows: GlanceRow[]; macro: MacroGlance; date: string; funds?: ReadonlySet<string>;
 }): Section {
@@ -48,11 +46,10 @@ export function Glance({ rows, macro, date, funds = new Set() }: {
         </table>
       </ScrollBox>
       <p className="footnote">{asExtremeNote(h.n, h.since)} The sign shows the direction.</p>
-      {/* The one definition; each card's "Robust z" links here. */}
-      <p className="footnote" id={ROBUST_Z_ID}>
-        Robust z: how far the day’s move was from its median day, counted in usual daily swings. A usual daily
-        swing is a robust standard deviation: about two days in three stay within it. Unlike an ordinary z, one
-        freak day in the past does not distort it.
+      {/* Its meaning is the glossary's; here, only how a usual daily swing is measured. */}
+      <p className="footnote" data-testid="robust-z-note">
+        <Term id="robust-z">Robust z</Term> is counted from the median day, in usual daily swings. A usual daily swing
+        is a robust standard deviation: about two days in three stay within it.
       </p>
       <dl className="macro" aria-label="Volatility and Treasury yields">
         {macro.vix !== undefined && (

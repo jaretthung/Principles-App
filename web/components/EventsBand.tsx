@@ -11,6 +11,7 @@ import {
 } from "@/lib/surprises";
 import { LINKS_ERROR_TEXT, LINKS_OLDER_TEXT, SIDES_RELEASE, testedCount, type PrincipleLine, type ReleaseLinksView } from "@/lib/release-links";
 import { PrinciplesGate } from "./WhyGate";
+import { Term } from "@/components/Term";
 
 /**
  * Events today: each event that moved prices today, what came out and how it
@@ -53,7 +54,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
         <p className="events-band__sub">{capFirst(section.label)}.</p>
         {anyDrawn(allRows) && (
           <p className="events-band__legend" data-testid="surprise-legend">
-            {SURPRISE_LEGEND}{anyTicks(allRows) && <> <span data-testid="surprise-legend-ticks">{TICKS_LEGEND}</span></>}
+            <Term id="surprise">Surprise</Term>: {SURPRISE_LEGEND}{anyTicks(allRows) && <> <span data-testid="surprise-legend-ticks">{TICKS_LEGEND}</span></>}
           </p>
         )}
         {releases && links.state === "error" && <p className="events-band__legend" data-testid="links-error">{LINKS_ERROR_TEXT}</p>}

@@ -17,7 +17,7 @@ export const CHECK_LABELS: Record<string, string> = {
   under_surface: "Under the surface",
   fear_gauge: "Fear gauge mismatch",
   streak: "Streaks and extremes",
-  data_surprise: "Data surprise",
+  data_surprise: "Earnings surprise",
   news_spike: "News spike",
 };
 
@@ -76,7 +76,8 @@ export function describe(r: CheckResult, name: string = subjectName(r.subject)):
       return `${name} is ${pct(dist === null ? null : Math.abs(dist), { digits: 1, sign: false })} ${dist !== null && dist < 0 ? "below" : "above"} its 200-day average.`;
     }
     case "data_surprise":
-      return `${s(d.name) || name}: actual ${String(d.actual ?? "n/a")} against ${String(d.expected ?? "n/a")} expected.`;
+      // `expected` is the provider's estimate (only company reports carry one), never the stand-in a release is read against.
+      return `${s(d.name) || name}: actual ${String(d.actual ?? "n/a")} against the provider’s estimate of ${String(d.expected ?? "n/a")}.`;
     case "news_spike":
       return `Coverage of “${name}” reached ${pct(n(d.share_of_coverage), { digits: 3, sign: false })} of world news.`;
     default:

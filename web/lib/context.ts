@@ -4,6 +4,7 @@
  */
 import type { Num } from "./types";
 import { bp, corr, delta, level, num, pct } from "./format";
+import { entry } from "./glossary";
 
 type Fmt = (x: Num) => string;
 const ret: Fmt = (x) => pct(x);
@@ -43,7 +44,7 @@ export const CHECK_HELP: Record<string, string> = {
   under_surface: "On a calm day for the index, the stocks inside it were not calm: breadth, the equal-weight gap or the sector spread.",
   fear_gauge: "The VIX moved differently from what the S&P 500’s move usually brings.",
   streak: "An unusually long run of up or down days, or an unusual distance from the 200-day average.",
-  data_surprise: "An economic release far from what was expected, scaled by that release’s past misses.",
+  data_surprise: entry("earnings-surprise").short,
   news_spike: "A sudden jump in news coverage of a topic.",
 };
 

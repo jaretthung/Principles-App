@@ -13,6 +13,7 @@ import { section, type Section } from "./Ctx";
 import { curveSourceText, lateClosesText, recoveredText } from "@/lib/provenance";
 import { Glance } from "./Glance";
 import { RELEASE_NAMES } from "@/lib/principles";
+import { Term } from "@/components/Term";
 
 /**
  * Background for the cards: ten sections, the day at a glance first, each
@@ -133,7 +134,7 @@ function Drivers({ pack }: { pack: DataPack }): Section {
               </tbody>
             </table>
           </Scroll>
-          <p className="footnote">1 bp (basis point) is 0.01% of the index.</p>
+          <p className="footnote">Contributions are in <Term id="basis-point">basis points</Term> of the index.</p>
         </>
       )}
     </>
@@ -429,10 +430,11 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
   return section("checks", "How the checks work", `${num(by.length, 0)} checks, ${num(pack.chance.tests, 0)} tests today`, (
     <>
       <p>
-        A test flags only when two measures agree: the robust z-score, which compares the move with the past year,
-        and its rank among the past ten years of days. Economic releases and news coverage have less history, so
+        A test <Term id="flag">flags</Term> only when two measures agree: the <Term id="robust-z">robust z</Term>,
+        which compares the move with the past year, and its <Term id="percentile">percentile</Term> among the past ten
+        years of days. Economic releases and news coverage have less history, so
         their windows are shorter. Each check is set to flag a known share of tests on an ordinary day, which is
-        where the chance baseline comes from. Today’s flags for each check are under “Tests and flags by check” at
+        where the <Term id="chance">chance</Term> baseline comes from. Today’s flags for each check are under “Tests and flags by check” at
         the top of the page.
       </p>
       <dl className="checks">

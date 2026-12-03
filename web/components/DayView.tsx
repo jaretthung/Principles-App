@@ -37,6 +37,7 @@ import { industryTickers, readReleaseLinks } from "@/lib/boards-read";
 import { neighbours } from "@/lib/briefs";
 import { configOrError } from "@/lib/config";
 import type { Brief } from "@/lib/types";
+import { Term } from "@/components/Term";
 
 export type DaySearch = { card?: string | string[]; ref?: string | string[]; case?: string | string[]; event?: string | string[] };
 
@@ -186,7 +187,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
           {hasCards && <PracticeLine canCall={canCall} />}
         </div>
         {!hasCards ? (
-          <p className="empty">No move passed both the z-score and the percentile test today.</p>
+          <p className="empty">No move passed both the <Term id="robust-z">robust z</Term> and the <Term id="percentile">percentile</Term> test today.</p>
         ) : (
           <TileRow count={pack.cards.length} label={v.cardsTitle}>
             {pack.cards.map((c, i) => (

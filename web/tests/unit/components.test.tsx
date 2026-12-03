@@ -1,3 +1,5 @@
+import { entry } from "@/lib/glossary";
+import { textOf } from "./text";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DataQuality, isScreenReason } from "@/components/DataQuality";
@@ -276,14 +278,14 @@ describe("names that hold up out of context, and one definition of robust z", ()
   const card = fixtures.briefs.find((b) => b.date === "2023-12-19")!.data_pack.cards[0] as unknown as Card;
   const html = renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" />);
 
-  it("links each card's robust z to the glance footnote, where it is defined once", () => {
-    expect(html).toContain('<a href="/days/2023-12-19?ref=glance#robust-z" class="term" data-panel-link="">Robust z</a>');
-    expect(html).not.toContain("freak day");
+  it("each card's robust z opens the glossary's one sentence; the glance says only how a usual daily swing is measured", () => {
+    expect(html).toMatch(/<button type="button" class="term-pop" popoverTarget="[^"]+" data-term="\/glossary#robust-z" data-term-id="robust-z">Robust z<\/button>/);
+    expect(html).toContain(entry("robust-z").short);
     const pack = fixtures.briefs[0]!.data_pack as unknown as DataPack;
     const glance = renderToStaticMarkup(<>{Glance({ rows: pack.glance, macro: pack.macro_glance, date: pack.date }).body}</>);
     // The usual daily swing is a robust standard deviation, not a typical day's move (analyst shape change 7).
-    expect(glance).toMatch(/<p class="footnote" id="robust-z">Robust z: how far the day’s move was from its median day, counted in usual daily swings\. A usual daily swing is a robust standard deviation: about two days in three stay within it\./);
-    expect(glance).not.toMatch(/typical (daily )?move/);
+    expect(textOf(glance)).toContain("Robust z is counted from the median day, in usual daily swings. A usual daily swing is a robust standard deviation: about two days in three stay within it.");
+    expect(textOf(glance)).not.toMatch(/typical (daily )?move|freak/);
   });
 
   it("says what \"Show N more\" shows, to a screen reader", () => {

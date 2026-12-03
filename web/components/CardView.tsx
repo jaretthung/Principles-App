@@ -13,12 +13,12 @@ import type { CaseStudy } from "@/lib/past-cases";
 import { SplitBar } from "./SplitBar";
 import { Segments } from "./Segments";
 import { WrittenWhy } from "./WrittenBrief";
-import { ROBUST_Z_ID } from "./Glance";
 import { YourCall, type YourCallProps } from "./YourCall";
 import { WhyGate } from "./WhyGate";
 import { NewsCitation, ProvisionalMark, citationOf, provisionalText } from "./NewsCoverage";
 import { sourcesCited, type WrittenCard, type WrittenSource } from "@/lib/written";
 import { RETIMED_LABEL, causeFitText, etDateTime, neverServedText, timingText, type Retime } from "@/lib/retime";
+import { Term } from "@/components/Term";
 
 const SHOWN_MEMBERS = 8;
 
@@ -163,7 +163,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const name = cardName(card);
   const others = card.members.filter((m) => m !== lead.subject);
   const cands = candidatesOf(card);
-  const robustZ = <a href={`${at}?ref=glance#${ROBUST_Z_ID}`} className="term" data-panel-link="">Robust z</a>;
+  const robustZ = <Term id="robust-z">Robust z</Term>;
   // The written cause checked again against the later timing: only beside a cause the reader can see.
   const fitAgain = written && retime?.outcome === "retimed" ? causeFitText(retime.cause_fit) : null;
 
