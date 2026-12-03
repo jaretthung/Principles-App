@@ -11,8 +11,8 @@ import { textOf } from "./text";
 import { mediumDate, num } from "@/lib/format";
 
 // The market terms (the planner's ruling, 17:15Z): a note under the strip says what the least plain row names stand
-// for, one sentence per row present, decided by row id; the analogs table and the industries driver heads open the
-// same entries by feature key and driver id, never by a stored name.
+// for, one sentence per row with a value (a row marked missing drops it), decided by row id; the analogs table and
+// the industries driver heads open the same entries by feature key and driver id, never by a stored name.
 
 vi.mock("server-only", () => ({}));
 const read = vi.hoisted(() => ({ industries: null as unknown }));
@@ -82,6 +82,19 @@ describe("the note under the strip", () => {
     expect(textOf(renderToStaticMarkup(<MarketStrip rows={[r]} />))).toMatch(/spread [\d.]+ pts from Dec 2/);
     // On the day itself, no day is printed.
     expect(stripRow({ ...raw, context: { ...ctx, stale: false, observed: DAY } }, DAY).from).toBeNull();
+  });
+
+  it("the credit row's own sentence never calls the row a spread; the high-yield spread is named as its own figure", () => {
+    const credit = (b: (typeof packs.briefs)[number]) => marketStrip(b.data_pack as never, b.date)!.find((r) => r.id === "HYG-IEF")!;
+    const raw = (brief.data_pack as unknown as { display: { glance: { rows: Record<string, unknown>[] } } }).display.glance.rows
+      .find((r) => r.id === "HYG-IEF")!;
+    const late = stripRow({ ...raw, context: { ...(raw.context as object), stale: true, observed: "2024-12-02" } }, DAY);
+    const sentences = [...packs.briefs.map((b) => credit(b).sentence), late.sentence];
+    for (const s of sentences) {
+      expect(s).toMatch(/high-yield spread [\d.]+ percentage points/);
+      // Take the spread's own figure out: nothing left calls anything a spread.
+      expect(s.replace(/high-yield spread [\d.]+ percentage points(, as of [^,.]+, \d{4})?/g, ""), s).not.toMatch(/spread/i);
+    }
   });
 
   it("decided by row id, never by the row's name", () => {

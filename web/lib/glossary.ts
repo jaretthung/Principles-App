@@ -159,7 +159,7 @@ const ENTRIES: readonly GlossaryEntry[] = [
   {
     id: "credit-row", name: "Credit (HYG minus IEF)", method: true, on: ["day", "industries"],
     short: "The day’s return on a high-yield bond fund (HYG) minus a Treasury fund’s (IEF), in percentage points: a return gap, not a spread.",
-    read: "It also rises on a plain rise in Treasury yields with no change in credit risk; the credit spread is the cleaner measure.",
+    read: "It also rises when Treasury yields rise with no change in credit risk; the credit spread is the cleaner measure.",
   },
   {
     id: "dollar-index", name: "Dollar index", aliases: ["DXY", "US dollar", "UUP"], on: ["day", "industries"],
