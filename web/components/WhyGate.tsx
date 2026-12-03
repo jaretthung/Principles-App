@@ -166,3 +166,22 @@ export function RevealedTiles({ date }: { date: string }) {
   }, [date]);
   return null;
 }
+
+/**
+ * Marks a card's lines away from the day page ([data-why-card], on /principles) whose card this browser has revealed
+ * on that day, as the head script does on load; this also covers arriving by a client-side link, where it doesn't run.
+ */
+export function RevealedLinks({ date }: { date: string }) {
+  useEffect(() => {
+    const mark = () => {
+      const open = revealedOn(date);
+      for (const c of document.querySelectorAll<HTMLElement>("[data-why-card][data-why-date]")) {
+        if (c.dataset.whyDate === date) c.toggleAttribute("data-revealed", open.has(c.dataset.whyKey ?? ""));
+      }
+    };
+    mark();
+    window.addEventListener(REVEALED, mark);
+    return () => window.removeEventListener(REVEALED, mark);
+  }, [date]);
+  return null;
+}

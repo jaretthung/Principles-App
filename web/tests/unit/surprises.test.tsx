@@ -292,6 +292,17 @@ describe("principles tested: the join", () => {
     warn.mockRestore();
   });
 
+  it("one row it can't read costs the list, never the board: not available, said in the server log", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const good = linksBoard.release_links![0]!;
+    for (const bad of [{ ...good, key: 7 }, { ...good, claim: null }, { ...good, fired: "yes" }, null]) {
+      const b = { ...linksBoard, release_links: [good, bad] };
+      expect(releaseLinksView(day.date, boardRow(b), versions)).toEqual({ state: "error" });
+    }
+    expect(warn).toHaveBeenCalledTimes(4);
+    warn.mockRestore();
+  });
+
   it("words", () => {
     expect(linkResult({ claim: "a", key: "CPI", fired: true, reason: null }, null)).toBe("Fired");
     expect(linkResult({ claim: "a", key: "CPI", fired: false, reason: "too small." }, null)).toBe("Not fired: too small");

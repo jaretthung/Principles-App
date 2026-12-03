@@ -1,200 +1,262 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { mediumDate, num } from "@/lib/format";
+import { capFirst } from "@/lib/events";
+import { RevealedLinks } from "@/components/WhyGate";
 import {
-  SINCE_LABEL, claimText, firing, historyLabel, isForward, panelView, readingText, revisedText, sentenceStart, sparkPath,
-  triggerResult, type Claim, type ForwardEntry, type LibraryBoard, type Panel, type RegimeBucket, type Units, type WatchEntry,
+  claimText, firing, isForward, panelView, readingText, revisedText, sentenceStart, sparkPath, triggerResult, moveText,
+  type Claim, type ForwardEntry, type LibraryBoard, type Outcome, type RegimeBucket, type WatchEntry,
 } from "@/lib/library";
+import {
+  LINKS_UNAVAILABLE, NO_CASES_TEXT, QUANTILE_NOTE, baseSentence, cardGroups, cardsCount, casesOf, claimTracks, countSentence,
+  evidenceOf, expectSide, historyOf, regimeLine, releaseGroups, sinceOf, type CardGroup, type Links, type ReleaseGroup,
+  type TrackLine,
+} from "@/lib/principles";
 
 export const claimHref = (id: string) => `/principles?claim=${encodeURIComponent(id)}`;
 
+const ClaimLink = ({ claim }: { claim: Claim }) => (
+  <Link href={claimHref(claim.v.id)} scroll={false} data-panel-link="">{claimText(claim.v)}</Link>
+);
+
+/* ---------------------------------------------------------------- the track */
+
 /**
- * One scorecard as a strip: a 0–100% track, the base rate as a tick and the
- * claim's rate as a dot, then the same in words. A panel with too few cases
- * has no dot. The two panels are separate strips, never one number.
+ * The marks of one line on the shared 0–100% axis: the 95% range thin, the 50% range thick, the base rate as a tick
+ * taller than the dot (so it shows when the two coincide), and the hit rate as a dot: filled for the history, hollow
+ * for since added. Every position is a stored value × 100, the same axis on every row.
  */
-export function Strip({ label, panel, units, error, testid, showP, unscored = false }: {
-  label: string; panel: Panel | null | undefined; units: Units | null; error?: string | null; testid: string;
-  /** A p-value only while the board's multiple-testing note is on the page. */
-  showP: boolean;
-  /** In the panel: this sample's own unscored dates, under its own label. */
-  unscored?: boolean;
-}) {
-  const view = panelView(panel, units, error);
-  const v = view.kind === "scored" && !showP ? { ...view, p: null } : view;
-  const skipped = unscored ? panel?.unscored ?? [] : [];
-  const base = v.kind === "scored" || v.kind === "too_few" ? v.baseRate : null;
+export function Marks({ line, hollow = false }: { line: Pick<TrackLine, "dot" | "tick" | "ci50" | "ci95">; hollow?: boolean }) {
+  const span = (x: [number, number]) => ({ left: `${x[0]}%`, width: `${x[1] - x[0]}%` });
   return (
-    <div className="strip" data-testid={testid} data-state={v.kind}>
-      <p className="strip__label">{label}</p>
-      {v.kind !== "error" && (
-        <div className="strip__track" aria-hidden="true">
-          {typeof base === "number" && <span className="strip__base" style={{ left: `${base * 100}%` }} />}
-          {v.kind === "scored" && <span className="strip__dot" style={{ left: `${v.hitRate * 100}%` }} />}
-        </div>
+    <span className="track__marks" aria-hidden="true" data-testid="track-marks">
+      {line.ci95 && <span className="track__ci95" style={span(line.ci95)} data-mark="ci95" />}
+      {line.ci50 && <span className="track__ci50" style={span(line.ci50)} data-mark="ci50" />}
+      {line.tick !== null && <span className="track__tick" style={{ left: `${line.tick}%` }} data-mark="tick" />}
+      {line.dot !== null && (
+        <span className={`track__dot${hollow ? " track__dot--hollow" : ""}`} style={{ left: `${line.dot}%` }} data-mark="dot" />
       )}
-      <p className="strip__text">
-        {v.text}
-        {v.kind === "scored" && <> {v.base}</>}
-        {v.kind === "too_few" && v.base && <> Base rate {v.base}.</>}
+    </span>
+  );
+}
+
+function TrackRow({ line, which, testid }: { line: TrackLine; which: "history" | "since"; testid: string }) {
+  return (
+    <div className="track__line" data-testid={testid} data-state={line.state}>
+      <p className="track__words" aria-hidden="true">
+        <span className="track__label">{which === "history" ? "History" : "Since added"}</span>{" "}
+        <span className="track__text">{line.text}</span>
       </p>
-      {v.kind === "scored" && (v.spread || v.p) && (
-        <p className="strip__more">{v.spread}{v.spread && v.p ? " " : ""}{v.p}</p>
-      )}
-      {skipped.length > 0 && (
-        <p className="strip__more" data-testid={`${testid}-unscored`}>
-          Not scored: {skipped.map((u) => `${mediumDate(u.date)} (${u.reason})`).join("; ")}.
-        </p>
-      )}
+      <Marks line={line} hollow={which === "since"} />
+      <span className="visually-hidden" data-testid={`${testid}-said`}>{line.said}</span>
     </div>
   );
 }
 
-/** The key for the strips, said once above them. */
-export function StripKey() {
+/** The key for every track, said once above the tables. */
+export function TrackKey({ ranges }: { ranges: boolean }) {
   return (
-    <p className="strip-key" data-testid="strip-key">
-      <span className="strip-key__item"><span className="strip__dot strip__dot--key" aria-hidden="true" /> how often the claim held</span>
-      <span className="strip-key__item"><span className="strip__base strip__base--key" aria-hidden="true" /> the base rate: how often the target went that way on all comparable days</span>
+    <p className="track-key" data-testid="track-key">
+      <span className="track-key__item"><span className="track__dot track__dot--key" aria-hidden="true" /> history</span>
+      <span className="track-key__item"><span className="track__dot track__dot--hollow track__dot--key" aria-hidden="true" /> since added</span>
+      <span className="track-key__item"><span className="track__tick track__tick--key" aria-hidden="true" /> base rate</span>
+      {ranges && (
+        <span className="track-key__item">
+          <span className="track__ci-key" aria-hidden="true"><span /><span /></span> 50% and 95% ranges
+        </span>
+      )}
+      <span className="track-key__item">on 0–100%</span>
     </p>
   );
 }
 
-/** Tonight's state on a claim's row, in the same words as the block at the top. */
-export function FiringMarks({ claim, firedNote, asof }: { claim: Claim; firedNote: string; asof: string | null }) {
-  const f = firing(claim.entry, asof);
-  const marks: string[] = [];
-  // The board's own words: a firing may not count as a new case.
-  if (f.fired) marks.push(`Fired today ${(firedNote ?? "").trim().replace(/^fired\s*/i, "")}`.trim());
-  if (f.scored) marks.push("Scored at this close");
-  if (f.pending.length) marks.push("Waiting for data");
-  else if (f.due && !f.scored) marks.push("Due at this close");
-  if (f.open.length) marks.push(`${num(f.open.length, 0)} ${f.open.length === 1 ? "window" : "windows"} open`);
-  const revised = revisedText(claim.entry?.superseded_count);
-  if (revised) marks.push(revised);
-  if (marks.length === 0) return null;
+/* ---------------------------------------------------------------- the index */
+
+/** Where the rubric that explains the evidence labels sits on the page (after the tables). */
+export const LABELS_ID = "what-the-labels-mean";
+
+/**
+ * The row's small line: the board's evidence label, and "Fired today" / "Revised 2 times" when true. The first label
+ * on the page links to the rubric that says what the labels mean.
+ */
+function RowNotes({ claim, asof, labelsLink = false }: { claim: Claim; asof: string | null; labelsLink?: boolean }) {
+  const notes = [evidenceOf(claim), firing(claim.entry, asof).fired ? "Fired today" : null, revisedText(claim.entry?.superseded_count)]
+    .filter((x): x is string => !!x);
+  if (notes.length === 0) return null;
   return (
-    <ul className="claim__marks" data-testid="claim-marks" aria-label="Tonight">
-      {marks.map((m) => <li key={m} className="chip">{m}</li>)}
+    <p className="claim-cell__notes" data-testid="claim-notes">
+      {notes.join("; ")}
+      {labelsLink && <> <a href={`#${LABELS_ID}`} className="claim-cell__what" data-testid="labels-link">(what the labels mean)</a></>}
+    </p>
+  );
+}
+
+/**
+ * One theme as a table: the claim, then its track (history and since added on one axis). Roles are explicit so the
+ * table stays a table for assistive tech when a phone lays its cells out as blocks.
+ */
+export function ThemeTable({ id, label, claims, asof, labelsLink = false }: {
+  id: string; label: string; claims: Claim[]; asof: string | null; labelsLink?: boolean;
+}) {
+  // The link to what the labels mean sits beside the first label on the page.
+  const first = labelsLink ? claims.find((c) => evidenceOf(c))?.v.id : undefined;
+  return (
+    <section className="library__theme" aria-labelledby={`theme-${id}`} data-testid="library-theme">
+      <h2 id={`theme-${id}`}>{label}</h2>
+      <table className="claims-table" role="table" aria-labelledby={`theme-${id}`}>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader" className="claims-table__claim">Principle</th>
+            <th scope="col" role="columnheader">How often it held, against its base rate</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          {claims.map((c) => {
+            const t = claimTracks(c, asof !== null);
+            return (
+              <tr key={c.v.id} role="row" id={`claim-${c.v.id}`} data-testid="claim-row" data-claim={c.v.id}>
+                <th scope="row" role="rowheader" className="claim-cell">
+                  <span className="claim-cell__title"><ClaimLink claim={c} /></span>
+                  <RowNotes claim={c} asof={asof} labelsLink={c.v.id === first} />
+                </th>
+                <td role="cell" className="claim-track">
+                  <TrackRow line={t.history} which="history" testid="track-history" />
+                  <TrackRow line={t.since} which="since" testid="track-since" />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------- today */
+
+const Unavailable = ({ testid }: { testid: string }) => <p className="quiet-line" data-testid={testid}>{LINKS_UNAVAILABLE}</p>;
+
+function ReleaseList({ groups, testid }: { groups: ReleaseGroup[]; testid: string }) {
+  return (
+    <ul className="today__groups">
+      {groups.map((g) => (
+        <li key={g.key} data-testid={testid} data-key={g.key}>
+          <span className="today__name">{g.name}</span>: tests {num(g.lines.length, 0)} {g.lines.length === 1 ? "principle" : "principles"}.
+          <ul>
+            {g.lines.map((l) => (
+              <li key={l.claim.v.id} data-claim={l.claim.v.id} data-fired={l.fired || undefined}>
+                <ClaimLink claim={l.claim} /> <span className="today__result">{l.result}.</span>
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
     </ul>
   );
 }
 
-/** What the claim is tested on, and when it is expected to fail. */
-function Terms({ claim }: { claim: Claim }) {
-  const { v } = claim;
+/**
+ * The cards tied to a principle. In practice mode a card's lines stay hidden until that card's explanation is open
+ * (a call, or "Show"), on the day page, in this browser: the same key the day page writes. Without JavaScript nothing
+ * can be revealed, so nothing is hidden.
+ */
+function CardList({ groups, date, dayHref, testid }: { groups: CardGroup[]; date: string; dayHref: string | null; testid: string }) {
   return (
-    <dl className="claim__terms">
-      <div><dt>Measures</dt><dd>{v.target_label}</dd></div>
-      {v.spec_text && <div><dt>Tested as</dt><dd>{v.spec_text}</dd></div>}
-      {v.fails_when && <div><dt>Fails when</dt><dd data-testid="fails-when">{v.fails_when}</dd></div>}
-    </dl>
+    <>
+      <p className="today__count" data-testid={`${testid}-count`}>
+        {cardsCount(groups.length)} Each shows here once you have called or shown that card on{" "}
+        {dayHref ? <Link href={dayHref}>the day page</Link> : "the day page"}.
+      </p>
+      <ul className="today__groups">
+        {groups.map((g) => (
+          <li key={g.card} data-testid={testid} data-why-card="" data-why-date={date} data-why-key={g.card}>
+            <span className="today__name">{g.name}</span>:
+            <ul>
+              {g.lines.map((l, i) => (
+                <li key={`${l.claim.v.id}-${i}`} data-claim={l.claim.v.id}>
+                  <ClaimLink claim={l.claim} /> <span className="today__result">{sentenceStart(l.text)}</span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
-function Strips({ claim, boardShown, showP, detail = false }: { claim: Claim; boardShown: boolean; showP: boolean; detail?: boolean }) {
-  const { v, entry } = claim;
-  const f = isForward(entry ?? undefined) ? (entry as ForwardEntry) : null;
+function Row({ term, testid, children }: { term: string; testid: string; children: ReactNode }) {
   return (
-    <div className="claim__strips">
-      <Strip label={historyLabel(v.added)} panel={v.history} units={v.units} error={v.history_error} testid="strip-history" showP={showP} unscored={detail} />
-      {boardShown && f ? (
-        <Strip label={SINCE_LABEL} panel={f.since_added} units={v.units} error={f.error} testid="strip-since" showP={showP} unscored={detail} />
-      ) : (
-        <div className="strip" data-testid="strip-since" data-state="none">
-          <p className="strip__label">{SINCE_LABEL}</p>
-          <p className="strip__text">{boardShown ? "Not on tonight’s board." : "Tonight’s board isn’t available."}</p>
-        </div>
-      )}
+    <div className="today__row" data-testid={testid}>
+      <dt>{term}</dt>
+      <dd>{children}</dd>
     </div>
   );
 }
 
-/** A forward claim in the list: its words, both scorecards, and tonight's state. */
-export function ClaimRow({ claim, firedNote, asof, showP }: { claim: Claim; firedNote: string; asof: string | null; showP: boolean }) {
+/**
+ * The board's close in one place: what fired, what is due or waiting, which windows are open, which principles the
+ * day's releases tested, and which cards are tied to one. A kind with nothing to say draws nothing; a list the board
+ * could not build says "Not available tonight."
+ */
+export function TodayBlock({ claims, board, briefDates }: { claims: Claim[]; board: LibraryBoard; briefDates: ReadonlySet<string> }) {
+  // Each claim once, under the first kind it belongs to (fired, due, waiting, window open), its other states in words.
+  type Kind = "fired" | "due" | "waiting" | "open";
+  const rows = claims.flatMap((c) => {
+    const f = firing(c.entry, board.asof);
+    const due = !!f.scored || (f.due && f.pending.length === 0);
+    const kind: Kind | null = f.fired ? "fired" : due ? "due" : f.pending.length > 0 ? "waiting" : f.open.length > 0 ? "open" : null;
+    if (!kind) return [];
+    const words = [
+      due ? (f.scored ? triggerResult(f.scored, c.v.units) : "No result stored.") : null,
+      ...f.pending.map((t) => triggerResult(t, c.v.units)),
+      f.open.length > 0 ? `Next closes ${mediumDate(f.open.map((t) => t.closes ?? t.date).sort()[0]!)}.` : null,
+    ].filter((x): x is string => !!x);
+    return [{ c, kind, words: words.join(" ") }];
+  });
+  const of = (k: Kind) => rows.filter((r) => r.kind === k);
+  const kinds: [Kind, string][] = [
+    ["fired", sentenceStart(board.triggered_note) ?? "Fired"], ["due", "Due at this close"], ["waiting", "Waiting for data"], ["open", "Windows open"],
+  ];
+  const releases: Links<ReleaseGroup> = releaseGroups(board, claims);
+  const cards: Links<CardGroup> = cardGroups(board, claims);
+  const any = rows.length > 0
+    || releases.state === "error" || (releases.state === "list" && releases.items.length > 0)
+    || cards.state === "error" || (cards.state === "list" && cards.items.length > 0);
+  const dayHref = briefDates.has(board.asof) ? `/days/${board.asof}` : null;
   return (
-    <li className="claim" id={`claim-${claim.v.id}`} data-testid="claim-row" data-claim={claim.v.id}>
-      <FiringMarks claim={claim} firedNote={firedNote} asof={asof} />
-      <h3 className="claim__title">
-        <Link href={claimHref(claim.v.id)} scroll={false} data-panel-link="">{claimText(claim.v)}</Link>
-      </h3>
-      <Terms claim={claim} />
-      <Strips claim={claim} boardShown={asof !== null} showP={showP} />
-    </li>
-  );
-}
-
-/** At this close: what fired, what was scored, what is still open. The rows carry the same marks. */
-export function TonightBlock({ claims, board }: { claims: Claim[]; board: LibraryBoard }) {
-  const states = claims.map((c) => ({ c, f: firing(c.entry, board.asof) }));
-  const fired = states.filter((s) => s.f.fired);
-  // Scored means a result for this close is stored; a claim still waiting for its target's value is listed apart.
-  const scored = states.filter((s) => s.f.scored || (s.f.due && s.f.pending.length === 0));
-  const waiting = states.filter((s) => s.f.pending.length > 0);
-  const open = states.filter((s) => s.f.open.length > 0);
-  const note = sentenceStart(board.triggered_note) ?? "Fired";
-  const link = (c: Claim) => <Link href={claimHref(c.v.id)} scroll={false} data-panel-link="">{claimText(c.v)}</Link>;
-  return (
-    <section className="tonight" aria-labelledby="tonight-title" data-testid="tonight">
-      <h2 id="tonight-title">At this close</h2>
-      {fired.length + scored.length + waiting.length + open.length === 0 && (
+    <section className="today" aria-labelledby="today-title" data-testid="today">
+      <h2 id="today-title">At the close on {mediumDate(board.asof)}</h2>
+      {!any ? (
         <p className="quiet-line">No claim’s condition held at this close, and none is waiting to be scored.</p>
-      )}
-      {fired.length > 0 && (
-        <div data-testid="tonight-fired">
-          <h3>{note}</h3>
-          <ul>
-            {fired.map(({ c }) => (
-              <li key={c.v.id}>
-                {link(c)}
-                {((c.entry as ForwardEntry).today_reading ?? []).map((r) => (
-                  <span key={r.series} className="tonight__reading"> Reading: {readingText(r)} <code>{r.series}</code>.</span>
+      ) : (
+        <dl className="today__list">
+          {kinds.map(([k, term]) => of(k).length > 0 && (
+            <Row key={k} term={term} testid={`today-${k}`}>
+              <ul>
+                {of(k).map(({ c, words }) => (
+                  <li key={c.v.id} data-claim={c.v.id}>
+                    <ClaimLink claim={c} />{words && <> <span className="today__result">{words}</span></>}
+                  </li>
                 ))}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {scored.length > 0 && (
-        <div data-testid="tonight-due">
-          <h3>Due at this close</h3>
-          <ul>
-            {scored.map(({ c, f }) => (
-              <li key={c.v.id}>{link(c)} <span className="tonight__result">{f.scored ? triggerResult(f.scored, c.v.units) : "No result stored."}</span></li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {waiting.length > 0 && (
-        <div data-testid="tonight-waiting">
-          <h3>Waiting for data</h3>
-          <ul>
-            {waiting.map(({ c, f }) => (
-              <li key={c.v.id}>
-                {link(c)}{" "}
-                <span className="tonight__result">{f.pending.map((t) => triggerResult(t, c.v.units)).join(" ")}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {open.length > 0 && (
-        <div data-testid="tonight-open">
-          <h3>Windows still open</h3>
-          <ul>
-            {open.map(({ c, f }) => (
-              <li key={c.v.id}>
-                {link(c)}{" "}
-                <span className="tonight__result">
-                  Fired {f.open.map((t) => mediumDate(t.date)).join(", ")}; {f.open.length === 1 ? "closes" : "the next closes"} {mediumDate(f.open.map((t) => t.closes ?? t.date).sort()[0]!)}.
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+              </ul>
+            </Row>
+          ))}
+          {releases.state === "error" && <Row term="Releases" testid="today-releases"><Unavailable testid="today-releases-error" /></Row>}
+          {releases.state === "list" && releases.items.length > 0 && (
+            <Row term="Releases" testid="today-releases"><ReleaseList groups={releases.items} testid="today-release" /></Row>
+          )}
+          {cards.state === "error" && <Row term="Cards" testid="today-cards"><Unavailable testid="today-cards-error" /></Row>}
+          {cards.state === "list" && cards.items.length > 0 && (
+            <Row term="Cards" testid="today-cards"><CardList groups={cards.items} date={board.asof} dayHref={dayHref} testid="today-card" /></Row>
+          )}
+        </dl>
       )}
     </section>
   );
 }
+
+/* ---------------------------------------------------------------- watched */
 
 /** A reading's unit as the board gives it ("%" on the number, any other after a space); none given, none printed. */
 const unitAfter = (u: string | null | undefined) => {
@@ -203,7 +265,7 @@ const unitAfter = (u: string | null | undefined) => {
 };
 
 /** A tracker's or a slow claim's current reading: no hit rate, ever. */
-export function WatchRow({ claim }: { claim: Claim }) {
+export function WatchRow({ claim, watchText }: { claim: Claim; watchText: string | null }) {
   const { v } = claim;
   const e = claim.entry as WatchEntry | null;
   const r = e?.reading;
@@ -237,7 +299,8 @@ export function WatchRow({ claim }: { claim: Claim }) {
             {typeof r.days_inverted_last_250 === "number" && (
               <p className="quiet-line">Inverted on {num(r.days_inverted_last_250, 0)} of the past 250 sessions.</p>
             )}
-            <p className="watch__note" data-testid="watch-note">{r.note ?? v.note ?? "Watched, not scored: there is no hit rate for this claim."}</p>
+            {/* library/2: the rubric's own words for a watched entry; an older board, the reading's note. */}
+            <p className="watch__note" data-testid="watch-note">{watchText ?? r.note ?? v.note ?? "Watched, not scored: there is no hit rate for this claim."}</p>
           </div>
           {spark.d && (
             <svg className="watch__spark" viewBox="0 0 240 48" role="img"
@@ -250,129 +313,344 @@ export function WatchRow({ claim }: { claim: Claim }) {
       )}
       {(v.chain?.steps ?? []).length > 0 && (
         <details className="claim__chain">
-          <summary>How it’s meant to work</summary>
-          <Chain claim={claim} />
+          <summary>Why it should work</summary>
+          <ChainSteps claim={claim} />
         </details>
       )}
     </li>
   );
 }
 
-function Chain({ claim }: { claim: Claim }) {
+/* ---------------------------------------------------------------- detail */
+
+/**
+ * "If <chain_if>:", then each step in order, joined by a drawn connector. A step that names an instrument and a sign
+ * says which way it goes ("up" / "down"): a label for the stored sign, nothing more.
+ */
+export function ChainSteps({ claim }: { claim: Claim }) {
   const c = claim.v.chain;
+  const steps = c?.steps ?? [];
   return (
-    <>
-      {c?.chain_if && <p>If {c.chain_if}:</p>}
-      <ol className="chain">
-        {(c?.steps ?? []).map((s, i) => <li key={i}>{s.text}</li>)}
+    <div className="chain-steps" data-testid="chain">
+      {c?.chain_if && <p className="chain-steps__if">If {c.chain_if}:</p>}
+      <ol className="chain-steps__list">
+        {steps.map((s, i) => (
+          <li key={i} className="chain-steps__step">
+            <span>{s.text}</span>
+            {s.instrument && (s.sign === 1 || s.sign === -1) && (
+              <span className="chain-steps__sign" data-sign={s.sign}>{s.instrument} {s.sign === 1 ? "up" : "down"}</span>
+            )}
+          </li>
+        ))}
       </ol>
-    </>
+    </div>
   );
 }
 
-function RegimeTable({ block, history, since, today }: {
-  block: string; history: RegimeBucket[]; since: RegimeBucket[]; today: string | null;
-}) {
-  const ids = [...new Set([...history.map((b) => b.id), ...since.map((b) => b.id)])];
-  const cell = (b: RegimeBucket | undefined) =>
-    !b ? "n/a" : b.too_few || typeof b.hit_rate !== "number" ? `too few (n = ${num(b.n, 0)})` : `${Math.round(b.hit_rate * 100)}% of ${num(b.n, 0)}`;
+const W = 480, H = 220, L = 52, R = 8, T = 18, B = 28;
+const time = (d: string) => Date.parse(`${d.slice(0, 10)}T00:00:00Z`);
+
+/**
+ * Each case's move over time, in the claim's units, around a zero line, with the expected side named on its half. A
+ * case went the expected way when it sits on that side (the stored `hit`; the colour, blue for up moves and orange
+ * for down, only repeats it). History cases are filled, since-added hollow, split by a rule at the day it was added.
+ * A history over 150 cases is drawn from its stored quantiles as a distribution, since-added cases still over time.
+ */
+export function CasesChart({ claim, asof }: { claim: Claim; asof: string | null }) {
+  const cs = casesOf(claim);
+  const side = expectSide(claim);
+  const units = claim.v.units;
+  const h = cs.history.outcomes ?? [], s = cs.since.outcomes;
+  const q = cs.history.quantiles;
+  const pts: { o: Outcome; since: boolean }[] = [
+    ...h.filter((o) => typeof o.move === "number").map((o) => ({ o, since: false })),
+    ...s.filter((o) => typeof o.move === "number").map((o) => ({ o, since: true })),
+  ];
+  const moves = [...pts.map((p) => p.o.move as number), ...(q ? q.values : []), 0];
+  const lo = Math.min(...moves), hi = Math.max(...moves);
+  const pad = (hi - lo || 1) * 0.08;
+  const y0 = lo - pad, y1 = hi + pad;
+  const y = (v: number) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  // With quantiles the history is a distribution in its own band at the left; time runs over the rest.
+  const band = q ? 80 : 0;
+  const added = claim.v.added;
+  const dates = [...pts.map((p) => p.o.date), ...(q ? [added] : []), ...(asof ? [asof] : [])].map(time).filter(Number.isFinite);
+  const t0 = Math.min(...dates), t1 = Math.max(...dates);
+  const x = (d: string) => L + band + ((time(d) - t0) / ((t1 - t0) || 1)) * (W - L - R - band);
+  const zero = y(0);
+  const expTop = side?.sign === 1;
+  const year = (t: number) => new Date(t).getUTCFullYear();
+  const label = `Each case’s move${side ? `; expected ${side.words}` : ""}. `
+    + `${q ? `History (${num(cs.history.n, 0)} cases) as a distribution; ` : `${num(h.length, 0)} history cases, filled; `}`
+    + `${num(s.length, 0)} since added, hollow. The cases are listed in the table below.`;
   return (
-    <table className="regimes">
-      <caption className="visually-hidden">{block}</caption>
-      <thead>
-        <tr><th scope="col">Condition at the trigger</th><th scope="col" className="n">History (in-sample)</th><th scope="col" className="n">Since added</th></tr>
-      </thead>
-      <tbody>
-        {ids.map((id) => {
-          const h = history.find((b) => b.id === id), s = since.find((b) => b.id === id);
-          const label = (h ?? s)!.detail ?? (h ?? s)!.label;
+    <figure className="cases" data-testid="cases-chart" data-quantiles={q ? "" : undefined}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="cases__svg">
+        {side && (
+          <>
+            <rect x={L} width={W - L - R} y={expTop ? T : zero} height={expTop ? zero - T : H - B - zero} className="cases__expected" />
+            <text x={W - R - 4} y={expTop ? T + 14 : H - B - 6} textAnchor="end" className="cases__side" data-testid="cases-side">
+              expected: {side.words}
+            </text>
+          </>
+        )}
+        <line x1={L} x2={W - R} y1={zero} y2={zero} className="cases__zero" />
+        <text x={L - 6} y={zero + 4} textAnchor="end" className="cases__axis">0</text>
+        {/* The largest and smallest moves, labelled where they sit (the plot is padded beyond them); none on zero. */}
+        {Math.abs(y(hi) - zero) >= 12 && (
+          <text x={L - 6} y={y(hi) + 4} textAnchor="end" className="cases__axis" data-testid="cases-max">{moveText(hi, units)}</text>
+        )}
+        {Math.abs(y(lo) - zero) >= 12 && (
+          <text x={L - 6} y={y(lo) + 4} textAnchor="end" className="cases__axis" data-testid="cases-min">{moveText(lo, units)}</text>
+        )}
+        {Number.isFinite(t0) && <text x={L + band} y={H - 8} className="cases__axis">{year(t0)}</text>}
+        {Number.isFinite(t1) && <text x={W - R} y={H - 8} textAnchor="end" className="cases__axis">{year(t1)}</text>}
+        {!q && Number.isFinite(time(added)) && time(added) > t0 && time(added) < t1 && (
+          <g data-testid="cases-added">
+            <line x1={x(added)} x2={x(added)} y1={T} y2={H - B} className="cases__added" />
+            <text x={x(added) + 4} y={H - B - 6} className="cases__axis">Added {mediumDate(added)}</text>
+          </g>
+        )}
+        {q && (
+          <g data-testid="cases-quantiles" className="cases__dist">
+            {(() => {
+              const v = q.values, at = (p: number) => v[q.at.indexOf(p)];
+              const cx = L + band / 2;
+              const [p5, p25, p50, p75, p95] = [at(5), at(25), at(50), at(75), at(95)];
+              return (
+                <>
+                  {typeof p5 === "number" && typeof p95 === "number" && <line x1={cx} x2={cx} y1={y(p95)} y2={y(p5)} className="cases__q90" />}
+                  {typeof p25 === "number" && typeof p75 === "number" && <line x1={cx} x2={cx} y1={y(p75)} y2={y(p25)} className="cases__q50" />}
+                  {typeof p50 === "number" && <line x1={cx - 9} x2={cx + 9} y1={y(p50)} y2={y(p50)} className="cases__qmed" />}
+                  <circle cx={cx} cy={y(v[0]!)} r="3" className="cases__qend" />
+                  <circle cx={cx} cy={y(v[v.length - 1]!)} r="3" className="cases__qend" />
+                  <text x={cx} y={H - 8} textAnchor="middle" className="cases__axis">History</text>
+                </>
+              );
+            })()}
+            <line x1={L + band} x2={L + band} y1={T} y2={H - B} className="cases__added" />
+          </g>
+        )}
+        {pts.map(({ o, since }, i) => {
+          const m = o.move as number;
           return (
-            <tr key={id} data-today={id === today || undefined}>
-              <th scope="row">{label}{id === today && <span className="regimes__today"> (today)</span>}</th>
-              <td className="n">{cell(h)}</td>
-              <td className="n">{cell(s)}</td>
-            </tr>
+            <circle key={i} cx={x(o.date)} cy={y(m)} r="4"
+              className={`cases__pt cases__pt--${m > 0 ? "up" : m < 0 ? "down" : "flat"}${since ? " cases__pt--since" : ""}`}
+              data-since={since || undefined} data-hit={o.hit === true ? "" : undefined} />
           );
         })}
-      </tbody>
+      </svg>
+      {q && <figcaption className="quiet-line" data-testid="cases-quantile-note">{QUANTILE_NOTE}</figcaption>}
+    </figure>
+  );
+}
+
+function CasesTable({ claim, briefDates }: { claim: Claim; briefDates: ReadonlySet<string> }) {
+  const cs = casesOf(claim);
+  const rows = [
+    ...(cs.history.outcomes ?? []).map((o) => ({ o, sample: "History" })),
+    ...cs.since.outcomes.map((o) => ({ o, sample: "Since added" })),
+  ];
+  if (rows.length === 0) return null;
+  return (
+    <details className="cases__table" data-testid="cases-table">
+      <summary>The cases as a table</summary>
+      {cs.history.quantiles && <p className="quiet-line">The history’s cases are not stored one by one; these are the cases since added.</p>}
+      <table>
+        <thead>
+          <tr><th scope="col">Date</th><th scope="col">Sample</th><th scope="col" className="n">Move</th><th scope="col">Went the expected way</th></tr>
+        </thead>
+        <tbody>
+          {rows.map(({ o, sample }) => (
+            <tr key={`${sample}-${o.date}`}>
+              <th scope="row">{briefDates.has(o.date) ? <Link href={`/days/${o.date}`}>{mediumDate(o.date)}</Link> : mediumDate(o.date)}</th>
+              <td>{sample}</td>
+              <td className="n">{moveText(o.move, claim.v.units)}</td>
+              <td>{o.hit === true ? "yes" : o.hit === false ? "no" : "not scored"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
+  );
+}
+
+/** One regime block: the history's rows, then since added's, each on the shared axis; never mixed. */
+function RegimeBlock({ name, history, since, today }: { name: string; history: RegimeBucket[]; since: RegimeBucket[]; today: string | null }) {
+  const group = (title: string, rows: RegimeBucket[], hollow: boolean) => rows.length > 0 && (
+    <tbody role="rowgroup">
+      <tr role="row"><th scope="colgroup" colSpan={2} role="columnheader" className="regimes__group">{title}</th></tr>
+      {rows.map((b) => {
+        const l = regimeLine(b);
+        return (
+          <tr key={b.id} role="row" data-today={b.id === today || undefined} data-testid="regime-row">
+            <th scope="row" role="rowheader">{b.detail ?? b.label}{b.id === today && <span className="regimes__today"> (today)</span>}</th>
+            <td role="cell" className="claim-track">
+              <div className="track__line">
+                <p className="track__words"><span className="track__text">{l.text}</span></p>
+                {l.dot !== null && <Marks line={{ dot: l.dot, tick: null, ci50: l.ci50, ci95: l.ci95 }} hollow={hollow} />}
+              </div>
+            </td>
+          </tr>
+        );
+      })}
+    </tbody>
+  );
+  return (
+    <table className="claims-table regimes" role="table">
+      <caption className="regimes__name">{capFirst(name.replace(/_/g, " "))}</caption>
+      <thead role="rowgroup" className="visually-hidden">
+        <tr role="row"><th scope="col" role="columnheader">Condition at the trigger</th><th scope="col" role="columnheader">How often it held</th></tr>
+      </thead>
+      {group("History (in-sample)", history, false)}
+      {group("Since added (out of sample)", since, true)}
     </table>
   );
 }
 
-/** The claim in full, in the detail panel. */
-export function ClaimDetail({ claim, asof, briefDates, firedNote, showP }: {
-  claim: Claim; asof: string | null; briefDates: ReadonlySet<string>; firedNote: string; showP: boolean;
+/** The claim in full: what it says, why, how often it held, its cases, by conditions, when it fails, where it fired. */
+export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
+  claim: Claim; board: LibraryBoard | null; asof: string | null; briefDates: ReadonlySet<string>; showP: boolean;
 }) {
-  const boardShown = asof !== null;
   const { v } = claim;
   const e = isForward(claim.entry ?? undefined) ? (claim.entry as ForwardEntry) : null;
-  const hb = v.history?.by_regime ?? {}, sb = e?.since_added?.by_regime ?? {};
+  const hist = historyOf(claim), since = sinceOf(claim);
+  const t = claimTracks(claim, asof !== null);
+  const hb = hist?.by_regime ?? {}, sb = since?.by_regime ?? {};
   const blocks = [...new Set([...Object.keys(hb), ...Object.keys(sb)])];
-  const range = v.history?.first_case && v.history?.last_case
-    ? `History cases from ${mediumDate(v.history.first_case)} to ${mediumDate(v.history.last_case)}.` : null;
+  const cs = casesOf(claim);
+  const side = expectSide(claim);
+  // The median, the middle half and p are on the version's own row (and since added's panel), as stored.
+  const hv = panelView(v.history, v.units), sv = since ? panelView(since, v.units) : null;
+  const spread = hv.kind === "scored" ? hv.spread : null;
+  const pHist = showP && hv.kind === "scored" ? hv.p : null;
+  const pSince = showP && sv?.kind === "scored" ? sv.p : null;
+  const myReleases = board ? releaseGroups(board, [claim]) : ({ state: "none" } as const);
+  const myCards = board ? cardGroups(board, [claim]) : ({ state: "none" } as const);
+  const drawn = (cs.history.outcomes ?? []).some((o) => typeof o.move === "number") || cs.history.quantiles !== null
+    || cs.since.outcomes.some((o) => typeof o.move === "number");
   return (
     <article className="claim-detail" aria-labelledby="panel-title" data-testid="claim-detail" data-claim={v.id}>
-      <FiringMarks claim={claim} firedNote={firedNote} asof={asof} />
+      {/* a. What it says. */}
       <h2 id="panel-title" tabIndex={-1}>{claimText(v)}</h2>
-      <Terms claim={claim} />
-      {/* Each sample's unscored dates sit under its own strip: the two are never one list. */}
-      <Strips claim={claim} boardShown={boardShown} showP={showP} detail />
-      {range && <p className="quiet-line">{range}</p>}
+      <RowNotes claim={claim} asof={asof} />
+      <dl className="claim__terms" data-testid="claim-terms" data-part="a">
+        <div><dt>Measures</dt><dd>{v.target_label}</dd></div>
+        {v.spec_text && <div><dt>Tested as</dt><dd>{v.spec_text}</dd></div>}
+      </dl>
 
+      {/* b. Why it should work. */}
       {(v.chain?.steps ?? []).length > 0 && (
-        <section aria-labelledby="claim-chain">
-          <h3 id="claim-chain">How it’s meant to work</h3>
-          <Chain claim={claim} />
+        <section aria-labelledby="claim-chain" data-testid="detail-chain" data-part="b">
+          <h3 id="claim-chain">Why it should work</h3>
+          <ChainSteps claim={claim} />
         </section>
       )}
 
-      {e && (
-        <section aria-labelledby="claim-tonight">
-          <h3 id="claim-tonight">At this close</h3>
-          {(e.today_reading ?? []).map((r) => (
-            <p key={r.series} data-testid="claim-reading">Condition reading: {readingText(r)} <code>{r.series}</code>.</p>
+      {/* c. How often it held. */}
+      <section aria-labelledby="claim-held" data-testid="detail-held" data-part="c">
+        <h3 id="claim-held">How often it held</h3>
+        {(countSentence(hist) || baseSentence(hist)) && (
+          <p data-testid="count-sentence">{[countSentence(hist), baseSentence(hist)].filter(Boolean).join(" ")}</p>
+        )}
+        {spread && <p className="quiet-line" data-testid="detail-spread">{spread}</p>}
+        <div className="claim-track claim-track--wide">
+          <TrackRow line={t.history} which="history" testid="track-history" />
+          <TrackRow line={t.since} which="since" testid="track-since" />
+        </div>
+        {/* Each sample's own unscored dates, under its own label: never one list. */}
+        {([["history", hist], ["since", since]] as const).map(([k, p]) => (p?.unscored ?? []).length > 0 && (
+          <p key={k} className="quiet-line" data-testid={`unscored-${k}`}>
+            {k === "history" ? "History" : "Since added"}, not scored: {p!.unscored!.map((u) => `${mediumDate(u.date)} (${u.reason})`).join("; ")}.
+          </p>
+        ))}
+        {board?.interval_note && <p className="quiet-line" data-testid="interval-note">{board.interval_note}</p>}
+        {board?.base_rate_note && <p className="quiet-line" data-testid="base-rate-note">{board.base_rate_note}</p>}
+        {(pHist || pSince) && board?.multiple_testing_note && (
+          <p className="quiet-line" data-testid="multiple-testing">
+            {board.multiple_testing_note}{" "}
+            <span className="detail__p" data-testid="p-value">
+              {pHist && <>History: {pHist}</>}{pHist && pSince ? " " : ""}{pSince && <>Since added: {pSince}</>}
+            </span>
+          </p>
+        )}
+      </section>
+
+      {/* d. The cases. */}
+      <section aria-labelledby="claim-cases" data-testid="detail-cases" data-part="d">
+        <h3 id="claim-cases">The cases</h3>
+        {cs.none ? (
+          <p className="quiet-line" data-testid="cases-none">{cs.none === NO_CASES_TEXT ? cs.none : `Not drawn: ${cs.none}.`}</p>
+        ) : !drawn ? (
+          <p className="quiet-line" data-testid="cases-none">No cases yet.</p>
+        ) : (
+          <>
+            {!side && <p className="quiet-line">The expected side isn’t stored for this claim, so it isn’t marked.</p>}
+            <CasesChart claim={claim} asof={asof} />
+            <CasesTable claim={claim} briefDates={briefDates} />
+          </>
+        )}
+      </section>
+
+      {/* e. By market conditions. */}
+      {blocks.length > 0 && (
+        <section aria-labelledby="claim-regimes" data-testid="claim-regimes" data-part="e">
+          <h3 id="claim-regimes">By market conditions</h3>
+          <p className="quiet-line">How often it held in each condition, by sample. Under 20 cases no rate is shown.</p>
+          {blocks.map((b) => (
+            <RegimeBlock key={b} name={b} history={hb[b] ?? []} since={sb[b] ?? []} today={e?.regime_today?.[b]?.id ?? null} />
           ))}
-          {e.regime_today && (
-            <p className="quiet-line">
-              Conditions: {Object.values(e.regime_today).filter((x): x is NonNullable<typeof x> => !!x).map((x) => x.label).join(", ") || "not known"}.
-            </p>
-          )}
         </section>
       )}
 
-      {e && (e.last5 ?? []).length > 0 && (
-        <section aria-labelledby="claim-last5" data-testid="claim-last5">
-          <h3 id="claim-last5">The last five times it fired</h3>
-          <table>
+      {/* f. When it fails. */}
+      {v.fails_when && (
+        <section aria-labelledby="claim-fails" data-testid="detail-fails" data-part="f">
+          <h3 id="claim-fails">When it fails</h3>
+          <p data-testid="fails-when">{v.fails_when}</p>
+        </section>
+      )}
+
+      {/* g. Where it fired. */}
+      <section aria-labelledby="claim-where" data-testid="detail-where" data-part="g">
+        <h3 id="claim-where">Where it fired</h3>
+        {e && (e.today_reading ?? []).map((r) => (
+          <p key={r.series} data-testid="claim-reading">At this close, condition reading: {readingText(r)} <code>{r.series}</code>.</p>
+        ))}
+        {e && (e.last5 ?? []).length > 0 ? (
+          <table data-testid="claim-last5">
+            <caption className="visually-hidden">The last five times it fired</caption>
             <thead>
               <tr><th scope="col">Fired</th><th scope="col">Sample</th><th scope="col">Result</th></tr>
             </thead>
             <tbody>
-              {e.last5!.map((t) => (
-                <tr key={`${t.date}-${t.panel}`} data-state={t.state}>
+              {e.last5!.map((tr) => (
+                <tr key={`${tr.date}-${tr.panel}`} data-state={tr.state}>
                   <th scope="row">
-                    {briefDates.has(t.date)
-                      ? <Link href={`/days/${t.date}`} data-testid="last5-day">{mediumDate(t.date)}</Link>
-                      : mediumDate(t.date)}
+                    {briefDates.has(tr.date) ? <Link href={`/days/${tr.date}`} data-testid="last5-day">{mediumDate(tr.date)}</Link> : mediumDate(tr.date)}
                   </th>
-                  <td>{t.panel === "history" ? "History (in-sample)" : "Since added"}</td>
-                  <td>{triggerResult(t, v.units)}</td>
+                  <td>{tr.panel === "history" ? "History (in-sample)" : "Since added"}</td>
+                  <td>{triggerResult(tr, v.units)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </section>
-      )}
-
-      {blocks.length > 0 && (
-        <section aria-labelledby="claim-regimes" data-testid="claim-regimes">
-          <h3 id="claim-regimes">By market conditions</h3>
-          <p className="quiet-line">How often it held in each condition, by sample. Cells under 20 cases show no rate.</p>
-          {blocks.map((b) => (
-            <RegimeTable key={b} block={b} history={hb[b] ?? []} since={sb[b] ?? []} today={e?.regime_today?.[b]?.id ?? null} />
-          ))}
-        </section>
-      )}
+        ) : (
+          <p className="quiet-line">It has not fired in the stored record.</p>
+        )}
+        {myReleases.state === "list" && myReleases.items.length > 0 && (
+          <div data-testid="detail-releases"><ReleaseList groups={myReleases.items} testid="detail-release" /></div>
+        )}
+        {myReleases.state === "error" && <p className="quiet-line" data-testid="detail-releases-error">Releases: {LINKS_UNAVAILABLE.toLowerCase()}</p>}
+        {myCards.state === "list" && myCards.items.length > 0 && board && (
+          <div data-testid="detail-cards">
+            <CardList groups={myCards.items} date={board.asof} dayHref={briefDates.has(board.asof) ? `/days/${board.asof}` : null} testid="detail-card" />
+            {/* The panel arrives by a client-side link, after the page's marking ran: mark its card lines as it opens. */}
+            <RevealedLinks date={board.asof} />
+          </div>
+        )}
+        {myCards.state === "error" && <p className="quiet-line" data-testid="detail-cards-error">Cards: {LINKS_UNAVAILABLE.toLowerCase()}</p>}
+      </section>
 
       {(v.note || v.history?.note) && <p className="quiet-line">{v.note ?? v.history?.note}</p>}
 
@@ -392,4 +670,3 @@ export function ClaimDetail({ claim, asof, briefDates, firedNote, showP }: {
     </article>
   );
 }
-

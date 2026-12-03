@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import lib from "@/fixtures/library.json";
+import linksFixture from "@/fixtures/library-links-synthetic.json";
 import packs from "@/fixtures/briefs.json";
-import { ClaimDetail, ClaimRow, TonightBlock, WatchRow } from "@/components/Library";
+import { ClaimDetail, ThemeTable, TodayBlock, WatchRow } from "@/components/Library";
 import {
-  SINCE_LABEL, claimText, claimsByTheme, firing, libraryBoardProblem, libraryView, missingClaims, splitReason, versionOk, historyLabel, moveText, panelView, pickBoard, revisedText, triggerResult,
+  claimText, claimsByTheme, firing, libraryBoardProblem, libraryView, missingClaims, splitReason, versionOk, moveText, panelView, pickBoard, revisedText, triggerResult,
   type BoardRow, type Claim, type ForwardEntry, type LibraryBoard, type LibraryVersion, type Panel, type WatchEntry,
 } from "@/lib/library";
 
@@ -42,9 +43,17 @@ describe("library: which board shows", () => {
 });
 
 describe("library: claims and their words", () => {
-  it("groups current claims by theme in a fixed order, labels from the board", () => {
+  it("groups current claims by theme in the order the board first lists them, labels from the board; nothing sorted", () => {
     const groups = claimsByTheme(versions, board);
-    expect(groups.map((g) => g.theme.id)).toEqual(["rates_policy", "inflation", "dollar_commodities", "credit", "equity_leadership", "volatility"]);
+    const order: string[] = [];
+    for (const e of board.entries) if (e.theme?.id && !order.includes(e.theme.id)) order.push(e.theme.id);
+    expect(groups.map((g) => g.theme.id)).toEqual(order);
+    expect(order).toEqual(["inflation", "rates_policy", "equity_leadership", "dollar_commodities", "credit", "volatility"]);
+    // Claims within a theme in board order.
+    for (const g of groups) {
+      const ids = board.entries.filter((e) => e.theme?.id === g.theme.id).map((e) => e.id).filter((id) => g.claims.some((c) => c.v.id === id));
+      expect(g.claims.map((c) => c.v.id)).toEqual(ids);
+    }
     for (const g of groups) {
       const label = board.entries.find((e) => e.theme?.id === g.theme.id)?.theme?.label;
       expect(g.theme.label).toBe(label);
@@ -61,11 +70,6 @@ describe("library: claims and their words", () => {
   it("every statement leads with Claim:, once", () => {
     expect(claimText({ statement: "Oil up, airlines down." })).toBe("Claim: Oil up, airlines down.");
     expect(claimText({ statement: "Claim: Oil up." })).toBe("Claim: Oil up.");
-  });
-
-  it("the two strips carry exactly the planner's labels", () => {
-    expect(historyLabel("2022-06-30")).toBe("History to Jun 30, 2022 — written knowing this period (in-sample)");
-    expect(SINCE_LABEL).toBe("Since added (out of sample)");
   });
 
   it("moves are worded in the claim's units", () => {
@@ -119,40 +123,47 @@ describe("library: tonight", () => {
     };
     const f = firing(done, ASOF);
     expect(f.scored?.hit).toBe(true);
-    const html = text(renderToStaticMarkup(<TonightBlock claims={[{ ...c, entry: done }]} board={board} />));
-    expect(html).toContain("Due at this close");
+    const html = text(renderToStaticMarkup(<TodayBlock claims={[{ ...c, entry: done }]} board={board} briefDates={new Set()} />));
+    // Fired and scored at this close: listed once, under fired, with its result.
+    expect(html).toContain("Fired (may not count as a new case)");
     expect(html).toContain("Went the expected way (−1.2 bp).");
     expect(html).not.toContain("Waiting for data");
+    const due = text(renderToStaticMarkup(
+      <TodayBlock claims={[{ ...c, entry: { ...done, triggered_today: false } }]} board={board} briefDates={new Set()} />));
+    expect(due).toContain("Due at this close");
+    expect(due).toContain("Went the expected way (−1.2 bp).");
   });
 
-  it("the block at the top: fired, waiting, windows open; no result for the waiting one", () => {
+  it("the block at the top: each claim once, under the first kind it belongs to; no result for the waiting one", () => {
     const claims = claimsByTheme(versions, board).flatMap((g) => g.claims);
-    const html = renderToStaticMarkup(<TonightBlock claims={claims} board={board} />);
-    expect(html).toContain('data-testid="tonight-fired"');
-    expect(html).toContain('data-testid="tonight-waiting"');
-    expect(html).toContain('data-testid="tonight-open"');
-    expect(html).not.toContain('data-testid="tonight-due"');
+    const html = renderToStaticMarkup(<TodayBlock claims={claims} board={board} briefDates={new Set()} />);
+    expect(html).toContain('data-testid="today-fired"');
+    // claims_up_2y_down fired and waits for DGS2: one line, under fired.
+    expect(html).not.toContain('data-testid="today-waiting"');
+    expect(html.match(/data-claim="claims_up_2y_down"/g)).toHaveLength(1);
+    expect(html).toContain('data-testid="today-open"');
+    expect(html).not.toContain('data-testid="today-due"');
+    // library.json looked and found no links ([]): nothing is drawn for them.
+    expect(html).not.toMatch(/today-releases|today-cards/);
     const t = text(html);
     expect(t).toContain("Fired (may not count as a new case)");
     expect(t).toContain("Waiting: DGS2 for 2024-12-03 not published yet.");
     expect(t).not.toMatch(/Went the expected way|Did not \(/);
   });
 
-  it("the row carries the same marks, the planner's firing words included", () => {
-    const t = text(renderToStaticMarkup(<ClaimRow claim={claimOf("claims_up_2y_down")} firedNote={board.triggered_note!} asof={ASOF} showP />));
-    expect(t).toContain("Fired today (may not count as a new case)");
-    expect(t).toContain("Waiting for data");
-    expect(t).not.toContain("Scored at this close");
+  it("the row says what the board says of it: the evidence label, fired today", () => {
+    const row = (c: Claim, asof: string | null = ASOF) => text(renderToStaticMarkup(<ThemeTable id="t" label="T" claims={[c]} asof={asof} />));
+    const t = row(claimOf("claims_up_2y_down"));
+    expect(t).toContain("long history, tested since added; Fired today");
     expect(t).toContain("Claim: ");
-    expect(t).toContain("History to Jun 30, 2022 — written knowing this period (in-sample)");
-    expect(t).toContain("Since added (out of sample)");
-    expect(renderToStaticMarkup(<ClaimRow claim={claimOf("copper_gold_up_10y_up")} firedNote="fired" asof={ASOF} showP />)).toContain("4 windows open");
+    expect(t).toContain("History 85 of 159 · 53% · base 54% of 639 days");
+    expect(row(claimOf("copper_gold_up_10y_up"))).not.toContain("Fired today");
   });
 
-  it("no combined number anywhere: each strip's rate stands alone", () => {
+  it("no combined number anywhere, and no p on the index: each sample stands alone", () => {
     for (const c of claimsByTheme(versions, board).flatMap((g) => g.claims)) {
-      const html = renderToStaticMarkup(<ClaimRow claim={c} firedNote="fired" asof={ASOF} showP />);
-      expect(html).not.toMatch(/combined|overall|in total|all cases/i);
+      const html = renderToStaticMarkup(<ThemeTable id="t" label="T" claims={[c]} asof={ASOF} />);
+      expect(html).not.toMatch(/combined|overall|in total|all cases|p = /i);
     }
   });
 });
@@ -161,7 +172,7 @@ describe("library: the claim in full", () => {
   it("links a past firing to its day only when that brief exists", () => {
     const c = claimOf("claims_up_2y_down");
     const html = renderToStaticMarkup(
-      <ClaimDetail claim={c} asof={ASOF} briefDates={new Set(["2024-11-07"])} firedNote="fired" showP />,
+      <ClaimDetail claim={c} board={board} asof={ASOF} briefDates={new Set(["2024-11-07"])} showP />,
     );
     expect(html.match(/data-testid="last5-day"/g)).toHaveLength(1);
     expect(html).toContain('href="/days/2024-11-07"');
@@ -178,25 +189,60 @@ describe("library: the claim in full", () => {
     const c = claimsByTheme([v1, v2], b).flatMap((g) => g.claims)[0]!;
     expect(c.v.version).toBe(2);
     expect(c.older.map((o) => o.version)).toEqual([1]);
-    const html = text(renderToStaticMarkup(<ClaimDetail claim={c} asof={ASOF} briefDates={new Set()} firedNote="fired" showP />));
+    const html = text(renderToStaticMarkup(<ClaimDetail claim={c} board={b} asof={ASOF} briefDates={new Set()} showP />));
     expect(html).toContain("Revised 1 time");
     expect(html).toContain("Earlier versions");
     expect(html).toContain("Version 1, added");
     expect(html).toContain("Claim: Jobless claims up, 2-year yield down.");
   });
 
+  it("stored case lists that are empty say so, and draw no chart", () => {
+    const e = board.entries.find((x) => x.id === "claims_up_2y_down")! as ForwardEntry;
+    const empty = { n: 0, outcomes: [] } as unknown as Panel;
+    const b = { ...board, entries: [{ ...e, history: empty, since_added: { ...e.since_added, n: 0, outcomes: [] } as Panel }] };
+    const c = claimsByTheme(versions, b).flatMap((g) => g.claims).find((x) => x.v.id === "claims_up_2y_down")!;
+    const html = renderToStaticMarkup(<ClaimDetail claim={c} board={b} asof={ASOF} briefDates={new Set()} showP={false} />);
+    expect(text(html)).toContain("No cases yet.");
+    expect(html).not.toContain('data-testid="cases-chart"');
+  });
+
+  it("the first label on the page links to what the labels mean; no other row does", () => {
+    const claims = claimsByTheme(versions, board).flatMap((g) => g.claims);
+    const html = renderToStaticMarkup(<ThemeTable id="t" label="T" claims={claims} asof={ASOF} labelsLink />);
+    expect(html.match(/data-testid="labels-link"/g)).toHaveLength(1);
+    expect(html).toContain('href="#what-the-labels-mean"');
+    expect(text(html)).toContain("(what the labels mean)");
+    expect(renderToStaticMarkup(<ThemeTable id="t" label="T" claims={claims} asof={ASOF} />)).not.toContain("labels-link");
+  });
+
+  it("one bad card link row: the cards say not available, the releases and the rest still draw", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const lb = (linksFixture as unknown as { library_board: LibraryBoard }).library_board;
+    const b = { ...lb, card_links: [...lb.card_links!, { card: "", claim: "oil_up_energy_over", via: "target", key: "XLE", fired: true, opened: null }] };
+    const claims = claimsByTheme(versions, b).flatMap((g) => g.claims);
+    const html = renderToStaticMarkup(<TodayBlock claims={claims} board={b} briefDates={new Set()} />);
+    expect(html).toContain('data-testid="today-cards-error"');
+    expect(html).not.toContain('data-testid="today-card"');
+    expect(html).toContain('data-testid="today-release"');
+    expect(html).toContain('data-testid="today-fired"');
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it("without tonight's board the frozen history still shows, and says the board is missing", () => {
     const c = claimsByTheme(versions, null).flatMap((g) => g.claims).find((x) => x.v.id === "claims_up_2y_down")!;
-    const t = text(renderToStaticMarkup(<ClaimRow claim={c} firedNote="fired" asof={null} showP={false} />));
-    expect(t).toContain("85 of 159 went the expected way");
-    expect(t).toContain("Tonight’s board isn’t available.");
+    const t = text(renderToStaticMarkup(<ThemeTable id="t" label="T" claims={[c]} asof={null} />));
+    expect(t).toContain("History 85 of 159 · 53% · base 54% of 639 days");
+    expect(t).toContain("Since added tonight’s board isn’t available");
   });
 
   it("a watched claim shows its reading, never a hit rate", () => {
     const c = claimOf("stock_bond_corr");
-    const t = text(renderToStaticMarkup(<WatchRow claim={c} />));
+    const t = text(renderToStaticMarkup(<WatchRow claim={c} watchText={board.evidence_rubric!.watch_text!} />));
     expect(t).toContain("Claim: ");
     expect(t).not.toMatch(/went the expected way|Base rate/);
+    // library/2: the rubric's words for a watched entry.
+    expect(t).toContain("Watched, not scored: no forward test is defined for this entry.");
   });
 });
 
@@ -228,6 +274,7 @@ describe("library: claims not on tonight's board", () => {
     };
     const m = missingClaims(versions, b);
     expect(m.map((g) => g.theme.label)).toEqual(["Rates and the Fed", "Other claims"]);
+    // A theme the board lists comes first; one it doesn't, after.
     expect(m[0]!.claims).toEqual([
       { id: "claims_up_2y_down", name: claimText(versions.find((v) => v.id === "claims_up_2y_down")!), head: "history not frozen yet", items: [] },
     ]);
@@ -277,13 +324,13 @@ describe("library: claims not on tonight's board", () => {
       expect(view.watched.every((c) => c.entry !== null)).toBe(true);
       // Theme groups carry the board's labels, every claim says why it isn't scored, in the board's words.
       expect(view.notYet.map((g) => g.theme.label)).toEqual(
-        ["Rates and the Fed", "Inflation", "Dollar and commodities", "Credit", "Equity leadership", "Volatility"]);
+        ["Inflation", "Rates and the Fed", "Equity leadership", "Dollar and commodities", "Credit", "Volatility"]);
       for (const n of view.notYet.flatMap((g) => g.claims)) {
         expect(n.name).toMatch(/^Claim: /);
         expect(n).toMatchObject({ head: "history not frozen yet", items: [] });
       }
       // A claim the board lists as fired and due, but missing, is not in tonight's block.
-      const t = text(renderToStaticMarkup(<TonightBlock board={first} claims={view.all} />));
+      const t = text(renderToStaticMarkup(<TodayBlock board={first} claims={view.all} briefDates={new Set()} />));
       for (const m of first.missing!) expect(t).not.toContain(m.statement!.slice(0, 40));
       expect(t).not.toMatch(/0 of 0|went the expected way|p = /);
     }
@@ -312,38 +359,42 @@ describe("library: claims not on tonight's board", () => {
 describe("library: reviewer's fixes", () => {
   const all = () => claimsByTheme(versions, board).flatMap((g) => g.claims);
 
-  it("no p-value anywhere without the multiple-testing note", () => {
+  it("p only in the detail, beside the multiple-testing note; none without it", () => {
     const scored = all().filter((c) => (c.v.history?.n ?? 0) >= 20 && typeof c.v.history?.p_value_vs_base === "number");
     expect(scored.length).toBeGreaterThan(5);
-    const withNote = scored.map((c) => renderToStaticMarkup(<ClaimRow claim={c} firedNote="fired" asof={ASOF} showP />)).join("");
-    expect(withNote).toMatch(/p = /);
+    for (const c of scored) {
+      const html = renderToStaticMarkup(<ClaimDetail claim={c} board={board} asof={ASOF} briefDates={new Set()} showP />);
+      const note = html.match(/data-testid="multiple-testing"[^>]*>([\s\S]*?)<\/p>/)![1]!;
+      expect(text(note)).toContain(board.multiple_testing_note!);
+      expect(text(note)).toMatch(/History: p = /);
+      // Exactly once, and only there.
+      expect(html.match(/p = /g)!.length).toBe(text(note).match(/p = /g)!.length);
+    }
     // Versions present, no board: no note, so no p-value in the rows or the panel.
     const bare = claimsByTheme(versions, null).flatMap((g) => g.claims);
     for (const c of bare) {
-      expect(renderToStaticMarkup(<ClaimRow claim={c} firedNote="fired" asof={null} showP={false} />)).not.toMatch(/p = |p_value/);
-      expect(renderToStaticMarkup(<ClaimDetail claim={c} asof={null} briefDates={new Set()} firedNote="fired" showP={false} />)).not.toMatch(/p = /);
+      expect(renderToStaticMarkup(<ThemeTable id="t" label="T" claims={[c]} asof={null} />)).not.toMatch(/p = |p_value/);
+      expect(renderToStaticMarkup(<ClaimDetail claim={c} board={null} asof={null} briefDates={new Set()} showP={false} />)).not.toMatch(/p = /);
     }
   });
 
-  it("each sample's unscored dates sit under its own strip, never one list", () => {
+  it("each sample's unscored dates sit under its own label, never one list", () => {
     const c = claimOf("claims_up_2y_down");
     const both: Claim = { ...c, v: { ...c.v, history: { ...c.v.history!, unscored: [{ date: "2015-03-05", reason: "DGS2 has no value" }] } } };
-    const html = renderToStaticMarkup(<ClaimDetail claim={both} asof={ASOF} briefDates={new Set()} firedNote="fired" showP />);
-    const hist = html.match(/data-testid="strip-history-unscored"[^>]*>([^<]*)</)![1]!;
-    const since = html.match(/data-testid="strip-since-unscored"[^>]*>([^<]*)</)![1]!;
+    const html = renderToStaticMarkup(<ClaimDetail claim={both} board={board} asof={ASOF} briefDates={new Set()} showP />);
+    const hist = html.match(/data-testid="unscored-history"[^>]*>([^<]*)</)![1]!;
+    const since = html.match(/data-testid="unscored-since"[^>]*>([^<]*)</)![1]!;
     expect(hist).toContain("Mar 5, 2015");
     expect(hist).not.toContain("2024");
     expect(since).toContain("Dec 3, 2024");
     expect(since).not.toContain("2015");
-    expect(html).not.toContain("claim-unscored");
     // In the list, no unscored lines at all.
-    expect(renderToStaticMarkup(<ClaimRow claim={both} firedNote="fired" asof={ASOF} showP />)).not.toContain("-unscored");
+    expect(renderToStaticMarkup(<ThemeTable id="t" label="T" claims={[both]} asof={ASOF} />)).not.toContain("unscored");
   });
 
   it("an empty firing note falls back to the plain word, never a crash", () => {
-    const html = text(renderToStaticMarkup(<TonightBlock claims={all()} board={{ ...board, triggered_note: "" }} />));
+    const html = text(renderToStaticMarkup(<TodayBlock claims={all()} board={{ ...board, triggered_note: "" }} briefDates={new Set()} />));
     expect(html).toContain("Fired ");
-    expect(text(renderToStaticMarkup(<ClaimRow claim={claimOf("claims_up_2y_down")} firedNote="" asof={ASOF} showP />))).toContain("Fired today");
   });
 
   it("a malformed board is found, not drawn", () => {
@@ -366,15 +417,15 @@ describe("library: reviewer's fixes", () => {
     const c = claimOf("stock_bond_corr");
     const e = c.entry as WatchEntry;
     // The fixture's reading prints whatever unit the analyst gives it, if any (a correlation has none).
-    const own = text(renderToStaticMarkup(<WatchRow claim={c} />));
+    const own = text(renderToStaticMarkup(<WatchRow claim={c} watchText={null} />));
     const u = e.reading!.units?.trim();
     expect(own).toContain(u ? `−0.57${u === "%" ? "%" : ` ${u}`} the 60-session` : "−0.57 the 60-session");
     const none: Claim = { ...c, entry: { ...e, reading: { ...e.reading!, units: null, with: { ...e.reading!.with!, units: null } } } };
-    const plain = text(renderToStaticMarkup(<WatchRow claim={none} />));
+    const plain = text(renderToStaticMarkup(<WatchRow claim={none} watchText={null} />));
     expect(plain).toContain("−0.57 the 60-session");
     expect(plain).toContain("1.81 macro:T10YIE");
     const withUnits: Claim = { ...c, entry: { ...e, reading: { ...e.reading!, units: "corr", with: { ...e.reading!.with!, units: "%" } } } };
-    const t = text(renderToStaticMarkup(<WatchRow claim={withUnits} />));
+    const t = text(renderToStaticMarkup(<WatchRow claim={withUnits} watchText={null} />));
     expect(t).toContain("−0.57 corr");
     expect(t).toContain("1.81%");
   });

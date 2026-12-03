@@ -22,64 +22,159 @@ async function noSideScroll(page: Page) {
 }
 
 test.describe("principles", () => {
-  test("tonight's state, the claims by theme, and the two separate scorecards", async ({ page }) => {
+  test("the index: the close first, then one table per theme, one row per claim in the board's order", async ({ page }) => {
     await page.goto("/principles");
-    await expect(page.getByRole("heading", { level: 1, name: "Principles" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Principles" })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByTestId("library-meta")).toContainText("Scored after the close on Tuesday, December 3, 2024");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Principles");
+    await expect(page.locator(".lede")).toHaveText("Each claim’s hit rate, beside the base rate for the same days.");
 
-    const tonight = page.getByTestId("tonight");
-    await expect(tonight.getByTestId("tonight-fired")).toContainText("Fired (may not count as a new case)");
-    await expect(tonight.getByTestId("tonight-waiting")).toContainText("Waiting: DGS2 for 2024-12-03 not published yet.");
-    await expect(tonight.getByTestId("tonight-due")).toHaveCount(0);
-    await expect(tonight.getByTestId("tonight-open")).toContainText("Claim: After copper gains on gold");
+    const today = page.getByTestId("today");
+    await expect(today.getByRole("heading", { level: 2 })).toHaveText("At the close on Dec 3, 2024");
+    // claims_up_2y_down fired and waits for DGS2: once, under fired, with its waiting words.
+    await expect(today.getByTestId("today-fired")).toContainText("Fired (may not count as a new case)");
+    await expect(today.getByTestId("today-fired")).toContainText("Waiting: DGS2 for 2024-12-03 not published yet.");
+    await expect(today.getByTestId("today-waiting")).toHaveCount(0);
+    await expect(today.getByTestId("today-due")).toHaveCount(0);
+    await expect(today.getByTestId("today-open")).toContainText("Claim: After copper gains on gold");
+    await expect(today.getByTestId("today-open")).toContainText("Next closes Dec 6, 2024.");
+    // library.json looked and found no card or release links ([]): nothing is drawn for them.
+    await expect(today.getByTestId("today-releases")).toHaveCount(0);
+    await expect(today.getByTestId("today-cards")).toHaveCount(0);
 
-    const themes = page.getByTestId("library-theme").locator("h2");
-    await expect(themes.first()).toHaveText("Rates and the Fed");
+    // The reading, said once above the tables; the label's rubric once, after them.
+    await expect(page.getByTestId("reading-sentence")).toHaveText(
+      "Read each principle against its base rate, the tick on its row. A dot on its tick means the principle held no more "
+      + "often than the same move happened on every comparable day. A dot whose range covers its tick is not shown to differ from it.");
+    await expect(page.getByTestId("rubric-text")).toHaveCount(1);
+    // The first label links to what the labels mean, which sits after the tables.
+    await expect(page.getByTestId("labels-link")).toHaveCount(1);
+    await page.getByTestId("labels-link").click();
+    await expect(page).toHaveURL(/#what-the-labels-mean$/);
+    await expect(page.getByTestId("rubric-text")).toBeInViewport();
+    await expect(page.getByTestId("multiple-testing")).toHaveCount(0);
+    await expect(page.getByText(/p = /)).toHaveCount(0);
 
-    const row = page.locator('[data-testid=claim-row][data-claim=claims_up_2y_down]');
-    await expect(row.getByTestId("claim-marks")).toContainText("Fired today (may not count as a new case)");
-    await expect(row.getByTestId("claim-marks")).toContainText("Waiting for data");
-    await expect(row.getByTestId("claim-marks")).not.toContainText("Scored at this close");
-    await expect(row).toContainText("History to Jun 30, 2022 — written knowing this period (in-sample)");
-    await expect(row.getByTestId("strip-since")).toContainText("Since added (out of sample)");
-    await expect(page.locator('[data-claim=copper_gold_up_10y_up] [data-testid=claim-marks]')).toContainText("4 windows open");
+    // One table per theme, in the order the board first lists them, rows in board order.
+    await expect(page.locator("[data-testid=library-theme] > h2")).toHaveText(
+      ["Inflation", "Rates and the Fed", "Equity leadership", "Dollar and commodities", "Credit", "Volatility"]);
+    await expect(page.locator("[data-testid=library-theme] table")).toHaveCount(6);
+    await expect(page.locator("[data-testid=library-theme]").first().getByTestId("claim-row")).toHaveCount(3);
+    await expect(page.locator("[data-testid=library-theme]").first().getByTestId("claim-row").first()).toHaveAttribute("data-claim", "cpi_hot_2y_up");
+    for (const t of await page.locator(".claim-cell__title").allTextContents()) expect(t.trim()).toMatch(/^Claim: /);
 
-    // Every claim is worded as a claim, scored or watched.
-    for (const t of await page.locator(".claim__title").allTextContents()) expect(t.trim()).toMatch(/^Claim: /);
+    const row = page.locator("[data-testid=claim-row][data-claim=cpi_hot_2y_up]");
+    // The first label on the page carries the link to what the labels mean.
+    await expect(row.getByTestId("claim-notes")).toHaveText("thin history, few cases since added (what the labels mean)");
+    await expect(row.getByTestId("track-history")).toContainText("History 17 of 33 · 52% · base 44% of 140 days");
+    await expect(row.getByTestId("track-history-said")).toHaveText(
+      "History: held in 17 of 33 cases, 52%; 50% range 46 to 57%, 95% range 35 to 68%. Base rate 44% of 140 days.");
+    // Too few since added: no marks, no hits counted.
+    await expect(row.getByTestId("track-since")).toContainText("Since added 6 cases, too few for a rate");
+    await expect(row.getByTestId("track-since").locator("[data-mark]")).toHaveCount(0);
+    await expect(page.locator("[data-claim=claims_up_2y_down] [data-testid=claim-notes]")).toHaveText("long history, tested since added; Fired today");
+
+    // Every mark sits at its stored value × 100 on the same 0–100 axis, the same width on every row of a theme.
+    const at = (m: string) => row.getByTestId("track-history").locator(`[data-mark=${m}]`).evaluate((e) => parseFloat((e as HTMLElement).style.left));
+    expect(await at("dot")).toBeCloseTo(51.52, 6);
+    expect(await at("tick")).toBeCloseTo(43.57, 6);
+    expect(await at("ci95")).toBeCloseTo(35.22, 6);
+    const widths = await page.locator("[data-testid=library-theme]").first().locator("[data-testid=track-history] [data-testid=track-marks]")
+      .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+    expect(new Set(widths).size).toBe(1);
+
     await expect(page.getByTestId("library-watched").getByTestId("watch-row")).toHaveCount(3);
+    await expect(page.getByTestId("library-watched").getByTestId("watch-note").first()).toHaveText(
+      "Watched, not scored: no forward test is defined for this entry.");
     await expect(page.getByTestId("library-watched")).not.toContainText("went the expected way");
     await noSideScroll(page);
     await expectNoA11yViolations(page);
   });
 
-  test("a claim opens in the panel, links only to days that have a brief, and closes back to its row", async ({ page }) => {
+  test("on a phone the rows stay a table for assistive tech, and each fits the budget", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/principles");
-    const row = page.locator('[data-testid=claim-row][data-claim=claims_up_2y_down]');
-    await row.getByRole("link", { name: /^Claim: Initial jobless claims/ }).click();
-    await expect(page).toHaveURL(/\/principles\?claim=claims_up_2y_down$/);
-    const panel = page.getByTestId("detail-panel");
-    await expect(panel.getByTestId("claim-detail")).toBeVisible();
-    await expect(panel.getByRole("heading", { level: 2 })).toHaveText(/^Claim: Initial jobless claims/);
-    await expect(panel.getByTestId("claim-reading")).toContainText("Condition reading: 21.45");
+    const table = page.locator("[data-testid=library-theme] table").first();
+    await expect(table).toHaveAttribute("role", "table");
+    await expect(page.getByRole("table", { name: "Inflation" }).getByRole("row")).toHaveCount(4);
+    await expect(page.getByRole("table", { name: "Inflation" }).getByRole("rowheader").first()).toContainText("Claim: A core CPI print");
+    const heights = await page.getByTestId("claim-row").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    expect(Math.max(...heights)).toBeLessThanOrEqual(200);
+    // On a quiet day the first claim starts in the first screen.
+    const top = await page.getByTestId("claim-row").first().evaluate((e) => e.getBoundingClientRect().top);
+    expect(top).toBeLessThan(844);
+    await noSideScroll(page);
+  });
 
-    const last5 = panel.getByTestId("claim-last5");
-    // 2024-12-03 has a brief; the other four days don't.
-    await expect(last5.getByTestId("last5-day")).toHaveCount(1);
-    await expect(last5.getByTestId("last5-day")).toHaveAttribute("href", "/days/2024-12-03");
-    await expect(last5.locator('tr[data-state=pending]')).toContainText("Waiting: DGS2 for 2024-12-03 not published yet.");
-    await expect(panel.getByTestId("claim-regimes")).toBeVisible();
-    // The since-added sample's unscored date sits under its own strip; the history has none.
-    await expect(panel.getByTestId("strip-since-unscored")).toHaveText("Not scored: Dec 3, 2024 (DGS2 has no value for 2024-12-03).");
-    await expect(panel.getByTestId("strip-history-unscored")).toHaveCount(0);
-    // The note is on the page, so the p-value shows.
-    await expect(page.getByTestId("multiple-testing")).toBeVisible();
-    await expect(panel.getByTestId("strip-history")).toContainText("p = 0.570 against the base rate.");
+  test("a claim opens in the panel, its parts in order, and closes back to its row", async ({ page }) => {
+    await page.goto("/principles");
+    const row = page.locator('[data-testid=claim-row][data-claim=cpi_hot_2y_up]');
+    await row.getByRole("link", { name: /^Claim: A core CPI print/ }).click();
+    await expect(page).toHaveURL(/\/principles\?claim=cpi_hot_2y_up$/);
+    const panel = page.getByTestId("detail-panel");
+    await expect(panel.getByRole("heading", { level: 2 })).toHaveText(/^Claim: A core CPI print/);
+    // a–g, in order.
+    await expect(panel.locator("[data-part]")).toHaveCount(7);
+    expect(await panel.locator("[data-part]").evaluateAll((els) => els.map((e) => e.getAttribute("data-part")))).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
+    await expect(panel.getByTestId("claim-terms")).toContainText("Measures2-year Treasury yield");
+    // b. The chain is a vertical list, signs as words.
+    await expect(panel.getByTestId("chain").locator("li")).toHaveCount(7);
+    await expect(panel.getByTestId("chain")).toContainText("If prices rose faster than expected (a hotter reading):");
+    await expect(panel.getByTestId("chain").locator("li").nth(1)).toContainText("DGS2 up");
+    // c. The count sentence and the notes, each printed once; p only beside the multiple-testing note.
+    await expect(panel.getByTestId("count-sentence")).toHaveText("17 of 33 cases went the expected way (52%). Base rate: 44% of 140 all CPI release days.");
+    await expect(page.getByTestId("interval-note")).toHaveCount(1);
+    await expect(page.getByTestId("base-rate-note")).toHaveCount(1);
+    await expect(panel.getByTestId("multiple-testing")).toContainText("21 claims are tested here");
+    await expect(panel.getByTestId("p-value")).toHaveText("History: p = 0.227 against the base rate.");
+    await expect(panel.getByText(/p = /)).toHaveCount(1);
+    // d. The cases: history filled, since hollow, the added rule, every case that held on the labelled side.
+    const chart = panel.getByTestId("cases-chart");
+    await expect(chart.getByTestId("cases-side")).toHaveText("expected: higher");
+    await expect(chart.locator("circle.cases__pt:not([data-since])")).toHaveCount(33);
+    await expect(chart.locator("circle.cases__pt[data-since]")).toHaveCount(6);
+    await expect(chart.getByTestId("cases-added")).toContainText("Added Jun 30, 2022");
+    const sides = await chart.locator("circle.cases__pt").evaluateAll((els) => {
+      const zero = Number(document.querySelector(".cases__zero")!.getAttribute("y1"));
+      return els.map((e) => ({ hit: e.hasAttribute("data-hit"), above: Number(e.getAttribute("cy")) < zero }));
+    });
+    for (const s of sides) expect(s.above).toBe(s.hit);
+    // The axis labels sit at the largest and smallest moves, not at the padded edges.
+    const ys = await chart.locator("circle.cases__pt").evaluateAll((els) => els.map((e) => Number(e.getAttribute("cy"))));
+    expect(Number(await chart.getByTestId("cases-max").getAttribute("y")) - 4).toBeCloseTo(Math.min(...ys), 6);
+    expect(Number(await chart.getByTestId("cases-min").getAttribute("y")) - 4).toBeCloseTo(Math.max(...ys), 6);
+    await panel.getByTestId("cases-table").locator("summary").click();
+    await expect(panel.getByTestId("cases-table").locator("tbody tr")).toHaveCount(39);
+    // e. A regime with too few cases shows n and no rate.
+    await expect(panel.getByTestId("regime-row").filter({ hasText: "n = 0, too few for a rate" }).first()).toBeVisible();
+    await expect(panel.getByTestId("regime-row").filter({ hasText: "n = 0, too few for a rate" }).first().locator("[data-mark]")).toHaveCount(0);
+    // f. When it fails, in full, not in a disclosure.
+    await expect(panel.getByTestId("fails-when")).toBeVisible();
     await expectNoA11yViolations(page);
 
     await panel.getByTestId("detail-close").click();
     await expect(page).toHaveURL(/\/principles$/);
     await expect(panel).toHaveCount(0);
+  });
+
+  test("a history over 150 cases is drawn from its quantiles; past firings link only to days with a brief", async ({ page }) => {
+    await page.goto("/principles?claim=claims_up_2y_down");
+    const panel = page.getByTestId("detail-panel");
+    await expect(panel.getByTestId("cases-chart")).toHaveAttribute("data-quantiles", "");
+    await expect(panel.getByTestId("cases-quantiles")).toBeVisible();
+    await expect(panel.getByTestId("cases-quantile-note")).toHaveText("Over 150 cases the stored data gives the distribution, not each case.");
+    await expect(panel.locator("circle.cases__pt:not([data-since])")).toHaveCount(0);
+    await expect(panel.locator("circle.cases__pt[data-since]")).toHaveCount(32);
+    await expect(panel.getByTestId("cases-side")).toHaveText("expected: lower");
+    await expect(panel.getByTestId("claim-reading")).toContainText("condition reading: 21.45");
+    const last5 = panel.getByTestId("claim-last5");
+    // 2024-12-03 has a brief; the other four days don't.
+    await expect(last5.getByTestId("last5-day")).toHaveCount(1);
+    await expect(last5.getByTestId("last5-day")).toHaveAttribute("href", "/days/2024-12-03");
+    await expect(last5.locator("tr[data-state=pending]")).toContainText("Waiting: DGS2 for 2024-12-03 not published yet.");
+    // The since-added sample's unscored date sits under its own label; the history has none.
+    await expect(panel.getByTestId("unscored-since")).toHaveText("Since added, not scored: Dec 3, 2024 (DGS2 has no value for 2024-12-03).");
+    await expect(panel.getByTestId("unscored-history")).toHaveCount(0);
+    await noSideScroll(page);
+    await expectNoA11yViolations(page);
   });
 
   test("a claim whose history isn't filled in yet is listed as not scored, with the short series behind a disclosure", async ({ page }) => {
@@ -88,12 +183,13 @@ test.describe("principles", () => {
     await expect(page.getByTestId("not-yet-theme").locator("h3")).toHaveText(["Rates and the Fed"]);
     const item = page.getByTestId("library-not-yet").locator("[data-claim=real_yields_up_gold_down]");
     await expect(item).toContainText("Claim: After a sharp rise in real yields, gold falls over the following month.");
-    await expect(item.getByTestId("not-yet-reason")).toHaveText("Not scored yet: history not backfilled yet.");
+    await expect(item.getByTestId("not-yet-reason")).toHaveText("Not scored yet.");
     // No scorecard for it anywhere: it has no library version.
     await expect(page.locator("[data-testid=claim-row][data-claim=real_yields_up_gold_down]")).toHaveCount(0);
     const more = item.locator("details");
     await expect(more.locator("li").first()).toBeHidden();
     await more.locator("summary").click();
+    await expect(more.locator("p")).toHaveText("History not backfilled yet:");
     await expect(more.locator("li")).toHaveCount(10);
     await expect(more.locator("li").first()).toHaveText("DFII10 starts Jan 4, 2010, expected Jan 2, 2003");
     await noSideScroll(page);

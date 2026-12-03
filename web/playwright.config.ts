@@ -13,6 +13,8 @@ import { defineConfig, devices } from "@playwright/test";
 //   3109  fixtures, the build session's day of releases: surprises against the proxy (events-day-synthetic.json),
 //         with its library board (events-day-library-synthetic.json): the principles each release tested
 //   3110  fixtures, the same day with the board that could not look (release_links null)
+//   3111  fixtures, the principles page with the build session's links board (made-up cards and releases)
+//   3112  fixtures, the same with the board that could not build its links (card_links and release_links null)
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -24,6 +26,8 @@ const GLANCE_STALE_MISSING = 3107;
 const NO_DISPLAY = 3108;
 const EVENTS_DAY = 3109;
 const EVENTS_LINKS_ERROR = 3110;
+const LIBRARY_LINKS = 3111;
+const LIBRARY_LINKS_ERROR = 3112;
 const MOCK = 54399;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
@@ -33,7 +37,8 @@ const WITHHELD_SPEC = /withheld\.spec\.ts/;
 const V5_SPEC = /brief-v5\.spec\.ts/;
 const SAMPLES_SPEC = /strip-samples\.spec\.ts/;
 const EVENTS_SPEC = /events-day\.spec\.ts/;
-const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC];
+const LINKS_SPEC = /principles-links\.spec\.ts/;
+const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC];
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -61,6 +66,9 @@ export default defineConfig({
     { name: "events-desktop", testMatch: EVENTS_SPEC, use: desktop },
     { name: "events-320", testMatch: EVENTS_SPEC, use: narrow },
     { name: "events-dark", testMatch: EVENTS_SPEC, use: { ...desktop, colorScheme: "dark" } },
+    // principles-links.spec.ts names its two servers itself.
+    { name: "links-desktop", testMatch: LINKS_SPEC, use: desktop },
+    { name: "links-320", testMatch: LINKS_SPEC, use: narrow },
   ],
   // Started in order: the first builds the app, the others reuse that build.
   webServer: [
@@ -109,6 +117,12 @@ export default defineConfig({
       command: `npx next start -p ${port}`,
       url: `http://localhost:${port}/days`,
       env: { MCA_DATA_SOURCE: "fixtures", MCA_PACK_SAMPLE: sample },
+      reuseExistingServer: !process.env.CI,
+    })),
+    ...([[LIBRARY_LINKS, "links"], [LIBRARY_LINKS_ERROR, "links_error"]] as const).map(([port, sample]) => ({
+      command: `npx next start -p ${port}`,
+      url: `http://localhost:${port}/days`,
+      env: { MCA_DATA_SOURCE: "fixtures", MCA_LIBRARY_SAMPLE: sample },
       reuseExistingServer: !process.env.CI,
     })),
   ],
