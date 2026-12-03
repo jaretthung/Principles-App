@@ -32,6 +32,8 @@ import { VerdictMark } from "@/components/VerdictMark";
 import { EventsBand } from "@/components/EventsBand";
 import { EventDetail } from "@/components/EventDetail";
 import { explainersOf, isEventId, readEvent } from "@/lib/events";
+import { surprisesOf } from "@/lib/surprises";
+import { readReleaseLinks } from "@/lib/boards-read";
 import { neighbours } from "@/lib/briefs";
 import { configOrError } from "@/lib/config";
 import type { Brief } from "@/lib/types";
@@ -92,6 +94,10 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const readings = new Map((explainers?.items ?? []).map((e) => [e.id, readEvent(e, explainers!, shown ? {
     explainer: written.byEvent.get(e.id), refused: written.refused.get(e.id),
   } : undefined)]));
+  // Each release against its naive proxy, and the principles it tested (read only on a day with a release).
+  const surprises = surprisesOf(pack);
+  const hasRelease = (explainers?.items ?? []).some((e) => e.status === "pass" && e.kind === "release");
+  const links = hasRelease ? await readReleaseLinks(date, nav_.newer === null) : ({ state: "none" } as const);
   const eventParam = cardParam ? undefined : one(sp.event);
   const openEvent = isEventId(eventParam) ? explainers?.items.find((e) => e.id === eventParam) : undefined;
   const refParam = cardParam || openEvent ? undefined : one(sp.ref);
@@ -162,7 +168,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
 
       {/* What was released today and how it came out: the news a reader has before a call, so never held back.
           On a day no event reacted, one quiet line in its place. */}
-      {explainers && <EventsBand section={explainers} date={date} at={at} readings={readings} />}
+      {explainers && <EventsBand section={explainers} date={date} at={at} readings={readings} surprises={surprises} links={links} />}
 
       <section aria-labelledby="cards-title" data-testid="cards" className="day-cards">
         <div className="cards-head">
