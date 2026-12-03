@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import boardV1 from "./data/industries-1-board.json";
 import boardA from "./data/industries-2-board-a.json";
-import { industryBoardProblem, listedMissing, type IndustryBoard } from "@/lib/industries";
+import ind from "@/fixtures/industries.json";
+import {
+  DRIVERS, greyRule, industryBoardProblem, listedMissing, sensState, windowN, windowText, type IndustryBoard,
+} from "@/lib/industries";
 
 // industries/2 (the build session's unit 5) adds keys the page does not read yet, and a third kind of board-level
 // missing entry, {driver, reason}. Board A is the build session's own test board, byte for byte (sha256 f21c984f…):
@@ -82,5 +85,123 @@ describe("the page draws an industries/2 board", () => {
     const t = text(await page(B));
     expect(t).not.toContain("no HYG or IEF close");
     expect(t).not.toMatch(/(^| ): not shown tonight/);
+  });
+});
+
+// The grey rule is decided by the board's version alone (planner's ruling): industries/3 greys on each figure's
+// beta_within_2se, industries/2 on the board's r2_negligible_below, industries/1 keeps its faint-under-0.05 line,
+// and any other version makes no greying claim at all.
+describe("industries: which sensitivities are grey, by the board's version", () => {
+  const v3 = (ind.industry_board[0] as unknown as { board: IndustryBoard }).board;
+  const cells = (b: IndustryBoard, w: "w250" | "w60") => b.funds.flatMap((f) => DRIVERS.map((d) => f.sens?.[w]?.[d]));
+  // Table cells only: the legend's grey swatch carries data-state too.
+  const count = (html: string, attr: string) => html.split(`class="n sens" ${attr}`).length - 1;
+
+  it("the rule per version; an unknown version, or an industries/2 board with no threshold, is warned about", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(greyRule(v3)).toEqual({ kind: "flag" });
+    expect(greyRule(A as unknown as IndustryBoard)).toEqual({ kind: "r2", below: 0.02 });
+    expect(greyRule(v1)).toEqual({ kind: "legacy" });
+    expect(warn).not.toHaveBeenCalled();
+    expect(greyRule({ ...v3, version: "industries/4" })).toEqual({ kind: "unknown", version: "industries/4" });
+    expect(greyRule({ ...(A as unknown as IndustryBoard), r2_negligible_below: null }).kind).toBe("unknown");
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
+
+  it("each state, including a null flag beside a beta (not available, reported) and no sensitivity at all", () => {
+    const missing = vi.fn();
+    const s = { beta: 0.5, r2: 0.01, n: 250 };
+    expect(sensState({ ...s, beta_within_2se: true }, { kind: "flag" }, missing)).toBe("grey");
+    expect(sensState({ ...s, beta_within_2se: false }, { kind: "flag" }, missing)).toBe("clear");
+    expect(sensState({ beta: null, r2: null, n: 99, too_few: true, beta_within_2se: null }, { kind: "flag" }, missing)).toBe("few");
+    expect(missing).not.toHaveBeenCalled();
+    expect(sensState({ ...s, beta_within_2se: null }, { kind: "flag" }, missing)).toBe("na");
+    expect(sensState({ beta: null, r2: null, n: 250 }, { kind: "flag" }, missing)).toBe("na");
+    expect(sensState(undefined, { kind: "flag" }, missing)).toBe("na");
+    expect(missing).toHaveBeenCalledTimes(3);
+    expect(sensState(s, { kind: "r2", below: 0.02 })).toBe("grey");
+    expect(sensState({ ...s, r2: 0.02 }, { kind: "r2", below: 0.02 })).toBe("clear");
+    expect(sensState(s, { kind: "legacy" })).toBe("faint");
+    expect(sensState({ ...s, r2: 0.05 }, { kind: "legacy" })).toBe("plain");
+    // An unknown rule never greys, never colours, and does not fall back to 0.05.
+    expect(sensState({ ...s, beta_within_2se: true }, { kind: "unknown", version: "x" })).toBe("plain");
+  });
+
+  it("figures missing with no reason are shown as not available and logged once per render, not once per cell", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const b = structuredClone(v3);
+    for (const f of b.funds.slice(0, 2)) f.sens!.w250!.oil = { ...f.sens!.w250!.oil!, beta_within_2se: null };
+    const html = await page(b);
+    expect(count(html, 'data-state="na"')).toBe(2);
+    expect(text(html)).toContain("not available");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("2 sensitivities not available"));
+    warn.mockRestore();
+  });
+
+  it("each window's n is the length of the board's own session list", () => {
+    expect(windowN(v3, "w250")).toBe(v3.sessions_250!.length);
+    expect(windowN(v3, "w60")).toBe(v3.sessions_60!.length);
+    expect(windowText(v3, "w250")).toBe(`Past year (${v3.sessions_250!.length} sessions)`);
+    expect(windowText(v3, "w60")).toBe(`Past ${v3.sessions_60!.length} sessions`);
+    expect(windowN(v1, "w250")).toBeNull();
+    expect(windowText(v1, "w250")).toBe("Past year (250 sessions)");
+    const short = { ...v3, sessions_250: v3.sessions_250!.slice(1) };
+    expect(windowText(short, "w250")).toBe(`Past year (${v3.sessions_250!.length - 1} sessions)`);
+  });
+
+  it.each(["w250", "w60"] as const)("industries/3, %s: grey on the flag, coloured by sign otherwise, too few with its n", async (w) => {
+    read.board = v3;
+    const out = renderToStaticMarkup(await (await import("@/app/industries/page")).default({ searchParams: Promise.resolve(w === "w60" ? { window: "60" } : {}) }));
+    const all = cells(v3, w);
+    expect(count(out, 'data-state="grey"')).toBe(all.filter((s) => s?.beta_within_2se === true).length);
+    expect(count(out, 'data-state="clear"')).toBe(all.filter((s) => s?.beta_within_2se === false).length);
+    expect(count(out, 'data-state="few"')).toBe(all.filter((s) => s?.too_few).length);
+    expect(count(out, 'data-state="na"')).toBe(0);
+    // Every coloured cell carries its sign; no grey cell does.
+    expect(out.match(/data-state="clear" data-sign="-?1"/g)?.length).toBe(all.filter((s) => s?.beta_within_2se === false && s.beta !== 0).length);
+    expect(out).not.toMatch(/data-state="grey" data-sign/);
+    const t = text(out);
+    expect(t).toContain("Grey figures are too weak to tell apart from noise over this window: on its own, this driver shows no detectable link with the fund. Coloured figures stand out. With this many figures on one page, a few will stand out by chance, so treat a single coloured cell as a lead, not a finding.");
+    expect(t).toContain("A figure is grey when it lies within two standard errors of zero. Each figure is fitted against one driver alone, and the calculation treats each day as independent. It is a reading aid, not a test.");
+    expect(t).toContain("Blue: the fund has tended to rise when the driver rises.");
+    expect(t).toContain(`fitted on that driver alone over ${windowN(v3, w)} sessions.`);
+    expect(t).not.toContain("are faint");
+  });
+
+  it("industries/2: grey under the board's own r² threshold, said as a percent, and nothing said about noise", async () => {
+    const t = text(await page(A));
+    expect(t).toContain("Grey figures are those where the driver explains under 2% of the fund’s daily moves over this window.");
+    expect(t).toContain("A figure is grey when the driver explains under 2% of the fund’s daily moves (r²).");
+    expect(t).toContain("Grey: under the board’s r² threshold.");
+    expect(t).toContain("Blue: the fund has tended to rise when the driver rises.");
+    expect(t).not.toMatch(/two standard errors|noise|stand out|detectable/);
+  });
+
+  it("industries/1: today's faint line, unchanged, and no legend", async () => {
+    const html = await page(v1);
+    expect(text(html)).toContain("Figures under 0.05 are faint.");
+    expect(html).not.toContain('data-testid="sens-legend"');
+    expect(html).not.toContain('data-state="clear"');
+  });
+
+  it("an unknown version: the neutral line, no grey, no colour, no legend, and a server warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const html = await page({ ...v3, version: "industries/9" });
+    expect(text(html)).toContain("How these figures are marked is not available for this board.");
+    expect(html).not.toMatch(/data-state="(grey|clear|faint)"/);
+    expect(html).not.toMatch(/class="n sens"[^>]*data-sign/);
+    expect(html).not.toContain('data-testid="sens-legend"');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("industries/9"));
+    warn.mockRestore();
+  });
+
+  it("a cell's own n is printed only when it differs from the window's", async () => {
+    const b = structuredClone(v3);
+    const f0 = b.funds[0]!; f0.sens!.w250!.y10 = { ...f0.sens!.w250!.y10!, n: 241 };
+    const t = text(await page(b));
+    expect(t).toContain("r² 0.00, n = 241");
+    expect(t.match(/, n = \d/g)).toHaveLength(1);
   });
 });
