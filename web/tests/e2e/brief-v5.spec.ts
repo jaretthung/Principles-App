@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { practiceOff } from "./practice";
 
 // The analyst's brief-draft/5 sample (web/fixtures/rendered-briefs-v5.json): the writer's words on the
 // day's events, with the consensus, guidance and Fed tone code accepted. Each case is served on its own
@@ -42,6 +43,8 @@ test("the band reads CPI against the accepted consensus, and shows guidance and 
 });
 
 test("CPI's panel: the news first, the consensus quoted and linked, every verdict read against it", async ({ page }) => {
+  // The panel's own content, read in full (practice-coverage.spec.ts holds why it mattered and the chain back).
+  await practiceOff(page);
   await page.goto(`${ORDINARY}${DAY}`);
   await page.locator(`#event-${CPI}`).click();
   await expect(page).toHaveURL(new RegExp(`${DAY}\\?event=${CPI}$`));
@@ -75,6 +78,7 @@ test("CPI's panel: the news first, the consensus quoted and linked, every verdic
 });
 
 test("claims say why no consensus is used, without its value; FOMC and ADI quote what the news said", async ({ page }) => {
+  await practiceOff(page);
   await page.goto(`${ORDINARY}${DAY}?event=jobless-claims-2026-02-25`);
   const panel = page.getByTestId("detail-panel");
   await expect(panel.getByTestId("event-refused")).toHaveText(

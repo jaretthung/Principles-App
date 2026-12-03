@@ -173,8 +173,8 @@ test.describe("the story beside the key numbers (a pack with no display)", () =>
 });
 
 test("a code-written day with no cards holds nothing back, and says nothing about who wrote it", async ({ page }) => {
-  await page.goto(`${CAUSES}/days/2024-09-24`);
-  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+  // No gate and no card, so nothing marks the page's code as running (data-live): wait for the page to settle.
+  await page.goto(`${CAUSES}/days/2024-09-24`, { waitUntil: "networkidle" });
   await expect(page.locator("#brief-headline")).toBeVisible();
   await expect(page.locator("#brief-headline")).toContainText("0 checks flagged");
   await expect(page.locator(".why-gate")).toHaveCount(0);
@@ -192,8 +192,9 @@ for (const [name, path] of [
   ["the code-written day with no cards", "/days/2024-09-24"],
 ] as const) {
   test(`axe: ${name}, practice on`, async ({ page }) => {
-    await page.goto(`${CAUSES}${path}`);
-    await expect(page.locator("html")).toHaveAttribute("data-live", "");
+    await page.goto(`${CAUSES}${path}`, { waitUntil: "networkidle" });
+    // A day with no cards has no gate, so nothing marks the page's code as running.
+    if (!path.endsWith("2024-09-24")) await expect(page.locator("html")).toHaveAttribute("data-live", "");
     const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
     expect(results.violations).toEqual([]);
   });
