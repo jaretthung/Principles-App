@@ -449,10 +449,16 @@ def spans_example(panel, plants, latest: str) -> dict:
     day = pd.Timestamp(latest)
     gap = panel.dates[panel.dates.get_loc(day) - 1]
     macro = panel.macro.copy()
+    # The synthetic 10-year yield sits at its 6.0 cap for the last decade, so its changes are all 0 and its z is
+    # null. Here it is the uncapped yield instead, rebuilt from IEF, which the synthetic market builds from the
+    # same daily rate changes (IEF's return is -8 x the change in percentage points / 100, plus a sliver of noise):
+    # its change on the day is a real move, with a z, against a history that moves (the planner, 2026-12-03).
+    macro[SPANS_ID] = 2.5 + (-12.5 * panel.returns()["IEF"]).fillna(0).cumsum()
     macro.loc[gap, SPANS_ID] = float("nan")
     row = brief_row(replace(panel, macro=macro), sample.fixture_days(plants)[i], i)
     return {"synthetic": True,
-            "note": (f"Synthetic market. The fixture day {latest} rerun with no {SPANS_ID} value for the session "
+            "note": (f"Synthetic market. The fixture day {latest} rerun with {SPANS_ID} as the uncapped synthetic "
+                     f"10-year yield (rebuilt from IEF) and no {SPANS_ID} value for the session "
                      f"before it ({gap.date()}), by web/scripts/make_fixtures.py. The glance strip's {SPANS_ID} and "
                      f"2s10s changes run from {panel.dates[panel.dates.get_loc(day) - 2].date()} to {latest}, so they "
                      f"cover 2 sessions (spans 2, with spans_reason and spans_caveat); DGS2 and every other dated row "

@@ -4,11 +4,11 @@
  "industry_board": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:19fda08966dac947eb4d51f6b45d445f3e28fd847dc07427445c8d918426bf3c",
+   "pack_hash": "sha256:6a1f68794efac39159456aac941d7996620be73fc747c4acdb02067991fed249",
    "version": "industries/4",
    "board": {
     "asof": "2024-12-03",
-    "pack_hash": "sha256:19fda08966dac947eb4d51f6b45d445f3e28fd847dc07427445c8d918426bf3c",
+    "pack_hash": "sha256:6a1f68794efac39159456aac941d7996620be73fc747c4acdb02067991fed249",
     "version": "industries/4",
     "label": "measured co-movement, not cause",
     "funds": [
@@ -8559,7 +8559,7 @@
     "missing": [],
     "drivers_today": {
      "y10": {
-      "change": 0.0,
+      "change": 1.216,
       "observed": "2024-12-03",
       "stale": false,
       "spans": 2,
@@ -8590,7 +8590,7 @@
       "label": "10-year Treasury yield",
       "unit": "bp",
       "strip_id": "DGS10",
-      "change": 0.0,
+      "change": 12.2,
       "observed": "2024-12-03",
       "stale": false,
       "typical": {

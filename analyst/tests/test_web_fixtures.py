@@ -305,6 +305,8 @@ def _check_spans(committed, fresh, board, fresh_board, briefs):
         r = rows[i]
         assert (r["spans"], r["observed"], r["stale"]) == (2, row["date"], False)
         assert r["spans_reason"].startswith(gap) and r["spans_caveat"] == display.SPANS_CAVEAT.format(n=2)
+    # A real move with a z, not a flat series (the planner, 2026-12-03): the page's caveat sits beside a number.
+    assert rows["DGS10"]["change"] != 0 and rows["DGS10"]["z"] is not None
     assert rows["DGS2"]["spans"] == 1
     assert not {"spans_reason", "spans_caveat"} & set(rows["DGS2"])
     b = board["industry_board"][0]
@@ -312,6 +314,9 @@ def _check_spans(committed, fresh, board, fresh_board, briefs):
     keys = ("spans", "spans_reason", "spans_caveat")
     for entry in (b["board"]["drivers_today"]["y10"], b["board"]["driver_moves"]["y10"]):
         assert {k: entry[k] for k in keys} == {k: rows["DGS10"][k] for k in keys}
+    # A non-zero multiple of typical beside the caveat: driver_moves is in bp, as the glance row is.
+    y10 = b["board"]["driver_moves"]["y10"]
+    assert y10["change"] == round(rows["DGS10"]["change"], 1) and y10["change"] > y10["typical"]["w60"]["value"] > 0
     assert all(x["spans"] == 1 for d, x in b["board"]["driver_moves"].items() if d != "y10")
     for name, mine, theirs in (("briefs-glance-spans-synthetic.json", committed, fresh),
                                ("industries-spans-synthetic.json", board, fresh_board)):
