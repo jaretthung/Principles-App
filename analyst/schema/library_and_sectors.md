@@ -708,8 +708,9 @@ industries/2 key and number is unchanged.
 #### industries/4 (planner, 2026-12-03): the driver view
 
 Rows written from this version on carry `"version": "industries/4"`; stored rows keep their version, so a /3 row
-lacks every key below because of its age, never because something failed. Every industries/3 key and number is
-unchanged. The driver view (pick a driver, see which funds have tended to move with it) prints these as stored: the
+lacks every key below because of its age, never because something failed. Every industries/3 key is kept, and
+every number but `per_typical` (below) is computed as before; the units text of `typical_move` and `per_typical`
+changes with it (below). The driver view (pick a driver, see which funds have tended to move with it) prints these as stored: the
 page never multiplies, converts or picks a value out of a cell.
 
 - Board level, `driver_moves.<driver>: {label, unit, change, observed, stale, typical: {w60, w250}}` for all four
@@ -727,6 +728,10 @@ page never multiplies, converts or picks a value out of a cell.
   - No negative zero: a change that rounds to 0 is 0.
 - Board level, `typical_text`: the sentence that defines the typical move and `per_typical`, printed verbatim. It
   says "has tended to move", never a cause.
+- Board level, `score_text`: the legend for each fund's `score.<horizon>.percentile`, printed verbatim, with no z:
+  the share of up to the last 2,520 earlier changes of the same length that were closer to their median than this
+  one, either direction, ties counted half; d5 and d20 overlap. The page draws its rarity mark from the stored
+  percentile and `n_as_extreme`, never from `n_as_extreme` ÷ `n_history`.
 - Board level, `closes_60_text`: what `closes_60` holds: adjusted closes as stored, and under `basis_stale` closes
   before `since` on the old basis, so the step into `since` includes the split or dividend.
 - Per fund, `closes_60_gaps: [{from, to, reason}]`: the runs of `sessions_60` where `closes_60` is null, `reason`
@@ -736,11 +741,16 @@ page never multiplies, converts or picks a value out of a cell.
   industries/4, beta × the board's typical move for the window and driver, the same size for every fund: the move
   `driver_moves.<driver>.typical.<window>.value` states in the reader's unit, taken unrounded in the unit beta uses
   (for the 10-year yield, bp ÷ 10). Every cell with `beta_within_2se` false is nonzero with beta's sign; a grey cell
-  may round to 0.
+  may round to 0. On /4 the units text says so: `units.per_typical` names `driver_moves` and says it is not beta ×
+  `typical_move`, and `units.typical_move` says it is the median over the cell's own fitted days and not the size
+  `per_typical` is for (stored beta × stored `typical_move` differs from `per_typical` for a fund with fewer days
+  than its driver). /2 and /3 rows keep their text (`industries.UNITS_V3`).
 - Fixtures: `web/fixtures/industries.json` stays industries/3 (the page's main fixture until its driver view reads
   /4); `web/fixtures/industries-v4.json` is the same board as industries/4, with the pack's glance built before the
   day's 10-year yield (stale) and without the dollar fund's close (missing), so the head line's three states are
-  there.
+  there; its panel also lacks 110 sessions of the 10-year yield before the 60-session window, so the y10 driver's
+  w250 typical is too_few (`{"value": null, "n": 139, "min_n": 150, "too_few": true}`), as is every fund's w250 y10
+  cell.
 
 ### Fixtures
 

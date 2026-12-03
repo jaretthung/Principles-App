@@ -250,7 +250,8 @@ def industries_example(latest: dict, v4: bool = False) -> dict:
     (industries-v4.json) it is the current board, and the pack's glance strip, which the driver view's head line
     reads, was built before the day's 10-year yield was published (stale: the session before) and without the
     dollar fund's close (missing), so the head line's three states are all there; the fits read the panel, which
-    has both."""
+    has both. Its panel also lacks 110 sessions of the 10-year yield before the 60-session window, so the y10
+    driver's 250-session typical is too_few, with its cells."""
     from dataclasses import replace
 
     import numpy as np
@@ -269,6 +270,13 @@ def industries_example(latest: dict, v4: bool = False) -> dict:
         early = replace(p, close=close.assign(UUP=close["UUP"].where(close.index != day)),
                         macro=p.macro.assign(DGS10=p.macro["DGS10"].where(p.macro.index != day))).asof(day)
         glance = display.glance(early, early.returns(), day)
+        # 110 sessions without a 10-year yield, all before the 60-session window: the y10 driver has too few changes
+        # in the 250-session window, under its 150, so that head-line typical is too_few ("N sessions, 150 needed")
+        # and so is every fund's w250 y10 cell. No ratio, fund or glance row reads these days' DGS10.
+        i = p.dates.get_loc(day)
+        macro = p.macro.copy()
+        macro.loc[p.dates[i - 240]:p.dates[i - 131], "DGS10"] = np.nan
+        p = replace(p, macro=macro)
     panel = replace(p, close=close)
     board = industries.board(panel, day, latest["pack_hash"], glance=glance, held_back={
         "XOP": "history not re-fetched after a split or dividend; adjusted closes are on the old basis"},
@@ -291,7 +299,7 @@ def industries_v3(board: dict, panel, day) -> dict:
     i = p.dates.get_loc(day)
     drv, daily = industries.drivers(p), p.returns() * 100
     out = {k: v for k, v in board.items() if k not in industries.V4_BOARD} | {"version": "industries/3"}
-    out["units"] = {k: v for k, v in board["units"].items() if k not in industries.V4_BOARD}
+    out["units"] = {k: v for k, v in board["units"].items() if k not in industries.V4_BOARD} | industries.UNITS_V3
     out["funds"] = [{k: v for k, v in r.items() if k not in industries.V4_FUND}
                     | {"sens": industries.sensitivities(daily[r["ticker"]], drv, i)} for r in board["funds"]]
     return out

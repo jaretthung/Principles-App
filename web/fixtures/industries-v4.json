@@ -98,14 +98,14 @@
        },
        "w250": {
         "y10": {
-         "beta": -0.046,
-         "r2": 0.001,
-         "n": 250,
-         "too_few": false,
-         "se": 0.086,
-         "typical_move": 0.3,
-         "per_typical": -0.014,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": -0.015,
@@ -291,14 +291,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.079,
-         "r2": 0.002,
-         "n": 250,
-         "too_few": false,
-         "se": 0.114,
-         "typical_move": 0.3,
-         "per_typical": 0.024,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.028,
@@ -484,14 +484,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.035,
-         "r2": 0.0,
-         "n": 250,
-         "too_few": false,
-         "se": 0.118,
-         "typical_move": 0.3,
-         "per_typical": 0.01,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.025,
@@ -677,14 +677,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.114,
-         "r2": 0.003,
-         "n": 250,
-         "too_few": false,
-         "se": 0.117,
-         "typical_move": 0.3,
-         "per_typical": 0.034,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.012,
@@ -870,14 +870,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.087,
-         "r2": 0.002,
-         "n": 250,
-         "too_few": false,
-         "se": 0.131,
-         "typical_move": 0.3,
-         "per_typical": 0.026,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": -0.018,
@@ -1063,14 +1063,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.058,
-         "r2": 0.001,
-         "n": 250,
-         "too_few": false,
-         "se": 0.112,
-         "typical_move": 0.3,
-         "per_typical": 0.017,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.016,
@@ -1256,14 +1256,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.09,
-         "r2": 0.003,
-         "n": 250,
-         "too_few": false,
-         "se": 0.116,
-         "typical_move": 0.3,
-         "per_typical": 0.027,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.018,
@@ -1449,14 +1449,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.189,
-         "r2": 0.005,
-         "n": 250,
-         "too_few": false,
-         "se": 0.149,
-         "typical_move": 0.3,
-         "per_typical": 0.057,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.007,
@@ -1642,14 +1642,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.057,
-         "r2": 0.001,
-         "n": 250,
-         "too_few": false,
-         "se": 0.096,
-         "typical_move": 0.3,
-         "per_typical": 0.017,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.035,
@@ -1835,14 +1835,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.122,
-         "r2": 0.003,
-         "n": 250,
-         "too_few": false,
-         "se": 0.128,
-         "typical_move": 0.3,
-         "per_typical": 0.037,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.012,
@@ -2028,14 +2028,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.033,
-         "r2": 0.0,
-         "n": 250,
-         "too_few": false,
-         "se": 0.123,
-         "typical_move": 0.3,
-         "per_typical": 0.01,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.025,
@@ -2221,14 +2221,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.155,
-         "r2": 0.002,
-         "n": 250,
-         "too_few": false,
-         "se": 0.209,
-         "typical_move": 0.3,
-         "per_typical": 0.046,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.013,
@@ -2414,14 +2414,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.17,
-         "r2": 0.003,
-         "n": 250,
-         "too_few": false,
-         "se": 0.208,
-         "typical_move": 0.3,
-         "per_typical": 0.051,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.022,
@@ -2607,14 +2607,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.226,
-         "r2": 0.007,
-         "n": 250,
-         "too_few": false,
-         "se": 0.156,
-         "typical_move": 0.3,
-         "per_typical": 0.068,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.014,
@@ -2800,14 +2800,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.11,
-         "r2": 0.002,
-         "n": 250,
-         "too_few": false,
-         "se": 0.157,
-         "typical_move": 0.3,
-         "per_typical": 0.033,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": -0.045,
@@ -2996,14 +2996,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.146,
-         "r2": 0.002,
-         "n": 250,
-         "too_few": false,
-         "se": 0.21,
-         "typical_move": 0.3,
-         "per_typical": 0.044,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.044,
@@ -3189,14 +3189,14 @@
        },
        "w250": {
         "y10": {
-         "beta": -0.007,
-         "r2": 0.0,
-         "n": 250,
-         "too_few": false,
-         "se": 0.135,
-         "typical_move": 0.3,
-         "per_typical": -0.002,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.053,
@@ -3382,14 +3382,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.112,
-         "r2": 0.001,
-         "n": 250,
-         "too_few": false,
-         "se": 0.221,
-         "typical_move": 0.3,
-         "per_typical": 0.034,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": -0.045,
@@ -3575,14 +3575,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.056,
-         "r2": 0.0,
-         "n": 250,
-         "too_few": false,
-         "se": 0.224,
-         "typical_move": 0.3,
-         "per_typical": 0.017,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.003,
@@ -3768,14 +3768,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.158,
-         "r2": 0.003,
-         "n": 250,
-         "too_few": false,
-         "se": 0.204,
-         "typical_move": 0.3,
-         "per_typical": 0.047,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.026,
@@ -3961,14 +3961,14 @@
        },
        "w250": {
         "y10": {
-         "beta": -0.109,
-         "r2": 0.001,
-         "n": 250,
-         "too_few": false,
-         "se": 0.222,
-         "typical_move": 0.3,
-         "per_typical": -0.033,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.026,
@@ -4154,14 +4154,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.158,
-         "r2": 0.002,
-         "n": 250,
-         "too_few": false,
-         "se": 0.2,
-         "typical_move": 0.3,
-         "per_typical": 0.047,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": -0.022,
@@ -4347,14 +4347,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.183,
-         "r2": 0.003,
-         "n": 250,
-         "too_few": false,
-         "se": 0.187,
-         "typical_move": 0.3,
-         "per_typical": 0.055,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.063,
@@ -4540,14 +4540,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.245,
-         "r2": 0.006,
-         "n": 250,
-         "too_few": false,
-         "se": 0.204,
-         "typical_move": 0.3,
-         "per_typical": 0.074,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.014,
@@ -4733,14 +4733,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.148,
-         "r2": 0.002,
-         "n": 250,
-         "too_few": false,
-         "se": 0.212,
-         "typical_move": 0.3,
-         "per_typical": 0.045,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": -0.016,
@@ -4926,14 +4926,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.028,
-         "r2": 0.0,
-         "n": 250,
-         "too_few": false,
-         "se": 0.206,
-         "typical_move": 0.3,
-         "per_typical": 0.008,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.023,
@@ -5119,14 +5119,14 @@
        },
        "w250": {
         "y10": {
-         "beta": -0.017,
-         "r2": 0.0,
-         "n": 250,
-         "too_few": false,
-         "se": 0.193,
-         "typical_move": 0.3,
-         "per_typical": -0.005,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": -0.016,
@@ -5510,14 +5510,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.192,
-         "r2": 0.008,
-         "n": 250,
-         "too_few": false,
-         "se": 0.139,
-         "typical_move": 0.3,
-         "per_typical": 0.058,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.046,
@@ -5703,14 +5703,14 @@
        },
        "w250": {
         "y10": {
-         "beta": -0.192,
-         "r2": 0.003,
-         "n": 250,
-         "too_few": false,
-         "se": 0.229,
-         "typical_move": 0.3,
-         "per_typical": -0.058,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 1.0,
@@ -5896,14 +5896,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.039,
-         "r2": 0.0,
-         "n": 250,
-         "too_few": false,
-         "se": 0.104,
-         "typical_move": 0.3,
-         "per_typical": 0.012,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": -0.039,
@@ -6089,14 +6089,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.049,
-         "r2": 0.0,
-         "n": 250,
-         "too_few": false,
-         "se": 0.162,
-         "typical_move": 0.3,
-         "per_typical": 0.015,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": -0.055,
@@ -6282,14 +6282,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.014,
-         "r2": 0.0,
-         "n": 250,
-         "too_few": false,
-         "se": 0.152,
-         "typical_move": 0.3,
-         "per_typical": 0.004,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.516,
@@ -6475,14 +6475,14 @@
        },
        "w250": {
         "y10": {
-         "beta": 0.138,
-         "r2": 0.004,
-         "n": 250,
-         "too_few": false,
-         "se": 0.132,
-         "typical_move": 0.3,
-         "per_typical": 0.042,
-         "beta_within_2se": true
+         "beta": null,
+         "r2": null,
+         "n": 139,
+         "too_few": true,
+         "se": null,
+         "typical_move": null,
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": 0.056,
@@ -7907,8 +7907,8 @@
      "pctile_1y": "0-100",
      "score": "robust z and percentile of the size of the change over that many sessions, as on the glance strip: z is the change minus the median over 1.4826 × the median absolute deviation of the prior 252 values; percentile is the share of up to the prior 2520 changes that were closer to their median than this one, either direction. d5 and d20 changes overlap (neighbouring values share days), so their history holds fewer independent values than its count",
      "se": "HC1 standard error of beta; assumes independent days",
-     "typical_move": "median absolute daily change of the driver on the fitted days, in the driver's unit",
-     "per_typical": "% per typical daily move of that driver alone; drivers move together, so these do not add up across drivers",
+     "typical_move": "median absolute daily change of the driver on this cell's fitted days (the days with both the fund's and the driver's change), in the driver's unit; not the size per_typical is for",
+     "per_typical": "% for a rise of the board's typical daily move of that driver over the window (driver_moves.<driver>.typical.<window>), from that driver alone, computed before rounding; not beta times typical_move, which is for the cell's own fitted days and can differ where the fund has fewer days than the driver; drivers move together, so these do not add up across drivers",
      "drivers_today": "each driver's latest published daily change, in the unit its beta uses; `stale` means it is from an earlier day than the board",
      "closes_60": "the fund's close on each of sessions_60 (null where none)",
      "driver_moves": "each driver's latest daily change and its typical daily move per window, in the reader's unit (`unit`), as the glance strip states the change",
@@ -7971,10 +7971,10 @@
         "too_few": false
        },
        "w250": {
-        "value": 3.0,
-        "n": 250,
+        "value": null,
+        "n": 139,
         "min_n": 150,
-        "too_few": false
+        "too_few": true
        }
       }
      },
@@ -8044,6 +8044,7 @@
     },
     "typical_text": "A typical move is the median size of the driver's daily moves, up or down, over the window's sessions. Each fund's figure is how much it has tended to move on a day the driver rose by that much, from the line fitted over the window; for a fall of the same size, reverse the sign. Each figure is computed before either number is rounded, and multiplying the two printed numbers can give a slightly different answer. Drivers move together, and the figures do not add up across drivers.",
     "closes_60_text": "Each close is the fund's split- and dividend-adjusted close as stored. A fund marked basis_stale had a split or dividend on `since` whose history re-fetch failed: closes before `since` are on the old basis, and the step from the close before `since` to the close on it includes the split or the dividend, not only the market's move.",
+    "score_text": "Each percentile compares the fund's change over that many sessions with its earlier changes of the same length, up to the last 2,520 of them: it is the share of those earlier changes that were closer to their median than this one, in either direction, with a tie counted as half. Changes over 5 and 20 sessions share days with their neighbours, and their history holds fewer separate moves than its count.",
     "sessions_60": [
      "2024-09-11",
      "2024-09-12",

@@ -232,6 +232,7 @@ def _check_industries(committed, fresh, briefs):
     # 2026-12-03): no /4 key, and per_typical for each cell's own fitted days.
     assert b["version"] == row["version"] == "industries/3" and not set(b) & industries.V4_BOARD
     assert not any(set(f) & industries.V4_FUND for f in b["funds"])
+    assert all(b["units"][k] == v for k, v in industries.UNITS_V3.items())      # /3's own words
 
 
 def _check_industries_v4(committed, fresh, v3):
@@ -250,7 +251,13 @@ def _check_industries_v4(committed, fresh, v3):
     assert (m["dollar"]["change"], m["dollar"]["stale"]) == (None, None)
     assert [x["driver"] for x in b["missing"] if "driver" in x] == ["dollar"]
     assert m["oil"]["stale"] is False and m["oil"]["observed"] == row["date"]
-    assert all(v["value"] is not None and not v["too_few"] for d in m.values() for v in d["typical"].values())
+    # One too-few head-line typical: the 10-year yield over 250 sessions ("139 sessions, 150 needed"), and so every
+    # fund's w250 y10 cell; every other typical has a value.
+    assert m["y10"]["typical"]["w250"] == {"value": None, "n": 139, "min_n": 150, "too_few": True}
+    assert all(v["value"] is not None and not v["too_few"] for d, x in m.items() for w, v in x["typical"].items()
+               if (d, w) != ("y10", "w250"))
+    assert all(f["sens"]["w250"]["y10"]["too_few"] for f in b["funds"])
+    assert b["units"]["per_typical"] == industries.UNITS["per_typical"] and b["score_text"] == industries.SCORE_TEXT
 
 
 def _check_stale_missing(committed, fresh, briefs):
