@@ -190,7 +190,9 @@ test.describe("principles", () => {
     await expect(panel.getByTestId("count-sentence")).toHaveText(CPI.count);
     await expect(page.getByTestId("interval-note")).toHaveCount(1);
     await expect(page.getByTestId("base-rate-note")).toHaveCount(1);
-    await expect(panel.getByTestId("multiple-testing")).toContainText("21 claims are tested here");
+    // The board's own note, printed verbatim: read from the fixture.
+    await expect(panel.getByTestId("multiple-testing")).toContainText(
+      (lib.library_board[0]!.board as unknown as { multiple_testing_note: string }).multiple_testing_note);
     await expect(panel.getByTestId("p-value")).toHaveText(CPI.p);
     await expect(panel.getByText(/p = /)).toHaveCount(1);
     // d. The cases: history filled, since hollow, the added rule, every case that held on the labelled side.

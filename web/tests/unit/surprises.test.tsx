@@ -263,6 +263,8 @@ const boardRow = (board: unknown, date = day.date): BoardRow<LibraryBoard> =>
 const linksBoard = (links as unknown as { library_board: LibraryBoard }).library_board;
 const errorBoard = (linksError as unknown as { library_board: LibraryBoard }).library_board;
 const sidesBoard = (linksSides as unknown as { library_board: LibraryBoard }).library_board;
+/** The board's stored reason a release did not fire a principle: the page prints it verbatim after "Not fired: ". */
+const reasonOf = (claim: string) => linksBoard.release_links!.find((l) => l.claim === claim)!.reason!;
 
 describe("principles tested: the join", () => {
   it("groups the board's release_links by event_key, worded with the entry's statement and the board's own 'fired'", () => {
@@ -271,8 +273,8 @@ describe("principles tested: the join", () => {
     if (v.state !== "links") return;
     expect([...v.byKey.keys()]).toEqual(["JOBLESS_CLAIMS", "CPI"]);
     expect(v.byKey.get("CPI")!.map((l) => [l.statement, l.result])).toEqual([
-      ["A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day.", "Not fired: Core CPI, m/m surprise was +0.55 typical surprises; the claim needs 1 or more"],
-      ["A core CPI print well above its recent trend pushes the S&P 500 down on the day.", "Not fired: Core CPI, m/m surprise was +0.55 typical surprises; the claim needs 1 or more"],
+      ["A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day.", `Not fired: ${reasonOf("cpi_hot_2y_up")}`],
+      ["A core CPI print well above its recent trend pushes the S&P 500 down on the day.", `Not fired: ${reasonOf("cpi_hot_spx_down")}`],
     ]);
     expect(v.byKey.get("JOBLESS_CLAIMS")![0]!.result).toBe("Fired (may not count as a new case)");
   });
@@ -333,7 +335,7 @@ describe("principles tested: on the band", () => {
     expect(cpi).toContain('data-why-key="release:CPI"');
     expect(text(cpi)).toContain("2 principles tested by this release. Show the principles this release tested");
     expect(cpi).toMatch(/<button[^>]*data-why-show=""[^>]*data-why-focus="tested-cpi"/);
-    expect(text(cpi)).toContain("Principle tested: A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day . Not fired: Core CPI, m/m surprise was +0.55 typical surprises; the claim needs 1 or more.");
+    expect(text(cpi)).toContain(`Principle tested: A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day . Not fired: ${reasonOf("cpi_hot_2y_up")}.`);
     expect(text(cpi)).not.toContain("day. .");
     expect(cpi).toContain('href="/principles?claim=cpi_hot_2y_up"');
     expect(text(rowHtml(html, "jobless-claims-2026-02-25"))).toContain("1 principle tested by this release.");
