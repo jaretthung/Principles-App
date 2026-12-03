@@ -294,6 +294,9 @@ export interface MacroGlance {
   y30?: number;
   y30_change_bp?: number;
   y30_as_of?: string;
+  /** Sessions the 30-year's change covers; present only when more than 1, or when y30_as_of is not the pack's date
+   *  (analyst yields unit). The 2- and 10-year carry theirs on display.glance rows. */
+  y30_spans?: number;
   /** Where the run day's curve came from (analyst 7ce60b5); null when no source had it. Older packs lack it. */
   curve_source?: "treasury" | "treasury_xml" | "treasury_daily_xml" | "fred" | string | null;
   /** Set only when the day was saved with yields from an earlier day, e.g. a bond-market holiday. */

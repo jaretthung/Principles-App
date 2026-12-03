@@ -415,7 +415,10 @@ def test_fact_pack_macro():
         ({}, "the 10-year Treasury yield ended at 4.25%, up 3 bp"),
         ({"macro_glance.y10_change_bp": -3.4}, "the 10-year Treasury yield ended at 4.25%, down 3 bp"),
         ({"macro_glance.y10_change_bp": 0.3}, "the 10-year Treasury yield ended at 4.25%, unchanged"),
-        ({"macro_glance.y10_as_of": "2026-11-26"}, "the 10-year Treasury yield ended at 4.25%, up 3 bp, as of November 26, 2026"),
+        # not the pack's day, and this pack holds no count for the change (no display): the day named, no session
+        # claimed (the planner, 2026-12-03; was ", as of November 26, 2026")
+        ({"macro_glance.y10_as_of": "2026-11-26"},
+         "the 10-year Treasury yield ended at 4.25% on November 26, 2026, up 3 bp from the previous stored value"),
     ], ["macro_glance.y10", "macro_glance.y10_change_bp"])
 
 

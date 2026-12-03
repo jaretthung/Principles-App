@@ -32,7 +32,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
@@ -84,6 +84,7 @@ class Fact:
     card_id: str | None          # the card it is about; None for a pack fact
     owners: frozenset[str]       # the instruments its numbers belong to (empty for a count of checks)
     subject: str | None = None   # the instrument the clause is about, as it names it ("TXN", "the VIX")
+    gates: list[str] = field(default_factory=list)   # paths checked for presence only, never stated (Reader.gate)
 
     def segment(self, ref: str) -> dict:
         return {"text": self.text, "ref": ref, "facts": self.facts}
@@ -117,6 +118,19 @@ class Reader:
 
     def __init__(self, used: list[dict] | None = None):
         self.used = used if used is not None else []
+        self.gates: list[str] = []
+
+    def gate(self, obj: Any, base: str, path: str) -> None:
+        """A presence gate: NoFact, as get, when the number is missing; else nothing is recorded as read, because
+        its value is never what the fact states. The path is kept in `gates`, which tests check by fact name."""
+        v = obj
+        for k in path.split("."):
+            if not isinstance(v, dict) or v.get(k) is None:
+                raise NoFact(f"{base}.{path} is missing")
+            v = v[k]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise NoFact(f"{base}.{path} is not a number ({v!r})")
+        self.gates.append(f"{base}.{path}")
 
     def get(self, obj: Any, base: str, path: str, fmt: str, number: bool = True) -> Any:
         v = obj
@@ -715,11 +729,21 @@ def _pack_builders(pack: dict) -> dict[str, Callable[[Reader], tuple[str, frozen
                 lvl = r.get(pack, "pack", f"macro_glance.{k}", "yield")
                 bp = r.get(pack, "pack", f"macro_glance.{k}_change_bp", "abs_bp")
                 ch_ = "unchanged" if round(bp) == 0 else f"{'up' if bp > 0 else 'down'} {abs(bp):,.0f} bp"
-                text = f"the {k[1:]}-year Treasury yield ended at {_num(lvl, 2)}%, {ch_}"
                 asof = mg.get(f"{k}_as_of")
-                if asof is not None and str(asof)[:10] != str(pack.get("date"))[:10]:
-                    text += f", as of {_date(r.get(pack, 'pack', f'macro_glance.{k}_as_of', 'date', number=False))}"
-                return text, frozenset()
+                stale = asof is not None and str(asof)[:10] != str(pack.get("date"))[:10]
+                # How many sessions the change covers (display.yield_count), read through the Reader only when the
+                # sentence uses it: a count over 1, or a stale value's "that session" (the planner, 2026-12-03).
+                src = display.yield_count(pack, k)
+                n = display.raw_count(src)
+                if n is not None and (n > 1 or stale):
+                    n = int(r.get(*src, "int"))
+                over = display.over_sessions(n)
+                if not stale:
+                    return f"the {k[1:]}-year Treasury yield ended at {_num(lvl, 2)}%, {ch_}{over}", frozenset()
+                # Not the day's own value: the sentence names its day and pins the change to it, never to the day.
+                on = _date(r.get(pack, "pack", f"macro_glance.{k}_as_of", "date", number=False))
+                tail = over or (" that session" if n == 1 else " from the previous stored value")
+                return f"the {k[1:]}-year Treasury yield ended at {_num(lvl, 2)}% on {on}, {ch_}{tail}", frozenset()
             out[f"pack.macro.{k}"] = yld
 
     feats = pack.get("features")
@@ -742,11 +766,35 @@ def _pack_builders(pack: dict) -> dict[str, Callable[[Reader], tuple[str, frozen
 
         def curve(r, key="curve_2s10s"):
             lo, hi = re.match(r"curve_(\d+)s(\d+)s$", key).groups()
-            x = r.get(pack, "pack", f"features.{key}", "abs_num2")   # already in percentage points
+            # features carry each leg forward up to 3 sessions: the spread is the day's own only when both legs were
+            # stored on the day (macro_glance's as-of dates). Both on one earlier day: that day's spread, named. On
+            # different days: a spread no single day had, never stated (the planner, 2026-12-03).
+            mgd = mg if isinstance(mg, dict) else {}
+            on = {mgd.get(f"y{lo}_as_of"), mgd.get(f"y{hi}_as_of")}
+            if None in on:
+                on = {None}   # a leg's date is not in the pack (no such yield stored): the sentence as before
+            if len(on) > 1:
+                raise NoFact(f"the {lo}-year and {hi}-year yields are last stored on different dates")
+            day = next(iter(on))
+            if day is None or str(day)[:10] == str(pack.get("date"))[:10]:
+                x = r.get(pack, "pack", f"features.{key}", "abs_num2")   # already in percentage points
+                if round(x, 2) == 0:
+                    return f"the {hi}-year yield sits level with the {lo}-year", frozenset()
+                return (f"the {hi}-year yield sits {abs(x):,.2f} percentage points "
+                        f"{'above' if x > 0 else 'below'} the {lo}-year"), frozenset()
+            # An earlier common day: that day's own spread, from the two stored yields. features' curve is reindexed
+            # to equity sessions, so on a day stocks were closed (a Saturday or Good Friday print) it holds the last
+            # session's spread, not the named day's (the reviewer, 2026-12-03).
+            # features.curve_2s10s here is a PRESENCE GATE ONLY, never the printed value: the curve is stated on the
+            # days it was before (withheld once features no longer carry the legs, 3 sessions). Whether it should be
+            # stated at any age, like the yields, is the method unit's question (the planner, 2026-12-03).
+            r.gate(pack, "pack", f"features.{key}")
+            x = r.get(pack, "pack", f"macro_glance.y{hi}", "yield") - r.get(pack, "pack", f"macro_glance.y{lo}", "yield")
+            when = _date(r.get(pack, "pack", f"macro_glance.y{hi}_as_of", "date", number=False))
             if round(x, 2) == 0:
-                return f"the {hi}-year yield sits level with the {lo}-year", frozenset()
-            return (f"the {hi}-year yield sits {abs(x):,.2f} percentage points "
-                    f"{'above' if x > 0 else 'below'} the {lo}-year"), frozenset()
+                return f"the {hi}-year yield sat level with the {lo}-year on {when}", frozenset()
+            return (f"the {hi}-year yield sat {abs(x):,.2f} percentage points "
+                    f"{'above' if x > 0 else 'below'} the {lo}-year on {when}"), frozenset()
         out["pack.features.curve"] = curve
 
         def hy(r):
@@ -903,7 +951,7 @@ def _build(name: str, cid: str | None, b: Callable) -> Fact:
     text, owners = got[0], frozenset(got[1])
     # A pack fact is about its one instrument, if it has exactly one.
     subject = got[2] if len(got) > 2 else (next(iter(owners)) if len(owners) == 1 else None)
-    return Fact(name=name, text=text, facts=r.used, card_id=cid, owners=owners, subject=subject)
+    return Fact(name=name, text=text, facts=r.used, card_id=cid, owners=owners, subject=subject, gates=r.gates)
 
 
 def resolve(name: str, pack: dict, cat: dict | None = None) -> Fact:

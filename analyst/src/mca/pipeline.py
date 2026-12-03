@@ -166,6 +166,13 @@ def _macro_glance(p: Panel, asof) -> dict:
             out[key] = float(ser.iloc[-1])
             out[f"{key}_change_bp"] = float((ser.iloc[-1] - ser.iloc[-2]) * 100)
             out[f"{key}_as_of"] = ser.index[-1].date().isoformat()
+            if key not in display.YIELD_ROWS:
+                # A yield without a display.glance row: how many sessions its change covers, when that is more than
+                # one or the value is not the day's own (so a stale sentence knows); absent on every other day, so
+                # an ordinary day's pack is as before (the planner, 2026-12-03).
+                n = int(display.spans_between(p.dates[p.dates <= asof], ser.index[-2:])[0])
+                if n > 1 or ser.index[-1] != asof:
+                    out[f"{key}_spans"] = n
     return out
 
 

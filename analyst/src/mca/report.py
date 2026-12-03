@@ -156,7 +156,12 @@ def render(res: DailyResult) -> str:
             bits.append(f"VIX {num(m['vix'])} ({m['vix_change']:+.1f}{display.over_sessions(row and row['spans'])})")
         for k, lab in (("y2", "2y"), ("y10", "10y"), ("y30", "30y")):
             if k in m:
-                bits.append(f"{lab} {m[k]:.2f}% ({m[k + '_change_bp']:+.0f} bp)")
+                # as the brief's yield facts: " over N sessions" when the change covers more than one, and the day of
+                # the value when it is not the report's own (the planner, 2026-12-03)
+                on = m.get(k + "_as_of")
+                stale = f" on {display.short_day(on)}" if on and str(on)[:10] != str(pack["date"])[:10] else ""
+                over = display.over_sessions(display.raw_count(display.yield_count(pack, k)))
+                bits.append(f"{lab} {m[k]:.2f}% ({m[k + '_change_bp']:+.0f} bp{over}{stale})")
         L.append("  " + " | ".join(bits))
     L.append("")
 

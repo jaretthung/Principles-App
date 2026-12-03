@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 
 from mca import display, industries
-from mca.brief import numbers, writer
+from mca.brief import facts, numbers, writer
 
 CAUSAL = ("because", "due to", "caused", "driven", "led to", "as a result", "thanks to", "on the back of")
 EXPECT = ("expected", "forecast", "consensus", "estimate", "anticipated", "should", "will", "likely")
@@ -150,9 +150,10 @@ def test_the_strings_hold_no_causal_or_expectation_word():
         assert not [w for w in CAUSAL + EXPECT if w in low], text
 
 
-def test_spans_reach_no_request_body_and_no_checked_number(panel, plants, day_results):
+def test_spans_reach_no_request_body_but_the_yield_fact_and_no_checked_number(panel, plants, day_results):
     """display is page only (writer.NOT_FOR_MODEL_TOP, numbers.PAGE_ONLY): a row with spans 2 and its strings changes
-    no request body and nothing the brief is checked against."""
+    nothing the brief is checked against, and no request body but one line: the code-written yield fact, which says
+    "over 2 sessions" from the row's count (the planner, 2026-12-03; until then no body changed at all)."""
     pack = day_results[plants.chip_crash].data_pack()
     marked = json.loads(json.dumps(pack))
     for r in marked["display"]["glance"]["rows"]:
@@ -162,10 +163,14 @@ def test_spans_reach_no_request_body_and_no_checked_number(panel, plants, day_re
     for r in plain["display"]["glance"]["rows"]:
         for k in industries.SPANS_KEYS:
             r.pop(k, None)
+    said = facts.resolve("pack.macro.y10", marked).text
+    before = facts.resolve("pack.macro.y10", plain).text
+    assert said == before + " over 2 sessions"
     for explainers in (False, True):
-        for req in (writer.research_request, writer.write_request):
-            assert (json.dumps(req(marked, explainers=explainers), sort_keys=True)
-                    == json.dumps(req(plain, explainers=explainers), sort_keys=True))
+        assert (json.dumps(writer.research_request(marked, explainers=explainers), sort_keys=True)
+                == json.dumps(writer.research_request(plain, explainers=explainers), sort_keys=True))
+        assert (json.dumps(writer.write_request(marked, explainers=explainers), sort_keys=True).replace(said, before)
+                == json.dumps(writer.write_request(plain, explainers=explainers), sort_keys=True))
     assert numbers.pack_values(marked) == numbers.pack_values(plain)
     assert numbers.pack_names(marked) == numbers.pack_names(plain)
 

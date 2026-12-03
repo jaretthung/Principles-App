@@ -145,14 +145,56 @@ def over_sessions(n) -> str:
     return f" over {n:,} sessions" if isinstance(n, int) and not isinstance(n, bool) and n > 1 else ""
 
 
+def dated_row(pack: dict, rid: str, observed: str | None = None) -> dict | None:
+    """The pack's display.glance row `rid` when it was observed on `observed` (default: the pack's date) and carries
+    an integer `spans`; else None (missing, observed on another day, or a pack stored without display)."""
+    rows = (((pack.get("display") or {}).get("glance") or {}).get("rows")) or []
+    row = next((r for r in rows if isinstance(r, dict) and r.get("id") == rid), None)
+    n = row.get("spans") if row else None
+    if row is None or row.get("observed") != (observed or pack.get("date")) or not isinstance(n, int) \
+            or isinstance(n, bool):
+        return None
+    return row
+
+
 def glance_row(pack: dict, rid: str) -> dict | None:
     """The pack's display.glance row `rid` when its change is the day's own (observed on the pack's date) and covers
     more than one session; else None (one session, stale, missing, or a pack stored without display)."""
-    rows = (((pack.get("display") or {}).get("glance") or {}).get("rows")) or []
-    row = next((r for r in rows if isinstance(r, dict) and r.get("id") == rid), None)
-    if row is None or row.get("observed") != pack.get("date") or not over_sessions(row.get("spans")):
+    row = dated_row(pack, rid)
+    return row if row and over_sessions(row["spans"]) else None
+
+
+# macro_glance's yields with a display.glance row, whose `spans` counts the sessions their change covers. A yield
+# without one (y30) carries its own count in macro_glance (`<key>_spans`, pipeline._macro_glance).
+YIELD_ROWS = {"y2": "DGS2", "y10": "DGS10"}
+
+
+def yield_count(pack: dict, k: str) -> tuple[dict, str, str] | None:
+    """Where the pack holds how many sessions macro_glance yield `k`'s change covers, as (object, base, path) for
+    the facts' Reader: macro_glance.<k>_spans when present, else the yield's display.glance row observed on the day
+    of the yield's value (<k>_as_of). None when the pack does not say (a pack stored before either existed)."""
+    mg = pack.get("macro_glance") or {}
+    if f"{k}_spans" in mg:
+        return pack, "pack", f"macro_glance.{k}_spans"
+    rid = YIELD_ROWS.get(k)
+    row = dated_row(pack, rid, str(mg.get(f"{k}_as_of") or pack.get("date"))[:10]) if rid else None
+    return (row, f"pack.display.glance.{rid}", "spans") if row else None
+
+
+def raw_count(src: tuple[dict, str, str] | None) -> int | None:
+    """The count at yield_count's source, read as stored (for the saved report, which has no Reader)."""
+    if src is None:
         return None
-    return row
+    v: object = src[0]
+    for part in src[2].split("."):
+        v = v.get(part) if isinstance(v, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def short_day(d) -> str:
+    """"Dec 2": the saved report's date beside a stale figure."""
+    d = pd.Timestamp(d)
+    return f"{d:%b} {d.day}"
 
 
 def vix_covers(n: int) -> str:
