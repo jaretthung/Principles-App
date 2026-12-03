@@ -34,7 +34,9 @@ test("the band reads CPI against the accepted consensus, and shows guidance and 
   await expect(band.locator(`[data-event="${CPI}"]`)).not.toContainText("naive proxy");
   await expect(band.locator('[data-event="jobless-claims-2026-02-25"]')).toContainText("naive proxy, not a consensus forecast");
   await expect(band.locator('[data-event="earnings-adi-2026-02-24"]')).toContainText("; guidance raised");
-  await expect(band.locator('[data-event="fomc-2026-02-25"]')).toContainText("More hawkish than expected; tone, as the news read it: hawkish");
+  // The compact band (the planner, 2026-12-03): the tone is said once, and the estimate's value is in the panel.
+  await expect(band.locator('[data-event="fomc-2026-02-25"]')).toContainText("More hawkish than expected, as the news read the Fed’s tone");
+  await expect(band.locator('[data-event="earnings-adi-2026-02-24"]')).not.toContainText("$1.95");
   await expectNoA11yViolations(page);
   await expectNoSidewaysScroll(page);
 });

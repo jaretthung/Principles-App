@@ -334,8 +334,11 @@ describe("brief-draft/5: the panel and the band", () => {
     expect(line("cpi-2026-02-25")).not.toContain("naive proxy");
     expect(line("jobless-claims-2026-02-25")).toContain("naive proxy, not a consensus forecast");
     // What code accepted from the news: ADI's guidance after its result; the Fed's tone on its own line.
-    expect(line("earnings-adi-2026-02-24")).toContain("Beat Finnhub's estimate : EPS $2.10; Finnhub's EPS estimate $1.95 ; guidance raised");
-    // FOMC: code's label read against the tone, then the tone itself.
-    expect(line("fomc-2026-02-25")).toContain("More hawkish than expected ; tone, as the news read it: hawkish");
+    // Guidance stays on the row; the estimate's value goes to the panel (the compact band, the planner 2026-12-03).
+    expect(line("earnings-adi-2026-02-24")).toContain("Beat Finnhub's estimate : EPS $2.10 ; guidance raised");
+    expect(line("earnings-adi-2026-02-24")).not.toContain("$1.95");
+    // FOMC: code's label read against the tone, said once.
+    expect(line("fomc-2026-02-25")).toContain("More hawkish than expected , as the news read the Fed’s tone");
+    expect(line("fomc-2026-02-25")).not.toContain("tone, as the news read it");
   });
 });

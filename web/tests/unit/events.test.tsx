@@ -95,7 +95,10 @@ describe("events today: the band", () => {
     const t = text(html);
     expect(t).toContain("Above the proxy : Core CPI, m/m: 0.39% (previous 0.2%, revised to 0.26%) (naive proxy, not a consensus forecast)");
     expect(t).toContain("Mixed : Payrolls, monthly change: 260 thousand");
-    expect(t).toContain("Beat Finnhub's estimate : EPS $2.10; Finnhub's EPS estimate $1.95");
+    // The compact band (the planner, 2026-12-03): the estimate's value is in the panel, not on the row.
+    expect(t).toContain("Beat Finnhub's estimate : EPS $2.10");
+    expect(t).not.toContain("Finnhub's EPS estimate $1.95");
+    expect(t).toContain("Texas Instruments (TXN) quarterly results, Q4 2025 · after the close, reacts next session EPS not out yet");
     expect(t).toContain("1 more company result today, not listed.");
     expect(t).toContain("after the close, reacts next session");
     expect(t).toContain("Not shown: no glossary entry for this event.");
