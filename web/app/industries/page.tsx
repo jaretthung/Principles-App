@@ -431,6 +431,9 @@ function ByDriver({ board, q }: { board: IndustryBoard; q: Query }) {
   const odd: string[] = [];
   const groups = driverGroups(board, d, q.window, (why) => odd.push(why));
   if (odd.length > 0) console.warn(`[industries] by driver ${d} ${q.window}: ${odd.join("; ")}`);
+  // Too few sessions for the window, for the driver or for every fund: no groups at all, only the head line saying so.
+  const rows = [...groups.rise, ...groups.fall, ...groups.none];
+  const tooFew = !!m?.typical?.[q.window]?.too_few || rows.every((r) => r.state === "few");
   return (
     <section aria-labelledby="driver-title" data-testid="by-driver" data-driver={d} data-window={q.window}>
       <h2 id="driver-title" tabIndex={-1}>By driver</h2>
@@ -448,21 +451,27 @@ function ByDriver({ board, q }: { board: IndustryBoard; q: Query }) {
         <p data-testid="driver-today">{driverTodayText(board, d)}</p>
         <p data-testid="driver-typical">{driverTypicalText(board, d, q.window)}</p>
       </div>
-      <p className="quiet-line driver__key" data-testid="driver-key">
+      {!tooFew && <p className="quiet-line driver__key" data-testid="driver-key">
         Each fund’s figure is how much it has tended to move on a day the driver rose by a typical amount. Under it, the same fit
         per unit ({board.units[d] ?? "unit not given"}) and r²: the share of the fund’s daily moves it accounts for.
-      </p>
+      </p>}
       {board.typical_text && (
         <details className="sens__how" data-testid="driver-how">
           <summary>How this is figured</summary>
           <p>{board.typical_text}</p>
         </details>
       )}
-      <DriverTable label="driver-title" board={board} d={d} n={n} rule={rule} groups={[["rise", groups.rise], ["fall", groups.fall]]} />
-      <details className="driver__none" data-testid="driver-none">
-        <summary id="driver-none-title">{DRIVER_GROUP_HEAD.none}: {groups.none.length} fund{groups.none.length === 1 ? "" : "s"}</summary>
-        <DriverTable label="driver-none-title" board={board} d={d} n={n} rule={rule} groups={[["none", groups.none]]} />
-      </details>
+      {!tooFew && (
+        <>
+          <DriverTable label="driver-title" board={board} d={d} n={n} rule={rule} groups={[["rise", groups.rise], ["fall", groups.fall]]} />
+          {/* Keyed by driver and window: another driver's list is another list, so it starts closed. The count is only
+              the hidden list's length, never a share. */}
+          <details key={`${d} ${q.window}`} className="driver__none" data-testid="driver-none">
+            <summary id="driver-none-title">{DRIVER_GROUP_HEAD.none}: {groups.none.length} fund{groups.none.length === 1 ? "" : "s"}</summary>
+            <DriverTable label="driver-none-title" board={board} d={d} n={n} rule={rule} groups={[["none", groups.none]]} />
+          </details>
+        </>
+      )}
     </section>
   );
 }

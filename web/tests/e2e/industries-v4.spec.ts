@@ -134,7 +134,6 @@ test("industries/4, by driver: the pickers change the driver and the window in p
   // A mark on the window: a full reload would lose it, a client navigation keeps it.
   await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
   const top = await page.locator("#driver-title").evaluate((h) => h.getBoundingClientRect().top);
-
   await view.getByRole("navigation", { name: "Driver", exact: true }).getByRole("link", { name: "Oil" }).click();
   await expect(page).toHaveURL(/\/industries\?view=rel&driver=oil#driver-title$/);
   await expect(view).toHaveAttribute("data-driver", "oil");
@@ -148,6 +147,20 @@ test("industries/4, by driver: the pickers change the driver and the window in p
   // One window for the page: the grid follows.
   await expect(page.getByTestId("sens-table")).toHaveAttribute("data-window", "w60");
   await expect(page.getByTestId("returns-table")).toHaveAttribute("data-view", "rel");
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
+
+  // The no-link fold, opened, starts closed again on another driver or window: it is another list.
+  const none = view.getByTestId("driver-none");
+  await none.locator("summary").click();
+  await expect(none).toHaveAttribute("open", "");
+  await view.getByRole("navigation", { name: "Driver", exact: true }).getByRole("link", { name: "Credit" }).click();
+  await expect(view).toHaveAttribute("data-driver", "credit");
+  await expect(none).not.toHaveAttribute("open");
+  await none.locator("summary").click();
+  await expect(none).toHaveAttribute("open", "");
+  await view.getByRole("navigation", { name: "Window, by driver" }).getByRole("link", { name: /^Past year/ }).click();
+  await expect(view).toHaveAttribute("data-window", "w250");
+  await expect(none).not.toHaveAttribute("open");
   expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
   await noSideScroll(page);
   await expectNoA11yViolations(page);

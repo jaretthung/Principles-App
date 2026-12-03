@@ -168,6 +168,27 @@ describe("the page", () => {
     expect(text(row)).toContain(`${pt < 0 ? "−" : "+"}${Math.abs(pt).toFixed(3)}%`);
   });
 
+  it("too few sessions for the window: the head line says so and there are no groups at all", async () => {
+    const y10 = v4.driver_moves!.y10!;
+    const few = { ...v4, driver_moves: { ...v4.driver_moves, y10: { ...y10, typical: { ...y10.typical, w250: { value: null, n: 139, min_n: 150, too_few: true } } } } };
+    const view = (await page(few)).split('data-testid="by-driver"')[1]!.split('data-testid="sensitivities"')[0]!;
+    expect(text(view)).toContain("too few sessions (139 sessions, 150 needed)");
+    for (const id of ["driver-table", "driver-none", "driver-key"]) expect(view).not.toContain(`data-testid="${id}"`);
+    // Every fund too few, whatever the typical move: the same.
+    const allFew = { ...v4, funds: v4.funds.map((f) => ({ ...f, sens: { ...f.sens, w250: { ...f.sens!.w250, y10: { beta: null, r2: null, n: 139, too_few: true } } } })) } as IndustryBoard;
+    expect((await page(allFew)).split('data-testid="by-driver"')[1]!.split('data-testid="sensitivities"')[0]).not.toContain('data-testid="driver-table"');
+    // The other window still has its groups.
+    expect((await page(few, { window: "60" })).split('data-testid="by-driver"')[1]).toContain('data-testid="driver-table"');
+  });
+
+  it("no tally on the groups: only the hidden list's bare length on its fold", async () => {
+    const view = text((await page(v4, { driver: "oil" })).split('data-testid="by-driver"')[1]!.split('data-testid="sensitivities"')[0]!);
+    const g = driverGroups(v4, "oil", "w250");
+    expect(view).toContain(`No detectable link over this window: ${g.none.length} funds`);
+    expect(view).not.toMatch(/\d+ of \d+|%\s*of|percent/i);
+    expect(view).not.toMatch(/Tended to (rise|fall) with it:? *\d/);
+  });
+
   it("the driver asked for is the one shown; anything else is the 10-year yield", async () => {
     expect(await page(v4, { driver: "credit" })).toContain('data-driver="credit"');
     expect(text(await page(v4, { driver: "credit" }))).toContain(v4.driver_moves!.credit!.label);
