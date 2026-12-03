@@ -11,6 +11,7 @@ import { ScrollBox } from "@/components/ScrollBox";
 import { section, type Section } from "./Ctx";
 import { curveSourceText, lateClosesText, recoveredText } from "@/lib/provenance";
 import { Glance } from "./Glance";
+import { UNKNOWN_RELEASE, releaseName } from "@/lib/principles";
 
 /**
  * Background for the cards: ten sections, the day at a glance first, each
@@ -249,6 +250,16 @@ function EventItem({ e, withDate }: { e: CalendarEvent; withDate?: boolean }) {
   );
 }
 
+
+/**
+ * A reaction table's caption: prices after the release, measured, never "how prices reacted to" it, which reads as
+ * the cause before the reader has called the day. The release by its reader name, never its key (lib/principles.ts).
+ */
+function pricesAfter(key: string): string {
+  const name = releaseName(key, null);
+  return name === UNKNOWN_RELEASE ? "Prices after a release" : `Prices after the ${name} release`;
+}
+
 function Events({ pack }: { pack: DataPack }): Section {
   const today = pack.events_today ?? [];
   const rx = pack.reactions ?? [];
@@ -266,9 +277,9 @@ function Events({ pack }: { pack: DataPack }): Section {
         <ul className="plain-list events">{today.map((e, i) => <EventItem key={i} e={e} />)}</ul>
       )}
       {[...byEvent].map(([key, rows]) => (
-        <Scroll key={key} label={`How prices reacted to ${key}`}>
+        <Scroll key={key} label={pricesAfter(key)}>
           <table>
-            <caption>How prices reacted to {key}</caption>
+            <caption>{pricesAfter(key)}</caption>
             <thead>
               <tr>
                 <th scope="col">Ticker</th>

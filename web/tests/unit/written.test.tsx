@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  CAUSE_TYPES, CAUSE_TYPE_TEXT, GIST_MAX, KNOWN_VERSIONS, RELATIONS, RELATION_TEXT, checkWritten, citedSource, sourceDate,
+  CAUSE_TYPES, CAUSE_TYPE_TEXT, GIST_MAX, KNOWN_VERSIONS, RELATIONS, RELATION_TEXT, checkWritten, citedSource, sourceDate, writtenByCode,
   type Rendered, type Segment, type WrittenCard, type WrittenRow,
 } from "@/lib/written";
 import { Segments } from "@/components/Segments";
@@ -189,7 +189,7 @@ describe("the written brief on the page", () => {
   it("tops the day with the headline and summary", () => {
     const out = html(<BriefTop brief={r} date="2024-10-11" />);
     const plain = (segs: Segment[]) => segs.map((x) => x.text).join("");
-    expect(out).toContain('<h2 id="brief-headline" class="brief__headline">');
+    expect(out).toContain('<h2 id="brief-headline" class="brief__headline" tabindex="-1">');
     expect(textOf(out).replace(/&#x27;/g, "'")).toContain(plain(r.headline));
     expect(textOf(out).replace(/&#x27;/g, "'")).toContain(plain(r.summary));
     // What drove the day comes after the summary.
@@ -454,11 +454,15 @@ describe("who wrote the brief", () => {
     ["failed", "Written by code, without the model, because the model’s draft failed the checks."],
     ["guard", "Written by code, without the model, because a spending or safety limit stopped the model."],
     ["something new", "Written by code, without the model."],
-    [null, "Written by code, without the model."],
   ])("labels a code-written brief above its headline (%s)", (reason, text) => {
     const out = html(<BriefTop brief={{ ...r, written_by: "code", fallback_reason: reason }} date="2024-10-11" />);
     expect(out).toContain(`<p class="brief__by-code" data-testid="written-by-code">${text}</p>`);
     expect(out.indexOf("written-by-code")).toBeLessThan(out.indexOf(`id="brief-headline"`));
+  });
+  // No reason: code wrote it by design (a day with no cards, from pack facts), not in the model's place.
+  it.each([[null], [""], [undefined]])("says nothing when code wrote it by design (reason %o)", (reason) => {
+    expect(writtenByCode({ written_by: "code", fallback_reason: reason })).toBeNull();
+    expect(html(<BriefTop brief={{ ...r, written_by: "code", fallback_reason: reason }} date="2024-10-11" />)).not.toContain("written-by-code");
   });
 });
 

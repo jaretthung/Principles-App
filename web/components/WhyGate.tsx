@@ -1,31 +1,42 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { CALL_RECORDED, REVEALED, markLive, revealedOn, reveal } from "@/lib/hide-why";
+import { CALL_RECORDED, DAY_KEY, REVEALED, cardsLeft, dayOpenOn, markLive, revealedOn, reveal } from "@/lib/hide-why";
 
 /**
  * What the bar offers while the explanation is hidden:
  *  - "record": a call can be saved here, so both ways forward are equal buttons;
  *  - "decide": it can't (synthetic copy, an invited reader, a card with no single fund or stock),
  *    so the reader decides in their head, then shows it;
- *  - "day": the day's own cause, at the top of the day, where there is no call to make.
+ *  - "day": the day's own story (or only its cause, when code wrote the rest from pack facts), at the top of the day;
+ *  - "event": in an event's panel, why it mattered and how today's moves fit its chain, which wait with the day's story.
  */
-export type GateBar = "record" | "decide" | "day";
+export type GateBar = "record" | "decide" | "day" | "event";
 
 const SHOW = "Show the explanation";
 
 /**
  * Holds an explanation back while practice mode is on (html[data-hide-why];
- * see lib/hide-why.ts). It opens, and stays open in this browser, once a call
- * is recorded on that card (which also opens the day's own cause), or on
- * request. CSS does the hiding with display:none, so hidden text is out of the
- * accessibility tree too, and a page without JavaScript shows everything.
+ * see lib/hide-why.ts). A card's opens, and stays open in this browser, once a
+ * call is recorded on that card, or on request. The day's own story (DAY_KEY)
+ * opens on request, or once every card of the day (`dayCards`) is open; its bar
+ * says how many are not. CSS does the hiding with display:none, so hidden text
+ * is out of the accessibility tree too, and a page without JavaScript shows
+ * everything.
  *
  * When the reader opens it, focus moves to `focusId` (the "Why it moved"
  * heading), so they land on the answer they asked for.
  */
-export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true, children }: {
+export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true, dayCards = [], holds = "story", className, children }: {
   date: string;
   revealKey: string;
+  /** The day's card ids, for the day's own story (DAY_KEY): it opens once all of them are open. */
+  dayCards?: readonly string[];
+  /**
+   * What the bar says it holds back. The day bar: the whole story, or (code wrote the rest from pack facts) only its
+   * cause. The event bar: why it mattered and the chain, or (no written words on it) only the chain.
+   */
+  holds?: "story" | "cause" | "why" | "chain";
+  className?: string;
   /** Which bar to show; none for a later part of the same explanation, hidden quietly with the first. */
   bar?: GateBar;
   /** The heading to move focus to when the reader opens it. */
@@ -37,14 +48,20 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const isDay = revealKey === DAY_KEY;
+  // The server renders every card as still to open; the head script and this effect say how many really are.
+  const [left, setLeft] = useState(dayCards.length);
   const wasOpen = useRef<boolean | null>(null);
   // Set when the reader opens it here; the move happens once the open state is on screen (the effect below).
   const goThere = useRef(false);
+  const cardsKey = dayCards.join(" ");
   useEffect(() => {
     // From here on the page's code answers the buttons; the head script stands down (lib/hide-why.ts).
     markLive();
+    const cards = cardsKey ? cardsKey.split(" ") : [];
     const check = () => {
-      const now = revealedOn(date).has(revealKey);
+      const now = isDay ? dayOpenOn(date, cards) : revealedOn(date).has(revealKey);
+      if (isDay) setLeft(cardsLeft(date, cards));
       // Opened by the reader on this page (not already open when it loaded), while it was hidden: go to it.
       if (now && wasOpen.current === false && focusId && document.documentElement.hasAttribute("data-hide-why")) goThere.current = true;
       wasOpen.current = now;
@@ -54,7 +71,7 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
     window.addEventListener(CALL_RECORDED, check);
     window.addEventListener(REVEALED, check);
     return () => { window.removeEventListener(CALL_RECORDED, check); window.removeEventListener(REVEALED, check); };
-  }, [date, revealKey, focusId]);
+  }, [date, revealKey, focusId, isDay, cardsKey]);
   // After the commit that shows it: a hidden heading can't take focus, and an update made from another effect (a
   // saved call) can commit after the next frame, so this waits for the render rather than for a frame.
   useEffect(() => {
@@ -76,8 +93,19 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
     call?.querySelector<HTMLElement>("input:not([type=hidden]):not(:disabled), select:not(:disabled)")?.focus({ preventScroll: true });
   };
 
+  // The derived rule, as a fact the reader can check: how many of the day's cards are still to open.
+  const count = isDay && dayCards.length > 0 && (bar === "day" || bar === "event") ? (
+    <p className="why-gate__left" data-testid="why-left">
+      {/* Text the head script may set before the page's code runs (lib/hide-why.ts), so no hydration warning. */}
+      <span data-why-left="" suppressHydrationWarning>{left}</span> of {dayCards.length} {dayCards.length === 1 ? "card" : "cards"} still
+      to {canCall ? "call or show" : "show"}.
+    </p>
+  ) : null;
+  const until = canCall ? "until you have called or shown every card, or choose to show it" : "until you have shown every card, or choose to show it";
+
   return (
-    <div className="why-gate" data-open={open ? "" : undefined} data-why-date={date} data-why-key={revealKey} data-testid={bar ? "why-gate" : "why-gate-more"}>
+    <div className={className ? `why-gate ${className}` : "why-gate"} data-open={open ? "" : undefined} data-why-date={date} data-why-key={revealKey}
+      data-testid={bar ? "why-gate" : "why-gate-more"}>
       {bar && (
         <div className="why-gate__bar" data-bar={bar} data-testid="why-bar">
           {bar === "record" && (
@@ -94,9 +122,19 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
           )}
           {bar === "day" && (
             <>
-              <p>{canCall
-                ? "Practice mode: the day’s cause stays hidden until you make a call on a card, or choose to show it."
-                : "Practice mode: the day’s cause stays hidden until you choose to show it."}</p>
+              <p>Practice mode: the day’s {holds === "cause" ? "cause" : "story"} stays hidden {until}.</p>
+              {count}
+              {show}
+            </>
+          )}
+          {bar === "event" && (
+            <>
+              <p>
+                {holds === "why"
+                  ? <>Practice mode: why it mattered, and how today’s moves fit its usual chain, stay hidden with the day’s story {until}.</>
+                  : <>Practice mode: how today’s moves fit its usual chain stays hidden with the day’s story {until}.</>}
+              </p>
+              {count}
               {show}
             </>
           )}
@@ -150,20 +188,27 @@ export function PrinciplesGate({ date, revealKey, count, focusId, children }: {
   );
 }
 
-/** Marks the day's tiles whose explanation is open, so their written title and one-line cause show again. */
-export function RevealedTiles({ date }: { date: string }) {
+/**
+ * Marks the day's cards whose explanation is open (the tile, and the panel when open), so their written title,
+ * one-line cause and written "The move" show again; and the day itself (data-day-open) once its story is open, for
+ * the parts held back with it outside a gate (an event's sources cited only by why it mattered).
+ */
+export function RevealedTiles({ date, cards }: { date: string; cards: readonly string[] }) {
+  const cardsKey = cards.join(" ");
   useEffect(() => {
+    const ids = cardsKey ? cardsKey.split(" ") : [];
     const mark = () => {
       const open = revealedOn(date);
-      for (const t of document.querySelectorAll<HTMLElement>("article.tile[data-card-id]")) {
+      for (const t of document.querySelectorAll<HTMLElement>("article[data-card-id]")) {
         t.toggleAttribute("data-revealed", open.has(t.dataset.cardId ?? ""));
       }
+      document.querySelector<HTMLElement>("[data-day]")?.toggleAttribute("data-day-open", dayOpenOn(date, ids));
     };
     mark();
     window.addEventListener(CALL_RECORDED, mark);
     window.addEventListener(REVEALED, mark);
     return () => { window.removeEventListener(CALL_RECORDED, mark); window.removeEventListener(REVEALED, mark); };
-  }, [date]);
+  }, [date, cardsKey]);
   return null;
 }
 

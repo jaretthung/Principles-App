@@ -17,6 +17,8 @@ const withStrip = (date: string) => !!(packs.briefs.find((b) => b.date === date)
 /** The no-display sample (MCA_PACK_SAMPLE=no_display, playwright.config.ts): the latest day as every day stored
  * before 2026-12-02 looks: no Markets today, and the key numbers as the compact row under the withheld notice. */
 const NO_DISPLAY = "http://localhost:3108";
+/** Briefs that name causes (MCA_WRITTEN_SAMPLE=causes, playwright.config.ts), each on its own pack. */
+const CAUSES = "http://localhost:3113";
 const PAGES = [
   { path: "/", date: packs.briefs[0]!.date, card: false, strip: withStrip(packs.briefs[0]!.date) },
   { path: "/days/2023-12-19", date: "2023-12-19", card: false, strip: withStrip("2023-12-19") },
@@ -25,6 +27,10 @@ const PAGES = [
   { path: "/days/2024-07-16", date: "2024-07-16", card: false, strip: withStrip("2024-07-16") },
   // An older pack: key numbers, no strip.
   { path: `${NO_DISPLAY}/days/2024-12-03`, date: "2024-12-03", card: false, strip: false },
+  // Briefs whose story names a cause (MCA_WRITTEN_SAMPLE=causes): with practice on the whole story waits behind one
+  // bar, and the older pack's story, shown beside the key numbers, falls back to stacked while it waits.
+  { path: `${CAUSES}/days/2023-12-19`, date: "2023-12-19", card: false, strip: true },
+  { path: `${CAUSES}/days/2024-12-03`, date: "2024-12-03", card: false, strip: false },
 ];
 
 async function expectDayPage(page: Page, status: number | undefined, p: (typeof PAGES)[number]) {

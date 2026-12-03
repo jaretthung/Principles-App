@@ -76,6 +76,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
 
   const shown = written.state === "shown";
   const hasCards = pack.cards.length > 0;
+  // The day's cards, for practice mode's day gate: the story opens once every one of them is open.
+  const ids = pack.cards.map(cardId);
   const hasEvents = (pack.events_today ?? []).length > 0 || (pack.reactions ?? []).length > 0;
   // Held-back tickers by name: the run's held_back_names, then the pack's display names, else the ticker.
   const heldNames = heldBackNameMap(pack as { held_back_names?: unknown; display?: unknown });
@@ -109,7 +111,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const openRef = refParam ? sections.find((s) => s.id === refParam) : undefined;
 
   const nav = [
-    shown ? { href: "#brief-headline", label: "Story" } : null,
+    shown ? { href: "#brief", label: "Story" } : null,
     explainers && explainers.items.length > 0 ? { href: "#events-title", label: "Events today" } : null,
     { href: "#cards-title", label: "Flags" },
     { href: `${dayHref}?ref=glance`, label: "Market" },
@@ -120,9 +122,9 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // Reading order: what happened, then why, then how sure, then the reference.
   return (
     // data-day: the head script opens this day's revealed tiles even before (or without) the page's code.
-    <div className="day" data-day={date}>
+    <div className="day" data-day={date} data-day-cards={hasCards ? JSON.stringify(ids) : undefined}>
       <PanelLinks />
-      <RevealedTiles date={date} />
+      <RevealedTiles date={date} cards={ids} />
       {/* At the front door the nav's Days tab is the way to the list; a crumb there would repeat it. */}
       {at !== "/" && <p className="crumb"><Link href="/days">All trading days</Link></p>}
 
@@ -155,6 +157,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
             date={date}
             brief={written.brief}
             canCall={canCall}
+            dayCards={ids}
             jump={hasCards ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to today’s rarest moves" : "Go to the flagged events" } : undefined}
           />
         )}
@@ -206,7 +209,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
         </div>
       </div>
 
-      {shown && <BriefEnd brief={written.brief} />}
+      {shown && <BriefEnd brief={written.brief} date={date} dayCards={ids} />}
 
       <ReferenceBand sections={sections} date={date} at={at} />
 
@@ -239,7 +242,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
         <DetailPanel key={`event-${openEvent.id}`} closeHref={dayHref} returnTo={`event-${openEvent.id}`}
           label={`Event ${explainers.items.indexOf(openEvent) + 1} of ${explainers.items.length}`}>
           <EventDetail e={openEvent} section={explainers} reading={readings.get(openEvent.id)}
-            sources={shown ? written.brief.sources : []} />
+            sources={shown ? written.brief.sources : []} date={date} dayCards={ids} canCall={canCall} />
         </DetailPanel>
       )}
       {openRef && (

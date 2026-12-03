@@ -297,7 +297,9 @@ describe("context sections", () => {
     expect(html).toContain('href="https://fred.stlouisfed.org/x"');
     expect(html).not.toContain("javascript:");
     expect(html).toContain("Time not given");
-    expect(html).toContain("How prices reacted to CPI");
+    // Prices after the release, by its reader name; never "how prices reacted to" it, nor its raw key.
+    expect(html).toContain("<caption>Prices after the Consumer prices (CPI) release</caption>");
+    expect(html).not.toContain("reacted");
     expect(html).toContain(`${MINUS}0.40%`);
     expect(html).toContain("May 8, 2024, 14:00 ET");
     expect(html).toContain("FOMC statement");

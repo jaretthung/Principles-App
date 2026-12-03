@@ -15,6 +15,7 @@ import { defineConfig, devices } from "@playwright/test";
 //   3110  fixtures, the same day with the board that could not look (release_links null)
 //   3111  fixtures, the principles page with the build session's links board (made-up cards and releases)
 //   3112  fixtures, the same with the board that could not build its links (card_links and release_links null)
+//   3113  fixtures, with briefs whose text names causes (rendered-briefs-causes.json): practice mode's day gate
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -28,6 +29,7 @@ const EVENTS_DAY = 3109;
 const EVENTS_LINKS_ERROR = 3110;
 const LIBRARY_LINKS = 3111;
 const LIBRARY_LINKS_ERROR = 3112;
+const CAUSES = 3113;
 const MOCK = 54399;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
@@ -38,7 +40,8 @@ const V5_SPEC = /brief-v5\.spec\.ts/;
 const SAMPLES_SPEC = /strip-samples\.spec\.ts/;
 const EVENTS_SPEC = /events-day\.spec\.ts/;
 const LINKS_SPEC = /principles-links\.spec\.ts/;
-const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC];
+const CAUSES_SPEC = /practice-coverage\.spec\.ts/;
+const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC];
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -69,6 +72,9 @@ export default defineConfig({
     // principles-links.spec.ts names its two servers itself.
     { name: "links-desktop", testMatch: LINKS_SPEC, use: desktop },
     { name: "links-320", testMatch: LINKS_SPEC, use: narrow },
+    // practice-coverage.spec.ts names its servers itself (the causes briefs, and the plain fixtures for practice off).
+    { name: "causes-desktop", testMatch: CAUSES_SPEC, use: desktop },
+    { name: "causes-320", testMatch: CAUSES_SPEC, use: narrow },
   ],
   // Started in order: the first builds the app, the others reuse that build.
   webServer: [
@@ -105,7 +111,7 @@ export default defineConfig({
     },
     ...([
       [WITHHELD_RENDER, "render_problems"], [WITHHELD_VALIDATOR, "validator_errors"],
-      [V5_ORDINARY, "v5_ordinary"], [V5_GUARD, "v5_guard"],
+      [V5_ORDINARY, "v5_ordinary"], [V5_GUARD, "v5_guard"], [CAUSES, "causes"],
     ] as const).map(([port, sample]) => ({
       command: `npx next start -p ${port}`,
       url: `http://localhost:${port}/days`,
