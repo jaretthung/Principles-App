@@ -62,6 +62,8 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "INDUSTRIES_OUT", tmp_path / "industries.json")
     monkeypatch.setattr(mod, "INDUSTRIES_V4_OUT", tmp_path / "industries-v4.json")
     monkeypatch.setattr(mod, "STALE_MISSING_OUT", tmp_path / "briefs-glance-stale-missing.json")
+    monkeypatch.setattr(mod, "SPANS_OUT", tmp_path / "briefs-glance-spans-synthetic.json")
+    monkeypatch.setattr(mod, "INDUSTRIES_SPANS_OUT", tmp_path / "industries-spans-synthetic.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_OUT", tmp_path / "library-links-synthetic.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_ERROR_OUT", tmp_path / "library-links-error-synthetic.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_SIDES_OUT", tmp_path / "library-links-sides-synthetic.json")
@@ -94,6 +96,11 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     _check_stale_missing(json.loads((FIXTURE.parent / "briefs-glance-stale-missing.json").read_text()),
                          json.loads((tmp_path / "briefs-glance-stale-missing.json").read_text()),
                          json.loads(FIXTURE.read_text()))
+    _check_spans(json.loads((FIXTURE.parent / "briefs-glance-spans-synthetic.json").read_text()),
+                 json.loads((tmp_path / "briefs-glance-spans-synthetic.json").read_text()),
+                 json.loads((FIXTURE.parent / "industries-spans-synthetic.json").read_text()),
+                 json.loads((tmp_path / "industries-spans-synthetic.json").read_text()),
+                 json.loads(FIXTURE.read_text()))
     _check_library_links(json.loads((FIXTURE.parent / "library-links-synthetic.json").read_text()),
                          json.loads((tmp_path / "library-links-synthetic.json").read_text()))
     _check_library_links_error(json.loads((FIXTURE.parent / "library-links-error-synthetic.json").read_text()),
@@ -279,6 +286,39 @@ def _check_stale_missing(committed, fresh, briefs):
     _mask_hashes(fresh)
     diffs = same_up_to_float_noise(committed, fresh)
     assert not diffs, f"web/fixtures/briefs-glance-stale-missing.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+
+
+def _check_spans(committed, fresh, board, fresh_board, briefs):
+    """web/fixtures/briefs-glance-spans-synthetic.json and industries-spans-synthetic.json: current, the latest
+    fixture day with no 10-year yield the session before, so exactly DGS10 and 2s10s cover 2 sessions with the
+    reason and caveat and every other dated row 1; the board built from that pack carries the same on y10
+    (the planner, 2026-12-03)."""
+    from mca import display
+
+    row = committed["briefs"][0]
+    latest = max(briefs["briefs"], key=lambda b: b["date"])
+    assert row["date"] == latest["date"] and HASH.match(row["pack_hash"]) and row["pack_hash"] != latest["pack_hash"]
+    rows = {r["id"]: r for r in row["data_pack"]["display"]["glance"]["rows"]}
+    assert sorted(i for i, r in rows.items() if r["spans"] != 1) == ["2s10s", "DGS10"]
+    gap = "covers 2 sessions: no 10-year Treasury yield is stored for "
+    for i in ("DGS10", "2s10s"):
+        r = rows[i]
+        assert (r["spans"], r["observed"], r["stale"]) == (2, row["date"], False)
+        assert r["spans_reason"].startswith(gap) and r["spans_caveat"] == display.SPANS_CAVEAT.format(n=2)
+    assert rows["DGS2"]["spans"] == 1
+    assert not {"spans_reason", "spans_caveat"} & set(rows["DGS2"])
+    b = board["industry_board"][0]
+    assert (b["date"], b["pack_hash"], b["version"]) == (row["date"], row["pack_hash"], "industries/4")
+    keys = ("spans", "spans_reason", "spans_caveat")
+    for entry in (b["board"]["drivers_today"]["y10"], b["board"]["driver_moves"]["y10"]):
+        assert {k: entry[k] for k in keys} == {k: rows["DGS10"][k] for k in keys}
+    assert all(x["spans"] == 1 for d, x in b["board"]["driver_moves"].items() if d != "y10")
+    for name, mine, theirs in (("briefs-glance-spans-synthetic.json", committed, fresh),
+                               ("industries-spans-synthetic.json", board, fresh_board)):
+        _mask_hashes(mine)
+        _mask_hashes(theirs)
+        diffs = same_up_to_float_noise(mine, theirs)
+        assert not diffs, f"web/fixtures/{name} is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
 
 
 def test_the_no_display_sample_is_a_stripped_day_with_its_own_hash():

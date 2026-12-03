@@ -75,6 +75,13 @@ INDUSTRIES_V4_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "industri
 # missing rows as they happen live (the planner, 2026-12-03). Regenerated with the others.
 STALE_MISSING_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "briefs-glance-stale-missing.json"
 STALE_ID, MISSING_ID = "DGS10", "RSP"
+# The latest fixture day rerun on a panel without the 10-year yield for the session before it: that day's DGS10 and
+# 2s10s changes cover two sessions (spans 2, with spans_reason and spans_caveat), DGS2's one; and the industries/4
+# board built from that pack's glance strip, whose y10 driver carries the same (the planner, 2026-12-03). Regenerated
+# with the others; no other fixture changes.
+SPANS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "briefs-glance-spans-synthetic.json"
+INDUSTRIES_SPANS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "industries-spans-synthetic.json"
+SPANS_ID = "DGS10"
 # Hand-written brief_retimes rows (the front end's): each row retimed against its day's pack carries that day's
 # current pack_hash, which moves whenever the pack does, so it is rewritten here and never by hand.
 RETIMES = Path(__file__).resolve().parents[1] / "fixtures" / "brief-retimes.json"
@@ -429,6 +436,51 @@ def stale_missing_example(panel, plants, latest: str) -> dict:
             "briefs": [row]}
 
 
+def spans_example(panel, plants, latest: str) -> dict:
+    """The latest fixture day rerun on the panel without the session before it's DGS10 value, so the whole pack is
+    consistent with it: the glance strip's DGS10 and 2s10s changes run from two sessions back to the day (spans 2,
+    with the reason naming the session with no 10-year yield, and the caveat), DGS2's covers one session."""
+    from dataclasses import replace
+
+    import pandas as pd
+
+    days = [str(pd.Timestamp(d).date()) for d in sample.fixture_days(plants)]
+    i = days.index(latest)
+    day = pd.Timestamp(latest)
+    gap = panel.dates[panel.dates.get_loc(day) - 1]
+    macro = panel.macro.copy()
+    macro.loc[gap, SPANS_ID] = float("nan")
+    row = brief_row(replace(panel, macro=macro), sample.fixture_days(plants)[i], i)
+    return {"synthetic": True,
+            "note": (f"Synthetic market. The fixture day {latest} rerun with no {SPANS_ID} value for the session "
+                     f"before it ({gap.date()}), by web/scripts/make_fixtures.py. The glance strip's {SPANS_ID} and "
+                     f"2s10s changes run from {panel.dates[panel.dates.get_loc(day) - 2].date()} to {latest}, so they "
+                     f"cover 2 sessions (spans 2, with spans_reason and spans_caveat); DGS2 and every other dated row "
+                     f"cover 1. The rest of the pack is computed on the same altered panel. Nothing here describes "
+                     f"real markets."),
+            "briefs": [row]}
+
+
+def industries_spans_example(spans: dict) -> dict:
+    """The industries/4 board for the spans sample's day and pack, built as the nightly boards step builds it (the
+    pack's display.glance for drivers_today), on the synthetic industry market: drivers_today.y10 and
+    driver_moves.y10 carry spans 2 with its reason and caveat."""
+    import pandas as pd
+
+    from mca import industries
+    from mca.library_sample import board_panel
+
+    row = spans["briefs"][0]
+    day = pd.Timestamp(row["date"])
+    board = industries.board(board_panel(), day, row["pack_hash"], glance=row["data_pack"]["display"]["glance"])
+    return {"synthetic": True,
+            "note": (f"Synthetic market. The industries/4 board for briefs-glance-spans-synthetic.json's day and "
+                     f"pack, by web/scripts/make_fixtures.py: the y10 driver's change covers 2 sessions. Nothing here "
+                     f"describes real markets."),
+            "industry_board": [{"date": row["date"], "pack_hash": row["pack_hash"], "version": board["version"],
+                                "board": clean(board), "computed_at": f"{row['date']}T22:41:09Z"}]}
+
+
 def main() -> None:
     # The analyst's sample days, with the same synthetic 5-minute timing attached as
     # mca.brief.sample._packs, so each pack equals the one its sample brief was rendered
@@ -460,6 +512,10 @@ def main() -> None:
     INDUSTRIES_V4_OUT.write_text(json.dumps(industries_example(rows[0], v4=True), indent=1, ensure_ascii=False,
                                             allow_nan=False) + "\n")
     STALE_MISSING_OUT.write_text(json.dumps(stale_missing_example(panel, plants, rows[0]["date"]), indent=1) + "\n")
+    spans = spans_example(panel, plants, rows[0]["date"])
+    SPANS_OUT.write_text(json.dumps(spans, indent=1) + "\n")
+    INDUSTRIES_SPANS_OUT.write_text(json.dumps(industries_spans_example(spans), indent=1, ensure_ascii=False,
+                                               allow_nan=False) + "\n")
     RETIMES.write_text(retimes_following(RETIMES.read_text(), {r["date"]: r["pack_hash"] for r in rows}))
     for r in rows:
         ch = r["data_pack"]["chance"]
