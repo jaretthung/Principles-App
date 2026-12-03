@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { A11Y_TAGS } from "./a11y";
 
 // The analyst's brief-draft/5 sample (web/fixtures/rendered-briefs-v5.json): the writer's words on the
 // day's events, with the consensus, guidance and Fed tone code accepted. Each case is served on its own
@@ -16,7 +17,7 @@ async function settle(page: Page) {
 
 async function expectNoA11yViolations(page: Page) {
   await settle(page);
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 

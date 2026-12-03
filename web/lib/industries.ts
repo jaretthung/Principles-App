@@ -38,8 +38,10 @@ export interface IndustryBoard {
   funds: Fund[];
   ratios: Ratio[];
   units: Record<string, string>;
-  missing?: ({ ticker: string; reason: string } | { ratio: string; reason: string })[] | null;
+  /** From industries/2, also a driver with nothing usable tonight (its `drivers_today` entry is then all null). */
+  missing?: BoardMissing[] | null;
 }
+export type BoardMissing = { ticker: string; reason: string } | { ratio: string; reason: string } | { driver: string; reason: string };
 
 export const RETURN_HEAD: Record<ReturnKey, string> = { d1: "1 day", d5: "5 days", d20: "20 days", ytd: "Year to date" };
 export const WINDOW_TEXT: Record<Window, string> = { w250: "Past year (250 sessions)", w60: "Past 60 sessions" };
@@ -148,8 +150,10 @@ export function industryBoardProblem(b: unknown): string | null {
   for (const [i, r] of (b.ratios as unknown[]).entries()) {
     if (!isObj(r) || !isStr(r.id) || !isStr(r.label)) return `ratios[${i}] has no id or label`;
   }
+  // Checks only what the page uses. A newer board (industries/2) adds keys the page does not read yet: they are
+  // ignored, never a reason to call the whole board unavailable.
   for (const [i, m] of ((b.missing as unknown[] | undefined) ?? []).entries()) {
-    if (!isObj(m) || typeof m.reason !== "string" || !(isStr(m.ticker) || isStr(m.ratio))) return `missing[${i}] is malformed`;
+    if (!isObj(m) || typeof m.reason !== "string" || !(isStr(m.ticker) || isStr(m.ratio) || isStr(m.driver))) return `missing[${i}] is malformed`;
   }
   return null;
 }
@@ -170,6 +174,13 @@ export function fieldText(field: string): string {
   if (m) return `${m[1] === "rel_spy" ? "Against the S&P 500, " : ""}${RETURN_HEAD[m[2] as ReturnKey].toLowerCase()}`;
   return field;
 }
+
+/**
+ * The board-level missing items the page lists: a fund or a ratio it would have shown. A driver's entry is left
+ * out: it is about today's move of that driver, which the page does not show yet.
+ */
+export const listedMissing = (b: IndustryBoard) =>
+  (b.missing ?? []).filter((m): m is Exclude<BoardMissing, { driver: string }> => "ticker" in m || "ratio" in m);
 
 /** A board-level missing item in one line. */
 export function missingText(m: { ticker?: string; ratio?: string; reason: string }): string {

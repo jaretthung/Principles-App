@@ -11,8 +11,10 @@ import {
  * moves are shown here once: every event on the day shares them, so they
  * never sit under one event.
  */
-export function EventsBand({ section, date, readings }: {
+export function EventsBand({ section, date, at, readings }: {
   section: EventExplainers; date: string;
+  /** The path the day is shown at (see eventHref). */
+  at?: string;
   /** Each event as read with the written brief (brief-draft/5), by id; the pack's own reading without one. */
   readings?: Map<string, EventReading>;
 }) {
@@ -37,7 +39,7 @@ export function EventsBand({ section, date, readings }: {
               : r.tone ? `tone, as the news read it: ${DIRECTION_WORDS[r.tone.direction]!.toLowerCase()}` : null;
             return (
               <li key={e.id} className="event-row" data-state={state} data-testid="event-row" data-event={e.id}>
-                <Link id={`event-${e.id}`} className="event-row__name" href={eventHref(date, e)} scroll={false} data-panel-link="">{e.name}</Link>
+                <Link id={`event-${e.id}`} className="event-row__name" href={eventHref(date, e, at)} scroll={false} data-panel-link="">{e.name}</Link>
                 <span className="event-row__when">
                   {e.when ?? "time not given"}
                   {state === "pending" && <>, reacts next session</>}

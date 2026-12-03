@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { configOrError } from "@/lib/config";
 import { listCalls } from "@/lib/calls-read";
 import { currentReader, isInvitedReader } from "@/lib/auth";
@@ -18,8 +17,7 @@ export default async function CallsPage() {
   const invited = isInvitedReader(await currentReader());
   const calls = invited ? [] : await listCalls();
   return (
-    <div className="calls">
-      <p className="crumb"><Link href="/days">All trading days</Link></p>
+    <div className="calls wide">
       <h1>Your calls</h1>
       <p className="lede">
         Each call starts at the first market close after you record it and is scored at the close its horizon later.

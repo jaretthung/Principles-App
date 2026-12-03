@@ -596,6 +596,40 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
 - `pctile_1y` is null when `n` < 200.
 - The page always shows the board-level `label`. Every sensitivity is co-movement, never cause.
 
+#### industries/2 (planner, 2026-12-02): what the page adds
+
+Rows written from this version on carry `"version": "industries/2"`. Rows already stored stay `industries/1`, since
+board rows are write-once, so the page treats every key below as optional and reads `version` to know which shape
+it has. Every `industries/1` number is computed as before; tests/golden/industries_v1_board.json pins that.
+
+- Per fund:
+  - `score: {d1|d5|d20: {z, percentile, n_history, n_as_extreme, history_since}}`: the pack's yardstick, the same
+    one as the glance strip, on that horizon's change. `percentile` is of the size of the change around its
+    median. d5 and d20 changes overlap, and `units.score` says so.
+  - `closes_60`: the close on each of the board's `sessions_60`, null where none.
+  - A fund with `basis_stale` set: that one flag covers both `ret` and `score` (both come from the same closes), so
+    the page greys both from it. There is no separate flag on `score`.
+- Each sensitivity adds:
+  - `se`: HC1, "assumes independent days".
+  - `typical_move`: the median absolute daily driver change on the same fitted days.
+  - `per_typical`: beta × typical_move, in %. It is for one driver alone, and these never add up across drivers.
+  - All three are null whenever beta is.
+- Each ratio adds:
+  - `levels_1y`: aligned to `sessions_250`.
+  - `read_as` and `also_moves_with`: authored text, never joined to a number.
+- Board level:
+  - `drivers_today.<driver>: {change, observed, stale}` for all four drivers: each driver's latest published daily
+    change, in the unit its beta is per (y10 in tens of bp). `observed` is the date the change is for; `stale` is
+    true when that is before the board's day. The values are the pack's `display.glance` rows (DGS10, USO, UUP,
+    HYG-IEF), so the board and the glance strip show the same move; a pack with no glance gets the same rows rebuilt
+    by the strip's code on the same panel. `change` is null only when nothing is usable; then `observed` and `stale`
+    are null too and `missing` gets `{"driver", "reason"}`, e.g. "no DGS10 value for <day> yet". Never "no change".
+  - `sessions_60` and `sessions_250`.
+  - `read_as_note`.
+  - `r2_negligible_below` (0.02): a display threshold. The page greys a sensitivity whose r2 is under it.
+  - `units` gains a sentence for each new key.
+- No implied move and no joint fit: nothing on the board combines drivers.
+
 ### Fixtures
 
 With the build, `web/scripts/make_fixtures.py` gains one `library_versions` list, one `library_board` and one

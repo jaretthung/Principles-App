@@ -22,7 +22,7 @@
   --up: #1f5c99;
   --down: #a14b00;
 
-  --font: "Source Sans 3 Variable", "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: var(--font-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* Type scale, ratio 1.25 from a 17px body. */
   --step--1: 0.875rem;
@@ -32,6 +32,16 @@
   --step-3: 1.953rem;
 
   --measure: 46rem;
+  /* Tables, tiles and boards use the frame's width; prose keeps about 65 characters. */
+  --frame: 76rem;
+  --prose: 65ch;
+
+  /* Type roles: each screen has one display line, then titles, body, labels and captions. */
+  --text-display: var(--step-3);
+  --text-title: var(--step-1);
+  --text-body: var(--step-0);
+  --text-label: var(--step--1);
+  --text-caption: var(--step--1);
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -57,6 +67,28 @@
     --up: #7fb3e6;
     --down: #f0a35e;
   }
+}
+
+/* The font's stand-in while it loads: Arial or a metric twin (Liberation Sans, Helvetica), scaled to Source
+   Sans 3's metrics (see app/fonts.ts); widths measured over a page of this app's text, per weight. Bold text gets the bold face by name: a regular face drawn bold would
+   be the wrong width, and the swap would move every heading. */
+@font-face {
+  font-family: "Source Sans Fallback";
+  font-weight: 100 549;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"), local("Helvetica");
+  ascent-override: 110.99%;
+  descent-override: 43.36%;
+  line-gap-override: 0%;
+  size-adjust: 92.25%;
+}
+@font-face {
+  font-family: "Source Sans Fallback";
+  font-weight: 550 900;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Helvetica Bold"), local("Helvetica-Bold");
+  ascent-override: 113.37%;
+  descent-override: 44.29%;
+  line-gap-override: 0%;
+  size-adjust: 90.32%;
 }
 
 *,
@@ -97,9 +129,10 @@ h3 {
   text-wrap: balance;
 }
 
-h1 { font-size: var(--step-3); letter-spacing: -0.01em; }
-h2 { font-size: var(--step-1); }
-h3 { font-size: var(--step-1); font-weight: 600; }
+/* Display, title, then a subhead one step under the title so the order reads at a glance. */
+h1 { font-size: var(--text-display); letter-spacing: -0.01em; }
+h2 { font-size: var(--text-title); }
+h3 { font-size: var(--text-body); font-weight: 650; }
 
 p { margin: 0; text-wrap: pretty; }
 
@@ -151,22 +184,78 @@ a:hover { text-decoration-thickness: 2px; }
   margin: 0 auto;
   padding-inline: var(--space-4);
 }
+/* One row on a wide screen: the name, the pages, the account. */
 .site-header__inner {
+  max-width: var(--frame);
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  padding-block: var(--space-3);
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  min-height: 3.5rem;
+  padding-block: var(--space-1);
 }
 .site-name {
   font-weight: 650;
   color: var(--ink);
   text-decoration: none;
+  white-space: nowrap;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
 }
+.site-header .account { margin-left: auto; }
+/* Fixture mode: a band under the header, never part of its row. */
 .synthetic-note {
-  font-size: var(--step--1);
+  max-width: var(--frame);
+  margin: 0 auto;
+  padding: 0 var(--space-4) var(--space-2);
+  font-size: var(--text-caption);
   color: var(--ink-2);
+}
+
+/* ---------- The pages ---------- */
+.site-nav__list { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--space-1); }
+.site-nav__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: var(--space-3);
+  font-size: var(--text-label);
+  font-weight: 600;
+  color: var(--ink-2);
+  text-decoration: none;
+  border-radius: 6px;
+}
+.site-nav__link:hover { color: var(--ink); background: var(--cell); }
+.site-nav__link[aria-current="page"] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--accent); border-radius: 6px 6px 0 0; }
+
+/* On a phone the same list is a tab bar at the foot of the screen, clear of the home indicator. */
+@media (max-width: 40rem) {
+  .site-nav {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 20;
+    background: var(--surface);
+    border-top: 1px solid var(--rule);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .site-nav__list { gap: 0; }
+  .site-nav__list > li { flex: 1 1 0; min-width: 0; }
+  .site-nav__link {
+    width: 100%;
+    justify-content: center;
+    min-height: 52px;
+    padding-inline: var(--space-1);
+    font-size: 0.8125rem;
+    text-align: center;
+    line-height: 1.15;
+    border-radius: 0;
+  }
+  .site-nav__link[aria-current="page"] { box-shadow: inset 0 3px 0 var(--accent); border-radius: 0; background: var(--cell); }
+  /* Room at the foot of every page for the bar: 52px links and its 1px rule. */
+  body.has-nav { padding-bottom: calc(53px + env(safe-area-inset-bottom)); }
+  /* A card open over the page covers the screen; the bar steps aside. */
+  html:has(dialog.detail[open]) .site-nav { display: none; }
+  .site-header .account__who { display: none; }
 }
 
 .page {
@@ -217,11 +306,13 @@ a:hover { text-decoration-thickness: 2px; }
   position: sticky;
   top: 0;
   z-index: 5;
-  margin-inline: calc(-1 * var(--space-4));
-  padding-inline: var(--space-4);
   background: var(--paper);
   border-bottom: 1px solid var(--rule);
   overflow-x: auto;
+}
+/* On a phone the bar runs to the screen's edges; on a wider screen its rule ends with the content. */
+@media (max-width: 40rem) {
+  .section-nav { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
 }
 .section-nav ul {
   display: flex;
@@ -366,6 +457,9 @@ details.by-check[open] > summary { margin-bottom: var(--space-2); }
 }
 .notice > * + * { margin-top: var(--space-2); }
 .notice ul { margin: 0; padding-left: 1.1rem; }
+/* The held-back box: each reason its own lead; the provider's own words small beside a stock with no close. */
+.dq__group > * + * { margin-top: var(--space-1); }
+.dq__reason { font-size: var(--text-caption); color: var(--ink-2); }
 
 /* ---------- Tables ---------- */
 
@@ -422,27 +516,36 @@ td.n { text-align: right; white-space: nowrap; }
 
 /* ---------- Day list ---------- */
 
+/* One segmented control: equal parts in one row that never wraps, so a font's arrival can't push it onto two. */
 .filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  max-width: 32rem;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-.filters a {
-  display: inline-block;
-  min-height: 44px;
-  padding: 0.6rem var(--space-4);
   border: 1px solid var(--rule-strong);
-  border-radius: 999px;
-  text-decoration: none;
-  color: var(--ink);
-  line-height: 1.4;
+  border-radius: 8px;
+  overflow: hidden;
 }
+.filters li + li { border-left: 1px solid var(--rule-strong); }
+.filters a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  text-decoration: none;
+  text-align: center;
+  color: var(--ink);
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.filters a:not([aria-current="page"]):hover { background: var(--cell); }
 .filters a[aria-current="page"] {
   background: var(--ink);
-  border-color: var(--ink);
   color: var(--paper);
 }
 
@@ -1230,7 +1333,45 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 /* ---------- The day page: wide, with tiles ---------- */
 
 /* The day page uses the width; prose keeps its measure. */
-.page:has(> .day) { max-width: 76rem; }
+.page:has(> .day), .page:has(> .wide) { max-width: var(--frame); }
+/* Prose on a wide page keeps its measure. */
+.wide .measure, .wide > p:not(.strip-key), .wide > .day-head, .wide > .tonight { max-width: var(--prose); }
+/* The list of days keeps the page's rhythm inside its wrapper. */
+.days-page > * + * { margin-top: var(--space-6); }
+
+/* A day's row: the S&P 500's move, its figure in one column of tabular numerals beside a long bar track (a fixed
+   scale reads best when the track is long), and the badge only when the move was rare. The table is capped so
+   the counts sit by the bar, not at the far edge. */
+.days-page table.days { max-width: 60rem; }
+.days__scale { display: block; font-weight: 400; color: var(--ink-2); font-size: var(--text-caption); }
+.days .spy { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.days .spy__line { display: inline-flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
+.days .spy__bar { display: block; width: 14rem; height: 12px; flex: none; }
+.spy__axis { stroke: var(--ink-2); stroke-width: 1; }
+.spy[data-dir="up"] .spy__fill { fill: var(--up); }
+.spy[data-dir="down"] .spy__fill { fill: var(--down); }
+.spy__break line { stroke: var(--paper); stroke-width: 2; }
+.spy__value { font-variant-numeric: tabular-nums; min-width: 4.4em; text-align: right; }
+.spy--none { color: var(--ink-2); }
+.days .spy__badge { white-space: nowrap; }
+.spy__approx { display: none; }
+.days .narrow-only { display: none; }
+@media (max-width: 40rem) {
+  .roomy-only { display: none; }
+  .days .narrow-only { display: block; margin-top: 2px; }
+  .days th[scope="row"] { font-weight: 400; }
+  .days__verdict { font-size: var(--text-label); }
+  .days__chance { font-size: var(--text-caption); color: var(--ink-2); white-space: nowrap; }
+  /* The figure over its bar, which takes the column's width; the badge shows "≈" for "About" to stay on one line. */
+  .days td.spy-col { width: 40%; }
+  .days .spy { display: flex; }
+  .days .spy__line { flex-direction: column; align-items: stretch; gap: 2px; width: 100%; }
+  .days .spy__value { min-width: 0; text-align: left; }
+  .days .spy__bar { width: 100%; max-width: 9rem; }
+  /* Off screen but still read: the same rule as .visually-hidden. */
+  .days .spy__about { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .days .spy__approx { display: inline; }
+}
 .day > * + * { margin-top: var(--space-6); }
 .day-head,
 .brief,
@@ -1447,8 +1588,6 @@ html:has(dialog.detail[open]) { overflow: hidden; }
 }
 .candidates li + li { margin-top: var(--space-2); }
 .candidates__label { font-style: italic; color: var(--ink); }
-/* The header lines up with the wider day page. */
-body:has(.day) .site-header__inner { max-width: 76rem; }
 
 /* ---------- Your call ---------- */
 .detail-card > .call { margin-top: var(--space-5); }
@@ -1512,7 +1651,6 @@ html[data-hide-why] .why-gate:not([data-open]) > .why-gate__bar {
 html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources) { display: none; }
 
 /* ---------- Your calls page ---------- */
-.site-nav__link { font-size: var(--step--1); font-weight: 600; }
 .calls > * + * { margin-top: var(--space-4); }
 .calls__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
 .call-row {
@@ -1531,7 +1669,6 @@ html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources)
 .call-row__facts dt { font-size: var(--step--1); color: var(--ink-2); }
 .call-row__facts dd { margin: 0; font-variant-numeric: tabular-nums; }
 .call-row__result--hit, .call-row__result--miss { font-weight: 650; }
-.site-header__end { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-5); }
 .calls__heading, .record h2 { font-size: var(--step-1); }
 .record > * + * { margin-top: var(--space-2); }
 .record__wait { color: var(--ink-2); }
@@ -1761,9 +1898,6 @@ html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources)
 }
 .event-table { width: 100%; }
 
-/* ---------- Site nav ---------- */
-.site-nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
-.site-nav__link[aria-current="page"] { color: var(--ink); text-decoration-thickness: 2px; }
 
 /* ---------- Principles library ---------- */
 .library > * + *,
@@ -1852,10 +1986,10 @@ html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources)
 .regimes__today { color: var(--accent); }
 
 /* ---------- Industries and commodities ---------- */
-.toggle { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--rule-strong); border-radius: 6px; overflow: hidden; }
+.toggle { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; max-width: 100%; border: 1px solid var(--rule-strong); border-radius: 6px; overflow: hidden; }
 .toggle__opt {
-  display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-4);
-  color: var(--ink); text-decoration: none; font-size: var(--step--1); font-weight: 600;
+  display: flex; align-items: center; justify-content: center; text-align: center; min-height: 44px; padding: var(--space-1) var(--space-4);
+  color: var(--ink); text-decoration: none; font-size: var(--text-label); font-weight: 600; line-height: 1.2;
 }
 .toggle__opt + .toggle__opt { border-left: 1px solid var(--rule-strong); }
 .toggle__opt[aria-current] { background: var(--ink); color: var(--surface); }
@@ -1903,3 +2037,17 @@ html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources)
 .not-yet__more summary { cursor: pointer; color: var(--accent); }
 .not-yet__more ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
 .not-yet__theme h3 { font-size: var(--step-0); margin: var(--space-4) 0 var(--space-2); color: var(--ink-2); }
+
+/* ---------- Target sizes (WCAG 2.2, 2.5.8) ----------
+   Every control is at least 24px; links in running text are exempt. The site's
+   pages and primary buttons are 44px (above). */
+.crumb a,
+.day-head__chance a,
+.brief__jump a,
+.sort,
+a.term {
+  display: inline-block;
+  min-height: 24px;
+  padding-block: 2px;
+}
+summary { min-height: 24px; }

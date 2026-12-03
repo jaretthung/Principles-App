@@ -16,12 +16,45 @@ cd web && npm ci
 npm run dev
 ```
 
-Open http://localhost:3000/days.
+Open http://localhost:3000. The front door (`/`) is the newest day itself.
+
+## The frame
+
+- **Site nav:** Today (`/`, the newest day), Days, Principles, Industries and,
+  for the owner, Your calls, with the page on screen marked. Today is marked
+  only at `/`; any day reached by its date, the newest included, is under Days.
+  The nav and the layout read nothing, so no page waits on them: the newest
+  date is read by `/` alone. At `/` the day's panels open at `/?card=…`,
+  `/?event=…` and `/?ref=…` and close back to `/`; other days are linked by
+  date. On a desktop it sits in
+  one row with the site name; on a phone it is a tab bar at the foot of the
+  screen, clear of the home indicator, and it steps aside while a card is open.
+- **Widths:** pages of tables and cards (the days, a day, Principles,
+  Industries, Your calls) use the wide frame (76rem); running text on them stays
+  at 65 characters a line.
+- **Targets:** every link and control is at least 24px tall; the nav, the
+  filters and the toggles are at least 44px.
+- **Font:** Source Sans 3 (Latin), served by the app and preloaded
+  (`app/fonts.ts`). If it is not there in the first moments of a visit, that
+  page stays in a stand-in scaled to the same widths and line heights ("Source
+  Sans Fallback" in `app/globals.css`) and the font is used from the next page
+  on, so its arrival never moves a line. The family is named `sourceSans3`, not
+  a word like `sans` that the system resolves to its own font.
 
 ## What it shows
 
 - **Trading days** (`/days`): every day with its verdict (quiet, busy, unusual),
-  how many moves were flagged, and how many chance alone would flag.
+  the S&P 500's move (SPY's row of the day's glance, picked by ticker: the true
+  figure beside a signed bar on one fixed scale, a 3% move filling its half,
+  stated once in the column header; a bigger move fills its half and ends in a
+  break mark; the shared rarity badge only when the move was about 1 in 10 days
+  or rarer; a dash when the pack has no SPY), how many moves were flagged, and
+  how many chance alone would flag. On a phone the verdict sits under the date,
+  "by chance" under the flags, and the badge shows "≈" in place of "About" to
+  stay on one line (a screen reader still reads "About" at every width).
+  The list reads only the counts and the glance (`data_pack->glance`), never
+  the written brief, at most 250 days (`LIST_LIMIT`); past that it is paged by
+  month before the read is widened.
 - **A day** (`/days/YYYY-MM-DD`), read from "what happened" to "why", with
   detail only on request:
   1. **The day's head:** the date, the verdict, and the count against chance
@@ -678,7 +711,7 @@ npm run e2e
   show where the data has them. The tiles open their panels by click, keyboard
   and URL, with and without JavaScript; Escape returns focus to the tile. With
   every card and reference panel open in turn, nothing scrolls sideways at
-  320px, and axe (WCAG 2.1 A and AA) passes at 320px, on desktop
+  320px, and axe (WCAG 2.2 A and AA) passes at 320px, on desktop
   and in dark mode.
 
   For the written brief, they check:
@@ -693,6 +726,17 @@ npm run e2e
     `MCA_WRITTEN_SAMPLE`), each invalid brief: the day reads "Statistics only"
     with the withheld notice first, none of the prose, every card saying its
     explanation was held back, and no reason on the page
+
+  For the frame (`frame.spec.ts`): `/` is the newest day itself with Today
+  marked, and the same day by its date is under Days; at `/` a card and a
+  reference panel open and close on `/` and the earlier day is linked by date; each page marks itself in the nav; the header is one row on a
+  desktop and the tab bar sits at the foot of a phone without covering the
+  page's last line; nav links are 44px; an open card hides the tab bar; with
+  the font held back 600ms, no page moves more than 0.05 (layout shift); and
+  axe passes on the days, a day, Principles and Industries.
+
+  For the day list's rows (`days-list.spec.ts`): SPY's signed move on every
+  row, and the rarity badge only on the rare days.
 
   For "Your call" on the synthetic copy (`calls.spec.ts`): the form shows,
   switched off, above the explanation; a pair card offers only a call against
@@ -713,7 +757,7 @@ npm run e2e
   - the code flow and every error state work
   - an unknown address reads like a known one
   - the live day list and a day render once signed in, a day with no written
-    brief, exactly as before
+    brief, exactly as before; the list shows SPY's move
   - sign-out works
   - Google sign-in (`google-live.spec.ts`), where the mock's
     `/auth/v1/authorize` stands in for Google's account chooser and checks
@@ -733,7 +777,9 @@ npm run e2e
   - Events today: the band above the flags with its nav link, an event opened
     by keyboard at its own URL with Escape returning focus, a pending and a
     withheld event, and a day with none (`events-live.spec.ts`, on the mock's
-    2024-12-03, which serves the analyst's `fixtures/event-explainers.json`)
+    2024-12-03, which serves the analyst's `fixtures/event-explainers.json`);
+    at the front door, sign-in comes back to `/?event=…` and the event closes
+    back to `/`
   - brief-draft/5: the band and the CPI, claims, FOMC and ADI panels with the
     writer's words and what code accepted, and the guard's day
     (`brief-v5.spec.ts`, on ports 3105 and 3106, which serve

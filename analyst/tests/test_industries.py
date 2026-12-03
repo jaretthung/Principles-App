@@ -291,7 +291,8 @@ def test_a_new_fund_shows_too_few_and_no_ytd(board_world):
     hack = next(r for r in b["funds"] if r["ticker"] == "HACK")
     assert hack["sens"]["w60"]["y10"]["too_few"] is False
     w250 = hack["sens"]["w250"]["oil"]
-    assert w250 == {"beta": None, "r2": None, "n": 99, "too_few": True}
+    assert w250 == {"beta": None, "r2": None, "n": 99, "too_few": True, "se": None, "typical_move": None,
+                    "per_typical": None}
     if p.dates[-100].year == p.dates[-1].year:
         assert hack["ret"]["ytd"] is None and {"field": "ret.ytd", "reason": "no close in the prior year"} in \
             hack["missing"]
@@ -340,3 +341,194 @@ def test_pctile_needs_200_sessions(board_world):
     i = 150
     row, why = industries.ratio(p, "XLY", "XLP", "x", i)
     assert why is None and row["n"] == i + 1 and row["pctile_1y"] is None
+
+
+# ---------------------------------------------------------------- industries/2: what the page adds
+
+
+def _v1_board():
+    """The board the golden file holds (tests/golden/industries_v1_board.json, written by the industries/1 code):
+    the board sample with a fund listed 100 sessions ago, no CPER close today, a held-back and a basis-stale fund."""
+    from dataclasses import replace
+
+    from mca.library_sample import board_panel
+    p = board_panel()
+    day = p.dates[-1]
+    p = board_panel(listed={"HACK": str(p.dates[-100].date())})
+    close = p.close.copy()
+    close.loc[day, "CPER"] = np.nan
+    return industries.board(replace(p, close=close), day, "a" * 64, held_back={"XOP": "held"},
+                            basis_stale={"KRE": {"since": str(p.dates[-3].date()), "reason": "r"}})
+
+
+V2_FUND = {"score", "closes_60"}
+V2_SENS = {"se", "typical_move", "per_typical"}
+V2_RATIO = {"levels_1y", "read_as", "also_moves_with"}
+V2_BOARD = {"drivers_today", "sessions_60", "sessions_250", "read_as_note", "r2_negligible_below"}
+
+
+def test_every_industries_1_number_is_unchanged():
+    from pathlib import Path
+    golden = json.loads((Path(__file__).parent / "golden" / "industries_v1_board.json").read_text())
+    b = json.loads(json.dumps(_v1_board(), allow_nan=False))
+    assert b["version"] == "industries/2" and golden["version"] == "industries/1"
+    assert set(b) - set(golden) == V2_BOARD and not set(golden) - set(b)
+    assert set(b["units"]) > set(golden["units"]) and all(b["units"][k] == v for k, v in golden["units"].items())
+    for r in b["funds"]:
+        for w in r["sens"].values():
+            for f in w.values():
+                assert V2_SENS <= set(f)
+                for k in V2_SENS:
+                    del f[k]
+        for k in V2_FUND:
+            del r[k]
+    for r in b["ratios"]:
+        assert V2_RATIO <= set(r)
+        for k in V2_RATIO:
+            del r[k]
+    for k in V2_BOARD:
+        del b[k]
+    b["version"], b["units"] = golden["version"], golden["units"]
+    assert json.dumps(b, sort_keys=True) == json.dumps(golden, sort_keys=True)
+
+
+def test_se_is_hc1_and_per_typical_uses_the_fitted_days(board_world):
+    from dataclasses import replace
+    close = board_world.close.copy()
+    close.loc[board_world.dates[-10], "XLE"] = np.nan       # two days with a driver change but no fund return
+    p = replace(board_world, close=close)
+    b = industries.board(p, p.dates[-1], "a" * 64)
+    xle = next(r for r in b["funds"] if r["ticker"] == "XLE")
+    y = (p.close["XLE"].pct_change(fill_method=None) * 100).iloc[-60:]
+    x = (p.close["USO"].pct_change(fill_method=None) * 100).iloc[-60:]           # oil, in %
+    ok = y.notna() & x.notna()
+    assert int(ok.sum()) == 58 < len(x.dropna()) == 60      # the typical move is over the 58 fitted days only
+    X = np.column_stack([np.ones(int(ok.sum())), x[ok]])
+    coef, *_ = np.linalg.lstsq(X, y[ok].to_numpy(), rcond=None)
+    e = y[ok].to_numpy() - X @ coef
+    inv = np.linalg.inv(X.T @ X)
+    hc1 = len(e) / (len(e) - 2) * inv @ (X.T * e ** 2) @ X @ inv
+    s = xle["sens"]["w60"]["oil"]
+    assert s["beta"] == round(float(coef[1]), 3) and s["n"] == 58
+    assert s["se"] == round(float(np.sqrt(hc1[1, 1])), 3)
+    typical = float(np.median(np.abs(x[ok])))
+    assert typical != float(np.median(np.abs(x.dropna())))   # so the check below tells the two apart
+    assert s["typical_move"] == round(typical, 3)
+    assert s["per_typical"] == round(float(coef[1]) * typical, 3)
+
+
+def test_drivers_today_are_in_the_units_beta_is_per(board_world):
+    p = board_world
+    day = p.dates[-1]
+    b = industries.board(p, day, "a" * 64)
+    drv = industries.drivers(p)
+    for d in industries.DRIVERS:
+        # beta is fitted on drivers(p)[d]; on a day with every input published, today's change is that series' value
+        # on the day, so beta × change is in %
+        got = b["drivers_today"][d]
+        assert got["change"] == pytest.approx(drv[d].iloc[-1], abs=1e-3) and got["stale"] is False
+        assert got["observed"] == str(day.date()) and industries.UNITS[d].startswith("% per ")
+    assert b["units"]["drivers_today"] == ("each driver's latest published daily change, in the unit its beta uses; "
+                                           "`stale` means it is from an earlier day than the board")
+
+
+def _glance(p, day):
+    from mca import display
+    q = p.asof(day)
+    return display.glance(q, q.returns(), day)
+
+
+@pytest.mark.parametrize("back", [1, 3])     # 3: FRED had no DGS10 that day, so the strip shows the last one, stale
+def test_drivers_today_are_the_glance_strips_moves(board_world, back):
+    p = board_world
+    day = p.dates[-back]
+    rows = {r["id"]: r for r in _glance(p, day)["rows"]}
+    for g in (None, _glance(p, day)):        # rebuilt by the strip's code, or read from the pack's own strip
+        b = industries.board(p, day, "a" * 64, glance=g)
+        t = b["drivers_today"]
+        assert t["y10"]["change"] == pytest.approx(rows["DGS10"]["change"] / 10, abs=1e-9)
+        assert (t["y10"]["observed"], t["y10"]["stale"]) == (rows["DGS10"]["observed"], rows["DGS10"]["stale"])
+        for d, rid in (("oil", "USO"), ("dollar", "UUP"), ("credit", "HYG-IEF")):
+            assert (t[d]["change"], t[d]["observed"], t[d]["stale"]) == (
+                rows[rid]["change"], rows[rid]["observed"], rows[rid]["stale"])
+    if back == 3:
+        assert t["y10"]["stale"] is True and t["y10"]["observed"] == str(p.dates[-4].date())
+        assert t["y10"]["change"] is not None and not any(m.get("driver") for m in b["missing"])
+
+
+def test_the_packs_strip_wins_over_a_later_value(board_world):
+    """FRED published the day's DGS10 after the pack was built: the board shows the pack's (stale) move, as the strip
+    did, not one re-derived from the later panel."""
+    p = board_world
+    day = p.dates[-1]
+    g = _glance(p, day)
+    dgs10 = next(r for r in g["rows"] if r["id"] == "DGS10")
+    dgs10.update({"change": 7.0, "observed": str(p.dates[-2].date()), "stale": True})
+    t = industries.board(p, day, "a" * 64, glance=g)["drivers_today"]
+    assert t["y10"] == {"change": 0.7, "observed": str(p.dates[-2].date()), "stale": True}
+
+
+def test_a_driver_with_nothing_usable_is_null_and_never_reads_as_unchanged(board_world):
+    from dataclasses import replace
+    p = board_world
+    day = p.dates[-1]
+    close = p.close.copy()
+    close.loc[day, "IEF"] = np.nan
+    b = industries.board(replace(p, close=close), day, "a" * 64)
+    assert b["drivers_today"]["credit"] == {"change": None, "observed": None, "stale": None}
+    assert b["drivers_today"]["oil"]["change"] is not None
+    assert {"driver": "credit", "reason": f"no HYG or IEF close for {day.date()} yet"} in b["missing"]
+    q = replace(p, macro=p.macro.drop(columns="DGS10"))
+    b = industries.board(q, day, "a" * 64)
+    assert {"driver": "y10", "reason": f"no DGS10 value for {day.date()} yet"} in b["missing"]
+    assert not any("no change" in m.get("reason", "") for m in b["missing"])
+
+
+def test_closes_and_ratio_levels_stay_aligned_with_their_sessions(board_world):
+    from dataclasses import replace
+    p = board_world
+    day = p.dates[-1]
+    close = p.close.copy()
+    close.loc[p.dates[-6], "KRE"] = np.nan                   # one session with no close
+    close.loc[p.dates[:-30], "JETS"] = np.nan                # a fund with 30 sessions of closes
+    q = replace(p, close=close)
+    b = industries.board(q, day, "a" * 64)
+    assert len(b["sessions_60"]) == industries.CLOSES_N and b["sessions_60"][-1] == str(day.date())
+    assert len(b["sessions_250"]) == industries.RATIO_YEAR
+    for t in ("KRE", "JETS", "XLE"):
+        row = next(r for r in b["funds"] if r["ticker"] == t)
+        assert len(row["closes_60"]) == len(b["sessions_60"])
+        for d, v in zip(b["sessions_60"], row["closes_60"], strict=True):
+            c = close.at[pd.Timestamp(d), t]
+            assert (v is None) == (not np.isfinite(c)) and (v is None or v == round(float(c), 4))
+    jets = next(r for r in b["funds"] if r["ticker"] == "JETS")
+    assert jets["closes_60"][:30] == [None] * 30 and None not in jets["closes_60"][30:]
+    kre = next(r for r in b["ratios"] if r["id"] == "KRE/SPY")
+    assert len(kre["levels_1y"]) == len(b["sessions_250"]) and kre["levels_1y"][-6] is None
+    assert kre["levels_1y"][-1] == kre["level"]
+
+
+def test_the_score_is_the_glance_strips_yardstick(board_world):
+    from mca import display
+    p = board_world
+    day = p.dates[-1]
+    b = industries.board(p, day, "a" * 64)
+    c = p.close["SMH"]
+    smh = next(r for r in b["funds"] if r["ticker"] == "SMH")
+    for k, n in industries.HORIZONS.items():
+        assert smh["score"][k] == display._scored((c / c.shift(n) - 1) * 100, day)
+        assert smh["score"][k]["z"] is not None and 0 <= smh["score"][k]["percentile"] <= 1
+    assert "size of the change" in industries.UNITS["score"] and "overlap" in industries.UNITS["score"]
+
+
+def test_ratio_text_is_authored_for_every_ratio_and_not_a_number(board_world):
+    p = board_world
+    b = industries.board(p, p.dates[-1], "a" * 64)
+    assert set(industries.RATIO_TEXT) == {f"{a}/{c}" for a, c, _ in industries.RATIOS}
+    for r in b["ratios"]:
+        assert r["read_as"].startswith("Commonly read as") and r["also_moves_with"]
+        assert not any(ch.isdigit() for ch in r["read_as"] + r["also_moves_with"])
+    assert b["read_as_note"] == "Common market readings, not something this board measures or tests."
+    assert b["r2_negligible_below"] == 0.02 and "not a test" in b["units"]["r2_negligible_below"]
+    assert "share of the variation" in b["units"]["r2_negligible_below"]
+    assert "do not add up across drivers" in b["units"]["per_typical"]

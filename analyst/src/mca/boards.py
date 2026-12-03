@@ -140,7 +140,8 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
                                                   "board": b})
 
     def ind():
-        b = industries.board(panel, asof, h, held_back=stored_held_back(pack), basis_stale=store.stale_funds(day))
+        b = industries.board(panel, asof, h, held_back=stored_held_back(pack), basis_stale=store.stale_funds(day),
+                             glance=(pack.get("display") or {}).get("glance"))
         return store.save_board("industry_board", {"date": day, "pack_hash": h, "version": industries.VERSION,
                                                    "board": b})
 

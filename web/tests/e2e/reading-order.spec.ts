@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { A11Y_TAGS } from "./a11y";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 
 // The day page's reading order (phase 3): the brief, the key numbers, the
@@ -39,7 +40,7 @@ test("the cards come before the reference figures, and the brief can jump straig
   await expect(page.locator("#cards-title")).toBeInViewport();
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => !!document.activeElement?.closest("article.card"))).toBe(true);
-  await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()
+  await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze()
     .then((r) => expect(r.violations.map((v) => v.id)).toEqual([]));
 });
 
