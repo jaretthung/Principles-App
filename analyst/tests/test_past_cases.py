@@ -1,6 +1,7 @@
 """Past cases and the card chart (stats/past_cases.py): stored prices only, as of the pack's day."""
 
 import json
+import logging
 from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
@@ -450,3 +451,18 @@ def test_an_untimed_report_that_day_names_this_day_or_the_next_as_the_first_that
                                             "the first that could react")
     assert r["session"] == str(d.date()) and r["return"] == case["move"]["return"]
     assert _earnings_case(panel, plants, None, on_prior=True)[0]["event"] is None
+
+
+def test_the_unconfirmed_count_is_logged_once_per_process_in_the_planners_words(semis, plants, monkeypatch, caplog):
+    """The reviewer's nit, the planner's wording (2026-12-03): the count is the stored panel's, so it is said once per
+    process, not on every day of a replay."""
+    monkeypatch.setattr(pc, "_SAID_UNCONFIRMED", False)
+    days = semis.dates[-30:-27]
+    ev = pd.DataFrame([{"event_key": "EARNINGS:NVDA", "date": d, "time_et": "bmo", "ticker": "NVDA",
+                        "name": f"NVDA earnings (quarter ended {(d + pd.offsets.MonthEnd(0)).date()})"} for d in days])
+    p = replace(semis, events=ev)
+    with caplog.at_level(logging.WARNING, logger=pc.__name__):
+        for asof in semis.dates[-3:]:
+            pc.attach([], p.asof(asof), asof)
+    said = [r.getMessage() for r in caplog.records if r.name == pc.__name__]
+    assert said == ["3 stored company results are not used as events (report date not confirmed)"]

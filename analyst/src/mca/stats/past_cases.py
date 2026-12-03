@@ -465,13 +465,22 @@ def for_card(p: Panel, card: dict, asof, cache: Cache, exclude=()) -> tuple[dict
     return past, ch
 
 
+# Whether this process has logged the unconfirmed count (the planner, 2026-12-03): once, not once per day of a replay
+# or calibration loop. The count is the stored panel's, not what one pack left out.
+_SAID_UNCONFIRMED = False
+
+
+def _say_unconfirmed(n: int) -> None:
+    global _SAID_UNCONFIRMED
+    if n and not _SAID_UNCONFIRMED:
+        _SAID_UNCONFIRMED = True
+        log.warning("%d stored company results are not used as events (report date not confirmed)", n)
+
+
 def attach(cards: list[dict], p: Panel, asof, exclude=()) -> None:
     """Put `past_cases` and `chart` on each card about one stored instrument."""
     cache = Cache(p)
-    n = int(cache.unconfirmed.sum())
-    if n:
-        log.warning("past cases on %s: %d stored company results left out, report date not confirmed (dated on or "
-                    "before the quarter end they report)", pd.Timestamp(asof).date(), n)
+    _say_unconfirmed(int(cache.unconfirmed.sum()))
     for c in cards:
         past, ch = for_card(p, c, asof, cache, exclude)
         if past is not None:
