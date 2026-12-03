@@ -240,7 +240,10 @@ def industries_example(latest: dict) -> dict:
     """One industry_board row on the synthetic market for the latest fixture brief's day and pack_hash. It draws
     every state the page shows: a fund listed 100 sessions ago (too few for the 250-session fits, no year-to-date
     return), a fund with no close today and a ratio that needs it, a fund the pack held back, and a fund whose
-    re-fetch after a dividend failed two sessions ago (basis_stale)."""
+    re-fetch after a dividend failed two sessions ago (basis_stale). The pack's glance strip, which the driver view's
+    head line reads, was built before the day's 10-year yield was published (stale: the session before) and without
+    the dollar fund's close (missing), so the page's three head-line states are all here (the planner, 2026-12-03);
+    the fits read the panel, which has both."""
     from dataclasses import replace
 
     import numpy as np
@@ -254,7 +257,12 @@ def industries_example(latest: dict) -> dict:
     p = board_panel(listed={"HACK": str(p.dates[p.dates.get_loc(day) - 99].date())})
     close = p.close.copy()
     close.loc[day, "CPER"] = np.nan
-    board = industries.board(replace(p, close=close), day, latest["pack_hash"], held_back={
+    from mca import display
+
+    early = replace(p, close=close.assign(UUP=close["UUP"].where(close.index != day)),
+                    macro=p.macro.assign(DGS10=p.macro["DGS10"].where(p.macro.index != day))).asof(day)
+    glance = display.glance(early, early.returns(), day)
+    board = industries.board(replace(p, close=close), day, latest["pack_hash"], glance=glance, held_back={
         "XOP": "history not re-fetched after a split or dividend; adjusted closes are on the old basis"},
         basis_stale={"KRE": {"since": str(p.dates[p.dates.get_loc(day) - 2].date()),
                              "reason": "history not re-fetched after a split or dividend (EODHD: 503)"}})

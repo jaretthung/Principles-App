@@ -705,6 +705,32 @@ industries/2 key and number is unchanged.
   (`units.beta_within_2se`). The economic size is `per_typical`; a slope can be detectable and still small.
 - `r2_negligible_below` stays on the board, unchanged, for industries/2 rows; the page greys those on r2 as before.
 
+#### industries/4 (planner, 2026-12-03): the driver view
+
+Rows written from this version on carry `"version": "industries/4"`; stored rows keep their version, so a /3 row
+lacks every key below because of its age, never because something failed. Every industries/3 key and number is
+unchanged. The driver view (pick a driver, see which funds have tended to move with it) prints these as stored: the
+page never multiplies, converts or picks a value out of a cell.
+
+- Board level, `driver_moves.<driver>: {label, unit, change, observed, stale, typical: {w60, w250},
+  typical_n: {w60, w250}}` for all four drivers:
+  - `label` and `unit` are the glance strip's: the row's name and its change unit ("bp" for the 10-year yield, "%"
+    for oil and the dollar, "percentage points" for credit).
+  - `change`, `observed`, `stale` are `drivers_today`'s in that unit (the 10-year yield ×10: bp, 1 decimal; the
+    others 2 decimals). Three states: today's change (`stale` false), an earlier day's (`stale` true, `observed` the
+    day it is for), or none (all three null, with `missing` `{"driver", "reason"}` as in industries/2).
+  - `typical.<w>`: the median absolute daily change of the driver over the window's sessions where it has a value,
+    in the same unit; `typical_n.<w>` how many such sessions. Null when that is under the window's minimum (40 of 60,
+    150 of 250, the cells' rule), so a null typical means every cell of that window and driver is `too_few`.
+  - No negative zero: a change that rounds to 0 is 0.
+- Board level, `typical_text`: the sentence that defines the typical move and `per_typical`, printed verbatim. It
+  says "has tended to move", never a cause.
+- Board level, `closes_60_text`: what `closes_60` holds: adjusted closes as stored, and under `basis_stale` closes
+  before `since` on the old basis, so the step into `since` includes the split or dividend.
+- Per fund, `closes_60_gaps: [{from, to, reason}]`: the runs of `sessions_60` where `closes_60` is null, `reason`
+  "before the fund's first stored close" or "no stored close". [] when the line has no null.
+- `per_typical` is null exactly when `beta` is (tested).
+
 ### Fixtures
 
 With the build, `web/scripts/make_fixtures.py` gains one `library_versions` list, one `library_board` and one

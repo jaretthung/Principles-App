@@ -2,6 +2,7 @@
 reviewer's A): stored for the board only, never in the pack, its hash, its request body or its completeness."""
 
 import json
+import math
 
 import numpy as np
 import pandas as pd
@@ -361,17 +362,18 @@ def _v1_board():
                             basis_stale={"KRE": {"since": str(p.dates[-3].date()), "reason": "r"}})
 
 
-V2_FUND = {"score", "closes_60"}
+V2_FUND = {"score", "closes_60", "closes_60_gaps"}                  # closes_60_gaps since /4
 V2_SENS = {"se", "typical_move", "per_typical", "beta_within_2se"}   # beta_within_2se since /3
 V2_RATIO = {"levels_1y", "read_as", "also_moves_with"}
-V2_BOARD = {"drivers_today", "sessions_60", "sessions_250", "read_as_note", "r2_negligible_below"}
+V2_BOARD = {"drivers_today", "sessions_60", "sessions_250", "read_as_note", "r2_negligible_below",
+            "driver_moves", "typical_text", "closes_60_text"}                 # the last three since /4
 
 
 def test_every_industries_1_number_is_unchanged():
     from pathlib import Path
     golden = json.loads((Path(__file__).parent / "golden" / "industries_v1_board.json").read_text())
     b = json.loads(json.dumps(_v1_board(), allow_nan=False))
-    assert b["version"] == "industries/3" and golden["version"] == "industries/1"
+    assert b["version"] == "industries/4" and golden["version"] == "industries/1"
     assert set(b) - set(golden) == V2_BOARD and not set(golden) - set(b)
     assert set(b["units"]) > set(golden["units"]) and all(b["units"][k] == v for k, v in golden["units"].items())
     for r in b["funds"]:
@@ -392,7 +394,7 @@ def test_every_industries_1_number_is_unchanged():
     assert json.dumps(b, sort_keys=True) == json.dumps(golden, sort_keys=True)
 
 
-def test_se_is_hc1_and_per_typical_uses_the_fitted_days(board_world):
+def test_se_is_hc1_and_typical_move_uses_the_fitted_days(board_world):
     from dataclasses import replace
     close = board_world.close.copy()
     close.loc[board_world.dates[-10], "XLE"] = np.nan       # two days with a driver change but no fund return
@@ -414,7 +416,8 @@ def test_se_is_hc1_and_per_typical_uses_the_fitted_days(board_world):
     typical = float(np.median(np.abs(x[ok])))
     assert typical != float(np.median(np.abs(x.dropna())))   # so the check below tells the two apart
     assert s["typical_move"] == round(typical, 3)
-    assert s["per_typical"] == round(float(coef[1]) * typical, 3)
+    # industries/4 (the planner's (a)): per_typical is for the board's typical move, over the window's driver days
+    assert s["per_typical"] == round(float(coef[1]) * float(np.median(np.abs(x.dropna()))), 3)
 
 
 def test_a_sensitivity_within_two_standard_errors_of_zero_is_flagged(board_world):
@@ -446,7 +449,7 @@ def test_a_sensitivity_within_two_standard_errors_of_zero_is_flagged(board_world
                 assert s["beta_within_2se"] is bool(abs(coef[1]) < 2 * se), (r["ticker"], w, d)
                 seen.add(s["beta_within_2se"])
     assert seen == {True, False}                     # the sample board draws both
-    assert "beta_within_2se" in b["units"] and b["version"] == "industries/3"
+    assert "beta_within_2se" in b["units"] and b["version"] == "industries/4"
 
 
 def test_a_fund_that_did_not_move_is_drawn_grey():
@@ -572,3 +575,140 @@ def test_ratio_text_is_authored_for_every_ratio_and_not_a_number(board_world):
     assert b["r2_negligible_below"] == 0.02 and "not a test" in b["units"]["r2_negligible_below"]
     assert "share of the variation" in b["units"]["r2_negligible_below"]
     assert "do not add up across drivers" in b["units"]["per_typical"]
+
+
+# ---------------------------------------------------------------- industries/4: the driver view (the planner, 2026-12-03)
+
+
+def test_driver_moves_are_in_the_readers_unit_and_match_the_strip(board_world):
+    """driver_moves: each driver's change and typical move in the glance strip's unit (bp for the 10-year yield, %
+    for the funds, percentage points for credit), so the page prints stored numbers and never converts. The change
+    is drivers_today's, the typical the median absolute daily change over the window's sessions with a value."""
+    from mca import display
+
+    p = board_world
+    i = len(p.dates) - 1
+    b = industries.board(p, p.dates[-1], "a" * 64)
+    drv = industries.drivers(p)
+    names = {rid: (kind, name) for rid, kind, name in display.GLANCE}
+    for d, (rid, factor) in industries.DRIVER_GLANCE.items():
+        m, t = b["driver_moves"][d], b["drivers_today"][d]
+        kind, name = names[rid]
+        assert (m["label"], m["unit"]) == (name, display.UNITS[kind][1])
+        dp = industries.DRIVER_DP[m["unit"]]
+        assert m["change"] == round(t["change"] / factor, dp) and (m["observed"], m["stale"]) == (t["observed"],
+                                                                                                    t["stale"])
+        for w, (size, min_n) in industries.WINDOWS.items():
+            x = drv[d].iloc[i - size + 1:i + 1].dropna()
+            assert m["typical"][w] == {"value": round(float(np.median(np.abs(x))) / factor, dp), "n": len(x),
+                                       "min_n": min_n, "too_few": False}
+    # board_world has no DGS10 value 3 sessions back: two daily changes lost, so 58 of the 60 sessions
+    assert b["driver_moves"]["y10"]["unit"] == "bp" and b["driver_moves"]["y10"]["typical"]["w60"]["n"] == 58
+    assert {m["unit"] for m in b["driver_moves"].values()} == {"bp", "%", "percentage points"}
+
+
+def test_a_window_with_too_few_driver_days_has_no_typical_move():
+    """The head line's typical is null exactly when its window has fewer driver values than the cells need, so a null
+    typical means every cell of that window and driver is too_few; never a typical from a short sample."""
+    idx = pd.bdate_range("2024-01-01", periods=300)
+    drv = pd.DataFrame({d: np.random.default_rng(1).normal(size=300) for d in industries.DRIVERS}, index=idx)
+    drv.iloc[-250:-100, 0] = np.nan                          # y10: 100 values in the last 250 sessions
+    got = industries.window_typicals(drv, 299)
+    assert got["w250"]["y10"] == (None, 100) and got["w60"]["y10"][0] is not None
+    assert all(got[w][d][0] is not None for w in got for d in industries.DRIVERS if d != "y10")
+    # The head line's shape, as a cell's too_few: "100 sessions, 150 needed"
+    assert industries._typical_head(got["w250"]["y10"], 0.1, 1, 150) == {"value": None, "n": 100, "min_n": 150,
+                                                                         "too_few": True}
+
+
+def test_a_missing_or_stale_driver_is_said_once_in_its_own_terms(board_world):
+    """The head line's three states: today's change, an earlier day's (stale, with the day it is for), or none (null,
+    with board.missing {driver, reason}); the typical moves stand in each, as the fits read the panel."""
+    from dataclasses import replace
+
+    from mca import display
+
+    p = board_world
+    day = p.dates[-1]
+    early = replace(p, close=p.close.assign(UUP=p.close["UUP"].where(p.close.index != day)),
+                    macro=p.macro.assign(DGS10=p.macro["DGS10"].where(p.macro.index != day))).asof(day)
+    b = industries.board(p, day, "a" * 64, glance=display.glance(early, early.returns(), day))
+    m = b["driver_moves"]
+    assert m["y10"]["stale"] is True and m["y10"]["observed"] < str(day.date()) and m["y10"]["change"] is not None
+    assert (m["dollar"]["change"], m["dollar"]["observed"], m["dollar"]["stale"]) == (None, None, None)
+    assert [x for x in b["missing"] if "driver" in x] == [{"driver": "dollar",
+                                                           "reason": f"no UUP close for {day.date()} yet"}]
+    assert m["oil"]["stale"] is False and all(not v["too_few"] for d in m.values() for v in d["typical"].values())
+
+
+def test_per_typical_is_null_only_where_beta_is(board_world):
+    b = industries.board(board_world, board_world.dates[-1], "a" * 64)
+    cells = [s for r in b["funds"] for w in r["sens"].values() for s in w.values()]
+    assert any(s["beta"] is None for s in cells) and any(s["beta"] is not None for s in cells)
+    assert all((s["per_typical"] is None) == (s["beta"] is None) for s in cells)
+
+
+def test_every_fund_figure_is_for_the_head_lines_typical_move(board_world):
+    """industries/4, the planner's (a): per_typical is beta × the board's typical move for its window and driver
+    (not the fund's own fitted days), from the unrounded values, so the head line's "for a rise of N" is true of
+    every row; a fund with a gap in its closes included. Rows are grouped by its sign, so a detectable cell
+    (beta_within_2se false) is never 0 and has beta's sign; a grey cell may round to 0, never to -0."""
+    from dataclasses import replace
+
+    close = board_world.close.copy()
+    close.loc[board_world.dates[-10], "XLE"] = np.nan          # XLE's own fitted days are 58 of the 60
+    p = replace(board_world, close=close)
+    i = len(p.dates) - 1
+    b = industries.board(p, p.dates[-1], "a" * 64)
+    drv, typ = industries.drivers(p), industries.window_typicals(industries.drivers(p), i)
+    daily = p.returns() * 100
+    detectable = 0
+    for r in b["funds"]:
+        for w, (size, min_n) in industries.WINDOWS.items():
+            for d, s in r["sens"][w].items():
+                if s["beta"] is None:
+                    continue
+                y, x = daily[r["ticker"]].iloc[i - size + 1:i + 1], drv[d].iloc[i - size + 1:i + 1]
+                ok = (y.notna() & x.notna()).to_numpy()
+                beta = float(np.polyfit(x.to_numpy()[ok], y.to_numpy()[ok], 1)[0])
+                assert s["per_typical"] == pytest.approx(round(beta * typ[w][d][0], 3), abs=1e-9), (r["ticker"], w, d)
+                assert math.copysign(1, s["per_typical"]) == 1 or s["per_typical"] != 0
+                if s["beta_within_2se"] is False:
+                    detectable += 1
+                    assert s["per_typical"] != 0 and np.sign(s["per_typical"]) == np.sign(beta), (r["ticker"], w, d)
+    xle = next(r for r in b["funds"] if r["ticker"] == "XLE")["sens"]["w60"]["oil"]
+    assert xle["n"] == 58 and xle["typical_move"] != round(typ["w60"]["oil"][0], 3)     # its own days differ
+    assert detectable > 20
+
+
+def test_every_null_close_in_the_line_says_why():
+    """closes_60_gaps: the runs of sessions in closes_60 with no close, each with its reason, so a null point is
+    never unexplained (the planner, 2026-12-03)."""
+    from dataclasses import replace
+
+    p = board_panel()
+    p = board_panel(listed={"HACK": str(p.dates[-30].date())})
+    close = p.close.copy()
+    close.loc[p.dates[-10]:p.dates[-9], "XLE"] = np.nan
+    b = industries.board(replace(p, close=close), p.dates[-1], "a" * 64)
+    rows = {r["ticker"]: r for r in b["funds"]}
+    assert rows["XLE"]["closes_60_gaps"] == [{"from": str(p.dates[-10].date()), "to": str(p.dates[-9].date()),
+                                              "reason": industries.GAP_NONE}]
+    assert rows["HACK"]["closes_60_gaps"] == [{"from": b["sessions_60"][0], "to": str(p.dates[-31].date()),
+                                               "reason": industries.GAP_BEFORE_FIRST}]
+    for r in b["funds"]:
+        nulls = {s for s, v in zip(b["sessions_60"], r["closes_60"]) if v is None}
+        runs = {s for g in r["closes_60_gaps"] for s in b["sessions_60"] if g["from"] <= s <= g["to"]}
+        assert nulls == runs, r["ticker"]
+
+
+def test_the_driver_view_sentences_say_co_movement_not_cause():
+    """No cause words in the reader sentences; a key name in backticks (`since`) is a field, not a word."""
+    import re
+
+    from test_code_written_text import CAUSAL
+
+    for text in (industries.TYPICAL_TEXT, industries.CLOSES_60_TEXT):
+        words = re.sub(r"`[^`]+`", "", text)
+        assert not CAUSAL.search(words), CAUSAL.search(words)
+    assert "median" in industries.TYPICAL_TEXT and "rose" in industries.TYPICAL_TEXT

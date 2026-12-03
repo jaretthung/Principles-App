@@ -223,6 +223,14 @@ def _check_industries(committed, fresh, briefs):
     assert any(s["too_few"] for s in sens) and any(not s["too_few"] for s in sens)
     assert any(f["ret"]["ytd"] is None for f in b["funds"])
     assert {m.get("ticker") or m.get("ratio") for m in b["missing"]} >= {"CPER", "XOP", "CPER/GLD"}
+    # industries/4's driver view: the head line's three states, one driver each (the planner, 2026-12-03).
+    m = b["driver_moves"]
+    assert b["version"] == "industries/4" and b["typical_text"] and b["closes_60_text"]
+    assert m["y10"]["stale"] is True and m["y10"]["observed"] < row["date"] and m["y10"]["unit"] == "bp"
+    assert (m["dollar"]["change"], m["dollar"]["stale"]) == (None, None)
+    assert [x["driver"] for x in b["missing"] if "driver" in x] == ["dollar"]
+    assert m["oil"]["stale"] is False and m["oil"]["observed"] == row["date"]
+    assert all(v["value"] is not None and not v["too_few"] for d in m.values() for v in d["typical"].values())
 
 
 def _check_stale_missing(committed, fresh, briefs):
