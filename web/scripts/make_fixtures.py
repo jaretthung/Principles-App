@@ -41,6 +41,14 @@ NO_DISPLAY = Path(__file__).resolve().parents[1] / "fixtures" / "briefs-no-displ
 # The Principles page: library_versions rows and the library_board row for the latest fixture brief's day and
 # pack_hash (analyst/schema/library_and_sectors.md, C.1).
 LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library.json"
+# The same board where a stored version row's note and the board entry's `note` differ, and where the board has
+# none for a stored row that has one, so the page's precedence (the board's note, else the stored one) is tested
+# both ways (the front end, via the planner, 2026-12-03).
+LIBRARY_NOTES_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library-notes-synthetic.json"
+# In library-notes-synthetic.json: the entry whose stored row keeps the wording frozen before the board note was
+# reworded, and the entry whose note library.toml no longer has (its stored row keeps one).
+NOTE_REWORDED, NOTE_DROPPED = "cpi_hot_2y_up", "claims_up_2y_down"
+OLDER_NOTE = "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
 # A library/2 board with every kind of link (mca.library_sample.links_example, the tests' own): synthetic market and
 # made-up cards, for the page's link tests. Not tied to any brief.
 LIBRARY_LINKS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library-links-synthetic.json"
@@ -74,10 +82,12 @@ OTHER_PACK = "sha256:" + "0" * 64
 _PACK_HASH = re.compile(r'("pack_hash": ")([^"]*)(")')
 
 
-def library_example(latest: dict) -> dict:
+def library_example(latest: dict, notes: bool = False) -> dict:
     """library_versions and one library_board on the synthetic market, `added` moved to 2022-06-30 so both
     panels have cases. The board is for the latest fixture brief's date, keyed by that brief's pack_hash (the
-    front end reads the board whose pack_hash equals the day's current briefs.pack_hash)."""
+    front end reads the board whose pack_hash equals the day's current briefs.pack_hash). `notes`: NOTE_REWORDED's
+    stored row keeps OLDER_NOTE (the board carries library.toml's), and NOTE_DROPPED has no note in library.toml
+    (the board carries none; its stored row keeps one)."""
     import pandas as pd
 
     from mca import boards, library
@@ -96,6 +106,13 @@ def library_example(latest: dict) -> dict:
     held = "real_yields_up_gold_down"
     refused = {held: library.freeze_refusal(next(e for e in entries if e["id"] == held), p, fps)}
     versions = [library.version_row(e, entries, p, fps) for e in library.current(entries) if e["id"] not in refused]
+    if notes:
+        for v in versions:
+            if v["id"] == NOTE_REWORDED:
+                v["note"] = OLDER_NOTE
+                if v.get("history"):
+                    v["history"]["note"] = OLDER_NOTE
+        entries = [dict(e, note=None) if e["id"] == NOTE_DROPPED else e for e in entries]
     # Every state the page shows: initial claims released the day far above trend while DGS2 for the day is not on
     # FRED yet (claims_up_2y_down fired and is due today, "pending" with a reason), and DFII10 has no value for
     # the day (today's reading is carried, with carried_from).
@@ -110,11 +127,14 @@ def library_example(latest: dict) -> dict:
                           refused=refused, stored=stored, cards=(latest.get("data_pack") or {}).get("cards"),
                           releases=boards.release_keys(latest.get("data_pack") or {}),
                           names=((latest.get("data_pack") or {}).get("display") or {}).get("names"))
+    said = (f" The notes case: {NOTE_REWORDED}'s stored row keeps the wording frozen before its note was reworded "
+            f"and the board carries library.toml's; {NOTE_DROPPED} has no note in library.toml here, so the board "
+            "carries none and its stored row keeps one." if notes else "")
     return {"synthetic": True,
             "note": f"Synthetic market; `added` moved to {SAMPLE_ADDED}. The 2-year yield has daily noise "
                     "(library_sample.sample_panel(rates_noise=True)): without it the synthetic yield is a smooth wave "
                     "and a 2-year claim's base rate is exactly 0 or 1 (that case is kept on purpose in "
-                    "events-day-library-synthetic.json). Nothing here describes real markets.",
+                    "events-day-library-synthetic.json). Nothing here describes real markets." + said,
             "library_versions": versions, "library_board": [{"date": latest["date"],
                                                               "pack_hash": latest["pack_hash"],
                                                               "version": library.VERSION, "board": board,
@@ -421,6 +441,8 @@ def main() -> None:
     no_display = json.loads(NO_DISPLAY.read_text())["briefs"][0]["data_pack"]
     CAUSES_OUT.write_text(json.dumps(causes_fixtures(no_display), indent=1, ensure_ascii=False) + "\n")
     LIBRARY_OUT.write_text(json.dumps(library_example(rows[0]), indent=1, ensure_ascii=False, default=str, allow_nan=False) + "\n")
+    LIBRARY_NOTES_OUT.write_text(json.dumps(library_example(rows[0], notes=True), indent=1, ensure_ascii=False,
+                                            default=str, allow_nan=False) + "\n")
     LIBRARY_LINKS_OUT.write_text(json.dumps(library_links_example(), indent=1, ensure_ascii=False, allow_nan=False)
                                  + "\n")
     LIBRARY_LINKS_ERROR_OUT.write_text(json.dumps(library_links_example(link_errors=True), indent=1, ensure_ascii=False,

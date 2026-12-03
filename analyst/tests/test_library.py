@@ -36,6 +36,17 @@ def test_the_shipped_file_loads():
     assert all(e["fails_when"].strip() for e in entries if e["kind"] == "forward")
 
 
+def test_every_principle_on_a_release_surprise_says_it_is_not_a_consensus():
+    """The page shows the entry's note as the visible caveat on a surprise principle: the stand-in is never a
+    consensus (the reviewer, via the planner, 2026-12-03). Every version, current or superseded, whose conditions read
+    a surprise: series carries it."""
+    on_surprise = [e for e in library.load() if (e.get("test_spec") or {}).get("conditions")
+                   and any(c["series"].startswith("surprise:") for c in e["test_spec"]["conditions"])]
+    assert len(on_surprise) >= 6
+    assert all("not a consensus" in (e.get("note") or "") for e in on_surprise), [
+        e["id"] for e in on_surprise if "not a consensus" not in (e.get("note") or "")]
+
+
 @pytest.mark.parametrize("change, msg", [
     (lambda e: e.pop("fails_when"), "needs fails_when"),
     (lambda e: e.update(steps=[{"text": "x", "instrument": "", "sign": 0}]), "not both"),
