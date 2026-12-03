@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// One build, served five ways, because the data source is read at request time:
+// One build, served several ways, because the data source is read at request time:
 //   3100  fixtures (the reading view's tests, unchanged)
 //   3101  live mode against a local stand-in for Supabase (the sign-in tests)
 //   3102  live mode with a setting missing (must refuse to show anything)
@@ -8,6 +8,8 @@ import { defineConfig, devices } from "@playwright/test";
 //   3104  fixtures, with the sample brief withheld for validator errors
 //   3105  fixtures, with a brief-draft/5 sample: the writer's words on the day's events
 //   3106  fixtures, the same on a day the size guard fired
+//   3107  fixtures, the latest day's pack with stale and missing Markets today rows
+//   3108  fixtures, the latest day's pack with no `display` (as every day stored before 2026-12-02)
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -15,6 +17,8 @@ const WITHHELD_RENDER = 3103;
 const WITHHELD_VALIDATOR = 3104;
 const V5_ORDINARY = 3105;
 const V5_GUARD = 3106;
+const GLANCE_STALE_MISSING = 3107;
+const NO_DISPLAY = 3108;
 const MOCK = 54399;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
@@ -22,7 +26,8 @@ const narrow = { ...devices["Desktop Chrome"], viewport: { width: 320, height: 7
 const LIVE_SPEC = /(sign-in|calls-live|case-studies-live|events-live|google-live|boards-live)\.spec\.ts/;
 const WITHHELD_SPEC = /withheld\.spec\.ts/;
 const V5_SPEC = /brief-v5\.spec\.ts/;
-const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC, V5_SPEC];
+const SAMPLES_SPEC = /strip-samples\.spec\.ts/;
+const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC];
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -43,6 +48,9 @@ export default defineConfig({
     { name: "v5-desktop", testMatch: V5_SPEC, use: desktop },
     { name: "v5-320", testMatch: V5_SPEC, use: narrow },
     { name: "v5-dark", testMatch: V5_SPEC, use: { ...desktop, colorScheme: "dark" } },
+    // strip-samples.spec.ts names its two servers itself.
+    { name: "samples-desktop", testMatch: SAMPLES_SPEC, use: desktop },
+    { name: "samples-320", testMatch: SAMPLES_SPEC, use: narrow },
   ],
   // Started in order: the first builds the app, the others reuse that build.
   webServer: [
@@ -84,6 +92,12 @@ export default defineConfig({
       command: `npx next start -p ${port}`,
       url: `http://localhost:${port}/days`,
       env: { MCA_DATA_SOURCE: "fixtures", MCA_WRITTEN_SAMPLE: sample },
+      reuseExistingServer: !process.env.CI,
+    })),
+    ...([[GLANCE_STALE_MISSING, "glance_stale_missing"], [NO_DISPLAY, "no_display"]] as const).map(([port, sample]) => ({
+      command: `npx next start -p ${port}`,
+      url: `http://localhost:${port}/days`,
+      env: { MCA_DATA_SOURCE: "fixtures", MCA_PACK_SAMPLE: sample },
       reuseExistingServer: !process.env.CI,
     })),
   ],

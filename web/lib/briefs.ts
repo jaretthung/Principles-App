@@ -75,6 +75,24 @@ async function fixtureV5(date: string): Promise<(WrittenRow & { data_pack: Brief
   return rows.find((b) => b.date === date && b.case === which) ?? null;
 }
 
+/**
+ * A day's pack in another state (web/fixtures, made by the build session):
+ * MCA_PACK_SAMPLE=glance_stale_missing swaps in the latest fixture day rerun
+ * with stale and missing Markets today rows; MCA_PACK_SAMPLE=no_display swaps
+ * in the same day with no `display`, as every day stored before 2026-12-02 is.
+ * Each carries its own pack_hash, so the day's written brief, rendered from
+ * the other pack, is withheld (lib/written.ts). Fixtures mode only, for the
+ * end-to-end tests; any other value is ignored.
+ */
+async function fixturePackSample(date: string): Promise<Brief | null> {
+  const which = process.env.MCA_PACK_SAMPLE?.trim() ?? "";
+  const mod = which === "glance_stale_missing" ? await import("@/fixtures/briefs-glance-stale-missing.json")
+    : which === "no_display" ? await import("@/fixtures/briefs-no-display.json")
+    : null;
+  if (!mod) return null;
+  return (mod.default as unknown as { briefs: Brief[] }).briefs.find((b) => b.date === date) ?? null;
+}
+
 /*
  * Live written briefs (migration 0400: `rendered`, `validator`, `pack_hash` on
  * `briefs`). The row is passed through as stored; lib/written.ts decides
@@ -177,6 +195,10 @@ async function fixtureBrief(brief: Brief): Promise<Brief> {
   if (v5) {
     const { data_pack, ...written } = v5;
     return { ...brief, data_pack, pack_hash: v5.pack_hash ?? null, written };
+  }
+  const sample = await fixturePackSample(brief.date);
+  if (sample) {
+    return { ...brief, data_pack: sample.data_pack, pack_hash: sample.pack_hash ?? null, written: await fixtureWritten(brief.date) };
   }
   return { ...brief, written: await fixtureWritten(brief.date) };
 }
