@@ -103,9 +103,18 @@ describe("surprises: one series as a row", () => {
     expect(jolts.unsized).toBe("not sized: 6 earlier releases, 12 needed");
     // Its 8 earlier releases are all unsized, so no ticks either.
     expect(jolts.ticks).toEqual([]);
-    // On a pack with no display there is no minimum to quote.
+    // On a pack with no display there is no minimum, so too few releases can't be shown to be the reason.
     const bare = surpriseRow(item("JTSJOL"), null) as Extract<SurpriseRow, { kind: "item" }>;
-    expect(bare.unsized).toBe("not sized: 6 earlier releases");
+    expect(bare.unsized).toBe("not sized");
+  });
+
+  it("no size with a long history (a typical surprise of 0): just 'not sized', never 'N earlier releases, 12 needed'", () => {
+    const flat = surpriseRow({ ...item("UNRATE"), size: null, n_history: 40 }, s.history) as Extract<SurpriseRow, { kind: "item" }>;
+    expect(flat.unsized).toBe("not sized");
+    expect(flat.sentence).toContain("Not sized.");
+    expect(flat.sentence).not.toContain("needed");
+    const atMin = surpriseRow({ ...item("JTSJOL"), n_history: 12 }, s.history) as Extract<SurpriseRow, { kind: "item" }>;
+    expect(atMin.unsized).toBe("not sized");
   });
 
   it("a series in items with no history draws its dot and no ticks", () => {
@@ -176,6 +185,15 @@ describe("the band with surprises", () => {
     const bare = text(band({ surprises: { ...s, history: null } }));
     expect(bare).toContain(SURPRISE_LEGEND);
     expect(bare).not.toContain(TICKS_LEGEND);
+  });
+
+  it("no legend when nothing is drawn: a band of missing or unsized rows only", () => {
+    const onlyMissing = band({ surprises: { items: [], missing: s.missing, history: s.history } });
+    expect(onlyMissing).not.toContain("surprise-legend");
+    expect(text(onlyMissing)).toContain("PPI final demand, m/m: not available tonight.");
+    const onlyUnsized = band({ surprises: { items: s.items.filter((i) => i.series === "JTSJOL"), missing: [], history: s.history } });
+    expect(onlyUnsized).not.toContain("surprise-legend");
+    expect(text(onlyUnsized)).toContain("not sized: 6 earlier releases, 12 needed");
   });
 
   it("each release: the consensus lead first, then one row per series against the proxy", () => {
