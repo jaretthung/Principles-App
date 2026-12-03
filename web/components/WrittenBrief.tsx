@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { WhyGate } from "./WhyGate";
 import { DAY_KEY } from "@/lib/hide-why";
 import {
@@ -9,30 +10,59 @@ import { Segments } from "./Segments";
 import { JumpLink } from "./JumpLink";
 
 /**
- * The top of the day: who wrote the brief (when it was code), the headline
- * and summary, what drove the day, then a way straight to the cards.
+ * The top of the day: who wrote the brief (when code wrote it in the model's place), the headline and summary, what
+ * drove the day, then a way straight to the cards.
+ *
+ * Practice mode holds the day's story back with the cards' causes: a headline can name the cause ("Chip stocks fell
+ * after new export rules"). It opens on its own Show, or once every card of the day (`dayCards`) is open. Two
+ * exceptions, both keyed on stored facts, never on how the text reads:
+ *  - written_by "code": code writes the headline and summary from pack facts only (pinned by the analyst's
+ *    tests/test_code_written_text.py), so they stay in view and only the day's cause waits;
+ *  - a day with no cards has nothing to practise on, so nothing waits.
+ * The region is named "The day's story", never by its headline, so a hidden headline is not read out as its name.
  */
-export function BriefTop({ brief, jump, date, canCall = true }: {
+export function BriefTop({ brief, jump, date, canCall = true, dayCards = [] }: {
   brief: Rendered; jump?: { to: string; text: string }; date: string;
   /** Whether this reader can record a call: the practice-mode bar promises one only then. */
   canCall?: boolean;
+  /** The day's card ids: the story opens once all of them are open; none, and it is never held back. */
+  dayCards?: readonly string[];
 }) {
   const byCode = writtenByCode(brief);
+  const headline = (
+    <h2 id="brief-headline" className="brief__headline" tabIndex={-1}><Segments segs={brief.headline} sources={brief.sources} /></h2>
+  );
+  const summary = brief.summary.length > 0 && (
+    <p className="brief__summary"><Segments segs={brief.summary} sources={brief.sources} /></p>
+  );
+  const cause = (
+    <section className="day-cause" aria-labelledby="day-cause-title" data-testid="day-cause" data-basis={brief.day_cause.basis}>
+      <h3 id="day-cause-title" className="day-cause__head">{brief.day_cause.label}</h3>
+      {/* No timing line: the day's cause is never timed against one instrument, so it would show every day. */}
+      <CauseBody cause={brief.day_cause} sources={brief.sources} timed={false} />
+    </section>
+  );
+  const factsOnly = brief.written_by === "code";
   return (
-    <section className="brief" aria-labelledby="brief-headline" data-testid="brief">
+    <section className="brief" id="brief" aria-label="The day’s story" data-testid="brief">
       {byCode && <p className="brief__by-code" data-testid="written-by-code">{byCode}</p>}
-      <h2 id="brief-headline" className="brief__headline"><Segments segs={brief.headline} sources={brief.sources} /></h2>
-      {brief.summary.length > 0 && (
-        <p className="brief__summary"><Segments segs={brief.summary} sources={brief.sources} /></p>
+      {dayCards.length === 0 ? (
+        <>{headline}{summary}{cause}</>
+      ) : factsOnly ? (
+        <>
+          {headline}
+          {summary}
+          <WhyGate date={date} revealKey={DAY_KEY} bar="day" holds="cause" canCall={canCall} dayCards={dayCards}>{cause}</WhyGate>
+        </>
+      ) : (
+        // The gate takes no box of its own (CSS), so with practice mode off the story lays out exactly as before.
+        <WhyGate date={date} revealKey={DAY_KEY} bar="day" holds="story" canCall={canCall} dayCards={dayCards}
+          focusId="brief-headline" className="why-gate--story">
+          {headline}
+          {summary}
+          {cause}
+        </WhyGate>
       )}
-      {/* Held back with the cards' causes in practice mode: with few cards it gives the answer away. */}
-      <WhyGate date={date} revealKey={DAY_KEY} bar="day" canCall={canCall}>
-        <section className="day-cause" aria-labelledby="day-cause-title" data-testid="day-cause" data-basis={brief.day_cause.basis}>
-          <h3 id="day-cause-title" className="day-cause__head">{brief.day_cause.label}</h3>
-          {/* No timing line: the day's cause is never timed against one instrument, so it would show every day. */}
-          <CauseBody cause={brief.day_cause} sources={brief.sources} timed={false} />
-        </section>
-      </WhyGate>
       {jump && <p className="brief__jump" data-testid="brief-jump"><JumpLink to={jump.to}>{jump.text}</JumpLink></p>}
     </section>
   );
@@ -50,40 +80,47 @@ export function BriefWithheld() {
   );
 }
 
-/** What to watch next, then the sources: the end of the written brief. */
-export function BriefEnd({ brief }: { brief: Rendered }) {
-  return (
-    <>
-      {brief.watch_next.length > 0 && (
-        <section className="brief-end" aria-labelledby="watch-title" data-testid="watch-next">
-          <h2 id="watch-title">What to watch next</h2>
-          <p><Segments segs={brief.watch_next} sources={brief.sources} /></p>
-        </section>
-      )}
-      {brief.sources.length > 0 && (
-        <section className="brief-end" aria-labelledby="sources-title" data-testid="brief-sources">
-          <h2 id="sources-title">Sources</h2>
-          {/* In the order a reader first meets them, so a citation's number is its place here. */}
-          <ol className="brief-sources">
-            {brief.sources.map((s, i) => {
-              const d = sourceDate(s);
-              return (
-                <li key={i} id={`source-${i + 1}`}>
-                  {s.publisher ? <>{s.publisher}, </> : null}
-                  {/* A title is a quotation: shown as given, in quotation marks. */}
-                  <a href={s.url} rel="noopener noreferrer">“{s.title}”</a>
-                  {d ? <>, {mediumDate(d.date)}{d.fromLink ? " (date from the link)" : ""}</> : null}
-                  {s.synthetic === true && <> <span className="tag" data-testid="synthetic-source">Synthetic example</span></>}
-                  {/* brief-draft/4: what it reports, in our words; not a quote, so no quotation marks. */}
-                  {s.gist?.trim() && <p className="source-gist" data-testid="source-gist">{s.gist}</p>}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      )}
-    </>
+/**
+ * What to watch next, then the sources: the end of the written brief. In practice mode both wait with the day's
+ * story (BriefTop), quietly: its bar is at the top. What to watch next stays in view when code wrote it from pack
+ * facts (written_by "code"); a source's title can name a cause, so the sources always wait. A day with no cards
+ * holds nothing back.
+ */
+export function BriefEnd({ brief, date = "", dayCards = [] }: { brief: Rendered; date?: string; dayCards?: readonly string[] }) {
+  const watch = brief.watch_next.length > 0 && (
+    <section className="brief-end" aria-labelledby="watch-title" data-testid="watch-next">
+      <h2 id="watch-title">What to watch next</h2>
+      <p><Segments segs={brief.watch_next} sources={brief.sources} /></p>
+    </section>
   );
+  const sources = brief.sources.length > 0 && (
+    <section className="brief-end" aria-labelledby="sources-title" data-testid="brief-sources">
+      <h2 id="sources-title">Sources</h2>
+      {/* In the order a reader first meets them, so a citation's number is its place here. */}
+      <ol className="brief-sources">
+        {brief.sources.map((s, i) => {
+          const d = sourceDate(s);
+          return (
+            <li key={i} id={`source-${i + 1}`}>
+              {s.publisher ? <>{s.publisher}, </> : null}
+              {/* A title is a quotation: shown as given, in quotation marks. */}
+              <a href={s.url} rel="noopener noreferrer">“{s.title}”</a>
+              {d ? <>, {mediumDate(d.date)}{d.fromLink ? " (date from the link)" : ""}</> : null}
+              {s.synthetic === true && <> <span className="tag" data-testid="synthetic-source">Synthetic example</span></>}
+              {/* brief-draft/4: what it reports, in our words; not a quote, so no quotation marks. */}
+              {s.gist?.trim() && <p className="source-gist" data-testid="source-gist">{s.gist}</p>}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+  if (!watch && !sources) return null;
+  if (dayCards.length === 0) return <>{watch}{sources}</>;
+  const held = (node: ReactNode) => <WhyGate date={date} revealKey={DAY_KEY} dayCards={dayCards}>{node}</WhyGate>;
+  return brief.written_by === "code"
+    ? <>{watch}{sources && held(sources)}</>
+    : held(<>{watch}{sources}</>);
 }
 
 /** A shape per basis, beside its words; the words carry the meaning. */
@@ -164,15 +201,21 @@ function CauseBody({
  * Cited sources: each linked, with its date when known and its gist in our
  * words when it has one (brief-draft/4). Under a cause and in an event's panel.
  */
-export function CitedSources({ cited, label }: { cited: ReturnType<typeof sourcesCited>; label: string }) {
+export function CitedSources({ cited, label, held }: {
+  cited: ReturnType<typeof sourcesCited>; label: string;
+  /** Sources cited only by text that waits with the day's story: hidden with it in practice mode ([data-why-day]). */
+  held?: ReadonlySet<number>;
+}) {
+  const isHeld = (n: number) => held?.has(n) === true;
+  const allHeld = cited.length > 0 && cited.every(({ n }) => isHeld(n));
   return (
-    <div className="cause-sources" data-testid="cause-sources">
+    <div className="cause-sources" data-testid="cause-sources" data-why-day={allHeld ? "" : undefined}>
       <p className="cause-sources__label">{label}</p>
       <ul>
         {cited.map(({ n, source }) => {
           const d = sourceDate(source);
           return (
-            <li key={n} data-testid="cause-source">
+            <li key={n} data-testid="cause-source" data-why-day={isHeld(n) && !allHeld ? "" : undefined}>
               <span className="cause-sources__n">[{n}]</span>{" "}
               {source.publisher ? `${source.publisher}: ` : ""}
               <a href={source.url} rel="noopener noreferrer">“{source.title}”</a>

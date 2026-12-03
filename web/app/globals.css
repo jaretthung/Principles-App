@@ -333,7 +333,7 @@ a:hover { text-decoration-thickness: 2px; }
 }
 .section-nav a:hover { text-decoration: underline; }
 /* A jump lands below the sticky nav, not under it. */
-h2[id], h3[id], article.card, details.ctx, #chance { scroll-margin-top: 3.25rem; }
+h2[id], h3[id], article.card, details.ctx, #chance, #brief { scroll-margin-top: 3.25rem; }
 
 /* ---------- Key numbers ---------- */
 
@@ -1474,6 +1474,13 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   .day-top--beside > .keynums { grid-column: 2; grid-row: 1; position: sticky; top: 3.5rem; }
   .day-top--beside > .keynums dl { flex-direction: column; }
   .day-top--beside > .keynums dl > div { flex: none; }
+  /* While the day's story waits, a dashed bar beside a column of numbers reads as an empty story: the numbers go
+     back to their strip above the cards (practice mode only; the story opens and the layout returns). */
+  html[data-hide-why] .day-top--beside:has(.why-gate--story:not([data-open]):not([data-shown])) { display: block; }
+  html[data-hide-why] .day-top--beside:has(.why-gate--story:not([data-open]):not([data-shown])) > * + * { margin-top: var(--space-5); }
+  html[data-hide-why] .day-top--beside:has(.why-gate--story:not([data-open]):not([data-shown])) > .keynums { position: static; }
+  html[data-hide-why] .day-top--beside:has(.why-gate--story:not([data-open]):not([data-shown])) > .keynums dl { flex-direction: row; }
+  html[data-hide-why] .day-top--beside:has(.why-gate--story:not([data-open]):not([data-shown])) > .keynums dl > div { flex: 1 1 5.75rem; }
 }
 
 .day-after > * + * { margin-top: var(--space-4); }
@@ -1727,6 +1734,15 @@ html[data-hide-why] .why-gate:not([data-open]):not([data-shown]) > .why-gate__ba
 .why-gate__bar p { margin: 0; flex: 1 1 100%; color: var(--ink-2); }
 .why-gate__bar .button { padding-inline: var(--space-4); }
 .why-gate__body > * + * { margin-top: var(--space-2); }
+/* The day's story (components/WrittenBrief.tsx): the gate takes no box, so its parts stay items of the brief's grid
+   and, with practice mode off, lay out exactly as without a gate. :where keeps the rule above at its own weight. */
+.why-gate--story,
+.why-gate--story > .why-gate__body { display: contents; }
+:where(.why-gate--story) > .why-gate__body > * + * { margin-top: 0; }
+.why-gate--story > .why-gate__body > .day-cause { margin-top: var(--space-2); }
+html[data-hide-why] .why-gate--story:not([data-open]):not([data-shown]) > .why-gate__bar { margin-top: 0; }
+/* How many of the day's cards are still to open: a fact, set small under the bar's sentence. */
+.why-gate__bar .why-gate__left { font-size: var(--step--1); }
 .why-gate__body > .candidates,
 .why-gate__body > .members { margin-top: var(--space-5); }
 .card__why > * + * { margin-top: var(--space-2); }
@@ -1738,6 +1754,15 @@ html[data-hide-why] .why-gate:not([data-open]):not([data-shown]) > .why-gate__ba
 .tile .card__takeaway--pack { display: none; }
 html[data-hide-why] .tile:not([data-revealed]) :is(.card__cause, .card__sources, .card__takeaway--written) { display: none; }
 html[data-hide-why] .tile:not([data-revealed]) .card__takeaway--pack { display: -webkit-box; }
+/* In the panel: the writer's "The move" can name the cause too, so the pack's sentence and rarity stand in. */
+.card__what--pack,
+.card__rarity--pack { display: none; }
+html[data-hide-why] article[data-card-id]:not([data-revealed]) .card__what--written { display: none; }
+html[data-hide-why] article[data-card-id]:not([data-revealed]) .card__what--pack { display: block; }
+html[data-hide-why] article[data-card-id]:not([data-revealed]) .card__rarity--pack { display: inline; }
+/* Parts of the page that wait with the day's story without a gate of their own (an event's sources cited only by
+   why it mattered): out until the day opens. */
+html[data-hide-why] [data-day]:not([data-day-open]) [data-why-day] { display: none; }
 
 /* The practice line at the top of the cards, and the one switch (here and beside the call). */
 .practice { display: none; }

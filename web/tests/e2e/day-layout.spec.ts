@@ -54,7 +54,9 @@ test("a tile opens its card in a panel with its own URL; Escape closes it and fo
   const panel = page.getByRole("dialog", { name: "XLV" });
   await expect(panel).toBeVisible();
   await expect(page.locator("#panel-title")).toBeFocused();
-  await expect(panel.getByTestId("what-happened")).toBeVisible();
+  // Practice mode is on: "The move" is the pack's sentence until the card is open (the writer's can name the cause).
+  await expect(panel.getByTestId("what-happened-pack")).toBeVisible();
+  await expect(panel.getByTestId("what-happened")).toBeHidden();
   await expectNoA11yViolations(page);
 
   await page.keyboard.press("Escape");

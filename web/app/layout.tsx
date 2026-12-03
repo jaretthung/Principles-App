@@ -8,6 +8,7 @@ import { configOrError } from "@/lib/config";
 import { currentReader } from "@/lib/auth";
 import { signOutAction } from "./sign-in/actions";
 import { HIDE_WHY_SCRIPT } from "@/lib/hide-why";
+import { RevealMarks } from "@/components/WhyGate";
 
 export const metadata: Metadata = {
   title: { default: "Market Close Analyst", template: "%s | Market Close Analyst" },
@@ -42,6 +43,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className={showBoards ? "has-nav" : undefined}>
         <a className="skip-link" href="#main">Skip to content</a>
+        {/* Marks what this browser has opened on each card, card line and day as it mounts (practice mode). */}
+        <RevealMarks />
         <header className="site-header">
           <div className="site-header__inner">
             <Link className="site-name" href="/">Market Close Analyst</Link>

@@ -184,10 +184,16 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         <Figures card={card} r={r} />
         {written ? (
           <>
-            <p className="card__what" data-testid="what-happened">
+            <p className="card__what card__what--written" data-testid="what-happened">
               <Segments segs={written.card.what_happened} sources={written.sources} />
             </p>
-            <p className="card__rarity"><span className="card__z">{robustZ} {z(lead.z)}.</span></p>
+            {/* The writer's words can say why ("…after new export rules"), so in practice mode, until this card is
+                open, the pack's own sentence and rarity stand in, as on the tile (CSS: article[data-card-id]). */}
+            <p className="card__what card__what--pack" data-testid="what-happened-pack">{describe(lead, name)}</p>
+            <p className="card__rarity">
+              <span className="card__rarity--pack" data-testid="rarity-pack">{r.text}. </span>
+              <span className="card__z">{robustZ} {z(lead.z)}.</span>
+            </p>
           </>
         ) : (
           <>

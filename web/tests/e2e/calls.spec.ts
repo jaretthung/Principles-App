@@ -78,10 +78,12 @@ test("practice mode is on at first: the why waits, history stays, and showing it
   const other = page.locator("article.tile").nth(1);
   await expect(other.getByTestId("cause-line")).toBeHidden();
   await expect(other.getByTestId("card-takeaway-pack")).toBeVisible();
-  // The day's own cause waits for a call too, or for the reader to show it.
+  // The day's own story waits until every card is open, or the reader shows it: one card of six is open here.
   await expect(page.getByTestId("day-cause")).toBeHidden();
+  await expect(page.locator("#brief-headline")).toBeHidden();
   await expect(page.getByTestId("brief").getByTestId("why-bar")).toHaveAttribute("data-bar", "day");
-  await expect(page.getByTestId("brief").getByTestId("why-bar")).toContainText("Practice mode: the day’s cause stays hidden until you choose to show it.");
+  await expect(page.getByTestId("brief").getByTestId("why-bar")).toContainText("Practice mode: the day’s story stays hidden until you have shown every card, or choose to show it.");
+  await expect(page.getByTestId("brief").getByTestId("why-left")).toHaveText("5 of 6 cards still to show.");
   await expectNoA11yViolations(page);
 });
 

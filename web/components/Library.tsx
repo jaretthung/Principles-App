@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { mediumDate, num } from "@/lib/format";
 import { capFirst } from "@/lib/events";
-import { RevealedLinks } from "@/components/WhyGate";
 import {
   claimText, firing, isForward, panelView, readingText, revisedText, sentenceStart, sparkPath, triggerResult, moveText,
   type Claim, type ForwardEntry, type LibraryBoard, type Outcome, type RegimeBucket, type WatchEntry,
@@ -645,8 +644,6 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
         {myCards.state === "list" && myCards.items.length > 0 && board && (
           <div data-testid="detail-cards">
             <CardList groups={myCards.items} date={board.asof} dayHref={briefDates.has(board.asof) ? `/days/${board.asof}` : null} testid="detail-card" />
-            {/* The panel arrives by a client-side link, after the page's marking ran: mark its card lines as it opens. */}
-            <RevealedLinks date={board.asof} />
           </div>
         )}
         {myCards.state === "error" && <p className="quiet-line" data-testid="detail-cards-error">Cards: {LINKS_UNAVAILABLE.toLowerCase()}</p>}
