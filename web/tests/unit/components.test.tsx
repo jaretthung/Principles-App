@@ -4,6 +4,7 @@ import { DataQuality, isScreenReason } from "@/components/DataQuality";
 import { Explanation } from "@/components/Explanation";
 import { CardDetail, CardTile } from "@/components/CardView";
 import { Glance } from "@/components/Glance";
+import { hrefFor } from "@/lib/entities";
 import { ChancePanel } from "@/components/ChancePanel";
 import { KeyNumbers } from "@/components/KeyNumbers";
 import { NewsCoverageLine, newsGap } from "@/components/NewsCoverage";
@@ -260,6 +261,14 @@ describe("the day at a glance", () => {
     expect(html.match(/role="region"/g)).toHaveLength(1);
     expect(html).toContain('<th scope="col">Ticker</th>');
     expect(html).toContain('<th scope="row">SPY</th>');
+  });
+  it("a fund on the industries board links to its row there (lib/entities.ts); any other ticker stays plain", () => {
+    const pack = fixtures.briefs[0]!.data_pack as unknown as DataPack;
+    const [on, off] = [pack.glance[1]!.ticker, pack.glance[0]!.ticker];
+    const html = renderToStaticMarkup(<>{Glance({ rows: pack.glance, macro: pack.macro_glance, date: pack.date, funds: new Set([on]) }).body}</>);
+    expect(html).toContain(`<th scope="row"><a data-testid="fund-link" data-ticker="${on}" href="${hrefFor({ kind: "fund", ticker: on })}">${on}</a></th>`);
+    expect(html).toContain(`<th scope="row">${off}</th>`);
+    expect(html.match(/data-testid="fund-link"/g)).toHaveLength(1);
   });
 });
 

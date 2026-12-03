@@ -2283,6 +2283,12 @@ html[data-hide-why] [data-why-card]:not([data-revealed]) { display: none; }
 .funds--sens th.fund { min-width: 9rem; }
 .fund__label { font-weight: 600; }
 .fund__ticker { color: var(--ink-2); font-size: var(--step--1); white-space: nowrap; }
+/* The row a link from another page asked for (lib/entities.ts): a bar down its name as well as a tint, so it shows
+   without colour, and the board's date under its name. The row lands clear of the sticky site bar. */
+.funds tr[id] { scroll-margin-top: 3.25rem; }
+.funds tr[data-target] > * { background: var(--notice); }
+.funds tr[data-target] > th.fund { box-shadow: inset 4px 0 0 var(--notice-rule); padding-left: calc(4px + var(--space-2)); }
+.fund__target { display: block; color: var(--ink-2); font-size: var(--step--1); }
 .funds__group th { padding-top: var(--space-4); font-size: var(--step--1); font-weight: 650; color: var(--ink-2); border-bottom-color: var(--rule-strong); }
 .funds td[data-sign="-1"] { color: var(--down); }
 .funds td[data-sign="1"] { color: var(--up); }

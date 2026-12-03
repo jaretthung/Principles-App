@@ -1,3 +1,4 @@
+import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { mediumDate, num } from "@/lib/format";
@@ -13,7 +14,7 @@ import {
   type TrackLine,
 } from "@/lib/principles";
 
-export const claimHref = (id: string) => `/principles?claim=${encodeURIComponent(id)}`;
+export const claimHref = (id: string) => hrefFor({ kind: "principle", id });
 
 const ClaimLink = ({ claim }: { claim: Claim }) => (
   <Link href={claimHref(claim.v.id)} scroll={false} data-panel-link="">{claimText(claim.v)}</Link>
@@ -231,7 +232,7 @@ export function TodayBlock({ claims, board, briefDates }: { claims: Claim[]; boa
   const any = rows.length > 0
     || releases.state === "error" || (releases.state === "list" && releases.items.length > 0)
     || cards.state === "error" || (cards.state === "list" && cards.items.length > 0);
-  const dayHref = briefDates.has(board.asof) ? `/days/${board.asof}` : null;
+  const dayHref = briefDates.has(board.asof) ? hrefFor({ kind: "day", date: board.asof }) : null;
   return (
     <section className="today" aria-labelledby="today-title" data-testid="today">
       <h2 id="today-title">At the close on {mediumDate(board.asof)}</h2>
@@ -474,7 +475,7 @@ function CasesTable({ claim, briefDates }: { claim: Claim; briefDates: ReadonlyS
         <tbody>
           {rows.map(({ o, sample }) => (
             <tr key={`${sample}-${o.date}`}>
-              <th scope="row">{briefDates.has(o.date) ? <Link href={`/days/${o.date}`}>{mediumDate(o.date)}</Link> : mediumDate(o.date)}</th>
+              <th scope="row">{briefDates.has(o.date) ? <Link href={hrefFor({ kind: "day", date: o.date })}>{mediumDate(o.date)}</Link> : mediumDate(o.date)}</th>
               <td>{sample}</td>
               <td className="n">{moveText(o.move, claim.v.units)}</td>
               <td>{o.hit === true ? "yes" : o.hit === false ? "no" : "not scored"}</td>
@@ -642,7 +643,7 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
               {e.last5!.map((tr) => (
                 <tr key={`${tr.date}-${tr.panel}`} data-state={tr.state}>
                   <th scope="row">
-                    {briefDates.has(tr.date) ? <Link href={`/days/${tr.date}`} data-testid="last5-day">{mediumDate(tr.date)}</Link> : mediumDate(tr.date)}
+                    {briefDates.has(tr.date) ? <Link href={hrefFor({ kind: "day", date: tr.date })} data-testid="last5-day">{mediumDate(tr.date)}</Link> : mediumDate(tr.date)}
                   </th>
                   <td>{tr.panel === "history" ? "History (in-sample)" : "Since added"}</td>
                   <td>{triggerResult(tr, v.units)}</td>
@@ -661,7 +662,7 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
         {myReleases.state === "error" && <p className="quiet-line" data-testid="detail-releases-error">Releases: {LINKS_UNAVAILABLE.toLowerCase()}</p>}
         {myCards.state === "list" && myCards.items.length > 0 && board && (
           <div data-testid="detail-cards">
-            <CardList groups={myCards.items} date={board.asof} dayHref={briefDates.has(board.asof) ? `/days/${board.asof}` : null} testid="detail-card" />
+            <CardList groups={myCards.items} date={board.asof} dayHref={briefDates.has(board.asof) ? hrefFor({ kind: "day", date: board.asof }) : null} testid="detail-card" />
           </div>
         )}
         {myCards.state === "error" && <p className="quiet-line" data-testid="detail-cards-error">Cards: {LINKS_UNAVAILABLE.toLowerCase()}</p>}

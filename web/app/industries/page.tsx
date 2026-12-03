@@ -3,7 +3,8 @@ import Link from "next/link";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { readIndustries } from "@/lib/boards-read";
-import { delta, longDate, num } from "@/lib/format";
+import { delta, longDate, mediumDate, num } from "@/lib/format";
+import { fundRowId, hrefFor } from "@/lib/entities";
 import {
   DRIVERS, GROUP_TEXT, LOW_R2, OVERLAP_TEXT, RETURN_HEAD, RETURN_KEYS, SCORED_KEYS, OTHER_LENGTH_TEXT, UNRANKED_TEXT, WINDOWS, basisText, betaText,
   closesWords, columnHistory, driverGroups, driverTodayText, driverTypicalText, fieldText, greyRule, grouped, hasCloses, hasDriverView,
@@ -20,7 +21,7 @@ export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Industries and commodities" };
 }
 
-type Props = { searchParams: Promise<{ view?: string; sort?: string; window?: string; driver?: string }> };
+type Props = { searchParams: Promise<{ view?: string; sort?: string; window?: string; driver?: string; fund?: string }> };
 
 // A non-breaking hyphen: a narrow column must not split "10-" from "year".
 const DRIVER_HEAD: Record<string, string> = { y10: "10\u2011year yield", oil: "Oil", dollar: "Dollar", credit: "Credit" };
@@ -113,11 +114,13 @@ function SortHead({ k, q, unit, sortable }: { k: ReturnKey; q: Query; unit: stri
   );
 }
 
-function NameCell({ f }: { f: Fund }) {
+/** A fund's name; on the row a link asked for, the board's date under it, so the reader knows which day it is from. */
+function NameCell({ f, target }: { f: Fund; target?: string }) {
   return (
     <th scope="row" className="fund">
       <span className="fund__label">{f.label}</span> <span className="fund__ticker">{f.ticker}</span>
       {f.basis_stale && <> <span className="chip chip--provisional" data-testid="basis-stale">Old price basis</span></>}
+      {target && <span className="fund__target" data-testid="fund-target">After the close on {target}</span>}
     </th>
   );
 }
@@ -176,7 +179,7 @@ function ReturnCell({ f, k, q, unit, n, marks = false }: {
   );
 }
 
-function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
+function Returns({ board, q, date }: { board: IndustryBoard; q: Query; date: string }) {
   const groups = grouped(board.funds, q);
   const unusual = q.view === "unusual";
   // The rarity mark needs its legend: only on a board that says what a percentile is.
@@ -231,8 +234,8 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
             <tbody key={g.group}>
               <tr className="funds__group"><th scope="colgroup" colSpan={cols}>{GROUP_TEXT[g.group] ?? g.group}</th></tr>
               {g.funds.map((f) => (
-                <tr key={f.ticker} data-ticker={f.ticker}>
-                  <NameCell f={f} />
+                <tr key={f.ticker} id={fundRowId(f.ticker)} data-ticker={f.ticker} data-target={q.fund === f.ticker ? "" : undefined}>
+                  <NameCell f={f} target={q.fund === f.ticker ? mediumDate(date) : undefined} />
                   {keys.map((k) => (
                     <ReturnCell key={k} f={f} k={k} q={q} unit={unusual ? board.units.ret ?? "" : unit ?? ""} n={isScored(k) ? hist.get(k)!.n : undefined} marks={marks} />
                   ))}
@@ -540,6 +543,7 @@ export default async function IndustriesPage({ searchParams }: Props) {
   const asked = readQuery(await searchParams);
   const [read, briefs] = await Promise.all([readIndustries(), listBriefs()]);
   const latest = briefs[0]?.date ?? null;
+  const askedFund = asked.fund;
   return (
     <div className="industries wide">
       <h1>Industries and commodities</h1>
@@ -549,7 +553,17 @@ export default async function IndustriesPage({ searchParams }: Props) {
         <>
           <SectionNav board={read.value.board} />
           <div className="library__meta">
-            <p data-testid="industries-asof">After the close on {longDate(read.value.date)}.</p>
+            <p data-testid="industries-asof">
+              After the close on{" "}
+              {briefs.some((b) => b.date === read.value.date)
+                ? <Link href={hrefFor({ kind: "day", date: read.value.date })} data-testid="asof-day">{longDate(read.value.date)}</Link>
+                : longDate(read.value.date)}.
+            </p>
+            {askedFund && !read.value.board.funds.some((f) => f.ticker === askedFund) && (
+              <p className="quiet-line" data-testid="fund-missing">
+                {askedFund} is not on the industries board for {longDate(read.value.date)}.
+              </p>
+            )}
             {latest && latest > read.value.date && (
               <p className="notice notice--compact" data-testid="industries-stale">
                 This board is from {longDate(read.value.date)}; the latest brief is {longDate(latest)}.
@@ -557,7 +571,7 @@ export default async function IndustriesPage({ searchParams }: Props) {
             )}
           </div>
           <Ratios board={read.value.board} />
-          <Returns board={read.value.board} q={shownQuery(asked, read.value.board)} />
+          <Returns board={read.value.board} q={shownQuery(asked, read.value.board)} date={read.value.date} />
           {hasDriverView(read.value.board) && <ByDriver board={read.value.board} q={shownQuery(asked, read.value.board)} />}
           <Sensitivities board={read.value.board} q={shownQuery(asked, read.value.board)} />
           {listedMissing(read.value.board).map((m) => (

@@ -1,3 +1,4 @@
+import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import type { EventExplainer, EventExplainers } from "@/lib/types";
 import { num } from "@/lib/format";
@@ -233,7 +234,7 @@ function Principles({ date, eventKey, lines, sizeText }: { date: string; eventKe
       <ul className="event-tested" id={id} tabIndex={-1} data-testid="event-tested">
         {lines.map((l) => (
           <li key={l.claim} data-fired={l.fired ? "" : undefined}>
-            Principle tested: <Link href={`/principles?claim=${encodeURIComponent(l.claim)}`}>{l.statement.replace(/\.$/, "")}</Link>. {l.result}.
+            Principle tested: <Link href={hrefFor({ kind: "principle", id: l.claim })}>{l.statement.replace(/\.$/, "")}</Link>. {l.result}.
             {l.sides && <> <span data-testid="sides-differ">{SIDES_RELEASE}</span></>}
           </li>
         ))}

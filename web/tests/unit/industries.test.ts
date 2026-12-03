@@ -1,3 +1,4 @@
+import { fundRowId, hrefFor } from "@/lib/entities";
 import { describe, expect, it } from "vitest";
 import ind from "@/fixtures/industries.json";
 import {
@@ -9,9 +10,9 @@ const board = (ind.industry_board[0] as unknown as { board: IndustryBoard }).boa
 
 describe("industries: the page's toggles", () => {
   it("reads the URL, anything unknown is the default", () => {
-    expect(readQuery({})).toEqual({ view: "abs", sort: null, window: "w250", driver: "y10" });
-    expect(readQuery({ view: "rel", sort: "d20", window: "60", driver: "oil" })).toEqual({ view: "rel", sort: "d20", window: "w60", driver: "oil" });
-    expect(readQuery({ view: "x", sort: "d7", window: "250", driver: "gold" })).toEqual({ view: "abs", sort: null, window: "w250", driver: "y10" });
+    expect(readQuery({})).toEqual({ view: "abs", sort: null, window: "w250", driver: "y10", fund: null });
+    expect(readQuery({ view: "rel", sort: "d20", window: "60", driver: "oil" })).toEqual({ view: "rel", sort: "d20", window: "w60", driver: "oil", fund: null });
+    expect(readQuery({ view: "x", sort: "d7", window: "250", driver: "gold" })).toEqual({ view: "abs", sort: null, window: "w250", driver: "y10", fund: null });
   });
 
   it("changes one toggle and keeps the others, leaving defaults out", () => {
@@ -21,6 +22,26 @@ describe("industries: the page's toggles", () => {
     // The driver picker keeps the rest; the default driver is left out.
     expect(queryHref(q, { driver: "credit" }, "#driver-title")).toBe("/industries?view=rel&sort=ytd&driver=credit#driver-title");
     expect(queryHref({ ...q, driver: "oil" }, { driver: "y10" })).toBe("/industries?view=rel&sort=ytd");
+  });
+  it("a fund a link asked for: a ticker only, kept across every toggle", () => {
+    expect(readQuery({ fund: "XLK" }).fund).toBe("XLK");
+    for (const bad of ["xlk", "", "XLK<script>", "TOO-LONG-TICKER", " XLK"]) expect(readQuery({ fund: bad }).fund).toBeNull();
+    const q = readQuery({ fund: "XLK" });
+    expect(queryHref(q, { view: "rel" }, "#returns-title")).toBe("/industries?view=rel&fund=XLK#returns-title");
+    expect(queryHref(q, { driver: "oil" }, "#driver-title")).toBe("/industries?driver=oil&fund=XLK#driver-title");
+  });
+});
+
+describe("hrefFor: where each named thing is shown", () => {
+  it("one URL per kind, from ids only", () => {
+    expect(hrefFor({ kind: "day", date: "2024-12-03" })).toBe("/days/2024-12-03");
+    expect(hrefFor({ kind: "fund", ticker: "XLK" })).toBe("/industries?fund=XLK#fund-XLK");
+    expect(hrefFor({ kind: "driver", id: "oil" })).toBe("/industries?driver=oil#driver-title");
+    expect(hrefFor({ kind: "principle", id: "cpi_hot_2y_up" })).toBe("/principles?claim=cpi_hot_2y_up");
+    // The fund's link lands on its row, and the page reads the same ticker back.
+    const url = new URL(hrefFor({ kind: "fund", ticker: "BRK.B" }), "http://x");
+    expect(readQuery(Object.fromEntries(url.searchParams)).fund).toBe("BRK.B");
+    expect(url.hash).toBe(`#${fundRowId("BRK.B")}`);
   });
 });
 

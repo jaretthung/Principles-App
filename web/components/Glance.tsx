@@ -1,6 +1,7 @@
 import type { GlanceRow, MacroGlance } from "@/lib/types";
 import { asExtremeCell, asExtremeNote, bp, commonHistory, delta, level, num, pct, z } from "@/lib/format";
 import { ScrollBox } from "@/components/ScrollBox";
+import { FundLink } from "@/components/FundLink";
 import { curveNoteText } from "@/lib/provenance";
 import { section, type Section } from "./Ctx";
 
@@ -10,7 +11,9 @@ const YIELDS = [["y2", "2-year"], ["y10", "10-year"], ["y30", "30-year"]] as con
 export const ROBUST_Z_ID = "robust-z";
 
 /** The day at a glance: every fund's move, the VIX and yields, and the one definition of robust z. */
-export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroGlance; date: string }): Section {
+export function Glance({ rows, macro, date, funds = new Set() }: {
+  rows: GlanceRow[]; macro: MacroGlance; date: string; funds?: ReadonlySet<string>;
+}): Section {
   const h = commonHistory(rows);
   const spy = rows.find((r) => r.ticker === "SPY");
   const hint = [
@@ -35,7 +38,7 @@ export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroG
           <tbody>
             {rows.map((g) => (
               <tr key={g.ticker}>
-                <th scope="row">{g.ticker}</th>
+                <th scope="row"><FundLink ticker={g.ticker} funds={funds}>{g.ticker}</FundLink></th>
                 <td className="n">{pct(g.return)}</td>
                 <td className="n">{z(g.z)}</td>
                 <td className="n">{asExtremeCell(g, h.n)}</td>

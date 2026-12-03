@@ -1,3 +1,4 @@
+import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import type { BriefStatus, Card, NewsCoverage } from "@/lib/types";
 import { COUNTED_DAYS, cardAnchor, cardId, cardName, describe, relationOf, subjectName, typeset } from "@/lib/describe";
@@ -50,7 +51,7 @@ function rarityOf(card: Card): Rarity {
  * The card's own URL: the day page with this card open in the detail panel.
  * `at` is the path the day is shown at: its date, or the front door for the newest day.
  */
-export const cardHref = (date: string, card: Card, at = `/days/${date}`) => `${at}?card=${encodeURIComponent(cardId(card))}`;
+export const cardHref = (date: string, card: Card, at = hrefFor({ kind: "day", date })) => `${at}?card=${encodeURIComponent(cardId(card))}`;
 
 /** Name, the move as one figure, and how rare it was: the tile and the panel share these. */
 function Figures({ card, r }: { card: Card; r: Rarity }) {
@@ -144,7 +145,7 @@ function RetimeNote({ retime }: { retime: Retime }) {
   );
 }
 
-export function CardDetail({ card, rank, status, written, withheld = false, date, at = `/days/${date}`, call, caseParam, studies, news, retime }: CardProps & {
+export function CardDetail({ card, rank, status, written, withheld = false, date, at = hrefFor({ kind: "day", date }), call, caseParam, studies, news, retime }: CardProps & {
   date: string;
   /** The path the day is shown at (see cardHref). */
   at?: string;

@@ -6,6 +6,7 @@ import {
 } from "@/lib/format";
 import { CHECK_HELP, FEATURES, falseAlarmRate } from "@/lib/context";
 import { CHECK_LABELS } from "@/lib/describe";
+import { FundLink } from "@/components/FundLink";
 import { RangeRows } from "./RangeRows";
 import { ScrollBox } from "@/components/ScrollBox";
 import { section, type Section } from "./Ctx";
@@ -19,10 +20,11 @@ import { RELEASE_NAMES } from "@/lib/principles";
  * here is a flag. Sections with nothing to show still appear, with a plain
  * empty state, so the page has the same shape every day.
  */
-export function referenceSections(pack: DataPack, date: string): Section[] {
+/** `funds`: the tickers on the industries board, whose names link to their rows there. */
+export function referenceSections(pack: DataPack, date: string, funds: ReadonlySet<string> = new Set()): Section[] {
   return [
-    Glance({ rows: pack.glance, macro: pack.macro_glance, date }),
-    Sectors({ pack }),
+    Glance({ rows: pack.glance, macro: pack.macro_glance, date, funds }),
+    Sectors({ pack, funds }),
     Drivers({ pack }),
     Movers({ pack }),
     MovedTogether({ pack }),
@@ -48,7 +50,7 @@ function Scroll({ label, children }: { label: string; children: ReactNode }) {
 
 /* ---------- 1. Sectors ---------- */
 
-function Sectors({ pack }: { pack: DataPack }): Section {
+function Sectors({ pack, funds }: { pack: DataPack; funds: ReadonlySet<string> }): Section {
   const rows = pack.sector_table ?? [];
   const sorted = [...rows].sort((a, b) => (b.return ?? -Infinity) - (a.return ?? -Infinity));
   const best = sorted[0];
@@ -76,7 +78,7 @@ function Sectors({ pack }: { pack: DataPack }): Section {
               <tbody>
                 {sorted.map((r) => (
                   <tr key={r.ticker}>
-                    <th scope="row">{r.sector} <span className="ticker">{r.ticker}</span></th>
+                    <th scope="row"><FundLink ticker={r.ticker} funds={funds}>{r.sector} <span className="ticker">{r.ticker}</span></FundLink></th>
                     <td className="n">{pct(r.return)}</td>
                     <td className="n wide-only">{pct(r.vs_spy)}</td>
                     <td className="n wide-only">{z(r.z)}</td>

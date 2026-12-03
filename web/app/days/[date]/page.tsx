@@ -1,3 +1,4 @@
+import { hrefFor } from "@/lib/entities";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getBrief } from "@/lib/briefs";
@@ -27,5 +28,5 @@ export default async function DayPage({ params, searchParams }: Props) {
   if (!ISO_DATE.test(date)) notFound();
   const brief = await getBrief(date);
   if (!brief) notFound();
-  return <DayView brief={brief} sp={await searchParams} at={`/days/${date}`} />;
+  return <DayView brief={brief} sp={await searchParams} at={hrefFor({ kind: "day", date })} />;
 }

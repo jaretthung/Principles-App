@@ -188,6 +188,12 @@ export async function readIndustries(): Promise<Read<BoardRow<IndustryBoard>>> {
   return guarded("industry_board", () => latestBoard<IndustryBoard>("industry_board", industryBoardProblem));
 }
 
+/** The tickers on tonight's industries board, which a page may link to their rows (lib/entities.ts); none unread. */
+export async function industryTickers(): Promise<ReadonlySet<string>> {
+  const r = await readIndustries();
+  return new Set(r.state === "ok" ? r.value.board.funds.map((f) => f.ticker) : []);
+}
+
 /**
  * Which principles the day's releases tested (lib/release-links.ts), from tonight's library board. Read only for a
  * day with a release on it, and once: the day view's one library read. A read that fails says "not available tonight" on
