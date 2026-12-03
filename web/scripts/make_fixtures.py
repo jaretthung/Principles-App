@@ -13,6 +13,7 @@ reading view; nothing in it describes real markets.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from mca.brief import pack_hash, sample
@@ -33,6 +34,12 @@ LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library.json"
 # The Industries & commodities page: the industry_board row for the latest fixture brief's day and pack_hash
 # (analyst/schema/library_and_sectors.md, C.2).
 INDUSTRIES_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "industries.json"
+# Hand-written brief_retimes rows (the front end's): each row retimed against its day's pack carries that day's
+# current pack_hash, which moves whenever the pack does, so it is rewritten here and never by hand.
+RETIMES = Path(__file__).resolve().parents[1] / "fixtures" / "brief-retimes.json"
+# A row retimed against a different pack (it must never show): its hash is this, and it is never rewritten.
+OTHER_PACK = "sha256:" + "0" * 64
+_PACK_HASH = re.compile(r'("pack_hash": ")([^"]*)(")')
 
 
 def library_example(latest: dict) -> dict:
@@ -131,6 +138,26 @@ def earnings_example(panel, plants) -> dict:
             "date": str(asof.date()), "card": {"ticker": "NVDA", "past_cases": past, "chart": chart}}
 
 
+def retimes_following(text: str, hashes: dict[str, str]) -> str:
+    """brief-retimes.json's text with each row's pack_hash set to its day's current one (`hashes`: date ->
+    pack_hash). The OTHER_PACK row and a day with no pack keep theirs; nothing else in the file changes."""
+    rows = json.loads(text)["rows"]
+    found = list(_PACK_HASH.finditer(text))
+    assert len(found) == len(rows), "one pack_hash line per brief_retimes row"
+    new = [r["pack_hash"] if r["pack_hash"] == OTHER_PACK or r["date"] not in hashes else hashes[r["date"]]
+           for r in rows]
+    out, at = [], 0
+    for m, h in zip(found, new, strict=True):
+        out += [text[at:m.start(2)], h]
+        at = m.end(2)
+    out = "".join(out) + text[at:]
+    before, after = json.loads(text), json.loads(out)
+    assert [r["pack_hash"] for r in after["rows"]] == new
+    assert [{**r, "pack_hash": None} for r in after["rows"]] == [{**r, "pack_hash": None} for r in before["rows"]]
+    assert {k: v for k, v in after.items() if k != "rows"} == {k: v for k, v in before.items() if k != "rows"}
+    return out
+
+
 def main() -> None:
     # The analyst's sample days, with the same synthetic 5-minute timing attached as
     # mca.brief.sample._packs, so each pack equals the one its sample brief was rendered
@@ -159,6 +186,7 @@ def main() -> None:
     LIBRARY_OUT.write_text(json.dumps(library_example(rows[0]), indent=1, ensure_ascii=False, default=str, allow_nan=False) + "\n")
     INDUSTRIES_OUT.write_text(json.dumps(industries_example(rows[0]), indent=1, ensure_ascii=False, allow_nan=False)
                               + "\n")
+    RETIMES.write_text(retimes_following(RETIMES.read_text(), {r["date"]: r["pack_hash"] for r in rows}))
     for r in rows:
         ch = r["data_pack"]["chance"]
         print(r["date"], ch["verdict"], ch["flags"], len(r["data_pack"]["cards"]))
