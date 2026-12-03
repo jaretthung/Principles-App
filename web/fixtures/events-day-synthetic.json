@@ -6,7 +6,7 @@
   {
    "case": "events",
    "date": "2023-12-19",
-   "pack_hash": "sha256:cc64a71449a8852f0e65fdaabbedb566746effac47069d4a39bee53b5338c676",
+   "pack_hash": "sha256:5a9db3484f511773abd774057c7618d5c47241276cb47a8b37a95b8f8b95a928",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -200,7 +200,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:cc64a71449a8852f0e65fdaabbedb566746effac47069d4a39bee53b5338c676",
+    "pack_hash": "sha256:5a9db3484f511773abd774057c7618d5c47241276cb47a8b37a95b8f8b95a928",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -16141,7 +16141,8 @@
        "size": 1.79,
        "n_history": 35,
        "previous_now": 0.2671,
-       "revision": 0.0601
+       "revision": 0.0601,
+       "size_reason": null
       },
       {
        "event_key": "CPI",
@@ -16162,7 +16163,8 @@
        "size": 4.19,
        "n_history": 35,
        "previous_now": 0.2602,
-       "revision": 0.06
+       "revision": 0.06,
+       "size_reason": null
       },
       {
        "event_key": "JOBS",
@@ -16183,7 +16185,8 @@
        "size": 2.98,
        "n_history": 35,
        "previous_now": 180.467,
-       "revision": 2.212
+       "revision": 2.212,
+       "size_reason": null
       },
       {
        "event_key": "JOBS",
@@ -16204,7 +16207,8 @@
        "size": 3.93,
        "n_history": 38,
        "previous_now": 4.245,
-       "revision": 0.002
+       "revision": 0.002,
+       "size_reason": null
       },
       {
        "event_key": "JOBLESS_CLAIMS",
@@ -16225,7 +16229,8 @@
        "size": 8.51,
        "n_history": 38,
        "previous_now": 199024.739,
-       "revision": -4485.199
+       "revision": -4485.199,
+       "size_reason": null
       },
       {
        "event_key": "JOLTS",
@@ -16246,7 +16251,8 @@
        "size": null,
        "n_history": 6,
        "previous_now": 7461.879,
-       "revision": 4.412
+       "revision": 4.412,
+       "size_reason": "6 earlier releases, 12 needed"
       }
      ],
      "missing": [

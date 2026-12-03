@@ -73,9 +73,9 @@ test.describe("principles", () => {
     const row = page.locator("[data-testid=claim-row][data-claim=cpi_hot_2y_up]");
     // The first label on the page carries the link to what the labels mean.
     await expect(row.getByTestId("claim-notes")).toHaveText("thin history, few cases since added (what the labels mean)");
-    await expect(row.getByTestId("track-history")).toContainText("History 17 of 33 · 52% · base 44% of 140 days");
+    await expect(row.getByTestId("track-history")).toContainText("History 21 of 33 · 64% · base 52% of 140 days");
     await expect(row.getByTestId("track-history-said")).toHaveText(
-      "History: held in 17 of 33 cases, 52%; 50% range 46 to 57%, 95% range 35 to 68%. Base rate 44% of 140 days.");
+      "History: held in 21 of 33 cases, 64%; 50% range 58 to 69%, 95% range 47 to 78%. Base rate 52% of 140 days.");
     // Too few since added: no marks, no hits counted.
     await expect(row.getByTestId("track-since")).toContainText("Since added 6 cases, too few for a rate");
     await expect(row.getByTestId("track-since").locator("[data-mark]")).toHaveCount(0);
@@ -83,9 +83,9 @@ test.describe("principles", () => {
 
     // Every mark sits at its stored value × 100 on the same 0–100 axis, the same width on every row of a theme.
     const at = (m: string) => row.getByTestId("track-history").locator(`[data-mark=${m}]`).evaluate((e) => parseFloat((e as HTMLElement).style.left));
-    expect(await at("dot")).toBeCloseTo(51.52, 6);
-    expect(await at("tick")).toBeCloseTo(43.57, 6);
-    expect(await at("ci95")).toBeCloseTo(35.22, 6);
+    expect(await at("dot")).toBeCloseTo(63.64, 6);
+    expect(await at("tick")).toBeCloseTo(52.14, 6);
+    expect(await at("ci95")).toBeCloseTo(46.62, 6);
     const widths = await page.locator("[data-testid=library-theme]").first().locator("[data-testid=track-history] [data-testid=track-marks]")
       .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     expect(new Set(widths).size).toBe(1);
@@ -129,11 +129,11 @@ test.describe("principles", () => {
     await expect(panel.getByTestId("chain")).toContainText("If prices rose faster than expected (a hotter reading):");
     await expect(panel.getByTestId("chain").locator("li").nth(1)).toContainText("DGS2 up");
     // c. The count sentence and the notes, each printed once; p only beside the multiple-testing note.
-    await expect(panel.getByTestId("count-sentence")).toHaveText("17 of 33 cases went the expected way (52%). Base rate: 44% of 140 all CPI release days.");
+    await expect(panel.getByTestId("count-sentence")).toHaveText("21 of 33 cases went the expected way (64%). Base rate: 52% of 140 all CPI release days.");
     await expect(page.getByTestId("interval-note")).toHaveCount(1);
     await expect(page.getByTestId("base-rate-note")).toHaveCount(1);
     await expect(panel.getByTestId("multiple-testing")).toContainText("21 claims are tested here");
-    await expect(panel.getByTestId("p-value")).toHaveText("History: p = 0.227 against the base rate.");
+    await expect(panel.getByTestId("p-value")).toHaveText("History: p = 0.125 against the base rate.");
     await expect(panel.getByText(/p = /)).toHaveCount(1);
     // d. The cases: history filled, since hollow, the added rule, every case that held on the labelled side.
     const chart = panel.getByTestId("cases-chart");

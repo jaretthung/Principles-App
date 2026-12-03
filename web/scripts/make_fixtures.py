@@ -46,6 +46,9 @@ LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library.json"
 LIBRARY_LINKS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library-links-synthetic.json"
 # The same board when neither link list could be built: both null, each with its error (the planner, 2026-12-03).
 LIBRARY_LINKS_ERROR_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library-links-error-synthetic.json"
+# The same day when the pack's core CPI size and the stored first prints' fall on opposite sides of the CPI claims'
+# threshold: sides_differ true on their release links and readings (the planner, 2026-12-03).
+LIBRARY_LINKS_SIDES_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library-links-sides-synthetic.json"
 # One served day (a rendered-briefs-v5.json row) for the page's events band: surprises with every case the band
 # draws, the day's surprise history, and a /5 brief whose consensus differs from the proxy (the planner, 2026-12-03).
 EVENTS_DAY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "events-day-synthetic.json"
@@ -81,7 +84,7 @@ def library_example(latest: dict) -> dict:
 
     import numpy as np
 
-    p = sample_panel()
+    p = sample_panel(rates_noise=True)
     fps = sample_first_prints(p)
     entries = sample_entries()
     day = pd.Timestamp(latest["date"])
@@ -102,29 +105,41 @@ def library_example(latest: dict) -> dict:
     stored = {(v["id"], v["version"]): json.loads(json.dumps(v, default=str)) for v in versions}
     board = library.board(entries, replace(p, macro=macro).asof(day), latest["pack_hash"], board_fps,
                           refused=refused, stored=stored, cards=(latest.get("data_pack") or {}).get("cards"),
-                          releases=boards.release_keys(latest.get("data_pack") or {}))
+                          releases=boards.release_keys(latest.get("data_pack") or {}),
+                          names=((latest.get("data_pack") or {}).get("display") or {}).get("names"))
     return {"synthetic": True,
-            "note": f"Synthetic market; `added` moved to {SAMPLE_ADDED}. Nothing here describes real markets.",
+            "note": f"Synthetic market; `added` moved to {SAMPLE_ADDED}. The 2-year yield has daily noise "
+                    "(library_sample.sample_panel(rates_noise=True)): without it the synthetic yield is a smooth wave "
+                    "and a 2-year claim's base rate is exactly 0 or 1 (that case is kept on purpose in "
+                    "events-day-library-synthetic.json). Nothing here describes real markets.",
             "library_versions": versions, "library_board": [{"date": latest["date"],
                                                               "pack_hash": latest["pack_hash"],
                                                               "version": library.VERSION, "board": board,
                                                               "computed_at": f"{latest['date']}T22:41:07Z"}]}
 
 
-def library_links_example(link_errors: bool = False) -> dict:
+def library_links_example(link_errors: bool = False, sides_differ: bool = False) -> dict:
     """mca.library_sample.links_example's board: card_links of both kinds (a target fired today, a target whose window
     opened sessions earlier, condition links) and release_links fired and not fired, with the reason. With
     `link_errors`, the same board when neither list could be built (both null, with their errors)."""
-    from mca.library_sample import links_example
+    from mca.library_sample import SIDES_CPI_SIZE, links_example
 
-    ex = links_example(link_errors)
+    ex = links_example(link_errors, sides_differ)
     note = ("Synthetic market and made-up cards (synthetic-spy, -xle, -uso, -gld) and releases, built by "
-            "mca.library_sample.links_example for the page's link tests. Not tied to any brief; nothing here "
-            "describes real markets.")
+            "mca.library_sample.links_example for the page's link tests. A card_links row's name stands in for the "
+            "pack's display name: USO and GLD carry made-up names, SPY and XLE have none and show the ticker. Not "
+            "tied to any brief; nothing here describes real markets.")
     if link_errors:
         note = ("Synthetic, built by mca.library_sample.links_example(link_errors=True): the same board as "
                 "library-links-synthetic.json when neither link list could be built: card_links and release_links "
                 "are null, each with its error (the exception's type). Nothing here describes real markets.")
+    if sides_differ:
+        note = ("Synthetic, built by mca.library_sample.links_example(sides_differ=True): the same board as "
+                f"library-links-synthetic.json with the pack's core CPI size ({SIDES_CPI_SIZE:g} typical surprises) "
+                "passed as today's. It is above the CPI claims' threshold of 1 while the stored first prints size "
+                "the same print below it, so both CPI claims fire today with sides_differ true on their release "
+                "links and on their core CPI reading, and the page prints today_size_text. Nothing here describes "
+                "real markets.")
     return {"synthetic": True, "note": note, "cards": ex["cards"], "releases": ex["releases"],
             "library_board": ex["board"]}
 
@@ -197,7 +212,7 @@ def events_day_library(ev: dict) -> dict:
 
     def row(case: str, **kw) -> dict:
         board = library.board(entries, at, ev["pack_hash"], board_fps, stored=stored, cards=pack.get("cards"),
-                              today_sizes=today_sizes, **kw)
+                              today_sizes=today_sizes, names=(pack.get("display") or {}).get("names"), **kw)
         return {"case": case, "date": ev["date"], "pack_hash": ev["pack_hash"], "version": library.VERSION,
                 "board": board, "computed_at": f"{ev['date']}T22:41:07Z"}
 
@@ -212,7 +227,10 @@ def events_day_library(ev: dict) -> dict:
                     "(their own release dates are the explainer day's); and "
                     f"{HIGH_CPI}, a claim in this file's library only (core CPI at {HIGH_CPI_BAR:g} or more), so two "
                     "CPI claims fire and one does not. Case links_error: the same board when the release keys could "
-                    "not be read. Nothing here describes real markets.",
+                    "not be read. Kept on purpose on the plain synthetic market (no noise on the 2-year yield, unlike "
+                    "library.json): the 2-year claims' since-added base rates are exactly 0 or 1, so p_value_vs_base "
+                    "is null with its p_value_reason (claims_up_2y_down: a base rate of 0 with enough cases). "
+                    "Nothing here describes real markets.",
             "release_keys": keys,
             "library_versions": versions,
             "library_board": [row("links", releases=keys), row("links_error", release_error="KeyError")]}
@@ -354,6 +372,8 @@ def main() -> None:
                                  + "\n")
     LIBRARY_LINKS_ERROR_OUT.write_text(json.dumps(library_links_example(link_errors=True), indent=1, ensure_ascii=False,
                                                   allow_nan=False) + "\n")
+    LIBRARY_LINKS_SIDES_OUT.write_text(json.dumps(library_links_example(sides_differ=True), indent=1,
+                                                  ensure_ascii=False, allow_nan=False) + "\n")
     events_day = events_day_fixture()
     EVENTS_DAY_OUT.write_text(json.dumps(events_day, indent=1, ensure_ascii=False) + "\n")
     EVENTS_LIBRARY_OUT.write_text(json.dumps(events_day_library(events_day["briefs"][0]), indent=1, ensure_ascii=False,

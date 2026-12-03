@@ -28,7 +28,8 @@
     "size": 1.79,
     "n_history": 35,
     "previous_now": 0.2671,
-    "revision": 0.0601
+    "revision": 0.0601,
+    "size_reason": null
    },
    {
     "event_key": "CPI",
@@ -49,7 +50,8 @@
     "size": 4.19,
     "n_history": 35,
     "previous_now": 0.2602,
-    "revision": 0.06
+    "revision": 0.06,
+    "size_reason": null
    },
    {
     "event_key": "JOBS",
@@ -70,7 +72,8 @@
     "size": 2.98,
     "n_history": 35,
     "previous_now": 180.467,
-    "revision": 2.212
+    "revision": 2.212,
+    "size_reason": null
    },
    {
     "event_key": "JOBS",
@@ -91,7 +94,8 @@
     "size": 3.93,
     "n_history": 38,
     "previous_now": 4.245,
-    "revision": 0.002
+    "revision": 0.002,
+    "size_reason": null
    },
    {
     "event_key": "JOBLESS_CLAIMS",
@@ -112,7 +116,8 @@
     "size": 8.51,
     "n_history": 38,
     "previous_now": 199024.739,
-    "revision": -4485.199
+    "revision": -4485.199,
+    "size_reason": null
    }
   ],
   "missing": [],

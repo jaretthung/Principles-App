@@ -30,8 +30,9 @@ Each item:
 | `surprise` | `first_print` minus `proxy`, in `surprise_units` |
 | `direction` | "above the proxy", "below the proxy" or "at the proxy". **Use only these words for the sign**, never "good", "bad", "beat" or "miss" |
 | `typical` | the median absolute surprise over earlier releases (from about 8 years of vintages); null below 12 |
-| `size` | `surprise` / `typical`: "1.8 typical surprises"; null when `typical` is |
+| `size` | `surprise` / `typical`: "1.8 typical surprises"; null when `typical` is null or 0 |
 | `n_history` | how many earlier surprises `typical` is from |
+| `size_reason` | null when `size` is given; else why not, in the reader's words: "N earlier releases, 12 needed", or "most earlier releases came in exactly as expected, so there is no typical surprise to measure this one against" (`typical` 0). Print it as stored. On every item from 2026-12-03; packs stored before then lack the key |
 
 UMICH_SENTIMENT is not tracked: FRED does not always carry the preliminary print on its release day. The daily
 run and evaluation packs read ALFRED, one request per series. `mca analyse` fetches nothing and keeps what the

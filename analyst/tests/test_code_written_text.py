@@ -15,7 +15,8 @@ from mca.brief.render import pack_hash, render
 ROOT = Path(__file__).resolve().parents[2]
 # Words that would tie a move to a cause, and the forms a citation takes.
 CAUSAL = re.compile(r"\b(because|after|due to|as a result|on the back of|driven by|amid|following|since|thanks to|"
-                    r"owing to|led by|sparked|triggered|caused|so|why|on news)\b", re.IGNORECASE)
+                    r"owing to|led by|sparked|triggered|caused|so|why|on news|behind|tied to|linked to|"
+                    r"reflects?|reflected|reflecting)\b", re.IGNORECASE)
 CITE = re.compile(r"\[\d+\]|\{\{source")
 FIXED = re.compile(r"This brief was written by code because (?:"
                    + "|".join(re.escape(v) for v in nightly.REASONS.values()) + r")\.")

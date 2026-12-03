@@ -61,6 +61,7 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "STALE_MISSING_OUT", tmp_path / "briefs-glance-stale-missing.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_OUT", tmp_path / "library-links-synthetic.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_ERROR_OUT", tmp_path / "library-links-error-synthetic.json")
+    monkeypatch.setattr(mod, "LIBRARY_LINKS_SIDES_OUT", tmp_path / "library-links-sides-synthetic.json")
     monkeypatch.setattr(mod, "EVENTS_DAY_OUT", tmp_path / "events-day-synthetic.json")
     monkeypatch.setattr(mod, "EVENTS_LIBRARY_OUT", tmp_path / "events-day-library-synthetic.json")
     monkeypatch.setattr(mod, "CAUSES_OUT", tmp_path / "rendered-briefs-causes.json")
@@ -88,6 +89,9 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
                          json.loads((tmp_path / "library-links-synthetic.json").read_text()))
     _check_library_links_error(json.loads((FIXTURE.parent / "library-links-error-synthetic.json").read_text()),
                                json.loads((tmp_path / "library-links-error-synthetic.json").read_text()),
+                               json.loads((FIXTURE.parent / "library-links-synthetic.json").read_text()))
+    _check_library_links_sides(json.loads((FIXTURE.parent / "library-links-sides-synthetic.json").read_text()),
+                               json.loads((tmp_path / "library-links-sides-synthetic.json").read_text()),
                                json.loads((FIXTURE.parent / "library-links-synthetic.json").read_text()))
     _check_events_day(json.loads((FIXTURE.parent / "events-day-synthetic.json").read_text()),
                       json.loads((tmp_path / "events-day-synthetic.json").read_text()))
@@ -277,6 +281,30 @@ def _check_library_links_error(committed, fresh, links):
     assert b["entries"] == links["library_board"]["entries"]
 
 
+def _check_library_links_sides(committed, fresh, links):
+    """web/fixtures/library-links-sides-synthetic.json: current, and the page's one end-to-end case of sides_differ
+    (the planner, 2026-12-03): the pack's core CPI size and the stored first prints' on opposite sides of the CPI
+    claims' threshold, so they fire today, with sides_differ true on their release links and readings, and the
+    reader sentence on the board. Where it differs from library-links-synthetic.json is the CPI claims only."""
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, ("web/fixtures/library-links-sides-synthetic.json is stale; run web/scripts/make_fixtures.py: "
+                       f"{diffs[:10]}")
+    b, plain = committed["library_board"], links["library_board"]
+    cpi = {x["claim"]: x for x in b["release_links"] if x["key"] == "CPI"}
+    assert set(cpi) == {"cpi_hot_2y_up", "cpi_hot_spx_down"}
+    assert all(x["fired"] and x["sides_differ"] and x["reason"] is None for x in cpi.values())
+    assert not any(x["sides_differ"] for x in plain["release_links"])
+    for eid in cpi:
+        (t,) = [t for t in next(e for e in b["entries"] if e["id"] == eid)["today_reading"]
+                if t["series"] == "surprise:CPILFESL"]
+        assert (t["source"], t["sides_differ"], t["label"]) == ("pack", True, "Core CPI, m/m surprise")
+        assert t["value"] >= 1 > t["board_value"]
+        assert eid in b["triggered"] and eid not in plain["triggered"]
+    assert b["today_size_text"] and "sides_differ" not in b["today_size_text"]
+    same = {e["id"]: e for e in plain["entries"]}
+    assert [e["id"] for e in b["entries"] if e != same[e["id"]]] == ["cpi_hot_2y_up", "cpi_hot_spx_down"]
+
+
 def _check_events_library(committed, fresh, events_day):
     """web/fixtures/events-day-library-synthetic.json: current, for the events day's date and pack_hash, and with
     every link state the day page's principle lines draw (the planner, 2026-12-03): CPI with two claims fired and one
@@ -315,6 +343,13 @@ def _check_events_library(committed, fresh, events_day):
     current = {e["id"]: e["version"] for e in b["entries"]}
     assert all((x["claim"], current[x["claim"]]) in versions for x in b["release_links"])
     assert (err["release_links"], err["release_links_error"]) == (None, "KeyError")
+    # Names the page prints as stored, and the deliberate degenerate base rate (the plain synthetic market): a rate of
+    # 0 with enough cases, no p, and the stored reason.
+    assert all(x["name"] and x["name"] != x["key"] for x in b["release_links"])
+    deg = next(e for e in b["entries"] if e["id"] == "claims_up_2y_down")["since_added"]
+    assert (deg["base_rate"], deg["too_few"], deg["p_value_vs_base"]) == (0, False, None)
+    assert deg["p_value_reason"] == ("the target never moved the claimed way on a comparable day, so there is "
+                                     "nothing to test the hit rate against")
     assert {k: v for k, v in err.items() if not k.startswith("release_links")} == {
         k: v for k, v in b.items() if not k.startswith("release_links")}
 
@@ -376,6 +411,8 @@ def _check_events_day(committed, fresh):
     assert sur["version"] == surprises.VERSION and all(i["surprise_units"] for i in sur["items"])
     assert items["ICSA"]["size"] > 4 and items["JTSJOL"]["size"] is None
     assert items["JTSJOL"]["n_history"] < pack["display"]["surprise_history"]["min_earlier"]
+    assert items["JTSJOL"]["size_reason"] == f"{items['JTSJOL']['n_history']} earlier releases, 12 needed"
+    assert all((i["size"] is None) == (i["size_reason"] is not None) for i in sur["items"])
     assert [(m["series"], m["kind"]) for m in sur["missing"]] == [("PPIFIS", "fetch_failed")]
     assert "UNRATE" not in hist and set(hist) == set(items) - {"UNRATE"}
     assert {"CPIAUCSL", "CPILFESL"} <= set(items)
@@ -406,3 +443,12 @@ def _check_library(committed, fresh, briefs):
     assert {r["units"] for r in rows.values() if r["units"]} == {"%", "pp", "bp"}
     assert any(e.get("open") for e in entries.values())
     assert all(r["claim"].startswith("Claim: ") for r in rows.values())
+    # The 2-year yield has noise here (sample_panel(rates_noise=True)), so no base rate is exactly 0 or 1; that case
+    # is events-day-library-synthetic.json's, on purpose.
+    for e in entries.values():
+        for sample in ("history", "since_added"):
+            assert (e.get(sample) or {}).get("base_rate") not in (0, 1), (e["id"], sample)
+        sa = e.get("since_added")
+        if sa:
+            assert (sa["p_value_vs_base"] is None) == (sa["p_value_reason"] is not None), e["id"]
+        assert (e["expect_words"] is None) == (e["kind"] != "forward"), e["id"]

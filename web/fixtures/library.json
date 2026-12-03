@@ -1,6 +1,6 @@
 {
  "synthetic": true,
- "note": "Synthetic market; `added` moved to 2022-06-30. Nothing here describes real markets.",
+ "note": "Synthetic market; `added` moved to 2022-06-30. The 2-year yield has daily noise (library_sample.sample_panel(rates_noise=True)): without it the synthetic yield is a smooth wave and a 2-year claim's base rate is exactly 0 or 1 (that case is kept on purpose in events-day-library-synthetic.json). Nothing here describes real markets.",
  "library_versions": [
   {
    "id": "cpi_hot_2y_up",
@@ -81,16 +81,16 @@
     "base_label": "all CPI release days",
     "asof": "2022-06-30",
     "n": 33,
-    "hits": 17,
-    "hit_rate": 0.5152,
+    "hits": 21,
+    "hit_rate": 0.6364,
     "too_few": false,
-    "median": 0.06,
-    "p25": -1.1097,
-    "p75": 1.567,
+    "median": 1.6808,
+    "p25": -2.8157,
+    "p75": 5.6751,
     "base_n": 140,
-    "base_rate": 0.4357,
-    "base_median": -0.0566,
-    "p_value_vs_base": 0.2274,
+    "base_rate": 0.5214,
+    "base_median": 0.1401,
+    "p_value_vs_base": 0.1252,
     "unscored": [],
     "first_case": "2011-04-04",
     "last_case": "2022-02-14",
@@ -102,8 +102,8 @@
        "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
        "n": 33,
        "too_few": false,
-       "hit_rate": 0.5152,
-       "median": 0.06
+       "hit_rate": 0.6364,
+       "median": 1.6808
       },
       {
        "id": "flat",
@@ -140,8 +140,8 @@
        "detail": "curve not inverted",
        "n": 33,
        "too_few": false,
-       "hit_rate": 0.5152,
-       "median": 0.06
+       "hit_rate": 0.6364,
+       "median": 1.6808
       }
      ],
      "credit": [
@@ -151,8 +151,8 @@
        "detail": "credit tight (HYG/IEF above its 1-year median)",
        "n": 20,
        "too_few": false,
-       "hit_rate": 0.4,
-       "median": -0.058
+       "hit_rate": 0.6,
+       "median": 1.3696
       },
       {
        "id": "credit_wide",
@@ -180,8 +180,8 @@
        "detail": "10-year breakeven at or below 2.5%",
        "n": 33,
        "too_few": false,
-       "hit_rate": 0.5152,
-       "median": 0.06
+       "hit_rate": 0.6364,
+       "median": 1.6808
       }
      ]
     },
@@ -452,16 +452,16 @@
     "base_label": "all jobs report release days",
     "asof": "2022-06-30",
     "n": 32,
-    "hits": 14,
-    "hit_rate": 0.4375,
+    "hits": 20,
+    "hit_rate": 0.625,
     "too_few": false,
-    "median": -0.0557,
-    "p25": -1.8118,
-    "p75": 0.8471,
+    "median": 1.3696,
+    "p25": -1.8116,
+    "p75": 4.443,
     "base_n": 140,
-    "base_rate": 0.4357,
-    "base_median": -0.0566,
-    "p_value_vs_base": 0.5595,
+    "base_rate": 0.5214,
+    "base_median": 0.1401,
+    "p_value_vs_base": 0.1596,
     "unscored": [],
     "first_case": "2011-07-29",
     "last_case": "2022-04-13",
@@ -473,8 +473,8 @@
        "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
        "n": 32,
        "too_few": false,
-       "hit_rate": 0.4375,
-       "median": -0.0557
+       "hit_rate": 0.625,
+       "median": 1.3696
       },
       {
        "id": "flat",
@@ -511,8 +511,8 @@
        "detail": "curve not inverted",
        "n": 32,
        "too_few": false,
-       "hit_rate": 0.4375,
-       "median": -0.0557
+       "hit_rate": 0.625,
+       "median": 1.3696
       }
      ],
      "credit": [
@@ -522,8 +522,8 @@
        "detail": "credit tight (HYG/IEF above its 1-year median)",
        "n": 22,
        "too_few": false,
-       "hit_rate": 0.4091,
-       "median": -0.0557
+       "hit_rate": 0.5455,
+       "median": 0.2043
       },
       {
        "id": "credit_wide",
@@ -551,8 +551,8 @@
        "detail": "10-year breakeven at or below 2.5%",
        "n": 32,
        "too_few": false,
-       "hit_rate": 0.4375,
-       "median": -0.0557
+       "hit_rate": 0.625,
+       "median": 1.3696
       }
      ]
     },
@@ -813,16 +813,16 @@
     "base_label": "all jobless claims release days",
     "asof": "2022-06-30",
     "n": 159,
-    "hits": 85,
-    "hit_rate": 0.5346,
+    "hits": 76,
+    "hit_rate": 0.478,
     "too_few": false,
-    "median": -0.0539,
-    "p25": -1.8262,
-    "p75": 1.8473,
+    "median": 0.5881,
+    "p25": -4.5365,
+    "p75": 4.369,
     "base_n": 639,
-    "base_rate": 0.5383,
-    "base_median": -0.0546,
-    "p_value_vs_base": 0.5696,
+    "base_rate": 0.4757,
+    "base_median": 0.5761,
+    "p_value_vs_base": 0.5081,
     "unscored": [],
     "first_case": "2010-05-06",
     "last_case": "2022-06-16",
@@ -834,8 +834,8 @@
        "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
        "n": 159,
        "too_few": false,
-       "hit_rate": 0.5346,
-       "median": -0.0539
+       "hit_rate": 0.478,
+       "median": 0.5881
       },
       {
        "id": "flat",
@@ -872,8 +872,8 @@
        "detail": "curve not inverted",
        "n": 159,
        "too_few": false,
-       "hit_rate": 0.5346,
-       "median": -0.0539
+       "hit_rate": 0.478,
+       "median": 0.5881
       }
      ],
      "credit": [
@@ -883,8 +883,8 @@
        "detail": "credit tight (HYG/IEF above its 1-year median)",
        "n": 91,
        "too_few": false,
-       "hit_rate": 0.5824,
-       "median": -0.0563
+       "hit_rate": 0.4945,
+       "median": 0.5881
       },
       {
        "id": "credit_wide",
@@ -892,8 +892,8 @@
        "detail": "credit wide (HYG/IEF at or below its 1-year median)",
        "n": 59,
        "too_few": false,
-       "hit_rate": 0.4915,
-       "median": 0.2035
+       "hit_rate": 0.4746,
+       "median": 0.3162
       }
      ],
      "inflation": [
@@ -912,8 +912,8 @@
        "detail": "10-year breakeven at or below 2.5%",
        "n": 159,
        "too_few": false,
-       "hit_rate": 0.5346,
-       "median": -0.0539
+       "hit_rate": 0.478,
+       "median": 0.5881
       }
      ]
     },
@@ -3776,224 +3776,225 @@
        "label": "Inflation"
       },
       "target_label": "2-year Treasury yield",
+      "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
        "n": 33,
-       "hits": 17,
-       "hit_rate": 0.5152,
+       "hits": 21,
+       "hit_rate": 0.6364,
        "too_few": false,
        "base_n": 140,
-       "base_rate": 0.4357,
+       "base_rate": 0.5214,
        "base_label": "all CPI release days",
        "ci50": [
-        0.4567,
-        0.5732
+        0.5784,
+        0.6906
        ],
        "ci95": [
-        0.3522,
-        0.675
+        0.4662,
+        0.7781
        ],
        "outcomes": [
         {
          "date": "2011-04-04",
          "closes": "2011-04-04",
-         "move": 0.5971,
-         "hit": true
+         "move": -10.4858,
+         "hit": false
         },
         {
          "date": "2011-06-01",
          "closes": "2011-06-01",
-         "move": 7.2275,
+         "move": 16.436,
          "hit": true
         },
         {
          "date": "2011-10-26",
          "closes": "2011-10-26",
-         "move": 3.3308,
-         "hit": true
+         "move": -5.2613,
+         "hit": false
         },
         {
          "date": "2011-12-23",
          "closes": "2011-12-23",
-         "move": -0.9736,
-         "hit": false
+         "move": 7.9278,
+         "hit": true
         },
         {
          "date": "2012-04-19",
          "closes": "2012-04-19",
-         "move": -1.4499,
+         "move": -1.0155,
          "hit": false
         },
         {
          "date": "2012-09-13",
          "closes": "2012-09-13",
-         "move": -1.9264,
-         "hit": false
+         "move": 2.4422,
+         "hit": true
         },
         {
          "date": "2012-11-12",
          "closes": "2012-11-12",
-         "move": -5.2699,
+         "move": -7.4582,
          "hit": false
         },
         {
          "date": "2013-04-08",
          "closes": "2013-04-08",
-         "move": 0.6273,
-         "hit": true
+         "move": -4.0458,
+         "hit": false
         },
         {
          "date": "2013-05-07",
          "closes": "2013-05-07",
-         "move": -1.4303,
+         "move": -10.7817,
          "hit": false
         },
         {
          "date": "2013-11-28",
          "closes": "2013-11-28",
-         "move": 8.6042,
+         "move": 1.6808,
          "hit": true
         },
         {
          "date": "2014-06-23",
          "closes": "2014-06-23",
-         "move": -2.6061,
+         "move": -3.5407,
          "hit": false
         },
         {
          "date": "2014-08-20",
          "closes": "2014-08-20",
-         "move": 3.7027,
-         "hit": true
+         "move": -2.0699,
+         "hit": false
         },
         {
          "date": "2015-06-10",
          "closes": "2015-06-10",
-         "move": -2.2512,
-         "hit": false
+         "move": 0.0922,
+         "hit": true
         },
         {
          "date": "2015-09-07",
          "closes": "2015-09-07",
-         "move": -0.059,
-         "hit": false
+         "move": 3.4169,
+         "hit": true
         },
         {
          "date": "2015-12-03",
          "closes": "2015-12-03",
-         "move": -0.0599,
-         "hit": false
+         "move": 8.3662,
+         "hit": true
         },
         {
          "date": "2016-02-01",
          "closes": "2016-02-01",
-         "move": -0.06,
+         "move": -3.3359,
          "hit": false
         },
         {
          "date": "2016-07-26",
          "closes": "2016-07-26",
-         "move": -0.0577,
-         "hit": false
+         "move": 5.8557,
+         "hit": true
         },
         {
          "date": "2016-08-24",
          "closes": "2016-08-24",
-         "move": -0.0569,
-         "hit": false
+         "move": 9.0137,
+         "hit": true
         },
         {
          "date": "2016-09-22",
          "closes": "2016-09-22",
-         "move": -0.0561,
-         "hit": false
+         "move": 3.8758,
+         "hit": true
         },
         {
          "date": "2017-06-14",
          "closes": "2017-06-14",
-         "move": 0.5218,
+         "move": 5.3284,
          "hit": true
         },
         {
          "date": "2017-08-11",
          "closes": "2017-08-11",
-         "move": -4.2472,
-         "hit": false
+         "move": 1.0214,
+         "hit": true
         },
         {
          "date": "2018-04-04",
          "closes": "2018-04-04",
-         "move": 1.567,
+         "move": 4.4994,
          "hit": true
         },
         {
          "date": "2018-10-26",
          "closes": "2018-10-26",
-         "move": 0.8176,
-         "hit": true
+         "move": -1.1262,
+         "hit": false
         },
         {
          "date": "2019-04-22",
          "closes": "2019-04-22",
-         "move": 2.3232,
+         "move": 5.6751,
          "hit": true
         },
         {
          "date": "2019-09-16",
          "closes": "2019-09-16",
-         "move": 3.0899,
+         "move": 4.3806,
          "hit": true
         },
         {
          "date": "2019-12-12",
          "closes": "2019-12-12",
-         "move": -1.1097,
-         "hit": false
+         "move": 0.5761,
+         "hit": true
         },
         {
          "date": "2020-01-10",
          "closes": "2020-01-10",
-         "move": 3.0878,
+         "move": 8.71,
          "hit": true
         },
         {
          "date": "2020-05-07",
          "closes": "2020-05-07",
-         "move": 1.508,
+         "move": 5.6698,
          "hit": true
         },
         {
          "date": "2021-02-25",
          "closes": "2021-02-25",
-         "move": 4.5199,
+         "move": 8.9026,
          "hit": true
         },
         {
          "date": "2021-03-26",
          "closes": "2021-03-26",
-         "move": 0.8527,
+         "move": 5.9202,
          "hit": true
         },
         {
          "date": "2021-05-25",
          "closes": "2021-05-25",
-         "move": -3.6117,
+         "move": -4.295,
          "hit": false
         },
         {
          "date": "2022-01-14",
          "closes": "2022-01-14",
-         "move": 0.06,
+         "move": 1.0583,
          "hit": true
         },
         {
          "date": "2022-02-14",
          "closes": "2022-02-14",
-         "move": 0.06,
-         "hit": true
+         "move": -2.8157,
+         "hit": false
         }
        ],
        "quantiles": null,
@@ -4005,16 +4006,16 @@
           "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
           "n": 33,
           "too_few": false,
-          "hit_rate": 0.5152,
-          "median": 0.06,
-          "hits": 17,
+          "hit_rate": 0.6364,
+          "median": 1.6808,
+          "hits": 21,
           "ci50": [
-           0.4567,
-           0.5732
+           0.5784,
+           0.6906
           ],
           "ci95": [
-           0.3522,
-           0.675
+           0.4662,
+           0.7781
           ]
          },
          {
@@ -4061,16 +4062,16 @@
           "detail": "curve not inverted",
           "n": 33,
           "too_few": false,
-          "hit_rate": 0.5152,
-          "median": 0.06,
-          "hits": 17,
+          "hit_rate": 0.6364,
+          "median": 1.6808,
+          "hits": 21,
           "ci50": [
-           0.4567,
-           0.5732
+           0.5784,
+           0.6906
           ],
           "ci95": [
-           0.3522,
-           0.675
+           0.4662,
+           0.7781
           ]
          }
         ],
@@ -4081,16 +4082,16 @@
           "detail": "credit tight (HYG/IEF above its 1-year median)",
           "n": 20,
           "too_few": false,
-          "hit_rate": 0.4,
-          "median": -0.058,
-          "hits": 8,
+          "hit_rate": 0.6,
+          "median": 1.3696,
+          "hits": 12,
           "ci50": [
-           0.3291,
-           0.4753
+           0.5247,
+           0.6709
           ],
           "ci95": [
-           0.2188,
-           0.6134
+           0.3866,
+           0.7812
           ]
          },
          {
@@ -4125,16 +4126,16 @@
           "detail": "10-year breakeven at or below 2.5%",
           "n": 33,
           "too_few": false,
-          "hit_rate": 0.5152,
-          "median": 0.06,
-          "hits": 17,
+          "hit_rate": 0.6364,
+          "median": 1.6808,
+          "hits": 21,
           "ci50": [
-           0.4567,
-           0.5732
+           0.5784,
+           0.6906
           ],
           "ci95": [
-           0.3522,
-           0.675
+           0.4662,
+           0.7781
           ]
          }
         ]
@@ -4158,8 +4159,8 @@
        "p25": null,
        "p75": null,
        "base_n": 30,
-       "base_rate": 1.0,
-       "base_median": 0.0394,
+       "base_rate": 0.5,
+       "base_median": 0.2317,
        "p_value_vs_base": null,
        "unscored": [],
        "first_case": "2023-02-01",
@@ -4284,43 +4285,44 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
         {
          "date": "2023-02-01",
          "closes": "2023-02-01",
-         "move": 0.0515,
+         "move": 1.5455,
          "hit": true
         },
         {
          "date": "2023-03-31",
          "closes": "2023-03-31",
-         "move": 0.0487,
-         "hit": true
+         "move": -7.1082,
+         "hit": false
         },
         {
          "date": "2023-07-27",
          "closes": "2023-07-27",
-         "move": 0.0422,
+         "move": 0.6608,
          "hit": true
         },
         {
          "date": "2023-11-22",
          "closes": "2023-11-22",
-         "move": 0.0344,
-         "hit": true
+         "move": -4.9651,
+         "hit": false
         },
         {
          "date": "2023-12-21",
          "closes": "2023-12-21",
-         "move": 0.0323,
-         "hit": true
+         "move": -6.2559,
+         "hit": false
         },
         {
          "date": "2024-03-19",
          "closes": "2024-03-19",
-         "move": 0.0257,
+         "move": 6.2844,
          "hit": true
         }
        ],
@@ -4331,6 +4333,7 @@
       "today_reading": [
        {
         "series": "surprise:CPILFESL",
+        "label": "Core CPI, m/m surprise",
         "value": null,
         "reason": "no release today",
         "carried_from": null,
@@ -4345,8 +4348,8 @@
         "closes": "2023-03-31",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0487,
-        "hit": true,
+        "move": -7.1082,
+        "hit": false,
         "reason": null
        },
        {
@@ -4354,7 +4357,7 @@
         "closes": "2023-07-27",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0422,
+        "move": 0.6608,
         "hit": true,
         "reason": null
        },
@@ -4363,8 +4366,8 @@
         "closes": "2023-11-22",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0344,
-        "hit": true,
+        "move": -4.9651,
+        "hit": false,
         "reason": null
        },
        {
@@ -4372,8 +4375,8 @@
         "closes": "2023-12-21",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0323,
-        "hit": true,
+        "move": -6.2559,
+        "hit": false,
         "reason": null
        },
        {
@@ -4381,7 +4384,7 @@
         "closes": "2024-03-19",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0257,
+        "move": 6.2844,
         "hit": true,
         "reason": null
        }
@@ -4424,6 +4427,7 @@
        "label": "Inflation"
       },
       "target_label": "SPY",
+      "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -4932,6 +4936,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -4979,6 +4984,7 @@
       "today_reading": [
        {
         "series": "surprise:CPILFESL",
+        "label": "Core CPI, m/m surprise",
         "value": null,
         "reason": "no release today",
         "carried_from": null,
@@ -5072,218 +5078,219 @@
        "label": "Rates and the Fed"
       },
       "target_label": "2-year Treasury yield",
+      "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
        "n": 32,
-       "hits": 14,
-       "hit_rate": 0.4375,
+       "hits": 20,
+       "hit_rate": 0.625,
        "too_few": false,
        "base_n": 140,
-       "base_rate": 0.4357,
+       "base_rate": 0.5214,
        "base_label": "all jobs report release days",
        "ci50": [
-        0.3796,
-        0.4971
+        0.5659,
+        0.6806
        ],
        "ci95": [
-        0.2817,
-        0.6067
+        0.4525,
+        0.7707
        ],
        "outcomes": [
         {
          "date": "2011-07-29",
          "closes": "2011-07-29",
-         "move": -1.9423,
-         "hit": false
+         "move": 2.5447,
+         "hit": true
         },
         {
          "date": "2011-09-27",
          "closes": "2011-09-27",
-         "move": 4.4986,
+         "move": 19.6519,
          "hit": true
         },
         {
          "date": "2011-11-24",
          "closes": "2011-11-24",
-         "move": -4.8332,
+         "move": -1.0349,
          "hit": false
         },
         {
          "date": "2012-04-19",
          "closes": "2012-04-19",
-         "move": -1.4499,
+         "move": -1.0155,
          "hit": false
         },
         {
          "date": "2012-05-18",
          "closes": "2012-05-18",
-         "move": 2.1132,
+         "move": 4.3844,
          "hit": true
         },
         {
          "date": "2013-05-07",
          "closes": "2013-05-07",
-         "move": -1.4303,
+         "move": -10.7817,
          "hit": false
         },
         {
          "date": "2013-06-05",
          "closes": "2013-06-05",
-         "move": 0.5258,
-         "hit": true
+         "move": -1.4011,
+         "hit": false
         },
         {
          "date": "2013-11-28",
          "closes": "2013-11-28",
-         "move": 8.6042,
+         "move": 1.6808,
          "hit": true
         },
         {
          "date": "2014-01-27",
          "closes": "2014-01-27",
-         "move": 0.8007,
-         "hit": true
+         "move": -7.2978,
+         "hit": false
         },
         {
          "date": "2014-09-18",
          "closes": "2014-09-18",
-         "move": 5.9882,
+         "move": 2.6718,
          "hit": true
         },
         {
          "date": "2014-11-17",
          "closes": "2014-11-17",
-         "move": -7.163,
-         "hit": false
+         "move": 0.9362,
+         "hit": true
         },
         {
          "date": "2015-05-12",
          "closes": "2015-05-12",
-         "move": -0.0564,
+         "move": -3.0432,
          "hit": false
         },
         {
          "date": "2016-01-01",
          "closes": "2016-01-01",
-         "move": -0.06,
+         "move": -3.6217,
          "hit": false
         },
         {
          "date": "2016-07-26",
          "closes": "2016-07-26",
-         "move": -0.0577,
-         "hit": false
+         "move": 5.8557,
+         "hit": true
         },
         {
          "date": "2016-10-21",
          "closes": "2016-10-21",
-         "move": -0.0551,
-         "hit": false
+         "move": 2.207,
+         "hit": true
         },
         {
          "date": "2017-04-17",
          "closes": "2017-04-17",
-         "move": -1.7733,
-         "hit": false
+         "move": 8.7678,
+         "hit": true
         },
         {
          "date": "2017-12-07",
          "closes": "2017-12-07",
-         "move": 1.1873,
-         "hit": true
+         "move": -11.7221,
+         "hit": false
         },
         {
          "date": "2018-01-05",
          "closes": "2018-01-05",
-         "move": -1.6672,
+         "move": -7.6818,
          "hit": false
         },
         {
          "date": "2018-02-05",
          "closes": "2018-02-05",
-         "move": 0.7725,
+         "move": 1.9986,
          "hit": true
         },
         {
          "date": "2018-08-29",
          "closes": "2018-08-29",
-         "move": -0.0119,
+         "move": -0.1607,
          "hit": false
         },
         {
          "date": "2018-12-25",
          "closes": "2018-12-25",
-         "move": -4.0918,
-         "hit": false
+         "move": 5.0437,
+         "hit": true
         },
         {
          "date": "2019-01-23",
          "closes": "2019-01-23",
-         "move": 1.8315,
+         "move": 6.7623,
          "hit": true
         },
         {
          "date": "2019-09-16",
          "closes": "2019-09-16",
-         "move": 3.0899,
+         "move": 4.3806,
          "hit": true
         },
         {
          "date": "2019-11-13",
          "closes": "2019-11-13",
-         "move": -3.646,
-         "hit": false
+         "move": 5.8696,
+         "hit": true
         },
         {
          "date": "2020-03-10",
          "closes": "2020-03-10",
-         "move": -1.9271,
-         "hit": false
+         "move": 0.169,
+         "hit": true
         },
         {
          "date": "2020-06-05",
          "closes": "2020-06-05",
-         "move": -0.6893,
-         "hit": false
+         "move": 4.6188,
+         "hit": true
         },
         {
          "date": "2020-12-29",
          "closes": "2020-12-29",
-         "move": -8.0659,
+         "move": -17.7352,
          "hit": false
         },
         {
          "date": "2021-03-26",
          "closes": "2021-03-26",
-         "move": 0.8527,
+         "move": 5.9202,
          "hit": true
         },
         {
          "date": "2021-09-20",
          "closes": "2021-09-20",
-         "move": -2.1314,
-         "hit": false
+         "move": 2.1495,
+         "hit": true
         },
         {
          "date": "2021-10-19",
          "closes": "2021-10-19",
-         "move": 0.8453,
+         "move": 0.2397,
          "hit": true
         },
         {
          "date": "2022-01-14",
          "closes": "2022-01-14",
-         "move": 0.06,
+         "move": 1.0583,
          "hit": true
         },
         {
          "date": "2022-04-13",
          "closes": "2022-04-13",
-         "move": 0.0596,
-         "hit": true
+         "move": -7.4483,
+         "hit": false
         }
        ],
        "quantiles": null,
@@ -5295,16 +5302,16 @@
           "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
           "n": 32,
           "too_few": false,
-          "hit_rate": 0.4375,
-          "median": -0.0557,
-          "hits": 14,
+          "hit_rate": 0.625,
+          "median": 1.3696,
+          "hits": 20,
           "ci50": [
-           0.3796,
-           0.4971
+           0.5659,
+           0.6806
           ],
           "ci95": [
-           0.2817,
-           0.6067
+           0.4525,
+           0.7707
           ]
          },
          {
@@ -5351,16 +5358,16 @@
           "detail": "curve not inverted",
           "n": 32,
           "too_few": false,
-          "hit_rate": 0.4375,
-          "median": -0.0557,
-          "hits": 14,
+          "hit_rate": 0.625,
+          "median": 1.3696,
+          "hits": 20,
           "ci50": [
-           0.3796,
-           0.4971
+           0.5659,
+           0.6806
           ],
           "ci95": [
-           0.2817,
-           0.6067
+           0.4525,
+           0.7707
           ]
          }
         ],
@@ -5371,16 +5378,16 @@
           "detail": "credit tight (HYG/IEF above its 1-year median)",
           "n": 22,
           "too_few": false,
-          "hit_rate": 0.4091,
-          "median": -0.0557,
-          "hits": 9,
+          "hit_rate": 0.5455,
+          "median": 0.2043,
+          "hits": 12,
           "ci50": [
-           0.3409,
-           0.4809
+           0.4737,
+           0.6154
           ],
           "ci95": [
-           0.2326,
-           0.6127
+           0.3466,
+           0.7308
           ]
          },
          {
@@ -5415,16 +5422,16 @@
           "detail": "10-year breakeven at or below 2.5%",
           "n": 32,
           "too_few": false,
-          "hit_rate": 0.4375,
-          "median": -0.0557,
-          "hits": 14,
+          "hit_rate": 0.625,
+          "median": 1.3696,
+          "hits": 20,
           "ci50": [
-           0.3796,
-           0.4971
+           0.5659,
+           0.6806
           ],
           "ci95": [
-           0.2817,
-           0.6067
+           0.4525,
+           0.7707
           ]
          }
         ]
@@ -5448,8 +5455,8 @@
        "p25": null,
        "p75": null,
        "base_n": 30,
-       "base_rate": 1.0,
-       "base_median": 0.0394,
+       "base_rate": 0.5,
+       "base_median": 0.2317,
        "p_value_vs_base": null,
        "unscored": [],
        "first_case": "2022-08-09",
@@ -5574,55 +5581,56 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
         {
          "date": "2022-08-09",
          "closes": "2022-08-09",
-         "move": 0.0575,
+         "move": 1.5763,
          "hit": true
         },
         {
          "date": "2023-01-03",
          "closes": "2023-01-03",
-         "move": 0.0527,
+         "move": 6.2039,
          "hit": true
         },
         {
          "date": "2023-05-30",
          "closes": "2023-05-30",
-         "move": 0.0456,
-         "hit": true
+         "move": -3.4512,
+         "hit": false
         },
         {
          "date": "2024-01-19",
          "closes": "2024-01-19",
-         "move": 0.0302,
-         "hit": true
+         "move": -1.3758,
+         "hit": false
         },
         {
          "date": "2024-06-14",
          "closes": "2024-06-14",
-         "move": 0.0187,
+         "move": 0.8201,
          "hit": true
         },
         {
          "date": "2024-07-15",
          "closes": "2024-07-15",
-         "move": 0.0163,
+         "move": 4.1916,
          "hit": true
         },
         {
          "date": "2024-09-11",
          "closes": "2024-09-11",
-         "move": 0.0114,
-         "hit": true
+         "move": -0.1975,
+         "hit": false
         },
         {
          "date": "2024-11-08",
          "closes": "2024-11-08",
-         "move": 0.0064,
+         "move": 3.188,
          "hit": true
         }
        ],
@@ -5633,6 +5641,7 @@
       "today_reading": [
        {
         "series": "surprise:PAYEMS",
+        "label": "Payrolls, monthly change surprise",
         "value": null,
         "reason": "no release today",
         "carried_from": null,
@@ -5647,8 +5656,8 @@
         "closes": "2024-01-19",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0302,
-        "hit": true,
+        "move": -1.3758,
+        "hit": false,
         "reason": null
        },
        {
@@ -5656,7 +5665,7 @@
         "closes": "2024-06-14",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0187,
+        "move": 0.8201,
         "hit": true,
         "reason": null
        },
@@ -5665,7 +5674,7 @@
         "closes": "2024-07-15",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0163,
+        "move": 4.1916,
         "hit": true,
         "reason": null
        },
@@ -5674,8 +5683,8 @@
         "closes": "2024-09-11",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0114,
-        "hit": true,
+        "move": -0.1975,
+        "hit": false,
         "reason": null
        },
        {
@@ -5683,7 +5692,7 @@
         "closes": "2024-11-08",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0064,
+        "move": 3.188,
         "hit": true,
         "reason": null
        }
@@ -5726,6 +5735,7 @@
        "label": "Equity leadership"
       },
       "target_label": "SPY",
+      "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -6228,6 +6238,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -6287,6 +6298,7 @@
       "today_reading": [
        {
         "series": "surprise:PAYEMS",
+        "label": "Payrolls, monthly change surprise",
         "value": null,
         "reason": "no release today",
         "carried_from": null,
@@ -6380,25 +6392,26 @@
        "label": "Rates and the Fed"
       },
       "target_label": "2-year Treasury yield",
+      "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
        "n": 159,
-       "hits": 85,
-       "hit_rate": 0.5346,
+       "hits": 76,
+       "hit_rate": 0.478,
        "too_few": false,
        "base_n": 639,
-       "base_rate": 0.5383,
+       "base_rate": 0.4757,
        "base_label": "all jobless claims release days",
        "ci50": [
-        0.5078,
-        0.5611
+        0.4514,
+        0.5047
        ],
        "ci95": [
-        0.4572,
-        0.6104
+        0.4018,
+        0.5552
        ],
        "outcomes": null,
        "quantiles": {
@@ -6426,27 +6439,27 @@
          100
         ],
         "values": [
-         -17.2438,
-         -6.3981,
-         -5.0441,
-         -3.563,
-         -2.6799,
-         -1.8262,
-         -1.359,
-         -0.9172,
-         -0.0599,
-         -0.059,
-         -0.0539,
-         0.0593,
-         0.2804,
-         0.8799,
-         1.204,
-         1.8473,
-         2.559,
-         3.3105,
-         4.1494,
-         5.7852,
-         15.0246
+         -18.6112,
+         -13.1234,
+         -8.3748,
+         -6.5593,
+         -5.3525,
+         -4.5365,
+         -3.7416,
+         -2.6532,
+         -1.7923,
+         -0.42,
+         0.5881,
+         1.1081,
+         1.9518,
+         2.7434,
+         3.5763,
+         4.369,
+         5.0249,
+         7.0545,
+         8.5975,
+         11.7688,
+         17.4637
         ]
        },
        "by_regime": {
@@ -6457,16 +6470,16 @@
           "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
           "n": 159,
           "too_few": false,
-          "hit_rate": 0.5346,
-          "median": -0.0539,
-          "hits": 85,
+          "hit_rate": 0.478,
+          "median": 0.5881,
+          "hits": 76,
           "ci50": [
-           0.5078,
-           0.5611
+           0.4514,
+           0.5047
           ],
           "ci95": [
-           0.4572,
-           0.6104
+           0.4018,
+           0.5552
           ]
          },
          {
@@ -6513,16 +6526,16 @@
           "detail": "curve not inverted",
           "n": 159,
           "too_few": false,
-          "hit_rate": 0.5346,
-          "median": -0.0539,
-          "hits": 85,
+          "hit_rate": 0.478,
+          "median": 0.5881,
+          "hits": 76,
           "ci50": [
-           0.5078,
-           0.5611
+           0.4514,
+           0.5047
           ],
           "ci95": [
-           0.4572,
-           0.6104
+           0.4018,
+           0.5552
           ]
          }
         ],
@@ -6533,16 +6546,16 @@
           "detail": "credit tight (HYG/IEF above its 1-year median)",
           "n": 91,
           "too_few": false,
-          "hit_rate": 0.5824,
-          "median": -0.0563,
-          "hits": 53,
+          "hit_rate": 0.4945,
+          "median": 0.5881,
+          "hits": 45,
           "ci50": [
-           0.5472,
-           0.6168
+           0.4593,
+           0.5298
           ],
           "ci95": [
-           0.4798,
-           0.6784
+           0.3941,
+           0.5954
           ]
          },
          {
@@ -6551,16 +6564,16 @@
           "detail": "credit wide (HYG/IEF at or below its 1-year median)",
           "n": 59,
           "too_few": false,
-          "hit_rate": 0.4915,
-          "median": 0.2035,
-          "hits": 29,
+          "hit_rate": 0.4746,
+          "median": 0.3162,
+          "hits": 28,
           "ci50": [
-           0.4479,
-           0.5353
+           0.4311,
+           0.5185
           ],
           "ci95": [
-           0.3684,
-           0.6157
+           0.3527,
+           0.5996
           ]
          }
         ],
@@ -6583,16 +6596,16 @@
           "detail": "10-year breakeven at or below 2.5%",
           "n": 159,
           "too_few": false,
-          "hit_rate": 0.5346,
-          "median": -0.0539,
-          "hits": 85,
+          "hit_rate": 0.478,
+          "median": 0.5881,
+          "hits": 76,
           "ci50": [
-           0.5078,
-           0.5611
+           0.4514,
+           0.5047
           ],
           "ci95": [
-           0.4572,
-           0.6104
+           0.4018,
+           0.5552
           ]
          }
         ]
@@ -6609,16 +6622,16 @@
        "base_label": "all jobless claims release days",
        "asof": "2024-12-03",
        "n": 32,
-       "hits": 0,
-       "hit_rate": 0.0,
+       "hits": 14,
+       "hit_rate": 0.4375,
        "too_few": false,
-       "median": 0.0426,
-       "p25": 0.0283,
-       "p75": 0.0534,
+       "median": 0.2755,
+       "p25": -3.0026,
+       "p75": 3.8259,
        "base_n": 126,
-       "base_rate": 0.0,
-       "base_median": 0.0388,
-       "p_value_vs_base": null,
+       "base_rate": 0.4524,
+       "base_median": 0.3514,
+       "p_value_vs_base": 0.6335,
        "unscored": [
         {
          "date": "2024-12-03",
@@ -6635,17 +6648,17 @@
           "detail": "hikes priced (2-year above the funds target mid by more than 0.25)",
           "n": 32,
           "too_few": false,
-          "hit_rate": 0.0,
-          "median": 0.0426,
+          "hit_rate": 0.4375,
+          "median": 0.2755,
           "ci50": [
-           0.0,
-           0.014
+           0.3796,
+           0.4971
           ],
           "ci95": [
-           0.0,
-           0.1072
+           0.2817,
+           0.6067
           ],
-          "hits": 0
+          "hits": 14
          },
          {
           "id": "flat",
@@ -6691,17 +6704,17 @@
           "detail": "curve not inverted",
           "n": 32,
           "too_few": false,
-          "hit_rate": 0.0,
-          "median": 0.0426,
+          "hit_rate": 0.4375,
+          "median": 0.2755,
           "ci50": [
-           0.0,
-           0.014
+           0.3796,
+           0.4971
           ],
           "ci95": [
-           0.0,
-           0.1072
+           0.2817,
+           0.6067
           ],
-          "hits": 0
+          "hits": 14
          }
         ],
         "credit": [
@@ -6711,17 +6724,17 @@
           "detail": "credit tight (HYG/IEF above its 1-year median)",
           "n": 29,
           "too_few": false,
-          "hit_rate": 0.0,
-          "median": 0.0417,
+          "hit_rate": 0.4138,
+          "median": 0.2798,
           "ci50": [
-           0.0,
-           0.0154
+           0.3539,
+           0.4763
           ],
           "ci95": [
-           0.0,
-           0.117
+           0.2551,
+           0.5926
           ],
-          "hits": 0
+          "hits": 12
          },
          {
           "id": "credit_wide",
@@ -6755,222 +6768,223 @@
           "detail": "10-year breakeven at or below 2.5%",
           "n": 32,
           "too_few": false,
-          "hit_rate": 0.0,
-          "median": 0.0426,
+          "hit_rate": 0.4375,
+          "median": 0.2755,
           "ci50": [
-           0.0,
-           0.014
+           0.3796,
+           0.4971
           ],
           "ci95": [
-           0.0,
-           0.1072
+           0.2817,
+           0.6067
           ],
-          "hits": 0
+          "hits": 14
          }
         ]
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": null,
        "ci50": [
-        0.0,
-        0.014
+        0.3796,
+        0.4971
        ],
        "ci95": [
-        0.0,
-        0.1072
+        0.2817,
+        0.6067
        ],
        "outcomes": [
         {
          "date": "2022-07-21",
          "closes": "2022-07-21",
-         "move": 0.058,
-         "hit": false
+         "move": -2.8105,
+         "hit": true
         },
         {
          "date": "2022-09-01",
          "closes": "2022-09-01",
-         "move": 0.0569,
+         "move": 0.8558,
          "hit": false
         },
         {
          "date": "2022-09-08",
          "closes": "2022-09-08",
-         "move": 0.0567,
+         "move": 1.1064,
          "hit": false
         },
         {
          "date": "2022-10-20",
          "closes": "2022-10-20",
-         "move": 0.0555,
+         "move": 5.8805,
          "hit": false
         },
         {
          "date": "2022-10-27",
          "closes": "2022-10-27",
-         "move": 0.0552,
+         "move": 5.5401,
          "hit": false
         },
         {
          "date": "2022-11-17",
          "closes": "2022-11-17",
-         "move": 0.0545,
-         "hit": false
+         "move": -0.449,
+         "hit": true
         },
         {
          "date": "2022-12-01",
          "closes": "2022-12-01",
-         "move": 0.054,
+         "move": 0.2798,
          "hit": false
         },
         {
          "date": "2022-12-22",
          "closes": "2022-12-22",
-         "move": 0.0532,
-         "hit": false
+         "move": -1.9854,
+         "hit": true
         },
         {
          "date": "2023-02-09",
          "closes": "2023-02-09",
-         "move": 0.8678,
-         "hit": false
+         "move": -8.4467,
+         "hit": true
         },
         {
          "date": "2023-02-16",
          "closes": "2023-02-16",
-         "move": 0.0508,
+         "move": 3.8335,
          "hit": false
         },
         {
          "date": "2023-03-30",
          "closes": "2023-03-30",
-         "move": 0.0488,
+         "move": 4.8167,
          "hit": false
         },
         {
          "date": "2023-04-20",
          "closes": "2023-04-20",
-         "move": 0.0477,
+         "move": 7.8338,
          "hit": false
         },
         {
          "date": "2023-05-04",
          "closes": "2023-05-04",
-         "move": 0.047,
+         "move": 2.9097,
          "hit": false
         },
         {
          "date": "2023-06-01",
          "closes": "2023-06-01",
-         "move": 0.0454,
-         "hit": false
+         "move": -4.9227,
+         "hit": true
         },
         {
          "date": "2023-06-15",
          "closes": "2023-06-15",
-         "move": 0.0446,
-         "hit": false
+         "move": -8.5904,
+         "hit": true
         },
         {
          "date": "2023-07-06",
          "closes": "2023-07-06",
-         "move": 0.0434,
+         "move": 0.9224,
          "hit": false
         },
         {
          "date": "2023-08-03",
          "closes": "2023-08-03",
-         "move": 0.0417,
+         "move": 5.7419,
          "hit": false
         },
         {
          "date": "2023-08-24",
          "closes": "2023-08-24",
-         "move": 0.0404,
+         "move": 7.4318,
          "hit": false
         },
         {
          "date": "2023-09-28",
          "closes": "2023-09-28",
-         "move": 0.0381,
+         "move": 3.7655,
          "hit": false
         },
         {
          "date": "2023-10-19",
          "closes": "2023-10-19",
-         "move": 0.0367,
+         "move": 0.4191,
          "hit": false
         },
         {
          "date": "2023-11-30",
          "closes": "2023-11-30",
-         "move": 0.0338,
-         "hit": false
+         "move": -1.3285,
+         "hit": true
         },
         {
          "date": "2023-12-21",
          "closes": "2023-12-21",
-         "move": 0.0323,
-         "hit": false
+         "move": -6.2559,
+         "hit": true
         },
         {
          "date": "2024-01-11",
          "closes": "2024-01-11",
-         "move": 0.0308,
+         "move": 9.4512,
          "hit": false
         },
         {
          "date": "2024-02-08",
          "closes": "2024-02-08",
-         "move": 0.0287,
-         "hit": false
+         "move": -7.5467,
+         "hit": true
         },
         {
          "date": "2024-02-29",
          "closes": "2024-02-29",
-         "move": 0.0271,
-         "hit": false
+         "move": -5.4948,
+         "hit": true
         },
         {
          "date": "2024-03-07",
          "closes": "2024-03-07",
-         "move": 0.0266,
+         "move": 0.2711,
          "hit": false
         },
         {
          "date": "2024-05-30",
          "closes": "2024-05-30",
-         "move": 0.02,
-         "hit": false
+         "move": -4.7449,
+         "hit": true
         },
         {
          "date": "2024-07-25",
          "closes": "2024-07-25",
-         "move": 0.0154,
-         "hit": false
+         "move": -1.1044,
+         "hit": true
         },
         {
          "date": "2024-08-22",
          "closes": "2024-08-22",
-         "move": 0.013,
-         "hit": false
+         "move": -3.5789,
+         "hit": true
         },
         {
          "date": "2024-09-12",
          "closes": "2024-09-12",
-         "move": 0.0113,
+         "move": 0.0696,
          "hit": false
         },
         {
          "date": "2024-10-24",
          "closes": "2024-10-24",
-         "move": 0.0077,
+         "move": 3.8233,
          "hit": false
         },
         {
          "date": "2024-11-07",
          "closes": "2024-11-07",
-         "move": 0.0065,
-         "hit": false
+         "move": -1.488,
+         "hit": true
         }
        ],
        "quantiles": null
@@ -6980,6 +6994,7 @@
       "today_reading": [
        {
         "series": "surprise:ICSA",
+        "label": "Initial jobless claims surprise",
         "value": 21.45,
         "reason": null,
         "carried_from": null,
@@ -6994,8 +7009,8 @@
         "closes": "2024-08-22",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.013,
-        "hit": false,
+        "move": -3.5789,
+        "hit": true,
         "reason": null
        },
        {
@@ -7003,7 +7018,7 @@
         "closes": "2024-09-12",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0113,
+        "move": 0.0696,
         "hit": false,
         "reason": null
        },
@@ -7012,7 +7027,7 @@
         "closes": "2024-10-24",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0077,
+        "move": 3.8233,
         "hit": false,
         "reason": null
        },
@@ -7021,8 +7036,8 @@
         "closes": "2024-11-07",
         "panel": "since_added",
         "state": "scored",
-        "move": 0.0065,
-        "hit": false,
+        "move": -1.488,
+        "hit": true,
         "reason": null
        },
        {
@@ -7080,6 +7095,7 @@
        "label": "Equity leadership"
       },
       "target_label": "XLY vs SPY",
+      "expect_words": "XLY behind SPY",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -7570,6 +7586,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -7635,6 +7652,7 @@
       "today_reading": [
        {
         "series": "surprise:RSAFS",
+        "label": "Retail sales, m/m surprise",
         "value": null,
         "reason": "no release today",
         "carried_from": null,
@@ -7728,6 +7746,7 @@
        "label": "Rates and the Fed"
       },
       "target_label": "GLD",
+      "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
       "history": null,
@@ -7874,6 +7893,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -7915,6 +7935,7 @@
       "today_reading": [
        {
         "series": "macro_chg_20d_bp:DFII10",
+        "label": "10-year real yield (TIPS), 20-session change",
         "value": -8.495917,
         "reason": null,
         "carried_from": "2024-12-02"
@@ -8005,6 +8026,7 @@
        "label": "Rates and the Fed"
       },
       "target_label": "IGV vs SPY",
+      "expect_words": "IGV behind SPY",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -8459,6 +8481,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -8500,6 +8523,7 @@
       "today_reading": [
        {
         "series": "macro_chg_20d_bp:DFII10",
+        "label": "10-year real yield (TIPS), 20-session change",
         "value": -8.495917,
         "reason": null,
         "carried_from": "2024-12-02"
@@ -8590,6 +8614,7 @@
        "label": "Dollar and commodities"
       },
       "target_label": "GLD",
+      "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -8944,6 +8969,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -8973,6 +8999,7 @@
       "today_reading": [
        {
         "series": "return_20d:UUP",
+        "label": "UUP, 20-session return",
         "value": 0.001537,
         "reason": null,
         "carried_from": null
@@ -9063,6 +9090,7 @@
        "label": "Dollar and commodities"
       },
       "target_label": "DBA",
+      "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -9417,6 +9445,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -9446,6 +9475,7 @@
       "today_reading": [
        {
         "series": "return_20d:UUP",
+        "label": "UUP, 20-session return",
         "value": 0.001537,
         "reason": null,
         "carried_from": null
@@ -9536,6 +9566,7 @@
        "label": "Dollar and commodities"
       },
       "target_label": "XLE vs SPY",
+      "expect_words": "XLE ahead of SPY",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -10088,6 +10119,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -10135,6 +10167,7 @@
       "today_reading": [
        {
         "series": "return_20d:USO",
+        "label": "USO, 20-session return",
         "value": -0.142635,
         "reason": null,
         "carried_from": null
@@ -10225,6 +10258,7 @@
        "label": "Inflation"
       },
       "target_label": "10-year breakeven inflation",
+      "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -10777,6 +10811,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -10824,6 +10859,7 @@
       "today_reading": [
        {
         "series": "return_20d:USO",
+        "label": "USO, 20-session return",
         "value": -0.142635,
         "reason": null,
         "carried_from": null
@@ -10914,6 +10950,7 @@
        "label": "Dollar and commodities"
       },
       "target_label": "JETS vs SPY",
+      "expect_words": "JETS behind SPY",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -11466,6 +11503,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -11513,6 +11551,7 @@
       "today_reading": [
        {
         "series": "return_20d:USO",
+        "label": "USO, 20-session return",
         "value": -0.142635,
         "reason": null,
         "carried_from": null
@@ -11603,6 +11642,7 @@
        "label": "Rates and the Fed"
       },
       "target_label": "KRE vs SPY",
+      "expect_words": "KRE ahead of SPY",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -11882,6 +11922,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [],
@@ -11892,7 +11933,8 @@
       "today_reading": [
        {
         "series": "feature:curve_chg_20d_bp",
-        "value": -0.10584,
+        "label": "The 2s10s curve (10-year minus 2-year), 20-session change",
+        "value": 6.070738,
         "reason": null,
         "carried_from": null
        }
@@ -11936,6 +11978,7 @@
        "label": "Credit"
       },
       "target_label": "IWM vs SPY",
+      "expect_words": "IWM behind SPY",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -12363,6 +12406,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -12392,6 +12436,7 @@
       "today_reading": [
        {
         "series": "ratio_chg_20d:HYG/IEF",
+        "label": "HYG/IEF ratio, 20-session change",
         "value": -0.013674,
         "reason": null,
         "carried_from": null
@@ -12482,6 +12527,7 @@
        "label": "Rates and the Fed"
       },
       "target_label": "XHB vs SPY",
+      "expect_words": "XHB ahead of SPY",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -12816,6 +12862,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [],
@@ -12826,6 +12873,7 @@
       "today_reading": [
        {
         "series": "feature:y10_chg_20d_bp",
+        "label": "The 10-year Treasury yield, 20-session change",
         "value": 0.0,
         "reason": null,
         "carried_from": null
@@ -12916,6 +12964,7 @@
        "label": "Rates and the Fed"
       },
       "target_label": "XLU vs SPY",
+      "expect_words": "XLU ahead of SPY",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -13250,6 +13299,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [],
@@ -13260,6 +13310,7 @@
       "today_reading": [
        {
         "series": "feature:y10_chg_20d_bp",
+        "label": "The 10-year Treasury yield, 20-session change",
         "value": 0.0,
         "reason": null,
         "carried_from": null
@@ -13350,6 +13401,7 @@
        "label": "Dollar and commodities"
       },
       "target_label": "10-year Treasury yield",
+      "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -14053,6 +14105,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -14136,6 +14189,7 @@
       "today_reading": [
        {
         "series": "ratio_chg_20d:CPER/GLD",
+        "label": "CPER/GLD ratio, 20-session change",
         "value": -0.099075,
         "reason": null,
         "carried_from": null
@@ -14251,6 +14305,7 @@
        "label": "Volatility"
       },
       "target_label": "SPY",
+      "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -14537,6 +14592,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [],
@@ -14547,12 +14603,14 @@
       "today_reading": [
        {
         "series": "macro:VIXCLS",
+        "label": "VIX",
         "value": 40.11561,
         "reason": null,
         "carried_from": null
        },
        {
         "series": "feature:vix_chg_1d",
+        "label": "VIX, 1-day change",
         "value": 0.072918,
         "reason": null,
         "carried_from": null
@@ -14607,6 +14665,7 @@
        "label": "Volatility"
       },
       "target_label": "SPY",
+      "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -14893,6 +14952,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [],
@@ -14903,12 +14963,14 @@
       "today_reading": [
        {
         "series": "macro:VIXCLS",
+        "label": "VIX",
         "value": 40.11561,
         "reason": null,
         "carried_from": null
        },
        {
         "series": "feature:vix_chg_1d",
+        "label": "VIX, 1-day change",
         "value": 0.072918,
         "reason": null,
         "carried_from": null
@@ -14963,6 +15025,7 @@
        "label": "Equity leadership"
       },
       "target_label": "SPY",
+      "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -15450,6 +15513,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -15473,6 +15537,7 @@
       "today_reading": [
        {
         "series": "ratio_chg_20d:XLY/XLP",
+        "label": "XLY/XLP ratio, 20-session change",
         "value": 0.015426,
         "reason": null,
         "carried_from": null
@@ -15563,6 +15628,7 @@
        "label": "Equity leadership"
       },
       "target_label": "SPY",
+      "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
       "history": {
@@ -16050,6 +16116,7 @@
        },
        "sample": "since_added",
        "since": "2022-06-30",
+       "p_value_reason": "too few cases to test",
        "ci50": null,
        "ci95": null,
        "outcomes": [
@@ -16103,6 +16170,7 @@
       "today_reading": [
        {
         "series": "ratio_chg_20d:SMH/SPY",
+        "label": "SMH/SPY ratio, 20-session change",
         "value": 0.010813,
         "reason": null,
         "carried_from": null
@@ -16193,6 +16261,7 @@
        "label": "Inflation"
       },
       "target_label": "the 60-session stock-bond correlation",
+      "expect_words": null,
       "superseded_count": 0,
       "error": null,
       "evidence": null,
@@ -16425,6 +16494,7 @@
        "label": "Rates and the Fed"
       },
       "target_label": "10-year minus 3-month Treasury spread",
+      "expect_words": null,
       "superseded_count": 0,
       "error": null,
       "evidence": null,
@@ -16651,6 +16721,7 @@
        "label": "Rates and the Fed"
       },
       "target_label": "Sahm rule recession indicator",
+      "expect_words": null,
       "superseded_count": 0,
       "error": null,
       "evidence": null,
@@ -16920,6 +16991,7 @@
     "base_rate_note": "Base rate: in the same sample as the hit rate, the share of days on which the target moved the claimed way over a window of the same length and start as a case, whether or not the claim fired. The days are those its base label names (every release day for a surprise claim, else every session on which each condition series has a value) whose window has closed with a known outcome: up to the day the claim was added for history, after it for since added. These windows overlap one another, so the base rate is given without a range.",
     "links_note": "card_links ties a card to a principle only through the card's own ticker: the claim's target (via target) or a fund its condition reads (via condition). A release belongs to the day, not to a card, so the principles a release tests are in release_links, keyed by the release's event_key, never in card_links.",
     "today_size_note": "Today's surprise sizes are the day's pack's (its surprise table, read on the release day): they decide triggered_today and release_links. The case lists and since_added size every release from the stored first prints; today_reading keeps that reading too (board_value), and sides_differ marks a condition whose two readings fall on opposite sides of its threshold, where today's firing and today's place in the case list can disagree. A reading with no source was decided by the stored first prints.",
+    "today_size_text": "Today's surprise size is the day's own release figure, read on the release day; a principle's case history sizes every release from the stored first prints. Where the two fall on different sides of a principle's threshold, today's figure decides whether it fired today, and its place in the case history can say otherwise.",
     "card_links": [],
     "card_links_error": null,
     "release_links": [],

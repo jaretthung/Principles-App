@@ -156,7 +156,7 @@ describe("library: tonight", () => {
     const t = row(claimOf("claims_up_2y_down"));
     expect(t).toContain("long history, tested since added; Fired today");
     expect(t).toContain("Claim: ");
-    expect(t).toContain("History 85 of 159 · 53% · base 54% of 639 days");
+    expect(t).toContain("History 76 of 159 · 48% · base 48% of 639 days");
     expect(row(claimOf("copper_gold_up_10y_up"))).not.toContain("Fired today");
   });
 
@@ -232,7 +232,7 @@ describe("library: the claim in full", () => {
   it("without tonight's board the frozen history still shows, and says the board is missing", () => {
     const c = claimsByTheme(versions, null).flatMap((g) => g.claims).find((x) => x.v.id === "claims_up_2y_down")!;
     const t = text(renderToStaticMarkup(<ThemeTable id="t" label="T" claims={[c]} asof={null} />));
-    expect(t).toContain("History 85 of 159 · 53% · base 54% of 639 days");
+    expect(t).toContain("History 76 of 159 · 48% · base 48% of 639 days");
     expect(t).toContain("Since added tonight’s board isn’t available");
   });
 

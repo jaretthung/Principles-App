@@ -111,6 +111,12 @@ TODAY_SIZE_NOTE = ("Today's surprise sizes are the day's pack's (its surprise ta
                    "a condition whose two readings fall on opposite sides of its threshold, where today's firing and "
                    "today's place in the case list can disagree. A reading with no source was decided by the stored "
                    "first prints.")
+# The same rule for a reader, printed once by the page where a sides_differ reading shows (the planner, 2026-12-03):
+# today_size_note is for code and names keys a reader never sees.
+TODAY_SIZE_TEXT = ("Today's surprise size is the day's own release figure, read on the release day; a principle's case "
+                   "history sizes every release from the stored first prints. Where the two fall on different sides of "
+                   "a principle's threshold, today's figure decides whether it fired today, and its place in the case "
+                   "history can say otherwise.")
 _ID = re.compile(r"^[a-z0-9_]+$")
 
 
@@ -314,6 +320,29 @@ def size_pairs(today_sizes: dict, first_prints, day) -> list[str]:
     return out
 
 
+def reading_label(series: str) -> str:
+    """A condition series in a reader's words, for a today_reading row (the planner, 2026-12-03): "Core CPI, m/m
+    surprise", "VIX, 1-day change", "USO, 20-session return", "VIX". Two conditions of one claim never share one."""
+    kind, _, arg = series.partition(":")
+    if kind == "surprise":
+        return f"{surprises_title(arg)} surprise"
+    m = re.match(r"^(return|ratio_chg|macro_chg)_(\d+)d(_bp)?$", kind)
+    if m:
+        n = m.group(2)
+        if m.group(1) == "return":
+            return f"{arg}, {n}-session return"
+        what = f"{arg} ratio" if m.group(1) == "ratio_chg" else series_label(f"macro:{arg}")
+        return _cap(f"{what}, {n}-session change")
+    if kind == "feature" and arg in FEATURE_WORDS:
+        what, _u, n = FEATURE_WORDS[arg]
+        return _cap(what if n is None else f"{what}, {'1-day' if n == 1 else f'{n}-session'} change")
+    return _cap(series_label(series))
+
+
+def _cap(s: str) -> str:
+    return s[:1].upper() + s[1:]
+
+
 def surprises_title(sid: str) -> str:
     """A surprise series' release name, as in condition_text."""
     return next((n for rels in surprises.RELEASES.values() for s, n, _u, _t in rels if s == sid), sid)
@@ -456,6 +485,28 @@ def _unscored_reason(p: Panel, spec: dict, d: pd.Timestamp) -> str:
     gone = [f"{n} on {x.date()}" for n in names for x in (start, end)
             if n not in p.close.columns or pd.isna(p.close[n].get(x, np.nan))]
     return "no close for " + (", ".join(gone) if gone else f"{', '.join(names)} over the window")
+
+
+# Why a since-added panel has no p_value_vs_base (the planner, 2026-12-03): the binomial test needs enough cases and
+# a base rate strictly between 0 and 1. On the board only; the frozen version rows keep their shape. The words say
+# "comparable days" for the base rate's days, as the page does.
+P_TOO_FEW = "too few cases to test"
+P_NO_BASE = "no comparable days"
+P_BASE_ALL = ("the target moved the claimed way on every comparable day, so there is nothing to test the hit rate "
+              "against")
+P_BASE_NONE = ("the target never moved the claimed way on a comparable day, so there is nothing to test the hit "
+               "rate against")
+
+
+def p_value_reason(card: dict) -> str | None:
+    """Why `card` (a panel_card) has no p_value_vs_base, or None when it has one."""
+    if card["p_value_vs_base"] is not None:
+        return None
+    if card["too_few"]:
+        return P_TOO_FEW
+    if card["base_rate"] is None:
+        return P_NO_BASE
+    return P_BASE_ALL if card["base_rate"] >= 1 else P_BASE_NONE
 
 
 def panel_card(c: history_test.Cases, cases_at: pd.DatetimeIndex, base_mask: pd.Series, reg: pd.DataFrame,
@@ -642,10 +693,29 @@ def _reason(p: Panel, spec: dict, end: pd.Timestamp) -> str | None:
 
 
 def labels_of(e: dict) -> dict:
-    """The page's plain labels for an entry: its theme and what it measures."""
+    """The page's plain labels for an entry: its theme, what it measures, and the side its `move` is judged against
+    (expect_words; null for an entry with no test)."""
     spec = e.get("test_spec")
     return {"theme": {"id": e["theme"], "label": THEMES[e["theme"]]},
-            "target_label": target_label(spec) if spec else series_label(e["display"]["series"])}
+            "target_label": target_label(spec) if spec else series_label(e["display"]["series"]),
+            "expect_words": expect_words(spec) if spec else None}
+
+
+def expect_words(spec: dict) -> str:
+    """The claimed side in words, for a chart of `move` (the planner, 2026-12-03). `move` is the target's change over
+    the window, minus the benchmark's for over/under (history_test), for every claim; a hit is move > 0 for up and
+    over, move < 0 for down and under. "higher", "lower", "XLY ahead of SPY", "XLY behind SPY"."""
+    t, ex = series_label(spec["target"]), spec["expect"]
+    if ex in ("over", "under"):
+        return f"{t} {'ahead of' if ex == 'over' else 'behind'} {spec['benchmark']}"
+    return "higher" if ex == "up" else "lower"
+
+
+def release_name(key: str) -> str:
+    """A release's reader name: its explainers.toml glossary name (the name its explainer shows), else the key."""
+    from . import explainers
+
+    return (explainers.text().get(key) or {}).get("name") or key
 
 
 def entry_board(e: dict, entries: list[dict], p: Panel, reg: pd.DataFrame, first_prints=None, labels=None,
@@ -679,7 +749,8 @@ def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels, l
     after = pd.Series(c.panel.dates > added, index=c.panel.dates)
     since = chain_dates(c, after)                        # a fresh min_gap chain from `added`
     card = panel_card(c, since, c.known & c.evaluable & after, reg, e, SINCE_LABEL, regime_hits=True)
-    card |= {"sample": "since_added", "since": added.date().isoformat(), **_bounds(card["hits"], card["n"]),
+    card |= {"sample": "since_added", "since": added.date().isoformat(), "p_value_reason": p_value_reason(card),
+             **_bounds(card["hits"], card["n"]),
              **distribution(c, since)}
     last = c.panel.last_date()
     u = units(spec)
@@ -733,7 +804,7 @@ def _today_condition(c: history_test.Cases, cond: dict, last: pd.Timestamp, firs
     s = c.res.series(cond["series"]).reindex(c.panel.dates)
     val = s.iloc[-1]
     own = None if pd.isna(val) else round(float(val), 6)
-    out = {"series": cond["series"], "value": own,
+    out = {"series": cond["series"], "label": reading_label(cond["series"]), "value": own,
            "reason": None if own is not None else _today_reason(cond["series"], last, first_prints,
                                                                 c.panel.dates[-2] if len(c.panel.dates) > 1 else None),
            "carried_from": _carried_from(c.panel, cond["series"]) if own is not None else None}
@@ -1153,15 +1224,16 @@ def release_links(keys: list[str] | None, rows: list[dict], cur: list[dict], liv
             spec, lv = spec_of[r["id"]], live[r["id"]]
             if any(c["series"].startswith("surprise:") and c["series"].partition(":")[2] in sids
                    for c in spec["conditions"]):
-                out.append({"claim": r["id"], "key": k, "fired": lv["fired"],
+                out.append({"claim": r["id"], "key": k, "name": release_name(k), "fired": lv["fired"],
                             "reason": None if lv["fired"] else _release_reason(spec, sids, lv["today"]),
                             "sides_differ": any(t.get("sides_differ") for t in lv["today"])})
     return out
 
 
-def card_links(cards: list[dict] | None, rows: list[dict], live: dict) -> list[dict]:
+def card_links(cards: list[dict] | None, rows: list[dict], live: dict, names: dict | None = None) -> list[dict]:
     """The day's pack cards tied to claims through the card's own ticker, exactly (the planner, 2026-12-03); nothing
-    matched by theme or name (releases are the day's, in release_links):
+    matched by theme or name (releases are the day's, in release_links). `name` is the card's: the pack's
+    display.names for its ticker (`names`), else the ticker:
     - "target": the card's ticker is the claim's target and the claim fired today or an earlier firing's window
       takes in today (`opened`: that firing's date);
     - "condition": the card's ticker is one of the funds the claim's conditions read and the claim fired today.
@@ -1175,12 +1247,13 @@ def card_links(cards: list[dict] | None, rows: list[dict], live: dict) -> list[d
             continue
         for r in claims:
             lv = live[r["id"]]
+            name = (names or {}).get(tk) or tk
             if tk == r["funds"]["target"] and lv["opened"]:
-                out.append({"card": card.get("id"), "claim": r["id"], "via": "target", "key": tk,
+                out.append({"card": card.get("id"), "claim": r["id"], "via": "target", "key": tk, "name": name,
                             "fired": lv["fired"], "opened": lv["opened"]})
             if tk in r["funds"]["conditions"] and lv["fired"]:
-                out.append({"card": card.get("id"), "claim": r["id"], "via": "condition", "key": tk, "fired": True,
-                            "opened": None})
+                out.append({"card": card.get("id"), "claim": r["id"], "via": "condition", "key": tk, "name": name,
+                            "fired": True, "opened": None})
     vias = {v: i for i, v in enumerate(LINK_VIAS)}
     order = {c.get("id"): i for i, c in enumerate(cards or [])}
     return sorted(out, key=lambda x: (order[x["card"]], vias[x["via"]], x["claim"]))
@@ -1189,7 +1262,7 @@ def card_links(cards: list[dict] | None, rows: list[dict], live: dict) -> list[d
 def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labels=None,
           refused: dict[str, str] | None = None, stored: dict | None = None, cards: list[dict] | None = None,
           releases: list[str] | None = None, release_error: str | None = None,
-          today_sizes: dict | None = None) -> dict:
+          today_sizes: dict | None = None, names: dict | None = None) -> dict:
     """The library_board document for the panel's last close. `refused` (id -> reason) lists the entries the
     freeze guard kept out of library_versions tonight; each appears once in `missing`, with that reason. `stored`
     is the stored version rows ({(id, version): row}); `cards` the day's pack cards, for card_links; `releases` the
@@ -1197,7 +1270,8 @@ def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labe
     not be read. A link list that cannot be built is null, with its `*_error` the exception type: [] means looked
     and found none, null could not look; a reading aid never costs the night its board (the planner, 2026-12-03).
     `today_sizes` (pack_sizes_today) is the day's pack's surprises items released at the last close, by series:
-    today's reading of a surprise condition is the pack's size (TODAY_SIZE_NOTE)."""
+    today's reading of a surprise condition is the pack's size (TODAY_SIZE_NOTE). `names` is the day's pack's
+    display.names, for the cards' names in card_links."""
     cur = current(entries)
     reg = regimes(p)
     live: dict = {}
@@ -1220,8 +1294,8 @@ def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labe
             "evidence_rubric": {"history": EVIDENCE_HISTORY, "since_added": EVIDENCE_SINCE, "joiner": EVIDENCE_JOINER,
                                 "text": EVIDENCE_TEXT, "watch_text": WATCH_TEXT},
             "interval_note": INTERVAL_NOTE, "base_rate_note": BASE_RATE_NOTE,
-            "links_note": LINKS_NOTE, "today_size_note": TODAY_SIZE_NOTE,
-            **_links("card_links", lambda: card_links(cards, linked, live)),
+            "links_note": LINKS_NOTE, "today_size_note": TODAY_SIZE_NOTE, "today_size_text": TODAY_SIZE_TEXT,
+            **_links("card_links", lambda: card_links(cards, linked, live, names)),
             **_links("release_links", lambda: release_links(releases, linked, cur, live), release_error)}
 
 
