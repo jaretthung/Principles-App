@@ -297,6 +297,11 @@ export interface MacroGlance {
   /** Sessions the 30-year's change covers; present only when more than 1, or when y30_as_of is not the pack's date
    *  (analyst yields unit). The 2- and 10-year carry theirs on display.glance rows. */
   y30_spans?: number;
+  /** High-yield spread (BAMLH0A0HYM2), percent, as stored on hy_oas_as_of; absent once more than 3 equity sessions
+   *  old (analyst hy_oas unit). Older packs lack both. */
+  hy_oas?: number;
+  /** The day the high-yield spread was last stored; present whenever one is. */
+  hy_oas_as_of?: string;
   /** Where the run day's curve came from (analyst 7ce60b5); null when no source had it. Older packs lack it. */
   curve_source?: "treasury" | "treasury_xml" | "treasury_daily_xml" | "fred" | string | null;
   /** Set only when the day was saved with yields from an earlier day, e.g. a bond-market holiday. */

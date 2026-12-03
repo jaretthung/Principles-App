@@ -5,7 +5,7 @@
  "briefs": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:dd219b63a03f1ff9c9305a8e808af434f007228f03e7243981fbd08a777e9a37",
+   "pack_hash": "sha256:7cfcd5ffd644506cb803b50fc9d726f7debd87f3fc8f2f51369d2a1133455484",
    "draft": {
     "date": "2024-12-03",
     "headline": "{{fact:pack.verdict}}.",
@@ -92,7 +92,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2024-12-03",
-    "pack_hash": "sha256:dd219b63a03f1ff9c9305a8e808af434f007228f03e7243981fbd08a777e9a37",
+    "pack_hash": "sha256:7cfcd5ffd644506cb803b50fc9d726f7debd87f3fc8f2f51369d2a1133455484",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [

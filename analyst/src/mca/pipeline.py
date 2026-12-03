@@ -153,6 +153,10 @@ def _glance(p: Panel, rets: pd.DataFrame, asof) -> list[dict]:
     return out
 
 
+# stats.features._macro's ffill(limit=3): sessions a FRED value is carried past the day it was stored
+HY_CARRY = 3
+
+
 def _macro_glance(p: Panel, asof) -> dict:
     out: dict[str, Any] = {}
     vix = p.vix()
@@ -173,6 +177,16 @@ def _macro_glance(p: Panel, asof) -> dict:
                 n = int(display.spans_between(p.dates[p.dates <= asof], ser.index[-2:])[0])
                 if n > 1 or ser.index[-1] != asof:
                     out[f"{key}_spans"] = n
+    # The high-yield spread and the day it was stored, so its fact names a day that is not the pack's and states the
+    # stored day's level, read from one place. The level is written while features would still carry it forward
+    # (stats.features._macro: at most HY_CARRY equity sessions after the day it was stored); the date whenever a
+    # value is stored (the planner, 2026-12-03).
+    hy = p.macro_series(display.CREDIT_CONTEXT).loc[:asof]
+    if len(hy):
+        on = hy.index[-1]
+        out["hy_oas_as_of"] = on.date().isoformat()
+        if int(((p.dates > on) & (p.dates <= asof)).sum()) <= HY_CARRY:
+            out["hy_oas"] = float(hy.iloc[-1])
     return out
 
 

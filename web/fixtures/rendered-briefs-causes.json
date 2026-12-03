@@ -5,7 +5,7 @@
   {
    "case": "causes",
    "date": "2023-12-19",
-   "pack_hash": "sha256:906194acf5012b105e00f09b1153a411cd24adb9fce65bdd220e3d413c579036",
+   "pack_hash": "sha256:42c71366520dc7c3f0d0569dab3cd40cc2def728f0bf1878327e1f1d57db5621",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags. Chip stocks fell after new export rules {{source:5}}.",
@@ -210,7 +210,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:906194acf5012b105e00f09b1153a411cd24adb9fce65bdd220e3d413c579036",
+    "pack_hash": "sha256:42c71366520dc7c3f0d0569dab3cd40cc2def728f0bf1878327e1f1d57db5621",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -1669,7 +1669,9 @@
      "y10_as_of": "2023-12-19",
      "y30": 6.4,
      "y30_change_bp": 0.0,
-     "y30_as_of": "2023-12-19"
+     "y30_as_of": "2023-12-19",
+     "hy_oas_as_of": "2023-12-19",
+     "hy_oas": 3.7732401260777477
     },
     "benchmark": {
      "state": "ok",
@@ -30805,7 +30807,7 @@
   {
    "case": "code_no_cards",
    "date": "2024-09-24",
-   "pack_hash": "sha256:6a9cce9f5df15a0311fe4054530db0c69b354c6498d7956abe91059018f1fdb9",
+   "pack_hash": "sha256:d56c077439e8317d4d649c091f59f4080e11f0aace65db785e107e7a61157d19",
    "draft": {
     "version": "brief-draft/3",
     "date": "2024-09-24",
@@ -30829,7 +30831,7 @@
    "rendered": {
     "version": "brief-draft/3",
     "date": "2024-09-24",
-    "pack_hash": "sha256:6a9cce9f5df15a0311fe4054530db0c69b354c6498d7956abe91059018f1fdb9",
+    "pack_hash": "sha256:d56c077439e8317d4d649c091f59f4080e11f0aace65db785e107e7a61157d19",
     "written_by": "code",
     "fallback_reason": null,
     "headline": [
@@ -31075,7 +31077,9 @@
      "y10_as_of": "2024-09-24",
      "y30": 6.4,
      "y30_change_bp": 0.0,
-     "y30_as_of": "2024-09-24"
+     "y30_as_of": "2024-09-24",
+     "hy_oas_as_of": "2024-09-24",
+     "hy_oas": 3.707875005855033
     },
     "benchmark": {
      "state": "ok",

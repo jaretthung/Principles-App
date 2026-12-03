@@ -4,7 +4,7 @@
   {
    "date": "2024-12-03",
    "status": "stats_only",
-   "pack_hash": "sha256:b27bcb541e80b4f88336403f9312e1b1e9acc1f5198aceaecf0676043d8c228e",
+   "pack_hash": "sha256:1ddd28c229dab093b1e1e8d52ba138550974afd6d31316af50dd10adcba04ee9",
    "data_pack": {
     "date": "2024-12-03",
     "chance": {
@@ -164,7 +164,9 @@
      "y10_as_of": "2024-12-03",
      "y30": 6.4,
      "y30_change_bp": 0.0,
-     "y30_as_of": "2024-12-03"
+     "y30_as_of": "2024-12-03",
+     "hy_oas_as_of": "2024-12-03",
+     "hy_oas": 3.681091631480772
     },
     "benchmark": {
      "state": "gap",
@@ -14295,7 +14297,7 @@
   {
    "date": "2024-10-11",
    "status": "stats_only",
-   "pack_hash": "sha256:d81daef8f59a5b0d717cc26d5a61908fff4f128e05e9f4ca3c2160f87844def5",
+   "pack_hash": "sha256:3002ac1c60eb10b02b229c3a26aeb6edaf6ced557215c5fb51c27db8ca60a943",
    "data_pack": {
     "date": "2024-10-11",
     "chance": {
@@ -14450,7 +14452,9 @@
      "y10_as_of": "2024-10-11",
      "y30": 6.4,
      "y30_change_bp": 0.0,
-     "y30_as_of": "2024-10-11"
+     "y30_as_of": "2024-10-11",
+     "hy_oas_as_of": "2024-10-11",
+     "hy_oas": 3.6705935112477985
     },
     "benchmark": {
      "state": "gap",
@@ -38939,7 +38943,7 @@
   {
    "date": "2024-07-16",
    "status": "stats_only",
-   "pack_hash": "sha256:4cc4032b1eeaaaaae1024e033a38568cf8ffd6d970542ddcffc79ccb87492b9e",
+   "pack_hash": "sha256:dc6c05938f171605c1d0a069a69f1dee714eb207490e7dcd59cced418661cded",
    "data_pack": {
     "date": "2024-07-16",
     "chance": {
@@ -39094,7 +39098,9 @@
      "y10_as_of": "2024-07-16",
      "y30": 6.4,
      "y30_change_bp": 0.0,
-     "y30_as_of": "2024-07-16"
+     "y30_as_of": "2024-07-16",
+     "hy_oas_as_of": "2024-07-16",
+     "hy_oas": 3.6976872695722056
     },
     "benchmark": {
      "state": "ok",
@@ -70633,7 +70639,7 @@
   {
    "date": "2024-05-07",
    "status": "stats_only",
-   "pack_hash": "sha256:76dad9ff0f6262eed8e660df9f42b2cdff111e1d9127f2e577d88be8a0e50a6a",
+   "pack_hash": "sha256:1e559a8966d6c3ad7ca3d5ae9bcbf2170234ba3effcfd88a02c0351e5cc4a440",
    "data_pack": {
     "date": "2024-05-07",
     "chance": {
@@ -70793,7 +70799,9 @@
      "y10_as_of": "2024-05-07",
      "y30": 6.4,
      "y30_change_bp": 0.0,
-     "y30_as_of": "2024-05-07"
+     "y30_as_of": "2024-05-07",
+     "hy_oas_as_of": "2024-05-07",
+     "hy_oas": 3.702727361562886
     },
     "benchmark": {
      "state": "unchecked",
@@ -79068,7 +79076,7 @@
   {
    "date": "2023-12-19",
    "status": "stats_only",
-   "pack_hash": "sha256:392e5a5a81323d03100dda92d95ab3cddc260e9d397f05615d7167e64a3ca907",
+   "pack_hash": "sha256:4a3005e3d253bb576355754273618f8371cb3bd25751e22a6181aee9ce16f4f9",
    "data_pack": {
     "date": "2023-12-19",
     "chance": {
@@ -79223,7 +79231,9 @@
      "y10_as_of": "2023-12-19",
      "y30": 6.4,
      "y30_change_bp": 0.0,
-     "y30_as_of": "2023-12-19"
+     "y30_as_of": "2023-12-19",
+     "hy_oas_as_of": "2023-12-19",
+     "hy_oas": 3.7732401260777477
     },
     "benchmark": {
      "state": "ok",

@@ -60,7 +60,10 @@ def test_an_ordinary_day_is_the_sentence_as_before_and_reads_nothing_more():
     # a pack stored without display or as-of dates: the same
     bare = {k: v for k, v in _mg().items() if not k.endswith("_as_of")}
     assert _text("pack.macro.y10", _pack(bare)) == "the 10-year Treasury yield ended at 5.88%, down 12 bp"
-    assert _text("pack.features.curve", _pack(bare)) == "the 10-year yield sits 0.38 percentage points above the 2-year"
+    # the curve's day is the 2-year's: a pack that does not date it states no curve (the hy_oas unit; no stored pack
+    # holds y2 without y2_as_of)
+    with pytest.raises(facts.RefError, match="the pack holds no date for the 2-year yield"):
+        facts.resolve("pack.features.curve", _pack(bare))
 
 
 def test_the_days_own_change_over_more_than_one_session_says_so():
@@ -329,12 +332,15 @@ def test_a_stale_pack_differs_from_its_same_day_twin_only_in_the_yield_and_curve
         assert {k: v for k, v in pa.items() if k != "messages"} == {k: v for k, v in pb.items() if k != "messages"}
 
 
-def test_a_curve_from_t10y2y_is_the_sentence_as_before():
-    """No DGS2 stored at all: features take the curve from FRED's T10Y2Y, which the legs' dates say nothing about;
-    this unit leaves that sentence as it was (its own date is the hy_oas unit's)."""
-    mg = {k: v for k, v in _mg(y10_as_of="2024-12-02").items() if not k.startswith("y2")}
-    assert _text("pack.features.curve", _pack(mg)) == "the 10-year yield sits 0.38 percentage points above the 2-year"
-    assert _paths("pack.features.curve", _pack(mg)) == ["pack.features.curve_2s10s"]
+def test_a_curve_from_t10y2y_is_withheld():
+    """No DGS2 stored at all: features take the curve from FRED's T10Y2Y, whose day the pack does not hold; the
+    curve is not stated (the planner, 2026-12-03, with the hy_oas unit; the yields unit left the sentence as it was)."""
+    for y10_on in ("2024-12-02", DAY):
+        mg = {k: v for k, v in _mg(y10_as_of=y10_on).items() if not k.startswith("y2")}
+        with pytest.raises(facts.RefError, match="the curve is taken from FRED's 2s10s series, whose date the pack "
+                                                 "does not hold"):
+            facts.resolve("pack.features.curve", _pack(mg))
+        assert "pack.features.curve" not in {f.name for f in facts.available(_pack(mg))}
 
 
 def test_the_y30_count_adds_nothing_the_brief_is_checked_against():

@@ -165,7 +165,7 @@ def test_a_split_after_the_day_is_re_based_or_held_back_with_its_rows_unchanged(
 
 # Same-night run of this scenario on the same code without H0: the pack's bytes and the provider calls,
 # pinned. A commit that changes the pack moves the pin to what the code without H0 gives.
-SAME_NIGHT_PACK_SHA256 = "40196d1794b6c91f2124f8eea7491af7049fa6ddd8c2b107a864f4bd28e72f69"
+SAME_NIGHT_PACK_SHA256 = "7f25a57df9fe9a7615b5bf205c2584dbbe01a60e911a47212136d037c23dc9ed"
 SAME_NIGHT_CALLS_SHA256 = "6817265b0b40392789dd12dd8d09f88a1100eb795bbed4444fd4a9a32adff233"
 
 

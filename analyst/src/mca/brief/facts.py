@@ -775,13 +775,17 @@ def _pack_builders(pack: dict) -> dict[str, Callable[[Reader], tuple[str, frozen
             # stored on the day (macro_glance's as-of dates). Both on one earlier day: that day's spread, named. On
             # different days: a spread no single day had, never stated (the planner, 2026-12-03).
             mgd = mg if isinstance(mg, dict) else {}
-            on = {mgd.get(f"y{lo}_as_of"), mgd.get(f"y{hi}_as_of")}
-            if None in on:
-                on = {None}   # a leg's date is not in the pack (no such yield stored): the sentence as before
-            if len(on) > 1:
+            day, hi_on = mgd.get(f"y{lo}_as_of"), mgd.get(f"y{hi}_as_of")
+            if day is None:
+                # No 2-year stored: features take the curve from FRED's T10Y2Y, whose day the pack does not hold
+                # (the planner, 2026-12-03, with the hy_oas unit; until then the sentence as before). A 2-year without
+                # its date (no stored pack; every pack has carried y2_as_of with y2) is withheld too.
+                if f"y{lo}" in mgd:
+                    raise NoFact(f"the pack holds no date for the {lo}-year yield")
+                raise NoFact(f"the curve is taken from FRED's {lo}s{hi}s series, whose date the pack does not hold")
+            if hi_on is not None and hi_on != day:
                 raise NoFact(f"the {lo}-year and {hi}-year yields are last stored on different dates")
-            day = next(iter(on))
-            if day is None or str(day)[:10] == str(pack.get("date"))[:10]:
+            if str(day)[:10] == str(pack.get("date"))[:10]:
                 x = r.get(pack, "pack", f"features.{key}", "abs_num2")   # already in percentage points
                 if round(x, 2) == 0:
                     return f"the {hi}-year yield sits level with the {lo}-year", frozenset()
@@ -802,9 +806,22 @@ def _pack_builders(pack: dict) -> dict[str, Callable[[Reader], tuple[str, frozen
                     f"{'above' if x > 0 else 'below'} the {lo}-year on {when}"), frozenset()
         out["pack.features.curve"] = curve
 
+    if isinstance(mg, dict) or isinstance(feats, dict):
         def hy(r):
-            x = r.get(pack, "pack", "features.hy_oas", "abs_bp")   # in percent: 3.77 -> 377 bp
-            return f"high-yield bond spreads stand at {x * 100:,.0f} bp", frozenset()
+            # The level and its day from one place, macro_glance (pipeline._macro_glance): the day's own level as
+            # before; an earlier day's named; withheld when the pack does not date it or no longer carries it (the
+            # planner, 2026-12-03). The fact keeps its name.
+            m = mg if isinstance(mg, dict) else {}
+            on = m.get("hy_oas_as_of")
+            if on is None:
+                raise NoFact("the pack holds no date for the high-yield spread")
+            if m.get("hy_oas") is None:
+                raise NoFact(f"the high-yield spread was last stored on {_date(on)}, more than 3 sessions before the day")
+            x = r.get(pack, "pack", "macro_glance.hy_oas", "abs_bp")   # in percent: 3.77 -> 377 bp
+            if str(on)[:10] == str(pack.get("date"))[:10]:
+                return f"high-yield bond spreads stand at {x * 100:,.0f} bp", frozenset()
+            when = _date(r.get(pack, "pack", "macro_glance.hy_oas_as_of", "date", number=False))
+            return f"high-yield bond spreads stood at {x * 100:,.0f} bp on {when}", frozenset()
         out["pack.features.hy_oas"] = hy
 
     events = _events(pack)

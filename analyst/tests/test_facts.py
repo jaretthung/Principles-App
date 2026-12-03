@@ -431,11 +431,21 @@ def test_fact_pack_features():
                                            ({"features.spy_dist_200d": 0.0425}, "SPY closed 4.25% above its 200-day average"),
                                            ({"features.spy_dist_200d": 0.0}, "SPY closed at its 200-day average")],
           "features.spy_dist_200d")
-    check("pack.features.curve", PACK, [({}, "the 10-year yield sits 0.55 percentage points above the 2-year"),
+    # the curve's day is the 2-year's (the hy_oas unit): PACK stores no 2-year, so this one does
+    two = copy.deepcopy(PACK)
+    two["macro_glance"] |= {"y2": 3.7, "y2_change_bp": 1.0, "y2_as_of": DAY}
+    check("pack.features.curve", two, [({}, "the 10-year yield sits 0.55 percentage points above the 2-year"),
                                         ({"features.curve_2s10s": -0.3}, "the 10-year yield sits 0.30 percentage points below the 2-year"),
                                         ({"features.curve_2s10s": 0.0}, "the 10-year yield sits level with the 2-year")],
           "features.curve_2s10s")
-    check("pack.features.hy_oas", PACK, [({}, "high-yield bond spreads stand at 377 bp")], "features.hy_oas")
+    # level and day from macro_glance (the hy_oas unit; was features.hy_oas, which the fact no longer reads)
+    hy = copy.deepcopy(PACK)
+    hy["macro_glance"] |= {"hy_oas": 3.773, "hy_oas_as_of": DAY}
+    check("pack.features.hy_oas", hy, [({}, "high-yield bond spreads stand at 377 bp"),
+                                       ({"features.hy_oas": 9.0}, "high-yield bond spreads stand at 377 bp"),
+                                       ({"macro_glance.hy_oas_as_of": "2026-11-26"},
+                                        "high-yield bond spreads stood at 377 bp on November 26, 2026")], [])
+    assert [x["path"] for x in facts.resolve("pack.features.hy_oas", hy).facts] == ["pack.macro_glance.hy_oas"]
 
 
 def test_fact_pack_event_time():

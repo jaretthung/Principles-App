@@ -4,11 +4,11 @@
  "industry_board": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:6a1f68794efac39159456aac941d7996620be73fc747c4acdb02067991fed249",
+   "pack_hash": "sha256:7390c14ae5b53de97679dd514df6befb90129b6f3327c09dd974ebbd0ea16458",
    "version": "industries/4",
    "board": {
     "asof": "2024-12-03",
-    "pack_hash": "sha256:6a1f68794efac39159456aac941d7996620be73fc747c4acdb02067991fed249",
+    "pack_hash": "sha256:7390c14ae5b53de97679dd514df6befb90129b6f3327c09dd974ebbd0ea16458",
     "version": "industries/4",
     "label": "measured co-movement, not cause",
     "funds": [

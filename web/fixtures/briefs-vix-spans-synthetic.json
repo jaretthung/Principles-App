@@ -5,7 +5,7 @@
   {
    "date": "2024-12-03",
    "status": "stats_only",
-   "pack_hash": "sha256:dd219b63a03f1ff9c9305a8e808af434f007228f03e7243981fbd08a777e9a37",
+   "pack_hash": "sha256:7cfcd5ffd644506cb803b50fc9d726f7debd87f3fc8f2f51369d2a1133455484",
    "data_pack": {
     "date": "2024-12-03",
     "chance": {
@@ -165,7 +165,9 @@
      "y10_as_of": "2024-12-03",
      "y30": 6.4,
      "y30_change_bp": 0.0,
-     "y30_as_of": "2024-12-03"
+     "y30_as_of": "2024-12-03",
+     "hy_oas_as_of": "2024-12-03",
+     "hy_oas": 3.681091631480772
     },
     "benchmark": {
      "state": "gap",
