@@ -24,6 +24,29 @@ const sentences = async (page: Page) =>
   Object.fromEntries(await page.getByTestId("strip-row").evaluateAll((els) =>
     els.map((e) => [(e as HTMLElement).dataset.id!, e.querySelector(".visually-hidden")!.textContent!])));
 
+/** The day's top block, measured: its children in order, the notice and the key numbers, and anything drawn beside
+ * the notice (an element in the top block that starts right of the notice while overlapping it vertically). */
+const measureTop = (page: Page) => page.evaluate(() => {
+  const top = document.querySelector("[data-testid=day-top]")!;
+  const box = (s: string) => document.querySelector(s)?.getBoundingClientRect() ?? null;
+  const notice = box("[data-testid=brief-withheld]")!;
+  const beside = [...top.querySelectorAll("*")].filter((e) => {
+    const r = e.getBoundingClientRect();
+    return r.height > 0 && r.left >= notice.right - 1 && r.top < notice.bottom - 1 && r.bottom > notice.top + 1;
+  });
+  const keys = box("[data-testid=key-numbers]");
+  const items = [...document.querySelectorAll("[data-testid=key-numbers] dl > div")].map((d) => Math.round(d.getBoundingClientRect().top));
+  return {
+    children: [...top.children].map((c) => c.getAttribute("data-testid") ?? c.className),
+    notice: { top: notice.top, bottom: notice.bottom, left: notice.left, width: notice.width },
+    keys: keys && { top: keys.top, left: keys.left, width: keys.width },
+    topWidth: top.getBoundingClientRect().width,
+    beside: beside.map((e) => e.getAttribute("data-testid") ?? e.tagName.toLowerCase()),
+    keyLines: new Set(items).size,
+    keyItems: items.length,
+  };
+});
+
 test("the samples are the latest fixture day, and differ from it only where they say", () => {
   expect(packs.briefs[0]!.date).toBe(DAY);
   // Stale and missing: exactly three rows differ, as the fixture's note says.
@@ -97,6 +120,29 @@ test.describe("an earlier day's value and a missing one", () => {
     expect(sample).toEqual(healthy);
   });
 
+  // The same condition with Markets today: this sample's brief is withheld too (its own pack hash). The two cases agree:
+  // the notice alone in the top block, at the same width, under the strip; no key numbers (the strip has them), no
+  // column beside it.
+  test("with Markets today and a withheld brief: the notice alone under the strip, as wide as on a day with no display", async ({ page, browser }) => {
+    await page.goto(`${STALE}/days/${DAY}`);
+    await expect(page.getByTestId("market-strip")).toBeVisible();
+    await expect(page.getByTestId("brief-withheld")).toBeVisible();
+    await expect(page.getByTestId("brief")).toHaveCount(0);
+    await expect(page.getByTestId("key-numbers")).toHaveCount(0);
+    await expect(page.locator(".day-top--beside")).toHaveCount(0);
+    const m = await measureTop(page);
+    expect(m.children).toEqual(["brief-withheld"]);
+    expect(m.beside).toEqual([]);
+    const strip = (await page.getByTestId("market-strip").boundingBox())!;
+    expect(m.notice.top).toBeGreaterThanOrEqual(strip.y + strip.height - 1);
+
+    const other = await browser.newPage({ viewport: page.viewportSize()! });
+    await other.goto(`${NO_DISPLAY}/days/${DAY}`);
+    const bare = await measureTop(other);
+    await other.close();
+    expect(Math.abs(bare.notice.width - m.notice.width)).toBeLessThan(1);
+  });
+
   test("no accessibility violations in the strip with stale and missing rows", async ({ page }) => {
     await page.goto(`${STALE}/days/${DAY}`);
     const results = await new AxeBuilder({ page }).include("[data-testid=market-strip]").withTags(A11Y_TAGS).analyze();
@@ -105,31 +151,33 @@ test.describe("an earlier day's value and a missing one", () => {
 });
 
 test.describe("an older pack, with no display", () => {
-  test("no Markets today: the key numbers sit beside the story, before the cards", async ({ page }, info) => {
+  // Behaviour changed by the planner's decision (strip samples): a withheld brief is treated like no story. The notice
+  // is a line, full width above the key numbers, which stay the compact row; nothing sits in a column beside it.
+  test("no Markets today, and a withheld brief: the notice above the compact key numbers, and no empty column", async ({ page }, info) => {
     await page.goto(`${NO_DISPLAY}/days/${DAY}`);
     await expect(page.locator("[data-day]")).toHaveAttribute("data-day", DAY);
     await expect(page.getByTestId("market-strip")).toHaveCount(0);
-    const keys = page.getByTestId("key-numbers");
-    await expect(keys).toBeVisible();
-    const top = page.getByTestId("day-top");
-    await expect(top).toHaveClass(/day-top--beside/);
-    // The brief was rendered from the pack with display, so the hash rule holds it back; its notice is the story here.
-    const story = page.getByTestId("brief-withheld");
-    await expect(story).toBeVisible();
+    // The brief was rendered from the pack with display, so the hash rule holds it back.
+    await expect(page.getByTestId("brief-withheld")).toBeVisible();
     await expect(page.getByTestId("brief")).toHaveCount(0);
+    await expect(page.getByTestId("key-numbers")).toBeVisible();
+    // No empty column: no side-by-side layout, and nothing drawn beside the notice.
+    await expect(page.locator(".day-top--beside")).toHaveCount(0);
+    const m = await measureTop(page);
+    expect(m.children).toEqual(["brief-withheld", "key-numbers"]);
+    expect(m.beside).toEqual([]);
+    // The numbers start under the notice, at its left edge, after the usual spacing and no more.
+    expect(m.keys!.top).toBeGreaterThanOrEqual(m.notice.bottom - 1);
+    expect(m.keys!.top - m.notice.bottom).toBeLessThanOrEqual(32);
+    expect(Math.abs(m.keys!.left - m.notice.left)).toBeLessThan(1);
+    // The compact row: the whole width of the top block, all five numbers on one line on a wide screen.
+    expect(Math.abs(m.keys!.width - m.topWidth)).toBeLessThan(1);
+    expect(m.keyItems).toBe(5);
+    if (info.project.name === "samples-desktop") expect(m.keyLines).toBe(1);
 
     const order = await page.evaluate(() => ["[data-testid=day-top]", "[data-testid=cards]"].map((s) =>
       [...document.querySelectorAll("*")].indexOf(document.querySelector(s)!)));
     expect(order[0]).toBeLessThan(order[1]!);
-    const [k, s] = [await keys.boundingBox(), await story.boundingBox()];
-    if (info.project.name === "samples-desktop") {
-      // Side by side on a wide screen: the numbers to the right of the story, their tops level.
-      expect(k!.x).toBeGreaterThan(s!.x + s!.width - 1);
-      expect(Math.abs(k!.y - s!.y)).toBeLessThan(2);
-    } else {
-      // One column on a narrow one: the story, then the numbers.
-      expect(k!.y).toBeGreaterThanOrEqual(s!.y + s!.height - 1);
-    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
@@ -138,6 +186,7 @@ test.describe("an older pack, with no display", () => {
     await expect(page.locator("[data-day]")).toHaveAttribute("data-day", DAY);
     await expect(page.getByTestId("market-strip")).toHaveCount(0);
     await expect(page.getByTestId("key-numbers")).toBeVisible();
+    await expect(page.locator(".day-top--beside")).toHaveCount(0);
   });
 
   test("no accessibility violations on the day's top", async ({ page }) => {

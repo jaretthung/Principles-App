@@ -140,9 +140,10 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       {strip && <MarketStrip rows={strip} />}
 
       {/* The story and the key numbers side by side on wide screens (older packs, with no strip above). With no
-          story to sit beside, the numbers are one compact strip, so the cards are not pushed below an empty column. */}
+          story to sit beside, the numbers are one compact strip, so the cards are not pushed below an empty column.
+          A withheld notice is not a story: it is a line, full width above the compact numbers (the planner's ruling). */}
       {(!strip || shown || written.state === "withheld") && (
-      <div className={!strip && (shown || written.state === "withheld") ? "day-top day-top--beside" : "day-top"} data-testid="day-top">
+      <div className={!strip && shown ? "day-top day-top--beside" : "day-top"} data-testid="day-top">
         {shown && (
           <BriefTop
             date={date}

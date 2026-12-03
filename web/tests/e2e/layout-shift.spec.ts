@@ -15,7 +15,7 @@ const SETTINGS = [
 
 const withStrip = (date: string) => !!(packs.briefs.find((b) => b.date === date)!.data_pack as { display?: unknown }).display;
 /** The no-display sample (MCA_PACK_SAMPLE=no_display, playwright.config.ts): the latest day as every day stored
- * before 2026-12-02 looks, with the key numbers beside the story and no Markets today. */
+ * before 2026-12-02 looks: no Markets today, and the key numbers as the compact row under the withheld notice. */
 const NO_DISPLAY = "http://localhost:3108";
 const PAGES = [
   { path: "/", date: packs.briefs[0]!.date, card: false, strip: withStrip(packs.briefs[0]!.date) },
