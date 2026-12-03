@@ -54,6 +54,21 @@
 //   An account that isn't the owner or an invited reader reads no rows, and
 //   only the owner records calls, as the policies of 1200 and 0300 do.
 //
+// With MOCK_BOARDS=1 (a second instance, for the live server on 3117), the
+// boards of migration 1400 exist too, from the fixtures, to a signed-in reader:
+//
+//   GET  /rest/v1/library_versions  current versions (superseded_by=is.null, or
+//                          or=(superseded_by.is.null,id.eq.X)), the listed columns.
+//   GET  /rest/v1/library_board, /rest/v1/industry_board  only rows whose
+//                          (date, pack_hash) is one of the or=(and(date.eq.D,
+//                          pack_hash.eq."H"),…) pairs, newest first, up to limit;
+//                          a read with no such filter is refused, as the page
+//                          must never read a board for a pair it did not ask for.
+//   GET  /mock/board-reads  how many times the caller's access token read each
+//                          board table: the page's reads, counted per sign-in.
+//
+// Without it those tables answer 404, as before migration 1400.
+//
 // Error bodies follow Supabase Auth's shape ({ error_code, msg }).
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
@@ -77,6 +92,21 @@ const caseStudies = JSON.parse(readFileSync(new URL("../../fixtures/case-studies
 const CASE_COLUMNS = ["ticker", "day", "research", "sources", "research_version", "researched_at", "hindsight", "superseded_at", "superseded_reason"];
 const NEVER_SELECTED = ["model", "usage", "cost_usd", "validator"];
 const inList = (v) => (v && v.startsWith("in.(") ? v.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")) : null);
+
+const BOARDS = process.env.MOCK_BOARDS === "1";
+const fixtureFile = (f) => JSON.parse(readFileSync(new URL(`../../fixtures/${f}`, import.meta.url), "utf8"));
+const libraryFixture = BOARDS ? fixtureFile("library.json") : null;
+const boardTables = BOARDS ? { library_board: libraryFixture.library_board, industry_board: fixtureFile("industries.json").industry_board } : {};
+const BOARD_COLUMNS = ["date", "pack_hash", "version", "board", "computed_at"];
+const boardReads = new Map(); // access token -> { library_board, industry_board }
+/** The (date, pack_hash) pairs of a board read's or=(…) filter, or null for any other filter. */
+function boardPairs(or) {
+  if (!or || !or.startsWith("(") || !or.endsWith(")")) return null;
+  const inner = or.slice(1, -1);
+  const re = /and\(date\.eq\.(\d{4}-\d{2}-\d{2}),pack_hash\.eq\."([^"]+)"\)/g;
+  const pairs = [...inner.matchAll(re)].map((m) => [m[1], m[2]]);
+  return inner.replace(re, "").replace(/,/g, "") === "" && pairs.length > 0 ? pairs : null;
+}
 
 const tokens = new Map(); // access token -> user
 const account = (n, email, access, provider) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, aud: "authenticated",
@@ -303,6 +333,44 @@ createServer(async (req, res) => {
     views.push(saved);
     const one = (req.headers.accept ?? "").includes("vnd.pgrst.object");
     return send(res, 201, one ? { id: saved.id } : [{ id: saved.id }]);
+  }
+
+  if (BOARDS && req.method === "GET" && path === "/mock/board-reads") {
+    return send(res, 200, boardReads.get(bearer(req)) ?? { library_board: 0, industry_board: 0 });
+  }
+
+  if (BOARDS && req.method === "GET" && path === "/rest/v1/library_versions") {
+    if (!tokens.has(bearer(req))) return send(res, 401, { code: "42501", message: "permission denied for table library_versions", details: null, hint: null });
+    const or = url.searchParams.get("or");
+    const also = or?.match(/^\(superseded_by\.is\.null,id\.eq\.([a-z0-9_]+)\)$/)?.[1];
+    if (!also && url.searchParams.get("superseded_by") !== "is.null") {
+      return send(res, 400, { code: "MOCK1", message: "the page reads current versions only", details: null, hint: null });
+    }
+    const cols = (url.searchParams.get("select") ?? "").split(",").map((c) => c.trim()).filter(Boolean);
+    const rows = (canRead(caller(req)) ? libraryFixture.library_versions : [])
+      .filter((v) => v.superseded_by == null || v.id === also)
+      .map((v) => Object.fromEntries(cols.map((c) => [c, v[c] ?? null])));
+    return send(res, 200, rows, { "content-range": `0-${Math.max(rows.length - 1, 0)}/*` });
+  }
+
+  const table = path.replace(/^\/rest\/v1\//, "");
+  if (BOARDS && req.method === "GET" && Object.hasOwn(boardTables, table)) {
+    const t = bearer(req);
+    if (!tokens.has(t)) return send(res, 401, { code: "42501", message: `permission denied for table ${table}`, details: null, hint: null });
+    const counts = boardReads.get(t) ?? { library_board: 0, industry_board: 0 };
+    counts[table] += 1;
+    boardReads.set(t, counts);
+    const pairs = boardPairs(url.searchParams.get("or"));
+    if (!pairs) return send(res, 400, { code: "MOCK1", message: `the page must read ${table} only for (date, pack_hash) pairs`, details: null, hint: null });
+    const cols = (url.searchParams.get("select") ?? "").split(",").map((c) => c.trim()).filter(Boolean);
+    const unknown = cols.find((c) => !BOARD_COLUMNS.includes(c));
+    if (unknown) return send(res, 400, { code: "42703", message: `column ${table}.${unknown} does not exist`, details: null, hint: null });
+    const limit = Number(url.searchParams.get("limit") ?? Infinity);
+    const rows = (canRead(caller(req)) ? boardTables[table] : [])
+      .filter((r) => pairs.some(([d, h]) => r.date === d && r.pack_hash === h))
+      .sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit)
+      .map((r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? null])));
+    return send(res, 200, rows, { "content-range": `0-${Math.max(rows.length - 1, 0)}/*` });
   }
 
   send(res, 404, { message: `mock-supabase: no route for ${req.method} ${path}` });

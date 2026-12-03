@@ -21,6 +21,8 @@ import { defineConfig, devices } from "@playwright/test";
 //   3115  fixtures, the industries page on the build session's industries/4 board (industries-v4.json)
 //   3116  fixtures, the day of releases with its board's "links_sides" row: CPI's and the jobs report's fired lines
 //         each fall on the other side of the threshold from the stored history
+//   3117  live mode against a second stand-in (54400) that has the boards of migration 1400 and counts each sign-in's
+//         board reads
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -38,7 +40,9 @@ const CAUSES = 3113;
 const LIBRARY_LINKS_SIDES = 3114;
 const INDUSTRIES_V4 = 3115;
 const EVENTS_LINKS_SIDES = 3116;
+const LIVE_BOARDS = 3117;
 const MOCK = 54399;
+const MOCK_BOARDS = 54400;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
 const narrow = { ...devices["Desktop Chrome"], viewport: { width: 320, height: 720 } };
@@ -50,7 +54,8 @@ const EVENTS_SPEC = /events-day\.spec\.ts/;
 const LINKS_SPEC = /principles-links\.spec\.ts/;
 const CAUSES_SPEC = /practice-coverage\.spec\.ts/;
 const INDUSTRIES_V4_SPEC = /industries-v4\.spec\.ts/;
-const OWN_SERVERS = [LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC, INDUSTRIES_V4_SPEC];
+const BOARD_READS_SPEC = /board-reads-live\.spec\.ts/;
+const OWN_SERVERS = [BOARD_READS_SPEC, LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC, INDUSTRIES_V4_SPEC];
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -87,6 +92,8 @@ export default defineConfig({
     // industries-v4.spec.ts names its server itself (the industries/4 board).
     { name: "ind4-desktop", testMatch: INDUSTRIES_V4_SPEC, use: desktop },
     { name: "ind4-320", testMatch: INDUSTRIES_V4_SPEC, use: narrow },
+    // A count of database reads: one width is enough.
+    { name: "board-reads", testMatch: BOARD_READS_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
   ],
   // Started in order: the first builds the app, the others reuse that build.
   webServer: [
@@ -112,6 +119,23 @@ export default defineConfig({
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
         // Google sign-in returns here; the mock allows only this callback.
         SITE_URL: `http://localhost:${LIVE}`,
+      },
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: "node tests/e2e/mock-supabase.mjs",
+      url: `http://127.0.0.1:${MOCK_BOARDS}/health`,
+      env: { MOCK_SUPABASE_PORT: String(MOCK_BOARDS), MOCK_BOARDS: "1" },
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `npx next start -p ${LIVE_BOARDS}`,
+      url: `http://localhost:${LIVE_BOARDS}/sign-in`,
+      env: {
+        MCA_DATA_SOURCE: "supabase",
+        SUPABASE_URL: `http://127.0.0.1:${MOCK_BOARDS}`,
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
+        SITE_URL: `http://localhost:${LIVE_BOARDS}`,
       },
       reuseExistingServer: !process.env.CI,
     },

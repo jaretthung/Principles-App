@@ -238,25 +238,23 @@ export async function neighbours(date: string): Promise<{ newer: string | null; 
 }
 
 /**
- * Each listed day's current pack hash, for matching later rows (boards,
- * retimes) to the pack they were computed from. A day with no brief is absent.
- * Fixtures mode reads the fixture briefs as stored; a day whose pack MCA_PACK_SAMPLE swaps in takes that pack's
- * hash, so a board computed from the pack on screen matches it (as live, where the brief row holds that pack).
+ * The newest `n` briefs' (date, pack_hash), newest first, for matching later rows (boards) to the pack they were
+ * computed from. Live, one read of two columns. Fixtures mode reads the fixture briefs as stored; a day whose pack
+ * MCA_PACK_SAMPLE swaps in takes that pack's hash, so a board computed from the pack on screen matches it (as live,
+ * where the brief row holds that pack).
  */
-export async function packHashesFor(dates: string[]): Promise<Map<string, string | null>> {
+export async function recentPackHashes(n: number): Promise<[string, string | null][]> {
   await requireReader();
-  const wanted = [...new Set(dates)];
-  if (wanted.length === 0) return new Map();
   if (dataSource() === "supabase") {
     const { createClient } = await import("./supabase/server");
     const db = await createClient();
-    const { data, error } = await db.from("briefs").select("date,pack_hash").in("date", wanted);
+    const { data, error } = await db.from("briefs").select("date,pack_hash").order("date", { ascending: false }).limit(n);
     if (error) throw new Error(`Could not load pack hashes: ${error.message}`);
-    return new Map((data as { date: string; pack_hash: string | null }[]).map((r) => [String(r.date).slice(0, 10), r.pack_hash ?? null]));
+    return (Array.isArray(data) ? (data as { date: unknown; pack_hash: unknown }[]) : [])
+      .map((r): [string, string | null] => [String(r.date).slice(0, 10), typeof r.pack_hash === "string" ? r.pack_hash : null]);
   }
-  const all = await fixtureBriefs();
-  return new Map(await Promise.all(all.filter((b) => wanted.includes(b.date)).map(async (b): Promise<[string, string | null]> => {
+  return Promise.all((await fixtureBriefs()).slice(0, n).map(async (b): Promise<[string, string | null]> => {
     const sample = (await fixtureSample(b.date)) ?? (await fixturePackSample(b.date));
     return [b.date, (sample ? sample.pack_hash : b.pack_hash) ?? null];
-  })));
+  }));
 }

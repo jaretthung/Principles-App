@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
-import { readLibrary } from "@/lib/boards-read";
+import { BRIEF_DAYS, readLibrary } from "@/lib/boards-read";
 import { libraryView, sentenceStart, type Claim } from "@/lib/library";
 import { historyOf, labelsTableIndex, sinceOf } from "@/lib/principles";
 import { longDate } from "@/lib/format";
@@ -64,7 +64,8 @@ export default async function PrinciplesPage({ searchParams }: Props) {
         )
       ) : (
         <p className="quiet-line" data-testid="library-no-board">
-          Tonight’s board isn’t available, so only each principle’s history is shown.
+          {lib.value.noMatch ? `No board matches the last ${BRIEF_DAYS} days’ briefs` : "Tonight’s board isn’t available"}, so only each
+          principle’s history is shown.
         </p>
       )}
 
