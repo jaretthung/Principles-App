@@ -37,7 +37,11 @@ function summarise(b: Brief): BriefSummary {
 async function fixtureBriefs(): Promise<Brief[]> {
   const mod = await import("@/fixtures/briefs.json");
   const rows = (mod.default as unknown as { briefs: Brief[] }).briefs;
-  return [...rows].sort((a, b) => b.date.localeCompare(a.date));
+  // A sample row on a day the fixture list lacks (MCA_WRITTEN_SAMPLE=causes: the code-written day with no cards)
+  // joins the list as a stats-only day; fixtureBrief swaps in its pack and brief.
+  const extra = (await sampleRows()).filter((r) => !rows.some((b) => b.date === r.date))
+    .map((r): Brief => ({ date: r.date, status: "stats_only", pack_hash: r.pack_hash ?? null, data_pack: r.data_pack }));
+  return [...rows, ...extra].sort((a, b) => b.date.localeCompare(a.date));
 }
 
 /**
@@ -60,19 +64,29 @@ async function fixtureWritten(date: string): Promise<WrittenRow | null> {
 }
 
 /**
- * brief-draft/5 (web/fixtures/rendered-briefs-v5.json, the analyst's): a
- * sample day with event explainers and the brief written over them. Each row
- * carries its own pack, so MCA_WRITTEN_SAMPLE=v5_ordinary or v5_guard swaps in
- * that pack, its stored hash and its brief for the row's date. Fixtures mode
- * only, for the end-to-end tests.
+ * Sample days whose rows carry their own pack, so MCA_WRITTEN_SAMPLE swaps in that pack, its stored hash and its
+ * brief for each row's date. Fixtures mode only, for the end-to-end tests.
+ *  - v5_ordinary, v5_guard: brief-draft/5 (web/fixtures/rendered-briefs-v5.json, the analyst's), a day with event
+ *    explainers and the brief written over them; one row, by its case.
+ *  - causes: briefs whose text names causes (web/fixtures/rendered-briefs-causes.json, the build session's), for
+ *    practice mode; every row, each on its own date.
  */
-const V5_SAMPLES: Record<string, string> = { v5_ordinary: "ordinary", v5_guard: "guard" };
-async function fixtureV5(date: string): Promise<(WrittenRow & { data_pack: Brief["data_pack"] }) | null> {
-  const which = V5_SAMPLES[process.env.MCA_WRITTEN_SAMPLE?.trim() ?? ""];
-  if (!which) return null;
-  const mod = await import("@/fixtures/rendered-briefs-v5.json");
-  const rows = (mod.default as unknown as { briefs: (WrittenRow & { case?: string; data_pack: Brief["data_pack"] })[] }).briefs;
-  return rows.find((b) => b.date === date && b.case === which) ?? null;
+type SampleRow = WrittenRow & { case?: string; data_pack: Brief["data_pack"] };
+async function sampleRows(): Promise<SampleRow[]> {
+  const which = process.env.MCA_WRITTEN_SAMPLE?.trim() ?? "";
+  if (which === "v5_ordinary" || which === "v5_guard") {
+    const mod = await import("@/fixtures/rendered-briefs-v5.json");
+    const rows = (mod.default as unknown as { briefs: SampleRow[] }).briefs;
+    return rows.filter((b) => b.case === (which === "v5_ordinary" ? "ordinary" : "guard"));
+  }
+  if (which === "causes") {
+    const mod = await import("@/fixtures/rendered-briefs-causes.json");
+    return (mod.default as unknown as { briefs: SampleRow[] }).briefs;
+  }
+  return [];
+}
+async function fixtureSample(date: string): Promise<SampleRow | null> {
+  return (await sampleRows()).find((b) => b.date === date) ?? null;
 }
 
 /**
@@ -198,7 +212,7 @@ export async function getBrief(date: string): Promise<Brief | null> {
 
 /** A fixture day with its written brief, as the live read returns it. */
 async function fixtureBrief(brief: Brief): Promise<Brief> {
-  const v5 = await fixtureV5(brief.date);
+  const v5 = await fixtureSample(brief.date);
   if (v5) {
     const { data_pack, ...written } = v5;
     return { ...brief, data_pack, pack_hash: v5.pack_hash ?? null, written };
@@ -240,7 +254,7 @@ export async function packHashesFor(dates: string[]): Promise<Map<string, string
   }
   const all = await fixtureBriefs();
   return new Map(await Promise.all(all.filter((b) => wanted.includes(b.date)).map(async (b): Promise<[string, string | null]> => {
-    const sample = await fixturePackSample(b.date);
+    const sample = (await fixtureSample(b.date)) ?? (await fixturePackSample(b.date));
     return [b.date, (sample ? sample.pack_hash : b.pack_hash) ?? null];
   })));
 }

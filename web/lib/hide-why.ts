@@ -15,10 +15,18 @@ const REVEALED_KEY = "mca.revealed";
 const KEEP_DAYS = 60;
 
 /**
+ * The day's own story (its headline, summary, cause, what to watch and sources, and each event's "why it mattered"),
+ * held back while practice mode is on until the reader shows it, or until every card of the day is open.
+ */
+export const DAY_KEY = "day";
+
+/**
  * Runs inline in <head>, before first paint, and does not need the page's code (the JavaScript bundle). It:
  *  - marks data-js, and data-hide-why unless the reader turned practice mode off;
  *  - once the page is parsed, opens the gates, tiles and card lines this browser already revealed (data-shown on a
- *    gate, data-revealed on a tile or on a card's lines elsewhere, [data-why-card]);
+ *    gate, data-revealed on a card's tile or panel, or on a card's lines elsewhere, [data-why-card]); the day's own
+ *    story (DAY_KEY) opens on its own Show or once every card of the day ([data-day-cards]) is open, which also marks
+ *    the day data-day-open, and each "N of M cards still to …" count ([data-why-left]) says how many are not;
  *  - until the page's code takes over (html[data-live], set by WhyGate and PracticeSwitch on mount), answers primary
  *    clicks (and the click a key press on a button makes) on "Show the explanation" (data-why-show), "Record your
  *    call to see why" (data-why-call) and the practice switch (data-practice-switch) itself. All three are buttons,
@@ -28,7 +36,7 @@ const KEEP_DAYS = 60;
  * Plain ES5, self-contained: it is sent as its own source text (bootPractice.toString()).
  */
 /* eslint-disable */
-export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string, KEEP: number): void {
+export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string, KEEP: number, DAY: string): void {
   var d: any = document.documentElement, v: any = null;
   d.setAttribute("data-js", "");
   try { v = localStorage.getItem(HIDE); } catch (e) {}
@@ -47,16 +55,28 @@ export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string,
   }
   function mark(date: string) {
     var open = opened(date);
+    // The day's own story opens on its own Show, or once every card of the day is open (called or shown).
+    var day: any = document.querySelector("[data-day]"), here = !!day && day.getAttribute("data-day") === date, cards: any = [];
+    if (here) { try { cards = JSON.parse(day.getAttribute("data-day-cards") || "[]"); } catch (e) {} }
+    if (!Array.isArray(cards)) cards = [];
+    var left = 0;
+    each(cards, function (c: string) { if (open.indexOf(c) < 0) left++; });
+    var dayOpen = open.indexOf(DAY) >= 0 || (cards.length > 0 && left === 0);
     each(document.querySelectorAll(".why-gate[data-why-date]"), function (g: any) {
-      if (g.getAttribute("data-why-date") === date && open.indexOf(g.getAttribute("data-why-key")) >= 0) g.setAttribute("data-shown", "");
+      var key = g.getAttribute("data-why-key");
+      if (g.getAttribute("data-why-date") === date && (key === DAY ? dayOpen : open.indexOf(key) >= 0)) g.setAttribute("data-shown", "");
     });
+    if (here) {
+      if (dayOpen) day.setAttribute("data-day-open", "");
+      each(document.querySelectorAll("[data-why-left]"), function (n: any) { n.textContent = String(left); });
+    }
     // A card's lines elsewhere (the principles page), keyed by the same card id and day.
     each(document.querySelectorAll("[data-why-card][data-why-date]"), function (c: any) {
       if (c.getAttribute("data-why-date") === date && open.indexOf(c.getAttribute("data-why-key")) >= 0) c.setAttribute("data-revealed", "");
     });
-    var day = document.querySelector("[data-day]");
-    if (day && day.getAttribute("data-day") === date) {
-      each(document.querySelectorAll("article.tile[data-card-id]"), function (t: any) {
+    // A card's tile, and its panel when open (its "The move" shows the pack's sentence until then).
+    if (here) {
+      each(document.querySelectorAll("article[data-card-id]"), function (t: any) {
         if (open.indexOf(t.getAttribute("data-card-id")) >= 0) t.setAttribute("data-revealed", "");
       });
     }
@@ -115,7 +135,7 @@ export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string,
 /* eslint-enable */
 
 export const HIDE_WHY_SCRIPT =
-  `(${bootPractice.toString()})(${[HIDE_WHY_KEY, OFF, ON, REVEALED_KEY].map((x) => JSON.stringify(x)).join(",")},${KEEP_DAYS})`;
+  `(${bootPractice.toString()})(${[HIDE_WHY_KEY, OFF, ON, REVEALED_KEY].map((x) => JSON.stringify(x)).join(",")},${KEEP_DAYS},${JSON.stringify(DAY_KEY)})`;
 
 /** Marks that the page's code is running, so the head script leaves clicks to it. */
 export function markLive(): void {
@@ -144,8 +164,6 @@ export function setHideWhy(on: boolean): void {
 export const CALL_RECORDED = "mca:call-recorded";
 export interface CallRecordedDetail { date: string; cardId: string }
 
-/** The day's own cause, held back with the cards' while the choice is on. */
-export const DAY_KEY = "day";
 type Revealed = Record<string, string[]>;
 
 function readRevealed(): Revealed {
@@ -161,6 +179,50 @@ function readRevealed(): Revealed {
 export function revealedOn(date: string): Set<string> {
   const ids = readRevealed()[date];
   return new Set(Array.isArray(ids) ? ids.filter((x) => typeof x === "string") : []);
+}
+
+/** How many of the day's cards are not open yet: neither called nor shown. */
+export function cardsLeft(date: string, cards: readonly string[]): number {
+  const open = revealedOn(date);
+  return cards.filter((c) => !open.has(c)).length;
+}
+
+/**
+ * Whether the day's own story is open: shown on its own, or every card of the day open. A day with no cards has
+ * nothing to practise on, so the page holds nothing back there (it renders no gate) and this is never asked.
+ */
+export function dayOpenOn(date: string, cards: readonly string[]): boolean {
+  return revealedOn(date).has(DAY_KEY) || (cards.length > 0 && cardsLeft(date, cards) === 0);
+}
+
+/**
+ * The nodes the page's code marks rather than renders open (a gate renders its own state): a card's tile and panel
+ * (data-revealed), a card's lines away from the day page ([data-why-card], data-revealed), and the day
+ * (data-day-open), all as the head script marks them on load.
+ */
+export const MARKED = "article[data-card-id], [data-why-card][data-why-date], [data-day]";
+
+/** Marks every such node on the page by what this browser has opened. RevealMarks runs it as each one mounts. */
+export function markRevealed(): void {
+  const day = document.querySelector<HTMLElement>("[data-day]");
+  const date = day?.dataset.day;
+  if (day && date) {
+    let cards: unknown = [];
+    try {
+      cards = JSON.parse(day.dataset.dayCards ?? "[]");
+    } catch {
+      // A malformed list counts as no cards: the story then opens only on its own Show.
+    }
+    const ids = Array.isArray(cards) ? cards.filter((c): c is string => typeof c === "string") : [];
+    day.toggleAttribute("data-day-open", dayOpenOn(date, ids));
+    const open = revealedOn(date);
+    for (const t of document.querySelectorAll<HTMLElement>("article[data-card-id]")) {
+      t.toggleAttribute("data-revealed", open.has(t.dataset.cardId ?? ""));
+    }
+  }
+  for (const c of document.querySelectorAll<HTMLElement>("[data-why-card][data-why-date]")) {
+    c.toggleAttribute("data-revealed", revealedOn(c.dataset.whyDate ?? "").has(c.dataset.whyKey ?? ""));
+  }
 }
 
 /** Fired when explanations are opened (a recorded call or "Show it"), so every gate and tile of the day follows. */

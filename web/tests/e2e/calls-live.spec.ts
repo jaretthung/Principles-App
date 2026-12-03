@@ -57,7 +57,7 @@ test("a call is recorded, said back in words, and listed under Your calls", asyn
   await expectNoA11yViolations(page);
 });
 
-test("with the explanation held back, recording a call opens that card's and the day's own", async ({ page }) => {
+test("with the explanation held back, recording a call opens that card's own, and only that card's", async ({ page }) => {
   await signIn(page, "/days/2024-10-11?card=size-acn");
   const panel = page.getByTestId("detail-panel");
   // Practice mode is on at first, and a call can be recorded here, so the bar offers both.
@@ -78,10 +78,8 @@ test("with the explanation held back, recording a call opens that card's and the
   await expect(panel.getByRole("heading", { level: 3, name: "Why it moved" })).toBeFocused();
   await expectNoA11yViolations(page);
   await expect(panel.getByTestId("cause-candidates")).toBeVisible();
-  // The day's own cause opens too. (Live days have no written brief yet; calls.spec.ts shows it held back.)
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("mca.revealed"))) ?? "{}")["2024-10-11"]).toEqual(
-    expect.arrayContaining(["size-acn", "day"]),
-  );
+  // Only this card opens: the day's story waits until every card is open or it is shown (practice-coverage.spec.ts).
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("mca.revealed"))) ?? "{}")["2024-10-11"]).toEqual(["size-acn"]);
   await page.keyboard.press("Escape");
   await expect(page.locator("#card-size-acn").getByTestId("cause-line")).toBeVisible();
   await expect(page.locator("article.tile").nth(1).getByTestId("cause-line")).toBeHidden();

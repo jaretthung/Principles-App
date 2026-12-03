@@ -541,7 +541,9 @@ export const RELATION_TEXT: Record<Relation, string | null> = {
 /** "Written by code, without the model, because …", for a brief the nightly writer wrote without the model. */
 export function writtenByCode(r: Pick<Rendered, "written_by" | "fallback_reason">): string | null {
   if (r.written_by !== "code") return null;
-  const why = r.fallback_reason ? FALLBACK_TEXT[r.fallback_reason] : undefined;
+  // No reason: code wrote it by design (a day with no cards, from pack facts), not in the model's place: no notice.
+  if (r.fallback_reason == null || r.fallback_reason === "") return null;
+  const why = FALLBACK_TEXT[r.fallback_reason];
   return why
     ? `Written by code, without the model, because ${why}.`
     : "Written by code, without the model.";

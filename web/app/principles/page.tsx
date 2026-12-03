@@ -7,7 +7,6 @@ import { historyOf, sinceOf } from "@/lib/principles";
 import { longDate } from "@/lib/format";
 import { DetailPanel } from "@/components/DetailPanel";
 import { PanelLinks } from "@/components/PanelLinks";
-import { RevealedLinks } from "@/components/WhyGate";
 import { ClaimDetail, LABELS_ID, ThemeTable, TodayBlock, TrackKey, WatchRow } from "@/components/Library";
 
 export function generateMetadata(): Metadata {
@@ -66,7 +65,6 @@ export default async function PrinciplesPage({ searchParams }: Props) {
       )}
 
       {board && <TodayBlock claims={all} board={board} briefDates={briefDates} />}
-      {board && <RevealedLinks date={board.asof} />}
 
       {scored.length > 0 && (
         <div className="library__reading" data-testid="library-reading">

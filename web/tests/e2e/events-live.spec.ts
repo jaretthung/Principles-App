@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { practiceOff } from "./practice";
 
 // Events today in live mode, against tests/e2e/mock-supabase.mjs: 2024-12-03
 // carries the analyst's synthetic explainers (fixtures/event-explainers.json),
@@ -59,7 +60,15 @@ test("an event opens in the panel by keyboard, with its own URL; Escape closes i
   const panel = page.getByTestId("detail-panel");
   await expect(panel).toBeVisible();
   await expect(page.locator("#panel-title")).toBeFocused();
+  // Practice mode is on: the chain waits with the day's story. The owner can record calls, so the bar says so.
+  const bar = panel.getByTestId("why-bar");
+  await expect(bar).toHaveAttribute("data-bar", "event");
+  await expect(bar).toContainText("Practice mode: how today’s moves fit its usual chain stays hidden with the day’s story until you have called or shown every card, or choose to show it.");
+  await expect(bar.getByTestId("why-left")).toContainText("cards still to call or show.");
+  await expect(panel.getByTestId("event-outcome-detail")).toBeVisible();
+  await bar.getByTestId("why-show").click();
   await expect(panel.getByRole("heading", { name: "The usual chain, in general" })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "The usual chain, in general" })).toBeFocused();
   // The general rule, then the proxy note, then today's verdicts.
   const order = await panel.evaluate((el) =>
     ["event-rule", "event-proxy-note", "event-step"].map((id) => {
@@ -81,6 +90,7 @@ test("an event opens in the panel by keyboard, with its own URL; Escape closes i
 });
 
 test("a pending report shows no moves; a withheld event shows only why", async ({ page }) => {
+  await practiceOff(page);
   await signIn(page, `${DAY}?event=earnings-txn-2026-02-25`);
   const panel = page.getByTestId("detail-panel");
   await expect(panel.getByTestId("event-pending")).toBeVisible();

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { practiceOff } from "./practice";
 import fixtures from "../../fixtures/briefs.json" with { type: "json" };
 import written from "../../fixtures/rendered-briefs.json" with { type: "json" };
 
@@ -47,6 +48,8 @@ test("every page asks for sign-in first, and keeps the way back", async ({ page 
 });
 
 test("the owner signs in with the emailed code, reads live briefs, and signs out", async ({ page }) => {
+  // The brief's own words are read here, so as a reader with practice mode off (practice-coverage.spec.ts holds it back).
+  await practiceOff(page);
   await page.goto("/days/2024-07-16");
   await askForCode(page, OWNER);
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HIDE_WHY_SCRIPT, reveal, revealedOn } from "@/lib/hide-why";
+import { DAY_KEY, HIDE_WHY_SCRIPT, cardsLeft, dayOpenOn, reveal, revealedOn } from "@/lib/hide-why";
 
 // The head script is sent as text and runs before anything else on the page, so it must stand on its own:
 // these run it against a bare stand-in for the document, as the browser would, before the page's code.
@@ -94,5 +94,125 @@ describe("the practice-mode head script", () => {
     s.attrs.add("data-live");
     expect(s.clickShow("2023-12-19", "e").stopImmediatePropagation).not.toHaveBeenCalled();
     expect(JSON.parse(s.stored["mca.revealed"]!)["2023-12-19"]).toEqual(["c", "d"]);
+  });
+});
+
+// The derived day: the day's story opens on its own Show, or once every card of the day is open (called or shown).
+// A call opens only its own card. These run the head script against a page with a day, its gates and its count.
+function dayPage(stored: Record<string, string>, date: string, cards: string[]) {
+  const node = (a: Record<string, string>) => {
+    const n = {
+      a, textContent: "",
+      hasAttribute: (k: string) => k in a,
+      getAttribute: (k: string) => a[k] ?? null,
+      setAttribute: (k: string, v: string) => { a[k] = v; },
+      closest: (_: string): unknown => null,
+    };
+    return n;
+  };
+  const day = node({ "data-day": date, "data-day-cards": JSON.stringify(cards) });
+  const dayGate = node({ "data-why-date": date, "data-why-key": DAY_KEY });
+  const cardGates = cards.map((c) => node({ "data-why-date": date, "data-why-key": c }));
+  const left = node({ "data-why-left": "" });
+  const listeners: Record<string, (e: unknown) => void> = {};
+  const attrs = new Set<string>();
+  const all = (sel: string): unknown[] => {
+    if (sel.startsWith(".why-gate[data-why-date]")) return [dayGate, ...cardGates];
+    if (sel === "[data-why-left]") return [left];
+    return [];
+  };
+  const doc = {
+    documentElement: { setAttribute: (k: string) => attrs.add(k), removeAttribute: (k: string) => attrs.delete(k), hasAttribute: (k: string) => attrs.has(k) },
+    addEventListener: (type: string, f: (e: unknown) => void) => { listeners[type] = f; },
+    querySelectorAll: all,
+    querySelector: (sel: string) => (sel === "[data-day]" ? day : null),
+    getElementById: () => null,
+  };
+  const storage = { getItem: (k: string) => stored[k] ?? null, setItem: (k: string, v: string) => { stored[k] = v; } };
+  new Function("document", "localStorage", HIDE_WHY_SCRIPT)(doc, storage);
+  listeners.DOMContentLoaded!({});
+  const show = (key: string) => {
+    const gate = node({ "data-why-date": date, "data-why-key": key });
+    const button = node({ "data-why-show": "" });
+    button.closest = (sel: string) => (sel === ".why-gate" ? gate : null);
+    listeners.click!({ button: 0, target: { closest: () => button }, stopImmediatePropagation: () => {} });
+  };
+  return {
+    show,
+    dayOpen: () => "data-day-open" in day.a,
+    storyShown: () => "data-shown" in dayGate.a,
+    left: () => left.textContent,
+  };
+}
+
+describe("the derived day, in the head script", () => {
+  const D = "2023-12-19";
+  const stored = (ids: string[]) => ({ "mca.revealed": JSON.stringify({ [D]: ids }) });
+
+  it("keeps the story back while any card is still to open, and counts them", () => {
+    const p = dayPage(stored(["a"]), D, ["a", "b", "c"]);
+    expect(p.dayOpen()).toBe(false);
+    expect(p.storyShown()).toBe(false);
+    expect(p.left()).toBe("2");
+  });
+
+  it("opens a one-card day once its card is open", () => {
+    const p = dayPage(stored(["a"]), D, ["a"]);
+    expect(p.dayOpen()).toBe(true);
+    expect(p.storyShown()).toBe(true);
+    expect(p.left()).toBe("0");
+  });
+
+  it("opens the day when the last card is opened by Show, and a card's Show opens no other card", () => {
+    const p = dayPage({}, D, ["a", "b"]);
+    p.show("a");
+    expect(p.left()).toBe("1");
+    expect(p.dayOpen()).toBe(false);
+    p.show("b");
+    expect(p.left()).toBe("0");
+    expect(p.dayOpen()).toBe(true);
+    expect(p.storyShown()).toBe(true);
+  });
+
+  it("opens on the day's own Show with cards still to open", () => {
+    const p = dayPage({}, D, ["a", "b"]);
+    p.show(DAY_KEY);
+    expect(p.dayOpen()).toBe(true);
+    expect(p.storyShown()).toBe(true);
+    expect(p.left()).toBe("2");
+  });
+
+  it("reads a stored day key from before this rule (a call used to open the day) as open", () => {
+    expect(dayPage(stored([DAY_KEY]), D, ["a"]).storyShown()).toBe(true);
+  });
+});
+
+describe("the derived day, in the page's code", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const D = "2023-12-19";
+  const with_ = (ids: string[]) => {
+    const store: Record<string, string> = { "mca.revealed": JSON.stringify({ [D]: ids }) };
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } });
+  };
+
+  it("counts the cards still to open, and opens the day when none are left", () => {
+    with_(["a"]);
+    expect(cardsLeft(D, ["a", "b", "c"])).toBe(2);
+    expect(dayOpenOn(D, ["a", "b", "c"])).toBe(false);
+    expect(cardsLeft(D, ["a"])).toBe(0);
+    expect(dayOpenOn(D, ["a"])).toBe(true); // a one-card day
+  });
+
+  it("opens on the day's own key; a day with no cards is never opened by the count", () => {
+    with_([DAY_KEY]);
+    expect(dayOpenOn(D, ["a", "b"])).toBe(true);
+    with_([]);
+    expect(dayOpenOn(D, [])).toBe(false);
+  });
+
+  it("does not count ids that are not the day's cards", () => {
+    with_(["release:CPI", "x"]);
+    expect(cardsLeft(D, ["a"])).toBe(1);
+    expect(dayOpenOn(D, ["a"])).toBe(false);
   });
 });

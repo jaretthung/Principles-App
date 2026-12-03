@@ -1,3 +1,4 @@
+import type React from "react";
 import type { EventExplainer, EventExplainers } from "@/lib/types";
 import { mediumDate } from "@/lib/format";
 import {
@@ -8,6 +9,8 @@ import {
 import { sourcesCited, type Quoted, type Segment, type WrittenSource } from "@/lib/written";
 import { Segments } from "./Segments";
 import { CitedSources } from "./WrittenBrief";
+import { WhyGate } from "./WhyGate";
+import { DAY_KEY } from "@/lib/hide-why";
 
 /** A citation to source `n`, as the renderer writes one, so Segments links it the same way. */
 const cite = (n: number): Segment => ({ text: `[${n}]`, format: "source", value: n, path: "source" });
@@ -19,19 +22,36 @@ const JUDGED = ["fits", "against", "flat"];
  * words, or a consensus code accepted), what usually follows step by step with
  * today's move beside each step, and the caveat with the verdicts. Code reads
  * no expectation into a proxy, and never decides beat or miss.
+ *
+ * In practice mode why it mattered and the chain (today's moves read against it) wait with the day's story
+ * (DAY_KEY): they say what today's moves are taken to mean. What the release is, how it came out and what the news
+ * said happened stay in view: those are the facts a reader has before a call. A day with no cards holds nothing back.
  */
-export function EventDetail({ e, section, reading, sources = [] }: {
+export function EventDetail({ e, section, reading, sources = [], date, dayCards = [], canCall = true }: {
   e: EventExplainer; section: EventExplainers;
   /** The event as read with the written brief; the pack's own reading without one. */
   reading?: EventReading;
   /** The written brief's sources, for its citations. */
   sources?: WrittenSource[];
+  /** The day and its card ids, for practice mode's day gate. */
+  date?: string;
+  dayCards?: readonly string[];
+  canCall?: boolean;
 }) {
   const state = rowState(e);
   const g = e.glossary;
   const shared = sharedText(e, section.items);
   const r = reading ?? readEvent(e, section);
   const tag = basisTag(r, e);
+  const gated = !!date && dayCards.length > 0;
+  const why = !!r.words && r.words.why_it_mattered.map((x) => x.text).join("").trim() !== "";
+  // The first part held back carries the bar; the rest wait quietly with it.
+  const hold = (node: React.ReactNode, bar: boolean) => gated ? (
+    <WhyGate date={date!} revealKey={DAY_KEY} dayCards={dayCards} canCall={canCall}
+      bar={bar ? "event" : undefined} holds={why ? "why" : "chain"} focusId={bar ? (why ? "event-news" : "event-chain") : undefined}>
+      {node}
+    </WhyGate>
+  ) : node;
   return (
     <article className="event-detail" aria-labelledby="panel-title" data-testid="event-detail" data-event={e.id} data-state={state}>
       <h2 id="panel-title" tabIndex={-1}>{e.name}</h2>
@@ -43,7 +63,7 @@ export function EventDetail({ e, section, reading, sources = [] }: {
         <p className="notice" data-testid="event-withheld">Not shown: {e.withheld_reason ?? "it did not pass the checks"}.</p>
       ) : (
         <>
-          {r.words && <NewsSaid r={r} sources={sources} />}
+          {r.words && <NewsSaid r={r} sources={sources} hold={(node) => hold(node, true)} gated={gated} />}
 
           {g && (
             <section aria-labelledby="event-what" data-testid="event-what">
@@ -69,9 +89,9 @@ export function EventDetail({ e, section, reading, sources = [] }: {
             <Outcome e={e} r={r} sources={sources} />
           </section>
 
-          {e.chain && (
+          {e.chain && hold(
             <section aria-labelledby="event-chain" data-testid="event-chain">
-              <h3 id="event-chain">The usual chain, in general</h3>
+              <h3 id="event-chain" tabIndex={-1}>The usual chain, in general</h3>
               {/* The size guard: once, at the top of the chain, as the pack gives it. */}
               {r.guard?.text?.trim() && <p className="event-guard" data-testid="event-guard">{r.guard.text.trim()}</p>}
               <p data-testid="event-rule">If {e.chain.if} ({e.chain.note ?? "usually, not always"}):</p>
@@ -109,7 +129,8 @@ export function EventDetail({ e, section, reading, sources = [] }: {
               </ol>
               <p className="event-caveat" data-testid="event-caveat">{capFirst(e.chain.caveat ?? section.caveat)}.</p>
               {state === "pending" && <p className="quiet-line" data-testid="event-pending">{PENDING_TEXT}</p>}
-            </section>
+            </section>,
+            !why,
           )}
 
           {e.positioning && (
@@ -134,19 +155,27 @@ export function EventDetail({ e, section, reading, sources = [] }: {
  * brief-draft/5: the writer's words on the event, every sentence citing a
  * source, then those sources. Its numbers are never read from here.
  */
-function NewsSaid({ r, sources }: { r: EventReading; sources: WrittenSource[] }) {
+function NewsSaid({ r, sources, hold, gated }: {
+  r: EventReading; sources: WrittenSource[];
+  /** Holds why it mattered back with the day's story (EventDetail). */
+  hold: (node: React.ReactNode) => React.ReactNode;
+  gated: boolean;
+}) {
   const w = r.words!;
   const quoted = [r.consensus, r.guidance, r.tone].filter((q): q is NonNullable<typeof q> => q != null).map((q) => [cite(q.source)]);
   const cited = sourcesCited([w.what_happened, w.why_it_mattered, ...quoted], sources);
   const why = w.why_it_mattered.map((s) => s.text).join("").trim() !== "";
+  // A source cited only by why it mattered waits with it (its title can say why); the others are about the release.
+  const inView = new Set(sourcesCited([w.what_happened, ...quoted], sources).map((c) => c.n));
+  const held = gated ? new Set(cited.map((c) => c.n).filter((n) => !inView.has(n))) : undefined;
   return (
     <section aria-labelledby="event-news" className="event-written" data-testid="event-written">
-      <h3 id="event-news">What the news said</h3>
+      <h3 id="event-news" tabIndex={-1}>What the news said</h3>
       <p data-testid="event-what-happened"><Segments segs={w.what_happened} sources={sources} /></p>
-      {why && (
-        <p data-testid="event-why"><strong>Why it mattered: </strong><Segments segs={w.why_it_mattered} sources={sources} /></p>
+      {why && hold(
+        <p data-testid="event-why"><strong>Why it mattered: </strong><Segments segs={w.why_it_mattered} sources={sources} /></p>,
       )}
-      {cited.length > 0 && <CitedSources cited={cited} label="Sources" />}
+      {cited.length > 0 && <CitedSources cited={cited} label="Sources" held={held} />}
     </section>
   );
 }

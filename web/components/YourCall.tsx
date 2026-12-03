@@ -4,7 +4,7 @@ import { useActionState, useEffect, useId } from "react";
 import { recordCall } from "@/app/calls/actions";
 import { CALL_CAUSE_TYPES, HORIZONS, IDLE, REASON_MAX, callText, causeTypeText, type CallState, type CallTarget } from "@/lib/calls";
 import { mediumDate } from "@/lib/format";
-import { CALL_RECORDED, DAY_KEY, reveal, type CallRecordedDetail } from "@/lib/hide-why";
+import { CALL_RECORDED, reveal, type CallRecordedDetail } from "@/lib/hide-why";
 import { PracticeSwitch } from "./Practice";
 
 export interface YourCallProps {
@@ -45,8 +45,9 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
   const id = useId();
   useEffect(() => {
     if (state.status !== "saved") return;
-    // The call is written: this card's explanation and the day's own may show.
-    reveal(date, [cardId, DAY_KEY]);
+    // The call is written: this card's explanation may show. The day's own story opens once every card is open
+    // (lib/hide-why.ts), so a call never gives away the cards not yet called.
+    reveal(date, [cardId]);
     window.dispatchEvent(new CustomEvent<CallRecordedDetail>(CALL_RECORDED, { detail: { date, cardId } }));
   }, [state, date, cardId]);
 
