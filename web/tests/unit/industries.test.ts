@@ -59,6 +59,13 @@ describe("industries: words", () => {
 
   it("a sensitivity cell in words, too few said plainly", () => {
     expect(sensWords({ beta: 2.512, r2: 0.41, n: 250 }, "% per +1%")).toBe("+2.51 % per +1%; r² 0.41; 250 days.");
+    expect(sensWords({ beta: 2.512, r2: 0.41, n: 250 }, "% per +1%", "clear", { kind: "flag" }))
+      .toBe("+2.51 % per +1%; r² 0.41; 250 days; detectable over this window.");
+    expect(sensWords({ beta: 0.04, r2: 0.0, n: 250 }, "% per +1%", "grey", { kind: "flag" }))
+      .toBe("+0.04 % per +1%; r² 0.00; 250 days; within two standard errors of zero.");
+    expect(sensWords({ beta: 0.04, r2: 0.01, n: 250 }, "% per +1%", "grey", { kind: "r2", below: 0.02 }))
+      .toBe("+0.04 % per +1%; r² 0.01; 250 days; r² under 2%, too weak to tell apart from noise.");
+    expect(sensWords({ beta: 0.04, r2: 0.01, n: 250 }, "% per +1%", "na", { kind: "flag" })).toBe("Not available.");
     expect(sensWords({ beta: null, r2: null, n: 40, too_few: true }, "% per +1%")).toBe("Too few days (n = 40).");
     expect(sensWords(undefined, "")).toBe("Not computed.");
   });
@@ -72,6 +79,10 @@ describe("industries: words", () => {
   it("percentiles as ordinals, none below a year", () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 69, 100].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "69th", "100th"]);
     expect(pctileText({ id: "x", label: "x", level: 1, chg_20d: 0, pctile_1y: null, n: 120 })).toBe("Less than a year of data, so no percentile.");
+    // The n is the ratio's own, from the board.
+    const r = board.ratios[0]!;
+    expect(pctileText(r)).toBe(`${ordinal(r.pctile_1y!)} percentile of the past year (${r.n} sessions)`);
+    expect(pctileText({ ...r, n: null })).toBe(`${ordinal(r.pctile_1y!)} percentile of the past year`);
   });
 
   it("an old price basis, a missing field and a missing fund each in one line", () => {

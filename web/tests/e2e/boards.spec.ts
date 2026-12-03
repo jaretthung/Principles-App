@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import ind from "../../fixtures/industries.json" with { type: "json" };
 
 // The principles library and the industries board, from fixtures/library.json
 // and fixtures/industries.json (synthetic). Tonight's board is 2024-12-03:
@@ -15,6 +16,14 @@ async function expectNoA11yViolations(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
+
+// The industries board's facts, read from the fixture rather than copied: one place per claim.
+type SensCell = { beta: number | null; too_few?: boolean; beta_within_2se?: boolean | null };
+const industryBoard = ind.industry_board[0]!.board as unknown as {
+  funds: { ticker: string; sens: Record<"w250" | "w60", Record<string, SensCell>> }[]; sessions_250: string[]; sessions_60: string[];
+};
+const sensCells = (w: "w250" | "w60") => industryBoard.funds.flatMap((f) => Object.values(f.sens[w]));
+const tooFewTicker = industryBoard.funds.find((f) => Object.values(f.sens.w250).some((s) => s.too_few))!.ticker;
 
 async function noSideScroll(page: Page) {
   const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
@@ -248,14 +257,66 @@ test.describe("industries", () => {
     await expect(sens.getByTestId("sens-label")).toHaveText("Measured co-movement, not cause.");
     await expect(sens.getByTestId("sens-label")).toBeVisible();
     await expect(sens.getByTestId("sens-table")).toHaveAttribute("data-window", "w250");
-    await expect(sens.locator("tr[data-ticker=HACK] td[data-too-few]").first()).toContainText("too few");
+    await expect(sens.locator(`tr[data-ticker=${tooFewTicker}] td[data-state=few]`).first()).toContainText("too few");
 
-    await sens.getByRole("link", { name: "Past 60 sessions" }).click();
+    await sens.getByRole("link", { name: `Past ${industryBoard.sessions_60.length} sessions` }).click();
     await expect(page).toHaveURL(/window=60/);
     await expect(sens.getByTestId("sens-table")).toHaveAttribute("data-window", "w60");
     await expect(sens.getByTestId("sens-label")).toBeVisible();
     await expect(sens.getByTestId("sens-label")).toHaveText("Measured co-movement, not cause.");
     await noSideScroll(page);
     await expectNoA11yViolations(page);
+  });
+
+  for (const w of ["w250", "w60"] as const) {
+    test(`sensitivities, ${w}: grey on the board's flag, coloured by sign otherwise, with the legend in words`, async ({ page }) => {
+      await page.goto(w === "w60" ? "/industries?window=60" : "/industries");
+      const sens = page.getByTestId("sensitivities");
+      const n = w === "w60" ? industryBoard.sessions_60.length : industryBoard.sessions_250.length;
+      await expect(sens.getByRole("navigation", { name: "Window" }).locator("[aria-current]"))
+        .toHaveText(w === "w60" ? `Past ${n} sessions` : `Past year (${n} sessions)`);
+      await expect(sens).toContainText(`fitted on that driver alone over ${n} sessions.`);
+      const all = sensCells(w);
+      const table = sens.getByTestId("sens-table");
+      // Grey: within two standard errors, or no figure (too few days).
+      await expect(table.locator("td[data-state=grey], td[data-state=few]"))
+        .toHaveCount(all.filter((s) => s.beta_within_2se === true || s.beta_within_2se === null).length);
+      await expect(table.locator("td[data-state=clear]")).toHaveCount(all.filter((s) => s.beta_within_2se === false).length);
+      await expect(table.locator("td[data-state=na]")).toHaveCount(0);
+      // Each state in its colour: the sign's colour for a figure that stands out, secondary ink for grey.
+      const wrong = await table.evaluate((t) => {
+        const probe = (v: string) => { const e = document.createElement("span"); e.style.color = `var(${v})`; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+        const want: Record<string, string> = { "1": probe("--up"), "-1": probe("--down"), grey: probe("--ink-2") };
+        return [...t.querySelectorAll<HTMLElement>("td[data-state]")].filter((td) => {
+          const key = td.dataset.state === "clear" ? td.dataset.sign ?? "" : "grey";
+          return getComputedStyle(td).color !== want[key];
+        }).map((td) => `${td.closest("tr")?.dataset.ticker} ${td.dataset.state} ${td.dataset.sign}`);
+      });
+      expect(wrong).toEqual([]);
+      const legend = sens.getByTestId("sens-legend");
+      await expect(legend).toBeVisible();
+      await expect(legend).toContainText("Blue: the fund has tended to rise when the driver rises.");
+      await expect(legend).toContainText("Orange: it has tended to fall.");
+      await expect(legend).toContainText("Grey: too weak to tell apart from noise over this window.");
+      await expect(sens.getByTestId("sens-rule")).toContainText("treat a single coloured cell as a lead, not a finding.");
+      await sens.getByTestId("sens-how").getByText("How this is decided").click();
+      await expect(sens.getByTestId("sens-how")).toContainText("A figure is grey when it lies within two standard errors of zero.");
+      await expectNoA11yViolations(page);
+    });
+  }
+
+  test("both tables fit the screen on a phone: no sideways scroll at 390 and 320", async ({ page }) => {
+    test.skip(test.info().project.name !== "mobile-320", "phone widths only");
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 720 });
+      for (const q of ["", "?view=rel&window=60"]) {
+        await page.goto(`/industries${q}`);
+        for (const id of ["returns-table", "sens-table"]) {
+          const [inner, box] = await page.getByTestId(id).evaluate((t) => [t.scrollWidth, t.parentElement!.clientWidth]);
+          expect(inner, `${id} at ${width}${q}`).toBeLessThanOrEqual(box);
+        }
+        await noSideScroll(page);
+      }
+    }
   });
 });
