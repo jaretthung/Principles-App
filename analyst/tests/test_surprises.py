@@ -237,16 +237,18 @@ def _model_quarterly(n: int, seed: int) -> tuple[list[tuple], pd.Timestamp]:
     return out[:-2], day
 
 
-def _read(model: list[tuple], start: pd.Timestamp, end: pd.Timestamp) -> list[dict]:
+def _read(model: list[tuple], start: pd.Timestamp, end: pd.Timestamp, obs: pd.Timestamp | None = None) -> list[dict]:
     """What ALFRED returns for a read from `start` to `end`, built from the vintages themselves: the vintage live at
-    `start` begins there, later ones up to `end` follow, observations before `start` are left out, and each value
-    is one row over the days it was current."""
+    `start` begins there, later ones up to `end` follow, observations before `obs` (by default the read alfred_fetch
+    makes: surprises.observation_start(start)) are left out, and each value is one row over the days it was
+    current."""
+    obs = sp.observation_start(start) if obs is None else obs
     vs = [(v, snap) for v, snap in model if v <= end]
     live = [i for i, (v, _) in enumerate(vs) if v <= start]
     if live:
         vs = [(start, vs[live[-1]][1])] + vs[live[-1] + 1:]
     rows = []
-    for o in sorted({o for _, snap in vs for o in snap if o >= start}):
+    for o in sorted({o for _, snap in vs for o in snap if o >= obs}):
         periods = []
         for v, snap in vs:
             if o in snap and (not periods or periods[-1][1] != snap[o]):
@@ -393,3 +395,92 @@ def test_a_missing_reason_not_listed_is_other_and_every_reason_written_is_listed
     # the one other form is the fetch failure, "fetch failed: <ExceptionType>"
     assert len(strings) == 1 and ast.unparse(strings[0]).startswith("f'fetch failed: ")
     assert sp.NOT_FETCHED in sp.KINDS
+
+
+def _stored_as_backfilled(model: list[tuple], stat: str, day: pd.Timestamp) -> pd.DataFrame:
+    """The stored first prints as boards.backfill_first_prints writes them: one read per year (observations from 3
+    years before it, vintages from January 1 to the year's end or `day`), each period kept at its earliest release,
+    then read back as store.stored_first_prints does."""
+    from mca.boards import first_release_per_period
+    from mca.store import _first_print_frames
+
+    rows = []
+    for y in range(model[0][0].year, day.year + 1):
+        start = pd.Timestamp(f"{y}-01-01")
+        fp = sp.first_prints(_read(model, start, min(pd.Timestamp(f"{y}-12-31"), day), pd.Timestamp(f"{y - 3}-01-01")),
+                             stat, start)
+        rows += [{"series": "X", "release_date": str(r["released"].date()), "period": str(r["observed"].date()),
+                  "value": r["value"], "vintage_date": str(r["released"].date())} for r in fp.to_dict("records")]
+    return _first_print_frames(first_release_per_period(rows)[0])["X"]
+
+
+@pytest.mark.parametrize(("kind", "stat"), [("index", "mom"), ("index", "change"), ("rate", "level"),
+                                            ("quarterly", "level")])
+def test_the_tables_size_is_the_stored_first_prints_size_on_every_release_day(kind, stat):
+    """The pack's size for a release (its own 8-year read on the day) equals surprises.sizes over the stored first
+    prints, on each of the last 60 release days of a series longer than 8 years, revision-only vintages included
+    (the planner, 2026-12-03): today's reading is measured as the history it is judged against."""
+    model, day = _model(kind)
+    stored = _stored_as_backfilled(model, stat, day)
+    want = sp.sizes(stored, stat)
+    days = [pd.Timestamp(d) for d in stored["released"]][-60:]
+    # On most of the days the series reaches back past the 8 years and the year before them: the window's start
+    # falls inside the series, where the edge was.
+    assert len(days) == 60 and days[-1] == day
+    assert sum(stored["released"].iloc[0] < _years(d, sp.YEARS + sp.OBS_BACK) for d in days) >= 30
+    sized = 0
+    for d in days:
+        got = _as_scored_on_its_day(model, stat, d)
+        w = want.get(d)
+        assert got.get("size") == (None if w is None or not np.isfinite(w) else float(w)), d
+        sized += got.get("size") is not None
+    assert sized >= 55                                   # the agreement is on sizes, not on "no size" both sides
+
+
+def test_a_read_without_the_years_before_its_start_would_size_differently():
+    """Why the read reaches OBS_BACK years before its start: read from the start alone, a release inside the window
+    whose period began before it is missing, and the sizes no longer match the stored first prints'."""
+    model, day = _model("index")
+    want = sp.sizes(_stored_as_backfilled(model, "mom", day), "mom")
+    start = _years(day, sp.YEARS)
+    cut = sp.score(sp.first_prints(_read(model, start, day, obs=start), "mom", start), day, "mom")
+    whole = _as_scored_on_its_day(model, "mom", day)
+    assert whole["size"] == want[day] and cut["n_history"] < whole["n_history"]
+
+
+@pytest.mark.parametrize(("kind", "events"), [("index", ["CPI", "JOBS"]), ("quarterly", ["GDP"])])
+def test_the_year_before_the_window_moves_only_the_typical_surprise_and_what_follows_from_it(kind, events):
+    """On a release day the section and the page's history differ from a read cut at the window's start only in the
+    typical surprise, the size, the count of earlier surprises and the reason for no size: the first print, the
+    stand-in, the surprise and its side are the release's own (the planner, 2026-12-03). With no tracked release
+    the section is the same."""
+    model, day = _model(kind)
+    ev = [{"event_key": e} for e in events]
+
+    def build(cut):
+        hist: dict = {}
+        out = sp.build(day, ev, lambda sid, d: _read(model, _years(d, sp.YEARS), d,
+                                                     _years(d, sp.YEARS) if cut else None),
+                       histories=hist,
+                       history_fetch=lambda sid, d: _read(model, _years(d, sp.FETCH_YEARS), d,
+                                                          _years(d, sp.FETCH_YEARS) if cut else None))
+        return out, hist
+
+    (new, new_h), (old, old_h) = build(False), build(True)
+    moved = {"typical", "size", "n_history", "size_reason"}
+    assert [i["series"] for i in new["items"]] == [i["series"] for i in old["items"]]
+    assert new["missing"] == old["missing"]
+    changed = set()
+    for a, b in zip(new["items"], old["items"]):
+        assert {k: v for k, v in a.items() if k not in moved} == {k: v for k, v in b.items() if k not in moved}
+        changed |= {k for k in moved if a.get(k) != b.get(k)}
+    assert changed and changed <= moved
+    assert {k: v for k, v in new.items() if k != "items"} == {k: v for k, v in old.items() if k != "items"}
+    assert new_h.keys() == old_h.keys()
+    for sid in new_h:
+        for a, b in zip(new_h[sid]["releases"], old_h[sid]["releases"], strict=True):
+            keep = {"typical", "size", "n_earlier"}
+            assert {k: v for k, v in a.items() if k not in keep} == {k: v for k, v in b.items() if k not in keep}
+    quiet = [{"event_key": "FOMC"}]
+    assert sp.build(day, quiet, lambda sid, d: _read(model, _years(d, sp.YEARS), d)) == sp.build(
+        day, quiet, lambda sid, d: _read(model, _years(d, sp.YEARS), d, _years(d, sp.YEARS)))

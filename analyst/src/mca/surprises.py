@@ -38,6 +38,9 @@ TREND_N = 3
 HISTORY_N = 24            # the page's history: the last 24 releases of a series (display.surprise_history)
 FETCH_YEARS = 2 * YEARS   # the history's read, one length for every series: YEARS behind the oldest of the 24 rows
                           # for the slowest tracked series (quarterly: 24 releases span ~6 years), with ~2 to spare
+OBS_BACK = 1              # years of observations read before a read's start (its realtime start is not moved), so a
+                          # release inside the window whose period began before it is in the read, as it is in the
+                          # stored first prints that surprises.sizes reads (the planner, 2026-12-03)
 PROXY_NOTE = f"{STAND_IN}, not a consensus forecast"
 RULE = ("First print as published on the release day (ALFRED); stand-in: the previous first print for a level, the "
         "mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.")
@@ -98,12 +101,16 @@ def first_prints(rows: list[dict], stat: str, window_start: pd.Timestamp) -> pd.
     """One row per observation: the day it was first published (`released`) and its headline then.
 
     A vintage that adds no new observation (a revision only) is skipped. Vintages starting on `window_start`
-    are not releases: ALFRED clips earlier vintage periods to the query's start."""
+    are not releases: ALFRED clips earlier vintage periods to the query's start. What was published by then (the
+    vintage live at `window_start`) counts as already released, so a revision-only vintage just after the start
+    (an annual benchmark, a quarter's second estimate) is not taken for the release of an observation the read
+    reaches back to (OBS_BACK)."""
     df = vintages(rows)
     if df.empty:
         return pd.DataFrame(columns=["observed", "released", "value"])
     starts = sorted(set(df["rs"]) - {window_start})
-    out, latest = [], None
+    live = as_of(df, window_start)
+    out, latest = [], (live["date"].max() if not live.empty else None)
     for r in starts:
         v = as_of(df, r)
         if v.empty:
@@ -201,17 +208,26 @@ def sizes(fp: pd.DataFrame, stat: str, years: int = YEARS) -> pd.Series:
     return out[~out.index.duplicated(keep="last")]
 
 
-def window(rows: list[dict], start: pd.Timestamp, end: pd.Timestamp) -> list[dict]:
-    """`rows` as ALFRED returns a read from `start` to `end` (observation_start = realtime_start = start,
-    realtime_end = end): observations before `start` and value periods that began after `end` or ended before
-    `start` are dropped, and a period live at `start` begins there (ALFRED clips it to the query's start).
+def observation_start(start) -> pd.Timestamp:
+    """The first observation a read starting at `start` asks for: OBS_BACK years before it. alfred_fetch and `window`
+    both use it, so the table's read and the history's copy of it never differ."""
+    return pd.Timestamp((pd.Timestamp(start) - pd.DateOffset(years=OBS_BACK)).date())
 
-    Edges are kept on purpose: an observation dated before `start` is not in the read, so a quarter that began
-    before the window is missing from it even when released inside it. The table has that edge (its own 8-year
-    read) and the history mirrors it here, so both give the same numbers for a day; do not "fix" one side alone."""
+
+def window(rows: list[dict], start: pd.Timestamp, end: pd.Timestamp) -> list[dict]:
+    """`rows` as ALFRED returns a read from `start` to `end` (observation_start = observation_start(start),
+    realtime_start = start, realtime_end = end): observations before observation_start(start) and value periods that
+    began after `end` or ended before `start` are dropped, and a period live at `start` begins there (ALFRED clips it
+    to the query's start).
+
+    A release inside the window whose period began before `start` (a quarter, or the month before a monthly
+    release) is in the read, and so is the period before the window's first one, which a change needs: the
+    first prints are then those surprises.sizes reads from the stored table for the same window. The table's read
+    (alfred_fetch) and the history here use the same observation_start; do not change one side alone."""
+    o = str(observation_start(start).date())
     s, e = str(pd.Timestamp(start).date()), str(pd.Timestamp(end).date())
     return [r | {"realtime_start": max(r["realtime_start"], s)} for r in rows
-            if r["date"] >= s and r["realtime_start"] <= e and r["realtime_end"] >= s]
+            if r["date"] >= o and r["realtime_start"] <= e and r["realtime_end"] >= s]
 
 
 def history(rows: list[dict], stat: str, day, since: pd.Timestamp, years: int = YEARS,
@@ -259,12 +275,13 @@ def _revision(got: dict, now: float | None) -> dict:
 
 def alfred_fetch(key: str, years: int = YEARS) -> Fetch:
     """One ALFRED request per series: every vintage period from `years` before the day to the day (the table's
-    read; the history's is FETCH_YEARS)."""
+    read; the history's is FETCH_YEARS), with observations from OBS_BACK years before that (`observation_start`)."""
     from .data import fred
 
     def get(sid: str, day: pd.Timestamp) -> list[dict]:
         start = (day - pd.DateOffset(years=years)).date()
-        data = fred._get("series/observations", key, series_id=sid, observation_start=str(start),
+        data = fred._get("series/observations", key, series_id=sid,
+                         observation_start=str(observation_start(start).date()),
                          realtime_start=str(start), realtime_end=str(day.date()))
         return data.get("observations", [])
 
