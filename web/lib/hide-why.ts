@@ -19,10 +19,11 @@ const KEEP_DAYS = 60;
  *  - marks data-js, and data-hide-why unless the reader turned practice mode off;
  *  - once the page is parsed, opens the gates and tiles this browser already revealed (data-shown on a gate,
  *    data-revealed on a tile);
- *  - until the page's code takes over (html[data-live], set by WhyGate and PracticeSwitch on mount), answers clicks
- *    on "Show the explanation" (data-why-show), "Record your call to see why" (data-why-call) and the practice
- *    switch (data-practice-switch) itself. So a bundle that never loads (network, a blocker) never leaves a cause
- *    out of reach behind a dead button.
+ *  - until the page's code takes over (html[data-live], set by WhyGate and PracticeSwitch on mount), answers primary
+ *    clicks (and the click a key press on a button makes) on "Show the explanation" (data-why-show), "Record your
+ *    call to see why" (data-why-call) and the practice switch (data-practice-switch) itself. All three are buttons,
+ *    and React answers a button with a modifier key held the same as without, so this does too. So a bundle that
+ *    never loads (network, a blocker) never leaves a cause out of reach behind a dead button.
  * It writes the same storage as reveal() and setHideWhy(), so the page's code reads the same state when it arrives.
  * Plain ES5, self-contained: it is sent as its own source text (bootPractice.toString()).
  */
@@ -80,6 +81,10 @@ export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string,
     if (d.hasAttribute("data-live") || e.button !== 0) return;
     var t = e.target && e.target.closest ? e.target.closest("[data-why-show],[data-why-call],[data-practice-switch]") : null;
     if (!t) return;
+    // Handled here, so nothing else answers this click. React listens on the document too (Next hydrates the whole
+    // document), after this script; a click in the moment after hydration starts and before the first mount effect
+    // marks data-live would otherwise be answered twice, and the switch would flip and flip back.
+    e.stopImmediatePropagation();
     if (t.hasAttribute("data-practice-switch")) {
       var on = !d.hasAttribute("data-hide-why");
       try { localStorage.setItem(HIDE, on ? ON : OFF); } catch (e2) {}
