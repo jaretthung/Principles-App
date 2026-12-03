@@ -16,7 +16,9 @@ type SensCell = { beta: number | null; too_few?: boolean; beta_within_2se?: bool
 type Score = { n_history: number; n_as_extreme: number | null };
 const board = v4.industry_board[0]!.board as unknown as {
   version: string; typical_text: string; closes_60_text: string; read_as_note: string;
-  driver_moves: Record<(typeof DRIVERS)[number], { label: string }>;
+  driver_moves: Record<(typeof DRIVERS)[number], {
+    label: string; typical: Record<(typeof WINDOWS)[number], { n: number | null; min_n: number | null; too_few: boolean } | null>;
+  }>;
   ratios: { id: string; read_as?: string; levels_1y?: unknown[] }[];
   funds: { ticker: string; sens: Record<(typeof WINDOWS)[number], Record<string, SensCell | undefined>>; score: Record<"d1", Score> }[];
 };
@@ -91,6 +93,15 @@ test("industries/4: How unusual and its sort as on /3; a different-length histor
   await expectNoA11yViolations(page);
 });
 
+/**
+ * Why a driver and window list no funds, from the fixture: its typical move has too few sessions, or every fund does.
+ * Null when the funds are listed.
+ */
+function tooFewOf(d: (typeof DRIVERS)[number], w: (typeof WINDOWS)[number]): "typical" | "funds" | null {
+  if (board.driver_moves[d].typical[w]?.too_few) return "typical";
+  return board.funds.every((f) => f.sens[w]?.[d]?.too_few) ? "funds" : null;
+}
+
 /** The driver view's three groups, worked out from the fixture: a figure that stands out by its sign, largest first. */
 function groupsOf(d: (typeof DRIVERS)[number], w: (typeof WINDOWS)[number]) {
   const pt = (f: (typeof board.funds)[number]) => f.sens[w]?.[d]?.per_typical as number;
@@ -108,6 +119,17 @@ for (const d of DRIVERS) {
       await expect(view).toHaveAttribute("data-driver", d);
       await expect(view).toHaveAttribute("data-window", w);
       await expect(view.getByTestId("driver-head")).toContainText(board.driver_moves[d].label);
+      const few = tooFewOf(d, w);
+      if (few) {
+        // No funds listed, and the section says why; the pickers stay.
+        const t = board.driver_moves[d].typical[w]!;
+        if (few === "typical") await expect(view.getByTestId("driver-typical")).toContainText(`too few sessions (${t.n} sessions, ${t.min_n} needed)`);
+        await expect(view.getByTestId("driver-too-few")).toHaveAttribute("data-cause", few);
+        for (const id of ["driver-table", "driver-none", "driver-key", "driver-empty"]) await expect(view.getByTestId(id)).toHaveCount(0);
+        await expect(view.getByRole("navigation", { name: "Window, by driver" })).toBeVisible();
+        continue;
+      }
+      await expect(view.getByTestId("driver-too-few")).toHaveCount(0);
       const g = groupsOf(d, w);
       for (const k of ["rise", "fall"] as const) {
         const body = view.locator(`tbody[data-group=${k}]`);
@@ -161,6 +183,33 @@ test("industries/4, by driver: the pickers change the driver and the window in p
   await view.getByRole("navigation", { name: "Window, by driver" }).getByRole("link", { name: /^Past year/ }).click();
   await expect(view).toHaveAttribute("data-window", "w250");
   await expect(none).not.toHaveAttribute("open");
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
+  await noSideScroll(page);
+  await expectNoA11yViolations(page);
+});
+
+test("industries/4, by driver: 10-year yield over the past year reached by click from 60 sessions, as the fixture has it", async ({ page }) => {
+  await page.goto("/industries?window=60");
+  await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
+  const view = page.getByTestId("by-driver");
+  await expect(view).toHaveAttribute("data-driver", "y10");
+  await expect(view.getByTestId("driver-too-few")).toHaveCount(tooFewOf("y10", "w60") ? 1 : 0);
+  await view.getByRole("navigation", { name: "Window, by driver" }).getByRole("link", { name: /^Past year/ }).click();
+  await expect(view).toHaveAttribute("data-window", "w250");
+  const few = tooFewOf("y10", "w250");
+  if (few) {
+    const t = board.driver_moves.y10.typical.w250!;
+    if (few === "typical") await expect(view.getByTestId("driver-typical")).toContainText(`too few sessions (${t.n} sessions, ${t.min_n} needed)`);
+    await expect(view.getByTestId("driver-too-few")).toHaveAttribute("data-cause", few);
+    for (const id of ["driver-table", "driver-none", "driver-key", "driver-empty"]) await expect(view.getByTestId(id)).toHaveCount(0);
+    // And back: the 60-session window lists its funds again.
+    await view.getByRole("navigation", { name: "Window, by driver" }).getByRole("link", { name: /^Past 60/ }).click();
+    await expect(view).toHaveAttribute("data-window", "w60");
+    await expect(view.getByTestId("driver-too-few")).toHaveCount(tooFewOf("y10", "w60") ? 1 : 0);
+  } else {
+    await expect(view.getByTestId("driver-too-few")).toHaveCount(0);
+    await expect(view.getByTestId("driver-none")).toHaveCount(1);
+  }
   expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
   await noSideScroll(page);
   await expectNoA11yViolations(page);

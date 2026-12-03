@@ -173,7 +173,8 @@ describe("the page", () => {
     const few = { ...v4, driver_moves: { ...v4.driver_moves, y10: { ...y10, typical: { ...y10.typical, w250: { value: null, n: 139, min_n: 150, too_few: true } } } } };
     const view = (await page(few)).split('data-testid="by-driver"')[1]!.split('data-testid="sensitivities"')[0]!;
     expect(text(view)).toContain("too few sessions (139 sessions, 150 needed)");
-    expect(text(view)).toContain("The funds’ figures for this driver need more sessions in this window.");
+    expect(text(view)).toContain("Funds’ figures for this driver need more sessions in this window.");
+    expect(text(view)).not.toContain("Every fund has too few sessions");
     for (const id of ["driver-table", "driver-none", "driver-key", "driver-empty"]) expect(view).not.toContain(`data-testid="${id}"`);
     expect(text(view)).not.toMatch(/None over this window|Tended to|No detectable link/);
     // The pickers stay, so the reader can move to the other window.
@@ -181,7 +182,11 @@ describe("the page", () => {
     expect(view).toContain('aria-label="Driver"');
     // Every fund too few, whatever the typical move: the same.
     const allFew = { ...v4, funds: v4.funds.map((f) => ({ ...f, sens: { ...f.sens, w250: { ...f.sens!.w250, y10: { beta: null, r2: null, n: 139, too_few: true } } } })) } as IndustryBoard;
-    expect((await page(allFew)).split('data-testid="by-driver"')[1]!.split('data-testid="sensitivities"')[0]).not.toContain('data-testid="driver-table"');
+    const allView = (await page(allFew)).split('data-testid="by-driver"')[1]!.split('data-testid="sensitivities"')[0]!;
+    for (const id of ["driver-table", "driver-none", "driver-key"]) expect(allView).not.toContain(`data-testid="${id}"`);
+    expect(text(allView)).toContain("Every fund has too few sessions over this window.");
+    expect(text(allView)).not.toContain("need more sessions in this window");
+    expect(allView).toContain('aria-label="Window, by driver"');
     // The other window still has its groups.
     expect((await page(few, { window: "60" })).split('data-testid="by-driver"')[1]).toContain('data-testid="driver-table"');
     expect((await page(few, { window: "60" })).split('data-testid="by-driver"')[1]).not.toContain('data-testid="driver-too-few"');

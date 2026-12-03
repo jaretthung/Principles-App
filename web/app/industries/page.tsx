@@ -433,7 +433,8 @@ function ByDriver({ board, q }: { board: IndustryBoard; q: Query }) {
   if (odd.length > 0) console.warn(`[industries] by driver ${d} ${q.window}: ${odd.join("; ")}`);
   // Too few sessions for the window, for the driver or for every fund: no groups at all, only the head line saying so.
   const rows = [...groups.rise, ...groups.fall, ...groups.none];
-  const tooFew = !!m?.typical?.[q.window]?.too_few || rows.every((r) => r.state === "few");
+  const typicalFew = !!m?.typical?.[q.window]?.too_few;
+  const tooFew = typicalFew || rows.every((r) => r.state === "few");
   return (
     <section aria-labelledby="driver-title" data-testid="by-driver" data-driver={d} data-window={q.window}>
       <h2 id="driver-title" tabIndex={-1}>By driver</h2>
@@ -451,9 +452,11 @@ function ByDriver({ board, q }: { board: IndustryBoard; q: Query }) {
         <p data-testid="driver-today">{driverTodayText(board, d)}</p>
         <p data-testid="driver-typical">{driverTypicalText(board, d, q.window)}</p>
       </div>
+      {/* Why no funds are listed: the typical move's own count is in the head line; every fund short is said here,
+          since the tables' "too few (n = …)" go with them. */}
       {tooFew && (
-        <p className="quiet-line driver__key" data-testid="driver-too-few">
-          The funds’ figures for this driver need more sessions in this window.
+        <p className="quiet-line driver__key" data-testid="driver-too-few" data-cause={typicalFew ? "typical" : "funds"}>
+          {typicalFew ? "Funds’ figures for this driver need more sessions in this window." : "Every fund has too few sessions over this window."}
         </p>
       )}
       {!tooFew && <p className="quiet-line driver__key" data-testid="driver-key">
