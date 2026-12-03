@@ -16,7 +16,14 @@ export const WINDOWS = ["w250", "w60"] as const;
 export type Window = (typeof WINDOWS)[number];
 export const GROUPS = ["sector", "industry", "commodity"] as const;
 
-export interface Sens { beta: number | null; r2: number | null; n: number; too_few?: boolean }
+export interface Sens {
+  beta: number | null;
+  r2: number | null;
+  n: number;
+  too_few?: boolean;
+  /** industries/3: true when |beta| < 2 se (the analyst decides it, on unrounded values); null whenever beta is. */
+  beta_within_2se?: boolean | null;
+}
 export interface Fund {
   ticker: string;
   name?: string | null;
@@ -40,13 +47,88 @@ export interface IndustryBoard {
   units: Record<string, string>;
   /** From industries/2, also a driver with nothing usable tonight (its `drivers_today` entry is then all null). */
   missing?: BoardMissing[] | null;
+  /** industries/2: the sessions each window was fitted on, oldest first; their count is the window's n. */
+  sessions_60?: string[] | null;
+  sessions_250?: string[] | null;
+  /** industries/2: below this r², a sensitivity is drawn grey (for industries/2 boards; /3 greys on the flag). */
+  r2_negligible_below?: number | null;
 }
 export type BoardMissing = { ticker: string; reason: string } | { ratio: string; reason: string } | { driver: string; reason: string };
 
 export const RETURN_HEAD: Record<ReturnKey, string> = { d1: "1 day", d5: "5 days", d20: "20 days", ytd: "Year to date" };
 export const WINDOW_TEXT: Record<Window, string> = { w250: "Past year (250 sessions)", w60: "Past 60 sessions" };
-/** Low r²: the driver explains under 5% of the fund's daily moves. Shown faint, never hidden. */
+/** industries/1 only (it stores no rule): the driver explains under 5% of the fund's daily moves. Faint, never hidden. */
 export const LOW_R2 = 0.05;
+
+/**
+ * How a board says which sensitivities to draw grey: decided by its version field alone, never by the page.
+ *  - flag: industries/3, each sensitivity's own beta_within_2se;
+ *  - r2: industries/2, the board's r2_negligible_below;
+ *  - legacy: industries/1, which stores no rule: faint under LOW_R2, as before;
+ *  - unknown: any other version, or a rule the board does not carry: no greying claim at all.
+ */
+export type GreyRule = { kind: "flag" } | { kind: "r2"; below: number } | { kind: "legacy" } | { kind: "unknown"; version: string };
+
+export function greyRule(b: IndustryBoard): GreyRule {
+  if (b.version === "industries/3") return { kind: "flag" };
+  if (b.version === "industries/2" && typeof b.r2_negligible_below === "number" && Number.isFinite(b.r2_negligible_below)) {
+    return { kind: "r2", below: b.r2_negligible_below };
+  }
+  if (b.version === "industries/1") return { kind: "legacy" };
+  console.warn(`[industries] no grey rule for board version ${JSON.stringify(b.version)}; its sensitivities are drawn unmarked`);
+  return { kind: "unknown", version: String(b.version) };
+}
+
+/**
+ * One sensitivity's state under the board's rule:
+ *  - clear: coloured by sign; grey: under the board's rule (two standard errors on industries/3, the r² threshold
+ *    on industries/2);
+ *  - few: too few days, said with its n; na: no figure and no reason given, reported through `missing` so the
+ *    page can log them once per render;
+ *  - plain: no greying claim (an unknown rule); faint and plain are industries/1's two states.
+ */
+export type SensState = "clear" | "grey" | "few" | "na" | "plain" | "faint";
+
+export function sensState(s: Sens | undefined, rule: GreyRule, missing: (why: string) => void = () => {}): SensState {
+  if (s?.too_few) return "few";
+  if (!s || typeof s.beta !== "number" || !Number.isFinite(s.beta)) {
+    missing("no sensitivity");
+    return "na";
+  }
+  switch (rule.kind) {
+    case "flag":
+      if (s.beta_within_2se === true) return "grey";
+      if (s.beta_within_2se === false) return "clear";
+      missing(`beta_within_2se is ${JSON.stringify(s.beta_within_2se ?? null)} beside a beta`);
+      return "na";
+    case "r2":
+      if (typeof s.r2 !== "number") {
+        missing("no r² beside a beta");
+        return "na";
+      }
+      return s.r2 < rule.below ? "grey" : "clear";
+    case "legacy":
+      return typeof s.r2 === "number" && s.r2 < LOW_R2 ? "faint" : "plain";
+    default:
+      return "plain";
+  }
+}
+
+/** The number of sessions a window was fitted on, from the board's own list; null when the board has none. */
+export function windowN(b: IndustryBoard, w: Window): number | null {
+  const list = w === "w250" ? b.sessions_250 : b.sessions_60;
+  return Array.isArray(list) && list.length > 0 ? list.length : null;
+}
+
+/** The window's name for its toggle, with its n from the board when the board gives one. */
+export function windowText(b: IndustryBoard, w: Window): string {
+  const n = windowN(b, w);
+  if (n === null) return WINDOW_TEXT[w];
+  return w === "w250" ? `Past year (${num(n, 0)} sessions)` : `Past ${num(n, 0)} sessions`;
+}
+
+/** An r² threshold as a percent of the fund's daily moves: 0.02 is "2". */
+export const r2Percent = (x: number) => String(Number((x * 100).toFixed(1)));
 
 export type View = "abs" | "rel";
 export interface Query { view: View; sort: ReturnKey | null; window: Window }
@@ -104,6 +186,13 @@ export const withUnit = (x: number | null | undefined, unit: string | null | und
 export const unitWords = (u: string | null | undefined) =>
   ({ "%": "percent", pp: "percentage points" } as Record<string, string>)[u?.trim() ?? ""] ?? (u?.trim() || "the board’s units");
 
+/** A figure and its unit apart, so a narrow table can carry the unit in its header: ["+0.40", "%"], ["+1.20", " pp"]. */
+export function unitParts(x: number | null | undefined, unit: string | null | undefined, digits = 2): [string, string] {
+  if (typeof x !== "number" || !Number.isFinite(x)) return ["n/a", ""];
+  const u = typeof unit === "string" ? unit.trim() : "";
+  return [delta(x, digits), u === "%" ? "%" : u ? ` ${u}` : ""];
+}
+
 /** A return, or a return against the S&P 500, in the unit the board gives for it. */
 export const retText = (x: number | null | undefined, view: View, units: Record<string, string | undefined>) =>
   withUnit(x, view === "rel" ? units.rel_spy : units.ret);
@@ -111,11 +200,19 @@ export const retText = (x: number | null | undefined, view: View, units: Record<
 /** A beta, signed: "+2.51". */
 export const betaText = (b: number | null | undefined) => (typeof b === "number" && Number.isFinite(b) ? delta(b, 2) : "n/a");
 
-/** One sensitivity cell in words, for a screen reader and for the cell's own title. */
-export function sensWords(s: Sens | undefined, unit: string): string {
+/** One sensitivity cell in words, for a screen reader and for the cell's own title; with its state, when it has one. */
+export function sensWords(s: Sens | undefined, unit: string, state?: SensState, rule?: GreyRule): string {
+  if (state === "na") return "Not available.";
   if (!s) return "Not computed.";
   if (s.too_few || typeof s.beta !== "number") return `Too few days (n = ${num(s.n, 0)}).`;
-  return `${betaText(s.beta)} ${unit}; r² ${num(s.r2, 2)}; ${num(s.n, 0)} days.`;
+  const base = `${betaText(s.beta)} ${unit}; r² ${num(s.r2, 2)}; ${num(s.n, 0)} days`;
+  // industries/2's threshold is not a test against noise: its words say only where r² sits.
+  if (rule?.kind === "r2" && (state === "clear" || state === "grey")) {
+    return `${base}; r² ${state === "grey" ? "under" : "at or above"} the board’s threshold of ${r2Percent(rule.below)}%.`;
+  }
+  if (state === "clear") return `${base}; detectable over this window.`;
+  if (state === "grey") return `${base}; within two standard errors of zero.`;
+  return `${base}.`;
 }
 
 /** "69th" for a 0–100 percentile. */
@@ -160,7 +257,9 @@ export function industryBoardProblem(b: unknown): string | null {
 
 /** Where a ratio sits in its past year; null below 200 sessions. */
 export const pctileText = (r: Ratio) =>
-  typeof r.pctile_1y === "number" ? `${ordinal(r.pctile_1y)} percentile of the past year` : "Less than a year of data, so no percentile.";
+  typeof r.pctile_1y === "number"
+    ? `${ordinal(r.pctile_1y)} percentile of the past year${typeof r.n === "number" && r.n > 0 ? ` (${num(r.n, 0)} sessions)` : ""}`
+    : "Less than a year of data, so no percentile.";
 
 /** A fund's price basis is old after a failed re-fetch: say so beside its figures. */
 export const basisText = (f: Fund) =>

@@ -5,8 +5,9 @@ import { listBriefs } from "@/lib/briefs";
 import { readIndustries } from "@/lib/boards-read";
 import { longDate, num } from "@/lib/format";
 import {
-  DRIVERS, GROUP_TEXT, LOW_R2, RETURN_HEAD, RETURN_KEYS, WINDOWS, WINDOW_TEXT, basisText, betaText, fieldText, grouped,
-  listedMissing, missingText, pctileText, queryHref, readQuery, retText, sensWords, unitWords, withUnit, type Fund, type IndustryBoard, type Query,
+  DRIVERS, GROUP_TEXT, LOW_R2, RETURN_HEAD, RETURN_KEYS, WINDOWS, basisText, betaText, fieldText, greyRule, grouped,
+  listedMissing, missingText, pctileText, queryHref, r2Percent, readQuery, sensState, sensWords, unitParts, unitWords, windowN, windowText,
+  withUnit, type Fund, type GreyRule, type IndustryBoard, type Query,
 } from "@/lib/industries";
 import { ScrollBox } from "@/components/ScrollBox";
 import { sentenceStart } from "@/lib/library";
@@ -17,7 +18,8 @@ export function generateMetadata(): Metadata {
 
 type Props = { searchParams: Promise<{ view?: string; sort?: string; window?: string }> };
 
-const DRIVER_HEAD: Record<string, string> = { y10: "10-year yield", oil: "Oil", dollar: "Dollar", credit: "Credit" };
+// A non-breaking hyphen: a narrow column must not split "10-" from "year".
+const DRIVER_HEAD: Record<string, string> = { y10: "10\u2011year yield", oil: "Oil", dollar: "Dollar", credit: "Credit" };
 
 /** A toggle made of links: it works without script and keeps its place in the URL. */
 function Toggle({ label, options }: { label: string; options: { href: string; text: string; on: boolean }[] }) {
@@ -52,14 +54,18 @@ function Ratios({ board }: { board: IndustryBoard }) {
   );
 }
 
-function SortHead({ k, q }: { k: (typeof RETURN_KEYS)[number]; q: Query }) {
+function SortHead({ k, q, unit }: { k: (typeof RETURN_KEYS)[number]; q: Query; unit: string }) {
   const on = q.sort === k;
   return (
     <th scope="col" className="n" aria-sort={on ? "descending" : undefined}>
       <Link href={queryHref(q, { sort: on ? null : k }, "#returns-title")} scroll={false} className="sort">
-        {RETURN_HEAD[k]}{on && <span aria-hidden="true"> ↓</span>}
+        {/* A no-break space keeps "1 day" whole in a narrow column; "Year to date" may wrap. */}
+        {RETURN_HEAD[k].replace(/^(\d+) /, "$1\u00a0")}{on && <span aria-hidden="true"> ↓</span>}
         <span className="visually-hidden">{on ? ", sorted largest first; select to undo" : ", select to sort largest first"}</span>
       </Link>
+      {/* On a phone the unit moves from each cell to its own line here, as the sensitivities' units sit under their
+          heads; a screen reader still hears it in each cell. One unit per column: the board gives one unit per view. */}
+      {unit && <span className="funds__unit funds__unit--narrow" aria-hidden="true">{unit}</span>}
     </th>
   );
 }
@@ -75,6 +81,7 @@ function NameCell({ f }: { f: Fund }) {
 
 function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
   const groups = grouped(board.funds, q);
+  const unit = q.view === "rel" ? board.units.rel_spy : board.units.ret;
   const notes = board.funds.flatMap((f) => [
     ...(basisText(f) ? [`${f.label} (${f.ticker}): ${basisText(f)}`] : []),
     ...(f.missing ?? []).map((m) => `${f.label} (${f.ticker}), ${fieldText(m.field)}: ${m.reason}.`),
@@ -95,7 +102,7 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
       <ScrollBox labelledBy="returns-title">
         <table className="funds" data-testid="returns-table" data-view={q.view}>
           <thead>
-            <tr><th scope="col">Fund</th>{RETURN_KEYS.map((k) => <SortHead key={k} k={k} q={q} />)}</tr>
+            <tr><th scope="col">Fund</th>{RETURN_KEYS.map((k) => <SortHead key={k} k={k} q={q} unit={unit?.trim() ?? ""} />)}</tr>
           </thead>
           {groups.map((g) => (
             <tbody key={g.group}>
@@ -105,7 +112,12 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
                   <NameCell f={f} />
                   {RETURN_KEYS.map((k) => {
                     const x = (q.view === "rel" ? f.rel_spy : f.ret)[k];
-                    return <td key={k} className="n" data-sign={typeof x === "number" ? Math.sign(x) : undefined}>{retText(x, q.view, board.units)}</td>;
+                    const [fig, u] = unitParts(x, unit);
+                    return (
+                      <td key={k} className="n" data-sign={typeof x === "number" ? Math.sign(x) : undefined}>
+                        {fig}{u && <span className="funds__u">{u}</span>}
+                      </td>
+                    );
                   })}
                 </tr>
               ))}
@@ -118,22 +130,75 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
   );
 }
 
+/** How the figures are marked, said once above the table: by the board's own rule, never the page's. */
+function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
+  const fitted = `Each figure is the fund’s average daily move for one unit of the driver, fitted on that driver alone${n !== null ? ` over ${num(n, 0)} sessions` : ""}.`;
+  if (rule.kind === "legacy") {
+    return (
+      <p className="quiet-line" data-testid="sens-rule">
+        {fitted} Below it, r²: the share of the fund’s daily moves it accounts for. Figures under {num(LOW_R2, 2)} are faint.
+      </p>
+    );
+  }
+  if (rule.kind === "unknown") {
+    return (
+      <>
+        <p className="quiet-line">{fitted} Below it, r²: the share of the fund’s daily moves it accounts for.</p>
+        <p className="quiet-line" data-testid="sens-rule">How these figures are marked is not available for this board.</p>
+      </>
+    );
+  }
+  // industries/2's r² threshold is not a test against noise, so its words claim nothing about noise or standing out.
+  const r2 = rule.kind === "r2" ? r2Percent(rule.below) : null;
+  return (
+    <>
+      <p className="quiet-line">{fitted} Below it, r²: the share of the fund’s daily moves it accounts for.</p>
+      <p className="quiet-line" data-testid="sens-rule">
+        {r2 !== null
+          ? `Grey figures are those where the driver explains under ${r2}% of the fund’s daily moves over this window.`
+          : "Grey figures are too weak to tell apart from noise over this window: on its own, this driver shows no detectable link with the fund. Coloured figures stand out. With this many figures on one page, a few will stand out by chance, so treat a single coloured cell as a lead, not a finding."}
+      </p>
+      <details className="sens__how" data-testid="sens-how">
+        <summary>How this is decided</summary>
+        <p>
+          {r2 === null
+            ? "A figure is grey when it lies within two standard errors of zero. Each figure is fitted against one driver alone, and the calculation treats each day as independent. It is a reading aid, not a test."
+            : `A figure is grey when the driver explains under ${r2}% of the fund’s daily moves (r²).`}
+        </p>
+      </details>
+      <ul className="sens__legend" data-testid="sens-legend">
+        <li><span className="sens__swatch" data-sign="1" aria-hidden="true" />Blue: the fund has tended to rise when the driver rises.</li>
+        <li><span className="sens__swatch" data-sign="-1" aria-hidden="true" />Orange: it has tended to fall.</li>
+        <li><span className="sens__swatch" data-state="grey" aria-hidden="true" />
+          {r2 !== null ? "Grey: under the board’s r² threshold." : "Grey: too weak to tell apart from noise over this window."}</li>
+      </ul>
+    </>
+  );
+}
+
 function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
   const groups = grouped(board.funds, { ...q, sort: null });
+  const rule = greyRule(board);
+  const n = windowN(board, q.window);
+  // Every cell's state first, so a board with figures missing and no reason is logged once per render, not per cell.
+  const missing: string[] = [];
+  const states = new Map(board.funds.flatMap((f) => DRIVERS.map((d) => [
+    `${f.ticker} ${d}`, sensState(f.sens?.[q.window]?.[d], rule, (why) => missing.push(`${f.ticker} ${d}: ${why}`)),
+  ] as const)));
+  if (missing.length > 0) {
+    console.warn(`[industries] ${q.window}: ${missing.length} sensitivit${missing.length === 1 ? "y" : "ies"} not available, no reason given (${missing.join("; ")})`);
+  }
   return (
     <section aria-labelledby="sens-title" data-testid="sensitivities">
       <h2 id="sens-title" tabIndex={-1}>What each fund has moved with</h2>
       {/* Always shown, in every window and at every width: these are never causes. */}
       <p className="sens__label" data-testid="sens-label">{sentenceStart(board.label) ?? ""}.</p>
       <Toggle label="Window" options={WINDOWS.map((w) => ({
-        href: queryHref(q, { window: w }, "#sens-title"), text: WINDOW_TEXT[w], on: q.window === w,
+        href: queryHref(q, { window: w }, "#sens-title"), text: windowText(board, w), on: q.window === w,
       }))} />
-      <p className="quiet-line">
-        Each figure is the fund’s average daily move for one unit of the driver, fitted on that driver alone. Below it,
-        r²: the share of the fund’s daily moves it accounts for. Figures under {num(LOW_R2, 2)} are faint.
-      </p>
+      <SensKey rule={rule} n={n} />
       <ScrollBox labelledBy="sens-title">
-        <table className="funds funds--sens" data-testid="sens-table" data-window={q.window}>
+        <table className="funds funds--sens" data-testid="sens-table" data-window={q.window} data-rule={rule.kind}>
           <thead>
             <tr>
               <th scope="col">Fund</th>
@@ -150,16 +215,18 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
                   <NameCell f={f} />
                   {DRIVERS.map((d) => {
                     const s = f.sens?.[q.window]?.[d];
-                    const few = !s || s.too_few || typeof s.beta !== "number";
+                    const state = states.get(`${f.ticker} ${d}`)!;
+                    const own = state !== "few" && state !== "na" && s && n !== null && s.n !== n;
                     return (
-                      <td key={d} className="n sens" data-faint={!few && typeof s!.r2 === "number" && s!.r2 < LOW_R2 || undefined}
-                        data-too-few={few || undefined}>
+                      <td key={d} className="n sens" data-state={state}
+                        data-sign={state === "clear" && typeof s?.beta === "number" ? Math.sign(s.beta) : undefined}>
                         <span aria-hidden="true">
-                          {few ? <span className="sens__few">too few (n = {num(s?.n, 0)})</span> : (
-                            <>{betaText(s!.beta)}<span className="sens__r2">r² {num(s!.r2, 2)}</span></>
-                          )}
+                          {state === "few" ? <span className="sens__few">too few (n = {num(s?.n, 0)})</span>
+                            : state === "na" ? <span className="sens__few">not available</span> : (
+                              <>{betaText(s!.beta)}<span className="sens__r2">r² {num(s!.r2, 2)}{own ? `, n = ${num(s!.n, 0)}` : ""}</span></>
+                            )}
                         </span>
-                        <span className="visually-hidden">{sensWords(s, board.units[d] ?? "")}</span>
+                        <span className="visually-hidden">{sensWords(s, board.units[d] ?? "", state, rule)}</span>
                       </td>
                     );
                   })}
