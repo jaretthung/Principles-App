@@ -116,18 +116,40 @@ export const evidenceOf = (c: Claim): string | null => {
 
 /**
  * The side a case's move is judged against, from the version's stored `test_spec.expect`: a label lookup, never
- * read from the cases. "up"/"over" are moves above zero, "down"/"under" below. The words for a relative claim
- * name the stored target and benchmark when the board gives them.
+ * read from the cases. "up"/"over" are moves above zero, "down"/"under" below. The words are the board's stored
+ * `expect_words` ("higher", "XLY behind SPY"); a board written before 2026-12-03 has none, and the words then name
+ * the stored target and benchmark when the board gives them.
  */
 export function expectSide(c: Claim): { sign: 1 | -1; words: string } | null {
   const x = c.v.test_spec?.expect;
   const e = isForward(c.entry ?? undefined) ? (c.entry as ForwardEntry) : null;
+  const stored = typeof e?.expect_words === "string" ? e.expect_words.trim() : "";
   const t = e?.funds?.target, b = e?.funds?.benchmark;
-  if (x === "up") return { sign: 1, words: "higher" };
-  if (x === "down") return { sign: -1, words: "lower" };
-  if (x === "over") return { sign: 1, words: t && b ? `${t} ahead of ${b}` : "ahead of its benchmark" };
-  if (x === "under") return { sign: -1, words: t && b ? `${t} behind ${b}` : "behind its benchmark" };
+  const side = (sign: 1 | -1, fallback: string) => ({ sign, words: stored || fallback });
+  if (x === "up") return side(1, "higher");
+  if (x === "down") return side(-1, "lower");
+  if (x === "over") return side(1, t && b ? `${t} ahead of ${b}` : "ahead of its benchmark");
+  if (x === "under") return side(-1, t && b ? `${t} behind ${b}` : "behind its benchmark");
   return null;
+}
+
+/**
+ * Where a panel's p-value would be, when it has none: the board's stored reason ("Since added, no p-value: the
+ * target never moved the claimed way on a comparable day, …"). Only for a panel with a rate: with too few cases the
+ * track already says so, and no p is ever shown there.
+ */
+export function pReason(which: "history" | "since", p: Panel | null | undefined): string | null {
+  if (!p || p.too_few || !isNum(p.hit_rate) || isNum(p.p_value_vs_base)) return null;
+  const r = typeof p.p_value_reason === "string" ? p.p_value_reason.trim().replace(/\.$/, "") : "";
+  return r ? `${which === "history" ? "History" : "Since added"}, no p-value: ${r}.` : null;
+}
+
+/**
+ * Which of the theme tables carries the link to what the labels mean: the first with an evidence label, in page order
+ * (-1: none, or no rubric to link to). Not always the first table: it may have no label.
+ */
+export function labelsTableIndex(tables: { claims: Claim[] }[], rubric: string | null): number {
+  return rubric ? tables.findIndex((g) => g.claims.some((c) => evidenceOf(c))) : -1;
 }
 
 /** The cases the detail draws, by sample; a sample over 150 cases has its stored quantiles instead of each case. */
@@ -166,7 +188,7 @@ export function baseSentence(p: Panel | null | undefined): string | null {
 /* ---------------------------------------------------------------- Today */
 
 /** One release and the principles it tested, in the board's order. */
-export interface ReleaseGroup { key: string; name: string; lines: { claim: Claim; fired: boolean; result: string }[] }
+export interface ReleaseGroup { key: string; name: string; lines: { claim: Claim; fired: boolean; result: string; sides: boolean }[] }
 /** One card and the principles tied to it through its ticker. */
 export interface CardGroup { card: string; name: string; lines: { claim: Claim; text: string }[] }
 
@@ -193,8 +215,9 @@ function linksState(board: LibraryBoard, key: "card_links" | "release_links"): "
 }
 
 /**
- * Reader names for the releases a principle can be tested by, until the board stores `name`: the names the events
- * band prints for these keys, as the analyst's analyst/src/mca/explainers.toml gives them (copied, not invented).
+ * Reader names for the releases a principle can be tested by, for a board written before 2026-12-03 (no stored
+ * `name`; the stored name always wins): the names the events band prints for these keys, as the analyst's
+ * analyst/src/mca/explainers.toml gives them (copied, not invented).
  */
 export const RELEASE_NAMES: Readonly<Record<string, string>> = {
   JOBS: "Jobs report (Employment Situation)",
@@ -234,7 +257,7 @@ export function releaseGroups(board: LibraryBoard, claims: Claim[]): Links<Relea
     let g = groups.find((x) => x.key === l.key);
     if (!g) groups.push((g = { key: l.key, name: releaseName(l.key, l.name), lines: [] }));
     // The day page's words for the same link (lib/release-links.ts).
-    g.lines.push({ claim, fired: l.fired, result: linkResult(l, board.triggered_note) });
+    g.lines.push({ claim, fired: l.fired, result: linkResult(l, board.triggered_note), sides: l.sides_differ === true });
   }
   return { state: "list", items: groups };
 }

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import eventsDay from "@/fixtures/events-day-synthetic.json";
 import links from "@/fixtures/library-links-synthetic.json";
 import linksError from "@/fixtures/library-links-error-synthetic.json";
+import linksSides from "@/fixtures/library-links-sides-synthetic.json";
 import library from "@/fixtures/library.json";
 import v5 from "@/fixtures/rendered-briefs-v5.json";
 import type { Card, DataPack, EventExplainers } from "@/lib/types";
@@ -14,7 +15,7 @@ import {
   DISAGREE_TEXT, SIZE_SCALE, SURPRISE_LEGEND, TICKS_LEGEND, basesDisagree, missingText, sizeText, surpriseRow, surpriseRows,
   surpriseText, surprisesOf, type SurpriseItem, type SurpriseRow,
 } from "@/lib/surprises";
-import { LINKS_ERROR_TEXT, LINKS_OLDER_TEXT, linkResult, releaseLinksView, testedCount } from "@/lib/release-links";
+import { LINKS_ERROR_TEXT, LINKS_OLDER_TEXT, SIDES_RELEASE, linkResult, releaseLinksView, testedCount } from "@/lib/release-links";
 import { EventsBand } from "@/components/EventsBand";
 
 // The build session's day of releases (web/fixtures/events-day-synthetic.json): claims beyond 4 typical surprises,
@@ -103,9 +104,21 @@ describe("surprises: one series as a row", () => {
     expect(jolts.unsized).toBe("not sized: 6 earlier releases, 12 needed");
     // Its 8 earlier releases are all unsized, so no ticks either.
     expect(jolts.ticks).toEqual([]);
-    // On a pack with no display there is no minimum, so too few releases can't be shown to be the reason.
-    const bare = surpriseRow(item("JTSJOL"), null) as Extract<SurpriseRow, { kind: "item" }>;
+    // A pack stored before 2026-12-03 has no size_reason: on one with no display there is no minimum either, so too
+    // few releases can't be shown to be the reason.
+    const bare = surpriseRow({ ...item("JTSJOL"), size_reason: undefined }, null) as Extract<SurpriseRow, { kind: "item" }>;
     expect(bare.unsized).toBe("not sized");
+  });
+
+  it("no size: the pack's stored reason, as stored, wins over any count the page could make", () => {
+    // The fixture's own: "6 earlier releases, 12 needed", printed even with no display minimum.
+    expect((surpriseRow(item("JTSJOL"), null) as Extract<SurpriseRow, { kind: "item" }>).unsized)
+      .toBe(`not sized: ${item("JTSJOL").size_reason}`);
+    const zero = "most earlier releases came in exactly as expected, so there is no typical surprise to measure this one against";
+    const flat = surpriseRow({ ...item("UNRATE"), size: null, n_history: 40, size_reason: zero }, s.history) as Extract<SurpriseRow, { kind: "item" }>;
+    expect(flat.unsized).toBe(`not sized: ${zero}`);
+    expect(flat.sentence).toContain(`Not sized: ${zero}.`);
+    expect(flat.badge).toBeNull();
   });
 
   it("no size with a long history (a typical surprise of 0): just 'not sized', never 'N earlier releases, 12 needed'", () => {
@@ -113,7 +126,7 @@ describe("surprises: one series as a row", () => {
     expect(flat.unsized).toBe("not sized");
     expect(flat.sentence).toContain("Not sized.");
     expect(flat.sentence).not.toContain("needed");
-    const atMin = surpriseRow({ ...item("JTSJOL"), n_history: 12 }, s.history) as Extract<SurpriseRow, { kind: "item" }>;
+    const atMin = surpriseRow({ ...item("JTSJOL"), n_history: 12, size_reason: undefined }, s.history) as Extract<SurpriseRow, { kind: "item" }>;
     expect(atMin.unsized).toBe("not sized");
   });
 
@@ -248,6 +261,7 @@ const boardRow = (board: unknown, date = day.date): BoardRow<LibraryBoard> =>
   ({ date, pack_hash: "sha256:x", version: "library/2", board: structuredClone(board) as LibraryBoard });
 const linksBoard = (links as unknown as { library_board: LibraryBoard }).library_board;
 const errorBoard = (linksError as unknown as { library_board: LibraryBoard }).library_board;
+const sidesBoard = (linksSides as unknown as { library_board: LibraryBoard }).library_board;
 
 describe("principles tested: the join", () => {
   it("groups the board's release_links by event_key, worded with the entry's statement and the board's own 'fired'", () => {
@@ -326,6 +340,24 @@ describe("principles tested: on the band", () => {
     // A release whose key has no link, and every non-release row, shows no principle line.
     expect(rowHtml(html, "jobs-2026-02-25")).not.toContain("tested-gate");
     expect(rowHtml(html, "fomc-2026-02-25")).not.toContain("tested-gate");
+  });
+
+  it("today's figure decided: said on each such line, and the board's rule once, inside that release's gate", () => {
+    const html = band({ links: releaseLinksView(day.date, boardRow(sidesBoard), versions) });
+    // The whole row, up to the next one (rowHtml stops at the first paragraph after a list).
+    const cpi = html.split('data-event="cpi-2026-02-25"')[1]!.split("data-event=")[0]!;
+    expect(cpi.match(/data-testid="sides-differ"/g)).toHaveLength(2);
+    expect(text(cpi)).toContain(SIDES_RELEASE);
+    expect(html.match(/data-testid="today-size-text"/g)).toHaveLength(1);
+    expect(cpi).toContain('data-testid="today-size-text"');
+    expect(text(cpi)).toContain(sidesBoard.today_size_text!);
+    // Behind the same gate as the lines: the body follows the Show button.
+    expect(cpi.indexOf("today-size-text")).toBeGreaterThan(cpi.indexOf("data-why-show"));
+    expect(rowHtml(html, "jobless-claims-2026-02-25")).not.toContain("sides-differ");
+    // A board where none differs: neither.
+    const plain = band({ links: releaseLinksView(day.date, boardRow(linksBoard), versions) });
+    expect(plain).not.toContain("sides-differ");
+    expect(plain).not.toContain("today-size-text");
   });
 
   it("could not look: one quiet legend line, never the error, no row empty state", () => {

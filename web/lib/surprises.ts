@@ -35,6 +35,8 @@ export interface SurpriseItem {
   typical?: number | null;
   size: number | null;
   n_history?: number | null;
+  /** Why `size` is null, in the reader's words, printed as stored (2026-12-03 on; null when sized, absent before). */
+  size_reason?: string | null;
 }
 
 export interface SurpriseMissing {
@@ -133,9 +135,12 @@ export function surpriseRow(i: SurpriseItem, history: History | null): SurpriseR
   const sized = finite(i.size);
   const n = finite(i.n_history) ? i.n_history : null;
   const min = finite(history?.min_earlier) ? history!.min_earlier! : null;
-  // The count and the minimum only when they are why: a size is also missing when the typical surprise is 0 with a
-  // long history (a level series printed to 0.1), and "40 earlier releases, 12 needed" would read as nonsense.
+  // The pack's own reason when it gives one, as stored. Before it, the count and the minimum only when they are why: a
+  // size is also missing when the typical surprise is 0 with a long history (a level series printed to 0.1), and
+  // "40 earlier releases, 12 needed" would read as nonsense.
+  const reason = str(i.size_reason)?.replace(/\.$/, "") ?? null;
   const unsized = sized ? null
+    : reason ? `not sized: ${reason}`
     : n !== null && min !== null && n < min
       ? `not sized: ${num(n, 0)} earlier ${n === 1 ? "release" : "releases"}, ${num(min, 0)} needed`
       : "not sized";

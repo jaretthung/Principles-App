@@ -8,9 +8,10 @@
  *  - a board for a later day     the day shown is older: one sentence saying the links are kept for the latest day.
  */
 import type { BoardRow, LibraryBoard, LibraryVersion } from "./library";
+export { SIDES_RELEASE } from "./library";
 import { capFirst } from "./events";
 
-export interface ReleaseLink { claim: string; key: string; fired: boolean; reason: string | null }
+export interface ReleaseLink { claim: string; key: string; fired: boolean; reason: string | null; sides_differ?: boolean | null }
 
 export interface PrincipleLine {
   claim: string;
@@ -19,10 +20,13 @@ export interface PrincipleLine {
   fired: boolean;
   /** "Fired (may not count as a new case)" in the board's words, or "Not fired: <the analyst's reason>". */
   result: string;
+  /** Today's figure and the stored history fall on different sides of the claim's threshold (only when the board says so). */
+  sides: boolean;
 }
 
 export type ReleaseLinksView =
-  | { state: "links"; byKey: Map<string, PrincipleLine[]> }
+  /** `sizeText`: the board's today_size_text, only when a line says today's figure decided; printed once on the page. */
+  | { state: "links"; byKey: Map<string, PrincipleLine[]>; sizeText: string | null }
   | { state: "error" }
   | { state: "older" }
   | { state: "none" };
@@ -72,10 +76,12 @@ export function releaseLinksView(
     // A claim the library can't word is left out, said only in the server log: a raw id is never shown.
     if (!statement) { console.warn(`[release_links] ${date}: no statement for ${l.claim}; left out`); continue; }
     const list = byKey.get(l.key) ?? [];
-    list.push({ claim: l.claim, statement, fired: l.fired, result: linkResult(l, board.triggered_note) });
+    list.push({ claim: l.claim, statement, fired: l.fired, result: linkResult(l, board.triggered_note), sides: l.sides_differ === true });
     byKey.set(l.key, list);
   }
-  return { state: "links", byKey };
+  const sides = [...byKey.values()].some((lines) => lines.some((x) => x.sides));
+  const text = typeof board.today_size_text === "string" ? board.today_size_text.trim() : "";
+  return { state: "links", byKey, sizeText: sides && text ? text : null };
 }
 
 /** "2 principles tested by this release": the count, as a fact, while practice mode holds the lines back. */
