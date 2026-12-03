@@ -36,6 +36,19 @@ export function curveSourceText(macro: MacroGlance | null | undefined): string |
   return name ? `Today’s Treasury yields came from ${name}.` : null;
 }
 
+const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/**
+ * Names for held-back tickers: the run's own held_back_names first, then the pack's optional
+ * `display.names` (id to plain name), so `named` falls back to the ticker only when neither has one.
+ */
+export function heldBackNameMap(pack: { held_back_names?: unknown; display?: unknown }): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(record(record(pack.display).names))) if (str(v)) out[k] = v;
+  for (const [k, v] of Object.entries(record(pack.held_back_names))) if (str(v)) out[k] = v;
+  return out;
+}
+
 /** "Hilton (HLT)" when the run stored the company's name, else the ticker. */
 export function named(t: string, names: Record<string, unknown> | null | undefined): string {
   const n = str(names?.[t]);
