@@ -387,14 +387,22 @@ test.describe("industries", () => {
     await expect(returns).toContainText("Year to date is not scored.");
     await expect(returns.getByTestId("unusual-note")).toHaveText(UNUSUAL.note);
     await expect(returns.getByTestId("overlap-note")).toBeVisible();
-    // HACK's shorter history: the counts are not ranked, and no head offers it.
-    await expect(returns.getByTestId("unranked-note")).toBeVisible();
-    await expect(table.locator("thead a.sort")).toHaveCount(0);
+    await expect(returns.getByTestId("unranked-note")).toHaveCount(0);
     expect(await returns.innerText()).not.toMatch(/Robust z|\bz [+−-]\d/);
+
+    // Sorted on 1 day: fewest days as extreme first. HACK's count is over its own 98 days, so it is not ranked
+    // against the others: listed last in its group, and the page says why.
+    await expect(table.locator("thead a.sort")).toHaveCount(3);
+    await table.getByRole("link", { name: /^1\s+day/ }).click();
+    await expect(page).toHaveURL(/\/industries\?view=unusual&sort=d1&window=60#returns-title$/);
+    await expect(table.locator("th[aria-sort=ascending]")).toHaveCount(1);
+    const hackGroup = table.locator("tbody").filter({ has: page.locator("tr[data-ticker=HACK]") });
+    await expect(hackGroup.locator("tr[data-ticker]").last()).toHaveAttribute("data-ticker", "HACK");
+    await expect(returns.getByTestId("shorter-note")).toBeVisible();
 
     // Back through the window toggle below: the view stays.
     await page.getByTestId("sensitivities").getByRole("link", { name: /^Past year/ }).click();
-    await expect(page).toHaveURL(/\/industries\?view=unusual#sens-title$/);
+    await expect(page).toHaveURL(/\/industries\?view=unusual&sort=d1#sens-title$/);
     await expect(table).toHaveAttribute("data-view", "unusual");
     await noSideScroll(page);
     await expectNoA11yViolations(page);

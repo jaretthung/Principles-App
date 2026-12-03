@@ -6,7 +6,7 @@
  *
  * Pure: the read is in lib/boards-read.ts.
  */
-import { asExtremeCell, delta, mediumDate, num, share } from "./format";
+import { asExtremeCell, asExtremeNote, delta, mediumDate, num, share } from "./format";
 
 export const RETURN_KEYS = ["d1", "d5", "d20", "ytd"] as const;
 export type ReturnKey = (typeof RETURN_KEYS)[number];
@@ -172,16 +172,18 @@ export function queryHref(q: Query, change: Partial<Query>, hash = ""): string {
 
 /**
  * Each group's funds, in the board's order or sorted by one column, missing last: a return largest first; in the
- * "How unusual" view the stored count of days as extreme, fewest first (ties keep the board's order). A fund on an
- * old price basis is not ranked against current ones there: it sorts with the missing.
+ * "How unusual" view the stored count of days as extreme, fewest first (ties keep the board's order). Only counts
+ * over the column's shared history are ranked there: a fund on an old price basis, or one whose history is another
+ * length, sorts with the missing, in the board's order.
  */
 export function grouped(funds: Fund[], q: Query): { group: string; funds: Fund[] }[] {
   const order = [...GROUPS, ...[...new Set(funds.map((f) => f.group))].filter((g) => !(GROUPS as readonly string[]).includes(g))];
+  const k = q.sort;
+  const shared = q.view === "unusual" && k && isScored(k) ? columnHistory(funds, k).n : undefined;
   const valueOf = (f: Fund) => {
-    if (q.view !== "unusual") return (q.view === "rel" ? f.rel_spy : f.ret)[q.sort!];
-    const k = q.sort!;
-    const c = isScored(k) && !f.basis_stale ? f.score?.[k]?.n_as_extreme : null;
-    return typeof c === "number" ? -c : null;
+    if (q.view !== "unusual") return (q.view === "rel" ? f.rel_spy : f.ret)[k!];
+    const s = isScored(k!) && !f.basis_stale ? f.score?.[k as ScoredKey] : null;
+    return s && s.n_history === shared && typeof s.n_as_extreme === "number" ? -s.n_as_extreme : null;
   };
   return order
     .map((g) => {
@@ -319,10 +321,11 @@ export function missingText(m: { ticker?: string; ratio?: string; reason: string
 export const hasScores = (b: IndustryBoard) => b.funds.some((f) => SCORED_KEYS.some((k) => !!f.score?.[k]));
 
 /**
- * The history a column's counts share: the n most rows have (as the glance strip does it), whether every row with a
- * count has that same n (only then can the counts be ranked), and its first day.
+ * The history a column's counts share: the n most rows have (as the glance strip does it) and its first day; whether
+ * at least two counts share it (only then is the column ranked, over those rows alone); and whether some count is
+ * over a history of another length (that row is not ranked: it sorts last).
  */
-export function columnHistory(funds: Fund[], k: ScoredKey): { n?: number; since?: string; rankable: boolean } {
+export function columnHistory(funds: Fund[], k: ScoredKey): { n?: number; since?: string; rankable: boolean; uneven: boolean } {
   const rows = funds.map((f) => f.score?.[k]).filter((s): s is Score => !!s && typeof s.n_history === "number" && s.n_history > 0);
   const counts = new Map<number, number>();
   for (const r of rows) counts.set(r.n_history, (counts.get(r.n_history) ?? 0) + 1);
@@ -330,12 +333,13 @@ export function columnHistory(funds: Fund[], k: ScoredKey): { n?: number; since?
   for (const [x, c] of counts) if (n === undefined || c > (counts.get(n) ?? 0)) n = x;
   const since = rows.find((r) => r.n_history === n && r.history_since)?.history_since ?? undefined;
   const counted = rows.filter((r) => typeof r.n_as_extreme === "number");
-  return { n, since, rankable: counted.length > 1 && counted.every((r) => r.n_history === n) };
+  const shared = counted.filter((r) => r.n_history === n).length;
+  return { n, since, rankable: shared > 1, uneven: shared < counted.length };
 }
 
 /**
  * The query the page draws: the "How unusual" view only on a board that stores scores (else Own return), and its
- * sort only on a scored column whose counts share one history.
+ * sort only on a scored column where at least two counts share one history.
  */
 export function shownQuery(q: Query, b: IndustryBoard): Query {
   if (q.view !== "unusual") return q;
@@ -364,6 +368,30 @@ export function unusualWords(s: Score | null | undefined): string {
 /** The d5/d20 caveat in units.score, in a reader's words. */
 export const OVERLAP_TEXT = "5- and 20-day changes overlap from one day to the next, so their history holds fewer separate moves than its count.";
 export const UNRANKED_TEXT = "The funds’ histories differ in length, so the counts cannot be ranked.";
+export const SHORTER_TEXT = "Funds with a shorter history are listed last: their counts cannot be ranked against the others.";
+
+/**
+ * The "How unusual" view's note on what a count is: one note when the shown columns share one history (as on every
+ * board so far), else one per history, each naming the columns it covers.
+ */
+export function unusualNotes(hist: ReadonlyMap<ScoredKey, { n?: number; since?: string }>): string[] {
+  const groups = new Map<string, { n?: number; since?: string; keys: ScoredKey[] }>();
+  for (const k of SCORED_KEYS) {
+    const h = hist.get(k) ?? {};
+    const id = `${h.n ?? ""}|${h.since ?? ""}`;
+    const g = groups.get(id) ?? { n: h.n, since: h.since, keys: [] };
+    g.keys.push(k);
+    groups.set(id, g);
+  }
+  const all = [...groups.values()];
+  if (all.length === 1) return [asExtremeNote(all[0]!.n, all[0]!.since)];
+  return all.map((g) => {
+    const names = g.keys.map((k) => RETURN_HEAD[k]);
+    const which = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]!;
+    const note = asExtremeNote(g.n, g.since);
+    return note.startsWith("Days as extreme:") ? note.replace("Days as extreme:", `Days as extreme, ${which}:`) : `${which}: ${note}`;
+  });
+}
 
 /* ---------------------------------------------------------------- 60-session line (industries/2 on) */
 

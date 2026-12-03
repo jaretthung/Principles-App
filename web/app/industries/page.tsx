@@ -3,12 +3,12 @@ import Link from "next/link";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { readIndustries } from "@/lib/boards-read";
-import { asExtremeNote, longDate, num } from "@/lib/format";
+import { longDate, num } from "@/lib/format";
 import {
-  DRIVERS, GROUP_TEXT, LOW_R2, OVERLAP_TEXT, RETURN_HEAD, RETURN_KEYS, SCORED_KEYS, UNRANKED_TEXT, WINDOWS, basisText, betaText,
+  DRIVERS, GROUP_TEXT, LOW_R2, OVERLAP_TEXT, RETURN_HEAD, RETURN_KEYS, SCORED_KEYS, SHORTER_TEXT, UNRANKED_TEXT, WINDOWS, basisText, betaText,
   closesWords, columnHistory, fieldText, greyRule, grouped, hasCloses, hasScores, isScored, listedMissing, missingText, pctileText,
   pricePath, queryHref, r2Percent, readQuery, sensState, sensWords, sessionsRange, shownQuery, unitParts, unitWords, unusualCell,
-  unusualWords, windowN, windowText, withUnit, type Fund, type GreyRule, type IndustryBoard, type Query, type ReturnKey,
+  unusualNotes, unusualWords, windowN, windowText, withUnit, type Fund, type GreyRule, type IndustryBoard, type Query, type ReturnKey,
 } from "@/lib/industries";
 import { ScrollBox } from "@/components/ScrollBox";
 import { sentenceStart } from "@/lib/library";
@@ -63,7 +63,8 @@ function SortHead({ k, q, unit, sortable }: { k: ReturnKey; q: Query; unit: stri
   const name = RETURN_HEAD[k].replace(/^(\d+) /, "$1\u00a0");
   const what = unusual ? "days as extreme" : null;
   return (
-    <th scope="col" className="n" aria-sort={on ? "descending" : undefined}>
+    // Counts run fewest first (most unusual first): ascending; returns run largest first: descending.
+    <th scope="col" className="n" aria-sort={on ? (unusual ? "ascending" : "descending") : undefined}>
       {sortable ? (
         <Link href={queryHref(q, { sort: on ? null : k }, "#returns-title")} scroll={false} className="sort">
           {name}{on && <span aria-hidden="true"> ↓</span>}
@@ -150,7 +151,8 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
   const hist = new Map(SCORED_KEYS.map((k) => [k, columnHistory(board.funds, k)] as const));
   const sortable = (k: ReturnKey) => !unusual || (isScored(k) && hist.get(k)!.rankable);
   const unranked = unusual && SCORED_KEYS.some((k) => !hist.get(k)!.rankable);
-  const d1 = hist.get("d1")!;
+  // Sorted on a column where some count is over a history of another length: that fund is listed last, and why.
+  const shorter = unusual && q.sort !== null && isScored(q.sort) && hist.get(q.sort)!.uneven;
   // Year to date has no score: the "How unusual" view leaves its column out and says so once.
   const keys: readonly ReturnKey[] = unusual ? SCORED_KEYS : RETURN_KEYS;
   const cols = 1 + keys.length + (spark ? 1 : 0);
@@ -206,9 +208,10 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
       </ScrollBox>
       {unusual && (
         <>
-          <p className="footnote" data-testid="unusual-note">{asExtremeNote(d1.n, d1.since)}</p>
+          {unusualNotes(hist).map((t) => <p key={t} className="footnote" data-testid="unusual-note">{t}</p>)}
           <p className="footnote" data-testid="overlap-note">{OVERLAP_TEXT}</p>
           {unranked && <p className="footnote" data-testid="unranked-note">{UNRANKED_TEXT}</p>}
+          {shorter && <p className="footnote" data-testid="shorter-note">{SHORTER_TEXT}</p>}
         </>
       )}
       {spark && <p className="footnote funds__spark-note" data-testid="spark-note">Each line is on its own scale: read its shape, not its height against another row’s.</p>}

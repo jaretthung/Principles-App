@@ -4,7 +4,8 @@ import boardV1 from "./data/industries-1-board.json";
 import ind from "@/fixtures/industries.json";
 import { asExtremeNote, num } from "@/lib/format";
 import {
-  OVERLAP_TEXT, UNRANKED_TEXT, closesWords, columnHistory, grouped, hasCloses, hasScores, pricePath, sessionsRange, shownQuery, unusualCell, unusualWords, withUnit,
+  OVERLAP_TEXT, SHORTER_TEXT, UNRANKED_TEXT, closesWords, columnHistory, grouped, hasCloses, hasScores, pricePath, sessionsRange, shownQuery,
+  unusualCell, unusualNotes, unusualWords, withUnit,
   type Fund, type IndustryBoard, type Query,
 } from "@/lib/industries";
 
@@ -77,30 +78,65 @@ describe("the 60-session line: the fund's own closes, on its own scale", () => {
   });
 });
 
-describe("how unusual: the stored count, fewest first only where the counts can be ranked", () => {
-  it("each column's history is the one most rows share; it ranks only when every count shares it", () => {
-    expect(columnHistory(board.funds, "d1")).toEqual({ n: 2520, since: "2015-04-07", rankable: false });
-    expect(columnHistory(even.funds, "d20")).toEqual({ n: 2520, since: "2015-04-07", rankable: true });
+/** Funds whose d1 counts are each over a history of a different length: no two share one. */
+const allDifferent: Fund[] = board.funds.slice(0, 3).map((f, i) => ({
+  ...f, score: { ...f.score, d1: { ...f.score!.d1!, n_history: 100 + i } },
+}));
+
+describe("how unusual: the stored count, fewest first, ranked over the history the counts share", () => {
+  it("each column's history is the one most rows share; it ranks when two counts share it; another length is uneven", () => {
+    expect(columnHistory(board.funds, "d1")).toEqual({ n: 2520, since: "2015-04-07", rankable: true, uneven: true });
+    expect(columnHistory(even.funds, "d20")).toEqual({ n: 2520, since: "2015-04-07", rankable: true, uneven: false });
+    expect(columnHistory(allDifferent, "d1")).toMatchObject({ rankable: false, uneven: true });
   });
 
   it("the view only on a board with scores; its sort only on a scored column that ranks", () => {
     expect(hasScores(board)).toBe(true);
     expect(hasScores(v1)).toBe(false);
     expect(shownQuery(q(), v1).view).toBe("abs");
-    expect(shownQuery(q({ sort: "d1" }), board).sort).toBeNull();
+    // One fund with a short history does not turn the sort off.
+    expect(shownQuery(q({ sort: "d1" }), board).sort).toBe("d1");
+    expect(shownQuery(q({ sort: "d1" }), { ...board, funds: allDifferent }).sort).toBeNull();
     expect(shownQuery(q({ sort: "ytd" }), even).sort).toBeNull();
     expect(shownQuery(q({ sort: "d5" }), even).sort).toBe("d5");
     // The other views keep their sort.
     expect(shownQuery(q({ view: "rel", sort: "ytd" }), board).sort).toBe("ytd");
   });
 
-  it("sorted by the stored count, fewest first; ties keep the board's order; an old basis or no count sorts last", () => {
-    const funds: Fund[] = ["A", "B", "C", "D", "E"].map((t, i) => ({
+  it("sorted by the stored count, fewest first; ties keep the board's order; an old basis, another history or no count sorts last", () => {
+    const funds: Fund[] = ["A", "B", "F", "C", "D", "E"].map((t, i) => ({
       ticker: t, group: "sector", label: t, ret: {}, rel_spy: {},
-      score: { d1: i === 4 ? null : { percentile: 0.5, n_history: 100, n_as_extreme: [5, 1, 5, 1, 0][i]! } },
+      score: { d1: t === "E" ? null : { percentile: 0.5, n_history: t === "F" ? 40 : 100, n_as_extreme: [5, 1, 0, 5, 1, 0][i]! } },
       basis_stale: t === "D" ? { since: "2024-11-29" } : null,
     }));
-    expect(grouped(funds, q({ sort: "d1" }))[0]!.funds.map((f) => f.ticker)).toEqual(["B", "A", "C", "D", "E"]);
+    // F's count (0) is the smallest, but over 40 days, not the shared 100: it is listed with the unranked, in board order.
+    expect(grouped(funds, q({ sort: "d1" }))[0]!.funds.map((f) => f.ticker)).toEqual(["B", "A", "C", "F", "D", "E"]);
+  });
+
+  it("the fixture's one short-history fund (HACK, 98 days): the sort is offered, HACK is listed last, and the page says why", async () => {
+    const html = returnsOf(await page(board, { view: "unusual", sort: "d1" }));
+    expect(html.match(/class="sort"/g)).toHaveLength(3);
+    expect(html).toContain('aria-sort="ascending"');
+    expect(html).not.toContain('aria-sort="descending"');
+    const industries = html.split("<tbody>").find((b) => b.includes('data-ticker="HACK"'))!;
+    const order = industries.match(/data-ticker="([A-Z]+)"/g)!.map((m) => m.slice(13, -1));
+    expect(order[order.length - 1]).toBe("HACK");
+    // Fewer days as extreme than any other industry, and still last: its count is not ranked against theirs.
+    expect(fund("HACK").score!.d1!.n_as_extreme!).toBeLessThan(Math.min(...order.slice(0, -2).map((t) => fund(t).score!.d1!.n_as_extreme!)));
+    expect(text(html)).toContain(SHORTER_TEXT);
+    expect(text(html)).not.toContain(UNRANKED_TEXT);
+    // Still "k of n", where the bare counts are over the shared history.
+    expect(text(rowOf(html, "HACK"))).toContain(`of ${num(fund("HACK").score!.d1!.n_history, 0)}`);
+  });
+
+  it("one note per history among the shown columns, each naming its columns; one note when they agree", () => {
+    const h = (n: number, since: string) => ({ n, since });
+    expect(unusualNotes(new Map([["d1", h(2520, "2015-04-07")], ["d5", h(2520, "2015-04-07")], ["d20", h(2520, "2015-04-07")]])))
+      .toEqual([asExtremeNote(2520, "2015-04-07")]);
+    expect(unusualNotes(new Map([["d1", h(2520, "2015-04-07")], ["d5", h(2520, "2015-04-07")], ["d20", h(2500, "2015-05-12")]]))).toEqual([
+      "Days as extreme, 1 day and 5 days: of the past 2,520 trading days (since 2015), how many moved at least as far, up or down. 0 means none did.",
+      "Days as extreme, 20 days: of the past 2,500 trading days (since 2015), how many moved at least as far, up or down. 0 means none did.",
+    ]);
   });
 
   it("each cell: days as extreme as the strip writes it, the stored return under it; no z on the page", async () => {
@@ -129,24 +165,37 @@ describe("how unusual: the stored count, fewest first only where the counts can 
     expect(unusualWords(null)).toBe("how unusual: not available");
   });
 
-  it("the notes: what the count is, the 5- and 20-day overlap, and why it cannot be sorted on this board", async () => {
+  it("the notes: what the count is and the 5- and 20-day overlap; the shorter-history line only once sorted", async () => {
     const html = returnsOf(await page(board, { view: "unusual" }));
+    expect(html.match(/data-testid="unusual-note"/g)).toHaveLength(1);
     expect(text(html)).toContain(asExtremeNote(2520, "2015-04-07"));
     expect(text(html)).toContain(OVERLAP_TEXT);
-    expect(text(html)).toContain(UNRANKED_TEXT);
-    // No sort links on the counts; heads say what the figure is.
+    expect(text(html)).not.toContain(UNRANKED_TEXT);
+    expect(text(html)).not.toContain(SHORTER_TEXT);
+    // Heads say what the figure is, and offer the sort.
     const head = html.split("<thead>")[1]!.split("</thead>")[0]!;
-    expect(head).not.toContain('class="sort"');
+    expect(head.match(/class="sort"/g)).toHaveLength(3);
     // Seen under each head, and heard with its name.
     expect(head.match(/<span class="funds__unit" aria-hidden="true">days as extreme<\/span>/g)).toHaveLength(3);
-    expect(head.match(/<span class="visually-hidden">, (<!-- -->)?days as extreme<\/span>/g)).toHaveLength(3);
+    expect(head.match(/<span class="visually-hidden">, (<!-- -->)?days as extreme(<!-- -->)?, select to sort (<!-- -->)?most unusual first/g)).toHaveLength(3);
     expect(text(head)).not.toContain("Year to date");
+  });
+
+  it("where no two counts share a history: no head sorts, and one line says why", async () => {
+    const html = returnsOf(await page({ ...board, funds: allDifferent }, { view: "unusual", sort: "d1" }));
+    const head = html.split("<thead>")[1]!.split("</thead>")[0]!;
+    expect(head.match(/class="sort"/g)?.length ?? 0).toBe(2);
+    expect(html).not.toContain("aria-sort");
+    expect(text(html)).toContain(UNRANKED_TEXT);
+    expect(text(html)).not.toContain(SHORTER_TEXT);
+    expect(text(html)).not.toContain("Sorted by");
   });
 
   it("where every history matches: each scored head sorts most unusual first; the unranked note is gone", async () => {
     const html = returnsOf(await page(even, { view: "unusual", sort: "d20" }));
     expect(html.match(/class="sort"/g)).toHaveLength(3);
-    expect(html).toContain('aria-sort="descending"');
+    // Fewest first is ascending, said so to assistive tech; "most unusual first" is what a reader sees.
+    expect(html).toContain('aria-sort="ascending"');
     expect(text(html)).toContain("Sorted by 20 days, most unusual first, within each group.");
     expect(text(html)).not.toContain(UNRANKED_TEXT);
     const sectors = html.split("<tbody>")[1]!.match(/data-ticker="([A-Z]+)"/g)!.map((m) => m.slice(13, -1));
