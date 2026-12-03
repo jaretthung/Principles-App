@@ -257,6 +257,8 @@ a:hover { text-decoration-thickness: 2px; }
   body.has-nav { padding-bottom: calc(53px + env(safe-area-inset-bottom)); }
   /* A card open over the page covers the screen; the bar steps aside. */
   html:has(dialog.detail[open]) .site-nav { display: none; }
+  /* So does a term's sheet: it covers the bar, so the bar's links would sit under it, reachable by Tab but unseen. */
+  html:has(.gloss-pop:popover-open) .site-nav { display: none; }
   .site-header .account__who { display: none; }
 }
 

@@ -150,3 +150,42 @@ test("without popovers, a term goes to its entry on /glossary", async ({ page })
   await expect(page.locator("#robust-z")).toContainText(ROBUST.short);
   await expect(page.locator("#robust-z")).toBeInViewport();
 });
+
+// A phone's term sheet covers the tab bar at the foot of the screen, so the bar steps aside while it is open, as it
+// does for an open card: otherwise its links sit under the sheet, reachable by Tab but unseen, and axe reads the
+// sheet's own "All terms" and "Close" as obscured. Read with the sheet OPEN, at both phone widths, on a page loaded
+// and on pages reached by a click in the bar (client navigation).
+for (const width of [320, 390]) {
+  test(`at ${width}px an open term sheet passes axe, and the tab bar steps aside until it closes`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "one width per run, set here");
+    await page.setViewportSize({ width, height: 800 });
+    const bar = page.getByTestId("site-nav");
+    const sheetOk = async (open: () => Promise<void>) => {
+      await expect(bar).toBeVisible();
+      await open();
+      const sheet = page.locator(":popover-open");
+      await expect(sheet).toHaveCount(1);
+      await expect(bar).toBeHidden();
+      const r = await new AxeBuilder({ page }).include(":popover-open").withTags(A11Y_TAGS).analyze();
+      expect(r.violations.map((v) => v.id)).toEqual([]);
+      // Tab from the sheet's last control never lands in the bar while the sheet is open.
+      await sheet.getByRole("button", { name: "Close" }).focus();
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press("Tab");
+        const where = await page.evaluate(() => (!document.querySelector(":popover-open") ? "closed" : document.activeElement?.closest(".site-nav") ? "bar" : ""));
+        expect(where).not.toBe("bar");
+        if (where === "closed") break;
+      }
+      await page.keyboard.press("Escape");
+      await expect(page.locator(":popover-open")).toHaveCount(0);
+      await expect(bar).toBeVisible();
+    };
+    await page.goto(DAY);
+    await sheetOk(() => page.getByTestId("strip-note").getByRole("button", { name: "Credit", exact: true }).click());
+    for (const name of ["Industries", "Principles"]) {
+      await bar.getByRole("link", { name }).click();
+      await expect(bar.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+      await sheetOk(() => page.locator("main .term-pop").first().click());
+    }
+  });
+}
