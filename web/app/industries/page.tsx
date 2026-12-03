@@ -9,10 +9,11 @@ import {
   closesWords, columnHistory, driverGroups, driverTodayText, driverTypicalText, fieldText, greyRule, grouped, hasCloses, hasDriverView,
   hasScores, isScored, levelsWords, listedMissing, missingText, pctileText,
   pricePath, queryHref, r2Percent, readQuery, retText, sensState, sessionDay, sensWords, sessionsRange, shownQuery, unitParts, unitWords, unusualCell,
-  unusualNotes, unusualWords, windowN, windowText, withUnit, type Driver, type DriverRow, type Fund, type Ratio, type GreyRule, type IndustryBoard, type Query,
+  unusualNotes, unusualWords, windowN, windowText, withUnit, type Driver, type DriverRow, type Fund, type Ratio, type GreyRule, type IndustryBoard, type Query, type SensState,
   type ReturnKey,
 } from "@/lib/industries";
 import { ScrollBox } from "@/components/ScrollBox";
+import { WideFold } from "@/components/WideFold";
 import { sentenceStart } from "@/lib/library";
 
 export function generateMetadata(): Metadata {
@@ -294,7 +295,6 @@ function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
 }
 
 function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
-  const groups = grouped(board.funds, { ...q, sort: null });
   const rule = greyRule(board);
   const n = windowN(board, q.window);
   // Every cell's state first, so a board with figures missing and no reason is logged once per render, not per cell.
@@ -305,6 +305,7 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
   if (missing.length > 0) {
     console.warn(`[industries] ${q.window}: ${missing.length} sensitivit${missing.length === 1 ? "y" : "ies"} not available, no reason given (${missing.join("; ")})`);
   }
+  const grid = <SensGrid board={board} q={q} rule={rule} n={n} states={states} />;
   return (
     <section aria-labelledby="sens-title" data-testid="sensitivities">
       <h2 id="sens-title" tabIndex={-1}>{sensTitle(board)}</h2>
@@ -313,6 +314,20 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
       <Toggle label="Window" options={WINDOWS.map((w) => ({
         href: queryHref(q, { window: w }, "#sens-title"), text: windowText(board, w), on: q.window === w,
       }))} />
+      {hasDriverView(board) ? (
+        // On a phone, By driver already reads the same figures one driver at a time; this grid is one tap away.
+        <WideFold id="sens-fold" anchor="sens-title" summary="Show the table for every fund" testId="sens-fold">{grid}</WideFold>
+      ) : grid}
+    </section>
+  );
+}
+
+function SensGrid({ board, q, rule, n, states }: {
+  board: IndustryBoard; q: Query; rule: GreyRule; n: number | null; states: Map<string, SensState>;
+}) {
+  const groups = grouped(board.funds, { ...q, sort: null });
+  return (
+    <>
       <SensKey rule={rule} n={n} />
       <ScrollBox labelledBy="sens-title">
         <table className="funds funds--sens" data-testid="sens-table" data-window={q.window} data-rule={rule.kind}>
@@ -353,7 +368,7 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
           ))}
         </table>
       </ScrollBox>
-    </section>
+    </>
   );
 }
 

@@ -30,6 +30,15 @@ async function expectNoA11yViolations(page: Page) {
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
+/** On a phone the grid is folded: open it, as a reader would, before reading inside it. */
+async function openGrid(page: Page) {
+  const fold = page.getByTestId("sens-fold");
+  if ((await fold.getAttribute("open")) === null) await fold.locator(":scope > summary").click();
+  await expect(fold).toHaveAttribute("open", "");
+}
+
+const isWide = (page: Page) => page.viewportSize()!.width >= 768;
+
 async function noSideScroll(page: Page) {
   const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
   expect(scroll).toBeLessThanOrEqual(width);
@@ -61,6 +70,7 @@ for (const w of WINDOWS) {
     await expect(table.locator("td[data-state=na], td[data-state=plain]")).toHaveCount(0);
     await expect(sens).not.toContainText("How these figures are marked is not available");
     await expect(sens.getByTestId("sens-legend")).toContainText("Grey: too weak to tell apart from noise over this window.");
+    await openGrid(page);
     await sens.getByTestId("sens-how").getByText("How this is decided").click();
     await expect(sens.getByTestId("sens-how")).toContainText("A figure is grey when it lies within two standard errors of zero.");
     await noSideScroll(page);
@@ -228,6 +238,7 @@ test("industries/4: the definitions stay open across a picker click: none of the
   const figured = view.getByTestId("driver-how");
   const decided = page.getByTestId("sens-how");
   const read = page.getByTestId("ratio-read").first();
+  await openGrid(page);
   for (const f of [figured, decided, read]) {
     await f.locator("summary").click();
     await expect(f).toHaveAttribute("open", "");
@@ -270,4 +281,175 @@ test("industries/4: ratios, returns, by driver, all four drivers, each reached f
   await expect(read.first()).toContainText(board.read_as_note);
   await noSideScroll(page);
   await expectNoA11yViolations(page);
+});
+
+// The grid's fold: closed on a phone, open on a wider screen, decided before the first paint. Each frame before paint
+// records the fold's state and its heading's place in the page, from the first frame the fold exists. The place is
+// measured in the page, not on screen: while it is still loading, the browser paints a long page from its top and
+// only then scrolls to the address's section, on any page; what the fold must not do is move the heading in the page.
+type Frame = { open: boolean; top: number };
+async function recordFrames(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __frames: Frame[] };
+    w.__frames = [];
+    const tick = () => {
+      const fold = document.getElementById("sens-fold") as HTMLDetailsElement | null;
+      const h = document.getElementById("sens-title");
+      if (fold && h) w.__frames.push({ open: fold.open, top: h.getBoundingClientRect().top + window.scrollY });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+const framesOf = (page: Page) => page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames);
+/** Hydrated: the server-only script inside the fold is gone. */
+const hydrated = (page: Page) => expect(page.locator("#sens-fold > script")).toHaveCount(0);
+
+test("industries/4, the grid's fold: landing on its heading, it is drawn in its final state from the first paint", async ({ page }) => {
+  await recordFrames(page);
+  await page.goto("/days");
+  await page.goto("/industries#sens-title");
+  await hydrated(page);
+  const fold = page.getByTestId("sens-fold");
+  // Landing on the section opens it at any width: the reader asked for it.
+  await expect(fold).toHaveAttribute("open", "");
+  const frames = await framesOf(page);
+  expect(frames.length).toBeGreaterThan(0);
+  expect(frames.filter((f) => !f.open), "a frame painted closed").toEqual([]);
+  const inPage = await page.locator("#sens-title").evaluate((h) => h.getBoundingClientRect().top + window.scrollY);
+  expect(Math.max(...frames.map((f) => Math.abs(f.top - inPage))), "the heading moved after first paint").toBeLessThanOrEqual(2);
+  // And the reader is left on it.
+  const top = await page.locator("#sens-title").evaluate((h) => h.getBoundingClientRect().top);
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(top).toBeLessThan(120);
+});
+
+test("industries/4, the grid's fold: open on a wide screen and closed on a phone, from the first paint, by a full load and by a click from another page", async ({ page }) => {
+  await recordFrames(page);
+  const fold = page.getByTestId("sens-fold");
+  const wide = isWide(page);
+  await page.goto("/industries");
+  await hydrated(page);
+  const full = await framesOf(page);
+  expect(full.length).toBeGreaterThan(0);
+  expect(full.filter((f) => f.open !== wide), "a frame painted in the other state").toEqual([]);
+  await expect(fold.locator(":scope > summary")).toHaveText("Show the table for every fund");
+  // The summary is shown only where the fold is closed or on a phone; no count on it.
+  await expect(fold.locator(":scope > summary")).toBeVisible({ visible: !wide });
+  await expect(page.getByTestId("sens-table")).toBeVisible({ visible: wide });
+  // Heading, its label and the window toggle are outside the fold.
+  const sens = page.getByTestId("sensitivities");
+  for (const outside of [sens.locator("#sens-title"), sens.getByTestId("sens-label"), sens.getByRole("navigation", { name: "Window", exact: true })]) {
+    await expect(outside).toBeVisible();
+    expect(await outside.evaluate((e) => !!e.closest("#sens-fold"))).toBe(false);
+  }
+  // A client navigation from another page decides the same way, before that paint.
+  await page.goto("/days");
+  await page.evaluate(() => { (window as unknown as { __kept: number; __frames: Frame[] }).__kept = 1; (window as unknown as { __frames: Frame[] }).__frames = []; });
+  await page.getByRole("link", { name: "Industries", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/industries$/);
+  await expect(fold).toHaveAttribute("data-decided", "");
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
+  const client = await framesOf(page);
+  expect(client.length).toBeGreaterThan(0);
+  expect(client.filter((f) => f.open !== wide), "a frame painted in the other state").toEqual([]);
+  await noSideScroll(page);
+  await expectNoA11yViolations(page);
+});
+
+test("industries/4, the grid's fold: the reader's choice is kept across a By driver click, the grid's own window and the returns view", async ({ page }) => {
+  await page.goto("/industries");
+  await hydrated(page);
+  await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
+  const fold = page.getByTestId("sens-fold");
+  const view = page.getByTestId("by-driver");
+  const gridWindow = page.getByTestId("sensitivities").getByRole("navigation", { name: "Window", exact: true });
+  if (!isWide(page)) {
+    // On a phone: opened by the reader, it stays open.
+    await fold.locator(":scope > summary").click();
+    await expect(fold).toHaveAttribute("open", "");
+    await view.getByRole("navigation", { name: "Driver", exact: true }).getByRole("link", { name: "Credit" }).click();
+    await expect(view).toHaveAttribute("data-driver", "credit");
+    await expect(fold).toHaveAttribute("open", "");
+    await gridWindow.getByRole("link", { name: /^Past 60/ }).click();
+    await expect(page.getByTestId("sens-table")).toHaveAttribute("data-window", "w60");
+    await expect(fold).toHaveAttribute("open", "");
+    // Closed again by the reader, it stays closed.
+    await fold.locator(":scope > summary").click();
+    await expect(fold).not.toHaveAttribute("open");
+    await gridWindow.getByRole("link", { name: /^Past year/ }).click();
+    await expect(page.getByTestId("sens-table")).toHaveAttribute("data-window", "w250");
+    await expect(fold).not.toHaveAttribute("open");
+    await view.getByRole("navigation", { name: "Driver", exact: true }).getByRole("link", { name: "Oil" }).click();
+    await expect(view).toHaveAttribute("data-driver", "oil");
+    await expect(fold).not.toHaveAttribute("open");
+  } else {
+    // On a wide screen: narrowed, it stays open; closed by the reader there and widened again, it stays closed.
+    await page.setViewportSize({ width: 320, height: 720 });
+    await expect(fold).toHaveAttribute("open", "");
+    await fold.locator(":scope > summary").click();
+    await expect(fold).not.toHaveAttribute("open");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(fold).not.toHaveAttribute("open");
+    await expect(fold.locator(":scope > summary")).toBeVisible();
+    await view.getByRole("navigation", { name: "Driver", exact: true }).getByRole("link", { name: "Credit" }).click();
+    await expect(view).toHaveAttribute("data-driver", "credit");
+    await expect(fold).not.toHaveAttribute("open");
+    await gridWindow.getByRole("link", { name: /^Past 60/ }).click();
+    await expect(page.getByTestId("sens-table")).toHaveAttribute("data-window", "w60");
+    await expect(fold).not.toHaveAttribute("open");
+    // Reopened, it stays open across the same clicks.
+    await fold.locator(":scope > summary").click();
+    await expect(fold).toHaveAttribute("open", "");
+    await gridWindow.getByRole("link", { name: /^Past year/ }).click();
+    await expect(page.getByTestId("sens-table")).toHaveAttribute("data-window", "w250");
+    await expect(fold).toHaveAttribute("open", "");
+  }
+  // And across the returns table's view toggle.
+  const before = await fold.getAttribute("open");
+  await page.getByTestId("returns").getByRole("navigation", { name: "Returns shown" }).getByRole("link", { name: "Against the S&P 500" }).click();
+  await expect(page.getByTestId("returns-table")).toHaveAttribute("data-view", "rel");
+  expect(await fold.getAttribute("open")).toBe(before);
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
+});
+
+test("industries/4, the grid's fold: the link under the page heading opens it, on a phone too, and lands on its heading", async ({ page }) => {
+  await page.goto("/industries");
+  await hydrated(page);
+  const fold = page.getByTestId("sens-fold");
+  if (isWide(page)) {
+    // Closed by the reader first, so the link has something to open.
+    await page.setViewportSize({ width: 320, height: 720 });
+    await fold.locator(":scope > summary").click();
+    await page.setViewportSize({ width: 1280, height: 900 });
+  }
+  await expect(fold).not.toHaveAttribute("open");
+  const link = page.getByRole("navigation", { name: "On this page" }).getByRole("link", { name: "All four drivers at once" });
+  await link.click();
+  await expect(page).toHaveURL(/#sens-title$/);
+  await expect(fold).toHaveAttribute("open", "");
+  await expect(page.getByTestId("sens-table")).toBeVisible();
+  const top = await page.locator("#sens-title").evaluate((h) => h.getBoundingClientRect().top);
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(top).toBeLessThan(120);
+  // Closed again and the same link clicked again (the address already ends in it): opened again. Open on a wide
+  // screen the summary is not shown, so that is done narrow.
+  if (isWide(page)) await page.setViewportSize({ width: 320, height: 720 });
+  await fold.locator(":scope > summary").click();
+  await expect(fold).not.toHaveAttribute("open");
+  await link.click();
+  await expect(fold).toHaveAttribute("open", "");
+});
+
+test.describe("without script", () => {
+  test.use({ javaScriptEnabled: false });
+  test("industries/4, the grid's fold: closed at any width, its summary opens it", async ({ page }) => {
+    await page.goto("/industries");
+    const fold = page.getByTestId("sens-fold");
+    await expect(fold).not.toHaveAttribute("open");
+    await expect(fold.locator(":scope > summary")).toBeVisible();
+    await fold.locator(":scope > summary").click();
+    await expect(fold).toHaveAttribute("open", "");
+    await expect(page.getByTestId("sens-table")).toBeVisible();
+  });
 });

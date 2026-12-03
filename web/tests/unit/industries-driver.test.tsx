@@ -229,5 +229,24 @@ describe("the page", () => {
     expect(html).toContain('href="#sens-title">What each fund has moved with<');
     expect(text(html)).toContain("What each fund has moved with");
     expect(text(html)).not.toMatch(/typical move|per typical/i);
+    // Its grid is the only view of these figures: never folded.
+    expect(html).not.toContain('data-testid="sens-fold"');
+    expect(html).toContain('data-testid="sens-table"');
+  });
+
+  it("industries/4: the grid's key, legend and table in one fold, closed in the server's HTML; heading, label and window outside", async () => {
+    const html = await page(v4);
+    const sens = html.split('data-testid="sensitivities"')[1]!;
+    const [before, fold] = [sens.split('<details id="sens-fold"')[0]!, sens.split('<details id="sens-fold"')[1]!];
+    // Closed as served: the script after the summary opens it on a wide screen before the first paint.
+    expect(fold.split(">")[0]).not.toMatch(/\bopen\b/);
+    expect(text(`<summary${fold.split("<summary")[1]!.split("</summary>")[0]!}`).trim()).toBe("Show the table for every fund");
+    expect(fold.split("</summary>")[1]!.trimStart().startsWith("<script>")).toBe(true);
+    expect(fold).toContain("(min-width: 48rem)");
+    for (const id of ["sens-legend", "sens-how", "sens-rule", "sens-table"]) expect(fold).toContain(`data-testid="${id}"`);
+    for (const id of ["sens-title", "sens-label"]) expect(before).toMatch(new RegExp(`(id|data-testid)="${id}"`));
+    expect(before).toContain('aria-label="Window"');
+    // One copy of the table on the page.
+    expect(html.split('data-testid="sens-table"').length).toBe(2);
   });
 });
