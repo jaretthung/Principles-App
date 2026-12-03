@@ -99,7 +99,8 @@ export type SurpriseRow =
     tone: "up" | "down" | "neutral";
     /** The earlier releases' sizes, as x positions; today's own row is left out. Empty without a history. */
     ticks: number[];
-    /** Why there is no size, when there is none: "not sized: 6 earlier releases, 12 needed". */
+    /** Why there is no size, when there is none: "not sized: 6 earlier releases, 12 needed", or "not sized" when too few
+     *  earlier releases is not the reason (or can't be shown to be). */
     unsized: string | null;
     sentence: string;
   }
@@ -132,8 +133,12 @@ export function surpriseRow(i: SurpriseItem, history: History | null): SurpriseR
   const sized = finite(i.size);
   const n = finite(i.n_history) ? i.n_history : null;
   const min = finite(history?.min_earlier) ? history!.min_earlier! : null;
+  // The count and the minimum only when they are why: a size is also missing when the typical surprise is 0 with a
+  // long history (a level series printed to 0.1), and "40 earlier releases, 12 needed" would read as nonsense.
   const unsized = sized ? null
-    : `not sized: ${n === null ? "too few" : num(n, 0)} earlier ${n === 1 ? "release" : "releases"}${min !== null ? `, ${num(min, 0)} needed` : ""}`;
+    : n !== null && min !== null && n < min
+      ? `not sized: ${num(n, 0)} earlier ${n === 1 ? "release" : "releases"}, ${num(min, 0)} needed`
+      : "not sized";
   const size = sized ? (i.size as number) : null;
   const beyond: -1 | 0 | 1 = size === null || Math.abs(size) <= SIZE_SCALE ? 0 : size < 0 ? -1 : 1;
   const tone = size === null || Math.abs(size) < SIZE_COLOURED ? "neutral" : size > 0 ? "up" : "down";
@@ -161,6 +166,8 @@ export function surpriseRows(eventKey: string, s: ReturnType<typeof surprisesOf>
 
 /** Whether any row of the band draws earlier releases: the legend's tick sentence goes only with ticks. */
 export const anyTicks = (rows: SurpriseRow[]) => rows.some((r) => r.kind === "item" && r.ticks.length > 0);
+/** Whether any row draws anything (a dot or ticks): the legend explains the drawing, so it goes only with one. */
+export const anyDrawn = (rows: SurpriseRow[]) => rows.some((r) => r.kind === "item" && (r.x !== null || r.ticks.length > 0));
 
 /** The band's legend, in the strip's words. */
 export const SURPRISE_LEGEND = "Against a naive proxy, not a consensus forecast. Dot: today, in typical surprises (1 = one typical "

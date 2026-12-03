@@ -29,11 +29,22 @@ const RECENT = 10;
 export type Read<T> = { state: "ok"; value: T } | { state: "unavailable" };
 
 type Fixture = { library_versions: LibraryVersion[]; library_board: unknown[]; industry_board: unknown[] };
+/**
+ * The fixtures' library: library.json, or on the events day's servers (MCA_PACK_SAMPLE, lib/briefs.ts) the build
+ * session's board for that day, events-day-library-synthetic.json, with its own versions: its "links" row, or for
+ * events_day_links_error its "links_error" twin (release_links null, as when the analyst could not look).
+ */
 async function fixture(): Promise<Fixture> {
-  const [lib, ind] = await Promise.all([import("@/fixtures/library.json"), import("@/fixtures/industries.json")]);
-  const l = lib.default as unknown as { library_versions: LibraryVersion[]; library_board: unknown[] };
+  const sample = process.env.MCA_PACK_SAMPLE?.trim() ?? "";
+  const events = sample === "events_day" || sample === "events_day_links_error";
+  const [lib, ind] = await Promise.all([
+    events ? import("@/fixtures/events-day-library-synthetic.json") : import("@/fixtures/library.json"),
+    import("@/fixtures/industries.json"),
+  ]);
+  const l = lib.default as unknown as { library_versions: LibraryVersion[]; library_board: { case?: string }[] };
   const i = ind.default as unknown as { industry_board: unknown[] };
-  return { library_versions: l.library_versions, library_board: l.library_board, industry_board: i.industry_board };
+  const board = events ? l.library_board.filter((r) => r.case === (sample === "events_day" ? "links" : "links_error")) : l.library_board;
+  return { library_versions: l.library_versions, library_board: board, industry_board: i.industry_board };
 }
 
 const live = () => readConfig().mode === "supabase";

@@ -1,11 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 
 // The build session's day of releases (web/fixtures/events-day-synthetic.json), served on 3109 with
 // MCA_PACK_SAMPLE=events_day (playwright.config.ts): claims beyond 4 typical surprises, job openings with no size,
 // PPI not fetched, the unemployment rate with no history, CPI with both series, and core CPI above the proxy but
-// below a sourced consensus. The library board in the fixtures is for a later day, so this day is an older one.
+// below a sourced consensus. Its library board (events-day-library-synthetic.json) says which principles each release
+// tested; 3110 serves the same day with the board's twin that could not look.
 
 const EVENTS = "http://localhost:3109";
 const DAY = "2023-12-19";
@@ -77,11 +78,114 @@ test("the panel keeps what left the row: previous and its revision, and the esti
   await expect(page.getByTestId("event-eps")).toContainText("$1.95");
 });
 
-test("principles tested: on an older day, one sentence; no row draws a principle line", async ({ page }) => {
+// ---------- The principles each release tested (the build session's board for this day) ----------
+
+const ERROR = "http://localhost:3110";
+// The lines as stored in events-day-library-synthetic.json: each claim's statement, then the board's own words.
+const FIRED = "Fired (may not count as a new case).";
+const CPI_LINES = [
+  `Principle tested: A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day. ${FIRED}`,
+  `Principle tested: A core CPI print well above its recent trend pushes the S&P 500 down on the day. ${FIRED}`,
+  "Principle tested: (Synthetic, this file only.) A core CPI print far above its recent trend lifts the 2-year Treasury yield on the day. "
+    + "Not fired: Core CPI, m/m surprise was +4.19 typical surprises; the claim needs 5 or more.",
+];
+const JOBS_LINES = [
+  `Principle tested: Payroll growth well above its recent trend lifts the 2-year Treasury yield on the day. ${FIRED}`,
+  "Principle tested: Payroll growth well above its recent trend lifts the S&P 500 on the day; the sign depends on what the Fed is "
+    + `expected to do. ${FIRED}`,
+];
+const CLAIMS_LINES = [
+  `Principle tested: Initial jobless claims well above their recent level pull the 2-year Treasury yield down on the day. ${FIRED}`,
+];
+const gate = (id: string) => `${row(id)} [data-testid=tested-gate]`;
+const practiceOff = (page: Page) => page.addInitScript(() => localStorage.setItem("mca.hideWhy", "0"));
+const BUNDLE = /\/_next\/static\/.*\.js(\?|$)/;
+
+test("practice on: a release shows only how many principles it tested; Show opens them, moves focus, and is remembered", async ({ page }) => {
   await page.goto(URL);
-  await expect(page.getByTestId("links-older")).toHaveText("Which principles a release tested is kept for the latest day only (see Principles).");
+  await expect(page.locator("html")).toHaveAttribute("data-hide-why", "");
+  // One gate per release with links: CPI 3, JOBS 2, claims 1. RETAIL_SALES has a link but no event today.
+  await expect(page.getByTestId("tested-gate")).toHaveCount(3);
+  await expect(page.locator(gate("cpi")).getByTestId("tested-count")).toHaveText("3 principles tested by this release.");
+  await expect(page.locator(gate("jobs")).getByTestId("tested-count")).toHaveText("2 principles tested by this release.");
+  await expect(page.locator(gate("jobless-claims")).getByTestId("tested-count")).toHaveText("1 principle tested by this release.");
+  for (const id of ["jolts", "ppi", "fomc"]) await expect(page.locator(gate(id))).toHaveCount(0);
+  // Nothing of the claims is on the page until Show: the statement would hand over the direction for the cards.
+  await expect(page.getByTestId("event-tested").first()).toBeHidden();
+
+  const cpi = page.locator(gate("cpi"));
+  await cpi.getByTestId("tested-show").click();
+  await expect(cpi.getByTestId("event-tested")).toBeVisible();
+  await expect(cpi.getByTestId("event-tested")).toBeFocused();
+  await expect(cpi.getByTestId("tested-bar")).toBeHidden();
+  // Only this release opened; the others still wait.
+  await expect(page.locator(gate("jobs")).getByTestId("event-tested")).toBeHidden();
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("mca.revealed"))) ?? "{}")[DAY]).toEqual(["release:CPI"]);
+  const results = await new AxeBuilder({ page }).include("[data-testid=events-band]").withTags(A11Y_TAGS).analyze();
+  expect(results.violations).toEqual([]);
+
+  await page.reload();
+  await expect(page.locator(gate("cpi")).getByTestId("event-tested")).toBeVisible();
+  await expect(page.locator(gate("jobs")).getByTestId("event-tested")).toBeHidden();
+});
+
+test("the lines: the library's words, fired as the board says it, not fired with the analyst's reason", async ({ page }) => {
+  await practiceOff(page);
+  await page.goto(URL);
+  const lines = (id: string) => page.locator(`${gate(id)} [data-testid=event-tested] > li`);
+  await expect(lines("cpi")).toHaveText(CPI_LINES);
+  await expect(lines("jobs")).toHaveText(JOBS_LINES);
+  await expect(lines("jobless-claims")).toHaveText(CLAIMS_LINES);
+  await expect(lines("cpi").first().getByRole("link")).toHaveAttribute("href", "/principles?claim=cpi_hot_2y_up");
+  // A link to a release with no event today draws nothing, and no claim is ever shown by its id.
+  await expect(page.getByTestId("events-band")).not.toContainText("retail_weak_xly_under");
+  await expect(page.getByTestId("events-band")).not.toContainText("no first print stored");
+  await expect(page.getByTestId("events-band")).not.toContainText("cpi_very_hot_2y_up");
+});
+
+test("practice off: the lines show outright, with no count and no Show", async ({ page }) => {
+  await practiceOff(page);
+  await page.goto(URL);
+  await expect(page.locator("html")).not.toHaveAttribute("data-hide-why", "");
+  for (const id of ["cpi", "jobs", "jobless-claims"]) {
+    await expect(page.locator(gate(id)).getByTestId("event-tested")).toBeVisible();
+    await expect(page.locator(gate(id)).getByTestId("tested-bar")).toBeHidden();
+  }
+});
+
+test("with only the head script, Show still opens a release's lines", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route(BUNDLE, (r) => r.abort());
+  await page.goto(URL);
+  const claims = page.locator(gate("jobless-claims"));
+  await expect(claims.getByTestId("event-tested")).toBeHidden();
+  await claims.getByTestId("tested-show").click();
+  await expect(claims.getByTestId("event-tested")).toBeVisible();
+  await expect(claims.getByTestId("tested-bar")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  test("nothing is held back: every release's lines show, with no Show", async ({ page }) => {
+    await page.goto(URL);
+    for (const id of ["cpi", "jobs", "jobless-claims"]) {
+      await expect(page.locator(gate(id)).getByTestId("event-tested")).toBeVisible();
+      await expect(page.locator(gate(id)).getByTestId("tested-bar")).toBeHidden();
+    }
+    await expect(page.locator(`${gate("cpi")} [data-testid=event-tested] > li`)).toHaveCount(3);
+  });
+});
+
+test("the board that could not look: one quiet line, never the error, and no release draws a gate", async ({ page }) => {
+  await page.goto(`${ERROR}/days/${DAY}`);
+  await expect(page.getByTestId("links-error")).toHaveText("Principles tested: not available tonight.");
+  await expect(page.getByTestId("links-error")).toHaveCount(1);
   await expect(page.getByTestId("tested-gate")).toHaveCount(0);
-  await expect(page.getByTestId("links-error")).toHaveCount(0);
+  await expect(page.getByTestId("events-band")).not.toContainText("KeyError");
+  // The rest of the band is the same day's.
+  await expect(page.locator(row("cpi")).getByTestId("surprise-row")).toHaveCount(2);
 });
 
 test("the band fits: no sideways scroll, and the screen reader hears each series once", async ({ page }) => {
