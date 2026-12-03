@@ -632,6 +632,22 @@ it has. Every `industries/1` number is computed as before; tests/golden/industri
   - `units` gains a sentence for each new key.
 - No implied move and no joint fit: nothing on the board combines drivers.
 
+#### industries/3 (planner, 2026-12-03): which sensitivities to grey
+
+Rows written from this version on carry `"version": "industries/3"`; stored rows keep their version. Every
+industries/2 key and number is unchanged.
+
+- Each sensitivity adds `beta_within_2se`: true when |beta| < 2 × se (HC1), decided by the analyst on the unrounded
+  values, since the stored beta and se are rounded to 3 places. Null whenever beta is. The page greys a
+  sensitivity on this flag and never divides beta by se itself.
+- Why not one r2 line: each driver is fitted on its own, and for one regressor |t| < 2 is about r2 < 4 / (n + 2),
+  so 0.065 for the 60-session window and 0.016 for the 250-session one. HC1 moves the edge further on fat-tailed
+  days.
+- What it says: this driver alone shows no detectable linear relation with the fund over the window. It assumes
+  independent days, and with 288 cells some will look real by chance, so it is a reading aid, not a test result
+  (`units.beta_within_2se`). The economic size is `per_typical`; a slope can be detectable and still small.
+- `r2_negligible_below` stays on the board, unchanged, for industries/2 rows; the page greys those on r2 as before.
+
 ### Fixtures
 
 With the build, `web/scripts/make_fixtures.py` gains one `library_versions` list, one `library_board` and one

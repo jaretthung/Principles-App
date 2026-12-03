@@ -292,7 +292,7 @@ def test_a_new_fund_shows_too_few_and_no_ytd(board_world):
     assert hack["sens"]["w60"]["y10"]["too_few"] is False
     w250 = hack["sens"]["w250"]["oil"]
     assert w250 == {"beta": None, "r2": None, "n": 99, "too_few": True, "se": None, "typical_move": None,
-                    "per_typical": None}
+                    "per_typical": None, "beta_within_2se": None}
     if p.dates[-100].year == p.dates[-1].year:
         assert hack["ret"]["ytd"] is None and {"field": "ret.ytd", "reason": "no close in the prior year"} in \
             hack["missing"]
@@ -362,7 +362,7 @@ def _v1_board():
 
 
 V2_FUND = {"score", "closes_60"}
-V2_SENS = {"se", "typical_move", "per_typical"}
+V2_SENS = {"se", "typical_move", "per_typical", "beta_within_2se"}   # beta_within_2se since /3
 V2_RATIO = {"levels_1y", "read_as", "also_moves_with"}
 V2_BOARD = {"drivers_today", "sessions_60", "sessions_250", "read_as_note", "r2_negligible_below"}
 
@@ -371,7 +371,7 @@ def test_every_industries_1_number_is_unchanged():
     from pathlib import Path
     golden = json.loads((Path(__file__).parent / "golden" / "industries_v1_board.json").read_text())
     b = json.loads(json.dumps(_v1_board(), allow_nan=False))
-    assert b["version"] == "industries/2" and golden["version"] == "industries/1"
+    assert b["version"] == "industries/3" and golden["version"] == "industries/1"
     assert set(b) - set(golden) == V2_BOARD and not set(golden) - set(b)
     assert set(b["units"]) > set(golden["units"]) and all(b["units"][k] == v for k, v in golden["units"].items())
     for r in b["funds"]:
@@ -415,6 +415,46 @@ def test_se_is_hc1_and_per_typical_uses_the_fitted_days(board_world):
     assert typical != float(np.median(np.abs(x.dropna())))   # so the check below tells the two apart
     assert s["typical_move"] == round(typical, 3)
     assert s["per_typical"] == round(float(coef[1]) * typical, 3)
+
+
+def test_a_sensitivity_within_two_standard_errors_of_zero_is_flagged(board_world):
+    """industries/3 (the planner, 2026-12-03): the page greys a sensitivity on `beta_within_2se`, set by the analyst
+    from the unrounded beta and HC1 se: one fixed r2 line cannot say it, since for one driver |t| < 2 is about
+    r2 < 4 / (n + 2) (0.065 at n = 60, 0.016 at n = 250). Checked cell by cell against an independent HC1 fit; null
+    whenever beta is."""
+    from dataclasses import replace
+    close = board_world.close.copy()
+    close.loc[board_world.dates[-10], "XLE"] = np.nan
+    p = replace(board_world, close=close)
+    b = industries.board(p, p.dates[-1], "a" * 64)
+    drv = industries.drivers(p)
+    seen = set()
+    for r in b["funds"]:
+        y_all = p.close[r["ticker"]].pct_change(fill_method=None) * 100
+        for w, (size, _) in industries.WINDOWS.items():
+            for d, s in r["sens"][w].items():
+                if s["beta"] is None:
+                    assert s["beta_within_2se"] is None
+                    continue
+                y, x = y_all.iloc[-size:], drv[d].iloc[-size:]
+                ok = (y.notna() & x.notna()).to_numpy()
+                X = np.column_stack([np.ones(int(ok.sum())), x.to_numpy()[ok]])
+                coef, *_ = np.linalg.lstsq(X, y.to_numpy()[ok], rcond=None)
+                e = y.to_numpy()[ok] - X @ coef
+                inv = np.linalg.inv(X.T @ X)
+                se = float(np.sqrt((len(e) / (len(e) - 2) * inv @ (X.T * e ** 2) @ X @ inv)[1, 1]))
+                assert s["beta_within_2se"] is bool(abs(coef[1]) < 2 * se), (r["ticker"], w, d)
+                seen.add(s["beta_within_2se"])
+    assert seen == {True, False}                     # the sample board draws both
+    assert "beta_within_2se" in b["units"] and b["version"] == "industries/3"
+
+
+def test_a_fund_that_did_not_move_is_drawn_grey():
+    """The reviewer: a fund carried flat over the window (halted, delisted) has beta 0 and se 0; |0| < 0 is false,
+    so without its own case a zero slope would read as detectable."""
+    x = pd.Series(np.random.default_rng(3).normal(size=60))
+    s = industries.fit(pd.Series(np.zeros(60)), x, 40)
+    assert (s["beta"], s["se"], s["beta_within_2se"]) == (0.0, 0.0, True)
 
 
 def test_drivers_today_are_in_the_units_beta_is_per(board_world):

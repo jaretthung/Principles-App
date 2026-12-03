@@ -16,7 +16,8 @@ from .stats import robust
 from .stats.quality import SPLIT_RATIOS, SUSPECT_MOVE
 from .universe import COMMODITIES, INDUSTRY_FUNDS, SECTOR_FUNDS, UNIVERSE
 
-VERSION = "industries/2"     # /2 adds score, se, typical_move, per_typical, closes_60, drivers_today, ratio levels and text
+VERSION = "industries/3"     # /2 adds score, se, typical_move, per_typical, closes_60, drivers_today, ratio levels and text;
+                             # /3 adds beta_within_2se to each sensitivity
 LABEL = "measured co-movement, not cause"
 REFERENCE = "SPY"
 HORIZONS = {"d1": 1, "d5": 5, "d20": 20}
@@ -96,8 +97,14 @@ UNITS = {"ret": "%", "rel_spy": "pp", "y10": "% per +10 bp", "oil": "% per +1%",
                            "is from an earlier day than the board"),
          "closes_60": "the fund's close on each of sessions_60 (null where none)",
          "levels_1y": "the ratio's level on each of sessions_250 (null where an input has no close)",
+         "beta_within_2se": ("true when beta is within two HC1 standard errors of zero (|beta| < 2 se, from the "
+                             "unrounded values): this driver alone shows no detectable linear relation with the fund "
+                             "over the window, and the page draws the sensitivity in grey. Assumes independent days; "
+                             "with this many cells some will look real by chance, so it is a reading aid, not a test "
+                             "result. Null when beta is"),
          "r2_negligible_below": ("below this share of the variation in the fund's daily moves explained by this "
-                                 "driver, the page draws the sensitivity in grey; a display threshold, not a test")}
+                                 "driver, the page draws the sensitivity in grey; a display threshold, not a test. "
+                                 "For industries/2 boards only: from industries/3 the page greys on beta_within_2se")}
 
 
 def funds() -> list[dict]:
@@ -168,10 +175,12 @@ def drivers(p: Panel) -> pd.DataFrame:
 def fit(y: pd.Series, x: pd.Series, min_n: int) -> dict:
     """Univariate least squares of y on x with an intercept: beta, r2 and n (days with both values); beta's HC1
     standard error (`se`); the driver's typical daily move on those same days (`typical_move`, the median absolute
-    change) and the fund's move for it (`per_typical` = beta × typical_move, in %)."""
+    change) and the fund's move for it (`per_typical` = beta × typical_move, in %); `beta_within_2se`, whether
+    |beta| < 2 se, decided on the unrounded values (the stored ones are rounded to 3 places, so the page never
+    recomputes it)."""
     ok = np.isfinite(y.to_numpy(dtype=float)) & np.isfinite(x.to_numpy(dtype=float))
     n = int(ok.sum())
-    none = {"se": None, "typical_move": None, "per_typical": None}
+    none = {"se": None, "typical_move": None, "per_typical": None, "beta_within_2se": None}
     if n < min_n:
         return {"beta": None, "r2": None, "n": n, "too_few": True} | none
     yv, xv = y.to_numpy(dtype=float)[ok], x.to_numpy(dtype=float)[ok]
@@ -185,7 +194,9 @@ def fit(y: pd.Series, x: pd.Series, min_n: int) -> dict:
     se = float(np.sqrt(n / (n - 2) * float((xd ** 2) @ (e ** 2)) / sxx ** 2)) if n > 2 else None
     typical = float(np.median(np.abs(xv)))
     return {"beta": round(beta, 3), "r2": round(r2, 3), "n": n, "too_few": False, "se": _r(se, 3),
-            "typical_move": _r(typical, 3), "per_typical": _r(beta * typical, 3)}
+            "typical_move": _r(typical, 3), "per_typical": _r(beta * typical, 3),
+            # beta == 0: a fund (or driver window) that did not move has se 0 too, and no relation is within any band
+            "beta_within_2se": bool(abs(beta) < 2 * se or beta == 0) if se is not None else None}
 
 
 def sensitivities(fund_ret: pd.Series, drv: pd.DataFrame, i: int) -> dict:

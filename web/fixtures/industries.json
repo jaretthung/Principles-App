@@ -5,11 +5,11 @@
   {
    "date": "2024-12-03",
    "pack_hash": "sha256:ff724720ad28a6cb3c7caf27faeb4e934ded36728a5e44f07a4130f1391297e6",
-   "version": "industries/2",
+   "version": "industries/3",
    "board": {
     "asof": "2024-12-03",
     "pack_hash": "sha256:ff724720ad28a6cb3c7caf27faeb4e934ded36728a5e44f07a4130f1391297e6",
-    "version": "industries/2",
+    "version": "industries/3",
     "label": "measured co-movement, not cause",
     "funds": [
      {
@@ -62,7 +62,8 @@
          "too_few": false,
          "se": 0.188,
          "typical_move": 0.3,
-         "per_typical": -0.062
+         "per_typical": -0.062,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.066,
@@ -71,7 +72,8 @@
          "too_few": false,
          "se": 0.047,
          "typical_move": 1.267,
-         "per_typical": 0.083
+         "per_typical": 0.083,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.041,
@@ -80,7 +82,8 @@
          "too_few": false,
          "se": 0.255,
          "typical_move": 0.178,
-         "per_typical": -0.007
+         "per_typical": -0.007,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.615,
@@ -89,7 +92,8 @@
          "too_few": false,
          "se": 0.225,
          "typical_move": 0.274,
-         "per_typical": 0.442
+         "per_typical": 0.442,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -100,7 +104,8 @@
          "too_few": false,
          "se": 0.086,
          "typical_move": 0.3,
-         "per_typical": -0.014
+         "per_typical": -0.014,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.015,
@@ -109,7 +114,8 @@
          "too_few": false,
          "se": 0.024,
          "typical_move": 1.031,
-         "per_typical": -0.016
+         "per_typical": -0.016,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.08,
@@ -118,7 +124,8 @@
          "too_few": false,
          "se": 0.103,
          "typical_move": 0.189,
-         "per_typical": 0.015
+         "per_typical": 0.015,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.374,
@@ -127,7 +134,8 @@
          "too_few": false,
          "se": 0.134,
          "typical_move": 0.196,
-         "per_typical": 0.27
+         "per_typical": 0.27,
+         "beta_within_2se": false
         }
        }
       },
@@ -246,7 +254,8 @@
          "too_few": false,
          "se": 0.255,
          "typical_move": 0.3,
-         "per_typical": 0.086
+         "per_typical": 0.086,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.083,
@@ -255,7 +264,8 @@
          "too_few": false,
          "se": 0.054,
          "typical_move": 1.267,
-         "per_typical": 0.105
+         "per_typical": 0.105,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.398,
@@ -264,7 +274,8 @@
          "too_few": false,
          "se": 0.43,
          "typical_move": 0.178,
-         "per_typical": -0.071
+         "per_typical": -0.071,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.998,
@@ -273,7 +284,8 @@
          "too_few": false,
          "se": 0.254,
          "typical_move": 0.274,
-         "per_typical": 0.547
+         "per_typical": 0.547,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -284,7 +296,8 @@
          "too_few": false,
          "se": 0.114,
          "typical_move": 0.3,
-         "per_typical": 0.024
+         "per_typical": 0.024,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.028,
@@ -293,7 +306,8 @@
          "too_few": false,
          "se": 0.029,
          "typical_move": 1.031,
-         "per_typical": 0.029
+         "per_typical": 0.029,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.042,
@@ -302,7 +316,8 @@
          "too_few": false,
          "se": 0.141,
          "typical_move": 0.189,
-         "per_typical": 0.008
+         "per_typical": 0.008,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.834,
@@ -311,7 +326,8 @@
          "too_few": false,
          "se": 0.156,
          "typical_move": 0.196,
-         "per_typical": 0.36
+         "per_typical": 0.36,
+         "beta_within_2se": false
         }
        }
       },
@@ -430,7 +446,8 @@
          "too_few": false,
          "se": 0.289,
          "typical_move": 0.3,
-         "per_typical": 0.058
+         "per_typical": 0.058,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.139,
@@ -439,7 +456,8 @@
          "too_few": false,
          "se": 0.069,
          "typical_move": 1.267,
-         "per_typical": 0.176
+         "per_typical": 0.176,
+         "beta_within_2se": false
         },
         "dollar": {
          "beta": -0.334,
@@ -448,7 +466,8 @@
          "too_few": false,
          "se": 0.362,
          "typical_move": 0.178,
-         "per_typical": -0.059
+         "per_typical": -0.059,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.146,
@@ -457,7 +476,8 @@
          "too_few": false,
          "se": 0.321,
          "typical_move": 0.274,
-         "per_typical": 0.587
+         "per_typical": 0.587,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -468,7 +488,8 @@
          "too_few": false,
          "se": 0.118,
          "typical_move": 0.3,
-         "per_typical": 0.01
+         "per_typical": 0.01,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.025,
@@ -477,7 +498,8 @@
          "too_few": false,
          "se": 0.033,
          "typical_move": 1.031,
-         "per_typical": 0.026
+         "per_typical": 0.026,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.053,
@@ -486,7 +508,8 @@
          "too_few": false,
          "se": 0.126,
          "typical_move": 0.189,
-         "per_typical": -0.01
+         "per_typical": -0.01,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.998,
@@ -495,7 +518,8 @@
          "too_few": false,
          "se": 0.189,
          "typical_move": 0.196,
-         "per_typical": 0.392
+         "per_typical": 0.392,
+         "beta_within_2se": false
         }
        }
       },
@@ -614,7 +638,8 @@
          "too_few": false,
          "se": 0.255,
          "typical_move": 0.3,
-         "per_typical": 0.145
+         "per_typical": 0.145,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.069,
@@ -623,7 +648,8 @@
          "too_few": false,
          "se": 0.063,
          "typical_move": 1.267,
-         "per_typical": 0.088
+         "per_typical": 0.088,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.318,
@@ -632,7 +658,8 @@
          "too_few": false,
          "se": 0.333,
          "typical_move": 0.178,
-         "per_typical": -0.057
+         "per_typical": -0.057,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.77,
@@ -641,7 +668,8 @@
          "too_few": false,
          "se": 0.245,
          "typical_move": 0.274,
-         "per_typical": 0.484
+         "per_typical": 0.484,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -652,7 +680,8 @@
          "too_few": false,
          "se": 0.117,
          "typical_move": 0.3,
-         "per_typical": 0.034
+         "per_typical": 0.034,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.012,
@@ -661,7 +690,8 @@
          "too_few": false,
          "se": 0.036,
          "typical_move": 1.031,
-         "per_typical": 0.013
+         "per_typical": 0.013,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.132,
@@ -670,7 +700,8 @@
          "too_few": false,
          "se": 0.176,
          "typical_move": 0.189,
-         "per_typical": -0.025
+         "per_typical": -0.025,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.58,
@@ -679,7 +710,8 @@
          "too_few": false,
          "se": 0.175,
          "typical_move": 0.196,
-         "per_typical": 0.31
+         "per_typical": 0.31,
+         "beta_within_2se": false
         }
        }
       },
@@ -798,7 +830,8 @@
          "too_few": false,
          "se": 0.346,
          "typical_move": 0.3,
-         "per_typical": 0.068
+         "per_typical": 0.068,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.019,
@@ -807,7 +840,8 @@
          "too_few": false,
          "se": 0.069,
          "typical_move": 1.267,
-         "per_typical": 0.024
+         "per_typical": 0.024,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.572,
@@ -816,7 +850,8 @@
          "too_few": false,
          "se": 0.397,
          "typical_move": 0.178,
-         "per_typical": -0.102
+         "per_typical": -0.102,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.176,
@@ -825,7 +860,8 @@
          "too_few": false,
          "se": 0.333,
          "typical_move": 0.274,
-         "per_typical": 0.596
+         "per_typical": 0.596,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -836,7 +872,8 @@
          "too_few": false,
          "se": 0.131,
          "typical_move": 0.3,
-         "per_typical": 0.026
+         "per_typical": 0.026,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.018,
@@ -845,7 +882,8 @@
          "too_few": false,
          "se": 0.034,
          "typical_move": 1.031,
-         "per_typical": -0.019
+         "per_typical": -0.019,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.186,
@@ -854,7 +892,8 @@
          "too_few": false,
          "se": 0.145,
          "typical_move": 0.189,
-         "per_typical": -0.035
+         "per_typical": -0.035,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.073,
@@ -863,7 +902,8 @@
          "too_few": false,
          "se": 0.18,
          "typical_move": 0.196,
-         "per_typical": 0.407
+         "per_typical": 0.407,
+         "beta_within_2se": false
         }
        }
       },
@@ -982,7 +1022,8 @@
          "too_few": false,
          "se": 0.216,
          "typical_move": 0.3,
-         "per_typical": 0.065
+         "per_typical": 0.065,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.061,
@@ -991,7 +1032,8 @@
          "too_few": false,
          "se": 0.046,
          "typical_move": 1.267,
-         "per_typical": 0.078
+         "per_typical": 0.078,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.176,
@@ -1000,7 +1042,8 @@
          "too_few": false,
          "se": 0.295,
          "typical_move": 0.178,
-         "per_typical": -0.031
+         "per_typical": -0.031,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.71,
@@ -1009,7 +1052,8 @@
          "too_few": false,
          "se": 0.219,
          "typical_move": 0.274,
-         "per_typical": 0.468
+         "per_typical": 0.468,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -1020,7 +1064,8 @@
          "too_few": false,
          "se": 0.112,
          "typical_move": 0.3,
-         "per_typical": 0.017
+         "per_typical": 0.017,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.016,
@@ -1029,7 +1074,8 @@
          "too_few": false,
          "se": 0.026,
          "typical_move": 1.031,
-         "per_typical": 0.017
+         "per_typical": 0.017,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.08,
@@ -1038,7 +1084,8 @@
          "too_few": false,
          "se": 0.12,
          "typical_move": 0.189,
-         "per_typical": 0.015
+         "per_typical": 0.015,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.595,
@@ -1047,7 +1094,8 @@
          "too_few": false,
          "se": 0.173,
          "typical_move": 0.196,
-         "per_typical": 0.313
+         "per_typical": 0.313,
+         "beta_within_2se": false
         }
        }
       },
@@ -1166,7 +1214,8 @@
          "too_few": false,
          "se": 0.219,
          "typical_move": 0.3,
-         "per_typical": 0.093
+         "per_typical": 0.093,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.077,
@@ -1175,7 +1224,8 @@
          "too_few": false,
          "se": 0.052,
          "typical_move": 1.267,
-         "per_typical": 0.098
+         "per_typical": 0.098,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.216,
@@ -1184,7 +1234,8 @@
          "too_few": false,
          "se": 0.283,
          "typical_move": 0.178,
-         "per_typical": -0.038
+         "per_typical": -0.038,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.686,
@@ -1193,7 +1244,8 @@
          "too_few": false,
          "se": 0.264,
          "typical_move": 0.274,
-         "per_typical": 0.461
+         "per_typical": 0.461,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -1204,7 +1256,8 @@
          "too_few": false,
          "se": 0.116,
          "typical_move": 0.3,
-         "per_typical": 0.027
+         "per_typical": 0.027,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.018,
@@ -1213,7 +1266,8 @@
          "too_few": false,
          "se": 0.027,
          "typical_move": 1.031,
-         "per_typical": 0.018
+         "per_typical": 0.018,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.003,
@@ -1222,7 +1276,8 @@
          "too_few": false,
          "se": 0.109,
          "typical_move": 0.189,
-         "per_typical": -0.001
+         "per_typical": -0.001,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.64,
@@ -1231,7 +1286,8 @@
          "too_few": false,
          "se": 0.168,
          "typical_move": 0.196,
-         "per_typical": 0.322
+         "per_typical": 0.322,
+         "beta_within_2se": false
         }
        }
       },
@@ -1350,7 +1406,8 @@
          "too_few": false,
          "se": 0.346,
          "typical_move": 0.3,
-         "per_typical": 0.037
+         "per_typical": 0.037,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.074,
@@ -1359,7 +1416,8 @@
          "too_few": false,
          "se": 0.117,
          "typical_move": 1.267,
-         "per_typical": 0.093
+         "per_typical": 0.093,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.681,
@@ -1368,7 +1426,8 @@
          "too_few": false,
          "se": 0.505,
          "typical_move": 0.178,
-         "per_typical": -0.121
+         "per_typical": -0.121,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.51,
@@ -1377,7 +1436,8 @@
          "too_few": false,
          "se": 0.46,
          "typical_move": 0.274,
-         "per_typical": 0.687
+         "per_typical": 0.687,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -1388,7 +1448,8 @@
          "too_few": false,
          "se": 0.149,
          "typical_move": 0.3,
-         "per_typical": 0.057
+         "per_typical": 0.057,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.007,
@@ -1397,7 +1458,8 @@
          "too_few": false,
          "se": 0.046,
          "typical_move": 1.031,
-         "per_typical": 0.007
+         "per_typical": 0.007,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.064,
@@ -1406,7 +1468,8 @@
          "too_few": false,
          "se": 0.186,
          "typical_move": 0.189,
-         "per_typical": -0.012
+         "per_typical": -0.012,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.006,
@@ -1415,7 +1478,8 @@
          "too_few": false,
          "se": 0.254,
          "typical_move": 0.196,
-         "per_typical": 0.394
+         "per_typical": 0.394,
+         "beta_within_2se": false
         }
        }
       },
@@ -1534,7 +1598,8 @@
          "too_few": false,
          "se": 0.181,
          "typical_move": 0.3,
-         "per_typical": 0.059
+         "per_typical": 0.059,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.088,
@@ -1543,7 +1608,8 @@
          "too_few": false,
          "se": 0.049,
          "typical_move": 1.267,
-         "per_typical": 0.112
+         "per_typical": 0.112,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.014,
@@ -1552,7 +1618,8 @@
          "too_few": false,
          "se": 0.282,
          "typical_move": 0.178,
-         "per_typical": 0.003
+         "per_typical": 0.003,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.549,
@@ -1561,7 +1628,8 @@
          "too_few": false,
          "se": 0.223,
          "typical_move": 0.274,
-         "per_typical": 0.424
+         "per_typical": 0.424,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -1572,7 +1640,8 @@
          "too_few": false,
          "se": 0.096,
          "typical_move": 0.3,
-         "per_typical": 0.017
+         "per_typical": 0.017,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.035,
@@ -1581,7 +1650,8 @@
          "too_few": false,
          "se": 0.025,
          "typical_move": 1.031,
-         "per_typical": 0.036
+         "per_typical": 0.036,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.111,
@@ -1590,7 +1660,8 @@
          "too_few": false,
          "se": 0.116,
          "typical_move": 0.189,
-         "per_typical": -0.021
+         "per_typical": -0.021,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.594,
@@ -1599,7 +1670,8 @@
          "too_few": false,
          "se": 0.147,
          "typical_move": 0.196,
-         "per_typical": 0.313
+         "per_typical": 0.313,
+         "beta_within_2se": false
         }
        }
       },
@@ -1718,7 +1790,8 @@
          "too_few": false,
          "se": 0.224,
          "typical_move": 0.3,
-         "per_typical": 0.021
+         "per_typical": 0.021,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.078,
@@ -1727,7 +1800,8 @@
          "too_few": false,
          "se": 0.049,
          "typical_move": 1.267,
-         "per_typical": 0.099
+         "per_typical": 0.099,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.225,
@@ -1736,7 +1810,8 @@
          "too_few": false,
          "se": 0.291,
          "typical_move": 0.178,
-         "per_typical": -0.04
+         "per_typical": -0.04,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.692,
@@ -1745,7 +1820,8 @@
          "too_few": false,
          "se": 0.236,
          "typical_move": 0.274,
-         "per_typical": 0.463
+         "per_typical": 0.463,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -1756,7 +1832,8 @@
          "too_few": false,
          "se": 0.128,
          "typical_move": 0.3,
-         "per_typical": 0.037
+         "per_typical": 0.037,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.012,
@@ -1765,7 +1842,8 @@
          "too_few": false,
          "se": 0.031,
          "typical_move": 1.031,
-         "per_typical": 0.013
+         "per_typical": 0.013,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.051,
@@ -1774,7 +1852,8 @@
          "too_few": false,
          "se": 0.166,
          "typical_move": 0.189,
-         "per_typical": -0.01
+         "per_typical": -0.01,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.91,
@@ -1783,7 +1862,8 @@
          "too_few": false,
          "se": 0.206,
          "typical_move": 0.196,
-         "per_typical": 0.375
+         "per_typical": 0.375,
+         "beta_within_2se": false
         }
        }
       },
@@ -1902,7 +1982,8 @@
          "too_few": false,
          "se": 0.304,
          "typical_move": 0.3,
-         "per_typical": 0.041
+         "per_typical": 0.041,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.122,
@@ -1911,7 +1992,8 @@
          "too_few": false,
          "se": 0.062,
          "typical_move": 1.267,
-         "per_typical": 0.155
+         "per_typical": 0.155,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.47,
@@ -1920,7 +2002,8 @@
          "too_few": false,
          "se": 0.364,
          "typical_move": 0.178,
-         "per_typical": -0.084
+         "per_typical": -0.084,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.155,
@@ -1929,7 +2012,8 @@
          "too_few": false,
          "se": 0.26,
          "typical_move": 0.274,
-         "per_typical": 0.59
+         "per_typical": 0.59,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -1940,7 +2024,8 @@
          "too_few": false,
          "se": 0.123,
          "typical_move": 0.3,
-         "per_typical": 0.01
+         "per_typical": 0.01,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.025,
@@ -1949,7 +2034,8 @@
          "too_few": false,
          "se": 0.031,
          "typical_move": 1.031,
-         "per_typical": 0.026
+         "per_typical": 0.026,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.119,
@@ -1958,7 +2044,8 @@
          "too_few": false,
          "se": 0.141,
          "typical_move": 0.189,
-         "per_typical": -0.022
+         "per_typical": -0.022,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.924,
@@ -1967,7 +2054,8 @@
          "too_few": false,
          "se": 0.186,
          "typical_move": 0.196,
-         "per_typical": 0.377
+         "per_typical": 0.377,
+         "beta_within_2se": false
         }
        }
       },
@@ -2086,7 +2174,8 @@
          "too_few": false,
          "se": 0.378,
          "typical_move": 0.3,
-         "per_typical": 0.054
+         "per_typical": 0.054,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.114,
@@ -2095,7 +2184,8 @@
          "too_few": false,
          "se": 0.095,
          "typical_move": 1.267,
-         "per_typical": 0.144
+         "per_typical": 0.144,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.547,
@@ -2104,7 +2194,8 @@
          "too_few": false,
          "se": 0.526,
          "typical_move": 0.178,
-         "per_typical": -0.097
+         "per_typical": -0.097,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.569,
@@ -2113,7 +2204,8 @@
          "too_few": false,
          "se": 0.426,
          "typical_move": 0.274,
-         "per_typical": 0.703
+         "per_typical": 0.703,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -2124,7 +2216,8 @@
          "too_few": false,
          "se": 0.209,
          "typical_move": 0.3,
-         "per_typical": 0.046
+         "per_typical": 0.046,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.013,
@@ -2133,7 +2226,8 @@
          "too_few": false,
          "se": 0.055,
          "typical_move": 1.031,
-         "per_typical": 0.013
+         "per_typical": 0.013,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.099,
@@ -2142,7 +2236,8 @@
          "too_few": false,
          "se": 0.199,
          "typical_move": 0.189,
-         "per_typical": -0.019
+         "per_typical": -0.019,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.413,
@@ -2151,7 +2246,8 @@
          "too_few": false,
          "se": 0.31,
          "typical_move": 0.196,
-         "per_typical": 0.473
+         "per_typical": 0.473,
+         "beta_within_2se": false
         }
        }
       },
@@ -2270,7 +2366,8 @@
          "too_few": false,
          "se": 0.374,
          "typical_move": 0.3,
-         "per_typical": 0.061
+         "per_typical": 0.061,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.12,
@@ -2279,7 +2376,8 @@
          "too_few": false,
          "se": 0.095,
          "typical_move": 1.267,
-         "per_typical": 0.152
+         "per_typical": 0.152,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.572,
@@ -2288,7 +2386,8 @@
          "too_few": false,
          "se": 0.518,
          "typical_move": 0.178,
-         "per_typical": -0.102
+         "per_typical": -0.102,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.574,
@@ -2297,7 +2396,8 @@
          "too_few": false,
          "se": 0.413,
          "typical_move": 0.274,
-         "per_typical": 0.705
+         "per_typical": 0.705,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -2308,7 +2408,8 @@
          "too_few": false,
          "se": 0.208,
          "typical_move": 0.3,
-         "per_typical": 0.051
+         "per_typical": 0.051,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.022,
@@ -2317,7 +2418,8 @@
          "too_few": false,
          "se": 0.055,
          "typical_move": 1.031,
-         "per_typical": 0.023
+         "per_typical": 0.023,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.099,
@@ -2326,7 +2428,8 @@
          "too_few": false,
          "se": 0.196,
          "typical_move": 0.189,
-         "per_typical": -0.019
+         "per_typical": -0.019,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.43,
@@ -2335,7 +2438,8 @@
          "too_few": false,
          "se": 0.307,
          "typical_move": 0.196,
-         "per_typical": 0.477
+         "per_typical": 0.477,
+         "beta_within_2se": false
         }
        }
       },
@@ -2454,7 +2558,8 @@
          "too_few": false,
          "se": 0.343,
          "typical_move": 0.3,
-         "per_typical": 0.067
+         "per_typical": 0.067,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.093,
@@ -2463,7 +2568,8 @@
          "too_few": false,
          "se": 0.104,
          "typical_move": 1.267,
-         "per_typical": 0.118
+         "per_typical": 0.118,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.441,
@@ -2472,7 +2578,8 @@
          "too_few": false,
          "se": 0.485,
          "typical_move": 0.178,
-         "per_typical": -0.079
+         "per_typical": -0.079,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.422,
@@ -2481,7 +2588,8 @@
          "too_few": false,
          "se": 0.466,
          "typical_move": 0.274,
-         "per_typical": 0.663
+         "per_typical": 0.663,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -2492,7 +2600,8 @@
          "too_few": false,
          "se": 0.156,
          "typical_move": 0.3,
-         "per_typical": 0.068
+         "per_typical": 0.068,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.014,
@@ -2501,7 +2610,8 @@
          "too_few": false,
          "se": 0.043,
          "typical_move": 1.031,
-         "per_typical": 0.015
+         "per_typical": 0.015,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.031,
@@ -2510,7 +2620,8 @@
          "too_few": false,
          "se": 0.181,
          "typical_move": 0.189,
-         "per_typical": -0.006
+         "per_typical": -0.006,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.061,
@@ -2519,7 +2630,8 @@
          "too_few": false,
          "se": 0.263,
          "typical_move": 0.196,
-         "per_typical": 0.404
+         "per_typical": 0.404,
+         "beta_within_2se": false
         }
        }
       },
@@ -2638,7 +2750,8 @@
          "too_few": false,
          "se": 0.311,
          "typical_move": 0.3,
-         "per_typical": 0.045
+         "per_typical": 0.045,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.028,
@@ -2647,7 +2760,8 @@
          "too_few": false,
          "se": 0.076,
          "typical_move": 1.267,
-         "per_typical": -0.035
+         "per_typical": -0.035,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.105,
@@ -2656,7 +2770,8 @@
          "too_few": false,
          "se": 0.38,
          "typical_move": 0.178,
-         "per_typical": 0.019
+         "per_typical": 0.019,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": -0.279,
@@ -2665,7 +2780,8 @@
          "too_few": false,
          "se": 0.328,
          "typical_move": 0.274,
-         "per_typical": -0.076
+         "per_typical": -0.076,
+         "beta_within_2se": true
         }
        },
        "w250": {
@@ -2676,7 +2792,8 @@
          "too_few": false,
          "se": 0.157,
          "typical_move": 0.3,
-         "per_typical": 0.033
+         "per_typical": 0.033,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.045,
@@ -2685,7 +2802,8 @@
          "too_few": false,
          "se": 0.044,
          "typical_move": 1.031,
-         "per_typical": -0.047
+         "per_typical": -0.047,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.31,
@@ -2694,7 +2812,8 @@
          "too_few": false,
          "se": 0.162,
          "typical_move": 0.189,
-         "per_typical": 0.058
+         "per_typical": 0.058,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": -0.03,
@@ -2703,7 +2822,8 @@
          "too_few": false,
          "se": 0.192,
          "typical_move": 0.196,
-         "per_typical": -0.006
+         "per_typical": -0.006,
+         "beta_within_2se": true
         }
        }
       },
@@ -2825,7 +2945,8 @@
          "too_few": false,
          "se": 0.462,
          "typical_move": 0.3,
-         "per_typical": 0.057
+         "per_typical": 0.057,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.179,
@@ -2834,7 +2955,8 @@
          "too_few": false,
          "se": 0.111,
          "typical_move": 1.267,
-         "per_typical": 0.227
+         "per_typical": 0.227,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.922,
@@ -2843,7 +2965,8 @@
          "too_few": false,
          "se": 0.79,
          "typical_move": 0.178,
-         "per_typical": -0.164
+         "per_typical": -0.164,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.787,
@@ -2852,7 +2975,8 @@
          "too_few": false,
          "se": 0.44,
          "typical_move": 0.274,
-         "per_typical": 0.763
+         "per_typical": 0.763,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -2863,7 +2987,8 @@
          "too_few": false,
          "se": 0.21,
          "typical_move": 0.3,
-         "per_typical": 0.044
+         "per_typical": 0.044,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.044,
@@ -2872,7 +2997,8 @@
          "too_few": false,
          "se": 0.053,
          "typical_move": 1.031,
-         "per_typical": 0.045
+         "per_typical": 0.045,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.055,
@@ -2881,7 +3007,8 @@
          "too_few": false,
          "se": 0.274,
          "typical_move": 0.189,
-         "per_typical": 0.01
+         "per_typical": 0.01,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.183,
@@ -2890,7 +3017,8 @@
          "too_few": false,
          "se": 0.29,
          "typical_move": 0.196,
-         "per_typical": 0.428
+         "per_typical": 0.428,
+         "beta_within_2se": false
         }
        }
       },
@@ -3009,7 +3137,8 @@
          "too_few": false,
          "se": 0.248,
          "typical_move": 0.3,
-         "per_typical": -0.037
+         "per_typical": -0.037,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.028,
@@ -3018,7 +3147,8 @@
          "too_few": false,
          "se": 0.053,
          "typical_move": 1.267,
-         "per_typical": 0.036
+         "per_typical": 0.036,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.148,
@@ -3027,7 +3157,8 @@
          "too_few": false,
          "se": 0.441,
          "typical_move": 0.178,
-         "per_typical": -0.026
+         "per_typical": -0.026,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": -0.125,
@@ -3036,7 +3167,8 @@
          "too_few": false,
          "se": 0.287,
          "typical_move": 0.274,
-         "per_typical": -0.034
+         "per_typical": -0.034,
+         "beta_within_2se": true
         }
        },
        "w250": {
@@ -3047,7 +3179,8 @@
          "too_few": false,
          "se": 0.135,
          "typical_move": 0.3,
-         "per_typical": -0.002
+         "per_typical": -0.002,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.053,
@@ -3056,7 +3189,8 @@
          "too_few": false,
          "se": 0.038,
          "typical_move": 1.031,
-         "per_typical": 0.055
+         "per_typical": 0.055,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.335,
@@ -3065,7 +3199,8 @@
          "too_few": false,
          "se": 0.19,
          "typical_move": 0.189,
-         "per_typical": 0.063
+         "per_typical": 0.063,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 0.041,
@@ -3074,7 +3209,8 @@
          "too_few": false,
          "se": 0.188,
          "typical_move": 0.196,
-         "per_typical": 0.008
+         "per_typical": 0.008,
+         "beta_within_2se": true
         }
        }
       },
@@ -3193,7 +3329,8 @@
          "too_few": false,
          "se": 0.505,
          "typical_move": 0.3,
-         "per_typical": -0.039
+         "per_typical": -0.039,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.042,
@@ -3202,7 +3339,8 @@
          "too_few": false,
          "se": 0.095,
          "typical_move": 1.267,
-         "per_typical": 0.053
+         "per_typical": 0.053,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.069,
@@ -3211,7 +3349,8 @@
          "too_few": false,
          "se": 0.532,
          "typical_move": 0.178,
-         "per_typical": 0.012
+         "per_typical": 0.012,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.941,
@@ -3220,7 +3359,8 @@
          "too_few": false,
          "se": 0.478,
          "typical_move": 0.274,
-         "per_typical": 0.531
+         "per_typical": 0.531,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -3231,7 +3371,8 @@
          "too_few": false,
          "se": 0.221,
          "typical_move": 0.3,
-         "per_typical": 0.034
+         "per_typical": 0.034,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.045,
@@ -3240,7 +3381,8 @@
          "too_few": false,
          "se": 0.062,
          "typical_move": 1.031,
-         "per_typical": -0.047
+         "per_typical": -0.047,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.151,
@@ -3249,7 +3391,8 @@
          "too_few": false,
          "se": 0.236,
          "typical_move": 0.189,
-         "per_typical": 0.028
+         "per_typical": 0.028,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.017,
@@ -3258,7 +3401,8 @@
          "too_few": false,
          "se": 0.291,
          "typical_move": 0.196,
-         "per_typical": 0.396
+         "per_typical": 0.396,
+         "beta_within_2se": false
         }
        }
       },
@@ -3377,7 +3521,8 @@
          "too_few": false,
          "se": 0.423,
          "typical_move": 0.3,
-         "per_typical": 0.246
+         "per_typical": 0.246,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.061,
@@ -3386,7 +3531,8 @@
          "too_few": false,
          "se": 0.104,
          "typical_move": 1.267,
-         "per_typical": 0.078
+         "per_typical": 0.078,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.472,
@@ -3395,7 +3541,8 @@
          "too_few": false,
          "se": 0.533,
          "typical_move": 0.178,
-         "per_typical": -0.084
+         "per_typical": -0.084,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.023,
@@ -3404,7 +3551,8 @@
          "too_few": false,
          "se": 0.522,
          "typical_move": 0.274,
-         "per_typical": 0.554
+         "per_typical": 0.554,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -3415,7 +3563,8 @@
          "too_few": false,
          "se": 0.224,
          "typical_move": 0.3,
-         "per_typical": 0.017
+         "per_typical": 0.017,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.003,
@@ -3424,7 +3573,8 @@
          "too_few": false,
          "se": 0.054,
          "typical_move": 1.031,
-         "per_typical": 0.003
+         "per_typical": 0.003,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.123,
@@ -3433,7 +3583,8 @@
          "too_few": false,
          "se": 0.239,
          "typical_move": 0.189,
-         "per_typical": -0.023
+         "per_typical": -0.023,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.386,
@@ -3442,7 +3593,8 @@
          "too_few": false,
          "se": 0.313,
          "typical_move": 0.196,
-         "per_typical": 0.468
+         "per_typical": 0.468,
+         "beta_within_2se": false
         }
        }
       },
@@ -3561,7 +3713,8 @@
          "too_few": false,
          "se": 0.317,
          "typical_move": 0.3,
-         "per_typical": 0.148
+         "per_typical": 0.148,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.122,
@@ -3570,7 +3723,8 @@
          "too_few": false,
          "se": 0.086,
          "typical_move": 1.267,
-         "per_typical": 0.155
+         "per_typical": 0.155,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.064,
@@ -3579,7 +3733,8 @@
          "too_few": false,
          "se": 0.576,
          "typical_move": 0.178,
-         "per_typical": -0.011
+         "per_typical": -0.011,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.774,
@@ -3588,7 +3743,8 @@
          "too_few": false,
          "se": 0.43,
          "typical_move": 0.274,
-         "per_typical": 0.486
+         "per_typical": 0.486,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -3599,7 +3755,8 @@
          "too_few": false,
          "se": 0.204,
          "typical_move": 0.3,
-         "per_typical": 0.047
+         "per_typical": 0.047,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.026,
@@ -3608,7 +3765,8 @@
          "too_few": false,
          "se": 0.052,
          "typical_move": 1.031,
-         "per_typical": 0.027
+         "per_typical": 0.027,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.001,
@@ -3617,7 +3775,8 @@
          "too_few": false,
          "se": 0.229,
          "typical_move": 0.189,
-         "per_typical": 0.0
+         "per_typical": 0.0,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.014,
@@ -3626,7 +3785,8 @@
          "too_few": false,
          "se": 0.297,
          "typical_move": 0.196,
-         "per_typical": 0.395
+         "per_typical": 0.395,
+         "beta_within_2se": false
         }
        }
       },
@@ -3745,7 +3905,8 @@
          "too_few": false,
          "se": 0.508,
          "typical_move": 0.3,
-         "per_typical": -0.077
+         "per_typical": -0.077,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.053,
@@ -3754,7 +3915,8 @@
          "too_few": false,
          "se": 0.119,
          "typical_move": 1.267,
-         "per_typical": 0.068
+         "per_typical": 0.068,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.079,
@@ -3763,7 +3925,8 @@
          "too_few": false,
          "se": 0.548,
          "typical_move": 0.178,
-         "per_typical": -0.014
+         "per_typical": -0.014,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.052,
@@ -3772,7 +3935,8 @@
          "too_few": false,
          "se": 0.474,
          "typical_move": 0.274,
-         "per_typical": 0.562
+         "per_typical": 0.562,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -3783,7 +3947,8 @@
          "too_few": false,
          "se": 0.222,
          "typical_move": 0.3,
-         "per_typical": -0.033
+         "per_typical": -0.033,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.026,
@@ -3792,7 +3957,8 @@
          "too_few": false,
          "se": 0.058,
          "typical_move": 1.031,
-         "per_typical": 0.027
+         "per_typical": 0.027,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.065,
@@ -3801,7 +3967,8 @@
          "too_few": false,
          "se": 0.223,
          "typical_move": 0.189,
-         "per_typical": -0.012
+         "per_typical": -0.012,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.176,
@@ -3810,7 +3977,8 @@
          "too_few": false,
          "se": 0.324,
          "typical_move": 0.196,
-         "per_typical": 0.427
+         "per_typical": 0.427,
+         "beta_within_2se": false
         }
        }
       },
@@ -3929,7 +4097,8 @@
          "too_few": false,
          "se": 0.531,
          "typical_move": 0.3,
-         "per_typical": 0.131
+         "per_typical": 0.131,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.036,
@@ -3938,7 +4107,8 @@
          "too_few": false,
          "se": 0.091,
          "typical_move": 1.267,
-         "per_typical": 0.046
+         "per_typical": 0.046,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.349,
@@ -3947,7 +4117,8 @@
          "too_few": false,
          "se": 0.624,
          "typical_move": 0.178,
-         "per_typical": -0.062
+         "per_typical": -0.062,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.482,
@@ -3956,7 +4127,8 @@
          "too_few": false,
          "se": 0.438,
          "typical_move": 0.274,
-         "per_typical": 0.68
+         "per_typical": 0.68,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -3967,7 +4139,8 @@
          "too_few": false,
          "se": 0.2,
          "typical_move": 0.3,
-         "per_typical": 0.047
+         "per_typical": 0.047,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.022,
@@ -3976,7 +4149,8 @@
          "too_few": false,
          "se": 0.054,
          "typical_move": 1.031,
-         "per_typical": -0.023
+         "per_typical": -0.023,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.136,
@@ -3985,7 +4159,8 @@
          "too_few": false,
          "se": 0.294,
          "typical_move": 0.189,
-         "per_typical": 0.026
+         "per_typical": 0.026,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.665,
@@ -3994,7 +4169,8 @@
          "too_few": false,
          "se": 0.285,
          "typical_move": 0.196,
-         "per_typical": 0.523
+         "per_typical": 0.523,
+         "beta_within_2se": false
         }
        }
       },
@@ -4113,7 +4289,8 @@
          "too_few": false,
          "se": 0.326,
          "typical_move": 0.3,
-         "per_typical": 0.148
+         "per_typical": 0.148,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.123,
@@ -4122,7 +4299,8 @@
          "too_few": false,
          "se": 0.127,
          "typical_move": 1.267,
-         "per_typical": 0.156
+         "per_typical": 0.156,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.84,
@@ -4131,7 +4309,8 @@
          "too_few": false,
          "se": 0.59,
          "typical_move": 0.178,
-         "per_typical": -0.15
+         "per_typical": -0.15,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.204,
@@ -4140,7 +4319,8 @@
          "too_few": false,
          "se": 0.429,
          "typical_move": 0.274,
-         "per_typical": 0.603
+         "per_typical": 0.603,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -4151,7 +4331,8 @@
          "too_few": false,
          "se": 0.187,
          "typical_move": 0.3,
-         "per_typical": 0.055
+         "per_typical": 0.055,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.063,
@@ -4160,7 +4341,8 @@
          "too_few": false,
          "se": 0.053,
          "typical_move": 1.031,
-         "per_typical": 0.064
+         "per_typical": 0.064,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.21,
@@ -4169,7 +4351,8 @@
          "too_few": false,
          "se": 0.24,
          "typical_move": 0.189,
-         "per_typical": -0.04
+         "per_typical": -0.04,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.177,
@@ -4178,7 +4361,8 @@
          "too_few": false,
          "se": 0.244,
          "typical_move": 0.196,
-         "per_typical": 0.427
+         "per_typical": 0.427,
+         "beta_within_2se": false
         }
        }
       },
@@ -4297,7 +4481,8 @@
          "too_few": false,
          "se": 0.498,
          "typical_move": 0.3,
-         "per_typical": 0.064
+         "per_typical": 0.064,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.019,
@@ -4306,7 +4491,8 @@
          "too_few": false,
          "se": 0.095,
          "typical_move": 1.267,
-         "per_typical": -0.024
+         "per_typical": -0.024,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.17,
@@ -4315,7 +4501,8 @@
          "too_few": false,
          "se": 0.634,
          "typical_move": 0.178,
-         "per_typical": -0.03
+         "per_typical": -0.03,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 1.816,
@@ -4324,7 +4511,8 @@
          "too_few": false,
          "se": 0.486,
          "typical_move": 0.274,
-         "per_typical": 0.497
+         "per_typical": 0.497,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -4335,7 +4523,8 @@
          "too_few": false,
          "se": 0.204,
          "typical_move": 0.3,
-         "per_typical": 0.074
+         "per_typical": 0.074,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.014,
@@ -4344,7 +4533,8 @@
          "too_few": false,
          "se": 0.055,
          "typical_move": 1.031,
-         "per_typical": 0.014
+         "per_typical": 0.014,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.221,
@@ -4353,7 +4543,8 @@
          "too_few": false,
          "se": 0.283,
          "typical_move": 0.189,
-         "per_typical": 0.042
+         "per_typical": 0.042,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.223,
@@ -4362,7 +4553,8 @@
          "too_few": false,
          "se": 0.306,
          "typical_move": 0.196,
-         "per_typical": 0.436
+         "per_typical": 0.436,
+         "beta_within_2se": false
         }
        }
       },
@@ -4481,7 +4673,8 @@
          "too_few": false,
          "se": 0.35,
          "typical_move": 0.3,
-         "per_typical": 0.046
+         "per_typical": 0.046,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.146,
@@ -4490,7 +4683,8 @@
          "too_few": false,
          "se": 0.096,
          "typical_move": 1.267,
-         "per_typical": 0.185
+         "per_typical": 0.185,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.074,
@@ -4499,7 +4693,8 @@
          "too_few": false,
          "se": 0.458,
          "typical_move": 0.178,
-         "per_typical": -0.013
+         "per_typical": -0.013,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.087,
@@ -4508,7 +4703,8 @@
          "too_few": false,
          "se": 0.33,
          "typical_move": 0.274,
-         "per_typical": 0.571
+         "per_typical": 0.571,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -4519,7 +4715,8 @@
          "too_few": false,
          "se": 0.212,
          "typical_move": 0.3,
-         "per_typical": 0.045
+         "per_typical": 0.045,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.016,
@@ -4528,7 +4725,8 @@
          "too_few": false,
          "se": 0.057,
          "typical_move": 1.031,
-         "per_typical": -0.016
+         "per_typical": -0.016,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.057,
@@ -4537,7 +4735,8 @@
          "too_few": false,
          "se": 0.216,
          "typical_move": 0.189,
-         "per_typical": -0.011
+         "per_typical": -0.011,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.186,
@@ -4546,7 +4745,8 @@
          "too_few": false,
          "se": 0.245,
          "typical_move": 0.196,
-         "per_typical": 0.429
+         "per_typical": 0.429,
+         "beta_within_2se": false
         }
        }
       },
@@ -4665,7 +4865,8 @@
          "too_few": false,
          "se": 0.391,
          "typical_move": 0.3,
-         "per_typical": -0.031
+         "per_typical": -0.031,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.052,
@@ -4674,7 +4875,8 @@
          "too_few": false,
          "se": 0.079,
          "typical_move": 1.267,
-         "per_typical": 0.066
+         "per_typical": 0.066,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.313,
@@ -4683,7 +4885,8 @@
          "too_few": false,
          "se": 0.415,
          "typical_move": 0.178,
-         "per_typical": -0.056
+         "per_typical": -0.056,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.209,
@@ -4692,7 +4895,8 @@
          "too_few": false,
          "se": 0.37,
          "typical_move": 0.274,
-         "per_typical": 0.605
+         "per_typical": 0.605,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -4703,7 +4907,8 @@
          "too_few": false,
          "se": 0.206,
          "typical_move": 0.3,
-         "per_typical": 0.008
+         "per_typical": 0.008,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.023,
@@ -4712,7 +4917,8 @@
          "too_few": false,
          "se": 0.049,
          "typical_move": 1.031,
-         "per_typical": 0.024
+         "per_typical": 0.024,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.052,
@@ -4721,7 +4927,8 @@
          "too_few": false,
          "se": 0.187,
          "typical_move": 0.189,
-         "per_typical": 0.01
+         "per_typical": 0.01,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.33,
@@ -4730,7 +4937,8 @@
          "too_few": false,
          "se": 0.311,
          "typical_move": 0.196,
-         "per_typical": 0.457
+         "per_typical": 0.457,
+         "beta_within_2se": false
         }
        }
       },
@@ -4849,7 +5057,8 @@
          "too_few": false,
          "se": 0.529,
          "typical_move": 0.3,
-         "per_typical": 0.062
+         "per_typical": 0.062,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.077,
@@ -4858,7 +5067,8 @@
          "too_few": false,
          "se": 0.082,
          "typical_move": 1.267,
-         "per_typical": -0.098
+         "per_typical": -0.098,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.172,
@@ -4867,7 +5077,8 @@
          "too_few": false,
          "se": 0.597,
          "typical_move": 0.178,
-         "per_typical": -0.031
+         "per_typical": -0.031,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.862,
@@ -4876,7 +5087,8 @@
          "too_few": false,
          "se": 0.568,
          "typical_move": 0.274,
-         "per_typical": 0.783
+         "per_typical": 0.783,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -4887,7 +5099,8 @@
          "too_few": false,
          "se": 0.193,
          "typical_move": 0.3,
-         "per_typical": -0.005
+         "per_typical": -0.005,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.016,
@@ -4896,7 +5109,8 @@
          "too_few": false,
          "se": 0.046,
          "typical_move": 1.031,
-         "per_typical": -0.017
+         "per_typical": -0.017,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.048,
@@ -4905,7 +5119,8 @@
          "too_few": false,
          "se": 0.244,
          "typical_move": 0.189,
-         "per_typical": 0.009
+         "per_typical": 0.009,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.479,
@@ -4914,7 +5129,8 @@
          "too_few": false,
          "se": 0.312,
          "typical_move": 0.196,
-         "per_typical": 0.486
+         "per_typical": 0.486,
+         "beta_within_2se": false
         }
        }
       },
@@ -5033,7 +5249,8 @@
          "too_few": false,
          "se": 0.422,
          "typical_move": 0.3,
-         "per_typical": 0.231
+         "per_typical": 0.231,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.027,
@@ -5042,7 +5259,8 @@
          "too_few": false,
          "se": 0.081,
          "typical_move": 1.267,
-         "per_typical": -0.035
+         "per_typical": -0.035,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.434,
@@ -5051,7 +5269,8 @@
          "too_few": false,
          "se": 0.653,
          "typical_move": 0.178,
-         "per_typical": -0.077
+         "per_typical": -0.077,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 2.439,
@@ -5060,7 +5279,8 @@
          "too_few": false,
          "se": 0.283,
          "typical_move": 0.274,
-         "per_typical": 0.668
+         "per_typical": 0.668,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -5071,7 +5291,8 @@
          "too_few": true,
          "se": null,
          "typical_move": null,
-         "per_typical": null
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "oil": {
          "beta": null,
@@ -5080,7 +5301,8 @@
          "too_few": true,
          "se": null,
          "typical_move": null,
-         "per_typical": null
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "dollar": {
          "beta": null,
@@ -5089,7 +5311,8 @@
          "too_few": true,
          "se": null,
          "typical_move": null,
-         "per_typical": null
+         "per_typical": null,
+         "beta_within_2se": null
         },
         "credit": {
          "beta": null,
@@ -5098,7 +5321,8 @@
          "too_few": true,
          "se": null,
          "typical_move": null,
-         "per_typical": null
+         "per_typical": null,
+         "beta_within_2se": null
         }
        }
       },
@@ -5222,7 +5446,8 @@
          "too_few": false,
          "se": 0.281,
          "typical_move": 0.3,
-         "per_typical": 0.015
+         "per_typical": 0.015,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.08,
@@ -5231,7 +5456,8 @@
          "too_few": false,
          "se": 0.052,
          "typical_move": 1.267,
-         "per_typical": 0.101
+         "per_typical": 0.101,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": 0.284,
@@ -5240,7 +5466,8 @@
          "too_few": false,
          "se": 0.324,
          "typical_move": 0.178,
-         "per_typical": 0.051
+         "per_typical": 0.051,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": -0.372,
@@ -5249,7 +5476,8 @@
          "too_few": false,
          "se": 0.318,
          "typical_move": 0.274,
-         "per_typical": -0.102
+         "per_typical": -0.102,
+         "beta_within_2se": true
         }
        },
        "w250": {
@@ -5260,7 +5488,8 @@
          "too_few": false,
          "se": 0.139,
          "typical_move": 0.3,
-         "per_typical": 0.058
+         "per_typical": 0.058,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.046,
@@ -5269,7 +5498,8 @@
          "too_few": false,
          "se": 0.037,
          "typical_move": 1.031,
-         "per_typical": 0.047
+         "per_typical": 0.047,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.109,
@@ -5278,7 +5508,8 @@
          "too_few": false,
          "se": 0.178,
          "typical_move": 0.189,
-         "per_typical": -0.021
+         "per_typical": -0.021,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": -0.262,
@@ -5287,7 +5518,8 @@
          "too_few": false,
          "se": 0.185,
          "typical_move": 0.196,
-         "per_typical": -0.051
+         "per_typical": -0.051,
+         "beta_within_2se": true
         }
        }
       },
@@ -5406,7 +5638,8 @@
          "too_few": false,
          "se": 0.572,
          "typical_move": 0.3,
-         "per_typical": -0.135
+         "per_typical": -0.135,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 1.0,
@@ -5415,7 +5648,8 @@
          "too_few": false,
          "se": 0.0,
          "typical_move": 1.267,
-         "per_typical": 1.267
+         "per_typical": 1.267,
+         "beta_within_2se": false
         },
         "dollar": {
          "beta": 1.185,
@@ -5424,7 +5658,8 @@
          "too_few": false,
          "se": 0.632,
          "typical_move": 0.178,
-         "per_typical": 0.211
+         "per_typical": 0.211,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 0.681,
@@ -5433,7 +5668,8 @@
          "too_few": false,
          "se": 0.514,
          "typical_move": 0.274,
-         "per_typical": 0.186
+         "per_typical": 0.186,
+         "beta_within_2se": true
         }
        },
        "w250": {
@@ -5444,7 +5680,8 @@
          "too_few": false,
          "se": 0.229,
          "typical_move": 0.3,
-         "per_typical": -0.058
+         "per_typical": -0.058,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 1.0,
@@ -5453,7 +5690,8 @@
          "too_few": false,
          "se": 0.0,
          "typical_move": 1.031,
-         "per_typical": 1.031
+         "per_typical": 1.031,
+         "beta_within_2se": false
         },
         "dollar": {
          "beta": 0.705,
@@ -5462,7 +5700,8 @@
          "too_few": false,
          "se": 0.307,
          "typical_move": 0.189,
-         "per_typical": 0.133
+         "per_typical": 0.133,
+         "beta_within_2se": false
         },
         "credit": {
          "beta": 0.398,
@@ -5471,7 +5710,8 @@
          "too_few": false,
          "se": 0.288,
          "typical_move": 0.196,
-         "per_typical": 0.078
+         "per_typical": 0.078,
+         "beta_within_2se": true
         }
        }
       },
@@ -5590,7 +5830,8 @@
          "too_few": false,
          "se": 0.241,
          "typical_move": 0.3,
-         "per_typical": 0.003
+         "per_typical": 0.003,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.084,
@@ -5599,7 +5840,8 @@
          "too_few": false,
          "se": 0.131,
          "typical_move": 1.267,
-         "per_typical": -0.106
+         "per_typical": -0.106,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.271,
@@ -5608,7 +5850,8 @@
          "too_few": false,
          "se": 0.334,
          "typical_move": 0.178,
-         "per_typical": -0.048
+         "per_typical": -0.048,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": -0.643,
@@ -5617,7 +5860,8 @@
          "too_few": false,
          "se": 0.304,
          "typical_move": 0.274,
-         "per_typical": -0.176
+         "per_typical": -0.176,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -5628,7 +5872,8 @@
          "too_few": false,
          "se": 0.104,
          "typical_move": 0.3,
-         "per_typical": 0.012
+         "per_typical": 0.012,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.039,
@@ -5637,7 +5882,8 @@
          "too_few": false,
          "se": 0.051,
          "typical_move": 1.031,
-         "per_typical": -0.04
+         "per_typical": -0.04,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.288,
@@ -5646,7 +5892,8 @@
          "too_few": false,
          "se": 0.14,
          "typical_move": 0.189,
-         "per_typical": -0.054
+         "per_typical": -0.054,
+         "beta_within_2se": false
         },
         "credit": {
          "beta": -0.342,
@@ -5655,7 +5902,8 @@
          "too_few": false,
          "se": 0.199,
          "typical_move": 0.196,
-         "per_typical": -0.067
+         "per_typical": -0.067,
+         "beta_within_2se": true
         }
        }
       },
@@ -5774,7 +6022,8 @@
          "too_few": false,
          "se": 0.37,
          "typical_move": 0.3,
-         "per_typical": -0.006
+         "per_typical": -0.006,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.119,
@@ -5783,7 +6032,8 @@
          "too_few": false,
          "se": 0.212,
          "typical_move": 1.267,
-         "per_typical": -0.15
+         "per_typical": -0.15,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.344,
@@ -5792,7 +6042,8 @@
          "too_few": false,
          "se": 0.531,
          "typical_move": 0.178,
-         "per_typical": -0.061
+         "per_typical": -0.061,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": -1.033,
@@ -5801,7 +6052,8 @@
          "too_few": false,
          "se": 0.465,
          "typical_move": 0.274,
-         "per_typical": -0.283
+         "per_typical": -0.283,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -5812,7 +6064,8 @@
          "too_few": false,
          "se": 0.162,
          "typical_move": 0.3,
-         "per_typical": 0.015
+         "per_typical": 0.015,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.055,
@@ -5821,7 +6074,8 @@
          "too_few": false,
          "se": 0.082,
          "typical_move": 1.031,
-         "per_typical": -0.057
+         "per_typical": -0.057,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.288,
@@ -5830,7 +6084,8 @@
          "too_few": false,
          "se": 0.223,
          "typical_move": 0.189,
-         "per_typical": -0.054
+         "per_typical": -0.054,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": -0.571,
@@ -5839,7 +6094,8 @@
          "too_few": false,
          "se": 0.307,
          "typical_move": 0.196,
-         "per_typical": -0.112
+         "per_typical": -0.112,
+         "beta_within_2se": true
         }
        }
       },
@@ -5958,7 +6214,8 @@
          "too_few": false,
          "se": 0.379,
          "typical_move": 0.3,
-         "per_typical": -0.096
+         "per_typical": -0.096,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.572,
@@ -5967,7 +6224,8 @@
          "too_few": false,
          "se": 0.056,
          "typical_move": 1.267,
-         "per_typical": 0.725
+         "per_typical": 0.725,
+         "beta_within_2se": false
         },
         "dollar": {
          "beta": 0.94,
@@ -5976,7 +6234,8 @@
          "too_few": false,
          "se": 0.455,
          "typical_move": 0.178,
-         "per_typical": 0.167
+         "per_typical": 0.167,
+         "beta_within_2se": false
         },
         "credit": {
          "beta": 0.635,
@@ -5985,7 +6244,8 @@
          "too_few": false,
          "se": 0.315,
          "typical_move": 0.274,
-         "per_typical": 0.174
+         "per_typical": 0.174,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -5996,7 +6256,8 @@
          "too_few": false,
          "se": 0.152,
          "typical_move": 0.3,
-         "per_typical": 0.004
+         "per_typical": 0.004,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.516,
@@ -6005,7 +6266,8 @@
          "too_few": false,
          "se": 0.028,
          "typical_move": 1.031,
-         "per_typical": 0.532
+         "per_typical": 0.532,
+         "beta_within_2se": false
         },
         "dollar": {
          "beta": 0.504,
@@ -6014,7 +6276,8 @@
          "too_few": false,
          "se": 0.222,
          "typical_move": 0.189,
-         "per_typical": 0.095
+         "per_typical": 0.095,
+         "beta_within_2se": false
         },
         "credit": {
          "beta": 0.606,
@@ -6023,7 +6286,8 @@
          "too_few": false,
          "se": 0.206,
          "typical_move": 0.196,
-         "per_typical": 0.119
+         "per_typical": 0.119,
+         "beta_within_2se": false
         }
        }
       },
@@ -6142,7 +6406,8 @@
          "too_few": false,
          "se": 0.158,
          "typical_move": 0.3,
-         "per_typical": -0.029
+         "per_typical": -0.029,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": -0.0,
@@ -6151,7 +6416,8 @@
          "too_few": false,
          "se": 0.057,
          "typical_move": 1.267,
-         "per_typical": -0.001
+         "per_typical": -0.001,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.033,
@@ -6160,7 +6426,8 @@
          "too_few": false,
          "se": 0.241,
          "typical_move": 0.178,
-         "per_typical": -0.006
+         "per_typical": -0.006,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 0.665,
@@ -6169,7 +6436,8 @@
          "too_few": false,
          "se": 0.177,
          "typical_move": 0.274,
-         "per_typical": 0.182
+         "per_typical": 0.182,
+         "beta_within_2se": false
         }
        },
        "w250": {
@@ -6180,7 +6448,8 @@
          "too_few": false,
          "se": 0.132,
          "typical_move": 0.3,
-         "per_typical": 0.042
+         "per_typical": 0.042,
+         "beta_within_2se": true
         },
         "oil": {
          "beta": 0.056,
@@ -6189,7 +6458,8 @@
          "too_few": false,
          "se": 0.037,
          "typical_move": 1.031,
-         "per_typical": 0.058
+         "per_typical": 0.058,
+         "beta_within_2se": true
         },
         "dollar": {
          "beta": -0.024,
@@ -6198,7 +6468,8 @@
          "too_few": false,
          "se": 0.158,
          "typical_move": 0.189,
-         "per_typical": -0.005
+         "per_typical": -0.005,
+         "beta_within_2se": true
         },
         "credit": {
          "beta": 0.723,
@@ -6207,7 +6478,8 @@
          "too_few": false,
          "se": 0.187,
          "typical_move": 0.196,
-         "per_typical": 0.142
+         "per_typical": 0.142,
+         "beta_within_2se": false
         }
        }
       },
@@ -7606,7 +7878,8 @@
      "drivers_today": "each driver's latest published daily change, in the unit its beta uses; `stale` means it is from an earlier day than the board",
      "closes_60": "the fund's close on each of sessions_60 (null where none)",
      "levels_1y": "the ratio's level on each of sessions_250 (null where an input has no close)",
-     "r2_negligible_below": "below this share of the variation in the fund's daily moves explained by this driver, the page draws the sensitivity in grey; a display threshold, not a test"
+     "beta_within_2se": "true when beta is within two HC1 standard errors of zero (|beta| < 2 se, from the unrounded values): this driver alone shows no detectable linear relation with the fund over the window, and the page draws the sensitivity in grey. Assumes independent days; with this many cells some will look real by chance, so it is a reading aid, not a test result. Null when beta is",
+     "r2_negligible_below": "below this share of the variation in the fund's daily moves explained by this driver, the page draws the sensitivity in grey; a display threshold, not a test. For industries/2 boards only: from industries/3 the page greys on beta_within_2se"
     },
     "missing": [
      {
