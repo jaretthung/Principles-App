@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { A11Y_TAGS } from "./a11y";
 import fixtures from "../../fixtures/briefs.json" with { type: "json" };
 import written from "../../fixtures/rendered-briefs.json" with { type: "json" };
 
@@ -11,7 +12,7 @@ const NOT_WRITTEN_YET = "2023-12-19";
 const text = (segs: { text: string }[]) => segs.map((x) => x.text).join("");
 
 async function expectNoA11yViolations(page: Page) {
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
@@ -89,6 +90,14 @@ test("the owner signs in with the emailed code, reads live briefs, and signs out
 
   await page.goto("/days");
   await expect(page.getByTestId("day-row")).toHaveCount(fixtures.briefs.length);
+  // The list reads SPY's row from the glance.
+  const listRow = (date: string) => page.getByTestId("day-row").filter({ has: page.locator(`a[href="/days/${date}"]`) });
+  await expect(listRow("2024-07-16").getByTestId("spy-move")).toContainText("−4.42%");
+  // The stand-in's list marks 2024-10-11 as SPY's record: the longest badge still fits a 320px screen.
+  const record = listRow("2024-10-11").getByTestId("spy-rarity");
+  await expect(record).toHaveAttribute("data-kind", "record");
+  await expect(record).toHaveText("Rarest on record");
+  await expectNoSidewaysScroll(page);
   await page.getByRole("link", { name: "Quiet", exact: true }).click();
   await expect(page).toHaveURL(/verdict=quiet/);
   await expect(page).toHaveTitle("Trading days | Market Close Analyst");

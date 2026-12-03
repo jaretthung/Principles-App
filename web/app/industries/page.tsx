@@ -6,7 +6,7 @@ import { readIndustries } from "@/lib/boards-read";
 import { longDate, num } from "@/lib/format";
 import {
   DRIVERS, GROUP_TEXT, LOW_R2, RETURN_HEAD, RETURN_KEYS, WINDOWS, WINDOW_TEXT, basisText, betaText, fieldText, grouped,
-  missingText, pctileText, queryHref, readQuery, retText, sensWords, unitWords, withUnit, type Fund, type IndustryBoard, type Query,
+  listedMissing, missingText, pctileText, queryHref, readQuery, retText, sensWords, unitWords, withUnit, type Fund, type IndustryBoard, type Query,
 } from "@/lib/industries";
 import { ScrollBox } from "@/components/ScrollBox";
 import { sentenceStart } from "@/lib/library";
@@ -179,8 +179,7 @@ export default async function IndustriesPage({ searchParams }: Props) {
   const [read, briefs] = await Promise.all([readIndustries(), listBriefs()]);
   const latest = briefs[0]?.date ?? null;
   return (
-    <div className="industries">
-      <p className="crumb"><Link href="/days">All trading days</Link></p>
+    <div className="industries wide">
       <h1>Industries and commodities</h1>
       {read.state !== "ok" ? (
         <p className="quiet-line" data-testid="industries-unavailable">Tonight’s board isn’t available.</p>
@@ -197,7 +196,7 @@ export default async function IndustriesPage({ searchParams }: Props) {
           <Ratios board={read.value.board} />
           <Returns board={read.value.board} q={q} />
           <Sensitivities board={read.value.board} q={q} />
-          {(read.value.board.missing ?? []).map((m) => (
+          {listedMissing(read.value.board).map((m) => (
             <p key={"ticker" in m ? m.ticker : m.ratio} className="quiet-line" data-testid="industries-missing">{missingText(m)}</p>
           ))}
         </>

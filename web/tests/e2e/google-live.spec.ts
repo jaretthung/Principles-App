@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { A11Y_TAGS } from "./a11y";
 
 // Google sign-in and invited readers, against `next start` in live mode and
 // tests/e2e/mock-supabase.mjs, whose /auth/v1/authorize stands in for
@@ -9,7 +10,7 @@ import AxeBuilder from "@axe-core/playwright";
 const CARD = "/days/2024-10-11?card=size-acn";
 
 async function expectNoA11yViolations(page: Page) {
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
@@ -125,7 +126,8 @@ test("the owner can sign in with Google too, and keeps calls", async ({ page }) 
   await page.goto(CARD);
   await google(page, "owner@example.com");
   await expect(page).toHaveURL(/\/days\/2024-10-11\?card=size-acn$/);
-  await expect(page.getByRole("link", { name: "Your calls" })).toBeVisible();
+  // In the nav (on a phone the open card covers the tab bar, so present rather than on screen).
+  await expect(page.getByRole("link", { name: "Your calls", includeHidden: true })).toHaveCount(1);
   await expect(page.getByTestId("reader-badge")).toHaveCount(0);
   const call = page.getByTestId("your-call");
   await expect(call.getByRole("button", { name: "Record my call" })).toBeVisible();

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { readLibrary } from "@/lib/boards-read";
@@ -29,8 +28,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
 
   if (lib.state !== "ok") {
     return (
-      <div className="library">
-        <p className="crumb"><Link href="/days">All trading days</Link></p>
+      <div className="library wide">
         <h1>Principles</h1>
         <p className="quiet-line" data-testid="library-unavailable">The principles library isn’t available right now.</p>
       </div>
@@ -46,9 +44,8 @@ export default async function PrinciplesPage({ searchParams }: Props) {
   const open: Claim | undefined = claimParam ? all.find((c) => c.v.id === claimParam && c.v.kind === "forward") : undefined;
 
   return (
-    <div className="library">
+    <div className="library wide">
       <PanelLinks />
-      <p className="crumb"><Link href="/days">All trading days</Link></p>
       <h1>Principles</h1>
       <p className="lede">
         Well-known market claims, each tested the same way: a condition known at a close, what should move, over
