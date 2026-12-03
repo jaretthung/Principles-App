@@ -5,17 +5,19 @@ import v4 from "../../fixtures/industries-v4.json" with { type: "json" };
 import { DRIVERS, WINDOWS } from "../../lib/industries";
 
 // The industries page on the build session's industries/4 board (fixtures/industries-v4.json, synthetic), served on
-// 3115 by MCA_INDUSTRIES_SAMPLE=v4. industries/4 keeps every field the page shows from /3, so the page draws it as
-// /3: grey on each figure's beta_within_2se, the Returns table's 60-close line and its How unusual view. Nothing
-// /4-only is read yet (the driver view will). Every count below is read from the fixture, per window and per driver:
-// no column is assumed to have a rate.
+// 3115 by MCA_INDUSTRIES_SAMPLE=v4. industries/4 keeps every field the page shows from /3, so the grid, the Returns
+// table and its How unusual view are drawn as on /3: grey on each figure's beta_within_2se. /4 adds the driver view
+// (driver_moves, per_typical, typical_text) and each ratio's year (levels_1y, read_as). Every count and order below is
+// read from the fixture, per window and per driver: no column is assumed to have a rate.
 const V4 = "http://localhost:3115";
 test.use({ baseURL: V4 });
 
-type SensCell = { beta: number | null; too_few?: boolean; beta_within_2se?: boolean | null };
+type SensCell = { beta: number | null; too_few?: boolean; beta_within_2se?: boolean | null; per_typical?: number | null };
 type Score = { n_history: number; n_as_extreme: number | null };
 const board = v4.industry_board[0]!.board as unknown as {
-  version: string; typical_text: string; closes_60_text: string;
+  version: string; typical_text: string; closes_60_text: string; read_as_note: string;
+  driver_moves: Record<(typeof DRIVERS)[number], { label: string }>;
+  ratios: { id: string; read_as?: string; levels_1y?: unknown[] }[];
   funds: { ticker: string; sens: Record<(typeof WINDOWS)[number], Record<string, SensCell | undefined>>; score: Record<"d1", Score> }[];
 };
 
@@ -58,13 +60,14 @@ for (const w of WINDOWS) {
   });
 }
 
-test("industries/4: How unusual and its sort as on /3; a different-length history listed last; nothing /4-only printed", async ({ page }) => {
+test("industries/4: How unusual and its sort as on /3; a different-length history listed last; per typical move only in the driver view", async ({ page }) => {
   await page.goto("/industries?view=unusual&sort=d1");
   const returns = page.getByTestId("returns");
   const table = returns.getByTestId("returns-table");
   await expect(table).toHaveAttribute("data-view", "unusual");
   await expect(table.locator("th[aria-sort=ascending]")).toHaveCount(1);
   // The funds whose 1-day count is over a history of another length than most: each is listed last in its group.
+  // This assumes at most one such fund per group, as in the fixture; two in one group would both sit at the end.
   const lengths = board.funds.map((f) => f.score.d1.n_history);
   const shared = [...new Set(lengths)].sort((a, b) => lengths.filter((x) => x === b).length - lengths.filter((x) => x === a).length)[0]!;
   const other = board.funds.filter((f) => f.score.d1.n_history !== shared).map((f) => f.ticker);
@@ -74,13 +77,105 @@ test("industries/4: How unusual and its sort as on /3; a different-length histor
     await expect(group.locator("tr[data-ticker]").last()).toHaveAttribute("data-ticker", t);
   }
   await expect(returns.getByTestId("other-length-note")).toBeVisible();
-  const body = await page.locator("main").innerText();
-  expect(body).not.toContain(board.typical_text.slice(0, 40));
-  expect(body).not.toContain(board.closes_60_text.slice(0, 40));
-  expect(body).not.toMatch(/typical move|per typical/i);
+  // Per typical move is the driver view's alone: the Returns table and the grid print none of it.
+  for (const id of ["returns", "sensitivities"]) {
+    const t = await page.getByTestId(id).innerText();
+    expect(t, id).not.toMatch(/typical move|per typical/i);
+    expect(t, id).not.toContain(board.typical_text.slice(0, 40));
+  }
+  expect(await page.locator("main").innerText()).not.toContain(board.closes_60_text.slice(0, 40));
   if (test.info().project.name === "ind4-desktop") {
     await expect(page.getByTestId("fund-spark").locator("svg path")).toHaveCount(board.funds.length);
   }
+  await noSideScroll(page);
+  await expectNoA11yViolations(page);
+});
+
+/** The driver view's three groups, worked out from the fixture: a figure that stands out by its sign, largest first. */
+function groupsOf(d: (typeof DRIVERS)[number], w: (typeof WINDOWS)[number]) {
+  const pt = (f: (typeof board.funds)[number]) => f.sens[w]?.[d]?.per_typical as number;
+  const clear = board.funds.filter((f) => { const s = f.sens[w]?.[d]; return !!s && !s.too_few && s.beta_within_2se === false; });
+  const rise = clear.filter((f) => pt(f) > 0).sort((a, b) => pt(b) - pt(a)).map((f) => f.ticker);
+  const fall = clear.filter((f) => pt(f) < 0).sort((a, b) => pt(a) - pt(b)).map((f) => f.ticker);
+  return { rise, fall, none: board.funds.length - rise.length - fall.length };
+}
+
+for (const d of DRIVERS) {
+  test(`industries/4, by driver, ${d}: its stored label, then the funds in three groups in both windows`, async ({ page }) => {
+    for (const w of WINDOWS) {
+      await page.goto(`/industries?driver=${d}${w === "w60" ? "&window=60" : ""}`);
+      const view = page.getByTestId("by-driver");
+      await expect(view).toHaveAttribute("data-driver", d);
+      await expect(view).toHaveAttribute("data-window", w);
+      await expect(view.getByTestId("driver-head")).toContainText(board.driver_moves[d].label);
+      const g = groupsOf(d, w);
+      for (const k of ["rise", "fall"] as const) {
+        const body = view.locator(`tbody[data-group=${k}]`);
+        expect(await body.locator("tr[data-ticker]").evaluateAll((r) => r.map((x) => x.getAttribute("data-ticker"))), `${d} ${w} ${k}`).toEqual(g[k]);
+        await expect(body.getByTestId("driver-empty")).toHaveCount(g[k].length === 0 ? 1 : 0);
+      }
+      // No link: closed until asked, its count in the summary.
+      const none = view.getByTestId("driver-none");
+      await expect(none.locator("summary")).toContainText(`: ${g.none} fund`);
+      await expect(none.locator("tbody[data-group=none] tr[data-ticker]").first()).toBeHidden();
+      await none.locator("summary").click();
+      await expect(none.locator("tbody[data-group=none] tr[data-ticker]")).toHaveCount(g.none);
+    }
+  });
+}
+
+test("industries/4, by driver: the pickers change the driver and the window in place, keeping the rest", async ({ page }) => {
+  await page.goto("/industries?view=rel");
+  const view = page.getByTestId("by-driver");
+  await expect(view.getByTestId("driver-how")).toContainText(board.typical_text);
+  await expect(view.getByTestId("driver-how").getByText(board.typical_text)).toBeHidden();
+  await page.locator("#driver-title").scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 120));
+  // A mark on the window: a full reload would lose it, a client navigation keeps it.
+  await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
+  const top = await page.locator("#driver-title").evaluate((h) => h.getBoundingClientRect().top);
+
+  await view.getByRole("navigation", { name: "Driver", exact: true }).getByRole("link", { name: "Oil" }).click();
+  await expect(page).toHaveURL(/\/industries\?view=rel&driver=oil#driver-title$/);
+  await expect(view).toHaveAttribute("data-driver", "oil");
+  await expect(view.getByRole("navigation", { name: "Driver", exact: true }).locator("[aria-current]")).toHaveText("Oil");
+  expect(Math.abs((await page.locator("#driver-title").evaluate((h) => h.getBoundingClientRect().top)) - top)).toBeLessThanOrEqual(2);
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
+
+  await view.getByRole("navigation", { name: "Window, by driver" }).getByRole("link", { name: /^Past 60/ }).click();
+  await expect(page).toHaveURL(/\/industries\?view=rel&window=60&driver=oil#driver-title$/);
+  await expect(view).toHaveAttribute("data-window", "w60");
+  // One window for the page: the grid follows.
+  await expect(page.getByTestId("sens-table")).toHaveAttribute("data-window", "w60");
+  await expect(page.getByTestId("returns-table")).toHaveAttribute("data-view", "rel");
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
+  await noSideScroll(page);
+  await expectNoA11yViolations(page);
+});
+
+test("industries/4: ratios, returns, by driver, all four drivers, each reached from the links under the heading", async ({ page }) => {
+  await page.goto("/industries");
+  const ids = await page.locator("main section[data-testid]").evaluateAll((s) => s.map((x) => x.getAttribute("data-testid")));
+  expect(ids).toEqual(["ratios", "returns", "by-driver", "sensitivities"]);
+  const nav = page.getByRole("navigation", { name: "On this page" });
+  await expect(nav.getByRole("link")).toHaveText(["Signal ratios", "Returns", "By driver", "All four drivers at once"]);
+  // One or two lines on any width, and not sticky.
+  const h = await nav.evaluate((n) => [n.getBoundingClientRect().height, parseFloat(getComputedStyle(n.querySelector("a")!).lineHeight) || 24]);
+  expect(h[0]!).toBeLessThanOrEqual(2 * Math.max(h[1]!, 24) + 4);
+  expect(await nav.evaluate((n) => getComputedStyle(n).position)).toBe("static");
+  await nav.getByRole("link", { name: "By driver" }).click();
+  await expect(page).toHaveURL(/#driver-title$/);
+  // The heading is in view and not under anything fixed at the top.
+  const top = await page.locator("#driver-title").evaluate((h2) => h2.getBoundingClientRect().top);
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(top).toBeLessThan(120);
+  await expect(page.getByRole("heading", { level: 2, name: "All four drivers at once" })).toBeVisible();
+  const withYear = board.ratios.filter((r) => Array.isArray(r.levels_1y));
+  await expect(page.getByTestId("ratio-year")).toHaveCount(withYear.length);
+  const read = page.getByTestId("ratio-read");
+  await expect(read).toHaveCount(board.ratios.filter((r) => r.read_as).length);
+  await read.first().locator("summary").click();
+  await expect(read.first()).toContainText(board.read_as_note);
   await noSideScroll(page);
   await expectNoA11yViolations(page);
 });

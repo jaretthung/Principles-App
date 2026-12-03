@@ -3,12 +3,14 @@ import Link from "next/link";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { readIndustries } from "@/lib/boards-read";
-import { longDate, num } from "@/lib/format";
+import { delta, longDate, num } from "@/lib/format";
 import {
   DRIVERS, GROUP_TEXT, LOW_R2, OVERLAP_TEXT, RETURN_HEAD, RETURN_KEYS, SCORED_KEYS, OTHER_LENGTH_TEXT, UNRANKED_TEXT, WINDOWS, basisText, betaText,
-  closesWords, columnHistory, fieldText, greyRule, grouped, hasCloses, hasScores, isScored, listedMissing, missingText, pctileText,
-  pricePath, queryHref, r2Percent, readQuery, sensState, sensWords, sessionsRange, shownQuery, unitParts, unitWords, unusualCell,
-  unusualNotes, unusualWords, windowN, windowText, withUnit, type Fund, type GreyRule, type IndustryBoard, type Query, type ReturnKey,
+  closesWords, columnHistory, driverGroups, driverTodayText, driverTypicalText, fieldText, greyRule, grouped, hasCloses, hasDriverView,
+  hasScores, isScored, levelsWords, listedMissing, missingText, pctileText,
+  pricePath, queryHref, r2Percent, readQuery, retText, sensState, sessionDay, sensWords, sessionsRange, shownQuery, unitParts, unitWords, unusualCell,
+  unusualNotes, unusualWords, windowN, windowText, withUnit, type Driver, type DriverRow, type Fund, type Ratio, type GreyRule, type IndustryBoard, type Query,
+  type ReturnKey,
 } from "@/lib/industries";
 import { ScrollBox } from "@/components/ScrollBox";
 import { sentenceStart } from "@/lib/library";
@@ -17,19 +19,35 @@ export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Industries and commodities" };
 }
 
-type Props = { searchParams: Promise<{ view?: string; sort?: string; window?: string }> };
+type Props = { searchParams: Promise<{ view?: string; sort?: string; window?: string; driver?: string }> };
 
 // A non-breaking hyphen: a narrow column must not split "10-" from "year".
 const DRIVER_HEAD: Record<string, string> = { y10: "10\u2011year yield", oil: "Oil", dollar: "Dollar", credit: "Credit" };
 
 /** A toggle made of links: it works without script and keeps its place in the URL. */
-function Toggle({ label, options }: { label: string; options: { href: string; text: string; on: boolean }[] }) {
+function Toggle({ label, options, wide }: { label: string; options: { href: string; text: string; on: boolean }[]; wide?: boolean }) {
   return (
-    <nav className="toggle" aria-label={label}>
+    <nav className={wide ? "toggle toggle--four" : "toggle"} aria-label={label}>
       {options.map((o) => (
         <Link key={o.href} href={o.href} scroll={false} className="toggle__opt" aria-current={o.on ? "true" : undefined}>{o.text}</Link>
       ))}
     </nav>
+  );
+}
+
+/** A ratio's past year of levels: a line on its own scale, and its first and last stored levels in words. */
+function RatioYear({ r, board }: { r: Ratio; board: IndustryBoard }) {
+  const words = levelsWords(r, board);
+  if (!words) return null;
+  const { d, last } = pricePath(r.levels_1y!, 160, 28);
+  return (
+    <div className="ratio__year" data-testid="ratio-year">
+      <svg className="spark" width="166" height="34" viewBox="-3 -3 166 34" aria-hidden="true" focusable="false">
+        <path d={d} />
+        {last && <circle cx={last.x} cy={last.y} r="2.5" />}
+      </svg>
+      <p className="ratio__year-words"><span className="visually-hidden">The ratio over the past year: </span>{words}</p>
+    </div>
   );
 }
 
@@ -48,6 +66,15 @@ function Ratios({ board }: { board: IndustryBoard }) {
             ) : null}
             <p className="ratio__pct">{pctileText(r)}</p>
             <p className="ratio__level">Level {num(r.level, 4)}, {board.units.level ?? "as of this snapshot"}</p>
+            <RatioYear r={r} board={board} />
+            {(r.read_as || r.also_moves_with) && (
+              <details className="ratio__read" data-testid="ratio-read">
+                <summary>How this is commonly read</summary>
+                {board.read_as_note && <p className="ratio__note">{board.read_as_note}</p>}
+                {r.read_as && <p>{r.read_as}</p>}
+                {r.also_moves_with && <p>{r.also_moves_with}</p>}
+              </details>
+            )}
           </li>
         ))}
       </ul>
@@ -280,7 +307,7 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
   }
   return (
     <section aria-labelledby="sens-title" data-testid="sensitivities">
-      <h2 id="sens-title" tabIndex={-1}>What each fund has moved with</h2>
+      <h2 id="sens-title" tabIndex={-1}>{sensTitle(board)}</h2>
       {/* Always shown, in every window and at every width: these are never causes. */}
       <p className="sens__label" data-testid="sens-label">{sentenceStart(board.label) ?? ""}.</p>
       <Toggle label="Window" options={WINDOWS.map((w) => ({
@@ -330,6 +357,133 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
   );
 }
 
+const DRIVER_GROUP_HEAD = {
+  rise: "Tended to rise with it",
+  fall: "Tended to fall with it",
+  none: "No detectable link over this window",
+} as const;
+
+/** One fund for one driver: its figure per typical move, the fitted figure and r² under it, its own day beside it. */
+function DriverFundRow({ r, board, d, n, rule }: { r: DriverRow; board: IndustryBoard; d: Driver; n: number | null; rule: GreyRule }) {
+  const s = r.sens;
+  const shown = r.state !== "few" && r.state !== "na" && s;
+  const own = shown && n !== null && s.n !== n;
+  const pt = s?.per_typical;
+  // At its stored three places: a small figure keeps its size ("+0.070%").
+  const ptText = typeof pt === "number" && Number.isFinite(pt) ? `${delta(pt, 3)}%` : "n/a";
+  const day = r.fund.ret?.d1;
+  return (
+    <tr data-ticker={r.fund.ticker}>
+      <NameCell f={r.fund} />
+      <td className="n sens" data-state={r.state}
+        data-sign={r.state === "clear" && typeof pt === "number" ? Math.sign(pt) : undefined}>
+        <span aria-hidden="true">
+          {r.state === "few" ? <span className="sens__few">too few (n = {num(s?.n, 0)})</span>
+            : r.state === "na" ? <span className="sens__few">not available</span> : (
+              <>{ptText}<span className="sens__r2">{betaText(s!.beta)}, r² {num(s!.r2, 2)}{own ? `, n = ${num(s!.n, 0)}` : ""}</span></>
+            )}
+        </span>
+        <span className="visually-hidden">
+          {shown ? `${ptText} on a typical day’s move. ` : ""}{sensWords(s, board.units[d] ?? "", r.state, rule)}
+        </span>
+      </td>
+      <td className="n driver__day" data-testid="driver-day">{retText(day, "abs", board.units)}</td>
+    </tr>
+  );
+}
+
+/** The driver view's table: one body per group, each under its heading, "None over this window" when empty. */
+function DriverTable({ label, board, d, n, rule, groups }: {
+  label: string; board: IndustryBoard; d: Driver; n: number | null; rule: GreyRule; groups: [keyof typeof DRIVER_GROUP_HEAD, DriverRow[]][];
+}) {
+  return (
+    <ScrollBox labelledBy={label}>
+      <table className="funds funds--sens funds--driver" data-testid="driver-table">
+        <thead>
+          <tr>
+            <th scope="col">Fund</th>
+            <th scope="col" className="n">Per typical move<span className="funds__unit">%</span></th>
+            <th scope="col" className="n">Fund’s day<span className="funds__unit">{sessionDay(board.asof)}, {board.units.ret ?? "%"}</span></th>
+          </tr>
+        </thead>
+        {groups.map(([g, rows]) => (
+          <tbody key={g} data-group={g}>
+            <tr className="funds__group"><th scope="colgroup" colSpan={3}>{DRIVER_GROUP_HEAD[g]}</th></tr>
+            {rows.length === 0 ? (
+              <tr><td colSpan={3} className="quiet-line" data-testid="driver-empty">None over this window.</td></tr>
+            ) : rows.map((r) => <DriverFundRow key={r.fund.ticker} r={r} board={board} d={d} n={n} rule={rule} />)}
+          </tbody>
+        ))}
+      </table>
+    </ScrollBox>
+  );
+}
+
+/**
+ * The funds for one driver (industries/4 only): the driver's latest change and its typical move, then every fund
+ * in three groups by the board's flag and the sign of its figure per typical move. Measured co-movement, not cause.
+ */
+function ByDriver({ board, q }: { board: IndustryBoard; q: Query }) {
+  const d = q.driver;
+  const m = board.driver_moves?.[d];
+  const rule = greyRule(board);
+  const n = windowN(board, q.window);
+  const odd: string[] = [];
+  const groups = driverGroups(board, d, q.window, (why) => odd.push(why));
+  if (odd.length > 0) console.warn(`[industries] by driver ${d} ${q.window}: ${odd.join("; ")}`);
+  return (
+    <section aria-labelledby="driver-title" data-testid="by-driver" data-driver={d} data-window={q.window}>
+      <h2 id="driver-title" tabIndex={-1}>By driver</h2>
+      <p className="sens__label">{sentenceStart(board.label) ?? ""}.</p>
+      <div className="driver__pickers">
+        <Toggle label="Driver" wide options={DRIVERS.map((x) => ({
+          href: queryHref(q, { driver: x }, "#driver-title"), text: DRIVER_HEAD[x] ?? x, on: d === x,
+        }))} />
+        <Toggle label="Window, by driver" options={WINDOWS.map((w) => ({
+          href: queryHref(q, { window: w }, "#driver-title"), text: windowText(board, w), on: q.window === w,
+        }))} />
+      </div>
+      <div className="driver__head" data-testid="driver-head">
+        <p className="driver__name">{m?.label ?? DRIVER_HEAD[d]}</p>
+        <p data-testid="driver-today">{driverTodayText(board, d)}</p>
+        <p data-testid="driver-typical">{driverTypicalText(board, d, q.window)}</p>
+      </div>
+      <p className="quiet-line driver__key" data-testid="driver-key">
+        Each fund’s figure is how much it has tended to move on a day the driver rose by a typical amount. Under it, the same fit
+        per unit ({board.units[d] ?? "unit not given"}) and r²: the share of the fund’s daily moves it accounts for.
+      </p>
+      {board.typical_text && (
+        <details className="sens__how" data-testid="driver-how">
+          <summary>How this is figured</summary>
+          <p>{board.typical_text}</p>
+        </details>
+      )}
+      <DriverTable label="driver-title" board={board} d={d} n={n} rule={rule} groups={[["rise", groups.rise], ["fall", groups.fall]]} />
+      <details className="driver__none" data-testid="driver-none">
+        <summary id="driver-none-title">{DRIVER_GROUP_HEAD.none}: {groups.none.length} fund{groups.none.length === 1 ? "" : "s"}</summary>
+        <DriverTable label="driver-none-title" board={board} d={d} n={n} rule={rule} groups={[["none", groups.none]]} />
+      </details>
+    </section>
+  );
+}
+
+const sensTitle = (b: IndustryBoard) => (hasDriverView(b) ? "All four drivers at once" : "What each fund has moved with");
+
+/** The page's sections, in order, as plain links to their headings: not sticky, one or two lines on a phone. */
+function SectionNav({ board }: { board: IndustryBoard }) {
+  const links = [
+    ["#ratios-title", "Signal ratios"],
+    ["#returns-title", "Returns"],
+    ...(hasDriverView(board) ? [["#driver-title", "By driver"]] : []),
+    ["#sens-title", sensTitle(board)],
+  ];
+  return (
+    <nav className="page-sections" aria-label="On this page" data-testid="page-sections">
+      <ul>{links.map(([href, text]) => <li key={href}><a href={href}>{text}</a></li>)}</ul>
+    </nav>
+  );
+}
+
 /** Returns, measured co-movement and signal ratios for every sector, industry and commodity fund. */
 export default async function IndustriesPage({ searchParams }: Props) {
   const asked = readQuery(await searchParams);
@@ -342,6 +496,7 @@ export default async function IndustriesPage({ searchParams }: Props) {
         <p className="quiet-line" data-testid="industries-unavailable">Tonight’s board isn’t available.</p>
       ) : (
         <>
+          <SectionNav board={read.value.board} />
           <div className="library__meta">
             <p data-testid="industries-asof">After the close on {longDate(read.value.date)}.</p>
             {latest && latest > read.value.date && (
@@ -352,6 +507,7 @@ export default async function IndustriesPage({ searchParams }: Props) {
           </div>
           <Ratios board={read.value.board} />
           <Returns board={read.value.board} q={shownQuery(asked, read.value.board)} />
+          {hasDriverView(read.value.board) && <ByDriver board={read.value.board} q={shownQuery(asked, read.value.board)} />}
           <Sensitivities board={read.value.board} q={shownQuery(asked, read.value.board)} />
           {listedMissing(read.value.board).map((m) => (
             <p key={"ticker" in m ? m.ticker : m.ratio} className="quiet-line" data-testid="industries-missing">{missingText(m)}</p>
