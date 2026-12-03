@@ -452,3 +452,20 @@ def _check_library(committed, fresh, briefs):
         if sa:
             assert (sa["p_value_vs_base"] is None) == (sa["p_value_reason"] is not None), e["id"]
         assert (e["expect_words"] is None) == (e["kind"] != "forward"), e["id"]
+
+
+def test_release_keys_raises_on_the_older_synthetic_packs():
+    """boards.release_keys raises NoReleaseKeys on these synthetic packs (their explainers are for a day before the
+    pack's events), and no served path passes them to it: a future caller on them meets this, not a silent [] (the
+    reviewer, 2026-12-03)."""
+    from mca import boards
+
+    raised = set()
+    for name in ("events-day-synthetic.json", "rendered-briefs-v5.json", "rendered-briefs-causes.json"):
+        for r in json.loads((FIXTURE.parent / name).read_text())["briefs"]:
+            try:
+                boards.release_keys(r["data_pack"])
+            except boards.NoReleaseKeys:
+                raised.add((name, r["date"]))
+    assert raised == {("events-day-synthetic.json", "2023-12-19"), ("rendered-briefs-v5.json", "2023-12-19"),
+                      ("rendered-briefs-causes.json", "2023-12-19")}

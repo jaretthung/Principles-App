@@ -525,8 +525,9 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
   nothing to test the hit rate against" (base rate 0).
 - Per entry, `expect_words`: the claimed side in words, for a chart of `move`: "higher", "lower", "XLY ahead of
   SPY", "XLY behind SPY"; null for tracker and slow entries. For every claim, relative ones included, `move` is the
-  target's change over the window, minus the benchmark's for over/under (in the claim's unit), and `hit` is
-  move > 0 for `expect` up and over, move < 0 for down and under.
+  target's change over the window, minus the benchmark's whenever the claim has one (over/under need one; up/down
+  may take one), in the claim's unit, and `hit` is move > 0 for `expect` up and over, move < 0 for down and under.
+  The words follow the benchmark: an up claim with a benchmark reads "<target> ahead of <benchmark>".
 - Per entry, `evidence: {history, since_added, label}`, from case counts only: history under 20 "too few cases",
   20–59 "thin history", 60 or more "long history"; since added 0 "not yet tested since added", 1–19 "few cases since
   added", 20 or more "tested since added"; `label` joins the two with ", ". Null for tracker and slow entries.
