@@ -61,6 +61,7 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "STALE_MISSING_OUT", tmp_path / "briefs-glance-stale-missing.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_OUT", tmp_path / "library-links-synthetic.json")
     monkeypatch.setattr(mod, "LIBRARY_LINKS_ERROR_OUT", tmp_path / "library-links-error-synthetic.json")
+    monkeypatch.setattr(mod, "LIBRARY_LINKS_SIDES_OUT", tmp_path / "library-links-sides-synthetic.json")
     monkeypatch.setattr(mod, "EVENTS_DAY_OUT", tmp_path / "events-day-synthetic.json")
     monkeypatch.setattr(mod, "EVENTS_LIBRARY_OUT", tmp_path / "events-day-library-synthetic.json")
     monkeypatch.setattr(mod, "CAUSES_OUT", tmp_path / "rendered-briefs-causes.json")
@@ -88,6 +89,9 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
                          json.loads((tmp_path / "library-links-synthetic.json").read_text()))
     _check_library_links_error(json.loads((FIXTURE.parent / "library-links-error-synthetic.json").read_text()),
                                json.loads((tmp_path / "library-links-error-synthetic.json").read_text()),
+                               json.loads((FIXTURE.parent / "library-links-synthetic.json").read_text()))
+    _check_library_links_sides(json.loads((FIXTURE.parent / "library-links-sides-synthetic.json").read_text()),
+                               json.loads((tmp_path / "library-links-sides-synthetic.json").read_text()),
                                json.loads((FIXTURE.parent / "library-links-synthetic.json").read_text()))
     _check_events_day(json.loads((FIXTURE.parent / "events-day-synthetic.json").read_text()),
                       json.loads((tmp_path / "events-day-synthetic.json").read_text()))
@@ -275,6 +279,30 @@ def _check_library_links_error(committed, fresh, links):
     assert (b["card_links"], b["card_links_error"], b["release_links"], b["release_links_error"]) == (
         None, "AttributeError", None, "KeyError")
     assert b["entries"] == links["library_board"]["entries"]
+
+
+def _check_library_links_sides(committed, fresh, links):
+    """web/fixtures/library-links-sides-synthetic.json: current, and the page's one end-to-end case of sides_differ
+    (the planner, 2026-12-03): the pack's core CPI size and the stored first prints' on opposite sides of the CPI
+    claims' threshold, so they fire today, with sides_differ true on their release links and readings, and the
+    reader sentence on the board. Where it differs from library-links-synthetic.json is the CPI claims only."""
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, ("web/fixtures/library-links-sides-synthetic.json is stale; run web/scripts/make_fixtures.py: "
+                       f"{diffs[:10]}")
+    b, plain = committed["library_board"], links["library_board"]
+    cpi = {x["claim"]: x for x in b["release_links"] if x["key"] == "CPI"}
+    assert set(cpi) == {"cpi_hot_2y_up", "cpi_hot_spx_down"}
+    assert all(x["fired"] and x["sides_differ"] and x["reason"] is None for x in cpi.values())
+    assert not any(x["sides_differ"] for x in plain["release_links"])
+    for eid in cpi:
+        (t,) = [t for t in next(e for e in b["entries"] if e["id"] == eid)["today_reading"]
+                if t["series"] == "surprise:CPILFESL"]
+        assert (t["source"], t["sides_differ"], t["label"]) == ("pack", True, "Core CPI, m/m surprise")
+        assert t["value"] >= 1 > t["board_value"]
+        assert eid in b["triggered"] and eid not in plain["triggered"]
+    assert b["today_size_text"] and "sides_differ" not in b["today_size_text"]
+    same = {e["id"]: e for e in plain["entries"]}
+    assert [e["id"] for e in b["entries"] if e != same[e["id"]]] == ["cpi_hot_2y_up", "cpi_hot_spx_down"]
 
 
 def _check_events_library(committed, fresh, events_day):

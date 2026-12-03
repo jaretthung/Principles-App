@@ -111,6 +111,12 @@ TODAY_SIZE_NOTE = ("Today's surprise sizes are the day's pack's (its surprise ta
                    "a condition whose two readings fall on opposite sides of its threshold, where today's firing and "
                    "today's place in the case list can disagree. A reading with no source was decided by the stored "
                    "first prints.")
+# The same rule for a reader, printed once by the page where a sides_differ reading shows (the planner, 2026-12-03):
+# today_size_note is for code and names keys a reader never sees.
+TODAY_SIZE_TEXT = ("Today's surprise size is the day's own release figure, read on the release day; a principle's case "
+                   "history sizes every release from the stored first prints. Where the two fall on different sides of "
+                   "a principle's threshold, today's figure decides whether it fired today, and its place in the case "
+                   "history can say otherwise.")
 _ID = re.compile(r"^[a-z0-9_]+$")
 
 
@@ -312,6 +318,29 @@ def size_pairs(today_sizes: dict, first_prints, day) -> list[str]:
         gap = "" if it.get("size") is None or own is None else f", gap {own - float(it['size']):+.2f}"
         out.append(f"surprise {sid}: pack {it.get('size')}, stored first prints {own}{gap}")
     return out
+
+
+def reading_label(series: str) -> str:
+    """A condition series in a reader's words, for a today_reading row (the planner, 2026-12-03): "Core CPI, m/m
+    surprise", "VIX, 1-day change", "USO, 20-session return", "VIX". Two conditions of one claim never share one."""
+    kind, _, arg = series.partition(":")
+    if kind == "surprise":
+        return f"{surprises_title(arg)} surprise"
+    m = re.match(r"^(return|ratio_chg|macro_chg)_(\d+)d(_bp)?$", kind)
+    if m:
+        n = m.group(2)
+        if m.group(1) == "return":
+            return f"{arg}, {n}-session return"
+        what = f"{arg} ratio" if m.group(1) == "ratio_chg" else series_label(f"macro:{arg}")
+        return _cap(f"{what}, {n}-session change")
+    if kind == "feature" and arg in FEATURE_WORDS:
+        what, _u, n = FEATURE_WORDS[arg]
+        return _cap(what if n is None else f"{what}, {'1-day' if n == 1 else f'{n}-session'} change")
+    return _cap(series_label(series))
+
+
+def _cap(s: str) -> str:
+    return s[:1].upper() + s[1:]
 
 
 def surprises_title(sid: str) -> str:
@@ -775,7 +804,7 @@ def _today_condition(c: history_test.Cases, cond: dict, last: pd.Timestamp, firs
     s = c.res.series(cond["series"]).reindex(c.panel.dates)
     val = s.iloc[-1]
     own = None if pd.isna(val) else round(float(val), 6)
-    out = {"series": cond["series"], "value": own,
+    out = {"series": cond["series"], "label": reading_label(cond["series"]), "value": own,
            "reason": None if own is not None else _today_reason(cond["series"], last, first_prints,
                                                                 c.panel.dates[-2] if len(c.panel.dates) > 1 else None),
            "carried_from": _carried_from(c.panel, cond["series"]) if own is not None else None}
@@ -1265,7 +1294,7 @@ def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labe
             "evidence_rubric": {"history": EVIDENCE_HISTORY, "since_added": EVIDENCE_SINCE, "joiner": EVIDENCE_JOINER,
                                 "text": EVIDENCE_TEXT, "watch_text": WATCH_TEXT},
             "interval_note": INTERVAL_NOTE, "base_rate_note": BASE_RATE_NOTE,
-            "links_note": LINKS_NOTE, "today_size_note": TODAY_SIZE_NOTE,
+            "links_note": LINKS_NOTE, "today_size_note": TODAY_SIZE_NOTE, "today_size_text": TODAY_SIZE_TEXT,
             **_links("card_links", lambda: card_links(cards, linked, live, names)),
             **_links("release_links", lambda: release_links(releases, linked, cur, live), release_error)}
 

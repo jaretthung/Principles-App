@@ -64,9 +64,9 @@ test.describe("principles", () => {
     const row = page.locator("[data-testid=claim-row][data-claim=cpi_hot_2y_up]");
     // The first label on the page carries the link to what the labels mean.
     await expect(row.getByTestId("claim-notes")).toHaveText("thin history, few cases since added (what the labels mean)");
-    await expect(row.getByTestId("track-history")).toContainText("History 17 of 33 · 52% · base 44% of 140 days");
+    await expect(row.getByTestId("track-history")).toContainText("History 21 of 33 · 64% · base 52% of 140 days");
     await expect(row.getByTestId("track-history-said")).toHaveText(
-      "History: held in 17 of 33 cases, 52%; 50% range 46 to 57%, 95% range 35 to 68%. Base rate 44% of 140 days.");
+      "History: held in 21 of 33 cases, 64%; 50% range 58 to 69%, 95% range 47 to 78%. Base rate 52% of 140 days.");
     // Too few since added: no marks, no hits counted.
     await expect(row.getByTestId("track-since")).toContainText("Since added 6 cases, too few for a rate");
     await expect(row.getByTestId("track-since").locator("[data-mark]")).toHaveCount(0);
@@ -120,7 +120,7 @@ test.describe("principles", () => {
     await expect(panel.getByTestId("chain")).toContainText("If prices rose faster than expected (a hotter reading):");
     await expect(panel.getByTestId("chain").locator("li").nth(1)).toContainText("DGS2 up");
     // c. The count sentence and the notes, each printed once; p only beside the multiple-testing note.
-    await expect(panel.getByTestId("count-sentence")).toHaveText("17 of 33 cases went the expected way (52%). Base rate: 44% of 140 all CPI release days.");
+    await expect(panel.getByTestId("count-sentence")).toHaveText("21 of 33 cases went the expected way (64%). Base rate: 52% of 140 all CPI release days.");
     await expect(page.getByTestId("interval-note")).toHaveCount(1);
     await expect(page.getByTestId("base-rate-note")).toHaveCount(1);
     await expect(panel.getByTestId("multiple-testing")).toContainText("21 claims are tested here");

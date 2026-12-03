@@ -105,11 +105,13 @@ def released_today(fps: dict[str, pd.DataFrame], p: Panel, sid: str, value: floa
         {"observed": [day - pd.Timedelta(days=5)], "released": [day], "value": [value]})], ignore_index=True)})
 
 
+# links_example(sides_differ=True): the pack's size for the day's core CPI print, in typical surprises.
+SIDES_CPI_SIZE = 1.5
 # links_example's stand-in for a pack's display.names (made up for the synthetic cards).
-LINK_NAMES = {"XLE": "Energy Select Sector (synthetic)", "GLD": "Gold trust (synthetic)"}
+LINK_NAMES = {"USO": "Oil fund (synthetic)", "GLD": "Gold trust (synthetic)"}
 
 
-def links_example(link_errors: bool = False) -> dict:
+def links_example(link_errors: bool = False, sides_differ: bool = False) -> dict:
     """A library/2 board with every kind of link, for the tests and web/fixtures/library-links-synthetic.json. At the
     last close: initial claims are released far above trend (claims_up_2y_down fires), core CPI a little above its
     trend (the CPI claims do not fire, with the size as the reason), and USO jumps 20% (the oil claims fire: XLE is a
@@ -120,7 +122,11 @@ def links_example(link_errors: bool = False) -> dict:
     built: a card list the board cannot read (AttributeError) and release keys that could not be read (KeyError),
     so both lists are null with their error; `cards` and `releases` are then None.
 
-    `names` stands in for the pack's display.names: XLE and GLD are named, SPY and USO are not, so a card_links row
+    `sides_differ` (web/fixtures/library-links-sides-synthetic.json): the same day with the pack's core CPI size
+    (SIDES_CPI_SIZE) passed as today's: above the CPI claims' threshold of 1, while the stored first prints size the
+    print below it, so both CPI claims fire today with sides_differ true on their release links and readings.
+
+    `names` stands in for the pack's display.names: USO and GLD are named, SPY and XLE are not, so a card_links row
     shows both a stored name and the ticker in its place."""
     p = sample_panel()
     fps = sample_first_prints(p)
@@ -140,6 +146,8 @@ def links_example(link_errors: bool = False) -> dict:
     if link_errors:
         return {"stored": stored, "cards": None, "releases": None, "names": None,
                 "board": library.board(entries, p, "s" * 64, fps, stored=stored, cards=[None], release_error="KeyError")}
+    today = ({"CPILFESL": {"series": "CPILFESL", "released": str(day.date()), "size": SIDES_CPI_SIZE,
+                           "n_history": 40, "typical": 0.09}} if sides_differ else None)
     return {"stored": stored, "cards": cards, "releases": releases, "names": LINK_NAMES,
             "board": library.board(entries, p, "s" * 64, fps, stored=stored, cards=cards, releases=releases,
-                                   names=LINK_NAMES)}
+                                   names=LINK_NAMES, today_sizes=today)}

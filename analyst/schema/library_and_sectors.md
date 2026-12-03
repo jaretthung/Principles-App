@@ -578,7 +578,9 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
     opposite sides of the condition's threshold). `value` decides `triggered_today`, `release_links` (their `fired`,
     the number in their `reason`, and their own `sides_differ`) and card_links' `opened` for today's firing; the case
     lists and `since_added` stay on the stored first prints, so with `sides_differ` today's firing and today's place in
-    the case list can disagree (`today_size_note` says so on the board). A release with a print but no size reads
+    the case list can disagree (`today_size_note` says so on the board, for code; `today_size_text` is the same rule
+    in a reader's words, with no key names, for the page to print once where a `sides_differ` reading shows). A
+    release with a print but no size reads
     "<release>: the surprise has no size (<surprises.size_reason>)": "N earlier releases, 12 needed", or "most earlier
     releases came in exactly as expected, so there is no typical surprise to measure this one against" (and, where the
     two readings disagree on whether it has a size, "the stored first prints and the day's surprise table disagree on
@@ -587,6 +589,15 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
     "boards <day> surprise <SID>: pack X, stored first prints Y, gap ±Z". A library/2 board written before this (no
     `today_size_note`, no `source` on its readings) was decided by the stored first prints: absent means "stored
     first prints".
+  - Every `today_reading` row has `label`, its series in a reader's words (library.reading_label): "Core CPI, m/m
+    surprise", "VIX, 1-day change", "USO, 20-session return", "VIX"; never the raw id, and two readings of one claim
+    never share one. A board written before 2026-12-03 has no label.
+- `web/fixtures/library-links-sides-synthetic.json` (`links_example(sides_differ=True)`): the links day with the
+  pack's core CPI size (1.5 typical surprises) passed as today's, above the CPI claims' threshold while the stored
+  first prints size the same print below it, so both CPI claims fire today with `sides_differ` true on their release
+  links and core CPI readings: the page's one end-to-end case of the sentence. Only the CPI claims differ from
+  library-links-synthetic.json. In the links fixtures, USO and GLD carry made-up display names and SPY and XLE none,
+  so `card_links[].name` shows both a stored name and the ticker in its place.
 - Fixtures: `web/fixtures/library.json` (the real-data sample; its pack has no cards and no in-window release, so both
   lists are []) and `web/fixtures/library-links-synthetic.json` (`mca.library_sample.links_example()`, made-up
   cards and prints, `synthetic: true`), which carries fired and not-fired target links, a condition link, and fired

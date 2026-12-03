@@ -603,6 +603,7 @@
     "today_reading": [
      {
       "series": "surprise:CPILFESL",
+      "label": "Core CPI, m/m surprise",
       "value": 0.55,
       "reason": null,
       "carried_from": null,
@@ -1271,6 +1272,7 @@
     "today_reading": [
      {
       "series": "surprise:CPILFESL",
+      "label": "Core CPI, m/m surprise",
       "value": 0.55,
       "reason": null,
       "carried_from": null,
@@ -1939,6 +1941,7 @@
     "today_reading": [
      {
       "series": "surprise:PAYEMS",
+      "label": "Payrolls, monthly change surprise",
       "value": null,
       "reason": "no release today",
       "carried_from": null,
@@ -2607,6 +2610,7 @@
     "today_reading": [
      {
       "series": "surprise:PAYEMS",
+      "label": "Payrolls, monthly change surprise",
       "value": null,
       "reason": "no release today",
       "carried_from": null,
@@ -3339,6 +3343,7 @@
     "today_reading": [
      {
       "series": "surprise:ICSA",
+      "label": "Initial jobless claims surprise",
       "value": 22.31,
       "reason": null,
       "carried_from": null,
@@ -4001,6 +4006,7 @@
     "today_reading": [
      {
       "series": "surprise:RSAFS",
+      "label": "Retail sales, m/m surprise",
       "value": null,
       "reason": "no release today",
       "carried_from": null,
@@ -4591,6 +4597,7 @@
     "today_reading": [
      {
       "series": "macro_chg_20d_bp:DFII10",
+      "label": "10-year real yield (TIPS), 20-session change",
       "value": 11.54826,
       "reason": null,
       "carried_from": null
@@ -5178,6 +5185,7 @@
     "today_reading": [
      {
       "series": "macro_chg_20d_bp:DFII10",
+      "label": "10-year real yield (TIPS), 20-session change",
       "value": 11.54826,
       "reason": null,
       "carried_from": null
@@ -5653,6 +5661,7 @@
     "today_reading": [
      {
       "series": "return_20d:UUP",
+      "label": "UUP, 20-session return",
       "value": 0.008447,
       "reason": null,
       "carried_from": null
@@ -6135,6 +6144,7 @@
     "today_reading": [
      {
       "series": "return_20d:UUP",
+      "label": "UUP, 20-session return",
       "value": 0.008447,
       "reason": null,
       "carried_from": null
@@ -6839,6 +6849,7 @@
     "today_reading": [
      {
       "series": "return_20d:USO",
+      "label": "USO, 20-session return",
       "value": 0.198367,
       "reason": null,
       "carried_from": null
@@ -7543,6 +7554,7 @@
     "today_reading": [
      {
       "series": "return_20d:USO",
+      "label": "USO, 20-session return",
       "value": 0.198367,
       "reason": null,
       "carried_from": null
@@ -8247,6 +8259,7 @@
     "today_reading": [
      {
       "series": "return_20d:USO",
+      "label": "USO, 20-session return",
       "value": 0.198367,
       "reason": null,
       "carried_from": null
@@ -8635,6 +8648,7 @@
     "today_reading": [
      {
       "series": "feature:curve_chg_20d_bp",
+      "label": "The 2s10s curve (10-year minus 2-year), 20-session change",
       "value": 0.245461,
       "reason": null,
       "carried_from": null
@@ -9137,6 +9151,7 @@
     "today_reading": [
      {
       "series": "ratio_chg_20d:HYG/IEF",
+      "label": "HYG/IEF ratio, 20-session change",
       "value": -0.017162,
       "reason": null,
       "carried_from": null
@@ -9573,6 +9588,7 @@
     "today_reading": [
      {
       "series": "feature:y10_chg_20d_bp",
+      "label": "The 10-year Treasury yield, 20-session change",
       "value": 0.0,
       "reason": null,
       "carried_from": null
@@ -10009,6 +10025,7 @@
     "today_reading": [
      {
       "series": "feature:y10_chg_20d_bp",
+      "label": "The 10-year Treasury yield, 20-session change",
       "value": 0.0,
       "reason": null,
       "carried_from": null
@@ -10911,6 +10928,7 @@
     "today_reading": [
      {
       "series": "ratio_chg_20d:CPER/GLD",
+      "label": "CPER/GLD ratio, 20-session change",
       "value": -0.038556,
       "reason": null,
       "carried_from": null
@@ -11306,12 +11324,14 @@
     "today_reading": [
      {
       "series": "macro:VIXCLS",
+      "label": "VIX",
       "value": 44.429949,
       "reason": null,
       "carried_from": null
      },
      {
       "series": "feature:vix_chg_1d",
+      "label": "VIX, 1-day change",
       "value": 0.058989,
       "reason": null,
       "carried_from": null
@@ -11680,12 +11700,14 @@
     "today_reading": [
      {
       "series": "macro:VIXCLS",
+      "label": "VIX",
       "value": 44.429949,
       "reason": null,
       "carried_from": null
      },
      {
       "series": "feature:vix_chg_1d",
+      "label": "VIX, 1-day change",
       "value": 0.058989,
       "reason": null,
       "carried_from": null
@@ -12273,6 +12295,7 @@
     "today_reading": [
      {
       "series": "ratio_chg_20d:XLY/XLP",
+      "label": "XLY/XLP ratio, 20-session change",
       "value": -0.028854,
       "reason": null,
       "carried_from": null
@@ -12911,6 +12934,7 @@
     "today_reading": [
      {
       "series": "ratio_chg_20d:SMH/SPY",
+      "label": "SMH/SPY ratio, 20-session change",
       "value": 0.004352,
       "reason": null,
       "carried_from": null
@@ -13723,6 +13747,7 @@
   "base_rate_note": "Base rate: in the same sample as the hit rate, the share of days on which the target moved the claimed way over a window of the same length and start as a case, whether or not the claim fired. The days are those its base label names (every release day for a surprise claim, else every session on which each condition series has a value) whose window has closed with a known outcome: up to the day the claim was added for history, after it for since added. These windows overlap one another, so the base rate is given without a range.",
   "links_note": "card_links ties a card to a principle only through the card's own ticker: the claim's target (via target) or a fund its condition reads (via condition). A release belongs to the day, not to a card, so the principles a release tests are in release_links, keyed by the release's event_key, never in card_links.",
   "today_size_note": "Today's surprise sizes are the day's pack's (its surprise table, read on the release day): they decide triggered_today and release_links. The case lists and since_added size every release from the stored first prints; today_reading keeps that reading too (board_value), and sides_differ marks a condition whose two readings fall on opposite sides of its threshold, where today's firing and today's place in the case list can disagree. A reading with no source was decided by the stored first prints.",
+  "today_size_text": "Today's surprise size is the day's own release figure, read on the release day; a principle's case history sizes every release from the stored first prints. Where the two fall on different sides of a principle's threshold, today's figure decides whether it fired today, and its place in the case history can say otherwise.",
   "card_links": null,
   "card_links_error": "AttributeError",
   "release_links": null,

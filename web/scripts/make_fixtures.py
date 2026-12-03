@@ -46,6 +46,9 @@ LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library.json"
 LIBRARY_LINKS_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library-links-synthetic.json"
 # The same board when neither link list could be built: both null, each with its error (the planner, 2026-12-03).
 LIBRARY_LINKS_ERROR_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library-links-error-synthetic.json"
+# The same day when the pack's core CPI size and the stored first prints' fall on opposite sides of the CPI claims'
+# threshold: sides_differ true on their release links and readings (the planner, 2026-12-03).
+LIBRARY_LINKS_SIDES_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library-links-sides-synthetic.json"
 # One served day (a rendered-briefs-v5.json row) for the page's events band: surprises with every case the band
 # draws, the day's surprise history, and a /5 brief whose consensus differs from the proxy (the planner, 2026-12-03).
 EVENTS_DAY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "events-day-synthetic.json"
@@ -115,21 +118,28 @@ def library_example(latest: dict) -> dict:
                                                               "computed_at": f"{latest['date']}T22:41:07Z"}]}
 
 
-def library_links_example(link_errors: bool = False) -> dict:
+def library_links_example(link_errors: bool = False, sides_differ: bool = False) -> dict:
     """mca.library_sample.links_example's board: card_links of both kinds (a target fired today, a target whose window
     opened sessions earlier, condition links) and release_links fired and not fired, with the reason. With
     `link_errors`, the same board when neither list could be built (both null, with their errors)."""
-    from mca.library_sample import links_example
+    from mca.library_sample import SIDES_CPI_SIZE, links_example
 
-    ex = links_example(link_errors)
+    ex = links_example(link_errors, sides_differ)
     note = ("Synthetic market and made-up cards (synthetic-spy, -xle, -uso, -gld) and releases, built by "
             "mca.library_sample.links_example for the page's link tests. A card_links row's name stands in for the "
-            "pack's display name: XLE and GLD carry made-up names, SPY and USO have none and show the ticker. Not "
+            "pack's display name: USO and GLD carry made-up names, SPY and XLE have none and show the ticker. Not "
             "tied to any brief; nothing here describes real markets.")
     if link_errors:
         note = ("Synthetic, built by mca.library_sample.links_example(link_errors=True): the same board as "
                 "library-links-synthetic.json when neither link list could be built: card_links and release_links "
                 "are null, each with its error (the exception's type). Nothing here describes real markets.")
+    if sides_differ:
+        note = ("Synthetic, built by mca.library_sample.links_example(sides_differ=True): the same board as "
+                f"library-links-synthetic.json with the pack's core CPI size ({SIDES_CPI_SIZE:g} typical surprises) "
+                "passed as today's. It is above the CPI claims' threshold of 1 while the stored first prints size "
+                "the same print below it, so both CPI claims fire today with sides_differ true on their release "
+                "links and on their core CPI reading, and the page prints today_size_text. Nothing here describes "
+                "real markets.")
     return {"synthetic": True, "note": note, "cards": ex["cards"], "releases": ex["releases"],
             "library_board": ex["board"]}
 
@@ -362,6 +372,8 @@ def main() -> None:
                                  + "\n")
     LIBRARY_LINKS_ERROR_OUT.write_text(json.dumps(library_links_example(link_errors=True), indent=1, ensure_ascii=False,
                                                   allow_nan=False) + "\n")
+    LIBRARY_LINKS_SIDES_OUT.write_text(json.dumps(library_links_example(sides_differ=True), indent=1,
+                                                  ensure_ascii=False, allow_nan=False) + "\n")
     events_day = events_day_fixture()
     EVENTS_DAY_OUT.write_text(json.dumps(events_day, indent=1, ensure_ascii=False) + "\n")
     EVENTS_LIBRARY_OUT.write_text(json.dumps(events_day_library(events_day["briefs"][0]), indent=1, ensure_ascii=False,

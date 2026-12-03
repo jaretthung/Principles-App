@@ -37,7 +37,7 @@ def _row(b, eid):
 # ---------------------------------------------------------------- library/1 is unchanged
 
 V2_BOARD = {"evidence_rubric", "interval_note", "base_rate_note", "links_note", "card_links", "card_links_error",
-            "release_links", "release_links_error", "today_size_note"}
+            "release_links", "release_links_error", "today_size_note", "today_size_text"}
 V2_TODAY_SURPRISE = {"source", "board_value", "sides_differ"}     # on a surprise condition's today_reading
 V2_FORWARD = {"history", "evidence", "funds", "expect_words"}
 V2_WATCH = {"evidence", "funds", "expect_words"}
@@ -60,6 +60,7 @@ def test_every_library_1_number_is_unchanged(world):
         for k in new:
             del r[k]
         for t in r.get("today_reading") or []:
+            assert t.pop("label") == library.reading_label(t["series"])
             if t["series"].startswith("surprise:"):
                 assert V2_TODAY_SURPRISE <= set(t)
                 for k in V2_TODAY_SURPRISE:
@@ -579,8 +580,8 @@ def test_link_rows_carry_stored_names(links):
     assert {x["key"]: x["name"] for x in b["release_links"]} == {"JOBLESS_CLAIMS": "Weekly jobless claims",
                                                                  "CPI": "Consumer prices (CPI)"}
     names = {x["key"]: x["name"] for x in b["card_links"]}
-    assert names["XLE"] == "Energy Select Sector (synthetic)" and names["GLD"] == "Gold trust (synthetic)"
-    assert names["USO"] == "USO"           # no display name: the ticker
+    assert names["USO"] == "Oil fund (synthetic)" and names["GLD"] == "Gold trust (synthetic)"
+    assert names["XLE"] == "XLE"           # no display name: the ticker
     assert set(names) == {"XLE", "GLD", "USO"}
 
 
@@ -613,3 +614,31 @@ def test_the_rates_noise_moves_only_the_2_year_yield():
     for c in a.macro.columns.drop(["DGS2", "T10Y2Y"]):
         assert a.macro[c].equals(b.macro[c]), c
     assert a.close.equals(b.close)
+
+
+def test_every_reading_has_a_reader_label(world):
+    """A today_reading row's label is the reader's name for its series, never the raw id, and two readings of one
+    claim never share one (the planner, 2026-12-03)."""
+    p, fps, entries, stored = world
+    b = library.board(entries, p, "a" * 64, fps, stored=stored)
+    seen = 0
+    for r in b["entries"]:
+        labels = [t["label"] for t in r.get("today_reading") or []]
+        assert len(set(labels)) == len(labels), r["id"]
+        for t in r.get("today_reading") or []:
+            assert t["label"] != t["series"] and ":" not in t["label"], t
+            seen += 1
+    assert seen > 20
+    assert library.reading_label("surprise:CPILFESL") == "Core CPI, m/m surprise"
+    assert library.reading_label("feature:vix_chg_1d") == "VIX, 1-day change"
+    assert {library.reading_label(c["series"]) for e in library.current(entries) if e["id"] == "vix_spike_rebound_5"
+            for c in e["test_spec"]["conditions"]} == {"VIX", "VIX, 1-day change"}
+
+
+def test_the_board_says_the_today_size_rule_to_a_reader(world):
+    """today_size_note is for code; today_size_text is the page's sentence for the same rule, with no key in it."""
+    p, fps, entries, stored = world
+    b = library.board(entries, p, "a" * 64, fps, stored=stored)
+    assert b["today_size_text"] == library.TODAY_SIZE_TEXT
+    keys = ("triggered_today", "release_links", "since_added", "board_value", "sides_differ", "today_reading", "_")
+    assert not any(k in b["today_size_text"] for k in keys)
