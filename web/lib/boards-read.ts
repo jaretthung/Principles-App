@@ -15,6 +15,7 @@ import "server-only";
 import { requireReader } from "./auth";
 import { readConfig } from "./config";
 import { packHashesFor } from "./briefs";
+import { releaseLinksView, type ReleaseLinksView } from "./release-links";
 import {
   BOARD_COLUMNS, LIBRARY_VERSION_COLUMNS, libraryBoardProblem, pickBoard, versionOk, type BoardRow, type LibraryBoard, type LibraryVersion,
 } from "./library";
@@ -127,4 +128,15 @@ export async function readLibrary(olderFor?: string): Promise<Read<Library>> {
 export async function readIndustries(): Promise<Read<BoardRow<IndustryBoard>>> {
   await requireReader();
   return guarded("industry_board", () => latestBoard<IndustryBoard>("industry_board", industryBoardProblem));
+}
+
+/**
+ * Which principles the day's releases tested (lib/release-links.ts), from tonight's library board. Read only for a
+ * day with a release on it, and once: the day view's one library read. A read that fails says "not available tonight" on
+ * the latest day (`latest`: the day has no newer brief, from the page's own neighbours), and nothing on others.
+ */
+export async function readReleaseLinks(date: string, latest: boolean): Promise<ReleaseLinksView> {
+  const lib = await readLibrary();
+  if (lib.state !== "ok") return releaseLinksView(date, null, [], true, latest);
+  return releaseLinksView(date, lib.value.board, lib.value.versions, false, latest);
 }

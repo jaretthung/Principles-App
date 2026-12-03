@@ -69,12 +69,19 @@ export function previousText(r: OutcomeRow): string {
  * "Core CPI, m/m: 0.4% (previous 0.3%)", "EPS $2.10; Finnhub's EPS estimate
  * $1.95". Null when the pack gives no number (FOMC, a release code did not read).
  */
-export function headlineOutcome(e: EventExplainer, consensus?: { value: number; units: string } | null): string | null {
+export function headlineOutcome(
+  e: EventExplainer, consensus?: { value: number; units: string } | null,
+  /** estimate: false leaves an earnings estimate's value to the panel (the compact band). */
+  opts: { estimate?: boolean } = {},
+): string | null {
   if (e.status !== "pass" || !e.outcome) return null;
   if (e.kind === "earnings") {
-    const est = e.expectations?.basis === "provider_estimate" && typeof e.outcome.eps_estimate === "number"
+    const est = opts.estimate !== false && e.expectations?.basis === "provider_estimate" && typeof e.outcome.eps_estimate === "number"
       ? `${e.expectations.note ?? "estimate"} ${dollars(e.outcome.eps_estimate)}` : null;
-    if (typeof e.outcome.eps_actual !== "number") return est ? `EPS not out yet; ${est}` : null;
+    if (typeof e.outcome.eps_actual !== "number") {
+      if (est) return `EPS not out yet; ${est}`;
+      return opts.estimate === false && e.expectations?.basis === "provider_estimate" ? "EPS not out yet" : null;
+    }
     return `EPS ${dollars(e.outcome.eps_actual)}${est ? `; ${est}` : ""}`;
   }
   const r = headlineRow(e);

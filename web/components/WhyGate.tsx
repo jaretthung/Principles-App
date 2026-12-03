@@ -107,6 +107,49 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
   );
 }
 
+/**
+ * The principles a release tested, held back in practice mode behind their count (a fact) and a Show. The same
+ * reveal and storage as the cards' gates ("release:<event_key>" among the day's opened keys), and the same head-script
+ * answer to Show, so it opens without the page's code too. With practice mode off, or without JavaScript, the lines
+ * show outright and there is no bar.
+ */
+export function PrinciplesGate({ date, revealKey, count, focusId, children }: {
+  date: string; revealKey: string; count: string; focusId: string; children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const wasOpen = useRef<boolean | null>(null);
+  const goThere = useRef(false);
+  useEffect(() => {
+    markLive();
+    const check = () => {
+      const now = revealedOn(date).has(revealKey);
+      if (now && wasOpen.current === false && document.documentElement.hasAttribute("data-hide-why")) goThere.current = true;
+      wasOpen.current = now;
+      setOpen(now);
+    };
+    check();
+    window.addEventListener(REVEALED, check);
+    return () => window.removeEventListener(REVEALED, check);
+  }, [date, revealKey]);
+  useEffect(() => {
+    if (!open || !goThere.current) return;
+    goThere.current = false;
+    document.getElementById(focusId)?.focus({ preventScroll: true });
+  }, [open, focusId]);
+  return (
+    <div className="why-gate why-gate--inline" data-open={open ? "" : undefined} data-why-date={date} data-why-key={revealKey} data-testid="tested-gate">
+      <p className="why-gate__bar" data-bar="tested" data-testid="tested-bar">
+        <span data-testid="tested-count">{count}</span>{" "}
+        <button type="button" className="link-button" data-testid="tested-show" data-why-show="" data-why-focus={focusId}
+          onClick={() => reveal(date, [revealKey])}>
+          Show<span className="visually-hidden"> the principles this release tested</span>
+        </button>
+      </p>
+      <div className="why-gate__body">{children}</div>
+    </div>
+  );
+}
+
 /** Marks the day's tiles whose explanation is open, so their written title and one-line cause show again. */
 export function RevealedTiles({ date }: { date: string }) {
   useEffect(() => {
