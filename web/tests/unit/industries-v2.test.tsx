@@ -109,23 +109,34 @@ describe("industries: which sensitivities are grey, by the board's version", () 
     warn.mockRestore();
   });
 
-  it("each state, including a null flag beside a beta (not available, logged) and no sensitivity at all", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("each state, including a null flag beside a beta (not available, reported) and no sensitivity at all", () => {
+    const missing = vi.fn();
     const s = { beta: 0.5, r2: 0.01, n: 250 };
-    expect(sensState({ ...s, beta_within_2se: true }, { kind: "flag" })).toBe("grey");
-    expect(sensState({ ...s, beta_within_2se: false }, { kind: "flag" })).toBe("clear");
-    expect(sensState({ beta: null, r2: null, n: 99, too_few: true, beta_within_2se: null }, { kind: "flag" })).toBe("few");
-    expect(warn).not.toHaveBeenCalled();
-    expect(sensState({ ...s, beta_within_2se: null }, { kind: "flag" })).toBe("na");
-    expect(sensState({ beta: null, r2: null, n: 250 }, { kind: "flag" })).toBe("na");
-    expect(sensState(undefined, { kind: "flag" })).toBe("na");
-    expect(warn).toHaveBeenCalledTimes(3);
+    expect(sensState({ ...s, beta_within_2se: true }, { kind: "flag" }, missing)).toBe("grey");
+    expect(sensState({ ...s, beta_within_2se: false }, { kind: "flag" }, missing)).toBe("clear");
+    expect(sensState({ beta: null, r2: null, n: 99, too_few: true, beta_within_2se: null }, { kind: "flag" }, missing)).toBe("few");
+    expect(missing).not.toHaveBeenCalled();
+    expect(sensState({ ...s, beta_within_2se: null }, { kind: "flag" }, missing)).toBe("na");
+    expect(sensState({ beta: null, r2: null, n: 250 }, { kind: "flag" }, missing)).toBe("na");
+    expect(sensState(undefined, { kind: "flag" }, missing)).toBe("na");
+    expect(missing).toHaveBeenCalledTimes(3);
     expect(sensState(s, { kind: "r2", below: 0.02 })).toBe("grey");
     expect(sensState({ ...s, r2: 0.02 }, { kind: "r2", below: 0.02 })).toBe("clear");
     expect(sensState(s, { kind: "legacy" })).toBe("faint");
     expect(sensState({ ...s, r2: 0.05 }, { kind: "legacy" })).toBe("plain");
     // An unknown rule never greys, never colours, and does not fall back to 0.05.
     expect(sensState({ ...s, beta_within_2se: true }, { kind: "unknown", version: "x" })).toBe("plain");
+  });
+
+  it("figures missing with no reason are shown as not available and logged once per render, not once per cell", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const b = structuredClone(v3);
+    for (const f of b.funds.slice(0, 2)) f.sens!.w250!.oil = { ...f.sens!.w250!.oil!, beta_within_2se: null };
+    const html = await page(b);
+    expect(count(html, 'data-state="na"')).toBe(2);
+    expect(text(html)).toContain("not available");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("2 sensitivities not available"));
     warn.mockRestore();
   });
 
@@ -159,10 +170,13 @@ describe("industries: which sensitivities are grey, by the board's version", () 
     expect(t).not.toContain("are faint");
   });
 
-  it("industries/2: grey under the board's own r² threshold, said as a percent", async () => {
+  it("industries/2: grey under the board's own r² threshold, said as a percent, and nothing said about noise", async () => {
     const t = text(await page(A));
+    expect(t).toContain("Grey figures are those where the driver explains under 2% of the fund’s daily moves over this window.");
     expect(t).toContain("A figure is grey when the driver explains under 2% of the fund’s daily moves (r²).");
-    expect(t).not.toContain("two standard errors");
+    expect(t).toContain("Grey: under the board’s r² threshold.");
+    expect(t).toContain("Blue: the fund has tended to rise when the driver rises.");
+    expect(t).not.toMatch(/two standard errors|noise|stand out|detectable/);
   });
 
   it("industries/1: today's faint line, unchanged, and no legend", async () => {

@@ -64,7 +64,9 @@ describe("industries: words", () => {
     expect(sensWords({ beta: 0.04, r2: 0.0, n: 250 }, "% per +1%", "grey", { kind: "flag" }))
       .toBe("+0.04 % per +1%; r² 0.00; 250 days; within two standard errors of zero.");
     expect(sensWords({ beta: 0.04, r2: 0.01, n: 250 }, "% per +1%", "grey", { kind: "r2", below: 0.02 }))
-      .toBe("+0.04 % per +1%; r² 0.01; 250 days; r² under 2%, too weak to tell apart from noise.");
+      .toBe("+0.04 % per +1%; r² 0.01; 250 days; r² under the board’s threshold of 2%.");
+    expect(sensWords({ beta: 0.04, r2: 0.03, n: 60 }, "% per +1%", "clear", { kind: "r2", below: 0.02 }))
+      .toBe("+0.04 % per +1%; r² 0.03; 60 days; r² at or above the board’s threshold of 2%.");
     expect(sensWords({ beta: 0.04, r2: 0.01, n: 250 }, "% per +1%", "na", { kind: "flag" })).toBe("Not available.");
     expect(sensWords({ beta: null, r2: null, n: 40, too_few: true }, "% per +1%")).toBe("Too few days (n = 40).");
     expect(sensWords(undefined, "")).toBe("Not computed.");

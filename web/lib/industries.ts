@@ -81,27 +81,29 @@ export function greyRule(b: IndustryBoard): GreyRule {
 
 /**
  * One sensitivity's state under the board's rule:
- *  - clear: stands out over the window (coloured by sign); grey: too weak to tell apart from noise;
- *  - few: too few days, said with its n; na: no figure and no reason given (logged);
+ *  - clear: coloured by sign; grey: under the board's rule (two standard errors on industries/3, the r² threshold
+ *    on industries/2);
+ *  - few: too few days, said with its n; na: no figure and no reason given, reported through `missing` so the
+ *    page can log them once per render;
  *  - plain: no greying claim (an unknown rule); faint and plain are industries/1's two states.
  */
 export type SensState = "clear" | "grey" | "few" | "na" | "plain" | "faint";
 
-export function sensState(s: Sens | undefined, rule: GreyRule, where = ""): SensState {
+export function sensState(s: Sens | undefined, rule: GreyRule, missing: (why: string) => void = () => {}): SensState {
   if (s?.too_few) return "few";
   if (!s || typeof s.beta !== "number" || !Number.isFinite(s.beta)) {
-    console.warn(`[industries] ${where}: no sensitivity and no reason given`);
+    missing("no sensitivity");
     return "na";
   }
   switch (rule.kind) {
     case "flag":
       if (s.beta_within_2se === true) return "grey";
       if (s.beta_within_2se === false) return "clear";
-      console.warn(`[industries] ${where}: beta_within_2se is ${JSON.stringify(s.beta_within_2se ?? null)} beside a beta, with no reason given`);
+      missing(`beta_within_2se is ${JSON.stringify(s.beta_within_2se ?? null)} beside a beta`);
       return "na";
     case "r2":
       if (typeof s.r2 !== "number") {
-        console.warn(`[industries] ${where}: no r² beside a beta, with no reason given`);
+        missing("no r² beside a beta");
         return "na";
       }
       return s.r2 < rule.below ? "grey" : "clear";
@@ -204,10 +206,12 @@ export function sensWords(s: Sens | undefined, unit: string, state?: SensState, 
   if (!s) return "Not computed.";
   if (s.too_few || typeof s.beta !== "number") return `Too few days (n = ${num(s.n, 0)}).`;
   const base = `${betaText(s.beta)} ${unit}; r² ${num(s.r2, 2)}; ${num(s.n, 0)} days`;
-  if (state === "clear") return `${base}; detectable over this window.`;
-  if (state === "grey") {
-    return rule?.kind === "r2" ? `${base}; r² under ${r2Percent(rule.below)}%, too weak to tell apart from noise.` : `${base}; within two standard errors of zero.`;
+  // industries/2's threshold is not a test against noise: its words say only where r² sits.
+  if (rule?.kind === "r2" && (state === "clear" || state === "grey")) {
+    return `${base}; r² ${state === "grey" ? "under" : "at or above"} the board’s threshold of ${r2Percent(rule.below)}%.`;
   }
+  if (state === "clear") return `${base}; detectable over this window.`;
+  if (state === "grey") return `${base}; within two standard errors of zero.`;
   return `${base}.`;
 }
 

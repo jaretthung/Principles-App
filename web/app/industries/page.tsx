@@ -148,26 +148,29 @@ function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
       </>
     );
   }
+  // industries/2's r² threshold is not a test against noise, so its words claim nothing about noise or standing out.
+  const r2 = rule.kind === "r2" ? r2Percent(rule.below) : null;
   return (
     <>
       <p className="quiet-line">{fitted} Below it, r²: the share of the fund’s daily moves it accounts for.</p>
       <p className="quiet-line" data-testid="sens-rule">
-        Grey figures are too weak to tell apart from noise over this window: on its own, this driver shows no detectable link
-        with the fund. Coloured figures stand out. With this many figures on one page, a few will stand out by chance, so treat
-        a single coloured cell as a lead, not a finding.
+        {r2 !== null
+          ? `Grey figures are those where the driver explains under ${r2}% of the fund’s daily moves over this window.`
+          : "Grey figures are too weak to tell apart from noise over this window: on its own, this driver shows no detectable link with the fund. Coloured figures stand out. With this many figures on one page, a few will stand out by chance, so treat a single coloured cell as a lead, not a finding."}
       </p>
       <details className="sens__how" data-testid="sens-how">
         <summary>How this is decided</summary>
         <p>
-          {rule.kind === "flag"
+          {r2 === null
             ? "A figure is grey when it lies within two standard errors of zero. Each figure is fitted against one driver alone, and the calculation treats each day as independent. It is a reading aid, not a test."
-            : `A figure is grey when the driver explains under ${r2Percent(rule.below)}% of the fund’s daily moves (r²).`}
+            : `A figure is grey when the driver explains under ${r2}% of the fund’s daily moves (r²).`}
         </p>
       </details>
       <ul className="sens__legend" data-testid="sens-legend">
         <li><span className="sens__swatch" data-sign="1" aria-hidden="true" />Blue: the fund has tended to rise when the driver rises.</li>
         <li><span className="sens__swatch" data-sign="-1" aria-hidden="true" />Orange: it has tended to fall.</li>
-        <li><span className="sens__swatch" data-state="grey" aria-hidden="true" />Grey: too weak to tell apart from noise over this window.</li>
+        <li><span className="sens__swatch" data-state="grey" aria-hidden="true" />
+          {r2 !== null ? "Grey: under the board’s r² threshold." : "Grey: too weak to tell apart from noise over this window."}</li>
       </ul>
     </>
   );
@@ -177,6 +180,14 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
   const groups = grouped(board.funds, { ...q, sort: null });
   const rule = greyRule(board);
   const n = windowN(board, q.window);
+  // Every cell's state first, so a board with figures missing and no reason is logged once per render, not per cell.
+  const missing: string[] = [];
+  const states = new Map(board.funds.flatMap((f) => DRIVERS.map((d) => [
+    `${f.ticker} ${d}`, sensState(f.sens?.[q.window]?.[d], rule, (why) => missing.push(`${f.ticker} ${d}: ${why}`)),
+  ] as const)));
+  if (missing.length > 0) {
+    console.warn(`[industries] ${q.window}: ${missing.length} sensitivit${missing.length === 1 ? "y" : "ies"} not available, no reason given (${missing.join("; ")})`);
+  }
   return (
     <section aria-labelledby="sens-title" data-testid="sensitivities">
       <h2 id="sens-title" tabIndex={-1}>What each fund has moved with</h2>
@@ -204,7 +215,7 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
                   <NameCell f={f} />
                   {DRIVERS.map((d) => {
                     const s = f.sens?.[q.window]?.[d];
-                    const state = sensState(s, rule, `${f.ticker} ${q.window} ${d}`);
+                    const state = states.get(`${f.ticker} ${d}`)!;
                     const own = state !== "few" && state !== "na" && s && n !== null && s.n !== n;
                     return (
                       <td key={d} className="n sens" data-state={state}
