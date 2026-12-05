@@ -4,16 +4,18 @@ name: CI
 # minutes a run, so it is not run per push (the planner, 2026-12-03): every push to the default branch is preceded by
 # the full suite on the exact tree in a fresh worktree, stated with its exit line to the planner and the reviewer.
 # Here it runs as the clean-checkout proof: Mon-Fri at 21:20 UTC, before the first Daily close entry (22:15), when
-# dispatched by hand, and on a pull request that touches what it tests. A scheduled run exits early, green, when
-# the tree it tests (Markdown aside: no test or code reads it) is the one the last green full run passed. The
-# nightly's verdict is the newest scheduled run's conclusion (actions/workflows/ci.yml/runs?event=schedule), or the
-# `test` check on the head it ran on. daily.yml and manual.yml are in the paths because test_gate and
-# test_casestudies pin their text.
+# dispatched by hand, and on a pull request that touches what it tests: on each commit while it is not a draft, and
+# when it is marked ready for review (a draft's commits run nothing: the planner, 2026-12-05). A scheduled run exits
+# early, green, when the tree it tests (Markdown aside: no test or code reads it) is the one the last green full run
+# (scheduled or dispatched by hand) passed. The nightly's verdict is the newest scheduled run's conclusion
+# (actions/workflows/ci.yml/runs?event=schedule), or the `test` check on the head it ran on. daily.yml and manual.yml
+# are in the paths because test_gate and test_casestudies pin their text.
 on:
   schedule:
     - cron: "20 21 * * 1-5"
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ["analyst/**", "!analyst/**/*.md", "supabase/**", "web/fixtures/**", "web/scripts/make_fixtures.py",
             ".github/workflows/ci.yml", ".github/scripts/**",
             ".github/workflows/daily.yml", ".github/workflows/manual.yml"]
@@ -30,6 +32,7 @@ concurrency:
 
 jobs:
   test:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     # Runs took 14 to 25 minutes by 2026-12-03, and one was cut off at 25 with 97% done and nothing failed (f63eeab):
     # the limit catches a hang, not a slow runner (the planner, 2026-12-03).

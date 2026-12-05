@@ -2,8 +2,10 @@ name: Web
 
 # The reading view in web/. Actions minutes are a monthly quota on this private repo, so each proof runs once, where
 # it is needed (the planner, 2026-12-03):
-# - `web`, the cheap tier (npm ci, unit and component tests, type check, production build), on every pull request
-#   commit and on a push to the default branch.
+# - `web`, the cheap tier (npm ci, unit and component tests, type check, production build), on every commit of a pull
+#   request that is not a draft, again when the planner marks it ready for review (so the merge push finds a green
+#   `web` on that head), and on a push to the default branch. A draft pull request's commits run nothing (the
+#   planner, 2026-12-05): its jobs are skipped, and a skipped check never counts as a pass.
 # - `e2e`, once per pull request, when the planner marks it ready for review: every *-desktop project (each spec
 #   file runs at least once: the main fixture's, sign-in, the live save-call specs and each small one on its own
 #   server) and mobile-320. The planner merges only when it is green on that exact head; desktop-dark and the other
@@ -37,15 +39,17 @@ permissions:
   checks: read
   actions: read
 
-# A newer commit to a pull request cancels the cheap tier still going for the older one; the ready-time e2e has a
-# group of its own. Every other run (push, schedule, dispatch) has its own group: none is cancelled or replaced.
+# A newer commit to a pull request cancels the cheap tier still going for the older one; the ready-time run (the cheap
+# tier and the e2e) has a group of its own. Every other run (push, schedule, dispatch) has its own group: none is
+# cancelled or replaced.
 concurrency:
   group: web-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.ref, github.event.action == 'ready_for_review' && 'e2e' || 'cheap') || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   web:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'ready_for_review')
+    # Not on a draft pull request's commits; on ready_for_review too, beside the e2e (the planner, 2026-12-05).
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:

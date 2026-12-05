@@ -118,6 +118,54 @@ def test_it_runs_with_the_standard_library_alone(tmp_path):
     assert "go=false" in r.stdout
 
 
+WORKFLOWS = DAILY.parent
+TYPES = "    types: [opened, synchronize, reopened, ready_for_review]\n"
+NOT_DRAFT = "!github.event.pull_request.draft"
+
+
+def _block(text: str, start: str, end: str) -> str:
+    return text[text.index(start):text.index(end, text.index(start))]
+
+
+def test_a_draft_pull_requests_commits_run_no_ci():
+    """Actions minutes (the planner, 2026-12-05): CI's suite runs on a pull request's commits only while it is not a
+    draft, and once more when it is marked ready for review; it has no push trigger (it runs nightly instead)."""
+    text = (WORKFLOWS / "ci.yml").read_text()
+    on = _block(text, "\non:\n", "\npermissions:\n")
+    assert "\n  push:" not in on
+    assert _block(on, "\n  pull_request:\n", "    paths:").endswith("\n" + TYPES)
+    job = _block(text, "\n  test:\n", "    runs-on:")
+    assert job == "\n  test:\n    if: github.event_name != 'pull_request' || " + NOT_DRAFT + "\n"
+
+
+def test_a_draft_pull_requests_commits_run_no_web_tier_and_ready_runs_the_cheap_tier_with_the_e2e():
+    """Web (the planner, 2026-12-05): a draft's commits run nothing; when the planner marks the pull request ready for
+    review the cheap tier runs beside the e2e, so the merge push finds a green `web` on that head and runs nothing."""
+    text = (WORKFLOWS / "web.yml").read_text()
+    pr = _block(text, "\n  pull_request:\n", "\n  schedule:\n")
+    assert TYPES in pr
+    web = _block(text, "\n  web:\n", "    runs-on:")
+    assert web.endswith("    if: github.event_name == 'push' || (github.event_name == 'pull_request' && "
+                        + NOT_DRAFT + ")\n")
+    assert "ready_for_review" not in web.split("    if:")[1]
+    e2e = _block(text, "\n  e2e:\n", "    runs-on:")
+    assert "(github.event_name == 'pull_request' && github.event.action == 'ready_for_review')" in e2e
+    # A draft that is marked ready is no longer a draft by then: ready_for_review is never gated out by the draft if.
+    nightly = _block(text, "\n  nightly:\n", "    runs-on:")
+    assert "draft" not in nightly
+
+
+def test_the_merge_push_stands_only_on_a_check_that_succeeded_never_on_a_skipped_one():
+    """The reviewer's guard: a draft's skipped `web` and `e2e` check runs are never read as passes. The merge step reads
+    the newest completed check run that was not skipped, and web_merge_tiers.sh `job` passes only a success with a
+    step of its own (its table test: test_web_merge_tiers.py)."""
+    text = (WORKFLOWS / "web.yml").read_text()
+    merge = _block(text, "      - id: merge\n", "      - if: steps.merge.outputs.skip != 'true'")
+    assert 'select(.status == "completed" and .conclusion != "skipped")' in merge
+    script = (WORKFLOWS.parent / "scripts" / "web_merge_tiers.sh").read_text()
+    assert 'if .conclusion == "success" and $ran > 0' in script
+
+
 def test_daily_yml_uses_the_gate_and_its_entries():
     text = DAILY.read_text()
     crons = re.findall(r'-\s*cron:\s*"([^"]+)"', text)
