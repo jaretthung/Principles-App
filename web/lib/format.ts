@@ -8,6 +8,7 @@
  * Rules:
  *  - Signed quantities always carry a sign, and negatives use the true minus
  *    sign (U+2212), which screen readers announce more reliably than a hyphen.
+ *    A change (delta) that prints as zero carries none: a sign claims a direction.
  *  - Missing values (null, NaN, infinity) render as "n/a".
  *  - Rarity is stated from integer counts of days, never by inverting a
  *    rounded percentage, and never claims more days than were counted.
@@ -266,7 +267,10 @@ export function vsChanceShort(flags: number, expected: number): string {
   return r >= 10 ? `${Math.round(r)}×` : `${Number(r.toFixed(1))}×`;
 }
 
-/** A signed change in the quantity's own units, e.g. VIX +2.2. */
+/**
+ * A signed change in the quantity's own units, e.g. VIX +2.2. A sign claims a direction, so a change that prints as
+ * zero at this precision prints unsigned ("0.0"), whichever side of zero it came from: −0.04 is "0.0", never "+0.0".
+ */
 export function delta(x: Maybe, digits = 1): string {
-  return finite(x) ? signed(x, digits, true) : NA;
+  return finite(x) ? signed(x, digits, Number(x.toFixed(digits)) !== 0) : NA;
 }

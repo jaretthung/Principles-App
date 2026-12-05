@@ -138,3 +138,27 @@ it("delta", () => {
   expect(delta(-0.91)).toBe("−0.9");
   expect(delta(undefined)).toBe("n/a");
 });
+
+// A sign claims a direction: a change that prints as zero carries none, whichever side it came from, at every
+// precision delta() is called with (0 to 3 digits); the first value that prints non-zero keeps its sign.
+describe("delta prints a zero unsigned", () => {
+  const cases: [digits: number, zeros: number[], up: [number, string], down: [number, string]][] = [
+    [0, [0, -0.4, 0.4], [0.5, "+1"], [-0.5, "−1"]],
+    [1, [0, -0.04, 0.04], [0.05, "+0.1"], [-0.05, "−0.1"]],
+    [2, [0, -0.004, 0.004], [0.005, "+0.01"], [-0.005, "−0.01"]],
+    [3, [0, -0.0004, 0.0004], [0.0005, "+0.001"], [-0.0005, "−0.001"]],
+  ];
+  it.each(cases)("at %i digits", (digits, zeros, [u, uText], [d, dText]) => {
+    const zero = digits === 0 ? "0" : `0.${"0".repeat(digits)}`;
+    for (const x of zeros) expect(delta(x, digits)).toBe(zero);
+    expect(delta(u, digits)).toBe(uText);
+    expect(delta(d, digits)).toBe(dText);
+  });
+  it("negative zero and the default precision", () => {
+    expect(delta(-0)).toBe("0.0");
+    expect(delta(-0.04)).toBe("0.0");
+    expect(delta(0.04)).toBe("0.0");
+    expect(delta(0.05)).toBe("+0.1");
+    expect(delta(-0.05)).toBe("−0.1");
+  });
+});
