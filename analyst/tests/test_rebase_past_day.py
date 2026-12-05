@@ -17,6 +17,7 @@ from test_jobs import (  # noqa: F401 - fake_sources is a fixture
     _session_bars,
     fake_sources,
 )
+from test_surprise_facts_guard import _bad, _facts
 
 from mca import jobs
 from mca.data import eodhd, fred
@@ -183,7 +184,12 @@ def test_a_split_after_the_day_is_re_based_or_held_back_with_its_rows_unchanged(
 # "at the stand-in" -> "below the stand-in" and event_explainers expectations.size 0.0 -> -1.0. model_view for /4 is
 # unchanged; for /5 (explainers) only that size moves. The noise itself predates P2b (score and sizes size an
 # unrounded surprise): a ruling for the planner, not fixed here.
-SAME_NIGHT_PACK_SHA256 = "3bf16c9e5a6246460d46fd9b55570c16cdac27c8708daab78d36a60d39d6c7f2"
+# Moved by P2b' (2026-12-05, the planner: the defect fix; the pack was 3bf16c9e...d39d6c7f2): the surprise and its typical
+# are kept to 4 dp, so each repeat is surprise 0.0, size 0.0, "at the stand-in" (surprises.items[0].direction "below the
+# stand-in" -> "at the stand-in", event_explainers expectations.size -1.0 -> 0.0, every display.surprise_history size
+# -1.0 -> 0.0), and each item gains size_reason_key (null: sized). Against P2a's pack only the history sizes move (the
+# residue ratios 4.0, -2.67, ... -> 0.0); model_view for /4 and /5 is identical to P2a's.
+SAME_NIGHT_PACK_SHA256 = "73a1182d550c9e5e2d7e645e6873608d3ca3675151bb36a21b42e15050739dd4"
 SAME_NIGHT_CALLS_SHA256 = "6817265b0b40392789dd12dd8d09f88a1100eb795bbed4444fd4a9a32adff233"
 
 
@@ -201,7 +207,12 @@ def test_a_same_night_run_is_unchanged(tmp_path, panel, monkeypatch):
     assert calls["actions"] == [str(day)]
     assert not any("re-based" in m for m in logged)
     got = _pack_bytes(tmp_path, day)
-    assert b"reason_key" not in got and b"r_30m_reason" not in got
+    assert b'"reason_key"' not in got and b"r_30m_reason" not in got    # H0's keys (not size_reason_key, P2b')
+    # P2b' (the planner, 2026-12-05): the repeated prints are "at the stand-in" with size 0.0, never residue sized.
+    pack = json.loads(got)
+    assert [(i["series"], i["surprise"], i["direction"], i["size"]) for i in pack["surprises"]["items"]] == [
+        ("CPIAUCSL", 0.0, "at the stand-in", 0.0), ("CPILFESL", 0.0, "at the stand-in", 0.0)]
+    assert [(w, why) for w, f, parent in _facts(pack) if (why := _bad(f, parent))] == []
     assert hashlib.sha256(got).hexdigest() == SAME_NIGHT_PACK_SHA256
     seen = json.dumps(calls, sort_keys=True).encode()
     assert hashlib.sha256(seen).hexdigest() == SAME_NIGHT_CALLS_SHA256

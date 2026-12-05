@@ -43,9 +43,10 @@ OBS_BACK = 1              # years of observations read before a read's start (it
                           # stored first prints that surprises.sizes reads (the planner, 2026-12-03)
 PRINT_DP = 4              # decimals a first print is kept to under P2 (rounded once, where a first print is derived
                           # and where a stored one is read); first-prints-freeze-check --rounding measures it
-ROUND_SURPRISE = False    # P2b' (the planner, 2026-12-05): each surprise kept to PRINT_DP decimals too, its typical the
-                          # median of those, so float residue is never a surprise and a ratio against a residue
-                          # typical is never a size (sized); first-prints-freeze-check --rounding measures it both ways
+ROUND_SURPRISE = True     # P2b' (the planner, 2026-12-05, a defect fix): each surprise kept to PRINT_DP decimals too,
+                          # its typical the median of those, so float residue is never a surprise and a ratio against
+                          # a residue typical is never a size (sized); first-prints-freeze-check --rounding measures it
+                          # both ways
 RESIDUE = 1e-9            # an unrounded surprise or typical below this is float residue, not a quantity
 PROXY_NOTE = f"{STAND_IN}, not a consensus forecast"
 RULE = ("First print as published on the release day (ALFRED); stand-in: the previous first print for a level, the "
@@ -202,6 +203,9 @@ TYPICAL_ZERO = ("most earlier releases came in exactly at the stand-in, so there
 # For a release score did size: unreachable while the board's surprise series and score agree, but a reason is never
 # the bare words "no size" (the reviewer, 2026-12-03).
 SIZED_ELSEWHERE = "the stored first prints and the day's surprise table disagree on whether it has a size"
+# Stable keys for size_reason (the planner, 2026-12-05): match on the key, never the text; texts stored before keep
+# their words.
+TOO_FEW_RELEASES, TYPICAL_ZERO_KEY, SIZED_ELSEWHERE_KEY = "too_few_releases", "typical_zero", "sized_elsewhere"
 
 
 def size_reason(n_history: int | None, typical: float | None) -> str:
@@ -211,6 +215,13 @@ def size_reason(n_history: int | None, typical: float | None) -> str:
     if n < MIN_HISTORY:
         return f"{n} earlier release{'' if n == 1 else 's'}, {MIN_HISTORY} needed"
     return TYPICAL_ZERO if not typical else SIZED_ELSEWHERE
+
+
+def size_reason_key(n_history: int | None, typical: float | None) -> str:
+    """size_reason's stable key: too_few_releases, typical_zero or sized_elsewhere."""
+    if int(n_history or 0) < MIN_HISTORY:
+        return TOO_FEW_RELEASES
+    return TYPICAL_ZERO_KEY if not typical else SIZED_ELSEWHERE_KEY
 
 
 SERIES_STAT = {sid: stat for rels in RELEASES.values() for sid, _name, _units, stat in rels}
@@ -360,8 +371,10 @@ def build(day, events_today: list[dict], fetch: Fetch | None, histories: dict | 
             else:
                 # Every item says why it has no size, in the reader's words; null when sized (the planner,
                 # 2026-12-03).
-                items.append(base | got | {"size_reason": None if got["size"] is not None
-                                           else size_reason(got["n_history"], got["typical"])})
+                items.append(base | got | ({"size_reason": None, "size_reason_key": None} if got["size"] is not None
+                                           else {"size_reason": size_reason(got["n_history"], got["typical"]),
+                                                 "size_reason_key": size_reason_key(got["n_history"],
+                                                                                    got["typical"])}))
             if histories is not None and rows is not None:
                 try:
                     wide = history_fetch(sid, day) if history_fetch else rows

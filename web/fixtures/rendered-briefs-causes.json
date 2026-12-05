@@ -5,7 +5,7 @@
   {
    "case": "causes",
    "date": "2023-12-19",
-   "pack_hash": "sha256:42c71366520dc7c3f0d0569dab3cd40cc2def728f0bf1878327e1f1d57db5621",
+   "pack_hash": "sha256:4a3182ab9d25fd21cbe1a32e42014817f8b68ba113f45d22ac4c0cc6bbdf4533",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags. Chip stocks fell after new export rules {{source:5}}.",
@@ -210,7 +210,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:42c71366520dc7c3f0d0569dab3cd40cc2def728f0bf1878327e1f1d57db5621",
+    "pack_hash": "sha256:4a3182ab9d25fd21cbe1a32e42014817f8b68ba113f45d22ac4c0cc6bbdf4533",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -15052,7 +15052,7 @@
         "proxy_rule": "mean of the last 3 first prints",
         "note": "simple stand-in, not a consensus forecast",
         "surprise": 0.187,
-        "size": 4.19
+        "size": 4.18
        },
        "direction": {
         "word": "above",

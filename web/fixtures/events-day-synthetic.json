@@ -6,7 +6,7 @@
   {
    "case": "events",
    "date": "2023-12-19",
-   "pack_hash": "sha256:708b6a2bde3b3a80f8bea6f6d7c344f6e9557577740b1fc59ebc54b2197efeb4",
+   "pack_hash": "sha256:d89cf01b1d0f673c2e7791d51abfab0cf4f3011dbadb0e2458034cc50c433320",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -200,7 +200,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:708b6a2bde3b3a80f8bea6f6d7c344f6e9557577740b1fc59ebc54b2197efeb4",
+    "pack_hash": "sha256:d89cf01b1d0f673c2e7791d51abfab0cf4f3011dbadb0e2458034cc50c433320",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -14981,7 +14981,7 @@
         "proxy_rule": "mean of the last 3 first prints",
         "note": "simple stand-in, not a consensus forecast",
         "surprise": 0.187,
-        "size": 4.19
+        "size": 4.18
        },
        "direction": {
         "word": "above",
@@ -16144,7 +16144,8 @@
        "n_history": 35,
        "previous_now": 0.2671,
        "revision": 0.0601,
-       "size_reason": null
+       "size_reason": null,
+       "size_reason_key": null
       },
       {
        "event_key": "CPI",
@@ -16162,11 +16163,12 @@
        "surprise": 0.187,
        "direction": "above the stand-in",
        "typical": 0.0447,
-       "size": 4.19,
+       "size": 4.18,
        "n_history": 35,
        "previous_now": 0.2602,
        "revision": 0.06,
-       "size_reason": null
+       "size_reason": null,
+       "size_reason_key": null
       },
       {
        "event_key": "JOBS",
@@ -16188,7 +16190,8 @@
        "n_history": 35,
        "previous_now": 180.467,
        "revision": 2.212,
-       "size_reason": null
+       "size_reason": null,
+       "size_reason_key": null
       },
       {
        "event_key": "JOBS",
@@ -16206,11 +16209,12 @@
        "surprise": 0.157,
        "direction": "above the stand-in",
        "typical": 0.04,
-       "size": 3.93,
+       "size": 3.92,
        "n_history": 38,
        "previous_now": 4.245,
        "revision": 0.002,
-       "size_reason": null
+       "size_reason": null,
+       "size_reason_key": null
       },
       {
        "event_key": "JOBLESS_CLAIMS",
@@ -16232,7 +16236,8 @@
        "n_history": 38,
        "previous_now": 199024.739,
        "revision": -4485.199,
-       "size_reason": null
+       "size_reason": null,
+       "size_reason_key": null
       },
       {
        "event_key": "JOLTS",
@@ -16254,7 +16259,8 @@
        "n_history": 6,
        "previous_now": 7461.879,
        "revision": 4.412,
-       "size_reason": "6 earlier releases, 12 needed"
+       "size_reason": "6 earlier releases, 12 needed",
+       "size_reason_key": "too_few_releases"
       }
      ],
      "missing": [
@@ -16535,7 +16541,7 @@
           "proxy": 0.1314,
           "surprise": -0.0749,
           "typical": 0.0387,
-          "size": -1.93,
+          "size": -1.94,
           "n_earlier": 13
          },
          {
@@ -16565,7 +16571,7 @@
           "proxy": 0.1583,
           "surprise": 0.0006,
           "typical": 0.0411,
-          "size": 0.02,
+          "size": 0.01,
           "n_earlier": 16
          },
          {
@@ -16772,7 +16778,7 @@
           "first_print": 0.1946,
           "proxy": 0.1484,
           "surprise": 0.0462,
-          "typical": 0.0637,
+          "typical": 0.0638,
           "size": 0.72,
           "n_earlier": 12
          },
@@ -16993,7 +16999,7 @@
           "proxy": 0.2077,
           "surprise": -0.0075,
           "typical": 0.0454,
-          "size": -0.16,
+          "size": -0.17,
           "n_earlier": 34
          },
          {
@@ -17003,7 +17009,7 @@
           "proxy": 0.2028,
           "surprise": 0.187,
           "typical": 0.0447,
-          "size": 4.19,
+          "size": 4.18,
           "n_earlier": 35
          }
         ]
@@ -17356,7 +17362,7 @@
           "first_print": 180.022,
           "proxy": 134.3737,
           "surprise": 45.6483,
-          "typical": 25.8968,
+          "typical": 25.8969,
           "size": 1.76,
           "n_earlier": 12
          },
@@ -17396,7 +17402,7 @@
           "first_print": 265.635,
           "proxy": 184.649,
           "surprise": 80.986,
-          "typical": 28.3193,
+          "typical": 28.3194,
           "size": 2.86,
           "n_earlier": 16
          },
@@ -17436,7 +17442,7 @@
           "first_print": 83.689,
           "proxy": 174.2377,
           "surprise": -90.5487,
-          "typical": 31.4463,
+          "typical": 31.4464,
           "size": -2.88,
           "n_earlier": 20
          },
@@ -17496,7 +17502,7 @@
           "first_print": 96.963,
           "proxy": 190.7463,
           "surprise": -93.7833,
-          "typical": 30.7003,
+          "typical": 30.7004,
           "size": -3.05,
           "n_earlier": 26
          },

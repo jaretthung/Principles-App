@@ -4118,11 +4118,11 @@
   {
    "case": "links",
    "date": "2023-12-19",
-   "pack_hash": "sha256:708b6a2bde3b3a80f8bea6f6d7c344f6e9557577740b1fc59ebc54b2197efeb4",
+   "pack_hash": "sha256:d89cf01b1d0f673c2e7791d51abfab0cf4f3011dbadb0e2458034cc50c433320",
    "version": "library/2",
    "board": {
     "asof": "2023-12-19",
-    "pack_hash": "sha256:708b6a2bde3b3a80f8bea6f6d7c344f6e9557577740b1fc59ebc54b2197efeb4",
+    "pack_hash": "sha256:d89cf01b1d0f673c2e7791d51abfab0cf4f3011dbadb0e2458034cc50c433320",
     "version": "library/2",
     "multiple_testing_note": "23 principles are tested here; at a 5% threshold about 1 would look significant by chance.",
     "triggered_note": "fired (may not count as a new case)",
@@ -4706,11 +4706,11 @@
        {
         "series": "surprise:CPILFESL",
         "label": "Core CPI, m/m surprise",
-        "value": 4.19,
+        "value": 4.18,
         "reason": null,
         "carried_from": null,
         "source": "pack",
-        "board_value": 4.19,
+        "board_value": 4.18,
         "sides_differ": false
        }
       ],
@@ -5353,11 +5353,11 @@
        {
         "series": "surprise:CPILFESL",
         "label": "Core CPI, m/m surprise",
-        "value": 4.19,
+        "value": 4.18,
         "reason": null,
         "carried_from": null,
         "source": "pack",
-        "board_value": 4.19,
+        "board_value": 4.18,
         "sides_differ": false
        }
       ],
@@ -17666,11 +17666,11 @@
        {
         "series": "surprise:CPILFESL",
         "label": "Core CPI, m/m surprise",
-        "value": 4.19,
+        "value": 4.18,
         "reason": null,
         "carried_from": null,
         "source": "pack",
-        "board_value": 4.19,
+        "board_value": 4.18,
         "sides_differ": false
        }
       ],
@@ -17774,7 +17774,7 @@
       "key": "CPI",
       "name": "Consumer prices (CPI)",
       "fired": false,
-      "reason": "Core CPI, m/m surprise was +4.19 typical surprises; the principle needs 5 or more",
+      "reason": "Core CPI, m/m surprise was +4.18 typical surprises; the principle needs 5 or more",
       "sides_differ": false
      },
      {
@@ -17817,11 +17817,11 @@
   {
    "case": "links_error",
    "date": "2023-12-19",
-   "pack_hash": "sha256:708b6a2bde3b3a80f8bea6f6d7c344f6e9557577740b1fc59ebc54b2197efeb4",
+   "pack_hash": "sha256:d89cf01b1d0f673c2e7791d51abfab0cf4f3011dbadb0e2458034cc50c433320",
    "version": "library/2",
    "board": {
     "asof": "2023-12-19",
-    "pack_hash": "sha256:708b6a2bde3b3a80f8bea6f6d7c344f6e9557577740b1fc59ebc54b2197efeb4",
+    "pack_hash": "sha256:d89cf01b1d0f673c2e7791d51abfab0cf4f3011dbadb0e2458034cc50c433320",
     "version": "library/2",
     "multiple_testing_note": "23 principles are tested here; at a 5% threshold about 1 would look significant by chance.",
     "triggered_note": "fired (may not count as a new case)",
@@ -18405,11 +18405,11 @@
        {
         "series": "surprise:CPILFESL",
         "label": "Core CPI, m/m surprise",
-        "value": 4.19,
+        "value": 4.18,
         "reason": null,
         "carried_from": null,
         "source": "pack",
-        "board_value": 4.19,
+        "board_value": 4.18,
         "sides_differ": false
        }
       ],
@@ -19052,11 +19052,11 @@
        {
         "series": "surprise:CPILFESL",
         "label": "Core CPI, m/m surprise",
-        "value": 4.19,
+        "value": 4.18,
         "reason": null,
         "carried_from": null,
         "source": "pack",
-        "board_value": 4.19,
+        "board_value": 4.18,
         "sides_differ": false
        }
       ],
@@ -31365,11 +31365,11 @@
        {
         "series": "surprise:CPILFESL",
         "label": "Core CPI, m/m surprise",
-        "value": 4.19,
+        "value": 4.18,
         "reason": null,
         "carried_from": null,
         "source": "pack",
-        "board_value": 4.19,
+        "board_value": 4.18,
         "sides_differ": false
        }
       ],
@@ -31459,11 +31459,11 @@
   {
    "case": "links_sides",
    "date": "2023-12-19",
-   "pack_hash": "sha256:708b6a2bde3b3a80f8bea6f6d7c344f6e9557577740b1fc59ebc54b2197efeb4",
+   "pack_hash": "sha256:d89cf01b1d0f673c2e7791d51abfab0cf4f3011dbadb0e2458034cc50c433320",
    "version": "library/2",
    "board": {
     "asof": "2023-12-19",
-    "pack_hash": "sha256:708b6a2bde3b3a80f8bea6f6d7c344f6e9557577740b1fc59ebc54b2197efeb4",
+    "pack_hash": "sha256:d89cf01b1d0f673c2e7791d51abfab0cf4f3011dbadb0e2458034cc50c433320",
     "version": "library/2",
     "multiple_testing_note": "23 principles are tested here; at a 5% threshold about 1 would look significant by chance.",
     "triggered_note": "fired (may not count as a new case)",
@@ -32037,7 +32037,7 @@
        {
         "series": "surprise:CPILFESL",
         "label": "Core CPI, m/m surprise",
-        "value": 4.19,
+        "value": 4.18,
         "reason": null,
         "carried_from": null,
         "source": "pack",
@@ -32678,7 +32678,7 @@
        {
         "series": "surprise:CPILFESL",
         "label": "Core CPI, m/m surprise",
-        "value": 4.19,
+        "value": 4.18,
         "reason": null,
         "carried_from": null,
         "source": "pack",
@@ -44979,7 +44979,7 @@
        {
         "series": "surprise:CPILFESL",
         "label": "Core CPI, m/m surprise",
-        "value": 4.19,
+        "value": 4.18,
         "reason": null,
         "carried_from": null,
         "source": "pack",
@@ -45087,7 +45087,7 @@
       "key": "CPI",
       "name": "Consumer prices (CPI)",
       "fired": false,
-      "reason": "Core CPI, m/m surprise was +4.19 typical surprises; the principle needs 5 or more",
+      "reason": "Core CPI, m/m surprise was +4.18 typical surprises; the principle needs 5 or more",
       "sides_differ": false
      },
      {

@@ -61,7 +61,8 @@ def test_the_days_release_is_sized_by_earlier_surprises_only():
     fp = sp.first_prints(_monthly(levels), "level", pd.Timestamp("2000-01-01"))
     got = sp.score(fp, DAY, "level")
     prints = [sp.rounded_print(x) for x in levels]                            # P2: scored as kept, to PRINT_DP
-    past = [prints[k] - prints[k - 1] for k in range(1, len(prints) - 1)]
+    # P2b': each past surprise is rounded to PRINT_DP before the median; the median itself is not rounded again.
+    past = [round(prints[k] - prints[k - 1], sp.PRINT_DP) for k in range(1, len(prints) - 1)]
     typical = float(np.median(np.abs(past)))
     assert got["proxy"] == pytest.approx(prints[-2]) and got["surprise"] == pytest.approx(0.5, abs=1e-3)
     assert got["typical"] == pytest.approx(round(typical, 4)) and got["n_history"] == len(past)
