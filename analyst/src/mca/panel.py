@@ -67,6 +67,10 @@ class Panel:
     news_volume: pd.DataFrame = field(default_factory=pd.DataFrame)  # date x topic, share of coverage
     intraday: dict[str, pd.DataFrame] = field(default_factory=dict)   # ticker -> 5-minute bars for the day
     corrections: list[str] = field(default_factory=list)  # vendor errors fixed at load (mca/corrections.py)
+    # ticker -> {session: stored close / stored adj_close} for the sessions `intraday` holds bars for: the 5-minute
+    # bars are raw, so a 30-minute reaction is measured from a base on that session's own basis
+    # (events.reactions_for). Exactly 1.0 on the night a session is saved; absent means 1.0.
+    session_basis: dict[str, dict] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for name in ("close", "volume", "macro", "news_volume"):

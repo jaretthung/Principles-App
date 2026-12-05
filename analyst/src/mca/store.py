@@ -246,6 +246,15 @@ def _first_print_frames(rows: list[dict]) -> dict[str, pd.DataFrame]:
             for k, v in sorted(out.items())}
 
 
+def session_basis(prices: pd.DataFrame, day: pd.Timestamp) -> dict[str, dict]:
+    """Panel.session_basis for the intraday session `day`: each ticker's stored close / adj_close on that day (the
+    planner and the reviewer, 2026-12-05: a 30-minute reaction's base on the reacting session's own basis)."""
+    d = prices[pd.to_datetime(prices["date"]).dt.normalize() == day]
+    close, adj = pd.to_numeric(d["close"], errors="coerce"), pd.to_numeric(d["adj_close"], errors="coerce")
+    ok = close.notna() & adj.notna() & (adj != 0)
+    return {t: {day: float(c) / float(a)} for t, c, a in zip(d["ticker"][ok], close[ok], adj[ok])}
+
+
 def only_pack_names(meta: pd.DataFrame, industry: bool = False) -> pd.DataFrame:
     """The lookup table as the pack and the brief see it: without the industry funds' rows unless `industry`.
 
@@ -579,11 +588,12 @@ class CacheStore:
         panel = build_panel(prices, self._read("macro", MACRO_COLS), meta, self._read("events", ["id", *EVENT_COLS]),
                             industry=industry, cut=cut)
         intr = self._read("intraday", ["ticker", "ts"])
+        last = pd.Timestamp(intraday_day).normalize() if intraday_day is not None else panel.last_date()
         if not intr.empty:
-            last = pd.Timestamp(intraday_day).normalize() if intraday_day is not None else panel.last_date()
             intr["ts"] = pd.to_datetime(intr["ts"])
             today = intr[intr["ts"].dt.normalize() == last]
             panel.intraday = {t: g.set_index("ts").drop(columns="ticker") for t, g in today.groupby("ticker")}
+        panel.session_basis = session_basis(prices, last)
         return panel
 
     def load_sessions(self, day, tickers: list[str]) -> dict[str, dict]:
@@ -1074,6 +1084,7 @@ class PgStore:
         if not intr.empty:
             intr["ts"] = pd.to_datetime(intr["ts"])
             panel.intraday = {t: g.set_index("ts").drop(columns="ticker") for t, g in intr.groupby("ticker")}
+        panel.session_basis = session_basis(prices, last)
         self.conn.commit()  # end the read transaction: the panel is in memory, and the computation holds no lock
         return panel
 

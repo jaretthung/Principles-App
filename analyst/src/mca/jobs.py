@@ -956,6 +956,31 @@ def held_back_names(store: Store, held_back: dict) -> dict[str, str]:
             if t in meta.index and isinstance(meta.at[t, "name"], str) and meta.at[t, "name"].strip()}
 
 
+RECORDED_REBASED = "re-based by the run that saved the day (its pack records it)"
+
+
+def recorded_rebased(pack: dict) -> dict[str, str]:
+    """The names the run that saved `pack` re-based (a run for a past day), as the pack itself records them: a
+    reaction with r_30m_reason_key r_30m_rebased, and a card whose timing has reason_key not_timed_rebased (its
+    ticker, or its own_way driver when the reason names the driver, as timing.for_card writes it). analyse and
+    recompute pass them to run_day, so a past-day run's names stay untimed and without a 30-minute reaction (the
+    planner, 2026-12-05). Nothing else is inferred: a same-night day re-analysed after a later split or dividend
+    is measured on the reacting session's own basis (events.reactions_for), not untimed."""
+    out: dict[str, str] = {}
+    for r in pack.get("reactions") or []:
+        if isinstance(r, dict) and r.get("r_30m_reason_key") == ev_stats.R30_REBASED and r.get("ticker"):
+            out[r["ticker"]] = RECORDED_REBASED
+    for c in pack.get("cards") or []:
+        tm = (c.get("timing") or {}) if isinstance(c, dict) else {}
+        if tm.get("reason_key") != timing.REBASED:
+            continue
+        drv = ((c.get("lead") or {}).get("detail") or {}).get("driver")
+        name = drv if drv and str(tm.get("reason") or "").startswith(f"driver {drv}: ") else c.get("ticker")
+        if name:
+            out[name] = RECORDED_REBASED
+    return dict(sorted(out.items()))
+
+
 def stored_held_back(pack: dict) -> dict[str, str]:
     """The names the run that saved `pack` held back. A pack saved before `held_back` was stored lists them in
     data_quality with the screen's suspects; holding all of those back again is safe (the screen finds its own)."""
@@ -969,7 +994,8 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
     """Analyse a stored day without fetching anything (timing uses whatever bars are stored)."""
     panel = store.load_panel(intraday_day=day)
     pack = store.load_pack(day) or {}
-    res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack))
+    res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack),
+                  rebased=recorded_rebased(pack))
     res.held_back_names = dict(pack.get("held_back_names") or {})
     for k in ("curve_source", "curve_note"):   # what the day's own run read; nothing is fetched here
         if k in (pack.get("macro_glance") or {}):
@@ -1003,7 +1029,14 @@ def retime(s: Settings, store: Store, today, sessions: int = 2, log_fn=print,
     the day was saved (EODHD publishes them hours after the close). The bars of that day only are fetched and
     stored; each card timed now is written once to brief_retimes, with the brief's cause_time checked again
     against it. The pack, its hash and the brief are never changed, and no model is called. A card whose bars are
-    still missing on the window's last session is written as 'never_served'. Returns the rows written."""
+    still missing on the window's last session is written as 'never_served'. Returns the rows written.
+
+    A card whose ticker or own_way driver is after-action at the day is not retimed and gets no row (the planner,
+    2026-12-05): bars for a past day fetched later are on a basis the provider does not document. After-action:
+    a split or dividend list names it for a trading day after the day, up to `today`, or its stored row for the
+    day has an adjusted close unlike its close (ADJ_TOLERANCE). The lists are read before any bar is fetched,
+    once per date across the window; a list that fails leaves that day un-retimed tonight (no fetch, no rows),
+    with an issue and one ::warning:: line."""
     from .brief import cause as cause_mod
 
     issues = issues if issues is not None else []
@@ -1015,6 +1048,7 @@ def retime(s: Settings, store: Store, today, sessions: int = 2, log_fn=print,
         d = clock.previous_trading_day(d)
         days.append(d)
     written: list[dict] = []
+    lists: dict[date, dict | None] = {}   # the split and dividend lists, once per date across the window
     for k, day in enumerate(days):
         last_chance = k == len(days) - 1
         pack = store.load_pack(day)
@@ -1029,6 +1063,23 @@ def retime(s: Settings, store: Store, today, sessions: int = 2, log_fn=print,
         cards = [c for c in pack.get("cards") or [] if _waiting_for_bars(c) and c.get("id") not in done]
         if not cards:
             log_fn(f"retime {day}: nothing waiting for bars")
+            continue
+        after = _after_action(s, store, day, pd.Timestamp(today).date(), lists, log_fn)
+        if after is None:
+            log_fn(f"::warning::{day}: not retimed tonight: a split and dividend list after the day could not be "
+                   "fetched; the next run in the window tries again")
+            issues.append(f"retime {day}: the split and dividend list after the day could not be fetched tonight")
+            continue
+        keep = []
+        for c in cards:
+            hit = sorted({c.get("ticker"), _driver(c)} & after)
+            if hit:
+                log_fn(f"retime {day} {c['id']}: not retimed: a split or dividend after the day ({', '.join(hit)})"
+                       + ("; the window ends" if last_chance else ""))
+            else:
+                keep.append(c)
+        cards = keep
+        if not cards:
             continue
         fetch_intraday(s, store, day, timing.tickers_needed(cards), log_fn, issues)
         panel = store.load_panel(intraday_day=day)
@@ -1059,12 +1110,43 @@ def retime(s: Settings, store: Store, today, sessions: int = 2, log_fn=print,
     return written
 
 
+def _driver(card: dict) -> str | None:
+    return ((card.get("lead") or {}).get("detail") or {}).get("driver") if card.get("check") == "own_way" else None
+
+
+def _after_action(s: Settings, store: Store, day: date, today: date, lists: dict, log_fn) -> set[str] | None:
+    """The names after-action at `day` (retime): named by a split or dividend list for a trading day in
+    (day, today], or with a stored row for `day` whose adjusted close is unlike its close. None if a list failed.
+    `lists` caches each date's list (None: it failed) across the window's days."""
+    names: set[str] = set()
+    x = day + timedelta(days=1)
+    while x <= today:
+        if clock.is_trading_day(x):
+            if x not in lists:
+                try:
+                    lists[x] = eodhd.corporate_actions(s.eodhd_key, x)
+                except SourceError as e:
+                    log_fn(f"  retime: split and dividend list for {x}: {e}")
+                    lists[x] = None
+            if lists[x] is None:
+                return None
+            for df in lists[x].values():
+                if not df.empty and "code" in df.columns:
+                    names |= set(df["code"])
+        x += timedelta(days=1)
+    basis = store.load_panel(intraday_day=day).session_basis
+    d = pd.Timestamp(day).normalize()
+    names |= {t for t, by in basis.items() if d in by and abs(1 / by[d] - 1) > ADJ_TOLERANCE}
+    return names
+
+
 def recompute(s: Settings, store: Store, day) -> DailyResult:
     """A stored day analysed again with today's code, in memory: analyse() and finish()'s timing, without
     the save. Read-only on the store (the evaluation packs and the writer's test runs use it)."""
     panel = store.load_panel(intraday_day=day)
     pack = store.load_pack(day) or {}
-    res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack))
+    res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack),
+                  rebased=recorded_rebased(pack))
     res.held_back_names = dict(pack.get("held_back_names") or {})
     for k in ("curve_source", "curve_note"):   # what the day's own run read; nothing is fetched here
         if k in (pack.get("macro_glance") or {}):

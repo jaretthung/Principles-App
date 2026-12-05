@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -143,3 +145,76 @@ def test_a_reaction_is_in_a_days_pack_only_when_one_of_its_windows_closes_that_d
     assert on("2026-11-23") == ["UMICH_SENTIMENT", "XYZ_EARNINGS"]  # UMICH next_day; earnings close
     assert on("2026-11-24") == ["CPI", "XYZ_EARNINGS"]             # not UMICH: its windows closed on 11-20 and 11-23
     assert [str(x.date()) for x in events.closes_on(p, ev.iloc[0].to_dict())] == ["2026-11-20", "2026-11-23"]
+
+
+# The r_30m root fix (the reviewer and the planner, 2026-12-05): the 5-minute bars are raw, so the 30-minute
+# reaction's base is the adjusted base on the reacting session's own basis, adjusted base x stored close /
+# adj_close of the reacting session's row (Panel.session_basis).
+def _rebased_panel(k_before: dict, raw: list[float], idx, ex_at: dict):
+    """SPY's adjusted closes as the provider serves them once actions dated `ex_at[i]` happened: every close dated
+    before an ex-date is scaled by that action's factor `k_before[i]`. Returns the adjusted closes and the stored
+    close / adj_close of each session."""
+    adj = pd.Series(raw, index=idx, dtype=float)
+    for i, ex in ex_at.items():
+        adj[adj.index < ex] *= k_before[i]
+    return adj, {d: float(c) / float(a) for d, c, a in zip(idx, raw, adj)}
+
+
+def _cpi_panel(adj, basis, idx, bars, time_et="08:30"):
+    ev = pd.DataFrame([{"id": 1, "event_key": "CPI", "name": "CPI", "date": idx[2], "time_et": time_et}])
+    return Panel(close=pd.DataFrame({"SPY": adj}), volume=pd.DataFrame(index=idx), events=ev,
+                 intraday={"SPY": bars}, session_basis={"SPY": dict(basis)})
+
+
+def _flat(day, price):
+    ts = pd.date_range(day + pd.Timedelta(hours=9, minutes=30), periods=78, freq="5min")
+    return pd.DataFrame({"open": price, "high": price, "low": price, "close": price, "volume": 1.0}, index=ts)
+
+
+RAW = [100.0, 101.0, 99.0, 100.0, 102.0]
+
+
+def test_a_later_dividend_does_not_move_a_30_minute_reaction():
+    idx = pd.bdate_range("2024-03-01", periods=5)
+    bars = _flat(idx[2], 99.5)
+    night_adj, night_basis = _rebased_panel({}, RAW, idx, {})        # the night the reacting session is saved
+    assert set(night_basis.values()) == {1.0}
+    night = _cpi_panel(night_adj, night_basis, idx, bars)
+    (same,) = events.reactions_for(night, night.events.iloc[0].to_dict(), ["SPY"])
+    assert same["r_30m"] == 99.5 / 101.0 - 1                         # raw bar over raw base, to the bit
+    later_adj, later_basis = _rebased_panel({0: 0.98}, RAW, idx, {0: idx[4]})   # ex-dividend after the day
+    later = _cpi_panel(later_adj, later_basis, idx, bars)
+    (row,) = events.reactions_for(later, later.events.iloc[0].to_dict(), ["SPY"])
+    assert row["r_30m"] == pytest.approx(same["r_30m"], rel=1e-12)
+    # Without the basis (the formula before the fix) the reaction carries the dividend: 99.5 / (101 x 0.98) - 1.
+    (old,) = events.reactions_for(replace(later, session_basis={}), later.events.iloc[0].to_dict(), ["SPY"])
+    assert old["r_30m"] == pytest.approx(99.5 / (101.0 * 0.98) - 1, rel=1e-12)
+    assert abs(old["r_30m"] - same["r_30m"]) > 0.015
+
+
+def test_an_ex_date_on_the_reacting_day_keeps_the_dividend_out_of_the_30_minute_reaction():
+    """The base session's close is on the old basis and the bars on the new one: the adjusted base takes the
+    dividend out, the same night and after a later dividend."""
+    idx = pd.bdate_range("2024-03-01", periods=5)
+    bars = _flat(idx[2], 99.5)
+    night_adj, night_basis = _rebased_panel({0: 0.99}, RAW, idx, {0: idx[2]})
+    assert night_basis[idx[2]] == 1.0 and night_basis[idx[1]] != 1.0
+    night = _cpi_panel(night_adj, night_basis, idx, bars)
+    (same,) = events.reactions_for(night, night.events.iloc[0].to_dict(), ["SPY"])
+    assert same["r_30m"] == 99.5 / (101.0 * 0.99) - 1
+    later_adj, later_basis = _rebased_panel({0: 0.99, 1: 0.97}, RAW, idx, {0: idx[2], 1: idx[4]})
+    later = _cpi_panel(later_adj, later_basis, idx, bars)
+    (row,) = events.reactions_for(later, later.events.iloc[0].to_dict(), ["SPY"])
+    assert row["r_30m"] == pytest.approx(same["r_30m"], rel=1e-12)
+
+
+def test_the_basis_leaves_r_close_and_r_next_day_and_an_after_close_event_as_they_were():
+    idx = pd.bdate_range("2024-03-01", periods=5)
+    adj, basis = _rebased_panel({0: 0.98}, RAW, idx, {0: idx[4]})
+    for time_et in ("08:30", "16:05"):
+        p = _cpi_panel(adj, basis, idx, pd.concat([_flat(idx[2], 99.5), _flat(idx[3], 98.0)]), time_et)
+        (new,) = events.reactions_for(p, p.events.iloc[0].to_dict(), ["SPY"])
+        (old,) = events.reactions_for(replace(p, session_basis={}), p.events.iloc[0].to_dict(), ["SPY"])
+        assert (new["r_close"], new["r_next_day"]) == (old["r_close"], old["r_next_day"])   # the same bits
+        if time_et == "16:05":                                       # after the close: no 30-minute window
+            assert np.isnan(new["r_30m"]) and np.isnan(old["r_30m"])

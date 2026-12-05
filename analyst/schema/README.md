@@ -508,7 +508,9 @@ from `../fixtures/` after reading it.
    `reason_key: "not_timed_rebased"` (its `reason` names the ticker, or
    "driver X" on an own_way card). A `reactions` row can carry `r_30m: null`
    with `r_30m_reason_key: "r_30m_rebased"` and `r_30m_reason`. Packs saved
-   on a same-night run never carry either key.
+   on a same-night run never carry either key. A re-analysis or recompute of
+   a saved day (`mca analyse`, the evaluation packs) keeps the names the pack
+   records under either key, and infers no others.
 
 ## Running a day by hand
 
@@ -534,6 +536,25 @@ says "re-based N by corporate action ...; M more by adjusted close ...". If
 that re-fetch fails, none of the name's rows is written and it is held back.
 A re-based name is not timed and gets no 30-minute event reaction (shape
 change 12). Run missed days oldest first.
+
+The 5-minute bars are raw prices, so a 30-minute event reaction is measured
+from a base on the reacting session's own basis: the adjusted base close
+times the reacting session's stored close / adjusted close (the same as its
+raw close / (1 + its adjusted return)). That factor is exactly 1 the night a
+session is saved, so a same-night value is unchanged; after a later split or
+dividend, a re-analysis of the day measures the same reaction instead of one
+across two bases. `r_close` and `r_next_day` are ratios of adjusted closes
+and need no basis.
+
+`mca retime` (bars served after the save) skips a waiting card whose ticker,
+or own_way driver, has a split or dividend after the day: a split or
+dividend list names it for a trading day after the day up to the run date,
+or its stored row for the day has an adjusted close unlike its close. Such a
+card gets no `brief_retimes` row; the log says "not retimed: a split or
+dividend after the day (TICKER)", with "; the window ends" on the last
+session. The lists are read before any bar is fetched, once per date; if one
+fails, that day is not retimed that night (no fetch, no rows), with an issue
+and one warning line, and the next run in the window tries again.
 
 ## After migration 20261129000400 is applied
 

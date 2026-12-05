@@ -93,10 +93,17 @@ def reactions_for(p: Panel, event: dict, panel_tickers: list[str] | None = None)
         if bars is not None:  # only the reacting session's own bars, whatever else the panel holds
             bars = bars[bars.index.normalize() == p.dates[react_pos]]
             bars = bars if len(bars) else None
+        # The bars are raw: their base is the adjusted base on the reacting session's own basis, i.e. the raw close
+        # of that session / (1 + its adjusted return), written as adjusted base x stored close / adj_close of the
+        # reacting session's row (the reviewer's root fix, 2026-12-05). The factor is exactly 1.0 on the night the
+        # session is saved, so a same-night value is unchanged to the bit; after a later split or dividend it keeps
+        # a re-analysis from measuring raw bars against a re-based close. r_close and r_next_day are ratios of
+        # adjusted closes and need no basis.
+        f = (p.session_basis.get(t) or {}).get(p.dates[react_pos], 1.0) if bars is not None else 1.0
         rows.append({
             "event_id": event.get("id"), "event_key": event.get("event_key"), "date": pd.Timestamp(event["date"]).date(),
             "ticker": t, "timing": when,
-            "r_30m": _intraday_30m(bars, event_ts, when, base),
+            "r_30m": _intraday_30m(bars, event_ts, when, base if f == 1.0 else base * f),
             "r_close": float(close_r) if np.isfinite(close_r) else np.nan,
             "r_next_day": float(next_r) if np.isfinite(next_r) else np.nan,
         })

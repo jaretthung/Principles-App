@@ -7,6 +7,7 @@ every adjusted close dated before the ex-date is `factor` times its close."""
 
 import hashlib
 import json
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -18,7 +19,7 @@ from test_jobs import (  # noqa: F401 - fake_sources is a fixture
 )
 
 from mca import jobs
-from mca.data import eodhd
+from mca.data import eodhd, fred
 from mca.data.http import SourceError
 from mca.stats import events, timing
 
@@ -113,6 +114,15 @@ def test_a_dividend_after_the_day_is_re_based_and_the_days_return_is_true(tmp_pa
         packs[name] = _pack_bytes(root, day)
         later = store.load_panel().close[t].loc[pd.Timestamp(day) + pd.Timedelta(days=1):].dropna()
         assert (len(later) > 0) == (upto is None)   # the re-fetch stored rows after the day
+        # The 30-minute reaction the run blanks (no_30m) is measured on the reacting session's own basis (the root
+        # fix, 2026-12-05): the raw bar over the raw base, not over a base re-based by the dividend.
+        p = store.load_panel(intraday_day=day).asof(day)
+        cpi = next(e for e in p.events.to_dict("records") if e["event_key"] == "CPI")
+        (r30,) = [r["r_30m"] for r in events.reactions_for(p, cpi) if r["ticker"] == t]
+        (r30_old,) = [r["r_30m"] for r in events.reactions_for(replace(p, session_basis={}), cpi) if r["ticker"] == t]
+        assert r30 == pytest.approx(0.014938098487687235, rel=1e-9)
+        assert r30_old == pytest.approx(0.03565112090580347, rel=1e-9)   # the formula before the fix
+        assert r30 == pytest.approx(_true_return(panel, t, day), rel=1e-9)   # flat bars at the close: the true return
     assert packs["through_run_date"] == packs["through_day"]
     pack = json.loads(packs["through_run_date"])
     rx = [r for r in pack["reactions"] if r["ticker"] == t]
@@ -289,3 +299,118 @@ def test_the_log_line_prints_none_re_based(tmp_path, panel, monkeypatch):
     logged = []
     assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
     assert "  re-based 0 by corporate action; 0 more by adjusted close" in logged
+
+
+def _serve(monkeypatch, panel):
+    monkeypatch.setattr(eodhd, "intraday", lambda sym, key, d, interval="5m": _session_bars(
+        panel, d, sym.rsplit(".", 1)[0]) if sym.rsplit(".", 1)[0] in panel.close.columns else pd.DataFrame())
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_same_night_30_minute_reaction_is_the_formula_before_the_root_fix_to_the_bit(tmp_path, panel, monkeypatch):
+    """The r_30m root fix (2026-12-05) on every run day of the fake world, saved the night it happened: the stored
+    close / adj_close of each reacting session is exactly 1.0, and every 30-minute reaction, in the pack and
+    recomputed, has the bits of the formula without the basis (a pre-market and an in-session release each day)."""
+    s, store = _booted(tmp_path, monkeypatch)
+    days = [d.date() for d in panel.dates[-4:]]
+    monkeypatch.setattr(fred, "release_dates", lambda key, start, end: pd.DataFrame(
+        [{"event_key": f"{k}{i}", "name": f"release {k}{i}", "date": pd.Timestamp(d), "time_et": t, "source": "fred"}
+         for i, d in enumerate(days) for k, t in (("PRE", "08:30"), ("MID", "10:00"))]))
+    _serve(monkeypatch, panel)
+    compared = 0
+    for d in days:
+        monkeypatch.setattr(jobs, "today_et", lambda d=d: d)
+        assert jobs.run_daily(s, store, d, None, log_fn=lambda *_: None) == 0
+        p = store.load_panel(intraday_day=d).asof(d)
+        factors = {by[pd.Timestamp(d)] for by in p.session_basis.values() if pd.Timestamp(d) in by}
+        assert factors == {1.0}
+        stored = {(r["event_key"], r["ticker"]): r["r_30m"] for r in store.load_pack(d)["reactions"]}
+        for ev in p.events[pd.to_datetime(p.events["date"]).dt.date == d].to_dict("records"):
+            new = events.reactions_for(p, ev)
+            old = events.reactions_for(replace(p, session_basis={}), ev)
+            assert [r["r_30m"] for r in new] == [r["r_30m"] for r in old] and new
+            for r in new:
+                if np.isfinite(r["r_30m"]):
+                    assert np.float64(r["r_30m"]).tobytes() == np.float64(stored[(ev["event_key"], r["ticker"])]).tobytes()
+                    compared += 1
+    assert compared >= 2 * len(days)
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_analyse_and_recompute_keep_the_names_the_saving_run_re_based(tmp_path, panel, monkeypatch):
+    """A2 and A3: a day saved by a run for a past day, analysed again (a re-save) or recomputed in memory, keeps the
+    re-based names the pack records (r_30m_rebased, not_timed_rebased): the same pack, its hash kept."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day, ex, t = panel.dates[-4].date(), panel.dates[-2].date(), "SPY"
+    _world(monkeypatch, panel, t, ex, 0.98)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    saved, h = _pack_bytes(tmp_path, day), store.stored_pack_hash(day)
+    pack = json.loads(saved)
+    assert jobs.recorded_rebased(pack) == {t: jobs.RECORDED_REBASED}
+    assert any(r.get("r_30m_reason_key") == events.R30_REBASED for r in pack["reactions"])
+    res = jobs.recompute(s, store, day)
+    assert res.rebased == {t: jobs.RECORDED_REBASED}
+    got = json.loads(json.dumps(res.data_pack(), default=str))
+    assert [r for r in got["reactions"] if r["ticker"] == t] == [r for r in pack["reactions"] if r["ticker"] == t]
+    jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    assert _pack_bytes(tmp_path, day) == saved and store.stored_pack_hash(day) == h
+    # Nothing else is inferred: the stored rows' basis alone re-bases no name on a re-analysis.
+    assert jobs.recorded_rebased({"reactions": [{"ticker": "TLT", "r_30m": 0.01}], "cards": []}) == {}
+
+
+def test_the_recorded_driver_is_the_one_the_timing_reason_names():
+    rb = {"reason_key": timing.REBASED, "status": "unavailable"}
+    cards = [{"ticker": "NVDA", "check": "own_way", "lead": {"detail": {"driver": "SOXX"}},
+              "timing": {**rb, "reason": "driver SOXX: not timed on a run for a past day"}},
+             {"ticker": "AAPL", "check": "own_way", "lead": {"detail": {"driver": "QQQ"}},
+              "timing": {**rb, "reason": "AAPL: not timed on a run for a past day"}},
+             {"ticker": "MSFT", "timing": {"status": "ok", "reason_key": None}}]
+    assert jobs.recorded_rebased({"cards": cards}) == {"AAPL": jobs.RECORDED_REBASED, "SOXX": jobs.RECORDED_REBASED}
+
+
+def _close_floats(a, b, path=""):
+    """`a` and `b` have the same keys and values, numbers equal within 1e-12 relative (the last bits of a statistic
+    on re-based adjusted closes may differ)."""
+    if isinstance(a, dict):
+        assert isinstance(b, dict) and a.keys() == b.keys(), path
+        for k in a:
+            _close_floats(a[k], b[k], f"{path}/{k}")
+    elif isinstance(a, list):
+        assert isinstance(b, list) and len(a) == len(b), path
+        for i, (x, y) in enumerate(zip(a, b)):
+            _close_floats(x, y, f"{path}[{i}]")
+    elif isinstance(a, float) and isinstance(b, (int, float)) and not isinstance(b, bool):
+        assert b == pytest.approx(a, rel=1e-12, abs=1e-15), path
+    else:
+        assert a == b, path
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_same_night_day_re_analysed_after_a_later_dividend_keeps_its_30_minute_reactions(tmp_path, panel,
+                                                                                           monkeypatch):
+    """A1 (the planner, 2026-12-05): a day saved the night it happened, then HYG goes ex-dividend and its history is
+    re-based; analyse the day again. Every 30-minute reaction is the one saved (before the root fix HYG's moved by
+    the dividend), and the pack is the stored one by value. Its bytes and hash may move in the last bits of
+    statistics on re-based adjusted closes (a glance z, the r_30m base): that was so before this unit."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day, t = panel.dates[-4].date(), "HYG"
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
+    _serve(monkeypatch, panel)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    saved = json.loads(_pack_bytes(tmp_path, day))
+    rx = {(r["event_key"], r["ticker"]): r for r in saved["reactions"]}
+    assert rx[("CPI", t)]["r_30m"] is not None
+    rows = store.price_rows([t], "1900-01-01", "2100-01-01")    # the re-fetch after a later dividend
+    m = pd.to_datetime(rows["date"]) < panel.dates[-2]
+    rows.loc[m, "adj_close"] = rows.loc[m, "close"] * 0.995
+    store.upsert_prices(rows)
+    jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    again = json.loads(_pack_bytes(tmp_path, day))
+    _close_floats(saved, again)
+    for r in again["reactions"]:
+        assert r["r_30m"] == pytest.approx(rx[(r["event_key"], r["ticker"])]["r_30m"], rel=1e-12)
+    # The formula before the root fix, on the re-based store: HYG's 30-minute reaction moves by the dividend.
+    p = store.load_panel(intraday_day=day).asof(day)
+    cpi = next(e for e in p.events.to_dict("records") if e["event_key"] == "CPI")
+    (old,) = [r["r_30m"] for r in events.reactions_for(replace(p, session_basis={}), cpi) if r["ticker"] == t]
+    assert abs(old - rx[("CPI", t)]["r_30m"]) > 0.004

@@ -1720,6 +1720,85 @@ def test_a_card_whose_stored_timing_was_available_never_gets_a_retime(tmp_path, 
     assert jobs._waiting_for_bars({"timing": {"status": "unavailable", "reason": "driver QQQ: no 5-minute bars stored"}})
 
 
+def _lists(monkeypatch, named: dict | None = None, fail=False):
+    """corporate_actions as the provider: `named` maps a date to the tickers its dividend list names."""
+    from mca.data.http import SourceError
+
+    asked: list = []
+
+    def actions(key, d, exchange="US"):
+        asked.append(pd.Timestamp(d).date())
+        if fail:
+            raise SourceError("EODHD: 503")
+        codes = (named or {}).get(pd.Timestamp(d).date(), [])
+        return {"splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": codes}) if codes else pd.DataFrame()}
+    monkeypatch.setattr(eodhd, "corporate_actions", actions)
+    return asked
+
+
+def test_retime_skips_a_card_whose_ticker_went_ex_dividend_after_the_day(tmp_path, fake_sources, panel, monkeypatch):
+    """R1 (the planner, 2026-12-05): bars fetched later for a past day are on a basis the provider does not document,
+    so a waiting card whose ticker (or own_way driver) a split or dividend list names for a day in (day, today] gets
+    no row, and says so in the log, on the window's last session too. The others are retimed as before."""
+    s, store, day, _, waiting = _saved_without_bars(tmp_path, monkeypatch, panel)
+    hit = waiting[0]
+    t = hit["ticker"]
+    skipped = {c["id"] for c in waiting if t in {c.get("ticker"), jobs._driver(c)}}
+    lists = _lists(monkeypatch, {day + timedelta(days=1): [t]})
+    asked: list = []
+    _serve_bars(monkeypatch, panel, asked)
+    log: list[str] = []
+    rows = jobs.retime(s, store, day + timedelta(days=1), sessions=2, log_fn=log.append)
+    assert lists == [day + timedelta(days=1)]                     # (day, today]: the day's own list is not read
+    assert {r["card_id"] for r in rows} == {c["id"] for c in waiting} - skipped
+    assert all(r["outcome"] == "retimed" for r in rows) and set(asked) <= {day}
+    assert all(f"retime {day} {cid}: not retimed: a split or dividend after the day ({t})" in log for cid in skipped)
+    # The window's last session: still skipped, never written (not 'never_served': the bars may be there), and the
+    # log says the window ends. Each date's list is read once across the window's days.
+    log.clear()
+    lists.clear()
+    assert jobs.retime(s, store, day + timedelta(days=2), sessions=2, log_fn=log.append) == []
+    assert lists == [day + timedelta(days=1), day + timedelta(days=2)]
+    assert set(store.stored_retimes(day)) == {c["id"] for c in waiting} - skipped
+    assert all(f"retime {day} {cid}: not retimed: a split or dividend after the day ({t}); the window ends" in log
+               for cid in skipped)
+
+
+def test_retime_skips_a_card_whose_stored_row_is_on_another_basis(tmp_path, fake_sources, panel, monkeypatch):
+    """R2: no list names the ticker, but its stored row for the day has an adjusted close unlike its close (a
+    re-fetch after an action the lists did not show): no row."""
+    s, store, day, _, waiting = _saved_without_bars(tmp_path, monkeypatch, panel)
+    t = waiting[0]["ticker"]
+    rows = store.price_rows([t], "1900-01-01", "2100-01-01")
+    rows.loc[pd.to_datetime(rows["date"]) <= pd.Timestamp(day), "adj_close"] *= 0.99
+    store.upsert_prices(rows)
+    _lists(monkeypatch)
+    _serve_bars(monkeypatch, panel, [])
+    log: list[str] = []
+    got = jobs.retime(s, store, day + timedelta(days=1), sessions=2, log_fn=log.append)
+    skipped = {c["id"] for c in waiting if t in {c.get("ticker"), jobs._driver(c)}}
+    assert skipped and {r["card_id"] for r in got} == {c["id"] for c in waiting} - skipped
+    assert all(f"retime {day} {cid}: not retimed: a split or dividend after the day ({t})" in log for cid in skipped)
+
+
+def test_a_failed_list_leaves_the_day_un_retimed_tonight(tmp_path, fake_sources, panel, monkeypatch):
+    """R3: a split and dividend list that fails: no bar is fetched and no row written for the day, with an issue
+    and one ::warning:: line; the next run in the window tries again."""
+    s, store, day, _, waiting = _saved_without_bars(tmp_path, monkeypatch, panel)
+    lists = _lists(monkeypatch, fail=True)
+    asked: list = []
+    _serve_bars(monkeypatch, panel, asked)
+    log: list[str] = []
+    issues: list[str] = []
+    assert jobs.retime(s, store, day + timedelta(days=1), sessions=2, log_fn=log.append, issues=issues) == []
+    assert asked == [] and store.stored_retimes(day) == {} and lists == [day + timedelta(days=1)]
+    assert issues == [f"retime {day}: the split and dividend list after the day could not be fetched tonight"]
+    assert sum(x.startswith("::warning::") for x in log) == 1
+    _lists(monkeypatch)
+    rows = jobs.retime(s, store, day + timedelta(days=2), sessions=2, log_fn=lambda *_: None)
+    assert {r["card_id"] for r in rows} == {c["id"] for c in waiting}
+
+
 def test_retime_does_nothing_before_migration_1300(tmp_path, fake_sources, panel, monkeypatch):
     s, store, day, _, _ = _saved_without_bars(tmp_path, monkeypatch, panel)
     monkeypatch.setattr(store, "has_retime_table", lambda: False)
