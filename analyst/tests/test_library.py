@@ -83,6 +83,45 @@ def test_a_duplicate_version_refuses_the_file(tmp_path):
         library.load(path)
 
 
+def test_a_method_only_version_is_accepted(tmp_path):
+    """A change to the method by which the history is computed is a new version: a copy with only `version` changed
+    (the planner, 2026-12-05, P2v)."""
+    import tomllib
+
+    raw = tomllib.loads(library.PATH.read_text())
+    raw["principle"].append(dict(raw["principle"][0], version=2))
+    path = tmp_path / "library.toml"
+    path.write_text(_toml(raw))
+    entries = library.load(path)
+    assert [e["version"] for e in entries if e["id"] == raw["principle"][0]["id"]] == [1, 2]
+
+
+def test_a_method_only_version_with_a_new_added_refuses_the_file(tmp_path):
+    import datetime as dt
+    import tomllib
+
+    raw = tomllib.loads(library.PATH.read_text())
+    e = raw["principle"][0]
+    raw["principle"].append(dict(e, version=2, added=e["added"] + dt.timedelta(days=1)))
+    path = tmp_path / "library.toml"
+    path.write_text(_toml(raw))
+    with pytest.raises(library.LibraryError, match=f"{e['id']} v2: it changes only the method .* keeps v1's added"):
+        library.load(path)
+
+
+def test_a_new_version_that_changes_the_claim_may_move_added(tmp_path):
+    import datetime as dt
+    import tomllib
+
+    raw = tomllib.loads(library.PATH.read_text())
+    e = raw["principle"][0]
+    raw["principle"].append(dict(e, version=2, added=e["added"] + dt.timedelta(days=1),
+                                 statement=e["statement"] + " Reworded."))
+    path = tmp_path / "library.toml"
+    path.write_text(_toml(raw))
+    assert len(library.load(path)) == len(raw["principle"])
+
+
 def _toml(raw: dict) -> str:
     """A minimal TOML writer for the test's round trip (arrays of tables, inline tables, dates)."""
     def val(v):

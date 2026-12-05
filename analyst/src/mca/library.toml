@@ -5,6 +5,9 @@
 # panel was computed and without looking at any outcome. None may be changed after an outcome has been seen; an
 # entry whose threshold gives fewer than 20 cases shows "too few" and is never loosened to get a rate. Any change
 # to test_spec, kind, regimes, statement or fails_when is a NEW version (old versions stay stored and readable).
+# A change to the method by which a history is computed (the code, not the claim) is also a new version: copy the
+# entry and change only `version`; test_spec, statement, fails_when and `added` stay as they are (load refuses a
+# method-only version whose `added` differs from the version before it).
 #
 # Fields:
 #   id          stable slug, never reused for a different claim

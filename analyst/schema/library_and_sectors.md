@@ -521,6 +521,11 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
     before the version's `created_at` (the freeze's boundary, below); a version that records how many it read and
     reads a different count tonight says "first prints read tonight differ from those read at the freeze: ICSA 913 vs
     912", with `outcomes` and `quantiles` null;
+  - `check_key` (the planner, 2026-12-05, P2v; additive and optional, absent on boards stored before it): a stable
+    key for the first problem `check` names, so the page matches the key and never the text. One of `library.
+    CHECK_KEYS`: "ok", "history_differs", "first_prints_differ", "not_recomputed", "regime_unrecoverable". When
+    `check` names more than one problem (joined by "; "), the key is the first one's. The `check` text is unchanged.
+    Board only: the model view carries no board;
   - `by_regime`: the frozen rows, each with `hits`, `ci50`, `ci95`. The frozen row stores no hits, so hits is
     round(hit_rate × n), kept only when it gives back the stored rate within its 4-dp rounding; otherwise hits and
     both bounds are null and `check` names the row. A reconstructed count is never off by one.
@@ -1222,6 +1227,19 @@ reads them, and every forward entry has the policy regime.
   and T10YIE are already listed where a test reads them) gets the same "fewest values in a full year" line, counted
   to its own last value (DFEDTAR ended on 2008-12-15) and marked "(regime series: not gated)". It is printed only:
   the freeze guard checks regime series for depth and recency, not DAILY_MIN.
+- **The library-versions dry run lists each claim against its stored version** (the planner, 2026-12-05, P2v). Per
+  current forward entry, recomputed on tonight's code: "<id> v<N>: n X, hits Y, hit_rate Z; " and one of "same as
+  stored vN" (every CHECKED figure equal), "differs from stored vN (stored: n X, hits Y; tonight: n X', hits Y')", or
+  "not stored yet: would be frozen" followed by the comparison with the latest stored version of the id, if any. A
+  stored version is recomputed on the first prints created at or before its `created_at` (as the nightly board reads
+  it); one not stored yet on every stored first print (as `--write` would freeze it). It writes nothing, `--write`
+  is unchanged, and the nightly step (no `forward`) prints none of it.
+- **A change of method is a new version** (the planner, 2026-12-05, P2v). A change to the method by which a history
+  is computed, with the claim unchanged, is made as a new version: a copy of the entry with only `version` changed.
+  `library.load` refuses a version equal to the one before it in every `library.DEFINITION` field (kind, theme,
+  statement, fails_when, test_spec, regimes, chain, steps, display, note) whose `added` differs, so a method change
+  never moves the in-sample cutoff. The old version stays stored and readable; `library-versions --write` freezes
+  the new one on that night's code.
 
 ## First prints: the nightly fill and the freeze boundary (P3, the planner, 2026-12-03)
 

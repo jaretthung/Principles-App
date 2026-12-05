@@ -377,6 +377,9 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
             later = [w for (j, w) in keys if j == i and w > v]
             if later:
                 store.supersede_library_version(i, v, min(later))
+    if forward and not write:
+        for line in versions_dry_run(store, entries, stored, panel, fps):
+            log_fn(line)
     if forward:
         log_fn("library-versions: daily series, fewest values in a full calendar year (DAILY_MIN "
                f"{library.DAILY_MIN}):")
@@ -385,6 +388,44 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
     log_fn(f"library-versions: {len(new)} new version(s), {len(refused)} not frozen"
            + (f" (frozen at {boundary.isoformat()}, the database clock)" if write else " (dry run: nothing written)"))
     return new
+
+
+def _counts(c: dict) -> str:
+    return c["error"] if "error" in c else f"n {c['n']}, hits {c['hits']}, hit_rate {c['hit_rate']}"
+
+
+def _versus(v: dict, ver: int, now: dict) -> str:
+    fh = v.get("history") or {}
+    if not fh:
+        return f"stored v{ver} has no history"
+    if {k: fh.get(k) for k in library.CHECKED} == now:
+        return f"same as stored v{ver}"
+    tonight = now["error"] if "error" in now else f"n {now['n']}, hits {now['hits']}"
+    return f"differs from stored v{ver} (stored: n {fh.get('n')}, hits {fh.get('hits')}; tonight: {tonight})"
+
+
+def versions_dry_run(store: Store, entries: list[dict], stored: dict, panel, fps) -> list[str]:
+    """The dry run's line per forward claim (the planner, 2026-12-05, P2v), recomputed on tonight's code: the version
+    library.toml declares, its n, hits and hit_rate, and whether it is the same as the stored version, differs from
+    it, or is not stored yet (then against the latest stored version of the id). A stored version is recomputed on
+    the first prints created at or before its freeze, as the nightly board reads it; one not stored yet on every
+    stored first print, as --write would freeze it. Writes nothing."""
+    rows = store.first_print_rows()
+    out = ["library-versions: per claim, recomputed on tonight's code (dry run: nothing written):"]
+    for e in library.current(entries):
+        if e["kind"] != "forward":
+            continue
+        ver = int(e["version"])
+        if (e["id"], ver) in stored:
+            v = stored[(e["id"], ver)]
+            now = _checked(e, panel, library._frames(library.first_prints_until(rows, v.get("created_at"))))
+            out.append(f"  {e['id']} v{ver}: {_counts(now)}; {_versus(v, ver, now)}")
+            continue
+        now = _checked(e, panel, fps)
+        older = sorted((w for (i, w) in stored if i == e["id"]), reverse=True)
+        out.append(f"  {e['id']} v{ver}: {_counts(now)}; not stored yet: would be frozen"
+                   + (f"; {_versus(stored[(e['id'], older[0])], older[0], now)}" if older else ""))
+    return out
 
 
 # ---------------------------------------------------------------- the freeze check (read-only)

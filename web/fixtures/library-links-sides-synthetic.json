@@ -432,7 +432,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": null,
@@ -1102,7 +1103,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "SPY",
@@ -1766,7 +1768,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": null,
@@ -2436,7 +2439,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "SPY",
@@ -2966,7 +2970,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": null,
@@ -3828,7 +3833,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "XLY",
@@ -4455,7 +4461,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "GLD",
@@ -5043,7 +5050,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "IGV",
@@ -5530,7 +5538,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "GLD",
@@ -6013,7 +6022,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "DBA",
@@ -6694,7 +6704,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "XLE",
@@ -7399,7 +7410,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": null,
@@ -8105,7 +8117,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "JETS",
@@ -8539,7 +8552,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "KRE",
@@ -9021,7 +9035,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "IWM",
@@ -9480,7 +9495,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "XHB",
@@ -9917,7 +9933,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "XLU",
@@ -10721,7 +10738,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": null,
@@ -11210,7 +11228,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "SPY",
@@ -11586,7 +11605,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "SPY",
@@ -12160,7 +12180,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "SPY",
@@ -12775,7 +12796,8 @@
        }
       ]
      },
-     "check": "ok"
+     "check": "ok",
+     "check_key": "ok"
     },
     "funds": {
      "target": "SPY",

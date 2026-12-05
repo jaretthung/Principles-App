@@ -102,6 +102,7 @@ def test_a_first_print_dated_before_the_freeze_but_not_read_by_it_is_an_explicit
     rows = before + _rows(gone, T0 - pd.Timedelta(minutes=1))
     b = library.history_block(e, row, p, library._frames(rows), first_print_rows=rows)
     assert b["check"].startswith(f"{library.FIRST_PRINTS_DIFFER}: CPILFESL {n + 1} vs {n}")
+    assert b["check_key"] == library.FIRST_PRINTS_DIFFER_KEY == "first_prints_differ"
     assert b["outcomes"] is None and b["quantiles"] is None
     # A version that records no count (the 12-02 freezes) gets no comparison.
     old = dict(row, history={k: v for k, v in row["history"].items() if k != library.FIRST_PRINTS_READ})
@@ -256,6 +257,47 @@ def test_a_freeze_stores_its_boundary_and_what_it_read(tmp_path, world, monkeypa
     no_prints = next(v for (i, _), v in stored.items() if v["kind"] == "forward"
                      and not library.first_print_series(_entry(entries, i)))
     assert library.FIRST_PRINTS_READ not in no_prints["history"]
+
+
+def test_the_dry_run_lists_each_claim_against_its_stored_version(tmp_path, world, monkeypatch):
+    """The planner (2026-12-05, P2v): the dry run prints, per forward claim, the version library.toml declares, its
+    n, hits and hit_rate recomputed on tonight's code, and whether it is the same as the stored version, differs from
+    it, or is not stored yet. It writes nothing; the nightly step (forward=False) prints none of it."""
+    p, fps, entries = world
+    _freezable(monkeypatch, entries)
+    store = CacheStore(tmp_path)
+    store.save_first_prints([{"series": s, "release_date": r.released, "period": r.observed, "value": float(r.value),
+                              "vintage_date": r.released} for s, df in fps.items() for r in df.itertuples()])
+    boards.library_versions(store, write=True, log_fn=lambda *_: None, panel=p)
+    stored = store.stored_library_versions()
+    fwd = [e for e in library.current(entries) if e["kind"] == "forward"]
+
+    def dry(stored_now, nightly=False):
+        log: list[str] = []
+        boards.library_versions(store, log_fn=log.append, panel=p, stored=stored_now, forward=not nightly)
+        return log
+
+    log = dry(stored)
+    assert log[0] == "library-versions: per claim, recomputed on tonight's code (dry run: nothing written):"
+    lines = {x.split(":")[0].strip(): x for x in log if x.startswith("  ") and " v" in x.split(":")[0]}
+    for e in fwd:
+        h = stored[(e["id"], 1)]["history"]
+        assert lines[f"{e['id']} v1"] == (f"  {e['id']} v1: n {h['n']}, hits {h['hits']}, hit_rate {h['hit_rate']}; "
+                                          f"same as stored v1")
+    # A stored version whose history no longer reproduces tonight.
+    e = _entry(entries)
+    h = stored[(e["id"], 1)]["history"]
+    off = copy.deepcopy(stored)
+    off[(e["id"], 1)]["history"]["hits"] += 1
+    assert f"  {e['id']} v1: n {h['n']}, hits {h['hits']}, hit_rate {h['hit_rate']}; differs from stored v1 (stored: " \
+           f"n {h['n']}, hits {h['hits'] + 1}; tonight: n {h['n']}, hits {h['hits']})" in dry(off)
+    # A method-only v2 not stored yet: would be frozen, compared with the latest stored version.
+    monkeypatch.setattr(library, "load", lambda *a, **k: [*entries, dict(e, version=2)])
+    assert f"  {e['id']} v2: n {h['n']}, hits {h['hits']}, hit_rate {h['hit_rate']}; not stored yet: would be " \
+           f"frozen; same as stored v1" in dry(stored)
+    # Nothing written by any dry run; the nightly step lists none of it.
+    assert store.stored_library_versions() == stored
+    assert not any("per claim" in x for x in dry(stored, nightly=True))
 
 
 def test_a_freeze_refuses_while_a_daily_close_may_be_appending_first_prints(tmp_path, world, monkeypatch):

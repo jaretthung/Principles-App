@@ -208,6 +208,7 @@ def test_the_history_block_copies_the_frozen_row_and_reproduces_it(world):
             continue
         h, frozen = r["history"], stored[(r["id"], r["version"])]
         assert h["sample"] == "history" and h["frozen_at"] == frozen["added"] and h["check"] == library.CHECK_OK
+        assert h["check_key"] == library.CHECK_KEY_OK == "ok"
         for k in ("n", "hits", "hit_rate", "too_few", "base_n", "base_rate", "base_label"):
             assert h[k] == frozen["history"][k]
         for block, rows in h["by_regime"].items():
@@ -227,6 +228,7 @@ def test_a_history_that_does_not_reproduce_shows_no_outcomes(world):
     n, hits = row["history"]["n"], row["history"]["hits"]
     assert h["check"] == (f"history list differs from the frozen version (frozen: n {n}, hits {hits}; tonight: n {n}, "
                           f"hits {hits - 1})")
+    assert h["check_key"] == library.HISTORY_DIFFERS_KEY == "history_differs"
 
 
 def test_a_regime_count_off_its_frozen_rate_is_never_shown(world):
@@ -240,6 +242,7 @@ def test_a_regime_count_off_its_frozen_rate_is_never_shown(world):
     assert got["hits"] is None and got["ci50"] is None and got["ci95"] is None
     assert h["outcomes"] is None and h["check"].startswith("a regime count cannot be recovered from its frozen rate")
     assert f"policy {bucket['label']}: n {bucket['n']}, rate {bucket['hit_rate']}" in h["check"]
+    assert h["check_key"] == library.REGIME_UNRECOVERABLE_KEY == "regime_unrecoverable"
     other = [x for b, rows in h["by_regime"].items() if b != "policy" for x in rows if not x["too_few"]]
     assert other and all(x["hits"] is not None for x in other)
 
@@ -255,6 +258,23 @@ def test_a_history_that_cannot_be_recomputed_says_so(world, monkeypatch):
     h = library.history_block(e, stored[(e["id"], 1)], p, fps)
     assert h["n"] == stored[(e["id"], 1)]["history"]["n"] and h["outcomes"] is None
     assert h["check"] == library.HISTORY_NOT_RECOMPUTED == "history not recomputed tonight"   # the error is logged
+    assert h["check_key"] == library.NOT_RECOMPUTED_KEY == "not_recomputed"
+
+
+def test_the_check_key_is_the_first_problem_the_check_names(world):
+    """check_key (the planner, 2026-12-05, P2v): a stable key beside the unchanged `check` text, one of CHECK_KEYS,
+    for the first problem the text names when it names more than one."""
+    p, fps, entries, stored = world
+    e = next(x for x in entries if x["id"] == "cpi_hot_2y_up")
+    row = json.loads(json.dumps(stored[(e["id"], 1)]))
+    row["history"]["hits"] += 1
+    bucket = next(x for x in row["history"]["by_regime"]["policy"] if not x["too_few"])
+    bucket["hit_rate"] = round(bucket["hit_rate"] + 0.3 / bucket["n"], 4)
+    h = library.history_block(e, row, p, fps)
+    assert h["check"].startswith("history list differs") and "; a regime count cannot be recovered" in h["check"]
+    assert h["check_key"] == library.HISTORY_DIFFERS_KEY
+    assert library.CHECK_KEYS == ("ok", "history_differs", "first_prints_differ", "not_recomputed",
+                                  "regime_unrecoverable")
 
 
 # ---------------------------------------------------------------- evidence and funds
