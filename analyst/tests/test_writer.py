@@ -318,3 +318,18 @@ def test_cause_candidates_reach_the_research_step_as_leads_never_as_causes(pack)
     assert "leads to search" in writer.RESEARCH_SYSTEM and "is not a cause" in writer.RESEARCH_SYSTEM
     system = write["system"][0]["text"] if isinstance(write["system"], list) else write["system"]
     assert "never state one in `reported` unless a source in the research notes states it" in system
+
+
+def test_reason_keys_are_for_the_page_and_no_request_body_changes(pack):
+    """The planner (2026-12-05): data_quality rows carry reason_keys for the page; the model's view, and so every
+    request body, is what it was without them."""
+    rows = [{"ticker": "AAA", "return": 0.5, "reason": "move beyond 45% for a stock"},
+            {"ticker": "BBB", "return": None, "reason": "no close today from the provider (x; y)"}]
+    plain = {**pack, "data_quality": rows}
+    keyed = {**pack, "data_quality": [r | {"reason_keys": ["suspect_move_size"]} if r["ticker"] == "AAA"
+                                      else r | {"reason_keys": ["no_close"]} for r in rows]}
+    assert writer.model_view(keyed) == writer.model_view(plain)
+    assert "reason_keys" not in json.dumps(writer.model_view(keyed))
+    assert json.dumps(writer.write_request(keyed)) == json.dumps(writer.write_request(plain))
+    assert json.dumps(writer.research_request(keyed)) == json.dumps(writer.research_request(plain))
+    assert keyed["data_quality"][0]["reason_keys"] == ["suspect_move_size"]     # the pack itself is not changed

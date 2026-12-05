@@ -485,7 +485,13 @@ Null rules:
 - `too_few` true → `hit_rate`, `median`, `p25`, `p75` and `p_value_vs_base` are null. Show "too few cases (n = X)".
 - In `last5`, `move` and `hit` are null while that trigger's window is open.
 - `error` holds a short string if that entry failed tonight. Its other fields are then null; show the error, not
-  zeros.
+  zeros. Since 2026-12-05 it is "tonight's reading could not be computed", with `error_key`
+  "reading_not_computed" (present only when `error` is); the entry's `missing` item has the same words and
+  `reason_key`. The exception is in the run log. In `history`, a recomputation that fails adds "history not
+  recomputed tonight" to `check`, and a version whose history fails at the freeze stores `history_error` "the
+  history could not be computed when this version was frozen". Boards and versions stored before then may still
+  hold "<Error>: <message>" in these fields; they are never rewritten. A `missing` item has `reason_key` only for
+  these three reasons (`reading_not_computed`, `history_unchecked`, `version_not_computed`).
 - `regime_today` buckets are null where the series has no value at that close (for example, T10YIE before 2003).
 - A `since_added` panel is never added to `history`. Show them as two columns.
 - `triggered` and `due` are always lists (empty, never null). `multiple_testing_note` is always present; the page
@@ -1028,7 +1034,9 @@ The planner moved these into the (iii)+(iv) push, so the migration draft and the
   dividend is recorded in `fund_refetches`, the fifth table in draft 1400, which is insert-only. The nightly save
   then tries that fund again each night (one EODHD call per stale fund, normally none) until a re-fetch succeeds.
   The industries board shows the fund with `basis_stale = {since, reason}` from `store.stale_funds(day)`. The day
-  and the pack are never affected. Before migration 1400, nothing is recorded.
+  and the pack are never affected. Before migration 1400, nothing is recorded. Since 2026-12-05 the stored reason
+  is the fixed "history not re-fetched after a split or dividend" (the error is in the run log); a row recorded
+  before then may carry the error in brackets, and is never rewritten.
 - **A fund target's missing close inside a window.** The engine (`analogs.forward_returns`, which is shared and
   golden-tested) counts the window over the fund's own closes, so the window ends one session later. Only a close
   missing at the trigger itself makes the trigger `unscored`. This is left as it is.
@@ -1137,8 +1145,9 @@ computed later from data up to `added` only, and only once the depth check passe
       "<series> first prints in <year>: n, expected at least m".
 
   These items join the same "history not backfilled yet: " list, separated by "; ".
-- **One entry's depth check failing** (an unknown feature name) refuses that entry with "history depth not checked:
-  <Error>: <message>". The other entries still freeze.
+- **One entry's depth check failing** (an unknown feature name) refuses that entry with "the history behind this
+  claim could not be checked tonight" (`reason_key` "history_unchecked"; the error is in the run log, 2026-12-05).
+  The other entries still freeze.
 
 ### Before the first-print write (2026-12-02)
 
@@ -1175,7 +1184,8 @@ Each series has 11 in 2025.
 - **The correlation reading has no unit** (`units` null). The other readings keep %, pp and bp.
 - **When the nightly read of the stored versions fails,** every forward entry is listed in `missing` as "frozen
   histories not read tonight" (`boards.NOT_READ`), so none drops off the page. An entry whose version row cannot
-  be computed is listed alone, as "version not computed: <Error>: <message>", and flagged in the nightly run's
+  be computed is listed alone, as "tonight's version could not be computed" (`reason_key` "version_not_computed";
+  the error is in the run log, 2026-12-05), and flagged in the nightly run's
   issues ("library version <id>: <Error>"); the others go on (in the manual --write as well). Any other failure in
   that step does not mark everything NOT_READ either: the frozen entries keep their scorecards and each forward
   entry not stored yet is listed as "history not frozen yet". A library.toml that cannot be loaded fails the

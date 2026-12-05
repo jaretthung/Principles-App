@@ -722,17 +722,19 @@ def test_an_optional_key_that_is_not_set_is_declared_not_failed(tmp_path, fake_s
 
 
 def test_a_source_that_refuses_for_good_is_named_as_such(tmp_path, fake_sources, panel, monkeypatch):
-    """G2-c. A 4xx other than 429 will not change on a retry: say the series may be discontinued."""
+    """G2-c. A 4xx other than 429 will not change on a retry; the reader's words follow the status (the planner,
+    2026-12-05): 404/410 may be discontinued, 401/403 refused access, any other 4xx refused the request."""
     from mca.data import http
 
     s, store = _booted(tmp_path, monkeypatch)
     real = fred.series
     monkeypatch.setattr(fred, "series", lambda sid, key, start=None: (_raise(
-        http.ClientError("answered 400: The series does not exist."))() if sid == "DGS2" else real(sid, key, start)))
+        http.ClientError("answered 400: The series does not exist.", status=400))() if sid == "DGS2"
+        else real(sid, key, start)))
     day = panel.dates[-4].date()
     assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
-    assert any(r.startswith("FRED series DGS2 refused by the source") and "discontinued" in r
-               for r in store.load_pack(day)["completeness"]["reasons"])
+    assert "FRED series DGS2 not fetched: the source refused the request" in store.load_pack(day)["completeness"][
+        "reasons"]
 
 
 def test_the_last_entry_says_nothing_retries_and_names_a_reason_that_recurred(tmp_path, fake_sources, panel,
@@ -752,6 +754,27 @@ def test_the_last_entry_says_nothing_retries_and_names_a_reason_that_recurred(tm
     assert "made the earlier entry incomplete too: Treasury yield curve" in last[-1] and "shows red" in last[-1]
     assert not last[-1].startswith("::warning::")
     assert "Nothing retries today" in last[-1] and f"mca run --date {day}" in last[-1]
+
+
+def test_two_different_failures_of_one_source_read_as_the_same_reason(tmp_path, fake_sources, panel, monkeypatch):
+    """The planner (2026-12-05): a stored reason carries no exception text, so a 503 on one entry and a timeout on
+    the next are the same reason, "the source is down", and the last entry says it recurred. Each entry's run log
+    keeps its own error."""
+    from mca.data import http
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(treasury, "yield_curve", _raise(http.SourceError("https://x answered 503")))
+    first: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=first.append, skip_if_saved=True) == 0
+    monkeypatch.setattr(treasury, "yield_curve", _raise(http.SourceError("https://x failed after 4 attempts: "
+                                                                          "ReadTimeoutError")))
+    last: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=last.append, skip_if_saved=True, final=True) == 1
+    reasons = store.load_pack(day)["completeness"]["reasons"]
+    assert all("503" not in r and "Timeout" not in r and "://" not in r for r in reasons)
+    assert "made the earlier entry incomplete too: Treasury yield curve" in last[-1]
+    assert any("503" in x for x in first) and any("ReadTimeoutError" in x for x in last)
 
 
 def test_a_legacy_pack_without_completeness_is_recomputed(tmp_path, fake_sources, panel, monkeypatch):
@@ -1306,7 +1329,8 @@ def test_the_daily_pack_carries_conditions_and_surprises_and_a_reanalysis_keeps_
     cond = store.load_pack(day)["conditions"]
     rows = {r["series"]: r for b in cond["blocks"] for r in b["rows"]}
     assert rows["PAYEMS"]["level"] == 159000 and rows["PAYEMS"]["source"] == "ALFRED" and "DGS2" in rows
-    assert {m["series"]: m["reason"] for m in cond["missing"]}["UNRATE"] == "fetch failed: TimeoutError"
+    assert {m["series"]: m["reason"] for m in cond["missing"]}["UNRATE"] == conditions.FETCH_FAILED
+    assert any("conditions UNRATE: fetch failed: TimeoutError" in x for x in lines)   # the detail is in the run log
     assert sorted(calls["alfred"]) == sorted((sid, str(day)) for sid in conditions.REVISED)
     assert any("ALFRED failed for UNRATE" in x for x in lines)
     sur = store.load_pack(day)["surprises"]                                       # a CPI release that day
@@ -1571,10 +1595,15 @@ def test_a_treasury_answer_that_cannot_be_read_saves_the_day_incomplete(tmp_path
         raise http.ClientError(f"{url} answered 404")
 
     monkeypatch.setattr(http, "get", get)
-    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    log: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=log.append) == 0
     assert store.day_status(day) == "incomplete"
     reasons = [r for r in store.load_pack(day)["completeness"]["reasons"] if r.startswith("Treasury yield curve")]
-    assert reasons and all("XML feed: " in r and "could not be read" in r for r in reasons)
+    assert reasons and all("not fetched tonight" in r and "the daily XML file could not be read" in r
+                           for r in reasons)
+    # The parse failures are in the run log, not the stored reason (the planner, 2026-12-05).
+    assert any("XML feed: DateParseError" in x for x in log)
+    assert any("daily XML file" in x and "could not be read: ValueError" in x for x in log)
 
 
 def _treasury_without(panel, day):

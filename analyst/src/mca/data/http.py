@@ -22,7 +22,12 @@ class SourceError(RuntimeError):
 
 
 class ClientError(SourceError):
-    """A 4xx answer other than 429: retrying will not change it."""
+    """A 4xx answer other than 429: retrying will not change it. `status`: the HTTP status, when known (a reader's
+    reason is worded by it, jobs._failed)."""
+
+    def __init__(self, *args, status: int | None = None):
+        super().__init__(*args)
+        self.status = status
 
 
 def session() -> requests.Session:
@@ -45,7 +50,8 @@ def get(url: str, params: dict[str, Any] | None = None, timeout: float = 30, ret
             if r.status_code == 429 or r.status_code >= 500:
                 raise SourceError(f"{url} answered {r.status_code}")
             if r.status_code >= 400:
-                raise ClientError(_scrub(f"{url} answered {r.status_code}: {r.text[:200]}", params))
+                raise ClientError(_scrub(f"{url} answered {r.status_code}: {r.text[:200]}", params),
+                                  status=r.status_code)
             if expect == "json":
                 return r.json()
             if expect == "bytes":

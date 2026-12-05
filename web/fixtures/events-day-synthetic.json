@@ -6,7 +6,7 @@
   {
    "case": "events",
    "date": "2023-12-19",
-   "pack_hash": "sha256:85595e514ee8c1fe488921e46df0fa3c5e8b87a5c259cd0b21218e4ecd3e4d51",
+   "pack_hash": "sha256:dde1abf3991bc839977bab89231b2dc4827ed22b6fef5a1632d7338c1b72263c",
    "draft": {
     "date": "2023-12-19",
     "headline": "{{fact:pack.verdict}}. {{card:own-way-smh.display}} led the day's flags.",
@@ -200,7 +200,7 @@
    "rendered": {
     "version": "brief-draft/5",
     "date": "2023-12-19",
-    "pack_hash": "sha256:85595e514ee8c1fe488921e46df0fa3c5e8b87a5c259cd0b21218e4ecd3e4d51",
+    "pack_hash": "sha256:dde1abf3991bc839977bab89231b2dc4827ed22b6fef5a1632d7338c1b72263c",
     "written_by": "model",
     "fallback_reason": null,
     "headline": [
@@ -15606,14 +15606,14 @@
          {
           "series": "PPIFIS",
           "name": "PPI final demand, m/m",
-          "reason": "fetch failed: ConnectionError"
+          "reason": "fetch failed tonight"
          }
         ]
        },
        "name": "Producer prices (PPI)",
        "expectations": {
         "basis": "none",
-        "note": "the headline was not read: fetch failed: ConnectionError"
+        "note": "the headline was not read: fetch failed tonight"
        },
        "direction": {
         "word": null,
@@ -15642,7 +15642,7 @@
            "swings": 2.59
           },
           "verdict": "not_judged",
-          "verdict_reason": "the headline was not read: fetch failed: ConnectionError"
+          "verdict_reason": "the headline was not read: fetch failed tonight"
          },
          {
           "text": "Long Treasury bond prices fall",
@@ -15657,7 +15657,7 @@
            "swings": -1.57
           },
           "verdict": "not_judged",
-          "verdict_reason": "the headline was not read: fetch failed: ConnectionError"
+          "verdict_reason": "the headline was not read: fetch failed tonight"
          },
          {
           "text": "The dollar firms",
@@ -15672,7 +15672,7 @@
            "swings": -1.05
           },
           "verdict": "not_judged",
-          "verdict_reason": "the headline was not read: fetch failed: ConnectionError"
+          "verdict_reason": "the headline was not read: fetch failed tonight"
          },
          {
           "text": "Stocks have no fixed direction on PPI alone",
@@ -16266,7 +16266,7 @@
        "surprise_units": "% points",
        "stat": "mom",
        "proxy_rule": "mean of the last 3 first prints",
-       "reason": "fetch failed: ConnectionError",
+       "reason": "fetch failed tonight",
        "kind": "fetch_failed"
       }
      ],

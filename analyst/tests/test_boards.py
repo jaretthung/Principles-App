@@ -445,7 +445,9 @@ def test_one_entry_that_fails_in_the_versions_step_is_listed_alone(tmp_path, wor
     assert out["library_board"] is True and out["industry_board"] is True
     board = store.stored_board("library_board", day)["board"]
     assert {m["id"]: m["reason"] for m in board["missing"]} == {
-        tracker["id"]: "version not computed: ValueError: bad display spec", fwd["id"]: boards.NOT_FROZEN}
+        tracker["id"]: library.VERSION_NOT_COMPUTED, fwd["id"]: boards.NOT_FROZEN}
+    assert {m["id"]: m.get("reason_key") for m in board["missing"]} == {
+        tracker["id"]: "version_not_computed", fwd["id"]: None}          # the error is in the run log only
     scored = [r for r in board["entries"] if r["kind"] == "forward" and r["error"] is None and r["id"] != fwd["id"]]
     assert len(scored) == 21 and board["multiple_testing_note"].startswith("21 principles are tested here")
     # library/2: each frozen claim's stored history is on the board and reproduces tonight; the new version has none.
@@ -665,7 +667,7 @@ def test_one_entry_whose_depth_cannot_be_checked_is_refused_and_the_others_freez
     refused: dict = {}
     new = boards.library_versions(store, write=True, log_fn=lambda *_: None, refused=refused)
     assert len(new) == 25 and list(refused) == ["bad_feature"]
-    assert refused["bad_feature"].startswith("history depth not checked: KeyError")
+    assert refused["bad_feature"] == library.HISTORY_UNCHECKED            # the KeyError is in the run log only
 
 
 def test_industry_history_backfill(tmp_path, world, monkeypatch):

@@ -238,7 +238,19 @@ from `../fixtures/` after reading it.
 2. **92f8697: held-back tickers.** A `data_quality` row can now come from a
    failed history re-fetch after a split or dividend. Its `reason` says so,
    and its `return` may be null. Held-back names are left out of the checks,
-   as before.
+   as before. Since 2026-12-05 that reason is the fixed "history not
+   re-fetched after a split or dividend; adjusted closes are on the old
+   basis" (before, the exception sat in brackets after "dividend"), and every
+   row has `reason_keys`: one key per reason the row joins, in order, from
+   `suspect_move_size` ("move beyond N% for a …"), `suspect_split_ratio`
+   ("price ratio matches a common split"), `suspect_stale_volume` ("stale
+   price with zero volume"), `no_close` ("no close today …"),
+   `refetch_failed` and `held_back_by_saving_run` ("held back by the run that
+   saved the day"); `other` only for words not listed (unused today). Group
+   by the keys, never by splitting `reason` on "; ": the no-close and
+   re-fetch reasons contain "; " themselves. Additive and optional: absent on
+   packs saved before; the reason words the page matched before are kept
+   byte-for-byte. The model never sees `reason_keys` (writer.model_view).
 3. **324ae6d: screen = ranked set.** `data_quality` can list S&P 500 members
    outside the universe. `index_drivers`, `movers_by_rarity` and `edges` never
    list a held-back name.
@@ -264,6 +276,17 @@ from `../fixtures/` after reading it.
    source with no key is not a failure: `completeness.not_configured` lists
    it (today only Finnhub earnings, when FINNHUB_API_KEY is unset), and the
    day can still be complete.
+   Plain words (2026-12-05): every reason is one sentence for a reader, never
+   an exception class, a URL, a status line or upstream body text; the detail
+   is in the run log. A failed fetch reads "<what> not fetched tonight"; a
+   refusal is worded by its HTTP status: "<what> not fetched: " then, for
+   404/410, "the source no longer has it; it may be discontinued, delisted or
+   renamed", 401/403 "the source refused access", 429 "the source limited
+   requests tonight", any other "the source refused the request". Each starts
+   with what was not fetched, as before.
+   Two different failures of one source now read the same, so the last entry
+   of a night names it as recurring. A pack saved before 2026-12-05 keeps the
+   words it was saved with, which may quote the exception.
 
    Known gap: if the split and dividend list fails on all three entries, the
    saved day says so, and a name that went ex-dividend that day carries the

@@ -12,7 +12,7 @@ built by `analyst/src/mca/conditions.py`. It is not scored, not a forecast, and 
 | `rule` | one line on the sources: show it as the panel's note |
 | `units` | what `reading`, `change_3m`, `change_12m`, `observed` and `known_from` mean |
 | `blocks` | in this order: `growth`, `inflation`, `policy` ("Policy and pricing"), `curve`, `credit`; each `{block, label, rows}`, so the regime reads in one glance |
-| `missing` | `{series, name, reason}` for each series with no value: "not stored", "no value within 3 sessions of the day", "no value known by this day", "fetch failed: ...", or "not fetched (stored data only)" |
+| `missing` | `{series, name, reason}` for each series with no value: "not stored", "no value within 3 sessions of the day", "no value known by this day", "fetch failed tonight" (the exception is in the run log; a section saved before 2026-12-05 says "fetch failed: <ExceptionType>"), or "not fetched (stored data only)" |
 | `error` | only when the section could not be built at all |
 
 Each row:

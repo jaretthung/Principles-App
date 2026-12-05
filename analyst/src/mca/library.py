@@ -10,6 +10,7 @@ A trigger in (added - horizon, added] falls in neither: its window straddles the
 
 from __future__ import annotations
 
+import logging
 import re
 import tomllib
 from pathlib import Path
@@ -24,6 +25,8 @@ from .stats import history_test
 from .stats.analogs import trigger_dates
 from .stats.causes import wilson
 from .stats.history_test import NO_DISPLAY, Resolver, SpecError
+
+log = logging.getLogger(__name__)
 
 VERSION = "library/2"
 PATH = Path(__file__).with_name("library.toml")
@@ -108,6 +111,15 @@ FIRST_PRINTS_DIFFER = "first prints read tonight differ from those read at the f
 LATE_PRINT = "late_first_print"
 LATE_PRINT_TEXT = "first print arrived after the release day"
 NO_CALENDAR = "release_calendar_missing"
+# Reader text when a computation failed: plain words, each with its key (the planner, 2026-12-05); the exception goes
+# to the run log (`log`), never into a stored field.
+READING_NOT_COMPUTED = "tonight's reading could not be computed"
+HISTORY_NOT_RECOMPUTED = "history not recomputed tonight"
+HISTORY_NOT_COMPUTED = "the history could not be computed when this version was frozen"
+HISTORY_UNCHECKED = "the history behind this claim could not be checked tonight"
+VERSION_NOT_COMPUTED = "tonight's version could not be computed"
+REASON_KEYS = {READING_NOT_COMPUTED: "reading_not_computed", HISTORY_UNCHECKED: "history_unchecked",
+               VERSION_NOT_COMPUTED: "version_not_computed"}
 RATE_ROUNDING = 0.00005         # hit rates are stored to 4 dp
 LINK_VIAS = ("target", "condition")
 LINKS_NOTE = ("card_links ties a card to a principle only through the card's own ticker: the principle's target (via "
@@ -674,7 +686,9 @@ def history_block(e: dict, row: dict | None, p: Panel, first_prints=None, labels
     try:
         tonight, got = _history_cases(e, p, first_prints, labels)
     except ERRORS as err:
-        problems.append(f"history not recomputed tonight: {type(err).__name__}: {err}"[:200])
+        log.warning("library %s v%s: history not recomputed tonight: %s: %s", e["id"], e["version"],
+                    type(err).__name__, str(err)[:300])
+        problems.append(HISTORY_NOT_RECOMPUTED)
     else:
         if any(tonight.get(k) != fh.get(k) for k in CHECKED):
             problems.append(f"history list differs from the frozen version (frozen: n {fh.get('n')}, hits "
@@ -793,15 +807,19 @@ def entry_board(e: dict, entries: list[dict], p: Panel, reg: pd.DataFrame, first
         try:
             return base | {"reading": reading(e, p)}
         except ERRORS as err:
-            return base | {"reading": None, "error": f"{type(err).__name__}: {err}"[:200]}
+            log.warning("library %s v%s: reading not computed: %s: %s", e["id"], e["version"], type(err).__name__,
+                        str(err)[:300])
+            return base | {"reading": None, "error": READING_NOT_COMPUTED, "error_key": "reading_not_computed"}
     hist = history_block(e, row, p, first_prints, labels, first_print_rows)
     base |= {"history": hist, "funds": funds(e["test_spec"])}
     try:
         out = base | _forward_board(e, p, reg, first_prints, labels, live, today_sizes, calendar)
     except ERRORS as err:
+        log.warning("library %s v%s: reading not computed: %s: %s", e["id"], e["version"], type(err).__name__,
+                    str(err)[:300])
         out = base | {"since_added": None, "triggered_today": None, "due_today": None, "today_reading": None,
                       "last5": None, "open": None, "regime_today": None,
-                      "error": f"{type(err).__name__}: {err}"[:200]}
+                      "error": READING_NOT_COMPUTED, "error_key": "reading_not_computed"}
     return out | {"evidence": evidence(hist, out["since_added"])}
 
 
@@ -1265,15 +1283,19 @@ def version_row(e: dict, entries: list[dict], p: Panel, first_prints=None, label
         try:
             row["history"] = history(e, p, first_prints, labels)
         except ERRORS as err:
-            row["history_error"] = f"{type(err).__name__}: {err}"[:200]
+            log.warning("library %s v%s: history not computed at the freeze: %s: %s", e["id"], e["version"],
+                        type(err).__name__, str(err)[:300])
+            row["history_error"] = HISTORY_NOT_COMPUTED
     return row
 
 
 def missing_entry(e: dict, reason: str) -> dict:
     """A `missing` item: the entry's own words from library.toml with the reason, so the page can show
     "Claim: … — not scored yet: <reason>" (the front end, 2026-12-02)."""
-    return {"id": e["id"], "statement": e["statement"], "theme": e["theme"],
-            "target_label": labels_of(e)["target_label"], "reason": reason}
+    out = {"id": e["id"], "statement": e["statement"], "theme": e["theme"],
+           "target_label": labels_of(e)["target_label"], "reason": reason}
+    # reason_key only where the reason is one of REASON_KEYS (additive: absent on every other missing item).
+    return out | ({"reason_key": REASON_KEYS[reason]} if reason in REASON_KEYS else {})
 
 
 def _need(op: str, v: float) -> str:

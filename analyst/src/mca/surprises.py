@@ -68,18 +68,21 @@ def surprise_units(units: str) -> str:
     return "% points" if units == "%" else units
 
 
-# A missing row's `kind`, so the page tells reasons apart without reading them (the planner, 2026-12-03). `reason`
-# keeps its words: jobs.py matches "fetch failed" for the retry list.
+# A missing row's `kind`, so the page tells reasons apart without reading them (the planner, 2026-12-03). The
+# reason is plain words, never the exception (logged; the planner, 2026-12-05); it keeps the "fetch failed" prefix
+# a pack stored before then also has, and code selects on `kind`.
 NOT_FETCHED = "not fetched (stored data only)"
+FETCH_FAILED = "fetch failed tonight"
 NO_VINTAGE = "no vintage dated the release day"
 NO_PROXY = "too few earlier prints for the stand-in"
-KINDS = {NOT_FETCHED: "not_fetched", NO_VINTAGE: "no_release_vintage", NO_PROXY: "no_proxy"}
+KINDS = {NOT_FETCHED: "not_fetched", FETCH_FAILED: "fetch_failed", NO_VINTAGE: "no_release_vintage",
+         NO_PROXY: "no_proxy"}
 
 
 def missing_kind(reason: str) -> str:
     """not_fetched | fetch_failed | no_release_vintage | no_proxy, from a missing row's reason; "other" for a reason
     not listed in KINDS, so a new reason is a gap in the table, never a failed section (the reviewer, 2026-12-03)."""
-    return "fetch_failed" if reason.startswith("fetch failed") else KINDS.get(reason, "other")
+    return KINDS.get(reason, "other")
 
 
 def _stat(v: pd.DataFrame, stat: str) -> float | None:
@@ -314,7 +317,8 @@ def build(day, events_today: list[dict], fetch: Fetch | None, histories: dict | 
                 if "missing" not in got:
                     got |= _revision(got, previous_now(rows, day, stat))
             except Exception as e:  # noqa: BLE001 - one series failing is a gap in the table, not a stop
-                got = {"missing": f"fetch failed: {type(e).__name__}"[:120]}
+                log_fn(f"  surprises {sid}: fetch failed: {type(e).__name__}: {e}"[:300])
+                got = {"missing": FETCH_FAILED}
             if "missing" in got:
                 missing.append(base | {"reason": got["missing"], "kind": missing_kind(got["missing"])})
             else:

@@ -254,7 +254,7 @@ def test_a_history_that_cannot_be_recomputed_says_so(world, monkeypatch):
     monkeypatch.setattr(library, "_history_cases", broken)
     h = library.history_block(e, stored[(e["id"], 1)], p, fps)
     assert h["n"] == stored[(e["id"], 1)]["history"]["n"] and h["outcomes"] is None
-    assert h["check"] == "history not recomputed tonight: ValueError: no panel"
+    assert h["check"] == library.HISTORY_NOT_RECOMPUTED == "history not recomputed tonight"   # the error is logged
 
 
 # ---------------------------------------------------------------- evidence and funds

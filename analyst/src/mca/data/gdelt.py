@@ -69,7 +69,7 @@ def _request(query: str, timespan: str) -> dict:
     if r.status_code == 429 or r.status_code >= 500:
         raise http.SourceError(f"GDELT answered {r.status_code}")
     if r.status_code >= 400:
-        raise http.ClientError(f"GDELT answered {r.status_code}: {body[:200]}")
+        raise http.ClientError(f"GDELT answered {r.status_code}: {body[:200]}", status=r.status_code)
     if not body.startswith("{"):
         raise http.SourceError(f"GDELT answered with text, not JSON: {body[:120]}")
     return json.loads(body)

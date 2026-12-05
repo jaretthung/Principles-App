@@ -72,6 +72,7 @@ CACHE = {"type": "ephemeral"}             # 5 minutes: a rewrite follows the fir
 # than one session, for the page; the model reads its marker (vix_change_covers) and the facts' "over N sessions".
 NOT_FOR_MODEL = ("chart", "past_cases", "spans", "spans_reason", "spans_caveat")
 NOT_FOR_MODEL_TOP = ("conditions", "surprises", "event_explainers", "display")   # pack sections for the page only, not yet in the writer's facts
+NOT_FOR_MODEL_DATA_QUALITY = ("reason_keys",)   # page-only keys on a data_quality row (the planner, 2026-12-05)
 RESEARCH_KEYS = ("date", "session", "cards", "events_today", "events_prior", "reactions", "news")
 EXPLAINER_KEY = "event_explainers"        # shown to the model only for brief-draft/5
 WEB_SEARCH_TOOL = "web_search_20260209"   # the current version, with dynamic filtering of results
@@ -235,6 +236,9 @@ def model_view(pack: dict, explainers: bool = False) -> dict:
     `explainers` (brief-draft/5): event_explainers is shown too."""
     hide = tuple(k for k in NOT_FOR_MODEL_TOP if not (explainers and k == EXPLAINER_KEY))
     top = {k: v for k, v in pack.items() if k not in hide}
+    if isinstance(top.get("data_quality"), list):   # reason_keys is for the page: no request body changes
+        top["data_quality"] = [{k: v for k, v in r.items() if k not in NOT_FOR_MODEL_DATA_QUALITY}
+                               if isinstance(r, dict) else r for r in top["data_quality"]]
     return {**top, "cards": [{k: v for k, v in c.items() if k not in NOT_FOR_MODEL}
                              for c in pack.get("cards") or []]} if "cards" in pack else top
 

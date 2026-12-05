@@ -7,6 +7,8 @@ listed in the brief instead, until a second source confirms it.
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 
@@ -19,6 +21,26 @@ SUSPECT_MOVE = {
     "industry": 0.30,   # the 16 industry funds (board only; the planner, 2026-12-02)
 }
 SPLIT_RATIOS = (2, 3, 4, 5, 10, 20, 1 / 2, 1 / 3, 1 / 4, 1 / 5, 1 / 10, 1 / 20, 3 / 2, 2 / 3)
+
+
+# A data_quality row's `reason_keys` (the planner, 2026-12-05): one key per reason the row joins, in order, so the
+# page groups rows without reading their words. Read from the phrases, not by splitting on "; " (a held-back
+# reason holds "; " itself), so a re-analysis of a stored day keys its stored reasons too. The phrases are what the
+# page matched before the keys; they never change.
+REASON_PHRASES = (
+    (re.compile(r"move beyond \d+% for an? "), "suspect_move_size"),
+    (re.compile(re.escape("price ratio matches a common split")), "suspect_split_ratio"),
+    (re.compile(re.escape("stale price with zero volume")), "suspect_stale_volume"),
+    (re.compile(re.escape("no close today")), "no_close"),
+    (re.compile(re.escape("history not re-fetched after a split or dividend")), "refetch_failed"),
+    (re.compile(re.escape("held back by the run that saved the day")), "held_back_by_saving_run"),
+)
+
+
+def reason_keys(reason: str) -> list[str]:
+    """The keys of the phrases in a data_quality reason, in the order they appear; ["other"] when none is known."""
+    found = sorted((m.start(), key) for rx, key in REASON_PHRASES for m in rx.finditer(str(reason or "")))
+    return [key for _, key in found] or ["other"]
 
 
 def suspect_moves(p: Panel, asof, confirmed: set[str] | None = None) -> pd.DataFrame:

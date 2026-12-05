@@ -126,7 +126,8 @@ class DailyResult:
                 "outcomes_spy": self.analog_outcomes,
             },
             "edges": self.edges.to_dict("records") if not self.edges.empty else [],
-            "data_quality": self.suspects.to_dict("records") if not self.suspects.empty else [],
+            "data_quality": [r | {"reason_keys": quality.reason_keys(r["reason"])}
+                             for r in self.suspects.to_dict("records")] if not self.suspects.empty else [],
             "completeness": self.completeness,
             "held_back": self.held_back,
             **({"held_back_names": self.held_back_names} if self.held_back_names else {}),

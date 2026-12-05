@@ -340,7 +340,8 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
         try:
             why = library.freeze_refusal(e, panel, fps)
         except Exception as err:  # noqa: BLE001 - one entry's bad spec never stops the others freezing
-            why = f"history depth not checked: {type(err).__name__}: {err}"[:200]
+            log_fn(f"  {e['id']} v{e['version']}: history depth not checked: {type(err).__name__}: {err}"[:300])
+            why = library.HISTORY_UNCHECKED
         if why:
             refused[e["id"]] = why
             log_fn(f"  {e['id']} v{e['version']}: not frozen: {why}")
@@ -350,8 +351,8 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
         try:
             row = library.version_row(e, entries, panel, fps) | {"engine_version": library.VERSION}
         except Exception as err:  # noqa: BLE001 - one entry's failure is that entry's alone (the planner, 2026-12-02)
-            refused[e["id"]] = f"version not computed: {type(err).__name__}: {err}"[:200]
-            log_fn(f"  {e['id']} v{e['version']}: {refused[e['id']]}")
+            refused[e["id"]] = library.VERSION_NOT_COMPUTED
+            log_fn(f"  {e['id']} v{e['version']}: version not computed: {type(err).__name__}: {err}"[:300])
             if issues is not None:              # the nightly summary flags it (the planner, 2026-12-02)
                 issues.append(f"library version {e['id']}: {type(err).__name__}")
             continue

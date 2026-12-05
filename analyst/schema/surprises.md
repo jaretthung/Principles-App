@@ -11,7 +11,7 @@ joined on `event_key`).
 | `label`, `rule` | the section's title, and one line on the method to show as its note |
 | `proxy_note` | "simple stand-in, not a consensus forecast": **always show it next to the stand-in** (older packs: see below the tables) |
 | `items` | one row per series of each tracked release on the day |
-| `missing` | the same keys as an item's first seven, plus `reason` and `kind`. The reasons, with their kind: "no vintage dated the release day" (FRED was late; `no_release_vintage`), "too few earlier prints for the stand-in" (`no_proxy`), "fetch failed: <ExceptionType>" (`fetch_failed`), "not fetched (stored data only)" (`not_fetched`); a reason added later and not yet listed reads `other` (never a failed section). Tell them apart by `kind`, never by the words of `reason` |
+| `missing` | the same keys as an item's first seven, plus `reason` and `kind`. The reasons, with their kind: "no vintage dated the release day" (FRED was late; `no_release_vintage`), "too few earlier prints for the stand-in" (`no_proxy`), "fetch failed tonight" (`fetch_failed`; the exception is in the run log; a section saved before 2026-12-05 says "fetch failed: <ExceptionType>"), "not fetched (stored data only)" (`not_fetched`); a reason added later and not yet listed reads `other` (never a failed section). Tell them apart by `kind`, never by the words of `reason` |
 | `note` | "no tracked release today", or null |
 
 Each item:

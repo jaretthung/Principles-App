@@ -100,7 +100,7 @@ def test_the_section_lists_every_gap_and_never_stops_on_a_failed_fetch(mpanel):
     on = cd.build(mpanel, day, fetch)
     blocks = {b["block"]: b["rows"] for b in on["blocks"]}
     miss = {m["series"]: m["reason"] for m in on["missing"]}
-    assert miss["NFCI"] == "fetch failed: TimeoutError" and miss["PAYEMS"] == "no value known by this day"
+    assert miss["NFCI"] == cd.FETCH_FAILED == "fetch failed tonight" and miss["PAYEMS"] == "no value known by this day"
     assert blocks["inflation"][0]["series"] == "CPIAUCSL"
     assert [b["block"] for b in on["blocks"]] == list(cd.BLOCKS) and on["version"] == cd.VERSION
     assert [b["label"] for b in on["blocks"]] == ["Growth", "Inflation", "Policy and pricing", "Curve", "Credit"]

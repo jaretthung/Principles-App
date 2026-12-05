@@ -265,10 +265,12 @@ def test_a_malformed_refetch_of_a_fund_never_raises_out_of_the_save(tmp_path, wo
         return real(sym, key, start, end)
 
     monkeypatch.setattr(eodhd, "history", history)
-    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    log: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=log.append) == 0
     assert store.day_status(day) == "complete"
-    assert store.stale_funds(day)["XRT"]["reason"] == ("history not re-fetched after a split or dividend "
-                                                       "(ValueError: malformed)")
+    # The stored reason is fixed words for a reader; the error is in the run log (the planner, 2026-12-05).
+    assert store.stale_funds(day)["XRT"]["reason"] == jobs.FUND_REFETCH_FAILED
+    assert any("XRT" in x and "ValueError: malformed" in x for x in log)
 
 
 @pytest.mark.usefixtures("fake_sources")

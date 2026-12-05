@@ -212,7 +212,12 @@ def alfred_fetch(key: str) -> Fetch:
     return get
 
 
-def build(p: Panel, day, fetch: Fetch | None) -> dict:
+# A revised series whose fetch failed: plain words, the exception to the run log (the planner, 2026-12-05). The
+# "fetch failed" prefix is what jobs.attach_alfred selects on for this section, which has no `kind`.
+FETCH_FAILED = "fetch failed tonight"
+
+
+def build(p: Panel, day, fetch: Fetch | None, log_fn=print) -> dict:
     """The pack's `conditions` section. `fetch` None: revised series not fetched (an analysis from stored
     data only); each is listed as missing. A series whose fetch fails is listed with the reason."""
     day = pd.Timestamp(day).normalize()
@@ -226,7 +231,8 @@ def build(p: Panel, day, fetch: Fetch | None) -> dict:
         try:
             rows[sid] = revised_row(sid, fetch(sid, day), day)
         except Exception as e:  # noqa: BLE001 - one series failing is a gap in the panel, not a stop
-            rows[sid] = revised_row(sid, [], day) | {"missing": f"fetch failed: {type(e).__name__}"[:120]}
+            log_fn(f"  conditions {sid}: fetch failed: {type(e).__name__}: {e}"[:300])
+            rows[sid] = revised_row(sid, [], day) | {"missing": FETCH_FAILED}
     for sid in MARKET:
         rows[sid] = market_row(p, sid, day)
     pr = _priced(rows, p, day)

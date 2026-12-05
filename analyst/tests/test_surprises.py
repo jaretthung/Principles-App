@@ -96,7 +96,7 @@ def test_the_section_covers_only_the_days_tracked_releases_and_lists_gaps():
     assert item["series"] == "PAYEMS" and item["first_print"] == 150 and item["proxy_rule"] == "mean of the last 3 first prints"
     assert out["missing"] == [{"event_key": "JOBS", "series": "UNRATE", "name": "Unemployment rate", "units": "%",
                                "surprise_units": "% points", "stat": "level", "proxy_rule": "previous first print",
-                               "reason": "fetch failed: TimeoutError", "kind": "fetch_failed"}]
+                               "reason": sp.FETCH_FAILED, "kind": "fetch_failed"}]
     assert out["proxy_note"] == "simple stand-in, not a consensus forecast" and out["note"] is None
     assert sp.build(DAY, [{"event_key": "FOMC"}], fetch)["note"] == "no tracked release today"
     off = sp.build(DAY, ev, None)
@@ -111,9 +111,12 @@ def test_every_row_says_the_unit_of_its_surprise_and_every_missing_row_its_kind(
     assert units == {"%", "thousands", "claims", "thousands, annual rate"}
     assert {u: sp.surprise_units(u) for u in units} == {"%": "% points", "thousands": "thousands",
                                                          "claims": "claims", "thousands, annual rate": "thousands, annual rate"}
-    assert {r: sp.missing_kind(r) for r in (sp.NOT_FETCHED, "fetch failed: TimeoutError", sp.NO_VINTAGE, sp.NO_PROXY)} == {
-        sp.NOT_FETCHED: "not_fetched", "fetch failed: TimeoutError": "fetch_failed",
+    assert {r: sp.missing_kind(r) for r in (sp.NOT_FETCHED, sp.FETCH_FAILED, sp.NO_VINTAGE, sp.NO_PROXY)} == {
+        sp.NOT_FETCHED: "not_fetched", sp.FETCH_FAILED: "fetch_failed",
         sp.NO_VINTAGE: "no_release_vintage", sp.NO_PROXY: "no_proxy"}
+    # A reason's kind comes from the table, never from its words (the planner, 2026-12-05): the old
+    # "fetch failed: <ExceptionType>" form is no longer written, and is not in it.
+    assert sp.FETCH_FAILED.startswith("fetch failed") and sp.missing_kind("fetch failed: TimeoutError") == "other"
     levels = [100.0 + 2 * k for k in range(30)]
     late = sp.build(DAY + pd.Timedelta(days=1), [{"event_key": "HOUSING_STARTS"}], lambda sid, day: _monthly(levels))
     short = sp.build(DAY, [{"event_key": "CPI"}], lambda sid, day: _monthly(levels[-3:]))
@@ -391,9 +394,9 @@ def test_a_missing_reason_not_listed_is_other_and_every_reason_written_is_listed
                for k, v in zip(n.keys, n.values) if isinstance(k, ast.Constant) and k.value == "missing"]
     names = {v.id for v in written if isinstance(v, ast.Name)} - {"missing"}     # the section's own list of rows
     strings = [v for v in written if not isinstance(v, ast.Name)]
-    assert names == {"NO_VINTAGE", "NO_PROXY"} and all(getattr(sp, n) in sp.KINDS for n in names)
-    # the one other form is the fetch failure, "fetch failed: <ExceptionType>"
-    assert len(strings) == 1 and ast.unparse(strings[0]).startswith("f'fetch failed: ")
+    assert names == {"NO_VINTAGE", "NO_PROXY", "FETCH_FAILED"} and all(getattr(sp, n) in sp.KINDS for n in names)
+    # every reason written is a listed constant: the fetch failure's exception goes to the run log (2026-12-05)
+    assert strings == []
     assert sp.NOT_FETCHED in sp.KINDS
 
 

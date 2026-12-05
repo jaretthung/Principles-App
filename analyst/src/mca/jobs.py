@@ -299,7 +299,7 @@ def update_macro(s: Settings, store: Store, start: date, log_fn=print, news: boo
             got = treasury.yield_curve(y)
         except SourceError as e:
             log_fn(f"  Treasury {y}: {e}")
-            failed.append(f"Treasury yield curve {y} not fetched ({e})")
+            failed.append(_failed(f"Treasury yield curve {y}", e))
             continue
         src = got.attrs.get("source", treasury.SOURCES["csv"])
         if src != treasury.SOURCES["csv"]:
@@ -364,7 +364,8 @@ def curve_fallback(s: Settings, start: date, day: date, log_fn=print
         have = ", ".join(str(d.date()) for d in daily.index) or "no days"
         notes.append(f"the daily XML file holds {have}, not {day}")
     except SourceError as e:
-        notes.append(f"the daily XML file failed ({e})")
+        log_fn(f"  Treasury daily XML file: {e}")
+        notes.append("the daily XML file could not be read")
     cols = {}
     for sid, name in treasury.FRED_CURVE.items():
         try:
@@ -483,15 +484,28 @@ def update_events(s: Settings, store: Store, start: date, end: date, tickers: se
 
 
 def _failed(what: str, e: Exception) -> str:
-    """An issue's wording. A 4xx other than 429 will not change on a retry: the source no longer has it."""
+    """An issue's wording, plain words for a reader (completeness.reasons is printed on the page; the planner,
+    2026-12-05): never the exception's text, which its caller logs. It starts with what was not fetched, as
+    before; a refusal is worded by its HTTP status."""
     if isinstance(e, ClientError):
-        return f"{what} refused by the source ({e}); it may be discontinued, delisted or renamed"
-    return f"{what} not fetched ({e})"
+        status = getattr(e, "status", None)
+        if status in (404, 410):
+            return f"{what} not fetched: the source no longer has it; it may be discontinued, delisted or renamed"
+        if status in (401, 403):
+            return f"{what} not fetched: the source refused access"
+        if status == 429:
+            return f"{what} not fetched: the source limited requests tonight"
+        return f"{what} not fetched: the source refused the request"
+    return f"{what} not fetched tonight"
 
 
 # -------------------------------------------------------------------- daily
 RETRY_SYMBOLS = 5   # per-symbol end-of-day calls for names the bulk file lacks, at most, a run
 RECOVERED = "today's close from EODHD's per-symbol end-of-day call (the bulk file had no row)"
+# A held-back name's reason and a fund's stored re-fetch reason: fixed words for a reader (the planner, 2026-12-05);
+# the exception goes to the run log. The page groups data_quality rows by reason_keys (DATA_QUALITY_KEYS).
+REFETCH_FAILED = "history not re-fetched after a split or dividend; adjusted closes are on the old basis"
+FUND_REFETCH_FAILED = "history not re-fetched after a split or dividend"
 NO_CLOSE = "no close today from the provider (not in EODHD's bulk file; the per-symbol call had none either)"
 GAP_MAX_NAMES, GAP_MAX_SHARE, GAP_MAX_WEIGHT = 3, 0.01, 0.005   # the planner, 2026-12-01
 TOLERANCE = (f"stocks only, at most {GAP_MAX_NAMES} names and under {GAP_MAX_SHARE:.0%} of the names checked, "
@@ -652,12 +666,11 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
             if t in board_only:
                 why = str(e) if isinstance(e, SourceError) else f"{type(e).__name__}: {e}"
                 log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {why}")
-                _record_refetch(store, t, day, False, f"history not re-fetched after a split or dividend ({why})",
-                                log_fn)
+                _record_refetch(store, t, day, False, FUND_REFETCH_FAILED, log_fn)
                 continue
             if not isinstance(e, SourceError):
                 raise
-            held_back[t] = f"history not re-fetched after a split or dividend ({e}); adjusted closes are on the old basis"
+            held_back[t] = REFETCH_FAILED
             issues.append(f"{t} held back: history not re-fetched after a split or dividend")
             log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}; none of its rows written")
     store.upsert_prices(pd.concat([keep, *fetched], ignore_index=True))
@@ -799,7 +812,7 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
             # drop stays in the return. The day is saved incomplete and the next schedule entry tries again.
             acts = {}
             log_fn(f"  corporate actions: {e} (no split or dividend re-fetch today)")
-            issues.append(f"split and dividend list not fetched ({e}): a name going ex-dividend today has the "
+            issues.append("split and dividend list not fetched tonight: a name going ex-dividend today has the "
                           "dividend in its return")
         hit = set()
         for df in acts.values():
@@ -828,12 +841,11 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
                     # Not in the pack, so nothing to hold back and no issue: the board flags the fund basis_stale.
                     why = str(e) if isinstance(e, SourceError) else f"{type(e).__name__}: {e}"
                     log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {why}")
-                    _record_refetch(store, t, day, False, f"history not re-fetched after a split or dividend ({why})",
-                                    log_fn)
+                    _record_refetch(store, t, day, False, FUND_REFETCH_FAILED, log_fn)
                     continue
                 if not isinstance(e, SourceError):
                     raise
-                held_back[t] = f"history not re-fetched after a split or dividend ({e}); adjusted closes are on the old basis"
+                held_back[t] = REFETCH_FAILED
                 issues.append(f"{t} held back: history not re-fetched after a split or dividend")
                 log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}")
         if done:
@@ -865,7 +877,7 @@ def fetch_intraday(s: Settings, store: Store, day: date, tickers: list[str], log
             bars = eodhd.intraday(symbol(t), s.eodhd_key, day)
         except SourceError as e:
             log_fn(f"  intraday {t}: {e}")
-            issues.append(f"intraday bars for {t} not fetched ({e})")
+            issues.append(_failed(f"intraday bars for {t}", e))
             continue
         store.upsert_intraday(t, bars)
         (got if len(bars) else empty).append(f"{t} {len(bars)}" if len(bars) else t)
@@ -922,7 +934,7 @@ def attach_alfred(s: Settings, res: DailyResult, panel, log_fn=print) -> None:
     from . import conditions, surprises
 
     hist: dict = {}   # the surprise table's per-series history, for the page (display.surprise_history)
-    builds = {"conditions": lambda: conditions.build(panel, res.date, conditions.alfred_fetch(s.fred_key)),
+    builds = {"conditions": lambda: conditions.build(panel, res.date, conditions.alfred_fetch(s.fred_key), log_fn),
               "surprises": lambda: surprises.build(res.date, res.events_today, surprises.alfred_fetch(s.fred_key),
                                                    histories=hist, log_fn=log_fn,
                                                    history_fetch=surprises.alfred_fetch(s.fred_key,
@@ -936,7 +948,9 @@ def attach_alfred(s: Settings, res: DailyResult, panel, log_fn=print) -> None:
         setattr(res, name, sec)
         if name == "surprises":
             res.surprise_history = hist
-        failed = [m["series"] for m in sec.get("missing", []) if m["reason"].startswith("fetch failed")]
+        # surprises rows carry `kind`; conditions rows do not, and keep the "fetch failed" prefix for this.
+        failed = [m["series"] for m in sec.get("missing", [])
+                  if (m["kind"] == "fetch_failed" if "kind" in m else m["reason"].startswith("fetch failed"))]
         if failed:
             log_fn(f"  {name}: ALFRED failed for {', '.join(failed)} (listed in the pack)")
     rebuild_explainers(res, panel)   # the outcomes and verdicts follow the surprises just read
