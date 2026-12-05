@@ -2049,34 +2049,92 @@ def test_a_name_held_back_with_a_close_that_night_is_not_blanked(tmp_path, fake_
     assert next(r for r in again["data_quality"] if r["ticker"] == u)["return"] == row["return"]
     # u has a price row for the day (its close that night), so a refusal for an unrelated difference never blames a
     # late close on it (the reviewer, 2026-12-05).
-    assert jobs.late_closed(store, pack, day) == []
+    assert jobs.late_closed(pack, store.load_panel(intraday_day=day), day) == []
     # A failed re-fetch makes the day incomplete; the guard is in late_closed itself, so the stored pack is marked
     # complete here to reach a refusal, with an unrelated real difference.
     path = tmp_path / "cache" / "results" / f"{day}.json"
     other = next(i for i, r in enumerate(pack["glance"]) if r.get("ticker") != u)
     pack["glance"][other]["return"] += 0.001
     pack["completeness"]["complete"] = True
-    assert jobs.late_closed(store, pack, day) == []
+    assert jobs.late_closed(pack, store.load_panel(intraday_day=day), day) == []
     path.write_text(json.dumps(pack, indent=1))
     with pytest.raises(ResaveRefused) as err:
         jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
     assert "late close" not in str(err.value) and "had no close that night" not in str(err.value)
 
 
+def test_late_closed_names_a_no_close_name_only_when_the_analysed_panel_has_its_close(panel):
+    """late_closed as a pure function of the stored pack and the panel this run analysed (the planner and the reviewer,
+    2026-12-05): a name held back for no close is named when that panel has a close for the day, never when the name
+    is blank there. A name held back with a close that night (a failed re-fetch) is never named. By construction it
+    never names a name night_panel blanks."""
+    from mca.pipeline import hold_back
+
+    day = panel.dates[-5]
+    t, u = sorted(panel.meta[panel.meta["asset_class"] == "stock"].index)[:2]
+    assert pd.notna(panel.close.at[day, t]) and pd.notna(panel.close.at[day, u])
+    pack = {"held_back": {t: jobs.NO_CLOSE, u: jobs.REFETCH_FAILED}}
+    assert jobs.late_closed(pack, panel, day) == [t]
+    assert jobs.late_closed(pack, hold_back(panel, [t], day), day) == []
+    assert jobs.late_closed({"held_back": {u: jobs.REFETCH_FAILED}}, panel, day) == []
+    # A pack stored before `held_back`: its data_quality rows, read by the reason text.
+    legacy = {"data_quality": [{"ticker": t, "reason": jobs.NO_CLOSE}, {"ticker": u, "reason": "suspect move"}]}
+    assert jobs.late_closed(legacy, panel, day) == [t]
+    assert jobs.late_closed(pack, panel, panel.dates[-1] + pd.Timedelta(days=30)) == []
+    assert jobs.late_closed(None, panel, day) == []
+    # The pack records t (completeness.held_back): night_panel blanks it, so late_closed never names it.
+    recorded = {**pack, "completeness": {"held_back": {"names": [t]}}}
+    assert jobs.recorded_no_close(recorded) == [t]
+    assert not set(jobs.late_closed(recorded, jobs.night_panel(panel, recorded, day), day)) & {t}
+
+
 def test_the_refusal_names_a_late_close_the_night_panel_missed(tmp_path, fake_sources, panel, monkeypatch):
-    """The fallback (the planner, 2026-12-05): should night_panel miss a name, the refusal says a later night inserted
-    its close; nothing is written."""
-    s, store, day, t, path, stored = _held_back_day(tmp_path, panel, monkeypatch)
-    # The record names t, but the re-analysis reads the panel as stored now: the record and the price table disagree.
-    monkeypatch.setattr(jobs, "night_panel", lambda panel, pack, day: panel)
+    """The fallback (the planner, 2026-12-05), nothing patched: the stored pack's record misses a name held back for no
+    close (held_back still says no close; completeness and its data_quality row do not), so night_panel does not blank
+    it and the re-analysis reads its late close. The refusal says so, the run log warns, and nothing is written."""
+    s, store, day, t, path, _ = _held_back_day(tmp_path, panel, monkeypatch)
+    pack = json.loads((path / f"{day}.json").read_text())
+    assert pack["held_back"][t].startswith(jobs.NO_CLOSE_PREFIX)
+    pack["completeness"]["held_back"]["names"] = []
+    next(r for r in pack["data_quality"] if r["ticker"] == t)["reason_keys"] = []
+    assert jobs.recorded_no_close(pack) == []
+    assert jobs.late_closed(pack, jobs.night_panel(store.load_panel(intraday_day=day), pack, day), day) == [t]
+    (path / f"{day}.json").write_text(json.dumps(pack, indent=1))
+    stored = {p: (path / p).read_bytes() for p in (f"{day}.json", f"{day}.pack_hash")}
+    logs: list[str] = []
     with pytest.raises(ResaveRefused) as err:
-        jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+        jobs.analyse(s, store, day, None, log_fn=logs.append)
     said = str(err.value)
-    assert (f"nothing was written (the pack, its hash, the brief and the day's other rows are as stored). As far as the "
-            f"pack can tell, the differences trace to: prices for {t}. {t} had no close that night (held back); a later "
-            f"night inserted its close for the day (a late close), and this re-analysis reads it. What differs: "
-            f"data_quality[") in said
+    assert "nothing was written (the pack, its hash, the brief and the day's other rows are as stored)" in said
+    assert (f"{t} had no close that night (held back); a later night inserted its close for the day (a late close), "
+            f"and this re-analysis reads it. ") in said
     assert not err.value.last_digit and "last-digit" not in said
+    assert (f"::warning::{day}: this re-analysis read a late close for {t}, held back for no close that night: "
+            f"night_panel did not blank it (the pack's record of the night misses it)") in logs
+    assert {p: (path / p).read_bytes() for p in stored} == stored
+
+
+def test_a_recorded_late_close_is_never_blamed_for_another_difference(tmp_path, fake_sources, panel, monkeypatch):
+    """The reviewer (2026-12-05), end to end and nothing patched: X held back for no close and recorded so, a late
+    close for it on D+1, then another real difference (a macro revision). night_panel blanks X, so the re-analysis
+    never reads its late close: the refusal names the macro series and never X's late close, and the log has no
+    warning for it."""
+    s, store, day, t, path, _ = _held_back_day(tmp_path, panel, monkeypatch)
+    pack = json.loads((path / f"{day}.json").read_text())
+    assert t in jobs.recorded_no_close(pack)
+    assert jobs.late_closed(pack, store.load_panel(intraday_day=day), day) == [t]    # the late close is stored
+    assert jobs.late_closed(pack, jobs.night_panel(store.load_panel(intraday_day=day), pack, day), day) == []
+    field = next(k for k, v in pack["macro_glance"].items() if isinstance(v, float) and not k.endswith(("_as_of",)))
+    pack["macro_glance"][field] += 0.25
+    (path / f"{day}.json").write_text(json.dumps(pack, indent=1))
+    stored = {p: (path / p).read_bytes() for p in (f"{day}.json", f"{day}.pack_hash")}
+    logs: list[str] = []
+    with pytest.raises(ResaveRefused) as err:
+        jobs.analyse(s, store, day, None, log_fn=logs.append)
+    said = str(err.value)
+    assert "macro series (" in said and f"macro_glance.{field}" in said
+    assert "late close" not in said and "had no close that night" not in said and f"prices for {t}" not in said
+    assert not any("late close" in x for x in logs)
     assert {p: (path / p).read_bytes() for p in stored} == stored
 
 

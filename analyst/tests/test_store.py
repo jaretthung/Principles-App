@@ -308,6 +308,9 @@ def _fake_intraday(panel):
 
 
 def _daily_job_with_fake_bars(store, panel, plants, monkeypatch):
+    """The daily job on a store `_fill` already holds the day for. update_day is patched to True: it stands in for the
+    night's price fetch (no source is served here), so the run goes straight to timing the cards from the fake bars;
+    run_daily's own fetch path runs unpatched in test_jobs (fake_sources)."""
     from mca import config, jobs
 
     calls = []

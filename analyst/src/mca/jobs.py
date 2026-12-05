@@ -967,16 +967,19 @@ def adjusted_later(panel, day) -> list[str]:
     return sorted(t for t, f in basis.items() if d in f and abs(f[d] - 1) > ADJ_TOLERANCE)
 
 
-def late_closed(store: Store, pack: dict | None, day) -> list[str]:
-    """The names the stored pack records as having had no close that night (recorded_no_close, the record
-    night_panel restores) whose close for `day` is stored now: inserted by a later night's late_closes, after the
-    pack was saved without it. A name held back with a close that night (a failed re-fetch) is never one (the
-    reviewer, 2026-12-05)."""
-    names = recorded_no_close(pack or {})
-    if not names:
+def late_closed(pack: dict | None, panel, day) -> list[str]:
+    """The names the stored pack held back for no close that night (stored_held_back, its reason "no close today")
+    that have a close for `day` in `panel`, the panel this run analysed: a late close this run read. The panel is
+    the truth, so "this re-analysis reads it" holds by construction; recorded_no_close is never consulted here. A
+    re-analysis runs on night_panel, which blanks the names the pack records, so in normal running this is empty:
+    a name in it is one night_panel missed. A name held back with a close that night (a failed re-fetch) is never
+    one (the reviewer and the planner, 2026-12-05)."""
+    names = [t for t, why in stored_held_back(pack or {}).items() if str(why).startswith(NO_CLOSE_PREFIX)]
+    d = pd.Timestamp(day).normalize()
+    if not names or d not in panel.close.index:
         return []
-    rows = store.price_rows(names, str(day), str(day))
-    return sorted(set(rows["ticker"])) if len(rows) else []
+    row = panel.close.loc[d]
+    return sorted(t for t in names if t in row.index and pd.notna(row[t]))
 
 
 def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path | None = None,
@@ -1003,7 +1006,10 @@ def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path
     except ResaveRefused as e:
         day = res.date.date()
         adjusted = adjusted_later(panel, res.date) if e.last_digit else []
-        late = late_closed(store, e.stored, day)
+        late = late_closed(e.stored, panel, day)
+        if late:   # night_panel missed a name the pack held back for no close: worth a line of its own
+            log_fn(f"::warning::{day}: this re-analysis read a late close for {', '.join(late)}, held back for no "
+                   f"close that night: night_panel did not blank it (the pack's record of the night misses it)")
         if not adjusted and not late:
             raise
         raise ResaveRefused(refusal(day.isoformat(), e.stored, e.new, adjusted, late), e.stored, e.new) from e
