@@ -7,7 +7,9 @@
 # to test_spec, kind, regimes, statement or fails_when is a NEW version (old versions stay stored and readable).
 # A change to the method by which a history is computed (the code, not the claim) is also a new version: copy the
 # entry and change only `version`; test_spec, statement, fails_when and `added` stay as they are (load refuses a
-# method-only version whose `added` differs from the version before it).
+# version whose `added` differs from the version before it when nothing that defines the claim or its test differs:
+# `note` and `display` do not count). A reworded note needs no new version: the note is read live from this file onto
+# the nightly board, and the stored version row keeps the note it was frozen with (below).
 #
 # Fields:
 #   id          stable slug, never reused for a different claim

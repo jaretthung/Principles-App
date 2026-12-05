@@ -102,10 +102,12 @@ BASE_RATE_NOTE = ("Base rate: in the same sample as the hit rate, the share of d
                   "added. These windows overlap one another, so the base rate is given without a range.")
 CHECK_OK = "ok"
 # check_key beside `check` (the planner, 2026-12-05, P2v): a stable key for the first problem the check names, so a
-# reader matches the key, never the text. Additive and optional; the text is unchanged.
+# reader matches the key, never the text. Additive and optional; the text is unchanged and still names every problem.
+# CHECK_KEYS is the one place the order is fixed: the order `check` names the problems in, and check_key is the first
+# of them in this order.
 CHECK_KEY_OK, HISTORY_DIFFERS_KEY, FIRST_PRINTS_DIFFER_KEY = "ok", "history_differs", "first_prints_differ"
 NOT_RECOMPUTED_KEY, REGIME_UNRECOVERABLE_KEY = "not_recomputed", "regime_unrecoverable"
-CHECK_KEYS = (CHECK_KEY_OK, HISTORY_DIFFERS_KEY, FIRST_PRINTS_DIFFER_KEY, NOT_RECOMPUTED_KEY, REGIME_UNRECOVERABLE_KEY)
+CHECK_KEYS = (CHECK_KEY_OK, FIRST_PRINTS_DIFFER_KEY, NOT_RECOMPUTED_KEY, HISTORY_DIFFERS_KEY, REGIME_UNRECOVERABLE_KEY)
 # The frozen panel's figures tonight's recomputation must match before its outcomes are shown.
 CHECKED = ("n", "hits", "hit_rate", "median", "p25", "p75", "first_case", "last_case")
 # A version's frozen history records how many first prints of each series it reads the freeze read (boards.
@@ -206,14 +208,16 @@ def load(path: Path = PATH) -> list[dict]:
     return entries
 
 
-# What a version defines; a version equal to the one before it in all of these changes only the method by which its
-# history is computed (the planner, 2026-12-05, P2v).
-DEFINITION = ("kind", "theme", "statement", "fails_when", "test_spec", "regimes", "chain", "steps", "display", "note")
+# What defines a claim and its test; a version equal to the one before it in all of these changes only the method by
+# which its history is computed, or only how it is shown (the planner and the reviewer, 2026-12-05, P2v). Not `note`
+# or `display`: neither defines the claim or its test, so neither is ever the lever that moves `added`.
+DEFINITION = ("kind", "theme", "statement", "fails_when", "test_spec", "regimes", "chain", "steps")
 
 
 def _method_versions_keep_added(entries: list[dict]) -> None:
-    """A version that changes only the method (every DEFINITION field equal to the version before it) keeps that
-    version's `added`, so it can never move the in-sample cutoff without a reviewed change to the claim."""
+    """A version that changes nothing that defines the claim or its test (every DEFINITION field equal to the version
+    before it: a change of method, of the note or of the display) keeps that version's `added`, so it can never move
+    the in-sample cutoff without a reviewed change to the claim."""
     by_id: dict[str, list[dict]] = {}
     for e in entries:
         by_id.setdefault(e["id"], []).append(e)
@@ -222,9 +226,10 @@ def _method_versions_keep_added(entries: list[dict]) -> None:
         for a, b in pairwise(vs):
             if all(a.get(k) == b.get(k) for k in DEFINITION) and a["added"] != b["added"]:
                 raise LibraryError(
-                    f"{b['id']} v{b['version']}: it changes only the method by which the history is computed (nothing "
-                    f"else differs from v{a['version']}), so it keeps v{a['version']}'s added ({a['added']}); added "
-                    f"{b['added']} would move the in-sample cutoff without a change to the claim")
+                    f"{b['id']} v{b['version']}: it changes nothing that defines the claim or its test (only the "
+                    f"method, the note or the display differ from v{a['version']}), so it keeps v{a['version']}'s "
+                    f"added ({a['added']}); added {b['added']} would move the in-sample cutoff without a change to the "
+                    f"claim")
 
 
 def current(entries: list[dict]) -> list[dict]:
@@ -709,30 +714,28 @@ def history_block(e: dict, row: dict | None, p: Panel, first_prints=None, labels
     out = {"sample": "history", "frozen_at": row.get("added") or pd.Timestamp(e["added"]).date().isoformat(),
            **{k: fh.get(k) for k in ("n", "hits", "hit_rate", "too_few", "base_n", "base_rate", "base_label")},
            **_bounds(fh.get("hits"), fh.get("n") or 0)}
-    problems = [f"{FIRST_PRINTS_DIFFER}: {'; '.join(counted)}"] if counted else []
-    keys = [FIRST_PRINTS_DIFFER_KEY] if counted else []
+    problems: dict[str, str] = {FIRST_PRINTS_DIFFER_KEY: f"{FIRST_PRINTS_DIFFER}: {'; '.join(counted)}"} if counted else {}
     dist = {"outcomes": None, "quantiles": None}
     try:
         tonight, got = _history_cases(e, p, first_prints, labels)
     except ERRORS as err:
         log.warning("library %s v%s: history not recomputed tonight: %s: %s", e["id"], e["version"],
                     type(err).__name__, str(err)[:300])
-        problems.append(HISTORY_NOT_RECOMPUTED)
-        keys.append(NOT_RECOMPUTED_KEY)
+        problems[NOT_RECOMPUTED_KEY] = HISTORY_NOT_RECOMPUTED
     else:
         if any(tonight.get(k) != fh.get(k) for k in CHECKED):
-            problems.append(f"history list differs from the frozen version (frozen: n {fh.get('n')}, hits "
-                            f"{fh.get('hits')}; tonight: n {tonight['n']}, hits {tonight['hits']})")
-            keys.append(HISTORY_DIFFERS_KEY)
+            problems[HISTORY_DIFFERS_KEY] = (f"history list differs from the frozen version (frozen: n {fh.get('n')}, "
+                                             f"hits {fh.get('hits')}; tonight: n {tonight['n']}, hits {tonight['hits']})")
         elif not counted:
             dist = got
     by, bad = _frozen_regimes(fh.get("by_regime") or {})
     if bad:
-        problems.append("a regime count cannot be recovered from its frozen rate (" + "; ".join(bad) + ")")
-        keys.append(REGIME_UNRECOVERABLE_KEY)
+        problems[REGIME_UNRECOVERABLE_KEY] = ("a regime count cannot be recovered from its frozen rate ("
+                                              + "; ".join(bad) + ")")
         dist = {"outcomes": None, "quantiles": None}
-    return out | dist | {"by_regime": by, "check": "; ".join(problems) if problems else CHECK_OK,
-                         "check_key": keys[0] if keys else CHECK_KEY_OK}
+    named = [k for k in CHECK_KEYS if k in problems]          # CHECK_KEYS fixes the order
+    return out | dist | {"by_regime": by, "check": "; ".join(problems[k] for k in named) if named else CHECK_OK,
+                         "check_key": named[0] if named else CHECK_KEY_OK}
 
 
 def _band(n: int, rubric: list[dict]) -> str:

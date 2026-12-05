@@ -399,9 +399,12 @@ def _versus(v: dict, ver: int, now: dict) -> str:
     if not fh:
         return f"stored v{ver} has no history"
     if {k: fh.get(k) for k in library.CHECKED} == now:
-        return f"same as stored v{ver}"
-    tonight = now["error"] if "error" in now else f"n {now['n']}, hits {now['hits']}"
-    return f"differs from stored v{ver} (stored: n {fh.get('n')}, hits {fh.get('hits')}; tonight: {tonight})"
+        return f"same as stored v{ver}"                    # every CHECKED figure equal (the planner, 2026-12-05)
+    if "error" in now:
+        return f"differs from stored v{ver} (stored: n {fh.get('n')}, hits {fh.get('hits')}; tonight: {now['error']})"
+    moved = [k for k in library.CHECKED if fh.get(k) != now.get(k)]
+    return (f"differs from stored v{ver} (stored: n {fh.get('n')}, hits {fh.get('hits')}; tonight: n {now['n']}, "
+            f"hits {now['hits']}; differs: " + ", ".join(f"{k} {fh.get(k)} -> {now.get(k)}" for k in moved) + ")")
 
 
 def versions_dry_run(store: Store, entries: list[dict], stored: dict, panel, fps) -> list[str]:

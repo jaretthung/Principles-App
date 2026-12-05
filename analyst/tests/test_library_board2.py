@@ -273,8 +273,57 @@ def test_the_check_key_is_the_first_problem_the_check_names(world):
     h = library.history_block(e, row, p, fps)
     assert h["check"].startswith("history list differs") and "; a regime count cannot be recovered" in h["check"]
     assert h["check_key"] == library.HISTORY_DIFFERS_KEY
-    assert library.CHECK_KEYS == ("ok", "history_differs", "first_prints_differ", "not_recomputed",
+    # CHECK_KEYS fixes the order once: the order `check` names the problems in, and the key is the first.
+    assert library.CHECK_KEYS == ("ok", "first_prints_differ", "not_recomputed", "history_differs",
                                   "regime_unrecoverable")
+    assert h["check"].index("history list differs") < h["check"].index("a regime count cannot be recovered")
+
+
+def test_the_check_key_is_ok_exactly_when_the_check_text_is_ok(world, monkeypatch):
+    """The planner (2026-12-05): the page lets the key decide alone when it is present, so on every history block
+    history_block can produce, check_key == "ok" if and only if check == "ok": every board entry tonight, and each
+    problem alone and in every combination (first prints, not recomputed or differs, regime)."""
+    import itertools
+
+    p, fps, entries, stored = world
+    seen = []
+    for r in library.board(entries, p, "a" * 64, fps, stored=stored)["entries"]:
+        if r.get("history"):
+            seen.append(r["history"])
+    e = next(x for x in entries if x["id"] == "cpi_hot_2y_up")
+    good = stored[(e["id"], 1)]
+
+    def broken(*_a, **_k):
+        raise ValueError("no panel")
+
+    real_cases = library._history_cases
+    for differs, recompute_fails, regime_off, prints_off in itertools.product([False, True], repeat=4):
+        row = json.loads(json.dumps(good))
+        if differs:
+            row["history"]["hits"] += 1
+        if regime_off:
+            b = next(x for x in row["history"]["by_regime"]["policy"] if not x["too_few"])
+            b["hit_rate"] = round(b["hit_rate"] + 0.3 / b["n"], 4)
+        kw = {}
+        if prints_off:
+            rows = [{"series": s, "release_date": r.released, "period": r.observed, "value": float(r.value),
+                     "vintage_date": r.released, "created_at": "2026-12-01T00:00:00+00:00"}
+                    for s, df in fps.items() for r in df.itertuples()]
+            row["created_at"] = "2026-12-02T00:00:00+00:00"
+            row["history"][library.FIRST_PRINTS_READ] = {"CPILFESL": 1}
+            kw = {"first_print_rows": rows}
+        monkeypatch.setattr(library, "_history_cases", broken if recompute_fails else real_cases)
+        h = library.history_block(e, row, p, fps, **kw)
+        seen.append(h)
+        expect = [k for k, on in ((library.FIRST_PRINTS_DIFFER_KEY, prints_off),
+                                  (library.NOT_RECOMPUTED_KEY, recompute_fails),
+                                  (library.HISTORY_DIFFERS_KEY, differs and not recompute_fails),
+                                  (library.REGIME_UNRECOVERABLE_KEY, regime_off)) if on]
+        assert h["check_key"] == (expect[0] if expect else "ok"), (expect, h["check"])
+        assert len(h["check"].split("; ")) >= len(expect)          # the text still names every problem
+    assert len(seen) > 16
+    assert all((h["check_key"] == "ok") == (h["check"] == "ok") for h in seen)
+    assert all(h["check_key"] in library.CHECK_KEYS for h in seen)
 
 
 # ---------------------------------------------------------------- evidence and funds

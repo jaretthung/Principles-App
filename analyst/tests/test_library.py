@@ -105,8 +105,59 @@ def test_a_method_only_version_with_a_new_added_refuses_the_file(tmp_path):
     raw["principle"].append(dict(e, version=2, added=e["added"] + dt.timedelta(days=1)))
     path = tmp_path / "library.toml"
     path.write_text(_toml(raw))
-    with pytest.raises(library.LibraryError, match=f"{e['id']} v2: it changes only the method .* keeps v1's added"):
+    with pytest.raises(library.LibraryError, match=f"{e['id']} v2: it changes nothing that defines the claim or its "
+                                                   r"test .* keeps v1's added"):
         library.load(path)
+
+
+def _v2(tmp_path, eid, **change):
+    """The shipped file plus a v2 of `eid` with `change` applied (a callable value is applied to v1's)."""
+    import tomllib
+
+    raw = tomllib.loads(library.PATH.read_text())
+    e = next(x for x in raw["principle"] if x["id"] == eid)
+    raw["principle"].append(dict(e, version=2, **{k: v(e) if callable(v) else v for k, v in change.items()}))
+    path = tmp_path / "library.toml"
+    path.write_text(_toml(raw))
+    return e, path
+
+
+def _later(e):
+    import datetime as dt
+
+    return e["added"] + dt.timedelta(days=1)
+
+
+def _a_noted():
+    return next(e for e in library.load() if e.get("note"))["id"]
+
+
+def _a_displayed():
+    return next(e for e in library.load() if isinstance(e.get("display"), dict) and e["display"].get("series"))["id"]
+
+
+@pytest.mark.parametrize("what", ["note", "display"])
+def test_a_note_or_display_only_version_with_a_new_added_refuses_the_file(tmp_path, what):
+    """The planner and the reviewer (2026-12-05): neither the note nor the display defines the claim or its test, so
+    neither may be the lever that moves `added`."""
+    if what == "note":
+        e, path = _v2(tmp_path, _a_noted(), added=_later, note=lambda e: e["note"] + " Reworded.")
+    else:
+        e, path = _v2(tmp_path, _a_displayed(), added=_later, display=lambda e: {**e["display"], "with": "macro:DGS10"})
+    with pytest.raises(library.LibraryError, match=f"{e['id']} v2: it changes nothing that defines the claim or its "
+                                                   r"test .* keeps v1's added"):
+        library.load(path)
+    assert "note" not in library.DEFINITION and "display" not in library.DEFINITION
+
+
+@pytest.mark.parametrize("what", ["note", "display"])
+def test_a_note_or_display_only_version_keeping_added_is_accepted(tmp_path, what):
+    if what == "note":
+        e, path = _v2(tmp_path, _a_noted(), note=lambda e: e["note"] + " Reworded.")
+    else:
+        e, path = _v2(tmp_path, _a_displayed(), display=lambda e: {**e["display"], "with": "macro:DGS10"})
+    got = [x for x in library.load(path) if x["id"] == e["id"]]
+    assert [x["version"] for x in got] == [1, 2] and got[0]["added"] == got[1]["added"]
 
 
 def test_a_new_version_that_changes_the_claim_may_move_added(tmp_path):

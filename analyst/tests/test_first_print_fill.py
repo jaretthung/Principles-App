@@ -290,7 +290,12 @@ def test_the_dry_run_lists_each_claim_against_its_stored_version(tmp_path, world
     off = copy.deepcopy(stored)
     off[(e["id"], 1)]["history"]["hits"] += 1
     assert f"  {e['id']} v1: n {h['n']}, hits {h['hits']}, hit_rate {h['hit_rate']}; differs from stored v1 (stored: " \
-           f"n {h['n']}, hits {h['hits'] + 1}; tonight: n {h['n']}, hits {h['hits']})" in dry(off)
+           f"n {h['n']}, hits {h['hits'] + 1}; tonight: n {h['n']}, hits {h['hits']}; differs: hits {h['hits'] + 1} -> " \
+           f"{h['hits']})" in dry(off)
+    # Every CHECKED figure counts: a median off alone is a difference, and it is the one named.
+    med = copy.deepcopy(stored)
+    med[(e["id"], 1)]["history"]["median"] = 9.0
+    assert f"; differs: median 9.0 -> {h['median']})" in "\n".join(dry(med))
     # A method-only v2 not stored yet: would be frozen, compared with the latest stored version.
     monkeypatch.setattr(library, "load", lambda *a, **k: [*entries, dict(e, version=2)])
     assert f"  {e['id']} v2: n {h['n']}, hits {h['hits']}, hit_rate {h['hit_rate']}; not stored yet: would be " \
