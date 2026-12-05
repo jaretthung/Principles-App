@@ -58,11 +58,19 @@ jobs:
       # The gate is src/mca/gate.py (tested in tests/test_gate.py): standard library only, so it runs
       # before the package is installed.
       - uses: actions/checkout@v4
+      - name: Only between 6 pm and midnight Eastern (6 to 10 pm for the earlier entries)
+        id: gate
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          RUN_DATE: ${{ inputs.date }}
+        run: python3 -I src/mca/gate.py
       # CI's suite runs nightly, not per push (ci.yml): every push is preceded by the full suite on its exact tree
       # by hand. This step warns, in the run's annotations, when the analyst code checked out here is not the code
       # of CI's last green full run (ci.yml's paths, Markdown aside: same_as_last_green.sh), so a night that runs
       # untested code says so. A warning only (the planner, 2026-12-03): it never blocks the run and cannot fail
-      # the job; any doubt (no green run yet, an API or fetch error) is said in the warning.
+      # the job; any doubt (no green run yet, an API or fetch error) is said in the warning. It runs after the gate,
+      # which reads the clock: a slow API call here can never move an entry across the gate's window (the
+      # reviewer, 2026-12-05).
       - name: Warn when the analyst code has no green nightly (never blocks)
         continue-on-error: true
         timeout-minutes: 2
@@ -82,12 +90,6 @@ jobs:
             echo "::warning title=No green nightly for this analyst code::${why:-the check could not run}"
           fi
           exit 0
-      - name: Only between 6 pm and midnight Eastern (6 to 10 pm for the earlier entries)
-        id: gate
-        env:
-          SCHEDULE: ${{ github.event.schedule }}
-          RUN_DATE: ${{ inputs.date }}
-        run: python3 -I src/mca/gate.py
       # Installed on every run: the watchdog below needs the package even when the gate says no.
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --locked --python 3.12

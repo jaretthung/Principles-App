@@ -176,6 +176,10 @@ def test_daily_yml_uses_the_gate_and_its_entries():
     # arguments, nothing typed; the watchdog is the last step and runs always.
     after = text.split("python3 -I src/mca/gate.py", 1)[1]
     steps = re.split(r"\n      - ", after)[1:]
+    # The warning when the analyst code has no green nightly is the first step after the gate, and only warns
+    # (test_daily_yml_warns_without_a_green_nightly_and_never_blocks): the steps below are the rest.
+    assert steps[0].startswith("name: Warn when the analyst code has no green nightly (never blocks)")
+    steps = steps[1:]
     # A catch-up of a day already saved complete does nothing more: no brief, no cases, no scoring.
     noop = "!(steps.gate.outputs.catchup == 'true' && steps.work.outputs.saved_before == 'true')"
     # The save, then the writer directly after it.
@@ -292,9 +296,10 @@ def test_daily_yml_warns_without_a_green_nightly_and_never_blocks():
     text = DAILY.read_text()
     steps = re.split(r"\n      - ", text.split("\n    steps:\n", 1)[1])
     assert steps[1].startswith("uses: actions/checkout@v4")
-    warn = steps[2]
+    # After the gate (the reviewer, 2026-12-05): the gate reads the clock, so nothing slow may run before it.
+    assert "python3 -I src/mca/gate.py" in steps[2]
+    warn = steps[3].split("\n      #")[0]
     assert warn.startswith("name: Warn when the analyst code has no green nightly (never blocks)")
-    assert "python3 -I src/mca/gate.py" in steps[3]
     assert "continue-on-error: true" in warn and "timeout-minutes: 2" in warn and "\n        if:" not in warn
     assert warn.rstrip().endswith("exit 0") and "::warning" in warn
     assert "secrets." not in warn and "GH_TOKEN: ${{ github.token }}" in warn
@@ -312,7 +317,7 @@ def test_daily_yml_warns_without_a_green_nightly_and_never_blocks():
 def _warn_step_script() -> str:
     text = DAILY.read_text()
     step = text[text.index("      - name: Warn when the analyst code has no green nightly"):]
-    step = step[:step.index("\n      - ", 1)]
+    step = step[:step.index("\n      - ", 1)].split("\n      #")[0]
     return "\n".join(line[10:] for line in step.split("        run: |\n", 1)[1].splitlines()) + "\n"
 
 
