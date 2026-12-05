@@ -8,7 +8,7 @@
  * Rules:
  *  - Signed quantities always carry a sign, and negatives use the true minus
  *    sign (U+2212), which screen readers announce more reliably than a hyphen.
- *    A change (delta) that prints as zero carries none: a sign claims a direction.
+ *    A value that prints as zero carries none: a sign claims a direction.
  *  - Missing values (null, NaN, infinity) render as "n/a".
  *  - Rarity is stated from integer counts of days, never by inverting a
  *    rounded percentage, and never claims more days than were counted.
@@ -24,12 +24,15 @@ const finite = (x: Maybe): x is number => typeof x === "number" && Number.isFini
 const grouped = (digits: number) =>
   new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-/** Format a magnitude with grouping, then attach a sign. Never prints negative zero. */
+/**
+ * Format a magnitude with grouping, then attach a sign. Never prints negative zero, and never signs a zero: a sign
+ * claims a direction, so a value that prints as zero at this precision prints unsigned, from either side.
+ */
 function signed(x: number, digits: number, sign: boolean): string {
   const rounded = Number(x.toFixed(digits));
   const body = grouped(digits).format(Math.abs(rounded));
   if (rounded < 0) return MINUS + body;
-  return sign ? `+${body}` : body;
+  return sign && rounded !== 0 ? `+${body}` : body;
 }
 
 /** A plain number, e.g. VIX "24.7" or a count "2,520". Negative values use the true minus. */
@@ -267,10 +270,7 @@ export function vsChanceShort(flags: number, expected: number): string {
   return r >= 10 ? `${Math.round(r)}×` : `${Number(r.toFixed(1))}×`;
 }
 
-/**
- * A signed change in the quantity's own units, e.g. VIX +2.2. A sign claims a direction, so a change that prints as
- * zero at this precision prints unsigned ("0.0"), whichever side of zero it came from: −0.04 is "0.0", never "+0.0".
- */
+/** A signed change in the quantity's own units, e.g. VIX +2.2; a change that prints as zero is "0.0", unsigned. */
 export function delta(x: Maybe, digits = 1): string {
-  return finite(x) ? signed(x, digits, Number(x.toFixed(digits)) !== 0) : NA;
+  return finite(x) ? signed(x, digits, true) : NA;
 }
