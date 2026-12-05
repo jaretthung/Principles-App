@@ -18,6 +18,7 @@ from . import corrections
 from .data import fred
 from .panel import Panel
 from .stats.types import clean
+from .surprises import rounded_print
 from .universe import INDUSTRY
 
 log = logging.getLogger(__name__)
@@ -247,12 +248,14 @@ FIRST_PRINT_COLUMNS = ("series", "release_date", "period", "value", "vintage_dat
 
 
 def _first_print_frames(rows: list[dict]) -> dict[str, pd.DataFrame]:
-    """Stored first prints as surprises.first_prints frames (observed, released, value), one per series."""
+    """Stored first prints as surprises.first_prints frames (observed, released, value), one per series, each value
+    rounded to surprises.PRINT_DP decimals (P2: a backfilled row is stored unrounded; the frame reads it as the pack
+    derives it)."""
     out: dict[str, list] = {}
     for r in rows:
         out.setdefault(r["series"], []).append({"observed": pd.Timestamp(r["period"]),
                                                 "released": pd.Timestamp(r["release_date"]),
-                                                "value": float(r["value"])})
+                                                "value": rounded_print(r["value"])})
     return {k: pd.DataFrame(v).sort_values("released", kind="stable").reset_index(drop=True)
             for k, v in sorted(out.items())}
 

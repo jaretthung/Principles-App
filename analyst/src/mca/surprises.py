@@ -134,7 +134,8 @@ def sized(surprise: float, past, round_surprise: bool | None = None) -> tuple[fl
 
 
 def first_prints(rows: list[dict], stat: str, window_start: pd.Timestamp) -> pd.DataFrame:
-    """One row per observation: the day it was first published (`released`) and its headline then.
+    """One row per observation: the day it was first published (`released`) and its headline then, rounded to
+    PRINT_DP decimals (P2: as a stored first print is read, store._first_print_frames).
 
     A vintage that adds no new observation (a revision only) is skipped. Vintages starting on `window_start`
     are not releases: ALFRED clips earlier vintage periods to the query's start. What was published by then (the
@@ -158,7 +159,7 @@ def first_prints(rows: list[dict], stat: str, window_start: pd.Timestamp) -> pd.
         latest = t
         s = _stat(v, stat)
         if s is not None and np.isfinite(s):
-            out.append({"observed": t, "released": r, "value": s})
+            out.append({"observed": t, "released": r, "value": rounded_print(s)})   # P2: rounded once, here
     return pd.DataFrame(out, columns=["observed", "released", "value"])
 
 

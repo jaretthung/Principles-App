@@ -177,7 +177,13 @@ def test_a_split_after_the_day_is_re_based_or_held_back_with_its_rows_unchanged(
 # pinned. A commit that changes the pack moves the pin to what the code without H0 gives.
 # Moved by the reason cleanup (2026-12-05): conditions.missing[0].reason "fetch failed: TimeoutError" -> "fetch failed
 # tonight", the only change (the pack was 7f25a57d...c23dc9ed).
-SAME_NIGHT_PACK_SHA256 = "74c5f04b6441f39442938a5f75fe10e9a2d37dae44a1b62efd6b0a78109f491c"
+# Moved by P2b (2026-12-05: first prints rounded to 4 dp where derived and where read; the pack was 74c5f04b...109f491c).
+# This scenario's fake CPI prints are all 0.2, so every surprise is float noise of the 3-print mean (about 1e-16):
+# display.surprise_history sizes (noise ratios, e.g. 4.0 and -2.67) all become -1.0, surprises.items[0].direction
+# "at the stand-in" -> "below the stand-in" and event_explainers expectations.size 0.0 -> -1.0. model_view for /4 is
+# unchanged; for /5 (explainers) only that size moves. The noise itself predates P2b (score and sizes size an
+# unrounded surprise): a ruling for the planner, not fixed here.
+SAME_NIGHT_PACK_SHA256 = "3bf16c9e5a6246460d46fd9b55570c16cdac27c8708daab78d36a60d39d6c7f2"
 SAME_NIGHT_CALLS_SHA256 = "6817265b0b40392789dd12dd8d09f88a1100eb795bbed4444fd4a9a32adff233"
 
 

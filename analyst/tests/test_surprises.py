@@ -40,7 +40,8 @@ def test_a_change_is_against_the_prior_month_as_published_that_day():
     lv = sp.first_prints(_monthly(levels, revise_by=1.0), "level", pd.Timestamp("2000-01-01"))
     assert list(lv["value"]) == levels                                        # a level: the first print itself
     mom = sp.first_prints(_monthly(levels), "mom", pd.Timestamp("2000-01-01"))
-    assert mom["value"].iloc[-1] == pytest.approx((levels[-1] / levels[-2] - 1) * 100)
+    # P2: a derived first print is kept to PRINT_DP decimals, as a stored one is read (store._first_print_frames).
+    assert mom["value"].iloc[-1] == sp.rounded_print((levels[-1] / levels[-2] - 1) * 100) == 1.2821
 
 
 def test_a_revision_only_vintage_is_not_a_release_and_the_window_start_is_not_one():
@@ -59,9 +60,10 @@ def test_the_days_release_is_sized_by_earlier_surprises_only():
     levels[-1] = levels[-2] + 0.5                                             # a big jump today
     fp = sp.first_prints(_monthly(levels), "level", pd.Timestamp("2000-01-01"))
     got = sp.score(fp, DAY, "level")
-    past = [levels[k] - levels[k - 1] for k in range(1, len(levels) - 1)]
+    prints = [sp.rounded_print(x) for x in levels]                            # P2: scored as kept, to PRINT_DP
+    past = [prints[k] - prints[k - 1] for k in range(1, len(prints) - 1)]
     typical = float(np.median(np.abs(past)))
-    assert got["proxy"] == pytest.approx(round(levels[-2], 4)) and got["surprise"] == pytest.approx(0.5, abs=1e-3)
+    assert got["proxy"] == pytest.approx(prints[-2]) and got["surprise"] == pytest.approx(0.5, abs=1e-3)
     assert got["typical"] == pytest.approx(round(typical, 4)) and got["n_history"] == len(past)
     assert got["size"] == pytest.approx(round(0.5 / typical, 2), abs=0.01) and got["released"] == str(DAY.date())
     assert got["direction"] == "above the stand-in"
@@ -70,7 +72,7 @@ def test_the_days_release_is_sized_by_earlier_surprises_only():
         "direction"] == "below the stand-in"
     # A change release: the mean of the last 3 first prints.
     ch = sp.score(fp, DAY, "change")
-    assert ch["proxy"] == pytest.approx(round(float(np.mean(levels[-4:-1])), 4))
+    assert ch["proxy"] == pytest.approx(round(float(np.mean(prints[-4:-1])), 4))
     # Too little history: a surprise but no size.
     short = sp.score(sp.first_prints(_monthly(levels[-8:]), "level", pd.Timestamp("2000-01-01")), DAY, "level")
     assert short["size"] is None and short["typical"] is None and short["surprise"] is not None
