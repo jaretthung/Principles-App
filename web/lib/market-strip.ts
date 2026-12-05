@@ -5,7 +5,7 @@
  * stored counts for the rarity line. Nothing is derived beyond formatting, clamping the drawing, and choosing a
  * colour. `display` is optional, so a pack without it gives null and the page keeps its older numbers strip.
  */
-import { MINUS, mediumDate, monthDay, num, printedSign, rarity, z as zText } from "@/lib/format";
+import { delta, mediumDate, monthDay, num, printedSign, rarity, z as zText } from "@/lib/format";
 
 /** The drawn scale: the axis runs to ±3 usual daily swings, and a mark past it sits at the end with a break. */
 export const Z_SCALE = 3;
@@ -62,13 +62,6 @@ const finite = (x: unknown): x is number => typeof x === "number" && Number.isFi
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-/** A signed figure that prints a zero as "0", never "+0" or "−0". */
-function signedFigure(x: number, digits: number): string {
-  const r = Number(x.toFixed(digits));
-  if (r === 0) return (0).toFixed(digits);
-  return `${r < 0 ? MINUS : "+"}${Math.abs(r).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
-}
-
 /** The change as shown, and as said: "−0.58%" / "down 0.58%"; and its sign as shown, which the row's colour follows. */
 function changeOf(kind: Kind, c: number): { shown: string; said: string; dir: -1 | 0 | 1 } {
   const [digits, unit, spoken] =
@@ -76,11 +69,11 @@ function changeOf(kind: Kind, c: number): { shown: string; said: string; dir: -1
     kind === "yield" || kind === "curve" ? [0, " bp", " basis points"] :
     kind === "vix" ? [1, " pts", " points"] :
     [2, " pts", " percentage points"];
-  const shown = `${signedFigure(c, digits)}${unit}`;
-  const r = Number(c.toFixed(digits));
-  const mag = Math.abs(r).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  const said = r === 0 ? "unchanged" : `${r > 0 ? "up" : "down"} ${mag}${spoken}`;
-  return { shown, said, dir: printedSign(c, digits) };
+  // The shared formatter: a change that prints as zero is "0.00", never "+0.00" or "−0.00", and is said "unchanged".
+  const shown = `${delta(c, digits)}${unit}`;
+  const dir = printedSign(c, digits);
+  const said = dir === 0 ? "unchanged" : `${dir > 0 ? "up" : "down"} ${num(Math.abs(c), digits)}${spoken}`;
+  return { shown, said, dir };
 }
 
 /** The level as shown, and as said; credit has none of its own, and shows the high-yield spread. */

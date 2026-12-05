@@ -11,7 +11,7 @@
 import { hrefFor } from "./entities";
 import type { ChainStep, DataPack, EventExplainer, EventExplainers, ExplainerDirection, ExplainerMove, OutcomeRow } from "./types";
 import type { AcceptedConsensus, AcceptedGuidance, AcceptedTone, CodeStep, Segment, WrittenExplainer } from "./written";
-import { MINUS, NA, andList, delta } from "./format";
+import { NA, andList, delta, dollars as money, upTo } from "./format";
 
 /** The section, when the pack has one that built. Null: no section (older packs) or it failed. */
 export function explainersOf(pack: DataPack): EventExplainers | null {
@@ -29,9 +29,7 @@ export function plainNumber(v: number | null | undefined): string {
   // Decimals shrink as the number grows, so a computed value never shows more
   // precision than the release does: 0.21, 178.3, 203,510.
   const a = Math.abs(v);
-  const digits = a >= 1000 ? 0 : a >= 100 ? 1 : 2;
-  const body = a.toLocaleString("en-US", { maximumFractionDigits: digits });
-  return v < 0 ? `${MINUS}${body}` : body;
+  return upTo(v, a >= 1000 ? 0 : a >= 100 ? 1 : 2);
 }
 
 /** A value in a release's units: "0.4%", "250 thousand", "4.3%". */
@@ -43,12 +41,8 @@ export function withUnits(v: number | null | undefined, units: string | null | u
   return units ? `${n} ${units}` : n;
 }
 
-/** EPS in dollars: "$1.10", "−$0.20". */
-export function dollars(v: number | null | undefined): string {
-  if (typeof v !== "number" || !Number.isFinite(v)) return NA;
-  const body = `$${Math.abs(v).toFixed(2)}`;
-  return v < 0 ? `${MINUS}${body}` : body;
-}
+/** EPS in dollars: "$1.10", "−$0.20" (the shared formatter, so a figure that prints as zero is "$0.00"). */
+export const dollars = (v: number | null | undefined): string => money(v);
 
 /** The release's headline series, the one its direction comes from. */
 export function headlineRow(e: EventExplainer): OutcomeRow | null {

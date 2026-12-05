@@ -1,10 +1,14 @@
 import type { Benchmark, BenchmarkComparison, BenchmarkGap } from "@/lib/types";
-import { andList, mediumDate, monthDay, pct, shortDate } from "@/lib/format";
+import { andList, mediumDate, monthDay, pct, pctSign, shortDate } from "@/lib/format";
 
-/** "SPY closed 0.63% above the S&P 500 (SPY −0.31%, S&P 500 −0.94%, rebuilt from its members)" */
+/**
+ * "SPY closed 0.63% above the S&P 500 (SPY −0.31%, S&P 500 −0.94%, rebuilt from its members)". Above or below as the
+ * gap prints: one that prints as 0.00% closed "level with" the index, with no figure.
+ */
 function gapSentence(c: BenchmarkComparison, g: BenchmarkGap): string {
-  const side = g.gap === null ? "apart from" : g.gap > 0 ? "above" : "below";
-  const size = g.gap === null ? "" : `${pct(Math.abs(g.gap), { sign: false })} `;
+  const dir = pctSign(g.gap);
+  const side = g.gap === null ? "apart from" : dir > 0 ? "above" : dir < 0 ? "below" : "level with";
+  const size = g.gap === null || dir === 0 ? "" : `${pct(Math.abs(g.gap), { sign: false })} `;
   const how = c.against === "members" ? "rebuilt from its members" : `as published by FRED (${c.against})`;
   return `${c.fund} closed ${size}${side} the ${c.index} (${c.fund} ${pct(g.fund_return)}, ${c.index} ${pct(g.index_return)}, ${how})`;
 }

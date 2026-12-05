@@ -11,6 +11,7 @@
  * Pure: no Next or Supabase imports, so the unit tests run it directly.
  */
 import { CAUSE_TYPE_TEXT, CAUSE_TYPES, type CauseType } from "./written";
+import { delta } from "./format";
 
 /** The columns the database grants the browser for insert on market_views (migration 0500, grant 11). */
 export const GRANTED_COLUMNS = ["instrument", "benchmark", "direction", "horizon", "reason", "cause_type", "principle_id"] as const;
@@ -222,10 +223,10 @@ export const RELATIVE_UNITS = "percentage points (target minus benchmark)";
 /** The move as the job stored it, in percentage points: "+1.84%", or "+1.84 pts vs SPY" against a benchmark. */
 export function callMoveText(move: number | null, units?: string, benchmark?: string | null): string | null {
   if (move === null || !Number.isFinite(move)) return null;
-  const sign = move > 0 ? "+" : move < 0 ? "\u2212" : "";
-  const abs = Math.abs(move).toFixed(2);
-  if (units?.startsWith("percentage points")) return `${sign}${abs} pts${benchmark ? ` vs ${benchmark}` : " vs its benchmark"}`;
-  return `${sign}${abs}%`;
+  // The shared formatter: a move that prints as zero is "0.00", never "+0.00" or "−0.00".
+  const fig = delta(move, 2);
+  if (units?.startsWith("percentage points")) return `${fig} pts${benchmark ? ` vs ${benchmark}` : " vs its benchmark"}`;
+  return `${fig}%`;
 }
 
 /** Where a call stands, in words. */
