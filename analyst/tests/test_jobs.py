@@ -331,6 +331,8 @@ def test_an_incomplete_save_goes_red_and_the_next_entry_recomputes_it(tmp_path, 
     jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
     day = panel.dates[-4].date()
     monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    # A same-night run: on a run for a past day a failed list refuses the run (test_rebase_past_day.py).
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
     ok_actions = eodhd.corporate_actions
     monkeypatch.setattr(eodhd, "corporate_actions",
                         lambda *a, **k: (_ for _ in ()).throw(SourceError("EODHD: 503")))

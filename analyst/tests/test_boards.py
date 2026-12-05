@@ -190,6 +190,8 @@ def test_no_board_for_a_day_not_saved_complete(tmp_path, world, monkeypatch):
     s, store = _booted(tmp_path, monkeypatch)
     day = world.dates[-4].date()
     assert boards.run(s, store, day, log_fn=lambda *_: None)["note"] == "day not saved"
+    # A same-night run: on a run for a past day a failed list refuses the run (test_rebase_past_day.py).
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
     monkeypatch.setattr(eodhd, "corporate_actions", lambda *a, **k: (_ for _ in ()).throw(SourceError("down")))
     jobs.run_daily(s, store, day, None, log_fn=lambda *_: None)
     assert store.day_status(day) == "incomplete"
