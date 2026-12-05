@@ -604,9 +604,10 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
     `today_reading` entry has `value` null, `board_value` null, `sides_differ` false, `reason` "first print arrived
     after the release day" and `reason_key` "late_first_print". When the release calendar could not be read that
     night, or holds no dates for the event, a landing print is not read either: `reason_key`
-    "release_calendar_missing", `reason` "the release calendar was not read tonight (OperationalError), so the first
-    print released 2026-12-03 is not used" (or "holds no jobless claims dates"). Match on `reason_key`, never the
-    text. `reason_key` is present only on those readings; every other reading is byte-for-byte as before.
+    "release_calendar_missing", `reason` "the release calendar could not be read tonight, so the first print
+    released December 3, 2026 is not used" (or "holds no jobless claims dates"); plain words only, the exception
+    goes to the run log. Match on `reason_key`, never the text. `reason_key` is present only on those readings;
+    every other reading is byte-for-byte as before.
   - Every `today_reading` row has `label`, its series in a reader's words (library.reading_label): "Core CPI, m/m
     surprise", "VIX, 1-day change", "USO, 20-session return", "VIX"; never the raw id, and two readings of one claim
     never share one. A board written before 2026-12-03 has no label.
@@ -1224,7 +1225,9 @@ reads them, and every forward entry has the policy regime.
   "boards <day> first prints differing from stored: K (largest gap X at SID date, period P)" (a pack or history
   value that differs at 4 dp from a stored row for the same series and period; a count only, nothing is
   overwritten), and "boards <day> first prints filled on a non-calendar day: M (…)" (stored as is, vintage-dated like
-  every other row; "not checked (the release calendar was not read: <type>)" when the calendar read failed).
+  every other row; "not checked (the release calendar was not read: <type>)" when the calendar read failed). If the
+  table cannot be read, the day's own first prints are still written; the fill and its two checks are skipped, the
+  three lines say so ("filled: skipped (…)", "not checked") and the night's issues list "first prints read: <type>".
 - **The freeze boundary.** `library-versions --write` reads the first prints and the database clock T in one
   statement (`with t as (select now() …) … where created_at <= t`), freezes on exactly those rows, and stores every
   version row of the run with `created_at = T` (an explicit value; migration 1400 puts no constraint on the column

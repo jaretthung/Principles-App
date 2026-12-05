@@ -79,19 +79,33 @@ def _day(d) -> str:
     return pd.Timestamp(d).date().isoformat()
 
 
-def append_first_prints(store: Store, pack: dict, calendar: dict | None, log_fn=print, day=None) -> dict:
+def append_first_prints(store: Store, pack: dict, calendar: dict | None, log_fn=print, day=None,
+                        issues: list[str] | None = None) -> dict:
     """The nightly write: the pack's own first prints (its surprise items), then the earlier releases its page history
     read, insert-only (a stored (series, release_date) is kept; the table's trigger refuses any change). Logs three
     lines every night: the rows filled, the pack values that differ from a stored row for the same period (a count;
     nothing is overwritten), and the filled rows dated on a day that is not a calendar release day of their event
-    (stored as is, vintage-dated like every other row). `calendar`: {"days": {...}} or {"error": type}."""
+    (stored as is, vintage-dated like every other row). `calendar`: {"days": {...}} or {"error": type}.
+
+    The day's own rows do not depend on the read of the table (the planner, 2026-12-05): if that read fails they are
+    still written, and only the fill and its two checks are skipped, said in the three lines and in `issues`."""
     tag = f"boards {day} " if day is not None else ""
-    before = store.first_print_rows()
+    today = pack_first_prints(pack)
+    try:
+        before = store.first_print_rows()
+    except Exception as e:  # noqa: BLE001 - the fill is a repair; it never costs the day its own first prints
+        written = store.save_first_prints(today)
+        why = f"the stored first prints could not be read: {type(e).__name__}: {e}"
+        log_fn(f"{tag}first prints filled: skipped ({why})")
+        log_fn(f"{tag}first prints differing from stored: not checked (the stored first prints could not be read)")
+        log_fn(f"{tag}first prints filled on a non-calendar day: not checked (nothing filled)")
+        if issues is not None:
+            issues.append(f"first prints read: {type(e).__name__}")
+        return {"first_prints": written, "filled": None, "differing": None, "filled_off_calendar": None}
     have = {(r["series"], _day(r["release_date"])) for r in before}
     by_period: dict = {}
     for r in before:
         by_period.setdefault((r["series"], _day(r["period"])), []).append(r)
-    today = pack_first_prints(pack)
     own = {(r["series"], _day(r["release_date"])) for r in today}
     hist = [r for r in history_first_prints(pack) if (r["series"], _day(r["release_date"])) not in own]
     gaps = []
@@ -177,7 +191,7 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
     # The release calendar, once: the fill's third log line and the board's late-print check (library.late_print).
     days = part("release calendar", lambda: store.release_days(sorted(set(library.EVENT_OF.values()))))
     calendar = {"error": failed["release calendar"]} if days is None else {"days": days}
-    got = part("first prints", lambda: append_first_prints(store, pack, calendar, log_fn, day)) or {}
+    got = part("first prints", lambda: append_first_prints(store, pack, calendar, log_fn, day, issues)) or {}
     done |= {"first_prints": got.get("first_prints", 0), "filled": got.get("filled"),
              "differing": got.get("differing"), "filled_off_calendar": got.get("filled_off_calendar")}
     panel = part("panel", lambda: store.load_panel(industry=True))

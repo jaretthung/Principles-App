@@ -913,7 +913,8 @@ def late_print(sid: str, first_prints, prev: pd.Timestamp | None, last: pd.Times
     day is not a calendar release day of its event (LATE_PRINT), or the calendar was not read or holds no dates for
     the event (NO_CALENDAR: never fire on a print that cannot be checked). None when nothing lands today, the day is
     a release day, or `calendar` is None (not checked: a board built without the calendar, as before).
-    `calendar`: {"days": {event_key: set of release days}} or {"error": the exception type}."""
+    `calendar`: {"days": {event_key: set of release days}} or {"error": the exception type}. The reason is plain
+    words for a reader (the planner, 2026-12-05): the exception goes to the run log (boards.run), never into it."""
     if calendar is None or prev is None:
         return None
     day = _landed_today((first_prints or {}).get(sid), prev, last)
@@ -922,10 +923,16 @@ def late_print(sid: str, first_prints, prev: pd.Timestamp | None, last: pd.Times
     event = EVENT_OF.get(sid)
     days = (calendar.get("days") or {}).get(event)
     if calendar.get("error") or not days:
-        why = (f"was not read tonight ({calendar['error']})" if calendar.get("error")
-               else f"holds no {release_name(event) if event else sid} dates")
-        return NO_CALENDAR, f"the release calendar {why}, so the first print released {day.date()} is not used"
+        why = ("could not be read tonight" if calendar.get("error")
+               else f"holds no {release_name(event)} dates" if event else "holds no dates for this release")
+        return NO_CALENDAR, f"the release calendar {why}, so the first print released {_long_date(day)} is not used"
     return (LATE_PRINT, LATE_PRINT_TEXT) if pd.Timestamp(day).normalize() not in days else None
+
+
+def _long_date(d) -> str:
+    """A date as stored reader text writes it: "December 3, 2026"."""
+    d = pd.Timestamp(d)
+    return f"{d:%B} {d.day}, {d.year}"
 
 
 def _landed_today(fp: pd.DataFrame | None, prev: pd.Timestamp, last: pd.Timestamp) -> pd.Timestamp | None:

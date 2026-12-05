@@ -197,6 +197,28 @@ def test_a_fill_with_no_calendar_says_it_was_not_checked(tmp_path):
                       "OperationalError)")
 
 
+def test_a_failed_read_of_the_table_still_stores_the_days_own_first_prints(tmp_path):
+    """The planner (2026-12-05): the fill is a repair; a failed read costs the fill and its checks, never the day's
+    own rows."""
+    store = CacheStore(tmp_path)
+
+    def boom():
+        raise OSError("table gone")
+
+    store.first_print_rows = boom
+    log: list[str] = []
+    issues: list[str] = []
+    got = boards.append_first_prints(store, _pack(), CALENDAR, log.append, "2026-12-03", issues)
+    assert got == {"first_prints": 1, "filled": None, "differing": None, "filled_off_calendar": None}
+    assert list(store.stored_first_prints()) == ["ICSA"] and len(store.stored_first_prints()["ICSA"]) == 1
+    assert log == [
+        ("boards 2026-12-03 first prints filled: skipped (the stored first prints could not be read: OSError: "
+         "table gone)"),
+        "boards 2026-12-03 first prints differing from stored: not checked (the stored first prints could not be read)",
+        "boards 2026-12-03 first prints filled on a non-calendar day: not checked (nothing filled)"]
+    assert issues == ["first prints read: OSError"]
+
+
 def test_history_first_prints_reads_the_page_history_at_four_places():
     rows = boards.history_first_prints(_pack())
     assert [(r["series"], r["release_date"], r["value"]) for r in rows] == [
@@ -385,14 +407,15 @@ def test_a_first_print_that_arrived_after_its_release_day_neither_fires_nor_size
 
 
 @pytest.mark.parametrize("calendar,why", [
-    ({"error": "OperationalError"}, "not read tonight (OperationalError)"),
+    ({"error": "OperationalError"}, "could not be read tonight"),
     ({"days": {}}, "holds no"),
 ])
 def test_a_calendar_that_cannot_be_read_never_lets_a_stored_print_fire(world, calendar, why):
     p, fps, entries, stored, day = _late_world(world)
     t = _cpi(library.board(entries, p, "s" * 64, fps, stored=stored, calendar=calendar))
     assert t["value"] is None and t["reason_key"] == library.NO_CALENDAR and why in t["reason"]
-    assert t["reason"].endswith(f"so the first print released {day.date()} is not used")
+    assert t["reason"].endswith(f"so the first print released {day:%B} {day.day}, {day.year} is not used")
+    assert "Error" not in t["reason"]
     assert t["reason_key"] != library.LATE_PRINT
 
 
