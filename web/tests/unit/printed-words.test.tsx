@@ -131,18 +131,22 @@ describe("no hand-built sign prefixes outside lib/format.ts", () => {
       const p = join(dir, f);
       return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(f) ? [p] : [];
     });
-  const SIGN = String.raw`(?:MINUS\b|\\u2212|−|["'\x60]\+["'\x60])`;
+  // An ASCII hyphen counts only as a whole string ("-") or at the head of a template (`-${x}`): that is how a sign is
+  // built, and it keeps CSS offsets ("-50%") and custom properties ("--font-sans") out.
+  const HYPHEN = String.raw`["'\x60]-["'\x60]|\x60-\$\{`;
+  const SIGN = String.raw`(?:MINUS\b|\\u2212|−|["'\x60]\+["'\x60]|${HYPHEN})`;
   const DIGITS = String.raw`(?:toFixed\(|toLocaleString\(|NumberFormat)`;
   const RULES = [
     // A sign and a number's digits on one line.
     new RegExp(`${SIGN}.*${DIGITS}|${DIGITS}.*${SIGN}`),
-    // A sign chosen by a ternary: `x < 0 ? MINUS : "+"`, `? "−" :`, `? \`${MINUS}${body}\``.
-    new RegExp(String.raw`[?:]\s*(?:MINUS\b|["'\x60](?:\+|−|\\u2212|\$\{MINUS\}))`),
+    // A sign chosen by a ternary: `x < 0 ? MINUS : "+"`, `? "−" :`, `? "-" : ""`, `? \`${MINUS}${body}\``.
+    new RegExp(String.raw`[?:]\s*(?:MINUS\b|["'\x60](?:\+|−|\\u2212|\$\{MINUS\})|${HYPHEN})`),
   ];
   const code = (line: string) => !/^\s*(?:\/\/|\/\*|\*)/.test(line);
 
-  it("lib and components", () => {
-    const found = ["lib", "components"].flatMap((d) => files(join(ROOT, d)))
+  // Pages render figures too, so app/ is read with lib/ and components/.
+  it("lib, components and app", () => {
+    const found = ["lib", "components", "app"].flatMap((d) => files(join(ROOT, d)))
       .filter((p) => relative(ROOT, p) !== join("lib", "format.ts"))
       .flatMap((p) => readFileSync(p, "utf8").split("\n").map((line, i) => ({ at: `${relative(ROOT, p)}:${i + 1}`, line })))
       .filter(({ line }) => code(line) && RULES.some((r) => r.test(line)))
@@ -158,5 +162,20 @@ describe("no hand-built sign prefixes outside lib/format.ts", () => {
       "const money = (x: number) => (x < 0 ? `−$${num(-x, 2)}` : `$${num(x, 2)}`);",
     ];
     for (const line of removed) expect(RULES.some((r) => r.test(line)), line).toBe(true);
+  });
+
+  it("catches a sign made with an ASCII hyphen, and leaves CSS values alone", () => {
+    const caught = [
+      'const sign = x < 0 ? "-" : "";',
+      "return x < 0 ? `-${Math.abs(x).toFixed(2)}` : x.toFixed(2);",
+      'const s = "-" + Math.abs(x).toFixed(1);',
+      "{x < 0 ? '-' : '+'}{Math.abs(x)}",
+    ];
+    for (const line of caught) expect(RULES.some((r) => r.test(line)), line).toBe(true);
+    const left = [
+      'const shift = x < 6 ? "0" : x > 94 ? "-100%" : "-50%";',
+      'variable: "--font-sans",',
+    ];
+    for (const line of left) expect(RULES.some((r) => r.test(line)), line).toBe(false);
   });
 });
