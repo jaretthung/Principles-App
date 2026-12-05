@@ -1429,9 +1429,12 @@ def cmd_library_versions(a, s) -> int:
 
 def cmd_freeze_check(a, s) -> int:
     """Read-only: whether each stored version's frozen history reproduces on the first prints its freeze read
-    (boards.freeze_check). Exits 1 on anything the planner must decide."""
+    (boards.freeze_check). Exits 1 on anything the planner must decide. --rounding: what rounding the first prints
+    to 4 dp, and each surprise too, would change instead (boards.rounding_check)."""
     from . import boards
 
+    if getattr(a, "rounding", False):
+        return boards.rounding_check(_store(s))
     return boards.freeze_check(_store(s))
 
 
@@ -1906,6 +1909,10 @@ def main(argv: list[str] | None = None) -> int:
     fc = sub.add_parser("first-prints-freeze-check",
                         help="read-only: does each frozen history reproduce on the first prints its freeze read, and "
                              "on complete data? (exit 1: decide)")
+    fc.add_argument("--rounding", action="store_true",
+                    help="instead: what rounding first prints to 4 dp (P2b), and each surprise too (P2b'), "
+                         "would change in each frozen history, and the stored sizes near a condition's bar "
+                         "(read-only; exit 1: rounding changes something)")
     fc.set_defaults(fn=cmd_freeze_check)
     fp = sub.add_parser("firstprints", help="backfill the library's first prints from ALFRED (a dry run unless "
                                             "--write; free FRED calls; stored ones are kept)")

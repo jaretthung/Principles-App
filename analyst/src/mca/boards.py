@@ -28,11 +28,18 @@ By hand, dispatched by the planner (manual.yml):
   Never run it while a Daily close or any job that writes first prints is running or queued (FREEZE_RULE).
 - `first-prints-freeze-check`: read-only; whether each stored version's history reproduces on the first prints its
   freeze read, and on complete data (freeze_check). Exits 1 on anything the planner must decide.
+- `first-prints-freeze-check --rounding`: read-only; what rounding first prints to surprises.PRINT_DP decimals (P2b),
+  and each surprise as well (P2b'), would change in each frozen history, each change with its kind
+  (residue surprise, residue typical, real crossing); the stored sizes near a condition's bar or moved across it; and
+  the stored releases with a surprise of 0.0 and a non-zero size, or a typical of 0.0 (rounding_check). Exits 1 if a
+  rounding changes any frozen history or moves a stored size across a bar.
 - `probe-industries --day D`: one bulk request; whether each fund has a row dated D. Writes nothing.
 """
 
 from __future__ import annotations
 
+from collections import Counter
+from contextlib import contextmanager
 from datetime import date
 from itertools import pairwise
 
@@ -43,6 +50,7 @@ from .config import Settings
 from .data import eodhd, fred
 from .data.http import SourceError
 from .panel import HISTORY_ONLY_SERIES, MACRO_SERIES
+from .stats import history_test
 from .store import Store, macro_long, prices_long
 from .universe import INDUSTRY_FUNDS, industry_meta
 
@@ -385,6 +393,8 @@ FREEZE_WINDOW = pd.Timedelta(hours=1)
 REPRODUCES = "reproduces"
 FILTER_CHANGES = "filter changes inputs"
 REFREEZE = "complete data differs (re-freeze candidate)"
+ROUNDING_SAME = "rounding changes nothing"
+NEAR_BAR = 0.01   # a stored size this close to a condition's bar could cross it when its first prints are rounded
 
 
 def _checked(e: dict, panel, fps) -> dict:
@@ -488,6 +498,286 @@ def freeze_check(store: Store, log_fn=print, panel=None) -> int:
     log_fn(f"first-prints-freeze-check: {checked} frozen histories checked, {failing} to decide (exit "
            f"{1 if failing else 0}); nothing written")
     return 1 if failing else 0
+
+
+def as_stored_frames(rows: list[dict]) -> dict[str, pd.DataFrame]:
+    """First-print frames (as store._first_print_frames builds them) with each value exactly as stored, never
+    rounded at read: the rounding check compares these with rounded_frames, so it measures the same difference
+    whether or not P2's rounding at read is in the code that runs it."""
+    out: dict[str, list] = {}
+    for r in rows:
+        out.setdefault(r["series"], []).append({"observed": pd.Timestamp(r["period"]),
+                                                "released": pd.Timestamp(r["release_date"]),
+                                                "value": float(r["value"])})
+    return {k: pd.DataFrame(v).sort_values("released", kind="stable").reset_index(drop=True)
+            for k, v in sorted(out.items())}
+
+
+def rounded_frames(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """First-print frames with every value as P2 would keep it (surprises.rounded_print)."""
+    return {k: v.assign(value=v["value"].map(surprises.rounded_print)) for k, v in frames.items()}
+
+
+@contextmanager
+def _surprise_rounding(on: bool):
+    """surprises.ROUND_SURPRISE set to `on` for the block (P2b' measured, or not, whatever the code's own setting)."""
+    was = surprises.ROUND_SURPRISE
+    surprises.ROUND_SURPRISE = on
+    try:
+        yield
+    finally:
+        surprises.ROUND_SURPRISE = was
+
+
+# The two roundings measured against the first prints as stored (the planner, 2026-12-05): P2b rounds the prints;
+# P2b' also keeps each surprise to PRINT_DP decimals, its typical the median of those (surprises.sized).
+PRINTS = "prints rounded"
+PRINTS_SURPRISE = "prints and surprise rounded"
+LEGS = ((PRINTS, False), (PRINTS_SURPRISE, True))
+# What a change is, from the operands of the releases on its day as stored, unrounded (the planner, 2026-12-05): the
+# frozen number was float residue, or rounding moved a real size across a bar.
+RESIDUE_SURPRISE = "residue surprise"     # an unrounded surprise below surprises.RESIDUE: a repeat, not a surprise
+RESIDUE_TYPICAL = "residue typical"       # an unrounded typical below surprises.RESIDUE: no size was measurable
+REAL = "real crossing"
+KINDS = (RESIDUE_SURPRISE, RESIDUE_TYPICAL, REAL)
+
+
+def _residue(x) -> bool:
+    return x is not None and pd.notna(x) and abs(x) < surprises.RESIDUE
+
+
+def _kind(ops) -> str:
+    """The kind of a change whose releases had the unrounded operands `ops`, (series, surprise, typical) each. Residue
+    only if EVERY release on the day is (the reviewer and the planner, 2026-12-05: one repeat must not hide another
+    series' real crossing on the same session): a residue surprise if every surprise is residue; else a residue
+    typical if each release is residue of one kind or the other; otherwise, and on a day with no operand to read,
+    a real crossing."""
+    ops = list(ops)
+    if not ops:
+        return REAL
+    if all(_residue(s) for _, s, _t in ops):
+        return RESIDUE_SURPRISE
+    if all(_residue(s) or _residue(t) for _, s, t in ops):
+        return RESIDUE_TYPICAL
+    return REAL
+
+
+def _g(x) -> str:
+    return "none" if x is None or pd.isna(x) else f"{float(x):.3g}"
+
+
+def _said_kind(ops) -> str:
+    """A day's kind with the operands it was read from, so the reader can see why."""
+    ops = list(ops)
+    said = "; ".join(f"{sid} surprise {_g(s)}, typical {_g(t)}" for sid, s, t in ops)
+    return f"{_kind(ops)}: {said}" if said else f"{_kind(ops)}: no operand read"
+
+
+def _operands(e: dict, panel, fps: dict) -> dict:
+    """{session: [(series, surprise, typical)]}: the unrounded operands, as stored, of every release of a series `e`'s
+    surprise conditions read, on the session the resolver lands it on (history_test.surprise_series)."""
+    idx, out = panel.dates, {}
+    sids = dict.fromkeys(c["series"].split(":", 1)[1] for c in (e.get("test_spec") or {}).get("conditions", [])
+                         if c["series"].startswith("surprise:"))
+    for sid in sids:
+        if fps.get(sid) is None or fps[sid].empty:
+            continue
+        t = surprises.size_table(fps[sid], surprises.SERIES_STAT[sid], round_surprise=False)
+        for day, row in t.iterrows():
+            pos = int(idx.searchsorted(day))
+            if pos < len(idx) and (idx[pos] - day).days <= 4:
+                out.setdefault(idx[pos], []).append((sid, row["surprise"], row["typical"]))
+    return out
+
+
+def _cases_of(e: dict, panel, fps):
+    """(history_test.cases for `e` as of its `added` on `fps`, None) or (None, the error in words)."""
+    try:
+        return history_test.cases(panel, e["test_spec"], asof=pd.Timestamp(e["added"]), first_prints=fps), None
+    except library.ERRORS as err:
+        return None, f"{type(err).__name__}: {err}"[:200]
+
+
+def _days(ds, kind=None) -> str:
+    ds = sorted(ds)
+    return ", ".join(pd.Timestamp(d).date().isoformat() + (f" ({kind(d)})" if kind else "") for d in ds[:10]) + (
+        " ..." if len(ds) > 10 else "")
+
+
+def _said_kinds(n: Counter) -> str:
+    return ", ".join(f"{k} {n[k]}" for k in KINDS)
+
+
+def _rounding_changes(e: dict, panel, fps: dict, r4: dict, a: dict, b: dict, on: bool,
+                      ops: dict) -> tuple[list[str], Counter, str | None]:
+    """What a rounding changes in `e`'s history (`fps` as stored against `r4` rounded, surprise rounding `on`): its
+    CHECKED figures (`a` as stored, `b` rounded), the days every condition holds and the case dates, each day with its
+    kind; the count of changed days by kind; and the days that become evaluable or stop being (the planner,
+    2026-12-05: P2b' gives a repeat against a zero typical size 0.0 where it was null). That last is said, not
+    counted: no CHECKED figure counts evaluable days, so it moves no frozen figure."""
+    out = [f"{k} {a.get(k)} -> {b.get(k)}" for k in (*library.CHECKED, "error") if a.get(k) != b.get(k)]
+    with _surprise_rounding(False):
+        c0, err0 = _cases_of(e, panel, fps)
+    with _surprise_rounding(on):
+        c1, err1 = _cases_of(e, panel, r4)
+    kinds: Counter = Counter()
+    if c0 is None or c1 is None:
+        if err0 != err1:
+            out.append(f"cases not computed: as stored {err0 or 'computed'}, rounded {err1 or 'computed'}")
+        return out, kinds, None
+    def kind(d) -> str:
+        return _said_kind(ops.get(pd.Timestamp(d), []))
+
+    m0, m1 = c0.mask & c0.evaluable, c1.mask & c1.evaluable
+    ix = m0.index.union(m1.index)
+    moved = ix[m0.reindex(ix, fill_value=False).to_numpy(bool) != m1.reindex(ix, fill_value=False).to_numpy(bool)]
+    if len(moved):
+        out.append(f"the conditions hold on {len(moved)} day(s) differently: {_days(moved, kind)}")
+    gone, new = set(c0.dates) - set(c1.dates), set(c1.dates) - set(c0.dates)
+    if gone or new:
+        out.append(f"case dates: {len(gone)} dropped ({_days(gone, kind) or 'none'}), {len(new)} added "
+                   f"({_days(new, kind) or 'none'})")
+    for d in set(pd.DatetimeIndex(moved)) | {pd.Timestamp(d) for d in gone | new}:
+        kinds[_kind(ops.get(pd.Timestamp(d), []))] += 1
+    if out and not kinds:
+        kinds[REAL] += 1                  # a figure moved with no day named: never read as residue
+    ev = c0.evaluable.index.union(c1.evaluable.index)
+    e0 = c0.evaluable.reindex(ev, fill_value=False).to_numpy(bool)
+    e1 = c1.evaluable.reindex(ev, fill_value=False).to_numpy(bool)
+    became, lost = ev[~e0 & e1], ev[e0 & ~e1]
+    note = None
+    if len(became) or len(lost):
+        note = (f"evaluable days (no frozen figure counts them): {len(became)} became evaluable, were null "
+                f"({_days(became, kind) or 'none'}); {len(lost)} became null ({_days(lost, kind) or 'none'})")
+    return out, kinds, note
+
+
+def _fires(op: str, x, bar: float) -> bool:
+    """Whether a size meets a condition: a missing size never does (the day is not evaluable)."""
+    if x is None or pd.isna(x):
+        return False
+    return bool({">=": x >= bar, ">": x > bar, "<=": x <= bar, "<": x < bar}[op])
+
+
+def _size(x) -> str:
+    return "none" if x is None or pd.isna(x) else f"{x:g}"
+
+
+def _zero_counts(full: dict) -> list[str]:
+    """Per series, on every stored first print as stored: releases whose surprise prints as 0.0 (to PRINT_DP) with a
+    non-zero size, and releases whose typical prints as 0.0 (the planner, 2026-12-05: counted outright)."""
+    out = []
+    for sid in sorted(full):
+        stat = surprises.SERIES_STAT.get(sid)
+        if stat is None or full[sid].empty:
+            continue
+        t = surprises.size_table(full[sid], stat, round_surprise=False)
+        zs = t["surprise"].map(lambda x: pd.notna(x) and round(float(x), surprises.PRINT_DP) == 0)
+        zt = t["typical"].map(lambda x: pd.notna(x) and round(float(x), surprises.PRINT_DP) == 0)
+        n_zs = int((zs & t["size"].notna() & (t["size"] != 0)).sum())
+        if n_zs or zt.any():
+            out.append(f"{sid}: {n_zs} release(s) with surprise 0.0 and a non-zero size, {int(zt.sum())} with typical "
+                       "0.0")
+    return out
+
+
+def rounding_check(store: Store, log_fn=print, panel=None) -> int:
+    """Read-only, by hand (the planner, 2026-12-05: P2a). For every stored version with a frozen history, recompute
+    it on the first prints its freeze read (freeze_check's (a)) three ways: exactly as stored; with every value rounded
+    to surprises.PRINT_DP decimals, as P2b keeps a first print where it is derived and where a stored one is read; and
+    with each surprise kept to PRINT_DP decimals as well (P2b', surprises.sized). For each rounding:
+    whether it gives the frozen figures (library.CHECKED) and what it changes (n, hits and the other figures, the days
+    every condition holds, the case dates), each changed day with its kind: a residue surprise, a residue typical
+    (the frozen number was float residue), or a real crossing. Then, on all stored first prints, every release whose
+    size under any of the three is within NEAR_BAR of the bar of a `surprise:` condition of a checked version, or that
+    a rounding moves across it, with its kind; and per series the releases whose surprise prints as 0.0 with a
+    non-zero size, and whose typical prints as 0.0. Returns 1 if a rounding changes any frozen history or moves a
+    stored size across a bar; else 0. Writes nothing."""
+    entries = {(e["id"], int(e["version"])): e for e in library.load()}
+    stored = store.stored_library_versions()
+    rows = store.first_print_rows()
+    panel = panel if panel is not None else store.load_panel(industry=True)
+    checked, bars = 0, {}
+    changed = {leg: 0 for leg, _ in LEGS}
+    kinds = {leg: Counter() for leg, _ in LEGS}
+    for key in sorted(stored):
+        v = stored[key]
+        fh = v.get("history")
+        if not fh:
+            continue
+        name = f"{key[0]} v{key[1]}"
+        e = entries.get(key)
+        if e is None:
+            log_fn(f"{name}: not in library.toml: not checked")
+            continue
+        checked += 1
+        for c in (e.get("test_spec") or {}).get("conditions", []):
+            if c["series"].startswith("surprise:"):
+                bars.setdefault(c["series"].split(":", 1)[1], set()).add((c["op"], float(c["value"])))
+        fps = as_stored_frames(library.first_prints_until(rows, v.get("created_at")))
+        r4 = rounded_frames(fps)
+        ops = _operands(e, panel, fps)
+        frozen = {k: fh.get(k) for k in library.CHECKED}
+        with _surprise_rounding(False):
+            a = _checked(e, panel, fps)
+        got = {}
+        for leg, on in LEGS:
+            with _surprise_rounding(on):
+                got[leg] = _checked(e, panel, r4)
+        log_fn(f"{name}: first prints read: {', '.join(library.first_print_series(e)) or 'none'}")
+        log_fn(f"  frozen:     {_said_checked(frozen)}")
+        log_fn(f"  as stored:  {_said_checked(a)}")
+        for leg, _ in LEGS:
+            log_fn(f"  {leg}:  {_said_checked(got[leg])}")
+        log_fn("  reproduces the freeze: " + "; ".join(f"{leg} {'yes' if got[leg] == frozen else 'no'}" for leg, _ in LEGS)
+               + ("" if a == frozen else " (nor as stored: freeze_check's question, not rounding's)"))
+        for leg, on in LEGS:
+            diffs, k, note = _rounding_changes(e, panel, fps, r4, a, got[leg], on, ops)
+            changed[leg] += bool(diffs)
+            kinds[leg] += k
+            log_fn(f"{name}: {leg}: " + (f"rounding changes: {'; '.join(diffs)}" if diffs else ROUNDING_SAME))
+            if note:
+                log_fn(f"{name}: {leg}: {note}")
+    full = as_stored_frames(rows)
+    full4 = rounded_frames(full)
+    near = 0
+    crossing = {leg: Counter() for leg, _ in LEGS}
+    log_fn(f"stored sizes within {NEAR_BAR:g} of a condition's bar, or moved across it, on every stored first print: "
+           f"{', '.join(sorted(bars)) or 'no surprise condition in a checked version'}")
+    for sid in sorted(bars):
+        fp = full.get(sid)
+        if fp is None or fp.empty:
+            log_fn(f"sizes near a bar: {sid}: no stored first prints")
+            continue
+        stat = surprises.SERIES_STAT[sid]
+        t0 = surprises.size_table(fp, stat, round_surprise=False)
+        legs = {leg: surprises.sizes(full4[sid], stat, round_surprise=on) for leg, on in LEGS}
+        for day in t0.index:
+            x = t0.at[day, "size"]
+            ys = {leg: s.get(day) for leg, s in legs.items()}
+            for op, bar in sorted(bars[sid]):
+                close = any(z is not None and pd.notna(z) and abs(z - bar) <= NEAR_BAR + 1e-9 for z in (x, *ys.values()))
+                across = [leg for leg, y in ys.items() if _fires(op, x, bar) != _fires(op, y, bar)]
+                if not close and not across:
+                    continue
+                one = [(sid, t0.at[day, "surprise"], t0.at[day, "typical"])]
+                kind = _said_kind(one)
+                near += close
+                for leg in across:
+                    crossing[leg][_kind(one)] += 1
+                log_fn(f"  near the bar: {sid} released {day.date().isoformat()}: size {_size(x)} as stored, "
+                       + ", ".join(f"{_size(ys[leg])} {leg}" for leg, _ in LEGS) + f"; condition {op} {bar:g}"
+                       + (f"; moved across it by {' and '.join(across)} ({kind})" if across else ""))
+    zeros = _zero_counts(full)
+    log_fn("as stored, on every stored first print: " + ("; ".join(zeros) if zeros else
+                                                         "no surprise 0.0 with a non-zero size, no typical 0.0"))
+    code = 1 if any(changed.values()) or any(sum(c.values()) for c in crossing.values()) else 0
+    log_fn(f"first-prints-freeze-check --rounding: {checked} frozen histories checked; "
+           + "; ".join(f"{leg}: {changed[leg]} changed (days by kind: {_said_kinds(kinds[leg])}), "
+                       f"{sum(crossing[leg].values())} stored size(s) moved across a bar ({_said_kinds(crossing[leg])})"
+                       for leg, _ in LEGS)
+           + f"; {near} stored size(s) within {NEAR_BAR:g} of a bar (exit {code}); nothing written")
+    return code
 
 
 def history_preview(e: dict, panel, fps) -> str:

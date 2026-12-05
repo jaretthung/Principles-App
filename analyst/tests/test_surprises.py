@@ -487,3 +487,41 @@ def test_the_year_before_the_window_moves_only_the_typical_surprise_and_what_fol
     quiet = [{"event_key": "FOMC"}]
     assert sp.build(day, quiet, lambda sid, d: _read(model, _years(d, sp.YEARS), d)) == sp.build(
         day, quiet, lambda sid, d: _read(model, _years(d, sp.YEARS), d, _years(d, sp.YEARS)))
+
+
+# ---------------------------------------------------------------- sized: the one place a surprise is sized (P2b')
+
+
+def test_sized_without_rounding_is_the_size_as_before():
+    past = [0.1, -0.2, 0.3] * 4
+    assert sp.sized(0.25, past, round_surprise=False) == (0.25, 0.2, 1.25)
+    assert sp.sized(0.25, past[:-1], round_surprise=False) == (0.25, None, None)       # below MIN_HISTORY
+    assert sp.sized(1e-16, [1e-16] * 12, round_surprise=False) == (1e-16, 1e-16, 1.0)  # residue sized: the defect
+
+
+def test_sized_with_rounding_a_repeat_is_at_the_stand_in_and_a_zero_typical_gives_no_size():
+    s, typical, size = sp.sized(-1.4e-17, [0.1, -0.2, 0.3] * 4, round_surprise=True)
+    assert (s, typical, size) == (0.0, 0.2, 0.0) and str(s) == "0.0" and str(size) == "0.0"    # never -0.0
+    assert sp.sized(1e-16, [1e-16] * 12, round_surprise=True) == (0.0, 0.0, 0.0)          # whatever the typical
+    assert sp.sized(0.2, [1e-16] * 12, round_surprise=True) == (0.2, 0.0, None)           # no size on a 0 typical
+    assert sp.sized(0.123456, [0.11114] * 12, round_surprise=True) == (0.1235, 0.1111, round(0.1235 / 0.1111, 2))
+    # typical is the median of the rounded surprises, never rounded again: an even count's median of 0.00005 stays,
+    # so it is no new edge to a zero typical (the reviewer, 2026-12-05).
+    assert sp.sized(0.0002, [0.0001, 0.0] * 6, round_surprise=True) == (0.0002, 0.00005, 4.0)
+
+
+@pytest.mark.parametrize("on", [False, True])
+@pytest.mark.parametrize("last", [0.7, 0.9])
+def test_score_and_sizes_size_through_sized_alike(monkeypatch, on, last):
+    """Repeated prints of 0.7 (residue surprises) with a last one repeated or real: the pack's score and the library's
+    sizes give the same size, with or without P2b'."""
+    monkeypatch.setattr(sp, "ROUND_SURPRISE", on)
+    days = pd.date_range("2010-01-15", periods=30, freq="MS") + pd.Timedelta(days=14)
+    fp = pd.DataFrame({"observed": days - pd.DateOffset(months=1), "released": days, "value": [0.7] * 29 + [last]})
+    sc = sp.score(fp, days[-1], "change")
+    got = sp.size_table(fp, "change", years=100).loc[days[-1]]
+    assert (sc["size"] is None) == pd.isna(got["size"])
+    assert sc["size"] is None or sc["size"] == got["size"]
+    if on:
+        assert (sc["surprise"], sc["size"], sc["direction"]) == ((0.0, 0.0, "at the stand-in") if last == 0.7
+                                                                 else (0.2, None, "above the stand-in"))

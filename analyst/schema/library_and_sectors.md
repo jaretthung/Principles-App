@@ -1258,3 +1258,23 @@ reads them, and every forward entry has the policy regime.
   or its findings ("filter changes inputs", "complete data differs (re-freeze candidate)", "filter does not
   reproduce the freeze", "N first print(s) created in the hour before the freeze: decide"). Exit 1 when (a) does not
   give the frozen figures, a row is listed in that hour, or a recorded count differs.
+- **`mca first-prints-freeze-check --rounding`** (manual.yml, read-only; the planner, 2026-12-05: P2a): what two
+  roundings would change, side by side: "prints rounded" (P2b: every first print to `surprises.PRINT_DP` (4) decimals
+  where it is derived and where a stored one is read) and "prints and surprise rounded" (P2b': each surprise kept
+  to PRINT_DP too and its typical the median of those, not rounded again, `surprises.sized`: a surprise of 0 is size
+  0.0, at the stand-in, whatever the typical, and a typical of 0 gives no size). For every stored version with a
+  history: its CHECKED figures frozen, as stored and under each rounding; "reproduces the freeze: prints rounded
+  yes/no; prints and surprise rounded yes/no"; then per rounding "rounding changes nothing" or "rounding changes: "
+  with each figure that moves, the days on which the conditions hold differently and the case dates dropped or added,
+  and on its own line the days that become evaluable or null (said, not counted: no CHECKED figure counts evaluable
+  days; P2b' gives a repeat against a zero typical size 0.0 where it was null). Each day is named with its kind and
+  the unrounded operands (series, surprise, typical) of every release on it as stored: "residue surprise" (every
+  |surprise| below `surprises.RESIDUE`, 1e-9: a repeat), "residue typical" (every release residue of one kind or the
+  other; a typical below it means no size was measurable) or "real crossing" (any release that is not residue, or no
+  operand to read: one repeat never hides another series' crossing on the same session). Then, on every
+  stored first print, each release whose size under any of the three is within 0.01 of the bar of a `surprise:`
+  condition of a checked version, or that a rounding moves across it (tested on every day, for every bar), with its
+  kind; and per series the releases whose surprise prints as 0.0 with a non-zero size, and whose typical prints as 0.0.
+  The last line counts the changes by kind for each rounding. Exit 1 when a rounding changes a frozen figure,
+  whatever its kind, or moves a stored size across a bar; the kind guides the planner's ruling. P2b and P2b' are
+  pushed only on the planner's reading of it on the live data.

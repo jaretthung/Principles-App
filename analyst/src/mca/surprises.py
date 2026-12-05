@@ -41,6 +41,12 @@ FETCH_YEARS = 2 * YEARS   # the history's read, one length for every series: YEA
 OBS_BACK = 1              # years of observations read before a read's start (its realtime start is not moved), so a
                           # release inside the window whose period began before it is in the read, as it is in the
                           # stored first prints that surprises.sizes reads (the planner, 2026-12-03)
+PRINT_DP = 4              # decimals a first print is kept to under P2 (rounded once, where a first print is derived
+                          # and where a stored one is read); first-prints-freeze-check --rounding measures it
+ROUND_SURPRISE = False    # P2b' (the planner, 2026-12-05): each surprise kept to PRINT_DP decimals too, its typical the
+                          # median of those, so float residue is never a surprise and a ratio against a residue
+                          # typical is never a size (sized); first-prints-freeze-check --rounding measures it both ways
+RESIDUE = 1e-9            # an unrounded surprise or typical below this is float residue, not a quantity
 PROXY_NOTE = f"{STAND_IN}, not a consensus forecast"
 RULE = ("First print as published on the release day (ALFRED); stand-in: the previous first print for a level, the "
         "mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.")
@@ -100,6 +106,33 @@ def _stat(v: pd.DataFrame, stat: str) -> float | None:
     return (x / prev - 1) * 100 if prev else None
 
 
+def rounded_print(x) -> float:
+    """A first print as P2 keeps it: `x` rounded to PRINT_DP decimals."""
+    return round(float(x), PRINT_DP)
+
+
+def sized(surprise: float, past, round_surprise: bool | None = None) -> tuple[float, float | None, float | None]:
+    """(surprise, typical, size) for a release `surprise` away from its stand-in, against the earlier surprises `past`:
+    score and sizes both size through here, so they cannot drift. typical is None below MIN_HISTORY earlier surprises.
+
+    Without round_surprise (ROUND_SURPRISE when None): typical is the median absolute earlier surprise and size the
+    surprise over it, None when typical is 0. With it (P2b', the planner and the reviewer, 2026-12-05): the surprise
+    and every earlier one are kept to PRINT_DP decimals and typical is the median of their absolute values, not
+    rounded again (it is then 0 exactly when the middle surprises are; rounding it would make a new edge, a median
+    of 0.00005); a surprise of 0 is size 0.0 whatever the typical (at the stand-in), and a typical of 0 gives no
+    size."""
+    rs = ROUND_SURPRISE if round_surprise is None else round_surprise
+    if rs:
+        surprise = round(float(surprise), PRINT_DP) + 0.0           # + 0.0: never -0.0
+        past = [round(float(x), PRINT_DP) for x in past]
+    if len(past) < MIN_HISTORY:
+        return surprise, None, None
+    typical = float(np.median(np.abs(past)))
+    if rs and surprise == 0:
+        return 0.0, typical, 0.0
+    return surprise, typical, (round(surprise / typical, 2) if typical else None)
+
+
 def first_prints(rows: list[dict], stat: str, window_start: pd.Timestamp) -> pd.DataFrame:
     """One row per observation: the day it was first published (`released`) and its headline then.
 
@@ -149,9 +182,8 @@ def score(fp: pd.DataFrame, day: pd.Timestamp, stat: str) -> dict:
         pk = _proxy(vals.iloc[:k], stat)
         if pk is not None:
             past.append(float(vals.iloc[k]) - pk)
-    typical = float(np.median(np.abs(past))) if len(past) >= MIN_HISTORY else None
     first = float(vals.iloc[i])
-    surprise = first - proxy
+    surprise, typical, size = sized(first - proxy, past)
     previous = float(vals.iloc[i - 1]) if i > 0 else None
     return {"observed": str(fp["observed"].iloc[i].date()), "released": str(day.date()),
             "first_print": round(first, 4), "previous": round(previous, 4) if previous is not None else None,
@@ -159,7 +191,7 @@ def score(fp: pd.DataFrame, day: pd.Timestamp, stat: str) -> dict:
             "direction": ("above the stand-in" if surprise > 0 else "below the stand-in" if surprise < 0
                           else "at the stand-in"),
             "typical": round(typical, 4) if typical is not None else None,
-            "size": round(surprise / typical, 2) if typical else None, "n_history": len(past)}
+            "size": size, "n_history": len(past)}
 
 
 # Printed as stored beside a release read against the stand-in, so it never says "expected" (the planner, 2026-12-03);
@@ -183,13 +215,20 @@ def size_reason(n_history: int | None, typical: float | None) -> str:
 SERIES_STAT = {sid: stat for rels in RELEASES.values() for sid, _name, _units, stat in rels}
 
 
-def sizes(fp: pd.DataFrame, stat: str, years: int = YEARS) -> pd.Series:
+def sizes(fp: pd.DataFrame, stat: str, years: int = YEARS, round_surprise: bool | None = None) -> pd.Series:
     """Every release's size in typical surprises, point-in-time: each one scored as `score` scores it on its own
     release day, from the first prints released in the `years` before it only (a trailing window, at least
     MIN_HISTORY earlier surprises), so a library value equals the pack's for the same day. Indexed by release
     date; NaN where `score` would give no size. `fp` has the columns `first_prints` returns."""
+    return size_table(fp, stat, years, round_surprise)["size"]
+
+
+def size_table(fp: pd.DataFrame, stat: str, years: int = YEARS, round_surprise: bool | None = None) -> pd.DataFrame:
+    """sizes with its operands: one row per release date (the last release of a date), columns surprise, typical
+    and size as `sized` gives them (NaN where none); a release with no stand-in in its window is all NaN."""
+    cols = ["surprise", "typical", "size"]
     if fp.empty:
-        return pd.Series(dtype=float)
+        return pd.DataFrame(columns=cols, index=pd.DatetimeIndex([]), dtype=float)
     fp = fp.sort_values("released", kind="stable").reset_index(drop=True)
     rel = pd.to_datetime(fp["released"]).dt.normalize()
     v = fp["value"].to_numpy(dtype=float)
@@ -197,17 +236,13 @@ def sizes(fp: pd.DataFrame, stat: str, years: int = YEARS) -> pd.Series:
     surprise = np.full(len(v), np.nan)
     for j in range(n, len(v)):
         surprise[j] = v[j] - float(np.mean(v[j - n:j]))
-    out = pd.Series(np.nan, index=pd.DatetimeIndex(rel))
+    out = pd.DataFrame(np.nan, index=pd.DatetimeIndex(rel), columns=cols)
     for i in range(len(v)):
         lo = int(np.searchsorted(rel.to_numpy(), np.datetime64(rel.iloc[i] - pd.DateOffset(years=years)), side="right"))
         if i < lo + n:
             continue                                   # no proxy inside the window
-        past = surprise[lo + n:i]
-        if len(past) < MIN_HISTORY:
-            continue
-        typical = float(np.median(np.abs(past)))
-        if typical:
-            out.iloc[i] = round(surprise[i] / typical, 2)
+        s, typical, size = sized(surprise[i], surprise[lo + n:i], round_surprise)
+        out.iloc[i] = [s, np.nan if typical is None else typical, np.nan if size is None else size]
     return out[~out.index.duplicated(keep="last")]
 
 

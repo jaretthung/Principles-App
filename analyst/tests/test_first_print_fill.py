@@ -4,12 +4,13 @@ created_at, the freeze's own database-clock boundary) with a per-series count ch
 and option (i) for a late vintage: a stored first print that lands on a day that is not its event's calendar
 release day neither fires nor sizes a surprise condition."""
 
+import copy
 import json
 
 import pandas as pd
 import pytest
 
-from mca import boards, library
+from mca import boards, library, surprises
 from mca.library_sample import (
     SAMPLE_ADDED,
     released_today,
@@ -368,6 +369,261 @@ def test_a_freeze_the_filter_does_not_reproduce_exits_1(tmp_path, world, monkeyp
     code, log = _run_check(_check_store(tmp_path, monkeypatch, world, rows, [row]), p)
     assert code == 1
     assert log[-2] == (f"{CPI_CLAIM} v1: does not reproduce the freeze, with or without the filter; {boards.REFREEZE}")
+
+
+# ---------------------------------------------------------------- the rounding check (P2a, read-only)
+
+
+def _run_rounding(store, p):
+    log: list[str] = []
+    return boards.rounding_check(store, log.append, panel=p), log
+
+
+def _with_size(fps: dict, sid: str, ratio: float):
+    """(fps with `sid`'s last release set so that its surprise over the typical surprise is `ratio`, that day): the
+    stand-in and the typical surprise over the YEARS before it, as surprises.sizes reads them (unrounded)."""
+    fp = fps[sid].sort_values("released").reset_index(drop=True)
+    day = pd.Timestamp(fp["released"].iloc[-1])
+    v = fp["value"].to_numpy(dtype=float)
+    n = 1 if surprises.SERIES_STAT[sid] == "level" else surprises.TREND_N
+    lo = int((fp["released"] <= day - pd.DateOffset(years=surprises.YEARS)).sum())
+    past = [v[j] - v[j - n:j].mean() for j in range(lo + n, len(v) - 1)]
+    typical = float(pd.Series(past).abs().median())
+    fp.loc[fp.index[-1], "value"] = v[-1 - n:-1].mean() + ratio * typical
+    return dict(fps, **{sid: fp}), day
+
+
+def _summary(log) -> str:
+    assert log[-1].startswith("first-prints-freeze-check --rounding: ")
+    return log[-1]
+
+
+def test_the_rounding_check_says_rounding_changes_nothing_and_writes_nothing(tmp_path, world, monkeypatch):
+    p, fps, entries = world
+    e = _entry(entries)
+    rows = _rows(fps, T0 - pd.Timedelta(days=1))
+    store = _check_store(tmp_path, monkeypatch, world, rows, [_frozen(e, entries, p, fps, T0.isoformat(), rows)])
+    before = sorted((f.name, f.read_bytes()) for f in tmp_path.rglob("*") if f.is_file())
+    code, log = _run_rounding(store, p)
+    assert code == 0
+    assert f"  reproduces the freeze: {boards.PRINTS} yes; {boards.PRINTS_SURPRISE} yes" in log
+    for leg in (boards.PRINTS, boards.PRINTS_SURPRISE):
+        assert f"{CPI_CLAIM} v1: {leg}: {boards.ROUNDING_SAME}" in log
+        assert (f"{leg}: 0 changed (days by kind: residue surprise 0, residue typical 0, real crossing 0), 0 stored "
+                "size(s) moved across a bar") in _summary(log)
+    assert _summary(log).endswith("(exit 0); nothing written")
+    assert "as stored, on every stored first print: no surprise 0.0 with a non-zero size, no typical 0.0" in log
+    assert sorted((f.name, f.read_bytes()) for f in tmp_path.rglob("*") if f.is_file()) == before
+
+
+def test_a_rounding_that_moves_a_frozen_history_is_named_with_its_kind_and_exits_1(tmp_path, world, monkeypatch):
+    p, fps, entries = world
+    e = _entry(entries)
+    rows = _rows(fps, T0 - pd.Timedelta(days=1))
+    store = _check_store(tmp_path, monkeypatch, world, rows, [_frozen(e, entries, p, fps, T0.isoformat(), rows)])
+    monkeypatch.setattr(surprises, "PRINT_DP", 0)          # a rounding coarse enough to move every size
+    code, log = _run_rounding(store, p)
+    assert code == 1
+    assert f"  reproduces the freeze: {boards.PRINTS} no; {boards.PRINTS_SURPRISE} no" in log
+    for leg in (boards.PRINTS, boards.PRINTS_SURPRISE):
+        (said,) = [x for x in log if x.startswith(f"{CPI_CLAIM} v1: {leg}: rounding changes: ")]
+        assert "n " in said and "case dates: " in said and "the conditions hold on " in said
+        assert f" ({boards.REAL}: CPILFESL surprise " in said   # real prints moved by a coarse rounding: real, operands said
+        assert f"{leg}: 1 changed (days by kind: residue surprise 0, residue typical 0, real crossing " in _summary(log)
+
+
+def test_a_stored_size_near_a_bar_is_listed_with_its_series_and_release_day(tmp_path, world, monkeypatch):
+    p, fps, entries = world
+    e = _entry(entries)
+    near, day = _with_size(fps, "CPILFESL", 1.004)
+    rows = _rows(near, T0 - pd.Timedelta(days=1))
+    store = _check_store(tmp_path, monkeypatch, world, rows, [_frozen(e, entries, p, near, T0.isoformat(), rows)])
+    code, log = _run_rounding(store, p)
+    (said,) = [x for x in log if x.startswith(f"  near the bar: CPILFESL released {day.date().isoformat()}: ")]
+    assert said.endswith("condition >= 1") and "size 1 as stored" in said
+    assert f"1 {boards.PRINTS}, 1 {boards.PRINTS_SURPRISE}; " in said
+    assert code == 0 and "; 1 stored size(s) within 0.01 of a bar (exit 0)" in _summary(log)
+
+
+def test_a_stored_size_rounding_moves_across_a_bar_exits_1(tmp_path, world, monkeypatch):
+    p, fps, entries = world
+    e = _entry(entries)
+    for k in range(400):                     # a size on the 2-dp edge of the bar that rounding the prints moves across
+        crossed, day = _with_size(fps, "CPILFESL", 0.99495 + k * 1e-6)
+        fp = crossed["CPILFESL"]
+        stat = surprises.SERIES_STAT["CPILFESL"]
+        x = surprises.sizes(fp, stat, round_surprise=False)[day]
+        y = surprises.sizes(boards.rounded_frames({"CPILFESL": fp})["CPILFESL"], stat, round_surprise=False)[day]
+        if (x >= 1.0) != (y >= 1.0):
+            break
+    else:
+        pytest.fail("no size on the edge found")
+    rows = _rows(crossed, T0 - pd.Timedelta(days=1))
+    store = _check_store(tmp_path, monkeypatch, world, rows, [_frozen(e, entries, p, crossed, T0.isoformat(), rows)])
+    code, log = _run_rounding(store, p)
+    (said,) = [x for x in log if x.startswith(f"  near the bar: CPILFESL released {day.date().isoformat()}: ")]
+    assert f"; moved across it by {boards.PRINTS} ({boards.REAL}: CPILFESL surprise " in said and said.endswith(")")
+    assert code == 1
+    assert f"{boards.PRINTS}: 0 changed (days by kind: residue surprise 0, residue typical 0, real crossing 0), 1 stored " \
+           "size(s) moved across a bar (residue surprise 0, residue typical 0, real crossing 1)" in _summary(log)
+
+
+def test_a_crossing_far_from_the_bar_is_counted(tmp_path, world, monkeypatch):
+    """The reviewer (2026-12-05): with a small typical, rounding can move a size by more than NEAR_BAR on each side,
+    so a crossing is tested on every day for every bar, not only for sizes near it."""
+    p, fps, entries = world
+    e = _entry(entries)
+    rows = _rows(fps, T0 - pd.Timedelta(days=1))
+    store = _check_store(tmp_path, monkeypatch, world, rows, [_frozen(e, entries, p, fps, T0.isoformat(), rows)])
+    day = pd.Timestamp(fps["CPILFESL"]["released"].iloc[-1])
+    real = surprises.size_table
+
+    def size_table(fp, stat, years=surprises.YEARS, round_surprise=None):   # P2b' moves one size from 0.9 to 1.1
+        out = real(fp, stat, years, round_surprise).copy()
+        if stat == surprises.SERIES_STAT["CPILFESL"] and day in out.index:
+            rounded = bool(round_surprise if round_surprise is not None else surprises.ROUND_SURPRISE)
+            out.loc[day, "size"] = 1.1 if rounded else 0.9
+        return out
+
+    monkeypatch.setattr(surprises, "size_table", size_table)
+    code, log = _run_rounding(store, p)
+    (said,) = [x for x in log if x.startswith(f"  near the bar: CPILFESL released {day.date().isoformat()}: ")]
+    assert said.startswith(f"  near the bar: CPILFESL released {day.date().isoformat()}: size 0.9 as stored, 0.9 "
+                           f"{boards.PRINTS}, 1.1 {boards.PRINTS_SURPRISE}; condition >= 1; moved across it by "
+                           f"{boards.PRINTS_SURPRISE} ({boards.REAL}: CPILFESL surprise ")
+    assert code == 1
+    assert (f"{boards.PRINTS_SURPRISE}: 0 changed (days by kind: residue surprise 0, residue typical 0, real crossing "
+            "0), 1 stored size(s) moved across a bar (residue surprise 0, residue typical 0, real crossing 1)") in \
+        _summary(log)                                    # the day is after the frozen history's last case
+
+
+def _constant(fps: dict, sid: str, value: float, real_at: int | None = None) -> dict:
+    """`sid`'s first prints all `value` (each surprise is float residue of the 3-print mean), and with `real_at`
+    one real print (+0.2) at that position, sized against a residue typical."""
+    fp = fps[sid].assign(value=value)
+    if real_at is not None:
+        fp.loc[fp.index[real_at], "value"] = value + 0.2
+    return dict(fps, **{sid: fp})
+
+
+def test_residue_changes_are_named_by_kind(tmp_path, world, monkeypatch):
+    """Repeated prints of 0.7: every surprise as stored is residue of the 3-print mean (+1.1e-16), so is its typical,
+    and every size is 1.0 (it meets >= 1). One real print among them is sized against a residue typical (about
+    1.8e15). P2b' gives the repeats size 0.0 and the real print no size; P2b changes nothing (0.7 is 0.7)."""
+    p, fps, entries = world
+    monkeypatch.setattr(surprises, "ROUND_SURPRISE", False)         # frozen as stored, whatever the code's setting
+    e = _entry(entries)
+    at = 60                                   # a release about 2015, inside the frozen history
+    flat = _constant(fps, "CPILFESL", 0.7, real_at=at)
+    rows = _rows(flat, T0 - pd.Timedelta(days=1))
+    store = _check_store(tmp_path, monkeypatch, world, rows, [_frozen(e, entries, p, flat, T0.isoformat(), rows)])
+    code, log = _run_rounding(store, p)
+    assert code == 1
+    assert f"{CPI_CLAIM} v1: {boards.PRINTS}: {boards.ROUNDING_SAME}" in log
+    (said,) = [x for x in log if x.startswith(f"{CPI_CLAIM} v1: {boards.PRINTS_SURPRISE}: rounding changes: ")]
+    assert f"({boards.RESIDUE_SURPRISE}: CPILFESL surprise " in said and boards.REAL not in said   # the first 10 days
+    summary = _summary(log)
+    assert f"{boards.PRINTS}: 0 changed (days by kind: residue surprise 0, residue typical 0, real crossing 0)" in summary
+    assert f"{boards.PRINTS_SURPRISE}: 1 changed (days by kind: residue surprise " in summary
+    assert ", residue typical 1, real crossing 0), " in summary
+    real_day = flat["CPILFESL"]["released"].iloc[at].date().isoformat()
+    (line,) = [x for x in log if x.startswith(f"  near the bar: CPILFESL released {real_day}: ")]
+    assert (f"none {boards.PRINTS_SURPRISE}; condition >= 1; moved across it by {boards.PRINTS_SURPRISE} "
+            f"({boards.RESIDUE_TYPICAL}: CPILFESL surprise 0.2, typical ") in line
+    (zeros,) = [x for x in log if x.startswith("as stored, on every stored first print: ")]
+    assert "CPILFESL: " in zeros and " release(s) with surprise 0.0 and a non-zero size, " in zeros
+    assert "CPILFESL: 0 release(s)" not in zeros
+
+
+def test_a_day_is_residue_only_if_every_release_on_it_is():
+    """The reviewer and the planner (2026-12-05): one repeat must not hide another series' real crossing on the same
+    session. Each kind is said with the operands it was read from."""
+    real, rep_, flat = ("CPILFESL", 0.31, 0.12), ("CPIAUCSL", 2.8e-17, 0.15), ("CPIAUCSL", 0.2, 1.1e-16)
+    assert boards._kind([rep_, real]) == boards.REAL
+    assert boards._said_kind([rep_, real]) == (f"{boards.REAL}: CPIAUCSL surprise 2.8e-17, typical 0.15; CPILFESL "
+                                               "surprise 0.31, typical 0.12")
+    assert boards._kind([rep_, ("CPILFESL", 0.0, 0.1)]) == boards.RESIDUE_SURPRISE
+    assert boards._kind([rep_, flat]) == boards.RESIDUE_TYPICAL       # each residue, of one kind or the other
+    assert boards._kind([flat, real]) == boards.REAL
+    assert boards._kind([("CPILFESL", float("nan"), float("nan"))]) == boards.REAL     # nothing to read: real
+    assert boards._said_kind([]) == f"{boards.REAL}: no operand read"
+
+
+def test_two_series_released_on_one_session_are_read_together(world):
+    """A claim reading headline and core CPI, released the same day: a repeat of one and a real print of the other
+    land on one session, and the day is a real crossing."""
+    p, fps, entries = world
+    e = copy.deepcopy(_entry(entries))
+    e["test_spec"]["conditions"].append({"series": "surprise:CPIAUCSL", "op": ">=", "value": 1.0})
+    both = dict(fps, CPIAUCSL=fps["CPILFESL"].assign(value=0.2))      # headline repeats on core's release days
+    ops = boards._operands(e, p, both)
+    pairs = [v for v in ops.values() if len(v) == 2]
+    assert pairs and all({x[0] for x in v} == {"CPILFESL", "CPIAUCSL"} for v in pairs)
+    real = [v for v in pairs if not boards._residue({x[0]: x[1] for x in v}["CPILFESL"])]
+    assert real and all(boards._kind(v) == boards.REAL for v in real)
+    flat = boards._operands(e, p, dict(both, CPILFESL=fps["CPILFESL"].assign(value=0.7)))
+    read = [v for v in flat.values() if len(v) == 2 and all(pd.notna(x[1]) for x in v)]   # both have a stand-in
+    assert read and all(boards._kind(v) == boards.RESIDUE_SURPRISE for v in read)
+
+
+def test_days_a_rounding_makes_evaluable_are_said_and_not_counted(tmp_path, world, monkeypatch):
+    """Repeated prints of 0.5 (an exact mean): every surprise and typical is exactly 0, so as stored no release has a
+    size (TYPICAL_ZERO). P2b' gives each repeat size 0.0, at the stand-in: those days become evaluable. No CHECKED
+    figure counts evaluable days and 0.0 never meets >= 1, so it is said on its own line and changes nothing."""
+    p, fps, entries = world
+    monkeypatch.setattr(surprises, "ROUND_SURPRISE", False)
+    e = _entry(entries)
+    flat = _constant(fps, "CPILFESL", 0.5)
+    rows = _rows(flat, T0 - pd.Timedelta(days=1))
+    store = _check_store(tmp_path, monkeypatch, world, rows, [_frozen(e, entries, p, flat, T0.isoformat(), rows)])
+    code, log = _run_rounding(store, p)
+    assert f"{CPI_CLAIM} v1: {boards.PRINTS}: {boards.ROUNDING_SAME}" in log
+    assert f"{CPI_CLAIM} v1: {boards.PRINTS_SURPRISE}: {boards.ROUNDING_SAME}" in log
+    (said,) = [x for x in log if x.startswith(f"{CPI_CLAIM} v1: {boards.PRINTS_SURPRISE}: evaluable days ")]
+    assert " became evaluable, were null (" in said and "; 0 became null (none)" in said
+    assert not [x for x in log if x.startswith(f"{CPI_CLAIM} v1: {boards.PRINTS}: evaluable days ")]
+    assert code == 0
+    (zeros,) = [x for x in log if x.startswith("as stored, on every stored first print: ")]
+    assert "CPILFESL: 0 release(s) with surprise 0.0 and a non-zero size, " in zeros and " with typical 0.0" in zeros
+
+
+def test_the_rounding_check_reads_each_first_print_exactly_as_stored(world):
+    _, fps, _ = world
+    rows = _rows(fps, T0)
+    got = boards.as_stored_frames(rows)
+    assert {k: list(v["value"]) for k, v in got.items()} == {k: [r["value"] for r in rows if r["series"] == k]
+                                                             for k in got}
+    assert any(abs(x - round(x, 4)) > 1e-9 for x in got["CPILFESL"]["value"])   # unrounded values survive
+
+
+def test_only_surprise_conditions_read_first_prints():
+    """The rounding check measures sizes only, so no condition may read a first print's raw value: the resolver's
+    only reader of first prints is surprise_series (a `first_print:SID` name is a stored-series label, never a
+    condition). A new raw-value kind must extend the check before it lands."""
+    import inspect
+
+    from mca.stats import history_test
+
+    def reads(f) -> bool:
+        try:
+            return "self.first_prints" in inspect.getsource(f)
+        except OSError:                     # generated by dataclass: no source, reads nothing
+            return False
+
+    users = sorted(n for n, f in inspect.getmembers(history_test.Resolver, inspect.isfunction) if reads(f))
+    assert users == ["surprise_series"]
+
+
+def test_the_cli_runs_the_rounding_check_only_with_its_flag(tmp_path, monkeypatch):
+    from mca import cli
+
+    called = []
+    monkeypatch.setattr(cli, "_store", lambda s: None)
+    monkeypatch.setattr(boards, "freeze_check", lambda store: called.append("freeze") or 0)
+    monkeypatch.setattr(boards, "rounding_check", lambda store: called.append("rounding") or 0)
+    cli.cmd_freeze_check(type("A", (), {})(), None)
+    cli.cmd_freeze_check(type("A", (), {"rounding": True})(), None)
+    assert called == ["freeze", "rounding"]
 
 
 # ---------------------------------------------------------------- option (i): a late vintage neither fires nor sizes
