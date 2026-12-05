@@ -1,11 +1,11 @@
 import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { mediumDate, num } from "@/lib/format";
+import { mediumDate, num, printedSign } from "@/lib/format";
 import { capFirst } from "@/lib/events";
 import {
   SIDES_RELEASE, claimText, firing, isForward, panelView, readingLine, revisedText, sentenceStart, sidesDiffer, sparkPath,
-  triggerResult, moveText,
+  triggerResult, moveText, moveDigits,
   type Claim, type ForwardEntry, type LibraryBoard, type Outcome, type RegimeBucket, type WatchEntry,
 } from "@/lib/library";
 import {
@@ -447,9 +447,11 @@ export function CasesChart({ claim, asof }: { claim: Claim; asof: string | null 
         )}
         {pts.map(({ o, since }, i) => {
           const m = o.move as number;
+          // Its mark follows the move as the table beside the chart prints it: one that prints as zero is the flat mark.
+          const sign = printedSign(m, moveDigits(units));
           return (
             <circle key={i} cx={x(o.date)} cy={y(m)} r="4"
-              className={`cases__pt cases__pt--${m > 0 ? "up" : m < 0 ? "down" : "flat"}${since ? " cases__pt--since" : ""}`}
+              className={`cases__pt cases__pt--${sign > 0 ? "up" : sign < 0 ? "down" : "flat"}${since ? " cases__pt--since" : ""}`}
               data-since={since || undefined} data-hit={o.hit === true ? "" : undefined} />
           );
         })}

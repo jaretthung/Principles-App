@@ -407,13 +407,17 @@ export const claimText = (v: Pick<LibraryVersion, "statement">) => `Principle: $
 export const rate = (x: number | null | undefined) =>
   typeof x === "number" && Number.isFinite(x) ? `${Math.round(x * 100)}%` : "n/a";
 
+/** The places a move in the claim's units prints at: bp to one, every other unit to two. */
+export const moveDigits = (units: Units | null | undefined) => (units === "bp" ? 1 : 2);
+
 /** A move in the claim's units: "+0.06 bp", "−1.11%", "+0.49 pp". */
 export function moveText(x: number | null | undefined, units: Units | null | undefined): string {
   if (typeof x !== "number" || !Number.isFinite(x)) return "n/a";
-  if (units === "%") return `${delta(x, 2)}%`;
-  if (units === "pp") return `${delta(x, 2)} pp`;
-  if (units === "bp") return `${delta(x, 1)} bp`;
-  return delta(x, 2);
+  const fig = delta(x, moveDigits(units));
+  if (units === "%") return `${fig}%`;
+  if (units === "pp") return `${fig} pp`;
+  if (units === "bp") return `${fig} bp`;
+  return fig;
 }
 
 export type PanelView =
