@@ -194,13 +194,9 @@ def test_a_version_whose_history_fails_is_frozen_with_plain_words(world, monkeyp
     p, fps, entries = world
     monkeypatch.setattr(library, "_history_cases", _raise(e))
     fwd = next(x for x in library.current(entries) if x["kind"] == "forward")
-    try:
-        row = library.version_row(fwd, entries, p, fps)
-    except Exception:  # noqa: BLE001 - a builder that raises writes nothing a reader sees
-        return
-    assert row["history_error"] in (None, library.HISTORY_NOT_COMPUTED)
-    if row["history_error"]:
-        assert_no_leak(row["history_error"])
+    row = library.version_row(fwd, entries, p, fps)
+    assert row["history_error"] == library.HISTORY_NOT_COMPUTED       # the branch ran (the reviewer's nit)
+    assert_no_leak(row["history_error"])
 
 
 @pytest.mark.parametrize("which", ["freeze_refusal", "version_row"])
