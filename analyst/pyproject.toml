@@ -31,3 +31,11 @@ packages = ["src/mca"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A deprecation or future change raised from our own code (pandas, numpy or the standard library) fails the test that
+# reaches it, instead of adding to a warnings count nobody reads (the planner, 2026-12-05). The base classes, so it
+# holds on any pandas: Pandas4Warning is a DeprecationWarning, PandasFutureWarning a FutureWarning. The module field
+# matches mca and its submodules: pandas attributes each warning to the first frame outside pandas.
+filterwarnings = [
+    "error::DeprecationWarning:mca",
+    "error::FutureWarning:mca",
+]

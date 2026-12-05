@@ -162,3 +162,17 @@ def test_a_surprise_history_reaches_the_page_and_nothing_else(result):
     assert writer.model_view(pack, True) == writer.model_view(old, True)
     assert numbers.pack_values(pack) == numbers.pack_values(old)
     assert pack["surprises"] == result.data_pack()["surprises"]
+
+
+def test_the_curve_levels_are_in_date_order_on_the_dates_both_series_are_stored():
+    """The planner (2026-12-05): the 2s10s row's two levels, concatenated with an explicit sort (pandas deprecated
+    sorting a DatetimeIndex union by default), keep the order they had: by date, only where both are stored."""
+    class P:
+        def macro_series(self, sid):
+            return {"DGS10": pd.Series([4.0, 4.2, 4.1], index=pd.to_datetime(["2024-01-03", "2024-01-01", "2024-01-02"])),
+                    "DGS2": pd.Series([3.0, 3.1, np.nan, 3.3],
+                                      index=pd.to_datetime(["2024-01-02", "2024-01-04", "2024-01-03", "2024-01-01"]))}[sid]
+
+    both = display.curve_levels(P())
+    assert [str(d.date()) for d in both.index] == ["2024-01-01", "2024-01-02"]
+    assert both.to_numpy().tolist() == [[4.2, 3.3], [4.1, 3.0]]

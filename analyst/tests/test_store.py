@@ -1118,3 +1118,22 @@ def test_the_force_guard_reads_the_stored_render_on_postgres(pg_url, day_results
     day = str(res.date.date())
     check_the_force_guard_reads_the_stored_render(s, day, s.load_pack(day))
     s.close()
+
+
+def test_the_mask_is_pinned_on_a_mix_of_earnings_other_and_missing_rows():
+    """The planner (2026-12-05): the mask without a bool fill into a float map (a pandas deprecation in our code) gives
+    what it gave before, here pinned on a mix: a calendar filer on and after its end, a 52-53 week filer (one
+    mid-month end), a macro row, a result with no name and one with no date; and a frame with no company result (the
+    all-NaN map that used to warn). pyproject's filterwarnings turns any such warning from mca into an error."""
+    ev = pd.DataFrame([
+        _earn_row("T", _END),                                                # on its end: not confirmed
+        _earn_row("T", _END + pd.Timedelta(days=20)),                        # after it
+        _earn_row("W", "2024-05-12", end=pd.Timestamp("2024-05-12")),        # W prints a mid-month end
+        _earn_row("W", "2024-02-10"),                                        # so W is never judged a calendar filer
+        {"event_key": "CPI", "name": "CPI (quarter ended 2024-03-31)", "date": _END, "ticker": None},
+        {"event_key": "EARNINGS:U", "name": None, "date": _END, "ticker": "U"},
+        {"event_key": "EARNINGS:V", "name": "V earnings (quarter ended 2024-03-31)", "date": pd.NaT, "ticker": "V"},
+    ])
+    assert st.unconfirmed_earnings_mask(ev).tolist() == [True, False, False, False, False, False, False]
+    none = pd.DataFrame([{"event_key": "CPI", "name": "CPI", "date": _END, "ticker": None}])
+    assert st.unconfirmed_earnings_mask(none).tolist() == [False]

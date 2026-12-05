@@ -564,7 +564,9 @@ def unconfirmed_earnings_mask(events: pd.DataFrame | None) -> np.ndarray:
     end = end.where(earn)
     mid = end.notna() & (end.dt.day != end.dt.days_in_month)
     has_mid = mid.groupby(tk).any()
-    calendar = ~tk.map(has_mid).fillna(False).astype(bool)
+    # A row whose name has no printed mid-month end (or no earnings name: NaN from the map) is a calendar filer's.
+    # eq(True), not fillna(False): a bool is no fill value for the all-NaN float map of a frame without one.
+    calendar = ~tk.map(has_mid).eq(True)
     day = pd.to_datetime(events["date"], errors="coerce").dt.normalize()
     return (earn & end.notna() & calendar & (day <= end)).to_numpy()
 

@@ -1929,7 +1929,7 @@ def test_a_late_close_never_replaces_a_stored_row_even_past_the_read(tmp_path, f
     mine = real_rows([other], str(prev), str(prev)).assign(close=123.0)
     jobs._write_prices(store, pd.concat([mine, *late], ignore_index=True))
     after = real_rows([tk], str(prev), str(prev))
-    assert after.to_json() == have.to_json()                                  # byte for byte
+    assert after.to_json(date_format="iso") == have.to_json(date_format="iso")        # byte for byte
     assert float(real_rows([other], str(prev), str(prev))["close"].iloc[0]) == 123.0
 
 

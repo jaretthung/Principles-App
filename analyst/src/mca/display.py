@@ -220,6 +220,12 @@ def _dated(s: pd.Series, asof: pd.Timestamp, kind: str, p: Panel | None = None, 
     return out | spans_fields(n, _what_is_missing(rid, p, _gap_days(sessions, s.index[-2], at)) if n > 1 else None)
 
 
+def curve_levels(p: Panel) -> pd.DataFrame:
+    """DGS10 and DGS2 side by side on the dates both are stored, in date order: the 2s10s row's two levels. sort=True
+    is the order pandas gave by default before it deprecated sorting a DatetimeIndex union (the planner, 2026-12-05)."""
+    return pd.concat([p.macro_series("DGS10"), p.macro_series("DGS2")], axis=1, sort=True).dropna()
+
+
 def _row(p: Panel, rets: pd.DataFrame, asof: pd.Timestamp, rid: str, kind: str, name: str) -> dict:
     level_units, change_units = UNITS[kind]
     out = {"id": rid, "name": name, "short": SHORT[rid], "kind": kind, "level": None, "level_units": level_units,
@@ -233,7 +239,7 @@ def _row(p: Panel, rets: pd.DataFrame, asof: pd.Timestamp, rid: str, kind: str, 
     if kind == "yield":
         return out | _dated(p.macro_series(rid), asof, kind, p, rid)
     if kind == "curve":
-        both = pd.concat([p.macro_series("DGS10"), p.macro_series("DGS2")], axis=1).dropna()
+        both = curve_levels(p)
         return out | _dated(both.iloc[:, 0] - both.iloc[:, 1], asof, kind, p, rid)
     if kind == "vix":
         return out | _dated(p.vix(), asof, kind, p, rid)
@@ -265,7 +271,7 @@ def multi_session_counts(p: Panel, asof, z_lookback: int = 252, pct_lookback: in
     planner, 2026-12-03): nothing of it is stored."""
     asof = pd.Timestamp(asof).normalize()
     sessions = p.dates[p.dates <= asof]
-    both = pd.concat([p.macro_series("DGS10"), p.macro_series("DGS2")], axis=1).dropna()
+    both = curve_levels(p)
     series = {"DGS2": p.macro_series("DGS2"), "DGS10": p.macro_series("DGS10"),
               "2s10s": both.iloc[:, 0] - both.iloc[:, 1] if not both.empty else pd.Series(dtype=float),
               "VIX": p.vix()}

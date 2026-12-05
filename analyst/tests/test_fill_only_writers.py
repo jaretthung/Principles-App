@@ -67,9 +67,9 @@ def test_a_price_row_is_inserted_only_where_none_is_stored(store):
     row = pd.DataFrame({"ticker": ["HLT"], "date": [pd.Timestamp("2026-12-04")], "open": [1.0], "high": [1.0],
                         "low": [1.0], "close": [100.0], "adj_close": [100.0], "volume": [5.0], "source": ["eodhd"]})
     assert store.insert_prices_if_absent(row) == 1
-    before = store.price_rows(["HLT"], "2026-12-04", "2026-12-04").to_json()
+    before = store.price_rows(["HLT"], "2026-12-04", "2026-12-04").to_json(date_format="iso")
     assert store.insert_prices_if_absent(row.assign(close=110.0, adj_close=110.0)) == 0
-    assert store.price_rows(["HLT"], "2026-12-04", "2026-12-04").to_json() == before
+    assert store.price_rows(["HLT"], "2026-12-04", "2026-12-04").to_json(date_format="iso") == before
 
 
 def test_usage_is_appended_and_no_entry_is_replaced(store):
