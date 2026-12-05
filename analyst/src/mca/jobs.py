@@ -758,14 +758,17 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     past = run_day is not None and day < run_day
     acts_by_day = _past_day_actions(s, day, run_day) if past else {}
     have = bulk[bulk.index.isin(us)]
-    if past:
-        # A row dated before the day is that day's, stored on its own night: never overwritten at today's basis.
-        dated = (pd.to_datetime(have["date"]).dt.date == day).to_numpy()
-        lagging = sorted(have.index[~dated])
-        if lagging:
-            shown = ", ".join(lagging[:20]) + (f" and {len(lagging) - 20} more" if len(lagging) > 20 else "")
-            log_fn(f"  {len(lagging)} bulk-file rows dated before {day} not written (a run for a past day): {shown}")
-        have = have[dated]
+    # A bulk row dated before the day (a name with no print today: the file carries its last close) is that
+    # earlier day's row, stored on its own night: it is never written here, on a same-night run or a run for a
+    # past day (plan 4(e)). The name is then held back as missing below, as before.
+    dated = (pd.to_datetime(have["date"]).dt.date == day).to_numpy()
+    lagging = sorted(have.index[~dated])
+    if lagging:
+        shown = ", ".join(lagging[:20]) + (f" and {len(lagging) - 20} more" if len(lagging) > 20 else "")
+        log_fn(f"  {len(lagging)} bulk-file rows dated before {day} not written (each is its own day's row, "
+               f"stored on its own night): {shown}")
+    lag_differs = lagging_differs(store, have[~dated])   # read before anything is written tonight
+    have = have[dated]
     rows = [prices_long(t, pd.DataFrame([r[["open", "high", "low", "close", "adj_close", "volume"]]],
                                         index=[pd.Timestamp(r["date"])])) for t, r in have.iterrows()]
     held_back = held_back if held_back is not None else {}
@@ -821,6 +824,11 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     if got:
         gaps["late_closes"] = got
     if past:
+        listed = {c for acts in acts_by_day.values() for df in (acts or {}).values()
+                  if not df.empty and "code" in df.columns for c in df["code"]}
+        # True by construction: _past_day_actions raises PastDayRefused, before any write and before this line, when
+        # any day's list in the span cannot be read, so on a past day every list was read (the planner, 2026-12-05).
+        log_lagging(lag_differs, listed, True, log_fn)
         _rebase_past_day(s, store, day, acts_by_day, rows + late, set(us), meta, board_only, held_back, issues,
                          rebased if rebased is not None else {}, log_fn)
         log_fn(f"{day}: {len(today_rows)} US closes from the bulk file")
@@ -830,9 +838,11 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
 
         # A split or dividend changes every past adjusted close, so re-fetch those histories,
         # one ticker at a time: one failure must not leave the others on the old basis.
+        acts_read = True
         try:
             acts = eodhd.corporate_actions(s.eodhd_key, day)
         except SourceError as e:
+            acts_read = False
             # Adjustment changes past rows only (today's adjusted close equals its close), so nothing in today's
             # bulk file shows which names went ex-dividend. Splits still meet the suspect-move screen; a dividend
             # drop stays in the return. The day is saved incomplete and the next schedule entry tries again.
@@ -844,6 +854,7 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
         for df in acts.values():
             if not df.empty and "code" in df.columns:
                 hit |= set(df["code"]) & set(us)
+        log_lagging(lag_differs, hit, acts_read, log_fn)
         in_uni = meta["in_universe"].fillna(False).astype(bool)
         # An industry fund whose earlier re-fetch failed is tried again each night until one succeeds (at most 16
         # calls, normally none); until then the board flags it basis_stale.
@@ -930,6 +941,51 @@ def restated_closes(store: Store, ticker: str, history: pd.DataFrame, day: date)
 def _restated_total(total: int, names: int, log_fn) -> None:
     log_fn(f"  restated closes tonight: {total} stored close{'s' if total != 1 else ''} across {names} "
            f"re-fetched name{'s' if names != 1 else ''}")
+
+
+def lagging_differs(store: Store, lag: pd.DataFrame) -> list[tuple[str, date, str]]:
+    """The lagging bulk rows (dated before the day, not written: plan 4(e)) whose price differs from the row stored for
+    that date, beyond relative RESTATED: (ticker, date, "raw close" | "adjusted basis"). A name with no stored row
+    for the date is not listed."""
+    if lag.empty:
+        return []
+    dates = pd.to_datetime(lag["date"]).dt.normalize()
+    old = store.price_rows(sorted(lag.index), str(dates.min().date()), str(dates.max().date()))
+    if old.empty:
+        return []
+    old = old.assign(date=pd.to_datetime(old["date"]).dt.normalize()).drop_duplicates(["ticker", "date"], keep="last")
+    stored = old.set_index(["ticker", "date"])
+    out = []
+    for (t, r), d in zip(lag.iterrows(), dates):
+        if (t, d) not in stored.index:
+            continue
+        o = stored.loc[(t, d)]
+
+        def off(a, b):
+            a, b = float(a), float(b)
+            return np.isfinite(a) and np.isfinite(b) and abs(a - b) > RESTATED * max(abs(a), abs(b))
+
+        if off(r["close"], o["close"]):
+            out.append((t, d.date(), "raw close"))
+        elif off(r["adj_close"], o["adj_close"]):
+            out.append((t, d.date(), "adjusted basis"))
+    return sorted(out)
+
+
+def log_lagging(differs: list[tuple[str, date, str]], listed: set[str], listed_read: bool, log_fn) -> None:
+    """One plain line per lagging bulk row that differs from the stored row, and the night's count, 0 included (the
+    planner, 2026-12-05). Run log only: the stored row is kept either way."""
+    for t, d, what in differs:
+        if what == "raw close":
+            why = "raw close differs"
+        elif not listed_read:
+            why = "adjusted basis differs; the split and dividend list was not read"
+        elif t in listed:
+            why = "adjusted basis differs; a split or dividend is listed, so its history is re-fetched"
+        else:
+            why = "adjusted basis differs with no split or dividend listed"
+        log_fn(f"  {t} {d}: the source sent a different price for a day already stored; kept the stored row; {why}")
+    log_fn(f"  lagging bulk rows that differ from the stored row: {len(differs)}")
 
 
 def _record_refetch(store: Store, ticker: str, day: date, ok: bool, reason: str | None, log_fn) -> None:

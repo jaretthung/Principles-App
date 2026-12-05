@@ -244,6 +244,8 @@ def test_a_failed_list_for_any_day_refuses_the_run_before_any_write(tmp_path, pa
     day, ex = panel.dates[-4].date(), panel.dates[-2].date()
     snap = {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
     _world(monkeypatch, panel, "SPY", ex, 0.98, failing_list_day=ex)
+    # Plan 4(e): the refusal comes before the lagging-row lines, which a past day logs as if every list was read.
+    monkeypatch.setattr(jobs, "log_lagging", lambda *a, **k: (_ for _ in ()).throw(AssertionError("reached")))
     logged = []
     assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 1
     assert logged[-1].startswith(f"::error::{day}: the split and dividend list for {ex} could not be fetched")
@@ -307,7 +309,7 @@ def test_a_lagging_bulk_row_is_not_written_on_a_run_for_a_past_day(tmp_path, pan
     before = before[pd.to_datetime(before["date"]) == prev].reset_index(drop=True)
     logged = []
     assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
-    assert any(m.startswith(f"  1 bulk-file rows dated before {day} not written (a run for a past day)") and t in m
+    assert any(m.startswith(f"  1 bulk-file rows dated before {day} not written (each is its own day's row") and t in m
                for m in logged)
     after = _rows(store, t)
     pd.testing.assert_frame_equal(after[pd.to_datetime(after["date"]) == prev].reset_index(drop=True), before)
@@ -482,3 +484,116 @@ def test_a_stored_close_of_zero_leaves_the_30_minute_base_as_before_the_root_fix
     new = {r["ticker"]: r["r_30m"] for r in events.reactions_for(p, cpi)}
     old = {r["ticker"]: r["r_30m"] for r in events.reactions_for(replace(p, session_basis={}), cpi)}
     assert np.isfinite(new[t]) and new[t] == old[t]
+
+
+def _same_night(tmp_path, panel, monkeypatch, *, factor, recovered, listed, old):
+    """Plan 4(e): a same-night run whose bulk file carries only the day before for one stock (its last close, its
+    adjusted close at `factor` x its close). `old` writes that lagging row over the stored one first, as the code
+    before plan 4(e) did inside update_day. Returns the night's pack bytes and stored hash, the stock's stored rows after the run."""
+    day, prev = panel.dates[-4].date(), panel.dates[-5]
+    t = sorted(panel.meta[panel.meta["asset_class"] == "stock"].index)[2]
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
+    s, store = _booted(tmp_path, monkeypatch)
+    plain_bulk, plain_history = eodhd.bulk_last_day, eodhd.history
+
+    def bulk(key, day=None, exchange="US", symbols=None):
+        df = plain_bulk(key, day, exchange, symbols)
+        df.loc[t] = plain_bulk(key, prev.date(), exchange, symbols).loc[t]   # the file carries t's last close
+        df.at[t, "date"] = prev
+        df.at[t, "adj_close"] = df.at[t, "close"] * factor
+        return df
+
+    def history(sym, *a, **k):
+        if not recovered and sym.startswith(t + ".") and a[1:2] == (day,):
+            raise SourceError("down")
+        return plain_history(sym, *a, **k)
+
+    actions = {"splits": pd.DataFrame(),
+               "dividends": pd.DataFrame({"code": [t]}) if listed else pd.DataFrame()}
+    with monkeypatch.context() as m:
+        m.setattr(eodhd, "bulk_last_day", bulk)
+        m.setattr(eodhd, "history", history)
+        m.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": actions)
+        before = _rows(store, t)
+        if old:
+            r = bulk("x", day).loc[t]
+            store.upsert_prices(pd.DataFrame([{"ticker": t, "date": prev, **{c: r[c] for c in (
+                "open", "high", "low", "close", "adj_close", "volume")}, "source": "eodhd"}]))
+        log = []
+        assert jobs.run_daily(s, store, day, None, log_fn=log.append) == 0
+    return (_pack_bytes(tmp_path, day), store.stored_pack_hash(day)), before, _rows(store, t), log, t, prev
+
+
+@pytest.mark.usefixtures("fake_sources")
+@pytest.mark.parametrize("factor,recovered,listed", [
+    (1.0, True, False),    # the lagging row is the stored row: nothing to change
+    (1.0, False, False),
+    (0.9, False, False),   # still held back: the day before's row feeds nothing tonight
+    (0.9, True, True),     # ex-dividend and listed: the full re-fetch rewrites the history either way
+])
+def test_a_lagging_bulk_row_never_changes_the_nights_pack(tmp_path, panel, monkeypatch, factor, recovered, listed):
+    """Plan 4(e): skipping the lagging bulk row on a same-night run leaves the night's pack byte-equal to the pack
+    the run made when it wrote that row over the stored one, in every case where the row carries no unlisted
+    change of basis (the next test is that case)."""
+    new, _b, _a, log, t, prev = _same_night(tmp_path / "new", panel, monkeypatch, factor=factor, recovered=recovered,
+                                            listed=listed, old=False)
+    # The skipped row is never silent (the planner, 2026-12-05): one line when it differs from the stored row, and the
+    # night's count, 0 included.
+    said = [m for m in log if "the source sent a different price" in m or m.startswith("  lagging bulk rows that")]
+    if factor == 1.0:
+        assert said == ["  lagging bulk rows that differ from the stored row: 0"]
+    else:
+        why = ("a split or dividend is listed, so its history is re-fetched" if listed
+               else "with no split or dividend listed")
+        line = (f"  {t} {prev.date()}: the source sent a different price for a day already stored; kept the stored "
+                f"row; adjusted basis {'differs; ' if listed else 'differs '}{why}")
+        assert said == [line, "  lagging bulk rows that differ from the stored row: 1"]
+    old, *_ = _same_night(tmp_path / "old", panel, monkeypatch, factor=factor, recovered=recovered, listed=listed,
+                          old=True)
+    assert new[0] == old[0] and new[1] == old[1] is not None
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_lagging_bulk_row_is_not_written_on_a_same_night_run(tmp_path, panel, monkeypatch):
+    """Plan 4(e): a lagging row whose adjusted close is on another basis, with no split or dividend listed for the
+    name, is not written: the stored row for the day before is unchanged, so tonight's return is measured from
+    it. (The code before plan 4(e) wrote it, and the day's return took the unlisted basis change as a move.)"""
+    _, before, after, log, t, prev = _same_night(tmp_path, panel, monkeypatch, factor=0.9, recovered=True,
+                                                 listed=False, old=False)
+    day = panel.dates[-4].date()
+    pd.testing.assert_frame_equal(after[after["date"] <= prev].reset_index(drop=True),
+                                  before[before["date"] <= prev].reset_index(drop=True))
+    assert any(m.startswith(f"  1 bulk-file rows dated before {day} not written (each is its own day's row")
+               and t in m for m in log)
+    assert pd.Timestamp(day) in set(pd.to_datetime(after["date"]))   # today's close, from the per-symbol call
+    assert f"  {t} {prev.date()}: the source sent a different price for a day already stored; kept the stored row; " \
+           f"adjusted basis differs with no split or dividend listed" in log
+    assert "  lagging bulk rows that differ from the stored row: 1" in log
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_lagging_bulk_row_with_another_raw_close_is_kept_out_and_said(tmp_path, panel, monkeypatch):
+    """A lagging row whose raw close differs from the stored one (the source restated it): kept out, said once."""
+    day, prev = panel.dates[-4].date(), panel.dates[-5]
+    t = sorted(panel.meta[panel.meta["asset_class"] == "stock"].index)[2]
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
+    s, store = _booted(tmp_path, monkeypatch)
+    before = _rows(store, t)
+    plain_bulk = eodhd.bulk_last_day
+
+    def bulk(key, day=None, exchange="US", symbols=None):
+        df = plain_bulk(key, day, exchange, symbols)
+        df.loc[t] = plain_bulk(key, prev.date(), exchange, symbols).loc[t]
+        df.at[t, "date"] = prev
+        df.at[t, "close"] = df.at[t, "close"] * 1.01
+        df.at[t, "adj_close"] = df.at[t, "close"]
+        return df
+
+    monkeypatch.setattr(eodhd, "bulk_last_day", bulk)
+    log: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=log.append) == 0
+    assert f"  {t} {prev.date()}: the source sent a different price for a day already stored; kept the stored row; " \
+           f"raw close differs" in log
+    after = _rows(store, t)
+    pd.testing.assert_frame_equal(after[after["date"] <= prev].reset_index(drop=True),
+                                  before[before["date"] <= prev].reset_index(drop=True))

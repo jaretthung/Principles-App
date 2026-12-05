@@ -637,6 +637,30 @@ that re-fetch fails, none of the name's rows is written and it is held back.
 A re-based name is not timed and gets no 30-minute event reaction (shape
 change 12). Run missed days oldest first.
 
+A bulk-file row dated before the day (a name with no print that day: the file
+carries its last close) is never written, on a same-night run or a run for a
+past day (plan 4(e), the planner, 2026-12-05): it is that earlier day's row,
+stored on its own night, and the name is held back as having no close. When
+that row's price differs from the stored row (beyond relative 1e-9), the run
+log says so, one line per name ("<ticker> <date>: the source sent a different
+price for a day already stored; kept the stored row; raw close differs", or
+"adjusted basis differs" and whether a split or dividend is listed for it),
+and every night counts them ("lagging bulk rows that differ from the stored
+row: N", 0 included). Nothing is stored about it.
+
+Only a re-fetch of the name's history moves its stored rows to a new basis,
+and only these start one: a split or dividend listed for the day (a same-night
+run) or for any day from the day to the run date (a run for a past day); on a
+run for a past day, a written row whose adjusted close differs from its close;
+and, for an industry fund, an earlier re-fetch that failed.
+
+A known gap: on a same-night run, a change of basis with no split or dividend
+listed is caught by none of these. The name's stored adjusted closes stay on
+the old basis, and its returns are measured on it, until one of those
+triggers fires (a later listed action, or a run for a past day whose written
+row shows the change). The log line "adjusted basis differs with no split or
+dividend listed" is the only sign of it.
+
 The 5-minute bars are raw prices, so a 30-minute event reaction is measured
 from a base on the reacting session's own basis: the adjusted base close
 times the reacting session's stored close / adjusted close (the same as its
