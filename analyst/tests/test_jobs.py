@@ -1799,6 +1799,22 @@ def test_a_failed_list_leaves_the_day_un_retimed_tonight(tmp_path, fake_sources,
     assert {r["card_id"] for r in rows} == {c["id"] for c in waiting}
 
 
+def test_a_stored_close_of_zero_never_stops_the_retime(tmp_path, fake_sources, panel, monkeypatch):
+    """The reviewer and the planner (2026-12-05): a waiting card's stored close of 0 for the day (adjusted close
+    above 0) gives no session factor, so the after-action test divides by nothing and the retime runs on."""
+    s, store, day, _, waiting = _saved_without_bars(tmp_path, monkeypatch, panel)
+    t = waiting[0]["ticker"]
+    rows = store.price_rows([t], "1900-01-01", "2100-01-01")
+    rows.loc[pd.to_datetime(rows["date"]) == pd.Timestamp(day), "close"] = 0.0
+    store.upsert_prices(rows)
+    _lists(monkeypatch)
+    _serve_bars(monkeypatch, panel, [])
+    log: list[str] = []
+    rows = jobs.retime(s, store, day + timedelta(days=1), sessions=2, log_fn=log.append)   # no ZeroDivisionError
+    assert not any("not retimed" in x for x in log)                  # a zero close is not an action after the day
+    assert {r["card_id"] for r in rows} <= {c["id"] for c in waiting} and rows
+
+
 def test_retime_does_nothing_before_migration_1300(tmp_path, fake_sources, panel, monkeypatch):
     s, store, day, _, _ = _saved_without_bars(tmp_path, monkeypatch, panel)
     monkeypatch.setattr(store, "has_retime_table", lambda: False)

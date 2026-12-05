@@ -248,10 +248,15 @@ def _first_print_frames(rows: list[dict]) -> dict[str, pd.DataFrame]:
 
 def session_basis(prices: pd.DataFrame, day: pd.Timestamp) -> dict[str, dict]:
     """Panel.session_basis for the intraday session `day`: each ticker's stored close / adj_close on that day (the
-    planner and the reviewer, 2026-12-05: a 30-minute reaction's base on the reacting session's own basis)."""
+    planner and the reviewer, 2026-12-05: a 30-minute reaction's base on the reacting session's own basis). Only
+    rows with both prices positive, as H0's trigger reads them; a ticker without one is absent, which means 1.0."""
     d = prices[pd.to_datetime(prices["date"]).dt.normalize() == day]
     close, adj = pd.to_numeric(d["close"], errors="coerce"), pd.to_numeric(d["adj_close"], errors="coerce")
-    ok = close.notna() & adj.notna() & (adj != 0)
+    ok = (close > 0) & (adj > 0)   # NaN compares False
+    for t, c, a in zip(d["ticker"][~ok], close[~ok], adj[~ok]):
+        if pd.notna(c) and pd.notna(a):   # a price at or below 0: the run log names it (nothing stored)
+            log.warning("session basis: %s on %s has close %s and adjusted close %s; its factor is taken as 1.0",
+                        t, day.date(), c, a)
     return {t: {day: float(c) / float(a)} for t, c, a in zip(d["ticker"][ok], close[ok], adj[ok])}
 
 

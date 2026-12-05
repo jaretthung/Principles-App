@@ -414,3 +414,40 @@ def test_a_same_night_day_re_analysed_after_a_later_dividend_keeps_its_30_minute
     cpi = next(e for e in p.events.to_dict("records") if e["event_key"] == "CPI")
     (old,) = [r["r_30m"] for r in events.reactions_for(replace(p, session_basis={}), cpi) if r["ticker"] == t]
     assert abs(old - rx[("CPI", t)]["r_30m"]) > 0.004
+
+
+def test_a_session_basis_needs_both_prices_positive(caplog):
+    """The reviewer and the planner (2026-12-05): a stored close or adjusted close of 0, below 0 or missing gives no
+    factor (absent: 1.0, the behaviour before the root fix), so neither the retime's after-action test nor a 30-minute
+    reaction's base divides by it or by 0. A price at or below 0 is named in the run log; nothing is stored."""
+    from mca.store import session_basis
+
+    d = pd.Timestamp("2025-06-25")
+    prices = pd.DataFrame({"date": [d] * 6, "ticker": ["OK", "C0", "A0", "NEG", "NAN", "DIV"],
+                           "close": [10.0, 0.0, 10.0, -1.0, np.nan, 10.0],
+                           "adj_close": [10.0, 10.0, 0.0, 10.0, 10.0, 9.95]})
+    with caplog.at_level("WARNING", logger="mca.store"):
+        assert session_basis(prices, d) == {"OK": {d: 1.0}, "DIV": {d: 10.0 / 9.95}}
+    named = [r.getMessage() for r in caplog.records if r.name == "mca.store"]
+    assert len(named) == 3 and all("2025-06-25" in m and "taken as 1.0" in m for m in named)
+    assert {m.split()[2] for m in named} == {"C0", "A0", "NEG"}           # a missing price is not a warning
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_stored_close_of_zero_leaves_the_30_minute_base_as_before_the_root_fix(tmp_path, panel, monkeypatch):
+    """The planner (2026-12-05): HYG's stored close for the reacting session is 0 (adjusted close above 0): no factor,
+    so its 30-minute reaction is the formula without the basis, never a base of 0."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day, t = panel.dates[-4].date(), "HYG"
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
+    _serve(monkeypatch, panel)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    rows = store.price_rows([t], "1900-01-01", "2100-01-01")
+    rows.loc[pd.to_datetime(rows["date"]) == pd.Timestamp(day), "close"] = 0.0
+    store.upsert_prices(rows)
+    p = store.load_panel(intraday_day=day).asof(day)
+    assert t not in p.session_basis
+    cpi = next(e for e in p.events.to_dict("records") if e["event_key"] == "CPI")
+    new = {r["ticker"]: r["r_30m"] for r in events.reactions_for(p, cpi)}
+    old = {r["ticker"]: r["r_30m"] for r in events.reactions_for(replace(p, session_basis={}), cpi)}
+    assert np.isfinite(new[t]) and new[t] == old[t]
