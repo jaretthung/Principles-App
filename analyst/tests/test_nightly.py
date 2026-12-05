@@ -58,9 +58,12 @@ def test_a_complete_day_is_written_by_the_model_once_and_kept(tmp_path, crash):
     assert pd.Timestamp(u["at"]) <= pd.Timestamp(u["finished_at"]) < pd.Timestamp(u["at"]) + pd.Timedelta(minutes=5)
     assert s.month_spend("2026-12-31T00:00:00Z") == pytest.approx(u["cost_usd"])
     assert s.month_spend("2027-01-01T00:00:00Z") == 0.0
-    # a later entry of the same evening keeps it and calls nothing
+    # a later entry of the same evening keeps it and calls nothing; the stored brief is as it was (plan 2: a
+    # fill-only writer changes no existing value)
+    kept_before = (s.brief_state(day), s.stored_draft(day))
     again = nightly.run(s, day, factory, now="2026-12-03T00:20:00Z")
     assert again["action"] == "kept" and again["ok"] and made == [1]
+    assert (s.brief_state(day), s.stored_draft(day)) == kept_before
     # --force writes it again, and the usage list keeps both runs' spending
     nightly.run(s, day, factory, force=True, now="2026-12-03T00:30:00Z")
     assert [x["written_by"] for x in s.brief_state(day)["usage"]] == ["reserved", "model"] * 2 and made == [1, 1]
@@ -740,8 +743,31 @@ def test_the_template_command_never_forces_over_a_model_brief(monkeypatch, tmp_p
     # a template stored by code can be forced again
     s2 = _saved(tmp_path / "b", quiet)
     assert _cli_template(monkeypatch, tmp_path / "b", day) == 0
+    first = s2.brief_state(day)
+    hashed = s2.stored_pack_hash(day)
+    capsys.readouterr()
     assert _cli_template(monkeypatch, tmp_path / "b", day, "--force") == 0
     assert [u["written_by"] for u in s2.brief_state(day)["usage"]] == ["code", "code"]
+    # Plan 2's named exception (the planner, 2026-12-05): one line says what --force replaced.
+    at = first["usage"][-1]["at"]
+    assert (f"{day}: brief replaced by hand with --force; pack and hash unchanged; previous brief written {at} by code"
+            in capsys.readouterr().out.splitlines())
+    assert s2.stored_pack_hash(day) == hashed
+
+
+def test_the_force_line_names_the_previous_writer_and_only_a_replacement():
+    from mca.brief.nightly import forced_line
+
+    model = {"rendered": "x", "usage": [{"at": "2026-12-04T23:30:00Z", "written_by": "model"},
+                                        {"at": "2026-12-05T01:00:00Z", "written_by": "reserved", "reservation": True}]}
+    assert forced_line("2026-12-04", model, {"action": "model"}) == (
+        "2026-12-04: brief replaced by hand with --force; pack and hash unchanged; previous brief written "
+        "2026-12-04T23:30:00Z by the model")
+    assert forced_line("2026-12-04", {"rendered": "x", "usage": []}, {"action": "code"}).endswith(
+        "previous brief written at a time not recorded by a writer not recorded")
+    assert forced_line("2026-12-04", None, {"action": "model"}) is None                  # nothing stored before
+    assert forced_line("2026-12-04", {"rendered": None, "usage": []}, {"action": "model"}) is None
+    assert forced_line("2026-12-04", model, {"action": "blocked"}) is None               # nothing stored now
 
 
 def _cli_nightly_force(monkeypatch, tmp_path, day, client):

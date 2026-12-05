@@ -226,6 +226,22 @@ def reservation_entry(now, head: dict, rid: str) -> dict:
             "cost_usd": round(high, 6), "estimate_usd": head.get("estimate"), "model_requested": head.get("model")}
 
 
+SAVED = ("code", "template", "model")   # run's actions that store a brief
+
+
+def forced_line(day: str, before: dict | None, out: dict) -> str | None:
+    """The run log's line when --force replaced a stored brief (the planner, 2026-12-05: a named, by-hand exception
+    to plan 2's refusal: it replaces words, never numbers; the pack and its hash are never touched). None when no
+    brief was stored before or none was stored now. `before` is brief_state as it was before the run."""
+    if out.get("action") not in SAVED or not before or not before.get("rendered"):
+        return None
+    runs = [u for u in before.get("usage") or [] if not u.get("reservation") and u.get("written_by") != "reserved"]
+    last = runs[-1] if runs else {}
+    by = {"model": "the model", "code": "code"}.get(last.get("written_by"), "a writer not recorded")
+    return (f"{day}: brief replaced by hand with --force; pack and hash unchanged; previous brief written "
+            f"{last.get('at') or 'at a time not recorded'} by {by}")
+
+
 def _keep(state: dict | None) -> dict | None:
     """The last nightly entry, when the stored brief for this pack is kept: a model brief, or code's for any
     reason but those in RETRIED (the next entry tries the model again). Reservations are not runs: a run that
@@ -260,7 +276,9 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
                         "nothing sent"}
     if not store.stored_pack_hash(day):
         return {"date": day, "action": "blocked", "ok": False,
-                "note": f"the day's pack has no stored pack_hash: re-save it (mca analyse --date {day}); nothing sent"}
+                "note": f"the day's pack has no stored pack_hash: run `mca analyse --date {day}`, which recomputes it "
+                        "from stored data and, on a day stored complete, fills the hash only when the recomputed "
+                        "pack is the same by value (otherwise it refuses and prints what differs); nothing sent"}
     state = store.brief_state(day)
     last = _keep(state)
     if last is not None and not force:

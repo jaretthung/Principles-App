@@ -23,6 +23,7 @@ from mca import jobs
 from mca.data import eodhd, fred
 from mca.data.http import SourceError
 from mca.stats import events, timing
+from mca.store import ResaveRefused
 
 EMPTY = {"splits": pd.DataFrame(), "dividends": pd.DataFrame()}
 
@@ -107,6 +108,9 @@ def test_a_dividend_after_the_day_is_re_based_and_the_days_return_is_true(tmp_pa
         assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
         assert store.day_status(day) == "complete"
         assert f"  re-based 1 by corporate action: {t}; 0 more by adjusted close" in logged
+        # A dividend moves adjusted closes only: no raw close is restated, and the total says so (the planner).
+        assert [m for m in logged if "restated" in m] == [
+            "  restated closes tonight: 0 stored closes across 1 re-fetched name"]
         assert _stored_return(store, t, day) == pytest.approx(_true_return(panel, t, day), abs=1e-12)
         # The lists for every day from the day to the run date, the day included (the clock is patched to
         # call every calendar day a trading day).
@@ -410,7 +414,9 @@ def test_a_same_night_day_re_analysed_after_a_later_dividend_keeps_its_30_minute
     """A1 (the planner, 2026-12-05): a day saved the night it happened, then HYG goes ex-dividend and its history is
     re-based; analyse the day again. Every 30-minute reaction is the one saved (before the root fix HYG's moved by
     the dividend), and the pack is the stored one by value. Its bytes and hash may move in the last bits of
-    statistics on re-based adjusted closes (a glance z, the r_30m base): that was so before this unit."""
+    statistics on re-based adjusted closes (a glance z, the r_30m base): that was so before this unit. Since plan 2
+    (the planner, 2026-12-05) a day stored complete is never re-saved for such a difference: `analyse` refuses and
+    writes nothing, so the reactions are checked on the recomputed pack in memory."""
     s, store = _booted(tmp_path, monkeypatch)
     day, t = panel.dates[-4].date(), "HYG"
     monkeypatch.setattr(jobs, "today_et", lambda: day)
@@ -423,8 +429,14 @@ def test_a_same_night_day_re_analysed_after_a_later_dividend_keeps_its_30_minute
     m = pd.to_datetime(rows["date"]) < panel.dates[-2]
     rows.loc[m, "adj_close"] = rows.loc[m, "close"] * 0.995
     store.upsert_prices(rows)
-    jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
-    again = json.loads(_pack_bytes(tmp_path, day))
+    with pytest.raises(ResaveRefused, match="refused: the day is stored complete") as err:
+        jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    # The planner (2026-12-05): a harmless refusal says what kind of difference it is.
+    assert err.value.last_digit
+    assert f"). last-digit differences only on 2 fields after a later price adjustment on {t}. What differs: " in str(
+        err.value)
+    assert json.loads(_pack_bytes(tmp_path, day)) == saved
+    again = json.loads(json.dumps(jobs.recompute(s, store, day).data_pack(), default=str))
     _close_floats(saved, again)
     for r in again["reactions"]:
         assert r["r_30m"] == pytest.approx(rx[(r["event_key"], r["ticker"])]["r_30m"], rel=1e-12)

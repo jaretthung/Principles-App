@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Iterable, Protocol
 
@@ -56,6 +57,7 @@ NIGHTLY_MINUTES = 40
 class Store(Protocol):
     def upsert_instruments(self, df: pd.DataFrame) -> None: ...
     def upsert_prices(self, df: pd.DataFrame) -> None: ...
+    def insert_prices_if_absent(self, df: pd.DataFrame) -> int: ...
     def upsert_intraday(self, ticker: str, df: pd.DataFrame) -> None: ...
     def upsert_macro(self, df: pd.DataFrame) -> None: ...
     def macro_stored(self, names) -> set[str]: ...
@@ -228,15 +230,168 @@ def same_pack(a, b) -> bool:
     return type(a) is type(b) and a == b
 
 
-_NO_HASH = ("the pack for {d} has no stored pack_hash (saved before migration 20261129000400): re-save the day "
-            "first (mca analyse --date {d}), then save the brief")
+_NO_HASH = ("the pack for {d} has no stored pack_hash (saved before migration 20261129000400): run `mca analyse "
+            "--date {d}` first, which recomputes it from stored data and, on a day stored complete, fills the hash "
+            "only when the recomputed pack is the same by value (otherwise it refuses and prints what differs); then "
+            "save the brief")
 
 
 def _status(pack: dict | None) -> str | None:
-    """"complete" only when the saved pack says so; a pack saved before the field existed is incomplete."""
+    """"complete" only when the saved pack says so; a pack saved before the field existed is incomplete. The one
+    predicate for a complete day: day_status (which --skip-if-saved and the run's entry guard read) and save_day's
+    refusal both use it (the planner, 2026-12-05)."""
     if pack is None:
         return None
     return "complete" if (pack.get("completeness") or {}).get("complete") is True else "incomplete"
+
+
+class ResaveRefused(RuntimeError):
+    """A save of a day stored complete whose new pack is not the same by value as the stored one: nothing of the day
+    was written (the planner, 2026-12-05, plan 2). Its message says what differs, in plain words. `stored` and `new`
+    are the two packs, so a caller that knows more (jobs.finish: which names had a later price adjustment) can say
+    it; `last_digit` is whether every difference is in the last digits of a number (last_digits_only)."""
+
+    def __init__(self, message: str, stored: dict | None = None, new: dict | None = None):
+        super().__init__(message)
+        self.stored, self.new = stored, new
+        self.last_digit = stored is not None and new is not None and last_digits_only(stored, new)
+
+
+DIFF_SHOWN = 12   # places a refusal names; the rest are counted
+
+
+def _said(v) -> str:
+    t = json.dumps(v, default=str)
+    return t if len(t) <= 60 else t[:57] + "..."
+
+
+def pack_differences(stored, new, path: str = "") -> list[str]:
+    """Where two packs differ by value (same_pack's rule), one plain line per place: a value changed, a key added
+    or removed, a list of another length."""
+    if same_pack(stored, new):
+        return []
+    if isinstance(stored, dict) and isinstance(new, dict):
+        out = []
+        for k in sorted(set(stored) | set(new), key=str):
+            p = f"{path}.{k}" if path else str(k)
+            if k not in new:
+                out.append(f"{p}: stored, absent now")
+            elif k not in stored:
+                out.append(f"{p}: absent stored, {_said(new[k])} now")
+            else:
+                out += pack_differences(stored[k], new[k], p)
+        return out
+    if isinstance(stored, list) and isinstance(new, list) and len(stored) == len(new):
+        return [x for i, (a, b) in enumerate(zip(stored, new)) for x in pack_differences(a, b, f"{path}[{i}]")]
+    if isinstance(stored, list) and isinstance(new, list):
+        return [f"{path or 'the pack'}: {len(stored)} items stored, {len(new)} now"]
+    return [f"{path or 'the pack'}: {_said(stored)} stored, {_said(new)} now"]
+
+
+# A relative difference at or below this between two numbers is the last digits of a float (a statistic recomputed on
+# re-based adjusted closes), not a change in the data (the planner, 2026-12-05). It only words the refusal: the
+# refusal itself stands whatever the size of the difference.
+LAST_DIGIT = 1e-9
+
+
+def _last_digit(a, b) -> bool:
+    nums = all(isinstance(x, (int, float)) and not isinstance(x, bool) and np.isfinite(x) for x in (a, b))
+    return nums and abs(a - b) <= LAST_DIGIT * max(abs(a), abs(b))
+
+
+def last_digits_only(stored, new) -> bool:
+    """Whether the two packs have the same shape and every value that differs is a number within LAST_DIGIT."""
+    if same_pack(stored, new):
+        return True
+    if isinstance(stored, dict) and isinstance(new, dict):
+        return stored.keys() == new.keys() and all(last_digits_only(stored[k], new[k]) for k in stored)
+    if isinstance(stored, list) and isinstance(new, list):
+        return len(stored) == len(new) and all(last_digits_only(a, b) for a, b in zip(stored, new))
+    return _last_digit(stored, new)
+
+
+# Pack sections whose places trace to one kind of stored input, as far as the pack itself can tell (the planner,
+# 2026-12-05). A list section whose rows carry a ticker traces to that name's prices.
+_KIND_BY_SECTION = {"macro_glance": "macro series", "events_today": "the event calendar",
+                    "events_next": "the event calendar", "events_prior": "the event calendar", "news": "news counts",
+                    "session": "the trading calendar", "conditions": "a release or first print",
+                    "surprises": "a release or first print", "event_explainers": "a release or first print",
+                    "features": "prices or a macro series (the day's features)"}
+_PLACE = re.compile(r"^([A-Za-z_]+)(?:\[(\d+)\])?(?:\.([A-Za-z_0-9]+))?")
+
+
+def input_kinds(stored: dict, new: dict, places: list[str]) -> list[str]:
+    """Which kinds of stored input the places where two packs differ trace to, read from the packs themselves:
+    "prices for <names>" (a row with a ticker), "the <check> card for <subject>" (a card: its subject may be a pair,
+    a moving average or a market measure, so it is never called a price; "a card for <subject>" when the row does not
+    say its check), "macro series (<fields>)", "the event calendar", ..., or "derived figures only (<sections>)" for a
+    place no single input explains. Plain, ordered, deduplicated."""
+    names: list[str] = []
+    cards: list[str] = []
+    macro: list[str] = []
+    other: list[str] = []
+    derived: list[str] = []
+    for place in places:
+        m = _PLACE.match(place)
+        if not m:
+            continue
+        sec, i, field = m.group(1), m.group(2), m.group(3)
+        if sec in _KIND_BY_SECTION and sec != "macro_glance":
+            if _KIND_BY_SECTION[sec] not in other:
+                other.append(_KIND_BY_SECTION[sec])
+            continue
+        if i is not None:
+            rows = [x for x in ((stored or {}).get(sec), (new or {}).get(sec)) if isinstance(x, list)]
+            row = next((r[int(i)] for r in rows if int(i) < len(r) and isinstance(r[int(i)], dict)), {})
+            tk, subject = row.get("ticker"), row.get("subject")
+            if isinstance(tk, str):
+                if tk not in names:
+                    names.append(tk)
+                continue
+            if isinstance(subject, str):
+                check = row.get("check")
+                card = f"the {check} card for {subject}" if isinstance(check, str) and check else f"a card for {subject}"
+                if card not in cards:
+                    cards.append(card)
+                continue
+        if sec == "macro_glance" and field:
+            base = re.sub(r"_(as_of|change_bp|change)$", "", field)
+            if base not in macro:
+                macro.append(base)
+        elif sec not in derived:
+            derived.append(sec)
+    out = ([f"prices for {', '.join(names)}"] if names else []) + cards + (
+        [f"macro series ({', '.join(macro)})"] if macro else []) + other
+    if derived:
+        out.append(f"derived figures only ({', '.join(derived)})")
+    return out
+
+
+def refusal(day, stored: dict, new: dict, adjusted: list[str] | None = None, late: list[str] | None = None) -> str:
+    """The refusal of a re-save of a day stored complete, in plain words, with the places its pack differs. When
+    every difference is in the last digits of a number it says so, and, given `adjusted` (the names whose prices
+    were adjusted after the day), that it follows that adjustment, so a harmless refusal is not read as a change in
+    the data. Given `late` (names held back that night whose close for the day a later night inserted: late
+    closes), it says the re-analysis reads those closes, which the stored pack never had (the reviewer,
+    2026-12-05)."""
+    diffs = pack_differences(stored, new)
+    shown = "; ".join(diffs[:DIFF_SHOWN]) + (f"; and {len(diffs) - DIFF_SHOWN} more" if len(diffs) > DIFF_SHOWN else "")
+    n = f"{len(diffs)} place{'s' if len(diffs) != 1 else ''}"
+    kind = ""
+    if last_digits_only(stored, new):
+        kind = (f"last-digit differences only on {len(diffs)} field{'s' if len(diffs) != 1 else ''}"
+                + (f" after a later price adjustment on {', '.join(adjusted)}" if adjusted else "") + ". ")
+    elif diffs:
+        kinds = input_kinds(stored, new, diffs)
+        if kinds:
+            kind = f"As far as the pack can tell, the differences trace to: {'; '.join(kinds)}. "
+    if late:
+        its = "its" if len(late) == 1 else "their"
+        kind += (f"{', '.join(late)} had no close that night (held back); a later night inserted {its} close for "
+                 f"the day (a late close), and this re-analysis reads it. ")
+    return (f"{day}: refused: the day is stored complete and this run's pack differs from the stored one in {n}; "
+            f"nothing was written (the pack, its hash, the brief and the day's other rows are as stored). {kind}"
+            f"What differs: {shown}")
 
 
 def _py(v):
@@ -555,6 +710,19 @@ class CacheStore:
     def upsert_prices(self, df: pd.DataFrame) -> None:
         self._merge("prices", df, ["ticker", "date"], PRICE_COLS)
 
+    def insert_prices_if_absent(self, df: pd.DataFrame) -> int:
+        """New price rows only: a stored (ticker, date) keeps every value. Returns rows written."""
+        x = df.copy()
+        x["date"] = pd.to_datetime(x["date"])
+        old = self._read("prices", PRICE_COLS)
+        if not old.empty:
+            have = set(zip(old["ticker"], pd.to_datetime(old["date"])))
+            x = x[[(t, d) not in have for t, d in zip(x["ticker"], x["date"])]]
+        x = x.drop_duplicates(["ticker", "date"])
+        if len(x):
+            self._merge("prices", x[PRICE_COLS], ["ticker", "date"], PRICE_COLS)
+        return len(x)
+
     def upsert_intraday(self, ticker: str, df: pd.DataFrame) -> None:
         if df.empty:
             return
@@ -705,15 +873,19 @@ class CacheStore:
 
     def save_day(self, result, report_text: str) -> tuple[str | None, bool]:
         """As PgStore.save_day: a pack the same by value as the stored one (same_pack) is left as stored, bytes
-        and hash; returns (the hash in force, whether it was kept)."""
+        and hash; returns (the hash in force, whether it was kept). A day stored complete with a pack that differs
+        raises ResaveRefused before anything is written."""
         out = self.root / "results"
-        out.mkdir(exist_ok=True)
         d = result.date.date().isoformat()
         from .brief import pack_hash
 
         pack = result.data_pack()
         pj, hp = out / f"{d}.json", out / f"{d}.pack_hash"
-        if pj.exists() and hp.exists() and same_pack(json.loads(pj.read_text()), pack):
+        old = json.loads(pj.read_text()) if pj.exists() else None
+        if _status(old) == "complete" and not same_pack(old, pack):
+            raise ResaveRefused(refusal(d, old, pack), old, pack)
+        out.mkdir(exist_ok=True)
+        if old is not None and hp.exists() and same_pack(old, pack):
             (out / f"{d}.txt").write_text(report_text)
             return hp.read_text().strip(), True
         h = pack_hash(pack)
@@ -1178,6 +1350,15 @@ class PgStore:
         x["date"] = pd.to_datetime(x["date"]).dt.date
         self._copy_upsert("prices_daily", PRICE_COLS, self._rows(x, PRICE_COLS), ["ticker", "date"])
 
+    def insert_prices_if_absent(self, df: pd.DataFrame) -> int:
+        """New price rows only (on conflict do nothing): a stored (ticker, date) keeps every value. Returns rows
+        written."""
+        x = df.copy()
+        x["date"] = pd.to_datetime(x["date"]).dt.date
+        x = x.drop_duplicates(["ticker", "date"])
+        return self._copy_upsert("prices_daily", PRICE_COLS, self._rows(x, PRICE_COLS), ["ticker", "date"], update=[],
+                                 written=True)
+
     def upsert_intraday(self, ticker: str, df: pd.DataFrame) -> None:
         if df.empty:
             return
@@ -1339,15 +1520,34 @@ class PgStore:
     def save_day(self, result, report_text: str) -> tuple[str | None, bool]:
         """Save the day; returns (the pack_hash in force, whether a stored hash was kept). A pack the same by value
         as the stored one (same_pack) keeps the stored hash and brief: every later step of the run reads that hash
-        back (stored_pack_hash), so one hash is in force per day. None: migration 0400 is not applied."""
+        back (stored_pack_hash), so one hash is in force per day. None: migration 0400 is not applied.
+
+        A day stored complete whose new pack is not the same by value raises ResaveRefused before any of the day's
+        rows is written (the planner, 2026-12-05, plan 2): the stored row is read, locked, first. Nothing lifts it:
+        a pack is replaced only on a day stored incomplete."""
         try:
             return self._save_day(result, report_text)
         except BaseException:
-            self.conn.rollback()   # nothing of a failed save is kept
+            self.conn.rollback()   # nothing of a failed or refused save is kept
             raise
 
     def _save_day(self, result, report_text: str) -> tuple[str | None, bool]:
         d = result.date.date()
+        from .brief import pack_hash
+
+        pack_dict = result.data_pack()
+        pack = json.dumps(pack_dict)
+        hashed = self.has_brief_columns()
+        # The stored row first, locked: a day stored complete is never re-saved with another pack, so nothing of the
+        # day is deleted or written before that is known.
+        with self.conn.cursor() as cur:
+            cur.execute(f"select data_pack{', pack_hash' if hashed else ''} from briefs where date = %s for update",
+                        (d,))
+            row = cur.fetchone()
+        stored = None if row is None or row[0] is None else row[0] if isinstance(row[0], dict) else json.loads(row[0])
+        is_same = row is not None and same_pack(stored, pack_dict)
+        if _status(stored) == "complete" and not is_same:
+            raise ResaveRefused(refusal(d, stored, pack_dict), stored, pack_dict)
         # One transaction for every table the day writes, the briefs row last: a briefs row (has_day,
         # day_status) means every other table was written, and a crash leaves the day as it was.
         # The day's derived rows are deleted and reinserted, so a recompute leaves no row the new run
@@ -1403,19 +1603,9 @@ class PgStore:
             for r in _analog_rows(result):
                 cur.execute("insert into analog_sets (date, method, subject, rule, matched, outcomes) "
                             "values (%(date)s, %(method)s, %(subject)s, %(rule)s, %(matched)s, %(outcomes)s)", r)
-            from .brief import pack_hash
-
-            pack_dict = result.data_pack()
-            pack = json.dumps(pack_dict)
-            hashed = self.has_brief_columns()
             # One decision, same_pack, as CacheStore makes it: a pack the same by value is the same pack. Its
             # stored hash is kept (when it has one), so a re-save never re-hashes a stored day (the planner,
             # 2026-12-03); otherwise hashed once, here, from the pack as saved, never recomputed to compare.
-            cur.execute(f"select data_pack{', pack_hash' if hashed else ''} from briefs where date = %s for update",
-                        (d,))
-            row = cur.fetchone()
-            stored = None if row is None else row[0] if isinstance(row[0], dict) else json.loads(row[0])
-            is_same = row is not None and same_pack(stored, pack_dict)
             kept = is_same and hashed and row[1] is not None
             h = row[1] if kept else pack_hash(pack_dict)
             # A brief rendered from an older pack no longer matches it: clear the render, keep the draft.

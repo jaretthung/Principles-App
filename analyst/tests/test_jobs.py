@@ -11,7 +11,7 @@ import pytest
 from mca import clock, conditions, jobs, surprises
 from mca.config import Settings
 from mca.data import eodhd, finnhub, fomc, fred, gkg, sp500, stooq, treasury
-from mca.store import MACRO_COLS, CacheStore
+from mca.store import MACRO_COLS, CacheStore, ResaveRefused
 from mca.universe import BY_TICKER
 
 _YIELD_CURVE, _DAILY_CURVE = treasury.yield_curve, treasury.daily_curve   # before any fixture replaces them
@@ -899,14 +899,19 @@ def _extra(store, is_sp500):
 
 def test_only_universe_names_and_current_members_must_have_a_close(tmp_path, fake_sources, panel, monkeypatch):
     """G3-1. A stored US name that is neither in the universe nor a current member may be absent from the
-    bulk file: not an issue, the day is complete. Flagged as a current member, the same absence is one."""
+    bulk file: not an issue, the day is complete. Flagged as a current member, the same absence is one (shown on a
+    day not yet stored: since plan 2 a run by hand of a day stored complete fetches and writes nothing)."""
     s, store = _booted(tmp_path, monkeypatch)
-    day = panel.dates[-4].date()
+    day, later = panel.dates[-5].date(), panel.dates[-4].date()
     _extra(store, False)
     assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
     assert store.day_status(day) == "complete"
     assert "OLDCO" not in {q["ticker"] for q in store.load_pack(day)["data_quality"]}
     _extra(store, True)
+    pack = store.load_pack(day)
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 1
+    assert store.load_pack(day) == pack and store.day_status(day) == "complete"
+    day = later
     assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
     assert store.day_status(day) == "incomplete"
     assert any("OLDCO" in r for r in store.load_pack(day)["completeness"]["reasons"])
@@ -1894,3 +1899,229 @@ def test_the_next_run_inserts_the_close_a_held_back_name_lacked(tmp_path, fake_s
     monkeypatch.setattr(store, "price_rows", real_rows)
     asked.clear()
     assert jobs.late_closes(s, store, day, log_fn=lambda *_: None) == ([], {}) and asked == []
+
+
+def test_a_late_close_never_replaces_a_stored_row_even_past_the_read(tmp_path, fake_sources, panel, monkeypatch):
+    """The planner (2026-12-05, plan 2): insert-only by the store call itself, not only by late_closes' read. Here the
+    read says the row is absent (as if another run stored it between the read and the write) and the late close
+    differs: the stored row survives byte for byte, and the run's own rows in the same write are still upserted."""
+    s, store = _booted(tmp_path, monkeypatch)
+    prev, day = panel.dates[-5].date(), panel.dates[-4].date()
+    monkeypatch.setattr(jobs.clock, "previous_trading_day", lambda d: prev)
+    tk = "HLT" if "HLT" in panel.close.columns else next(t for t in panel.close.columns if t != "SPY")
+    other = next(t for t in panel.close.columns if t not in (tk, "SPY"))
+    have = store.price_rows([tk], str(prev), str(prev))
+    monkeypatch.setattr(store, "load_pack", lambda d: {"completeness": {"held_back": {"names": [tk]}}}
+                        if d == prev else None)
+    real_rows = store.price_rows
+    monkeypatch.setattr(store, "price_rows", lambda ts, a, b: real_rows(ts, a, b).iloc[0:0]
+                        if (a, b) == (str(prev), str(prev)) else real_rows(ts, a, b))
+    wrong = float(have["close"].iloc[0]) * 1.1
+
+    def history(sym, key, start, end=None):
+        return pd.DataFrame({"open": [wrong], "high": [wrong], "low": [wrong], "close": [wrong], "adj_close": [wrong],
+                             "volume": [1.0]}, index=pd.DatetimeIndex([pd.Timestamp(prev)]))
+
+    monkeypatch.setattr(jobs.eodhd, "history", history)
+    late, got = jobs.late_closes(s, store, day, log_fn=lambda *_: None)
+    assert got == {tk: str(prev)} and float(late[0]["close"].iloc[0]) == wrong
+    monkeypatch.setattr(store, "price_rows", real_rows)
+    mine = real_rows([other], str(prev), str(prev)).assign(close=123.0)
+    jobs._write_prices(store, pd.concat([mine, *late], ignore_index=True))
+    after = real_rows([tk], str(prev), str(prev))
+    assert after.to_json() == have.to_json()                                  # byte for byte
+    assert float(real_rows([other], str(prev), str(prev))["close"].iloc[0]) == 123.0
+
+
+def _held_back_day(tmp_path, panel, monkeypatch, late=1.0):
+    """Day D saved complete with one stock held back (no close from the bulk file or the per-symbol call), then
+    night D+1, whose late_closes inserts that stock's D close (its own close x `late`). Returns the store, D, the
+    stock and the stored pack's bytes and hash file."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day, nxt = panel.dates[-5].date(), panel.dates[-4].date()
+    t = min(panel.meta[panel.meta["asset_class"] == "stock"].index)
+    # The bootstrap stored every day; on D's own night t has no row for D or later yet.
+    prices = store._path("prices")
+    stored_prices = pd.read_parquet(prices)
+    stored_prices[~((stored_prices["ticker"] == t) & (pd.to_datetime(stored_prices["date"]) >= pd.Timestamp(day)))
+                  ].to_parquet(prices)
+    monkeypatch.setattr(jobs, "GAP_MAX_SHARE", 1.0)       # one name of the small test universe is a tolerated gap
+    monkeypatch.setattr(jobs, "GAP_MAX_WEIGHT", 1.0)
+    monkeypatch.setattr(jobs.clock, "previous_trading_day", lambda d: day if d == nxt else d - pd.Timedelta(days=1))
+    real_bulk, real_hist = eodhd.bulk_last_day, eodhd.history
+    with monkeypatch.context() as m:
+        m.setattr(jobs, "today_et", lambda: day)
+        m.setattr(eodhd, "bulk_last_day", lambda key, d=None, exchange="US", symbols=None: (
+            real_bulk(key, d, exchange, symbols).drop(index=t)))
+        m.setattr(eodhd, "history", lambda sym, key, start=None, end=None: (
+            pd.DataFrame(columns=eodhd.PRICE_COLS) if sym.split(".")[0] == t and start is not None and start == end
+            else real_hist(sym, key, start, end)))
+        assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    pack = store.load_pack(day)
+    assert store.day_status(day) == "complete" and pack["completeness"]["held_back"]["names"] == [t]
+    assert next(r for r in pack["data_quality"] if r["ticker"] == t)["return"] is None
+    path = tmp_path / "cache" / "results"
+    stored = {p: (path / p).read_bytes() for p in (f"{day}.json", f"{day}.pack_hash")}
+
+    def history(sym, key, start=None, end=None):
+        h = real_hist(sym, key, start, end)
+        if sym.split(".")[0] == t and start is not None and start == end:
+            h = h.assign(**{c: h[c] * late for c in ("open", "high", "low", "close", "adj_close")})
+        return h
+
+    logs: list[str] = []
+    with monkeypatch.context() as m:
+        m.setattr(jobs, "today_et", lambda: nxt)
+        m.setattr(eodhd, "history", history)
+        assert jobs.run_daily(s, store, nxt, None, log_fn=logs.append) == 0
+    assert any(x.startswith(f"  {day} closes held back then, inserted now: {t}") for x in logs)
+    assert len(store.price_rows([t], str(day), str(day))) == 1     # the late close is stored
+    return s, store, day, t, path, stored
+
+
+@pytest.mark.parametrize("late", [1.0, 3.0])
+def test_a_late_close_for_a_held_back_name_never_changes_the_complete_days_pack(tmp_path, fake_sources, panel,
+                                                                                 monkeypatch, late):
+    """The reviewer and the planner (2026-12-05, plan 2): a day stored complete with a name held back for no close,
+    a late close for it inserted by night D+1, then `analyse --date D`. The re-analysis restores the night's panel
+    from the pack's own record (jobs.night_panel), so the pack is the stored one by value and the stored bytes and
+    hash are kept. Before night_panel two reads saw the late close: data_quality's return for the name (null
+    stored), and the suspect-move screen, which a late close 3x the price would have tripped (late=3.0)."""
+    from mca.stats import quality
+
+    s, store, day, t, path, stored = _held_back_day(tmp_path, panel, monkeypatch, late)
+    if late != 1.0:   # the screen on the panel as stored now would flag the late close
+        assert t in set(quality.suspect_moves(store.load_panel().asof(pd.Timestamp(day)), pd.Timestamp(day))["ticker"])
+    logs: list[str] = []
+    jobs.analyse(s, store, day, None, log_fn=logs.append)
+    assert f"{day}: pack unchanged by value; stored hash kept ({store.stored_pack_hash(day)})" in logs
+    assert {p: (path / p).read_bytes() for p in stored} == stored
+    assert len(store.price_rows([t], str(day), str(day))) == 1     # the late close itself stays stored
+
+
+def test_a_late_close_lets_a_missing_hash_be_filled_without_changing_a_number(tmp_path, fake_sources, panel,
+                                                                               monkeypatch):
+    s, store, day, _t, path, stored = _held_back_day(tmp_path, panel, monkeypatch)
+    (path / f"{day}.pack_hash").unlink()
+    jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    assert (path / f"{day}.json").read_bytes() == stored[f"{day}.json"]
+    assert (path / f"{day}.pack_hash").read_bytes() == stored[f"{day}.pack_hash"]
+
+
+def test_a_keyless_pack_names_its_no_close_names_by_the_reason_prefix(tmp_path, fake_sources, panel, monkeypatch):
+    """A pack stored before reason_keys (and before completeness.held_back): the reason text's prefix is the fallback,
+    and only for such a row. A row with keys is never read by its text."""
+    s, store, day, t, path, _stored = _held_back_day(tmp_path, panel, monkeypatch)
+    pack = json.loads((path / f"{day}.json").read_text())
+    assert jobs.recorded_no_close(pack) == [t]
+    old = json.loads(json.dumps(pack))
+    for r in old["data_quality"]:
+        r.pop("reason_keys", None)
+    old["completeness"].pop("held_back", None)
+    assert jobs.recorded_no_close(old) == [t]
+    (path / f"{day}.json").write_text(json.dumps(old, indent=1))
+    again = jobs.recompute(s, store, day).data_pack()
+    assert next(r for r in again["data_quality"] if r["ticker"] == t)["return"] is None
+    # Keys present and not no_close: the text is not read.
+    keyed = {"data_quality": [{"ticker": "X", "reason": "no close today (worded once)", "reason_keys": ["suspect_move_size"]}]}
+    assert jobs.recorded_no_close(keyed) == []
+
+
+def test_a_name_held_back_with_a_close_that_night_is_not_blanked(tmp_path, fake_sources, panel, monkeypatch):
+    """A name held back for another reason (its history not re-fetched after a dividend) had a close that night: its
+    data_quality return is a number, the re-analysis keeps it, and night_panel does not blank it."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
+    u = min(panel.meta[panel.meta["asset_class"] == "stock"].index)
+    real_hist = eodhd.history
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
+        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": [u]})})
+    monkeypatch.setattr(eodhd, "history", lambda sym, key, start=None, end=None: (
+        (_ for _ in ()).throw(jobs.SourceError("down")) if sym.split(".")[0] == u and end is None
+        else real_hist(sym, key, start, end)))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    pack = store.load_pack(day)
+    assert pack["held_back"][u] == jobs.REFETCH_FAILED
+    row = next(r for r in pack["data_quality"] if r["ticker"] == u)
+    assert isinstance(row["return"], float) and u not in jobs.recorded_no_close(pack)
+    again = jobs.recompute(s, store, day).data_pack()
+    assert next(r for r in again["data_quality"] if r["ticker"] == u)["return"] == row["return"]
+    # u has a price row for the day (its close that night), so a refusal for an unrelated difference never blames a
+    # late close on it (the reviewer, 2026-12-05).
+    assert jobs.late_closed(store, pack, day) == []
+    # A failed re-fetch makes the day incomplete; the guard is in late_closed itself, so the stored pack is marked
+    # complete here to reach a refusal, with an unrelated real difference.
+    path = tmp_path / "cache" / "results" / f"{day}.json"
+    other = next(i for i, r in enumerate(pack["glance"]) if r.get("ticker") != u)
+    pack["glance"][other]["return"] += 0.001
+    pack["completeness"]["complete"] = True
+    assert jobs.late_closed(store, pack, day) == []
+    path.write_text(json.dumps(pack, indent=1))
+    with pytest.raises(ResaveRefused) as err:
+        jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    assert "late close" not in str(err.value) and "had no close that night" not in str(err.value)
+
+
+def test_the_refusal_names_a_late_close_the_night_panel_missed(tmp_path, fake_sources, panel, monkeypatch):
+    """The fallback (the planner, 2026-12-05): should night_panel miss a name, the refusal says a later night inserted
+    its close; nothing is written."""
+    s, store, day, t, path, stored = _held_back_day(tmp_path, panel, monkeypatch)
+    # The record names t, but the re-analysis reads the panel as stored now: the record and the price table disagree.
+    monkeypatch.setattr(jobs, "night_panel", lambda panel, pack, day: panel)
+    with pytest.raises(ResaveRefused) as err:
+        jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    said = str(err.value)
+    assert (f"nothing was written (the pack, its hash, the brief and the day's other rows are as stored). As far as the "
+            f"pack can tell, the differences trace to: prices for {t}. {t} had no close that night (held back); a later "
+            f"night inserted its close for the day (a late close), and this re-analysis reads it. What differs: "
+            f"data_quality[") in said
+    assert not err.value.last_digit and "last-digit" not in said
+    assert {p: (path / p).read_bytes() for p in stored} == stored
+
+
+@pytest.mark.parametrize("restate", [False, True, "from zero"])
+def test_a_re_fetch_that_restates_stored_closes_says_so_in_the_run_log(tmp_path, fake_sources, panel, monkeypatch,
+                                                                       restate):
+    """The planner (2026-12-05): a re-fetch that changes a stored raw close on an earlier date (beyond relative 1e-9)
+    logs one plain line per name, and the night's total is printed, 0 included. The rows are written as fetched
+    (close and adj_close from one read); nothing is stored about it."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    t = min(panel.meta[panel.meta["asset_class"] == "stock"].index)
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
+        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": [t]})})
+    real = eodhd.history
+    d1, d2 = panel.dates[-30], panel.dates[-20]
+    if restate == "from zero":   # a stored close of 0: no percentage from it (the planner, 2026-12-05)
+        prices = store._path("prices")
+        px = pd.read_parquet(prices)
+        px.loc[(px["ticker"] == t) & (pd.to_datetime(px["date"]) == d1), "close"] = 0.0
+        px.to_parquet(prices)
+
+    def history(sym, key, start=None, end=None):
+        b = real(sym, key, start, end)
+        if sym.rsplit(".", 1)[0] == t and end is None:
+            b = real(sym, key, start, pd.Timestamp(day))
+            b[["adj_close"]] = b[["adj_close"]] * 0.97          # the new basis: never a restatement
+            if restate is True:
+                b.loc[d1, "close"] *= 1.02
+                b.loc[d2, "close"] *= 0.95
+            b.loc[panel.dates[-10], "close"] *= 1 + 1e-12       # rounding: never counted
+        return b
+
+    monkeypatch.setattr(eodhd, "history", history)
+    logs: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logs.append) == 0
+    said = [m for m in logs if "restated" in m]
+    if restate == "from zero":
+        assert said == [(f"  {t}: the source restated 1 stored close, earliest {d1.date()}, from 0 to "
+                         f"{float(panel.close.at[d1, t]):g} on {d1.date()}"),
+                        "  restated closes tonight: 1 stored close across 1 re-fetched name"]
+    elif restate:
+        assert said == [f"  {t}: the source restated 2 stored closes, earliest {d1.date()}, largest change -5.0000%",
+                        "  restated closes tonight: 2 stored closes across 1 re-fetched name"]
+        assert float(store.price_rows([t], str(d1.date()), str(d1.date()))["close"].iloc[0]) == pytest.approx(
+            float(panel.close.at[d1, t]) * 1.02)                # written as fetched
+    else:
+        assert said == ["  restated closes tonight: 0 stored closes across 1 re-fetched name"]

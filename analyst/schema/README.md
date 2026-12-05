@@ -540,7 +540,84 @@ from `../fixtures/` after reading it.
 If no entry saved a trading day, or it is still incomplete the next morning
 (for example a 00:15 UTC entry that GitHub started after 22:00 ET, which the
 gate skips), run the Daily close workflow by hand with that date as `date`.
-It fetches and recomputes. The day's derived rows (anomalies, analogs,
+It fetches and recomputes.
+
+A day stored complete is never recomputed by a run (plan 2, the planner,
+2026-12-05). "Complete" is one predicate, `store.day_status` (the stored
+pack's `completeness.complete`), read by `--skip-if-saved`, by the run's entry
+guard and by `save_day`:
+
+- Daily close by hand (`mca run --date D`) of a day stored complete: before
+  anything is fetched, it logs "D is stored complete; nothing fetched, nothing
+  written. ..." and exits 1. Prices, macro, events, bars and the past-day
+  re-base are untouched, since they are the inputs the stored pack was built
+  from. A scheduled entry (`--skip-if-saved`) still exits 0 with "already
+  saved complete".
+- `mca analyse --date D` (CLI only) recomputes from the stored data. Before
+  recomputing, it restores the night's panel from the pack's own record: a
+  name held back with no close that night (`completeness.held_back.names`, a
+  data_quality row keyed `no_close`; for a row stored before reason_keys, its
+  reason text's prefix "no close today") has no row for the day in memory, even
+  if a later night's late close stored one; a name the night re-based stays
+  untimed (`recorded_rebased`). That is what lets a complete day's missing hash
+  be filled without changing a number. A pack the
+  same by value as the stored one is saved as before (stored bytes and hash
+  kept; a missing hash is filled). A different pack is refused inside
+  `save_day`, after the stored row is read and locked and before any of the
+  day's rows is deleted or written: nothing is written, the differences are
+  printed ("path: X stored, Y now", at most 12), and the command exits 1.
+  A real difference also says which kinds of stored input it traces to, as
+  far as the pack itself can tell ("As far as the pack can tell, the
+  differences trace to: prices for <names>; the <check> card for <subject>;
+  macro series (<fields>); the event calendar; ...; derived figures only
+  (<sections>)"), so a refusal is never just "differs". A card's subject (a
+  pair, a moving average, a market measure) is never called a price.
+  When every difference is a number within a relative 1e-9 (`store.LAST_DIGIT`)
+  the refusal says "last-digit differences only on N fields", and, if names
+  of the day had their prices adjusted later (a split or dividend after the
+  day), "after a later price adjustment on <names>": a re-analysis after such
+  an adjustment recomputes statistics on re-based adjusted closes. Should a
+  late close reach a re-analysis all the same, the refusal says so ("<name> had
+  no close that night (held back); a later night inserted its close for the
+  day (a late close)"). The refusal stands either way; no command overrides it.
+- A day stored incomplete, or not stored, is recomputed and saved as before;
+  only there can "pack changed by value; stored hash replaced" appear.
+- The one by-hand exception is `mca write D --nightly --force` and
+  `--template --force`. They replace the brief's words, never the pack or its
+  hash, and log "D: brief replaced by hand with --force; pack and hash
+  unchanged; previous brief written <when> by <the model | code>".
+
+Two designed writers REPLACE stored inputs of days stored complete (the
+reviewer and the planner, 2026-12-05). They never touch a pack or a hash, and
+they are why a later `mca analyse --date D` can refuse:
+
+| Writer | What it replaces | How far back | Touches pack or hash | Tests |
+|---|---|---|---|---|
+| the split and dividend re-fetch in `update_day` (a same-night run): `upsert_prices` of each listed name's whole history, and of an industry fund whose earlier re-fetch failed | every stored row the history has: `adj_close` always (moved to the provider's present basis); `close`, `open`, `high`, `low`, `volume` where the source now reports another value | from 1 January of (the day's year - 30) for a universe name, (- 11) for any other name; an industry fund from its inception (`INDUSTRY_START`) | no | test_jobs.py::test_a_split_or_dividend_re_fetches_that_history_on_the_new_basis |
+| `_rebase_past_day`'s write (a run for a past day): the history of each name a split or dividend list names from the day to the run date, or whose written row has an adjusted close unlike its close | as above, for the dates the re-fetched history has; a row it lacks is written from the run's own rows | the same depths; it also stores rows dated after the day, ahead of those days' own runs | no | test_rebase_past_day.py::test_a_dividend_after_the_day_is_re_based_and_the_days_return_is_true, ::test_a_same_night_day_re_analysed_after_a_later_dividend_keeps_its_30_minute_reactions |
+
+A row's `close` and `adj_close` are always written from one read: an old
+close beside a new adjusted close would make their ratio a number no source
+published (the planner, 2026-12-05).
+
+With that exception named, every other writer to a stored day only fills what is missing:
+
+| Writer | What it inserts | On conflict | Touches pack or hash | Test (a second write changes no stored value) |
+|---|---|---|---|---|
+| `insert_macro_if_absent` | macro_series rows | `(series, date)` do nothing | no | test_store.py::test_cache_store_macro_insert_only, ::test_pg_store_macro_insert_only |
+| `insert_events_if_absent` | calendar_events rows | `(event_key, date)` do nothing | no | test_store.py::test_cache_store_never_mixes_earnings_sources, ::test_pg_store_never_mixes_earnings_sources |
+| late closes (night D+1) | prices_daily rows for D's held-back names | read first (only names with no stored row for D), then `insert_prices_if_absent`: `(ticker, date)` do nothing | no (recorded on D+1's pack; a re-analysis of D never reads it) | test_jobs.py::test_the_next_run_inserts_the_close_a_held_back_name_lacked, ::test_a_late_close_never_replaces_a_stored_row_even_past_the_read, ::test_a_late_close_for_a_held_back_name_never_changes_the_complete_days_pack; test_fill_only_writers.py::test_a_price_row_is_inserted_only_where_none_is_stored |
+| `save_retime` (`mca retime`) | brief_retimes | `(date, card_id, pack_hash)` do nothing | no | test_migration_1300.py::test_a_retime_is_written_once_and_read_back; test_jobs.py::test_retime_times_the_waiting_cards_from_bars_served_later_and_changes_nothing_saved |
+| `save_board` (boards step) | library_board, industry_board | `(date, pack_hash)` do nothing | no | test_fill_only_writers.py::test_a_board_is_written_once_per_pack |
+| `save_first_prints` (boards step) | release_first_prints | `(series, release_date)` do nothing; a trigger refuses update and delete | no | test_fill_only_writers.py::test_first_prints_are_written_once; test_first_print_fill.py::test_the_history_fills_holes_insert_only_and_logs_three_lines_every_night |
+| `save_fund_refetch` (boards step) | fund_refetches | `(ticker, day, ok)` do nothing | no | test_fill_only_writers.py::test_a_fund_refetch_is_written_once |
+| `save_library_version` (`library-versions --write`) | library_versions; `superseded_by` set only where null | `(id, version)` do nothing | no | test_fill_only_writers.py::test_a_library_version_is_written_once |
+| `save_case` (`mca cases`) | case_studies | none: a second insert raises | no | test_casestudies.py::test_the_postgres_store_keeps_cases_and_counts_their_cost_once, ::test_a_case_is_written_once |
+| `learn` | predictions; scores where null | do nothing / `where ... is null`; migration 0500's triggers refuse a rewrite | no | test_learn.py::test_views_are_dated_then_scored_once_from_close_to_close, ::test_the_history_score_is_taken_once_as_of_the_last_close_before_writing, ::test_forward_triggers_start_after_writing_and_are_scored_when_due |
+| `nightly.run` (Write the brief) | the brief for the stored pack, once | a kept brief: "kept", nothing written or sent | no | test_nightly.py::test_a_complete_day_is_written_by_the_model_once_and_kept |
+| `record_usage` | one usage entry | appended; no entry replaced | no | test_fill_only_writers.py::test_usage_is_appended_and_no_entry_is_replaced |
+
+For a day stored incomplete or not stored, the day's derived rows (anomalies, analogs,
 relationships, the event reactions of the day's events) are replaced in one
 transaction with the briefs row last; prices, macro and events are upserted
 and never deleted. A 30-minute event reaction or a card timing that an
@@ -585,7 +662,9 @@ The owner applies it, with a lock timeout and outside 18:00 to 19:00 ET.
 Then re-save each day saved before it, once: 2026-11-24 and 2026-11-27. Run
 the Daily close workflow by hand for each date. The re-save stores the pack
 hash, and for 11-24 it also fills the 30-minute event reactions the first run
-missed. It is idempotent.
+missed. It is idempotent. (Since plan 2, a day stored complete is re-saved
+only by `mca analyse --date D`, which fills a missing hash when the recomputed
+pack is the same by value and otherwise refuses and prints what differs.)
 
 Until a day is re-saved, its row has no `pack_hash`, and `save_brief` refuses
 it ("no stored pack_hash ... re-save the day first"), so no brief can be

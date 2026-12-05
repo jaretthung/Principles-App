@@ -18,6 +18,7 @@ from .panel import BOARD_ONLY_MACRO, MACRO_SERIES
 from .pipeline import (
     DailyResult,
     attach_timing,
+    hold_back,
     rebuild_explainers,
     run_day,
     time_cards,
@@ -25,7 +26,7 @@ from .pipeline import (
 from .report import render
 from .stats import benchmark, quality, timing
 from .stats import events as ev_stats
-from .store import Store, macro_long, prices_long
+from .store import ResaveRefused, Store, macro_long, prices_long, refusal
 from .universe import (
     BY_TICKER,
     INDUSTRY,
@@ -507,6 +508,7 @@ RECOVERED = "today's close from EODHD's per-symbol end-of-day call (the bulk fil
 REFETCH_FAILED = "history not re-fetched after a split or dividend; adjusted closes are on the old basis"
 FUND_REFETCH_FAILED = "history not re-fetched after a split or dividend"
 NO_CLOSE = "no close today from the provider (not in EODHD's bulk file; the per-symbol call had none either)"
+NO_CLOSE_PREFIX = "no close today"   # the reason-text fallback for a data_quality row stored without reason_keys
 GAP_MAX_NAMES, GAP_MAX_SHARE, GAP_MAX_WEIGHT = 3, 0.01, 0.005   # the planner, 2026-12-01
 TOLERANCE = (f"stocks only, at most {GAP_MAX_NAMES} names and under {GAP_MAX_SHARE:.0%} of the names checked, "
              f"their S&P 500 weight under {GAP_MAX_WEIGHT:.1%}")
@@ -573,11 +575,27 @@ def late_closes(s: Settings, store: Store, day: date, log_fn=print) -> tuple[lis
             log_fn(f"  {t}: the per-symbol call for its {prev} close failed: {e}")
             continue
         if pd.Timestamp(prev) in h.index and pd.notna(h.at[pd.Timestamp(prev), "close"]):
-            rows.append(prices_long(t, h.loc[[pd.Timestamp(prev)]]))
+            rows.append(prices_long(t, h.loc[[pd.Timestamp(prev)]]).assign(**{LATE: True}))
             got[t] = str(prev)
     if got:
         log_fn(f"  {prev} closes held back then, inserted now: {', '.join(sorted(got))}")
     return rows, got
+
+
+# A late close's rows carry this column until the one write of the run's rows (_write_prices), which inserts them
+# only where no row is stored: insert-only by the store call itself, not only by late_closes' read (the planner,
+# 2026-12-05, plan 2).
+LATE = "_late_close"
+
+
+def _write_prices(store: Store, frame: pd.DataFrame) -> None:
+    """The run's rows upserted; the late closes among them (LATE) inserted only where no row is stored."""
+    late = frame[LATE].eq(True) if LATE in frame.columns else pd.Series(False, index=frame.index)
+    own = frame[~late].drop(columns=LATE, errors="ignore")
+    if len(own):
+        store.upsert_prices(own)
+    if late.any():
+        store.insert_prices_if_absent(frame[late].drop(columns=LATE))
 
 
 class PastDayRefused(RuntimeError):
@@ -650,10 +668,14 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
         log_fn(f"  stale industry funds not read: {type(e).__name__}: {e}")
     in_uni = meta["in_universe"].fillna(False).astype(bool)
     keep, fetched, done = written, [], []
+    restated, restated_lines = 0, []
     for t in sorted(set(rebased) | stale):
         first = INDUSTRY_START if t in board_only else date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
         try:
             h = prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first))
+            k, line = restated_closes(store, t, h, day)
+            restated_lines.append(line)
+            restated += k
             # The history replaces the run's rows for the dates it has; a row it lacks (fetched at the same
             # basis, today's) is still written, so the re-fetch never costs the day its close.
             mine_t = keep["ticker"] == t
@@ -673,13 +695,17 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
             held_back[t] = REFETCH_FAILED
             issues.append(f"{t} held back: history not re-fetched after a split or dividend")
             log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}; none of its rows written")
-    store.upsert_prices(pd.concat([keep, *fetched], ignore_index=True))
+    _write_prices(store, pd.concat([keep, *fetched], ignore_index=True))
     # A fund's re-fetch is recorded only once its rows are stored, so it never leaves stale_funds unstored.
     for t in done:
         if t in board_only:
             _record_refetch(store, t, day, True, None, log_fn)
     if done:
         log_fn(f"  re-fetched history after splits or dividends: {', '.join(done)}")
+    for line in restated_lines:
+        if line:
+            log_fn(line)
+    _restated_total(restated, len(done), log_fn)
 
 
 def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: dict[str, str] | None = None,
@@ -799,7 +825,7 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
                          rebased if rebased is not None else {}, log_fn)
         log_fn(f"{day}: {len(today_rows)} US closes from the bulk file")
     else:
-        store.upsert_prices(pd.concat(rows + late, ignore_index=True))
+        _write_prices(store, pd.concat(rows + late, ignore_index=True))
         log_fn(f"{day}: {len(today_rows)} US closes from the bulk file")
 
         # A split or dividend changes every past adjusted close, so re-fetch those histories,
@@ -826,13 +852,18 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
         except Exception as e:  # noqa: BLE001 - the board's bookkeeping never costs the day
             stale = set()
             log_fn(f"  stale industry funds not read: {type(e).__name__}: {e}")
-        done = []
+        done, restated = [], 0
         for t in sorted(hit | stale):
             # An industry fund is re-fetched from inception, as it was stored, so its adjusted closes are rebased in full
             # and no return jumps at a depth boundary (the planner, 2026-12-02).
             first = INDUSTRY_START if t in board_only else date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
             try:
-                store.upsert_prices(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first)))
+                h = prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first))
+                k, line = restated_closes(store, t, h, day)
+                store.upsert_prices(h)
+                if line:
+                    log_fn(line)
+                restated += k
                 done.append(t)
                 if t in board_only:
                     _record_refetch(store, t, day, True, None, log_fn)
@@ -850,6 +881,7 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
                 log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}")
         if done:
             log_fn(f"  re-fetched history after splits or dividends: {', '.join(done)}")
+        _restated_total(restated, len(done), log_fn)
     if held_back:
         log_fn(f"  held back from today's checks: {', '.join(sorted(held_back))}")
 
@@ -858,6 +890,46 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     update_events(s, store, day - timedelta(days=7), day + timedelta(days=30), set(meta.index) - board_only, log_fn,
                   issues=issues, not_configured=not_configured)
     return True
+
+
+RESTATED = 1e-9   # a stored raw close changed by more than this, relatively, is a restatement, not rounding
+
+
+def restated_closes(store: Store, ticker: str, history: pd.DataFrame, day: date) -> tuple[int, str | None]:
+    """How many stored raw closes dated before `day` a re-fetched history (prices_long rows) changes, and the run
+    log's line for them, or None (the planner, 2026-12-05). The re-fetch writes close and adj_close from one read,
+    so a restated close is written; this only makes it visible. Nothing is stored."""
+    new = history[pd.to_datetime(history["date"]) < pd.Timestamp(day)]
+    if new.empty:
+        return 0, None
+    dates = pd.to_datetime(new["date"])
+    old = store.price_rows([ticker], str(dates.min().date()), str((pd.Timestamp(day) - pd.Timedelta(days=1)).date()))
+    if old.empty:
+        return 0, None
+    a = pd.Series(pd.to_numeric(new["close"], errors="coerce").to_numpy(), index=dates.dt.normalize())
+    b = pd.Series(pd.to_numeric(old["close"], errors="coerce").to_numpy(),
+                  index=pd.to_datetime(old["date"]).dt.normalize())
+    a, b = a[~a.index.duplicated(keep="last")], b[~b.index.duplicated(keep="last")]
+    both = a.index.intersection(b.index)
+    a, b = a[both], b[both]
+    scale = np.maximum(a.abs(), b.abs())
+    moved = ((a - b).abs() > RESTATED * scale) & scale.gt(0)
+    if not moved.any():
+        return 0, None
+    n = int(moved.sum())
+    head = (f"  {ticker}: the source restated {n} stored close{'s' if n != 1 else ''}, earliest "
+            f"{moved[moved].index.min().date()}")
+    from_zero = moved & b.eq(0)
+    if from_zero.any():   # no percentage from a stored 0 (the planner, 2026-12-05)
+        d = from_zero[from_zero].index.min()
+        return n, f"{head}, from 0 to {a[d]:g} on {d.date()}"
+    change = ((a - b) / b)[moved]
+    return n, f"{head}, largest change {change.loc[change.abs().idxmax()]:+.4%}"
+
+
+def _restated_total(total: int, names: int, log_fn) -> None:
+    log_fn(f"  restated closes tonight: {total} stored close{'s' if total != 1 else ''} across {names} "
+           f"re-fetched name{'s' if names != 1 else ''}")
 
 
 def _record_refetch(store: Store, ticker: str, day: date, ok: bool, reason: str | None, log_fn) -> None:
@@ -887,6 +959,26 @@ def fetch_intraday(s: Settings, store: Store, day: date, tickers: list[str], log
         log_fn(f"  intraday bars: none served for {', '.join(empty)}")
 
 
+def adjusted_later(panel, day) -> list[str]:
+    """The names whose stored close and adjusted close on `day` differ (ADJ_TOLERANCE): their prices were adjusted
+    for a split or dividend after the day (both are equal the night a session is saved)."""
+    d = pd.Timestamp(day).normalize()
+    basis = getattr(panel, "session_basis", None) or {}
+    return sorted(t for t, f in basis.items() if d in f and abs(f[d] - 1) > ADJ_TOLERANCE)
+
+
+def late_closed(store: Store, pack: dict | None, day) -> list[str]:
+    """The names the stored pack records as having had no close that night (recorded_no_close, the record
+    night_panel restores) whose close for `day` is stored now: inserted by a later night's late_closes, after the
+    pack was saved without it. A name held back with a close that night (a failed re-fetch) is never one (the
+    reviewer, 2026-12-05)."""
+    names = recorded_no_close(pack or {})
+    if not names:
+        return []
+    rows = store.price_rows(names, str(day), str(day))
+    return sorted(set(rows["ticker"])) if len(rows) else []
+
+
 def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path | None = None,
            log_fn=print) -> DailyResult:
     """Time each card's move from stored bars, then write the report and save the day.
@@ -906,7 +998,15 @@ def finish(s: Settings, store: Store, res: DailyResult, panel, reports_dir: Path
     # another (the reviewer, 2026-12-01).
     text = render(res)
     before = store.stored_pack_hash(res.date.date())
-    h, kept = store.save_day(res, text)
+    try:
+        h, kept = store.save_day(res, text)
+    except ResaveRefused as e:
+        day = res.date.date()
+        adjusted = adjusted_later(panel, res.date) if e.last_digit else []
+        late = late_closed(store, e.stored, day)
+        if not adjusted and not late:
+            raise
+        raise ResaveRefused(refusal(day.isoformat(), e.stored, e.new, adjusted, late), e.stored, e.new) from e
     if kept:   # a rerun of a saved day: visible in the run's log (the planner, 2026-12-03)
         log_fn(f"{res.date.date()}: pack unchanged by value; stored hash kept ({h})")
     elif before is not None and h != before:
@@ -995,6 +1095,32 @@ def recorded_rebased(pack: dict) -> dict[str, str]:
     return dict(sorted(out.items()))
 
 
+NO_CLOSE_KEY = "no_close"   # quality.reason_keys' key for jobs.NO_CLOSE
+
+
+def recorded_no_close(pack: dict) -> list[str]:
+    """The names the run that saved `pack` held back because they had no close that night, as the pack itself
+    records them: completeness.held_back's names (held back with the day complete, always for no close), and the
+    data_quality rows keyed no_close. A row stored before reason_keys existed is read by its reason text's prefix
+    ("no close today", as the page does), and only then (the planner, 2026-12-05)."""
+    out = set(((pack.get("completeness") or {}).get("held_back") or {}).get("names") or [])
+    for r in pack.get("data_quality") or []:
+        if not isinstance(r, dict) or not r.get("ticker"):
+            continue
+        keys = r.get("reason_keys")
+        keyed = isinstance(keys, list)
+        if (keyed and NO_CLOSE_KEY in keys) or (not keyed and str(r.get("reason") or "").startswith(NO_CLOSE_PREFIX)):
+            out.add(r["ticker"])
+    return sorted(out)
+
+
+def night_panel(panel, pack: dict, day):
+    """The panel as the night that saved `pack` held it, for a re-analysis: a name the pack records as having had no
+    close that night has no row for the day, even if a later night's late close stored one (the planner,
+    2026-12-05). In memory only; the stored row stays for later days' windows."""
+    return hold_back(panel, recorded_no_close(pack), day)
+
+
 def stored_held_back(pack: dict) -> dict[str, str]:
     """The names the run that saved `pack` held back. A pack saved before `held_back` was stored lists them in
     data_quality with the screen's suspects; holding all of those back again is safe (the screen finds its own)."""
@@ -1006,8 +1132,8 @@ def stored_held_back(pack: dict) -> dict[str, str]:
 
 def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log_fn=print) -> DailyResult:
     """Analyse a stored day without fetching anything (timing uses whatever bars are stored)."""
-    panel = store.load_panel(intraday_day=day)
     pack = store.load_pack(day) or {}
+    panel = night_panel(store.load_panel(intraday_day=day), pack, day)
     res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack),
                   rebased=recorded_rebased(pack))
     res.held_back_names = dict(pack.get("held_back_names") or {})
@@ -1157,8 +1283,8 @@ def _after_action(s: Settings, store: Store, day: date, today: date, lists: dict
 def recompute(s: Settings, store: Store, day) -> DailyResult:
     """A stored day analysed again with today's code, in memory: analyse() and finish()'s timing, without
     the save. Read-only on the store (the evaluation packs and the writer's test runs use it)."""
-    panel = store.load_panel(intraday_day=day)
     pack = store.load_pack(day) or {}
+    panel = night_panel(store.load_panel(intraday_day=day), pack, day)
     res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack),
                   rebased=recorded_rebased(pack))
     res.held_back_names = dict(pack.get("held_back_names") or {})
@@ -1264,19 +1390,27 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
         data at 18:15 New York is expected and the next schedule entry retries regardless, so the run
         prints a GitHub warning annotation (::warning::) instead of failing;
     1 - on the final entry (`final`: the 00:15 UTC entry, or a run by hand), closes still not posted or the
-        day saved incomplete; the last log line says nothing retries and how to recompute by hand.
+        day saved incomplete; the last log line says nothing retries and how to recompute by hand;
+        a run without `skip_if_saved` (by hand) for a day stored complete: nothing fetched, nothing written.
     A crash exits 1 on any entry. An incomplete day is still saved, so it has a page with its data-quality notes."""
     day = day or today_et()
     if not clock.is_trading_day(day):
         log_fn(f"{day}: the market is closed (weekend or NYSE holiday); nothing to do.")
         return 0
-    if skip_if_saved:
-        st = store.day_status(day)
-        if st == "complete":
+    st = store.day_status(day)
+    if st == "complete":
+        if skip_if_saved:
             log_fn(f"{day}: already saved complete by an earlier run; nothing to do.")
             return 0
-        if st == "incomplete":
-            log_fn(f"{day}: saved earlier but incomplete; recomputing.")
+        # A pack is reproducible only while the inputs it was built from are what is stored: a run that may not
+        # save a complete day may not change its inputs either, so it fetches nothing (the planner, 2026-12-05,
+        # plan 2). Exit 1 so a run by hand cannot pass unnoticed.
+        log_fn(f"{day} is stored complete; nothing fetched, nothing written. `mca analyse --date {day}` recomputes "
+               "it from the stored data and saves only a pack the same by value (it fills a missing hash); otherwise "
+               "it refuses and prints what differs.")
+        return 1
+    if skip_if_saved and st == "incomplete":
+        log_fn(f"{day}: saved earlier but incomplete; recomputing.")
     held_back: dict[str, str] = {}
     issues: list[str] = []
     not_configured: list[str] = []
@@ -1336,7 +1470,11 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
         res.completeness["held_back"] = {"names": sorted(gaps["tolerated"]), "reason": NO_CLOSE,
                                          "rule": next(iter(gaps["tolerated"].values())),
                                          "breadth": res.breadth_coverage}
-    finish(s, store, res, panel, reports_dir, log_fn)
+    try:
+        finish(s, store, res, panel, reports_dir, log_fn)
+    except ResaveRefused as e:   # saved complete by another run since the entry guard read it: nothing written
+        log_fn(f"::error::{e}")
+        return 1
     if issues:
         reasons = res.completeness["reasons"]
         # A reason an earlier entry also saved is likely a source that is down or a series that is gone,

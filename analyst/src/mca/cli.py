@@ -62,7 +62,15 @@ def cmd_watchdog(a, s):
 
 
 def cmd_analyse(a, s):
-    jobs.analyse(s, _store(s), pd.Timestamp(a.date), Path(a.reports))
+    """Recompute a stored day from stored data and save it. A day stored complete is saved only when the pack is the
+    same by value (a missing hash is filled); otherwise nothing is written, what differs is printed, exit 1."""
+    from .store import ResaveRefused
+
+    try:
+        jobs.analyse(s, _store(s), pd.Timestamp(a.date), Path(a.reports))
+    except ResaveRefused as e:
+        print(f"::error::{e}")
+        return 1
     return 0
 
 
@@ -719,7 +727,10 @@ def cmd_write_nightly(a, s) -> int:
         inst = store.instruments()
     except Exception:  # noqa: BLE001 - names only
         inst = None
+    before = store.brief_state(day) if a.force else None
     out = nightly.run(store, day, client, force=a.force, model=a.model, instruments=inst)
+    if (forced := nightly.forced_line(day, before, out)) is not None:
+        print(forced)
     rep = Path(a.reports)
     rep.mkdir(parents=True, exist_ok=True)
     (rep / f"writer-nightly-{day}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False, default=str) + "\n")
@@ -800,7 +811,10 @@ def cmd_write_template(a, s) -> int:
     def no_client():
         raise RuntimeError("--template never calls the model")
 
+    before = store.brief_state(day) if a.force else None
     out = nightly.run(store, day, no_client, force=a.force)
+    if (forced := nightly.forced_line(day, before, out)) is not None:
+        print(forced)
     rep = Path(a.reports)
     rep.mkdir(parents=True, exist_ok=True)
     (rep / f"writer-template-{day}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False, default=str)

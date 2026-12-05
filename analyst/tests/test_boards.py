@@ -41,7 +41,8 @@ def _saved(tmp_path, monkeypatch, world):
 def test_a_rerun_of_a_saved_day_the_same_by_value_keeps_its_hash_and_the_boards_use_it(tmp_path, world, monkeypatch):
     """A day saved by an older run whose text held a -0.0 (and whose hash is that text's): the rerun logs that the
     stored hash is kept, and the boards step writes under that hash, the one the day's brief carries (the planner,
-    2026-12-03, condition 1)."""
+    2026-12-03, condition 1). Since plan 2 (the planner, 2026-12-05) a daily close by hand of a day stored complete
+    fetches and writes nothing and exits 1; the re-save is `mca analyse`, which saves a pack the same by value."""
     from test_negative_zero import _set, _zero_path
 
     s, store, day = _saved(tmp_path, monkeypatch, world)
@@ -50,8 +51,13 @@ def test_a_rerun_of_a_saved_day_the_same_by_value_keeps_its_hash_and_the_boards_
     _set(old, _zero_path(old), -0.0)
     (res / f"{day}.json").write_text(json.dumps(old, indent=1))
     (res / f"{day}.pack_hash").write_text(pack_hash(old) + "\n")
+    text = (res / f"{day}.json").read_text()
+    refused: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=refused.append) == 1
+    assert any(m.startswith(f"{day} is stored complete; nothing fetched, nothing written.") for m in refused)
+    assert (res / f"{day}.json").read_text() == text and store.stored_pack_hash(day) == pack_hash(old)
     logs: list[str] = []
-    assert jobs.run_daily(s, store, day, None, log_fn=logs.append) == 0
+    jobs.analyse(s, store, day, None, log_fn=logs.append)
     assert f"{day}: pack unchanged by value; stored hash kept ({pack_hash(old)})" in logs
     # One line per saved day: the glance yardsticks' changes that cover more than one session (the log only).
     counts = [m for m in logs if m.startswith(f"{day}: glance changes covering more than one session, ")]
@@ -67,27 +73,94 @@ def test_a_rerun_of_a_saved_day_the_same_by_value_keeps_its_hash_and_the_boards_
 def test_a_rerun_of_a_saved_day_that_changed_by_value_says_its_hash_was_replaced(tmp_path, world, monkeypatch):
     """A re-save that is not the same by value (a day stored before a unit that adds pack keys) is never silent: one
     line names the old and the new hash (the planner, 2026-12-03). A rerun the same by value, and a first save, do
-    not log it."""
+    not log it. Since plan 2 (the planner, 2026-12-05) that replacement can only happen on a day stored incomplete:
+    on a day stored complete the daily close by hand fetches nothing and `mca analyse` refuses, and nothing of the
+    day is written."""
+    from mca.store import ResaveRefused
+
     s, store, day = _saved(tmp_path, monkeypatch, world)
     res = store.root / "results"
     old = store.load_pack(day)
     old["display"]["older_key"] = 1                     # as stored by an older run: not the same by value as tonight's
     (res / f"{day}.json").write_text(json.dumps(old, indent=1))
     (res / f"{day}.pack_hash").write_text(pack_hash(old) + "\n")
+    text = (res / f"{day}.json").read_text()
+    assert store.day_status(day) == "complete"
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 1
+    with pytest.raises(ResaveRefused, match=r"display\.older_key: stored, absent now"):
+        jobs.analyse(s, store, day, None, log_fn=lambda *_: None)
+    assert (res / f"{day}.json").read_text() == text and store.stored_pack_hash(day) == pack_hash(old)
+    # The same pack stored incomplete: the run recomputes it, and the replacement is said.
+    old["completeness"]["complete"] = False
+    (res / f"{day}.json").write_text(json.dumps(old, indent=1))
+    (res / f"{day}.pack_hash").write_text(pack_hash(old) + "\n")
     logs: list[str] = []
     assert jobs.run_daily(s, store, day, None, log_fn=logs.append) == 0
     new = store.stored_pack_hash(day)
-    assert new != pack_hash(old)
+    assert new != pack_hash(old) and store.day_status(day) == "complete"
     line = f"{day}: pack changed by value; stored hash replaced ({pack_hash(old)} -> {new}); kept brief cleared"
     assert logs.count(line) == 1 and not [m for m in logs if "stored hash kept" in m]
     again: list[str] = []
-    assert jobs.run_daily(s, store, day, None, log_fn=again.append) == 0
+    jobs.analyse(s, store, day, None, log_fn=again.append)
     assert f"{day}: pack unchanged by value; stored hash kept ({new})" in again
     assert not [m for m in again if "stored hash replaced" in m]
     first: list[str] = []
     s2, store2 = _booted(tmp_path / "fresh", monkeypatch)
     assert jobs.run_daily(s2, store2, day, None, log_fn=first.append) == 0
     assert not [m for m in first if "stored hash replaced" in m or "stored hash kept" in m]
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_plan_2_the_four_cases(tmp_path, world, monkeypatch, capsys):
+    """Plan 2 (the planner, 2026-12-05), one shared predicate (store.day_status) for "complete":
+    complete + run by hand: nothing fetched, nothing written, exit 1 (a scheduled run with --skip-if-saved: exit 0);
+    complete + analyse, same by value: saved as today, stored bytes and hash kept;
+    complete + analyse, different: refused, nothing written, what differs printed, exit 1;
+    incomplete + run: recomputed and saved as today."""
+    from mca import cli
+
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    res = store.root / "results"
+
+    def files():
+        return {p.name: p.read_bytes() for p in res.iterdir()}
+
+    def fetched(*_a, **_k):
+        raise AssertionError("fetched on a day stored complete")
+
+    before = files()
+    with monkeypatch.context() as m:
+        m.setattr(jobs, "update_day", fetched)
+        m.setattr(jobs, "fetch_intraday", fetched)
+        logs: list[str] = []
+        assert jobs.run_daily(s, store, day, None, log_fn=logs.append) == 1
+        assert logs[-1].startswith(f"{day} is stored complete; nothing fetched, nothing written.")
+        assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None, skip_if_saved=True) == 0
+    assert files() == before
+    # complete + analyse, same by value
+    logs = []
+    jobs.analyse(s, store, day, None, log_fn=logs.append)
+    assert f"{day}: pack unchanged by value; stored hash kept ({store.stored_pack_hash(day)})" in logs
+    assert {k: v for k, v in files().items() if not k.endswith(".txt")} == {
+        k: v for k, v in before.items() if not k.endswith(".txt")}
+    # complete + analyse, different
+    old = store.load_pack(day)
+    old["glance"][0]["return"] += 0.001
+    (res / f"{day}.json").write_text(json.dumps(old, indent=1))
+    (res / f"{day}.pack_hash").write_text(pack_hash(old) + "\n")
+    before = files()
+    monkeypatch.setattr(cli, "_store", lambda _s: store)
+    capsys.readouterr()
+    assert cli.cmd_analyse(type("A", (), {"date": str(day), "reports": str(tmp_path / "reports")})(), s) == 1
+    out = capsys.readouterr().out
+    assert out.startswith(f"::error::{day}: refused: the day is stored complete") and "glance[0].return: " in out
+    assert files() == before
+    # incomplete + run
+    old["completeness"]["complete"] = False
+    (res / f"{day}.json").write_text(json.dumps(old, indent=1))
+    assert store.day_status(day) == "incomplete"
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    assert store.day_status(day) == "complete" and store.load_pack(day) != old
 
 
 @pytest.mark.usefixtures("fake_sources")

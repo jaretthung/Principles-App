@@ -171,13 +171,11 @@ def test_a_value_equal_resave_keeps_the_stored_hash_and_the_brief_on_the_cache_s
     assert s.stored_board("library_board", day)["pack_hash"] == old_h
 
 
-@pytest.mark.parametrize("change", ["number", "string", "added key"])
-def test_a_real_difference_replaces_the_pack_and_hash_and_withholds_the_brief_on_the_cache_store(
-        tmp_path, panel, plants, change):
-    res = _complete(run_day(panel, plants.chip_crash))
-    s = st.CacheStore(tmp_path)
-    day = str(res.date.date())
-    first, _ = s.save_day(res, "report")
+CHANGES = ["number", "string", "added key"]
+
+
+def _changed_on_disk(tmp_path, day, change, complete):
+    """The stored pack with one real difference from tonight's (and, unless `complete`, stored incomplete)."""
     stored = json.loads((tmp_path / "results" / f"{day}.json").read_text())
     if change == "number":
         stored["glance"][0]["return"] += 0.001
@@ -185,11 +183,83 @@ def test_a_real_difference_replaces_the_pack_and_hash_and_withholds_the_brief_on
         stored["chance"]["headline"] += " (older)"
     else:
         stored["probe"] = None
+    stored["completeness"]["complete"] = complete
     (tmp_path / "results" / f"{day}.json").write_text(json.dumps(stored, indent=1))
     (tmp_path / "results" / f"{day}.pack_hash").write_text(pack_hash(stored) + "\n")
-    assert nightly.run(s, day, lambda: _client(s.load_pack(day)), now="2026-12-02T23:30:00Z")["action"] == "model"
+    return stored
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_a_real_difference_on_a_day_stored_incomplete_replaces_the_pack_and_hash_and_withholds_the_brief_on_the_cache_store(
+        tmp_path, panel, plants, change):
+    """Since plan 2 (the planner, 2026-12-05) a stored pack is replaced only on a day stored incomplete."""
+    res = _complete(run_day(panel, plants.chip_crash))
+    s = st.CacheStore(tmp_path)
+    day = str(res.date.date())
+    first, _ = s.save_day(res, "report")
+    _changed_on_disk(tmp_path, day, change, complete=False)
+    # A day stored incomplete gets the code brief, kept like any other.
+    assert nightly.run(s, day, lambda: _client(s.load_pack(day)), now="2026-12-02T23:30:00Z")["action"] == "code"
+    assert s.brief_state(day)["rendered"]
     assert s.save_day(_complete(run_day(panel, plants.chip_crash)), "report") == (first, False)
     assert s.stored_pack_hash(day) == first and not s.brief_state(day)["rendered"]
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_a_real_difference_on_a_day_stored_complete_is_refused_and_nothing_is_written_on_the_cache_store(
+        tmp_path, panel, plants, change):
+    """Plan 2 (the planner, 2026-12-05): the pack, its hash, the brief and the report are as stored."""
+    res = _complete(run_day(panel, plants.chip_crash))
+    s = st.CacheStore(tmp_path)
+    day = str(res.date.date())
+    s.save_day(res, "report")
+    stored = _changed_on_disk(tmp_path, day, change, complete=True)
+    assert nightly.run(s, day, lambda: _client(s.load_pack(day)), now="2026-12-02T23:30:00Z")["action"] == "model"
+    out = tmp_path / "results"
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+    brief = s.brief_state(day)
+    with pytest.raises(st.ResaveRefused) as err:
+        s.save_day(_complete(run_day(panel, plants.chip_crash)), "tonight's report")
+    assert str(err.value).startswith(f"{day}: refused: the day is stored complete and this run's pack differs from "
+                                     f"the stored one in 1 place; nothing was written")
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before
+    assert s.brief_state(day) == brief and s.stored_pack_hash(day) == pack_hash(stored)
+    # A real difference is never worded as last digits; it says which input kind it traces to, from the pack itself.
+    assert not err.value.last_digit and "last-digit" not in str(err.value)
+    traced = {"number": f"prices for {stored['glance'][0]['ticker']}", "string": "derived figures only (chance)",
+              "added key": "derived figures only (probe)"}[change]
+    assert f"As far as the pack can tell, the differences trace to: {traced}. What differs: " in str(err.value)
+
+
+def test_the_refusal_traces_each_difference_to_an_input_kind_from_the_pack():
+    a = {"glance": [{"ticker": "SPY", "return": 0.01}], "macro_glance": {"y10": 4.1, "y10_change_bp": 2.0},
+         "events_today": [{"ticker": "NVDA", "event_key": "EARN"}], "chance": {"flags": 2},
+         "cards": [{"subject": "XLE"}, {"check": "streak", "subject": "JNJ:200d", "z": 2.0}]}
+    b = {"glance": [{"ticker": "SPY", "return": 0.02}], "macro_glance": {"y10": 4.2, "y10_change_bp": 3.0},
+         "events_today": [{"ticker": "NVDA", "event_key": "EARN2"}], "chance": {"flags": 3},
+         "cards": [{"subject": "XLK"}, {"check": "streak", "subject": "JNJ:200d", "z": 2.5}]}
+    # A card's subject (a pair, a moving average, a market measure) is never called a price (the planner).
+    assert st.input_kinds(a, b, st.pack_differences(a, b)) == [
+        "prices for SPY", "a card for XLE", "the streak card for JNJ:200d", "macro series (y10)", "the event calendar",
+        "derived figures only (chance)"]
+    said = st.refusal("2026-12-04", a, b)
+    assert ("as stored). As far as the pack can tell, the differences trace to: prices for SPY; a card for XLE; the "
+            "streak card for JNJ:200d; macro series (y10); the event calendar; derived figures only (chance). "
+            "What differs: ") in said
+    assert "trace to" not in st.refusal("2026-12-04", {"x": 1.0}, {"x": 1.0 + 1e-15})   # last digits: not traced
+
+
+def test_the_refusal_words_last_digit_differences_and_only_those():
+    a = {"x": [1.0, 2.0], "s": "a", "z": 0.0034723423346434412}
+    near = {"x": [1.0, 2.0000000000001], "s": "a", "z": 0.003472342334643219}
+    assert st.last_digits_only(a, near) and not st.last_digits_only(a, {**near, "s": "b"})
+    assert not st.last_digits_only(a, {**near, "z": 0.0035}) and not st.last_digits_only(a, {**near, "x": [1.0]})
+    assert not st.last_digits_only({"k": True}, {"k": False}) and not st.last_digits_only({"k": 1}, {"j": 1})
+    said = st.refusal("2026-12-04", a, near, ["HYG"])
+    assert ("nothing was written (the pack, its hash, the brief and the day's other rows are as stored). last-digit "
+            "differences only on 2 fields after a later price adjustment on HYG. What differs: x[1]: ") in said
+    assert "after a later" not in st.refusal("2026-12-04", a, near)
+    assert "last-digit" not in st.refusal("2026-12-04", a, {**near, "z": 0.0035}, ["HYG"])
 
 
 def _pg_saved_with_brief(pg_url, panel, plants, hash_by_hand=None):
@@ -263,33 +333,72 @@ def test_the_unhashed_schema_reads_the_pack_only_and_keeps_the_brief_when_the_pa
     s.close()
 
 
-@pytest.mark.parametrize("change", ["number", "string", "added key"])
-def test_a_real_difference_replaces_the_hash_and_withholds_the_brief_on_postgres(pg_url, panel, plants, change):
-    s, res, day = _pg_saved_with_brief(pg_url, panel, plants)
-    first = _row(s, day)[0]
+def _pg_changed(s, day, change, complete):
     path = {"number": "{glance,0,return}", "string": "{chance,headline}", "added key": "{probe}"}[change]
     value = {"number": "0.123", "string": '"older"', "added key": "null"}[change]
     with s.conn.cursor() as cur:
-        cur.execute("update briefs set data_pack = jsonb_set(data_pack, %s, %s::jsonb, true), pack_hash = %s "
-                    "where date = %s", (path, value, "sha256:" + "c" * 64, day))
+        cur.execute("update briefs set data_pack = jsonb_set(jsonb_set(data_pack, %s, %s::jsonb, true), "
+                    "'{completeness,complete}', %s::jsonb), pack_hash = %s where date = %s",
+                    (path, value, json.dumps(complete), "sha256:" + "c" * 64, day))
     s.conn.commit()
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_a_real_difference_on_a_day_stored_incomplete_replaces_the_hash_and_withholds_the_brief_on_postgres(
+        pg_url, panel, plants, change):
+    s, res, day = _pg_saved_with_brief(pg_url, panel, plants)
+    first = _row(s, day)[0]
+    _pg_changed(s, day, change, complete=False)
     assert s.save_day(_complete(run_day(panel, plants.chip_crash)), "report") == (first, False)
     h, status, rendered, text, validator = _row(s, day)
     assert h == first and (rendered, text, validator) == (False, False, False) and status == "drafted"
     s.close()
 
 
+DAY_TABLES = {"anomalies": "date", "daily_features": "date", "analog_sets": "date", "relationships": "date"}
+
+
+def _day_rows(s, day):
+    """Every row the day's save writes, as text: the briefs row and the derived tables."""
+    out = {}
+    with s.conn.cursor() as cur:
+        cur.execute("select to_jsonb(b)::text from briefs b where date = %s", (day,))
+        out["briefs"] = cur.fetchall()
+        for t, col in DAY_TABLES.items():
+            cur.execute(f"select to_jsonb(x)::text from {t} x where {col} = %s order by 1", (day,))
+            out[t] = cur.fetchall()
+        cur.execute("select to_jsonb(r)::text from event_reactions r join calendar_events e on e.id = r.event_id "
+                    "where e.date = %s order by 1", (day,))
+        out["event_reactions"] = cur.fetchall()
+    return out
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_a_real_difference_on_a_day_stored_complete_is_refused_and_nothing_is_written_on_postgres(
+        pg_url, panel, plants, change):
+    """Plan 2 (the planner, 2026-12-05): refused before any delete or insert; every table of the day as stored."""
+    s, _res, day = _pg_saved_with_brief(pg_url, panel, plants)
+    _pg_changed(s, day, change, complete=True)
+    before = _day_rows(s, day)
+    assert before["briefs"] and before["anomalies"]
+    with pytest.raises(st.ResaveRefused, match=f"{day}: refused: the day is stored complete"):
+        s.save_day(_complete(run_day(panel, plants.chip_crash)), "report")
+    assert _day_rows(s, day) == before
+    s.close()
+
+
 def test_a_resave_that_replaces_the_hash_says_so_in_the_run_log_on_postgres(pg_url, panel, plants):
     """jobs.finish names the old and the new hash when a re-save is not the same by value (the planner,
-    2026-12-03): the stored row is Postgres's, as on the live store."""
+    2026-12-03): the stored row is Postgres's, as on the live store. Since plan 2 that can only be a day stored
+    incomplete."""
     from mca import jobs
     from mca.config import Settings
 
     s, res, day = _pg_saved_with_brief(pg_url, panel, plants)
     old = "sha256:" + "c" * 64
     with s.conn.cursor() as cur:
-        cur.execute("update briefs set data_pack = jsonb_set(data_pack, '{probe}', 'null'::jsonb, true), "
-                    "pack_hash = %s where date = %s", (old, day))
+        cur.execute("update briefs set data_pack = jsonb_set(jsonb_set(data_pack, '{probe}', 'null'::jsonb, true), "
+                    "'{completeness,complete}', 'false'::jsonb), pack_hash = %s where date = %s", (old, day))
     s.conn.commit()
     logs: list[str] = []
     jobs.finish(Settings(eodhd_key="x", fred_key="x", finnhub_key="x"), s, _complete(run_day(panel, plants.chip_crash)),
