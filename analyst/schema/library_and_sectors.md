@@ -1236,7 +1236,8 @@ reads them, and every forward entry has the policy regime.
 - **Operating rule.** Never run `library-versions --write` while a Daily close, or any job that writes first prints,
   is running or queued (`boards.FREEZE_RULE`, in the command's help). In Actions, daily.yml and manual.yml share the
   `daily-close` concurrency group, so they never overlap; a run from a terminal is not serialised with them. The
-  command refuses (exit 1) while a day saved complete in the last 40 minutes has no library board for its pack.
+  command refuses (exit 1) while a day saved in the last 40 minutes (complete or not: the next entry may recompute an
+  incomplete day complete) has no library board for its pack.
 - **`mca first-prints-freeze-check`** (manual.yml, read-only): for every stored version with a history, its CHECKED
   figures (a) on the rows its boundary admits, (b) on every row, (c) on complete data (the table plus what the fill
   would add from every saved pack, in memory), the rows (a) leaves out, and, for a version with no recorded count,

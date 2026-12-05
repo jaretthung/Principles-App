@@ -46,8 +46,9 @@ def _sessions(bars: pd.DataFrame, daily: pd.DataFrame, tickers: list[str]) -> di
     return out
 
 
-# A Daily close's job is limited to 30 minutes (daily.yml): a day saved complete this recently with no library board
-# for its pack may still be between its save and its boards step (library-versions --write refuses then).
+# A Daily close's job is limited to 30 minutes (daily.yml): a day saved this recently (complete or not: an incomplete
+# day may be recomputed complete by the next entry) with no library board for its pack may still be between its save
+# and its boards step (library-versions --write refuses then).
 NIGHTLY_MINUTES = 40
 
 
@@ -276,7 +277,6 @@ def created(t) -> pd.Timestamp | None:
     if t is None or (not isinstance(t, str) and pd.isna(t)):
         return None
     return _utc(t)
-
 
 
 def only_pack_names(meta: pd.DataFrame, industry: bool = False) -> pd.DataFrame:
@@ -1530,8 +1530,8 @@ class PgStore:
         return {k: set(pd.to_datetime(g["date"]).dt.normalize()) for k, g in df.groupby("event_key")}
 
     def nightly_unfinished(self, minutes: int = NIGHTLY_MINUTES) -> str | None:
-        """The latest day saved complete in the last `minutes` whose pack has no library board yet: a Daily close
-        that may be between its save and its boards step (which appends first prints), or None."""
+        """The latest day saved (complete or not) in the last `minutes` whose pack has no library board yet: a Daily
+        close that may be between its save and its boards step (which appends first prints), or None."""
         with self.conn.cursor() as cur:
             cur.execute("select b.date, b.updated_at from briefs b where b.pack_hash is not null "
                         "and b.updated_at > now() - make_interval(mins => %s) "
