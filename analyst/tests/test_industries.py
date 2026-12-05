@@ -194,6 +194,26 @@ def test_on_a_run_for_a_past_day_a_failed_fund_refetch_writes_none_of_its_rows(t
 
 
 @pytest.mark.usefixtures("fake_sources")
+def test_on_a_run_for_a_past_day_a_fund_refetch_is_recorded_only_after_its_rows_are_stored(tmp_path, world,
+                                                                                         monkeypatch):
+    """H0 (the reviewer's nit): a fund flagged basis_stale whose re-fetch works stays flagged if the one write of
+    the run's closes then fails, so the next run tries it again."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = world.dates[-4].date()
+    store.save_fund_refetch("XRT", world.dates[-5].date(), False, "history not re-fetched (down)")
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
+        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": ["XRT"] if d > day else []})})
+
+    def upsert(df):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(store, "upsert_prices", upsert)
+    with pytest.raises(OSError):
+        jobs.run_daily(s, store, day, None, log_fn=lambda *_: None)
+    assert "XRT" in store.stale_funds(day)
+
+
+@pytest.mark.usefixtures("fake_sources")
 def test_on_a_run_for_a_past_day_a_refetch_lacking_the_day_keeps_the_days_row(tmp_path, world, monkeypatch):
     """H0: the re-fetch replaces the run's rows only for the dates it has; the day's own row, fetched at the same
     basis, is still written when the history served lacks it."""

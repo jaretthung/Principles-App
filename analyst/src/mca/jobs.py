@@ -594,8 +594,6 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
             keep = keep[~(mine_t & pd.to_datetime(keep["date"]).isin(pd.to_datetime(h["date"])))]
             fetched.append(h)
             done.append(t)
-            if t in board_only:
-                _record_refetch(store, t, day, True, None, log_fn)
         except Exception as e:  # one of the 16 never raises out of the save (the reviewer)
             if t in rebased:
                 keep = keep[keep["ticker"] != t]   # its stored rows stay as they are
@@ -611,6 +609,10 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
             issues.append(f"{t} held back: history not re-fetched after a split or dividend")
             log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}; none of its rows written")
     store.upsert_prices(pd.concat([keep, *fetched], ignore_index=True))
+    # A fund's re-fetch is recorded only once its rows are stored, so it never leaves stale_funds unstored.
+    for t in done:
+        if t in board_only:
+            _record_refetch(store, t, day, True, None, log_fn)
     if done:
         log_fn(f"  re-fetched history after splits or dividends: {', '.join(done)}")
 
