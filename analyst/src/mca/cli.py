@@ -1415,11 +1415,30 @@ def cmd_boards(a, s) -> int:
 
 def cmd_library_versions(a, s) -> int:
     """library_versions rows not yet stored, each history frozen at `added`: the only path that writes a version
-    row (the nightly step never does). A forward entry that fails the freeze guard is refused and listed."""
+    row (the nightly step never does). A forward entry that fails the freeze guard is refused and listed. A --write
+    refused while a Daily close may be between its save and its boards step exits 1 (boards.FREEZE_RULE)."""
     from . import boards
 
-    boards.library_versions(_store(s), write=a.write)
+    try:
+        boards.library_versions(_store(s), write=a.write)
+    except boards.FreezeRefused as e:
+        print(f"::error::{e}")
+        return 1
     return 0
+
+
+def cmd_freeze_check(a, s) -> int:
+    """Read-only: whether each stored version's frozen history reproduces on the first prints its freeze read
+    (boards.freeze_check). Exits 1 on anything the planner must decide."""
+    from . import boards
+
+    return boards.freeze_check(_store(s))
+
+
+def _freeze_rule() -> str:
+    from .boards import FREEZE_RULE
+
+    return FREEZE_RULE.replace("%", "%%")
 
 
 def cmd_firstprints(a, s) -> int:
@@ -1880,9 +1899,14 @@ def main(argv: list[str] | None = None) -> int:
     bo.set_defaults(fn=cmd_boards)
     lv = sub.add_parser("library-versions", help="library_versions rows not yet stored, histories frozen at `added` "
                                                  "(a dry run unless --write; the only path that freezes; guard-checked; "
-                                                 "no provider calls)")
+                                                 "no provider calls). --write: " + _freeze_rule(),
+                        description="A dry run unless --write. --write: " + _freeze_rule())
     lv.add_argument("--write", action="store_true")
     lv.set_defaults(fn=cmd_library_versions)
+    fc = sub.add_parser("first-prints-freeze-check",
+                        help="read-only: does each frozen history reproduce on the first prints its freeze read, and "
+                             "on complete data? (exit 1: decide)")
+    fc.set_defaults(fn=cmd_freeze_check)
     fp = sub.add_parser("firstprints", help="backfill the library's first prints from ALFRED (a dry run unless "
                                             "--write; free FRED calls; stored ones are kept)")
     fp.add_argument("--write", action="store_true")

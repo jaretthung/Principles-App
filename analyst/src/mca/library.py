@@ -99,6 +99,15 @@ BASE_RATE_NOTE = ("Base rate: in the same sample as the hit rate, the share of d
 CHECK_OK = "ok"
 # The frozen panel's figures tonight's recomputation must match before its outcomes are shown.
 CHECKED = ("n", "hits", "hit_rate", "median", "p25", "p75", "first_case", "last_case")
+# A version's frozen history records how many first prints of each series it reads the freeze read (boards.
+# library_versions --write); not in CHECKED, and the page never reads it. A version without it gets no comparison.
+FIRST_PRINTS_READ = "first_prints_read"
+FIRST_PRINTS_DIFFER = "first prints read tonight differ from those read at the freeze"
+# A stored first print that landed on a day that is not a calendar release day for its event (ALFRED's vintage came
+# late) neither fires nor sizes a surprise condition (the planner, 2026-12-03, option (i)); each reason has its own key.
+LATE_PRINT = "late_first_print"
+LATE_PRINT_TEXT = "first print arrived after the release day"
+NO_CALENDAR = "release_calendar_missing"
 RATE_ROUNDING = 0.00005         # hit rates are stored to 4 dp
 LINK_VIAS = ("target", "condition")
 LINKS_NOTE = ("card_links ties a card to a principle only through the card's own ticker: the principle's target (via "
@@ -608,18 +617,59 @@ def _frozen_regimes(by: dict) -> tuple[dict, list[str]]:
     return out, bad
 
 
-def history_block(e: dict, row: dict | None, p: Panel, first_prints=None, labels=None) -> dict | None:
+def first_print_series(e: dict) -> list[str]:
+    """The first-print series a forward entry's history reads."""
+    return [s.partition(":")[2] for s in stored_series(e, regimes=False) if s.startswith("first_print:")]
+
+
+def first_prints_until(rows: list[dict], until) -> list[dict]:
+    """The stored first-print rows (store.first_print_rows) a freeze at `until` read: created at or before it. A row
+    with no created_at (a cache row stored before rows were stamped) counts as stored before every freeze."""
+    until = None if until is None else _created(until)
+    return [r for r in rows if until is None or r.get("created_at") is None or _created(r["created_at"]) <= until]
+
+
+def first_print_counts(rows: list[dict], sids: list[str]) -> dict[str, int]:
+    """How many rows of each of `sids` are in `rows`."""
+    return {sid: sum(r["series"] == sid for r in rows) for sid in sids}
+
+
+def _created(t) -> pd.Timestamp:
+    t = pd.Timestamp(t)
+    return t.tz_convert("UTC") if t.tzinfo else t.tz_localize("UTC")
+
+
+def _frames(rows: list[dict]) -> dict[str, pd.DataFrame]:
+    from .store import _first_print_frames
+
+    return _first_print_frames(rows)
+
+
+def history_block(e: dict, row: dict | None, p: Panel, first_prints=None, labels=None,
+                  first_print_rows: list[dict] | None = None) -> dict | None:
     """The frozen in-sample panel on tonight's board (sample "history"): its counts, rate and base rate copied from
     the stored version row, with intervals, the case outcomes and `check`. The outcomes come from recomputing the
     history as of `added` tonight; they are shown only if that recomputation gives the frozen figures (CHECKED).
-    None when the version has no stored history."""
+    None when the version has no stored history.
+
+    With `first_print_rows` (store.first_print_rows) and the version's created_at, the recomputation reads only the
+    first prints created at or before it, the table as the freeze read it (the planner, 2026-12-03): a first print
+    stored later never moves a frozen history. When the version records how many it read (FIRST_PRINTS_READ), a
+    count that differs tonight is a check message, never silent drift."""
     fh = (row or {}).get("history")
     if not fh:
         return None
+    counted = []
+    if first_print_rows is not None and (row or {}).get("created_at") is not None:
+        seen = first_prints_until(first_print_rows, row["created_at"])
+        first_prints = _frames(seen)
+        frozen = fh.get(FIRST_PRINTS_READ) or {}
+        tonight = first_print_counts(seen, sorted(frozen))
+        counted = [f"{sid} {tonight[sid]} vs {n}" for sid, n in sorted(frozen.items()) if tonight[sid] != n]
     out = {"sample": "history", "frozen_at": row.get("added") or pd.Timestamp(e["added"]).date().isoformat(),
            **{k: fh.get(k) for k in ("n", "hits", "hit_rate", "too_few", "base_n", "base_rate", "base_label")},
            **_bounds(fh.get("hits"), fh.get("n") or 0)}
-    problems = []
+    problems = [f"{FIRST_PRINTS_DIFFER}: {'; '.join(counted)}"] if counted else []
     dist = {"outcomes": None, "quantiles": None}
     try:
         tonight, got = _history_cases(e, p, first_prints, labels)
@@ -629,7 +679,7 @@ def history_block(e: dict, row: dict | None, p: Panel, first_prints=None, labels
         if any(tonight.get(k) != fh.get(k) for k in CHECKED):
             problems.append(f"history list differs from the frozen version (frozen: n {fh.get('n')}, hits "
                             f"{fh.get('hits')}; tonight: n {tonight['n']}, hits {tonight['hits']})")
-        else:
+        elif not counted:
             dist = got
     by, bad = _frozen_regimes(fh.get("by_regime") or {})
     if bad:
@@ -732,7 +782,8 @@ def board_note(e: dict, row: dict | None) -> dict:
 
 
 def entry_board(e: dict, entries: list[dict], p: Panel, reg: pd.DataFrame, first_prints=None, labels=None,
-                row: dict | None = None, live: dict | None = None, today_sizes: dict | None = None) -> dict:
+                row: dict | None = None, live: dict | None = None, today_sizes: dict | None = None,
+                first_print_rows: list[dict] | None = None, calendar: dict | None = None) -> dict:
     """Tonight's figures for one current entry; `error` holds a short reason if it could not be scored. `row` is the
     entry's stored version row (its frozen history), if any; `live` collects what card_links needs."""
     base = {"id": e["id"], "version": e["version"], "kind": e["kind"], **labels_of(e),
@@ -743,10 +794,10 @@ def entry_board(e: dict, entries: list[dict], p: Panel, reg: pd.DataFrame, first
             return base | {"reading": reading(e, p)}
         except ERRORS as err:
             return base | {"reading": None, "error": f"{type(err).__name__}: {err}"[:200]}
-    hist = history_block(e, row, p, first_prints, labels)
+    hist = history_block(e, row, p, first_prints, labels, first_print_rows)
     base |= {"history": hist, "funds": funds(e["test_spec"])}
     try:
-        out = base | _forward_board(e, p, reg, first_prints, labels, live, today_sizes)
+        out = base | _forward_board(e, p, reg, first_prints, labels, live, today_sizes, calendar)
     except ERRORS as err:
         out = base | {"since_added": None, "triggered_today": None, "due_today": None, "today_reading": None,
                       "last5": None, "open": None, "regime_today": None,
@@ -758,7 +809,7 @@ VIX_CHANGE = "feature:vix_chg_1d"   # today's VIX change (features.py), read acr
 
 
 def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels, live: dict | None = None,
-                   today_sizes: dict | None = None) -> dict:
+                   today_sizes: dict | None = None, calendar: dict | None = None) -> dict:
     spec = e["test_spec"]
     added = pd.Timestamp(e["added"])
     c = history_test.cases(p, spec, labels=labels, first_prints=first_prints)
@@ -793,7 +844,7 @@ def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels, l
             open_.append({"date": d.date().isoformat(), "closes": end.date().isoformat(),
                           "state": _state(False, end, last), "reason": _reason(c.panel, spec, end)})
     due = any(_end(c.panel, d, spec) == last for d in fired[-(spec["horizon"] + 1):])
-    today = [_today_condition(c, cond, last, first_prints, today_sizes) for cond in spec["conditions"]]
+    today = [_today_condition(c, cond, last, first_prints, today_sizes, calendar) for cond in spec["conditions"]]
     # Today's firing is judged on today's readings (a surprise sized as the pack sized it, the planner, 2026-12-03);
     # the case lists above stay on the stored first prints.
     fired_today = (all(r["value"] is not None and _meets(r["value"], cond["op"], cond["value"])
@@ -820,11 +871,13 @@ def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels, l
             "regime_today": {b: bucket_label(b, reg.at[last, b]) for b in e.get("regimes", [])}}
 
 
-def _today_condition(c: history_test.Cases, cond: dict, last: pd.Timestamp, first_prints, today_sizes) -> dict:
+def _today_condition(c: history_test.Cases, cond: dict, last: pd.Timestamp, first_prints, today_sizes,
+                     calendar: dict | None = None) -> dict:
     """One condition's reading at the last close. A surprise released today takes the pack's size (`today_sizes`:
     series -> the pack's surprises item) as `value`, with the stored first prints' reading as `board_value` and
     `sides_differ` when the two fall on opposite sides of the threshold; with no pack item it is the stored
-    reading (`source` says which)."""
+    reading (`source` says which). With `calendar` (board's), a stored first print that landed today from a day that
+    is not a calendar release day of its event has no value (late_print)."""
     s = c.res.series(cond["series"]).reindex(c.panel.dates)
     val = s.iloc[-1]
     own = None if pd.isna(val) else round(float(val), 6)
@@ -837,6 +890,10 @@ def _today_condition(c: history_test.Cases, cond: dict, last: pd.Timestamp, firs
         return out
     item = (today_sizes or {}).get(sid)
     if item is None:
+        late = late_print(sid, first_prints, c.panel.dates[-2] if len(c.panel.dates) > 1 else None, last, calendar)
+        if late is not None:
+            return out | {"value": None, "reason": late[1], "reason_key": late[0], "carried_from": None,
+                          "source": "stored first prints", "board_value": None, "sides_differ": False}
         return out | {"source": "stored first prints", "board_value": own, "sides_differ": False}
     v = item.get("size")
     v = None if v is None else float(v)
@@ -845,6 +902,30 @@ def _today_condition(c: history_test.Cases, cond: dict, last: pd.Timestamp, firs
                   "carried_from": None, "source": "pack", "board_value": own,
                   "sides_differ": bool(v is not None and own is not None
                                        and _meets(v, cond["op"], cond["value"]) != _meets(own, cond["op"], cond["value"]))}
+
+
+EVENT_OF = {sid: key for key, rels in surprises.RELEASES.items() for sid, *_ in rels}
+
+
+def late_print(sid: str, first_prints, prev: pd.Timestamp | None, last: pd.Timestamp,
+               calendar: dict | None) -> tuple[str, str] | None:
+    """(reason key, reason) when the stored first print that lands on `last` must not be read tonight: its release
+    day is not a calendar release day of its event (LATE_PRINT), or the calendar was not read or holds no dates for
+    the event (NO_CALENDAR: never fire on a print that cannot be checked). None when nothing lands today, the day is
+    a release day, or `calendar` is None (not checked: a board built without the calendar, as before).
+    `calendar`: {"days": {event_key: set of release days}} or {"error": the exception type}."""
+    if calendar is None or prev is None:
+        return None
+    day = _landed_today((first_prints or {}).get(sid), prev, last)
+    if day is None:
+        return None
+    event = EVENT_OF.get(sid)
+    days = (calendar.get("days") or {}).get(event)
+    if calendar.get("error") or not days:
+        why = (f"was not read tonight ({calendar['error']})" if calendar.get("error")
+               else f"holds no {release_name(event) if event else sid} dates")
+        return NO_CALENDAR, f"the release calendar {why}, so the first print released {day.date()} is not used"
+    return (LATE_PRINT, LATE_PRINT_TEXT) if pd.Timestamp(day).normalize() not in days else None
 
 
 def _landed_today(fp: pd.DataFrame | None, prev: pd.Timestamp, last: pd.Timestamp) -> pd.Timestamp | None:
@@ -1286,7 +1367,8 @@ def card_links(cards: list[dict] | None, rows: list[dict], live: dict, names: di
 def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labels=None,
           refused: dict[str, str] | None = None, stored: dict | None = None, cards: list[dict] | None = None,
           releases: list[str] | None = None, release_error: str | None = None,
-          today_sizes: dict | None = None, names: dict | None = None) -> dict:
+          today_sizes: dict | None = None, names: dict | None = None,
+          first_print_rows: list[dict] | None = None, calendar: dict | None = None) -> dict:
     """The library_board document for the panel's last close. `refused` (id -> reason) lists the entries the
     freeze guard kept out of library_versions tonight; each appears once in `missing`, with that reason. `stored`
     is the stored version rows ({(id, version): row}); `cards` the day's pack cards, for card_links; `releases` the
@@ -1295,12 +1377,15 @@ def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labe
     and found none, null could not look; a reading aid never costs the night its board (the planner, 2026-12-03).
     `today_sizes` (pack_sizes_today) is the day's pack's surprises items released at the last close, by series:
     today's reading of a surprise condition is the pack's size (TODAY_SIZE_NOTE). `names` is the day's pack's
-    display.names, for the cards' names in card_links."""
+    display.names, for the cards' names in card_links. `first_print_rows` (store.first_print_rows): each frozen
+    history is recomputed on the first prints its freeze read (history_block). `calendar` ({"days": {event_key: release
+    days}} or {"error": type}): a stored first print that lands on a day that is not its event's release day is not
+    read (late_print). Without them the board is as before."""
     cur = current(entries)
     reg = regimes(p)
     live: dict = {}
     rows = [entry_board(e, entries, p, reg, first_prints, labels, (stored or {}).get((e["id"], int(e["version"]))),
-                        live, today_sizes) for e in cur]
+                        live, today_sizes, first_print_rows, calendar) for e in cur]
     scored = [r for r in rows if r["kind"] == "forward" and r["error"] is None]
     linked = [r for r in rows if r["id"] not in (refused or {})]
     # Only the claims with a frozen history are tested (the planner, 2026-12-02): an entry in `refused` has none

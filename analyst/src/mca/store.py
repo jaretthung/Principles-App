@@ -46,6 +46,11 @@ def _sessions(bars: pd.DataFrame, daily: pd.DataFrame, tickers: list[str]) -> di
     return out
 
 
+# A Daily close's job is limited to 30 minutes (daily.yml): a day saved complete this recently with no library board
+# for its pack may still be between its save and its boards step (library-versions --write refuses then).
+NIGHTLY_MINUTES = 40
+
+
 class Store(Protocol):
     def upsert_instruments(self, df: pd.DataFrame) -> None: ...
     def upsert_prices(self, df: pd.DataFrame) -> None: ...
@@ -66,6 +71,7 @@ class Store(Protocol):
     def save_day(self, result, report_text: str) -> tuple[str | None, bool]: ...
     def has_day(self, day) -> bool: ...
     def day_status(self, day) -> str | None: ...
+    def saved_days(self) -> list: ...
     def load_pack(self, day) -> dict | None: ...
     def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
                    searched_urls=None, passages=None) -> dict: ...
@@ -82,12 +88,16 @@ class Store(Protocol):
     def save_retime(self, row: dict) -> bool: ...
     def has_library_tables(self) -> bool: ...
     def stored_library_versions(self) -> dict[tuple[str, int], dict]: ...
-    def save_library_version(self, row: dict) -> bool: ...
+    def save_library_version(self, row: dict, created_at=None) -> bool: ...
     def supersede_library_version(self, id_: str, version: int, by: int) -> bool: ...
     def save_board(self, table: str, row: dict) -> bool: ...
     def stored_board(self, table: str, day, pack_hash: str | None = None) -> dict | None: ...
     def stored_first_prints(self) -> dict[str, pd.DataFrame]: ...
+    def first_print_rows(self) -> list[dict]: ...
+    def first_prints_now(self) -> tuple[pd.Timestamp, list[dict]]: ...
     def save_first_prints(self, rows: list[dict]) -> int: ...
+    def release_days(self, event_keys: list[str]) -> dict[str, set]: ...
+    def nightly_unfinished(self, minutes: int = NIGHTLY_MINUTES) -> str | None: ...
     def month_spend(self, now=None) -> float: ...
     def stored_briefs(self) -> list[dict]: ...
     def has_case_table(self) -> bool: ...
@@ -258,6 +268,15 @@ def session_basis(prices: pd.DataFrame, day: pd.Timestamp) -> dict[str, dict]:
             log.warning("session basis: %s on %s has close %s and adjusted close %s; its factor is taken as 1.0",
                         t, day.date(), c, a)
     return {t: {day: float(c) / float(a)} for t, c, a in zip(d["ticker"][ok], close[ok], adj[ok])}
+
+
+def created(t) -> pd.Timestamp | None:
+    """A stored created_at as a UTC timestamp; None when the row has none (a cache row written before rows were
+    stamped, which counts as stored before every freeze)."""
+    if t is None or (not isinstance(t, str) and pd.isna(t)):
+        return None
+    return _utc(t)
+
 
 
 def only_pack_names(meta: pd.DataFrame, industry: bool = False) -> pd.DataFrame:
@@ -620,6 +639,10 @@ class CacheStore:
         """None if the day is not saved; else "complete" or "incomplete" (from the pack's completeness)."""
         return _status(self.load_pack(day))
 
+    def saved_days(self) -> list:
+        """Every day with a saved pack, oldest first."""
+        return sorted(pd.Timestamp(q.stem).date() for q in (self.root / "results").glob("????-??-??.json"))
+
     def load_pack(self, day) -> dict | None:
         """The day's saved data pack, or None."""
         p = self.root / "results" / f"{pd.Timestamp(day).date().isoformat()}.json"
@@ -778,12 +801,12 @@ class CacheStore:
     def stored_library_versions(self) -> dict[tuple[str, int], dict]:
         return {(r["id"], int(r["version"])): r for r in self._json("versions.json", [])}
 
-    def save_library_version(self, row: dict) -> bool:
+    def save_library_version(self, row: dict, created_at=None) -> bool:
         rows = self._json("versions.json", [])
         if any(r["id"] == row["id"] and int(r["version"]) == int(row["version"]) for r in rows):
             return False
         self._put("versions.json", [*rows, {**clean({c: row.get(c) for c in LIBRARY_VERSION_COLUMNS}),
-                                            "created_at": pd.Timestamp.now(tz="UTC").isoformat()}])
+                                            "created_at": _utc(created_at).isoformat()}])
         return True
 
     def supersede_library_version(self, id_: str, version: int, by: int) -> bool:
@@ -814,10 +837,20 @@ class CacheStore:
     def stored_first_prints(self) -> dict[str, pd.DataFrame]:
         return _first_print_frames(self._json("first_prints.json", []))
 
+    def first_print_rows(self) -> list[dict]:
+        """Every stored first print with its created_at (None on a row stored before rows were stamped)."""
+        return [{**r, "created_at": created(r.get("created_at"))} for r in self._json("first_prints.json", [])]
+
+    def first_prints_now(self) -> tuple[pd.Timestamp, list[dict]]:
+        """(now, the first prints stored at or before it): a freeze's boundary and what it reads."""
+        t = _utc(None)
+        return t, [r for r in self.first_print_rows() if r["created_at"] is None or r["created_at"] <= t]
+
     def save_first_prints(self, rows: list[dict]) -> int:
         got = self._json("first_prints.json", [])
         have = {(r["series"], r["release_date"]) for r in got}
         new = []
+        at = _utc(None).isoformat()
         for r in rows:
             k = (r["series"], pd.Timestamp(r["release_date"]).date().isoformat())
             if k in have:
@@ -825,10 +858,20 @@ class CacheStore:
             have.add(k)
             new.append({"series": r["series"], "release_date": k[1],
                         "period": pd.Timestamp(r["period"]).date().isoformat(), "value": float(r["value"]),
-                        "vintage_date": pd.Timestamp(r["vintage_date"]).date().isoformat()})
+                        "vintage_date": pd.Timestamp(r["vintage_date"]).date().isoformat(), "created_at": at})
         if new:
             self._put("first_prints.json", [*got, *new])
         return len(new)
+
+    def release_days(self, event_keys: list[str]) -> dict[str, set]:
+        """The calendar's dates for each of `event_keys` (an event with none is absent)."""
+        ev = self._read("events", ["id", *EVENT_COLS])
+        ev = ev[ev["event_key"].isin(event_keys)]
+        return {k: set(pd.to_datetime(g["date"]).dt.normalize()) for k, g in ev.groupby("event_key")}
+
+    def nightly_unfinished(self, minutes: int = NIGHTLY_MINUTES) -> str | None:
+        """A cache is one process's own: no nightly job writes to it alongside."""
+        return None
 
     def month_spend(self, now=None) -> float:
         """What the writer spent this UTC month, over every stored brief's usage."""
@@ -1111,6 +1154,12 @@ class PgStore:
             cur.execute("select 1 from briefs where date = %s", (pd.Timestamp(day).date(),))
             return cur.fetchone() is not None
 
+    def saved_days(self) -> list:
+        """Every day with a saved pack, oldest first."""
+        df = self._frame("select date from briefs where data_pack is not null order by date")
+        self.conn.commit()
+        return [pd.Timestamp(d).date() for d in df["date"]]
+
     def day_status(self, day) -> str | None:
         """None if no briefs row; else "complete" or "incomplete". The briefs row is committed last of the
         day's writes (save_day), so a row means the other tables were written before it."""
@@ -1392,14 +1441,16 @@ class PgStore:
         self.conn.commit()
         return {(r["id"], int(r["version"])): r for r in df.to_dict("records")}
 
-    def save_library_version(self, row: dict) -> bool:
-        """Insert one version, written once; False when (id, version) is already stored."""
+    def save_library_version(self, row: dict, created_at=None) -> bool:
+        """Insert one version, written once; False when (id, version) is already stored. `created_at` (a freeze's
+        boundary, library-versions --write) is stored as the row's created_at; else the column's default, now()."""
+        cols = [*LIBRARY_VERSION_COLUMNS, *(["created_at"] if created_at is not None else [])]
         vals = [json.dumps(clean(row.get(c)), default=str) if c in LIBRARY_VERSION_JSON and row.get(c) is not None
                 else row.get(c) for c in LIBRARY_VERSION_COLUMNS]
+        vals += [_utc(created_at).to_pydatetime()] if created_at is not None else []
         with self.conn.cursor() as cur:
-            cur.execute(f"insert into library_versions ({', '.join(LIBRARY_VERSION_COLUMNS)}) values "
-                        f"({', '.join(['%s'] * len(LIBRARY_VERSION_COLUMNS))}) on conflict (id, version) do nothing",
-                        vals)
+            cur.execute(f"insert into library_versions ({', '.join(cols)}) values "
+                        f"({', '.join(['%s'] * len(cols))}) on conflict (id, version) do nothing", vals)
             done = cur.rowcount == 1
         self.conn.commit()
         return done
@@ -1440,6 +1491,25 @@ class PgStore:
         self.conn.commit()
         return _first_print_frames(df.to_dict("records"))
 
+    def first_print_rows(self) -> list[dict]:
+        """Every stored first print with its created_at (the start of the transaction that inserted it)."""
+        df = self._frame(f"select {', '.join(FIRST_PRINT_COLUMNS)}, created_at from release_first_prints")
+        self.conn.commit()
+        return [{**r, "created_at": created(r["created_at"])} for r in df.to_dict("records")]
+
+    def first_prints_now(self) -> tuple[pd.Timestamp, list[dict]]:
+        """(T, the first prints with created_at <= T), T the database clock read in the same statement: a freeze's
+        boundary and exactly what it reads (the planner, 2026-12-03)."""
+        cols = ", ".join(f"f.{c}" for c in FIRST_PRINT_COLUMNS)
+        with self.conn.cursor() as cur:
+            cur.execute(f"with t as (select now() as t) select t.t, {cols}, f.created_at from t "
+                        "left join release_first_prints f on f.created_at <= t.t")
+            got = cur.fetchall()
+        self.conn.commit()
+        keys = [*FIRST_PRINT_COLUMNS, "created_at"]
+        rows = [dict(zip(keys, r[1:])) for r in got if r[1] is not None]
+        return _utc(got[0][0]), [{**r, "created_at": created(r["created_at"])} for r in rows]
+
     def save_first_prints(self, rows: list[dict]) -> int:
         """Insert first prints, written once: a stored (series, release_date) is kept. Returns rows written."""
         n = 0
@@ -1452,6 +1522,25 @@ class PgStore:
                 n += cur.rowcount
         self.conn.commit()
         return n
+
+    def release_days(self, event_keys: list[str]) -> dict[str, set]:
+        """The calendar's dates for each of `event_keys` (an event with none is absent)."""
+        df = self._frame("select event_key, date from calendar_events where event_key = any(%s)", (list(event_keys),))
+        self.conn.commit()
+        return {k: set(pd.to_datetime(g["date"]).dt.normalize()) for k, g in df.groupby("event_key")}
+
+    def nightly_unfinished(self, minutes: int = NIGHTLY_MINUTES) -> str | None:
+        """The latest day saved complete in the last `minutes` whose pack has no library board yet: a Daily close
+        that may be between its save and its boards step (which appends first prints), or None."""
+        with self.conn.cursor() as cur:
+            cur.execute("select b.date, b.updated_at from briefs b where b.pack_hash is not null "
+                        "and b.updated_at > now() - make_interval(mins => %s) "
+                        "and not exists (select 1 from library_board l where l.date = b.date "
+                        "and l.pack_hash = b.pack_hash) order by b.updated_at desc limit 1", (int(minutes),))
+            row = cur.fetchone()
+        self.conn.commit()
+        return None if row is None else (f"{row[0]} was saved at {_utc(row[1]).isoformat(timespec='seconds')} and "
+                                         "has no library board yet")
 
     def month_spend(self, now=None) -> float:
         """What the writer spent this UTC month: the cost of every usage entry that ran this month."""

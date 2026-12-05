@@ -511,7 +511,10 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
     as p25 and p75). Exactly one is non-null, unless `check` failed: then both are null;
   - `check`: "ok" when the history recomputed tonight as of `added` gives the frozen n, hits, hit_rate, median,
     p25, p75, first_case and last_case. Otherwise the reason, e.g. "history list differs from the frozen version
-    (frozen: n 41, hits 27; tonight: n 40, hits 26)";
+    (frozen: n 41, hits 27; tonight: n 40, hits 26)". The recomputation reads only the first prints created at or
+    before the version's `created_at` (the freeze's boundary, below); a version that records how many it read and
+    reads a different count tonight says "first prints read tonight differ from those read at the freeze: ICSA 913 vs
+    912", with `outcomes` and `quantiles` null;
   - `by_regime`: the frozen rows, each with `hits`, `ci50`, `ci95`. The frozen row stores no hits, so hits is
     round(hit_rate × n), kept only when it gives back the stored rate within its 4-dp rounding; otherwise hits and
     both bounds are null and `check` names the row. A reconstructed count is never off by one.
@@ -596,6 +599,14 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
     "boards <day> surprise <SID>: pack X, stored first prints Y, gap ±Z". A library/2 board written before this (no
     `today_size_note`, no `source` on its readings) was decided by the stored first prints: absent means "stored
     first prints".
+  - A stored first print that lands today from a day that is not a calendar release day of its event (ALFRED's
+    vintage came late) neither fires nor sizes its condition (the planner, 2026-12-03, option (i)): that
+    `today_reading` entry has `value` null, `board_value` null, `sides_differ` false, `reason` "first print arrived
+    after the release day" and `reason_key` "late_first_print". When the release calendar could not be read that
+    night, or holds no dates for the event, a landing print is not read either: `reason_key`
+    "release_calendar_missing", `reason` "the release calendar was not read tonight (OperationalError), so the first
+    print released 2026-12-03 is not used" (or "holds no jobless claims dates"). Match on `reason_key`, never the
+    text. `reason_key` is present only on those readings; every other reading is byte-for-byte as before.
   - Every `today_reading` row has `label`, its series in a reader's words (library.reading_label): "Core CPI, m/m
     surprise", "VIX, 1-day change", "USO, 20-session return", "VIX"; never the raw id, and two readings of one claim
     never share one. A board written before 2026-12-03 has no label.
@@ -1200,3 +1211,36 @@ reads them, and every forward entry has the policy regime.
   and T10YIE are already listed where a test reads them) gets the same "fewest values in a full year" line, counted
   to its own last value (DFEDTAR ended on 2008-12-15) and marked "(regime series: not gated)". It is printed only:
   the freeze guard checks regime series for depth and recency, not DAILY_MIN.
+
+## First prints: the nightly fill and the freeze boundary (P3, the planner, 2026-12-03)
+
+- **The fill.** After the day's own surprise items, the boards step appends the earlier releases the pack's page
+  history read (`display.surprise_history.series[*].releases`, the last 24 of each series released that day), at the
+  pack's 4-dp precision, through the same insert-only write (`on conflict (series, release_date) do nothing`; the
+  table's trigger refuses any update or delete). A release no run stored (a missed night, a failed read, a release on
+  a market holiday) is filled at the series' next release, before that night's board reads the table. No pack and no
+  hash changes. Every night logs three lines, zeros included:
+  "boards <day> first prints filled: N (SID date, …)",
+  "boards <day> first prints differing from stored: K (largest gap X at SID date, period P)" (a pack or history
+  value that differs at 4 dp from a stored row for the same series and period; a count only, nothing is
+  overwritten), and "boards <day> first prints filled on a non-calendar day: M (…)" (stored as is, vintage-dated like
+  every other row; "not checked (the release calendar was not read: <type>)" when the calendar read failed).
+- **The freeze boundary.** `library-versions --write` reads the first prints and the database clock T in one
+  statement (`with t as (select now() …) … where created_at <= t`), freezes on exactly those rows, and stores every
+  version row of the run with `created_at = T` (an explicit value; migration 1400 puts no constraint on the column
+  beyond its default, and nothing else reads it with another meaning). Each forward history that reads first
+  prints records how many of each series the freeze read, under `history.first_prints_read` (`{"CPILFESL": 191}`):
+  not in CHECKED, never read by the page, absent on the 2026-12-02 versions (absent: no comparison). The board
+  recomputes each frozen history on the rows created at or before its version's `created_at`; the since-added sample
+  and any new freeze read every row.
+- **Operating rule.** Never run `library-versions --write` while a Daily close, or any job that writes first prints,
+  is running or queued (`boards.FREEZE_RULE`, in the command's help). In Actions, daily.yml and manual.yml share the
+  `daily-close` concurrency group, so they never overlap; a run from a terminal is not serialised with them. The
+  command refuses (exit 1) while a day saved complete in the last 40 minutes has no library board for its pack.
+- **`mca first-prints-freeze-check`** (manual.yml, read-only): for every stored version with a history, its CHECKED
+  figures (a) on the rows its boundary admits, (b) on every row, (c) on complete data (the table plus what the fill
+  would add from every saved pack, in memory), the rows (a) leaves out, and, for a version with no recorded count,
+  the rows of its series created in the hour before its `created_at`. Each version ends with one line: "reproduces",
+  or its findings ("filter changes inputs", "complete data differs (re-freeze candidate)", "filter does not
+  reproduce the freeze", "N first print(s) created in the hour before the freeze: decide"). Exit 1 when (a) does not
+  give the frozen figures, a row is listed in that hour, or a recorded count differs.

@@ -145,6 +145,34 @@ def test_one_board_failing_does_not_stop_the_other(tmp_path, world, monkeypatch)
     assert any("industry board failed" in m for m in logged)
 
 
+@pytest.mark.usefixtures("fake_sources")
+def test_the_nightly_step_logs_the_three_first_print_lines_and_reads_the_calendar(tmp_path, world, monkeypatch):
+    """P3 (the planner, 2026-12-03): every night prints how many first prints were filled, how many differ from a
+    stored row (0 included) and how many filled ones are dated on a non-calendar day."""
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    logged: list = []
+    out = boards.run(s, store, day, logged.append, [])
+    lines = [x for x in logged if x.startswith(f"boards {day} first prints ")]
+    assert [x.split(":")[0] for x in lines] == [f"boards {day} first prints filled",
+                                                f"boards {day} first prints differing from stored",
+                                                f"boards {day} first prints filled on a non-calendar day"]
+    assert {"filled", "differing", "filled_off_calendar"} <= out.keys() and out["library_board"] is True
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_calendar_that_cannot_be_read_still_leaves_the_boards(tmp_path, world, monkeypatch):
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+
+    def boom(*a, **k):
+        raise OSError("calendar gone")
+
+    monkeypatch.setattr(store, "release_days", boom)
+    issues: list = []
+    out = boards.run(s, store, day, lambda *_: None, issues)
+    assert out["library_board"] is True and out["industry_board"] is True
+    assert "release calendar: OSError" in issues
+
+
 def _with_pack(store, change):
     """The store, with the day's pack read back changed by `change` (a copy; the stored pack is untouched)."""
     load = store.load_pack

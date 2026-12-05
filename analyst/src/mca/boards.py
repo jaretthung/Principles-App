@@ -1,12 +1,13 @@
 """The nightly boards step and the library's one-off tasks (analyst/schema/library_and_sectors.md, step v).
 
-Nightly, `mca boards --today DAY`, last of the work (after retime): for a day saved complete, the day's first
-prints are appended from the pack's own surprise table (no extra request), then the principles board and the
-industries board are each written once for (day, pack_hash). The nightly step never writes a library_versions row
-(the planner, 2026-12-02: a freeze is permanent, so it is a deliberate act; every version row is written by hand):
-it lists each forward entry not frozen yet in the board's `missing` as "history not frozen yet". Each part is
-isolated: one failing is logged and the others still run. Nothing here touches the pack, its hash, the brief or
-the save's exit status; no model is called.
+Nightly, `mca boards --today DAY`, last of the work (after retime): for a day saved complete, the day's first prints
+are appended from the pack's own surprise table (no extra request), and so are the earlier releases its page history
+read (display.surprise_history), which fills a release no run stored (a missed night, a failed read) insert-only,
+then the principles board and the industries board are each written once for (day, pack_hash). The nightly step never
+writes a library_versions row (the planner, 2026-12-02: a freeze is permanent, so it is a deliberate act; every
+version row is written by hand): it lists each forward entry not frozen yet in the board's `missing` as "history not
+frozen yet". Each part is isolated: one failing is logged and the others still run. Nothing here touches the pack,
+its hash, the brief or the save's exit status; no model is called.
 
 By hand, dispatched by the planner (manual.yml):
 - `industry-history [--write]`: the 16 industry funds' lookup rows and full price history (16 EODHD calls), and the
@@ -21,7 +22,12 @@ By hand, dispatched by the planner (manual.yml):
   first stored value are added; a stored value is never changed.
 - `library-versions [--write]`: the only path that writes a library_versions row. A forward entry's history is
   frozen (at its `added`) only if it passes the freeze guard (library.freeze_refusal: depth, recency and
-  completeness); the rest are refused and listed. The planner reads the dry run before any --write.
+  completeness); the rest are refused and listed. The planner reads the dry run before any --write. A --write reads
+  the first prints and the database clock T in one statement, reads only rows created at or before T, and stores
+  every version row of the run with created_at = T: the board recomputes each frozen history on exactly those rows.
+  Never run it while a Daily close or any job that writes first prints is running or queued (FREEZE_RULE).
+- `first-prints-freeze-check`: read-only; whether each stored version's history reproduces on the first prints its
+  freeze read, and on complete data (freeze_check). Exits 1 on anything the planner must decide.
 - `probe-industries --day D`: one bulk request; whether each fund has a row dated D. Writes nothing.
 """
 
@@ -52,6 +58,77 @@ def surprise_series(entries: list[dict] | None = None) -> list[str]:
             if c["series"].startswith("surprise:"):
                 out.append(c["series"].split(":", 1)[1])
     return sorted(set(out))
+
+
+def history_first_prints(pack: dict) -> list[dict]:
+    """The earlier releases the pack's page history read (display.surprise_history: the last HISTORY_N of each series
+    released that day, each first print as ALFRED published it on its own release day), as release_first_prints rows
+    at the pack's 4-dp precision."""
+    out = []
+    series = (((pack.get("display") or {}).get("surprise_history") or {}).get("series") or {})
+    for sid, h in sorted(series.items()):
+        for r in (h or {}).get("releases") or []:
+            if r.get("first_print") is None or not r.get("released") or not r.get("observed"):
+                continue
+            out.append({"series": sid, "release_date": r["released"], "period": r["observed"],
+                        "value": round(float(r["first_print"]), 4), "vintage_date": r["released"]})
+    return out
+
+
+def _day(d) -> str:
+    return pd.Timestamp(d).date().isoformat()
+
+
+def append_first_prints(store: Store, pack: dict, calendar: dict | None, log_fn=print, day=None) -> dict:
+    """The nightly write: the pack's own first prints (its surprise items), then the earlier releases its page history
+    read, insert-only (a stored (series, release_date) is kept; the table's trigger refuses any change). Logs three
+    lines every night: the rows filled, the pack values that differ from a stored row for the same period (a count;
+    nothing is overwritten), and the filled rows dated on a day that is not a calendar release day of their event
+    (stored as is, vintage-dated like every other row). `calendar`: {"days": {...}} or {"error": type}."""
+    tag = f"boards {day} " if day is not None else ""
+    before = store.first_print_rows()
+    have = {(r["series"], _day(r["release_date"])) for r in before}
+    by_period: dict = {}
+    for r in before:
+        by_period.setdefault((r["series"], _day(r["period"])), []).append(r)
+    today = pack_first_prints(pack)
+    own = {(r["series"], _day(r["release_date"])) for r in today}
+    hist = [r for r in history_first_prints(pack) if (r["series"], _day(r["release_date"])) not in own]
+    gaps = []
+    for r in today + hist:
+        for s in by_period.get((r["series"], _day(r["period"])), []):
+            gap = abs(round(float(s["value"]), 4) - round(float(r["value"]), 4))
+            if gap > 1e-9:
+                gaps.append((gap, r["series"], _day(r["release_date"]), _day(r["period"])))
+    written = store.save_first_prints(today)
+    fill, seen = [], set(have)
+    for r in hist:
+        k = (r["series"], _day(r["release_date"]))
+        if k not in seen:
+            seen.add(k)
+            fill.append(r)
+    filled = store.save_first_prints(fill) if fill else 0
+    names = [f"{r['series']} {_day(r['release_date'])}" for r in fill]
+    log_fn(f"{tag}first prints filled: {filled}" + (f" ({', '.join(names)})" if fill else ""))
+    if gaps:
+        g = max(gaps)
+        log_fn(f"{tag}first prints differing from stored: {len(gaps)} (largest gap {g[0]:g} at {g[1]} {g[2]}, "
+               f"period {g[3]})")
+    else:
+        log_fn(f"{tag}first prints differing from stored: 0")
+    off: list[str] | None = []
+    if fill and (calendar is None or calendar.get("error")):
+        off = None
+        why = (calendar or {}).get("error") or "not read"
+        log_fn(f"{tag}first prints filled on a non-calendar day: not checked (the release calendar was not read: "
+               f"{why})")
+    else:
+        days = (calendar or {}).get("days") or {}
+        off = [n for r, n in zip(fill, names)
+               if pd.Timestamp(r["release_date"]).normalize() not in days.get(library.EVENT_OF.get(r["series"]), set())]
+        log_fn(f"{tag}first prints filled on a non-calendar day: {len(off)}" + (f" ({', '.join(off)})" if off else ""))
+    return {"first_prints": written, "filled": filled, "differing": len(gaps),
+            "filled_off_calendar": None if off is None else len(off)}
 
 
 def pack_first_prints(pack: dict) -> list[dict]:
@@ -97,7 +174,12 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
             failed[name] = type(e).__name__
             return None
 
-    done["first_prints"] = part("first prints", lambda: store.save_first_prints(pack_first_prints(pack))) or 0
+    # The release calendar, once: the fill's third log line and the board's late-print check (library.late_print).
+    days = part("release calendar", lambda: store.release_days(sorted(set(library.EVENT_OF.values()))))
+    calendar = {"error": failed["release calendar"]} if days is None else {"days": days}
+    got = part("first prints", lambda: append_first_prints(store, pack, calendar, log_fn, day)) or {}
+    done |= {"first_prints": got.get("first_prints", 0), "filled": got.get("filled"),
+             "differing": got.get("differing"), "filled_off_calendar": got.get("filled_off_calendar")}
     panel = part("panel", lambda: store.load_panel(industry=True))
     if panel is None:
         return done
@@ -106,7 +188,9 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
         log_fn(f"boards {day}: the day is not in the stored prices; nothing written")
         return done | {"note": "day not in prices"}
 
-    fps = store.stored_first_prints()
+    # Each row with its created_at: a frozen history is recomputed on the rows its freeze read (history_block).
+    fp_rows = part("first prints read", store.first_print_rows)
+    fps = library._frames(fp_rows) if fp_rows is not None else store.stored_first_prints()
     refused: dict[str, str] = {}
     # Read only: no library_versions row is ever written here. A forward entry not frozen yet waits for the manual
     # library-versions --write and is listed in the board's missing.
@@ -135,7 +219,8 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
         today_sizes = part("surprise sizes", lambda: library.pack_sizes_today(pack, day)) or {}
         b = library.board(library.load(), panel.asof(asof), h, fps, refused=refused, stored=stored,
                           cards=pack.get("cards"), releases=releases, release_error=failed.get("release links"),
-                          today_sizes=today_sizes, names=(pack.get("display") or {}).get("names"))
+                          today_sizes=today_sizes, names=(pack.get("display") or {}).get("names"),
+                          first_print_rows=fp_rows, calendar=calendar)
         for line in part("surprise sizes", lambda: library.size_pairs(today_sizes, fps, asof)) or []:
             log_fn(f"boards {day} {line}")
         for name, key in (("card links", "card_links_error"), ("release links", "release_links_error")):
@@ -193,6 +278,14 @@ def _said(v) -> str:
 
 NOT_FROZEN = "history not frozen yet"
 NOT_READ = "frozen histories not read tonight"
+FREEZE_RULE = ("Never run library-versions --write while a Daily close, or any job that writes first prints (boards, "
+               "firstprints --write), is running or queued: a first print committed while the freeze reads would be "
+               "dated before the freeze without having been read by it. In Actions both run in the daily-close "
+               "concurrency group; a run from a terminal is not serialised with them.")
+
+
+class FreezeRefused(RuntimeError):
+    """library-versions --write refused: a Daily close may be between its save and its boards step."""
 
 
 def library_versions(store: Store, write: bool = False, log_fn=print, panel=None, fps=None,
@@ -204,7 +297,20 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
     nightly step, which also passes write=False) a forward entry not stored yet goes to `refused` as NOT_FROZEN,
     unchecked. A forward entry refused for its `added` date also logs its depth and recency findings. An entry whose
     version row cannot be computed goes to `refused` with that reason, and to `issues` if given; the others go on.
-    `stored` is the stored versions, if already read."""
+    `stored` is the stored versions, if already read.
+
+    With `write`, the first prints are read with the database clock T in one statement (store.first_prints_now), only
+    rows created at or before T, and every version row of the run is stored with created_at = T; each forward
+    history records how many first prints of each series it reads the freeze read (library.FIRST_PRINTS_READ). It
+    refuses (FreezeRefused) while a Daily close may be between its save and its boards step (FREEZE_RULE)."""
+    boundary, read = None, None
+    if write:
+        busy = store.nightly_unfinished()
+        if busy:
+            raise FreezeRefused(f"library-versions --write refused: {busy}, so a Daily close may still be appending "
+                                f"first prints. Run it once that night's boards step has finished. {FREEZE_RULE}")
+        boundary, read = store.first_prints_now()
+        fps = library._frames(read)
     entries = library.load()
     stored = stored if stored is not None else store.stored_library_versions()
     panel = panel if panel is not None else store.load_panel(industry=True)
@@ -235,11 +341,13 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
             if issues is not None:              # the nightly summary flags it (the planner, 2026-12-02)
                 issues.append(f"library version {e['id']}: {type(err).__name__}")
             continue
+        if read is not None and row["history"] is not None and (sids := library.first_print_series(e)):
+            row["history"][library.FIRST_PRINTS_READ] = library.first_print_counts(read, sids)
         new.append(row)
         h = row["history"]
         log_fn(f"  {e['id']} v{e['version']}: " + (f"n={h['n']}" if h else row["history_error"] or e["kind"]))
         if write:
-            store.save_library_version(row)
+            store.save_library_version(row, created_at=boundary)
     if write:
         keys = set(store.stored_library_versions())
         for (i, v) in sorted(keys):
@@ -252,8 +360,119 @@ def library_versions(store: Store, write: bool = False, log_fn=print, panel=None
         for line in library.daily_coverage(entries, panel):
             log_fn("    " + line)
     log_fn(f"library-versions: {len(new)} new version(s), {len(refused)} not frozen"
-           + ("" if write else " (dry run: nothing written)"))
+           + (f" (frozen at {boundary.isoformat()}, the database clock)" if write else " (dry run: nothing written)"))
     return new
+
+
+# ---------------------------------------------------------------- the freeze check (read-only)
+
+FREEZE_WINDOW = pd.Timedelta(hours=1)
+REPRODUCES = "reproduces"
+FILTER_CHANGES = "filter changes inputs"
+REFREEZE = "complete data differs (re-freeze candidate)"
+
+
+def _checked(e: dict, panel, fps) -> dict:
+    try:
+        tonight, _ = library._history_cases(e, panel, fps)
+    except library.ERRORS as err:
+        return {"error": f"{type(err).__name__}: {err}"[:200]}
+    return {k: tonight.get(k) for k in library.CHECKED}
+
+
+def _said_checked(c: dict) -> str:
+    return c["error"] if "error" in c else ", ".join(f"{k} {c[k]}" for k in library.CHECKED)
+
+
+def complete_first_prints(store: Store, rows: list[dict]) -> list[dict]:
+    """`rows` with what the nightly fill would add from every saved pack (its surprise items and page history),
+    insert-only, in memory: the complete data a re-freeze would read. Nothing is written."""
+    out, have = list(rows), {(r["series"], _day(r["release_date"])) for r in rows}
+    for d in store.saved_days():
+        pack = store.load_pack(d) or {}
+        for r in pack_first_prints(pack) + history_first_prints(pack):
+            k = (r["series"], _day(r["release_date"]))
+            if k not in have:
+                have.add(k)
+                out.append({**r, "created_at": None})
+    return out
+
+
+def freeze_check(store: Store, log_fn=print, panel=None) -> int:
+    """Read-only, by hand: for every stored version with a frozen history, recompute it (a) on the first prints
+    created at or before the version's created_at (what the board reads), (b) on every stored first print, and
+    (c) on complete data (complete_first_prints), and compare each with the frozen figures (library.CHECKED). Lists
+    the rows that (a) leaves out, and for a version frozen before the boundary existed (no FIRST_PRINTS_READ: the
+    2026-12-02 freezes, created_at = insert time) the rows of its series created in the hour before it, which a
+    concurrent write could have put there unread. Each version ends with one line: "reproduces", or what the planner
+    must decide. Returns 1 if (a) does not give the frozen figures, a row is listed in that hour, or a frozen count
+    differs; else 0."""
+    entries = {(e["id"], int(e["version"])): e for e in library.load()}
+    stored = store.stored_library_versions()
+    rows = store.first_print_rows()
+    panel = panel if panel is not None else store.load_panel(industry=True)
+    full = library._frames(rows)
+    complete = library._frames(complete_first_prints(store, rows))
+    failing, checked = 0, 0
+    for key in sorted(stored):
+        v = stored[key]
+        fh = v.get("history")
+        if not fh:
+            continue
+        name = f"{key[0]} v{key[1]}"
+        e = entries.get(key)
+        if e is None:
+            log_fn(f"{name}: not in library.toml: not checked")
+            continue
+        checked += 1
+        at = v.get("created_at")
+        sids = library.first_print_series(e)
+        seen = library.first_prints_until(rows, at)
+        frozen = {k: fh.get(k) for k in library.CHECKED}
+        a, b, c = (_checked(e, panel, library._frames(seen)), _checked(e, panel, full), _checked(e, panel, complete))
+        t = None if at is None else library._created(at)
+        log_fn(f"{name}: frozen at {t.isoformat() if t is not None else 'an unknown time'}; first prints read: "
+               f"{', '.join(sids) or 'none'}")
+        log_fn(f"  frozen:        {_said_checked(frozen)}")
+        log_fn(f"  (a) filtered:  {_said_checked(a)}")
+        log_fn(f"  (b) all rows:  {_said_checked(b)}")
+        log_fn(f"  (c) complete:  {_said_checked(c)}")
+        mine = [r for r in rows if r["series"] in sids]
+        later = [r for r in mine if t is not None and r.get("created_at") is not None
+                 and library._created(r["created_at"]) > t]
+        for r in later:
+            log_fn(f"    left out by the filter: {r['series']} {_day(r['release_date'])} created "
+                   f"{library._created(r['created_at']).isoformat()}")
+        tags, bad = [], False
+        if a != frozen:
+            tags.append("filter does not reproduce the freeze" if a != b else
+                        "does not reproduce the freeze, with or without the filter")
+            bad = True
+        counts = fh.get(library.FIRST_PRINTS_READ)
+        if counts:
+            now = library.first_print_counts(seen, sorted(counts))
+            off = [f"{s} {now[s]} vs {n}" for s, n in sorted(counts.items()) if now[s] != n]
+            if off:
+                tags.append(f"{library.FIRST_PRINTS_DIFFER}: {'; '.join(off)}")
+                bad = True
+        elif t is not None:
+            window = [r for r in mine if r.get("created_at") is not None
+                      and t - FREEZE_WINDOW < library._created(r["created_at"]) <= t]
+            for r in window:
+                log_fn(f"    created in the hour before the freeze: {r['series']} {_day(r['release_date'])} created "
+                       f"{library._created(r['created_at']).isoformat()}")
+            if window:
+                tags.append(f"{len(window)} first print(s) created in the hour before the freeze: decide")
+                bad = True
+        if later:
+            tags.append(FILTER_CHANGES)
+        if c != frozen:
+            tags.append(REFREEZE)
+        failing += bad
+        log_fn(f"{name}: {'; '.join(tags) or REPRODUCES}")
+    log_fn(f"first-prints-freeze-check: {checked} frozen histories checked, {failing} to decide (exit "
+           f"{1 if failing else 0}); nothing written")
+    return 1 if failing else 0
 
 
 def history_preview(e: dict, panel, fps) -> str:
