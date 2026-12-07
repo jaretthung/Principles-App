@@ -160,6 +160,21 @@ def test_a_note_or_display_only_version_keeping_added_is_accepted(tmp_path, what
     assert [x["version"] for x in got] == [1, 2] and got[0]["added"] == got[1]["added"]
 
 
+@pytest.mark.parametrize("what", ["statement", "conditions"])
+def test_a_new_version_that_changes_the_claim_with_the_same_added_refuses_the_file(tmp_path, what):
+    """The reviewer's F2 (plan 5): versions sharing an `added` define one claim, so a stored day's principles
+    (principles_as_of: the lowest of them) and the board (current: the highest) never read two definitions. Input: a
+    v2 with v1's added and a stricter condition value, or a reworded statement."""
+    if what == "statement":
+        e, path = _v2(tmp_path, "cpi_hot_2y_up", statement=lambda e: e["statement"] + " Reworded.")
+    else:
+        e, path = _v2(tmp_path, "cpi_hot_2y_up", test_spec=lambda e: {
+            **e["test_spec"], "conditions": [{**c, "value": 1.5} for c in e["test_spec"]["conditions"]]})
+    with pytest.raises(library.LibraryError, match=f"{e['id']} v2: it changes what defines the claim or its test "
+                                                   r"from v1, so it needs a later added"):
+        library.load(path)
+
+
 def test_a_new_version_that_changes_the_claim_may_move_added(tmp_path):
     import datetime as dt
     import tomllib

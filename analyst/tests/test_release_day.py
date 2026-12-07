@@ -218,6 +218,55 @@ def test_a_re_analysis_after_a_library_edit_writes_nothing_new_end_to_end(tmp_pa
     assert not any("principles" in x for x in store.load_pack(day)["event_explainers"]["items"])
 
 
+def test_a_day_saved_incomplete_computes_its_principles_again_when_it_is_recomputed_complete(
+        tmp_path, fake_sources, panel, monkeypatch):  # noqa: F811
+    """The reviewer's F1: an incomplete save is not the day's first build. The first schedule entry saves the CPI day
+    incomplete (corporate actions failed) with core CPI's ALFRED read failing, so its size is null and no principle
+    fires. The next entry recomputes it complete with the read working: the principles are computed again, and
+    `fired` is library.fires on the pack's own sizes, as that night's board reads it
+    (test_the_packs_fired_is_the_boards_release_links_fired_on_the_same_night). Patched: corporate_actions and
+    surprises.alfred_fetch stand in for the two sources failing and then answering; library.load stands in for a
+    library added before the synthetic panel's days."""
+    from mca.data import eodhd
+    from mca.data.http import SourceError
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
+    entries = _early(library.load())
+    monkeypatch.setattr(library, "load", lambda *a, **k: entries)
+    hot = _hot_cpi(pd.Timestamp(day))
+
+    def fetch(fail):
+        def alfred_fetch(key, years=surprises.YEARS):
+            def get(sid, d):
+                if sid == "CPILFESL" and fail:
+                    raise SourceError("ALFRED: 503")
+                return hot.get(sid, [])
+            return get
+        return alfred_fetch
+
+    ok_actions = eodhd.corporate_actions
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda *a, **k: (_ for _ in ()).throw(SourceError("EODHD: 503")))
+    monkeypatch.setattr(surprises, "alfred_fetch", fetch(True))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None, skip_if_saved=True) == 0
+    first = store.load_pack(day)
+    assert store.day_status(day) == "incomplete"
+    cpi = next(x for x in first["event_explainers"]["items"] if x.get("event_key") == "CPI")
+    assert not any(p.get("fired") for p in cpi.get("principles") or [])
+
+    monkeypatch.setattr(eodhd, "corporate_actions", ok_actions)
+    monkeypatch.setattr(surprises, "alfred_fetch", fetch(False))
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None, skip_if_saved=True) == 0
+    assert store.day_status(day) == "complete"
+    pack = store.load_pack(day)
+    cpi = next(x for x in pack["event_explainers"]["items"] if x.get("event_key") == "CPI")
+    assert cpi["principles"] == library.release_principles(entries, pack["surprises"], day, "CPI")
+    assert {p["id"] for p in cpi["principles"] if p["fired"]} == {"cpi_hot_2y_up", "cpi_hot_spx_down"}
+    # this world's day has cards: its model brief covers the release, so the release-day trigger stays empty
+    assert pack["cards"] and release_day.release_day_trigger(pack) == []
+
+
 def test_a_pre_plan_5_pack_never_fires_the_principle_rule(day_results, panel):
     pack = _cpi_pack(day_results, panel)
     for x in pack["event_explainers"]["items"]:
@@ -270,6 +319,24 @@ def test_the_template_names_each_release_with_stored_facts_only(day_results, pan
         else:
             assert text.endswith(f"its surprise is not sized: {it['size_reason']}")
     assert validate(d, pack)["ok"]
+
+
+@pytest.mark.parametrize(("size", "at"), [(0.004, True), (-0.004, True), (0.0, True), (0.006, False),
+                                          (-0.006, False)])
+def test_a_size_that_prints_as_0_00_reads_at_the_stand_in(day_results, panel, size, at):
+    """The standing sign and zero rule (the planner, 18:19Z, the reviewer's nit 1): the words follow the figure at the
+    precision it prints with, so a size that prints as 0.00 reads "at the stand-in", and one that prints as 0.01
+    gives the size. The stored size is set on the pack: it is the input the fact reads."""
+    pack = copy.deepcopy(_cpi_pack(day_results, panel))
+    i = next(i for i, it in facts.released_today(pack) if it["series"] == "CPILFESL")
+    pack["surprises"]["items"][i]["size"] = size
+    text = facts.resolve("pack.surprise.CPILFESL", pack).text
+    if at:
+        assert text.endswith(", at the stand-in") and "typical" not in text
+    else:
+        # the figure prints with a true minus sign (U+2212)
+        assert "against a stand-in of" in text and text.endswith(
+            f"a surprise of {size:.2f} typical surprises".replace("-", "\u2212"))
 
 
 def test_a_day_with_no_release_is_byte_identical_with_the_switch_on_or_off(tmp_path, day_results):

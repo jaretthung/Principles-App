@@ -1509,8 +1509,10 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
         panel = store.load_panel(intraday_day=day)
     if prov.get("values"):
         panel = with_provisional_news(panel, prov)
-    # A day already stored keeps the release principles it was saved with (plan 5): they are written once.
+    # A day already stored complete keeps the release principles it was saved with (plan 5): they are written once.
+    # An incomplete save is not the first build (the reviewer's F1): the next entry recomputes it, principles too.
     stored = store.load_pack(day) if hasattr(store, "load_pack") else None
+    stored = stored if ((stored or {}).get("completeness") or {}).get("complete") else None
     res = run_day(panel, day, s, with_relationships=True, held_back=held_back, rebased=rebased, stored_pack=stored)
     if prov.get("values"):
         res.news = mark_provisional(res.news, prov)

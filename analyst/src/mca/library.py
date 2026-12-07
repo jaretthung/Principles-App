@@ -217,7 +217,10 @@ DEFINITION = ("kind", "theme", "statement", "fails_when", "test_spec", "regimes"
 def _method_versions_keep_added(entries: list[dict]) -> None:
     """A version that changes nothing that defines the claim or its test (every DEFINITION field equal to the version
     before it: a change of method, of the note or of the display) keeps that version's `added`, so it can never move
-    the in-sample cutoff without a reviewed change to the claim."""
+    the in-sample cutoff without a reviewed change to the claim. Conversely, a version that changes what defines the
+    claim or its test takes a later `added` than the version before it (the reviewer's F2, plan 5): versions sharing
+    an `added` then define one claim, so the pack's principles_as_of (the lowest of them) and the board's current
+    (the highest) read the same statement and conditions."""
     by_id: dict[str, list[dict]] = {}
     for e in entries:
         by_id.setdefault(e["id"], []).append(e)
@@ -230,6 +233,11 @@ def _method_versions_keep_added(entries: list[dict]) -> None:
                     f"method, the note or the display differ from v{a['version']}), so it keeps v{a['version']}'s "
                     f"added ({a['added']}); added {b['added']} would move the in-sample cutoff without a change to the "
                     f"claim")
+            if a["added"] == b["added"] and any(a.get(k) != b.get(k) for k in DEFINITION):
+                raise LibraryError(
+                    f"{b['id']} v{b['version']}: it changes what defines the claim or its test from v{a['version']}, "
+                    f"so it needs a later added than v{a['version']}'s ({a['added']}); the same added would let a "
+                    f"stored day and the board read two definitions")
 
 
 def current(entries: list[dict]) -> list[dict]:
@@ -370,9 +378,10 @@ def fires(spec: dict, readings: list[dict], day) -> bool:
 def principles_as_of(entries: list[dict], day) -> list[dict]:
     """The forward principles in force on `day`, one per id, in file order: of the versions added on or before `day`,
     those with the latest `added`, and of them the lowest version (the one that set that definition: a later version
-    with the same `added` changes only the method, the note or the display, _method_versions_keep_added). A version
-    added after `day`, or a later method version, never changes what a stored day lists (the reviewer, 2026-12-07:
-    otherwise a new or reworded principle would make plan 2 refuse every re-analysis of the days it touches)."""
+    with the same `added` changes only the method, the note or the display: library.load refuses any other, in
+    _method_versions_keep_added). A version added after `day`, or a later method version, never changes what a stored
+    day lists (the reviewer, 2026-12-07: otherwise a new or reworded principle would make plan 2 refuse every
+    re-analysis of the days it touches)."""
     d = pd.Timestamp(day).normalize()
     best: dict[str, dict] = {}
     for e in entries:

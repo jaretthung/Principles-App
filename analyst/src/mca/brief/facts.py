@@ -1017,7 +1017,7 @@ def _release_builders(pack: dict) -> dict[str, Callable[[Reader], tuple[str, fro
             unit = it.get("units")
             first = _value(r.get(it, base, "first_print", "num2"), unit)
             size = r.get(it, base, "size", "num2")
-            if size == 0:
+            if round(abs(size), 2) == 0:   # words follow the figure at the precision it prints with: 0.00 is "at"
                 return f"{name} was released today; its first print was {first}, at the stand-in", frozenset()
             proxy = _value(r.get(it, base, "proxy", "num2"), unit)
             return (f"{name} was released today; its first print was {first} against a stand-in of {proxy}, a "
