@@ -303,6 +303,22 @@ def test_the_principle_rule_fires_on_a_principles_whole_condition(day_results, p
         {"event_key": "CPI", "rule": "principle", "principles_fired": ["cpi_hot_2y_up", "cpi_hot_spx_down"]}]
 
 
+def test_a_release_no_principle_in_force_tests_has_no_principles_key(day_results, panel):
+    """The third state (the planner, 17:44Z): in force and fired -> `fired: true`; in force and not fired ->
+    `fired: false`; not in force -> no key, never an empty list. The library as stored is added 2026-12-02, after
+    the synthetic day, so nothing is in force: the item has no key and the pack's bytes are those of a pack built
+    without principles at all."""
+    q = _quiet(day_results)
+    rows = _hot_cpi(q.date)
+    pack = _release(day_results, panel, rows, ["CPI"], entries=library.load()).data_pack()
+    ex = next(x for x in pack["event_explainers"]["items"] if x["event_key"] == "CPI")
+    assert "principles" not in ex
+    assert "principles_error" not in pack["event_explainers"]
+    bare = _release(day_results, panel, rows, ["CPI"]).data_pack()
+    assert json.dumps(pack, sort_keys=True, default=str) == json.dumps(bare, sort_keys=True, default=str)
+    assert [e["rule"] for e in release_day.release_day_trigger(pack)] == ["size"]
+
+
 def test_the_size_rule_a_weak_payrolls_day_with_principles_not_met(day_results, panel):
     q = _quiet(day_results)
     pack = _release(day_results, panel, _weak_jobs(q.date), ["JOBS"], entries=_early(library.load())).data_pack()

@@ -454,8 +454,10 @@ def carry_principles(section: dict, carried: dict) -> None:
 
 def add_release_principles(section: dict, surprises: dict | None, day, entries: list[dict] | None = None) -> None:
     """Each release explainer that passed gets `principles` (library.release_principles: the principles in force on
-    `day` that its release tests, statement word for word, `fired` from library.fires on the pack's own sizes). If the
-    library cannot be read, each gets null and the section `principles_error` (a key); the explainers are kept."""
+    `day` that its release tests, statement word for word, `fired` from library.fires on the pack's own sizes). An
+    item no principle in force tests gets no key, never an empty list, so such a day keeps the bytes it had before
+    plan 5 (the planner, 17:44Z). If the library cannot be read, each gets null and the section `principles_error`
+    (a key); the explainers are kept."""
     items = [i for i in section.get("items") or [] if i.get("kind") == "release" and i.get("status") == "pass"]
     if not items:
         return
@@ -469,7 +471,8 @@ def add_release_principles(section: dict, surprises: dict | None, day, entries: 
         section["principles_error"] = PRINCIPLES_NOT_READ
         return
     for i in items:
-        i["principles"] = found[i["id"]]
+        if found[i["id"]]:
+            i["principles"] = found[i["id"]]
 
 
 def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False,
