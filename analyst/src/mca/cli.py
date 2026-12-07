@@ -17,7 +17,7 @@ from . import config, jobs
 from .pipeline import run_day
 from .report import render
 from .stats import history_test
-from .stats.types import clean
+from .stats.types import CHECK_LABELS, clean
 from .store import CacheStore, open_store
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -334,6 +334,55 @@ def _offending(draft: dict, e: dict) -> str | None:
     sents = [x for x in re.split(r"(?<=[.!?])\s+", text.strip()) if x]
     hit = next((x for x in sents if word and word.group(1).lower() in x.lower()), None)
     return (hit or text)[:300]
+
+
+def cmd_chance(a, s) -> int:
+    """Read-only: for each date, the stored pack's flags against chance, as the night's report printed them (the
+    header line and the CHECKS RUN table). With --recompute, each day is also scored again on the store as it is
+    now (the names the night held back held back again; no model call) and, per check, the tests whose history is
+    too short to flag are counted with the number they add to the expected count. Writes nothing in either mode;
+    a date with no stored pack says so. Exit 1 if any had none."""
+    from .report import chance_header, checks_run
+
+    store, missing = _store(s), 0
+    panel = store.load_panel() if a.recompute else None
+    for day in a.dates:
+        pack = store.load_pack(day)
+        ch = (pack or {}).get("chance")
+        if not ch:
+            print(f"\n=== {day}: no stored data pack" if pack is None else f"\n=== {day}: the stored pack has no chance")
+            missing += 1
+            continue
+        print(f"\n=== {day}")
+        print(chance_header(ch))
+        print("\n".join(checks_run(ch)) if ch.get("by_check") else "(the stored pack has no CHECKS RUN table)")
+        if panel is not None:
+            print("\n".join(_recomputed(panel, pd.Timestamp(day), pack, ch, s)))
+    return 1 if missing else 0
+
+
+def _recomputed(panel, day: pd.Timestamp, pack: dict, ch: dict, s) -> list[str]:
+    """`chance --recompute` for one day: the day scored again on today's store beside the stored totals, and per
+    check the tests that cannot flag (fewer past values than the percentile test trusts: checks.py's
+    short_history) with their share of the expected count."""
+    from .report import _table, num
+
+    if day not in panel.dates:
+        return [f"not recomputed: today's store has no closes for {day.date()}"]
+    res = run_day(panel, day, s, held_back=jobs.stored_held_back(pack))
+    c = res.chance
+    rows, short_t, short_e = [], 0, 0.0
+    for k, v in c.by_check.items():
+        short = [r for r in res.results if r.check == k and r.detail.get("short_history")]
+        e = sum(r.alpha for r in short)
+        short_t, short_e = short_t + len(short), short_e + e
+        rows.append([CHECK_LABELS.get(k, k), str(v["tests"]), str(v["flags"]), num(v["expected"]), str(len(short)),
+                     num(e)])
+    head = (f"RECOMPUTED ON TODAY'S STORE: {c.flags} flags, {c.expected:.1f} expected ({c.tests} tests); "
+            f"stored: {ch['flags']} flags, {ch['expected']:.1f} expected ({ch['tests']} tests). "
+            f"Tests that cannot flag (short history): {short_t}, adding {short_e:.1f} to the expected count.")
+    return [head] + ["  " + x for x in _table(rows, ["check", "tests", "flags", "expected", "cannot flag",
+                                                     "their expected"])]
 
 
 def cmd_revalidate(a, s) -> int:
@@ -1477,8 +1526,9 @@ def cmd_history_test(a, s):
 
 
 def cmd_sectors(a, s):
+    """Rebuild the lookup table; with --dry-run, print what the rebuild would change and write nothing."""
     try:
-        jobs.save_instruments(_store(s), jobs.build_instruments())
+        (jobs.preview_instruments if a.dry_run else jobs.save_instruments)(_store(s), jobs.build_instruments())
     except jobs.MembershipError as e:
         print(f"sectors: {e}")
         return 1
@@ -1588,6 +1638,16 @@ def main(argv: list[str] | None = None) -> int:
                                            "current validator (no model call, writes nothing)")
     rv.add_argument("dates", nargs="+")
     rv.set_defaults(fn=cmd_revalidate)
+    ce = sub.add_parser("chance", help="read-only: each stored pack's flags against chance and its CHECKS RUN "
+                                       "table, as the night's report printed them (writes nothing)")
+    ce.add_argument("dates", nargs="+")
+    ce.add_argument("--recompute", action="store_true",
+                    help="also score each day again on the store as it is now (read-only, no model call) and count, "
+                         "per check, the tests whose history is too short to flag and their expected. The recomputed "
+                         "totals can differ from the stored ones with nothing wrong: the store has changed since that "
+                         "night (a close stored later for a name held back with no close, re-fetched history), and "
+                         "the day is rebuilt on today's store, not on that night's")
+    ce.set_defaults(fn=cmd_chance)
     wr = sub.add_parser("write", help="the Phase 2 writer: --dry-run builds the two requests and estimates "
                                       "the cost (sends nothing); --send runs one day's calls (paid)")
     wr.add_argument("dates", nargs="+")
@@ -1737,6 +1797,8 @@ def main(argv: list[str] | None = None) -> int:
     h.set_defaults(fn=cmd_history_test)
 
     sc = sub.add_parser("sectors", help="rebuild the sector and index-weight lookup table")
+    sc.add_argument("--dry-run", action="store_true",
+                    help="print the flag changes, every sector or industry change and the weight changes; write nothing")
     sc.set_defaults(fn=cmd_sectors)
 
     di = sub.add_parser("db-init", help="create the tables in DATABASE_URL (or use the Supabase CLI)")

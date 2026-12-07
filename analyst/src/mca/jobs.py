@@ -102,6 +102,13 @@ def save_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> None:
     otherwise every stored flag is kept. A rebuild that would unflag more than MAX_UNFLAG names raises
     MembershipError and writes nothing. Every flag change is logged, both ways. Rows are never deleted.
     """
+    new, _, _ = plan_instruments(store, meta, log_fn)
+    store.upsert_instruments(new)
+
+
+def plan_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> tuple[pd.DataFrame, list[str], list[str]]:
+    """save_instruments without the write: (the rows it upserts, the members it unflags, the names it flags).
+    Logs the same lines and raises the same MembershipError. Reads the store only."""
     old = store.instruments()
     was = (old["is_sp500"].fillna(False).astype(bool) if not old.empty and "is_sp500" in old.columns
            else pd.Series(dtype=bool))
@@ -132,7 +139,52 @@ def save_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> None:
         log_fn(f"  no longer S&P 500 members, unflagged: {', '.join(off)}")
     if on and not was.empty:
         log_fn(f"  new S&P 500 members, flagged: {', '.join(on)}")
-    store.upsert_instruments(new)
+    return new, off, on
+
+
+RECLASS_COLS = ("sector", "industry")   # a change moves the sector table and the industries board
+WEIGHT_SHOWN = 5
+
+
+def preview_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> dict:
+    """`mca sectors --dry-run`: what a rebuild would change, written nowhere. The flag lines are save_instruments'
+    own; then every stored row whose sector or industry would change (old -> new), and the count of index-weight
+    changes with the largest few. A value the rebuild leaves empty keeps the stored one (upsert_instruments), so
+    it is not a change. Raises MembershipError as the write would."""
+    new, off, on = plan_instruments(store, meta, log_fn)
+    old = store.instruments(industry=True)
+    both = new.index.intersection(old.index)
+
+    def changed(c: str) -> pd.Index:
+        if c not in new.columns or c not in old.columns:
+            return pd.Index([])
+        a, b = old.loc[both, c], new.loc[both, c]
+        if c == "index_weight":
+            a, b = pd.to_numeric(a, errors="coerce"), pd.to_numeric(b, errors="coerce")
+        return both[b.notna().to_numpy() & (a.isna() | (a != b)).to_numpy()]
+
+    def show(v) -> str:
+        return "(none)" if pd.isna(v) else str(v)
+
+    reclass = []
+    for c in RECLASS_COLS:
+        for t in sorted(changed(c)):
+            reclass.append((t, c, old.at[t, c], new.at[t, c]))
+            log_fn(f"  {t} {c}: {show(old.at[t, c])} -> {show(new.at[t, c])}")
+    if not reclass:
+        log_fn("  no stored sector or industry would change")
+    moved = changed("index_weight")
+    w_old = pd.to_numeric(old.loc[moved, "index_weight"], errors="coerce") if len(moved) else pd.Series(dtype=float)
+    w_new = pd.to_numeric(new.loc[moved, "index_weight"], errors="coerce") if len(moved) else pd.Series(dtype=float)
+    delta = (w_new - w_old.fillna(0)).abs().sort_values(ascending=False, kind="stable")
+    log_fn(f"  index weights that would change: {len(moved)}" + (", largest:" if len(moved) else ""))
+    for t in delta.index[:WEIGHT_SHOWN]:
+        before = "(none)" if pd.isna(w_old[t]) else f"{w_old[t]:.4%}"
+        log_fn(f"    {t}: {before} -> {w_new[t]:.4%}")
+    added = sorted(new.index.difference(old.index))
+    log_fn(f"  rows that would be added: {len(added)}" + (f": {', '.join(added)}" if added else ""))
+    log_fn("dry run: nothing written")
+    return {"off": off, "on": on, "reclassified": reclass, "weights_changed": len(moved), "added": added}
 
 
 # ---------------------------------------------------------------- bootstrap
