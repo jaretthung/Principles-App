@@ -54,6 +54,13 @@
 //   An account that isn't the owner or an invited reader reads no rows, and
 //   only the owner records calls, as the policies of 1200 and 0300 do.
 //
+// Guest sign-in (a password, for one shared account on the invite list):
+//
+//   POST /auth/v1/token?grant_type=password  guest@example.com with
+//                          GUEST_PASSWORD signs in as an invited reader;
+//                          "slow down" is rate limited; anything else, or any
+//                          other address, is invalid_credentials.
+//
 // Error bodies follow Supabase Auth's shape ({ error_code, msg }).
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
@@ -90,6 +97,9 @@ const GOOGLE_ACCOUNTS = {
   stranger: account(3, "stranger@example.com", "none", "google"),
   flaky: account(4, "flaky@example.com", "fails", "google"),
 };
+// The shared guest account: on the invite list, so my_access() answers "reader".
+const GUEST = account(5, "guest@example.com", "reader", "email");
+const GUEST_PASSWORD = "  correct horse battery  ";
 const ALLOWED_REDIRECTS = (process.env.MOCK_ALLOWED_REDIRECTS ?? "http://localhost:3101/auth/callback").split(",");
 const flows = new Map(); // flow id -> { redirectTo, challenge }
 const codes = new Map(); // one-time code -> { user, challenge }
@@ -221,6 +231,16 @@ createServer(async (req, res) => {
     const now = Math.floor(Date.now() / 1000);
     return send(res, 200, { access_token: accessToken(c.user), token_type: "bearer", expires_in: 3600, expires_at: now + 3600,
       refresh_token: randomUUID(), user: publicUser(c.user) });
+  }
+
+  if (req.method === "POST" && path === "/auth/v1/token" && url.searchParams.get("grant_type") === "password") {
+    const { email, password } = await body(req);
+    if (password === "slow down") return authError(res, 429, "over_request_rate_limit", "Request rate limit reached");
+    // The password exactly as typed: no trimming.
+    if (email !== GUEST.email || password !== GUEST_PASSWORD) return authError(res, 400, "invalid_credentials", "Invalid login credentials");
+    const now = Math.floor(Date.now() / 1000);
+    return send(res, 200, { access_token: accessToken(GUEST), token_type: "bearer", expires_in: 3600, expires_at: now + 3600,
+      refresh_token: randomUUID(), user: publicUser(GUEST) });
   }
 
   if (req.method === "POST" && path === "/rest/v1/rpc/my_access") {

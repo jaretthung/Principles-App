@@ -71,7 +71,7 @@ test("an invited reader reads the day, with calls switched off and said so", asy
 
   const call = page.getByTestId("your-call");
   await expect(call.getByTestId("call-reader")).toHaveText(
-    "You’re signed in as an invited reader. Making calls is for the app’s owner, so the form is switched off.",
+    "Making calls is for the app’s owner, so the form is switched off.",
   );
   await expect(call.locator("fieldset.call__fields")).toHaveAttribute("disabled", "");
   await expect(call.getByLabel("Reason, in a line")).toBeDisabled();

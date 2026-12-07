@@ -19,6 +19,8 @@ import { defineConfig, devices } from "@playwright/test";
 //   3114  fixtures, the links board where today's figure and the stored history fall on different sides of the CPI
 //         claims' threshold (library-links-sides-synthetic.json)
 //   3115  fixtures, the industries page on the build session's industries/4 board (industries-v4.json)
+//   3118  live mode against the same stand-in, with a guest account (GUEST_EMAIL): guest sign-in (guest-live.spec.ts
+//         names it, in the live projects)
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -35,11 +37,12 @@ const LIBRARY_LINKS_ERROR = 3112;
 const CAUSES = 3113;
 const LIBRARY_LINKS_SIDES = 3114;
 const INDUSTRIES_V4 = 3115;
+const LIVE_GUEST = 3118;
 const MOCK = 54399;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
 const narrow = { ...devices["Desktop Chrome"], viewport: { width: 320, height: 720 } };
-const LIVE_SPEC = /(sign-in|calls-live|case-studies-live|events-live|google-live|boards-live)\.spec\.ts/;
+const LIVE_SPEC = /(sign-in|calls-live|case-studies-live|events-live|google-live|boards-live|guest-live)\.spec\.ts/;
 const WITHHELD_SPEC = /withheld\.spec\.ts/;
 const V5_SPEC = /brief-v5\.spec\.ts/;
 const SAMPLES_SPEC = /strip-samples\.spec\.ts/;
@@ -109,6 +112,18 @@ export default defineConfig({
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
         // Google sign-in returns here; the mock allows only this callback.
         SITE_URL: `http://localhost:${LIVE}`,
+      },
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `npx next start -p ${LIVE_GUEST}`,
+      url: `http://localhost:${LIVE_GUEST}/sign-in`,
+      env: {
+        MCA_DATA_SOURCE: "supabase",
+        SUPABASE_URL: `http://127.0.0.1:${MOCK}`,
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
+        // The stand-in's shared guest account; its password is typed in the test, never set here.
+        GUEST_EMAIL: "guest@example.com",
       },
       reuseExistingServer: !process.env.CI,
     },
