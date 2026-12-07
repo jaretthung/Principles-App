@@ -9,6 +9,7 @@ import { currentReader } from "@/lib/auth";
 import { signOutAction } from "./sign-in/actions";
 import { HIDE_WHY_SCRIPT } from "@/lib/hide-why";
 import { RevealMarks } from "@/components/WhyGate";
+import { AccountLine } from "@/components/AccountLine";
 
 export const metadata: Metadata = {
   title: { default: "Market Close Analyst", template: "%s | Market Close Analyst" },
@@ -49,17 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <div className="site-header__inner">
             <Link className="site-name" href="/">Market Close Analyst</Link>
             {showBoards && <SiteNav showCalls={showCalls} />}
-            {user && (
-              <form action={signOutAction} className="account" data-testid="account">
-                <span className="account__who" title={user.email ?? undefined}>
-                  Signed in{user.email ? <> as <span className="account__email">{user.email}</span></> : null}
-                </span>
-                {user.access === "reader" && (
-                  <span className="account__role" data-testid="reader-badge">Invited reader</span>
-                )}
-                <button type="submit" className="button button--quiet">Sign out</button>
-              </form>
-            )}
+            {user && <AccountLine user={user} signOut={signOutAction} />}
           </div>
           {mode === "fixtures" && (
             <p className="synthetic-note" data-testid="synthetic-note">

@@ -38,11 +38,19 @@ export default async function NotInvitedPage() {
       ) : (
         <>
           <h1>This account isn’t invited</h1>
-          <p className="sign-in__lede">
-            {reader.email ? <>You’re signed in as <strong className="account__email">{reader.email}</strong>. </> : null}
-            This app is open to invited readers only. Ask the owner to add the email your invite should use, or sign
-            out and use the account you were invited with.
-          </p>
+          {/* The shared guest account off the invite list: the owner has switched guests off, or skipped that step.
+              Named "a guest", never by its address. */}
+          {reader.guest ? (
+            <p className="sign-in__lede">
+              You’re signed in as a guest, but guest access isn’t switched on. Tell the person who gave you the password.
+            </p>
+          ) : (
+            <p className="sign-in__lede">
+              {reader.email ? <>You’re signed in as <strong className="account__email">{reader.email}</strong>. </> : null}
+              This app is open to invited readers only. Ask the owner to add the email your invite should use, or sign
+              out and use the account you were invited with.
+            </p>
+          )}
         </>
       )}
       <form action={signOutAction}>
