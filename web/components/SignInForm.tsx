@@ -12,14 +12,16 @@
 import { useActionState, useEffect, useRef } from "react";
 import { INITIAL, MSG, isFieldError, type SignInState } from "@/lib/sign-in";
 import { GOOGLE_FAILED } from "@/lib/auth-shared";
+import { GUEST_INITIAL, isGuestFieldError, type GuestState } from "@/lib/guest";
 
 type Action = (prev: SignInState, form: FormData) => Promise<SignInState>;
+type GuestAction = (prev: GuestState, form: FormData) => Promise<GuestState>;
 
 /** The Google form's id: its button sits in the main form's layout but submits this form. */
 export const GOOGLE_FORM = "google-sign-in";
 
 export function SignInForm({
-  action, next, signedOut, google, googleFailed,
+  action, next, signedOut, google, googleFailed, guest,
 }: {
   action: Action;
   next?: string;
@@ -28,6 +30,8 @@ export function SignInForm({
   google?: (form: FormData) => Promise<void>;
   /** Google sign-in came back without a session. */
   googleFailed?: boolean;
+  /** Present only where a guest account is set up (GUEST_EMAIL, live only). */
+  guest?: GuestAction;
 }) {
   const [state, formAction, pending] = useActionState(action, INITIAL);
   const field = useRef<HTMLInputElement>(null);
@@ -44,7 +48,7 @@ export function SignInForm({
       <form action={formAction} className="sign-in" noValidate aria-labelledby="sign-in-title">
         <SignInFields
           state={state} pending={pending} next={next} signedOut={signedOut} fieldRef={field}
-          google={google !== undefined} googleFailed={googleFailed}
+          google={google !== undefined} googleFailed={googleFailed} guest={guest !== undefined}
         />
       </form>
       {/* A form of its own, so Enter in the email field still asks for a code;
@@ -54,6 +58,69 @@ export function SignInForm({
           {next ? <input type="hidden" name="next" value={next} /> : null}
         </form>
       )}
+      {/* A form of its own, with its own state: a guest password never travels with an email address. */}
+      {guest && state.step === "email" && <GuestForm action={guest} next={next} />}
+    </>
+  );
+}
+
+/** The guest block: one password field and its own state. */
+function GuestForm({ action, next }: { action: GuestAction; next?: string }) {
+  const [state, formAction, pending] = useActionState(action, GUEST_INITIAL);
+  const field = useRef<HTMLInputElement>(null);
+
+  // After a refused try, put the cursor back in the password field.
+  useEffect(() => {
+    if (state.attempt === 0) return;
+    field.current?.focus();
+    if (state.error) field.current?.select();
+  }, [state.attempt, state.error]);
+
+  return (
+    <form action={formAction} className="sign-in sign-in--guest" noValidate aria-labelledby="guest-title" data-testid="guest-sign-in">
+      <GuestFields state={state} pending={pending} next={next} fieldRef={field} />
+    </form>
+  );
+}
+
+/** Draws the guest block for a given state, so each state can be rendered and tested on its own. */
+export function GuestFields({
+  state, pending = false, next, fieldRef,
+}: {
+  state: GuestState;
+  pending?: boolean;
+  next?: string;
+  fieldRef?: React.Ref<HTMLInputElement>;
+}) {
+  return (
+    <>
+      <h2 id="guest-title">Guest access</h2>
+      {next ? <input type="hidden" name="next" value={next} /> : null}
+      <div className="field">
+        <label htmlFor="guest-password">Guest password</label>
+        {state.error && (
+          <p id="guest-error" key={`err-${state.attempt}`} className="field__error" role="alert" data-testid="guest-error">
+            {state.error}
+          </p>
+        )}
+        <input
+          ref={fieldRef}
+          id="guest-password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          autoCapitalize="off"
+          spellCheck={false}
+          required
+          aria-invalid={isGuestFieldError(state.error) || undefined}
+          aria-describedby={state.error ? "guest-error guest-hint" : "guest-hint"}
+          key={`guest-${state.attempt}`}
+        />
+      </div>
+      <button type="submit" className="button button--primary" aria-disabled={pending || undefined}>
+        {pending ? "Checking…" : "Enter as guest"}
+      </button>
+      <p id="guest-hint" className="field__hint">Guests can read every day and card. Recording calls is for the app’s owner.</p>
     </>
   );
 }
@@ -71,7 +138,7 @@ function GoogleMark() {
 }
 
 export function SignInFields({
-  state, pending = false, next, signedOut = false, fieldRef, google = false, googleFailed = false,
+  state, pending = false, next, signedOut = false, fieldRef, google = false, googleFailed = false, guest = false,
 }: {
   state: SignInState;
   pending?: boolean;
@@ -81,7 +148,10 @@ export function SignInFields({
   /** Draw "Continue with Google", which submits the separate form GOOGLE_FORM. */
   google?: boolean;
   googleFailed?: boolean;
+  /** A guest password block follows: the lede no longer says there is no password. */
+  guest?: boolean;
 }) {
+  const noPassword = guest ? "" : " There’s no password.";
   const nextInput = next ? <input type="hidden" name="next" value={next} /> : null;
 
   if (state.step === "code") {
@@ -143,7 +213,7 @@ export function SignInFields({
       {google ? (
         <>
           <p className="sign-in__lede">
-            Use the Google account your invite was sent to, or get a six-digit code by email. There’s no password.
+            Use the Google account your invite was sent to, or get a six-digit code by email.{noPassword}
           </p>
           <button type="submit" form={GOOGLE_FORM} className="button button--google" data-testid="google-sign-in">
             <GoogleMark />
@@ -152,7 +222,7 @@ export function SignInFields({
           <p className="sign-in__or">Or, with a code by email</p>
         </>
       ) : (
-        <p className="sign-in__lede">We’ll email you a six-digit code to sign in with. There’s no password.</p>
+        <p className="sign-in__lede">We’ll email you a six-digit code to sign in with.{noPassword}</p>
       )}
       {nextInput}
       <div className="field">

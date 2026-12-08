@@ -550,11 +550,25 @@ the browser. They are deliberately not `NEXT_PUBLIC_` variables.
   "Sign out", and nothing else. The invite list lives only in the database.
 - **Invited readers read, and only read.** The header marks them "Invited
   reader" and drops "Your calls". The call form shows switched off, without
-  its button, under one line: "You're signed in as an invited reader. Making
-  calls is for the app's owner, so the form is switched off." The "hide the
+  its button, under one line: "Making calls is for the app's owner, so the
+  form is switched off." The "hide the
   explanation" choice is not offered. `recordCall` refuses anyone but the
   owner before reading or writing, and row level security refuses the insert
   on its own.
+- **Guest access.** One shared account the owner makes in Supabase, opened
+  with a password the owner hands out. Below the other ways in, `/sign-in`
+  has a separate "Guest access" form: one password field, "Enter as guest".
+  The address is the server's (`GUEST_EMAIL`), never the form's, so this path
+  reaches that account only (`signInWithPassword` in `lib/guest.ts`, through
+  `guestAction`). The account is on the invite list, so it reads as an
+  invited reader: everything to read, nothing to record. Its address is never
+  printed: the header shows a "Guest" badge, and `/not-invited` says guest
+  access isn't switched on. Without `GUEST_EMAIL` the block is not drawn, and
+  the form, if posted, says guest access is off and calls nothing. A wrong
+  password, too many requests and Supabase being down each get one fixed
+  line; the reason is logged as code and status, never the password or the
+  address. "Sign out" ends this browser's session only, so other guests stay
+  signed in.
 - **Row level security stays the last line.** The owner and invited readers
   may select from the shared tables (`can_read()`); anyone else reads no rows,
   and anonymous requests read nothing.
@@ -633,7 +647,25 @@ These steps are the owner's; nothing in the repo does them.
 
    Both are fine for one owner. For anyone else, or for more emails, set up
    custom SMTP under Authentication → Emails → SMTP Settings.
-7. **Set the deployment's environment.** Set these for the production
+7. **Guest access (optional).** For readers you share one password with
+   rather than invite one by one:
+   1. In Authentication → Users, **Add user** → **Create new user**, with an
+      address whose inbox you control and a long password. Tick **Auto
+      Confirm User**.
+   2. Put that address on the invite list, as for any reader:
+      `insert into public.app_viewers (email, note) values (lower(btrim('guest@example.com')), 'guest');`
+      Deleting that row switches guests off at once.
+   3. In Authentication → Sign In / Providers → Email, keep **Secure email change**
+      on. Any guest holds that account's session, so any guest could change
+      its password from outside the app: if guests report the password no
+      longer works, set a new one in Authentication → Users.
+   4. In the same place, keep **Confirm email** on. **Auto Confirm User**
+      confirms the guest account only; with the project setting off, anyone
+      could sign up with an invited classmate's address and read.
+   5. Set `GUEST_EMAIL` (below) to the address. The address is not secret:
+      a guest can see it in their own session. Use one you control and don't
+      mind guests seeing, and hand out only the password.
+8. **Set the deployment's environment.** Set these for the production
    environment, and only these. Never add the secret or service-role key; the
    app refuses to start if one is present.
 
@@ -643,11 +675,12 @@ These steps are the owner's; nothing in the repo does them.
    | `SUPABASE_URL` | Project URL, from the dashboard's Connect button or Project Settings → Data API |
    | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…`, from Project Settings → API Keys |
    | `SITE_URL` | The production address, e.g. `https://example.com`: where Google sign-in returns. Without it there is no Google button |
+   | `GUEST_EMAIL` | Optional: the shared guest account's address (step 7). Without it there is no guest sign-in. Never the password |
 
    Preview deployments without these settings show the setup page, not data.
    With them, previews still show no Google button (`VERCEL_ENV` is not
    `production`). For `next dev`, `SITE_URL=http://localhost:3000`.
-8. **Check that the live read works.** Do these in order:
+9. **Check that the live read works.** Do these in order:
    1. Open the site. Any page should go to **Sign in**.
    2. Enter your email. The page says a code is on its way, and the email
       arrives with six digits.
@@ -666,6 +699,9 @@ These steps are the owner's; nothing in the repo does them.
    9. With a Google account that isn't invited, you land on "This account
       isn't invited", with no data, and **Sign out and use another account**
       works.
+   10. With `GUEST_EMAIL` set, sign out and use **Enter as guest** with the
+       guest password. The header shows "Guest" and no address, there is no
+       "Your calls", and a card's call form is switched off.
 
 ## Tests
 

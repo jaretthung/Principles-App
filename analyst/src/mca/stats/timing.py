@@ -183,16 +183,25 @@ def summarise(day, path: pd.Series, rules: Rules = RULES) -> dict:
     }
 
 
+REBASED = "not_timed_rebased"   # reason_key: the page prints the reason text; it never matches on it
+REBASED_TEXT = ("not timed on a run for a past day: a split or dividend dated after the day was found, and the "
+                "provider's 5-minute bars for a past day may be on another basis than the stored close")
+
+
 def for_card(card: dict, day, sessions: dict[str, dict], returns: dict[str, float], typical: dict[str, float],
-             rules: Rules = RULES) -> dict:
+             rules: Rules = RULES, untimed: dict[str, str] | None = None) -> dict:
     """The `timing` block for one card. `sessions[t]` holds the day's bars and daily open and close (raw),
-    `returns[t]` the day's adjusted return, `typical[t]` a typical day's absolute move."""
+    `returns[t]` the day's adjusted return, `typical[t]` a typical day's absolute move. `untimed` names a
+    run for a past day re-based (pipeline.time_cards): never timed, reason_key REBASED."""
     chk, t = card.get("check"), card.get("ticker")
     if chk not in TIMED_CHECKS or not t:
         return {"applicable": False, "reason": NOT_TIMED.get(chk, MARKET_WIDE)}
     o, c = clock.session(day)
     base = {"zone": clock.EASTERN,
             "session": {"open": clock.iso(o), "close": clock.iso(c), "half_day": clock.is_half_day(day)}}
+    untimed = untimed or {}
+    if t in untimed:
+        return _unavailable(f"{t}: {REBASED_TEXT}", reason_key=REBASED, **base)
     path, why, nbars = _path(day, sessions.get(t), returns.get(t), rules)
     if path is None:
         return _unavailable(f"{t}: {why}", **base)
@@ -204,6 +213,8 @@ def for_card(card: dict, day, sessions: dict[str, dict], returns: dict[str, floa
         drv, beta = det.get("driver"), det.get("beta")
         if not drv or beta is None:
             return _unavailable("no driver or beta on the card", **base)
+        if drv in untimed:
+            return _unavailable(f"driver {drv}: {REBASED_TEXT}", reason_key=REBASED, **base)
         dpath, why, _ = _path(day, sessions.get(drv), returns.get(drv), rules)
         if dpath is None:
             return _unavailable(f"driver {drv}: {why}", **base)

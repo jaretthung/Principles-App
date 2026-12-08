@@ -22,6 +22,11 @@ VERSION = "industries/4"     # /2 adds score, se, typical_move, per_typical, clo
 # What industries/4 added, board level (also in `units`) and per fund.
 V4_BOARD = {"driver_moves", "typical_text", "closes_60_text", "score_text"}
 V4_FUND = {"closes_60_gaps"}
+# Added to each driver_moves entry within industries/4, without a version bump (the planner's rule, 2026-12-03: an
+# additive, optional field whose absence only removes an affordance needs none). strip_id: the id of the day's glance
+# strip row the driver is read from (DRIVER_GLANCE), so the page links the two from a stored id. An older /4 board
+# lacks it, and the page then shows no link.
+V4_OPTIONAL_DRIVER_MOVE = {"strip_id"}
 # The units text industries/2 and /3 rows carry for the two keys whose meaning /4 changed (per_typical's size is
 # the board's typical move from /4 on): stored rows keep theirs, and the /3 fixture is written with these.
 UNITS_V3 = {"typical_move": "median absolute daily change of the driver on the fitted days, in the driver's unit",
@@ -350,7 +355,7 @@ def driver_moves(today: dict, typicals: dict) -> dict:
         unit = display.UNITS[kind][1]
         dp = DRIVER_DP[unit]
         t = today[d]
-        out[d] = {"label": name, "unit": unit,
+        out[d] = {"label": name, "unit": unit, "strip_id": rid,
                   "change": None if t["change"] is None else _r0(t["change"] / factor, dp),
                   "observed": t["observed"], "stale": t["stale"],
                   "typical": {w: _typical_head(typicals[w][d], factor, dp, WINDOWS[w][1]) for w in WINDOWS}}

@@ -83,7 +83,7 @@ describe("a call's form", () => {
   it("for an invited reader shows the form switched off, with no button, under a line saying calls are the owner's", () => {
     const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" target={{ instruments: ["ACN"] }} benchmarks={[]} enabled readerOnly />);
     expect(html).toContain('data-testid="call-reader"');
-    expect(html).toContain("You’re signed in as an invited reader. Making calls is for the app’s owner");
+    expect(html).toContain(">Making calls is for the app’s owner, so the form is switched off.<");
     expect(html).not.toContain('data-testid="call-disabled"');
     expect(html).toMatch(/<fieldset class="call__fields" disabled=""/);
     expect(html).not.toContain("Record my call");
@@ -243,6 +243,17 @@ describe("the record-a-call action", () => {
     expect(await recordCall({ status: "idle" }, form(GOOD))).toMatchObject({ status: "refused", message: expect.stringMatching(/couldn’t be checked/) });
     rpc.mockRejectedValueOnce(new Error("fetch failed"));
     expect(await recordCall({ status: "idle" }, form(GOOD))).toMatchObject({ status: "refused", message: expect.stringMatching(/couldn’t be checked/) });
+    expect(getBrief).not.toHaveBeenCalled();
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("refuses the shared guest account like any invited reader, before reading or writing anything", async () => {
+    for (const [k, v] of Object.entries({ ...LIVE, GUEST_EMAIL: "guest@example.com" })) vi.stubEnv(k, v);
+    getClaims.mockResolvedValue({ data: { claims: { sub: "g", email: "guest@example.com", is_anonymous: false } }, error: null });
+    rpc.mockResolvedValueOnce({ data: "reader", error: null });
+    expect(await recordCall({ status: "idle" }, form(GOOD))).toEqual({
+      status: "refused", message: "Making calls is for the app’s owner. This account can read the days and cards, but not record calls.",
+    });
     expect(getBrief).not.toHaveBeenCalled();
     expect(from).not.toHaveBeenCalled();
   });

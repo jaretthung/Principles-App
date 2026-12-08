@@ -94,7 +94,7 @@ surprise row have `note: "no number is read by code for this event"`.
 
 | `basis` | fields | words the page may use |
 |---|---|---|
-| `proxy` (macro) | `value`, `units`, `units_words`, `proxy_rule`, `note` = "naive proxy, not a consensus forecast", `surprise`, `size` | "above the proxy" or "below the proxy", always with `note`. **Never** "expected", "expectations", "consensus", "beat" or "missed" |
+| `proxy` (macro) | `value`, `units`, `units_words`, `proxy_rule`, `note` = "simple stand-in, not a consensus forecast", `surprise`, `size` | "above the stand-in" or "below the stand-in", always with `note`. **Never** "expected", "expectations", "consensus", "beat" or "missed" |
 | `provider_estimate` (earnings) | `value`, `units`, `source` = the row's own source ("Finnhub earnings calendar", or "Alpha Vantage earnings history" for a backfilled row), `source_url`, `note` = "Finnhub's EPS estimate" (or "Alpha Vantage's EPS estimate") | `direction.label`: "beat", "missed" or "matched" that source's estimate, naming it. An actual is only ever compared with its own row's estimate |
 | `none` | `note`: why there is no basis | none; every step is `not_judged` |
 | `consensus` (stage 2 only) | the writer's cited value, source and quote, validated | the key's `words` in explainers.toml: "hotter" or "cooler than expected" (CPI, PPI, PCE); "stronger" or "weaker than expected" (JOBS, GDP, RETAIL_SALES, JOLTS, INDUSTRIAL_PRODUCTION, HOUSING_STARTS); "beat" or "missed" for earnings only |
@@ -104,7 +104,7 @@ surprise row have `note: "no number is read by code for this event"`.
 | field | meaning |
 |---|---|
 | `word` | `above`, `below`, `inline` or `mixed` for releases; `beat`, `missed` or `inline` for earnings; null for none |
-| `label` | the words to print: "above the proxy", "in line with the proxy", "beat Finnhub's estimate", "mixed" |
+| `label` | the words to print: "above the stand-in", "below the stand-in", "in line with the stand-in", "beat Finnhub's estimate", "mixed". Packs stored before the stand-in wording landed keep "above/below the proxy", "in line with the proxy" and the note "naive proxy, not a consensus forecast" |
 | `reading` | releases only, what the direction means against the proxy, with no expectation word. For example: "hotter than the average of the last 3 releases", "weaker than the previous release" (unemployment up), "mixed: payrolls and the unemployment rate point different ways" |
 | `threshold` | the in-line band, as text. Releases: within 0.25 typical surprises of the proxy (the number is given), or no band when there are too few earlier releases to size one. Earnings: within half a cent |
 
@@ -118,7 +118,7 @@ unemployment. Its steps are then not judged.
   `chain.if` and the steps' `text` state general textbook rules, not today's release, so they may use
   expectation words ("than expected", "than priced"); the ban on those words under basis `proxy` covers only
   what is said about today's release (the planner, 2026-12-01). With basis `proxy`, the page shows the basis
-  note ("naive proxy, not a consensus forecast") between the chain's `if` and today's verdicts.
+  note ("simple stand-in, not a consensus forecast"; older packs: "naive proxy, ...") between the chain's `if` and today's verdicts.
 - `note`: "usually, not always".
 - `instruments`: derived from the steps, in order.
 - `pending` appears for a report that reacts on the next session.

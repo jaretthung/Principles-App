@@ -32,13 +32,13 @@ from . import universe
 from .stats import earnings as eps
 from .stats import events as ev_stats
 from .stats import robust
+from .surprises import PROXY_NOTE
 
 VERSION = "explainers/1"
 LABEL = "What happened, and what it usually means"
 DAY_MOVES_LABEL = "The day's moves (every event on the day shares them)"
 CHAIN_NOTE = "usually, not always"
 CAVEAT = "fits or not, this does not show the release caused the move"
-PROXY_NOTE = "naive proxy, not a consensus forecast"
 FLAT_SWINGS = 0.5        # |move| under half a usual daily swing: flat, not judged either way
 INLINE_SIZE = 0.25       # a release within a quarter of a typical surprise of its proxy: in line
 EPS_INLINE = eps.EPS_INLINE
@@ -46,8 +46,8 @@ MAX_EARNINGS = 10        # company results shown; the rest are counted in `more_
 RUN_UP_SESSIONS = 20
 YIELDS = {"DGS2": "2-year Treasury yield", "DGS10": "10-year Treasury yield"}
 DAY_MOVES = [*ev_stats.REACTION_PANEL, *YIELDS]
-RULE = ("Outcome: the first print as published on the release day (ALFRED). Basis: the surprise table's naive "
-        f"proxy for a macro release (in line within {INLINE_SIZE} typical surprises), Finnhub's EPS estimate for "
+RULE = ("Outcome: the first print as published on the release day (ALFRED). Basis: the surprise table's simple "
+        f"stand-in for a macro release (in line within {INLINE_SIZE} typical surprises), Finnhub's EPS estimate for "
         f"earnings (in line within half a cent). Moves: last close before the event to the first reacting close; "
         f"flat under {FLAT_SWINGS} usual daily swings.")
 
@@ -355,7 +355,7 @@ def _macro(key: str, entry: dict, e: dict, surprises: dict, mv: _Moves, sp) -> d
                            "units_words": UNITS_WORDS.get(head), "proxy_rule": rule, "note": PROXY_NOTE,
                            "surprise": hi.get("surprise"), "size": hi.get("size")}
     out["direction"] = {"word": word,
-                        "label": {"above": "above the proxy", "below": "below the proxy", "inline": "in line with the proxy",
+                        "label": {"above": "above the stand-in", "below": "below the stand-in", "inline": "in line with the stand-in",
                                   "mixed": "mixed"}[word],
                         "reading": reading_words, "threshold": thr}
     chain_reading = None if word == "mixed" else r

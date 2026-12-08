@@ -13,7 +13,10 @@ Selection, as of the pack's day:
   peer, so one market-wide day is not shown four times.
 - Within a side: a day with a stored event on that ticker first (earnings; a scheduled release for a fund or an
   index), then the larger move; a first pass skips an event type already listed, a second fills what is left.
-  Events are stored for about two years back: an older day's event is not known, which is not "no event".
+  How far back events reach differs by name and source (company results are backfilled per name, data/earnhist.py
+  and earnbackfill.py): a day with no stored event is not known to have had none. A stored company result whose
+  report date is not confirmed (store.unconfirmed_earnings_mask: dated on or before the quarter end it reports) is
+  never a case's event; each pack logs how many such rows it left out.
 - A day SPY itself moved MARKET_Z swings or more is a market day: the case carries the move net of its
   benchmark beside the raw move, because a peer's "similar move" may just be the market's.
 
@@ -35,15 +38,20 @@ shorter window, marked incomplete, and later days' packs carry the longer one; n
 
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 import pandas as pd
 
 from ..panel import Panel
+from ..store import unconfirmed_earnings_mask
 from . import earnings as eps
 from . import quality, robust
 from .analogs import move_cut
 from .benchmark import TWINS, _line
 from .causes import MAIN_H, followed, gave_back
+
+log = logging.getLogger(__name__)
 
 LABEL = "Past case, researched later with hindsight"
 # The releases that make a fund or index day an event day (the planner, 2026-11-30). Single stocks: their own.
@@ -107,6 +115,8 @@ class Cache:
         self._s: dict[str, _Series | None] = {}
         self._calm: dict[tuple, float | None] = {}
         self._ix: dict[str, list] = {}
+        # Stored company results whose report date is not confirmed: never a case's event.
+        self.unconfirmed = unconfirmed_earnings_mask(p.events)
 
     def get(self, t: str | None) -> _Series | None:
         if not t:
@@ -114,6 +124,10 @@ class Cache:
         if t not in self._s:
             self._s[t] = _Series(self.p.close[t]) if self.p.has(t) else None
         return self._s[t]
+
+    def unconfirmed_for(self, p: Panel) -> np.ndarray:
+        """Cache.unconfirmed when `p` carries the events this cache was built on, else computed for `p`."""
+        return self.unconfirmed if p.events is self.p.events else unconfirmed_earnings_mask(p.events)
 
     def calm_cut(self, t: str, asof: pd.Timestamp) -> float | None:
         """The SWING_PCTILE-th percentile of `t`'s usual daily swing on days up to `asof`."""
@@ -148,13 +162,18 @@ def _benchmark(p: Panel, t: str) -> str | None:
     return b if b and p.has(b) else None
 
 
-def _event_on(p: Panel, t: str, day: pd.Timestamp, prev: pd.Timestamp | None, own_releases: bool) -> dict | None:
+def _event_on(p: Panel, t: str, day: pd.Timestamp, prev: pd.Timestamp | None, own_releases: bool,
+              skip: np.ndarray | None = None) -> dict | None:
     """A stored event on `t` that could bear on `day`'s move (that day, or after the prior close), or for a fund
     or an index (`own_releases`) one of FUND_EVENTS that day. Other releases do not count: weekly claims fall
-    on one session in five, and consumer sentiment twice a month, so neither sets a day apart."""
+    on one session in five, and consumer sentiment twice a month, so neither sets a day apart. `skip`: rows of
+    p.events never used (Cache.unconfirmed). A row dated on a weekend or holiday is never `day` or `prev`, which
+    are sessions, so it never attaches."""
     ev = p.events
     if ev is None or ev.empty or "event_key" not in ev.columns:
         return None
+    if skip is not None and skip.any():
+        ev = ev[~skip]
     d = pd.to_datetime(ev["date"])
     tick = ev["ticker"] if "ticker" in ev.columns else pd.Series(None, index=ev.index)
     t_et = ev["time_et"] if "time_et" in ev.columns else pd.Series(None, index=ev.index)
@@ -185,16 +204,26 @@ def _eps(r) -> dict:
             "estimate_note": src["estimate_note"], "eps_note": src["eps_note"], "missing": missing}
 
 
+UNTIMED_NOTE = "reported that day, time not stored: this day or the next session was the first that could react"
+
+
 def _reaction(event: dict, case_day: str, move: dict) -> dict:
     """How the stock moved on the session that reacted to the report: the case day itself, unless the report
-    came after that day's close (then the case day's move came before it, and the reaction is not this case)."""
+    came after that day's close (then the case day's move came before it, and the reaction is not this case).
+    A report on the case day with no time stored (the planner, 2026-12-03) may have come after the close, so its
+    note names this day or the next as the first that could react; the numbers stay the case day's, as stored.
+    An untimed report on the prior session is never matched to the case day (_event_on), the conservative side."""
     after_close = event.get("time_et") == "amc"
     if event["date"] == case_day and after_close:
         return {"session": None, "return": None, "net_return": None, "benchmark": move["benchmark"],
                 "note": "reported after this day's close: this day's move came before the report"}
+    if event["date"] == case_day and not isinstance(event.get("time_et"), str):
+        return {"session": case_day, "return": move["return"], "net_return": move["net_return"],
+                "benchmark": move["benchmark"],
+                "note": UNTIMED_NOTE}
     when = ("reported after the prior close" if event["date"] != case_day else
             "reported before the open" if event.get("time_et") == "bmo" else
-            "reported during the session" if ":" in str(event.get("time_et") or "") else "reported that day")
+            "reported during the session" if ":" in str(event.get("time_et")) else "reported that day")
     return {"session": case_day, "return": move["return"], "net_return": move["net_return"],
             "benchmark": move["benchmark"], "note": f"{when}; this day is the first session that could react"}
 
@@ -285,10 +314,11 @@ def select(p: Panel, card: dict, asof, cache: Cache, exclude=()) -> list[dict]:
     peer = [c for g in group for c in _candidates(cache, g, today, asof, rel, name)]
     pos = {d: i for i, d in enumerate(p.dates)}
     fund_or_index = p.asset_class(t) != "stock"
+    skip = cache.unconfirmed_for(p)
     for c in own + peer:
         i = pos.get(c["date"])
         prev = p.dates[i - 1] if i else None
-        c["event"] = _event_on(p, c["ticker"], c["date"], prev, fund_or_index and c["relation"] == "own")
+        c["event"] = _event_on(p, c["ticker"], c["date"], prev, fund_or_index and c["relation"] == "own", skip)
 
     def rank(cs):
         return sorted(cs, key=lambda c: (c["event"] is None, -abs(c["z"]), c["date"]))
@@ -435,9 +465,22 @@ def for_card(p: Panel, card: dict, asof, cache: Cache, exclude=()) -> tuple[dict
     return past, ch
 
 
+# Whether this process has logged the unconfirmed count (the planner, 2026-12-03): once, not once per day of a replay
+# or calibration loop. The count is the stored panel's, not what one pack left out.
+_SAID_UNCONFIRMED = False
+
+
+def _say_unconfirmed(n: int) -> None:
+    global _SAID_UNCONFIRMED
+    if n and not _SAID_UNCONFIRMED:
+        _SAID_UNCONFIRMED = True
+        log.warning("%d stored company results are not used as events (report date not confirmed)", n)
+
+
 def attach(cards: list[dict], p: Panel, asof, exclude=()) -> None:
     """Put `past_cases` and `chart` on each card about one stored instrument."""
     cache = Cache(p)
+    _say_unconfirmed(int(cache.unconfirmed.sum()))
     for c in cards:
         past, ch = for_card(p, c, asof, cache, exclude)
         if past is not None:

@@ -34,7 +34,7 @@ POLICY_BAND = 0.25            # POLICY_PATH beyond +/- one standard move (percen
 BREAKEVEN = 2.5               # 10-year breakeven, %
 CREDIT_WINDOW = 250           # HYG/IEF against its trailing median over this many sessions
 LAST_N = 5
-HISTORY_LABEL = "History — the claim was written knowing this period (in-sample)"
+HISTORY_LABEL = "History — the principle was written knowing this period (in-sample)"
 SINCE_LABEL = "Since added (out of sample)"
 TRIGGERED_NOTE = "fired (may not count as a new case)"
 BUCKETS = {
@@ -82,8 +82,8 @@ EVIDENCE_SINCE = [{"min": 0, "max": 0, "label": "not yet tested since added"},
                   {"min": 1, "max": 19, "label": "few cases since added"},
                   {"min": 20, "max": None, "label": "tested since added"}]
 EVIDENCE_JOINER = ", "
-EVIDENCE_TEXT = ("The label counts cases only. It does not say whether the claim held, and no p-value or significance "
-                 "test is used.")
+EVIDENCE_TEXT = ("The label counts cases only. It does not say whether the principle held, and no p-value or "
+                 "significance test is used.")
 WATCH_TEXT = "Watched, not scored: no forward test is defined for this entry."
 # "windows do not overlap" holds by construction: load() refuses a min_gap below the horizon, and chain_dates keeps
 # cases at least min_gap sessions apart, so one case's outcome window ends at or before the next one's starts. The
@@ -91,17 +91,17 @@ WATCH_TEXT = "Watched, not scored: no forward test is defined for this entry."
 INTERVAL_NOTE = ("Ranges are Wilson intervals for the hit rate: 50% and 95%. They assume cases are independent; "
                  "windows do not overlap, but market conditions come in runs, so the true uncertainty is wider.")
 BASE_RATE_NOTE = ("Base rate: in the same sample as the hit rate, the share of days on which the target moved the "
-                  "claimed way over a window of the same length and start as a case, whether or not the claim "
-                  "fired. The days are those its base label names (every release day for a surprise claim, else "
-                  "every session on which each condition series has a value) whose window has closed with a known "
-                  "outcome: up to the day the claim was added for history, after it for since added. These windows "
-                  "overlap one another, so the base rate is given without a range.")
+                  "way the principle expects over a window of the same length and start as a case, whether or not "
+                  "the principle fired. The days are those its base label names (every release day for a surprise "
+                  "principle, else every session on which each condition series has a value) whose window has closed "
+                  "with a known outcome: up to the day the principle was added for history, after it for since "
+                  "added. These windows overlap one another, so the base rate is given without a range.")
 CHECK_OK = "ok"
 # The frozen panel's figures tonight's recomputation must match before its outcomes are shown.
 CHECKED = ("n", "hits", "hit_rate", "median", "p25", "p75", "first_case", "last_case")
 RATE_ROUNDING = 0.00005         # hit rates are stored to 4 dp
 LINK_VIAS = ("target", "condition")
-LINKS_NOTE = ("card_links ties a card to a principle only through the card's own ticker: the claim's target (via "
+LINKS_NOTE = ("card_links ties a card to a principle only through the card's own ticker: the principle's target (via "
               "target) or a fund its condition reads (via condition). A release belongs to the day, not to a card, so "
               "the principles a release tests are in release_links, keyed by the release's event_key, never in "
               "card_links.")
@@ -492,10 +492,10 @@ def _unscored_reason(p: Panel, spec: dict, d: pd.Timestamp) -> str:
 # "comparable days" for the base rate's days, as the page does.
 P_TOO_FEW = "too few cases to test"
 P_NO_BASE = "no comparable days"
-P_BASE_ALL = ("the target moved the claimed way on every comparable day, so there is nothing to test the hit rate "
-              "against")
-P_BASE_NONE = ("the target never moved the claimed way on a comparable day, so there is nothing to test the hit "
-               "rate against")
+P_BASE_ALL = ("the target moved the way the principle expects on every comparable day, so there is nothing to test "
+              "the hit rate against")
+P_BASE_NONE = ("the target never moved the way the principle expects on a comparable day, so there is nothing to "
+               "test the hit rate against")
 
 
 def p_value_reason(card: dict) -> str | None:
@@ -719,12 +719,24 @@ def release_name(key: str) -> str:
     return (explainers.text().get(key) or {}).get("name") or key
 
 
+# The entry's caveat as library.toml words it tonight (the planner, 2026-12-03), within library/2 without a version
+# bump: an additive, optional field whose absence only means the page prints the stored version row's note. Only
+# for an entry whose stored row has a note, so the board rewords a stored caveat and never adds one. The stored
+# row's note stays the record (what was written when the version was frozen); this is a display caveat.
+OPTIONAL_ENTRY = {"note"}
+
+
+def board_note(e: dict, row: dict | None) -> dict:
+    """{"note": library.toml's note} when the stored version row has a note and library.toml still has one; else {}."""
+    return {"note": e["note"]} if (row or {}).get("note") and e.get("note") else {}
+
+
 def entry_board(e: dict, entries: list[dict], p: Panel, reg: pd.DataFrame, first_prints=None, labels=None,
                 row: dict | None = None, live: dict | None = None, today_sizes: dict | None = None) -> dict:
     """Tonight's figures for one current entry; `error` holds a short reason if it could not be scored. `row` is the
     entry's stored version row (its frozen history), if any; `live` collects what card_links needs."""
     base = {"id": e["id"], "version": e["version"], "kind": e["kind"], **labels_of(e),
-            "superseded_count": superseded_count(entries, e), "error": None}
+            "superseded_count": superseded_count(entries, e), "error": None} | board_note(e, row)
     if e["kind"] != "forward":
         base |= {"evidence": None, "funds": None}
         try:
@@ -1199,14 +1211,14 @@ def _release_reason(spec: dict, sids: list[str], today: list[dict]) -> str:
             return f"{surprises_title(sid)}: no first print stored for today, so the surprise has no size"
         if not _meets(r["value"], cond["op"], cond["value"]):
             return (f"{surprises_title(sid)} surprise was {_short_of(r['value'], cond['op'], cond['value'])} typical "
-                    f"surprises; the claim needs {_need(cond['op'], cond['value'])}")
+                    f"surprises; the principle needs {_need(cond['op'], cond['value'])}")
     for cond in spec["conditions"]:             # the release's surprise was large enough: another condition was not met
         r = next((t for t in today if t["series"] == cond["series"]), None)
         if r is None or r["value"] is None:
-            return f"the claim also needs {condition_text(cond)}, and that has no reading for today"
+            return f"the principle also needs {condition_text(cond)}, and that has no reading for today"
         if not _meets(r["value"], cond["op"], cond["value"]):
-            return f"the claim also needs {condition_text(cond)}, and that was not met today"
-    return "not every condition of the claim was met at today's close"
+            return f"the principle also needs {condition_text(cond)}, and that was not met today"
+    return "not every condition of the principle was met at today's close"
 
 
 def release_links(keys: list[str] | None, rows: list[dict], cur: list[dict], live: dict) -> list[dict]:
@@ -1284,7 +1296,7 @@ def board(entries: list[dict], p: Panel, pack_hash: str, first_prints=None, labe
     # tonight, so it is not counted, and with none tested there is no note.
     n = sum(r["id"] not in (refused or {}) for r in scored)
     return {"asof": p.last_date().date().isoformat(), "pack_hash": pack_hash, "version": VERSION,
-            "multiple_testing_note": (f"{n} claims are tested here; at a 5% threshold about {round(n * 0.05)} "
+            "multiple_testing_note": (f"{n} principles are tested here; at a 5% threshold about {round(n * 0.05)} "
                                       f"would look significant by chance.") if n else "",
             "triggered_note": TRIGGERED_NOTE,
             "triggered": [r["id"] for r in scored if r["triggered_today"]],

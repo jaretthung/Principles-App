@@ -81,7 +81,7 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
       <div className="call__practice"><PracticeSwitch /></div>
       {readerOnly ? (
         <p className="call__off" data-testid="call-reader">
-          You’re signed in as an invited reader. Making calls is for the app’s owner, so the form is switched off.
+          Making calls is for the app’s owner, so the form is switched off.
         </p>
       ) : !enabled && (
         <p className="call__off" data-testid="call-disabled">

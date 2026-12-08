@@ -18,6 +18,8 @@
  * key is refused, and so is its mere presence in this app's environment.
  */
 
+import { normaliseEmail } from "./sign-in";
+
 export type AppConfig =
   | { mode: "fixtures" }
   | { mode: "supabase"; url: string; publishableKey: string };
@@ -108,6 +110,27 @@ export function configOrError(env: Env = process.env): { config: AppConfig } | {
     if (e instanceof ConfigError) return { error: e };
     throw e;
   }
+}
+
+/**
+ * The shared guest account's address, from GUEST_EMAIL on the server. Guest
+ * sign-in signs in with this address and the password the guest types; the
+ * form never carries an address, so that path reaches this account only.
+ *
+ * Null, and no guest sign-in, when the app reads fixtures (nobody signs in),
+ * when the setting is broken, or when GUEST_EMAIL is unset or not an address.
+ * It is an address, not a secret, but it is never sent to the browser and
+ * never printed on a page: the header says "guest" instead (lib/auth.ts).
+ */
+export function guestEmail(env: Env = process.env): string | null {
+  const r = configOrError(env);
+  if ("error" in r || r.config.mode !== "supabase") return null;
+  return normaliseEmail(env.GUEST_EMAIL);
+}
+
+/** The same address, however its letters are cased or spaced, is the guest account. */
+export function isGuestEmail(email: string | null | undefined, guest: string | null): boolean {
+  return typeof email === "string" && guest !== null && email.trim().toLowerCase() === guest.toLowerCase();
 }
 
 /**
