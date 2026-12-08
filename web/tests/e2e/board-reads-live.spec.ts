@@ -1,0 +1,65 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 54400), which has the boards of migration 1400 and
+// counts each sign-in's board reads (tests/e2e/mock-supabase.mjs). The board is read once per table per request,
+// whichever page, panel or link asks (lib/boards-read.ts), and only for the newest briefs' (date, pack_hash) pairs:
+// the stand-in refuses any other board read.
+
+const MOCK = "http://127.0.0.1:54400";
+
+async function signIn(page: Page, from: string) {
+  await page.goto(from);
+  await page.getByLabel("Email address").fill("owner@example.com");
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await page.getByLabel("Six-digit code").fill("246810");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(new RegExp(`${from.replace(/[?]/g, "\\?")}$`));
+}
+
+/** This sign-in's access token, from the session cookie (@supabase/ssr: "base64-" and base64url JSON, maybe chunked). */
+async function accessToken(page: Page): Promise<string> {
+  const parts = (await page.context().cookies())
+    .filter((c) => /^sb-.+-auth-token(\.\d+)?$/.test(c.name))
+    .sort((a, b) => Number(a.name.split(".").pop()) - Number(b.name.split(".").pop()));
+  expect(parts.length).toBeGreaterThan(0);
+  const raw = parts.map((c) => c.value).join("");
+  const json = raw.startsWith("base64-") ? Buffer.from(raw.slice(7), "base64url").toString("utf8") : decodeURIComponent(raw);
+  const token = (JSON.parse(json) as { access_token?: string }).access_token;
+  expect(token).toBeTruthy();
+  return token!;
+}
+
+async function reads(page: Page, token: string): Promise<{ library_board: number; industry_board: number }> {
+  const r = await page.request.get(`${MOCK}/mock/board-reads`, { headers: { authorization: `Bearer ${token}` } });
+  expect(r.ok()).toBe(true);
+  return r.json();
+}
+
+test("a day with a release, its market panel open, reads each board once", async ({ page }) => {
+  const url = "/days/2024-12-03?ref=glance";
+  await signIn(page, url);
+  // The panel's fund names link to the board's rows: the industries board was read for this view.
+  await expect(page.getByTestId("detail-panel").locator('a[href^="/industries?fund="]').first()).toBeVisible();
+  const token = await accessToken(page);
+
+  // One server render, nothing prefetched: the page's own request, with this sign-in's cookies.
+  const before = await reads(page, token);
+  const res = await page.request.get(url);
+  expect(res.ok()).toBe(true);
+  expect(await res.text()).toContain('href="/industries?fund=');
+  const after = await reads(page, token);
+  expect(after.library_board - before.library_board, "library_board reads").toBe(1);
+  expect(after.industry_board - before.industry_board, "industry_board reads").toBe(1);
+});
+
+test("live, each page shows the board that matches its brief, through the pair filter", async ({ page }) => {
+  await signIn(page, "/principles");
+  await expect(page.getByTestId("library-reading")).toBeVisible();
+  await expect(page.getByTestId("library-no-board")).toHaveCount(0);
+
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Industries" }).click();
+  await expect(page).toHaveURL(/\/industries$/);
+  await expect(page.getByTestId("industries-asof")).toContainText("2024");
+  await expect(page.getByTestId("industries-unavailable")).toHaveCount(0);
+  await expect(page.getByTestId("industries-no-match")).toHaveCount(0);
+});

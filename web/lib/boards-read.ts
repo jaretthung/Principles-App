@@ -5,9 +5,13 @@ import "server-only";
  * ever used, and only the listed columns are selected.
  *
  * A board counts only while its pack_hash is that day's current
- * briefs.pack_hash: the newest row that matches is shown, any other never.
- * A read that fails, a missing table, or no matching row is "unavailable",
- * said on that page alone; the reason goes to the server log.
+ * briefs.pack_hash, for one of the newest BRIEF_DAYS briefs: the newest row
+ * that matches is shown, any other never. The briefs are read first, then at
+ * most one board row, for those (date, pack_hash) pairs only, once per table
+ * per request (React cache). A read that fails or a missing table is
+ * "unavailable"; no brief at all is "no-days"; briefs but no matching row is
+ * "no-match"; each is said on that page
+ * alone, and the reason goes to the server log.
  *
  * MCA_DATA_SOURCE=fixtures reads fixtures/library.json and
  * fixtures/industries.json (synthetic, stored as the tables store them).
@@ -22,7 +26,7 @@ import "server-only";
 import { cache } from "react";
 import { requireReader } from "./auth";
 import { readConfig } from "./config";
-import { packHashesFor } from "./briefs";
+import { recentPackHashes } from "./briefs";
 import { releaseLinksView, type ReleaseLinksView } from "./release-links";
 import {
   BOARD_COLUMNS, LIBRARY_VERSION_COLUMNS, libraryBoardProblem, pickBoard, versionOk, type BoardRow, type LibraryBoard, type LibraryVersion,
@@ -31,10 +35,32 @@ import { industryBoardProblem, type IndustryBoard } from "./industries";
 
 export const BOARD_SELECT = BOARD_COLUMNS.join(",");
 export const LIBRARY_VERSION_SELECT = LIBRARY_VERSION_COLUMNS.join(",");
-/** How many recent rows are matched against the briefs: a redone day's older rows sit among them. */
-const RECENT = 10;
+/**
+ * How many of the newest briefs a board may match. A board older than two weeks of briefs is the no-match state,
+ * never posed as the latest: the page says there is no up-to-date board for any of the last BRIEF_DAYS days.
+ */
+export const BRIEF_DAYS = 10;
 
-export type Read<T> = { state: "ok"; value: T } | { state: "unavailable" };
+/** Why the read worked and shows no board: no brief is stored at all, or none of the newest BRIEF_DAYS matches one. */
+export type NoBoard = "no-days" | "no-match";
+export type Read<T> = { state: "ok"; value: T } | { state: "unavailable" } | { state: NoBoard };
+const isNoBoard = (v: unknown): v is NoBoard => v === "no-days" || v === "no-match";
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const PACK_HASH = /^sha256:[0-9a-f]{64}$/;
+
+/**
+ * The (date, pack_hash) pairs a board may match, newest first: only a date and a hash of the stored forms, so nothing
+ * from a row can change the board filter's meaning. A brief with no hash, or any other value, drops that pair.
+ */
+export function boardPairs(briefs: readonly (readonly [unknown, unknown])[]): [string, string][] {
+  return briefs.filter((p): p is [string, string] => typeof p[0] === "string" && DATE.test(p[0])
+    && typeof p[1] === "string" && PACK_HASH.test(p[1])).map(([d, h]) => [d, h]);
+}
+
+/** The PostgREST filter for those pairs (the hash quoted: its colon is a reserved character). */
+export const pairFilter = (pairs: readonly (readonly [string, string])[]): string =>
+  pairs.map(([d, h]) => `and(date.eq.${d},pack_hash.eq."${h}")`).join(",");
 
 type Fixture = { library_versions: LibraryVersion[]; library_board: unknown[]; industry_board: unknown[] };
 
@@ -95,42 +121,80 @@ async function fixture(): Promise<Fixture> {
 
 const live = () => readConfig().mode === "supabase";
 
-async function boardRows(table: "library_board" | "industry_board"): Promise<unknown[]> {
-  if (!live()) return (await fixture())[table];
+/** The newest briefs' pairs, and whether any brief is stored, once per request: both tables match against the same read. */
+const recentBriefs = cache(async () => {
+  const briefs = await recentPackHashes(BRIEF_DAYS);
+  return { any: briefs.length > 0, pairs: boardPairs(briefs) };
+});
+
+/** The newest board row for one of `pairs`, if any: at most one row is read. */
+async function newestBoardRow(table: BoardTable, pairs: readonly [string, string][]): Promise<unknown[]> {
+  if (!live()) {
+    const rows = (await fixture())[table] as { date?: unknown; pack_hash?: unknown }[];
+    const ok = rows.filter((r) => r && pairs.some(([d, h]) => String(r.date ?? "").slice(0, 10) === d && r.pack_hash === h));
+    return ok.sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 1);
+  }
   const { createClient } = await import("./supabase/server");
   const db = await createClient();
-  const { data, error } = await db.from(table).select(BOARD_SELECT).order("date", { ascending: false }).limit(RECENT);
+  const { data, error } = await db.from(table).select(BOARD_SELECT).or(pairFilter(pairs)).order("date", { ascending: false }).limit(1);
   if (error) throw new Error(`${error.code ?? ""} ${error.message}`.trim());
   return Array.isArray(data) ? data : [];
 }
 
+type BoardTable = "library_board" | "industry_board";
+
 /**
- * The board to show, or null. A matching board the page can't read (a field it
- * indexes into missing or the wrong shape) throws, so the caller treats it as
- * unavailable and logs why; it is never drawn half-way.
+ * The board to show, or why none is: "no-days" (no brief stored) or "no-match". A matching row whose board names another pack, or that isn't a
+ * board row at all, is passed over for the next newest pair (at most BRIEF_DAYS reads). A matching board the page
+ * can't read (a field it indexes into missing or the wrong shape) throws, so the caller treats it as unavailable and
+ * logs why; it is never drawn half-way.
  */
 async function latestBoard<B extends { pack_hash?: string }>(
-  table: "library_board" | "industry_board", problem: (b: unknown) => string | null,
-): Promise<BoardRow<B> | null> {
-  const rows = await boardRows(table);
-  const dates = rows.map((r) => (r && typeof r === "object" ? String((r as { date?: unknown }).date ?? "").slice(0, 10) : ""));
-  const hashes = new Map(await packHashesFor(dates.filter(Boolean)));
-  // The links sample is tied to no brief: its own hash stands for its day's (fixtures only).
+  table: BoardTable, problem: (b: unknown) => string | null,
+): Promise<BoardRow<B> | NoBoard> {
+  const recent = await recentBriefs();
+  let pairs = recent.pairs;
+  // The links sample is tied to no brief: its own hash stands for its day (fixtures only, so no filter is built from
+  // it; its made-up hash is not of the stored form).
   if (!live() && table === "library_board" && librarySample()) {
-    for (const r of rows as BoardRow<B>[]) hashes.set(r.date, r.pack_hash);
+    const own = (await fixture()).library_board.map((r): [string, string] => [(r as BoardRow<B>).date, (r as BoardRow<B>).pack_hash]);
+    pairs = [...own, ...pairs.filter(([d]) => !own.some(([o]) => o === d))];
+  } else if (!recent.any) {
+    return "no-days";
   }
-  const row = pickBoard<B>(rows, hashes);
-  const wrong = row ? problem(row.board) : null;
-  if (row && wrong) throw new Error(`malformed board for ${row.date}: ${wrong}`);
-  return row;
+  for (let i = 0; i < BRIEF_DAYS && pairs.length > 0; i++) {
+    const rows = await newestBoardRow(table, pairs);
+    if (rows.length === 0) return "no-match";
+    const row = pickBoard<B>(rows, new Map(pairs));
+    if (row) {
+      const wrong = problem(row.board);
+      if (wrong) throw new Error(`malformed board for ${row.date}: ${wrong}`);
+      return row;
+    }
+    const r = rows[0] as { date?: unknown };
+    const date = String(r?.date ?? "").slice(0, 10);
+    console.warn(`[${table}] the board for ${date || "a row with no date"} does not match its brief's pack; trying an older day`);
+    const left = pairs.filter(([d]) => d !== date);
+    if (left.length === pairs.length) return "no-match";
+    pairs = left;
+  }
+  return "no-match";
 }
 
-async function guarded<T>(what: string, read: () => Promise<T | null>): Promise<Read<T>> {
+/** Each table's board once per request, whichever page, panel or link asks (React cache). */
+const currentBoard = cache((table: BoardTable) =>
+  table === "library_board" ? latestBoard<LibraryBoard>(table, libraryBoardProblem) : latestBoard<IndustryBoard>(table, industryBoardProblem));
+const libraryBoard = () => currentBoard("library_board") as Promise<BoardRow<LibraryBoard> | NoBoard>;
+const industryBoard = () => currentBoard("industry_board") as Promise<BoardRow<IndustryBoard> | NoBoard>;
+
+const noBoardLog = (why: NoBoard) => why === "no-days" ? "no brief is stored yet" : `no board matches the last ${BRIEF_DAYS} days' briefs`;
+
+async function guarded<T>(what: string, read: () => Promise<T | NoBoard>): Promise<Read<T>> {
   try {
     const value = await read();
-    if (value === null) {
-      console.warn(`[${what}] no board matches a current pack; shown as unavailable`);
-      return { state: "unavailable" };
+    if (isNoBoard(value)) {
+      console.warn(`[${what}] ${noBoardLog(value)}`);
+      return { state: value };
     }
     return { state: "ok", value };
   } catch (e) {
@@ -139,13 +203,14 @@ async function guarded<T>(what: string, read: () => Promise<T | null>): Promise<
   }
 }
 
-export interface Library { versions: LibraryVersion[]; board: BoardRow<LibraryBoard> | null }
+/** `noBoard`: why the board read worked and shows none; null with a null board means the read failed. */
+export interface Library { versions: LibraryVersion[]; board: BoardRow<LibraryBoard> | null; noBoard: NoBoard | null }
 
 /**
  * Every current library version, and tonight's board. Either shows without
  * the other (frozen histories don't depend on the board, and before any is
- * frozen the board lists every claim as not scored yet); with neither, the
- * page is unavailable.
+ * frozen the board lists every claim as not scored yet); with neither, it is
+ * the board's no-board state if that read worked, else unavailable.
  */
 export async function readLibrary(olderFor?: string): Promise<Read<Library>> {
   await requireReader();
@@ -174,26 +239,34 @@ export async function readLibrary(olderFor?: string): Promise<Read<Library>> {
       return ok;
     });
     let board: BoardRow<LibraryBoard> | null = null;
+    let noBoard: NoBoard | null = null;
     try {
-      board = await latestBoard<LibraryBoard>("library_board", libraryBoardProblem);
+      const read = await libraryBoard();
+      if (isNoBoard(read)) noBoard = read;
+      else board = read;
     } catch (e) {
       console.error(`[library_board] read failed, shown without tonight's board: ${e instanceof Error ? e.message : String(e)}`);
     }
-    // Before any history is frozen the board alone is worth showing; with neither, the page is unavailable.
-    if (versions.length === 0 && !board) return null;
-    return { versions, board };
+    // Before any history is frozen the board alone is worth showing. With neither, it is the no-board state (logged
+    // by guarded() as that), or a failed read when the board read failed.
+    if (versions.length === 0 && !board) {
+      if (noBoard) return noBoard;
+      throw new Error("no current versions, and the board read failed");
+    }
+    if (noBoard) console.warn(`[library_board] ${noBoardLog(noBoard)}`);
+    return { versions, board, noBoard };
   });
 }
 
 /** Tonight's industries board, or unavailable. */
 export async function readIndustries(): Promise<Read<BoardRow<IndustryBoard>>> {
   await requireReader();
-  return guarded("industry_board", () => latestBoard<IndustryBoard>("industry_board", industryBoardProblem));
+  return guarded("industry_board", industryBoard);
 }
 
 /**
  * The tickers on tonight's industries board, which a page may link to their rows (lib/entities.ts); none unread.
- * Once per request at most (React cache), and only where a panel shows fund names (components/DayView.tsx).
+ * Read only where a panel shows fund names (components/DayView.tsx); the board itself is read once per request.
  */
 export const industryTickers = cache(async (): Promise<ReadonlySet<string>> => {
   const r = await readIndustries();

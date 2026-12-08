@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
-import { readLibrary } from "@/lib/boards-read";
+import { BRIEF_DAYS, readLibrary } from "@/lib/boards-read";
 import { libraryView, sentenceStart, type Claim } from "@/lib/library";
 import { historyOf, labelsTableIndex, sinceOf } from "@/lib/principles";
 import { longDate } from "@/lib/format";
@@ -30,10 +30,17 @@ export default async function PrinciplesPage({ searchParams }: Props) {
   const latest = briefs[0]?.date ?? null;
 
   if (lib.state !== "ok") {
+    // No history and no board: say which, in the same lines as the board alone; only a failed read is "isn’t available".
     return (
       <div className="library wide">
         <h1>Principles</h1>
-        <p className="quiet-line" data-testid="library-unavailable">The principles library isn’t available right now.</p>
+        {lib.state === "unavailable" ? (
+          <p className="quiet-line" data-testid="library-unavailable">The principles library isn’t available right now.</p>
+        ) : (
+          <p className="quiet-line" data-testid="library-empty">
+            {lib.state === "no-days" ? "No days are stored yet." : `There is no up-to-date board for any of the last ${BRIEF_DAYS} days.`}
+          </p>
+        )}
       </div>
     );
   }
@@ -64,7 +71,9 @@ export default async function PrinciplesPage({ searchParams }: Props) {
         )
       ) : (
         <p className="quiet-line" data-testid="library-no-board">
-          Tonight’s board isn’t available, so only each principle’s history is shown.
+          {lib.value.noBoard === "no-days" ? "No days are stored yet"
+            : lib.value.noBoard === "no-match" ? `There is no up-to-date board for any of the last ${BRIEF_DAYS} days`
+            : "Tonight’s board isn’t available"}, so only each principle’s history is shown.
         </p>
       )}
 
