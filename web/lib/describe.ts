@@ -4,7 +4,7 @@
  * as well as by the sign, so up and down never depend on colour.
  */
 import type { Card, CheckResult, EvidenceRelation } from "./types";
-import { corr, movedBy, num, pct, ratio } from "./format";
+import { corr, movedBy, num, pct, pctSign, ratio } from "./format";
 
 const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const s = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -73,7 +73,10 @@ export function describe(r: CheckResult, name: string = subjectName(r.subject)):
         return `${name} has ${run >= 0 ? "risen" : "fallen"} ${num(Math.abs(run), 0)} days in a row.`;
       }
       const dist = n(d.distance);
-      return `${name} is ${pct(dist === null ? null : Math.abs(dist), { digits: 1, sign: false })} ${dist !== null && dist < 0 ? "below" : "above"} its 200-day average.`;
+      // Above or below as printed, at one place: a distance that prints as 0.0% is "at" the average, with no figure.
+      const side = pctSign(dist, 1);
+      if (dist !== null && side === 0) return `${name} is at its 200-day average.`;
+      return `${name} is ${pct(dist === null ? null : Math.abs(dist), { digits: 1, sign: false })} ${side < 0 ? "below" : "above"} its 200-day average.`;
     }
     case "data_surprise":
       // `expected` is the provider's estimate (only company reports carry one), never the stand-in a release is read against.

@@ -127,6 +127,25 @@ describe("the funds for one driver, in three groups", () => {
     expect(g.none.map((r) => r.fund.ticker)).toEqual([f.ticker]);
     expect(odd).toEqual([`${f.ticker}: a figure that stands out with per_typical 0`]);
   });
+
+  // "clear" is a stored verdict that a link was detected: the page never files such a fund under "No detectable link"
+  // because of how its figure prints. A figure that prints as 0.000% keeps the side of its stored sign (its cell is
+  // uncoloured, lib/industries.ts signAttr); the board stores no direction of its own to group by.
+  it("a clear fund whose figure prints as 0.000% keeps its stored side, never no link", () => {
+    const f = v4.funds.find((x) => x.sens?.w250?.oil?.beta_within_2se === false)!;
+    const at = (per_typical: number) => ({ ...f, sens: { ...f.sens, w250: { ...f.sens!.w250, oil: { ...f.sens!.w250!.oil!, per_typical } } } }) as Fund;
+    const sides = (x: number) => {
+      const odd: string[] = [];
+      const g = driverGroups({ ...v4, funds: [at(x)] }, "oil", "w250", (why) => odd.push(why));
+      expect(g.rise.concat(g.fall).every((r) => r.state === "clear")).toBe(true);
+      expect(odd).toEqual([]);
+      return [g.rise.length, g.fall.length, g.none.length];
+    };
+    expect(sides(0.0004)).toEqual([1, 0, 0]);
+    expect(sides(-0.0004)).toEqual([0, 1, 0]);
+    expect(sides(0.0005)).toEqual([1, 0, 0]);
+    expect(sides(-0.0005)).toEqual([0, 1, 0]);
+  });
 });
 
 describe("a ratio's year of levels", () => {

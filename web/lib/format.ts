@@ -52,6 +52,24 @@ function signed(x: number, digits: number, sign: boolean): string {
   return sign && rounded !== 0 ? `+${body}` : body;
 }
 
+/**
+ * A number with at most `digits` decimals, trailing zeros dropped: "0.4", "178.3", "203,510". Unsigned unless it
+ * prints negative, with the same rounding as every other figure here: −0.001 at two places is "0", never "−0".
+ */
+export function upTo(x: Maybe, digits: number): string {
+  if (!finite(x)) return NA;
+  const rounded = roundedAt(x, digits);
+  const body = Math.abs(rounded).toLocaleString("en-US", { maximumFractionDigits: digits });
+  return rounded < 0 ? MINUS + body : body;
+}
+
+/** Dollars and cents: "$1.10", "−$0.20". A figure that prints as zero is "$0.00", never "−$0.00". */
+export function dollars(x: Maybe, digits = 2): string {
+  if (!finite(x)) return NA;
+  const s = signed(x, digits, false);
+  return s.startsWith(MINUS) ? `${MINUS}$${s.slice(MINUS.length)}` : `$${s}`;
+}
+
 /** A plain number, e.g. VIX "24.7" or a count "2,520". Negative values use the true minus. */
 export function num(x: Maybe, digits = 1): string {
   return finite(x) ? signed(x, digits, false) : NA;
@@ -71,8 +89,9 @@ export function pct(x: Maybe, opts: { digits?: number; sign?: boolean } = {}): s
 export function movedBy(x: Maybe, opts: { digits?: number; up?: string; down?: string } = {}): string {
   const { digits = 2, up = "rose", down = "fell" } = opts;
   if (!finite(x)) return `moved ${NA}`;
-  if (Number((x * 100).toFixed(digits)) === 0) return "was unchanged";
-  return `${x > 0 ? up : down} ${pct(Math.abs(x), { digits, sign: false })}`;
+  const dir = pctSign(x, digits);
+  if (dir === 0) return "was unchanged";
+  return `${dir > 0 ? up : down} ${pct(Math.abs(x), { digits, sign: false })}`;
 }
 
 /** A level that is already in percent, e.g. a 10-year yield of 4.25 -> "4.25%". */

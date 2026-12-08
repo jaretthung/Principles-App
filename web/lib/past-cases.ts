@@ -7,7 +7,7 @@
  */
 import type { CaseEarnings, CaseEvent, CaseWindow, PastCase } from "./types";
 import { CAUSE_TYPES, type Basis, type CauseType, type Segment, type WrittenSource } from "./written";
-import { NA, delta, longDate, mediumDate, num, pct } from "./format";
+import { NA, delta, dollars, longDate, mediumDate, movedBy, num, pct } from "./format";
 
 /** A case's id in the URL (?case=): ticker and day, e.g. "TXN-2018-01-24". */
 export const caseKey = (c: Pick<PastCase, "ticker" | "date">) => `${c.ticker}-${c.date}`;
@@ -48,7 +48,8 @@ export type EventLine =
   | { kind: "none"; text: string }
   | { kind: "unknown"; text: string };
 
-const money = (x: number) => (x < 0 ? `−$${num(-x, 2)}` : `$${num(x, 2)}`);
+// EPS in dollars: the shared formatter, so a figure that prints as zero is "$0.00", never "−$0.00".
+const money = (x: number) => dollars(x);
 const capitalise = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const stop = (t: string) => (/[.!?]$/.test(t) ? t : `${t}.`);
 
@@ -115,10 +116,9 @@ export function outcomeWords(c: PastCase): string {
  * index instead.
  */
 export function moveLine(c: PastCase): string {
-  const r = c.move.return;
-  const verb = r < 0 ? "fell" : "rose";
+  // The verb follows the move as printed: one that prints as 0.00% "was unchanged", the wording movedBy() has app-wide.
   const swings = `${num(Math.abs(c.move.z), 1)} usual daily swings${c.swing_note ? `; ${c.swing_note}` : ""}`;
-  const base = `${verb} ${pct(Math.abs(r), { sign: false })} (${swings})`;
+  const base = `${movedBy(c.move.return)} (${swings})`;
   if (!c.market_day || !c.move.benchmark) return base;
   if (typeof c.move.net_of_index === "number") {
     return `${base}; the whole market moved hard that day, and ${c.move.benchmark} traded away from its index, so net of the index it was ${pct(c.move.net_of_index)}`;
