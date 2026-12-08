@@ -14,7 +14,7 @@ import "server-only";
 import { cache } from "react";
 import { requireReader } from "./auth";
 import { dataSource } from "./briefs";
-import { MORNING_VERSION, readEdition, type Edition, type Paragraph } from "./morning";
+import { MORNING_VERSION, openerText, readEdition, type Edition } from "./morning";
 
 const RENDER_SELECT = "date,status,render";
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -89,7 +89,8 @@ async function beside(date: string, side: "older" | "newer"): Promise<string | n
 export const olderDate = (date: string) => beside(date, "older");
 export const newerDate = (date: string) => beside(date, "newer");
 
-export interface Teaser { date: string; opener: Paragraph[] | null }
+/** `opener`: the opener's first paragraph as plain text, its citations left out (the teaser lists no sources). */
+export interface Teaser { date: string; opener: string | null }
 
 /**
  * The home page's line about the newest briefing: its date, and its opener when it is in a version this page knows.
@@ -111,22 +112,9 @@ export const teaser = cache(async (): Promise<Teaser | null> => {
       row = r && { date: r.date, status: r.status, version: render?.version, opener: render?.opener };
     }
     if (!row || row.status !== "ok" || typeof row.date !== "string") return null;
-    return { date: row.date.slice(0, 10), opener: row.version === MORNING_VERSION ? openerOf(row.opener) : null };
+    return { date: row.date.slice(0, 10), opener: row.version === MORNING_VERSION ? openerText(row.opener) : null };
   } catch (e) {
     console.warn(`morning teaser not shown: ${(e as Error).message}`);
     return null;
   }
 });
-
-/** The opener's text, without citations (the teaser lists no sources): null unless every segment rendered. */
-function openerOf(v: unknown): Paragraph[] | null {
-  if (!Array.isArray(v) || v.length === 0) return null;
-  const out: Paragraph[] = [];
-  for (const p of v) {
-    if (!Array.isArray(p)) return null;
-    const segs = p.filter((s) => s && typeof s === "object" && (s as { format?: unknown }).format !== "source") as Paragraph;
-    if (segs.some((s) => typeof s.text !== "string" || s.error !== undefined || s.text.includes("[?]"))) return null;
-    out.push(segs);
-  }
-  return out;
-}

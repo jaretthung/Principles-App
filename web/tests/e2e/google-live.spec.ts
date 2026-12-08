@@ -128,8 +128,10 @@ test("the owner can sign in with Google too, and keeps calls", async ({ page }) 
   await page.goto(CARD);
   await google(page, "owner@example.com");
   await expect(page).toHaveURL(/\/days\/2024-10-11\?card=size-acn$/);
-  // In the nav (on a phone the open card covers the tab bar, so present rather than on screen).
-  await expect(page.getByRole("link", { name: "Your calls", includeHidden: true })).toHaveCount(1);
+  // Linked for the owner: in the bar on a wide screen, in the header on a phone; both are in the page, one shown at a
+  // width (on a phone the open card covers the page, so present rather than on screen).
+  await expect(page.getByRole("link", { name: "Your calls", includeHidden: true })).toHaveCount(2);
+  await expect(page.locator('a[href="/calls"]')).toHaveCount(2);
   await expect(page.getByTestId("reader-badge")).toHaveCount(0);
   const call = page.getByTestId("your-call");
   await expect(call.getByRole("button", { name: "Record my call" })).toBeVisible();
@@ -173,3 +175,36 @@ test("/not-invited, signed out, is the sign-in page", async ({ page }) => {
   await page.goto("/not-invited");
   await expect(page).toHaveURL(/\/sign-in$/);
 });
+
+// Ruling C: Morning leads the pages; Your calls is the owner's, in the bar on a wide screen and in the header on a
+// phone. At 390 and 320 (and at this project's width), for the owner and an invited reader.
+for (const [who, account] of [["the owner", "owner@example.com"], ["an invited reader", "reader@example.com"]] as const) {
+  test(`${who}: Morning first at 390, 320 and this width; Your calls only for the owner, never twice; the header fits`, async ({ page }) => {
+    await page.goto("/morning");
+    await expect(page).toHaveURL(/\/sign-in\?next=/);
+    await google(page, account);
+    await expect(page).toHaveURL(/\/morning$/);
+    await expect(page.getByTestId("morning")).toHaveAttribute("data-date", "2024-12-04");
+    const nav = page.getByRole("navigation", { name: "Pages" });
+    for (const width of [390, 320, page.viewportSize()!.width]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/morning");
+      const phone = width <= 640;
+      const pages = ["Morning", "Today", "Days", "Principles", "Industries"];
+      const owner = account === "owner@example.com";
+      await expect(nav.getByRole("link"), `${width}`).toHaveText(owner && !phone ? [...pages, "Your calls"] : pages);
+      await expect(nav.locator("[aria-current=page]"), `${width}`).toHaveText("Morning");
+      await expect(page.getByRole("link", { name: "Your calls" }), `${width}`).toHaveCount(owner ? 1 : 0);
+      if (owner && phone) await expect(page.getByTestId("calls-link"), `${width}`).toBeVisible();
+      const header = await page.locator(".site-header__inner").evaluate((h) => h.scrollWidth <= h.clientWidth);
+      expect(header, `${width}`).toBe(true);
+      await expectNoSidewaysScroll(page);
+    }
+    await expectNoA11yViolations(page);
+    if (account === "owner@example.com") {
+      await page.getByRole("link", { name: "Your calls" }).click();
+      await expect(page).toHaveURL(/\/calls$/);
+      await expect(page.getByRole("link", { name: "Your calls" })).toHaveAttribute("aria-current", "page");
+    }
+  });
+}

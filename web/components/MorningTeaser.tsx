@@ -13,14 +13,14 @@ import { teaser } from "@/lib/morning-read";
 export async function MorningTeaser({ now }: { now: number }) {
   const t = await teaser();
   if (!t) return null;
-  const first = t.opener?.[0];
+  const first = t.opener;
   const line = t.date === etToday(now) ? "This morning’s briefing is ready." : `The newest briefing is from ${longDate(t.date)}.`;
   return (
     <aside className="mteaser" aria-label="Morning briefing" data-testid="morning-teaser">
       <p className={first ? "mteaser__ready" : undefined} data-testid="morning-teaser-ready">{line}</p>
       {first && (
         <p className="mteaser__opener" data-testid="morning-teaser-opener">
-          {first.map((s, i) => <span key={i} className={s.format !== undefined ? "seg-value" : undefined}>{s.text}</span>)}
+          {first}
         </p>
       )}
       <p className="mteaser__go">

@@ -69,6 +69,15 @@
 //
 // Without it those tables answer 404, as before migration 1400.
 //
+// The morning briefings (both instances), from fixtures/morning-briefs.json, to a signed-in reader:
+//
+//   GET  /rest/v1/morning_briefs  rows (date, status, render) with status=eq.ok only: a read without that filter
+//                          is refused, as the page must never read a withheld edition. A withheld row for
+//                          2024-12-05 is stored too, so the filter is what keeps it out. Filters date=eq./lt./gt.,
+//                          order=date.asc|desc, limit; select of date, status, render, or the aliased JSON paths
+//                          version:render->>version and opener:render->opener.
+//   GET  /mock/morning-reads  how many times the caller's access token read morning_briefs, and briefs.
+//
 // Guest sign-in (a password, for one shared account on the invite list):
 //
 //   POST /auth/v1/token?grant_type=password  guest@example.com with
@@ -99,6 +108,21 @@ const caseStudies = JSON.parse(readFileSync(new URL("../../fixtures/case-studies
 const CASE_COLUMNS = ["ticker", "day", "research", "sources", "research_version", "researched_at", "hindsight", "superseded_at", "superseded_reason"];
 const NEVER_SELECTED = ["model", "usage", "cost_usd", "validator"];
 const inList = (v) => (v && v.startsWith("in.(") ? v.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")) : null);
+
+const morningEditions = JSON.parse(readFileSync(new URL("../../fixtures/morning-briefs.json", import.meta.url), "utf8")).editions;
+const morningRows = [
+  ...morningEditions.map((r) => ({ date: r.date, status: r.status, render: r })),
+  // Withheld: never shown, and never read, since every read filters status=eq.ok.
+  { date: "2024-12-05", status: "withheld", render: { ...morningEditions[0], date: "2024-12-05", status: "withheld" } },
+];
+const MORNING_SELECT = { date: (r) => r.date, status: (r) => r.status, render: (r) => r.render,
+  "version:render->>version": (r) => r.render.version ?? null, "opener:render->opener": (r) => r.render.opener ?? null };
+const morningReads = new Map(); // access token -> { morning_briefs, briefs }
+const countRead = (t, table) => {
+  const c = morningReads.get(t) ?? { morning_briefs: 0, briefs: 0 };
+  c[table] += 1;
+  morningReads.set(t, c);
+};
 
 const BOARDS = process.env.MOCK_BOARDS === "1";
 const fixtureFile = (f) => JSON.parse(readFileSync(new URL(`../../fixtures/${f}`, import.meta.url), "utf8"));
@@ -290,6 +314,7 @@ createServer(async (req, res) => {
     if (!tokens.has(bearer(req))) {
       return send(res, 401, { code: "42501", message: "permission denied for table briefs", details: null, hint: null });
     }
+    countRead(bearer(req), "briefs");
     let rows = canRead(caller(req)) ? [...briefs] : [];
     rows = rows.sort((a, b) => b.date.localeCompare(a.date));
     const date = url.searchParams.get("date");
@@ -353,6 +378,36 @@ createServer(async (req, res) => {
     views.push(saved);
     const one = (req.headers.accept ?? "").includes("vnd.pgrst.object");
     return send(res, 201, one ? { id: saved.id } : [{ id: saved.id }]);
+  }
+
+  if (req.method === "GET" && path === "/mock/morning-reads") {
+    return send(res, 200, morningReads.get(bearer(req)) ?? { morning_briefs: 0, briefs: 0 });
+  }
+
+  if (req.method === "GET" && path === "/rest/v1/morning_briefs") {
+    const t = bearer(req);
+    if (!tokens.has(t)) return send(res, 401, { code: "42501", message: "permission denied for table morning_briefs", details: null, hint: null });
+    countRead(t, "morning_briefs");
+    if (url.searchParams.get("status") !== "eq.ok") {
+      return send(res, 400, { code: "MOCK1", message: "the page must read only morning_briefs rows whose status is ok", details: null, hint: null });
+    }
+    const cols = (url.searchParams.get("select") ?? "").split(",").map((c) => c.trim()).filter(Boolean);
+    const unknown = cols.find((c) => !Object.hasOwn(MORNING_SELECT, c));
+    if (unknown) return send(res, 400, { code: "42703", message: `column morning_briefs.${unknown} is not one the page reads`, details: null, hint: null });
+    let rows = (canRead(caller(req)) ? morningRows : []).filter((r) => r.status === "ok");
+    const date = url.searchParams.get("date");
+    const m = date?.match(/^(eq|lt|gt)\.(\d{4}-\d{2}-\d{2})$/);
+    if (date && !m) return send(res, 400, { code: "MOCK1", message: `unexpected date filter ${date}`, details: null, hint: null });
+    if (m) rows = rows.filter((r) => (m[1] === "eq" ? r.date === m[2] : m[1] === "lt" ? r.date < m[2] : r.date > m[2]));
+    const asc = url.searchParams.get("order") === "date.asc";
+    rows = [...rows].sort((a, b) => (asc ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)));
+    rows = rows.slice(0, Number(url.searchParams.get("limit") ?? rows.length));
+    const out = rows.map((r) => Object.fromEntries(cols.map((c) => [c.split(":")[0], MORNING_SELECT[c](r)])));
+    if ((req.headers.accept ?? "").includes("vnd.pgrst.object")) {
+      if (out.length > 1) return send(res, 406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: null, hint: null });
+      return out.length ? send(res, 200, out[0]) : send(res, 406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: "The result contains 0 rows", hint: null });
+    }
+    return send(res, 200, out, { "content-range": `0-${Math.max(out.length - 1, 0)}/*` });
   }
 
   if (BOARDS && req.method === "GET" && path === "/mock/board-reads") {

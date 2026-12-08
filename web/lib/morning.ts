@@ -12,6 +12,7 @@
  *   - a story has no headline, or neither why nor the words for an unexplained move.
  * A source whose link is not http(s) is listed as plain text, never as a link.
  */
+import { mediumDate } from "./format";
 import type { Segment } from "./written";
 
 export const MORNING_VERSION = "morning-render/1";
@@ -47,6 +48,7 @@ export interface Story {
   watch: { key: string; label: string; time_et: string | null } | null;
 }
 
+/** A figure as stored (the provider's, never computed here), its unit and the words for where it comes from. */
 export interface Expectation { value: string; unit: string | null; basis: string; basis_label: string }
 
 export interface AgendaItem {
@@ -165,8 +167,10 @@ function agendaItem(v: unknown, i: number): AgendaItem {
   const key = str(r.key), name = str(r.name);
   if (!key || !name) doubt(`agenda.items[${i}] has no key or name`);
   const e = r.expectation === null || r.expectation === undefined ? null : record(r.expectation);
-  const expectation = e && str(e.value) !== null && e.basis !== "none"
-    ? { value: str(e.value)!, unit: str(e.unit), basis: str(e.basis) ?? "", basis_label: str(e.basis_label) ?? "" }
+  // The value as stored: a number is printed as its own digits, never rounded or reformatted here.
+  const value = e ? (typeof e.value === "number" && Number.isFinite(e.value) ? String(e.value) : str(e.value)) : null;
+  const expectation = e && value !== null && e.basis !== "none" && str(e.basis_label)
+    ? { value, unit: str(e.unit), basis: str(e.basis) ?? "", basis_label: str(e.basis_label)! }
     : null;
   return {
     key: key!, name: name!, time_et: str(r.time_et), kind: str(r.kind) ?? "other",
@@ -243,6 +247,8 @@ export const storyAnchor = (key: string) => `story-${key.replace(/[^A-Za-z0-9_-]
 /** When a source was published, as precisely as it is known: "8:05 a.m. ET", "about 3 p.m. ET", or the date only. */
 export function publishedText(s: Pick<MorningSource, "published_at" | "precision">): string | null {
   if (!s.published_at || !s.precision) return null;
+  // A date with no time is a calendar date, never an instant: read as one, "2024-12-04" would be Dec 3 in New York.
+  if (ISO_DATE.test(s.published_at)) return s.precision === "day" ? mediumDate(s.published_at) : null;
   const d = new Date(s.published_at);
   if (Number.isNaN(d.getTime())) return null;
   const part = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", ...o }).formatToParts(d);
@@ -252,4 +258,17 @@ export function publishedText(s: Pick<MorningSource, "published_at" | "precision
   const get = (k: string) => t.find((p) => p.type === k)?.value ?? "";
   const ampm = get("dayPeriod").toLowerCase() === "am" ? "a.m." : "p.m.";
   return s.precision === "hour" ? `${day}, about ${get("hour")} ${ampm} ET` : `${day}, ${get("hour")}:${get("minute")} ${ampm} ET`;
+}
+
+/**
+ * The opener's first paragraph as text, without its citations: null unless every segment rendered. Dropping "[2]"
+ * leaves the space before it, so a space before punctuation, and a run of spaces, close up.
+ */
+export function openerText(v: unknown): string | null {
+  if (!Array.isArray(v) || !Array.isArray(v[0])) return null;
+  const segs = v[0] as Paragraph;
+  if (segs.some((s) => !s || typeof s.text !== "string" || s.error !== undefined || s.text.includes("[?]"))) return null;
+  const text = segs.filter((s) => s.format !== "source").map((s) => s.text).join("")
+    .replace(/\s+([.,;:!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
+  return text || null;
 }

@@ -99,3 +99,43 @@ test("search reads nothing for an empty query, and each board once for a query (
   expect(after.industry_board - before.industry_board, "industry_board reads, a query").toBe(1);
   expect(after.library_board - before.library_board, "library_board reads, a query").toBe(1);
 });
+
+// The morning briefing's reads (lib/morning-read.ts), counted by the stand-in per sign-in. Every morning_briefs read
+// filters status=eq.ok (the stand-in refuses any other), so its withheld row for 2024-12-05 is never read.
+async function morningReads(page: Page, token: string): Promise<{ morning_briefs: number; briefs: number }> {
+  const r = await page.request.get(`${MOCK}/mock/morning-reads`, { headers: { authorization: `Bearer ${token}` } });
+  expect(r.ok()).toBe(true);
+  return r.json();
+}
+
+test("the morning briefing's reads: /morning 2, a dated one 3, each with one date-only brief check; the home teaser 1", async ({ page }) => {
+  await signIn(page, "/morning");
+  await expect(page.getByTestId("morning")).toHaveAttribute("data-date", "2024-12-04");
+  const token = await accessToken(page);
+
+  const count = async (url: string, check: (html: string) => void) => {
+    const before = await morningReads(page, token);
+    const res = await page.request.get(url);
+    expect(res.ok(), url).toBe(true);
+    check(await res.text());
+    const after = await morningReads(page, token);
+    return { morning: after.morning_briefs - before.morning_briefs, briefs: after.briefs - before.briefs };
+  };
+
+  // The newest row (title and page share it), the date before it; and whether the calendar's day has a brief.
+  expect(await count("/morning", (h) => expect(h).toContain('data-date="2024-12-04"'))).toEqual({ morning: 2, briefs: 1 });
+  // The date's row, the dates either side; and the calendar's day.
+  expect(await count("/morning/2024-10-15", (h) => expect(h).toContain('data-written-by="code"'))).toEqual({ morning: 3, briefs: 1 });
+  // The front door: the teaser's one read (date, status, version, opener), beside the day's own briefs reads.
+  const home = await count("/", (h) => expect(h).toContain('data-testid="morning-teaser"'));
+  expect(home.morning, "home morning_briefs reads").toBe(1);
+});
+
+test("a withheld briefing is never shown: its date is not found, and the newest is the newest ok one", async ({ page }) => {
+  await signIn(page, "/morning");
+  await expect(page.getByTestId("morning")).toHaveAttribute("data-date", "2024-12-04");
+  const res = await page.goto("/morning/2024-12-05");
+  expect(res?.status()).toBe(404);
+  await page.goto("/morning/2024-12-04");
+  await expect(page.getByRole("navigation", { name: "Other briefings" }).getByRole("link")).toHaveText(["Earlier: Tuesday, October 15, 2024"]);
+});

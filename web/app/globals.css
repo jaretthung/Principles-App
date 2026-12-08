@@ -2592,7 +2592,7 @@ summary { min-height: 24px; }
 .morning > * + * { margin-top: var(--space-6); }
 .morning__mast { border-bottom: 2px solid var(--ink); padding-bottom: var(--space-3); }
 .morning__title { font-size: var(--step-1); font-weight: 650; color: var(--ink-2); margin: 0; }
-.morning__date { font-size: var(--text-display); font-weight: 700; line-height: 1.1; margin: var(--space-1) 0 0; letter-spacing: -0.01em; }
+.morning__date { font-size: var(--text-display); font-weight: 700; line-height: 1.1; margin: var(--space-1) 0 0; letter-spacing: -0.01em; text-wrap: balance; }
 .morning__meta { margin: var(--space-2) 0 0; font-size: var(--step--1); color: var(--ink-2); }
 /* Practice mode is on: the page is open to every reader, with this one quiet line (CSS only, no script needed). */
 .morning__practice { display: none; margin: var(--space-2) 0 0; font-size: var(--step--1); color: var(--ink-2); }
@@ -2616,18 +2616,24 @@ html[data-hide-why] .morning__practice { display: block; }
 .mstory__reading > * { margin: 0; }
 .mstory__reading > * + * { margin-top: var(--space-2); }
 .mstory__reading-label { font-size: var(--step--1); font-weight: 650; color: var(--ink-2); }
-.mstory__chain { margin-top: var(--space-3); }
-.mstory__channel { margin: var(--space-2) 0 0; }
+.mstory__channel { font-size: var(--step--1); }
 .mstory__principles ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); }
 .mstory__principles li + li { margin-top: var(--space-1); }
 .mstory__watch { margin-top: var(--space-3); }
 
-/* The chain from cause to prices: a sequence, so an ordered list, one step after another with an arrow between. */
-.chain { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); font-size: var(--step--1); }
-.chain__step { background: var(--cell); border-radius: 4px; padding: 0.125rem var(--space-2); }
-/* The arrow is drawing only: its alternative text is empty, so a screen reader hears the list's steps alone. */
-.chain__step + .chain__step::before { content: "→"; content: "→" / ""; color: var(--ink-2); margin-right: var(--space-2); }
-.chain__what { color: var(--ink-2); }
+/* The chain from cause to prices: a sequence, so an ordered list, drawn as steps on one line down its side. */
+.mstory__chain { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: var(--space-3) var(--space-4); }
+.mstory__chain > * { margin: 0; }
+.mstory__chain > * + * { margin-top: var(--space-2); }
+.mstory__chain-head { font-size: var(--step--1); font-weight: 650; color: var(--ink-2); }
+.chain { list-style: none; padding: 0; margin-left: 0.3rem; border-left: 2px solid var(--rule-strong); font-size: var(--step--1); }
+.chain__step { position: relative; padding-left: var(--space-4); }
+.chain__step + .chain__step { margin-top: var(--space-1); }
+.chain__step::before {
+  content: ""; position: absolute; left: -6px; top: 0.45em; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--rule-strong); box-sizing: border-box;
+}
+.chain__what { font-weight: 600; color: var(--ink-2); }
 
 .mbrief { margin: 0; padding-left: var(--space-5); }
 .mbrief > li + li { margin-top: var(--space-3); }
@@ -2665,3 +2671,16 @@ html[data-hide-why] .mteaser__ready { display: block; }
 html[data-hide-why] .mteaser__opener { display: none; }
 .mteaser__opener { line-height: 1.55; }
 .mteaser__go a { font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
+.morning__markets > * + * { margin-top: var(--space-3); }
+.morning__fallback { color: var(--ink-2); border-left: 3px solid var(--rule-strong); padding-left: var(--space-3); max-width: var(--prose); }
+/* In the briefing's reading column the strip keeps its one-block layout at every width: two blocks need the day
+   page's full frame (the 72rem rules above), and would run past the column here. */
+@media (min-width: 72rem) {
+  .morning__markets .mstrip__rows { display: block; }
+  .morning__markets .mstrip__row {
+    grid-template-columns: 9rem 5rem minmax(6rem, 1fr) 10.25rem;
+    grid-template-areas: "name change track badge" "level change track badge";
+  }
+  .morning__markets .mstrip__name { padding-top: var(--space-1); }
+  .morning__markets .mstrip__rate { display: inline; }
+}

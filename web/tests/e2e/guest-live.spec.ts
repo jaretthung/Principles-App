@@ -89,6 +89,24 @@ test("a guest signs in, lands on the days, and the header says Guest, never the 
   await expectNoA11yViolations(page);
 });
 
+test("a guest reads the morning briefing: Morning leads the tab bar, no Your calls anywhere, the header fits", async ({ page }) => {
+  await page.goto("/sign-in");
+  await enterAsGuest(page);
+  await expect(page).toHaveURL(/\/days$/);
+  const nav = page.getByRole("navigation", { name: "Pages" });
+  await expect(nav.getByRole("link")).toHaveText(["Morning", "Today", "Days", "Principles", "Industries"]);
+  await expect(page.getByRole("link", { name: "Your calls" })).toHaveCount(0);
+  await nav.getByRole("link", { name: "Morning" }).click();
+  await expect(page).toHaveURL(/\/morning$/);
+  await expect(page.getByTestId("morning")).toHaveAttribute("data-date", "2024-12-04");
+  await expect(nav.locator("[aria-current=page]")).toHaveText("Morning");
+  const header = await page.locator(".site-header__inner").evaluate((h) => ({ sw: h.scrollWidth, cw: h.clientWidth }));
+  expect(header.sw).toBeLessThanOrEqual(header.cw);
+  await expectNoGuestAddress(page);
+  await expectNoSidewaysScroll(page);
+  await expectNoA11yViolations(page);
+});
+
 test("a guest's card shows no call form, only the read-only line: by direct load, and by a click from the day", async ({ page }) => {
   await page.goto(CARD);
   await expect(page).toHaveURL(/\/sign-in\?next=/);

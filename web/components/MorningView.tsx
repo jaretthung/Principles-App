@@ -72,13 +72,14 @@ function StoryView({ s, sources, eventDay }: { s: Story; sources: ReadonlyMap<nu
       )}
       {s.chain && (
         <div className="mstory__chain" data-testid="morning-chain">
-          <ol className="chain" aria-label="How it reached prices">
-            <li className="chain__step"><span className="chain__what">Cause</span> {s.chain.cause_type.label}</li>
+          <p className="mstory__chain-head" id={`${storyAnchor(s.key)}-chain`}>How it reaches prices</p>
+          <ol className="chain" aria-labelledby={`${storyAnchor(s.key)}-chain`}>
+            <li className="chain__step"><span className="chain__what">Cause:</span> {s.chain.cause_type.label}</li>
             {s.chain.via.length > 0 && (
-              <li className="chain__step"><span className="chain__what">Through</span> {s.chain.via.map((v) => v.label).join(", ")}</li>
+              <li className="chain__step"><span className="chain__what">Through:</span> {s.chain.via.map((v) => v.label).join(", ")}</li>
             )}
             {s.chain.moved.length > 0 && (
-              <li className="chain__step"><span className="chain__what">Moved</span> {s.chain.moved.map((v) => v.label).join(", ")}</li>
+              <li className="chain__step"><span className="chain__what">Moved:</span> {s.chain.moved.map((v) => v.label).join(", ")}</li>
             )}
           </ol>
           {s.chain.channel.length > 0 && <Paras ps={s.chain.channel} sources={sources} className="mstory__channel" />}
@@ -106,11 +107,10 @@ function StoryView({ s, sources, eventDay }: { s: Story; sources: ReadonlyMap<nu
   );
 }
 
-const TIMING_TEXT: Record<string, string> = { before_open: "before the open", after_close: "after the close", during: "during the session" };
-
 function AgendaRow({ it, eventDay }: { it: AgendaItem; eventDay: EventDay }) {
   const when = clockText(it.time_et);
-  const timing = it.earnings_timing ? TIMING_TEXT[it.earnings_timing] ?? null : null;
+  // Stored words ("after the close"), printed as they are.
+  const timing = it.earnings_timing;
   return (
     <li className="magenda__item" id={agendaAnchor(it.key)} data-testid="morning-agenda-item" data-key={it.key}>
       <span className="magenda__time">{when ?? timing ?? "Time not set"}</span>
@@ -119,7 +119,8 @@ function AgendaRow({ it, eventDay }: { it: AgendaItem; eventDay: EventDay }) {
         {when && timing && <span className="magenda__note">, {timing}</span>}
         {it.expectation && (
           <span className="magenda__expect">
-            {" "}{it.expectation.basis_label}: <span className="seg-value">{it.expectation.value}{it.expectation.unit ? ` ${it.expectation.unit}` : ""}</span>
+            . {it.expectation.basis_label}: <span className="seg-value">{it.expectation.value}</span>
+            {it.expectation.unit && <> ({it.expectation.unit})</>}
           </span>
         )}
         {eventDay.has(it.key) && <> <Link className="magenda__event" href={eventDay.href(it.key)}>How it came out</Link></>}
@@ -145,7 +146,7 @@ export function MorningView({ e, older, newer, eventDay }: {
         <p className="morning__date"><time dateTime={e.date}>{longDate(e.date)}</time></p>
         {(e.written_at_et || e.reading_minutes) && (
           <p className="morning__meta" data-testid="morning-meta">
-            {e.written_at_et && <>Written {e.written_at_et}.</>}
+            {e.written_at_et && <>Written at {clockText(e.written_at_et)}.</>}
             {e.written_at_et && e.reading_minutes ? " " : null}
             {e.reading_minutes && <>About {e.reading_minutes} minute{e.reading_minutes === 1 ? "" : "s"} to read.</>}
           </p>
@@ -157,19 +158,19 @@ export function MorningView({ e, older, newer, eventDay }: {
 
       {e.closed && <p className="notice morning__closed" data-testid="morning-closed">{e.closed.text}</p>}
 
-      <div className="morning__lede" data-testid="morning-opener">
-        {e.opener ? <Paras ps={e.opener} sources={sources} /> : <p>{e.fallback?.text}</p>}
-      </div>
+      {/* A code edition has no opener: the stored words for why, said plainly, not as a lede. */}
+      {e.opener
+        ? <div className="morning__lede" data-testid="morning-opener"><Paras ps={e.opener} sources={sources} /></div>
+        : <p className="morning__fallback" data-testid="morning-fallback">{e.fallback?.text}</p>}
 
       {rows.length > 0 && (
-        <section className="morning__section" aria-labelledby="m-markets">
-          <h2 id="m-markets">{e.markets.basis_label ?? "At the last close"}</h2>
-          <MarketStrip rows={rows} />
-          {e.markets.note && <p className="field__hint">{e.markets.note}</p>}
+        <div className="morning__markets" data-testid="morning-markets">
+          <MarketStrip rows={rows} title={e.markets.basis_label ? `Markets at ${e.markets.basis_label}` : "Markets at the last close"} />
+          {e.markets.note && <p className="field__hint" data-testid="morning-markets-note">{e.markets.note}</p>}
           {e.day_brief_exists && basis && (
             <p><Link href={hrefFor({ kind: "day", date: basis })} data-testid="morning-day-link">How {longDate(basis)} closed, in full</Link></p>
           )}
-        </section>
+        </div>
       )}
 
       {e.stories.length > 0 && (
