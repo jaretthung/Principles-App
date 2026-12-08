@@ -17,6 +17,7 @@ import re
 from pathlib import Path
 
 from mca.brief import pack_hash, sample
+from mca.morning import sample as morning_sample
 from mca.brief.sample_explainers import (
     causes_fixtures,
     events_day_fixture,
@@ -94,6 +95,7 @@ VIX_PLANT = 1.30
 # Hand-written brief_retimes rows (the front end's): each row retimed against its day's pack carries that day's
 # current pack_hash, which moves whenever the pack does, so it is rewritten here and never by hand.
 RETIMES = Path(__file__).resolve().parents[1] / "fixtures" / "brief-retimes.json"
+MORNING_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "morning-briefs.json"
 # A row retimed against a different pack (it must never show): its hash is this, and it is never rewritten.
 OTHER_PACK = "sha256:" + "0" * 64
 _PACK_HASH = re.compile(r'("pack_hash": ")([^"]*)(")')
@@ -590,6 +592,7 @@ def main() -> None:
     LIBRARY_VIX_SPANS_OUT.write_text(json.dumps(vix_library, indent=1, ensure_ascii=False, default=str,
                                                 allow_nan=False) + "\n")
     RETIMES.write_text(retimes_following(RETIMES.read_text(), {r["date"]: r["pack_hash"] for r in rows}))
+    morning_sample.write_fixtures(MORNING_OUT, {r["date"]: r["data_pack"] for r in rows})
     for r in rows:
         ch = r["data_pack"]["chance"]
         print(r["date"], ch["verdict"], ch["flags"], len(r["data_pack"]["cards"]))

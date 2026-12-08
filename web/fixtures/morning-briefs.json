@@ -1,0 +1,1553 @@
+{
+ "synthetic": true,
+ "version": "morning-render/1",
+ "note": "Synthetic: invented stories and example.com sources; the markets rows are the fixture packs' display.glance rows and the principles the library's own (mca.morning.sample).",
+ "editions": [
+  {
+   "version": "morning-render/1",
+   "date": "2024-12-04",
+   "status": "ok",
+   "written_at": "2024-12-04T05:12:40-05:00",
+   "written_at_et": "05:12 ET",
+   "cut": "2024-12-03T16:00:00-05:00",
+   "written_by": "model",
+   "fallback": null,
+   "trading_day": true,
+   "closed": null,
+   "day_brief_exists": true,
+   "opener": [
+    [
+     {
+      "text": "A Fed governor's doubts about inflation lead the morning, and a services survey lands at ten "
+     },
+     {
+      "text": "[2]",
+      "ref": "{{source:2}}",
+      "path": "source",
+      "value": 2,
+      "format": "source"
+     },
+     {
+      "text": " "
+     },
+     {
+      "text": "[1]",
+      "ref": "{{source:1}}",
+      "path": "source",
+      "value": 1,
+      "format": "source"
+     },
+     {
+      "text": "."
+     }
+    ]
+   ],
+   "few_stories_note": null,
+   "markets": {
+    "basis_date": "2024-12-03",
+    "basis_label": "Tuesday's close",
+    "rows": [
+     {
+      "id": "SPY",
+      "name": "S&P 500 (SPY)",
+      "short": "S&P 500",
+      "kind": "fund",
+      "level": 71.0385,
+      "level_units": "price",
+      "change": -0.576,
+      "change_units": "%",
+      "z": -0.628,
+      "percentile": 0.5333,
+      "n_history": 2520,
+      "n_as_extreme": 1176,
+      "history_since": "2015-04-07",
+      "observed": "2024-12-03",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "QQQ",
+      "name": "Nasdaq 100 (QQQ)",
+      "short": "Nasdaq 100",
+      "kind": "fund",
+      "level": 236.3965,
+      "level_units": "price",
+      "change": -0.43,
+      "change_units": "%",
+      "z": -0.546,
+      "percentile": 0.4952,
+      "n_history": 2520,
+      "n_as_extreme": 1272,
+      "history_since": "2015-04-07",
+      "observed": "2024-12-03",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "IWM",
+      "name": "Small caps (IWM)",
+      "short": "Small caps",
+      "kind": "fund",
+      "level": 172.0536,
+      "level_units": "price",
+      "change": -0.868,
+      "change_units": "%",
+      "z": -1.188,
+      "percentile": 0.725,
+      "n_history": 2520,
+      "n_as_extreme": 693,
+      "history_since": "2015-04-07",
+      "observed": "2024-12-03",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "RSP",
+      "name": "S&P 500 equal weight (RSP)",
+      "short": "Equal weight",
+      "kind": "fund",
+      "level": 189.1852,
+      "level_units": "price",
+      "change": -0.368,
+      "change_units": "%",
+      "z": -0.643,
+      "percentile": 0.502,
+      "n_history": 2520,
+      "n_as_extreme": 1255,
+      "history_since": "2015-04-07",
+      "observed": "2024-12-03",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "DGS2",
+      "name": "2-year Treasury yield",
+      "short": "2-year yield",
+      "kind": "yield",
+      "level": 5.4992,
+      "level_units": "%",
+      "change": 0.0,
+      "change_units": "bp",
+      "z": -1.403,
+      "percentile": 0.1373,
+      "n_history": 2520,
+      "n_as_extreme": 2174,
+      "history_since": "2015-04-07",
+      "observed": "2024-12-03",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "DGS10",
+      "name": "10-year Treasury yield",
+      "short": "10-year yield",
+      "kind": "yield",
+      "level": 6.0,
+      "level_units": "%",
+      "change": 0.0,
+      "change_units": "bp",
+      "z": null,
+      "percentile": 0.2397,
+      "n_history": 2520,
+      "n_as_extreme": 2520,
+      "history_since": "2015-04-07",
+      "observed": "2024-12-03",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "2s10s",
+      "name": "10-year minus 2-year Treasury yield",
+      "short": "10y minus 2y",
+      "kind": "curve",
+      "level": 0.5008,
+      "level_units": "% points",
+      "change": 0.0,
+      "change_units": "bp",
+      "z": 1.403,
+      "percentile": 0.1964,
+      "n_history": 2520,
+      "n_as_extreme": 2025,
+      "history_since": "2015-04-07",
+      "observed": "2024-12-03",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "UUP",
+      "name": "US dollar (UUP)",
+      "short": "Dollar",
+      "kind": "fund",
+      "level": 118.2912,
+      "level_units": "price",
+      "change": 0.178,
+      "change_units": "%",
+      "z": 0.548,
+      "percentile": 0.5012,
+      "n_history": 2520,
+      "n_as_extreme": 1257,
+      "history_since": "2015-04-07",
+      "observed": "2024-12-03",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "HYG-IEF",
+      "name": "Credit: high-yield bonds (HYG) minus Treasuries (IEF)",
+      "short": "Credit",
+      "kind": "credit",
+      "level": null,
+      "level_units": null,
+      "change": -0.058,
+      "change_units": "percentage points",
+      "z": -0.279,
+      "percentile": 0.1937,
+      "n_history": 2520,
+      "n_as_extreme": 2032,
+      "history_since": "2015-04-07",
+      "observed": "2024-12-03",
+      "stale": false,
+      "spans": 1,
+      "context": {
+       "series": "BAMLH0A0HYM2",
+       "name": "High-yield spread (option-adjusted)",
+       "units": "% points",
+       "level": 3.6811,
+       "observed": "2024-12-03",
+       "stale": false
+      }
+     },
+     {
+      "id": "USO",
+      "name": "Oil (USO)",
+      "short": "Oil",
+      "kind": "fund",
+      "level": 138.2727,
+      "level_units": "price",
+      "change": -0.857,
+      "change_units": "%",
+      "z": -0.511,
+      "percentile": 0.477,
+      "n_history": 2520,
+      "n_as_extreme": 1318,
+      "history_since": "2015-04-07",
+      "observed": "2024-12-03",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "GLD",
+      "name": "Gold (GLD)",
+      "short": "Gold",
+      "kind": "fund",
+      "level": 144.9056,
+      "level_units": "price",
+      "change": 0.786,
+      "change_units": "%",
+      "z": 1.293,
+      "percentile": 0.7341,
+      "n_history": 2520,
+      "n_as_extreme": 670,
+      "history_since": "2015-04-07",
+      "observed": "2024-12-03",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "VIX",
+      "name": "VIX (CBOE Volatility Index)",
+      "short": "VIX",
+      "kind": "vix",
+      "level": 40.1156,
+      "level_units": "index points",
+      "change": 2.82,
+      "change_units": "points",
+      "z": 2.648,
+      "percentile": 0.9591,
+      "n_history": 2520,
+      "n_as_extreme": 103,
+      "history_since": "2015-04-07",
+      "observed": "2024-12-03",
+      "stale": false,
+      "spans": 1
+     }
+    ],
+    "note": null
+   },
+   "stories": [
+    {
+     "key": "s1",
+     "tag": {
+      "key": "fed",
+      "label": "Fed"
+     },
+     "headline": "A Fed governor sounds less sure about inflation",
+     "what_happened": [
+      [
+       {
+        "text": "A Fed governor said last evening that progress on inflation has slowed lately "
+       },
+       {
+        "text": "[2]",
+        "ref": "{{source:2}}",
+        "path": "source",
+        "value": 2,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ],
+      [
+       {
+        "text": "In prepared remarks, the governor said the path for rates depends on the coming data "
+       },
+       {
+        "text": "[3]",
+        "ref": "{{source:3}}",
+        "path": "source",
+        "value": 3,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "why_state": "reported",
+     "why": [
+      [
+       {
+        "text": "The governor pointed to prices for services, which have been slow to cool "
+       },
+       {
+        "text": "[3]",
+        "ref": "{{source:3}}",
+        "path": "source",
+        "value": 3,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "unexplained_text": null,
+     "reading": {
+      "label": "Our reading, not confirmed by a source",
+      "paragraphs": [
+       [
+        {
+         "text": "Traders may lean less on a cut at the next meeting after this."
+        }
+       ]
+      ]
+     },
+     "chain": {
+      "cause_type": {
+       "key": "central_bank",
+       "label": "a central bank decision, minutes or speaker"
+      },
+      "via": [
+       {
+        "key": "rates",
+        "label": "interest rates"
+       }
+      ],
+      "channel": [
+       [
+        {
+         "text": "Talk of slower progress on prices tends to reach stocks through short-term yields."
+        }
+       ]
+      ],
+      "moved": [
+       {
+        "key": "DGS2",
+        "label": "2-year Treasury yield"
+       }
+      ]
+     },
+     "principles": [
+      {
+       "id": "cpi_hot_2y_up",
+       "version": 1,
+       "statement": "A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day."
+      }
+     ],
+     "watch": {
+      "key": "fomc-speaker-2024-12-04",
+      "label": "Fed chair speaks",
+      "time_et": "13:45"
+     }
+    },
+    {
+     "key": "s2",
+     "tag": {
+      "key": "company",
+      "label": "Company"
+     },
+     "headline": "A chipmaker trims its outlook after the bell",
+     "what_happened": [
+      [
+       {
+        "text": "A large chipmaker cut its sales forecast after yesterday's close "
+       },
+       {
+        "text": "[4]",
+        "ref": "{{source:4}}",
+        "path": "source",
+        "value": 4,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "why_state": "unexplained",
+     "why": null,
+     "unexplained_text": "Unexplained so far: no source this morning says why.",
+     "reading": null,
+     "chain": {
+      "cause_type": {
+       "key": "own_results",
+       "label": "the company's own results or guidance"
+      },
+      "via": [
+       {
+        "key": "peer",
+        "label": "peer companies"
+       }
+      ],
+      "channel": [
+       [
+        {
+         "text": "A forecast cut at one chipmaker is often read across to its peers."
+        }
+       ]
+      ],
+      "moved": [
+       {
+        "key": "QQQ",
+        "label": "Nasdaq 100 (QQQ)"
+       }
+      ]
+     },
+     "principles": []
+    },
+    {
+     "key": "s3",
+     "tag": {
+      "key": "energy",
+      "label": "Energy"
+     },
+     "headline": "Oil producers keep the taps tight",
+     "what_happened": [
+      [
+       {
+        "text": "A producer group said it will keep its output curbs in place for longer "
+       },
+       {
+        "text": "[5]",
+        "ref": "{{source:5}}",
+        "path": "source",
+        "value": 5,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "why_state": "reported",
+     "why": [
+      [
+       {
+        "text": "Shipping demand has been soft for months "
+       },
+       {
+        "text": "[6]",
+        "ref": "{{source:6}}",
+        "path": "source",
+        "value": 6,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "unexplained_text": null,
+     "reading": null,
+     "chain": {
+      "cause_type": {
+       "key": "commodity",
+       "label": "a move in oil, metals or farm goods with no origin found or sourced"
+      },
+      "via": [
+       {
+        "key": "oil",
+        "label": "oil prices"
+       }
+      ],
+      "channel": [
+       [
+        {
+         "text": "Tighter supply reaches stocks through energy prices."
+        }
+       ]
+      ],
+      "moved": [
+       {
+        "key": "USO",
+        "label": "Oil (USO)"
+       }
+      ]
+     },
+     "principles": []
+    },
+    {
+     "key": "s4",
+     "tag": {
+      "key": "policy",
+      "label": "Policy"
+     },
+     "headline": "Washington edges toward a spending deal",
+     "what_happened": [
+      [
+       {
+        "text": "Negotiators said overnight that a short-term spending deal is close "
+       },
+       {
+        "text": "[7]",
+        "ref": "{{source:7}}",
+        "path": "source",
+        "value": 7,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "why_state": "reported",
+     "why": [
+      [
+       {
+        "text": "The current funding runs out later this month "
+       },
+       {
+        "text": "[7]",
+        "ref": "{{source:7}}",
+        "path": "source",
+        "value": 7,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "unexplained_text": null,
+     "reading": null,
+     "chain": {
+      "cause_type": {
+       "key": "government_policy",
+       "label": "a government or regulator's policy: tariffs, taxes, rules, spending"
+      },
+      "via": [],
+      "channel": [
+       [
+        {
+         "text": "A deal would take a shutdown off the table for now."
+        }
+       ]
+      ],
+      "moved": []
+     },
+     "principles": []
+    },
+    {
+     "key": "s5",
+     "tag": {
+      "key": "markets",
+      "label": "Markets"
+     },
+     "headline": "Asia ends mixed",
+     "what_happened": [
+      [
+       {
+        "text": "Asian stock markets ended mixed overnight "
+       },
+       {
+        "text": "[8]",
+        "ref": "{{source:8}}",
+        "path": "source",
+        "value": 8,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "why_state": "unexplained",
+     "why": null,
+     "unexplained_text": "Unexplained so far: no source this morning says why.",
+     "reading": null,
+     "chain": {
+      "cause_type": {
+       "key": "flows",
+       "label": "positioning or flows: rotation, rebalancing, options expiry, index changes, margin calls"
+      },
+      "via": [],
+      "channel": [
+       [
+        {
+         "text": "Overnight trading abroad sets the tone for the open."
+        }
+       ]
+      ],
+      "moved": []
+     },
+     "principles": []
+    }
+   ],
+   "quick_hits": [
+    {
+     "paragraphs": [
+      [
+       {
+        "text": "A cloud software company set the date for its next results "
+       },
+       {
+        "text": "[9]",
+        "ref": "{{source:9}}",
+        "path": "source",
+        "value": 9,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "undated": true
+    },
+    {
+     "paragraphs": [
+      [
+       {
+        "text": "The services survey is out at ten this morning "
+       },
+       {
+        "text": "[1]",
+        "ref": "{{source:1}}",
+        "path": "source",
+        "value": 1,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "undated": true
+    }
+   ],
+   "sources": [
+    {
+     "n": 1,
+     "publisher": "Example Statistics Agency",
+     "title": "Service-sector activity survey, November",
+     "published_at": "2024-12-04",
+     "precision": "day",
+     "url": "https://example.com/stats/services-2024-11",
+     "gist": "The agency's calendar has its services survey scheduled for 10:00 this morning.",
+     "background": false
+    },
+    {
+     "n": 2,
+     "publisher": "Example Wire",
+     "title": "Fed governor says inflation progress is slowing",
+     "published_at": "2024-12-03T19:00:00-05:00",
+     "precision": "hour",
+     "url": "https://example.com/wire/fed-governor-remarks",
+     "gist": "A Fed governor said progress on inflation has slowed lately.",
+     "background": false
+    },
+    {
+     "n": 3,
+     "publisher": "Example Central Bank",
+     "title": "Remarks on the economic outlook",
+     "published_at": "2024-12-03T18:30:00-05:00",
+     "precision": "minute",
+     "url": "https://example.com/cb/speech-outlook",
+     "gist": "The governor's prepared remarks on the outlook for rates and prices.",
+     "background": false
+    },
+    {
+     "n": 4,
+     "publisher": "Example Business Daily",
+     "title": "Chipmaker cuts its sales forecast",
+     "published_at": "2024-12-03T16:45:00-05:00",
+     "precision": "minute",
+     "url": "https://example.com/biz/chipmaker-forecast",
+     "gist": "The chipmaker lowered its sales forecast after the close.",
+     "background": false
+    },
+    {
+     "n": 5,
+     "publisher": "Example Energy Report",
+     "title": "Producers extend output curbs",
+     "published_at": "2024-12-04",
+     "precision": "day",
+     "url": "https://example.com/energy/output-curbs",
+     "gist": "A producer group said it will keep its output curbs in place for longer.",
+     "background": false
+    },
+    {
+     "n": 6,
+     "publisher": "Example Wire",
+     "title": "Shipping rates fall for a third month",
+     "published_at": "2024-11-29",
+     "precision": "day",
+     "url": "https://example.com/wire/shipping-rates",
+     "gist": "Container shipping rates fell for a third straight month.",
+     "background": true
+    },
+    {
+     "n": 7,
+     "publisher": "Example Policy Journal",
+     "title": "Lawmakers near a spending deal",
+     "published_at": "2024-12-04T01:15:00-05:00",
+     "precision": "minute",
+     "url": "https://example.com/policy/spending-deal",
+     "gist": "Negotiators said a short-term spending deal is close.",
+     "background": false
+    },
+    {
+     "n": 8,
+     "publisher": "Example Markets Desk",
+     "title": "Asian shares mixed overnight",
+     "published_at": "2024-12-04T03:00:00-05:00",
+     "precision": "hour",
+     "url": "https://example.com/markets/asia-overnight",
+     "gist": "Asian stock markets ended mixed overnight.",
+     "background": false
+    },
+    {
+     "n": 9,
+     "publisher": "Example Tech News",
+     "title": "Cloud firm sets results date",
+     "published_at": null,
+     "precision": null,
+     "url": "https://example.com/tech/results-date",
+     "gist": "A cloud software company set the date for its next results.",
+     "background": false
+    }
+   ],
+   "agenda": {
+    "day": "2024-12-04",
+    "is_today": true,
+    "items": [
+     {
+      "key": "ism-services-2024-12-04",
+      "name": "ISM services index, November",
+      "time_et": "10:00",
+      "kind": "release",
+      "earnings_timing": null,
+      "expectation": null
+     },
+     {
+      "key": "fomc-speaker-2024-12-04",
+      "name": "Fed chair speaks",
+      "time_et": "13:45",
+      "kind": "other",
+      "earnings_timing": null,
+      "expectation": null
+     },
+     {
+      "key": "earnings-crm-2024-12-04",
+      "name": "Salesforce (CRM) quarterly results",
+      "time_et": "16:05",
+      "kind": "earnings",
+      "earnings_timing": "after the close",
+      "expectation": {
+       "value": 2.44,
+       "unit": "EPS, dollars per share",
+       "basis": "provider_estimate",
+       "basis_label": "Finnhub's EPS estimate",
+       "text": "$2.44"
+      }
+     }
+    ],
+    "next": [
+     {
+      "day": "2024-12-05",
+      "label": "Thursday Dec 5",
+      "text": "Jobless claims at 08:30."
+     },
+     {
+      "day": "2024-12-06",
+      "label": "Friday Dec 6",
+      "text": "The November jobs report at 08:30."
+     },
+     {
+      "day": "2024-12-09",
+      "label": "Monday Dec 9",
+      "text": "No scheduled releases stored."
+     }
+    ]
+   },
+   "removed": [
+    {
+     "where": "stories.s2.why",
+     "why": "its one sentence was not supported by its source's passages"
+    }
+   ],
+   "reading_minutes": 2
+  },
+  {
+   "version": "morning-render/1",
+   "date": "2024-10-15",
+   "status": "ok",
+   "written_at": "2024-10-15T05:10:58-04:00",
+   "written_at_et": "05:10 ET",
+   "cut": "2024-10-14T16:00:00-04:00",
+   "written_by": "code",
+   "fallback": {
+    "reason": "writer_off",
+    "text": "The writer is switched off, so overnight news was not looked for. This edition was written by code from stored data: yesterday's close and today's calendar."
+   },
+   "trading_day": true,
+   "closed": null,
+   "day_brief_exists": true,
+   "opener": null,
+   "few_stories_note": null,
+   "markets": {
+    "basis_date": "2024-10-11",
+    "basis_label": "Friday's close",
+    "rows": [
+     {
+      "id": "SPY",
+      "name": "S&P 500 (SPY)",
+      "short": "S&P 500",
+      "kind": "fund",
+      "level": 80.8395,
+      "level_units": "price",
+      "change": 2.582,
+      "change_units": "%",
+      "z": 2.924,
+      "percentile": 0.9738,
+      "n_history": 2520,
+      "n_as_extreme": 66,
+      "history_since": "2015-02-13",
+      "observed": "2024-10-11",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "QQQ",
+      "name": "Nasdaq 100 (QQQ)",
+      "short": "Nasdaq 100",
+      "kind": "fund",
+      "level": 254.755,
+      "level_units": "price",
+      "change": 3.892,
+      "change_units": "%",
+      "z": 5.275,
+      "percentile": 0.9921,
+      "n_history": 2520,
+      "n_as_extreme": 20,
+      "history_since": "2015-02-13",
+      "observed": "2024-10-11",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "IWM",
+      "name": "Small caps (IWM)",
+      "short": "Small caps",
+      "kind": "fund",
+      "level": 193.1168,
+      "level_units": "price",
+      "change": 3.249,
+      "change_units": "%",
+      "z": 4.886,
+      "percentile": 0.9849,
+      "n_history": 2520,
+      "n_as_extreme": 38,
+      "history_since": "2015-02-13",
+      "observed": "2024-10-11",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "RSP",
+      "name": "S&P 500 equal weight (RSP)",
+      "short": "Equal weight",
+      "kind": "fund",
+      "level": 207.3007,
+      "level_units": "price",
+      "change": 2.736,
+      "change_units": "%",
+      "z": 4.932,
+      "percentile": 0.9885,
+      "n_history": 2520,
+      "n_as_extreme": 29,
+      "history_since": "2015-02-13",
+      "observed": "2024-10-11",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "DGS2",
+      "name": "2-year Treasury yield",
+      "short": "2-year yield",
+      "kind": "yield",
+      "level": 5.4968,
+      "level_units": "%",
+      "change": 0.01,
+      "change_units": "bp",
+      "z": -1.418,
+      "percentile": 0.1103,
+      "n_history": 2520,
+      "n_as_extreme": 2242,
+      "history_since": "2015-02-13",
+      "observed": "2024-10-11",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "DGS10",
+      "name": "10-year Treasury yield",
+      "short": "10-year yield",
+      "kind": "yield",
+      "level": 6.0,
+      "level_units": "%",
+      "change": 0.0,
+      "change_units": "bp",
+      "z": null,
+      "percentile": 0.2365,
+      "n_history": 2520,
+      "n_as_extreme": 2520,
+      "history_since": "2015-02-13",
+      "observed": "2024-10-11",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "2s10s",
+      "name": "10-year minus 2-year Treasury yield",
+      "short": "10y minus 2y",
+      "kind": "curve",
+      "level": 0.5032,
+      "level_units": "% points",
+      "change": -0.01,
+      "change_units": "bp",
+      "z": 1.418,
+      "percentile": 0.1333,
+      "n_history": 2520,
+      "n_as_extreme": 2184,
+      "history_since": "2015-02-13",
+      "observed": "2024-10-11",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "UUP",
+      "name": "US dollar (UUP)",
+      "short": "Dollar",
+      "kind": "fund",
+      "level": 119.8139,
+      "level_units": "price",
+      "change": -0.423,
+      "change_units": "%",
+      "z": -1.914,
+      "percentile": 0.8444,
+      "n_history": 2520,
+      "n_as_extreme": 392,
+      "history_since": "2015-02-13",
+      "observed": "2024-10-11",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "HYG-IEF",
+      "name": "Credit: high-yield bonds (HYG) minus Treasuries (IEF)",
+      "short": "Credit",
+      "kind": "credit",
+      "level": null,
+      "level_units": null,
+      "change": 0.928,
+      "change_units": "percentage points",
+      "z": 2.766,
+      "percentile": 0.9746,
+      "n_history": 2520,
+      "n_as_extreme": 64,
+      "history_since": "2015-02-13",
+      "observed": "2024-10-11",
+      "stale": false,
+      "spans": 1,
+      "context": {
+       "series": "BAMLH0A0HYM2",
+       "name": "High-yield spread (option-adjusted)",
+       "units": "% points",
+       "level": 3.6706,
+       "observed": "2024-10-11",
+       "stale": false
+      }
+     },
+     {
+      "id": "USO",
+      "name": "Oil (USO)",
+      "short": "Oil",
+      "kind": "fund",
+      "level": 171.1097,
+      "level_units": "price",
+      "change": -1.926,
+      "change_units": "%",
+      "z": -1.22,
+      "percentile": 0.802,
+      "n_history": 2520,
+      "n_as_extreme": 499,
+      "history_since": "2015-02-13",
+      "observed": "2024-10-11",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "GLD",
+      "name": "Gold (GLD)",
+      "short": "Gold",
+      "kind": "fund",
+      "level": 137.4083,
+      "level_units": "price",
+      "change": 0.225,
+      "change_units": "%",
+      "z": 0.419,
+      "percentile": 0.277,
+      "n_history": 2520,
+      "n_as_extreme": 1822,
+      "history_since": "2015-02-13",
+      "observed": "2024-10-11",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "VIX",
+      "name": "VIX (CBOE Volatility Index)",
+      "short": "VIX",
+      "kind": "vix",
+      "level": 25.7739,
+      "level_units": "index points",
+      "change": 0.45,
+      "change_units": "points",
+      "z": 0.563,
+      "percentile": 0.35,
+      "n_history": 2520,
+      "n_as_extreme": 1638,
+      "history_since": "2015-02-13",
+      "observed": "2024-10-11",
+      "stale": false,
+      "spans": 1
+     }
+    ],
+    "note": "Monday's close (2024-10-14) is not saved yet, so this is Friday's."
+   },
+   "stories": [],
+   "quick_hits": [],
+   "sources": [],
+   "agenda": {
+    "day": "2024-10-15",
+    "is_today": true,
+    "items": [
+     {
+      "key": "earnings-jnj-2024-10-15",
+      "name": "Johnson & Johnson (JNJ) quarterly results",
+      "time_et": "06:45",
+      "kind": "earnings",
+      "earnings_timing": "before the open",
+      "expectation": {
+       "value": 2.21,
+       "unit": "EPS, dollars per share",
+       "basis": "provider_estimate",
+       "basis_label": "Finnhub's EPS estimate",
+       "text": "$2.21"
+      }
+     },
+     {
+      "key": "empire-state-2024-10-15",
+      "name": "Empire State manufacturing survey",
+      "time_et": "08:30",
+      "kind": "release",
+      "earnings_timing": null,
+      "expectation": null
+     }
+    ],
+    "next": [
+     {
+      "day": "2024-10-16",
+      "label": "Wednesday Oct 16",
+      "text": "No scheduled releases stored."
+     },
+     {
+      "day": "2024-10-17",
+      "label": "Thursday Oct 17",
+      "text": "Retail sales and jobless claims at 08:30."
+     },
+     {
+      "day": "2024-10-18",
+      "label": "Friday Oct 18",
+      "text": "Housing starts at 08:30."
+     }
+    ]
+   },
+   "removed": [],
+   "reading_minutes": 1
+  },
+  {
+   "version": "morning-render/1",
+   "date": "2023-12-25",
+   "status": "ok",
+   "written_at": "2023-12-25T05:14:02-05:00",
+   "written_at_et": "05:14 ET",
+   "cut": "2023-12-22T16:00:00-05:00",
+   "written_by": "model",
+   "fallback": null,
+   "trading_day": false,
+   "closed": {
+    "reason": "holiday",
+    "holiday_name": "Christmas Day",
+    "text": "US markets are closed today for Christmas Day."
+   },
+   "day_brief_exists": true,
+   "opener": [
+    [
+     {
+      "text": "US markets are shut for the holiday, and overseas trading was thin "
+     },
+     {
+      "text": "[1]",
+      "ref": "{{source:1}}",
+      "path": "source",
+      "value": 1,
+      "format": "source"
+     },
+     {
+      "text": "."
+     }
+    ]
+   ],
+   "few_stories_note": "Only 2 stories passed this morning's checks.",
+   "markets": {
+    "basis_date": "2023-12-19",
+    "basis_label": "Tuesday's close",
+    "rows": [
+     {
+      "id": "SPY",
+      "name": "S&P 500 (SPY)",
+      "short": "S&P 500",
+      "kind": "fund",
+      "level": 81.6969,
+      "level_units": "price",
+      "change": -2.146,
+      "change_units": "%",
+      "z": -2.378,
+      "percentile": 0.9587,
+      "n_history": 2520,
+      "n_as_extreme": 104,
+      "history_since": "2014-04-22",
+      "observed": "2023-12-19",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "QQQ",
+      "name": "Nasdaq 100 (QQQ)",
+      "short": "Nasdaq 100",
+      "kind": "fund",
+      "level": 230.6414,
+      "level_units": "price",
+      "change": -0.55,
+      "change_units": "%",
+      "z": -0.779,
+      "percentile": 0.5913,
+      "n_history": 2520,
+      "n_as_extreme": 1030,
+      "history_since": "2014-04-22",
+      "observed": "2023-12-19",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "IWM",
+      "name": "Small caps (IWM)",
+      "short": "Small caps",
+      "kind": "fund",
+      "level": 185.3895,
+      "level_units": "price",
+      "change": -0.771,
+      "change_units": "%",
+      "z": -1.076,
+      "percentile": 0.6897,
+      "n_history": 2520,
+      "n_as_extreme": 782,
+      "history_since": "2014-04-22",
+      "observed": "2023-12-19",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "RSP",
+      "name": "S&P 500 equal weight (RSP)",
+      "short": "Equal weight",
+      "kind": "fund",
+      "level": 200.5768,
+      "level_units": "price",
+      "change": -0.19,
+      "change_units": "%",
+      "z": -0.386,
+      "percentile": 0.2948,
+      "n_history": 2520,
+      "n_as_extreme": 1777,
+      "history_since": "2014-04-22",
+      "observed": "2023-12-19",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "DGS2",
+      "name": "2-year Treasury yield",
+      "short": "2-year yield",
+      "kind": "yield",
+      "level": 5.4522,
+      "level_units": "%",
+      "change": 0.03,
+      "change_units": "bp",
+      "z": -1.407,
+      "percentile": 0.0052,
+      "n_history": 2520,
+      "n_as_extreme": 2507,
+      "history_since": "2014-04-22",
+      "observed": "2023-12-19",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "DGS10",
+      "name": "10-year Treasury yield",
+      "short": "10-year yield",
+      "kind": "yield",
+      "level": 6.0,
+      "level_units": "%",
+      "change": 0.0,
+      "change_units": "bp",
+      "z": 0.0,
+      "percentile": 0.1976,
+      "n_history": 2520,
+      "n_as_extreme": 2520,
+      "history_since": "2014-04-22",
+      "observed": "2023-12-19",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "2s10s",
+      "name": "10-year minus 2-year Treasury yield",
+      "short": "10y minus 2y",
+      "kind": "curve",
+      "level": 0.5478,
+      "level_units": "% points",
+      "change": -0.03,
+      "change_units": "bp",
+      "z": 1.544,
+      "percentile": 0.2056,
+      "n_history": 2520,
+      "n_as_extreme": 2002,
+      "history_since": "2014-04-22",
+      "observed": "2023-12-19",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "UUP",
+      "name": "US dollar (UUP)",
+      "short": "Dollar",
+      "kind": "fund",
+      "level": 116.3777,
+      "level_units": "price",
+      "change": -0.262,
+      "change_units": "%",
+      "z": -1.017,
+      "percentile": 0.6706,
+      "n_history": 2520,
+      "n_as_extreme": 830,
+      "history_since": "2014-04-22",
+      "observed": "2023-12-19",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "HYG-IEF",
+      "name": "Credit: high-yield bonds (HYG) minus Treasuries (IEF)",
+      "short": "Credit",
+      "kind": "credit",
+      "level": null,
+      "level_units": null,
+      "change": 0.033,
+      "change_units": "percentage points",
+      "z": 0.018,
+      "percentile": 0.0663,
+      "n_history": 2520,
+      "n_as_extreme": 2353,
+      "history_since": "2014-04-22",
+      "observed": "2023-12-19",
+      "stale": false,
+      "spans": 1,
+      "context": {
+       "series": "BAMLH0A0HYM2",
+       "name": "High-yield spread (option-adjusted)",
+       "units": "% points",
+       "level": 3.7732,
+       "observed": "2023-12-19",
+       "stale": false
+      }
+     },
+     {
+      "id": "USO",
+      "name": "Oil (USO)",
+      "short": "Oil",
+      "kind": "fund",
+      "level": 112.9464,
+      "level_units": "price",
+      "change": -0.746,
+      "change_units": "%",
+      "z": -0.332,
+      "percentile": 0.452,
+      "n_history": 2520,
+      "n_as_extreme": 1381,
+      "history_since": "2014-04-22",
+      "observed": "2023-12-19",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "GLD",
+      "name": "Gold (GLD)",
+      "short": "Gold",
+      "kind": "fund",
+      "level": 138.481,
+      "level_units": "price",
+      "change": 0.019,
+      "change_units": "%",
+      "z": 0.074,
+      "percentile": 0.0012,
+      "n_history": 2520,
+      "n_as_extreme": 2517,
+      "history_since": "2014-04-22",
+      "observed": "2023-12-19",
+      "stale": false,
+      "spans": 1
+     },
+     {
+      "id": "VIX",
+      "name": "VIX (CBOE Volatility Index)",
+      "short": "VIX",
+      "kind": "vix",
+      "level": 29.0941,
+      "level_units": "index points",
+      "change": 3.03,
+      "change_units": "points",
+      "z": 2.453,
+      "percentile": 0.9698,
+      "n_history": 2520,
+      "n_as_extreme": 76,
+      "history_since": "2014-04-22",
+      "observed": "2023-12-19",
+      "stale": false,
+      "spans": 1
+     }
+    ],
+    "note": "The closes after Tuesday (2023-12-19) are not saved yet, so this is Tuesday's."
+   },
+   "stories": [
+    {
+     "key": "s1",
+     "tag": {
+      "key": "markets",
+      "label": "Markets"
+     },
+     "headline": "A quiet holiday morning",
+     "what_happened": [
+      [
+       {
+        "text": "Most Asian markets traded thinly overnight, and several were closed "
+       },
+       {
+        "text": "[1]",
+        "ref": "{{source:1}}",
+        "path": "source",
+        "value": 1,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "why_state": "reported",
+     "why": [
+      [
+       {
+        "text": "Many markets close or shorten trading for the holiday "
+       },
+       {
+        "text": "[1]",
+        "ref": "{{source:1}}",
+        "path": "source",
+        "value": 1,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "unexplained_text": null,
+     "reading": null,
+     "chain": {
+      "cause_type": {
+       "key": "flows",
+       "label": "positioning or flows: rotation, rebalancing, options expiry, index changes, margin calls"
+      },
+      "via": [],
+      "channel": [
+       [
+        {
+         "text": "Thin holiday trading tends to mean small moves."
+        }
+       ]
+      ],
+      "moved": []
+     },
+     "principles": []
+    },
+    {
+     "key": "s2",
+     "tag": {
+      "key": "geopolitics",
+      "label": "Geopolitics"
+     },
+     "headline": "Shipping detours push freight costs up",
+     "what_happened": [
+      [
+       {
+        "text": "Ships rerouting around a conflict zone pushed freight costs up "
+       },
+       {
+        "text": "[2]",
+        "ref": "{{source:2}}",
+        "path": "source",
+        "value": 2,
+        "format": "source"
+       },
+       {
+        "text": "."
+       }
+      ]
+     ],
+     "why_state": "unexplained",
+     "why": null,
+     "unexplained_text": "Unexplained so far: no source this morning says why.",
+     "reading": null,
+     "chain": {
+      "cause_type": {
+       "key": "geopolitical",
+       "label": "a war, conflict, election or diplomatic event"
+      },
+      "via": [
+       {
+        "key": "oil",
+        "label": "oil prices"
+       }
+      ],
+      "channel": [
+       [
+        {
+         "text": "Longer routes raise the cost of moving oil and goods."
+        }
+       ]
+      ],
+      "moved": [
+       {
+        "key": "USO",
+        "label": "Oil (USO)"
+       }
+      ]
+     },
+     "principles": []
+    }
+   ],
+   "quick_hits": [],
+   "sources": [
+    {
+     "n": 1,
+     "publisher": "Example Wire",
+     "title": "Holiday trading thin across Asia",
+     "published_at": "2023-12-25T02:00:00-05:00",
+     "precision": "hour",
+     "url": "https://example.com/wire/holiday-asia",
+     "gist": "Most Asian markets traded thinly, and several were closed.",
+     "background": false
+    },
+    {
+     "n": 2,
+     "publisher": "Example Energy Report",
+     "title": "Shipping detours lift freight costs",
+     "published_at": "2023-12-24",
+     "precision": "day",
+     "url": "https://example.com/energy/shipping-detours",
+     "gist": "Ships rerouting around a conflict zone pushed freight costs up.",
+     "background": false
+    }
+   ],
+   "agenda": {
+    "day": "2023-12-26",
+    "is_today": false,
+    "items": [],
+    "next": [
+     {
+      "day": "2023-12-27",
+      "label": "Wednesday Dec 27",
+      "text": "No scheduled releases stored."
+     },
+     {
+      "day": "2023-12-28",
+      "label": "Thursday Dec 28",
+      "text": "Jobless claims at 08:30."
+     },
+     {
+      "day": "2023-12-29",
+      "label": "Friday Dec 29",
+      "text": "No scheduled releases stored."
+     },
+     {
+      "day": "2024-01-02",
+      "label": "Tuesday Jan 2",
+      "text": "No scheduled releases stored."
+     },
+     {
+      "day": "2024-01-03",
+      "label": "Wednesday Jan 3",
+      "text": "Job openings at 10:00."
+     }
+    ]
+   },
+   "removed": [],
+   "reading_minutes": 1
+  }
+ ]
+}

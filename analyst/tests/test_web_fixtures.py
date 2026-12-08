@@ -73,6 +73,7 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "EVENTS_DAY_OUT", tmp_path / "events-day-synthetic.json")
     monkeypatch.setattr(mod, "EVENTS_LIBRARY_OUT", tmp_path / "events-day-library-synthetic.json")
     monkeypatch.setattr(mod, "CAUSES_OUT", tmp_path / "rendered-briefs-causes.json")
+    monkeypatch.setattr(mod, "MORNING_OUT", tmp_path / "morning-briefs.json")
     # An input, read only: a copy, so the guard below holds for every path into web/fixtures.
     (tmp_path / "briefs-no-display.json").write_text((FIXTURE.parent / "briefs-no-display.json").read_text())
     monkeypatch.setattr(mod, "NO_DISPLAY", tmp_path / "briefs-no-display.json")
@@ -121,6 +122,10 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     _check_causes(json.loads((FIXTURE.parent / "rendered-briefs-causes.json").read_text()),
                   json.loads((tmp_path / "rendered-briefs-causes.json").read_text()),
                   json.loads((FIXTURE.parent / "briefs-no-display.json").read_text()))
+    # The morning sample editions carry the fixture packs' glance rows (floats), so within float noise.
+    morning_committed = json.loads((FIXTURE.parent / "morning-briefs.json").read_text())
+    morning_fresh = json.loads((tmp_path / "morning-briefs.json").read_text())
+    assert not same_up_to_float_noise(morning_committed, morning_fresh), "web/fixtures/morning-briefs.json is stale"
     v5_committed = json.loads((FIXTURE.parent / "rendered-briefs-v5.json").read_text())
     v5_fresh = json.loads((tmp_path / "rendered-briefs-v5.json").read_text())
     # Its pack hashes are over raw floats, like briefs.json's: each is checked for its form and against its own
