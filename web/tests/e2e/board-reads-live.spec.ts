@@ -102,13 +102,16 @@ test("search reads nothing for an empty query, and each board once for a query (
 
 // The morning briefing's reads (lib/morning-read.ts), counted by the stand-in per sign-in. Every morning_briefs read
 // filters status=eq.ok (the stand-in refuses any other), so its withheld row for 2024-12-05 is never read.
+/** The calendar's one read of its day's brief: the date and each event explainer's id by index, never the pack. */
+const EVENT_IDS = /^date,e0:data_pack->event_explainers->items->0->>id(,e\d+:data_pack->event_explainers->items->\d+->>id)+$/;
+
 async function morningReads(page: Page, token: string): Promise<{ morning_briefs: number; briefs: number; briefs_selects: string[] }> {
   const r = await page.request.get(`${MOCK}/mock/morning-reads`, { headers: { authorization: `Bearer ${token}` } });
   expect(r.ok()).toBe(true);
   return r.json();
 }
 
-test("the morning briefing's reads: /morning 2, a dated one 3, each with one date-only brief check; the home teaser 1", async ({ page }) => {
+test("the morning briefing's reads: /morning 2, a dated one 3, each with one light read of the calendar day's event ids; the home teaser 1", async ({ page }) => {
   await signIn(page, "/morning");
   await expect(page.getByTestId("morning")).toHaveAttribute("data-date", "2024-12-04");
   const token = await accessToken(page);
@@ -122,7 +125,7 @@ test("the morning briefing's reads: /morning 2, a dated one 3, each with one dat
     // The calendar's check reads that day's date and event ids only (answered, not refused), never its pack.
     for (const sel of after.briefs_selects.slice(before.briefs_selects.length)) {
       if (!url.startsWith("/morning")) continue;
-      expect(sel, url).toMatch(/^date,e0:data_pack->event_explainers->items->0->>id(,e\d+:data_pack->event_explainers->items->\d+->>id)+$/);
+      expect(sel, url).toMatch(EVENT_IDS);
     }
     if (url.startsWith("/morning")) expect(after.briefs_selects.length - before.briefs_selects.length, `${url}: the briefs read was answered`).toBe(1);
     return { morning: after.morning_briefs - before.morning_briefs, briefs: after.briefs - before.briefs };
@@ -144,4 +147,68 @@ test("a withheld briefing is never shown: its date is not found, and the newest 
   expect(res?.status()).toBe(404);
   await page.goto("/morning/2024-12-04");
   await expect(page.getByRole("navigation", { name: "Other briefings" }).getByRole("link")).toHaveText(["Earlier: Tuesday, October 15, 2024"]);
+});
+
+/** For this sign-in only, the stand-in serves other morning_briefs rows (tests/e2e/mock-supabase.mjs). */
+async function morningScenario(page: Page, token: string, name: "calendar-has-brief" | "newest-doubted") {
+  const r = await page.request.post(`${MOCK}/mock/morning-scenario?name=${name}`, { headers: { authorization: `Bearer ${token}` } });
+  expect(r.status()).toBe(204);
+}
+
+test("a calendar day whose brief has event explainers: a key it has links to its panel, open on arrival; any other key is plain", async ({ page }) => {
+  await signIn(page, "/morning");
+  const token = await accessToken(page);
+  await morningScenario(page, token, "calendar-has-brief");
+
+  // The same reads as any /morning: the newest row and the one before it, and one light read of the day's event ids.
+  const before = await morningReads(page, token);
+  const res = await page.request.get("/morning");
+  expect(res.ok()).toBe(true);
+  const after = await morningReads(page, token);
+  expect({ morning: after.morning_briefs - before.morning_briefs, briefs: after.briefs - before.briefs }).toEqual({ morning: 2, briefs: 1 });
+  const selects = after.briefs_selects.slice(before.briefs_selects.length);
+  expect(selects).toHaveLength(1);
+  expect(selects[0]).toMatch(EVENT_IDS);
+
+  await page.goto("/morning");
+  const CPI = "cpi-2026-02-25";
+  const items = page.getByTestId("morning-agenda-item");
+  const keys = await items.evaluateAll((els) => els.map((el) => el.getAttribute("data-key")!));
+  expect(keys).toContain(CPI);
+  expect(keys.length).toBeGreaterThan(1);
+  for (const k of keys) {
+    const link = page.locator(`[data-testid="morning-agenda-item"][data-key="${k}"]`).getByRole("link", { name: "How it came out", exact: true });
+    if (k === CPI) await expect(link).toHaveAttribute("href", `/days/2024-12-03?event=${CPI}`);
+    else await expect(link, k).toHaveCount(0);
+  }
+  // The story that watches an event that day's brief has no explainer for (the Fed speaker) links nowhere.
+  await expect(page.getByRole("link", { name: "how it came out", exact: true })).toHaveCount(0);
+
+  await page.locator(`[data-testid="morning-agenda-item"][data-key="${CPI}"]`).getByRole("link", { name: "How it came out", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/days/2024-12-03\\?event=${CPI}$`));
+  await expect(page.getByTestId("detail-panel")).toBeVisible();
+});
+
+test("a newest briefing the reader won't show: said so, with the way to the one before; never 'no briefing yet'", async ({ page }) => {
+  await signIn(page, "/morning");
+  const token = await accessToken(page);
+  await morningScenario(page, token, "newest-doubted");
+
+  // The newest row and the one before it; no calendar, so no briefs read.
+  const before = await morningReads(page, token);
+  const res = await page.request.get("/morning");
+  expect(res.ok()).toBe(true);
+  const after = await morningReads(page, token);
+  expect({ morning: after.morning_briefs - before.morning_briefs, briefs: after.briefs - before.briefs }).toEqual({ morning: 2, briefs: 0 });
+
+  await page.goto("/morning");
+  const unshown = page.getByTestId("morning-unshown");
+  await expect(unshown).toContainText("The newest briefing can’t be shown.");
+  await expect(page.getByTestId("morning-none")).toHaveCount(0);
+  await expect(page.getByText("There’s no morning briefing yet.")).toHaveCount(0);
+  const earlier = page.getByRole("navigation", { name: "Other briefings" }).getByRole("link");
+  await expect(earlier).toHaveText(["Earlier: Wednesday, December 4, 2024"]);
+  await earlier.click();
+  await expect(page).toHaveURL(/\/morning\/2024-12-04$/);
+  await expect(page.getByTestId("morning")).toHaveAttribute("data-date", "2024-12-04");
 });

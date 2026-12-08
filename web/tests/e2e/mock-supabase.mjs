@@ -78,6 +78,10 @@
 //                          version:render->>version and opener:render->opener.
 //   GET  /mock/morning-reads  how many times the caller's access token read morning_briefs, and briefs, and each
 //                          select the briefs table answered (briefs_selects).
+//   POST /mock/morning-scenario?name=N  for the caller's sign-in only, the morning_briefs rows read instead:
+//                          calendar-has-brief: the newest edition's calendar is for 2024-12-03 (the day whose brief
+//                            has event explainers), its first item keyed cpi-2026-02-25, an id that day has;
+//                          newest-doubted: an ok row for 2024-12-06 whose render the reader doubts (no agenda day).
 //
 // Guest sign-in (a password, for one shared account on the invite list):
 //
@@ -116,6 +120,21 @@ const morningRows = [
   // Withheld: never shown, and never read, since every read filters status=eq.ok.
   { date: "2024-12-05", status: "withheld", render: { ...morningEditions[0], date: "2024-12-05", status: "withheld" } },
 ];
+// Per-sign-in morning_briefs rows (POST /mock/morning-scenario): test-only edits of fixture editions, never written back.
+const MORNING_SCENARIOS = {
+  "calendar-has-brief": () => morningRows.map((r) => {
+    if (r.date !== "2024-12-04") return r;
+    const render = structuredClone(r.render);
+    render.agenda.day = EVENTS_DAY;
+    render.agenda.items[0].key = "cpi-2026-02-25";
+    return { ...r, render };
+  }),
+  "newest-doubted": () => [
+    ...morningRows,
+    { date: "2024-12-06", status: "ok", render: { ...structuredClone(morningEditions[0]), date: "2024-12-06", agenda: { ...morningEditions[0].agenda, day: null } } },
+  ],
+};
+const morningScenario = new Map(); // access token -> rows
 const MORNING_SELECT = { date: (r) => r.date, status: (r) => r.status, render: (r) => r.render,
   "version:render->>version": (r) => r.render.version ?? null, "opener:render->opener": (r) => r.render.opener ?? null };
 const morningReads = new Map(); // access token -> { morning_briefs, briefs, briefs_selects }
@@ -387,6 +406,14 @@ createServer(async (req, res) => {
     return send(res, 201, one ? { id: saved.id } : [{ id: saved.id }]);
   }
 
+  if (req.method === "POST" && path === "/mock/morning-scenario") {
+    const make = MORNING_SCENARIOS[url.searchParams.get("name") ?? ""];
+    if (!tokens.has(bearer(req)) || !make) return send(res, 400, { message: "a signed-in caller and a known scenario name" });
+    morningScenario.set(bearer(req), make());
+    res.writeHead(204);
+    return res.end();
+  }
+
   if (req.method === "GET" && path === "/mock/morning-reads") {
     return send(res, 200, readsOf(bearer(req)));
   }
@@ -401,7 +428,7 @@ createServer(async (req, res) => {
     const cols = (url.searchParams.get("select") ?? "").split(",").map((c) => c.trim()).filter(Boolean);
     const unknown = cols.find((c) => !Object.hasOwn(MORNING_SELECT, c));
     if (unknown) return send(res, 400, { code: "42703", message: `column morning_briefs.${unknown} is not one the page reads`, details: null, hint: null });
-    let rows = (canRead(caller(req)) ? morningRows : []).filter((r) => r.status === "ok");
+    let rows = (canRead(caller(req)) ? morningScenario.get(t) ?? morningRows : []).filter((r) => r.status === "ok");
     const date = url.searchParams.get("date");
     const m = date?.match(/^(eq|lt|gt)\.(\d{4}-\d{2}-\d{2})$/);
     if (date && !m) return send(res, 400, { code: "MOCK1", message: `unexpected date filter ${date}`, details: null, hint: null });
