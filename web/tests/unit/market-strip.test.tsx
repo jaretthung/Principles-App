@@ -47,6 +47,25 @@ describe("Markets today rows", () => {
     expect(tone({ z: 2, change: 1, stale: true, observed: "2024-11-29" })).toBe("neutral");
   });
 
+  it("colours a change only when it prints signed, at the precision printed beside it", () => {
+    const at = (over: Record<string, unknown>) => {
+      const r = stripRow(row({ id: "2s10s", kind: "curve", level: 0.51, ...over }), "2024-12-02");
+      return [r.change, r.tone];
+    };
+    // A curve change of +0.4 bp prints "0 bp" and is said "unchanged": no tint, from either side, past the threshold.
+    expect(at({ change: 0.4, z: 1.5 })).toEqual(["0 bp", "neutral"]);
+    expect(at({ change: -0.4, z: -1.5 })).toEqual(["0 bp", "neutral"]);
+    expect(stripRow(row({ id: "2s10s", kind: "curve", level: 0.51, change: 0.4, z: 1.5 }), "2024-12-02").sentence).toContain("unchanged");
+    // A neighbour that prints signed keeps its tint.
+    expect(at({ change: 0.6, z: 1.5 })).toEqual(["+1 bp", "up"]);
+    expect(at({ change: -0.6, z: -1.5 })).toEqual([`${MINUS}1 bp`, "down"]);
+    // VIX prints at one place, a fund at two.
+    expect(stripRow(row({ id: "VIX", kind: "vix", level: 20, change: 0.04, z: 1.5 }), "2024-12-02").tone).toBe("neutral");
+    expect(stripRow(row({ id: "VIX", kind: "vix", level: 20, change: 0.05, z: 1.5 }), "2024-12-02").tone).toBe("up");
+    expect(stripRow(row({ change: 0.004, z: 1.5 }), "2024-12-02").tone).toBe("neutral");
+    expect(stripRow(row({ change: 0.005, z: 1.5 }), "2024-12-02").tone).toBe("up");
+  });
+
   // A rate never shows without the counts it is taken over, in the badge and in the sentence; and the rarer the move,
   // the more surely it has a badge (the second-rarest move once had none, while the third-rarest did).
   describe("the rarity ladder, over 2,520 days", () => {

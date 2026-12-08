@@ -1,5 +1,5 @@
 import type { GlanceRow } from "@/lib/types";
-import { pct, rarity } from "@/lib/format";
+import { pct, pctSign, rarity } from "@/lib/format";
 import { rarityBadge } from "@/lib/summary";
 
 /**
@@ -19,15 +19,17 @@ const H = 12;
 export function SpyMove({ spy }: { spy: GlanceRow | null }) {
   if (!spy || typeof spy.return !== "number" || !Number.isFinite(spy.return)) return <span className="spy spy--none" data-testid="spy-move">–<span className="visually-hidden">S&amp;P 500 move not available</span></span>;
   const r = spy.return;
+  // The bar's side and colour follow the move as printed beside it: one that prints as 0.00% draws no bar and no colour.
+  const dir = pctSign(r);
   const beyond = Math.abs(r) > BAR_SCALE;
   // Lengths in % of the track, so the track can be as wide as its column allows.
-  const len = Math.min(Math.abs(r) / BAR_SCALE, 1) * 50;
-  const x = r < 0 ? 50 - len : 50;
+  const len = dir === 0 ? 0 : Math.min(Math.abs(r) / BAR_SCALE, 1) * 50;
+  const x = dir < 0 ? 50 - len : 50;
   const rare = rarity({ percentile: spy.percentile, n_history: spy.n_history ?? 0, n_as_extreme: spy.n_as_extreme, history_since: spy.history_since });
   const badge = rare.kind === "record" || rare.oneIn ? rarityBadge(rare, spy.n_history) : null;
   const about = badge ? /^About (.*)$/.exec(badge) : null;
   return (
-    <span className="spy" data-testid="spy-move" data-dir={r < 0 ? "down" : r > 0 ? "up" : "flat"} data-beyond={beyond ? "" : undefined}>
+    <span className="spy" data-testid="spy-move" data-dir={dir < 0 ? "down" : dir > 0 ? "up" : "flat"} data-beyond={beyond ? "" : undefined}>
       <span className="spy__line">
         <span className="spy__value">{pct(r)}</span>
         <svg className="spy__bar" height={H} aria-hidden="true" focusable="false">

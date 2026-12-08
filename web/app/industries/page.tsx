@@ -10,7 +10,7 @@ import {
   closesWords, columnHistory, driverGroups, driverTodayText, driverTypicalText, fieldText, greyRule, grouped, hasCloses, hasDriverView,
   hasScores, isScored, levelsWords, listedMissing, missingText, pctileText, targetText,
   pricePath, queryHref, r2Percent, rarityAt, rarityWords, readQuery, retText, sensState, sessionDay, sensWords, sessionsRange, shownQuery, unitParts, unitWords, unusualCell,
-  unusualNotes, unusualWords, windowN, windowText, withUnit, type Driver, type DriverRow, type Fund, type Ratio, type GreyRule, type IndustryBoard, type Query, type SensState,
+  unusualNotes, unusualWords, windowN, windowText, withUnit, signAttr, UNIT_DIGITS, BETA_DIGITS, PER_TYPICAL_DIGITS, type Driver, type DriverRow, type Fund, type Ratio, type GreyRule, type IndustryBoard, type Query, type SensState,
   type ReturnKey,
 } from "@/lib/industries";
 import { ScrollBox } from "@/components/ScrollBox";
@@ -168,7 +168,7 @@ function ReturnCell({ f, k, q, unit, n, marks = false }: {
     const x = (q.view === "rel" ? f.rel_spy : f.ret)[k];
     const [fig, u] = unitParts(x, unit);
     return (
-      <td className="n" data-sign={typeof x === "number" ? Math.sign(x) : undefined}>
+      <td className="n" data-sign={signAttr(x, UNIT_DIGITS)}>
         {fig}{u && <span className="funds__u">{u}</span>}
       </td>
     );
@@ -391,7 +391,7 @@ function SensGrid({ board, q, rule, n, states }: {
                     const own = state !== "few" && state !== "na" && s && n !== null && s.n !== n;
                     return (
                       <td key={d} className="n sens" data-state={state}
-                        data-sign={state === "clear" && typeof s?.beta === "number" ? Math.sign(s.beta) : undefined}>
+                        data-sign={state === "clear" ? signAttr(s?.beta, BETA_DIGITS) : undefined}>
                         <span aria-hidden="true">
                           {state === "few" ? <span className="sens__few">too few (n = {num(s?.n, 0)})</span>
                             : state === "na" ? <span className="sens__few">not available</span> : (
@@ -425,13 +425,13 @@ function DriverFundRow({ r, board, d, n, rule }: { r: DriverRow; board: Industry
   const own = shown && n !== null && s.n !== n;
   const pt = s?.per_typical;
   // At its stored three places: a small figure keeps its size ("+0.070%").
-  const ptText = typeof pt === "number" && Number.isFinite(pt) ? `${delta(pt, 3)}%` : "n/a";
+  const ptText = typeof pt === "number" && Number.isFinite(pt) ? `${delta(pt, PER_TYPICAL_DIGITS)}%` : "n/a";
   const day = r.fund.ret?.d1;
   return (
     <tr data-ticker={r.fund.ticker}>
       <NameCell f={r.fund} />
       <td className="n sens" data-state={r.state}
-        data-sign={r.state === "clear" && typeof pt === "number" ? Math.sign(pt) : undefined}>
+        data-sign={r.state === "clear" ? signAttr(pt, PER_TYPICAL_DIGITS) : undefined}>
         <span aria-hidden="true">
           {r.state === "few" ? <span className="sens__few">too few (n = {num(s?.n, 0)})</span>
             : r.state === "na" ? <span className="sens__few">not available</span> : (

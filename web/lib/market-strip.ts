@@ -5,7 +5,7 @@
  * stored counts for the rarity line. Nothing is derived beyond formatting, clamping the drawing, and choosing a
  * colour. `display` is optional, so a pack without it gives null and the page keeps its older numbers strip.
  */
-import { MINUS, mediumDate, monthDay, num, rarity, z as zText } from "@/lib/format";
+import { MINUS, mediumDate, monthDay, num, printedSign, rarity, z as zText } from "@/lib/format";
 
 /** The drawn scale: the axis runs to ±3 usual daily swings, and a mark past it sits at the end with a break. */
 export const Z_SCALE = 3;
@@ -69,8 +69,8 @@ function signedFigure(x: number, digits: number): string {
   return `${r < 0 ? MINUS : "+"}${Math.abs(r).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
-/** The change as shown, and as said: "−0.58%" / "down 0.58%". */
-function changeOf(kind: Kind, c: number): { shown: string; said: string } {
+/** The change as shown, and as said: "−0.58%" / "down 0.58%"; and its sign as shown, which the row's colour follows. */
+function changeOf(kind: Kind, c: number): { shown: string; said: string; dir: -1 | 0 | 1 } {
   const [digits, unit, spoken] =
     kind === "fund" ? [2, "%", "%"] :
     kind === "yield" || kind === "curve" ? [0, " bp", " basis points"] :
@@ -80,7 +80,7 @@ function changeOf(kind: Kind, c: number): { shown: string; said: string } {
   const r = Number(c.toFixed(digits));
   const mag = Math.abs(r).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const said = r === 0 ? "unchanged" : `${r > 0 ? "up" : "down"} ${mag}${spoken}`;
-  return { shown, said };
+  return { shown, said, dir: printedSign(c, digits) };
 }
 
 /** The level as shown, and as said; credit has none of its own, and shows the high-yield spread. */
@@ -130,7 +130,8 @@ export function stripRow(raw: unknown, asof: string): StripRow {
   const beyond: -1 | 0 | 1 = zv === null || Math.abs(zv) <= Z_SCALE ? 0 : zv < 0 ? -1 : 1;
   // Colour only where the mark's side and the change's sign agree, past one usual swing, and the value is today's:
   // a small move can sit on the other side of the median from its sign, and a coloured mark there would contradict it.
-  const dir = Math.sign(Number(row.change.toFixed(4)));
+  // The sign is the change's as printed beside it, so a change shown as zero ("0 bp") is never coloured.
+  const dir = ch.dir;
   const tone = zv !== null && !stale && Math.abs(zv) >= Z_COLOURED && Math.sign(zv) === dir && dir !== 0 ? (dir > 0 ? "up" : "down") : "neutral";
 
   const nHistory = finite(row.n_history) ? row.n_history : 0;

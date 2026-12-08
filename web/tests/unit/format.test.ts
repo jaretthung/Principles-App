@@ -1,20 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
-  MINUS, bp, corr, flagsVsChance, num, pct, ratio, rarity, share, z,
+  MINUS, bp, bpOfFraction, corr, flagsVsChance, num, pct, ratio, rarity, share, z,
 } from "@/lib/format";
 
 describe("pct (signed returns)", () => {
-  it("always shows a sign, two decimals", () => {
+  it("shows a sign on any figure that is not zero, two decimals", () => {
     expect(pct(0.012849)).toBe("+1.28%");
-    expect(pct(0)).toBe("+0.00%");
+    expect(pct(0)).toBe("0.00%");
   });
   it("uses the true minus sign, not a hyphen", () => {
     expect(pct(-0.0401)).toBe(`${MINUS}4.01%`);
     expect(pct(-0.0401)).not.toContain("-");
     expect(MINUS).toBe("−");
   });
-  it("does not print negative zero", () => {
-    expect(pct(-0.00001)).toBe("+0.00%");
+  it("does not print negative zero, nor a sign on a zero", () => {
+    expect(pct(-0.00001)).toBe("0.00%");
   });
   it("can be unsigned", () => {
     expect(pct(0.0771, { sign: false })).toBe("7.71%");
@@ -137,4 +137,57 @@ it("delta", () => {
   expect(delta(2.24)).toBe("+2.2");
   expect(delta(-0.91)).toBe("−0.9");
   expect(delta(undefined)).toBe("n/a");
+});
+
+// A sign claims a direction: a change that prints as zero carries none, whichever side it came from, at every
+// precision delta() is called with (0 to 3 digits); the first value that prints non-zero keeps its sign.
+describe("delta prints a zero unsigned", () => {
+  const cases: [digits: number, zeros: number[], up: [number, string], down: [number, string]][] = [
+    [0, [0, -0.4, 0.4], [0.5, "+1"], [-0.5, "−1"]],
+    [1, [0, -0.04, 0.04], [0.05, "+0.1"], [-0.05, "−0.1"]],
+    [2, [0, -0.004, 0.004], [0.005, "+0.01"], [-0.005, "−0.01"]],
+    [3, [0, -0.0004, 0.0004], [0.0005, "+0.001"], [-0.0005, "−0.001"]],
+  ];
+  it.each(cases)("at %i digits", (digits, zeros, [u, uText], [d, dText]) => {
+    const zero = digits === 0 ? "0" : `0.${"0".repeat(digits)}`;
+    for (const x of zeros) expect(delta(x, digits)).toBe(zero);
+    expect(delta(u, digits)).toBe(uText);
+    expect(delta(d, digits)).toBe(dText);
+  });
+  it("negative zero and the default precision", () => {
+    expect(delta(-0)).toBe("0.0");
+    expect(delta(-0.04)).toBe("0.0");
+    expect(delta(0.04)).toBe("0.0");
+    expect(delta(0.05)).toBe("+0.1");
+    expect(delta(-0.05)).toBe("−0.1");
+  });
+});
+
+// The same rule in every signed formatter: a figure that prints as zero carries no sign, from either side, at each
+// precision it is called with; the first figure that prints non-zero keeps its sign.
+describe("signed formatters print a zero unsigned", () => {
+  type Row = [name: string, f: (x: number) => string, zeros: number[], zero: string, up: [number, string], down: [number, string]];
+  const rows: Row[] = [
+    ["pct, 2 digits", (x) => pct(x), [0, -0.00004, 0.00004], "0.00%", [0.00005, "+0.01%"], [-0.00005, "−0.01%"]],
+    ["pct, 1 digit", (x) => pct(x, { digits: 1 }), [0, -0.0004, 0.0004], "0.0%", [0.0005, "+0.1%"], [-0.0005, "−0.1%"]],
+    ["pct, 0 digits", (x) => pct(x, { digits: 0 }), [0, -0.004, 0.004], "0%", [0.005, "+1%"], [-0.005, "−1%"]],
+    ["bp, 0 digits", (x) => bp(x), [0, -0.4, 0.4], "0 bp", [0.5, "+1 bp"], [-0.5, "−1 bp"]],
+    ["bp, 1 digit", (x) => bp(x, 1), [0, -0.04, 0.04], "0.0 bp", [0.05, "+0.1 bp"], [-0.05, "−0.1 bp"]],
+    ["z", (x) => z(x), [0, -0.04, 0.04], "0.0", [0.05, "+0.1"], [-0.05, "−0.1"]],
+    ["corr", (x) => corr(x), [0, -0.004, 0.004], "0.00", [0.005, "+0.01"], [-0.005, "−0.01"]],
+  ];
+  it.each(rows)("%s", (_, f, zeros, zero, [u, uText], [d, dText]) => {
+    for (const x of zeros) expect(f(x)).toBe(zero);
+    expect(f(u)).toBe(uText);
+    expect(f(d)).toBe(dText);
+  });
+  it("a fraction in basis points follows bp", () => {
+    expect(bpOfFraction(-0.000004)).toBe("0.0 bp");
+    expect(bpOfFraction(0.000005)).toBe("+0.1 bp");
+  });
+  it("unsigned figures are unchanged", () => {
+    expect(num(-0.04)).toBe("0.0");
+    expect(pct(0.0771, { sign: false })).toBe("7.71%");
+    expect(pct(-0.0771, { sign: false })).toBe("−7.71%");
+  });
 });

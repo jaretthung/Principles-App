@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import packs from "../../fixtures/briefs.json" with { type: "json" };
 
 // Similar past days (phase 6): the aligned chart and the list that drives it.
 // 2024-05-07 CPER has six own cases, one a market day and one under 20 sessions old.
@@ -103,6 +104,22 @@ test("the paths switch between % and usual daily swings, and each case's numbers
   await expect(table.getByRole("row")).toHaveCount(1 + 26);
   await expectNoA11yViolations(page);
   await expectNoSidewaysScroll(page);
+});
+
+test("a later move that prints as zero carries no sign, whichever side of zero it is stored on", async ({ page }) => {
+  // The stored figure first: CPER's 2018-03-29 case is −0.04 usual daily swings 20 sessions on, which prints as 0.0.
+  type Item = { ticker: string; date: string; outcome: { swings_20: number | null } };
+  type Card = { id: string; past_cases?: { items?: Item[] } };
+  const brief = (packs.briefs as unknown as { date: string; data_pack: { cards: Card[] } }[]).find((b) => b.date === "2024-05-07")!;
+  const item = brief.data_pack.cards.find((c) => c.id === "size-cper")!.past_cases!.items!.find((i) => i.ticker === "CPER" && i.date === "2018-03-29")!;
+  expect(item.outcome.swings_20).toBe(-0.04);
+
+  await page.goto("/days/2024-05-07?card=size-cper&case=CPER-2018-03-29");
+  await expect(chosen(page)).toHaveAttribute("data-case", "CPER-2018-03-29");
+  const next = chosen(page).getByTestId("case-next").getByRole("listitem");
+  await expect(next.filter({ hasText: "20 sessions on:" })).toHaveText("20 sessions on: 0.0 usual daily swings");
+  // A non-zero move beside it keeps its sign.
+  await expect(next.filter({ hasText: "5 sessions on:" })).toHaveText("5 sessions on: +2.9 usual daily swings");
 });
 
 test("a card with no similar past days says why, in words", async ({ page }) => {

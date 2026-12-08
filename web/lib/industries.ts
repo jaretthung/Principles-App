@@ -6,7 +6,7 @@
  *
  * Pure: the read is in lib/boards-read.ts.
  */
-import { asExtremeCell, asExtremeNote, delta, mediumDate, num, share } from "./format";
+import { asExtremeCell, asExtremeNote, delta, mediumDate, num, printedSign, share } from "./format";
 import { isIsoDate, isTicker } from "./entities";
 
 export const RETURN_KEYS = ["d1", "d5", "d20", "ytd"] as const;
@@ -255,8 +255,21 @@ export function grouped(funds: Fund[], q: Query): { group: string; funds: Fund[]
 
 export const GROUP_TEXT: Record<string, string> = { sector: "Sectors", industry: "Industries", commodity: "Commodities" };
 
+/** The places a return or change on the board prints at; its colour keys on the figure as printed here. */
+export const UNIT_DIGITS = 2;
+/** The places a beta prints at ("+2.51"). */
+export const BETA_DIGITS = 2;
+/** The places a figure per typical move prints at, its stored three ("+0.070%"). */
+export const PER_TYPICAL_DIGITS = 3;
+
+/**
+ * A cell's data-sign, which colours it blue or orange: the figure's sign as printed at `digits`, so a figure that
+ * prints as zero ("0.00") carries no colour. Absent when it prints as zero or is missing.
+ */
+export const signAttr = (x: number | null | undefined, digits: number): -1 | 1 | undefined => printedSign(x, digits) || undefined;
+
 /** A signed figure in the board's unit: "%" sits on the number, any other unit after a space; no unit, none printed. */
-export const withUnit = (x: number | null | undefined, unit: string | null | undefined, digits = 2) => {
+export const withUnit = (x: number | null | undefined, unit: string | null | undefined, digits = UNIT_DIGITS) => {
   if (typeof x !== "number" || !Number.isFinite(x)) return "n/a";
   const u = typeof unit === "string" ? unit.trim() : "";
   return `${delta(x, digits)}${u === "%" ? "%" : u ? ` ${u}` : ""}`;
@@ -267,7 +280,7 @@ export const unitWords = (u: string | null | undefined) =>
   ({ "%": "percent", pp: "percentage points" } as Record<string, string>)[u?.trim() ?? ""] ?? (u?.trim() || "the board’s units");
 
 /** A figure and its unit apart, so a narrow table can carry the unit in its header: ["+0.40", "%"], ["+1.20", " pp"]. */
-export function unitParts(x: number | null | undefined, unit: string | null | undefined, digits = 2): [string, string] {
+export function unitParts(x: number | null | undefined, unit: string | null | undefined, digits = UNIT_DIGITS): [string, string] {
   if (typeof x !== "number" || !Number.isFinite(x)) return ["n/a", ""];
   const u = typeof unit === "string" ? unit.trim() : "";
   return [delta(x, digits), u === "%" ? "%" : u ? ` ${u}` : ""];
@@ -278,7 +291,7 @@ export const retText = (x: number | null | undefined, view: View, units: Record<
   withUnit(x, view === "rel" ? units.rel_spy : units.ret);
 
 /** A beta, signed: "+2.51". */
-export const betaText = (b: number | null | undefined) => (typeof b === "number" && Number.isFinite(b) ? delta(b, 2) : "n/a");
+export const betaText = (b: number | null | undefined) => (typeof b === "number" && Number.isFinite(b) ? delta(b, BETA_DIGITS) : "n/a");
 
 /** One sensitivity cell in words, for a screen reader and for the cell's own title; with its state, when it has one. */
 export function sensWords(s: Sens | undefined, unit: string, state?: SensState, rule?: GreyRule): string {

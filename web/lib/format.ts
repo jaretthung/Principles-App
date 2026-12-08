@@ -8,6 +8,7 @@
  * Rules:
  *  - Signed quantities always carry a sign, and negatives use the true minus
  *    sign (U+2212), which screen readers announce more reliably than a hyphen.
+ *    A value that prints as zero carries none: a sign claims a direction.
  *  - Missing values (null, NaN, infinity) render as "n/a".
  *  - Rarity is stated from integer counts of days, never by inverting a
  *    rounded percentage, and never claims more days than were counted.
@@ -23,12 +24,32 @@ const finite = (x: Maybe): x is number => typeof x === "number" && Number.isFini
 const grouped = (digits: number) =>
   new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-/** Format a magnitude with grouping, then attach a sign. Never prints negative zero. */
+/** A value as it prints at this precision: the one rounding rule the text and every direction mark share. */
+const roundedAt = (x: number, digits: number) => Number(x.toFixed(digits));
+
+/**
+ * Which way a figure points as printed at this precision: −1, 0 or 1. A colour, an arrow or an up/down mark beside
+ * a figure keys on this, never on the raw value, so a figure that prints as zero ("0.00") gets the neutral mark, and
+ * the mark and the text can never disagree at a half-way value. Missing values are 0.
+ */
+export function printedSign(x: Maybe, digits: number): -1 | 0 | 1 {
+  if (!finite(x)) return 0;
+  const r = roundedAt(x, digits);
+  return r < 0 ? -1 : r > 0 ? 1 : 0;
+}
+
+/** printedSign for a fraction pct() prints as a percentage at this precision (2 places by default). */
+export const pctSign = (x: Maybe, digits = 2): -1 | 0 | 1 => printedSign(finite(x) ? x * 100 : x, digits);
+
+/**
+ * Format a magnitude with grouping, then attach a sign. Never prints negative zero, and never signs a zero: a sign
+ * claims a direction, so a value that prints as zero at this precision prints unsigned, from either side.
+ */
 function signed(x: number, digits: number, sign: boolean): string {
-  const rounded = Number(x.toFixed(digits));
+  const rounded = roundedAt(x, digits);
   const body = grouped(digits).format(Math.abs(rounded));
   if (rounded < 0) return MINUS + body;
-  return sign ? `+${body}` : body;
+  return sign && rounded !== 0 ? `+${body}` : body;
 }
 
 /** A plain number, e.g. VIX "24.7" or a count "2,520". Negative values use the true minus. */
@@ -266,7 +287,7 @@ export function vsChanceShort(flags: number, expected: number): string {
   return r >= 10 ? `${Math.round(r)}×` : `${Number(r.toFixed(1))}×`;
 }
 
-/** A signed change in the quantity's own units, e.g. VIX +2.2. */
+/** A signed change in the quantity's own units, e.g. VIX +2.2; a change that prints as zero is "0.0", unsigned. */
 export function delta(x: Maybe, digits = 1): string {
   return finite(x) ? signed(x, digits, true) : NA;
 }

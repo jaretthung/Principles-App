@@ -1,5 +1,5 @@
 import type { Split } from "@/lib/types";
-import { num, pct } from "@/lib/format";
+import { num, pct, pctSign } from "@/lib/format";
 import { domainOf, span, at } from "@/lib/scale";
 import { Term } from "@/components/Term";
 
@@ -54,8 +54,10 @@ export function SplitBar({
       </p>
       <div className="split" data-testid="split-bar">
         {[...parts, total].map((p) => {
-          const s = finite(p.value) ? span(0, p.value, d) : null;
-          const dir = finite(p.value) && p.value < 0 ? "down" : "up";
+          // The bar follows the part as printed beside it: one that prints as 0.00% draws no bar and no colour.
+          const sign = pctSign(p.value);
+          const s = sign !== 0 ? span(0, p.value as number, d) : null;
+          const dir = sign < 0 ? "down" : "up";
           return (
             <div key={p.key} className={`split__row${p.key === "total" ? " split__row--total" : ""}`}>
               <span className="split__label">{p.label}</span>
