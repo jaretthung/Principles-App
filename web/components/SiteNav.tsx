@@ -2,31 +2,47 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
+
 /**
  * The site's pages, the one on screen marked for sight and for a screen
  * reader. A header row on wide screens; on a phone, CSS makes the same list a
- * tab bar at the foot of the screen. Today is the front door, which shows the
- * newest day; any day reached by its date, the newest included, is under Days.
- * The nav reads nothing, so no page waits on it.
+ * tab bar at the foot of the screen. The morning briefing comes first; Today
+ * is the newest day; any day reached by its date, the newest included, is
+ * under Days. On a phone the bar holds five tabs, so Your calls leaves it for
+ * the header (<CallsLink>), and is in the bar on a wide screen only: one of the
+ * two is shown at any width, never both. The nav reads nothing, so no page
+ * waits on it.
  */
 export function SiteNav({ showCalls }: { showCalls: boolean }) {
   const path = usePathname();
   const links = [
-    { href: "/", text: "Today", current: path === "/" },
-    { href: "/days", text: "Days", current: path === "/days" || path.startsWith("/days/") },
-    { href: "/principles", text: "Principles", current: path === "/principles" || path.startsWith("/principles/") },
-    { href: "/industries", text: "Industries", current: path === "/industries" || path.startsWith("/industries/") },
-    ...(showCalls ? [{ href: "/calls", text: "Your calls", current: path === "/calls" || path.startsWith("/calls/") }] : []),
+    { href: "/morning", text: "Morning", current: under(path, "/morning"), wide: false },
+    { href: "/", text: "Today", current: path === "/", wide: false },
+    { href: "/days", text: "Days", current: under(path, "/days"), wide: false },
+    { href: "/principles", text: "Principles", current: under(path, "/principles"), wide: false },
+    { href: "/industries", text: "Industries", current: under(path, "/industries"), wide: false },
+    ...(showCalls ? [{ href: "/calls", text: "Your calls", current: under(path, "/calls"), wide: true }] : []),
   ];
   return (
     <nav className="site-nav" aria-label="Pages" data-testid="site-nav">
       <ul className="site-nav__list">
         {links.map((l) => (
-          <li key={l.text}>
+          <li key={l.text} className={l.wide ? "site-nav__wide" : undefined}>
             <Link className="site-nav__link" href={l.href} aria-current={l.current ? "page" : undefined}>{l.text}</Link>
           </li>
         ))}
       </ul>
     </nav>
+  );
+}
+
+/** Your calls, in the header on a phone (the tab bar is full); hidden on a wide screen, where the nav lists it. */
+export function CallsLink() {
+  const path = usePathname();
+  return (
+    <Link className="calls-link" href="/calls" data-testid="calls-link" aria-current={under(path, "/calls") ? "page" : undefined}>
+      Your calls
+    </Link>
   );
 }

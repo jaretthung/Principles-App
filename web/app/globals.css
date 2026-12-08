@@ -186,10 +186,12 @@ a:hover { text-decoration-thickness: 2px; }
   margin: 0 auto;
   padding-inline: var(--space-4);
 }
-/* One row on a wide screen: the name, the pages, the account. */
+/* One row on a wide screen: the name, the pages, search, the account. Where they don't fit on one row (a narrow
+   tablet, or a long account line), the next of them starts a row of its own: never squeezed, never past the screen. */
 .site-header__inner {
   max-width: var(--frame);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-5);
   min-height: 3.5rem;
@@ -224,6 +226,8 @@ a:hover { text-decoration-thickness: 2px; }
 }
 .search-link:hover { color: var(--ink); background: var(--cell); }
 .search-link + .account { margin-left: 0; }
+/* Your calls on a phone, after the magnifier (CallsLink, components/SiteNav.tsx); on a wide screen the nav lists it instead. */
+.calls-link { display: none; }
 /* Fixture mode: a band under the header, never part of its row. */
 .synthetic-note {
   max-width: var(--frame);
@@ -245,6 +249,7 @@ a:hover { text-decoration-thickness: 2px; }
   color: var(--ink-2);
   text-decoration: none;
   border-radius: 6px;
+  white-space: nowrap;
 }
 .site-nav__link:hover { color: var(--ink); background: var(--cell); }
 .site-nav__link[aria-current="page"] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--accent); border-radius: 6px 6px 0 0; }
@@ -269,6 +274,7 @@ a:hover { text-decoration-thickness: 2px; }
     font-size: 0.8125rem;
     text-align: center;
     line-height: 1.15;
+    white-space: normal;
     border-radius: 0;
   }
   .site-nav__link[aria-current="page"] { box-shadow: inset 0 3px 0 var(--accent); border-radius: 0; background: var(--cell); }
@@ -279,9 +285,28 @@ a:hover { text-decoration-thickness: 2px; }
   /* So does a term's sheet: it covers the bar, so the bar's links would sit under it, reachable by Tab but unseen. */
   html:has(.gloss-pop:popover-open) .site-nav { display: none; }
   .site-header .account__who { display: none; }
-  /* The header row never runs past the screen: an account line too wide to share the row with the name and the
-     magnifier takes a row of its own. */
-  .site-header__inner { flex-wrap: wrap; column-gap: var(--space-3); }
+  /* Five tabs in the bar; Your calls is in the header row instead. */
+  .site-nav__wide { display: none; }
+  .calls-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: var(--space-2);
+    font-size: var(--text-label);
+    font-weight: 600;
+    color: var(--ink-2);
+    text-decoration: none;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+  .calls-link:hover { color: var(--ink); background: var(--cell); }
+  .calls-link[aria-current="page"] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--accent); border-radius: 6px 6px 0 0; }
+  /* The header row never runs past the screen: what doesn't fit beside the name and the magnifier (Your calls, the
+     account line) takes the next row. */
+  .site-header__inner { column-gap: var(--space-3); }
+}
+/* A phone, or a tablet the pages' row nearly fills: search is the magnifier, its word still the link's name. */
+@media (max-width: 52rem) {
   .search-link { padding-inline: 0; }
   .search-link__text {
     position: absolute;
