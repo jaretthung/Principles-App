@@ -5,7 +5,7 @@ import { mediumDate, num, printedSign } from "@/lib/format";
 import { capFirst } from "@/lib/events";
 import {
   SIDES_RELEASE, claimText, firing, isForward, panelView, readingLine, revisedText, sentenceStart, sidesDiffer, sparkPath,
-  triggerResult, moveText, moveDigits,
+  triggerResult, moveText, moveDigits, noteOf,
   type Claim, type ForwardEntry, type LibraryBoard, type Outcome, type RegimeBucket, type WatchEntry,
 } from "@/lib/library";
 import {
@@ -314,7 +314,7 @@ export function WatchRow({ claim, watchText }: { claim: Claim; watchText: string
               <p className="quiet-line">Inverted on {num(r.days_inverted_last_250, 0)} of the past 250 sessions.</p>
             )}
             {/* library/2: the rubric's own words for a watched entry; an older board, the reading's note. */}
-            <p className="watch__note" data-testid="watch-note">{watchText ?? r.note ?? v.note ?? "Watched, not scored: there is no hit rate for this principle."}</p>
+            <p className="watch__note" data-testid="watch-note">{watchText ?? r.note ?? noteOf(claim) ?? "Watched, not scored: there is no hit rate for this principle."}</p>
           </div>
           {spark.d && (
             <svg className="watch__spark" viewBox="0 0 240 48" role="img"
@@ -546,7 +546,7 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
   const readings = e?.today_reading ?? [];
   // How far a figure can be trusted is said on this view, never only in a popover: by the board's or the version's
   // stored note where one is printed here, else by the glossary entry's caveat. Never both.
-  const versionNote = v.note || v.history?.note || null;
+  const versionNote = noteOf(claim);
   const rangesDrawn = !!(hist?.ci95 || since?.ci95);
   const surpriseShown = readings.some((r) => r.series.startsWith("surprise:"));
   // Where a p-value would be, the board's reason there is none (a panel with a rate only).

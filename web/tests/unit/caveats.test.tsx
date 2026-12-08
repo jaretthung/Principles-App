@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import lib from "@/fixtures/library.json";
 import { ClaimDetail } from "@/components/Library";
 import { caveatOf } from "@/lib/glossary";
-import { claimsByTheme, type BoardRow, type Claim, type LibraryBoard, type LibraryVersion } from "@/lib/library";
+import { claimsByTheme, noteOf, type BoardRow, type Claim, type LibraryBoard, type LibraryVersion } from "@/lib/library";
 import { CAVEATS } from "../caveats";
 
 // Where a stored note already says how far a figure can be trusted, the page prints the note; where the note is
@@ -28,7 +28,7 @@ describe("a caveat takes a missing stored note's place, never sits beside it", (
     expect(t).toMatch(/History: p = /);
     expect(t).toContain(board.multiple_testing_note!);
     expect(t).toContain(board.interval_note!);
-    expect(t).toContain((c.v.note || c.v.history?.note)!);
+    expect(t).toContain(noteOf(c)!);
     expect(t).toContain("Core CPI, m/m surprise");
     for (const id of ["p-value", "ranges", "surprise"]) expect(count(t, caveatOf(id)), id).toBe(0);
   });
@@ -44,8 +44,11 @@ describe("a caveat takes a missing stored note's place, never sits beside it", (
     expect(count(t, caveatOf("ranges"))).toBe(1);
   });
 
-  it("a surprise reading with no version note: the surprise caveat, once; with a note, none", () => {
-    const bare: Claim = { ...c, v: { ...c.v, note: null, history: c.v.history ? { ...c.v.history, note: null } : null } };
+  it("a surprise reading with no note, stored or on the board: the surprise caveat, once; with a note, none", () => {
+    const storedless: Claim = { ...c, v: { ...c.v, note: null, history: c.v.history ? { ...c.v.history, note: null } : null } };
+    // Tonight's board note alone is a note: no caveat beside it.
+    expect(count(render(storedless, board), caveatOf("surprise"))).toBe(0);
+    const bare: Claim = { ...storedless, entry: { ...storedless.entry!, note: null } as Claim["entry"] };
     expect(count(render(bare, board), caveatOf("surprise"))).toBe(1);
     // A principle with no surprise reading gets no surprise caveat, note or not.
     const other = claimOf("oil_up_energy_over");
