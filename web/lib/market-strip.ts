@@ -174,3 +174,13 @@ export function stripNote(rows: readonly StripRow[]): StripNote | null {
   const credit = shown("HYG-IEF");
   return yields || dollar || credit ? { yields, dollar, credit } : null;
 }
+
+/**
+ * A linked row's accessible name. It begins with the words shown on screen (WCAG 2.5.3, label in name), so a voice
+ * user who says the visible label reaches it. When the row's sentence already contains them (case aside), the
+ * sentence alone does it, and the label isn't said twice.
+ */
+export function stripLinkName(r: Pick<StripRow, "short" | "sentence">): string {
+  const said = r.sentence.toLowerCase().includes(r.short.trim().toLowerCase());
+  return `${said ? "" : `${r.short}. `}${r.sentence} Industries, by this driver.`;
+}

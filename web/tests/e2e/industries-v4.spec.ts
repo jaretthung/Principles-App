@@ -583,12 +583,12 @@ test.describe("Markets today rows to their driver", () => {
     await expect(page.getByTestId("driver-target")).toHaveCount(0);
   });
 
-  test("by keyboard: the row's link is reached by Tab, ringed round the row, and named by the row's sentence", async ({ page }) => {
+  test("by keyboard: the row's link is reached by Tab, ringed round the row, and named by its visible label, then the row's sentence", async ({ page }) => {
     await page.goto(`/days/${BOARD_DATE}`);
     const link = stripLink(page, stripIds.get("y10")!);
     await link.focus();
     await expect(link).toBeFocused();
-    await expect(link).toHaveAccessibleName(/^10-year Treasury yield: .* Industries, by this driver\.$/);
+    await expect(link).toHaveAccessibleName(/^10-year yield\. 10-year Treasury yield: .* Industries, by this driver\.$/);
     const ring = await page.locator(`[data-testid=strip-row][data-id="${stripIds.get("y10")}"]`).evaluate((r) => getComputedStyle(r).outlineStyle);
     expect(ring).toBe("solid");
     await page.keyboard.press("Enter");

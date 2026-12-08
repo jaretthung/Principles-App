@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Z_DRAWN, stripNote, type StripRow } from "@/lib/market-strip";
+import { Z_DRAWN, stripLinkName, stripNote, type StripRow } from "@/lib/market-strip";
 import { Term } from "@/components/Term";
 
 /** Where a z of `v` sits across the track, in %. */
@@ -56,7 +56,7 @@ export function MarketStrip({ rows, links }: { rows: StripRow[]; links?: Readonl
             data-missing={r.missing ? "" : undefined} data-linked={links?.get(r.id) ? "" : undefined} data-testid="strip-row">
             {links?.get(r.id) ? (
               <Link href={links.get(r.id)!} className="mstrip__name mstrip__link" data-testid="strip-link">
-                <span className="visually-hidden">{r.sentence} Industries, by this driver.</span>
+                <span className="visually-hidden">{stripLinkName(r)}</span>
                 <span aria-hidden="true">{r.short}</span>
               </Link>
             ) : (

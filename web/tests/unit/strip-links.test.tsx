@@ -7,7 +7,7 @@ import { stored } from "../stored";
 import { MarketStrip } from "@/components/MarketStrip";
 import { hrefFor } from "@/lib/entities";
 import { DRIVERS, readQuery, stripDrivers, type IndustryBoard } from "@/lib/industries";
-import { marketStrip } from "@/lib/market-strip";
+import { marketStrip, stripLinkName } from "@/lib/market-strip";
 
 // Markets today rows link to the driver whose strip_id the industries board stores for them: by id, never by name.
 const board4 = v4.industry_board[0]!.board as unknown as IndustryBoard;
@@ -59,9 +59,29 @@ describe("the strip with links", () => {
     const li = html.match(new RegExp(`<li[^>]*data-id="${stripId("y10")}"[\\s\\S]*?</li>`))![0];
     expect(li).toContain("data-linked");
     expect(li).toContain(`href="/industries?driver=y10&amp;from=${DAY}#driver-title"`);
-    expect(li).toContain(`${y10.sentence.replace(/&/g, "&amp;")} Industries, by this driver.`);
+    // Its visible label isn't in its sentence ("10-year Treasury yield"), so the name begins with the label (WCAG 2.5.3).
+    expect(y10.sentence.toLowerCase()).not.toContain(y10.short.toLowerCase());
+    expect(li).toContain(`${y10.short}. ${y10.sentence.replace(/&/g, "&amp;")} Industries, by this driver.`);
     // The sentence is said once: inside the link, not again beside it.
     expect(li.split(y10.sentence.replace(/&/g, "&amp;")).length - 1).toBe(1);
+  });
+
+  it("every link's accessible name contains the words shown on screen (label in name)", () => {
+    const shown = [...html.matchAll(/<a [^>]*data-testid="strip-link"[^>]*>([\s\S]*?)<\/a>/g)];
+    expect(shown).toHaveLength(links.size);
+    for (const [, inner] of shown) {
+      const name = inner!.match(/<span class="visually-hidden">([\s\S]*?)<\/span>/)![1]!;
+      const label = inner!.match(/<span aria-hidden="true">([\s\S]*?)<\/span>/)![1]!;
+      expect(name.toLowerCase(), label).toContain(label.toLowerCase());
+    }
+  });
+
+  it("the name says the label first only when the sentence lacks it, case aside", () => {
+    expect(stripLinkName({ short: "Oil", sentence: "Oil (USO): up 2.1%." })).toBe("Oil (USO): up 2.1%. Industries, by this driver.");
+    expect(stripLinkName({ short: "dollar", sentence: "US Dollar (UUP): flat." })).toBe("US Dollar (UUP): flat. Industries, by this driver.");
+    // A pack-supplied label the sentence doesn't hold: said first, once.
+    expect(stripLinkName({ short: "Junk spread", sentence: "Credit: high-yield over Treasuries, wider." }))
+      .toBe("Junk spread. Credit: high-yield over Treasuries, wider. Industries, by this driver.");
   });
 
   it("every other row is as before: no link, no mark", () => {
