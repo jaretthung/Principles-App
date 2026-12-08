@@ -8,6 +8,8 @@ import { longDate } from "@/lib/format";
 import { DetailPanel } from "@/components/DetailPanel";
 import { PanelLinks } from "@/components/PanelLinks";
 import { ClaimDetail, LABELS_ID, ThemeTable, TodayBlock, TrackKey, WatchRow } from "@/components/Library";
+import { Term } from "@/components/Term";
+import { caveatOf } from "@/lib/glossary";
 
 export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Principles" };
@@ -53,7 +55,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
     <div className="library wide">
       <PanelLinks />
       <h1>Principles</h1>
-      <p className="lede">Each claim’s hit rate, beside the base rate for the same days.</p>
+      <p className="lede">Each principle’s <Term id="hit-rate">hit rate</Term>, beside the <Term id="base-rate">base rate</Term> for the same days.</p>
       {board ? (
         latest && latest > row!.date && (
           <p className="notice notice--compact" data-testid="library-stale">
@@ -62,7 +64,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
         )
       ) : (
         <p className="quiet-line" data-testid="library-no-board">
-          Tonight’s board isn’t available, so only each claim’s history is shown.
+          Tonight’s board isn’t available, so only each principle’s history is shown.
         </p>
       )}
 
@@ -72,8 +74,9 @@ export default async function PrinciplesPage({ searchParams }: Props) {
         <div className="library__reading" data-testid="library-reading">
           <p data-testid="reading-sentence">
             Read each principle against its base rate, the tick on its row. A dot on its tick means the principle held
-            no more often than the same move happened on every comparable day.
-            {ranges && " A dot whose range covers its tick is not shown to differ from it."}
+            no more often than its base rate. Each rate is out of its <Term id="n">cases</Term>.
+            {/* How far the ranges can be trusted, on the line itself: the glossary entry's own words. */}
+            {ranges && <> A dot whose <Term id="ranges">range</Term> covers its tick is not shown to differ from it. {caveatOf("ranges")}</>}
           </p>
           <TrackKey ranges={ranges} />
         </div>
@@ -90,7 +93,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
         <section className="library__theme" aria-labelledby="watched-title" data-testid="library-watched">
           <h2 id="watched-title">Watched, not scored</h2>
           <p className="quiet-line">
-            These have no hit rate: one has no trigger to test, and the others have too few cases in our history to
+            These have no hit rate: one has no trigger to test, and the others have <Term id="too-few">too few</Term> cases in our history to
             score honestly. Each shows where it stands now.
           </p>
           <ol className="claims">
@@ -124,7 +127,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
       )}
 
       {open && (
-        <DetailPanel key={`claim-${open.v.id}`} closeHref="/principles" returnTo={`claim-${open.v.id}`} label={open.entry?.theme?.label ?? "Claim"}>
+        <DetailPanel key={`claim-${open.v.id}`} closeHref="/principles" returnTo={`claim-${open.v.id}`} label={open.entry?.theme?.label ?? "Principle"}>
           <ClaimDetail claim={open} board={board} asof={asof} briefDates={briefDates} showP={showP} />
         </DetailPanel>
       )}

@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import v5 from "@/fixtures/rendered-briefs-v5.json";
@@ -14,7 +15,7 @@ type Row = WrittenRow & { case: string; data_pack: DataPack };
 const rows = (v5 as unknown as { briefs: Row[] }).briefs;
 const fresh = (which: string): Row => structuredClone(rows.find((r) => r.case === which)!);
 const text = (html: string) =>
-  html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 function check(row: Row) {
   const section = explainersOf(row.data_pack)!;
@@ -290,7 +291,7 @@ describe("brief-draft/5: the panel and the band", () => {
     expect(text(html)).toContain(REFUSED_TEXT.consensus);
     expect(text(html)).toContain(PROXY_TODAY_TEXT);
     expect(html).not.toContain("event-consensus");
-    expect(text(html)).toContain("(read against the proxy)");
+    expect(text(html)).toContain("(read against the stand-in)");
   });
 
   it("FOMC: the tone the news read, quoted; ADI: its guidance, quoted, with the estimate it beat", () => {

@@ -1,3 +1,4 @@
+import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import type { BriefStatus, Card, NewsCoverage } from "@/lib/types";
 import { COUNTED_DAYS, cardAnchor, cardId, cardName, describe, relationOf, subjectName, typeset } from "@/lib/describe";
@@ -12,12 +13,13 @@ import type { CaseStudy } from "@/lib/past-cases";
 import { SplitBar } from "./SplitBar";
 import { Segments } from "./Segments";
 import { WrittenWhy } from "./WrittenBrief";
-import { ROBUST_Z_ID } from "./Glance";
 import { YourCall, type YourCallProps } from "./YourCall";
 import { WhyGate } from "./WhyGate";
 import { NewsCitation, ProvisionalMark, citationOf, provisionalText } from "./NewsCoverage";
 import { sourcesCited, type WrittenCard, type WrittenSource } from "@/lib/written";
 import { RETIMED_LABEL, causeFitText, etDateTime, neverServedText, timingText, type Retime } from "@/lib/retime";
+import { Term } from "@/components/Term";
+import { caveatOf } from "@/lib/glossary";
 
 const SHOWN_MEMBERS = 8;
 
@@ -50,7 +52,7 @@ function rarityOf(card: Card): Rarity {
  * The card's own URL: the day page with this card open in the detail panel.
  * `at` is the path the day is shown at: its date, or the front door for the newest day.
  */
-export const cardHref = (date: string, card: Card, at = `/days/${date}`) => `${at}?card=${encodeURIComponent(cardId(card))}`;
+export const cardHref = (date: string, card: Card, at = hrefFor({ kind: "day", date })) => `${at}?card=${encodeURIComponent(cardId(card))}`;
 
 /** Name, the move as one figure, and how rare it was: the tile and the panel share these. */
 function Figures({ card, r }: { card: Card; r: Rarity }) {
@@ -137,14 +139,14 @@ function RetimeNote({ retime }: { retime: Retime }) {
   return (
     <p className="card__later" data-testid="card-retime" data-outcome="retimed">
       <span className="card__later-label">
-        {RETIMED_LABEL}, on <time dateTime={retime.retimed_at}>{etDateTime(retime.retimed_at)}</time>.
+        <Term id="retimed">{RETIMED_LABEL}</Term>, on <time dateTime={retime.retimed_at}>{etDateTime(retime.retimed_at)}</time>.
       </span>{" "}
       {timingText(retime.timing)}
     </p>
   );
 }
 
-export function CardDetail({ card, rank, status, written, withheld = false, date, at = `/days/${date}`, call, caseParam, studies, news, retime }: CardProps & {
+export function CardDetail({ card, rank, status, written, withheld = false, date, at = hrefFor({ kind: "day", date }), call, caseParam, studies, news, retime }: CardProps & {
   date: string;
   /** The path the day is shown at (see cardHref). */
   at?: string;
@@ -162,7 +164,10 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const name = cardName(card);
   const others = card.members.filter((m) => m !== lead.subject);
   const cands = candidatesOf(card);
-  const robustZ = <a href={`${at}?ref=glance#${ROBUST_Z_ID}`} className="term" data-panel-link="">Robust z</a>;
+  const robustZ = <Term id="robust-z">Robust z</Term>;
+  // The card is a view of its own, without the day's verdict line: how far one flag can be trusted is said here, in
+  // the glossary entry's own words.
+  const flagCaveat = <span data-testid="flag-caveat">{caveatOf("flag")}</span>;
   // The written cause checked again against the later timing: only beside a cause the reader can see.
   const fitAgain = written && retime?.outcome === "retimed" ? causeFitText(retime.cause_fit) : null;
 
@@ -192,7 +197,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             <p className="card__what card__what--pack" data-testid="what-happened-pack">{describe(lead, name)}</p>
             <p className="card__rarity">
               <span className="card__rarity--pack" data-testid="rarity-pack">{r.text}. </span>
-              <span className="card__z">{robustZ} {z(lead.z)}.</span>
+              <span className="card__z">{robustZ} {z(lead.z)}.</span>{" "}
+              {flagCaveat}
             </p>
           </>
         ) : (
@@ -200,14 +206,15 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             <p className="card__what" data-testid="what-happened">{describe(lead, name)}</p>
             <p className="card__rarity">
               {r.text}.{" "}
-              <span className="card__z">{robustZ} {z(lead.z)}.</span>
+              <span className="card__z">{robustZ} {z(lead.z)}.</span>{" "}
+              {flagCaveat}
             </p>
           </>
         )}
         {citesNews(card, news) && <p className="card__sources" data-testid="card-news-citation"><NewsCitation news={news} />.</p>}
         {card.check === "news_spike" && provisionalText(news) && (
           <p className="card__sources" data-testid="card-news-provisional">
-            <ProvisionalMark news={news} /> {provisionalText(news)}
+            <ProvisionalMark news={news} term /> {provisionalText(news)}
           </p>
         )}
         {retime && <RetimeNote retime={retime} />}

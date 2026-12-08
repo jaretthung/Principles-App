@@ -135,7 +135,7 @@ export function expectSide(c: Claim): { sign: 1 | -1; words: string } | null {
 
 /**
  * Where a panel's p-value would be, when it has none: the board's stored reason ("Since added, no p-value: the
- * target never moved the claimed way on a comparable day, …"). Only for a panel with a rate: with too few cases the
+ * target never moved the expected way on a comparable day, …"). Only for a panel with a rate: with too few cases the
  * track already says so, and no p is ever shown there.
  */
 export function pReason(which: "history" | "since", p: Panel | null | undefined): string | null {
@@ -264,7 +264,7 @@ export function releaseGroups(board: LibraryBoard, claims: Claim[]): Links<Relea
 
 /** How a card is tied to a claim, and what the claim did: the board's `via`, `fired` and `opened`, in words. */
 export function cardLinkText(l: CardLink, triggeredNote: string | null | undefined): string {
-  const how = l.via === "target" ? `${l.key} is the claim’s target` : `the claim’s condition reads ${l.key}`;
+  const how = l.via === "target" ? `${l.key} is the principle’s target` : `the principle’s condition reads ${l.key}`;
   const what = l.fired
     ? (triggeredNote ?? "").trim().replace(/^fired\b/i, "fired today") || "fired today"
     : l.opened ? `fired ${mediumDate(l.opened)}, and its window takes in today` : "fired earlier, and its window takes in today";

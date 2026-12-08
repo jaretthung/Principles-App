@@ -14,7 +14,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: () => createClient() }))
 const hashes = vi.fn();
 vi.mock("@/lib/briefs", () => ({ packHashesFor: (d: string[]) => hashes(d) }));
 
-const { readLibrary, readIndustries, BOARD_SELECT, LIBRARY_VERSION_SELECT } = await import("@/lib/boards-read");
+const { readLibrary, readIndustries, eventsRow, BOARD_SELECT, LIBRARY_VERSION_SELECT } = await import("@/lib/boards-read");
 
 const libRow = lib.library_board[0] as unknown as { date: string; pack_hash: string };
 const indRow = ind.industry_board[0] as unknown as { date: string; pack_hash: string };
@@ -184,5 +184,22 @@ describe("board reads, fixtures", () => {
     const i = await readIndustries();
     expect(i.state === "ok" && i.value.board.version).toBe("industries/3");
     expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("MCA_PACK_SAMPLE picks a library row only for the listed samples, never for a name every object has", async () => {
+    expect(eventsRow("events_day")).toBe("links");
+    expect(eventsRow("events_day_links_error")).toBe("links_error");
+    expect(eventsRow("events_day_links_sides")).toBe("links_sides");
+    for (const s of ["constructor", "toString", "__proto__", "hasOwnProperty", "valueOf", ""]) expect(eventsRow(s), s).toBeUndefined();
+    // So the switch set to one of them is the plain fixtures' library, as unset is.
+    mode.value = "fixtures";
+    hashes.mockResolvedValue(new Map([[libRow.date, libRow.pack_hash], [indRow.date, indRow.pack_hash]]));
+    vi.stubEnv("MCA_PACK_SAMPLE", "constructor");
+    try {
+      const l = await readLibrary();
+      expect(l.state === "ok" && l.value.board?.date).toBe(libRow.date);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

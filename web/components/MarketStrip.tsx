@@ -1,5 +1,6 @@
 import type { StripRow } from "@/lib/market-strip";
 import { Z_DRAWN } from "@/lib/market-strip";
+import { Term } from "@/components/Term";
 
 /** Where a z of `v` sits across the track, in %. */
 const at = (v: number) => 50 + (v / Z_DRAWN) * 50;
@@ -43,7 +44,7 @@ export function MarketStrip({ rows }: { rows: StripRow[] }) {
       <h2 id="mstrip-title" className="mstrip__title">Markets today</h2>
       <p className="mstrip__legend" data-testid="strip-legend">
         How unusual each change was against the past year: the centre line is a typical day, the faint lines one and
-        two usual daily swings, a break past the end more than three. Blue dots rose, orange dots fell, by more than
+        two <Term id="robust-z">usual daily swings</Term>, a break past the end more than three. Blue dots rose, orange dots fell, by more than
         one usual swing.
       </p>
       <ol className="mstrip__rows" style={{ "--rows": Math.ceil(rows.length / 2) } as React.CSSProperties}>

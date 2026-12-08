@@ -7,6 +7,7 @@
  * Pure: the read is in lib/boards-read.ts.
  */
 import { asExtremeCell, asExtremeNote, delta, mediumDate, num, share } from "./format";
+import { isIsoDate, isTicker } from "./entities";
 
 export const RETURN_KEYS = ["d1", "d5", "d20", "ytd"] as const;
 export type ReturnKey = (typeof RETURN_KEYS)[number];
@@ -102,6 +103,8 @@ export interface IndustryBoard {
   typical_text?: string | null;
   /** The heading of the ratios' common readings, printed verbatim. */
   read_as_note?: string | null;
+  /** What a count's percentile is, printed verbatim as the legend of its mark. */
+  score_text?: string | null;
 }
 export type BoardMissing = { ticker: string; reason: string } | { ratio: string; reason: string } | { driver: string; reason: string };
 
@@ -182,11 +185,22 @@ export const r2Percent = (x: number) => String(Number((x * 100).toFixed(1)));
 
 /** Own return, against the S&P 500, or how unusual each move is for its fund (industries/2 on). */
 export type View = "abs" | "rel" | "unusual";
-export interface Query { view: View; sort: ReturnKey | null; window: Window; driver: Driver }
+/**
+ * `fund`: the ticker a link from another page asked for (lib/entities.ts), and `from`, the day that link sat on. The
+ * row is marked, and both are kept across every toggle, so the mark and its date line stay as the reader changes views.
+ */
+export interface Query { view: View; sort: ReturnKey | null; window: Window; driver: Driver; fund: string | null; from: string | null }
+
+/** The marked row's date line: the board's date, and whether the reader came from another day (equality only). */
+export const targetText = (date: string, from: string | null) =>
+  `After the close on ${mediumDate(date)}${from && from !== date ? ": the latest board, not the day you came from" : ""}`;
 
 /** The page's toggles from the URL; anything unknown is the default. */
-export function readQuery(sp: { view?: string; sort?: string; window?: string; driver?: string }): Query {
+export function readQuery(sp: { view?: string; sort?: string; window?: string; driver?: string; fund?: string; from?: string }): Query {
+  const fund = typeof sp.fund === "string" && isTicker(sp.fund) ? sp.fund : null;
   return {
+    fund,
+    from: fund && typeof sp.from === "string" && isIsoDate(sp.from) ? sp.from : null,
     driver: (DRIVERS as readonly string[]).includes(sp.driver ?? "") ? (sp.driver as Driver) : "y10",
     view: sp.view === "rel" || sp.view === "unusual" ? sp.view : "abs",
     sort: (RETURN_KEYS as readonly string[]).includes(sp.sort ?? "") ? (sp.sort as ReturnKey) : null,
@@ -202,6 +216,8 @@ export function queryHref(q: Query, change: Partial<Query>, hash = ""): string {
   if (n.sort) p.set("sort", n.sort);
   if (n.window === "w60") p.set("window", "60");
   if (n.driver !== "y10") p.set("driver", n.driver);
+  if (n.fund) p.set("fund", n.fund);
+  if (n.fund && n.from) p.set("from", n.from);
   const s = p.toString();
   return `/industries${s ? `?${s}` : ""}${hash}`;
 }
@@ -403,6 +419,23 @@ export function unusualWords(s: Score | null | undefined): string {
   return "how unusual: not available";
 }
 
+/**
+ * Where a count's mark sits on its 0–100 line: the stored percentile alone (0 to 1), never a share worked out from the
+ * count. None without one, or with one out of range (logged).
+ */
+export function rarityAt(s: Score | null | undefined, odd: (why: string) => void = () => {}): number | null {
+  const p = s?.percentile;
+  if (typeof p !== "number" || !Number.isFinite(p)) return null;
+  if (p < 0 || p > 1) { odd(`percentile ${p} outside 0 to 1`); return null; }
+  return p;
+}
+
+/**
+ * The mark in words, floored so a near-top percentile never reads as the top: "42nd percentile". Rounded to the
+ * stored precision first: in floating point 0.29 × 100 is 28.999…, which a bare floor would print as 28th.
+ */
+export const rarityWords = (p: number) => `${ordinal(p >= 1 ? 100 : Math.floor(Math.round(p * 1e6) / 1e4))} percentile`;
+
 /** The d5/d20 caveat in units.score, in a reader's words. */
 export const OVERLAP_TEXT = "5- and 20-day changes overlap from one day to the next, so their history holds fewer separate moves than its count.";
 export const UNRANKED_TEXT = "The funds’ histories differ in length, so the counts cannot be ranked.";
@@ -523,6 +556,11 @@ export function driverTodayText(b: IndustryBoard, d: Driver): string {
   }
   const amount = driverAmount(m.change, m.unit);
   if (m.stale && m.observed) return `Its latest daily change, from ${dayOf(m.observed, b.asof)}: ${amount}.`;
+  if (m.stale) {
+    // Stale with no date: never the board's date, which would be wrong; dateless, and logged.
+    console.warn(`[industries] driver ${d}: stale with no observed date`);
+    return `Its latest daily change: ${amount}.`;
+  }
   return `Its daily change on ${dayOf(b.asof, b.asof)}: ${amount}.`;
 }
 

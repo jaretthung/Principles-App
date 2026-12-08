@@ -1413,8 +1413,6 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 .brief__jump { font-size: var(--step--1); }
 #cards-title:focus { outline: none; }
 #cards-title:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
-/* The definition a card's "Robust z" link lands on. */
-#robust-z:target { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .benchmark-earlier details > * + * { margin-top: var(--space-1); }
 
 /* ---------- The day page: wide, with tiles ---------- */
@@ -2290,6 +2288,12 @@ html[data-hide-why] [data-why-card]:not([data-revealed]) { display: none; }
 .funds--sens th.fund { min-width: 9rem; }
 .fund__label { font-weight: 600; }
 .fund__ticker { color: var(--ink-2); font-size: var(--step--1); white-space: nowrap; }
+/* The row a link from another page asked for (lib/entities.ts): a bar down its name as well as a tint, so it shows
+   without colour, and the board's date under its name. The row lands clear of the sticky site bar. */
+.funds tr[id] { scroll-margin-top: 3.25rem; }
+.funds tr[data-target] > * { background: var(--notice); }
+.funds tr[data-target] > th.fund { box-shadow: inset 4px 0 0 var(--notice-rule); padding-left: calc(4px + var(--space-2)); }
+.fund__target { display: block; color: var(--ink-2); font-size: var(--step--1); }
 .funds__group th { padding-top: var(--space-4); font-size: var(--step--1); font-weight: 650; color: var(--ink-2); border-bottom-color: var(--rule-strong); }
 .funds td[data-sign="-1"] { color: var(--down); }
 .funds td[data-sign="1"] { color: var(--up); }
@@ -2322,6 +2326,16 @@ html[data-hide-why] [data-why-card]:not([data-revealed]) { display: none; }
 .funds td.unusual { color: var(--ink); }
 .unusual__ret { display: block; font-size: var(--step--1); color: var(--ink-2); }
 .funds td.unusual:is([data-state="stale"], [data-state="na"]) { color: var(--ink-2); }
+/* The rarity mark: a line from 0 to 100 with a mark at the stored percentile, drawn in the cell's bottom padding from a
+   zero-height box, so it spans the cell's content and adds no height. Plain ink; no colour by size. */
+.rarity { display: block; position: relative; height: 0; }
+.rarity::before { content: ""; position: absolute; inset-inline: 0; top: 3px; height: 1px; background: var(--rule-strong); }
+.rarity__at { position: absolute; top: 1px; width: 2px; height: 5px; margin-left: -1px; background: var(--ink); }
+.funds td.unusual[data-state="stale"] .rarity__at { background: var(--ink-2); }
+.rarity-key__line { display: inline-flex; align-items: center; gap: var(--space-1); margin-right: var(--space-2); font-variant-numeric: tabular-nums; }
+.rarity-key__line .rarity { display: inline-block; width: 3rem; height: 9px; }
+.rarity-key__line .rarity::before { top: 4px; }
+.rarity-key__line .rarity__at { top: 2px; }
 /* The 60-session line: one ink, its own scale, the last close dotted. Desktop only: on a phone the column is not drawn. */
 .funds th.funds__spark { min-width: 7.5rem; }
 .funds td.funds__spark { padding-top: var(--space-1); padding-bottom: var(--space-1); vertical-align: middle; }
@@ -2361,6 +2375,13 @@ html[data-hide-why] [data-why-card]:not([data-revealed]) { display: none; }
 .driver__none > summary { cursor: pointer; color: var(--accent); font-weight: 600; padding-block: var(--space-2); }
 .driver__key { max-width: 70ch; }
 .driver__none[open] > summary { margin-bottom: var(--space-2); }
+/* All four drivers at once: folded on a phone, where By driver reads the same figures one driver at a time; open on a
+   wider screen, where its summary is not shown. Reopened from a phone it is still a summary away. */
+.wide-fold > summary { cursor: pointer; color: var(--accent); font-weight: 600; padding-block: var(--space-2); }
+.wide-fold[open] > summary { margin-bottom: var(--space-2); }
+@media (min-width: 48rem) {
+  .wide-fold[open] > summary { display: none; }
+}
 .funds--driver td.quiet-line { color: var(--ink-2); font-size: var(--step--1); }
 /* Four drivers on a phone: two rows of two, so no name is squeezed. */
 @media (max-width: 30rem) {
@@ -2398,3 +2419,84 @@ a.term {
   padding-block: 2px;
 }
 summary { min-height: 24px; }
+
+/* ---------- Glossary: a term's popover, and /glossary ----------
+   A term reads as ordinary text with a dotted underline (a link's is solid), so it is told from a link by the line's
+   shape, not by colour. Its popover is a sheet along the bottom of the screen; on a wide screen, where the browser
+   can anchor it, it opens beside the term. Neither moves the page. */
+.term-pop {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  /* A control at least 24px tall (WCAG 2.2, 2.5.8), as a.term above, without moving the line. */
+  display: inline-block;
+  min-height: 24px;
+  padding-block: 2px;
+  line-height: inherit;
+}
+.term-pop:hover { text-decoration-thickness: 2px; }
+.term-pop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gloss-pop {
+  margin: 0;
+  inset: auto 0 0 0;
+  width: auto;
+  max-width: none;
+  padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+  border: 0;
+  border-top: 1px solid var(--rule-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--step-0);
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 0.12);
+}
+.gloss-pop:popover-open { display: grid; gap: var(--space-2); }
+.gloss-pop__name { font-weight: 700; }
+.gloss-pop__read { color: var(--ink-2); }
+.gloss-pop__links { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; }
+.gloss-pop__links a, .gloss-pop__links button { min-height: 44px; display: inline-flex; align-items: center; }
+.gloss-pop__links button {
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+  padding: 0 var(--space-3);
+  cursor: pointer;
+}
+@media (min-width: 48rem) {
+  .gloss-pop { inset: auto 0 0 0; max-width: 40rem; margin-inline: auto; border: 1px solid var(--rule-strong); border-bottom: 0; border-radius: 6px 6px 0 0; }
+  @supports (position-area: bottom) {
+    .gloss-pop {
+      inset: auto;
+      position-area: bottom span-right;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+      width: min(26rem, calc(100vw - 2rem));
+      margin: 4px 0;
+      border: 1px solid var(--rule-strong);
+      border-radius: 6px;
+      box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+    }
+  }
+}
+
+.glossary { max-width: var(--prose); }
+.glossary__list { margin: var(--space-5) 0 0; }
+.glossary__entry { padding-block: var(--space-3); border-top: 1px solid var(--rule); scroll-margin-top: var(--space-6); }
+.glossary__entry:target { outline: 2px dashed var(--accent); outline-offset: 4px; }
+.glossary__entry dt { font-weight: 700; }
+.glossary__alias { font-weight: 400; color: var(--ink-2); }
+.glossary__entry dd { margin: var(--space-1) 0 0; }
+.glossary__entry dd p { margin: 0 0 var(--space-1); }
+.glossary__read { color: var(--ink-2); }
+.glossary__on { font-size: var(--step--1); color: var(--ink-2); }

@@ -1,9 +1,11 @@
+import { withoutPopovers } from "./text";
+import { stored } from "../stored";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import ind from "@/fixtures/industries.json";
 import ind4 from "@/fixtures/industries-v4.json";
 import {
-  DRIVERS, columnHistory, driverAmount, driverGroups, driverTodayText, driverTypicalText, greyRule, hasDriverView, levelsWords, sensState,
+  DRIVERS, columnHistory, driverAmount, driverGroups, driverTodayText, driverTypicalText, greyRule, hasDriverView, levelsWords, rarityAt, rarityWords, sensState,
   type Fund, type IndustryBoard,
 } from "@/lib/industries";
 import { mediumDate, num } from "@/lib/format";
@@ -26,7 +28,7 @@ async function page(b: unknown, sp: Record<string, string> = {}) {
   const { default: IndustriesPage } = await import("@/app/industries/page");
   return renderToStaticMarkup(await IndustriesPage({ searchParams: Promise.resolve(sp) }));
 }
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("which boards get the driver view", () => {
   it("industries/4 with driver_moves only", () => {
@@ -71,6 +73,21 @@ describe("a driver's amounts and its head line", () => {
   it("a stale change from another year keeps its year", () => {
     const b = { ...v4, driver_moves: { ...v4.driver_moves, y10: { ...v4.driver_moves!.y10!, observed: "2023-12-29", stale: true } } };
     expect(driverTodayText(b, "y10")).toBe("Its latest daily change, from Dec 29, 2023: +1.0 bp.");
+  });
+
+  it("a stale change with no date says no date, never the board's, and is logged", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const b = { ...v4, driver_moves: { ...v4.driver_moves, y10: { ...v4.driver_moves!.y10!, observed: null, stale: true } } } as IndustryBoard;
+    expect(driverTodayText(b, "y10")).toBe("Its latest daily change: +1.0 bp.");
+    expect(warn).toHaveBeenCalledWith("[industries] driver y10: stale with no observed date");
+    warn.mockRestore();
+  });
+
+  it("the key names the fitted figure in the board's unit, or says the unit is not given", async () => {
+    const key = (html: string) => text(html.split('data-testid="driver-key"')[1]!.split("</p>")[0]!);
+    expect(key(await page(v4, { driver: "oil", window: "60" }))).toContain(`Under it, the fitted figure in ${v4.units.oil} and its r²`);
+    const bare = { ...v4, units: { ...v4.units, oil: undefined } } as unknown as IndustryBoard;
+    expect(key(await page(bare, { driver: "oil", window: "60" }))).toContain("Under it, the fitted figure (unit not given) and its r²");
   });
 
   it("the typical move over the window; too few sessions said with the counts; none said plainly", () => {
@@ -155,8 +172,8 @@ describe("the page", () => {
     ]);
     for (const id of ["ratios-title", "returns-title", "driver-title", "sens-title"]) expect(html).toContain(`id="${id}"`);
     expect(text(html)).toContain("All four drivers at once");
-    expect(text(html)).toContain(v4.typical_text!);
-    expect(text(html)).toContain(v4.read_as_note!);
+    expect(text(html)).toContain(stored(v4.typical_text, "typical_text"));
+    expect(text(html)).toContain(stored(v4.read_as_note, "read_as_note"));
   });
 
   it("each fund's figure per typical move at its stored three places, beside its own day", async () => {
@@ -214,5 +231,68 @@ describe("the page", () => {
     expect(html).toContain('href="#sens-title">What each fund has moved with<');
     expect(text(html)).toContain("What each fund has moved with");
     expect(text(html)).not.toMatch(/typical move|per typical/i);
+    // Its grid is the only view of these figures: never folded.
+    expect(html).not.toContain('data-testid="sens-fold"');
+    expect(html).toContain('data-testid="sens-table"');
+  });
+
+  it("industries/4: the grid's key, legend and table in one fold, closed in the server's HTML; heading, label and window outside", async () => {
+    const html = await page(v4);
+    const sens = html.split('data-testid="sensitivities"')[1]!;
+    const [before, fold] = [sens.split('<details id="sens-fold"')[0]!, sens.split('<details id="sens-fold"')[1]!];
+    // Closed as served: the script after the summary opens it on a wide screen before the first paint.
+    expect(fold.split(">")[0]).not.toMatch(/\bopen\b/);
+    expect(text(`<summary${fold.split("<summary")[1]!.split("</summary>")[0]!}`).trim()).toBe("Show the table for every fund");
+    expect(fold.split("</summary>")[1]!.trimStart().startsWith("<script>")).toBe(true);
+    expect(fold).toContain("(min-width: 48rem)");
+    for (const id of ["sens-legend", "sens-how", "sens-rule", "sens-table"]) expect(fold).toContain(`data-testid="${id}"`);
+    for (const id of ["sens-title", "sens-label"]) expect(before).toMatch(new RegExp(`(id|data-testid)="${id}"`));
+    expect(before).toContain('aria-label="Window"');
+    // One copy of the table on the page.
+    expect(html.split('data-testid="sens-table"').length).toBe(2);
+  });
+});
+
+describe("the rarity mark (How unusual, industries/4)", () => {
+  it("sits at the stored percentile alone; none without one; out of range is logged, not drawn", () => {
+    const odd: string[] = [];
+    expect(rarityAt({ percentile: 0.425, n_history: 2520, n_as_extreme: 1449 })).toBe(0.425);
+    // Never the count over its history, even where the two disagree.
+    expect(rarityAt({ percentile: 0.9, n_history: 100, n_as_extreme: 50 })).toBe(0.9);
+    expect(rarityAt({ percentile: null, n_history: 2520, n_as_extreme: 1449 })).toBeNull();
+    expect(rarityAt(undefined)).toBeNull();
+    expect(rarityAt({ percentile: 76.3, n_history: 2520 }, (w) => odd.push(w))).toBeNull();
+    expect(odd).toEqual(["percentile 76.3 outside 0 to 1"]);
+    expect([0, 0.425, 0.7631, 0.995, 1].map(rarityWords)).toEqual(["0th percentile", "42nd percentile", "76th percentile", "99th percentile", "100th percentile"]);
+    // Stored values a bare floor of p × 100 gets wrong in floating point.
+    expect([0.29, 0.57, 0.58].map(rarityWords)).toEqual(["29th percentile", "57th percentile", "58th percentile"]);
+  });
+
+  it("each scored cell carries its mark at the stored percentile, with score_text verbatim as the legend; the hidden words say it", async () => {
+    const html = await page(v4, { view: "unusual" });
+    const returns = html.split('data-testid="returns"')[1]!.split('data-testid="by-driver"')[0]!;
+    const f = v4.funds.find((x) => typeof x.score?.d20?.percentile === "number")!;
+    const row = returns.split(`data-ticker="${f.ticker}"`)[1]!.split("</tr>")[0]!;
+    const at = f.score!.d20!.percentile!;
+    expect(row).toContain(`data-at="${at}"`);
+    expect(row).toContain(`left:${at * 100}%`);
+    expect(text(row)).toContain(rarityWords(at));
+    const key = returns.split('data-testid="rarity-key"')[1]!;
+    expect(text(key)).toContain("Under each count, a line from 0 to 100 with a mark at its percentile");
+    expect(text(key.split('data-testid="score-text"')[1]!.split("</p>")[0]!).replace(/^>/, "").trim()).toBe(v4.score_text);
+    // No tally and no share worked out from a count.
+    expect(text(key)).not.toMatch(/\d+ of \d+/);
+  });
+
+  it("the overlap note only where score_text is not shown: it would say the same thing twice", async () => {
+    const returnsOf = (html: string) => html.split('data-testid="returns"')[1]!.split('data-testid="by-driver"')[0]!;
+    expect(returnsOf(await page(v4, { view: "unusual" }))).not.toContain('data-testid="overlap-note"');
+    expect(returnsOf(await page({ ...v4, score_text: null }, { view: "unusual" }))).toContain('data-testid="overlap-note"');
+  });
+
+  it("only in the How unusual view, and only on a board that says what a percentile is", async () => {
+    expect(await page(v4)).not.toContain('data-testid="rarity"');
+    expect(await page({ ...v4, score_text: null }, { view: "unusual" })).not.toContain('data-testid="rarity');
+    expect(await page(v3, { view: "unusual" })).not.toContain('data-testid="rarity');
   });
 });

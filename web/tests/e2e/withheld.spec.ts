@@ -30,7 +30,7 @@ for (const { because, base } of SERVERS) {
     await expect(page.getByTestId("brief-status")).toHaveText("Statistics only");
     const notice = page.getByTestId("brief-withheld");
     await expect(notice).toHaveCount(1);
-    await expect(notice).toContainText("The written brief for this day was withheld.");
+    await expect(notice).toContainText("The written brief for this day was withheld.", { useInnerText: true });
     await expect(notice).toContainText("only the statistics are shown");
 
     // None of the written brief's parts render, and no card shows written words.

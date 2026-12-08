@@ -1,6 +1,7 @@
 import type { Split } from "@/lib/types";
 import { num, pct } from "@/lib/format";
 import { domainOf, span, at } from "@/lib/scale";
+import { Term } from "@/components/Term";
 
 const finite = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 
@@ -68,7 +69,7 @@ export function SplitBar({
         })}
       </div>
       <p className="footnote">
-        Market: the S&amp;P 500’s move times {t}’s beta of {num(split.beta_market ?? null, 2)}, fitted on the prior 60
+        Market: the S&amp;P 500’s move times {t}’s <Term id="beta">beta</Term> of {num(split.beta_market ?? null, 2)}, fitted on the prior 60
         days.{fund ? <> Sector: {t}’s link to {fund}’s own move, after the market’s share.</> : null} The parts add up
         to the total.
       </p>

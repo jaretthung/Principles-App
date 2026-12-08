@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { PRACTICE_CHANGED, markLive, practiceOn, setHideWhy } from "@/lib/hide-why";
+import { Term } from "@/components/Term";
 
 /**
  * The practice-mode switch. Its look follows html[data-hide-why], which the
@@ -38,9 +39,8 @@ export function PracticeLine({ canCall }: { canCall: boolean }) {
   return (
     <div className="practice" data-testid="practice">
       <p className="practice__on" data-testid="practice-on">
-        {canCall
-          ? "Practice mode is on: causes stay hidden until you make a call or choose to show them."
-          : "Practice mode is on: causes stay hidden until you choose to show them."}
+        <Term id="practice-mode">Practice mode</Term> is on: causes stay hidden until you{canCall ? " make a call or" : ""} choose to
+        show them.
       </p>
       <PracticeSwitch />
     </div>

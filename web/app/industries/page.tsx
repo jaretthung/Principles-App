@@ -4,22 +4,26 @@ import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { readIndustries } from "@/lib/boards-read";
 import { delta, longDate, num } from "@/lib/format";
+import { fundRowId, hrefFor } from "@/lib/entities";
 import {
   DRIVERS, GROUP_TEXT, LOW_R2, OVERLAP_TEXT, RETURN_HEAD, RETURN_KEYS, SCORED_KEYS, OTHER_LENGTH_TEXT, UNRANKED_TEXT, WINDOWS, basisText, betaText,
   closesWords, columnHistory, driverGroups, driverTodayText, driverTypicalText, fieldText, greyRule, grouped, hasCloses, hasDriverView,
-  hasScores, isScored, levelsWords, listedMissing, missingText, pctileText,
-  pricePath, queryHref, r2Percent, readQuery, retText, sensState, sessionDay, sensWords, sessionsRange, shownQuery, unitParts, unitWords, unusualCell,
-  unusualNotes, unusualWords, windowN, windowText, withUnit, type Driver, type DriverRow, type Fund, type Ratio, type GreyRule, type IndustryBoard, type Query,
+  hasScores, isScored, levelsWords, listedMissing, missingText, pctileText, targetText,
+  pricePath, queryHref, r2Percent, rarityAt, rarityWords, readQuery, retText, sensState, sessionDay, sensWords, sessionsRange, shownQuery, unitParts, unitWords, unusualCell,
+  unusualNotes, unusualWords, windowN, windowText, withUnit, type Driver, type DriverRow, type Fund, type Ratio, type GreyRule, type IndustryBoard, type Query, type SensState,
   type ReturnKey,
 } from "@/lib/industries";
 import { ScrollBox } from "@/components/ScrollBox";
+import { WideFold } from "@/components/WideFold";
 import { sentenceStart } from "@/lib/library";
+import { Term } from "@/components/Term";
+import { caveatOf } from "@/lib/glossary";
 
 export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Industries and commodities" };
 }
 
-type Props = { searchParams: Promise<{ view?: string; sort?: string; window?: string; driver?: string }> };
+type Props = { searchParams: Promise<{ view?: string; sort?: string; window?: string; driver?: string; fund?: string; from?: string }> };
 
 // A non-breaking hyphen: a narrow column must not split "10-" from "year".
 const DRIVER_HEAD: Record<string, string> = { y10: "10\u2011year yield", oil: "Oil", dollar: "Dollar", credit: "Credit" };
@@ -60,7 +64,7 @@ function Ratios({ board }: { board: IndustryBoard }) {
         {board.ratios.map((r) => (
           <li key={r.id} className="ratio" data-testid="ratio" data-ratio={r.id}>
             <p className="ratio__label">{r.label}</p>
-            <p className="ratio__chg">{withUnit(r.chg_20d, board.units.chg_20d)} <span className="ratio__unit">over 20 sessions</span></p>
+            <p className="ratio__chg">{withUnit(r.chg_20d, board.units.chg_20d)} <span className="ratio__unit">over 20 <Term id="session">sessions</Term></span></p>
             {typeof r.pctile_1y === "number" ? (
               <div className="ratio__bar" aria-hidden="true"><span style={{ left: `${r.pctile_1y}%` }} /></div>
             ) : null}
@@ -112,11 +116,16 @@ function SortHead({ k, q, unit, sortable }: { k: ReturnKey; q: Query; unit: stri
   );
 }
 
-function NameCell({ f }: { f: Fund }) {
+/**
+ * A fund's name; on the row a link asked for, the board's date under it, so the reader knows which day it is from,
+ * and, when the link sat on another day, that this is not that day.
+ */
+function NameCell({ f, target }: { f: Fund; target?: string }) {
   return (
     <th scope="row" className="fund">
       <span className="fund__label">{f.label}</span> <span className="fund__ticker">{f.ticker}</span>
-      {f.basis_stale && <> <span className="chip chip--provisional" data-testid="basis-stale">Old price basis</span></>}
+      {f.basis_stale && <> <span className="chip chip--provisional" data-testid="basis-stale"><Term id="old-price-basis">Old price basis</Term></span></>}
+      {target && <span className="fund__target" data-testid="fund-target">{target}</span>}
     </th>
   );
 }
@@ -145,7 +154,9 @@ function SparkCell({ f, board }: { f: Fund; board: IndustryBoard }) {
 }
 
 /** One return cell: the stored return, or in the "How unusual" view the stored count with the return under it. */
-function ReturnCell({ f, k, q, unit, n }: { f: Fund; k: ReturnKey; q: Query; unit: string; n: number | undefined }) {
+function ReturnCell({ f, k, q, unit, n, marks = false }: {
+  f: Fund; k: ReturnKey; q: Query; unit: string; n: number | undefined; marks?: boolean;
+}) {
   if (q.view !== "unusual") {
     const x = (q.view === "rel" ? f.rel_spy : f.ret)[k];
     const [fig, u] = unitParts(x, unit);
@@ -157,20 +168,27 @@ function ReturnCell({ f, k, q, unit, n }: { f: Fund; k: ReturnKey; q: Query; uni
   }
   const s = isScored(k) ? f.score?.[k] : null;
   const ret = withUnit(f.ret[k], unit);
+  const at = marks ? rarityAt(s, (why) => console.warn(`[industries] ${f.ticker} ${k}: ${why}, no mark`)) : null;
   return (
     <td className="n unusual" data-state={f.basis_stale ? "stale" : s ? undefined : "na"} data-testid="unusual-cell">
       <span aria-hidden="true">
         {unusualCell(s, n)}
         <span className="unusual__ret">{ret}</span>
+        {/* In the cell's bottom padding: no row is taller for it. */}
+        {at !== null && <span className="rarity" data-testid="rarity" data-at={at}><span className="rarity__at" style={{ left: `${at * 100}%` }} /></span>}
       </span>
-      <span className="visually-hidden">{`${ret}; ${unusualWords(s)}${f.basis_stale ? "; on an old price basis" : ""}`}</span>
+      <span className="visually-hidden">
+        {`${ret}; ${unusualWords(s)}${at !== null ? `; ${rarityWords(at)}` : ""}${f.basis_stale ? "; on an old price basis" : ""}`}
+      </span>
     </td>
   );
 }
 
-function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
+function Returns({ board, q, date }: { board: IndustryBoard; q: Query; date: string }) {
   const groups = grouped(board.funds, q);
   const unusual = q.view === "unusual";
+  // The rarity mark needs its legend: only on a board that says what a percentile is.
+  const marks = unusual && typeof board.score_text === "string" && board.score_text.trim() !== "";
   const unit = q.view === "rel" ? board.units.rel_spy : board.units.ret;
   const scores = hasScores(board);
   const spark = hasCloses(board);
@@ -197,9 +215,9 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
       ]} />
       <p className="quiet-line">
         {unusual
-          ? "For each fund’s move over 1, 5 and 20 days: how many of its past trading days moved at least as far, up or down. Its return is under each count. Year to date is not scored."
+          ? <>For each fund’s move over 1, 5 and 20 days: its <Term id="days-as-extreme">days as extreme</Term>, counting moves up or down. Its return is under each count. Year to date is not scored.</>
           : q.view === "rel"
-            ? `Each fund’s return minus SPY’s, in ${unitWords(board.units.rel_spy)}.`
+            ? <>Each fund’s return <Term id="vs-spx">against the S&amp;P 500</Term>, in {unitWords(board.units.rel_spy)}.</>
             : `Each fund’s return, in ${unitWords(board.units.ret)}.`}
         {q.sort ? ` Sorted by ${RETURN_HEAD[q.sort].toLowerCase()}, ${unusual ? "most unusual" : "largest"} first, within each group.` : ""}
       </p>
@@ -221,10 +239,10 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
             <tbody key={g.group}>
               <tr className="funds__group"><th scope="colgroup" colSpan={cols}>{GROUP_TEXT[g.group] ?? g.group}</th></tr>
               {g.funds.map((f) => (
-                <tr key={f.ticker} data-ticker={f.ticker}>
-                  <NameCell f={f} />
+                <tr key={f.ticker} id={fundRowId(f.ticker)} data-ticker={f.ticker} data-target={q.fund === f.ticker ? "" : undefined}>
+                  <NameCell f={f} target={q.fund === f.ticker ? targetText(date, q.from) : undefined} />
                   {keys.map((k) => (
-                    <ReturnCell key={k} f={f} k={k} q={q} unit={unusual ? board.units.ret ?? "" : unit ?? ""} n={isScored(k) ? hist.get(k)!.n : undefined} />
+                    <ReturnCell key={k} f={f} k={k} q={q} unit={unusual ? board.units.ret ?? "" : unit ?? ""} n={isScored(k) ? hist.get(k)!.n : undefined} marks={marks} />
                   ))}
                   {spark && <SparkCell f={f} board={board} />}
                 </tr>
@@ -235,8 +253,18 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
       </ScrollBox>
       {unusual && (
         <>
+          {marks && (
+            <div className="footnote rarity-key" data-testid="rarity-key">
+              <p>
+                <span className="rarity-key__line" aria-hidden="true">0<span className="rarity"><span className="rarity__at" style={{ left: "50%" }} /></span>100</span>
+                Under each count, a line from 0 to 100 with a mark at its <Term id="percentile">percentile</Term>.
+              </p>
+              <p data-testid="score-text">{board.score_text}</p>
+            </div>
+          )}
           {unusualNotes(hist).map((t) => <p key={t} className="footnote" data-testid="unusual-note">{t}</p>)}
-          <p className="footnote" data-testid="overlap-note">{OVERLAP_TEXT}</p>
+          {/* score_text, shown with the marks, already says this: one saying of one thing per view. */}
+          {!marks && <p className="footnote" data-testid="overlap-note">{OVERLAP_TEXT}</p>}
           {unranked && <p className="footnote" data-testid="unranked-note">{UNRANKED_TEXT}</p>}
           {otherLength && <p className="footnote" data-testid="other-length-note">{OTHER_LENGTH_TEXT}</p>}
         </>
@@ -249,18 +277,21 @@ function Returns({ board, q }: { board: IndustryBoard; q: Query }) {
 
 /** How the figures are marked, said once above the table: by the board's own rule, never the page's. */
 function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
-  const fitted = `Each figure is the fund’s average daily move for one unit of the driver, fitted on that driver alone${n !== null ? ` over ${num(n, 0)} sessions` : ""}.`;
+  // How far the figures can be trusted is said on the key lines themselves, not only in the terms' popovers: each in
+  // its glossary entry's own words (lib/glossary.ts `caveat`), so there is still one wording.
+  const fitted = <>Each figure is the fund’s average daily move for one unit of the driver (its <Term id="beta">beta</Term>), fitted on that driver alone{n !== null ? ` over ${num(n, 0)} sessions` : ""}. {caveatOf("tended-to")}</>;
+  const below = <>Below it, its <Term id="r2">r²</Term>, and its <Term id="n">n</Term> where that differs from the window’s. {caveatOf("r2")}</>;
   if (rule.kind === "legacy") {
     return (
       <p className="quiet-line" data-testid="sens-rule">
-        {fitted} Below it, r²: the share of the fund’s daily moves it accounts for. Figures under {num(LOW_R2, 2)} are faint.
+        {fitted} {below} Figures under {num(LOW_R2, 2)} are faint.
       </p>
     );
   }
   if (rule.kind === "unknown") {
     return (
       <>
-        <p className="quiet-line">{fitted} Below it, r²: the share of the fund’s daily moves it accounts for.</p>
+        <p className="quiet-line">{fitted} {below}</p>
         <p className="quiet-line" data-testid="sens-rule">How these figures are marked is not available for this board.</p>
       </>
     );
@@ -269,22 +300,22 @@ function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
   const r2 = rule.kind === "r2" ? r2Percent(rule.below) : null;
   return (
     <>
-      <p className="quiet-line">{fitted} Below it, r²: the share of the fund’s daily moves it accounts for.</p>
+      <p className="quiet-line">{fitted} {below}</p>
       <p className="quiet-line" data-testid="sens-rule">
         {r2 !== null
-          ? `Grey figures are those where the driver explains under ${r2}% of the fund’s daily moves over this window.`
-          : "Grey figures are too weak to tell apart from noise over this window: on its own, this driver shows no detectable link with the fund. Coloured figures stand out. With this many figures on one page, a few will stand out by chance, so treat a single coloured cell as a lead, not a finding."}
+          ? <>Grey figures are those whose fit lines up with under {r2}% of the variation in the fund’s daily moves over this <Term id="window">window</Term>.</>
+          : <>Grey figures show <Term id="no-detectable-link">no detectable link</Term> over this <Term id="window">window</Term>. {caveatOf("no-detectable-link")} Treat a single coloured cell as a lead, not a finding.</>}
       </p>
       <details className="sens__how" data-testid="sens-how">
         <summary>How this is decided</summary>
         <p>
           {r2 === null
             ? "A figure is grey when it lies within two standard errors of zero. Each figure is fitted against one driver alone, and the calculation treats each day as independent. It is a reading aid, not a test."
-            : `A figure is grey when the driver explains under ${r2}% of the fund’s daily moves (r²).`}
+            : `A figure is grey when its fit lines up with under ${r2}% of the variation in the fund’s daily moves (r²).`}
         </p>
       </details>
       <ul className="sens__legend" data-testid="sens-legend">
-        <li><span className="sens__swatch" data-sign="1" aria-hidden="true" />Blue: the fund has tended to rise when the driver rises.</li>
+        <li><span className="sens__swatch" data-sign="1" aria-hidden="true" />Blue: the fund has <Term id="tended-to">tended to rise</Term> when the driver rises.</li>
         <li><span className="sens__swatch" data-sign="-1" aria-hidden="true" />Orange: it has tended to fall.</li>
         <li><span className="sens__swatch" data-state="grey" aria-hidden="true" />
           {r2 !== null ? "Grey: under the board’s r² threshold." : "Grey: too weak to tell apart from noise over this window."}</li>
@@ -294,7 +325,6 @@ function SensKey({ rule, n }: { rule: GreyRule; n: number | null }) {
 }
 
 function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
-  const groups = grouped(board.funds, { ...q, sort: null });
   const rule = greyRule(board);
   const n = windowN(board, q.window);
   // Every cell's state first, so a board with figures missing and no reason is logged once per render, not per cell.
@@ -305,6 +335,7 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
   if (missing.length > 0) {
     console.warn(`[industries] ${q.window}: ${missing.length} sensitivit${missing.length === 1 ? "y" : "ies"} not available, no reason given (${missing.join("; ")})`);
   }
+  const grid = <SensGrid board={board} q={q} rule={rule} n={n} states={states} />;
   return (
     <section aria-labelledby="sens-title" data-testid="sensitivities">
       <h2 id="sens-title" tabIndex={-1}>{sensTitle(board)}</h2>
@@ -313,6 +344,20 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
       <Toggle label="Window" options={WINDOWS.map((w) => ({
         href: queryHref(q, { window: w }, "#sens-title"), text: windowText(board, w), on: q.window === w,
       }))} />
+      {hasDriverView(board) ? (
+        // On a phone, By driver already reads the same figures one driver at a time; this grid is one tap away.
+        <WideFold id="sens-fold" anchor="sens-title" summary="Show the table for every fund" testId="sens-fold">{grid}</WideFold>
+      ) : grid}
+    </section>
+  );
+}
+
+function SensGrid({ board, q, rule, n, states }: {
+  board: IndustryBoard; q: Query; rule: GreyRule; n: number | null; states: Map<string, SensState>;
+}) {
+  const groups = grouped(board.funds, { ...q, sort: null });
+  return (
+    <>
       <SensKey rule={rule} n={n} />
       <ScrollBox labelledBy="sens-title">
         <table className="funds funds--sens" data-testid="sens-table" data-window={q.window} data-rule={rule.kind}>
@@ -353,7 +398,7 @@ function Sensitivities({ board, q }: { board: IndustryBoard; q: Query }) {
           ))}
         </table>
       </ScrollBox>
-    </section>
+    </>
   );
 }
 
@@ -456,12 +501,12 @@ function ByDriver({ board, q }: { board: IndustryBoard; q: Query }) {
           since the tables' "too few (n = …)" go with them. */}
       {tooFew && (
         <p className="quiet-line driver__key" data-testid="driver-too-few" data-cause={typicalFew ? "typical" : "funds"}>
-          {typicalFew ? "Funds’ figures for this driver need more sessions in this window." : "Every fund has too few sessions over this window."}
+          {typicalFew ? "Funds’ figures for this driver need more sessions in this window." : <>Every fund has <Term id="too-few">too few</Term> sessions over this window.</>}
         </p>
       )}
       {!tooFew && <p className="quiet-line driver__key" data-testid="driver-key">
-        Each fund’s figure is how much it has tended to move on a day the driver rose by a typical amount. Under it, the same fit
-        per unit ({board.units[d] ?? "unit not given"}) and r²: the share of the fund’s daily moves it accounts for.
+        Each fund’s figure is how much it has tended to move on a day the driver rose by a <Term id="typical-move">typical move</Term>. Under it, the
+        fitted figure{board.units[d] ? ` in ${board.units[d]}` : " (unit not given)"} and its <Term id="r2">r²</Term>. {caveatOf("r2")}
       </p>}
       {board.typical_text && (
         <details className="sens__how" data-testid="driver-how">
@@ -506,6 +551,7 @@ export default async function IndustriesPage({ searchParams }: Props) {
   const asked = readQuery(await searchParams);
   const [read, briefs] = await Promise.all([readIndustries(), listBriefs()]);
   const latest = briefs[0]?.date ?? null;
+  const askedFund = asked.fund;
   return (
     <div className="industries wide">
       <h1>Industries and commodities</h1>
@@ -515,7 +561,17 @@ export default async function IndustriesPage({ searchParams }: Props) {
         <>
           <SectionNav board={read.value.board} />
           <div className="library__meta">
-            <p data-testid="industries-asof">After the close on {longDate(read.value.date)}.</p>
+            <p data-testid="industries-asof">
+              After the close on{" "}
+              {briefs.some((b) => b.date === read.value.date)
+                ? <Link href={hrefFor({ kind: "day", date: read.value.date })} data-testid="asof-day">{longDate(read.value.date)}</Link>
+                : longDate(read.value.date)}.
+            </p>
+            {askedFund && !read.value.board.funds.some((f) => f.ticker === askedFund) && (
+              <p className="quiet-line" data-testid="fund-missing">
+                {askedFund} is not on the industries board for {longDate(read.value.date)}.
+              </p>
+            )}
             {latest && latest > read.value.date && (
               <p className="notice notice--compact" data-testid="industries-stale">
                 This board is from {longDate(read.value.date)}; the latest brief is {longDate(latest)}.
@@ -523,7 +579,7 @@ export default async function IndustriesPage({ searchParams }: Props) {
             )}
           </div>
           <Ratios board={read.value.board} />
-          <Returns board={read.value.board} q={shownQuery(asked, read.value.board)} />
+          <Returns board={read.value.board} q={shownQuery(asked, read.value.board)} date={read.value.date} />
           {hasDriverView(read.value.board) && <ByDriver board={read.value.board} q={shownQuery(asked, read.value.board)} />}
           <Sensitivities board={read.value.board} q={shownQuery(asked, read.value.board)} />
           {listedMissing(read.value.board).map((m) => (

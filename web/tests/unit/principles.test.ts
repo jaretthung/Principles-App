@@ -114,13 +114,13 @@ describe("principles: today's links", () => {
     expect(r.state).toBe("list");
     if (r.state !== "list") return;
     expect(r.items.map((g) => [g.card, g.lines.length])).toEqual([["synthetic-xle", 1], ["synthetic-uso", 3], ["synthetic-gld", 1]]);
-    expect(r.items[0]!.lines[0]!.text).toBe("XLE is the claim’s target; fired today (may not count as a new case).");
-    expect(r.items[2]!.lines[0]!.text).toBe("GLD is the claim’s target; fired Jun 26, 2025, and its window takes in today.");
+    expect(r.items[0]!.lines[0]!.text).toBe("XLE is the principle’s target; fired today (may not count as a new case).");
+    expect(r.items[2]!.lines[0]!.text).toBe("GLD is the principle’s target; fired Jun 26, 2025, and its window takes in today.");
   });
 
   it("a condition link, and a window with no stored opening date", () => {
     const l = { card: "c", claim: "x", via: "condition", key: "USO", fired: false, opened: null } as const;
-    expect(cardLinkText(l, null)).toBe("the claim’s condition reads USO; fired earlier, and its window takes in today.");
+    expect(cardLinkText(l, null)).toBe("the principle’s condition reads USO; fired earlier, and its window takes in today.");
   });
 
   it("a board that could not build its links is an error, a library/1 board has none", () => {

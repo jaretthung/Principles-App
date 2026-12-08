@@ -98,14 +98,16 @@ async function fixtureSample(date: string): Promise<SampleRow | null> {
  * the other pack, is withheld (lib/written.ts). Fixtures mode only, for the
  * end-to-end tests; any other value is ignored. MCA_PACK_SAMPLE=events_day swaps in the build session's day of
  * releases (events-day-synthetic.json: surprises against the proxy, a consensus that reads the other way) with its
- * own written brief; events_day_links_error is the same day, its library board the one that could not look
+ * own written brief; events_day_links_error is the same day, its library board the one that could not look, and
+ * events_day_links_sides the same day, its board's CPI and jobs sizes on the other side of four thresholds
  * (lib/boards-read.ts).
  */
 async function fixturePackSample(date: string): Promise<Brief | null> {
   const which = process.env.MCA_PACK_SAMPLE?.trim() ?? "";
   const mod = which === "glance_stale_missing" ? await import("@/fixtures/briefs-glance-stale-missing.json")
     : which === "no_display" ? await import("@/fixtures/briefs-no-display.json")
-    : which === "events_day" || which === "events_day_links_error" ? await import("@/fixtures/events-day-synthetic.json")
+    : which === "events_day" || which === "events_day_links_error" || which === "events_day_links_sides"
+      ? await import("@/fixtures/events-day-synthetic.json")
     : null;
   if (!mod) return null;
   const row = (mod.default as unknown as { briefs: (Brief & Record<string, unknown>)[] }).briefs.find((b) => b.date === date);

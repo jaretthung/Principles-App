@@ -1,3 +1,4 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import dev from "@/fixtures/event-explainers.json";
@@ -14,7 +15,7 @@ const section = (dev as unknown as { event_explainers: EventExplainers }).event_
 const date = (dev as unknown as { date: string }).date;
 const item = (id: string) => section.items.find((e) => e.id.startsWith(id))!;
 const text = (html: string) =>
-  html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 /**
  * The text exempt from the wording rule: the general rule (chain.if), the
@@ -124,7 +125,7 @@ describe("events today: the panel", () => {
   it("CPI: the numbers as first printed, read against the proxy, each step with its move, the caveat", () => {
     const html = render(item("cpi"));
     const t = text(html);
-    expect(t).toContain("Read against a proxy, 0.2% (mean of the last 3 first prints): a simple stand-in, not a consensus forecast.");
+    expect(t).toContain("Read against 0.2% (mean of the last 3 first prints): a simple stand-in, not a consensus forecast.");
     expect(t).toContain("0.21%, revised to 0.27%");
     expect(t).toContain("Above the stand-in : hotter than the average of the last 3 releases");
     expect(t).toContain("2-year Treasury yield moved +12.0 bp ( +2.6 usual daily swings ):");
@@ -132,6 +133,20 @@ describe("events today: the panel", () => {
     expect(html).toContain('data-verdict="against"');
     expect(html).toContain('data-verdict="flat"');
     expect(t).toContain("Fits or not, this does not show the release caused the move.");
+  });
+
+  it("the basis line names the figure once: by the stored note, old or new, or by the page's words when there is none", async () => {
+    const { STAND_IN_NOTE } = await import("@/lib/surprises");
+    const cpi = item("cpi");
+    const basis = (e: EventExplainer) => text(render(e).match(/<p data-testid="event-basis">(.*?)<\/p>/s)?.[1] ?? "");
+    const withEx = (ex: Partial<NonNullable<EventExplainer["expectations"]>>) => ({ ...cpi, expectations: { ...cpi.expectations!, ...ex } });
+    expect(STAND_IN_NOTE).toBe("simple stand-in, not a consensus forecast");
+    expect(basis(withEx({ note: STAND_IN_NOTE }))).toBe(`Read against 0.2% (mean of the last 3 first prints): a ${STAND_IN_NOTE}.`);
+    for (const note of [null, "", "  "]) {
+      expect(basis(withEx({ note })), String(note)).toBe(`Read against 0.2% (mean of the last 3 first prints): a ${STAND_IN_NOTE}.`);
+    }
+    expect(basis(withEx({ proxy_rule: null }))).toBe("Read against 0.2%: a simple stand-in, not a consensus forecast.");
+    for (const e of [withEx({}), withEx({ note: null }), withEx({ note: STAND_IN_NOTE })]) expect(basis(e)).not.toMatch(/forecast.*forecast/);
   });
 
   it("earnings: EPS against Finnhub's estimate, named and linked; the run-up before; pending has no moves", () => {

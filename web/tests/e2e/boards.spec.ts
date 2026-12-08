@@ -3,6 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import ind from "../../fixtures/industries.json" with { type: "json" };
 import lib from "../../fixtures/library.json" with { type: "json" };
+import { stored } from "../stored";
+import { caveatOf } from "@/lib/glossary";
 import { asExtremeNote, num } from "../../lib/format";
 import { withUnit } from "../../lib/industries";
 
@@ -92,7 +94,7 @@ test.describe("principles", () => {
   test("the index: the close first, then one table per theme, one row per claim in the board's order", async ({ page }) => {
     await page.goto("/principles");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Principles");
-    await expect(page.locator(".lede")).toHaveText("Each claim’s hit rate, beside the base rate for the same days.");
+    await expect(page.locator(".lede")).toHaveText("Each principle’s hit rate, beside the base rate for the same days.", { useInnerText: true });
 
     const today = page.getByTestId("today");
     await expect(today.getByRole("heading", { level: 2 })).toHaveText("At the close on Dec 3, 2024");
@@ -101,7 +103,7 @@ test.describe("principles", () => {
     await expect(today.getByTestId("today-fired")).toContainText("Waiting: DGS2 for 2024-12-03 not published yet.");
     await expect(today.getByTestId("today-waiting")).toHaveCount(0);
     await expect(today.getByTestId("today-due")).toHaveCount(0);
-    await expect(today.getByTestId("today-open")).toContainText("Claim: After copper gains on gold");
+    await expect(today.getByTestId("today-open")).toContainText("Principle: After copper gains on gold");
     await expect(today.getByTestId("today-open")).toContainText("Next closes Dec 6, 2024.");
     // library.json looked and found no card or release links ([]): nothing is drawn for them.
     await expect(today.getByTestId("today-releases")).toHaveCount(0);
@@ -110,7 +112,8 @@ test.describe("principles", () => {
     // The reading, said once above the tables; the label's rubric once, after them.
     await expect(page.getByTestId("reading-sentence")).toHaveText(
       "Read each principle against its base rate, the tick on its row. A dot on its tick means the principle held no more "
-      + "often than the same move happened on every comparable day. A dot whose range covers its tick is not shown to differ from it.");
+      + "often than its base rate. Each rate is out of its cases. A dot whose range covers its tick is not shown to differ "
+      + `from it. ${caveatOf("ranges")}`, { useInnerText: true });
     await expect(page.getByTestId("rubric-text")).toHaveCount(1);
     // The first label links to what the labels mean, which sits after the tables.
     await expect(page.getByTestId("labels-link")).toHaveCount(1);
@@ -126,7 +129,7 @@ test.describe("principles", () => {
     await expect(page.locator("[data-testid=library-theme] table")).toHaveCount(6);
     await expect(page.locator("[data-testid=library-theme]").first().getByTestId("claim-row")).toHaveCount(3);
     await expect(page.locator("[data-testid=library-theme]").first().getByTestId("claim-row").first()).toHaveAttribute("data-claim", "cpi_hot_2y_up");
-    for (const t of await page.locator(".claim-cell__title").allTextContents()) expect(t.trim()).toMatch(/^Claim: /);
+    for (const t of await page.locator(".claim-cell__title").allTextContents()) expect(t.trim()).toMatch(/^Principle: /);
 
     const row = page.locator("[data-testid=claim-row][data-claim=cpi_hot_2y_up]");
     // The first label on the page carries the link to what the labels mean.
@@ -161,7 +164,7 @@ test.describe("principles", () => {
     const table = page.locator("[data-testid=library-theme] table").first();
     await expect(table).toHaveAttribute("role", "table");
     await expect(page.getByRole("table", { name: "Inflation" }).getByRole("row")).toHaveCount(4);
-    await expect(page.getByRole("table", { name: "Inflation" }).getByRole("rowheader").first()).toContainText("Claim: A core CPI print");
+    await expect(page.getByRole("table", { name: "Inflation" }).getByRole("rowheader").first()).toContainText("Principle: A core CPI print");
     const heights = await page.getByTestId("claim-row").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
     expect(Math.max(...heights)).toBeLessThanOrEqual(200);
     // On a quiet day the first claim starts in the first screen.
@@ -173,10 +176,10 @@ test.describe("principles", () => {
   test("a claim opens in the panel, its parts in order, and closes back to its row", async ({ page }) => {
     await page.goto("/principles");
     const row = page.locator('[data-testid=claim-row][data-claim=cpi_hot_2y_up]');
-    await row.getByRole("link", { name: /^Claim: A core CPI print/ }).click();
+    await row.getByRole("link", { name: /^Principle: A core CPI print/ }).click();
     await expect(page).toHaveURL(/\/principles\?claim=cpi_hot_2y_up$/);
     const panel = page.getByTestId("detail-panel");
-    await expect(panel.getByRole("heading", { level: 2 })).toHaveText(/^Claim: A core CPI print/);
+    await expect(panel.getByRole("heading", { level: 2 })).toHaveText(/^Principle: A core CPI print/);
     // a–g, in order.
     await expect(panel.locator("[data-part]")).toHaveCount(7);
     expect(await panel.locator("[data-part]").evaluateAll((els) => els.map((e) => e.getAttribute("data-part")))).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
@@ -189,7 +192,9 @@ test.describe("principles", () => {
     await expect(panel.getByTestId("count-sentence")).toHaveText(CPI.count);
     await expect(page.getByTestId("interval-note")).toHaveCount(1);
     await expect(page.getByTestId("base-rate-note")).toHaveCount(1);
-    await expect(panel.getByTestId("multiple-testing")).toContainText("21 principles are tested here");
+    // The board's own note, printed verbatim: read from the fixture.
+    await expect(panel.getByTestId("multiple-testing")).toContainText(
+      stored((lib.library_board[0]!.board as unknown as { multiple_testing_note?: string }).multiple_testing_note, "multiple_testing_note"));
     await expect(panel.getByTestId("p-value")).toHaveText(CPI.p);
     await expect(panel.getByText(/p = /)).toHaveCount(1);
     // d. The cases: history filled, since hollow, the added rule, every case that held on the labelled side.
@@ -250,7 +255,7 @@ test.describe("principles", () => {
     // Grouped under its theme, in the board's words for it.
     await expect(page.getByTestId("not-yet-theme").locator("h3")).toHaveText(["Rates and the Fed"]);
     const item = page.getByTestId("library-not-yet").locator("[data-claim=real_yields_up_gold_down]");
-    await expect(item).toContainText("Claim: After a sharp rise in real yields, gold falls over the following month.");
+    await expect(item).toContainText("Principle: After a sharp rise in real yields, gold falls over the following month.");
     await expect(item.getByTestId("not-yet-reason")).toHaveText("Not scored yet.");
     // No scorecard for it anywhere: it has no library version.
     await expect(page.locator("[data-testid=claim-row][data-claim=real_yields_up_gold_down]")).toHaveCount(0);
@@ -291,7 +296,7 @@ test.describe("industries", () => {
     await page.goto("/industries");
     const table = page.getByTestId("returns-table");
     await expect(table.locator("tbody tr[data-ticker]")).toHaveCount(34);
-    await expect(table.locator("tr[data-ticker=KRE]").getByTestId("basis-stale")).toHaveText("Old price basis");
+    await expect(table.locator("tr[data-ticker=KRE]").getByTestId("basis-stale")).toHaveText("Old price basis", { useInnerText: true });
     await expect(page.getByTestId("fund-note").first()).toContainText("Regional banks (KRE): Prices on an old basis since Nov 29, 2024");
     await expect(page.getByTestId("returns")).toContainText("Cybersecurity (HACK), year to date: no close in the prior year.");
     await expect(page.getByTestId("industries-missing").filter({ hasText: "XOP" })).toContainText("XOP: not shown tonight");
@@ -354,10 +359,12 @@ test.describe("industries", () => {
       expect(wrong).toEqual([]);
       const legend = sens.getByTestId("sens-legend");
       await expect(legend).toBeVisible();
-      await expect(legend).toContainText("Blue: the fund has tended to rise when the driver rises.");
+      await expect(legend).toContainText("Blue: the fund has tended to rise when the driver rises.", { useInnerText: true });
       await expect(legend).toContainText("Orange: it has tended to fall.");
       await expect(legend).toContainText("Grey: too weak to tell apart from noise over this window.");
-      await expect(sens.getByTestId("sens-rule")).toContainText("treat a single coloured cell as a lead, not a finding.");
+      // Why a single coloured cell is only a lead, visible on the line itself (the glossary entry's words), then the lead.
+      await expect(sens.getByTestId("sens-rule")).toContainText(
+        `${caveatOf("no-detectable-link")} Treat a single coloured cell as a lead, not a finding.`, { useInnerText: true });
       await sens.getByTestId("sens-how").getByText("How this is decided").click();
       await expect(sens.getByTestId("sens-how")).toContainText("A figure is grey when it lies within two standard errors of zero.");
       await expectNoA11yViolations(page);

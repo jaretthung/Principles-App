@@ -1,3 +1,4 @@
+import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import { readCaseStudies } from "@/lib/case-studies";
 import { readCardRetime } from "@/lib/retimes-read";
@@ -12,7 +13,7 @@ import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
 import { CardDetail, CardTile } from "@/components/CardView";
 import { BenchmarkNotice } from "@/components/BenchmarkNotice";
 import { ChancePanel } from "@/components/ChancePanel";
-import { referenceSections } from "@/components/Context";
+import { FUND_LINK_SECTIONS, referenceSections } from "@/components/Context";
 import { sectionTitleId } from "@/components/Ctx";
 import { ReferenceBand } from "@/components/ReferenceBand";
 import { DetailPanel } from "@/components/DetailPanel";
@@ -32,10 +33,11 @@ import { EventsBand } from "@/components/EventsBand";
 import { EventDetail } from "@/components/EventDetail";
 import { explainersOf, isEventId, readEvent } from "@/lib/events";
 import { surprisesOf } from "@/lib/surprises";
-import { readReleaseLinks } from "@/lib/boards-read";
+import { industryTickers, readReleaseLinks } from "@/lib/boards-read";
 import { neighbours } from "@/lib/briefs";
 import { configOrError } from "@/lib/config";
 import type { Brief } from "@/lib/types";
+import { Term } from "@/components/Term";
 
 export type DaySearch = { card?: string | string[]; ref?: string | string[]; case?: string | string[]; event?: string | string[] };
 
@@ -81,7 +83,6 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // Held-back tickers by name: the run's held_back_names, then the pack's display names, else the ticker.
   const heldNames = heldBackNameMap(pack as { held_back_names?: unknown; display?: unknown });
   const dayHref = at;
-  const sections = referenceSections(pack, date);
   const cardProps = (c: Card, i: number) => ({
     card: c, rank: i + 1, status: brief.status, date, at,
     written: shown ? { card: written.byCard.get(cardId(c))!, sources: written.brief.sources } : undefined,
@@ -107,6 +108,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const studies = await readCaseStudies(openCard >= 0 ? pack.cards[openCard]!.past_cases?.items ?? [] : []);
   // Its later timing, if any, for this pack only; a failed or missing read is no note.
   const retime = openCard >= 0 ? await readCardRetime(date, brief.pack_hash, cardId(pack.cards[openCard]!)) : null;
+  // The board's tickers are read only for a panel whose names link to it: no board read on any other view.
+  const sections = referenceSections(pack, date, refParam && FUND_LINK_SECTIONS.has(refParam) ? await industryTickers() : new Set<string>());
   const openRef = refParam ? sections.find((s) => s.id === refParam) : undefined;
 
   const nav = [
@@ -184,7 +187,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
           {hasCards && <PracticeLine canCall={canCall} />}
         </div>
         {!hasCards ? (
-          <p className="empty">No move passed both the z-score and the percentile test today.</p>
+          <p className="empty">No move passed both the <Term id="robust-z">robust z</Term> and the <Term id="percentile">percentile</Term> test today.</p>
         ) : (
           <TileRow count={pack.cards.length} label={v.cardsTitle}>
             {pack.cards.map((c, i) => (
@@ -212,8 +215,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       <ReferenceBand sections={sections} date={date} at={at} />
 
       <nav className="day-nav" aria-label="Other trading days">
-        {nav_.older && <Link href={`/days/${nav_.older}`}>Earlier day: {longDate(nav_.older)}</Link>}
-        {nav_.newer && <Link className="day-nav__newer" href={`/days/${nav_.newer}`}>Later day: {longDate(nav_.newer)}</Link>}
+        {nav_.older && <Link href={hrefFor({ kind: "day", date: nav_.older })}>Earlier day: {longDate(nav_.older)}</Link>}
+        {nav_.newer && <Link className="day-nav__newer" href={hrefFor({ kind: "day", date: nav_.newer })}>Later day: {longDate(nav_.newer)}</Link>}
       </nav>
 
       {openCard >= 0 && (

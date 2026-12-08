@@ -19,6 +19,7 @@ import "server-only";
  * made-up cards and releases on a day with no brief, shown as the current
  * board, with library.json's versions.
  */
+import { cache } from "react";
 import { requireReader } from "./auth";
 import { readConfig } from "./config";
 import { packHashesFor } from "./briefs";
@@ -54,8 +55,15 @@ const industriesFixture = () =>
  * The fixtures' library: library.json (with MCA_LIBRARY_SAMPLE, the links sample's board), or on the events day's
  * servers (MCA_PACK_SAMPLE, lib/briefs.ts) the build session's board for that day, events-day-library-synthetic.json,
  * with its own versions: its "links" row, or for events_day_links_error its "links_error" twin (release_links null,
- * as when the analyst could not look).
+ * as when the analyst could not look), or for events_day_links_sides its "links_sides" row (today's CPI and jobs sizes
+ * on the other side of four fired principles' thresholds from the stored history).
  */
+const EVENTS_ROWS: ReadonlyMap<string, string> = new Map([
+  ["events_day", "links"], ["events_day_links_error", "links_error"], ["events_day_links_sides", "links_sides"],
+]);
+/** The library row for an MCA_PACK_SAMPLE value: only the listed samples, never a property every object has. */
+export const eventsRow = (sample: string): string | undefined => EVENTS_ROWS.get(sample);
+
 async function fixture(): Promise<Fixture> {
   const links = librarySample();
   if (links) {
@@ -74,14 +82,14 @@ async function fixture(): Promise<Fixture> {
     };
   }
   const sample = process.env.MCA_PACK_SAMPLE?.trim() ?? "";
-  const events = sample === "events_day" || sample === "events_day_links_error";
+  const row = eventsRow(sample);
   const [lib, ind] = await Promise.all([
-    events ? import("@/fixtures/events-day-library-synthetic.json") : import("@/fixtures/library.json"),
+    row ? import("@/fixtures/events-day-library-synthetic.json") : import("@/fixtures/library.json"),
     industriesFixture(),
   ]);
   const l = lib.default as unknown as { library_versions: LibraryVersion[]; library_board: { case?: string }[] };
   const i = ind.default as unknown as { industry_board: unknown[] };
-  const board = events ? l.library_board.filter((r) => r.case === (sample === "events_day" ? "links" : "links_error")) : l.library_board;
+  const board = row ? l.library_board.filter((r) => r.case === row) : l.library_board;
   return { library_versions: l.library_versions, library_board: board, industry_board: i.industry_board };
 }
 
@@ -182,6 +190,15 @@ export async function readIndustries(): Promise<Read<BoardRow<IndustryBoard>>> {
   await requireReader();
   return guarded("industry_board", () => latestBoard<IndustryBoard>("industry_board", industryBoardProblem));
 }
+
+/**
+ * The tickers on tonight's industries board, which a page may link to their rows (lib/entities.ts); none unread.
+ * Once per request at most (React cache), and only where a panel shows fund names (components/DayView.tsx).
+ */
+export const industryTickers = cache(async (): Promise<ReadonlySet<string>> => {
+  const r = await readIndustries();
+  return new Set(r.state === "ok" ? r.value.board.funds.map((f) => f.ticker) : []);
+});
 
 /**
  * Which principles the day's releases tested (lib/release-links.ts), from tonight's library board. Read only for a

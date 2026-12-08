@@ -1,3 +1,4 @@
+import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { mediumDate, num } from "@/lib/format";
@@ -12,8 +13,10 @@ import {
   evidenceOf, expectSide, historyOf, pReason, regimeLine, releaseGroups, sinceOf, type CardGroup, type Links, type ReleaseGroup,
   type TrackLine,
 } from "@/lib/principles";
+import { Term } from "@/components/Term";
+import { caveatOf } from "@/lib/glossary";
 
-export const claimHref = (id: string) => `/principles?claim=${encodeURIComponent(id)}`;
+export const claimHref = (id: string) => hrefFor({ kind: "principle", id });
 
 const ClaimLink = ({ claim }: { claim: Claim }) => (
   <Link href={claimHref(claim.v.id)} scroll={false} data-panel-link="">{claimText(claim.v)}</Link>
@@ -153,7 +156,7 @@ function ReleaseList({ groups, testid }: { groups: ReleaseGroup[]; testid: strin
             {g.lines.map((l) => (
               <li key={l.claim.v.id} data-claim={l.claim.v.id} data-fired={l.fired || undefined}>
                 <ClaimLink claim={l.claim} /> <span className="today__result">{l.result}.</span>
-                {l.sides && <> <span className="today__result" data-testid="sides-differ">{SIDES_RELEASE}</span></>}
+                {l.sides && <> <Term id="sides">Sides differ</Term>: <span className="today__result" data-testid="sides-differ">{SIDES_RELEASE}</span></>}
               </li>
             ))}
           </ul>
@@ -231,12 +234,12 @@ export function TodayBlock({ claims, board, briefDates }: { claims: Claim[]; boa
   const any = rows.length > 0
     || releases.state === "error" || (releases.state === "list" && releases.items.length > 0)
     || cards.state === "error" || (cards.state === "list" && cards.items.length > 0);
-  const dayHref = briefDates.has(board.asof) ? `/days/${board.asof}` : null;
+  const dayHref = briefDates.has(board.asof) ? hrefFor({ kind: "day", date: board.asof }) : null;
   return (
     <section className="today" aria-labelledby="today-title" data-testid="today">
       <h2 id="today-title">At the close on {mediumDate(board.asof)}</h2>
       {!any ? (
-        <p className="quiet-line">No claim’s condition held at this close, and none is waiting to be scored.</p>
+        <p className="quiet-line">No principle’s condition held at this close, and none is waiting to be scored.</p>
       ) : (
         <dl className="today__list">
           {kinds.map(([k, term]) => of(k).length > 0 && (
@@ -311,7 +314,7 @@ export function WatchRow({ claim, watchText }: { claim: Claim; watchText: string
               <p className="quiet-line">Inverted on {num(r.days_inverted_last_250, 0)} of the past 250 sessions.</p>
             )}
             {/* library/2: the rubric's own words for a watched entry; an older board, the reading's note. */}
-            <p className="watch__note" data-testid="watch-note">{watchText ?? r.note ?? v.note ?? "Watched, not scored: there is no hit rate for this claim."}</p>
+            <p className="watch__note" data-testid="watch-note">{watchText ?? r.note ?? v.note ?? "Watched, not scored: there is no hit rate for this principle."}</p>
           </div>
           {spark.d && (
             <svg className="watch__spark" viewBox="0 0 240 48" role="img"
@@ -474,7 +477,7 @@ function CasesTable({ claim, briefDates }: { claim: Claim; briefDates: ReadonlyS
         <tbody>
           {rows.map(({ o, sample }) => (
             <tr key={`${sample}-${o.date}`}>
-              <th scope="row">{briefDates.has(o.date) ? <Link href={`/days/${o.date}`}>{mediumDate(o.date)}</Link> : mediumDate(o.date)}</th>
+              <th scope="row">{briefDates.has(o.date) ? <Link href={hrefFor({ kind: "day", date: o.date })}>{mediumDate(o.date)}</Link> : mediumDate(o.date)}</th>
               <td>{sample}</td>
               <td className="n">{moveText(o.move, claim.v.units)}</td>
               <td>{o.hit === true ? "yes" : o.hit === false ? "no" : "not scored"}</td>
@@ -539,6 +542,11 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
   const myReleases = board ? releaseGroups(board, [claim]) : ({ state: "none" } as const);
   const myCards = board ? cardGroups(board, [claim]) : ({ state: "none" } as const);
   const readings = e?.today_reading ?? [];
+  // How far a figure can be trusted is said on this view, never only in a popover: by the board's or the version's
+  // stored note where one is printed here, else by the glossary entry's caveat. Never both.
+  const versionNote = v.note || v.history?.note || null;
+  const rangesDrawn = !!(hist?.ci95 || since?.ci95);
+  const surpriseShown = readings.some((r) => r.series.startsWith("surprise:"));
   // Where a p-value would be, the board's reason there is none (a panel with a rate only).
   const pReasons = [pReason("history", hist), pReason("since", since)].filter((x): x is string => !!x);
   const drawn = (cs.history.outcomes ?? []).some((o) => typeof o.move === "number") || cs.history.quantiles !== null
@@ -578,11 +586,15 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
             {k === "history" ? "History" : "Since added"}, not scored: {p!.unscored!.map((u) => `${mediumDate(u.date)} (${u.reason})`).join("; ")}.
           </p>
         ))}
-        {board?.interval_note && <p className="quiet-line" data-testid="interval-note">{board.interval_note}</p>}
+        {board?.interval_note
+          ? <p className="quiet-line" data-testid="interval-note">{board.interval_note}</p>
+          : rangesDrawn && <p className="quiet-line" data-testid="interval-caveat">{caveatOf("ranges")}</p>}
         {board?.base_rate_note && <p className="quiet-line" data-testid="base-rate-note">{board.base_rate_note}</p>}
-        {(pHist || pSince) && board?.multiple_testing_note && (
+        {/* p is never shown bare: beside the board's note on testing many principles, else the entry's caveat. */}
+        {(pHist || pSince) && (
           <p className="quiet-line" data-testid="multiple-testing">
-            {board.multiple_testing_note}{" "}
+            {board?.multiple_testing_note || caveatOf("p-value")}{" "}
+            <Term id="p-value">p-values</Term>:{" "}
             <span className="detail__p" data-testid="p-value">
               {pHist && <>History: {pHist}</>}{pHist && pSince ? " " : ""}{pSince && <>Since added: {pSince}</>}
             </span>
@@ -600,7 +612,7 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
           <p className="quiet-line" data-testid="cases-none">No cases yet.</p>
         ) : (
           <>
-            {!side && <p className="quiet-line">The expected side isn’t stored for this claim, so it isn’t marked.</p>}
+            {!side && <p className="quiet-line">The expected side isn’t stored for this principle, so it isn’t marked.</p>}
             <CasesChart claim={claim} asof={asof} />
             <CasesTable claim={claim} briefDates={briefDates} />
           </>
@@ -632,6 +644,7 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
         {readings.map((r) => (
           <p key={r.series} data-testid="claim-reading" data-sides-differ={sidesDiffer(r) || undefined}>{readingLine(r)}</p>
         ))}
+        {surpriseShown && !versionNote && <p className="quiet-line" data-testid="surprise-caveat">{caveatOf("surprise")}</p>}
         {e && (e.last5 ?? []).length > 0 ? (
           <table data-testid="claim-last5">
             <caption className="visually-hidden">The last five times it fired</caption>
@@ -642,7 +655,7 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
               {e.last5!.map((tr) => (
                 <tr key={`${tr.date}-${tr.panel}`} data-state={tr.state}>
                   <th scope="row">
-                    {briefDates.has(tr.date) ? <Link href={`/days/${tr.date}`} data-testid="last5-day">{mediumDate(tr.date)}</Link> : mediumDate(tr.date)}
+                    {briefDates.has(tr.date) ? <Link href={hrefFor({ kind: "day", date: tr.date })} data-testid="last5-day">{mediumDate(tr.date)}</Link> : mediumDate(tr.date)}
                   </th>
                   <td>{tr.panel === "history" ? "History (in-sample)" : "Since added"}</td>
                   <td>{triggerResult(tr, v.units)}</td>
@@ -661,13 +674,13 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
         {myReleases.state === "error" && <p className="quiet-line" data-testid="detail-releases-error">Releases: {LINKS_UNAVAILABLE.toLowerCase()}</p>}
         {myCards.state === "list" && myCards.items.length > 0 && board && (
           <div data-testid="detail-cards">
-            <CardList groups={myCards.items} date={board.asof} dayHref={briefDates.has(board.asof) ? `/days/${board.asof}` : null} testid="detail-card" />
+            <CardList groups={myCards.items} date={board.asof} dayHref={briefDates.has(board.asof) ? hrefFor({ kind: "day", date: board.asof }) : null} testid="detail-card" />
           </div>
         )}
         {myCards.state === "error" && <p className="quiet-line" data-testid="detail-cards-error">Cards: {LINKS_UNAVAILABLE.toLowerCase()}</p>}
       </section>
 
-      {(v.note || v.history?.note) && <p className="quiet-line">{v.note ?? v.history?.note}</p>}
+      {versionNote && <p className="quiet-line" data-testid="version-note">{versionNote}</p>}
 
       {claim.older.length > 0 && (
         <section aria-labelledby="claim-older" data-testid="claim-older">

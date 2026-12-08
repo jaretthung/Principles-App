@@ -1,3 +1,4 @@
+import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import type { EventExplainer, EventExplainers } from "@/lib/types";
 import { num } from "@/lib/format";
@@ -6,10 +7,11 @@ import {
   withUnits, type EventReading,
 } from "@/lib/events";
 import {
-  DISAGREE_TEXT, SURPRISE_LEGEND, TICKS_LEGEND, anyDrawn, anyTicks, basesDisagree, surpriseRows, type SurpriseRow, type surprisesOf,
+  DISAGREE_TEXT, SURPRISE_BASIS, SURPRISE_LEGEND, TICKS_LEGEND, anyDrawn, anyItem, anyTicks, basesDisagree, surpriseRows, type SurpriseRow, type surprisesOf,
 } from "@/lib/surprises";
 import { LINKS_ERROR_TEXT, LINKS_OLDER_TEXT, SIDES_RELEASE, testedCount, type PrincipleLine, type ReleaseLinksView } from "@/lib/release-links";
 import { PrinciplesGate } from "./WhyGate";
+import { Term } from "@/components/Term";
 
 /**
  * Events today: each event that moved prices today, what came out and how it
@@ -50,9 +52,11 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
       <div className="events-band__head">
         <h2 id="events-title">Events today</h2>
         <p className="events-band__sub">{capFirst(section.label)}.</p>
-        {anyDrawn(allRows) && (
+        {/* Wherever a surprise figure prints, the line says what it is measured against (not a consensus), drawn or not. */}
+        {anyItem(allRows) && (
           <p className="events-band__legend" data-testid="surprise-legend">
-            {SURPRISE_LEGEND}{anyTicks(allRows) && <> <span data-testid="surprise-legend-ticks">{TICKS_LEGEND}</span></>}
+            <Term id="surprise">Surprise</Term> {anyDrawn(allRows) ? SURPRISE_LEGEND : SURPRISE_BASIS}
+            {anyTicks(allRows) && <> <span data-testid="surprise-legend-ticks">{TICKS_LEGEND}</span></>}
           </p>
         )}
         {releases && links.state === "error" && <p className="events-band__legend" data-testid="links-error">{LINKS_ERROR_TEXT}</p>}
@@ -233,8 +237,8 @@ function Principles({ date, eventKey, lines, sizeText }: { date: string; eventKe
       <ul className="event-tested" id={id} tabIndex={-1} data-testid="event-tested">
         {lines.map((l) => (
           <li key={l.claim} data-fired={l.fired ? "" : undefined}>
-            Principle tested: <Link href={`/principles?claim=${encodeURIComponent(l.claim)}`}>{l.statement.replace(/\.$/, "")}</Link>. {l.result}.
-            {l.sides && <> <span data-testid="sides-differ">{SIDES_RELEASE}</span></>}
+            Principle tested: <Link href={hrefFor({ kind: "principle", id: l.claim })}>{l.statement.replace(/\.$/, "")}</Link>. {l.result}.
+            {l.sides && <> <Term id="sides">Sides differ</Term>: <span data-testid="sides-differ">{SIDES_RELEASE}</span></>}
           </li>
         ))}
       </ul>

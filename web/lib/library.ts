@@ -317,7 +317,7 @@ export function claimsByTheme(versions: LibraryVersion[], board: LibraryBoard | 
   const at = (c: Claim) => rank.get(c.v.id) ?? Number.MAX_SAFE_INTEGER;
   for (const list of groups.values()) list.sort((a, b) => at(a) - at(b));
   const order = themeOrder(board, [...groups.keys()]);
-  return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? (t || "Other claims") }, claims: groups.get(t)! }));
+  return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? (t || "Other principles") }, claims: groups.get(t)! }));
 }
 
 /**
@@ -347,7 +347,7 @@ export function missingClaims(versions: LibraryVersion[], board: LibraryBoard | 
     groups.set(theme, [...(groups.get(theme) ?? []), item]);
   }
   const order = themeOrder(board, [...groups.keys()]);
-  return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? (t || "Other claims") }, claims: groups.get(t)! }));
+  return order.filter((t) => groups.has(t)).map((t) => ({ theme: { id: t, label: labels.get(t) ?? (t || "Other principles") }, claims: groups.get(t)! }));
 }
 
 /**
@@ -395,8 +395,12 @@ export function splitReason(reason: string): { head: string; items: string[] } {
   return { head: BACKFILL.slice(0, -2), items };
 }
 
-/** "Claim: …" always leads; the stored statement is the claim's words. */
-export const claimText = (v: Pick<LibraryVersion, "statement">) => `Claim: ${v.statement.replace(/^Claim:\s*/i, "")}`;
+/** "Principle: …" always leads; the stored statement is the principle's words (an older one may start "Claim:"). */
+/**
+ * The page's own label, then the stored statement. A stored leading "Claim: " is a label too, and gives way to the
+ * page's; the rest of the statement prints exactly as stored, and a statement without that prefix prints whole.
+ */
+export const claimText = (v: Pick<LibraryVersion, "statement">) => `Principle: ${v.statement.replace(/^Claim: /, "")}`;
 
 
 /** A fraction as a whole percent: 0.5152 → "52%". */
@@ -463,8 +467,8 @@ export function readingText(r: TodayReading): string {
   return `${num(r.value, 2)}${r.carried_from ? `, carried from ${mediumDate(r.carried_from)}` : ""}`;
 }
 
-/** Where today's figure and the stored history fall on different sides of the claim's threshold (the planner's words). */
-export const SIDES_RELEASE = "Today’s figure decided; measured from the stored history, this release falls on the other side of the claim’s threshold.";
+/** Where today's figure and the stored history fall on different sides of the principle's threshold (the planner's words). */
+export const SIDES_RELEASE = "Today’s figure decided; measured from the stored history, this release falls on the other side of the principle’s threshold.";
 
 /** Whether a reading is one where today's figure decided against the stored history's side: only when the board says so. */
 export const sidesDiffer = (r: TodayReading) => r.sides_differ === true && typeof r.value === "number";

@@ -1,6 +1,7 @@
 import type { NewsCoverage as N } from "@/lib/types";
 import { isHttp } from "@/lib/written";
 import { andList } from "@/lib/format";
+import { Term } from "@/components/Term";
 
 const FALLBACK: Record<string, string> = {
   did_not_run: "The news-spike check did not run today. No news flag today does not mean news was quiet.",
@@ -90,8 +91,11 @@ export function provisionalText(news: N | null | undefined): string | null {
   return `Today’s news shares are provisional: they come from ${files}, read before the UTC day ended. They aren’t stored; the next run stores the whole day.`;
 }
 
-/** A small "Provisional" mark by the news check, when today's shares are. */
-export function ProvisionalMark({ news }: { news: N | null | undefined }) {
+/**
+ * A small "Provisional" mark by the news check, when today's shares are. Where the page explains the mark (the card,
+ * the checks), `term` makes the word open the glossary's entry; never on a tile or in a table row's header.
+ */
+export function ProvisionalMark({ news, term = false }: { news: N | null | undefined; term?: boolean }) {
   if (!provisionalOf(news)) return null;
-  return <span className="chip chip--provisional" data-testid="news-provisional">Provisional</span>;
+  return <span className="chip chip--provisional" data-testid="news-provisional">{term ? <Term id="provisional">Provisional</Term> : "Provisional"}</span>;
 }

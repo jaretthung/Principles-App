@@ -1,8 +1,9 @@
+import { withoutPopovers } from "./text";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import boardV1 from "./data/industries-1-board.json";
 import ind from "@/fixtures/industries.json";
-import { asExtremeNote, num } from "@/lib/format";
+import { asExtremeNote, longDate, mediumDate, num } from "@/lib/format";
 import {
   OVERLAP_TEXT, OTHER_LENGTH_TEXT, UNRANKED_TEXT, closesWords, columnHistory, grouped, hasCloses, hasScores, pricePath, sessionsRange, shownQuery,
   unusualCell, unusualNotes, unusualWords, withUnit,
@@ -14,9 +15,11 @@ import {
 
 vi.mock("server-only", () => ({}));
 const read = vi.hoisted(() => ({ board: null as unknown }));
-vi.mock("@/lib/boards-read", () => ({
-  readIndustries: async () => ({ state: "ok", value: { date: "2024-12-03", board: read.board } }),
-}));
+vi.mock("@/lib/boards-read", async () => {
+  // The board's own date, from the fixture the board comes from.
+  const { date } = (await import("@/fixtures/industries.json")).default.industry_board[0]!;
+  return { readIndustries: async () => ({ state: "ok", value: { date, board: read.board } }) };
+});
 vi.mock("@/lib/briefs", () => ({ listBriefs: async () => [] }));
 
 const board = ind.industry_board[0]!.board as unknown as IndustryBoard;
@@ -24,7 +27,7 @@ const v1 = boardV1 as unknown as IndustryBoard;
 const fund = (t: string) => board.funds.find((f) => f.ticker === t)!;
 /** The same board with one history length throughout: HACK (98 days of history) left out. */
 const even: IndustryBoard = { ...board, funds: board.funds.filter((f) => f.ticker !== "HACK") };
-const q = (over: Partial<Query> = {}): Query => ({ view: "unusual", sort: null, window: "w250", driver: "y10", ...over });
+const q = (over: Partial<Query> = {}): Query => ({ view: "unusual", sort: null, window: "w250", driver: "y10", fund: null, from: null, ...over });
 
 async function page(b: unknown, sp: Record<string, string> = {}) {
   read.board = b;
@@ -33,7 +36,7 @@ async function page(b: unknown, sp: Record<string, string> = {}) {
 }
 const returnsOf = (html: string) => html.split('data-testid="returns"')[1]!.split('data-testid="sensitivities"')[0]!;
 const rowOf = (html: string, t: string) => html.split(`data-ticker="${t}"`)[1]!.split("</tr>")[0]!;
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("the 60-session line: the fund's own closes, on its own scale", () => {
   it("lowest close at the bottom, highest at the top, no zero line; a missing close breaks the line", () => {
@@ -209,5 +212,50 @@ describe("how unusual: the stored count, fewest first, ranked over the history t
     expect(html).toContain('data-view="abs"');
     expect(html).not.toContain("How unusual");
     expect(html).not.toContain("fund-spark");
+  });
+});
+
+describe("a fund reached by a link from another page (lib/entities.ts)", () => {
+  const date = ind.industry_board[0]!.date;
+  it("its Returns row carries the id the link scrolls to, is marked, and says which board's date it is", async () => {
+    const html = await page(board, { fund: "XLK" });
+    const rows = returnsOf(html);
+    expect(rows).toContain('id="fund-XLK"');
+    expect(rowOf(rows, "XLK")).toContain("data-target");
+    expect(text(rowOf(rows, "XLK"))).toContain(`After the close on ${mediumDate(date)}`);
+    // Only that row: every other row has its id but no mark.
+    expect(rows.match(/data-target/g)).toHaveLength(1);
+    expect(rows.match(/data-testid="fund-target"/g)).toHaveLength(1);
+    expect(rows).toContain('id="fund-XLE"');
+    expect(html).not.toContain('data-testid="fund-missing"');
+  });
+
+  it("reached from another day: the same line says this is the latest board, not that day; from its own day, it does not", async () => {
+    const other = text(rowOf(returnsOf(await page(board, { fund: "XLK", from: "2024-11-29" })), "XLK"));
+    expect(other).toContain(`After the close on ${mediumDate(date)}: the latest board, not the day you came from`);
+    const same = text(rowOf(returnsOf(await page(board, { fund: "XLK", from: date })), "XLK"));
+    expect(same).toContain(`After the close on ${mediumDate(date)}`);
+    expect(same).not.toContain("not the day you came from");
+  });
+
+  it("a ticker not on the board: one plain line, nothing marked", async () => {
+    const html = await page(board, { fund: "ZZZZ" });
+    expect(html.match(/data-testid="fund-missing"/g)).toHaveLength(1);
+    expect(text(html.split('data-testid="fund-missing"')[1]!.split("</p>")[0]!)).toContain(`ZZZZ is not on the industries board for ${longDate(date)}.`);
+    expect(html).not.toContain("data-target");
+  });
+
+  it("no fund asked for, or not a ticker: no mark and no line", async () => {
+    for (const sp of [{}, { fund: "<b>x</b>" }] as Record<string, string>[]) {
+      const html = await page(board, sp);
+      expect(html).not.toContain("data-target");
+      expect(html).not.toContain('data-testid="fund-missing"');
+    }
+  });
+
+  it("the board's date links to its day only when that day has a brief", async () => {
+    const html = await page(board);
+    // This harness lists no briefs: the date stays plain text.
+    expect(html).not.toContain('data-testid="asof-day"');
   });
 });

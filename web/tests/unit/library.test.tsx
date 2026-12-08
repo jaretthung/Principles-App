@@ -1,3 +1,5 @@
+import { withoutPopovers } from "./text";
+import { stored } from "../stored";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import lib from "@/fixtures/library.json";
@@ -14,7 +16,7 @@ const row = lib.library_board[0] as unknown as BoardRow<LibraryBoard>;
 const board = row.board;
 const ASOF = board.asof;
 const text = (html: string) =>
-  html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const claimOf = (id: string): Claim => claimsByTheme(versions, board).flatMap((g) => g.claims).find((c) => c.v.id === id)!;
 
 describe("library: which board shows", () => {
@@ -67,9 +69,15 @@ describe("library: claims and their words", () => {
     expect(g.flatMap((x) => x.claims).find((c) => c.v.id === "claims_up_2y_down")!.entry).toBeNull();
   });
 
-  it("every statement leads with Claim:, once", () => {
-    expect(claimText({ statement: "Oil up, airlines down." })).toBe("Claim: Oil up, airlines down.");
-    expect(claimText({ statement: "Claim: Oil up." })).toBe("Claim: Oil up.");
+  it("every statement leads with Principle:, once, an older stored \"Claim:\" replaced", () => {
+    expect(claimText({ statement: "Oil up, airlines down." })).toBe("Principle: Oil up, airlines down.");
+    expect(claimText({ statement: "Claim: Oil up." })).toBe("Principle: Oil up.");
+    // After the prefix, the stored statement byte for byte; without it, the stored text whole and unchanged.
+    const odd = "Oil  up ≥2%,\u00a0'claims' & “jobless claims” — Claim: no.";
+    expect(claimText({ statement: `Claim: ${odd}` })).toBe(`Principle: ${odd}`);
+    for (const t of [odd, "claim: lower case stays.", " Claim: a leading space stays.", "Claims are tested here.", "Claim:no space stays."]) {
+      expect(claimText({ statement: t })).toBe(`Principle: ${t}`);
+    }
   });
 
   it("moves are worded in the claim's units", () => {
@@ -155,7 +163,7 @@ describe("library: tonight", () => {
     const row = (c: Claim, asof: string | null = ASOF) => text(renderToStaticMarkup(<ThemeTable id="t" label="T" claims={[c]} asof={asof} />));
     const t = row(claimOf("claims_up_2y_down"));
     expect(t).toContain("long history, tested since added; Fired today");
-    expect(t).toContain("Claim: ");
+    expect(t).toContain("Principle: ");
     expect(t).toContain("History 76 of 159 · 48% · base 48% of 639 days");
     expect(row(claimOf("copper_gold_up_10y_up"))).not.toContain("Fired today");
   });
@@ -193,7 +201,7 @@ describe("library: the claim in full", () => {
     expect(html).toContain("Revised 1 time");
     expect(html).toContain("Earlier versions");
     expect(html).toContain("Version 1, added");
-    expect(html).toContain("Claim: Jobless claims up, 2-year yield down.");
+    expect(html).toContain("Principle: Jobless claims up, 2-year yield down.");
   });
 
   it("stored case lists that are empty say so, and draw no chart", () => {
@@ -239,7 +247,7 @@ describe("library: the claim in full", () => {
   it("a watched claim shows its reading, never a hit rate", () => {
     const c = claimOf("stock_bond_corr");
     const t = text(renderToStaticMarkup(<WatchRow claim={c} watchText={board.evidence_rubric!.watch_text!} />));
-    expect(t).toContain("Claim: ");
+    expect(t).toContain("Principle: ");
     expect(t).not.toMatch(/went the expected way|Base rate/);
     // library/2: the rubric's words for a watched entry.
     expect(t).toContain("Watched, not scored: no forward test is defined for this entry.");
@@ -253,7 +261,7 @@ describe("library: claims not on tonight's board", () => {
     expect(m.map((g) => g.theme)).toEqual([{ id: "rates_policy", label: "Rates and the Fed" }]);
     expect(m[0]!.claims).toHaveLength(1);
     const n = m[0]!.claims[0]!;
-    expect(n.name).toBe("Claim: After a sharp rise in real yields, gold falls over the following month.");
+    expect(n.name).toBe("Principle: After a sharp rise in real yields, gold falls over the following month.");
     expect(n.head).toBe("history not backfilled yet");
     expect(n.items).toHaveLength(10);
     expect(n.items[0]).toBe("DFII10 starts Jan 4, 2010, expected Jan 2, 2003");
@@ -273,7 +281,7 @@ describe("library: claims not on tonight's board", () => {
       ],
     };
     const m = missingClaims(versions, b);
-    expect(m.map((g) => g.theme.label)).toEqual(["Rates and the Fed", "Other claims"]);
+    expect(m.map((g) => g.theme.label)).toEqual(["Rates and the Fed", "Other principles"]);
     // A theme the board lists comes first; one it doesn't, after.
     expect(m[0]!.claims).toEqual([
       { id: "claims_up_2y_down", name: claimText(versions.find((v) => v.id === "claims_up_2y_down")!), head: "history not frozen yet", items: [] },
@@ -326,7 +334,7 @@ describe("library: claims not on tonight's board", () => {
       expect(view.notYet.map((g) => g.theme.label)).toEqual(
         ["Inflation", "Rates and the Fed", "Equity leadership", "Dollar and commodities", "Credit", "Volatility"]);
       for (const n of view.notYet.flatMap((g) => g.claims)) {
-        expect(n.name).toMatch(/^Claim: /);
+        expect(n.name).toMatch(/^Principle: /);
         expect(n).toMatchObject({ head: "history not frozen yet", items: [] });
       }
       // A claim the board lists as fired and due, but missing, is not in tonight's block.
@@ -365,7 +373,7 @@ describe("library: reviewer's fixes", () => {
     for (const c of scored) {
       const html = renderToStaticMarkup(<ClaimDetail claim={c} board={board} asof={ASOF} briefDates={new Set()} showP />);
       const note = html.match(/data-testid="multiple-testing"[^>]*>([\s\S]*?)<\/p>/)![1]!;
-      expect(text(note)).toContain(board.multiple_testing_note!);
+      expect(text(note)).toContain(stored(board.multiple_testing_note, "multiple_testing_note"));
       expect(text(note)).toMatch(/History: p = /);
       // Exactly once, and only there.
       expect(html.match(/p = /g)!.length).toBe(text(note).match(/p = /g)!.length);

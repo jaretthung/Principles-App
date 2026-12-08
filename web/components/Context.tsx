@@ -6,12 +6,14 @@ import {
 } from "@/lib/format";
 import { CHECK_HELP, FEATURES, falseAlarmRate } from "@/lib/context";
 import { CHECK_LABELS } from "@/lib/describe";
+import { FundLink } from "@/components/FundLink";
 import { RangeRows } from "./RangeRows";
 import { ScrollBox } from "@/components/ScrollBox";
 import { section, type Section } from "./Ctx";
 import { curveSourceText, lateClosesText, recoveredText } from "@/lib/provenance";
 import { Glance } from "./Glance";
 import { RELEASE_NAMES } from "@/lib/principles";
+import { Term } from "@/components/Term";
 
 /**
  * Background for the cards: ten sections, the day at a glance first, each
@@ -19,10 +21,14 @@ import { RELEASE_NAMES } from "@/lib/principles";
  * here is a flag. Sections with nothing to show still appear, with a plain
  * empty state, so the page has the same shape every day.
  */
-export function referenceSections(pack: DataPack, date: string): Section[] {
+/** The sections whose fund names link to the industries board: only these need the board's tickers. */
+export const FUND_LINK_SECTIONS: ReadonlySet<string> = new Set(["glance", "sectors"]);
+
+/** `funds`: the tickers on the industries board, whose names link to their rows there (FUND_LINK_SECTIONS only). */
+export function referenceSections(pack: DataPack, date: string, funds: ReadonlySet<string> = new Set()): Section[] {
   return [
-    Glance({ rows: pack.glance, macro: pack.macro_glance, date }),
-    Sectors({ pack }),
+    Glance({ rows: pack.glance, macro: pack.macro_glance, date, funds }),
+    Sectors({ pack, date, funds }),
     Drivers({ pack }),
     Movers({ pack }),
     MovedTogether({ pack }),
@@ -48,7 +54,7 @@ function Scroll({ label, children }: { label: string; children: ReactNode }) {
 
 /* ---------- 1. Sectors ---------- */
 
-function Sectors({ pack }: { pack: DataPack }): Section {
+function Sectors({ pack, date, funds }: { pack: DataPack; date: string; funds: ReadonlySet<string> }): Section {
   const rows = pack.sector_table ?? [];
   const sorted = [...rows].sort((a, b) => (b.return ?? -Infinity) - (a.return ?? -Infinity));
   const best = sorted[0];
@@ -68,7 +74,7 @@ function Sectors({ pack }: { pack: DataPack }): Section {
                 <tr>
                   <th scope="col">Sector</th>
                   <th scope="col" className="n">Return</th>
-                  <th scope="col" className="n wide-only">vs S&amp;P 500</th>
+                  <th scope="col" className="n wide-only"><Term id="vs-spx">vs S&amp;P 500</Term></th>
                   <th scope="col" className="n wide-only">Robust z</th>
                   <th scope="col" className="n">Days as extreme</th>
                 </tr>
@@ -76,7 +82,7 @@ function Sectors({ pack }: { pack: DataPack }): Section {
               <tbody>
                 {sorted.map((r) => (
                   <tr key={r.ticker}>
-                    <th scope="row">{r.sector} <span className="ticker">{r.ticker}</span></th>
+                    <th scope="row"><FundLink ticker={r.ticker} funds={funds} from={date}>{r.sector} <span className="ticker">{r.ticker}</span></FundLink></th>
                     <td className="n">{pct(r.return)}</td>
                     <td className="n wide-only">{pct(r.vs_spy)}</td>
                     <td className="n wide-only">{z(r.z)}</td>
@@ -128,7 +134,7 @@ function Drivers({ pack }: { pack: DataPack }): Section {
               </tbody>
             </table>
           </Scroll>
-          <p className="footnote">1 bp (basis point) is 0.01% of the index.</p>
+          <p className="footnote">Contributions are in <Term id="basis-point">basis points</Term> of the index.</p>
         </>
       )}
     </>
@@ -424,10 +430,11 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
   return section("checks", "How the checks work", `${num(by.length, 0)} checks, ${num(pack.chance.tests, 0)} tests today`, (
     <>
       <p>
-        A test flags only when two measures agree: the robust z-score, which compares the move with the past year,
-        and its rank among the past ten years of days. Economic releases and news coverage have less history, so
+        A test <Term id="flag">flags</Term> only when two measures agree: the <Term id="robust-z">robust z</Term>,
+        which compares the move with the past year, and its <Term id="percentile">percentile</Term> among the past ten
+        years of days. Economic releases and news coverage have less history, so
         their windows are shorter. Each check is set to flag a known share of tests on an ordinary day, which is
-        where the chance baseline comes from. Today’s flags for each check are under “Tests and flags by check” at
+        where the <Term id="chance">chance</Term> baseline comes from. Today’s flags for each check are under “Tests and flags by check” at
         the top of the page.
       </p>
       <dl className="checks">
@@ -435,7 +442,7 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
           const rate = falseAlarmRate(c.expected, c.tests);
           return (
             <div key={key}>
-              <dt>{CHECK_LABELS[key] ?? key}{key === "news_spike" && <> <ProvisionalMark news={pack.news} /></>}</dt>
+              <dt>{CHECK_LABELS[key] ?? key}{key === "news_spike" && <> <ProvisionalMark news={pack.news} term /></>}</dt>
               <dd>
                 {CHECK_HELP[key] ?? ""}{" "}
                 {key === "news_spike" && citationOf(pack.news) && <><NewsCitation news={pack.news} />. </>}

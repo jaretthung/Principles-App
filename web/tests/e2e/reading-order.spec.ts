@@ -32,12 +32,15 @@ test("the cards come before the reference figures, and the brief can jump straig
   );
   await expect(page.getByTestId("cards")).not.toContainText("expected by chance");
 
-  // By keyboard: the link moves focus to the cards heading; the next Tab is the practice-mode switch, then the first card.
+  // By keyboard: the link moves focus to the cards heading; the next Tab is the practice-mode term (its line explains
+  // the switch), then the switch, then the first card.
   const jump = page.getByTestId("brief-jump").getByRole("link", { name: "Go to the flagged events" });
   await jump.focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#cards-title")).toBeFocused();
   await expect(page.locator("#cards-title")).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("practice-on").getByRole("button", { name: "Practice mode" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("practice").getByTestId("practice-switch")).toBeFocused();
   await page.keyboard.press("Tab");
@@ -51,23 +54,6 @@ test("on a quiet day the link names the quiet day's cards", async ({ page }) => 
   await page.getByRole("link", { name: "Go to today’s rarest moves" }).click();
   await expect(page.locator("#cards-title")).toBeFocused();
   await expect(page.locator("#cards-title")).toHaveText("Today’s rarest moves, within chance");
-});
-
-test("a card's robust z leads to its one definition", async ({ page }) => {
-  await page.goto("/days/2023-12-19");
-  await page.locator("#card-own-way-smh a.tile__link").click();
-  const panel = page.getByTestId("detail-panel");
-  await panel.getByRole("link", { name: "Robust z" }).click();
-  await expect(page).toHaveURL(/\?ref=glance#robust-z$/);
-  await expect(page.getByRole("dialog", { name: "The day at a glance" })).toBeVisible();
-  const definition = page.locator("#robust-z");
-  await expect(definition).toBeInViewport();
-  await expect(definition).toContainText("Robust z: how far the day’s move was from its median day, counted in usual daily swings.");
-  await expect(definition).toContainText("A usual daily swing is a robust standard deviation: about two days in three stay within it.");
-  await expect(page.getByText("one freak day in the past")).toHaveCount(1);
-  // Closing goes back to the day, past both panels.
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
 });
 
 test("a table is a tab stop only while it scrolls, and then scrolls by keyboard", async ({ page }, info) => {

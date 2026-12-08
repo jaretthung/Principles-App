@@ -19,6 +19,8 @@ import { defineConfig, devices } from "@playwright/test";
 //   3114  fixtures, the links board where today's figure and the stored history fall on different sides of the CPI
 //         claims' threshold (library-links-sides-synthetic.json)
 //   3115  fixtures, the industries page on the build session's industries/4 board (industries-v4.json)
+//   3116  fixtures, the day of releases with its board's "links_sides" row: CPI's and the jobs report's fired lines
+//         each fall on the other side of the threshold from the stored history
 //   3118  live mode against the same stand-in, with a guest account (GUEST_EMAIL): guest sign-in (guest-live.spec.ts
 //         names it, in the live projects)
 const FIXTURES = 3100;
@@ -37,6 +39,7 @@ const LIBRARY_LINKS_ERROR = 3112;
 const CAUSES = 3113;
 const LIBRARY_LINKS_SIDES = 3114;
 const INDUSTRIES_V4 = 3115;
+const EVENTS_LINKS_SIDES = 3116;
 const LIVE_GUEST = 3118;
 const MOCK = 54399;
 
@@ -143,7 +146,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     })),
     ...([[GLANCE_STALE_MISSING, "glance_stale_missing"], [NO_DISPLAY, "no_display"], [EVENTS_DAY, "events_day"],
-      [EVENTS_LINKS_ERROR, "events_day_links_error"]] as const).map(([port, sample]) => ({
+      [EVENTS_LINKS_ERROR, "events_day_links_error"], [EVENTS_LINKS_SIDES, "events_day_links_sides"]] as const).map(([port, sample]) => ({
       command: `npx next start -p ${port}`,
       url: `http://localhost:${port}/days`,
       env: { MCA_DATA_SOURCE: "fixtures", MCA_PACK_SAMPLE: sample },

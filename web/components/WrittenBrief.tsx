@@ -8,6 +8,7 @@ import {
 import { mediumDate } from "@/lib/format";
 import { Segments } from "./Segments";
 import { JumpLink } from "./JumpLink";
+import { Term } from "@/components/Term";
 
 /**
  * The top of the day: who wrote the brief (when code wrote it in the model's place), the headline and summary, what
@@ -73,7 +74,7 @@ export function BriefWithheld() {
   return (
     <div className="notice brief-withheld" data-testid="brief-withheld">
       <p>
-        <strong>The written brief for this day was withheld.</strong> It did not pass the checks against the numbers,
+        <strong>The written brief for this day was <Term id="withheld">withheld</Term>.</strong> It did not pass the checks against the numbers,
         so only the statistics are shown. They are unaffected.
       </p>
     </div>

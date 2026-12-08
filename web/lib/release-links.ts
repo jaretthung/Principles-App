@@ -20,7 +20,7 @@ export interface PrincipleLine {
   fired: boolean;
   /** "Fired (may not count as a new case)" in the board's words, or "Not fired: <the analyst's reason>". */
   result: string;
-  /** Today's figure and the stored history fall on different sides of the claim's threshold (only when the board says so). */
+  /** Today's figure and the stored history fall on different sides of the principle's threshold (only when the board says so). */
   sides: boolean;
 }
 

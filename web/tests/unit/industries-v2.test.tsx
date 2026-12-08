@@ -1,3 +1,5 @@
+import { withoutPopovers } from "./text";
+import { caveatOf } from "@/lib/glossary";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import boardV1 from "./data/industries-1-board.json";
@@ -39,7 +41,7 @@ async function page(board: unknown, sp: Record<string, string> = {}) {
   const { default: IndustriesPage } = await import("@/app/industries/page");
   return renderToStaticMarkup(await IndustriesPage({ searchParams: Promise.resolve(sp) }));
 }
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("industries/2 boards are accepted, and checked only for what the page uses", () => {
   it("an industries/1 board still passes", () => {
@@ -165,7 +167,9 @@ describe("industries: which sensitivities are grey, by the board's version", () 
     expect(out.match(/data-state="clear" data-sign="-?1"/g)?.length).toBe(all.filter((s) => s?.beta_within_2se === false && s.beta !== 0).length);
     expect(out).not.toMatch(/data-state="grey" data-sign/);
     const t = text(out);
-    expect(t).toContain("Grey figures are too weak to tell apart from noise over this window: on its own, this driver shows no detectable link with the fund. Coloured figures stand out. With this many figures on one page, a few will stand out by chance, so treat a single coloured cell as a lead, not a finding.");
+    // The caveats are visible on the key lines, in the glossary entries' own words, not only in their popovers.
+    expect(t).toContain(`fitted on that driver alone over ${windowN(v3, w)} sessions. ${caveatOf("tended-to")} Below it, its r² , and its n where that differs from the window’s. ${caveatOf("r2")}`);
+    expect(t).toContain(`Grey figures show no detectable link over this window . ${caveatOf("no-detectable-link")} Treat a single coloured cell as a lead, not a finding.`);
     expect(t).toContain("A figure is grey when it lies within two standard errors of zero. Each figure is fitted against one driver alone, and the calculation treats each day as independent. It is a reading aid, not a test.");
     expect(t).toContain("Blue: the fund has tended to rise when the driver rises.");
     expect(t).toContain(`fitted on that driver alone over ${windowN(v3, w)} sessions.`);
@@ -190,8 +194,8 @@ describe("industries: which sensitivities are grey, by the board's version", () 
 
   it("industries/2: grey under the board's own r² threshold, said as a percent, and nothing said about noise", async () => {
     const t = text(await page(A));
-    expect(t).toContain("Grey figures are those where the driver explains under 2% of the fund’s daily moves over this window.");
-    expect(t).toContain("A figure is grey when the driver explains under 2% of the fund’s daily moves (r²).");
+    expect(t).toContain("Grey figures are those whose fit lines up with under 2% of the variation in the fund’s daily moves over this window .");
+    expect(t).toContain("A figure is grey when its fit lines up with under 2% of the variation in the fund’s daily moves (r²).");
     expect(t).toContain("Grey: under the board’s r² threshold.");
     expect(t).toContain("Blue: the fund has tended to rise when the driver rises.");
     expect(t).not.toMatch(/two standard errors|noise|stand out|detectable/);

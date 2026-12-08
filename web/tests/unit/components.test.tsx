@@ -1,9 +1,12 @@
+import { textOf, withoutPopovers } from "./text";
+import { entry } from "@/lib/glossary";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DataQuality, isScreenReason } from "@/components/DataQuality";
 import { Explanation } from "@/components/Explanation";
 import { CardDetail, CardTile } from "@/components/CardView";
 import { Glance } from "@/components/Glance";
+import { hrefFor } from "@/lib/entities";
 import { ChancePanel } from "@/components/ChancePanel";
 import { KeyNumbers } from "@/components/KeyNumbers";
 import { NewsCoverageLine, newsGap } from "@/components/NewsCoverage";
@@ -32,7 +35,7 @@ describe("data-quality notice", () => {
   const missingRow = (ticker: string) => ({ ticker, return: null, reason: NO_CLOSE });
   const otherRow = (ticker: string, reason = "delisted overnight; no longer traded") => ({ ticker, return: null, reason });
   const suspectRow = (ticker: string, r: number) => ({ ticker, return: r, reason: "move beyond 45% for a stock" });
-  const text = (html: string) => html.replace(/<[^>]+>/g, "");
+  const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, "");
   const LEAD_ONE = "No closing price had arrived from the data provider when the evening run saved this day. The next run asks the provider for it again. This day’s cards and checks do not include it either way.";
   const LEAD_MANY = "No closing prices had arrived from the data provider when the evening run saved this day. The next run asks the provider for them again. This day’s cards and checks do not include them either way.";
 
@@ -118,7 +121,7 @@ describe("held-back moves with a figure: the data-error lead only for the suspic
     "move beyond 45% for a stock; price ratio matches a common split",
   ];
   const REFETCH = "history not re-fetched after a split or dividend (EODHD: 503); adjusted closes are on the old basis";
-  const text = (html: string) => html.replace(/<[^>]+>/g, "");
+  const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, "");
 
   it.each(SCREEN)("the screen's reason %j is a data error, with its figure", (reason) => {
     expect(isScreenReason(reason)).toBe(true);
@@ -261,20 +264,28 @@ describe("the day at a glance", () => {
     expect(html).toContain('<th scope="col">Ticker</th>');
     expect(html).toContain('<th scope="row">SPY</th>');
   });
+  it("a fund on the industries board links to its row there, saying which day the link sat on (lib/entities.ts); any other ticker stays plain", () => {
+    const pack = fixtures.briefs[0]!.data_pack as unknown as DataPack;
+    const [on, off] = [pack.glance[1]!.ticker, pack.glance[0]!.ticker];
+    const html = renderToStaticMarkup(<>{Glance({ rows: pack.glance, macro: pack.macro_glance, date: pack.date, funds: new Set([on]) }).body}</>);
+    expect(html).toContain(`<th scope="row"><a data-testid="fund-link" data-ticker="${on}" href="${hrefFor({ kind: "fund", ticker: on, from: pack.date }).replaceAll("&", "&amp;")}">${on}</a></th>`);
+    expect(html).toContain(`<th scope="row">${off}</th>`);
+    expect(html.match(/data-testid="fund-link"/g)).toHaveLength(1);
+  });
 });
 
 describe("names that hold up out of context, and one definition of robust z", () => {
   const card = fixtures.briefs.find((b) => b.date === "2023-12-19")!.data_pack.cards[0] as unknown as Card;
   const html = renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" />);
 
-  it("links each card's robust z to the glance footnote, where it is defined once", () => {
-    expect(html).toContain('<a href="/days/2023-12-19?ref=glance#robust-z" class="term" data-panel-link="">Robust z</a>');
-    expect(html).not.toContain("freak day");
+  it("each card's robust z opens the glossary's one sentence; the glance says only how a usual daily swing is measured", () => {
+    expect(html).toMatch(/<button type="button" class="term-pop" popoverTarget="[^"]+" data-term="\/glossary#robust-z" data-term-id="robust-z">Robust z<\/button>/);
+    expect(html).toContain(entry("robust-z").short);
     const pack = fixtures.briefs[0]!.data_pack as unknown as DataPack;
     const glance = renderToStaticMarkup(<>{Glance({ rows: pack.glance, macro: pack.macro_glance, date: pack.date }).body}</>);
     // The usual daily swing is a robust standard deviation, not a typical day's move (analyst shape change 7).
-    expect(glance).toMatch(/<p class="footnote" id="robust-z">Robust z: how far the day’s move was from its median day, counted in usual daily swings\. A usual daily swing is a robust standard deviation: about two days in three stay within it\./);
-    expect(glance).not.toMatch(/typical (daily )?move/);
+    expect(textOf(glance)).toContain("Robust z is counted from the median day, in usual daily swings. A usual daily swing is a robust standard deviation: about two days in three stay within it.");
+    expect(textOf(glance)).not.toMatch(/typical (daily )?move|freak/);
   });
 
   it("says what \"Show N more\" shows, to a screen reader", () => {

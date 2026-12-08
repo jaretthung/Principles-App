@@ -1,13 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { SIDES_RELEASE } from "../../lib/library";
 import eventsLib from "../../fixtures/events-day-library-synthetic.json" with { type: "json" };
+import { stored } from "../stored";
 
 // The build session's day of releases (web/fixtures/events-day-synthetic.json), served on 3109 with
 // MCA_PACK_SAMPLE=events_day (playwright.config.ts): claims beyond 4 typical surprises, job openings with no size,
 // PPI not fetched, the unemployment rate with no history, CPI with both series, and core CPI above the proxy but
 // below a sourced consensus. Its library board (events-day-library-synthetic.json) says which principles each release
-// tested; 3110 serves the same day with the board's twin that could not look.
+// tested; 3110 serves the same day with the board's twin that could not look, and 3116 with its "links_sides" row:
+// CPI's and the jobs report's fired lines each fall on the other side of the threshold from the stored history.
 
 const EVENTS = "http://localhost:3109";
 const DAY = "2023-12-19";
@@ -18,14 +21,14 @@ test("each release: the consensus lead first, then its series against the proxy,
   await page.goto(URL);
   const band = page.getByTestId("events-band");
   await expect(band.getByTestId("surprise-legend")).toHaveText(
-    "Against a naive proxy, not a consensus forecast. Dot: today, in typical surprises (1 = one typical surprise); blue above the proxy, orange below, at 1 or more. Ticks: earlier releases.");
+    "Surprise is measured against a simple stand-in, not a consensus forecast. Dot: today, in typical surprises (1 = one typical surprise); blue above the stand-in, orange below, at 1 or more. Ticks: earlier releases.", { useInnerText: true });
   const cpi = page.locator(row("cpi"));
   await expect(cpi.getByTestId("event-label")).toHaveText("Cooler than expected");
   await expect(cpi.getByTestId("event-consensus-lead")).toHaveText(" (consensus 0.6% for Core CPI, m/m)");
-  await expect(cpi.getByTestId("event-disagree")).toHaveText("The consensus and the naive proxy read this release different ways.");
+  await expect(cpi.getByTestId("event-disagree")).toHaveText("The consensus and the stand-in read this release different ways.");
   await expect(page.getByTestId("event-disagree")).toHaveCount(1);
   await expect(cpi.getByTestId("surprise-row")).toHaveCount(2);
-  await expect(cpi.locator("[data-series=CPILFESL] .srow__text")).toHaveText("Core CPI, m/m 0.39%, proxy 0.2%: 0.19% points above the stand-in");
+  await expect(cpi.locator("[data-series=CPILFESL] .srow__text")).toHaveText("Core CPI, m/m 0.39%, stand-in 0.2%: 0.19% points above the stand-in");
   await expect(cpi.locator("[data-series=CPILFESL]").getByTestId("surprise-size")).toHaveText("+4.2 typical");
   // The old outcome line is replaced: previous and its revision are in the panel.
   await expect(cpi).not.toContainText("previous");
@@ -82,13 +85,17 @@ test("the panel keeps what left the row: previous and its revision, and the esti
 // ---------- The principles each release tested (the build session's board for this day) ----------
 
 const ERROR = "http://localhost:3110";
-// The lines as stored in events-day-library-synthetic.json: each claim's statement, then the board's own words.
+// The lines as stored in events-day-library-synthetic.json: each principle's statement, then the board's own words.
 const FIRED = "Fired (may not count as a new case).";
+/** The board's stored reason a release did not fire a principle, read from the fixture's "links" row: the page prints it verbatim. */
+const reasonFor = (claim: string) => stored(
+  (eventsLib.library_board as { case?: string; board: { release_links?: { claim: string; reason?: string | null }[] | null } }[])
+    .find((r) => r.case === "links")!.board.release_links!.find((l) => l.claim === claim)!.reason, `release_links ${claim}.reason`);
 const CPI_LINES = [
   `Principle tested: A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day. ${FIRED}`,
   `Principle tested: A core CPI print well above its recent trend pushes the S&P 500 down on the day. ${FIRED}`,
   "Principle tested: (Synthetic, this file only.) A core CPI print far above its recent trend lifts the 2-year Treasury yield on the day. "
-    + "Not fired: Core CPI, m/m surprise was +4.19 typical surprises; the principle needs 5 or more.",
+    + `Not fired: ${reasonFor("cpi_very_hot_2y_up")}.`,
 ];
 const JOBS_LINES = [
   `Principle tested: Payroll growth well above its recent trend lifts the 2-year Treasury yield on the day. ${FIRED}`,
@@ -196,7 +203,7 @@ test("the band fits: no sideways scroll, and the screen reader hears each series
   await expect(page.locator(".srow__svg[aria-hidden=true]")).toHaveCount(5);
   await expect(page.locator(".srow__text[aria-hidden=true]")).toHaveCount(6);
   await expect(page.locator(`${row("jobless-claims")} [data-series=ICSA] .visually-hidden`)).toHaveText(
-    "Initial jobless claims: 246,000 claims against a naive proxy of 203,510 claims, 42,490 claims above the stand-in. 8.5 typical surprises, past the drawn scale.");
+    "Initial jobless claims: 246,000 claims against a stand-in of 203,510 claims, 42,490 claims above the stand-in. 8.5 typical surprises, past the drawn scale.");
   const results = await new AxeBuilder({ page }).include("[data-testid=events-band]").withTags(A11Y_TAGS).analyze();
   expect(results.violations).toEqual([]);
 });
@@ -206,12 +213,12 @@ test("the band fits: no sideways scroll, and the screen reader hears each series
 const P_REASON = (() => {
   const board = (eventsLib.library_board as { case?: string; board: { entries: { id: string; since_added?: { p_value_reason?: string | null } }[] } }[])
     .find((r) => r.case === "links")!.board;
-  return board.entries.find((e) => e.id === "claims_up_2y_down")!.since_added!.p_value_reason!;
+  return stored(board.entries.find((e) => e.id === "claims_up_2y_down")!.since_added!.p_value_reason, "since_added.p_value_reason");
 })();
 
 test("where a p-value would be and none is given, the board's reason, once; arrived at by a click from the index", async ({ page }) => {
   await page.goto(`${EVENTS}/principles`);
-  await page.locator("[data-testid=claim-row][data-claim=claims_up_2y_down]").getByRole("link", { name: /^Claim: / }).click();
+  await page.locator("[data-testid=claim-row][data-claim=claims_up_2y_down]").getByRole("link", { name: /^Principle: / }).click();
   await expect(page).toHaveURL(/\/principles\?claim=claims_up_2y_down$/);
   const panel = page.getByTestId("detail-panel");
   await expect(panel.getByTestId("p-reason")).toHaveText(`Since added, no p-value: ${P_REASON}.`);
@@ -219,3 +226,45 @@ test("where a p-value would be and none is given, the board's reason, once; arri
   // No p is printed for since added.
   await expect(panel.getByText(/Since added: p = /)).toHaveCount(0);
 });
+
+// The links_sides row: CPI and the jobs report each have two fired lines whose sizes differ from the stored history.
+const SIDES = "http://localhost:3116";
+const SIDES_SIZE_TEXT = stored((eventsLib.library_board as { case?: string; board: { today_size_text?: string } }[])
+  .find((r) => r.case === "links_sides")!.board.today_size_text, "links_sides today_size_text");
+
+for (const arrival of ["a full load", "a click from the days list"] as const) {
+  test(`each release with a sides line carries the size text in its own gate, opened in either order; by ${arrival}`, async ({ page }) => {
+    if (arrival === "a full load") await page.goto(`${SIDES}/days/${DAY}`);
+    else {
+      await page.goto(`${SIDES}/days`);
+      await page.locator(`a.day-link[href="/days/${DAY}"]`).click();
+      await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
+    }
+    const cpi = page.locator(gate("cpi"));
+    const jobs = page.locator(gate("jobs"));
+    const claims = page.locator(gate("jobless-claims"));
+    // Practice on: nothing of it shows until its release is opened.
+    await expect(page.getByTestId("today-size-text")).toHaveCount(2);
+    for (const g of [cpi, jobs, claims]) await expect(g.getByTestId("event-tested")).toBeHidden();
+
+    // The later release first: its own gate holds the rule, so it never shows the line without it.
+    await jobs.getByTestId("tested-show").click();
+    await expect(jobs.getByTestId("sides-differ")).toHaveText([SIDES_RELEASE, SIDES_RELEASE]);
+    await expect(jobs.getByTestId("today-size-text")).toBeVisible();
+    await expect(jobs.getByTestId("today-size-text")).toHaveText(SIDES_SIZE_TEXT);
+    await expect(cpi.getByTestId("event-tested")).toBeHidden();
+
+    await cpi.getByTestId("tested-show").click();
+    await expect(cpi.getByTestId("sides-differ")).toHaveText([SIDES_RELEASE, SIDES_RELEASE]);
+    await expect(cpi.getByTestId("today-size-text")).toBeVisible();
+    await expect(cpi.getByTestId("today-size-text")).toHaveText(SIDES_SIZE_TEXT);
+    // The not-fired CPI line has no sides line: two of its three lines carry one.
+    await expect(cpi.locator("[data-testid=event-tested] > li")).toHaveCount(3);
+
+    // A release with no sides line shows neither.
+    await claims.getByTestId("tested-show").click();
+    await expect(claims.getByTestId("event-tested")).toBeVisible();
+    await expect(claims.getByTestId("sides-differ")).toHaveCount(0);
+    await expect(claims.getByTestId("today-size-text")).toHaveCount(0);
+  });
+}

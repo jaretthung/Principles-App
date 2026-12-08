@@ -1,16 +1,17 @@
 import type { GlanceRow, MacroGlance } from "@/lib/types";
 import { asExtremeCell, asExtremeNote, bp, commonHistory, delta, level, num, pct, z } from "@/lib/format";
 import { ScrollBox } from "@/components/ScrollBox";
+import { FundLink } from "@/components/FundLink";
 import { curveNoteText } from "@/lib/provenance";
 import { section, type Section } from "./Ctx";
+import { Term } from "@/components/Term";
 
 const YIELDS = [["y2", "2-year"], ["y10", "10-year"], ["y30", "30-year"]] as const;
 
-/** The id of the one definition of "robust z"; cards link to it. */
-export const ROBUST_Z_ID = "robust-z";
-
-/** The day at a glance: every fund's move, the VIX and yields, and the one definition of robust z. */
-export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroGlance; date: string }): Section {
+/** The day at a glance: every fund's move, the VIX and yields, and how robust z is counted. */
+export function Glance({ rows, macro, date, funds = new Set() }: {
+  rows: GlanceRow[]; macro: MacroGlance; date: string; funds?: ReadonlySet<string>;
+}): Section {
   const h = commonHistory(rows);
   const spy = rows.find((r) => r.ticker === "SPY");
   const hint = [
@@ -29,13 +30,13 @@ export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroG
               <th scope="col">Ticker</th>
               <th scope="col" className="n">Return</th>
               <th scope="col" className="n">Robust z</th>
-              <th scope="col" className="n">Days as extreme</th>
+              <th scope="col" className="n"><Term id="days-as-extreme">Days as extreme</Term></th>
             </tr>
           </thead>
           <tbody>
             {rows.map((g) => (
               <tr key={g.ticker}>
-                <th scope="row">{g.ticker}</th>
+                <th scope="row"><FundLink ticker={g.ticker} funds={funds} from={date}>{g.ticker}</FundLink></th>
                 <td className="n">{pct(g.return)}</td>
                 <td className="n">{z(g.z)}</td>
                 <td className="n">{asExtremeCell(g, h.n)}</td>
@@ -45,11 +46,10 @@ export function Glance({ rows, macro, date }: { rows: GlanceRow[]; macro: MacroG
         </table>
       </ScrollBox>
       <p className="footnote">{asExtremeNote(h.n, h.since)} The sign shows the direction.</p>
-      {/* The one definition; each card's "Robust z" links here. */}
-      <p className="footnote" id={ROBUST_Z_ID}>
-        Robust z: how far the day’s move was from its median day, counted in usual daily swings. A usual daily
-        swing is a robust standard deviation: about two days in three stay within it. Unlike an ordinary z, one
-        freak day in the past does not distort it.
+      {/* Its meaning is the glossary's; here, only how a usual daily swing is measured. */}
+      <p className="footnote" data-testid="robust-z-note">
+        <Term id="robust-z">Robust z</Term> is counted from the median day, in usual daily swings. A usual daily swing
+        is a robust standard deviation: about two days in three stay within it.
       </p>
       <dl className="macro" aria-label="Volatility and Treasury yields">
         {macro.vix !== undefined && (

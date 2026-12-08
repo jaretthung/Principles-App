@@ -1,3 +1,5 @@
+import { withoutPopovers } from "./text";
+import { stored } from "../stored";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import eventsDay from "@/fixtures/events-day-synthetic.json";
@@ -12,7 +14,7 @@ import { checkWritten, type WrittenRow } from "@/lib/written";
 import { cardId } from "@/lib/describe";
 import { explainersOf, readEvent } from "@/lib/events";
 import {
-  DISAGREE_TEXT, SIZE_SCALE, SURPRISE_LEGEND, TICKS_LEGEND, basesDisagree, missingText, sizeText, surpriseRow, surpriseRows,
+  DISAGREE_TEXT, SIZE_SCALE, SURPRISE_BASIS, SURPRISE_LEGEND, TICKS_LEGEND, basesDisagree, missingText, sizeText, surpriseRow, surpriseRows,
   surpriseText, surprisesOf, type SurpriseItem, type SurpriseRow,
 } from "@/lib/surprises";
 import { LINKS_ERROR_TEXT, LINKS_OLDER_TEXT, SIDES_RELEASE, linkResult, releaseLinksView, testedCount } from "@/lib/release-links";
@@ -29,7 +31,7 @@ const s = surprisesOf(pack);
 const item = (series: string) => s.items.find((i) => i.series === series)!;
 const rowOf = (series: string) => surpriseRow(item(series), s.history) as Extract<SurpriseRow, { kind: "item" }>;
 const text = (html: string) =>
-  html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 describe("surprises: what the pack gives", () => {
   it("reads surprises/2 items, missing rows and the history", () => {
@@ -47,17 +49,17 @@ describe("surprises: what the pack gives", () => {
 
 describe("surprises: one series as a row", () => {
   it("prints first print and proxy in the release's units, and the difference in surprise_units, never converted", () => {
-    expect(rowOf("CPILFESL").text).toBe("Core CPI, m/m 0.39%, proxy 0.2%: 0.19% points above the stand-in");
-    expect(rowOf("PAYEMS").text).toBe("Payrolls, monthly change 260 thousand, proxy 166.2 thousand: 93.78 thousand above the stand-in");
-    expect(rowOf("ICSA").text).toBe("Initial jobless claims 246,000 claims, proxy 203,510 claims: 42,490 claims above the stand-in");
-    expect(rowOf("JTSJOL").text).toBe("Job openings 7,400 thousand, proxy 7,457 thousand: 57.47 thousand below the stand-in");
+    expect(rowOf("CPILFESL").text).toBe("Core CPI, m/m 0.39%, stand-in 0.2%: 0.19% points above the stand-in");
+    expect(rowOf("PAYEMS").text).toBe("Payrolls, monthly change 260 thousand, stand-in 166.2 thousand: 93.78 thousand above the stand-in");
+    expect(rowOf("ICSA").text).toBe("Initial jobless claims 246,000 claims, stand-in 203,510 claims: 42,490 claims above the stand-in");
+    expect(rowOf("JTSJOL").text).toBe("Job openings 7,400 thousand, stand-in 7,457 thousand: 57.47 thousand below the stand-in");
     for (const r of s.items.map((i) => surpriseRow(i, s.history))) expect(r.kind === "item" && r.text).not.toMatch(/\bpts?\b/);
   });
 
   it("before surprises/2 (no surprise_units) the difference is left out; the direction word and the size stay", () => {
     const old: SurpriseItem = { ...item("CPILFESL"), surprise_units: undefined };
     const r = surpriseRow(old, s.history) as Extract<SurpriseRow, { kind: "item" }>;
-    expect(r.text).toBe("Core CPI, m/m 0.39%, proxy 0.2%: above the stand-in");
+    expect(r.text).toBe("Core CPI, m/m 0.39%, stand-in 0.2%: above the stand-in");
     expect(r.badge).toBe("+4.2 typical");
   });
 
@@ -77,7 +79,7 @@ describe("surprises: one series as a row", () => {
     // 24 releases in the history, the last one today's: 23 ticks.
     expect(core.ticks).toHaveLength(23);
     expect(core.sentence).toBe(
-      "Core CPI, m/m: 0.39% against a naive proxy of 0.2%, 0.19% points above the stand-in. 4.2 typical surprises, past the drawn scale.");
+      "Core CPI, m/m: 0.39% against a stand-in of 0.2%, 0.19% points above the stand-in. 4.2 typical surprises, past the drawn scale.");
   });
 
   it("a size past ±4 sits at the end with a break, and the badge keeps the stored value", () => {
@@ -200,20 +202,24 @@ describe("the band with surprises", () => {
     expect(bare).not.toContain(TICKS_LEGEND);
   });
 
-  it("no legend when nothing is drawn: a band of missing or unsized rows only", () => {
+  it("no legend for missing rows only; an unsized figure still says what it is measured against, with no dot legend", () => {
     const onlyMissing = band({ surprises: { items: [], missing: s.missing, history: s.history } });
     expect(onlyMissing).not.toContain("surprise-legend");
     expect(text(onlyMissing)).toContain("PPI final demand, m/m: not available tonight.");
+    // A figure against the stand-in prints, so the line saying it is not a consensus prints too (never popover-only);
+    // nothing is drawn, so the dot and tick legend does not.
     const onlyUnsized = band({ surprises: { items: s.items.filter((i) => i.series === "JTSJOL"), missing: [], history: s.history } });
-    expect(onlyUnsized).not.toContain("surprise-legend");
+    const legend = onlyUnsized.match(/data-testid="surprise-legend"[^>]*>([\s\S]*?)<\/p>/)![1]!;
+    expect(text(legend).trim()).toBe(`Surprise ${SURPRISE_BASIS}`);
+    expect(text(onlyUnsized)).not.toContain("Dot:");
     expect(text(onlyUnsized)).toContain("not sized: 6 earlier releases, 12 needed");
   });
 
   it("each release: the consensus lead first, then one row per series against the proxy", () => {
     const cpi = text(rowHtml(html, "cpi-2026-02-25"));
-    expect(cpi).toMatch(/^.*Cooler than expected \(consensus 0\.6% for Core CPI, m\/m\) The consensus and the naive proxy read this release different ways\./);
-    expect(cpi).toContain("CPI, m/m 0.34%, proxy 0.24%: 0.1% points above the stand-in");
-    expect(cpi).toContain("Core CPI, m/m 0.39%, proxy 0.2%: 0.19% points above the stand-in");
+    expect(cpi).toMatch(/^.*Cooler than expected \(consensus 0\.6% for Core CPI, m\/m\) The consensus and the stand-in read this release different ways\./);
+    expect(cpi).toContain("CPI, m/m 0.34%, stand-in 0.24%: 0.1% points above the stand-in");
+    expect(cpi).toContain("Core CPI, m/m 0.39%, stand-in 0.2%: 0.19% points above the stand-in");
     // The old outcome line (first print and previous) is replaced; previous stays in the panel.
     expect(cpi).not.toContain("previous");
     expect(rowHtml(html, "cpi-2026-02-25").match(/data-testid="surprise-row"/g)).toHaveLength(2);
@@ -244,7 +250,7 @@ describe("the band with surprises", () => {
 
   it("the track is drawing only; each series is said in one sentence", () => {
     expect(html).toMatch(/<svg class="srow__svg" aria-hidden="true"/);
-    expect(html).toContain('<span class="visually-hidden">Initial jobless claims: 246,000 claims against a naive proxy of 203,510 claims, 42,490 claims above the stand-in. 8.5 typical surprises, past the drawn scale.</span>');
+    expect(html).toContain('<span class="visually-hidden">Initial jobless claims: 246,000 claims against a stand-in of 203,510 claims, 42,490 claims above the stand-in. 8.5 typical surprises, past the drawn scale.</span>');
   });
 
   it("a pack with no surprises keeps the release's outcome line and draws no legend", () => {
@@ -262,6 +268,8 @@ const boardRow = (board: unknown, date = day.date): BoardRow<LibraryBoard> =>
 const linksBoard = (links as unknown as { library_board: LibraryBoard }).library_board;
 const errorBoard = (linksError as unknown as { library_board: LibraryBoard }).library_board;
 const sidesBoard = (linksSides as unknown as { library_board: LibraryBoard }).library_board;
+/** The board's stored reason a release did not fire a principle: the page prints it verbatim after "Not fired: ". */
+const reasonOf = (claim: string) => stored(linksBoard.release_links!.find((l) => l.claim === claim)!.reason, `release_links ${claim}.reason`);
 
 describe("principles tested: the join", () => {
   it("groups the board's release_links by event_key, worded with the entry's statement and the board's own 'fired'", () => {
@@ -270,8 +278,8 @@ describe("principles tested: the join", () => {
     if (v.state !== "links") return;
     expect([...v.byKey.keys()]).toEqual(["JOBLESS_CLAIMS", "CPI"]);
     expect(v.byKey.get("CPI")!.map((l) => [l.statement, l.result])).toEqual([
-      ["A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day.", "Not fired: Core CPI, m/m surprise was +0.55 typical surprises; the principle needs 1 or more"],
-      ["A core CPI print well above its recent trend pushes the S&P 500 down on the day.", "Not fired: Core CPI, m/m surprise was +0.55 typical surprises; the principle needs 1 or more"],
+      ["A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day.", `Not fired: ${reasonOf("cpi_hot_2y_up")}`],
+      ["A core CPI print well above its recent trend pushes the S&P 500 down on the day.", `Not fired: ${reasonOf("cpi_hot_spx_down")}`],
     ]);
     expect(v.byKey.get("JOBLESS_CLAIMS")![0]!.result).toBe("Fired (may not count as a new case)");
   });
@@ -332,7 +340,7 @@ describe("principles tested: on the band", () => {
     expect(cpi).toContain('data-why-key="release:CPI"');
     expect(text(cpi)).toContain("2 principles tested by this release. Show the principles this release tested");
     expect(cpi).toMatch(/<button[^>]*data-why-show=""[^>]*data-why-focus="tested-cpi"/);
-    expect(text(cpi)).toContain("Principle tested: A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day . Not fired: Core CPI, m/m surprise was +0.55 typical surprises; the principle needs 1 or more.");
+    expect(text(cpi)).toContain(`Principle tested: A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day . Not fired: ${reasonOf("cpi_hot_2y_up")}.`);
     expect(text(cpi)).not.toContain("day. .");
     expect(cpi).toContain('href="/principles?claim=cpi_hot_2y_up"');
     expect(text(rowHtml(html, "jobless-claims-2026-02-25"))).toContain("1 principle tested by this release.");
@@ -350,7 +358,7 @@ describe("principles tested: on the band", () => {
     expect(text(cpi)).toContain(SIDES_RELEASE);
     expect(html.match(/data-testid="today-size-text"/g)).toHaveLength(1);
     expect(cpi).toContain('data-testid="today-size-text"');
-    expect(text(cpi)).toContain(sidesBoard.today_size_text!);
+    expect(text(cpi)).toContain(stored(sidesBoard.today_size_text, "today_size_text"));
     // Behind the same gate as the lines: the body follows the Show button.
     expect(cpi.indexOf("today-size-text")).toBeGreaterThan(cpi.indexOf("data-why-show"));
     expect(rowHtml(html, "jobless-claims-2026-02-25")).not.toContain("sides-differ");
