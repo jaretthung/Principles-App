@@ -33,7 +33,7 @@ import { EventsBand } from "@/components/EventsBand";
 import { EventDetail } from "@/components/EventDetail";
 import { explainersOf, isEventId, readEvent } from "@/lib/events";
 import { surprisesOf } from "@/lib/surprises";
-import { industryTickers, readReleaseLinks } from "@/lib/boards-read";
+import { industryDrivers, industryTickers, readReleaseLinks } from "@/lib/boards-read";
 import { neighbours } from "@/lib/briefs";
 import { configOrError } from "@/lib/config";
 import type { Brief } from "@/lib/types";
@@ -59,6 +59,11 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const { chance } = pack;
   // Markets today, from the pack's optional display.glance; an older pack keeps the key numbers strip.
   const strip = marketStrip(pack, date);
+  // A row that shows one of the industries board's drivers links to that driver's view, by the strip_id the board
+  // stores; carrying this day, so the page can say when its board is not this day's. No board, no links.
+  const stripLinks = strip
+    ? new Map([...(await industryDrivers())].map(([id, d]) => [id, hrefFor({ kind: "driver", id: d, from: date })]))
+    : null;
   const nav_ = await neighbours(date);
   const v = VERDICT[chance.verdict];
   // The written brief, if any, joined to the pack's cards by id. Fails closed: see lib/written.ts.
@@ -146,7 +151,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       <SectionNav links={nav} />
 
       {/* What the markets did, before anyone's story of why: facts only, so never held back. */}
-      {strip && <MarketStrip rows={strip} />}
+      {strip && <MarketStrip rows={strip} links={stripLinks ?? undefined} />}
 
       {/* The story and the key numbers side by side on wide screens (older packs, with no strip above). With no
           story to sit beside, the numbers are one compact strip, so the cards are not pushed below an empty column.

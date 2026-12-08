@@ -478,7 +478,7 @@ function DriverTable({ label, board, d, n, rule, groups }: {
  * The funds for one driver (industries/4 only): the driver's latest change and its typical move, then every fund
  * in three groups by the board's flag and the sign of its figure per typical move. Measured co-movement, not cause.
  */
-function ByDriver({ board, q }: { board: IndustryBoard; q: Query }) {
+function ByDriver({ board, q, date }: { board: IndustryBoard; q: Query; date: string }) {
   const d = q.driver;
   const m = board.driver_moves?.[d];
   const rule = greyRule(board);
@@ -493,6 +493,9 @@ function ByDriver({ board, q }: { board: IndustryBoard; q: Query }) {
   return (
     <section aria-labelledby="driver-title" data-testid="by-driver" data-driver={d} data-window={q.window}>
       <h2 id="driver-title" tabIndex={-1}>By driver</h2>
+      {/* Reached from a day's Markets today row: the board's date, and whether that is not the day the reader came
+          from (the fund row's words; equality only). */}
+      {q.from && !q.fund && <p className="quiet-line" data-testid="driver-target">{targetText(date, q.from)}.</p>}
       <p className="sens__label">{sentenceStart(board.label) ?? ""}.</p>
       <div className="driver__pickers">
         <Toggle label="Driver" wide options={DRIVERS.map((x) => ({
@@ -594,7 +597,7 @@ export default async function IndustriesPage({ searchParams }: Props) {
           </div>
           <Ratios board={read.value.board} />
           <Returns board={read.value.board} q={shownQuery(asked, read.value.board)} date={read.value.date} />
-          {hasDriverView(read.value.board) && <ByDriver board={read.value.board} q={shownQuery(asked, read.value.board)} />}
+          {hasDriverView(read.value.board) && <ByDriver board={read.value.board} q={shownQuery(asked, read.value.board)} date={read.value.date} />}
           <Sensitivities board={read.value.board} q={shownQuery(asked, read.value.board)} />
           {listedMissing(read.value.board).map((m) => (
             <p key={"ticker" in m ? m.ticker : m.ratio} className="quiet-line" data-testid="industries-missing">{missingText(m)}</p>

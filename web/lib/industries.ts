@@ -44,6 +44,8 @@ export interface DriverMove {
   observed: string | null;
   stale: boolean | null;
   typical: Partial<Record<Window, DriverTypical | null>>;
+  /** The id of the Markets today row that shows this driver (the day page's strip), when the board names one. */
+  strip_id?: string | null;
 }
 export interface Fund {
   ticker: string;
@@ -195,13 +197,16 @@ export interface Query { view: View; sort: ReturnKey | null; window: Window; dri
 export const targetText = (date: string, from: string | null) =>
   `After the close on ${mediumDate(date)}${from && from !== date ? ": the latest board, not the day you came from" : ""}`;
 
+const isDriver = (s: unknown): s is Driver => (DRIVERS as readonly unknown[]).includes(s);
+
 /** The page's toggles from the URL; anything unknown is the default. */
 export function readQuery(sp: { view?: string; sort?: string; window?: string; driver?: string; fund?: string; from?: string }): Query {
   const fund = typeof sp.fund === "string" && isTicker(sp.fund) ? sp.fund : null;
   return {
     fund,
-    from: fund && typeof sp.from === "string" && isIsoDate(sp.from) ? sp.from : null,
-    driver: (DRIVERS as readonly string[]).includes(sp.driver ?? "") ? (sp.driver as Driver) : "y10",
+    // The day a link came from: a fund's link, or a Markets today row's link to a driver.
+    from: (fund || isDriver(sp.driver)) && typeof sp.from === "string" && isIsoDate(sp.from) ? sp.from : null,
+    driver: isDriver(sp.driver) ? sp.driver : "y10",
     view: sp.view === "rel" || sp.view === "unusual" ? sp.view : "abs",
     sort: (RETURN_KEYS as readonly string[]).includes(sp.sort ?? "") ? (sp.sort as ReturnKey) : null,
     window: sp.window === "60" ? "w60" : "w250",
@@ -539,6 +544,20 @@ export function closesWords(f: Fund, b: IndustryBoard): string | null {
  * each cell's own fitted days, so a /3 board (or any other version) gets no driver view.
  */
 export const hasDriverView = (b: IndustryBoard) => b.version === "industries/4" && isObj(b.driver_moves);
+
+/**
+ * Which driver each Markets today row shows, by the row id the board stores as the driver's strip_id: only on a board
+ * with the By driver view, and only for a driver that names one (no strip_id, no link). Never matched by name.
+ */
+export function stripDrivers(b: IndustryBoard): ReadonlyMap<string, Driver> {
+  const out = new Map<string, Driver>();
+  if (!hasDriverView(b)) return out;
+  for (const d of DRIVERS) {
+    const id = b.driver_moves?.[d]?.strip_id;
+    if (typeof id === "string" && id.trim() !== "" && !out.has(id)) out.set(id, d);
+  }
+  return out;
+}
 
 /**
  * A driver's amount at the precision the board stores it: bp to one place ("+1.0 bp", so a 0.4 bp move is not "+0 bp"),

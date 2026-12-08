@@ -3,7 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import v4 from "../../fixtures/industries-v4.json" with { type: "json" };
 import { stored } from "../stored";
-import { DRIVERS, WINDOWS } from "../../lib/industries";
+import briefs from "../../fixtures/briefs.json" with { type: "json" };
+import { DRIVERS, WINDOWS, targetText } from "../../lib/industries";
 
 // The industries page on the build session's industries/4 board (fixtures/industries-v4.json, synthetic), served on
 // 3115 by MCA_INDUSTRIES_SAMPLE=v4. industries/4 keeps every field the page shows from /3, so the grid, the Returns
@@ -504,4 +505,110 @@ test("industries/4, How unusual: each count's mark at its stored percentile, in 
   await expect(returns.getByTestId("rarity-key")).toHaveCount(0);
   await noSideScroll(page);
   await expectNoA11yViolations(page);
+});
+
+// Markets today on the day page links each row the board names as a driver's (driver_moves.<d>.strip_id) to that
+// driver's view here, carrying the day. Every id is read from the fixtures: the board's strip_ids, and the day's rows.
+const BOARD_DATE = stored(v4.industry_board[0]!.date, "industry_board[0].date");
+const stripIds = new Map(DRIVERS.map((d) => [d, stored(
+  (v4.industry_board[0]!.board.driver_moves as Record<string, { strip_id?: string | null }>)[d]?.strip_id, `driver_moves.${d}.strip_id`)]));
+const dayRows = (date: string) => (briefs.briefs.find((b) => b.date === date)!.data_pack as unknown as {
+  display: { glance: { rows: { id: string }[] } };
+}).display.glance.rows.map((r) => r.id);
+const OLDER = "2024-10-11";
+const stripLink = (page: Page, id: string) => page.locator(`[data-testid=strip-row][data-id="${id}"]`).getByTestId("strip-link");
+
+test.describe("Markets today rows to their driver", () => {
+  test("the fixtures: each driver's strip_id is a row on both days, and the board is the latest day's", () => {
+    for (const date of [BOARD_DATE, OLDER]) for (const id of stripIds.values()) expect(dayRows(date)).toContain(id);
+    expect(briefs.briefs[0]!.date).toBe(BOARD_DATE);
+    expect(OLDER).not.toBe(BOARD_DATE);
+  });
+
+  test("tapped on the day page (390 and 320): Industries, that driver, its heading in view, and the board's date", async ({ page }) => {
+    await page.setViewportSize({ width: isWide(page) ? 390 : 320, height: 800 });
+    await page.goto(`/days/${BOARD_DATE}`);
+    // Only the four driver rows are links, by id; the rest are not.
+    const linked = page.locator("[data-testid=strip-row][data-linked]");
+    await expect(linked).toHaveCount(stripIds.size);
+    expect((await linked.evaluateAll((rs) => rs.map((r) => r.getAttribute("data-id")))).sort()).toEqual([...stripIds.values()].sort());
+    await expect(page.locator("[data-testid=strip-row][data-id=SPY] a")).toHaveCount(0);
+    await noSideScroll(page);
+    await expectNoA11yViolations(page);
+
+    for (const d of DRIVERS) {
+      await page.goto(`/days/${BOARD_DATE}`);
+      const link = stripLink(page, stripIds.get(d)!);
+      await expect(link).toHaveAttribute("href", `/industries?driver=${d}&from=${BOARD_DATE}#driver-title`);
+      // The whole row is the target: a tap at its right edge (the track) lands too.
+      const row = page.locator(`[data-testid=strip-row][data-id="${stripIds.get(d)}"]`);
+      // Every point across the row, the track's drawing included, is the link's.
+      await row.evaluate((r) => r.scrollIntoView({ block: "center" }));
+      expect(await row.evaluate((r) => {
+        const b = r.getBoundingClientRect();
+        return [0.03, 0.5, 0.97].map((f) => document.elementFromPoint(b.left + b.width * f, b.top + b.height / 2)?.closest("a")?.dataset.testid ?? null);
+      })).toEqual(["strip-link", "strip-link", "strip-link"]);
+      const box = (await row.boundingBox())!;
+      // Scrolled into view first; the point is checked to land on the row (its link's cover), not on what is over it.
+      await row.click({ position: { x: box.width - 6, y: box.height / 2 } });
+      await expect(page).toHaveURL(new RegExp(`/industries\\?driver=${d}&from=${BOARD_DATE}#driver-title$`));
+      await expect(page.getByTestId("by-driver")).toHaveAttribute("data-driver", d);
+      await expect(page.locator("#driver-title")).toBeInViewport();
+      // On the board's own day, its date alone.
+      await expect(page.getByTestId("driver-target")).toHaveText(`${targetText(BOARD_DATE, BOARD_DATE)}.`);
+      await expect(page.getByTestId("driver-target")).not.toContainText("not the day you came from");
+    }
+  });
+
+  test("from an older day: the driver, and plainly not that day's board", async ({ page }) => {
+    await page.setViewportSize({ width: isWide(page) ? 390 : 320, height: 800 });
+    await page.goto(`/days/${OLDER}`);
+    await stripLink(page, stripIds.get("oil")!).click();
+    await expect(page).toHaveURL(new RegExp(`/industries\\?driver=oil&from=${OLDER}#driver-title$`));
+    await expect(page.getByTestId("by-driver")).toHaveAttribute("data-driver", "oil");
+    await expect(page.locator("#driver-title")).toBeInViewport();
+    await expect(page.getByTestId("driver-target")).toHaveText(`${targetText(BOARD_DATE, OLDER)}.`);
+    await expect(page.getByTestId("driver-target")).toContainText("the latest board, not the day you came from");
+    await expectNoA11yViolations(page);
+  });
+
+  test("loaded directly: the line only when the link carried a day", async ({ page }) => {
+    await page.goto(`/industries?driver=credit&from=${OLDER}#driver-title`);
+    await expect(page.getByTestId("by-driver")).toHaveAttribute("data-driver", "credit");
+    await expect(page.getByTestId("driver-target")).toHaveText(`${targetText(BOARD_DATE, OLDER)}.`);
+    await page.goto("/industries?driver=credit#driver-title");
+    await expect(page.getByTestId("driver-target")).toHaveCount(0);
+    // A day that is not a date, or a fund's link: no line under By driver.
+    await page.goto("/industries?driver=credit&from=yesterday");
+    await expect(page.getByTestId("driver-target")).toHaveCount(0);
+  });
+
+  test("by keyboard: the row's link is reached by Tab, ringed round the row, and named by its visible label, then the row's sentence", async ({ page }) => {
+    await page.goto(`/days/${BOARD_DATE}`);
+    const link = stripLink(page, stripIds.get("y10")!);
+    await link.focus();
+    await expect(link).toBeFocused();
+    await expect(link).toHaveAccessibleName(/^10-year yield\. 10-year Treasury yield: .* Industries, by this driver\.$/);
+    const ring = await page.locator(`[data-testid=strip-row][data-id="${stripIds.get("y10")}"]`).evaluate((r) => getComputedStyle(r).outlineStyle);
+    expect(ring).toBe("solid");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("by-driver")).toHaveAttribute("data-driver", "y10");
+  });
+
+  test("an industries/3 board (no drivers): the rows are not links", async ({ page }) => {
+    await page.goto(`http://localhost:3100/days/${BOARD_DATE}`);
+    await expect(page.getByTestId("strip-row").first()).toBeVisible();
+    await expect(page.getByTestId("strip-link")).toHaveCount(0);
+    await expect(page.locator("[data-testid=strip-row][data-linked]")).toHaveCount(0);
+  });
+
+  test.describe("without script", () => {
+    test.use({ javaScriptEnabled: false });
+    test("the row's link is a plain link: Industries, that driver", async ({ page }) => {
+      await page.goto(`/days/${BOARD_DATE}`);
+      await stripLink(page, stripIds.get("dollar")!).click();
+      await expect(page.getByTestId("by-driver")).toHaveAttribute("data-driver", "dollar");
+      await expect(page.getByTestId("driver-target")).toHaveText(`${targetText(BOARD_DATE, BOARD_DATE)}.`);
+    });
+  });
 });
