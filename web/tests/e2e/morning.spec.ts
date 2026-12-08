@@ -59,9 +59,15 @@ test("the newest briefing: the opener, the markets at the close it shows, each s
   await page.goto("/morning");
   await expect(page.getByTestId("morning-opener")).toContainText(OPENER_FIRST);
   await expect(page.getByRole("heading", { level: 2, name: `Markets at ${stored(((MODEL.markets as Raw).basis_label), "basis_label")}` })).toBeVisible();
-  await expect(page.getByTestId("strip-row")).toHaveCount(((MODEL.markets as Raw).rows as Raw[]).length);
-  // Stored "&" stays a character: S&P, never an entity or markup.
-  await expect(page.getByTestId("strip-row").first()).toContainText("S&P 500");
+  // Every stored row, in the stored order, under its stored short name. All read from the file, since later analyst
+  // batches regenerate the markets block (planner, 12-08): no figure, count or order is written here.
+  const rows = (MODEL.markets as Raw).rows as Raw[];
+  await expect(page.getByTestId("strip-row")).toHaveCount(rows.length);
+  expect(await page.getByTestId("strip-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-id")))).toEqual(rows.map((r) => String(r.id)));
+  for (const r of rows) {
+    // A stored "&" stays a character (S&P), never an entity or markup.
+    await expect(page.locator(`[data-testid="strip-row"][data-id="${String(r.id)}"]`)).toContainText(stored(r.short, `markets.rows.${String(r.id)}.short`));
+  }
 
   const story = page.getByTestId("morning-story");
   await expect(story.getByRole("heading", { level: 3 })).toHaveText(HEADLINES);
