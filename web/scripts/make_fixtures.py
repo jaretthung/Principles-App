@@ -96,6 +96,17 @@ VIX_PLANT = 1.30
 # current pack_hash, which moves whenever the pack does, so it is rewritten here and never by hand.
 RETIMES = Path(__file__).resolve().parents[1] / "fixtures" / "brief-retimes.json"
 MORNING_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "morning-briefs.json"
+# The latest fixture day rerun as a run for a past day: one made-up release before the open, the reaction panel's
+# 5-minute bars, and REBASED_ID re-based for a split or dividend dated after the day (as jobs.update_day finds one),
+# so its reactions row has no 30-minute reaction, with r_30m_reason_key r_30m_rebased and r_30m_reason (the front
+# end, via the planner, 2026-12-08). No card is on REBASED_ID that day. The panel's events are only that release, so
+# the file is for the reactions row: it is not a second 2024-12-03 day (the reviewer). Regenerated with the others;
+# no other fixture changes.
+REBASED_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "briefs-reactions-rebased-synthetic.json"
+REBASED_ID = "TLT"
+REBASED_EVENT = {"id": 1, "event_key": "INDUSTRIAL_PRODUCTION", "name": "Industrial Production and Capacity Utilization",
+                 "time_et": "09:15", "actual": None, "expected": None, "prior": None, "unit": None, "ticker": None,
+                 "source": "synthetic", "source_url": None}
 # A row retimed against a different pack (it must never show): its hash is this, and it is never rewritten.
 OTHER_PACK = "sha256:" + "0" * 64
 _PACK_HASH = re.compile(r'("pack_hash": ")([^"]*)(")')
@@ -404,10 +415,10 @@ def retimes_following(text: str, hashes: dict[str, str]) -> str:
     return out
 
 
-def brief_row(panel, d, i: int) -> dict:
+def brief_row(panel, d, i: int, rebased: dict[str, str] | None = None) -> dict:
     """One briefs-table row for fixture day `d` (index `i` in sample.fixture_days), with the same synthetic 5-minute
-    timing attached as mca.brief.sample._packs."""
-    res = run_day(panel, d)
+    timing attached as mca.brief.sample._packs. `rebased`: as run_day's, for a run for a past day."""
+    res = run_day(panel, d, rebased=rebased)
     need = timing.tickers_needed(res.cards)
     missing = (need[-1],) if str(d) == "2024-10-11" and need else ()
     attach_timing(res, panel, intraday_sessions(panel, d, need, sample.GAP_SHARE[i], missing))
@@ -444,6 +455,37 @@ def stale_missing_example(panel, plants, latest: str) -> dict:
                      f"yields on one date, so it falls back with the 10-year), and {MISSING_ID} is missing (no return "
                      f"for the day). The rest of the pack is computed on the same altered panel. Nothing here "
                      f"describes real markets."),
+            "briefs": [row]}
+
+
+def rebased_reactions_example(panel, plants, latest: str) -> dict:
+    """The latest fixture day rerun as a run for a past day would find it: REBASED_EVENT that morning, the reaction
+    panel's synthetic 5-minute bars, and REBASED_ID re-based for a split or dividend dated after the day
+    (run_day's `rebased`, with jobs' reason). The pack is the code's: REBASED_ID's reactions row has r_30m null with
+    r_30m_reason_key and r_30m_reason (events.no_30m), and the other rows a 30-minute reaction and no reason keys.
+    A card on REBASED_ID would not be timed (timing.REBASED); none is on it that day."""
+    from dataclasses import replace
+
+    import pandas as pd
+    from mca.jobs import REBASED_BY_ACTION
+    from mca.stats.events import REACTION_PANEL
+
+    days = [str(pd.Timestamp(d).date()) for d in sample.fixture_days(plants)]
+    i = days.index(latest)
+    day = pd.Timestamp(latest)
+    bars = intraday_sessions(panel, day, REACTION_PANEL, sample.GAP_SHARE[i])
+    events = pd.DataFrame([{**REBASED_EVENT, "date": day}])
+    row = brief_row(replace(panel, events=events, intraday={t: b["bars"] for t, b in bars.items()}),
+                    sample.fixture_days(plants)[i], i, rebased={REBASED_ID: REBASED_BY_ACTION})
+    return {"synthetic": True,
+            "note": (f"Synthetic market. The fixture day {latest} rerun as a run for a past day, by "
+                     f"web/scripts/make_fixtures.py: one made-up release that morning ({REBASED_EVENT['event_key']} "
+                     f"at {REBASED_EVENT['time_et']}, no figures), synthetic 5-minute bars for the reaction panel, "
+                     f"and {REBASED_ID} re-based for a split or dividend dated after the day. {REBASED_ID}'s "
+                     f"reactions row has no 30-minute reaction (r_30m null, r_30m_reason_key r_30m_rebased, "
+                     f"r_30m_reason); the other rows have one and carry no reason keys. The rest of the pack is "
+                     f"computed on the same altered panel, whose only event is that release, so use this file for the "
+                     f"reactions row: it is not a second {latest} day. Nothing here describes real markets."),
             "briefs": [row]}
 
 
@@ -582,6 +624,7 @@ def main() -> None:
     INDUSTRIES_V4_OUT.write_text(json.dumps(industries_example(rows[0], v4=True), indent=1, ensure_ascii=False,
                                             allow_nan=False) + "\n")
     STALE_MISSING_OUT.write_text(json.dumps(stale_missing_example(panel, plants, rows[0]["date"]), indent=1) + "\n")
+    REBASED_OUT.write_text(json.dumps(rebased_reactions_example(panel, plants, rows[0]["date"]), indent=1) + "\n")
     spans = spans_example(panel, plants, rows[0]["date"])
     SPANS_OUT.write_text(json.dumps(spans, indent=1) + "\n")
     INDUSTRIES_SPANS_OUT.write_text(json.dumps(industries_spans_example(spans), indent=1, ensure_ascii=False,

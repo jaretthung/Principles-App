@@ -74,6 +74,7 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "EVENTS_LIBRARY_OUT", tmp_path / "events-day-library-synthetic.json")
     monkeypatch.setattr(mod, "CAUSES_OUT", tmp_path / "rendered-briefs-causes.json")
     monkeypatch.setattr(mod, "MORNING_OUT", tmp_path / "morning-briefs.json")
+    monkeypatch.setattr(mod, "REBASED_OUT", tmp_path / "briefs-reactions-rebased-synthetic.json")
     # An input, read only: a copy, so the guard below holds for every path into web/fixtures.
     (tmp_path / "briefs-no-display.json").write_text((FIXTURE.parent / "briefs-no-display.json").read_text())
     monkeypatch.setattr(mod, "NO_DISPLAY", tmp_path / "briefs-no-display.json")
@@ -100,6 +101,9 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     _check_stale_missing(json.loads((FIXTURE.parent / "briefs-glance-stale-missing.json").read_text()),
                          json.loads((tmp_path / "briefs-glance-stale-missing.json").read_text()),
                          json.loads(FIXTURE.read_text()))
+    _check_rebased_reactions(mod, json.loads((FIXTURE.parent / "briefs-reactions-rebased-synthetic.json").read_text()),
+                             json.loads((tmp_path / "briefs-reactions-rebased-synthetic.json").read_text()),
+                             json.loads(FIXTURE.read_text()))
     _check_spans(json.loads((FIXTURE.parent / "briefs-glance-spans-synthetic.json").read_text()),
                  json.loads((tmp_path / "briefs-glance-spans-synthetic.json").read_text()),
                  json.loads((FIXTURE.parent / "industries-spans-synthetic.json").read_text()),
@@ -295,6 +299,61 @@ def _check_stale_missing(committed, fresh, briefs):
     _mask_hashes(fresh)
     diffs = same_up_to_float_noise(committed, fresh)
     assert not diffs, f"web/fixtures/briefs-glance-stale-missing.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
+
+
+def _check_rebased_reactions(mod, committed, fresh, briefs):
+    """web/fixtures/briefs-reactions-rebased-synthetic.json: current, and the latest fixture day rerun as a run for
+    a past day: REBASED_ID's reactions row has no 30-minute reaction, with r_30m_reason_key r_30m_rebased and its
+    r_30m_reason, and keeps its close reaction; every other row has a 30-minute reaction and no reason keys (the
+    front end, via the planner, 2026-12-08)."""
+    from mca.stats import events
+
+    row = committed["briefs"][0]
+    latest = max(briefs["briefs"], key=lambda b: b["date"])
+    assert row["date"] == latest["date"] and HASH.match(row["pack_hash"]) and row["pack_hash"] != latest["pack_hash"]
+    t, rx = mod.REBASED_ID, row["data_pack"]["reactions"]
+    assert {r["event_key"] for r in rx} == {mod.REBASED_EVENT["event_key"]}
+    mine, others = [r for r in rx if r["ticker"] == t], [r for r in rx if r["ticker"] != t]
+    assert mine and all(r["r_30m"] is None and r["r_close"] is not None and r["r_30m_reason_key"] == events.R30_REBASED
+                        and r["r_30m_reason"].startswith(f"{t}: no 30-minute reaction on a run for a past day")
+                        for r in mine)
+    assert others and all(r["r_30m"] is not None and not {"r_30m_reason_key", "r_30m_reason"} & set(r) for r in others)
+    _mask_hashes(committed)
+    _mask_hashes(fresh)
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, ("web/fixtures/briefs-reactions-rebased-synthetic.json is stale; run web/scripts/make_fixtures.py: "
+                       f"{diffs[:10]}")
+
+
+@pytest.mark.skipif(not FIXTURE.exists(), reason="no web/ on this branch")
+def test_a_reactions_row_carries_the_r_30m_reason_keys_together_on_an_empty_30_minute_reaction():
+    """The contract the page reads on a stored reactions row (schema README, item 2): r_30m_reason_key and
+    r_30m_reason appear together or not at all; with them, the key is r_30m_rebased, r_30m is null and the reason
+    names the row's ticker. Over every web fixture, and at least one row carries them."""
+    from mca.stats import events
+
+    def rows(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k == "reactions" and isinstance(v, list):
+                    yield from v
+                else:
+                    yield from rows(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from rows(v)
+
+    keyed = 0
+    for path in sorted(FIXTURE.parent.glob("*.json")):
+        for r in rows(json.loads(path.read_text())):
+            has = {"r_30m_reason_key", "r_30m_reason"} & set(r)
+            if not has:
+                continue
+            keyed += 1
+            assert has == {"r_30m_reason_key", "r_30m_reason"}, (path.name, r)
+            assert r["r_30m_reason_key"] == events.R30_REBASED and r["r_30m"] is None, (path.name, r)
+            assert isinstance(r["r_30m_reason"], str) and r["r_30m_reason"].startswith(f"{r['ticker']}: "), (path.name, r)
+    assert keyed, "no web fixture carries a reactions row with r_30m_reason_key"
 
 
 def _check_spans(committed, fresh, board, fresh_board, briefs):
