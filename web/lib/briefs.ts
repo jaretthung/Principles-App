@@ -14,6 +14,7 @@ import type { WrittenRow } from "./written";
 import { spyOf } from "./day-list";
 import { readConfig } from "./config";
 import { requireReader } from "./auth";
+import { EVENT_IDS_SELECT, eventIdsFromRow, eventIdsOfPack } from "./events";
 
 export type DataSource = "fixtures" | "supabase";
 
@@ -192,17 +193,22 @@ export async function newestBriefDate(): Promise<string | null> {
   return (await fixtureBriefs())[0]?.date ?? null;
 }
 
-/** Whether `date` has a brief: live, one read of one date and nothing else. */
-export async function briefExists(date: string): Promise<boolean> {
+/**
+ * Whether `date` has a brief, and its event explainers' ids (the first EVENT_ID_SLOTS): live, one read of one row,
+ * the date and those ids only (EVENT_IDS_SELECT), never the pack.
+ */
+export async function briefEventIds(date: string): Promise<{ exists: boolean; ids: string[] }> {
   await requireReader();
   if (dataSource() === "supabase") {
     const { createClient } = await import("./supabase/server");
     const db = await createClient();
-    const { data, error } = await db.from("briefs").select("date").eq("date", date).limit(1);
+    const { data, error } = await db.from("briefs").select(EVENT_IDS_SELECT).eq("date", date).limit(1);
     if (error) throw new Error(`Could not check for ${date}: ${error.message}`);
-    return Array.isArray(data) && data.length > 0;
+    const row = (data as unknown as Record<string, unknown>[] | null)?.[0];
+    return row ? { exists: true, ids: eventIdsFromRow(row) } : { exists: false, ids: [] };
   }
-  return (await fixtureBriefs()).some((b) => b.date === date);
+  const brief = (await fixtureBriefs()).find((b) => b.date === date);
+  return brief ? { exists: true, ids: eventIdsOfPack(brief.data_pack) } : { exists: false, ids: [] };
 }
 
 /** One day's brief, or null if there is none for that date. */

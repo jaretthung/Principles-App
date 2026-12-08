@@ -76,7 +76,8 @@
 //                          2024-12-05 is stored too, so the filter is what keeps it out. Filters date=eq./lt./gt.,
 //                          order=date.asc|desc, limit; select of date, status, render, or the aliased JSON paths
 //                          version:render->>version and opener:render->opener.
-//   GET  /mock/morning-reads  how many times the caller's access token read morning_briefs, and briefs.
+//   GET  /mock/morning-reads  how many times the caller's access token read morning_briefs, and briefs, and each
+//                          select the briefs table answered (briefs_selects).
 //
 // Guest sign-in (a password, for one shared account on the invite list):
 //
@@ -117,12 +118,9 @@ const morningRows = [
 ];
 const MORNING_SELECT = { date: (r) => r.date, status: (r) => r.status, render: (r) => r.render,
   "version:render->>version": (r) => r.render.version ?? null, "opener:render->opener": (r) => r.render.opener ?? null };
-const morningReads = new Map(); // access token -> { morning_briefs, briefs }
-const countRead = (t, table) => {
-  const c = morningReads.get(t) ?? { morning_briefs: 0, briefs: 0 };
-  c[table] += 1;
-  morningReads.set(t, c);
-};
+const morningReads = new Map(); // access token -> { morning_briefs, briefs, briefs_selects }
+const readsOf = (t) => morningReads.get(t) ?? morningReads.set(t, { morning_briefs: 0, briefs: 0, briefs_selects: [] }).get(t);
+const countRead = (t, table) => { readsOf(t)[table] += 1; };
 
 const BOARDS = process.env.MOCK_BOARDS === "1";
 const fixtureFile = (f) => JSON.parse(readFileSync(new URL(`../../fixtures/${f}`, import.meta.url), "utf8"));
@@ -328,10 +326,19 @@ createServer(async (req, res) => {
     if (select.includes("verdict:")) out = rows.map(summary);
     else {
       const cols = select.split(",").map((c) => c.trim()).filter(Boolean);
-      const unknown = cols.find((c) => !BRIEF_COLUMNS.includes(c));
+      // The morning briefing's light read of a day's event ids: one explainer's id by its index, aliased (eN).
+      const EVENT_ID = /^(e\d+):data_pack->event_explainers->items->(\d+)->>id$/;
+      const unknown = cols.find((c) => !BRIEF_COLUMNS.includes(c) && !EVENT_ID.test(c));
       if (unknown) return send(res, 400, { code: "42703", message: `column briefs.${unknown} does not exist`, details: null, hint: null });
-      out = rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c]])));
+      out = rows.map((r) => Object.fromEntries(cols.map((c) => {
+        const m = EVENT_ID.exec(c);
+        if (!m) return [c, r[c]];
+        const item = r.data_pack?.event_explainers?.items?.[Number(m[2])];
+        return [m[1], typeof item?.id === "string" ? item.id : null];
+      })));
     }
+    // Each select the briefs table answered, so a test can see which columns a page asked for.
+    readsOf(bearer(req)).briefs_selects.push(select);
     return send(res, 200, out, { "content-range": `0-${Math.max(out.length - 1, 0)}/*` });
   }
 
@@ -381,7 +388,7 @@ createServer(async (req, res) => {
   }
 
   if (req.method === "GET" && path === "/mock/morning-reads") {
-    return send(res, 200, morningReads.get(bearer(req)) ?? { morning_briefs: 0, briefs: 0 });
+    return send(res, 200, readsOf(bearer(req)));
   }
 
   if (req.method === "GET" && path === "/rest/v1/morning_briefs") {

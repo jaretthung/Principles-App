@@ -39,6 +39,8 @@ test("the fixture holds what the tests look for", () => {
     ["2024-12-04", "model", "ok"], ["2024-10-15", "code", "ok"], ["2023-12-25", "model", "ok"],
   ]);
   expect(BACKGROUND).toEqual([6]);
+  // At least one item in brief is undated, so the label is seen (a timed one is covered in morning-view.test.tsx).
+  expect((MODEL.quick_hits as Raw[]).some((q) => q.undated === true)).toBe(true);
   expect(CLOSED.closed).not.toBeNull();
 });
 
@@ -80,6 +82,14 @@ test("the newest briefing: the opener, the markets at the close it shows, each s
   await expect(unexplained.getByTestId("morning-unexplained")).toHaveText(stored(UNEXPLAINED.unexplained_text, "unexplained_text"));
   const reading = page.locator(`[data-story="${READING.key}"]`).getByTestId("morning-reading");
   await expect(reading).toContainText(stored((READING.reading as Raw).label, "reading.label"));
+
+  // In brief: each item whose stored flag says its publication time isn't known says so in words; a timed one doesn't.
+  const hits = MODEL.quick_hits as Raw[];
+  await expect(page.getByTestId("morning-hit")).toHaveCount(hits.length);
+  for (const [i, q] of hits.entries()) {
+    await expect(page.getByTestId("morning-hit").nth(i).getByTestId("morning-hit-undated"), `quick_hits[${i}]`)
+      .toHaveText(q.undated === true ? ["Publication time not known"] : []);
+  }
 
   // The chain is a sequence: an ordered list, named, cause first.
   const chain = page.locator(`[data-story="${READING.key}"]`).getByRole("list", { name: "How it reaches prices" });

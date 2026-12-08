@@ -12,6 +12,7 @@
  *   - a story has no headline, or neither why nor the words for an unexplained move.
  * A source whose link is not http(s) is listed as plain text, never as a link.
  */
+import { eventHref } from "./events";
 import { mediumDate } from "./format";
 import type { Segment } from "./written";
 
@@ -235,8 +236,29 @@ export function readEdition(raw: unknown, date: string): { edition: Edition } | 
   }
 }
 
-/** The agenda day's events that have a view on that day's page: none until that day's brief exists. */
+/**
+ * A stored row as the page may use it: none (no row), doubted (a row the reader won't show, with why, for the server's
+ * log), or its edition. /morning tells the first two apart: "no briefing yet" would be false for a doubted one.
+ */
+export type RowRead = { state: "none" } | { state: "doubted"; date: string; why: string } | { state: "ok"; edition: Edition };
+export function readRow(row: { date?: unknown; status?: unknown; render?: unknown } | null | undefined): RowRead {
+  if (!row || row.status !== "ok" || typeof row.date !== "string") return { state: "none" };
+  const date = row.date.slice(0, 10);
+  const r = readEdition(row.render, date);
+  return "withheld" in r ? { state: "doubted", date, why: r.withheld } : { state: "ok", edition: r.edition };
+}
+
+/**
+ * The agenda day's events that open a view on that day's page: only the ids that day's brief has an event explainer
+ * for. None before that day's brief exists, and none for a key it has no explainer for: never a link that opens nothing.
+ */
 export interface EventDay { has: (key: string) => boolean; href: (key: string) => string }
+
+/** The links for an agenda day whose brief has event explainers with these ids. */
+export function eventDayOf(day: string, ids: readonly string[]): EventDay {
+  const set = new Set(ids);
+  return { has: (k) => set.has(k), href: (k) => (set.has(k) ? eventHref(day, { id: k }) : "") };
+}
 
 /** Where a story's watch, or a calendar item, is on the page. Keys are the analyst's agenda keys. */
 export const agendaAnchor = (key: string) => `agenda-${key.replace(/[^A-Za-z0-9_-]/g, "-")}`;

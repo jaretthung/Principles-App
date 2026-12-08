@@ -6,7 +6,7 @@ import "server-only";
  * a withheld edition is never read, let alone shown.
  *
  * Reads, live (one round trip each):
- *   newestEdition()      date, status, render of the newest ok row
+ *   newestEdition()      date, status, render of the newest ok row (its edition, or that it can't be shown)
  *   getEdition(date)     date, status, render of that date's ok row
  *   olderDate / newerDate  one date each, the next ok row either side
  *   teaser()             date, status, render->>version and render->opener of the newest ok row, once per request
@@ -14,7 +14,7 @@ import "server-only";
 import { cache } from "react";
 import { requireReader } from "./auth";
 import { dataSource } from "./briefs";
-import { MORNING_VERSION, openerText, readEdition, type Edition } from "./morning";
+import { MORNING_VERSION, openerText, readRow, type Edition, type RowRead } from "./morning";
 
 const RENDER_SELECT = "date,status,render";
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -35,28 +35,30 @@ async function db() {
   return createClient();
 }
 
-/** The edition a row holds, or null; a doubtful one is logged on the server and never shown. */
-function edition(row: Row | null | undefined): Edition | null {
-  if (!row || row.status !== "ok") return null;
-  const date = String(row.date).slice(0, 10);
-  const read = readEdition(row.render, date);
-  if ("withheld" in read) {
-    console.warn(`morning briefing ${date} withheld: ${read.withheld}`);
-    return null;
-  }
-  return read.edition;
+/** A row as the page may use it; a doubtful one is logged on the server and never shown. */
+function logged(row: Row | null | undefined): RowRead {
+  const read = readRow(row);
+  if (read.state === "doubted") console.warn(`morning briefing ${read.date} withheld: ${read.why}`);
+  return read;
 }
+const edition = (row: Row | null | undefined): Edition | null => {
+  const read = logged(row);
+  return read.state === "ok" ? read.edition : null;
+};
 
-/** The newest briefing a reader may see, or null when there is none. */
-export async function newestEdition(): Promise<Edition | null> {
+/**
+ * The newest ok row: its edition, or that the reader won't show it (a doubted render: /morning says so, never "no
+ * briefing yet"), or none at all.
+ */
+export async function newestEdition(): Promise<RowRead> {
   await requireReader();
   if (dataSource() === "supabase") {
     const { data, error } = await (await db()).from("morning_briefs").select(RENDER_SELECT)
       .eq("status", "ok").order("date", { ascending: false }).limit(1);
     if (error) throw new Error(`Could not load the newest morning briefing: ${error.message}`);
-    return edition((data as Row[] | null)?.[0]);
+    return logged((data as Row[] | null)?.[0]);
   }
-  return edition((await fixtureRows())[0]);
+  return logged((await fixtureRows())[0]);
 }
 
 /** One date's briefing, or null when there is none a reader may see. */
@@ -112,7 +114,14 @@ export const teaser = cache(async (): Promise<Teaser | null> => {
       row = r && { date: r.date, status: r.status, version: render?.version, opener: render?.opener };
     }
     if (!row || row.status !== "ok" || typeof row.date !== "string") return null;
-    return { date: row.date.slice(0, 10), opener: row.version === MORNING_VERSION ? openerText(row.opener) : null };
+    const date = row.date.slice(0, 10);
+    const opener = row.version === MORNING_VERSION ? openerText(row.opener) : null;
+    // A known edition whose opener didn't render, or one in a version this page doesn't know: the teaser shows its
+    // line without the opener, and the server says why.
+    if (!opener && row.opener !== null && row.opener !== undefined) {
+      console.warn(`morning teaser ${date}: opener not shown (${row.version === MORNING_VERSION ? "a segment did not render" : `version ${String(row.version)}`})`);
+    }
+    return { date, opener };
   } catch (e) {
     console.warn(`morning teaser not shown: ${(e as Error).message}`);
     return null;

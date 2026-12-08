@@ -1,19 +1,19 @@
 import "server-only";
-import { briefExists } from "./briefs";
-import { eventHref } from "./events";
-import type { EventDay } from "./morning";
+import { briefEventIds } from "./briefs";
+import { eventDayOf, type EventDay } from "./morning";
 
 /**
- * Whether the agenda's events link to their view on that day's page: once that day's brief exists (not yet on the
- * morning of a trading day), each event's key, which is its id there, opens it. One read of one date. A failed read
- * links none: the briefing never fails for it.
+ * Which of the agenda's events link to their view on that day's page: only a key that day's brief has an event
+ * explainer for (the key is its id there), so a link always opens its panel. None before that day's brief exists (the
+ * morning of a trading day), and a key with no explainer stays plain text. One read of one row: the date and the ids.
+ * A failed read links none: the briefing never fails for it.
  */
 export async function eventDay(day: string): Promise<EventDay> {
   try {
-    const exists = await briefExists(day);
-    return { has: () => exists, href: (k) => eventHref(day, { id: k }) };
+    const { ids } = await briefEventIds(day);
+    return eventDayOf(day, ids);
   } catch (e) {
-    console.warn(`morning: whether ${day} has a brief was not read: ${(e as Error).message}`);
-    return { has: () => false, href: () => "" };
+    console.warn(`morning: ${day}'s event ids were not read: ${(e as Error).message}`);
+    return eventDayOf(day, []);
   }
 }

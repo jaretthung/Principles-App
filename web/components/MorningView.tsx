@@ -129,6 +129,26 @@ function AgendaRow({ it, eventDay }: { it: AgendaItem; eventDay: EventDay }) {
 }
 
 /**
+ * /morning without a briefing to show: none written yet, or a newest one this page won't show (`doubted`, its date),
+ * said plainly, with the way to the one before it when there is one. Never "no briefing yet" for one that exists.
+ */
+export function MorningUnavailable({ doubted, older }: { doubted: string | null; older: string | null }) {
+  return (
+    <div className="morning" data-testid={doubted ? "morning-unshown" : "morning-none"}>
+      <h1 className="morning__title">Morning briefing</h1>
+      {doubted
+        ? <p>The newest briefing can’t be shown.</p>
+        : <p>There’s no morning briefing yet. Each is written before the open, from what happened since the last close.</p>}
+      {older && (
+        <nav className="morning__pager" aria-label="Other briefings">
+          <Link href={`/morning/${older}`} rel="prev">Earlier: {longDate(older)}</Link>
+        </nav>
+      )}
+    </div>
+  );
+}
+
+/**
  * One morning's briefing: what happened since the last close and why, the markets at that close, the stories, the
  * day's calendar, and the numbered sources every citation links to. Every word is stored text.
  */
@@ -185,8 +205,10 @@ export function MorningView({ e, older, newer, eventDay }: {
           <h2 id="m-brief">In brief</h2>
           <ul className="mbrief">
             {e.quick_hits.map((q, i) => (
-              <li key={i} data-testid="morning-hit">
+              <li key={i} data-testid="morning-hit" data-undated={q.undated ? "" : undefined}>
                 <Paras ps={q.paragraphs} sources={sources} />
+                {/* From the stored flag only, in words: when it was published isn't known. */}
+                {q.undated && <p className="mbrief__undated" data-testid="morning-hit-undated">Publication time not known</p>}
               </li>
             ))}
           </ul>

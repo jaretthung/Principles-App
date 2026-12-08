@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "@/fixtures/morning-briefs.json";
-import { MORNING_VERSION, openerText, publishedText, readEdition, type Edition } from "@/lib/morning";
-import { dollars, withUnits } from "@/lib/events";
+import { MORNING_VERSION, openerText, publishedText, readEdition, readRow, type Edition } from "@/lib/morning";
+import { EVENT_IDS_SELECT, EVENT_ID_SLOTS, dollars, eventIdsFromRow, eventIdsOfPack, withUnits } from "@/lib/events";
 import { stored } from "../stored";
 
 type Raw = Record<string, unknown>;
@@ -168,6 +168,42 @@ describe("the stored expectation text matches this app's formatter", () => {
         if (x) expect(x.text === null || x.text === undefined, String(i.key)).toBe(x.value === null || x.value === undefined);
       }
     }
+  });
+});
+
+describe("a stored row as /morning reads it (M3)", () => {
+  it("none, a doubted render with its date and why, or the edition", () => {
+    expect(readRow(null)).toEqual({ state: "none" });
+    expect(readRow({ date: MODEL, status: "withheld", render: byDate(MODEL) })).toEqual({ state: "none" });
+    const doubted = byDate(MODEL);
+    ((doubted.stories as Raw[])[0]!.what_happened as Raw[][])[0]![0]!.text = "rose [?] percent";
+    const r = readRow({ date: MODEL, status: "ok", render: doubted });
+    expect(r.state).toBe("doubted");
+    expect(r).toMatchObject({ date: MODEL, why: expect.stringMatching(/did not render/) });
+    expect(readRow({ date: MODEL, status: "ok", render: byDate(MODEL) }).state).toBe("ok");
+  });
+});
+
+describe("a day's event ids, read light (M2)", () => {
+  it("the select asks for the date and each slot's id, never the pack", () => {
+    const cols = EVENT_IDS_SELECT.split(",");
+    expect(cols[0]).toBe("date");
+    expect(cols).toHaveLength(EVENT_ID_SLOTS + 1);
+    expect(cols[1]).toBe("e0:data_pack->event_explainers->items->0->>id");
+    expect(cols.every((c) => c === "date" || /^e\d+:data_pack->event_explainers->items->\d+->>id$/.test(c))).toBe(true);
+  });
+
+  it("a row's ids, in order; an empty slot or a malformed id is no id", () => {
+    expect(eventIdsFromRow({ date: "2024-12-04", e0: "ism-services-2024-12-04", e1: null, e2: "Bad Id!", e3: "earnings-crm-2024-12-04" }))
+      .toEqual(["ism-services-2024-12-04", "earnings-crm-2024-12-04"]);
+    expect(eventIdsFromRow({ date: "2024-12-04" })).toEqual([]);
+  });
+
+  it("the same from a whole pack, with the same limit; a failed section has none", () => {
+    const items = Array.from({ length: EVENT_ID_SLOTS + 3 }, (_, i) => ({ id: `ev-${i}` }));
+    expect(eventIdsOfPack({ event_explainers: { items } } as never)).toHaveLength(EVENT_ID_SLOTS);
+    expect(eventIdsOfPack({ event_explainers: { error: "failed", items } } as never)).toEqual([]);
+    expect(eventIdsOfPack(null)).toEqual([]);
   });
 });
 

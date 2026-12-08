@@ -102,7 +102,7 @@ test("search reads nothing for an empty query, and each board once for a query (
 
 // The morning briefing's reads (lib/morning-read.ts), counted by the stand-in per sign-in. Every morning_briefs read
 // filters status=eq.ok (the stand-in refuses any other), so its withheld row for 2024-12-05 is never read.
-async function morningReads(page: Page, token: string): Promise<{ morning_briefs: number; briefs: number }> {
+async function morningReads(page: Page, token: string): Promise<{ morning_briefs: number; briefs: number; briefs_selects: string[] }> {
   const r = await page.request.get(`${MOCK}/mock/morning-reads`, { headers: { authorization: `Bearer ${token}` } });
   expect(r.ok()).toBe(true);
   return r.json();
@@ -119,6 +119,12 @@ test("the morning briefing's reads: /morning 2, a dated one 3, each with one dat
     expect(res.ok(), url).toBe(true);
     check(await res.text());
     const after = await morningReads(page, token);
+    // The calendar's check reads that day's date and event ids only (answered, not refused), never its pack.
+    for (const sel of after.briefs_selects.slice(before.briefs_selects.length)) {
+      if (!url.startsWith("/morning")) continue;
+      expect(sel, url).toMatch(/^date,e0:data_pack->event_explainers->items->0->>id(,e\d+:data_pack->event_explainers->items->\d+->>id)+$/);
+    }
+    if (url.startsWith("/morning")) expect(after.briefs_selects.length - before.briefs_selects.length, `${url}: the briefs read was answered`).toBe(1);
     return { morning: after.morning_briefs - before.morning_briefs, briefs: after.briefs - before.briefs };
   };
 
