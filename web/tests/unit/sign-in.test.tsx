@@ -145,7 +145,7 @@ describe("the gate (lib/auth.ts)", () => {
     process.env = { ...saved, ...LIVE };
     getClaims.mockResolvedValue({ data: { claims: { sub: "u1", email: "me@example.com" } }, error: null });
     const { requireReader } = await import("@/lib/auth");
-    await expect(requireReader()).resolves.toEqual({ kind: "user", email: "me@example.com", access: "owner" });
+    await expect(requireReader()).resolves.toEqual({ kind: "user", email: "me@example.com", access: "owner", guest: false });
     expect(rpc).toHaveBeenCalledWith("my_access");
   });
 

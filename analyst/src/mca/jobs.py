@@ -102,6 +102,13 @@ def save_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> None:
     otherwise every stored flag is kept. A rebuild that would unflag more than MAX_UNFLAG names raises
     MembershipError and writes nothing. Every flag change is logged, both ways. Rows are never deleted.
     """
+    new, _, _ = plan_instruments(store, meta, log_fn)
+    store.upsert_instruments(new)
+
+
+def plan_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> tuple[pd.DataFrame, list[str], list[str]]:
+    """save_instruments without the write: (the rows it upserts, the members it unflags, the names it flags).
+    Logs the same lines and raises the same MembershipError. Reads the store only."""
     old = store.instruments()
     was = (old["is_sp500"].fillna(False).astype(bool) if not old.empty and "is_sp500" in old.columns
            else pd.Series(dtype=bool))
@@ -132,7 +139,52 @@ def save_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> None:
         log_fn(f"  no longer S&P 500 members, unflagged: {', '.join(off)}")
     if on and not was.empty:
         log_fn(f"  new S&P 500 members, flagged: {', '.join(on)}")
-    store.upsert_instruments(new)
+    return new, off, on
+
+
+RECLASS_COLS = ("sector", "industry")   # a change moves the sector table and the industries board
+WEIGHT_SHOWN = 5
+
+
+def preview_instruments(store: Store, meta: pd.DataFrame, log_fn=print) -> dict:
+    """`mca sectors --dry-run`: what a rebuild would change, written nowhere. The flag lines are save_instruments'
+    own; then every stored row whose sector or industry would change (old -> new), and the count of index-weight
+    changes with the largest few. A value the rebuild leaves empty keeps the stored one (upsert_instruments), so
+    it is not a change. Raises MembershipError as the write would."""
+    new, off, on = plan_instruments(store, meta, log_fn)
+    old = store.instruments(industry=True)
+    both = new.index.intersection(old.index)
+
+    def changed(c: str) -> pd.Index:
+        if c not in new.columns or c not in old.columns:
+            return pd.Index([])
+        a, b = old.loc[both, c], new.loc[both, c]
+        if c == "index_weight":
+            a, b = pd.to_numeric(a, errors="coerce"), pd.to_numeric(b, errors="coerce")
+        return both[b.notna().to_numpy() & (a.isna() | (a != b)).to_numpy()]
+
+    def show(v) -> str:
+        return "(none)" if pd.isna(v) else str(v)
+
+    reclass = []
+    for c in RECLASS_COLS:
+        for t in sorted(changed(c)):
+            reclass.append((t, c, old.at[t, c], new.at[t, c]))
+            log_fn(f"  {t} {c}: {show(old.at[t, c])} -> {show(new.at[t, c])}")
+    if not reclass:
+        log_fn("  no stored sector or industry would change")
+    moved = changed("index_weight")
+    w_old = pd.to_numeric(old.loc[moved, "index_weight"], errors="coerce") if len(moved) else pd.Series(dtype=float)
+    w_new = pd.to_numeric(new.loc[moved, "index_weight"], errors="coerce") if len(moved) else pd.Series(dtype=float)
+    delta = (w_new - w_old.fillna(0)).abs().sort_values(ascending=False, kind="stable")
+    log_fn(f"  index weights that would change: {len(moved)}" + (", largest:" if len(moved) else ""))
+    for t in delta.index[:WEIGHT_SHOWN]:
+        before = "(none)" if pd.isna(w_old[t]) else f"{w_old[t]:.4%}"
+        log_fn(f"    {t}: {before} -> {w_new[t]:.4%}")
+    added = sorted(new.index.difference(old.index))
+    log_fn(f"  rows that would be added: {len(added)}" + (f": {', '.join(added)}" if added else ""))
+    log_fn("dry run: nothing written")
+    return {"off": off, "on": on, "reclassified": reclass, "weights_changed": len(moved), "added": added}
 
 
 # ---------------------------------------------------------------- bootstrap
@@ -514,11 +566,124 @@ def late_closes(s: Settings, store: Store, day: date, log_fn=print) -> tuple[lis
     return rows, got
 
 
+class PastDayRefused(RuntimeError):
+    """A run for a past day that cannot know every split and dividend since the day: nothing is written."""
+
+
+ADJ_TOLERANCE = 1e-6   # |adj_close / close - 1| above this: float noise only, not a threshold
+REBASED_BY_ACTION = "a split or dividend dated from the day to the run date"
+REBASED_BY_ADJ = "its adjusted close differs from its close, so a split or dividend after the day is in it"
+
+
+def _past_day_actions(s: Settings, day: date, run_day: date) -> dict[date, dict]:
+    """The provider's split and dividend lists for every trading day from `day` to `run_day`, both included,
+    fetched before anything is written. One that fails refuses the run (the reviewer and the planner,
+    2026-12-05): a run by date has no later entry that recomputes an incomplete day, and the adjusted-close
+    trigger cannot see a split if past closes are split-adjusted."""
+    out: dict[date, dict] = {}
+    x = day
+    while x <= run_day:
+        if clock.is_trading_day(x):
+            try:
+                out[x] = eodhd.corporate_actions(s.eodhd_key, x)
+            except SourceError as e:
+                raise PastDayRefused(
+                    f"::error::{day}: the split and dividend list for {x} could not be fetched ({e}); nothing was "
+                    f"written. A run for a past day needs every list from {day} to {run_day}: run it again later."
+                ) from e
+        x += timedelta(days=1)
+    return out
+
+
+def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[date, dict], parts: list[pd.DataFrame],
+                     us: set[str], meta: pd.DataFrame, board_only: set[str], held_back: dict[str, str],
+                     issues: list[str], rebased: dict[str, str], log_fn) -> None:
+    """A run for a past day writes its closes once, after every re-fetch.
+
+    A name is re-based when the lists name it (any day from `day` to the run date) or when a US row the run
+    writes (the bulk file's, the per-symbol retry's, a late close) has an adjusted close unlike its close. Its
+    history is re-fetched in full, at the same depth as the same-night re-fetch, and replaces its rows for the
+    dates it has (a row it lacks is at the same basis and still written). If the
+    re-fetch fails, none of its rows is written, so its stored rows are unchanged, and it is held back (an
+    industry fund: flagged basis_stale, as on a same-night run). A fund retried only because an earlier
+    re-fetch failed keeps the same-night behaviour. The re-fetch also stores rows dated after `day`, ahead of
+    those days' own runs; run_day's panel.asof(day) keeps them out of the day's pack."""
+    by_action: set[str] = set()
+    for acts in acts_by_day.values():
+        for df in (acts or {}).values():
+            if not df.empty and "code" in df.columns:
+                by_action |= set(df["code"]) & us
+    written = pd.concat(parts, ignore_index=True)
+    mine = written[written["ticker"].isin(us)]
+    close = pd.to_numeric(mine["close"], errors="coerce")
+    adj = pd.to_numeric(mine["adj_close"], errors="coerce")
+    off = (close > 0) & adj.notna() & ((adj / close - 1).abs() > ADJ_TOLERANCE)
+    by_adj = set(mine.loc[off, "ticker"]) - by_action
+
+    def listed(names: set[str]) -> str:
+        return f": {', '.join(sorted(names))}" if names else ""
+
+    log_fn(f"  re-based {len(by_action)} by corporate action{listed(by_action)}; {len(by_adj)} more by adjusted "
+           f"close{listed(by_adj)}")
+    for t in sorted(by_action):
+        rebased[t] = REBASED_BY_ACTION
+    for t in sorted(by_adj):
+        rebased[t] = REBASED_BY_ADJ
+    try:
+        stale = set(store.stale_funds(day)) & board_only
+    except Exception as e:  # noqa: BLE001 - the board's bookkeeping never costs the day
+        stale = set()
+        log_fn(f"  stale industry funds not read: {type(e).__name__}: {e}")
+    in_uni = meta["in_universe"].fillna(False).astype(bool)
+    keep, fetched, done = written, [], []
+    for t in sorted(set(rebased) | stale):
+        first = INDUSTRY_START if t in board_only else date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
+        try:
+            h = prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first))
+            # The history replaces the run's rows for the dates it has; a row it lacks (fetched at the same
+            # basis, today's) is still written, so the re-fetch never costs the day its close.
+            mine_t = keep["ticker"] == t
+            keep = keep[~(mine_t & pd.to_datetime(keep["date"]).isin(pd.to_datetime(h["date"])))]
+            fetched.append(h)
+            done.append(t)
+        except Exception as e:  # one of the 16 never raises out of the save (the reviewer)
+            if t in rebased:
+                keep = keep[keep["ticker"] != t]   # its stored rows stay as they are
+            if t in board_only:
+                why = str(e) if isinstance(e, SourceError) else f"{type(e).__name__}: {e}"
+                log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {why}")
+                _record_refetch(store, t, day, False, f"history not re-fetched after a split or dividend ({why})",
+                                log_fn)
+                continue
+            if not isinstance(e, SourceError):
+                raise
+            held_back[t] = f"history not re-fetched after a split or dividend ({e}); adjusted closes are on the old basis"
+            issues.append(f"{t} held back: history not re-fetched after a split or dividend")
+            log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}; none of its rows written")
+    store.upsert_prices(pd.concat([keep, *fetched], ignore_index=True))
+    # A fund's re-fetch is recorded only once its rows are stored, so it never leaves stale_funds unstored.
+    for t in done:
+        if t in board_only:
+            _record_refetch(store, t, day, True, None, log_fn)
+    if done:
+        log_fn(f"  re-fetched history after splits or dividends: {', '.join(done)}")
+
+
 def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: dict[str, str] | None = None,
                issues: list[str] | None = None, not_configured: list[str] | None = None,
                news_provisional: dict | None = None, gaps: dict | None = None, curve: dict | None = None,
-               curve_late_ok: bool = False) -> bool:
+               curve_late_ok: bool = False, run_day: date | None = None,
+               rebased: dict[str, str] | None = None) -> bool:
     """Fetch one trading day. Returns False if the day has no closing prices (holiday, or not posted yet).
+
+    `run_day`: the date the run happens on (today_et). A run for a past day (`day` before `run_day`) reads
+    every close at the provider's present basis, which carries each split and dividend up to `run_day`, while
+    the stored closes before `day` carry only those up to their own night. So every name with a split or
+    dividend dated from `day` to `run_day` (one corporate_actions call per trading day), or whose row has an
+    adjusted close unlike its close, is re-based: its history re-fetched in full before anything is written
+    (_rebase_past_day), and listed in `rebased` so it is neither timed nor given a 30-minute reaction. A failed
+    corporate_actions call refuses the run before any write (PastDayRefused). A same-night run (no `run_day`,
+    or `day` equal to it) is unchanged.
 
     `held_back` collects tickers whose history could not be re-fetched after a
     split or dividend (ticker -> reason): their stored adjusted closes are on
@@ -551,7 +716,17 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     if bulk.empty or "SPY" not in bulk.index or pd.Timestamp(bulk.at["SPY", "date"]).date() != day:
         log_fn(f"{day}: no closing prices yet (market holiday, or EODHD has not posted the day)")
         return False
+    past = run_day is not None and day < run_day
+    acts_by_day = _past_day_actions(s, day, run_day) if past else {}
     have = bulk[bulk.index.isin(us)]
+    if past:
+        # A row dated before the day is that day's, stored on its own night: never overwritten at today's basis.
+        dated = (pd.to_datetime(have["date"]).dt.date == day).to_numpy()
+        lagging = sorted(have.index[~dated])
+        if lagging:
+            shown = ", ".join(lagging[:20]) + (f" and {len(lagging) - 20} more" if len(lagging) > 20 else "")
+            log_fn(f"  {len(lagging)} bulk-file rows dated before {day} not written (a run for a past day): {shown}")
+        have = have[dated]
     rows = [prices_long(t, pd.DataFrame([r[["open", "high", "low", "close", "adj_close", "volume"]]],
                                         index=[pd.Timestamp(r["date"])])) for t, r in have.iterrows()]
     held_back = held_back if held_back is not None else {}
@@ -606,58 +781,63 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
     late, got = late_closes(s, store, day, log_fn)
     if got:
         gaps["late_closes"] = got
-    store.upsert_prices(pd.concat(rows + late, ignore_index=True))
-    log_fn(f"{day}: {len(today_rows)} US closes from the bulk file")
+    if past:
+        _rebase_past_day(s, store, day, acts_by_day, rows + late, set(us), meta, board_only, held_back, issues,
+                         rebased if rebased is not None else {}, log_fn)
+        log_fn(f"{day}: {len(today_rows)} US closes from the bulk file")
+    else:
+        store.upsert_prices(pd.concat(rows + late, ignore_index=True))
+        log_fn(f"{day}: {len(today_rows)} US closes from the bulk file")
 
-    # A split or dividend changes every past adjusted close, so re-fetch those histories,
-    # one ticker at a time: one failure must not leave the others on the old basis.
-    try:
-        acts = eodhd.corporate_actions(s.eodhd_key, day)
-    except SourceError as e:
-        # Adjustment changes past rows only (today's adjusted close equals its close), so nothing in today's
-        # bulk file shows which names went ex-dividend. Splits still meet the suspect-move screen; a dividend
-        # drop stays in the return. The day is saved incomplete and the next schedule entry tries again.
-        acts = {}
-        log_fn(f"  corporate actions: {e} (no split or dividend re-fetch today)")
-        issues.append(f"split and dividend list not fetched ({e}): a name going ex-dividend today has the "
-                      "dividend in its return")
-    hit = set()
-    for df in acts.values():
-        if not df.empty and "code" in df.columns:
-            hit |= set(df["code"]) & set(us)
-    in_uni = meta["in_universe"].fillna(False).astype(bool)
-    # An industry fund whose earlier re-fetch failed is tried again each night until one succeeds (at most 16
-    # calls, normally none); until then the board flags it basis_stale.
-    try:
-        stale = set(store.stale_funds(day)) & board_only
-    except Exception as e:  # noqa: BLE001 - the board's bookkeeping never costs the day
-        stale = set()
-        log_fn(f"  stale industry funds not read: {type(e).__name__}: {e}")
-    done = []
-    for t in sorted(hit | stale):
-        # An industry fund is re-fetched from inception, as it was stored, so its adjusted closes are rebased in full
-        # and no return jumps at a depth boundary (the planner, 2026-12-02).
-        first = INDUSTRY_START if t in board_only else date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
+        # A split or dividend changes every past adjusted close, so re-fetch those histories,
+        # one ticker at a time: one failure must not leave the others on the old basis.
         try:
-            store.upsert_prices(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first)))
-            done.append(t)
-            if t in board_only:
-                _record_refetch(store, t, day, True, None, log_fn)
-        except Exception as e:  # one of the 16 never raises out of the save (the reviewer)
-            if t in board_only:
-                # Not in the pack, so nothing to hold back and no issue: the board flags the fund basis_stale.
-                why = str(e) if isinstance(e, SourceError) else f"{type(e).__name__}: {e}"
-                log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {why}")
-                _record_refetch(store, t, day, False, f"history not re-fetched after a split or dividend ({why})",
-                                log_fn)
-                continue
-            if not isinstance(e, SourceError):
-                raise
-            held_back[t] = f"history not re-fetched after a split or dividend ({e}); adjusted closes are on the old basis"
-            issues.append(f"{t} held back: history not re-fetched after a split or dividend")
-            log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}")
-    if done:
-        log_fn(f"  re-fetched history after splits or dividends: {', '.join(done)}")
+            acts = eodhd.corporate_actions(s.eodhd_key, day)
+        except SourceError as e:
+            # Adjustment changes past rows only (today's adjusted close equals its close), so nothing in today's
+            # bulk file shows which names went ex-dividend. Splits still meet the suspect-move screen; a dividend
+            # drop stays in the return. The day is saved incomplete and the next schedule entry tries again.
+            acts = {}
+            log_fn(f"  corporate actions: {e} (no split or dividend re-fetch today)")
+            issues.append(f"split and dividend list not fetched ({e}): a name going ex-dividend today has the "
+                          "dividend in its return")
+        hit = set()
+        for df in acts.values():
+            if not df.empty and "code" in df.columns:
+                hit |= set(df["code"]) & set(us)
+        in_uni = meta["in_universe"].fillna(False).astype(bool)
+        # An industry fund whose earlier re-fetch failed is tried again each night until one succeeds (at most 16
+        # calls, normally none); until then the board flags it basis_stale.
+        try:
+            stale = set(store.stale_funds(day)) & board_only
+        except Exception as e:  # noqa: BLE001 - the board's bookkeeping never costs the day
+            stale = set()
+            log_fn(f"  stale industry funds not read: {type(e).__name__}: {e}")
+        done = []
+        for t in sorted(hit | stale):
+            # An industry fund is re-fetched from inception, as it was stored, so its adjusted closes are rebased in full
+            # and no return jumps at a depth boundary (the planner, 2026-12-02).
+            first = INDUSTRY_START if t in board_only else date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
+            try:
+                store.upsert_prices(prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first)))
+                done.append(t)
+                if t in board_only:
+                    _record_refetch(store, t, day, True, None, log_fn)
+            except Exception as e:  # one of the 16 never raises out of the save (the reviewer)
+                if t in board_only:
+                    # Not in the pack, so nothing to hold back and no issue: the board flags the fund basis_stale.
+                    why = str(e) if isinstance(e, SourceError) else f"{type(e).__name__}: {e}"
+                    log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {why}")
+                    _record_refetch(store, t, day, False, f"history not re-fetched after a split or dividend ({why})",
+                                    log_fn)
+                    continue
+                if not isinstance(e, SourceError):
+                    raise
+                held_back[t] = f"history not re-fetched after a split or dividend ({e}); adjusted closes are on the old basis"
+                issues.append(f"{t} held back: history not re-fetched after a split or dividend")
+                log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}")
+        if done:
+            log_fn(f"  re-fetched history after splits or dividends: {', '.join(done)}")
     if held_back:
         log_fn(f"  held back from today's checks: {', '.join(sorted(held_back))}")
 
@@ -1002,9 +1182,16 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
     curve: dict = {}  # where the day's Treasury curve came from, and a note when there was none for the day
     # A missing run-day curve is retried by earlier entries; the final entry and a run for a past day (the next
     # morning's catch-up) take the yields as of the last published day instead (a bond-market holiday).
-    late_ok = final or day < today_et()
-    if not update_day(s, store, day, log_fn, held_back, issues, not_configured, news_provisional=prov, gaps=gaps,
-                      curve=curve, curve_late_ok=late_ok):
+    run_on = today_et()
+    late_ok = final or day < run_on
+    rebased: dict[str, str] = {}   # a run for a past day: names re-based for a later split or dividend
+    try:
+        fetched = update_day(s, store, day, log_fn, held_back, issues, not_configured, news_provisional=prov,
+                             gaps=gaps, curve=curve, curve_late_ok=late_ok, run_day=run_on, rebased=rebased)
+    except PastDayRefused as e:
+        log_fn(str(e))
+        return 1
+    if not fetched:
         if not final:
             log_fn(f"::warning::{day}: a trading day with no closing prices yet; nothing saved. {retry}")
             return 0
@@ -1020,7 +1207,7 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
         panel = store.load_panel(intraday_day=day)
     if prov.get("values"):
         panel = with_provisional_news(panel, prov)
-    res = run_day(panel, day, s, with_relationships=True, held_back=held_back)
+    res = run_day(panel, day, s, with_relationships=True, held_back=held_back, rebased=rebased)
     if prov.get("values"):
         res.news = mark_provisional(res.news, prov)
     attach_alfred(s, res, panel, log_fn)

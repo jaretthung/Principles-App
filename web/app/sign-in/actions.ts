@@ -2,9 +2,10 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient, createStatelessClient } from "@/lib/supabase/server";
-import { googleOrigin, readConfig } from "@/lib/config";
+import { googleOrigin, guestEmail, readConfig } from "@/lib/config";
 import { CALLBACK_PATH, NEXT_COOKIE, safeNext } from "@/lib/auth-shared";
 import { requestCode, verifyCode, INITIAL, type SignInState } from "@/lib/sign-in";
+import { GUEST_MSG, guestSignIn, type GuestState } from "@/lib/guest";
 
 /**
  * The sign-in form's one action. The button pressed says which step:
@@ -25,6 +26,23 @@ export async function signInAction(prev: SignInState, form: FormData): Promise<S
   return requestCode(createStatelessClient(), prev, form);
 }
 
+/**
+ * "Enter as guest". The address is the server's (GUEST_EMAIL), never the
+ * form's, and never a fallback: with no guest account set up, or on fixtures,
+ * nothing is sent to Supabase and the form says guest access is off. A correct password stores
+ * the session in this browser's cookies (the cookie client); after that the
+ * gate decides, as for any account: one not on the invite list goes to
+ * /not-invited.
+ */
+export async function guestAction(prev: GuestState, form: FormData): Promise<GuestState> {
+  const email = guestEmail();
+  if (!email) return { error: GUEST_MSG.off, attempt: prev.attempt + 1 };
+  const result = await guestSignIn(await createClient(), email, prev, form);
+  if (result.ok) redirect(result.next);
+  return result.state;
+}
+
+/** Signs out this browser only: a shared guest account's other browsers stay signed in. */
 export async function signOutAction(): Promise<void> {
   if (readConfig().mode === "supabase") {
     const db = await createClient();

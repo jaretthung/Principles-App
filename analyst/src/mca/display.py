@@ -50,8 +50,8 @@ SHORT = {"SPY": "S&P 500", "QQQ": "Nasdaq 100", "IWM": "Small caps", "RSP": "Equ
 UNITS = {"fund": ("price", "%"), "yield": ("%", "bp"), "curve": ("% points", "bp"), "vix": ("index points", "points"),
          "credit": (None, "percentage points")}
 CREDIT_CONTEXT = "BAMLH0A0HYM2"
-HISTORY_RULE = ("Each release's first print against the naive proxy (the previous first print for a level, the mean "
-                "of the last 3 for a change), sized by the median absolute surprise of the releases before it in "
+HISTORY_RULE = ("Each release's first print against the simple stand-in (the previous first print for a level, the "
+                "mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in "
                 "the trailing 8 years; no size with fewer than 12 earlier surprises.")
 # Keys whose string values are ids the page may print.
 ID_KEYS = ("ticker", "subject", "fund", "benchmark", "driver", "instrument", "series", "event_key")

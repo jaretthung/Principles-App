@@ -502,6 +502,13 @@ from `../fixtures/` after reading it.
    the research step's cited passages. The rendered brief says
    `"version": "brief-draft/4"` and carries `gist` on each source; the page
    reads /3 and /4.
+12. **Re-based names on a run for a past day (H0).** Two reason keys, each
+   present only where it applies; the page prints the stored text and never
+   matches on it. A card's `timing` can be status `unavailable` with
+   `reason_key: "not_timed_rebased"` (its `reason` names the ticker, or
+   "driver X" on an own_way card). A `reactions` row can carry `r_30m: null`
+   with `r_30m_reason_key: "r_30m_rebased"` and `r_30m_reason`. Packs saved
+   on a same-night run never carry either key.
 
 ## Running a day by hand
 
@@ -516,6 +523,17 @@ earlier save measured is kept when the recompute has no bars for it. The last
 schedule entry (00:15 UTC) and a run by hand pass `--final`: an incomplete
 day's last log line then says nothing retries, gives this command, and names
 any reason the earlier entry also saved.
+
+A run for a past day (the date before today in New York) reads the
+provider's split and dividend lists for every trading day from that date to
+today before it writes anything; if one fails, the run exits 1 having
+written nothing, and is run again later. Each name with a split or dividend
+in that span, or whose fetched row has an adjusted close unlike its close,
+has its history re-fetched in full before its closes are written; the log
+says "re-based N by corporate action ...; M more by adjusted close ...". If
+that re-fetch fails, none of the name's rows is written and it is held back.
+A re-based name is not timed and gets no 30-minute event reaction (shape
+change 12). Run missed days oldest first.
 
 ## After migration 20261129000400 is applied
 

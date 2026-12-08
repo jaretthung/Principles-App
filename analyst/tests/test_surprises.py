@@ -64,10 +64,10 @@ def test_the_days_release_is_sized_by_earlier_surprises_only():
     assert got["proxy"] == pytest.approx(round(levels[-2], 4)) and got["surprise"] == pytest.approx(0.5, abs=1e-3)
     assert got["typical"] == pytest.approx(round(typical, 4)) and got["n_history"] == len(past)
     assert got["size"] == pytest.approx(round(0.5 / typical, 2), abs=0.01) and got["released"] == str(DAY.date())
-    assert got["direction"] == "above the proxy"
+    assert got["direction"] == "above the stand-in"
     drop = levels[:-1] + [levels[-2] - 0.5]
     assert sp.score(sp.first_prints(_monthly(drop), "level", pd.Timestamp("2000-01-01")), DAY, "level")[
-        "direction"] == "below the proxy"
+        "direction"] == "below the stand-in"
     # A change release: the mean of the last 3 first prints.
     ch = sp.score(fp, DAY, "change")
     assert ch["proxy"] == pytest.approx(round(float(np.mean(levels[-4:-1])), 4))
@@ -97,7 +97,7 @@ def test_the_section_covers_only_the_days_tracked_releases_and_lists_gaps():
     assert out["missing"] == [{"event_key": "JOBS", "series": "UNRATE", "name": "Unemployment rate", "units": "%",
                                "surprise_units": "% points", "stat": "level", "proxy_rule": "previous first print",
                                "reason": "fetch failed: TimeoutError", "kind": "fetch_failed"}]
-    assert out["proxy_note"] == "naive proxy, not a consensus forecast" and out["note"] is None
+    assert out["proxy_note"] == "simple stand-in, not a consensus forecast" and out["note"] is None
     assert sp.build(DAY, [{"event_key": "FOMC"}], fetch)["note"] == "no tracked release today"
     off = sp.build(DAY, ev, None)
     assert off["items"] == [] and {m["reason"] for m in off["missing"]} == {"not fetched (stored data only)"}

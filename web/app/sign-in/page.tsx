@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { configOrError, googleOrigin, readConfig } from "@/lib/config";
+import { configOrError, googleOrigin, guestEmail, readConfig } from "@/lib/config";
 import { currentReader } from "@/lib/auth";
 import { safeNext } from "@/lib/auth-shared";
 import { SignInForm } from "@/components/SignInForm";
-import { googleAction, signInAction } from "./actions";
+import { googleAction, guestAction, signInAction } from "./actions";
 
 /** The layout shows a configuration error in place of the page; the title says so too. */
 export function generateMetadata(): Metadata {
@@ -41,6 +41,7 @@ export default async function SignInPage({
       signedOut={signed_out === "1"}
       google={googleOrigin() ? googleAction : undefined}
       googleFailed={google === "failed"}
+      guest={guestEmail() ? guestAction : undefined}
     />
   );
 }

@@ -27,7 +27,10 @@ import pandas as pd
 
 from .conditions import as_of, vintages
 
-LABEL = "Release surprises against a naive proxy"
+# The comparison figure's name wherever a page or a model reads it (the planner, 2026-12-03). Never "forecast":
+# brief/consensus.py's expectation words include it, so a writer naming the figure would be refused.
+STAND_IN = "simple stand-in"
+LABEL = f"Release surprises against a {STAND_IN}"
 VERSION = "surprises/2"
 YEARS = 8
 MIN_HISTORY = 12
@@ -35,8 +38,8 @@ TREND_N = 3
 HISTORY_N = 24            # the page's history: the last 24 releases of a series (display.surprise_history)
 FETCH_YEARS = 2 * YEARS   # the history's read, one length for every series: YEARS behind the oldest of the 24 rows
                           # for the slowest tracked series (quarterly: 24 releases span ~6 years), with ~2 to spare
-PROXY_NOTE = "naive proxy, not a consensus forecast"
-RULE = ("First print as published on the release day (ALFRED); proxy: the previous first print for a level, the "
+PROXY_NOTE = f"{STAND_IN}, not a consensus forecast"
+RULE = ("First print as published on the release day (ALFRED); stand-in: the previous first print for a level, the "
         "mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.")
 
 # event_key -> [(series, name, units, stat)]; stat: level, change (in units), mom (% m/m)
@@ -66,7 +69,7 @@ def surprise_units(units: str) -> str:
 # keeps its words: jobs.py matches "fetch failed" for the retry list.
 NOT_FETCHED = "not fetched (stored data only)"
 NO_VINTAGE = "no vintage dated the release day"
-NO_PROXY = "too few earlier prints for the proxy"
+NO_PROXY = "too few earlier prints for the stand-in"
 KINDS = {NOT_FETCHED: "not_fetched", NO_VINTAGE: "no_release_vintage", NO_PROXY: "no_proxy"}
 
 
@@ -143,14 +146,16 @@ def score(fp: pd.DataFrame, day: pd.Timestamp, stat: str) -> dict:
     return {"observed": str(fp["observed"].iloc[i].date()), "released": str(day.date()),
             "first_print": round(first, 4), "previous": round(previous, 4) if previous is not None else None,
             "proxy": round(proxy, 4), "surprise": round(surprise, 4),
-            "direction": ("above the proxy" if surprise > 0 else "below the proxy" if surprise < 0
-                          else "at the proxy"),
+            "direction": ("above the stand-in" if surprise > 0 else "below the stand-in" if surprise < 0
+                          else "at the stand-in"),
             "typical": round(typical, 4) if typical is not None else None,
             "size": round(surprise / typical, 2) if typical else None, "n_history": len(past)}
 
 
-TYPICAL_ZERO = ("most earlier releases came in exactly as expected, so there is no typical surprise to measure this "
-                "one against")
+# Printed as stored beside a release read against the stand-in, so it never says "expected" (the planner, 2026-12-03);
+# days stored before keep "came in exactly as expected".
+TYPICAL_ZERO = ("most earlier releases came in exactly at the stand-in, so there is no typical surprise to measure "
+                "this one against")
 # For a release score did size: unreachable while the board's surprise series and score agree, but a reason is never
 # the bare words "no size" (the reviewer, 2026-12-03).
 SIZED_ELSEWHERE = "the stored first prints and the day's surprise table disagree on whether it has a size"

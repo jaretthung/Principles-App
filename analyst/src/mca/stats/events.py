@@ -132,6 +132,39 @@ def todays_reactions(p: Panel, asof) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+R30_REBASED = "r_30m_rebased"   # the page prints r_30m_reason; it never matches on the text
+
+
+def no_30m(reactions: pd.DataFrame, rebased: dict[str, str]) -> pd.DataFrame:
+    """A run for a past day: a name re-based for a split or dividend dated after the day gets no 30-minute
+    reaction. Its bars and its adjusted prior close may be on two bases (the provider's basis for a past
+    day's 5-minute bars is not documented), so r_30m is empty, with r_30m_reason_key and r_30m_reason on
+    that row only. r_close and r_next_day are adjusted closes on one basis and stay."""
+    if reactions.empty or not rebased or "ticker" not in reactions.columns:
+        return reactions
+    hit = reactions["ticker"].isin(list(rebased))
+    if not hit.any():
+        return reactions
+    out = reactions.copy()
+    out.loc[hit, "r_30m"] = np.nan
+    out["r_30m_reason_key"] = None
+    out["r_30m_reason"] = None
+    for i in out.index[hit]:
+        t = out.at[i, "ticker"]
+        out.at[i, "r_30m_reason_key"] = R30_REBASED
+        out.at[i, "r_30m_reason"] = (f"{t}: no 30-minute reaction on a run for a past day: a split or dividend "
+                                     "dated after the day was found, so the bars and the prior close may be on "
+                                     "different bases")
+    return out
+
+
+def record(r: dict) -> dict:
+    """A reactions row for the pack: the r_30m reason keys only on the rows they apply to (no_30m)."""
+    if "r_30m_reason_key" not in r or isinstance(r.get("r_30m_reason_key"), str):
+        return r
+    return {k: v for k, v in r.items() if k not in ("r_30m_reason_key", "r_30m_reason")}
+
+
 def reaction_table(reactions: pd.DataFrame, events: pd.DataFrame, window: str = "r_close") -> pd.DataFrame:
     """The reference book: typical response per event type and surprise direction.
 

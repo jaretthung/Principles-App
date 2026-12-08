@@ -1,6 +1,7 @@
 """The jobs end to end, with every provider replaced by synthetic answers."""
 
 import json
+import re
 from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
@@ -331,6 +332,8 @@ def test_an_incomplete_save_goes_red_and_the_next_entry_recomputes_it(tmp_path, 
     jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
     day = panel.dates[-4].date()
     monkeypatch.setattr(jobs.clock, "is_trading_day", lambda d: True)
+    # A same-night run: on a run for a past day a failed list refuses the run (test_rebase_past_day.py).
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
     ok_actions = eodhd.corporate_actions
     monkeypatch.setattr(eodhd, "corporate_actions",
                         lambda *a, **k: (_ for _ in ()).throw(SourceError("EODHD: 503")))
@@ -903,6 +906,147 @@ def test_a_rebuild_that_would_unflag_too_many_is_refused(tmp_path, fake_sources,
         jobs.save_instruments(store, meta, logged.append)
     assert "refused" in logged[-1] and "GONE0" in logged[-1] and "Nothing written" in logged[-1]
     pd.testing.assert_frame_equal(store.instruments(), before)      # nothing written
+    logged = []
+    with pytest.raises(jobs.MembershipError):
+        jobs.preview_instruments(store, meta, logged.append)             # the dry run refuses the same way
+    assert "refused" in logged[-1] and "dry run" not in " ".join(logged)
+    pd.testing.assert_frame_equal(store.instruments(), before)
+
+
+def _flag_lines(log: list[str]) -> list[str]:
+    return [m for m in log if "S&P 500 members" in m]
+
+
+def test_a_sectors_dry_run_writes_nothing_and_shows_what_the_rebuild_then_writes(tmp_path, fake_sources, monkeypatch):
+    """`mca sectors --dry-run`. fake_sources stands in for the fetched member list and SPY weights (no web);
+    MEMBERS_MIN is lowered because the synthetic list is short. The dry run leaves the stored table byte-identical,
+    logs the same flag lines the write then logs, and names every sector or industry change and the weights; after
+    the write, a second dry run finds nothing left to change, so what it reports is what the upsert does."""
+    monkeypatch.setattr(jobs, "MEMBERS_MIN", 1)
+    store = CacheStore(tmp_path / "cache")
+    meta = jobs.build_instruments(lambda *_: None)
+    members = meta.index[meta["is_sp500"].fillna(False).astype(bool)]
+    moved, joined = members[0], members[1]
+    jobs.save_instruments(store, meta.drop(index=joined), lambda *_: None)
+    _extra(store, True)                                                         # a member that has left
+    store.upsert_instruments(meta.loc[[moved]].assign(sector="Utilities", index_weight=0.5))
+    path = tmp_path / "cache" / "instruments.parquet"
+    before = path.read_bytes()
+
+    dry = []
+    out = jobs.preview_instruments(store, meta, dry.append)
+    assert path.read_bytes() == before
+    assert out["off"] == ["OLDCO"] and out["on"] == [joined] and out["added"] == [joined]
+    assert out["reclassified"] == [(moved, "sector", "Utilities", meta.at[moved, "sector"])]
+    assert f"  {moved} sector: Utilities -> {meta.at[moved, 'sector']}" in dry
+    assert out["weights_changed"] == 1
+    assert f"    {moved}: 50.0000% -> {meta.at[moved, 'index_weight']:.4%}" in dry
+    assert dry[-1] == "dry run: nothing written"
+
+    wrote = []
+    jobs.save_instruments(store, meta, wrote.append)
+    assert _flag_lines(wrote) == _flag_lines(dry) and _flag_lines(dry)
+    again = []
+    out = jobs.preview_instruments(store, meta, again.append)
+    assert (out["off"], out["on"], out["reclassified"], out["weights_changed"], out["added"]) == ([], [], [], 0, [])
+    assert "  no stored sector or industry would change" in again
+
+
+def test_the_sectors_task_dry_run_writes_nothing_and_the_chance_task_is_offered(tmp_path, fake_sources, monkeypatch,
+                                                                              capsys):
+    """`mca sectors --dry-run` through the command line. The patched cli._store stands in for the database
+    connection (a CacheStore); fake_sources for the fetched member list. Manual tasks offers both commands."""
+    from pathlib import Path
+
+    from mca import cli
+
+    monkeypatch.setattr(jobs, "MEMBERS_MIN", 1)
+    store = CacheStore(tmp_path / "cache")
+    _extra(store, True)
+    before = (tmp_path / "cache" / "instruments.parquet").read_bytes()
+    monkeypatch.setattr(cli, "_store", lambda settings: store)
+    assert cli.main(["sectors", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "unflagged: OLDCO" in out and out.rstrip().endswith("dry run: nothing written")
+    assert (tmp_path / "cache" / "instruments.parquet").read_bytes() == before
+    wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text()
+    opts = [o.strip() for o in re.search(r"options: \[([^\]]*)\]", wf).group(1).split(",")]
+    assert "chance" in opts and "sectors" in opts
+    assert "for sectors '--dry-run'" in wf and "for chance '2026-12-01 2026-12-02'" in wf
+
+
+def test_chance_prints_the_stored_packs_lines_as_the_nights_report_did(tmp_path, fake_sources, panel, monkeypatch,
+                                                                     capsys):
+    """`mca chance D...`: a day saved by the daily run, read back from the store. The patched cli._store stands in
+    for the database connection only (the same CacheStore the run saved to). The header and the CHECKS RUN table
+    are the night's report lines, verbatim; a date with no pack says so and exits 1; nothing is written."""
+    from mca import cli
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    reports = tmp_path / "reports"
+    assert jobs.run_daily(s, store, day, reports, log_fn=lambda *_: None) == 0
+    night = (reports / f"{day}.txt").read_text().splitlines()
+    files = {f: f.read_bytes() for f in (tmp_path / "cache").rglob("*") if f.is_file()}
+    monkeypatch.setattr(cli, "_store", lambda settings: store)
+    capsys.readouterr()
+
+    assert cli.main(["chance", str(day)]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "" and out[1] == f"=== {day}"
+    i = night.index("CHECKS RUN")
+    assert out[2] == next(ln for ln in night if " expected by chance (" in ln)
+    assert out[3:] == night[i:i + len(out) - 3] and len(out) - 3 == len(night) - i
+    pack = store.load_pack(day)
+    assert len(out) - 6 == len(pack["chance"]["by_check"])   # blank, date, header, title, column row, rule; a row a check
+
+    absent = panel.dates[-2].date()
+    assert cli.main(["chance", str(day), str(absent)]) == 1
+    assert f"=== {absent}: no stored data pack" in capsys.readouterr().out
+    assert {f: f.read_bytes() for f in (tmp_path / "cache").rglob("*") if f.is_file()} == files
+
+
+def test_chance_recompute_counts_the_tests_that_cannot_flag_and_writes_nothing(tmp_path, fake_sources, panel,
+                                                                                monkeypatch, capsys):
+    """`mca chance D --recompute`, end to end on a day the daily run saved. The patched cli._store stands in for
+    the database connection only. Unchanged store: the recomputed totals equal the stored ones. Then a universe
+    name with 100 sessions of history is stored (scored, but under the 500 a percentile needs): the recomputed count
+    gains its tests, all of them unable to flag, and the stored line stays as saved. Nothing is written."""
+    from mca import cli
+    from mca.store import PRICE_COLS
+
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
+    ch = store.load_pack(day)["chance"]
+    monkeypatch.setattr(cli, "_store", lambda settings: store)
+    stored = f"stored: {ch['flags']} flags, {ch['expected']:.1f} expected ({ch['tests']} tests)."
+
+    def recompute():
+        files = {f: f.read_bytes() for f in (tmp_path / "cache").rglob("*") if f.is_file()}
+        capsys.readouterr()
+        assert cli.main(["chance", str(day), "--recompute"]) == 0
+        out = capsys.readouterr().out
+        assert {f: f.read_bytes() for f in (tmp_path / "cache").rglob("*") if f.is_file()} == files
+        return next(ln for ln in out.splitlines() if ln.startswith("RECOMPUTED ON TODAY'S STORE: "))
+
+    line = recompute()
+    assert line.startswith(f"RECOMPUTED ON TODAY'S STORE: {ch['flags']} flags, {ch['expected']:.1f} expected "
+                           f"({ch['tests']} tests); {stored}")
+    assert line.endswith("Tests that cannot flag (short history): 0, adding 0.0 to the expected count.")
+
+    src = panel.meta.index[panel.meta["asset_class"] == "stock"][0]
+    rows = store.price_rows([src], "1900-01-01", str(day))
+    assert len(rows) > 100
+    rows = rows.sort_values("date").tail(100).assign(ticker="NEWCO")[[c for c in PRICE_COLS if c in rows.columns]]
+    store.upsert_prices(rows)
+    store.upsert_instruments(pd.DataFrame({"name": ["New Co"], "asset_class": ["stock"], "sector": ["Industrials"],
+                                           "is_sp500": [True], "in_universe": [True], "exchange": ["US"]},
+                                          index=["NEWCO"]))     # the checks score universe names only
+    line = recompute()
+    n = int(re.search(r"cannot flag \(short history\): (\d+)", line).group(1))
+    tests = int(re.search(r"expected \((\d+) tests\); stored", line).group(1))
+    assert n > 0 and tests == ch["tests"] + n and stored in line
 
 
 class _Status:

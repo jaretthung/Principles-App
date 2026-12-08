@@ -311,3 +311,23 @@ def test_calls_are_paced(monkeypatch):
     eb.run(["A", "B", "C"], None, lambda t: earnhist.av_rows({}, t), "2026-10-27", today="2026-12-01", pause=1.2)
     assert slept == [1.2, 1.2]                          # between calls, not before the first
     assert eb.PAUSE >= 1
+
+
+def _av_quarter(end: str, reported: str) -> dict:
+    return {"fiscalDateEnding": end, "reportedDate": reported, "reportedEPS": "1.0", "estimatedEPS": "0.9",
+            "reportTime": "post-market"}
+
+
+def test_a_report_dated_on_its_quarter_end_is_counted_and_never_added():
+    """The planner (2026-12-03): a calendar-quarter name's row dated on or before the quarter end it reports is
+    "date not confirmed": counted per name under unconfirmed_date_rows, never written. A name with a mid-month end
+    among its stored rows (a 52/53-week filer) keeps the same shape of row."""
+    data = {"quarterlyEarnings": [_av_quarter("2024-03-31", "2024-03-31"), _av_quarter("2023-12-31", "2024-02-24")]}
+    stored = pd.DataFrame([{"event_key": "EARNINGS:WKS", "name": "WKS earnings (quarter ended 2023-05-14)",
+                            "date": pd.Timestamp("2023-05-25"), "source": "finnhub"}])
+    add, res = eb.run(["CAL", "WKS"], stored, lambda t: earnhist.av_rows(data, t, "2026-12-01"), "2026-12-01")
+    assert res["unconfirmed_date_rows"] == {"CAL": 1}
+    assert res["names"]["CAL"]["reports"] == 1 and res["names"]["CAL"]["first"] == "2024-02-24"
+    assert res["names"]["WKS"]["reports"] == 2
+    assert not ((add["ticker"] == "CAL") & (add["date"] == pd.Timestamp("2024-03-31"))).any()
+    assert eb.run(["TXN"], None, lambda t: _rows(t), "2026-12-01")[1]["unconfirmed_date_rows"] == {}
