@@ -52,6 +52,21 @@ test("a day with a release, its market panel open, reads each board once", async
   expect(after.industry_board - before.industry_board, "industry_board reads").toBe(1);
 });
 
+test("a plain day page (no panel open) reads the industries board once, for the Markets today links", async ({ page }) => {
+  const url = "/days/2024-12-03";
+  await signIn(page, url);
+  await expect(page.getByTestId("market-strip")).toBeVisible();
+  const token = await accessToken(page);
+
+  const before = await reads(page, token);
+  const res = await page.request.get(url);
+  expect(res.ok()).toBe(true);
+  const after = await reads(page, token);
+  // Before the strip's links this view read no industries board; now once, the same read the fund links share.
+  expect(after.industry_board - before.industry_board, "industry_board reads").toBe(1);
+  expect(after.library_board - before.library_board, "library_board reads").toBe(1);
+});
+
 test("live, each page shows the board that matches its brief, through the pair filter", async ({ page }) => {
   await signIn(page, "/principles");
   await expect(page.getByTestId("library-reading")).toBeVisible();

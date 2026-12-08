@@ -391,6 +391,13 @@ h2[id], h3[id], article.card, details.ctx, #chance, #brief { scroll-margin-top: 
 .mstrip__row[data-tone="up"] { --mark: var(--up); }
 .mstrip__row[data-tone="down"] { --mark: var(--down); }
 .mstrip__row[data-stale] { color: var(--ink-2); }
+/* A row that opens a driver's view: its name is the link, stretched over the row; the ring is drawn round the row. */
+.mstrip__row[data-linked] { position: relative; }
+.mstrip__row[data-linked]:hover { background: var(--surface); }
+.mstrip__link { color: var(--accent); }
+.mstrip__link::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.mstrip__link:focus-visible { outline: none; }
+.mstrip__row:has(.mstrip__link:focus-visible) { outline: 3px solid var(--accent); outline-offset: -3px; }
 .mstrip__name { grid-area: name; font-size: var(--step--1); font-weight: 600; line-height: 1.25; padding-top: var(--space-1); }
 /* On a phone the level goes (the row's sentence still says it), so each row is one line unless it earned a badge
    or its value is from an earlier day, which always shows. */

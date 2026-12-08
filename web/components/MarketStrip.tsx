@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Z_DRAWN, stripNote, type StripRow } from "@/lib/market-strip";
 import { Term } from "@/components/Term";
 
@@ -35,9 +36,11 @@ function Track({ row }: { row: StripRow }) {
 /**
  * "Markets today": twelve fixed markets on one shared axis of how unusual the day's change was. Comparing the
  * marks by position on one axis is the point, so the axis is aligned across every row of a block. Facts only:
- * never held back in practice mode, and the same without JavaScript (it is server-rendered SVG).
+ * never held back in practice mode, and the same without JavaScript (it is server-rendered SVG). `links`: a row id
+ * to the page its row opens (a driver's view on /industries); a row with one is a link as a whole (its name the link,
+ * stretched over the row), any other row is not.
  */
-export function MarketStrip({ rows }: { rows: StripRow[] }) {
+export function MarketStrip({ rows, links }: { rows: StripRow[]; links?: ReadonlyMap<string, string> }) {
   const note = stripNote(rows);
   return (
     <section className="mstrip" aria-labelledby="mstrip-title" data-testid="market-strip">
@@ -50,9 +53,18 @@ export function MarketStrip({ rows }: { rows: StripRow[] }) {
       <ol className="mstrip__rows" style={{ "--rows": Math.ceil(rows.length / 2) } as React.CSSProperties}>
         {rows.map((r) => (
           <li key={r.id} className="mstrip__row" data-id={r.id} data-tone={r.tone} data-stale={r.stale ? "" : undefined}
-            data-missing={r.missing ? "" : undefined} data-testid="strip-row">
-            <span className="visually-hidden">{r.sentence}</span>
-            <span className="mstrip__name" aria-hidden="true">{r.short}</span>
+            data-missing={r.missing ? "" : undefined} data-linked={links?.get(r.id) ? "" : undefined} data-testid="strip-row">
+            {links?.get(r.id) ? (
+              <Link href={links.get(r.id)!} className="mstrip__name mstrip__link" data-testid="strip-link">
+                <span className="visually-hidden">{r.sentence} Industries, by this driver.</span>
+                <span aria-hidden="true">{r.short}</span>
+              </Link>
+            ) : (
+              <>
+                <span className="visually-hidden">{r.sentence}</span>
+                <span className="mstrip__name" aria-hidden="true">{r.short}</span>
+              </>
+            )}
             {r.missing ? (
               <span className="mstrip__missing" aria-hidden="true" data-testid="strip-missing">{r.missing}</span>
             ) : (

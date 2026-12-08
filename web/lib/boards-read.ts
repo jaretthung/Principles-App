@@ -31,7 +31,7 @@ import { releaseLinksView, type ReleaseLinksView } from "./release-links";
 import {
   BOARD_COLUMNS, LIBRARY_VERSION_COLUMNS, libraryBoardProblem, pickBoard, versionOk, type BoardRow, type LibraryBoard, type LibraryVersion,
 } from "./library";
-import { industryBoardProblem, type IndustryBoard } from "./industries";
+import { industryBoardProblem, stripDrivers, type Driver, type IndustryBoard } from "./industries";
 
 export const BOARD_SELECT = BOARD_COLUMNS.join(",");
 export const LIBRARY_VERSION_SELECT = LIBRARY_VERSION_COLUMNS.join(",");
@@ -282,6 +282,15 @@ export async function readIndustries(): Promise<Read<BoardRow<IndustryBoard>>> {
 export const industryTickers = cache(async (): Promise<ReadonlySet<string>> => {
   const r = await readIndustries();
   return new Set(r.state === "ok" ? r.value.board.funds.map((f) => f.ticker) : []);
+});
+
+/**
+ * Which driver each Markets today row shows (lib/industries.ts stripDrivers), from tonight's industries board; none
+ * when the board is unread, missing or has no By driver view. The same once-per-request read as the tickers above.
+ */
+export const industryDrivers = cache(async (): Promise<ReadonlyMap<string, Driver>> => {
+  const r = await readIndustries();
+  return r.state === "ok" ? stripDrivers(r.value.board) : new Map();
 });
 
 /**
