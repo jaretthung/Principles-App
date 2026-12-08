@@ -2584,3 +2584,84 @@ summary { min-height: 24px; }
 .search__link { display: block; padding-block: var(--space-1); font-weight: 600; }
 .search__context { display: block; font-size: var(--step--1); color: var(--ink-2); }
 .search__group > .quiet-line { margin-top: var(--space-2); }
+
+/* ---------- Morning briefing ---------- */
+/* One column of reading: the date as the masthead, the opener as a lede, then the stories, each a headline with what
+   happened and why. Quiet rules between stories; the tag is the one touch of colour. */
+.morning { max-width: var(--prose); }
+.morning > * + * { margin-top: var(--space-6); }
+.morning__mast { border-bottom: 2px solid var(--ink); padding-bottom: var(--space-3); }
+.morning__title { font-size: var(--step-1); font-weight: 650; color: var(--ink-2); margin: 0; }
+.morning__date { font-size: var(--text-display); font-weight: 700; line-height: 1.1; margin: var(--space-1) 0 0; letter-spacing: -0.01em; }
+.morning__meta { margin: var(--space-2) 0 0; font-size: var(--step--1); color: var(--ink-2); }
+/* Practice mode is on: the page is open to every reader, with this one quiet line (CSS only, no script needed). */
+.morning__practice { display: none; margin: var(--space-2) 0 0; font-size: var(--step--1); color: var(--ink-2); }
+html[data-hide-why] .morning__practice { display: block; }
+.morning__lede p { font-size: var(--step-1); line-height: 1.5; margin: 0; }
+.morning__lede p + p { margin-top: var(--space-3); }
+.morning__section > h2 { font-size: var(--step-2); margin: 0 0 var(--space-3); }
+.morning__section p { line-height: 1.6; max-width: var(--prose); }
+
+.mstory { padding-block: var(--space-5); border-top: 1px solid var(--rule); scroll-margin-top: var(--space-4); }
+.mstory:last-child { padding-bottom: 0; }
+.mstory > * { margin: 0; }
+.mstory > * + * { margin-top: var(--space-2); }
+.mstory__tag { font-size: var(--step--1); font-weight: 650; color: var(--accent); }
+.mstory__head { font-size: var(--step-1); line-height: 1.3; margin-top: var(--space-1); }
+.mstory .mstory__part { font-size: var(--step--1); font-weight: 650; color: var(--ink-2); margin-top: var(--space-4); }
+.mstory__part-inline { font-weight: 650; color: var(--ink-2); }
+.mstory__unexplained { color: var(--ink-2); }
+/* The writer's reading is inference, not report: set apart by a rule at its side, under its own label. */
+.mstory__reading { border-left: 3px solid var(--rule-strong); padding-left: var(--space-3); }
+.mstory__reading > * { margin: 0; }
+.mstory__reading > * + * { margin-top: var(--space-2); }
+.mstory__reading-label { font-size: var(--step--1); font-weight: 650; color: var(--ink-2); }
+.mstory__chain { margin-top: var(--space-3); }
+.mstory__channel { margin: var(--space-2) 0 0; }
+.mstory__principles ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); }
+.mstory__principles li + li { margin-top: var(--space-1); }
+.mstory__watch { margin-top: var(--space-3); }
+
+/* The chain from cause to prices: a sequence, so an ordered list, one step after another with an arrow between. */
+.chain { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); font-size: var(--step--1); }
+.chain__step { background: var(--cell); border-radius: 4px; padding: 0.125rem var(--space-2); }
+/* The arrow is drawing only: its alternative text is empty, so a screen reader hears the list's steps alone. */
+.chain__step + .chain__step::before { content: "→"; content: "→" / ""; color: var(--ink-2); margin-right: var(--space-2); }
+.chain__what { color: var(--ink-2); }
+
+.mbrief { margin: 0; padding-left: var(--space-5); }
+.mbrief > li + li { margin-top: var(--space-3); }
+.mbrief p { margin: 0; }
+
+.magenda { list-style: none; margin: 0; padding: 0; }
+.magenda__item { display: grid; grid-template-columns: 7.5rem 1fr; gap: var(--space-3); padding-block: var(--space-2); border-top: 1px solid var(--rule); scroll-margin-top: var(--space-4); }
+.magenda__item:last-child { border-bottom: 1px solid var(--rule); }
+.magenda__item:target { background: var(--notice); }
+.magenda__time { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.magenda__name { font-weight: 600; }
+.magenda__later { font-size: var(--step-0); margin: var(--space-5) 0 var(--space-2); }
+@media (max-width: 30rem) {
+  .magenda__item { grid-template-columns: 1fr; gap: 0; }
+}
+
+.msources { margin: 0; padding-left: var(--space-5); font-size: var(--step--1); }
+.msources > li { scroll-margin-top: var(--space-4); }
+.msources > li + li { margin-top: var(--space-3); }
+.msources > li:target { background: var(--notice); }
+.msources__pub { font-weight: 600; }
+.msources__when { color: var(--ink-2); }
+.msources__gist { margin: var(--space-1) 0 0; color: var(--ink-2); }
+
+.morning__pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); border-top: 1px solid var(--rule); padding-top: var(--space-4); }
+.morning__pager a { min-height: 44px; display: inline-flex; align-items: center; }
+.morning__pager a[rel="next"] { margin-left: auto; }
+
+/* The front door's line about the newest briefing: the opener, or with practice mode on, only that it is ready. */
+.mteaser { border-left: 4px solid var(--accent); background: var(--surface); padding: var(--space-3) var(--space-4); max-width: var(--prose); }
+.mteaser > p { margin: 0; }
+.mteaser > p + p { margin-top: var(--space-2); }
+.mteaser__ready { display: none; }
+html[data-hide-why] .mteaser__ready { display: block; }
+html[data-hide-why] .mteaser__opener { display: none; }
+.mteaser__opener { line-height: 1.55; }
+.mteaser__go a { font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
