@@ -78,3 +78,24 @@ test("live, each page shows the board that matches its brief, through the pair f
   await expect(page.getByTestId("industries-unavailable")).toHaveCount(0);
   await expect(page.getByTestId("industries-no-match")).toHaveCount(0);
 });
+
+test("search reads nothing for an empty query, and each board once for a query (once per settled query)", async ({ page }) => {
+  await signIn(page, "/search");
+  await expect(page.getByTestId("search-input")).toBeVisible();
+  const token = await accessToken(page);
+
+  let before = await reads(page, token);
+  let res = await page.request.get("/search");
+  expect(res.ok()).toBe(true);
+  let after = await reads(page, token);
+  expect(after.industry_board - before.industry_board, "industry_board reads, empty query").toBe(0);
+  expect(after.library_board - before.library_board, "library_board reads, empty query").toBe(0);
+
+  before = await reads(page, token);
+  res = await page.request.get("/search?q=dec");
+  expect(res.ok()).toBe(true);
+  expect(await res.text()).toContain('data-testid="search-results"');
+  after = await reads(page, token);
+  expect(after.industry_board - before.industry_board, "industry_board reads, a query").toBe(1);
+  expect(after.library_board - before.library_board, "library_board reads, a query").toBe(1);
+});

@@ -11,6 +11,7 @@ import { HIDE_WHY_SCRIPT } from "@/lib/hide-why";
 import { TERM_FALLBACK_SCRIPT } from "@/lib/glossary";
 import { RevealMarks } from "@/components/WhyGate";
 import { AccountLine } from "@/components/AccountLine";
+import { SearchLink } from "@/components/SearchLink";
 
 export const metadata: Metadata = {
   title: { default: "Market Close Analyst", template: "%s | Market Close Analyst" },
@@ -53,6 +54,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <div className="site-header__inner">
             <Link className="site-name" href="/">Market Close Analyst</Link>
             {showBoards && <SiteNav showCalls={showCalls} />}
+            {/* Search finds days, principles and funds: for the readers the pages above are for. */}
+            {showBoards && <SearchLink />}
             {user && <AccountLine user={user} signOut={signOutAction} />}
           </div>
           {mode === "fixtures" && (

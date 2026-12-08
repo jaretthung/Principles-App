@@ -79,6 +79,11 @@ test("a guest signs in, lands on the days, and the header says Guest, never the 
   await expect(page.getByTestId("guest-badge")).toHaveText("Guest");
   await expect(page.getByTestId("reader-badge")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Your calls" })).toHaveCount(0);
+  // The header holds the name, Search and the account at every width: never past the screen (on a phone the account
+  // line may take a row of its own).
+  await expect(page.getByTestId("search-link")).toBeVisible();
+  const header = await page.locator(".site-header__inner").evaluate((h) => ({ sw: h.scrollWidth, cw: h.clientWidth }));
+  expect(header.sw).toBeLessThanOrEqual(header.cw);
   await expectNoGuestAddress(page);
   await expectNoSidewaysScroll(page);
   await expectNoA11yViolations(page);
