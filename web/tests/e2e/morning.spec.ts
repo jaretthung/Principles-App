@@ -131,7 +131,7 @@ test("a story's watch goes to its line in the calendar; the principle and the da
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tuesday, December 3, 2024");
 });
 
-test("the calendar: today's items by their New York time, the expectation as stored, the days after", async ({ page }) => {
+test("the calendar: today's items by their New York time, the expectation as code wrote it, the days after", async ({ page }) => {
   await page.goto("/morning");
   await expect(page.getByRole("heading", { level: 2, name: "On today’s calendar" })).toBeVisible();
   const items = page.getByTestId("morning-agenda-item");
@@ -141,8 +141,10 @@ test("the calendar: today's items by their New York time, the expectation as sto
   const crm = raw.find((i) => i.expectation)!;
   const exp = crm.expectation as Raw;
   await expect(page.locator(`[data-key="${String(crm.key)}"]`)).toContainText(
-    `${stored(exp.basis_label, "basis_label")}: ${String(exp.value)} (${stored(exp.unit, "unit")})`,
+    `${stored(exp.basis_label, "basis_label")}: ${stored(exp.text, "expectation.text")}`,
   );
+  // The number and its unit are never printed: only the text code wrote.
+  await expect(page.locator(`[data-key="${String(crm.key)}"]`)).not.toContainText(stored(exp.unit, "unit"));
   for (const n of (MODEL.agenda as Raw).next as Raw[]) await expect(page.locator(".magenda--next")).toContainText(stored(n.text, "next.text"));
 });
 

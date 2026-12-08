@@ -119,8 +119,7 @@ function AgendaRow({ it, eventDay }: { it: AgendaItem; eventDay: EventDay }) {
         {when && timing && <span className="magenda__note">, {timing}</span>}
         {it.expectation && (
           <span className="magenda__expect">
-            . {it.expectation.basis_label}: <span className="seg-value">{it.expectation.value}</span>
-            {it.expectation.unit && <> ({it.expectation.unit})</>}
+            . {it.expectation.basis_label}: <span className="seg-value">{it.expectation.text}</span>
           </span>
         )}
         {eventDay.has(it.key) && <> <Link className="magenda__event" href={eventDay.href(it.key)}>How it came out</Link></>}

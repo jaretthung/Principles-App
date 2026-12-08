@@ -48,8 +48,8 @@ export interface Story {
   watch: { key: string; label: string; time_et: string | null } | null;
 }
 
-/** A figure as stored (the provider's, never computed here), its unit and the words for where it comes from. */
-export interface Expectation { value: string; unit: string | null; basis: string; basis_label: string }
+/** The expected figure as code wrote it for display ("$2.44"), and whose figure it is. The page prints only these. */
+export interface Expectation { text: string; basis_label: string }
 
 export interface AgendaItem {
   key: string;
@@ -167,11 +167,10 @@ function agendaItem(v: unknown, i: number): AgendaItem {
   const key = str(r.key), name = str(r.name);
   if (!key || !name) doubt(`agenda.items[${i}] has no key or name`);
   const e = r.expectation === null || r.expectation === undefined ? null : record(r.expectation);
-  // The value as stored: a number is printed as its own digits, never rounded or reformatted here.
-  const value = e ? (typeof e.value === "number" && Number.isFinite(e.value) ? String(e.value) : str(e.value)) : null;
-  const expectation = e && value !== null && e.basis !== "none" && str(e.basis_label)
-    ? { value, unit: str(e.unit), basis: str(e.basis) ?? "", basis_label: str(e.basis_label)! }
-    : null;
+  // Only the stored display text and its label are printed; the page formats no number. No text, no label,
+  // or a basis of "none": no expectation line, and the item still shows.
+  const text = e ? str(e.text) : null, basis_label = e ? str(e.basis_label) : null;
+  const expectation = e && text && basis_label && e.basis !== "none" ? { text, basis_label } : null;
   return {
     key: key!, name: name!, time_et: str(r.time_et), kind: str(r.kind) ?? "other",
     earnings_timing: str(r.earnings_timing), expectation,

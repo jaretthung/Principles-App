@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "@/fixtures/morning-briefs.json";
 import { MORNING_VERSION, openerText, publishedText, readEdition, type Edition } from "@/lib/morning";
+import { dollars, withUnits } from "@/lib/events";
 import { stored } from "../stored";
 
 type Raw = Record<string, unknown>;
@@ -41,10 +42,11 @@ describe("the fixture's three editions all read", () => {
     const s2 = e.stories.find((s) => s.key === "s2")!;
     expect(s2.why_state).toBe("unexplained");
     expect(s2.unexplained_text).toBe(stored((byDate(MODEL).stories as Raw[])[1]!.unexplained_text, "s2.unexplained_text"));
-    // The expectation's figure as stored, its own digits; the timing's stored words.
+    // The expectation's display text and label as stored; the timing's stored words.
     const rawCrm = ((byDate(MODEL).agenda as Raw).items as Raw[]).find((i) => i.expectation)!;
     const crm = e.agenda.items.find((i) => i.key === rawCrm.key)!;
-    expect(crm.expectation?.value).toBe(String((rawCrm.expectation as Raw).value));
+    const rawExp = rawCrm.expectation as Raw;
+    expect(crm.expectation).toEqual({ text: stored(rawExp.text, "expectation.text"), basis_label: stored(rawExp.basis_label, "basis_label") });
     expect(crm.earnings_timing).toBe(stored(rawCrm.earnings_timing, "earnings_timing"));
   });
 
@@ -109,6 +111,63 @@ describe("an edition fails closed", () => {
 
   it("never prints what the checks removed", () => {
     expect(JSON.stringify(ok(byDate(MODEL)))).not.toContain("removed");
+  });
+});
+
+describe("an agenda item's expectation", () => {
+  const item = (exp: Raw | null) => {
+    const a = byDate(MODEL);
+    const items = (a.agenda as Raw).items as Raw[];
+    const i = items.findIndex((x) => x.expectation);
+    items[i] = { ...items[i]!, expectation: exp };
+    return ok(a).agenda.items[i]!.expectation;
+  };
+  const crm = () => (((byDate(MODEL).agenda as Raw).items as Raw[]).find((x) => x.expectation)!.expectation as Raw);
+
+  it("prints nothing without its display text, without its label, or with no basis; the item still reads", () => {
+    expect(item({ ...crm(), text: null })).toBeNull();
+    expect(item({ ...crm(), basis_label: null })).toBeNull();
+    expect(item({ ...crm(), basis: "none" })).toBeNull();
+    expect(item(null)).toBeNull();
+  });
+
+  it("never prints the number or its unit, only the text code wrote", () => {
+    expect(Object.keys(item(crm())!)).toEqual(["text", "basis_label"]);
+  });
+});
+
+/**
+ * Drift guard (planner, 12-08). The analyst writes expectation.text with a Python port of this app's own formatters.
+ * The page prints the stored text and formats nothing, but if the two formatters ever part ways, the briefing and the
+ * day page would show one figure two ways. This test only uses the formatter; it is not page logic.
+ */
+describe("the stored expectation text matches this app's formatter", () => {
+  const format = (value: number, unit: string | null): string => {
+    if (unit && /^EPS\b/.test(unit)) return dollars(value);
+    if (unit === null || unit === "%" || unit === "thousands") return withUnits(value, unit);
+    throw new Error(`no formatter known for the unit "${unit}": ask build which one its port uses`);
+  };
+  const withValue = editions.flatMap((e) =>
+    (((e.agenda as Raw | null)?.items as Raw[] | undefined) ?? [])
+      .filter((i) => i.expectation && (i.expectation as Raw).value !== null && (i.expectation as Raw).value !== undefined)
+      .map((i) => ({ date: String(e.date), key: String(i.key), exp: i.expectation as Raw })));
+
+  it("the fixture has items with a value to check", () => {
+    expect(withValue.length).toBeGreaterThan(0);
+  });
+
+  it.each(withValue.map((w) => [`${w.date} ${w.key}`, w] as const))("%s", (_name, { exp }) => {
+    expect(typeof exp.value).toBe("number");
+    expect(exp.text).toBe(format(exp.value as number, (exp.unit as string | null) ?? null));
+  });
+
+  it("text is null exactly when value is", () => {
+    for (const e of editions) {
+      for (const i of (((e.agenda as Raw | null)?.items as Raw[] | undefined) ?? [])) {
+        const x = i.expectation as Raw | null | undefined;
+        if (x) expect(x.text === null || x.text === undefined, String(i.key)).toBe(x.value === null || x.value === undefined);
+      }
+    }
   });
 });
 
