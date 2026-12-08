@@ -94,7 +94,7 @@ describe("events today: the band", () => {
   it("lists each event with the pack's label and what came out, opening its panel", () => {
     expect(html.match(/data-testid="event-row"/g)).toHaveLength(section.items.length);
     const t = text(html);
-    expect(t).toContain("Above the proxy : Core CPI, m/m: 0.39% (previous 0.2%, revised to 0.26%) (naive proxy, not a consensus forecast)");
+    expect(t).toContain("Above the stand-in : Core CPI, m/m: 0.39% (previous 0.2%, revised to 0.26%) (simple stand-in, not a consensus forecast)");
     expect(t).toContain("Mixed : Payrolls, monthly change: 260 thousand");
     // The compact band (the planner, 2026-12-03): the estimate's value is in the panel, not on the row.
     expect(t).toContain("Beat Finnhub's estimate : EPS $2.10");
@@ -125,9 +125,9 @@ describe("events today: the panel", () => {
   it("CPI: the numbers as first printed, read against the proxy, each step with its move, the caveat", () => {
     const html = render(item("cpi"));
     const t = text(html);
-    expect(t).toContain("Read against 0.2% (mean of the last 3 first prints): a naive proxy, not a consensus forecast.");
+    expect(t).toContain("Read against 0.2% (mean of the last 3 first prints): a simple stand-in, not a consensus forecast.");
     expect(t).toContain("0.21%, revised to 0.27%");
-    expect(t).toContain("Above the proxy : hotter than the average of the last 3 releases");
+    expect(t).toContain("Above the stand-in : hotter than the average of the last 3 releases");
     expect(t).toContain("2-year Treasury yield moved +12.0 bp ( +2.6 usual daily swings ):");
     expect(html.match(/data-verdict="fits"/g)!.length).toBe(3 + 1);
     expect(html).toContain('data-verdict="against"');
@@ -145,7 +145,7 @@ describe("events today: the panel", () => {
     for (const note of [null, "", "  "]) {
       expect(basis(withEx({ note })), String(note)).toBe(`Read against 0.2% (mean of the last 3 first prints): a ${STAND_IN_NOTE}.`);
     }
-    expect(basis(withEx({ proxy_rule: null }))).toBe("Read against 0.2%: a naive proxy, not a consensus forecast.");
+    expect(basis(withEx({ proxy_rule: null }))).toBe("Read against 0.2%: a simple stand-in, not a consensus forecast.");
     for (const e of [withEx({}), withEx({ note: null }), withEx({ note: STAND_IN_NOTE })]) expect(basis(e)).not.toMatch(/forecast.*forecast/);
   });
 

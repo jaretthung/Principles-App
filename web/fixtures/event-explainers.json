@@ -4,10 +4,10 @@
  "date": "2026-02-25",
  "surprises": {
   "version": "surprises/2",
-  "label": "Release surprises against a naive proxy",
+  "label": "Release surprises against a simple stand-in",
   "asof": "2026-02-25",
-  "rule": "First print as published on the release day (ALFRED); proxy: the previous first print for a level, the mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.",
-  "proxy_note": "naive proxy, not a consensus forecast",
+  "rule": "First print as published on the release day (ALFRED); stand-in: the previous first print for a level, the mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.",
+  "proxy_note": "simple stand-in, not a consensus forecast",
   "items": [
    {
     "event_key": "CPI",
@@ -23,7 +23,7 @@
     "previous": 0.207,
     "proxy": 0.2445,
     "surprise": 0.0952,
-    "direction": "above the proxy",
+    "direction": "above the stand-in",
     "typical": 0.0531,
     "size": 1.79,
     "n_history": 35,
@@ -45,7 +45,7 @@
     "previous": 0.2002,
     "proxy": 0.2028,
     "surprise": 0.187,
-    "direction": "above the proxy",
+    "direction": "above the stand-in",
     "typical": 0.0447,
     "size": 4.19,
     "n_history": 35,
@@ -67,7 +67,7 @@
     "previous": 178.255,
     "proxy": 166.2223,
     "surprise": 93.7777,
-    "direction": "above the proxy",
+    "direction": "above the stand-in",
     "typical": 31.483,
     "size": 2.98,
     "n_history": 35,
@@ -89,7 +89,7 @@
     "previous": 4.243,
     "proxy": 4.243,
     "surprise": 0.157,
-    "direction": "above the proxy",
+    "direction": "above the stand-in",
     "typical": 0.04,
     "size": 3.93,
     "n_history": 38,
@@ -111,7 +111,7 @@
     "previous": 203509.938,
     "proxy": 203509.938,
     "surprise": 42490.062,
-    "direction": "above the proxy",
+    "direction": "above the stand-in",
     "typical": 4993.934,
     "size": 8.51,
     "n_history": 38,
@@ -126,7 +126,7 @@
  "event_explainers": {
   "version": "explainers/1",
   "label": "What happened, and what it usually means",
-  "rule": "Outcome: the first print as published on the release day (ALFRED). Basis: the surprise table's naive proxy for a macro release (in line within 0.25 typical surprises), Finnhub's EPS estimate for earnings (in line within half a cent). Moves: last close before the event to the first reacting close; flat under 0.5 usual daily swings.",
+  "rule": "Outcome: the first print as published on the release day (ALFRED). Basis: the surprise table's simple stand-in for a macro release (in line within 0.25 typical surprises), Finnhub's EPS estimate for earnings (in line within half a cent). Moves: last close before the event to the first reacting close; flat under 0.5 usual daily swings.",
   "asof": "2026-02-25",
   "flat_swings": 0.5,
   "caveat": "fits or not, this does not show the release caused the move",
@@ -296,13 +296,13 @@
      "units": "%",
      "units_words": "percent change from the month before",
      "proxy_rule": "mean of the last 3 first prints",
-     "note": "naive proxy, not a consensus forecast",
+     "note": "simple stand-in, not a consensus forecast",
      "surprise": 0.187,
      "size": 4.19
     },
     "direction": {
      "word": "above",
-     "label": "above the proxy",
+     "label": "above the stand-in",
      "reading": "hotter than the average of the last 3 releases",
      "threshold": "in line within 0.25 typical surprises (0.011)"
     },
@@ -490,7 +490,7 @@
      "units": "thousands",
      "units_words": "thousand jobs added, change from the month before",
      "proxy_rule": "mean of the last 3 first prints",
-     "note": "naive proxy, not a consensus forecast",
+     "note": "simple stand-in, not a consensus forecast",
      "surprise": 93.7777,
      "size": 2.98
     },
@@ -654,13 +654,13 @@
      "units": "claims",
      "units_words": "claims filed in the week",
      "proxy_rule": "previous first print",
-     "note": "naive proxy, not a consensus forecast",
+     "note": "simple stand-in, not a consensus forecast",
      "surprise": 42490.062,
      "size": 8.51
     },
     "direction": {
      "word": "above",
-     "label": "above the proxy",
+     "label": "above the stand-in",
      "reading": "weaker than the previous release",
      "threshold": "in line within 0.25 typical surprises (1,248)"
     },
@@ -1154,8 +1154,8 @@
   "note": null
  },
  "surprise_history": {
-  "rule": "Each release's first print against the naive proxy (the previous first print for a level, the mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in the trailing 8 years; no size with fewer than 12 earlier surprises.",
-  "proxy_note": "naive proxy, not a consensus forecast",
+  "rule": "Each release's first print against the simple stand-in (the previous first print for a level, the mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in the trailing 8 years; no size with fewer than 12 earlier surprises.",
+  "proxy_note": "simple stand-in, not a consensus forecast",
   "n": 24,
   "min_earlier": 12,
   "series": {

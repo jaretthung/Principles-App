@@ -75,9 +75,9 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast.",
+   "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all CPI release days",
     "asof": "2022-06-30",
     "n": 33,
@@ -185,7 +185,7 @@
       }
      ]
     },
-    "note": "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+    "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -263,9 +263,9 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast.",
+   "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all CPI release days",
     "asof": "2022-06-30",
     "n": 33,
@@ -373,7 +373,7 @@
       }
      ]
     },
-    "note": "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+    "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -446,9 +446,9 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast.",
+   "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all jobs report release days",
     "asof": "2022-06-30",
     "n": 32,
@@ -556,7 +556,7 @@
       }
      ]
     },
-    "note": "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+    "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -629,9 +629,9 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Read the policy split: the claim is that the sign changes with the policy regime. Surprise is against a naive proxy, not a consensus forecast.",
+   "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in, not a consensus forecast.",
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all jobs report release days",
     "asof": "2022-06-30",
     "n": 32,
@@ -739,7 +739,7 @@
       }
      ]
     },
-    "note": "Read the policy split: the claim is that the sign changes with the policy regime. Surprise is against a naive proxy, not a consensus forecast."
+    "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in, not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -807,9 +807,9 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Surprise is against a naive proxy (the previous week's first print), not a consensus forecast.",
+   "note": "Surprise is against a simple stand-in (the previous week's first print), not a consensus forecast.",
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all jobless claims release days",
     "asof": "2022-06-30",
     "n": 159,
@@ -917,7 +917,7 @@
       }
      ]
     },
-    "note": "Surprise is against a naive proxy (the previous week's first print), not a consensus forecast."
+    "note": "Surprise is against a simple stand-in (the previous week's first print), not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -991,9 +991,9 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast.",
+   "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all retail sales release days",
     "asof": "2022-06-30",
     "n": 31,
@@ -1101,7 +1101,7 @@
       }
      ]
     },
-    "note": "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+    "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast."
    },
    "history_error": null,
    "superseded_by": null
@@ -1161,7 +1161,7 @@
    "added": "2022-06-30",
    "note": null,
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 25,
@@ -1326,9 +1326,9 @@
     "inflation"
    ],
    "added": "2022-06-30",
-   "note": "A forward claim. The same-day link (gold and the dollar moving apart) is measured on the industries board as co-movement.",
+   "note": "A principle about the following month. The same-day link (gold and the dollar moving apart) is measured on the industries board as co-movement.",
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 12,
@@ -1436,7 +1436,7 @@
       }
      ]
     },
-    "note": "A forward claim. The same-day link (gold and the dollar moving apart) is measured on the industries board as co-movement."
+    "note": "A principle about the following month. The same-day link (gold and the dollar moving apart) is measured on the industries board as co-movement."
    },
    "history_error": null,
    "superseded_by": null
@@ -1495,7 +1495,7 @@
    "added": "2022-06-30",
    "note": null,
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 12,
@@ -1663,7 +1663,7 @@
    "added": "2022-06-30",
    "note": null,
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 40,
@@ -1830,7 +1830,7 @@
    "added": "2022-06-30",
    "note": null,
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 40,
@@ -1998,7 +1998,7 @@
    "added": "2022-06-30",
    "note": "JETS trades only from 2015: expect too few cases for a rate.",
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 40,
@@ -2166,7 +2166,7 @@
    "added": "2022-06-30",
    "note": null,
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 0,
@@ -2334,7 +2334,7 @@
    "added": "2022-06-30",
    "note": "Threshold proposed from the ratio's typical 20-session move, not from outcomes; the planner freezes it.",
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 20,
@@ -2502,7 +2502,7 @@
    "added": "2022-06-30",
    "note": null,
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 9,
@@ -2670,7 +2670,7 @@
    "added": "2022-06-30",
    "note": null,
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 9,
@@ -2837,7 +2837,7 @@
    "added": "2022-06-30",
    "note": "CPER trades only from 2011.",
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 64,
@@ -3009,7 +3009,7 @@
    "added": "2022-06-30",
    "note": null,
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 1,
@@ -3181,7 +3181,7 @@
    "added": "2022-06-30",
    "note": null,
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 1,
@@ -3348,7 +3348,7 @@
    "added": "2022-06-30",
    "note": null,
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 30,
@@ -3515,7 +3515,7 @@
    "added": "2022-06-30",
    "note": null,
    "history": {
-    "label": "History — the claim was written knowing this period (in-sample)",
+    "label": "History — the principle was written knowing this period (in-sample)",
     "base_label": "all sessions with data",
     "asof": "2022-06-30",
     "n": 30,
@@ -3752,13 +3752,13 @@
  "library_board": [
   {
    "date": "2024-12-03",
-   "pack_hash": "sha256:ff724720ad28a6cb3c7caf27faeb4e934ded36728a5e44f07a4130f1391297e6",
+   "pack_hash": "sha256:1482d9af7845d179dda4fddbb9b326728396254474361aba2a760e54b9f8b214",
    "version": "library/2",
    "board": {
     "asof": "2024-12-03",
-    "pack_hash": "sha256:ff724720ad28a6cb3c7caf27faeb4e934ded36728a5e44f07a4130f1391297e6",
+    "pack_hash": "sha256:1482d9af7845d179dda4fddbb9b326728396254474361aba2a760e54b9f8b214",
     "version": "library/2",
-    "multiple_testing_note": "21 claims are tested here; at a 5% threshold about 1 would look significant by chance.",
+    "multiple_testing_note": "21 principles are tested here; at a 5% threshold about 1 would look significant by chance.",
     "triggered_note": "fired (may not count as a new case)",
     "triggered": [
      "claims_up_2y_down"
@@ -3779,6 +3779,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -4430,6 +4431,7 @@
       "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -5081,6 +5083,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -5738,6 +5741,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
+      "note": "Read the policy split: the principle is that the sign changes with the policy regime. Surprise is against a simple stand-in, not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -6395,6 +6399,7 @@
       "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
+      "note": "Surprise is against a simple stand-in (the previous week's first print), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -7098,6 +7103,7 @@
       "expect_words": "XLY behind SPY",
       "superseded_count": 0,
       "error": null,
+      "note": "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -8617,6 +8623,7 @@
       "expect_words": "lower",
       "superseded_count": 0,
       "error": null,
+      "note": "A principle about the following month. The same-day link (gold and the dollar moving apart) is measured on the industries board as co-movement.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -10953,6 +10960,7 @@
       "expect_words": "JETS behind SPY",
       "superseded_count": 0,
       "error": null,
+      "note": "JETS trades only from 2015: expect too few cases for a rate.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -11981,6 +11989,7 @@
       "expect_words": "IWM behind SPY",
       "superseded_count": 0,
       "error": null,
+      "note": "Threshold proposed from the ratio's typical 20-session move, not from outcomes; the planner freezes it.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -13404,6 +13413,7 @@
       "expect_words": "higher",
       "superseded_count": 0,
       "error": null,
+      "note": "CPER trades only from 2011.",
       "history": {
        "sample": "history",
        "frozen_at": "2022-06-30",
@@ -16497,6 +16507,7 @@
       "expect_words": null,
       "superseded_count": 0,
       "error": null,
+      "note": "Cannot be scored on our history: about 4 recessions since 1990.",
       "evidence": null,
       "funds": null,
       "reading": {
@@ -16724,6 +16735,7 @@
       "expect_words": null,
       "superseded_count": 0,
       "error": null,
+      "note": "Cannot be scored on our history: about 4 recessions since 1990.",
       "evidence": null,
       "funds": null,
       "reading": {
@@ -16984,12 +16996,12 @@
       }
      ],
      "joiner": ", ",
-     "text": "The label counts cases only. It does not say whether the claim held, and no p-value or significance test is used.",
+     "text": "The label counts cases only. It does not say whether the principle held, and no p-value or significance test is used.",
      "watch_text": "Watched, not scored: no forward test is defined for this entry."
     },
     "interval_note": "Ranges are Wilson intervals for the hit rate: 50% and 95%. They assume cases are independent; windows do not overlap, but market conditions come in runs, so the true uncertainty is wider.",
-    "base_rate_note": "Base rate: in the same sample as the hit rate, the share of days on which the target moved the claimed way over a window of the same length and start as a case, whether or not the claim fired. The days are those its base label names (every release day for a surprise claim, else every session on which each condition series has a value) whose window has closed with a known outcome: up to the day the claim was added for history, after it for since added. These windows overlap one another, so the base rate is given without a range.",
-    "links_note": "card_links ties a card to a principle only through the card's own ticker: the claim's target (via target) or a fund its condition reads (via condition). A release belongs to the day, not to a card, so the principles a release tests are in release_links, keyed by the release's event_key, never in card_links.",
+    "base_rate_note": "Base rate: in the same sample as the hit rate, the share of days on which the target moved the way the principle expects over a window of the same length and start as a case, whether or not the principle fired. The days are those its base label names (every release day for a surprise principle, else every session on which each condition series has a value) whose window has closed with a known outcome: up to the day the principle was added for history, after it for since added. These windows overlap one another, so the base rate is given without a range.",
+    "links_note": "card_links ties a card to a principle only through the card's own ticker: the principle's target (via target) or a fund its condition reads (via condition). A release belongs to the day, not to a card, so the principles a release tests are in release_links, keyed by the release's event_key, never in card_links.",
     "today_size_note": "Today's surprise sizes are the day's pack's (its surprise table, read on the release day): they decide triggered_today and release_links. The case lists and since_added size every release from the stored first prints; today_reading keeps that reading too (board_value), and sides_differ marks a condition whose two readings fall on opposite sides of its threshold, where today's firing and today's place in the case list can disagree. A reading with no source was decided by the stored first prints.",
     "today_size_text": "Today's surprise size is the day's own release figure, read on the release day; a principle's case history sizes every release from the stored first prints. Where the two fall on different sides of a principle's threshold, today's figure decides whether it fired today, and its place in the case history can say otherwise.",
     "card_links": [],

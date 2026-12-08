@@ -10,7 +10,7 @@ import { defineConfig, devices } from "@playwright/test";
 //   3106  fixtures, the same on a day the size guard fired
 //   3107  fixtures, the latest day's pack with stale and missing Markets today rows
 //   3108  fixtures, the latest day's pack with no `display` (as every day stored before 2026-12-02)
-//   3109  fixtures, the build session's day of releases: surprises against the proxy (events-day-synthetic.json),
+//   3109  fixtures, the build session's day of releases: surprises against the stand-in (events-day-synthetic.json),
 //         with its library board (events-day-library-synthetic.json): the principles each release tested
 //   3110  fixtures, the same day with the board that could not look (release_links null)
 //   3111  fixtures, the principles page with the build session's links board (made-up cards and releases)
@@ -23,6 +23,8 @@ import { defineConfig, devices } from "@playwright/test";
 //         each fall on the other side of the threshold from the stored history
 //   3117  live mode against a second stand-in (54400) that has the boards of migration 1400 and counts each sign-in's
 //         board reads
+//   3118  live mode against the same stand-in, with a guest account (GUEST_EMAIL): guest sign-in (guest-live.spec.ts
+//         names it, in the live projects)
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -41,12 +43,13 @@ const LIBRARY_LINKS_SIDES = 3114;
 const INDUSTRIES_V4 = 3115;
 const EVENTS_LINKS_SIDES = 3116;
 const LIVE_BOARDS = 3117;
+const LIVE_GUEST = 3118;
 const MOCK = 54399;
 const MOCK_BOARDS = 54400;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
 const narrow = { ...devices["Desktop Chrome"], viewport: { width: 320, height: 720 } };
-const LIVE_SPEC = /(sign-in|calls-live|case-studies-live|events-live|google-live|boards-live)\.spec\.ts/;
+const LIVE_SPEC = /(sign-in|calls-live|case-studies-live|events-live|google-live|boards-live|guest-live)\.spec\.ts/;
 const WITHHELD_SPEC = /withheld\.spec\.ts/;
 const V5_SPEC = /brief-v5\.spec\.ts/;
 const SAMPLES_SPEC = /strip-samples\.spec\.ts/;
@@ -136,6 +139,18 @@ export default defineConfig({
         SUPABASE_URL: `http://127.0.0.1:${MOCK_BOARDS}`,
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
         SITE_URL: `http://localhost:${LIVE_BOARDS}`,
+      },
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `npx next start -p ${LIVE_GUEST}`,
+      url: `http://localhost:${LIVE_GUEST}/sign-in`,
+      env: {
+        MCA_DATA_SOURCE: "supabase",
+        SUPABASE_URL: `http://127.0.0.1:${MOCK}`,
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
+        // The stand-in's shared guest account; its password is typed in the test, never set here.
+        GUEST_EMAIL: "guest@example.com",
       },
       reuseExistingServer: !process.env.CI,
     },

@@ -4,6 +4,7 @@ over every sample pack (the five fixture days, the frozen day with no `display`,
 fallback reason. The one sentence with a connective is the fixed one that says why code wrote the brief."""
 
 import json
+import pickle
 import re
 from pathlib import Path
 
@@ -23,11 +24,10 @@ FIXED = re.compile(r"This brief was written by code because (?:"
 
 
 @pytest.fixture(scope="module")
-def packs():
-    from mca.brief.sample import _packs
+def packs(sample_packs_pickle):
     from mca.brief.sample_explainers import no_cards_pack
 
-    _plants, sample = _packs()
+    _plants, sample = pickle.loads(sample_packs_pickle)
     stripped = json.loads((ROOT / "web" / "fixtures" / "briefs-no-display.json").read_text())["briefs"][0]["data_pack"]
     return [p for _d, p in sample] + [stripped, no_cards_pack()]
 

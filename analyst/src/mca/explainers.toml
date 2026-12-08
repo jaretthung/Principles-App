@@ -11,7 +11,7 @@
 #   headline  the series the explainer's direction comes from (a surprise-table series), or "" for none
 #   higher    what a higher headline means: stronger, weaker, hotter, cooler, or "" (no reading)
 #   words     the words for a reading against a sourced consensus (stage 2), higher then lower; the pack
-#             itself only ever says "above the proxy" or "below the proxy" for macro releases
+#             itself only ever says "above the stand-in" or "below the stand-in" for macro releases
 #   chain_if  the case every sign below is written for: a headline ABOVE what was expected. A reading
 #             below reverses every sign. Every chain is "usually, not always".
 #   usually_small  true when markets rarely move much on this release (a fact about its importance)

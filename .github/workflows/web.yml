@@ -1,30 +1,135 @@
 name: Web
 
-# The reading view in web/. Runs when web/, the analyst's fixtures (rendered-briefs.json and
-# rendered-briefs-invalid.json, which web/scripts/copy-rendered-briefs.mjs copies and
-# tests/unit/written.test.tsx checks byte for byte), or this file changes, separately from the analyst's
-# Python job, so neither blocks the other. Nothing in web/ reads analyst/schema (its notes are cited in
-# comments only), so a schema note alone runs nothing. Pushes run only on the default branch; other
-# branches run through their pull request, once per commit (Actions minutes are a monthly quota).
+# The reading view in web/. Actions minutes are a monthly quota on this private repo, so each proof runs once, where
+# it is needed (the planner, 2026-12-03):
+# - `web`, the cheap tier (npm ci, unit and component tests, type check, production build), on every commit of a pull
+#   request that is not a draft, again when the planner marks it ready for review (so the merge push finds a green
+#   `web` on that head), and on a push to the default branch. A draft pull request's commits run nothing (the
+#   planner, 2026-12-05): its jobs are skipped, and a skipped check never counts as a pass.
+# - `e2e`, once per pull request, when the planner marks it ready for review: every *-desktop project (each spec
+#   file runs at least once: the main fixture's, sign-in, the live save-call specs and each small one on its own
+#   server) and mobile-320. The planner merges only when it is green on that exact head; desktop-dark and the other
+#   320 variants wait for the nightly.
+# - `nightly`, every end-to-end project, Mon-Fri 21:20 UTC and when dispatched by hand. A scheduled run exits early,
+#   green, when the tree it tests is the one the last green full run passed.
+# A push that merges a pull request (two parents, the tree of the second, the first contained in the second) stands on
+# that head's `web` and `e2e` checks when both passed, and runs nothing; when the e2e never passed it runs the cheap
+# tier and the PR e2e set. Paths: web/, the analyst's fixtures (rendered-briefs.json and rendered-briefs-invalid.json,
+# which web/scripts/copy-rendered-briefs.mjs copies and tests/unit/written.test.tsx checks byte for byte), and this
+# workflow's own files.
 on:
   push:
     branches: [claude/wonderful-curie-h3lp0x]
-    paths: ["web/**", "analyst/fixtures/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "analyst/fixtures/**", ".github/workflows/web.yml", ".github/actions/web-setup/**",
+            ".github/scripts/**"]
+  # Pull requests into the default branch only (the reviewer's F1b residual, the planner, 2026-12-03): the e2e runs on
+  # the pull request's merge ref, so a pass the merge push stands on was run against the default branch as base, never
+  # against another branch's commits.
   pull_request:
-    paths: ["web/**", "analyst/fixtures/**", ".github/workflows/web.yml"]
+    branches: [claude/wonderful-curie-h3lp0x]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ["web/**", "analyst/fixtures/**", ".github/workflows/web.yml", ".github/actions/web-setup/**",
+            ".github/scripts/**"]
+  schedule:
+    - cron: "20 21 * * 1-5"
+  workflow_dispatch:
 
 permissions:
   contents: read
   checks: read
+  actions: read
 
-# A newer commit to a pull request cancels the run still going for the older one. Pushes to the default branch each
-# get a group of their own, so none is cancelled or replaced while pending: each pushed commit gets its own result.
+# A newer commit to a pull request cancels the cheap tier still going for the older one; the ready-time run (the cheap
+# tier and the e2e) has a group of its own. Every other run (push, schedule, dispatch) has its own group: none is
+# cancelled or replaced.
 concurrency:
-  group: web-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: web-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.ref, github.event.action == 'ready_for_review' && 'e2e' || 'cheap') || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   web:
+    # Not on a draft pull request's commits; on ready_for_review too, beside the e2e (the planner, 2026-12-05).
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    env:
+      CI: "true"
+    outputs:
+      e2e: ${{ steps.merge.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@v5
+      # A merge push: the pull request's runs tested this tree (the merge ref of a head that holds its base is the
+      # head's tree). Both of the head's checks passed: nothing re-runs. Merge-shaped but the head's `web` or `e2e`
+      # did not pass: the cheap tier and the PR e2e set run here. Anything else (not a merge, a different tree, an API
+      # error) is an ordinary push: the cheap tier.
+      - id: merge
+        if: github.event_name == 'push'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          plain() { echo "Cheap tier: $1."; exit 0; }
+          commit=$(gh api "repos/$REPO/commits/$SHA") || plain "could not read $SHA"
+          parents=$(jq -r '.parents[].sha' <<<"$commit") || plain "could not read $SHA's parents"
+          [ "$(wc -l <<<"$parents")" -eq 2 ] || plain "$SHA is not a merge of two parents"
+          p1=$(sed -n 1p <<<"$parents"); p2=$(sed -n 2p <<<"$parents")
+          tree=$(jq -r .commit.tree.sha <<<"$commit") || plain "could not read $SHA's tree"
+          p2tree=$(gh api "repos/$REPO/commits/$p2" --jq .commit.tree.sha) || plain "could not read $p2"
+          [ "$tree" = "$p2tree" ] || plain "the tree is not the second parent's ($p2)"
+          rel=$(gh api "repos/$REPO/compare/$p1...$p2" --jq .status) || plain "could not compare $p1 with $p2"
+          case "$rel" in ahead|identical) ;; *) plain "the first parent $p1 is not in $p2 ($rel)";; esac
+          # A tier counts only as a real green run of it (the reviewer's F1 and F1b): the newest completed check run of
+          # that name that was not skipped (a job skipped by its `if`, e.g. `web` at ready time, records a check run
+          # too), read back as an Actions job. The decision is web_merge_tiers.sh's, pinned by a table test
+          # (analyst/tests/test_web_merge_tiers.py): only "pass" for both tiers skips, and anything else, an unreadable
+          # answer or an unexpected action included, runs the cheap tier and the PR e2e set here.
+          last() {
+            local id job
+            id=$(gh api "repos/$REPO/commits/$p2/check-runs?check_name=$1" \
+              --jq '[.check_runs[] | select(.status == "completed" and .conclusion != "skipped")]
+                    | sort_by(.completed_at) | last | if . == null then "" else .id end') || return 1
+            [ -n "$id" ] || { echo "none"; return 0; }
+            job=$(gh api "repos/$REPO/actions/jobs/$id") || return 1
+            bash .github/scripts/web_merge_tiers.sh job <<<"$job"
+          }
+          web=$(last web) || web="unread"
+          e2e=$(last e2e) || e2e="unread"
+          action=$(bash .github/scripts/web_merge_tiers.sh decide merge "$web" "$e2e") || action="unread"
+          case "$action" in
+            skip-all)
+              line="Same tree as $p2, whose web (${web#pass }) and e2e (${e2e#pass }) checks passed; nothing re-run."
+              echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
+              echo "skip=true" >> "$GITHUB_OUTPUT";;
+            *)
+              echo "Merge of $p2 without both checks passed (web: $web; e2e: $e2e; $action):" \
+                "the cheap tier and the e2e set run."
+              echo "e2e=true" >> "$GITHUB_OUTPUT";;
+          esac
+      - if: steps.merge.outputs.skip != 'true'
+        uses: ./.github/actions/web-setup
+      - name: Unit and component tests
+        if: steps.merge.outputs.skip != 'true'
+        run: npm test
+      - name: Type check
+        if: steps.merge.outputs.skip != 'true'
+        run: npm run lint
+      - name: Production build
+        if: steps.merge.outputs.skip != 'true'
+        env:
+          MCA_DATA_SOURCE: fixtures
+        run: npx next build
+
+  e2e:
+    needs: web
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'pull_request' && github.event.action == 'ready_for_review') ||
+        (github.event_name == 'push' && needs.web.result == 'success' && needs.web.outputs.e2e == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -34,88 +139,47 @@ jobs:
       CI: "true"
     steps:
       - uses: actions/checkout@v5
-      # A pull request merged with a merge commit lands here as a push whose tree is the head's tree, with the default
-      # already in the head. Its pull request run tested that same tree (the merge ref of a head that holds its base is
-      # the head's tree), so when that head's web check passed, this push re-runs nothing and names the check it stands
-      # on. Anything else (another push, a failed or missing check, an API error) runs in full, as does every pull
-      # request run.
+      - uses: ./.github/actions/web-setup
+        with:
+          browser: "true"
+      # Every *-desktop project and mobile-320 (the planner, 2026-12-03): about 390 s of tests on the 2026-12-03 run
+      # of e4526d7, against 280 s for desktop and mobile-320 alone and 640 s for every project.
+      - name: End-to-end tests, every desktop project and mobile-320 (builds and serves the app)
+        run: npx playwright test --trace off --project '*-desktop' --project desktop --project mobile-320
+
+  nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v5
       - id: same
-        if: github.event_name == 'push'
+        if: github.event_name == 'schedule'
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          full() { echo "Full run: $1."; exit 0; }
-          commit=$(gh api "repos/$REPO/commits/$SHA") || full "could not read $SHA"
-          parents=$(jq -r '.parents[].sha' <<<"$commit") || full "could not read $SHA's parents"
-          [ "$(wc -l <<<"$parents")" -eq 2 ] || full "$SHA is not a merge of two parents"
-          p1=$(sed -n 1p <<<"$parents"); p2=$(sed -n 2p <<<"$parents")
-          tree=$(jq -r .commit.tree.sha <<<"$commit") || full "could not read $SHA's tree"
-          p2tree=$(gh api "repos/$REPO/commits/$p2" --jq .commit.tree.sha) || full "could not read $p2"
-          [ "$tree" = "$p2tree" ] || full "the tree is not the second parent's ($p2)"
-          rel=$(gh api "repos/$REPO/compare/$p1...$p2" --jq .status) || full "could not compare $p1 with $p2"
-          case "$rel" in ahead|identical) ;; *) full "the first parent $p1 is not in $p2 ($rel)";; esac
-          last=$(gh api "repos/$REPO/commits/$p2/check-runs?check_name=web" \
-            --jq '[.check_runs[] | select(.status == "completed")] | sort_by(.completed_at) | last
-                  | if . == null then "none" else "\(.conclusion) \(.html_url)" end') || full "could not read $p2's checks"
-          case "$last" in success\ *) ;; *) full "$p2's last web check is not a pass ($last)";; esac
-          line="Same tree as $p2, whose web check passed (${last#success }); nothing re-run."
-          echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          echo "skip=true" >> "$GITHUB_OUTPUT"
-      # A branch without web/ (the analyst's, before the reading view merges) has nothing to test;
-      # it runs this job only because the analyst's fixtures or schema changed.
-      - id: has
-        working-directory: .
-        env:
-          SAME: ${{ steps.same.outputs.skip }}
-        run: |
-          if [ "$SAME" = "true" ]; then echo "Standing on the pull request's web check."
-          elif [ -f web/package.json ]; then echo "web=true" >> "$GITHUB_OUTPUT"
-          else echo "No web/ on this branch; skipping."; fi
-      - if: steps.has.outputs.web == 'true'
-        uses: actions/setup-node@v5
+          BRANCH: ${{ github.ref_name }}
+        run: bash .github/scripts/same_as_last_green.sh web.yml web analyst/fixtures .github/workflows/web.yml .github/actions/web-setup .github/scripts
+      - if: steps.same.outputs.skip != 'true'
+        uses: ./.github/actions/web-setup
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-        if: steps.has.outputs.web == 'true'
+          browser: "true"
       - name: Unit and component tests
-        if: steps.has.outputs.web == 'true'
+        if: steps.same.outputs.skip != 'true'
         run: npm test
       - name: Type check
-        if: steps.has.outputs.web == 'true'
+        if: steps.same.outputs.skip != 'true'
         run: npm run lint
-      # apt has failed to reach security.ubuntu.com mid-install (2026-12-01): the browser is cached by Playwright
-      # version, and the install is tried three times, 30 s apart, before the job fails.
-      - name: Read the Playwright version
-        id: pw
-        if: steps.has.outputs.web == 'true'
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Cache the browser
-        id: pw-cache
-        if: steps.has.outputs.web == 'true'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
-      - name: Install the browser
-        if: steps.has.outputs.web == 'true'
+      # Every project. Scheduled runs use two workers, measured for three nights before any PR run uses them (the
+      # planner, 2026-12-03); a run by hand keeps Playwright's default.
+      - name: End-to-end tests, every project (builds and serves the app)
+        if: steps.same.outputs.skip != 'true'
         env:
-          CACHED: ${{ steps.pw-cache.outputs.cache-hit }}
-        run: |
-          for try in 1 2 3; do
-            if [ "$CACHED" = "true" ]; then
-              npx playwright install-deps chromium && exit 0
-            else
-              npx playwright install --with-deps chromium && exit 0
-            fi
-            echo "Browser install failed (try $try of 3)."
-            if [ "$try" -lt 3 ]; then sleep 30; fi
-          done
-          exit 1
-      - name: End-to-end tests (builds and serves the app)
-        if: steps.has.outputs.web == 'true'
-        run: npx playwright test --trace off
+          WORKERS: ${{ github.event_name == 'schedule' && '--workers=2' || '' }}
+        run: npx playwright test --trace off $WORKERS
