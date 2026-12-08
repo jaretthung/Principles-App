@@ -125,6 +125,8 @@ interface EntryBase {
   target_label?: string | null;
   superseded_count?: number | null;
   error?: string | null;
+  /** Tonight's note from library.toml, as the board carries it; absent when the principle has none. */
+  note?: string | null;
 }
 export interface Evidence { history?: string | null; since_added?: string | null; label?: string | null }
 export interface Funds { target?: string | null; benchmark?: string | null; conditions?: string[] | null }
@@ -283,6 +285,16 @@ export interface Claim {
   v: LibraryVersion;
   entry: Entry | null;
   older: LibraryVersion[];
+}
+
+/**
+ * The note printed beside a principle: tonight's board note when the board entry carries one, else the version's
+ * stored note (its row's, else its frozen history's). Never both, and never one that isn't text. The version's note
+ * is frozen with the row, so after a reword only the board has the current wording.
+ */
+export function noteOf(claim: Claim): string | null {
+  const text = (x: unknown): string | null => (typeof x === "string" && x.trim() !== "" ? x : null);
+  return text(claim.entry?.note) ?? text(claim.v.note) ?? text(claim.v.history?.note);
 }
 
 /**

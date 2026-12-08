@@ -64,10 +64,10 @@ export const pairFilter = (pairs: readonly (readonly [string, string])[]): strin
 
 type Fixture = { library_versions: LibraryVersion[]; library_board: unknown[]; industry_board: unknown[] };
 
-/** The links sample's board, or null: fixtures mode only, so it never reaches a live read. */
+/** The library sample (a links board, or the notes case), or null: fixtures mode only, so it never reaches a live read. */
 const librarySample = () => {
   const s = process.env.MCA_LIBRARY_SAMPLE?.trim() ?? "";
-  return s === "links" || s === "links_error" || s === "links_sides" ? s : null;
+  return s === "links" || s === "links_error" || s === "links_sides" || s === "notes" ? s : null;
 };
 
 /**
@@ -78,7 +78,9 @@ const industriesFixture = () =>
   process.env.MCA_INDUSTRIES_SAMPLE?.trim() === "v4" ? import("@/fixtures/industries-v4.json") : import("@/fixtures/industries.json");
 
 /**
- * The fixtures' library: library.json (with MCA_LIBRARY_SAMPLE, the links sample's board), or on the events day's
+ * The fixtures' library: library.json (with MCA_LIBRARY_SAMPLE, the links sample's board; or for "notes" the build
+ * session's library-notes-synthetic.json, its own versions and board: a stored note frozen before its reword beside the
+ * board's current one, and a principle whose board entry carries none), or on the events day's
  * servers (MCA_PACK_SAMPLE, lib/briefs.ts) the build session's board for that day, events-day-library-synthetic.json,
  * with its own versions: its "links" row, or for events_day_links_error its "links_error" twin (release_links null,
  * as when the analyst could not look), or for events_day_links_sides its "links_sides" row (today's CPI and jobs sizes
@@ -92,6 +94,15 @@ export const eventsRow = (sample: string): string | undefined => EVENTS_ROWS.get
 
 async function fixture(): Promise<Fixture> {
   const links = librarySample();
+  if (links === "notes") {
+    const [lib, ind] = await Promise.all([import("@/fixtures/library-notes-synthetic.json"), industriesFixture()]);
+    const l = lib.default as unknown as { library_versions: LibraryVersion[]; library_board: unknown[] };
+    return {
+      library_versions: l.library_versions,
+      library_board: l.library_board,
+      industry_board: (ind.default as unknown as { industry_board: unknown[] }).industry_board,
+    };
+  }
   if (links) {
     const [lib, ind, board] = await Promise.all([
       import("@/fixtures/library.json"),

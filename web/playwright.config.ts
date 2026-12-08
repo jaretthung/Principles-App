@@ -25,6 +25,8 @@ import { defineConfig, devices } from "@playwright/test";
 //         board reads
 //   3118  live mode against the same stand-in, with a guest account (GUEST_EMAIL): guest sign-in (guest-live.spec.ts
 //         names it, in the live projects)
+//   3119  fixtures, the principles page with the build session's notes case (library-notes-synthetic.json): a board
+//         note beside a stored note frozen before its reword, and a board entry with no note
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -44,6 +46,7 @@ const INDUSTRIES_V4 = 3115;
 const EVENTS_LINKS_SIDES = 3116;
 const LIVE_BOARDS = 3117;
 const LIVE_GUEST = 3118;
+const LIBRARY_NOTES = 3119;
 const MOCK = 54399;
 const MOCK_BOARDS = 54400;
 
@@ -58,7 +61,8 @@ const LINKS_SPEC = /principles-links\.spec\.ts/;
 const CAUSES_SPEC = /practice-coverage\.spec\.ts/;
 const INDUSTRIES_V4_SPEC = /industries-v4\.spec\.ts/;
 const BOARD_READS_SPEC = /board-reads-live\.spec\.ts/;
-const OWN_SERVERS = [BOARD_READS_SPEC, LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC, INDUSTRIES_V4_SPEC];
+const NOTES_SPEC = /library-notes\.spec\.ts/;
+const OWN_SERVERS = [BOARD_READS_SPEC, NOTES_SPEC, LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC, INDUSTRIES_V4_SPEC];
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -89,6 +93,9 @@ export default defineConfig({
     // principles-links.spec.ts names its two servers itself.
     { name: "links-desktop", testMatch: LINKS_SPEC, use: desktop },
     { name: "links-320", testMatch: LINKS_SPEC, use: narrow },
+    // library-notes.spec.ts names its server itself (the notes case).
+    { name: "notes-desktop", testMatch: NOTES_SPEC, use: desktop },
+    { name: "notes-320", testMatch: NOTES_SPEC, use: narrow },
     // practice-coverage.spec.ts names its server itself (the causes briefs).
     { name: "causes-desktop", testMatch: CAUSES_SPEC, use: desktop },
     { name: "causes-320", testMatch: CAUSES_SPEC, use: narrow },
@@ -176,7 +183,8 @@ export default defineConfig({
       env: { MCA_DATA_SOURCE: "fixtures", MCA_PACK_SAMPLE: sample },
       reuseExistingServer: !process.env.CI,
     })),
-    ...([[LIBRARY_LINKS, "links"], [LIBRARY_LINKS_ERROR, "links_error"], [LIBRARY_LINKS_SIDES, "links_sides"]] as const).map(([port, sample]) => ({
+    ...([[LIBRARY_LINKS, "links"], [LIBRARY_LINKS_ERROR, "links_error"], [LIBRARY_LINKS_SIDES, "links_sides"],
+      [LIBRARY_NOTES, "notes"]] as const).map(([port, sample]) => ({
       command: `npx next start -p ${port}`,
       url: `http://localhost:${port}/days`,
       env: { MCA_DATA_SOURCE: "fixtures", MCA_LIBRARY_SAMPLE: sample },
