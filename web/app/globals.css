@@ -205,6 +205,25 @@ a:hover { text-decoration-thickness: 2px; }
   align-items: center;
 }
 .site-header .account { margin-left: auto; }
+/* Search, in the header row: at the right on a wide screen, before the account; on a phone, a magnifier beside the
+   name (the word stays its accessible name). */
+.search-link {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: var(--space-3);
+  font-size: var(--text-label);
+  font-weight: 600;
+  color: var(--ink-2);
+  text-decoration: none;
+  border-radius: 6px;
+}
+.search-link:hover { color: var(--ink); background: var(--cell); }
+.search-link + .account { margin-left: 0; }
 /* Fixture mode: a band under the header, never part of its row. */
 .synthetic-note {
   max-width: var(--frame);
@@ -260,6 +279,18 @@ a:hover { text-decoration-thickness: 2px; }
   /* So does a term's sheet: it covers the bar, so the bar's links would sit under it, reachable by Tab but unseen. */
   html:has(.gloss-pop:popover-open) .site-nav { display: none; }
   .site-header .account__who { display: none; }
+  /* The header row never runs past the screen: an account line too wide to share the row with the name and the
+     magnifier takes a row of its own. */
+  .site-header__inner { flex-wrap: wrap; column-gap: var(--space-3); }
+  .search-link { padding-inline: 0; }
+  .search-link__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .page {
@@ -2512,3 +2543,19 @@ summary { min-height: 24px; }
 .glossary__entry dd p { margin: 0 0 var(--space-1); }
 .glossary__read { color: var(--ink-2); }
 .glossary__on { font-size: var(--step--1); color: var(--ink-2); }
+
+/* ---------- Search ---------- */
+.search { max-width: var(--prose); }
+.search > * + * { margin-top: var(--space-4); }
+.search__row { display: flex; gap: var(--space-2); }
+.search__row input { flex: 1 1 auto; min-width: 0; }
+.search__row .button { flex: none; background: var(--surface); color: var(--ink); border: 1px solid var(--rule-strong); }
+.search__row .button:hover { border-color: var(--ink); }
+.search__results > * + * { margin-top: var(--space-5); }
+.search__group h2 { font-size: var(--step-0); }
+.search__list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.search__item { padding-block: var(--space-2); border-top: 1px solid var(--rule); }
+.search__item:last-child { border-bottom: 1px solid var(--rule); }
+.search__link { display: block; padding-block: var(--space-1); font-weight: 600; }
+.search__context { display: block; font-size: var(--step--1); color: var(--ink-2); }
+.search__group > .quiet-line { margin-top: var(--space-2); }
