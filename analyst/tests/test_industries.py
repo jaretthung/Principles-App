@@ -132,6 +132,8 @@ def test_a_fund_with_no_close_leaves_the_day_complete(tmp_path, world, monkeypat
 def test_a_failed_refetch_of_a_fund_is_not_an_issue(tmp_path, world, monkeypatch):
     s, store = _booted(tmp_path, monkeypatch)
     day = world.dates[-4].date()
+    # Same-night runs (a run for a past day: test_rebase_past_day.py).
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
     monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
         "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": ["XRT"]})})
     real = eodhd.history
@@ -155,6 +157,7 @@ def test_a_failed_refetch_of_a_fund_is_not_an_issue(tmp_path, world, monkeypatch
     assert all(r["basis_stale"] is None for r in b["funds"] if r["ticker"] != "XRT")
     # The next night retries it (no new corporate action) and, once it works, the flag is gone.
     nxt = world.dates[-3].date()
+    monkeypatch.setattr(jobs, "today_et", lambda: nxt)
     monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {})
     calls = []
     monkeypatch.setattr(eodhd, "history", lambda sym, key, start=None, end=None: (
@@ -162,6 +165,65 @@ def test_a_failed_refetch_of_a_fund_is_not_an_issue(tmp_path, world, monkeypatch
     assert jobs.run_daily(s, store, nxt, None, log_fn=lambda *_: None) == 0
     assert ("XRT.US", "1990-01-01") in calls
     assert store.stale_funds(nxt) == {} and set(store.stale_funds(day)) == {"XRT"}
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_on_a_run_for_a_past_day_a_failed_fund_refetch_writes_none_of_its_rows(tmp_path, world, monkeypatch):
+    """H0: a fund named by a later list whose re-fetch fails keeps its stored rows unchanged (no row for the day),
+    is not an issue, and is flagged basis_stale from the day."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = world.dates[-4].date()
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
+        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": ["XRT"] if d > day else []})})
+    real = eodhd.history
+
+    def history(sym, key, start=None, end=None):
+        if sym.startswith("XRT.") and end is None:
+            raise SourceError("down")
+        return real(sym, key, start, end)
+
+    monkeypatch.setattr(eodhd, "history", history)
+    before = store.price_rows(["XRT"], "1900-01-01", "2100-01-01").sort_values("date").reset_index(drop=True)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    assert store.day_status(day) == "complete"
+    assert "  re-based 1 by corporate action: XRT; 0 more by adjusted close" in logged
+    after = store.price_rows(["XRT"], "1900-01-01", "2100-01-01").sort_values("date").reset_index(drop=True)
+    pd.testing.assert_frame_equal(after, before)
+    assert set(store.stale_funds(day)) == {"XRT"}
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_on_a_run_for_a_past_day_a_fund_refetch_is_recorded_only_after_its_rows_are_stored(tmp_path, world,
+                                                                                         monkeypatch):
+    """H0 (the reviewer's nit): a fund flagged basis_stale whose re-fetch works stays flagged if the one write of
+    the run's closes then fails, so the next run tries it again."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = world.dates[-4].date()
+    store.save_fund_refetch("XRT", world.dates[-5].date(), False, "history not re-fetched (down)")
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
+        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": ["XRT"] if d > day else []})})
+
+    def upsert(df):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(store, "upsert_prices", upsert)
+    with pytest.raises(OSError):
+        jobs.run_daily(s, store, day, None, log_fn=lambda *_: None)
+    assert "XRT" in store.stale_funds(day)
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_on_a_run_for_a_past_day_a_refetch_lacking_the_day_keeps_the_days_row(tmp_path, world, monkeypatch):
+    """H0: the re-fetch replaces the run's rows only for the dates it has; the day's own row, fetched at the same
+    basis, is still written when the history served lacks it."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = world.dates[-4].date()
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
+        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": ["SPY"] if d > day else []})})
+    assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0   # the fake re-fetch stops before the day
+    assert store.day_status(day) == "complete"
+    assert pd.Timestamp(day) in store.load_panel().close["SPY"].dropna().index
 
 
 @pytest.mark.usefixtures("fake_sources")
@@ -595,6 +657,10 @@ def test_driver_moves_are_in_the_readers_unit_and_match_the_strip(board_world):
         m, t = b["driver_moves"][d], b["drivers_today"][d]
         kind, name = names[rid]
         assert (m["label"], m["unit"]) == (name, display.UNITS[kind][1])
+        # The strip row's id, stored (optional within /4: absent on older /4 boards, which then show no link).
+        assert m["strip_id"] == rid and rid in names
+        base = {"label", "unit", "change", "observed", "stale", "typical"}
+        assert set(m) == base | industries.V4_OPTIONAL_DRIVER_MOVE
         dp = industries.DRIVER_DP[m["unit"]]
         assert m["change"] == round(t["change"] / factor, dp) and (m["observed"], m["stale"]) == (t["observed"],
                                                                                                     t["stale"])

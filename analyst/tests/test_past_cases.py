@@ -1,6 +1,7 @@
 """Past cases and the card chart (stats/past_cases.py): stored prices only, as of the pack's day."""
 
 import json
+import logging
 from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
@@ -393,3 +394,75 @@ def test_a_stored_result_is_labelled_by_its_own_source():
     assert none["direction"] is None and none["label"] is None and none["missing"] == "no estimate stored for this report"
     odd = _eps({"actual": 1.0, "expected": 0.9, "source": "elsewhere"})
     assert odd["label"] == "beat the estimate from elsewhere" and odd["source_url"] is None and odd["eps_note"] is None
+
+
+def test_an_unconfirmed_report_date_never_makes_a_case_day_an_event_day(semis, plants):
+    """The planner (2026-12-03): a stored result dated on or before the quarter end it prints (a calendar-quarter
+    name) is not a case's event. Given such rows on three small days, the cases are the cases with no events
+    stored; dated after the quarter end, the same rows put their days first, as before."""
+    asof = plants.chip_crash
+    p0 = semis.asof(asof)
+    cache0 = pc.Cache(p0)
+    cands = pc._candidates(cache0, "NVDA", cache0.get("NVDA").z[asof], asof, "own", None)
+    pos = {d: i for i, d in enumerate(p0.dates)}
+    far = []
+    for c in sorted(cands, key=lambda c: -abs(c["z"])):
+        if all(abs(pos[c["date"]] - pos[x["date"]]) >= pc.GAP for x in far):
+            far.append(c)
+    small = far[pc.OWN_MAX:pc.OWN_MAX + 3]
+    card = {"ticker": "NVDA", "members": ["NVDA"]}
+
+    def picked(months_back: int):
+        # The printed end is a month end (a calendar-quarter name): the day's own month, or one before it.
+        ends = [c["date"] + pd.offsets.MonthEnd(0) - pd.offsets.MonthEnd(months_back) for c in small]
+        ev = pd.DataFrame([{"event_key": "EARNINGS:NVDA", "date": c["date"], "time_et": "bmo", "ticker": "NVDA",
+                            "name": f"NVDA earnings (quarter ended {e.date()})"} for c, e in zip(small, ends)])
+        p = replace(semis, events=ev).asof(asof)
+        return [(c["date"], c["event"]) for c in pc.select(p, card, asof, pc.Cache(p))]
+
+    plain = [(c["date"], c["event"]) for c in pc.select(p0, card, asof, cache0)]
+    assert picked(0) == plain                                   # dated on or before the printed end: left out
+    confirmed = picked(2)                                       # dated after it: an event day, first
+    assert confirmed != plain and sum(e is not None for _, e in confirmed) == 2
+
+
+def test_a_report_dated_on_a_weekend_never_attaches_to_a_case(panel, plants):
+    """Stored results dated on a Saturday or Sunday (BRK-B's releases) match no session: never `day`, and never
+    the prior session either, whatever their timing."""
+    p, _, _, _ = _gap_day(panel, plants)
+    dates = list(p.dates)
+    weekends = [d + pd.Timedelta(days=k) for d in dates[-60:] if d.day_of_week == 4 for k in (1, 2)]
+    assert weekends
+    ev = pd.DataFrame([{"event_key": "EARNINGS:XLV", "name": "XLV earnings", "date": w, "time_et": te,
+                        "ticker": "XLV", "actual": 1.0, "expected": 1.0}
+                       for w in weekends for te in (None, "amc", "bmo")])
+    q = replace(p, events=ev)
+    for i in range(len(dates) - 62, len(dates)):
+        assert pc._event_on(q, "XLV", dates[i], dates[i - 1], own_releases=False) is None
+
+
+def test_an_untimed_report_that_day_names_this_day_or_the_next_as_the_first_that_could_react(panel, plants):
+    """The planner (2026-12-03): with no time stored, a report on the case day may have come after the close, so the
+    note does not claim this day reacted; the numbers stay the case day's. An untimed report on the prior session
+    is not matched to the case day at all (conservative: no case is invented)."""
+    case, d = _earnings_case(panel, plants, None)
+    r = case["event"]["earnings"]["reaction"]
+    assert r["note"] == pc.UNTIMED_NOTE == ("reported that day, time not stored: this day or the next session was "
+                                            "the first that could react")
+    assert r["session"] == str(d.date()) and r["return"] == case["move"]["return"]
+    assert _earnings_case(panel, plants, None, on_prior=True)[0]["event"] is None
+
+
+def test_the_unconfirmed_count_is_logged_once_per_process_in_the_planners_words(semis, plants, monkeypatch, caplog):
+    """The reviewer's nit, the planner's wording (2026-12-03): the count is the stored panel's, so it is said once per
+    process, not on every day of a replay."""
+    monkeypatch.setattr(pc, "_SAID_UNCONFIRMED", False)
+    days = semis.dates[-30:-27]
+    ev = pd.DataFrame([{"event_key": "EARNINGS:NVDA", "date": d, "time_et": "bmo", "ticker": "NVDA",
+                        "name": f"NVDA earnings (quarter ended {(d + pd.offsets.MonthEnd(0)).date()})"} for d in days])
+    p = replace(semis, events=ev)
+    with caplog.at_level(logging.WARNING, logger=pc.__name__):
+        for asof in semis.dates[-3:]:
+            pc.attach([], p.asof(asof), asof)
+    said = [r.getMessage() for r in caplog.records if r.name == pc.__name__]
+    assert said == ["3 stored company results are not used as events (report date not confirmed)"]

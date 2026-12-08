@@ -25,7 +25,7 @@ export default async function CallsPage() {
       </p>
       {invited ? (
         <p className="quiet-line" data-testid="calls-reader">
-          You’re signed in as an invited reader. Making calls is for the app’s owner, so there are none to list here.
+          Making calls is for the app’s owner, so there are none to list here.
         </p>
       ) : calls === null ? (
         <p className="quiet-line" data-testid="calls-off">

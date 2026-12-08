@@ -118,6 +118,54 @@ def test_it_runs_with_the_standard_library_alone(tmp_path):
     assert "go=false" in r.stdout
 
 
+WORKFLOWS = DAILY.parent
+TYPES = "    types: [opened, synchronize, reopened, ready_for_review]\n"
+NOT_DRAFT = "!github.event.pull_request.draft"
+
+
+def _block(text: str, start: str, end: str) -> str:
+    return text[text.index(start):text.index(end, text.index(start))]
+
+
+def test_a_draft_pull_requests_commits_run_no_ci():
+    """Actions minutes (the planner, 2026-12-05): CI's suite runs on a pull request's commits only while it is not a
+    draft, and once more when it is marked ready for review; it has no push trigger (it runs nightly instead)."""
+    text = (WORKFLOWS / "ci.yml").read_text()
+    on = _block(text, "\non:\n", "\npermissions:\n")
+    assert "\n  push:" not in on
+    assert _block(on, "\n  pull_request:\n", "    paths:").endswith("\n" + TYPES)
+    job = _block(text, "\n  test:\n", "    runs-on:")
+    assert job == "\n  test:\n    if: github.event_name != 'pull_request' || " + NOT_DRAFT + "\n"
+
+
+def test_a_draft_pull_requests_commits_run_no_web_tier_and_ready_runs_the_cheap_tier_with_the_e2e():
+    """Web (the planner, 2026-12-05): a draft's commits run nothing; when the planner marks the pull request ready for
+    review the cheap tier runs beside the e2e, so the merge push finds a green `web` on that head and runs nothing."""
+    text = (WORKFLOWS / "web.yml").read_text()
+    pr = _block(text, "\n  pull_request:\n", "\n  schedule:\n")
+    assert TYPES in pr
+    web = _block(text, "\n  web:\n", "    runs-on:")
+    assert web.endswith("    if: github.event_name == 'push' || (github.event_name == 'pull_request' && "
+                        + NOT_DRAFT + ")\n")
+    assert "ready_for_review" not in web.split("    if:")[1]
+    e2e = _block(text, "\n  e2e:\n", "    runs-on:")
+    assert "(github.event_name == 'pull_request' && github.event.action == 'ready_for_review')" in e2e
+    # A draft that is marked ready is no longer a draft by then: ready_for_review is never gated out by the draft if.
+    nightly = _block(text, "\n  nightly:\n", "    runs-on:")
+    assert "draft" not in nightly
+
+
+def test_the_merge_push_stands_only_on_a_check_that_succeeded_never_on_a_skipped_one():
+    """The reviewer's guard: a draft's skipped `web` and `e2e` check runs are never read as passes. The merge step reads
+    the newest completed check run that was not skipped, and web_merge_tiers.sh `job` passes only a success with a
+    step of its own (its table test: test_web_merge_tiers.py)."""
+    text = (WORKFLOWS / "web.yml").read_text()
+    merge = _block(text, "      - id: merge\n", "      - if: steps.merge.outputs.skip != 'true'")
+    assert 'select(.status == "completed" and .conclusion != "skipped")' in merge
+    script = (WORKFLOWS.parent / "scripts" / "web_merge_tiers.sh").read_text()
+    assert 'if .conclusion == "success" and $ran > 0' in script
+
+
 def test_daily_yml_uses_the_gate_and_its_entries():
     text = DAILY.read_text()
     crons = re.findall(r'-\s*cron:\s*"([^"]+)"', text)
@@ -128,6 +176,10 @@ def test_daily_yml_uses_the_gate_and_its_entries():
     # arguments, nothing typed; the watchdog is the last step and runs always.
     after = text.split("python3 -I src/mca/gate.py", 1)[1]
     steps = re.split(r"\n      - ", after)[1:]
+    # The warning when the analyst code has no green nightly is the first step after the gate, and only warns
+    # (test_daily_yml_warns_without_a_green_nightly_and_never_blocks): the steps below are the rest.
+    assert steps[0].startswith("name: Warn when the analyst code has no green nightly (never blocks)")
+    steps = steps[1:]
     # A catch-up of a day already saved complete does nothing more: no brief, no cases, no scoring.
     noop = "!(steps.gate.outputs.catchup == 'true' && steps.work.outputs.saved_before == 'true')"
     # The save, then the writer directly after it.
@@ -235,3 +287,56 @@ def test_weekend_and_holiday_due_days():
     # The Saturday watchdog entry is never a catch-up.
     assert not gate.decide(datetime(2026, 12, 5, 20, 0, tzinfo=UTC), "schedule", gate.WATCH_ENTRY).go
 
+
+def test_daily_yml_warns_without_a_green_nightly_and_never_blocks():
+    """The planner (2026-12-03): before the gate, a step warns when the checked-out analyst code is not the code of
+    CI's last green full run. It cannot fail the job (continue-on-error, an explicit exit 0, its own short limit),
+    gets no secret, and compares exactly the paths ci.yml's nightly compares, so the two never disagree on what
+    "the analyst code" is."""
+    text = DAILY.read_text()
+    steps = re.split(r"\n      - ", text.split("\n    steps:\n", 1)[1])
+    assert steps[1].startswith("uses: actions/checkout@v4")
+    # After the gate (the reviewer, 2026-12-05): the gate reads the clock, so nothing slow may run before it.
+    assert "python3 -I src/mca/gate.py" in steps[2]
+    warn = steps[3].split("\n      #")[0]
+    assert warn.startswith("name: Warn when the analyst code has no green nightly (never blocks)")
+    assert "continue-on-error: true" in warn and "timeout-minutes: 2" in warn and "\n        if:" not in warn
+    assert warn.rstrip().endswith("exit 0") and "::warning" in warn
+    assert "secrets." not in warn and "GH_TOKEN: ${{ github.token }}" in warn
+    assert "permissions:\n      contents: read\n      actions: read\n" in text
+
+    def args(block: str) -> list[str]:
+        return block.replace("\\\n", " ").split("same_as_last_green.sh", 1)[1].split("2>&1")[0].split()
+
+    ci = (DAILY.parent / "ci.yml").read_text()
+    same = ci[ci.index("- id: same"):]
+    same = same[:same.index("\n      - ", 1)]
+    assert args(warn) == args(same) and args(warn)[:2] == ["--no-md", "ci.yml"]
+
+
+def _warn_step_script() -> str:
+    text = DAILY.read_text()
+    step = text[text.index("      - name: Warn when the analyst code has no green nightly"):]
+    step = step[:step.index("\n      - ", 1)].split("\n      #")[0]
+    return "\n".join(line[10:] for line in step.split("        run: |\n", 1)[1].splitlines()) + "\n"
+
+
+@pytest.mark.parametrize("stub, said", [
+    (None, "the check could not run"),                                          # the script missing or renamed
+    ("echo 'Full run: no green full run of ci.yml on b yet.'; exit 0", "no green full run of ci.yml on b yet."),
+    ("echo 'Full run: could not list the green runs of ci.yml.'; exit 1", "could not list the green runs of ci.yml."),
+    ("echo 'something else'; exit 3", "the check could not run"),
+    ("echo 'Same tree as run 1.'; echo skip=true >> \"$GITHUB_OUTPUT\"", None),
+])
+def test_the_nightly_warning_step_warns_and_exits_0_under_bash_e(tmp_path, stub, said):
+    """The reviewer's C1 (2026-12-03): Actions runs a step with bash -e, so every path through the warning step,
+    a missing script and a report with no "Full run:" line included, must reach its warning (or none, on a match)
+    and exit 0."""
+    if stub is not None:
+        (tmp_path / ".github" / "scripts").mkdir(parents=True)
+        (tmp_path / ".github" / "scripts" / "same_as_last_green.sh").write_text(stub + "\n")
+    r = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", _warn_step_script()], cwd=tmp_path,
+                       capture_output=True, text=True, timeout=30, env={"PATH": "/usr/bin:/bin"})
+    assert r.returncode == 0, r
+    warnings = [x for x in r.stdout.splitlines() if x.startswith("::warning")]
+    assert warnings == ([] if said is None else [f"::warning title=No green nightly for this analyst code::{said}"])

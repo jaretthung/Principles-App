@@ -56,7 +56,7 @@ chain     = "CPI"                    # an explainers.toml key: its steps are the
 test_spec = { conditions = [{ series = "surprise:CPILFESL", op = ">=", value = 1.0 }],
               target = "macro:DGS2", horizon = 1, expect = "up", window_from = "prior_close" }
 regimes   = ["policy", "curve", "credit", "inflation"]   # the splits shown (A.2); default: all four
-note      = "Surprise is against a naive proxy (the mean of the last 3 first prints), not a consensus forecast."
+note      = "Surprise is against a simple stand-in (the mean of the last 3 first prints), not a consensus forecast."
 fails_when = "When growth fear dominates, a hot print can be read as demand strength and the 2-year can fall."
 ```
 
@@ -422,7 +422,7 @@ latest `library_board` row.
       "policy": [{"bucket": "hikes_priced", "n": 9, "too_few": true, "hit_rate": null, "median": null}, ...],
       "curve": [...], "credit": [...], "inflation": [...]
     },
-    "note": "Surprise is against a naive proxy, not a consensus forecast."
+    "note": "Surprise is against a simple stand-in, not a consensus forecast."
   },
   "superseded_by": null
 }
@@ -520,9 +520,15 @@ Each number belongs to one sample: `history` (frozen at `added`) or `since_added
   `hits`, `ci50`, `ci95`. Its `base_rate` (with `base_n`, `base_label`) was already there: the since-added base rate
   is `since_added.base_rate`, the history one `history.base_rate`. `p_value_reason` (board only; the frozen
   version rows keep their shape) is null exactly when `p_value_vs_base` is given, else why not: "too few cases to
-  test", "no comparable days", "the target moved the claimed way on every comparable day, so there is nothing to test
-  the hit rate against" (base rate 1), or "the target never moved the claimed way on a comparable day, so there is
-  nothing to test the hit rate against" (base rate 0).
+  test", "no comparable days", "the target moved the way the principle expects on every comparable day, so there is
+  nothing to test the hit rate against" (base rate 1), or "the target never moved the way the principle expects on a
+  comparable day, so there is nothing to test the hit rate against" (base rate 0). Reader-facing text on the board
+  says "principle", never "claim" (the planner, 2026-12-03; boards stored before then keep their words).
+- Per entry, `note` (optional within library/2, no version bump; the planner, 2026-12-03): the entry's caveat as
+  library.toml words it tonight, only for an entry whose stored version row has a note. The page prints it when
+  present, else the stored row's `note`. The stored row's `note` stays the record, what was written when the version
+  was frozen (library_versions is written once); the board's is a display caveat that may differ from it in wording
+  only, never a new caveat (a new caveat is a new version).
 - Per entry, `expect_words`: the claimed side in words, for a chart of `move`: "higher", "lower", "XLY ahead of
   SPY", "XLY behind SPY"; null for tracker and slow entries. For every claim, relative ones included, `move` is the
   target's change over the window, minus the benchmark's whenever the claim has one (over/under need one; up/down
@@ -717,10 +723,14 @@ every number but `per_typical` (below) is computed as before; the units text of 
 changes with it (below). The driver view (pick a driver, see which funds have tended to move with it) prints these as stored: the
 page never multiplies, converts or picks a value out of a cell.
 
-- Board level, `driver_moves.<driver>: {label, unit, change, observed, stale, typical: {w60, w250}}` for all four
-  drivers:
+- Board level, `driver_moves.<driver>: {label, unit, strip_id, change, observed, stale, typical: {w60, w250}}` for
+  all four drivers:
   - `label` and `unit` are the glance strip's: the row's name and its change unit ("bp" for the 10-year yield, "%"
     for oil and the dollar, "percentage points" for credit).
+  - `strip_id`: the id of that glance strip row (y10 DGS10, oil USO, dollar UUP, credit HYG-IEF), so the page links
+    a strip row and its driver from a stored id. Added within /4 without a version bump (the planner, 2026-12-03:
+    an additive, optional field whose absence only removes an affordance): a /4 board stored before it has none,
+    and the page then shows no link.
   - `change`, `observed`, `stale` are `drivers_today`'s in that unit (the 10-year yield ×10: bp, 1 decimal; the
     others 2 decimals). Three states: today's change (`stale` false), an earlier day's (`stale` true, `observed` the
     day it is for), or none (all three null, with `missing` `{"driver", "reason"}` as in industries/2).
@@ -827,7 +837,8 @@ The reviewer's verdict was BUILD WITH CHANGES, and the planner accepted every po
 **SHOULD** (all in the build)
 
 - **F. Labels and the boundary.**
-  - The history panel is labelled "History — the claim was written knowing this period (in-sample)".
+  - The history panel is labelled "History — the principle was written knowing this period (in-sample)" (rows
+    frozen before 2026-12-04 say "the claim"; the page prints its own "History", not this label).
   - The since-added panel is labelled "Since added (out of sample)". It is the only out-of-sample figure.
   - Each entry shows its count of superseded versions, and old versions stay readable with their numbers.
   - The A.3 thresholds are frozen in the **first** build commit, before anyone computes a history panel.

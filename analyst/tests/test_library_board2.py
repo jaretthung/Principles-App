@@ -57,8 +57,8 @@ def test_every_library_1_number_is_unchanged(world):
     for r in b["entries"]:
         new = V2_FORWARD if r["kind"] == "forward" else V2_WATCH
         assert new <= set(r)
-        for k in new:
-            del r[k]
+        for k in new | library.OPTIONAL_ENTRY:
+            r.pop(k, None)
         for t in r.get("today_reading") or []:
             assert t.pop("label") == library.reading_label(t["series"])
             if t["series"].startswith("surprise:"):
@@ -78,6 +78,11 @@ def test_every_library_1_number_is_unchanged(world):
     for k in V2_BOARD:
         del b[k]
     b["version"] = golden["version"]
+    # The one library/1 text reworded since (the planner, 2026-12-03: "principle", never "claim", in reader-facing
+    # text); the golden file itself stays as library/1 wrote it.
+    old, now = " claims are tested here;", " principles are tested here;"
+    assert old in golden["multiple_testing_note"] and now in b["multiple_testing_note"]
+    golden["multiple_testing_note"] = golden["multiple_testing_note"].replace(old, now)
     assert json.dumps(b, sort_keys=True) == json.dumps(golden, sort_keys=True)
 
 
@@ -319,7 +324,7 @@ def test_release_links_belong_to_the_day(links):
     assert not any(x["sides_differ"] for x in b["release_links"])
     reasons = {x["claim"]: x["reason"] for x in b["release_links"]}
     assert reasons["claims_up_2y_down"] is None
-    assert re.fullmatch(r"Core CPI, m/m surprise was [+-]\d\.\d\d typical surprises; the claim needs 1 or more",
+    assert re.fullmatch(r"Core CPI, m/m surprise was [+-]\d\.\d\d typical surprises; the principle needs 1 or more",
                         reasons["cpi_hot_2y_up"])
     assert b["links_note"] == library.LINKS_NOTE and "release_links" in b["links_note"]
     assert not [x for x in b["release_links"] if not x["fired"] and x["reason"] is None]
@@ -340,11 +345,11 @@ def test_a_release_link_that_did_not_fire_always_says_why():
     assert why(one, ["ICSA"], today(None)) == (
         "Initial jobless claims: no first print stored for today, so the surprise has no size")
     assert why(one, ["ICSA"], today(0.5)) == (
-        "Initial jobless claims surprise was +0.50 typical surprises; the claim needs 1 or more")
-    also = f"the claim also needs {library.condition_text(ret)}"
+        "Initial jobless claims surprise was +0.50 typical surprises; the principle needs 1 or more")
+    also = f"the principle also needs {library.condition_text(ret)}"
     assert why(two, ["ICSA"], today(2.0, 0.0)) == f"{also}, and that was not met today"
     assert why(two, ["ICSA"], today(2.0, None)) == f"{also}, and that has no reading for today"
-    assert why(two, ["ICSA"], today(2.0, -0.02)) == "not every condition of the claim was met at today's close"
+    assert why(two, ["ICSA"], today(2.0, -0.02)) == "not every condition of the principle was met at today's close"
 
 
 def test_card_links_go_only_through_the_cards_own_ticker(links):
@@ -454,7 +459,7 @@ def test_todays_surprise_is_sized_as_the_pack_sized_it(world):
     assert 0.5 < t["board_value"] < 1                                   # the stored prints' own reading, kept
     links = {x["claim"]: x for x in plain["release_links"]}
     assert links["cpi_hot_spx_down"]["reason"] == (
-        "Core CPI, m/m surprise was +0.30 typical surprises; the claim needs 1 or more")
+        "Core CPI, m/m surprise was +0.30 typical surprises; the principle needs 1 or more")
     assert plain["today_size_note"] == library.TODAY_SIZE_NOTE
 
     _, _, hot = _today_board(world, size=1.5)
@@ -661,3 +666,31 @@ def test_an_up_or_down_claim_with_a_benchmark_is_worded_as_relative():
         assert library.expect_words(spec | {"expect": plain}) == library.expect_words(spec | {"expect": rel})
     assert library.expect_words(spec) == "XLE ahead of SPY"
     assert library.expect_words(spec | {"expect": "down"}) == "XLE behind SPY"
+
+
+# ---------------------------------------------------------------- the board's note
+
+
+def test_the_board_rewords_a_stored_note_and_never_adds_one(world):
+    """The planner (2026-12-03): the nightly board carries an entry's note as library.toml words it tonight, only for
+    an entry whose stored version row has a note; the stored row keeps the note it was frozen with (the record)."""
+    p, fps, entries, stored = world
+    noted = {k for k, row in stored.items() if row.get("note")}
+    assert noted and len(noted) < len(stored)               # the sample has entries with a note and without one
+    old = dict(stored)
+    k0 = sorted(noted)[0]
+    k1 = sorted(set(stored) - noted)[0]
+    old[k0] = stored[k0] | {"note": "the wording the version was frozen with"}
+    by_id = {(e["id"], e["version"]): e for e in library.current(entries)}
+    tonight = {k: e | {"note": "a caveat library.toml gained later"} if k == k1 else e for k, e in by_id.items()}
+    b = library.board(list(tonight.values()), p, "a" * 64, fps, stored=old)
+    for r in b["entries"]:
+        k = (r["id"], r["version"])
+        if old.get(k, {}).get("note") and tonight[k].get("note"):
+            assert r["note"] == tonight[k]["note"]          # tonight's words, not the stored ones
+        else:
+            assert "note" not in r                          # a note the stored row never had is never added
+    assert next(r for r in b["entries"] if (r["id"], r["version"]) == k0)["note"] == by_id[k0]["note"]
+    assert old[k0]["note"] == "the wording the version was frozen with"          # the record is not touched
+    assert "note" not in next(r for r in b["entries"] if (r["id"], r["version"]) == k1)
+    assert library.OPTIONAL_ENTRY == {"note"}

@@ -127,8 +127,7 @@ def render(res: DailyResult) -> str:
     L: list[str] = []
     L.append(f"MARKET CLOSE ANALYST  {pack['date']}")
     L.append("=" * 72)
-    L.append(f"{ch['flags']} flags today, {ch['expected']:.0f} expected by chance "
-             f"({ch['tests']} tests). Verdict: {ch['verdict']}.")
+    L.append(chance_header(ch))
     if ch["verdict"] == "quiet":
         L.append("A quiet day is a valid result. Nothing below is more unusual than chance would produce.")
     L.append("")
@@ -263,8 +262,18 @@ def render(res: DailyResult) -> str:
         cite = news.get("citation") or {}
         L.append(label + news["note"] + (f" News coverage: {cite['text']} ({cite['url']})." if cite.get("url") else ""))
         L.append("")
-    L.append("CHECKS RUN")
-    L += ["  " + x for x in _table(
+    L += checks_run(ch)
+    return "\n".join(L) + "\n"
+
+
+def chance_header(ch: dict) -> str:
+    """The report's first line under the title: the day's flags against chance (a pack's `chance`)."""
+    return (f"{ch['flags']} flags today, {ch['expected']:.0f} expected by chance "
+            f"({ch['tests']} tests). Verdict: {ch['verdict']}.")
+
+
+def checks_run(ch: dict) -> list[str]:
+    """The report's CHECKS RUN table: tests, flags and the number expected by chance, per check."""
+    return ["CHECKS RUN"] + ["  " + x for x in _table(
         [[CHECK_LABELS.get(k, k), str(v["tests"]), str(v["flags"]), num(v["expected"])] for k, v in ch["by_check"].items()],
         ["check", "tests", "flags", "expected by chance"])]
-    return "\n".join(L) + "\n"

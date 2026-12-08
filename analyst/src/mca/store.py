@@ -267,6 +267,44 @@ def listing_rows(events: pd.DataFrame, cut: dict[str, pd.Timestamp]) -> pd.DataF
     return events[~events.index.isin(kept.index)]
 
 
+PRINTED_END = r"\(quarter ended (\d{4}-\d{2}-\d{2})\)"
+
+
+def unconfirmed_earnings_mask(events: pd.DataFrame | None) -> np.ndarray:
+    """Per row of `events`, whether it is an EARNINGS:<t> row whose report date is "date not confirmed" (the
+    planner, 2026-12-03): its name prints a quarter end ("(quarter ended X)", data/earnhist.av_rows), the row is
+    dated on or before that end, and none of the name's printed quarter ends in `events` is mid-month (not the last
+    day of its month). A company reports after its quarter closes, so such a date is the period end filled in for
+    the report date (BRK-B: eleven rows on the quarter end; its releases come on Saturdays about five weeks later).
+    A name with any mid-month printed end keeps a 52/53-week fiscal calendar that Alpha Vantage prints sometimes as
+    the true end and sometimes as the month end, so for it a date on or before the printed end proves nothing and
+    the rule says nothing. Computed when read, from stored fields only: no stored row is changed or deleted.
+
+    Open question, not ruled on: rows dated a few days AFTER the printed end may also carry a filled-in date. Of the
+    211 stored rows dated on, before, or within nine days after the printed end, 127 belong to the nine names with a
+    mid-month end; 84 do not. Telling those 84 apart needs the reaction in prices (no outsized net-of-SPY move on
+    the implied session or the next), which is weak evidence; revisit only if a wrong past case is seen."""
+    if events is None or events.empty or "event_key" not in events.columns or "name" not in events.columns:
+        return np.zeros(0 if events is None else len(events), dtype=bool)
+    key = events["event_key"].astype(str)
+    earn = key.str.startswith("EARNINGS:")
+    tk = key.str.split(":", n=1).str[1].where(earn)
+    end = pd.to_datetime(events["name"].astype(str).str.extract(PRINTED_END, expand=False), errors="coerce")
+    end = end.where(earn)
+    mid = end.notna() & (end.dt.day != end.dt.days_in_month)
+    has_mid = mid.groupby(tk).any()
+    calendar = ~tk.map(has_mid).fillna(False).astype(bool)
+    day = pd.to_datetime(events["date"], errors="coerce").dt.normalize()
+    return (earn & end.notna() & calendar & (day <= end)).to_numpy()
+
+
+def unconfirmed_earnings_rows(events: pd.DataFrame | None) -> pd.DataFrame:
+    """The rows of `events` whose report date is not confirmed (unconfirmed_earnings_mask)."""
+    if events is None:
+        return pd.DataFrame()
+    return events[unconfirmed_earnings_mask(events)]
+
+
 def build_panel(prices: pd.DataFrame, macro: pd.DataFrame, meta: pd.DataFrame, events: pd.DataFrame,
                 industry: bool = False, cut: dict[str, pd.Timestamp] | None = None) -> Panel:
     """`cut`: listing_cut over every stored price, which a store passes when `prices` start later than the stored

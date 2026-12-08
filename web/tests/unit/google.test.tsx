@@ -103,7 +103,7 @@ describe("access, from the database's my_access()", () => {
     rpc.mockResolvedValue({ data: "reader", error: null });
     const { requireReader, isInvitedReader } = await import("@/lib/auth");
     const r = await requireReader();
-    expect(r).toEqual({ kind: "user", email: "me@example.com", access: "reader" });
+    expect(r).toEqual({ kind: "user", email: "me@example.com", access: "reader", guest: false });
     expect(isInvitedReader(r)).toBe(true);
     expect(rpc).toHaveBeenCalledWith("my_access");
   });

@@ -18,7 +18,7 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { readConfig } from "./config";
+import { guestEmail, isGuestEmail, readConfig } from "./config";
 import { PATH_HEADER, safeNext } from "./auth-shared";
 
 /**
@@ -29,9 +29,15 @@ import { PATH_HEADER, safeNext } from "./auth-shared";
  */
 export type Access = "owner" | "reader" | "none" | "unknown";
 
+/**
+ * A signed-in account. `guest` is the shared guest account (GUEST_EMAIL): its
+ * address is never kept here, so nothing on a page can print it; the page says
+ * "guest" instead. Decided once, from the verified claims, so nothing else
+ * re-derives it.
+ */
 export type Reader =
   | { kind: "fixtures" }
-  | { kind: "user"; email: string | null; access: Access };
+  | { kind: "user"; email: string | null; access: Access; guest: boolean };
 
 /** The answer of `my_access()`, read strictly: anything but the three words is "unknown". */
 export function accessOf(result: { data: unknown; error: unknown }): Access {
@@ -39,14 +45,16 @@ export function accessOf(result: { data: unknown; error: unknown }): Access {
   return result.data === "owner" || result.data === "reader" || result.data === "none" ? result.data : "unknown";
 }
 
-async function claims(): Promise<{ email: string | null; access: Access } | null> {
+async function claims(): Promise<{ email: string | null; access: Access; guest: boolean } | null> {
   const { createClient } = await import("./supabase/server");
   const db = await createClient();
   const { data, error } = await db.auth.getClaims();
   if (error || !data?.claims?.sub) return null;
   // Anonymous sign-ins carry the authenticated role too; they are not readers.
   if (data.claims.is_anonymous === true) return null;
-  const email = typeof data.claims.email === "string" ? data.claims.email : null;
+  const claimed = typeof data.claims.email === "string" ? data.claims.email : null;
+  const guest = isGuestEmail(claimed, guestEmail());
+  const email = guest ? null : claimed;
   // Asked of the database on every request: the invite list can change at any time,
   // and row level security answers from the same function, so the page and the data agree.
   let access: Access;
@@ -55,7 +63,7 @@ async function claims(): Promise<{ email: string | null; access: Access } | null
   } catch {
     access = "unknown";
   }
-  return { email, access };
+  return { email, access, guest };
 }
 
 /** Who is signed in, and what they may do. Null when nobody is; fixtures in fixture mode. */
@@ -63,7 +71,7 @@ export const currentReader = cache(async (): Promise<Reader | null> => {
   const config = readConfig();
   if (config.mode === "fixtures") return { kind: "fixtures" };
   const c = await claims();
-  return c ? { kind: "user", email: c.email, access: c.access } : null;
+  return c ? { kind: "user", email: c.email, access: c.access, guest: c.guest } : null;
 });
 
 /** True for the synthetic copy and for an account that may read: the owner or an invited reader. */

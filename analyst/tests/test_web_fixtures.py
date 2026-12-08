@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from test_brief import same_up_to_float_noise
 
-from mca import industries
+from mca import industries, library
 from mca.brief.sample_explainers import GUIDE_SENTENCE
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -58,6 +58,7 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "EXPLAINERS_OUT", tmp_path / "event-explainers.json")
     monkeypatch.setattr(mod, "V5_OUT", tmp_path / "rendered-briefs-v5.json")
     monkeypatch.setattr(mod, "LIBRARY_OUT", tmp_path / "library.json")
+    monkeypatch.setattr(mod, "LIBRARY_NOTES_OUT", tmp_path / "library-notes-synthetic.json")
     monkeypatch.setattr(mod, "INDUSTRIES_OUT", tmp_path / "industries.json")
     monkeypatch.setattr(mod, "INDUSTRIES_V4_OUT", tmp_path / "industries-v4.json")
     monkeypatch.setattr(mod, "STALE_MISSING_OUT", tmp_path / "briefs-glance-stale-missing.json")
@@ -87,6 +88,9 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
                          json.loads((FIXTURE.parent / "industries.json").read_text()))
     _check_library(json.loads((FIXTURE.parent / "library.json").read_text()),
                    json.loads((tmp_path / "library.json").read_text()), json.loads(FIXTURE.read_text()))
+    _check_library_notes(mod, json.loads((FIXTURE.parent / "library-notes-synthetic.json").read_text()),
+                         json.loads((tmp_path / "library-notes-synthetic.json").read_text()),
+                         json.loads((FIXTURE.parent / "library.json").read_text()))
     _check_stale_missing(json.loads((FIXTURE.parent / "briefs-glance-stale-missing.json").read_text()),
                          json.loads((tmp_path / "briefs-glance-stale-missing.json").read_text()),
                          json.loads(FIXTURE.read_text()))
@@ -385,8 +389,9 @@ def _check_events_library(committed, fresh, events_day):
     assert all(x["name"] and x["name"] != x["key"] for x in b["release_links"])
     deg = next(e for e in b["entries"] if e["id"] == "claims_up_2y_down")["since_added"]
     assert (deg["base_rate"], deg["too_few"], deg["p_value_vs_base"]) == (0, False, None)
-    assert deg["p_value_reason"] == ("the target never moved the claimed way on a comparable day, so there is "
-                                     "nothing to test the hit rate against")
+    assert deg["p_value_reason"] == library.P_BASE_NONE == ("the target never moved the way the principle expects on a "
+                                                            "comparable day, so there is nothing to test the hit "
+                                                            "rate against")
     assert {k: v for k, v in err.items() if not k.startswith("release_links")} == {
         k: v for k, v in b.items() if not k.startswith("release_links")}
     assert not any(x["sides_differ"] for x in b["release_links"])
@@ -516,6 +521,35 @@ def _check_library(committed, fresh, briefs):
         if sa:
             assert (sa["p_value_vs_base"] is None) == (sa["p_value_reason"] is not None), e["id"]
         assert (e["expect_words"] is None) == (e["kind"] != "forward"), e["id"]
+
+
+def _check_library_notes(mod, committed, fresh, plain):
+    """web/fixtures/library-notes-synthetic.json: library.json's board with the two cases of the page's note
+    precedence (the board entry's `note`, else the stored row's): a board note that differs from its stored row's,
+    and a stored row's note with no board note. Every other entry is as in library.json."""
+    _mask_hashes(committed)
+    _mask_hashes(fresh)
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, ("web/fixtures/library-notes-synthetic.json is stale; run web/scripts/make_fixtures.py: "
+                       f"{diffs[:10]}")
+    rows = {r["id"]: r for r in committed["library_versions"]}
+    entries = {e["id"]: e for e in committed["library_board"][0]["board"]["entries"]}
+    reworded, dropped = rows[mod.NOTE_REWORDED], rows[mod.NOTE_DROPPED]
+    # Differ: the board carries library.toml's wording, the stored row (and its frozen history) the older one.
+    assert reworded["note"] == reworded["history"]["note"] == mod.OLDER_NOTE
+    assert entries[mod.NOTE_REWORDED]["note"] != mod.OLDER_NOTE and "stand-in" in entries[mod.NOTE_REWORDED]["note"]
+    # Absent: no board note, the stored row keeps its own.
+    assert "note" not in entries[mod.NOTE_DROPPED] and dropped["note"] and dropped["history"]["note"] == dropped["note"]
+    # Elsewhere the board note is present exactly when the stored row has one, and the two agree.
+    for i, e in entries.items():
+        if i in (mod.NOTE_REWORDED, mod.NOTE_DROPPED) or i not in rows:
+            continue
+        assert ("note" in e) == bool(rows[i]["note"]) and e.get("note", rows[i]["note"]) == rows[i]["note"], i
+    # The same board as library.json otherwise: the same entries, rows and day.
+    _mask_hashes(plain)
+    assert [e["id"] for e in plain["library_board"][0]["board"]["entries"]] == list(entries)
+    assert [r["id"] for r in plain["library_versions"]] == list(rows)
+    assert plain["library_board"][0]["date"] == committed["library_board"][0]["date"]
 
 
 def test_release_keys_raises_on_the_older_synthetic_packs():
