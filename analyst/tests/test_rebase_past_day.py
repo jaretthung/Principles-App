@@ -1,0 +1,291 @@
+"""H0: a run for a past day re-bases every name with a split or dividend dated from the day to the run date.
+
+The provider answers a past day at its present basis: the bulk file's adjusted close for the day, and any
+history it serves, carry every split and dividend up to the run date, while the stored closes before the day
+carry only those up to their own night. These tests play the provider that way (`_world`): for the name `t`,
+every adjusted close dated before the ex-date is `factor` times its close."""
+
+import hashlib
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+from test_jobs import (  # noqa: F401 - fake_sources is a fixture
+    _booted,
+    _session_bars,
+    fake_sources,
+)
+
+from mca import jobs
+from mca.data import eodhd
+from mca.data.http import SourceError
+from mca.stats import events, timing
+
+EMPTY = {"splits": pd.DataFrame(), "dividends": pd.DataFrame()}
+
+
+def _world(monkeypatch, panel, t, ex, factor, *, kind="dividends", listed=True, refetch_upto=None, fail=False,
+           failing_list_day=None):
+    """The provider at the run date: `t` has a `kind` dated `ex`; `calls` records what was asked."""
+    real_bulk, real_history = eodhd.bulk_last_day, eodhd.history
+    calls = {"actions": [], "history": []}
+    ex = pd.Timestamp(ex)
+
+    def basis(b, sym):
+        if sym.rsplit(".", 1)[0] == t and len(b):
+            b = b.copy()
+            b.loc[b.index < ex, "adj_close"] = b.loc[b.index < ex, "close"] * factor
+        return b
+
+    def bulk(key, day=None, exchange="US", symbols=None):
+        df = real_bulk(key, day, exchange, symbols)
+        if t in df.index and pd.Timestamp(day) < ex:
+            df.at[t, "adj_close"] = df.at[t, "close"] * factor
+        return df
+
+    def history(sym, key, start=None, end=None):
+        calls["history"].append((sym, str(start), str(end)))
+        if end is None and sym.rsplit(".", 1)[0] == t:   # the re-fetch: every close the provider has
+            if fail:
+                raise SourceError("HTTP 502")
+            return basis(real_history(sym, key, start, refetch_upto or panel.dates[-1]), sym)
+        return basis(real_history(sym, key, start, end), sym)
+
+    def actions(key, d, exchange="US"):
+        calls["actions"].append(str(d))
+        if failing_list_day is not None and str(d) == str(failing_list_day):
+            raise SourceError("EODHD: 503")
+        if listed and pd.Timestamp(d) == ex:
+            return {**EMPTY, kind: pd.DataFrame({"code": [t]})}
+        return EMPTY
+
+    monkeypatch.setattr(eodhd, "bulk_last_day", bulk)
+    monkeypatch.setattr(eodhd, "history", history)
+    monkeypatch.setattr(eodhd, "corporate_actions", actions)
+    monkeypatch.setattr(eodhd, "intraday", lambda sym, key, d, interval="5m": _session_bars(
+        panel, d, sym.rsplit(".", 1)[0]) if sym.rsplit(".", 1)[0] in panel.close.columns else pd.DataFrame())
+    return calls
+
+
+def _true_return(panel, t, day):
+    c = panel.close[t].loc[:pd.Timestamp(day)].dropna()
+    return float(c.iloc[-1] / c.iloc[-2] - 1)
+
+
+def _stored_return(store, t, day):
+    c = store.load_panel().close[t].loc[:pd.Timestamp(day)].dropna()
+    return float(c.iloc[-1] / c.iloc[-2] - 1)
+
+
+def _rows(store, t):
+    return store.price_rows([t], "1900-01-01", "2100-01-01").sort_values("date").reset_index(drop=True)
+
+
+def _pack_bytes(tmp_path, day):
+    return (tmp_path / "cache" / "results" / f"{day}.json").read_bytes()
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_dividend_after_the_day_is_re_based_and_the_days_return_is_true(tmp_path, panel,
+                                                                           monkeypatch):
+    """(a) SPY goes ex-dividend after the day, before the run date: re-based by corporate action, the day's stored
+    return is the true one, it is neither timed nor given a 30-minute reaction, and the rows the re-fetch stores
+    after the day leave the day's pack unchanged (run_day's panel.asof)."""
+    day, ex, t = panel.dates[-4].date(), panel.dates[-2].date(), "SPY"
+    packs = {}
+    plain = {f: getattr(eodhd, f) for f in ("bulk_last_day", "history", "corporate_actions", "intraday")}
+    for name, upto in (("through_run_date", None), ("through_day", pd.Timestamp(day))):
+        for f, fn in plain.items():   # each run boots on the plain provider, not on the last run's world
+            monkeypatch.setattr(eodhd, f, fn)
+        root = tmp_path / name
+        s, store = _booted(root, monkeypatch)
+        calls = _world(monkeypatch, panel, t, ex, 0.98, refetch_upto=upto)
+        logged = []
+        assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+        assert store.day_status(day) == "complete"
+        assert f"  re-based 1 by corporate action: {t}; 0 more by adjusted close" in logged
+        assert _stored_return(store, t, day) == pytest.approx(_true_return(panel, t, day), abs=1e-12)
+        # The lists for every day from the day to the run date, the day included (the clock is patched to
+        # call every calendar day a trading day).
+        span = pd.date_range(day, panel.dates[-1].date(), freq="D")
+        assert calls["actions"] == [str(d.date()) for d in span]
+        packs[name] = _pack_bytes(root, day)
+        later = store.load_panel().close[t].loc[pd.Timestamp(day) + pd.Timedelta(days=1):].dropna()
+        assert (len(later) > 0) == (upto is None)   # the re-fetch stored rows after the day
+    assert packs["through_run_date"] == packs["through_day"]
+    pack = json.loads(packs["through_run_date"])
+    rx = [r for r in pack["reactions"] if r["ticker"] == t]
+    assert rx and all(r["r_30m"] is None and r["r_30m_reason_key"] == events.R30_REBASED
+                      and r["r_30m_reason"].startswith(f"{t}: no 30-minute reaction on a run for a past day")
+                      for r in rx)
+    others = [r for r in pack["reactions"] if r["ticker"] != t]
+    assert others and not any("r_30m_reason_key" in r or "r_30m_reason" in r for r in others)
+    assert any(r["r_30m"] is not None for r in others)
+    for c in pack["cards"]:
+        tm = c.get("timing") or {}
+        drv = ((c.get("lead") or {}).get("detail") or {}).get("driver")
+        if tm.get("reason_key") == timing.REBASED:
+            assert c.get("ticker") == t or drv == t
+            assert tm["status"] == "unavailable"
+        elif tm.get("applicable") and (c.get("ticker") == t or (c.get("check") == "own_way" and drv == t)):
+            raise AssertionError(f"{c.get('id')} was timed across two bases")
+
+
+@pytest.mark.parametrize("fail", [False, True])
+@pytest.mark.usefixtures("fake_sources")
+def test_a_split_after_the_day_is_re_based_or_held_back_with_its_rows_unchanged(tmp_path, panel,
+                                                                                 monkeypatch, fail):
+    """(b) A two-for-one split after the day. Re-fetched: the stored history is on the new basis and the day's
+    return is true. The re-fetch fails: the name is held back, none of its rows is written (its stored rows
+    are byte-unchanged), and the day is incomplete."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day, ex = panel.dates[-4].date(), panel.dates[-3].date()
+    t = min(panel.meta[panel.meta["asset_class"] == "stock"].index)
+    before = _rows(store, t)
+    _world(monkeypatch, panel, t, ex, 0.5, kind="splits", fail=fail)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    assert f"  re-based 1 by corporate action: {t}; 0 more by adjusted close" in logged
+    pack = store.load_pack(day)
+    if not fail:
+        assert store.day_status(day) == "complete"
+        old = panel.close[t].loc[:pd.Timestamp(day) - pd.Timedelta(days=1)].dropna()
+        assert np.allclose(store.load_panel().close[t].reindex(old.index), old * 0.5)
+        assert _stored_return(store, t, day) == pytest.approx(_true_return(panel, t, day), abs=1e-12)
+        assert t not in pack["held_back"]
+    else:
+        assert store.day_status(day) == "incomplete"
+        pd.testing.assert_frame_equal(_rows(store, t), before)
+        assert any(m.startswith(f"  {t}: re-fetch after a split or dividend failed") and "none of its rows written"
+                   in m for m in logged)
+        assert "not re-fetched" in pack["held_back"][t]
+        assert f"{t} held back: history not re-fetched after a split or dividend" in pack["completeness"]["reasons"]
+
+
+# Same-night run of this scenario on the same code without H0: the pack's bytes and the provider calls,
+# pinned. A commit that changes the pack moves the pin to what the code without H0 gives.
+SAME_NIGHT_PACK_SHA256 = "49c1a71f291b19bae4f3aa421a70020b819995cd30050aa394a2d57b9c56ad27"
+SAME_NIGHT_CALLS_SHA256 = "6817265b0b40392789dd12dd8d09f88a1100eb795bbed4444fd4a9a32adff233"
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_same_night_run_is_unchanged(tmp_path, panel, monkeypatch):
+    """(c) The day is the run date: one list call, for the day; the same calls and the same pack bytes as before
+    H0 (both pinned on the same code without H0), and no re-based line."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day, t = panel.dates[-4].date(), "SPY"
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
+    # SPY ex-dividend on the day itself: the existing path. The provider has nothing after the day yet.
+    calls = _world(monkeypatch, panel, t, day, 0.98, refetch_upto=pd.Timestamp(day))
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    assert calls["actions"] == [str(day)]
+    assert not any("re-based" in m for m in logged)
+    got = _pack_bytes(tmp_path, day)
+    assert b"reason_key" not in got and b"r_30m_reason" not in got
+    assert hashlib.sha256(got).hexdigest() == SAME_NIGHT_PACK_SHA256
+    seen = json.dumps(calls, sort_keys=True).encode()
+    assert hashlib.sha256(seen).hexdigest() == SAME_NIGHT_CALLS_SHA256
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_an_adjusted_close_unlike_the_close_re_bases_a_name_no_list_names(tmp_path, panel, monkeypatch):
+    """(d) The lists name nothing, but the day's row has an adjusted close unlike its close: re-based by
+    adjusted close, counted in M, and the day's return is true."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day, ex = panel.dates[-4].date(), panel.dates[-2].date()
+    t = sorted(panel.meta[panel.meta["asset_class"] == "stock"].index)[1]
+    _world(monkeypatch, panel, t, ex, 0.97, listed=False)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    assert f"  re-based 0 by corporate action; 1 more by adjusted close: {t}" in logged
+    assert _stored_return(store, t, day) == pytest.approx(_true_return(panel, t, day), abs=1e-12)
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_failed_list_for_any_day_refuses_the_run_before_any_write(tmp_path, panel, monkeypatch):
+    """(e) The reviewer and the planner (2026-12-05): one list that fails, for any day from the day to the run
+    date, fails the run with one line naming that day, and nothing is written."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day, ex = panel.dates[-4].date(), panel.dates[-2].date()
+    snap = {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    _world(monkeypatch, panel, "SPY", ex, 0.98, failing_list_day=ex)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 1
+    assert logged[-1].startswith(f"::error::{day}: the split and dividend list for {ex} could not be fetched")
+    assert "nothing was written" in logged[-1]
+    assert {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == snap
+    assert store.day_status(day) is None
+
+
+def test_a_re_based_name_is_not_timed_and_others_are_as_before(panel):
+    """(f) timing.for_card: the re-based name, and an own_way card whose driver is re-based, are unavailable with
+    reason_key not_timed_rebased; any other card is timed exactly as without `untimed`."""
+    day = panel.dates[-4]
+    sessions = {t: {"bars": _session_bars(panel, day, t), "open": float(panel.close[t].loc[day]),
+                    "close": float(panel.close[t].loc[day])} for t in ("SPY", "QQQ")}
+    returns = {t: _true_return(panel, t, day) for t in ("SPY", "QQQ")}
+    typical = {t: 0.001 for t in ("SPY", "QQQ")}
+    untimed = {"SPY": jobs.REBASED_BY_ACTION}
+    size = {"check": "size", "ticker": "SPY"}
+    got = timing.for_card(size, day, sessions, returns, typical, untimed=untimed)
+    assert got["status"] == "unavailable" and got["reason_key"] == timing.REBASED
+    assert got["reason"] == f"SPY: {timing.REBASED_TEXT}"
+    own = {"check": "own_way", "ticker": "QQQ", "lead": {"detail": {"driver": "SPY", "beta": 1.0}}}
+    got = timing.for_card(own, day, sessions, returns, typical, untimed=untimed)
+    assert got["reason_key"] == timing.REBASED and got["reason"] == f"driver SPY: {timing.REBASED_TEXT}"
+    other = {"check": "size", "ticker": "QQQ"}
+    assert timing.for_card(other, day, sessions, returns, typical, untimed=untimed) == timing.for_card(
+        other, day, sessions, returns, typical)
+    assert "reason_key" not in timing.for_card(other, day, sessions, returns, typical, untimed=untimed)
+
+
+def test_the_30_minute_reaction_reason_is_on_the_re_based_rows_only():
+    rx = pd.DataFrame([{"ticker": "SPY", "r_30m": 0.01, "r_close": 0.02},
+                       {"ticker": "TLT", "r_30m": -0.01, "r_close": 0.0}])
+    assert events.no_30m(rx, {}) is rx
+    assert events.no_30m(rx, {"HYG": "x"}) is rx
+    out = [events.record(r) for r in events.no_30m(rx, {"SPY": "x"}).to_dict("records")]
+    assert np.isnan(out[0]["r_30m"]) and out[0]["r_close"] == 0.02
+    assert out[0]["r_30m_reason_key"] == events.R30_REBASED and out[0]["r_30m_reason"].startswith("SPY: ")
+    assert out[1] == {"ticker": "TLT", "r_30m": -0.01, "r_close": 0.0}
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_lagging_bulk_row_is_not_written_on_a_run_for_a_past_day(tmp_path, panel, monkeypatch):
+    """(g) The bulk file serves a name's older row: on a run for a past day it is never written over the row
+    stored on that row's own night, and the log names it."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    prev = panel.dates[-5]
+    t = sorted(panel.meta[panel.meta["asset_class"] == "stock"].index)[2]
+    _world(monkeypatch, panel, "SPY", panel.dates[-2].date(), 1.0, listed=False)
+    plain_bulk = eodhd.bulk_last_day
+
+    def bulk(key, day=None, exchange="US", symbols=None):
+        df = plain_bulk(key, day, exchange, symbols)
+        df.at[t, "date"] = prev
+        df.at[t, "adj_close"] = df.at[t, "close"] * 0.9   # at today's basis: unlike the stored row
+        return df
+
+    monkeypatch.setattr(eodhd, "bulk_last_day", bulk)
+    before = _rows(store, t)
+    before = before[pd.to_datetime(before["date"]) == prev].reset_index(drop=True)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    assert any(m.startswith(f"  1 bulk-file rows dated before {day} not written (a run for a past day)") and t in m
+               for m in logged)
+    after = _rows(store, t)
+    pd.testing.assert_frame_equal(after[pd.to_datetime(after["date"]) == prev].reset_index(drop=True), before)
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_the_log_line_prints_none_re_based(tmp_path, panel, monkeypatch):
+    """(h) A run for a past day with no split, no dividend and no adjusted close unlike its close."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = panel.dates[-4].date()
+    _world(monkeypatch, panel, "SPY", panel.dates[-2].date(), 1.0, listed=False)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    assert "  re-based 0 by corporate action; 0 more by adjusted close" in logged

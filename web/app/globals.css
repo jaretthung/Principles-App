@@ -1148,6 +1148,13 @@ details.ctx > summary::marker { color: var(--accent); }
   overflow-wrap: anywhere;
   justify-self: stretch;
 }
+/* Guest access: a second, separate way in, below the invited reader's. */
+.sign-in--guest {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--rule);
+}
+.sign-in--guest > h2 { font-size: var(--step-1); }
 .sign-in__alt {
   display: flex;
   flex-wrap: wrap;

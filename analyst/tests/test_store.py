@@ -930,3 +930,51 @@ def test_cache_store_macro_insert_only(tmp_path):
 
 def test_pg_store_macro_insert_only(pg_url):
     _check_macro_insert_only(st.PgStore(pg_url))
+
+
+# The earnings-date guard (the planner, 2026-12-03): a stored company result is "date not confirmed" when it is dated
+# on or before the quarter end it prints, for a name none of whose printed quarter ends is mid-month.
+_END = pd.Timestamp("2024-03-31")
+
+
+def _earn_row(t: str, date, end=_END, printed: bool = True) -> dict:
+    name = f"{t} earnings (quarter ended {end.date()})" if printed else f"{t} earnings"
+    return {"event_key": f"EARNINGS:{t}", "name": name, "date": pd.Timestamp(date), "ticker": t}
+
+
+@pytest.mark.parametrize("offset", [-30, -1, 0, 1, 9, 40])
+@pytest.mark.parametrize("filer", ["calendar", "52_53_week"])
+@pytest.mark.parametrize("printed", [True, False])
+def test_a_report_dated_on_or_before_its_printed_quarter_end_is_not_confirmed(offset, filer, printed):
+    """24 shapes: the report date against the printed end, a name with or without a mid-month printed end elsewhere,
+    and a row that prints its end or does not (another source). Only a printed end, a calendar-quarter name and a
+    date on or before the end make a row unconfirmed."""
+    rows = [_earn_row("T", _END + pd.Timedelta(days=offset), printed=printed)]
+    if filer == "52_53_week":
+        rows.append(_earn_row("T", "2024-06-04", end=pd.Timestamp("2024-05-12")))   # a mid-month printed end
+    mask = st.unconfirmed_earnings_mask(pd.DataFrame(rows))
+    assert bool(mask[0]) == (printed and filer == "calendar" and offset <= 0)
+    if filer == "52_53_week":
+        assert not mask[1]
+
+
+def test_only_company_results_are_judged_and_an_empty_frame_gives_an_empty_mask():
+    ev = pd.DataFrame([{"event_key": "CPI", "name": "CPI (quarter ended 2024-03-31)", "date": _END, "ticker": None},
+                       _earn_row("T", _END)])
+    assert st.unconfirmed_earnings_mask(ev).tolist() == [False, True]
+    assert st.unconfirmed_earnings_mask(None).tolist() == []
+    assert st.unconfirmed_earnings_mask(ev.iloc[0:0]).tolist() == []
+    assert st.unconfirmed_earnings_rows(ev)["event_key"].tolist() == ["EARNINGS:T"]
+
+
+def test_a_52_53_week_filer_printed_at_month_end_stays_confirmed_and_names_are_judged_apart():
+    """COST-like: Alpha Vantage prints most of its ends as the month end and some as the true (mid-month) end, so
+    a report dated on a printed month end is not evidence of a filled-in date. BRK-B-like: a calendar filer whose
+    row sits on the quarter end is not confirmed, and its proper Saturday release is."""
+    ev = pd.DataFrame([
+        _earn_row("COST", "2024-05-12", end=pd.Timestamp("2024-05-12")),   # mid-month end, dated on it
+        _earn_row("COST", "2024-08-31", end=pd.Timestamp("2024-08-31")),   # month-end end, dated on it
+        _earn_row("BRK-B", "2024-03-31"),                                  # the period end filled in
+        _earn_row("BRK-B", "2024-08-03", end=pd.Timestamp("2024-06-30")),  # a Saturday release
+    ])
+    assert st.unconfirmed_earnings_mask(ev).tolist() == [False, False, True, False]

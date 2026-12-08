@@ -78,6 +78,10 @@ class DailyResult:
     # back too. The screen's own suspects are found again from the prices, so they are not listed here.
     held_back: dict = field(default_factory=dict)
     held_back_names: dict = field(default_factory=dict)   # ticker -> stored name, set by the daily run
+    # A run for a past day: names re-based for a split or dividend dated from the day to the run date (ticker ->
+    # reason; jobs.update_day). Not timed and no 30-minute reaction: bars and closes may be on two bases. Not in
+    # the pack.
+    rebased: dict = field(default_factory=dict)
     breadth_coverage: dict | None = None   # {"stocks": with a return today, "members": counted}; not in the pack
     # The conditions panel (conditions.py): market rows here; the daily run adds the revised series (ALFRED).
     conditions: dict = field(default_factory=dict)
@@ -112,7 +116,8 @@ class DailyResult:
             "events_next": self.events_next,
             "events_prior": self.events_prior,
             "session": self.session,
-            "reactions": self.reactions.to_dict("records") if not self.reactions.empty else [],
+            "reactions": [events.record(r) for r in self.reactions.to_dict("records")] if not self.reactions.empty
+            else [],
             "features": self.features,
             "analogs": {
                 "method": "similar conditions",
@@ -269,13 +274,15 @@ def attach_timing(result: DailyResult, panel: Panel, sessions: dict[str, dict], 
     bars gets status "unavailable" with the reason; nothing is filled in.
     """
     held = set(result.suspects["ticker"]) if not result.suspects.empty else set()
-    for c, t in zip(result.cards, time_cards(result.cards, result.date, panel, sessions, held, typical_window)):
+    for c, t in zip(result.cards, time_cards(result.cards, result.date, panel, sessions, held, typical_window,
+                                             untimed=result.rebased)):
         c["timing"] = t
 
 
 def time_cards(cards: list[dict], day, panel: Panel, sessions: dict[str, dict], held: set[str],
-               typical_window: int = 60) -> list[dict]:
+               typical_window: int = 60, untimed: dict[str, str] | None = None) -> list[dict]:
     """Each card's `timing` from the day's bars, as of the day (no later prices); `held` names time nothing.
+    `untimed` (ticker -> reason): names re-based on a run for a past day, never timed (timing.REBASED).
     attach_timing for a fresh run, mca retime for a saved day's cards."""
     day = pd.Timestamp(day).normalize()
     p = hold_back(panel.asof(day), held, day)
@@ -286,7 +293,7 @@ def time_cards(cards: list[dict], day, panel: Panel, sessions: dict[str, dict], 
     today = rets.loc[day] if day in rets.index else pd.Series(dtype=float)
     returns = {t: float(today[t]) for t in cols if pd.notna(today.get(t))}
     typical = {t: float(rets[t].iloc[:-1].abs().median()) for t in cols}
-    return [timing.for_card(c, day, sessions, returns, typical) for c in cards]
+    return [timing.for_card(c, day, sessions, returns, typical, untimed=untimed) for c in cards]
 
 
 def session_info(asof, prior_day) -> dict:
@@ -372,9 +379,13 @@ def rebuild_explainers(result: DailyResult, p: Panel) -> None:
 
 
 def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False,
-            held_back: dict[str, str] | None = None) -> DailyResult:
+            held_back: dict[str, str] | None = None, rebased: dict[str, str] | None = None) -> DailyResult:
     """`held_back`: tickers to keep out of the checks for a reason found before scoring
     (ticker -> reason, e.g. a failed history re-fetch); listed in data_quality with the screen's.
+
+    `rebased`: on a run for a past day, names whose history was re-based for a split or dividend dated after
+    the day (jobs.update_day). Their 30-minute reactions are left empty with a reason (events.no_30m), and
+    the daily run leaves them untimed.
 
     One held-back set (the screen's suspects and `held_back`) and one panel with their day blanked
     (hold_back) feed every part of the day: checks, cards and their splits, the glance, sector table,
@@ -444,13 +455,14 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
         movers=decompose.movers_by_rarity(p, asof, rets, exclude=skip),
         comovement=comovement.summary(rets, list(rets.columns), asof),
         events_today=ev_today, events_next=ev_next,
-        reactions=events.todays_reactions(p, asof),
+        reactions=events.no_30m(events.todays_reactions(p, asof), rebased or {}),
         features=feat.loc[asof].to_dict() if asof in feat.index else {},
         analog_days=analog_days, analog_outcomes=analog_out,
         edges=decompose.edges(p, asof, exclude=skip),
         suspects=sus, benchmark=bench, news=news_status(p, asof),
         events_prior=ev_prior, session=session_info(asof, prior_day),
         held_back=dict(sorted((held_back or {}).items())),
+        rebased=dict(sorted((rebased or {}).items())),
         breadth_coverage=checks.breadth_coverage(p, rets, asof),
     )
     try:

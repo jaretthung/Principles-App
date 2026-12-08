@@ -1,0 +1,46 @@
+name: Web setup
+description: Node 24, npm ci in web/, and with `browser` Playwright's Chromium (cached by Playwright version).
+inputs:
+  browser:
+    description: "true: also install Chromium for the end-to-end tests"
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: web/package-lock.json
+    - shell: bash
+      working-directory: web
+      run: npm ci
+    # apt has failed to reach security.ubuntu.com mid-install (2026-12-01): the browser is cached by Playwright
+    # version, and the install is tried three times, 30 s apart, before the job fails.
+    - id: pw
+      if: inputs.browser == 'true'
+      shell: bash
+      working-directory: web
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+    - id: pw-cache
+      if: inputs.browser == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+    - if: inputs.browser == 'true'
+      shell: bash
+      working-directory: web
+      env:
+        CACHED: ${{ steps.pw-cache.outputs.cache-hit }}
+      run: |
+        for try in 1 2 3; do
+          if [ "$CACHED" = "true" ]; then
+            npx playwright install-deps chromium && exit 0
+          else
+            npx playwright install --with-deps chromium && exit 0
+          fi
+          echo "Browser install failed (try $try of 3)."
+          if [ "$try" -lt 3 ]; then sleep 30; fi
+        done
+        exit 1

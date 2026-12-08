@@ -190,6 +190,8 @@ def test_no_board_for_a_day_not_saved_complete(tmp_path, world, monkeypatch):
     s, store = _booted(tmp_path, monkeypatch)
     day = world.dates[-4].date()
     assert boards.run(s, store, day, log_fn=lambda *_: None)["note"] == "day not saved"
+    # A same-night run: on a run for a past day a failed list refuses the run (test_rebase_past_day.py).
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
     monkeypatch.setattr(eodhd, "corporate_actions", lambda *a, **k: (_ for _ in ()).throw(SourceError("down")))
     jobs.run_daily(s, store, day, None, log_fn=lambda *_: None)
     assert store.day_status(day) == "incomplete"
@@ -364,7 +366,7 @@ def test_one_entry_that_fails_in_the_versions_step_is_listed_alone(tmp_path, wor
     assert {m["id"]: m["reason"] for m in board["missing"]} == {
         tracker["id"]: "version not computed: ValueError: bad display spec", fwd["id"]: boards.NOT_FROZEN}
     scored = [r for r in board["entries"] if r["kind"] == "forward" and r["error"] is None and r["id"] != fwd["id"]]
-    assert len(scored) == 21 and board["multiple_testing_note"].startswith("21 claims are tested here")
+    assert len(scored) == 21 and board["multiple_testing_note"].startswith("21 principles are tested here")
     # library/2: each frozen claim's stored history is on the board and reproduces tonight; the new version has none.
     assert all(r["history"]["sample"] == "history" and r["history"]["check"] == "ok" for r in scored)
     assert next(r for r in board["entries"] if r["id"] == fwd["id"])["history"] is None
