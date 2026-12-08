@@ -9,7 +9,7 @@ import { HINT, MAX_QUERY, cleanQuery } from "@/lib/search";
  * first render. Without script the form is a plain GET to /search.
  *
  * With script, the URL follows the field 300 ms after typing stops (router.replace, no history entry per word); the
- * server renders the results for it, and the page's <Landed> reports which query they are for. The region speaks only
+ * server renders the results for it, and the page's <SearchLanded> reports which query they are for. The region speaks only
  * then, and only if they are for what the field still holds: a reply for an older query is dropped. Nothing is said
  * on a direct load (the results are already there to read) or when Back or Forward changes the query (the field
  * follows it, silently).
