@@ -50,7 +50,17 @@ export function SearchBox({ children }: { children: React.ReactNode }) {
     setLive(said ?? "");
   }, []);
 
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  // Back or Forward: whatever was typed or asked for is let go (a pending replace may never land, and would leave every
+  // later landing dropped), so the field follows the URL they lead to, silently.
+  useEffect(() => {
+    const letGo = () => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      asked.current = null;
+    };
+    window.addEventListener("popstate", letGo);
+    return () => { window.removeEventListener("popstate", letGo); letGo(); };
+  }, []);
 
   return (
     <>

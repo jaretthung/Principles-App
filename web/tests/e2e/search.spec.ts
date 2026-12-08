@@ -160,6 +160,47 @@ test("a reply for a query the reader has typed past is dropped, never announced"
   expect((await page.evaluate(() => (window as unknown as { said: string[] }).said)).filter((s) => s.includes("“en”"))).toEqual([]);
 });
 
+test("Back before a typed query lands, then Forward: the field and the results always agree", async ({ page }) => {
+  // Two entries of /search: the search layout stays mounted across Back and Forward between them.
+  await page.goto("/search?q=xle");
+  await page.getByTestId("search-link").click();
+  await expect(page).toHaveURL(/\/search$/);
+  await expect(field(page)).toHaveValue("");
+
+  // Typed, and Back before the 300 ms settle: nothing typed is asked for afterwards.
+  await field(page).click();
+  await field(page).pressSequentially("energy", { delay: 20 });
+  await page.goBack();
+  await expect(page).toHaveURL(/\/search\?q=xle$/);
+  await expect(field(page)).toHaveValue("xle");
+  await page.waitForTimeout(600);
+  await expect(page).toHaveURL(/\/search\?q=xle$/);
+  await expect(page.getByTestId("search-group-fund").getByTestId("search-item")).toHaveAttribute("data-key", "XLE");
+
+  // Typed, asked for, and Back before its results land (held): the field follows Back, then Forward.
+  let release!: () => void;
+  const held = new Promise<void>((ok) => { release = ok; });
+  await page.route(/\/search\?q=oil(&|$)/, async (r) => { await held; await r.continue(); });
+  await page.goForward();
+  await expect(page).toHaveURL(/\/search$/);
+  await expect(field(page)).toHaveValue("");
+  await field(page).click();
+  await field(page).pressSequentially("oil", { delay: 20 });
+  await page.waitForTimeout(500);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/search\?q=xle$/);
+  await expect(field(page)).toHaveValue("xle");
+  release();
+  await page.goForward();
+  await expect(field(page)).toHaveValue(new URL(page.url()).searchParams.get("q") ?? "");
+  // Whatever Forward reached, typing again is announced as before: nothing is left stuck.
+  await field(page).fill("");
+  await field(page).pressSequentially("energy", { delay: 20 });
+  await expect(page).toHaveURL(/\/search\?q=energy$/);
+  await expect(live(page)).toHaveText("2 results for “energy”.");
+  await expect(field(page)).toHaveValue("energy");
+});
+
 test.describe("without script", () => {
   test.use({ javaScriptEnabled: false });
 
