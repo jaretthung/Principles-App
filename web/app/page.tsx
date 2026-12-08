@@ -33,7 +33,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Day
   return (
     <>
       {/* The newest morning briefing, one read: its date and opener. */}
-      <MorningTeaser />
+      <MorningTeaser now={Date.now()} />
       <DayView brief={brief} sp={await searchParams} at="/" />
     </>
   );

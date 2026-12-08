@@ -223,6 +223,7 @@ export function MorningView({ e, older, newer, eventDay }: {
                     ? <a href={s.url} rel="noopener noreferrer nofollow">{s.title}</a>
                     : <span>{s.title}</span>}
                   {when && <span className="msources__when">. {when}</span>}
+                  {s.background && <span className="msources__when" data-testid="morning-source-background">. Background, published before the last close</span>}
                   {s.gist && <p className="msources__gist">{s.gist}</p>}
                 </li>
               );

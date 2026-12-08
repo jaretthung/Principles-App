@@ -192,6 +192,19 @@ export async function newestBriefDate(): Promise<string | null> {
   return (await fixtureBriefs())[0]?.date ?? null;
 }
 
+/** Whether `date` has a brief: live, one read of one date and nothing else. */
+export async function briefExists(date: string): Promise<boolean> {
+  await requireReader();
+  if (dataSource() === "supabase") {
+    const { createClient } = await import("./supabase/server");
+    const db = await createClient();
+    const { data, error } = await db.from("briefs").select("date").eq("date", date).limit(1);
+    if (error) throw new Error(`Could not check for ${date}: ${error.message}`);
+    return Array.isArray(data) && data.length > 0;
+  }
+  return (await fixtureBriefs()).some((b) => b.date === date);
+}
+
 /** One day's brief, or null if there is none for that date. */
 export async function getBrief(date: string): Promise<Brief | null> {
   await requireReader();

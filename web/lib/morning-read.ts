@@ -9,12 +9,12 @@ import "server-only";
  *   newestEdition()      date, status, render of the newest ok row
  *   getEdition(date)     date, status, render of that date's ok row
  *   olderDate / newerDate  one date each, the next ok row either side
- *   teaser()             date, status and render->opener of the newest ok row, once per request
+ *   teaser()             date, status, render->>version and render->opener of the newest ok row, once per request
  */
 import { cache } from "react";
 import { requireReader } from "./auth";
 import { dataSource } from "./briefs";
-import { readEdition, type Edition, type Paragraph } from "./morning";
+import { MORNING_VERSION, readEdition, type Edition, type Paragraph } from "./morning";
 
 const RENDER_SELECT = "date,status,render";
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -92,24 +92,26 @@ export const newerDate = (date: string) => beside(date, "newer");
 export interface Teaser { date: string; opener: Paragraph[] | null }
 
 /**
- * The home page's line about the newest briefing: its date and opener only. Null when there is none, or when it
- * can't be read: the teaser is never worth an error on the front door.
+ * The home page's line about the newest briefing: its date, and its opener when it is in a version this page knows.
+ * Null when there is none, or when it can't be read: the teaser is never worth an error on the front door.
  */
 export const teaser = cache(async (): Promise<Teaser | null> => {
   try {
     await requireReader();
-    let row: { date?: unknown; status?: unknown; opener?: unknown } | undefined;
+    let row: { date?: unknown; status?: unknown; version?: unknown; opener?: unknown } | undefined;
     if (dataSource() === "supabase") {
-      const { data, error } = await (await db()).from("morning_briefs").select("date,status,opener:render->opener")
+      const { data, error } = await (await db()).from("morning_briefs")
+        .select("date,status,version:render->>version,opener:render->opener")
         .eq("status", "ok").order("date", { ascending: false }).limit(1);
       if (error) throw new Error(error.message);
       row = (data as typeof row[] | null)?.[0];
     } else {
       const r = (await fixtureRows())[0];
-      row = r && { date: r.date, status: r.status, opener: (r.render as { opener?: unknown }).opener };
+      const render = r?.render as { version?: unknown; opener?: unknown } | undefined;
+      row = r && { date: r.date, status: r.status, version: render?.version, opener: render?.opener };
     }
     if (!row || row.status !== "ok" || typeof row.date !== "string") return null;
-    return { date: row.date.slice(0, 10), opener: openerOf(row.opener) };
+    return { date: row.date.slice(0, 10), opener: row.version === MORNING_VERSION ? openerOf(row.opener) : null };
   } catch (e) {
     console.warn(`morning teaser not shown: ${(e as Error).message}`);
     return null;
