@@ -164,3 +164,19 @@ export function marketStrip(pack: { date?: unknown; display?: unknown }, asof: s
   if (!Array.isArray(rows) || rows.length === 0) return null;
   return rows.map((r) => stripRow(r, asof));
 }
+
+/** The strip rows whose names say less than they mean: the yields, the dollar fund and the credit row. */
+const YIELD_ROWS = new Set(["DGS2", "DGS10", "2s10s"]);
+
+/**
+ * Which of the note's sentences under the strip apply, decided by row id, never by a row's name. The rows are always
+ * in the pack, so a sentence goes only with a row that has a value: one marked missing says nothing to explain.
+ */
+export interface StripNote { yields: boolean; dollar: boolean; credit: boolean }
+export function stripNote(rows: readonly StripRow[]): StripNote | null {
+  const shown = (id: string) => rows.some((r) => r.id === id && r.missing === null);
+  const yields = [...YIELD_ROWS].some(shown);
+  const dollar = shown("UUP");
+  const credit = shown("HYG-IEF");
+  return yields || dollar || credit ? { yields, dollar, credit } : null;
+}

@@ -27,6 +27,13 @@ type Props = { searchParams: Promise<{ view?: string; sort?: string; window?: st
 
 // A non-breaking hyphen: a narrow column must not split "10-" from "year".
 const DRIVER_HEAD: Record<string, string> = { y10: "10\u2011year yield", oil: "Oil", dollar: "Dollar", credit: "Credit" };
+/** The column head for each driver, by driver id, opening its glossary entry; oil needs none. */
+const DRIVER_COL: Record<string, React.ReactNode> = {
+  y10: <Term id="treasury-yield">{DRIVER_HEAD.y10}</Term>,
+  oil: DRIVER_HEAD.oil,
+  dollar: <Term id="dollar-index">{DRIVER_HEAD.dollar}</Term>,
+  credit: <Term id="credit-row">{DRIVER_HEAD.credit}</Term>,
+};
 
 /** A toggle made of links: it works without script and keeps its place in the URL. */
 function Toggle({ label, options, wide }: { label: string; options: { href: string; text: string; on: boolean }[]; wide?: boolean }) {
@@ -365,7 +372,10 @@ function SensGrid({ board, q, rule, n, states }: {
             <tr>
               <th scope="col">Fund</th>
               {DRIVERS.map((d) => (
-                <th key={d} scope="col" className="n">{DRIVER_HEAD[d]}<span className="funds__unit">{board.units[d]}</span></th>
+                <th key={d} scope="col" className="n">
+                  {DRIVER_COL[d] ?? DRIVER_HEAD[d]}
+                  <span className="funds__unit">{board.units[d]}</span>
+                </th>
               ))}
             </tr>
           </thead>

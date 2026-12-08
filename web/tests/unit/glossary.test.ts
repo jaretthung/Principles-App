@@ -11,6 +11,11 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 /** Entries no page opens, by the planner's ruling: each is listed on /glossary only. */
 const GLOSSARY_ONLY = new Set([
   "percentage-point", "stale",
+  // No page names high yield as a term of its own: the strip and the driver heads say "Credit", and the analogs
+  // table's "High-yield credit spread" opens the credit spread's entry. Real yields and breakevens are on /principles
+  // only; the board has no stable per-principle instrument field and the page does not parse test_spec, so their
+  // attachment waits for build's optional id list on board entries (the planner's ruling, 17:25Z).
+  "high-yield", "real-nominal", "breakeven",
 ]);
 
 describe("the glossary: one wording per term", () => {

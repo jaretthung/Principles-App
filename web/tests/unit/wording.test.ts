@@ -11,6 +11,11 @@ import { shownStrings, stringsIn, idLike, type Shown } from "./source-scan";
 const standInForecast = (strings: Shown[]) =>
   strings.filter((s) => (s.child || !idLike(s.text)) && /\bstand-ins? forecasts?\b/i.test(s.text)).map((s) => `${s.at}: ${s.text.trim()}`);
 
+// "Credit" (the strip row and the industries driver) is a return gap, HYG's minus IEF's, never a spread: no shown words
+// call it one. "Credit spread", the entry for the real spread, is its own name and passes.
+const creditSpread = (strings: Shown[]) =>
+  strings.filter((s) => /\bCredit\b(?! spread)[^.;]*\bspread\b/.test(s.text)).map((s) => `${s.at}: ${s.text.trim()}`);
+
 const claimWords = (strings: Shown[]) =>
   strings.filter((s) => (s.child || !idLike(s.text)) && /\bclaims?\b/i.test(s.text.replace(/\bjobless claims\b/gi, "")))
     .map((s) => `${s.at}: ${s.text.trim()}`);
@@ -46,6 +51,17 @@ describe("wording the front end owns", () => {
       export const C = () => <p>Read against a stand-in forecast</p>;
       export const D = "a simple stand-in, not a consensus forecast";`;
     expect(standInForecast(await stringsIn(src, "probe.tsx")).length).toBe(3);
+  });
+
+  it("no string a page could show calls the Credit row a spread", async () => {
+    const strings = await shownStrings();
+    expect(strings.some((s) => s.text.includes("is HYG’s return minus IEF’s"))).toBe(true);
+    expect(creditSpread(strings)).toEqual([]);
+    const src = `export const A = "Credit is the high-yield spread";
+      export const B = () => <p>Credit: the spread between HYG and IEF</p>;
+      export const C = "Credit spread";
+      export const D = "Credit is HYG’s return minus IEF’s; the high-yield spread is printed beside it.";`;
+    expect(creditSpread(await stringsIn(src, "probe.tsx")).length).toBe(2);
   });
 
   it("the sides sentence, as ruled", () => {
