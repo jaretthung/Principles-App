@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import fixture from "@/fixtures/morning-briefs.json";
 import { eventDayOf, readEdition, type Edition } from "@/lib/morning";
 import { MorningUnavailable, MorningView } from "@/components/MorningView";
+import { EVENT_ID_SLOTS, eventIdsFromRow, eventIdsOfPack } from "@/lib/events";
 import { textOf } from "./text";
 
 type Raw = Record<string, unknown>;
@@ -41,6 +42,29 @@ describe("the calendar's links to how an event came out (M2)", () => {
     const watch = e.stories.find((s) => s.watch)!.watch!;
     expect(html(e, [watch.key])).toContain(`(<a href="/days/${e.agenda.day}?event=${watch.key}">how it came out</a>)`);
     expect(html(e, keys.filter((k) => k !== watch.key))).not.toContain("how it came out");
+  });
+
+  it("more than 24 explainers that day: the first 24 keys link, the 25th and later stay plain, and nothing throws", () => {
+    const n = EVENT_ID_SLOTS + 6;
+    const ids = Array.from({ length: n }, (_, i) => `event-${i + 1}-${e.agenda.day}`);
+    // The same limit both ways the page reads the ids: the light select's row, and a whole pack (fixtures mode).
+    const row = Object.fromEntries([["date", e.agenda.day], ...ids.map((id, i) => [`e${i}`, id])]);
+    const read = eventIdsFromRow(row);
+    expect(read).toEqual(ids.slice(0, EVENT_ID_SLOTS));
+    expect(eventIdsOfPack({ event_explainers: { items: ids.map((id) => ({ id })) } } as never)).toEqual(read);
+
+    const r = raw();
+    const agenda = r.agenda as Raw;
+    const first = (agenda.items as Raw[])[0]!;
+    agenda.items = ids.map((key, i) => ({ ...clone(first), key, name: `Event ${i + 1}` }));
+    let h = "";
+    expect(() => { h = html(edition(r), read); }).not.toThrow();
+    const items = agendaItems(h);
+    expect(items.size).toBe(n);
+    ids.forEach((key, i) => {
+      if (i < EVENT_ID_SLOTS) expect(items.get(key), key).toContain(`href="/days/${e.agenda.day}?event=${key}"`);
+      else expect(items.get(key), key).not.toContain("?event=");
+    });
   });
 
   it("eventDayOf never gives an address for a key it has no explainer for", () => {

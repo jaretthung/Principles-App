@@ -155,7 +155,8 @@ export const isEventId = (v: string | undefined | null): v is string => typeof v
 /**
  * A day's event-explainer ids, read light: PostgREST can't map over a JSON array, but it can take an element by its
  * index, so one row read selects the date and each of the first EVENT_ID_SLOTS items' id, and nothing else of the pack.
- * A day with more explainers than that leaves the rest unlinked (never a link to a panel that won't open).
+ * The limit fails closed: a day with more explainers than that leaves the 25th and later unlinked (plain text, never a
+ * link to a panel that won't open, never an error). Raise EVENT_ID_SLOTS if a day ever has more.
  */
 export const EVENT_ID_SLOTS = 24;
 export const EVENT_IDS_SELECT = ["date", ...Array.from({ length: EVENT_ID_SLOTS }, (_, i) => `e${i}:data_pack->event_explainers->items->${i}->>id`)].join(",");
