@@ -7,8 +7,15 @@
  *
  * Figure marks are ranges of the raw answer text (from the figure check). They survive parsing because every text
  * segment keeps its offset in the raw text.
+ *
+ * The system prompt's two lead-ins start passages that are not findings (reviewer, 12-09): a line opening
+ * "In general:" or "Possible, not in the app's data:" starts a passage that runs to the next blank line, list line or
+ * lead-in. It becomes its own block with a visible label in place of the lead-in. A figure inside a "Possible…"
+ * passage is marked "(not from the app's data)" whether or not the figure check marked it. leadRanges gives the
+ * figure check the same passages, so a figure found only inside one never counts as sourced.
  */
 import { hrefFor, isIsoDate, isTicker, type Entity } from "../entities";
+import { GENERAL_LEAD, POSSIBLE_LEAD } from "./leads";
 
 export type FigureState = "yours" | "unsourced";
 
@@ -23,7 +30,32 @@ export type Inline =
   | { kind: "mark"; text: string; at: number; state: FigureState }
   | { kind: "link"; text: string; href: string; entity: Entity };
 
-export type Block = { kind: "p"; parts: Inline[] } | { kind: "ul" | "ol"; items: Inline[][] };
+export type Lead = "general" | "possible";
+
+export type Block =
+  | { kind: "p"; parts: Inline[] }
+  | { kind: "lead"; lead: Lead; parts: Inline[] }
+  | { kind: "ul" | "ol"; items: Inline[][] };
+
+export const LEAD_LABELS: Record<Lead, string> = {
+  general: "General mechanism, not a finding about this day",
+  possible: "Possible, not in the app's data",
+};
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Either lead-in at a line's start; a bullet, bold markers and a curly apostrophe are tolerated. */
+const LEAD_RE = new RegExp(
+  `^(?:- )?(?:\\*\\*)?(${escapeRe(GENERAL_LEAD)}|${escapeRe(POSSIBLE_LEAD).replace("'", "['’]")})(?:\\*\\*)?[ \\t]*`,
+);
+
+function leadOf(trimmed: string): { lead: Lead; skip: number } | null {
+  const m = LEAD_RE.exec(trimmed);
+  if (!m) return null;
+  return { lead: m[1] === GENERAL_LEAD ? "general" : "possible", skip: m[0].length };
+}
+
+/** A figure as a number: optional sign or $, digits with separators, then a %, bp or basis points. */
+const FIGURE = /[$+\u2212-]?\d+(?:[.,]\d+)*(?:\s?(?:%|bps?\b|basis points\b))?/g;
 
 const TOKEN = /\[\[(day|principle|fund):([^\]\n]{1,80})\]\]/g;
 export const isPrincipleId = (s: string) => /^[a-z0-9][a-z0-9_]{0,63}$/.test(s);
@@ -104,16 +136,22 @@ export function parseAnswer(raw: string, marks: readonly Mark[] = [], labels: La
   }
 
   let para: { start: number; end: number }[] = [];
+  let paraLead: Lead | null = null;
   let list: { kind: "ul" | "ol"; items: Inline[][] } | null = null;
   const flushPara = () => {
-    if (!para.length) return;
+    if (!para.length) {
+      paraLead = null;
+      return;
+    }
+    const own = paraLead === "possible" ? withFigures(raw, para, sorted) : sorted;
     const parts: Inline[] = [];
     para.forEach((l, i) => {
       if (i) parts.push({ kind: "text", text: " ", at: l.start });
-      parts.push(...inline(raw, l.start, l.end, sorted, labels));
+      parts.push(...inline(raw, l.start, l.end, own, labels));
     });
-    blocks.push({ kind: "p", parts });
+    blocks.push(paraLead ? { kind: "lead", lead: paraLead, parts } : { kind: "p", parts });
     para = [];
+    paraLead = null;
   };
   const flushList = () => {
     if (list) blocks.push(list);
@@ -129,6 +167,15 @@ export function parseAnswer(raw: string, marks: readonly Mark[] = [], labels: La
       continue;
     }
     const lead = text.length - text.trimStart().length;
+    const passage = leadOf(trimmed);
+    if (passage) {
+      flushPara();
+      flushList();
+      paraLead = passage.lead;
+      const start = l.start + lead + passage.skip;
+      if (start < l.end) para.push({ start, end: l.end });
+      continue;
+    }
     const bullet = /^- /.exec(trimmed);
     const numbered = /^\d{1,3}\. /.exec(trimmed);
     const kind = bullet ? "ul" : numbered ? "ol" : null;
@@ -146,6 +193,43 @@ export function parseAnswer(raw: string, marks: readonly Mark[] = [], labels: La
   flushPara();
   flushList();
   return blocks;
+}
+
+/** The raw-text ranges of the lead-in passages, for the figure check: a figure only inside one is not sourced. */
+export function leadRanges(raw: string): { start: number; end: number; lead: Lead }[] {
+  const out: { start: number; end: number; lead: Lead }[] = [];
+  let open: { start: number; end: number; lead: Lead } | null = null;
+  for (let at = 0; at <= raw.length; ) {
+    const nl = raw.indexOf("\n", at);
+    const end = nl === -1 ? raw.length : nl;
+    const trimmed = raw.slice(at, end).trim();
+    const passage = trimmed ? leadOf(trimmed) : null;
+    if (passage || !trimmed || /^(- |\d{1,3}\. )/.test(trimmed)) {
+      if (open) out.push(open);
+      open = passage ? { start: at, end, lead: passage.lead } : null;
+    } else if (open) open.end = end;
+    if (nl === -1) break;
+    at = nl + 1;
+  }
+  if (open) out.push(open);
+  return out;
+}
+
+/** The marks for a "Possible…" passage: the figure check's, plus every other figure in it as not from the app. */
+function withFigures(raw: string, lines: readonly { start: number; end: number }[], marks: readonly Mark[]): Mark[] {
+  const add: Mark[] = [];
+  for (const l of lines) {
+    const slice = raw.slice(l.start, l.end);
+    const taken: { start: number; end: number }[] = [...marks];
+    for (const m of slice.matchAll(TOKEN)) taken.push({ start: l.start + (m.index ?? 0), end: l.start + (m.index ?? 0) + m[0].length });
+    for (const m of slice.matchAll(FIGURE)) {
+      const s = l.start + (m.index ?? 0);
+      const e = s + m[0].length;
+      if (taken.some((t) => s < t.end && e > t.start)) continue;
+      add.push({ start: s, end: e, state: "unsourced" });
+    }
+  }
+  return add.length ? [...marks, ...add].sort((a, b) => a.start - b.start) : [...marks];
 }
 
 export const FIGURE_NOTES: Record<FigureState, string> = {

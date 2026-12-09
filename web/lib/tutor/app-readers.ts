@@ -1,5 +1,6 @@
 import "server-only";
-import { listBriefs } from "../briefs";
+import { getBrief, listBriefs } from "../briefs";
+import { editionForTutor, olderDate } from "../morning-read";
 import { readIndustries, readLibrary } from "../boards-read";
 import { listCalls } from "../calls-read";
 import type { AppReaders } from "./handle-turn";
@@ -11,6 +12,12 @@ import type { AppReaders } from "./handle-turn";
 export function appReaders(): AppReaders {
   return {
     dayList: () => listBriefs(),
+    brief: (date) => getBrief(date),
+    morning: async (date) => {
+      const { read, render } = await editionForTutor(date);
+      // A doubted edition is never shown; the page offers the one before it, and so does the tool.
+      return { read, older: read.state === "doubted" ? await olderDate(read.date) : null, render: read.state === "ok" ? render : null };
+    },
     library: async () => {
       const r = await readLibrary();
       return r.state === "ok" ? { versions: r.value.versions, board: r.value.board?.board ?? null } : null;

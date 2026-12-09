@@ -15,16 +15,25 @@ import { callStanding, type CallRecord } from "../calls";
 import type { Fund } from "../industries";
 import type { LibraryBoard, LibraryVersion } from "../library";
 import { dayItems, find, fundItems, MAX_QUERY, principleItems, type Item, type ResultKind } from "../search";
-import type { BriefSummary } from "../types";
+import type { RowRead } from "../morning";
+import type { Brief, BriefSummary } from "../types";
+import { dayOut, fitDay, morningOut } from "./day-tools";
 import { MEMORY_KINDS, RECALL_MAX, type MemoryKind, type MemoryRow, type RememberArgs, type Reply } from "./db";
 import type { ApiTool } from "./model";
 import { isPrincipleId } from "./render";
 import { checkSpan, looksSecret } from "./span";
-import type { ToolCall, ToolOutput } from "./turn";
+import { TOOL_RESULT_MAX_CHARS, type ToolCall, type ToolOutput } from "./turn";
 
 /** What the tools read, each once per turn at most. A reader that could not read returns null. */
 export interface ToolReaders {
   dayList(): Promise<readonly BriefSummary[] | null>;
+  /** One day's brief, or null when there is none. Throws when the read fails. */
+  brief(date: string): Promise<Pick<Brief, "date" | "data_pack" | "pack_hash" | "written"> | null>;
+  /**
+   * The newest morning edition (date null) or that date's, read as the page reads it, the date of the edition before
+   * a doubted one, and the stored render (for the agenda's stored expected figures only). Throws when the read fails.
+   */
+  morning(date: string | null): Promise<{ read: RowRead | { state: "not_set_up" }; older: string | null; render: unknown }>;
   library(): Promise<{ versions: readonly LibraryVersion[]; board: LibraryBoard | null } | null>;
   calls(): Promise<readonly CallRecord[] | null>;
   industries(): Promise<{ date: string; funds: readonly Fund[] } | null>;
@@ -64,6 +73,8 @@ const isoDate = z.string().refine(isIsoDate);
 const INPUTS = {
   get_calls: z.object({ open_only: z.boolean().optional() }).strict(),
   get_industries: z.object({ group: z.enum(["sector", "industry", "commodity"]).optional() }).strict(),
+  get_day: z.object({ date: isoDate }).strict(),
+  get_morning: z.object({ date: isoDate.optional() }).strict(),
   get_principle: z.object({ id: z.string().refine(isPrincipleId) }).strict(),
   list_days: z
     .object({ before: isoDate.optional(), limit: z.number().int().min(1).max(LIST_DAYS_MAX).optional() })
@@ -96,6 +107,12 @@ export const TOOL_DEFS: ApiTool[] = [
     input_schema: { type: "object", properties: { open_only: { type: "boolean", description: "Only calls not yet scored." } }, additionalProperties: false },
   },
   {
+    name: "get_day",
+    description:
+      "One stored market day as its page shows it: the markets, the flagged moves (cards), the day's data releases, sectors, and the written brief's headline, summary and causes when the page shows them. A cause the app did not store is {state:\"none\"}; a brief the page withholds is \"withheld\".",
+    input_schema: { type: "object", properties: { date }, required: ["date"], additionalProperties: false },
+  },
+  {
     name: "get_industries",
     description:
       "Tonight's industries board: each fund's stored returns over 1, 5 and 20 days and the year to date, as fractions (0.012 is 1.2%).",
@@ -104,6 +121,12 @@ export const TOOL_DEFS: ApiTool[] = [
       properties: { group: { type: "string", enum: ["sector", "industry", "commodity"] } },
       additionalProperties: false,
     },
+  },
+  {
+    name: "get_morning",
+    description:
+      "The morning briefing as its page shows it (the newest, or a date's): the opener, the stories with what happened and why, quick hits, the markets at the last close and the day's calendar.",
+    input_schema: { type: "object", properties: { date }, additionalProperties: false },
   },
   {
     name: "get_principle",
@@ -224,6 +247,7 @@ export function callsOut(rows: readonly CallRecord[], openOnly: boolean) {
       start_date: c.start_date,
       closes_at: c.closes_at,
       state,
+      hit: typeof c.hit === "boolean" ? c.hit : null,
       move: fin(c.move),
       units: typeof c.outcome?.units === "string" ? c.outcome.units : null,
     }));
@@ -270,7 +294,8 @@ export function recallOut(rows: readonly MemoryRow[]) {
       id: m.id,
       kind: m.kind,
       text: m.text,
-      ...(m.kind === "view" ? { would_change: m.change_my_mind, check_by: m.check_by } : {}),
+      would_change: m.change_my_mind,
+      check_by: m.check_by,
       written_by_tutor: m.origin !== "owner_words",
       saved_at: m.created_at,
     })),
@@ -279,6 +304,19 @@ export function recallOut(rows: readonly MemoryRow[]) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // remember
+
+/** What a refused save tells the model, in words it can pass on (planner 15:45Z): never a failed turn. */
+export const REMEMBER_SAYS: Record<string, string> = {
+  too_short: "Not saved: a note must be at least 12 characters of the owner's own words.",
+  too_long: "Not saved: a note can be at most 300 characters.",
+  not_owner_words:
+    "Not saved: I can only save the owner's own words from this conversation, exactly as they typed them. Ask them to say it the way they want it kept.",
+  would_change_not_owner_words:
+    "Not saved: what would change their mind must also be the owner's own words, exactly as they typed them.",
+  looks_secret: "Not saved: it looks like a password, key or personal number.",
+  save_limit: "Not saved: three notes have been saved this turn already.",
+};
+const REMEMBER_OTHER = "Not saved: the app refused it.";
 
 export type RememberRefusal =
   | "too_short"
@@ -313,6 +351,97 @@ export function rememberPlan(
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Outputs: every result passes a strict schema of the cleared fields, so a new reader field can't leak through.
+
+const n = z.number().finite().nullable();
+const s0 = z.string().nullable();
+const link = z.string().regex(/^\[\[(day|principle|fund):[^\]]+\]\]$/);
+const none = z.object({ state: z.literal("none") }).strict();
+const withheld = z.object({ state: z.literal("withheld") }).strict();
+const market = z.object({ id: z.string(), name: z.string(), level: s0, change: s0, z: n, quality: z.enum(["ok", "stale", "missing"]), as_of: s0 }).strict();
+const cause = z.union([
+  none,
+  withheld,
+  z.object({ state: z.literal("stored"), cause_type: z.string(), basis: z.string(), reported: s0, reading_label: s0, reading: s0, timing: z.literal("not_confirmed").nullable() }).strict(),
+]);
+const dayCause = z.union([
+  none,
+  withheld,
+  z.object({ state: z.literal("stored"), label: s0, cause_type: z.string(), basis: z.string(), reported: s0, reading_label: s0, reading: s0, timing: z.literal("not_confirmed").nullable() }).strict(),
+]);
+
+const OUTPUTS: Record<ToolName, z.ZodType> = {
+  get_calls: z.object({
+    calls: z.array(z.object({
+      instrument: z.string(), benchmark: s0, direction: z.string(), horizon_days: z.number(), reason: z.string(), made_at: z.string(),
+      start_date: s0, closes_at: s0, state: z.enum(["starting", "waiting", "hit", "miss", "void"]), hit: z.boolean().nullable(), move: n, units: s0,
+    }).strict()),
+  }).strict(),
+  get_day: z.union([
+    z.object({ found: z.literal(false) }).strict(),
+    z.object({
+      found: z.literal(true), date: z.string(), verdict: s0,
+      markets: z.union([z.array(market), none]),
+      glance: z.array(z.object({ ticker: z.string(), return: n, z: n }).strict()),
+      cards: z.array(z.object({ id: z.string(), name: z.string(), ticker: s0, return: n, z: n, what_happened: s0, cause }).strict()),
+      events: z.array(z.object({ name: z.string(), time_et: s0, actual: z.union([n, z.string()]), expected: z.union([n, z.string()]), prior: z.union([n, z.string()]), unit: s0 }).strict()),
+      sectors: z.array(z.object({ sector: z.string(), return: n }).strict()),
+      written: z.enum(["shown", "withheld", "none"]), headline: s0, summary: s0, day_cause: dayCause,
+      omitted: z.object({ cards: z.number().int(), sectors: z.number().int() }).strict(),
+      link,
+    }).strict(),
+  ]),
+  get_industries: z.object({
+    board_date: z.string(),
+    funds: z.array(z.object({ ticker: z.string(), label: z.string(), group: z.string(), d1: n, d5: n, d20: n, ytd: n, link: link.nullable() }).strict()),
+  }).strict(),
+  get_morning: z.union([
+    z.object({ found: z.literal(false), reason: z.literal("none") }).strict(),
+    z.object({ found: z.literal(false), reason: z.literal("not_shown"), older: s0 }).strict(),
+    z.object({
+      found: z.literal(true), date: z.string(), trading_day: z.boolean(), closed: s0, opener: s0,
+      markets: z.union([z.object({ basis_date: z.string(), rows: z.array(market) }).strict(), none]),
+      stories: z.array(z.object({
+        headline: z.string(), what_happened: s0, why_state: z.enum(["reported", "unexplained"]), why: s0, unexplained_text: s0,
+        reading: z.object({ label: z.string(), text: z.string() }).strict().nullable(),
+      }).strict()),
+      quick_hits: z.array(z.string()),
+      agenda: z.object({ day: z.string(), items: z.array(z.object({ name: z.string(), time_et: s0, kind: z.string(), expected: n, prior: z.null(), unit: s0 }).strict()) }).strict(),
+    }).strict(),
+  ]),
+  get_principle: z.union([
+    z.object({ found: z.literal(false) }).strict(),
+    z.object({ found: z.literal(true), id: z.string(), theme: z.string(), statement: z.string(), fails_when: s0, chain: z.array(z.string()), added: z.string(), link: link.nullable() }).strict(),
+  ]),
+  list_days: z.object({
+    days: z.array(z.object({ date: z.string(), verdict: z.string(), spy: z.object({ return: n, z: n }).strict().nullable() }).strict()),
+  }).strict(),
+  list_principles: z.object({ principles: z.array(z.object({ id: z.string(), statement: z.string(), theme: z.string() }).strict()) }).strict(),
+  recall: z.object({
+    memories: z.array(z.object({
+      id: z.string(), kind: z.enum(MEMORY_KINDS), text: z.string(), would_change: s0, check_by: s0, written_by_tutor: z.boolean(), saved_at: z.string(),
+    }).strict()),
+  }).strict(),
+  remember: z.union([
+    z.object({ saved: z.literal(true), id: z.string() }).strict(),
+    z.object({ saved: z.literal(false), refused: z.string(), says: z.string() }).strict(),
+  ]),
+  search: z.object({
+    query: z.string(),
+    results: z.array(z.union([
+      z.object({ kind: z.enum(["day", "principle", "fund"]), unread: z.literal(true) }).strict(),
+      z.object({ kind: z.enum(["day", "principle", "fund"]), key: z.string(), title: z.string(), link: link.nullable() }).strict(),
+    ])),
+  }).strict(),
+};
+
+/** A result that fails its schema is a bug here, not data: the model is told the app couldn't read it. */
+function out(name: ToolName, payload: Record<string, unknown>): ToolOutput {
+  const ok = OUTPUTS[name].safeParse(payload);
+  return ok.success ? dataResult(name, ok.data as Record<string, unknown>) : error("unread");
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The runner
 
 /** One reader call per turn, whatever the number of tool calls. */
@@ -341,44 +470,65 @@ export function makeRunTool(readers: ToolReaders, state: TurnToolState): (call: 
       case "list_days": {
         const rows = await dayList();
         if (!rows) return error("unread");
-        return dataResult(name, listDaysOut(rows, input.before as string | undefined, (input.limit as number | undefined) ?? LIST_DAYS_DEFAULT));
+        return out(name, listDaysOut(rows, input.before as string | undefined, (input.limit as number | undefined) ?? LIST_DAYS_DEFAULT));
+      }
+      case "get_day": {
+        let b;
+        try {
+          b = await readers.brief(input.date as string);
+        } catch {
+          return error("unread");
+        }
+        if (!b) return out(name, { found: false });
+        const fitted = fitDay(dayOut(b), (d) => dataResult(name, d as unknown as Record<string, unknown>).content.length, TOOL_RESULT_MAX_CHARS);
+        if (!fitted) return { content: "Not run: the result was too large to send.", isError: true };
+        return out(name, fitted as unknown as Record<string, unknown>);
+      }
+      case "get_morning": {
+        let m;
+        try {
+          m = await readers.morning((input.date as string | undefined) ?? null);
+        } catch {
+          return error("unread");
+        }
+        return out(name, morningOut(m.read, m.older, m.render) as unknown as Record<string, unknown>);
       }
       case "list_principles": {
         const lib = await library();
         if (!lib) return error("unread");
-        return dataResult(name, listPrinciplesOut(lib.versions, lib.board));
+        return out(name, listPrinciplesOut(lib.versions, lib.board));
       }
       case "get_principle": {
         const lib = await library();
         if (!lib) return error("unread");
-        return dataResult(name, principleOut(lib.versions, lib.board, input.id as string));
+        return out(name, principleOut(lib.versions, lib.board, input.id as string));
       }
       case "get_calls": {
         const rows = await calls();
         if (!rows) return error("unread");
-        return dataResult(name, callsOut(rows, input.open_only === true));
+        return out(name, callsOut(rows, input.open_only === true));
       }
       case "get_industries": {
         const b = await industries();
         if (!b) return error("unread");
-        return dataResult(name, industriesOut(b.date, b.funds, input.group as string | undefined));
+        return out(name, industriesOut(b.date, b.funds, input.group as string | undefined));
       }
       case "search": {
         const [days, lib, ind] = await Promise.all([dayList(), library(), industries()]);
-        return dataResult(name, searchOut((input.query as string).trim(), { days: days?.map((d) => d.date) ?? null, library: lib, funds: ind?.funds ?? null }));
+        return out(name, searchOut((input.query as string).trim(), { days: days?.map((d) => d.date) ?? null, library: lib, funds: ind?.funds ?? null }));
       }
       case "recall": {
         const rows = await readers.memories((input.kind as MemoryKind | undefined) ?? null);
-        return dataResult(name, recallOut(rows));
+        return out(name, recallOut(rows));
       }
       case "remember": {
         const plan = rememberPlan(input as z.infer<(typeof INPUTS)["remember"]>, state);
-        if (!plan.ok) return dataResult(name, { saved: false, refused: plan.reason });
+        if (!plan.ok) return out(name, { saved: false, refused: plan.reason, says: REMEMBER_SAYS[plan.reason]! });
         const r = await readers.remember(plan.args);
-        if (!r.ok) return dataResult(name, { saved: false, refused: r.reason });
+        if (!r.ok) return out(name, { saved: false, refused: r.reason, says: REMEMBER_SAYS[r.reason] ?? REMEMBER_OTHER });
         state.saves += 1;
         state.onSaved?.({ id: r.memory, kind: plan.args.kind, text: plan.args.text });
-        return dataResult(name, { saved: true, id: r.memory });
+        return out(name, { saved: true, id: r.memory });
       }
     }
   };

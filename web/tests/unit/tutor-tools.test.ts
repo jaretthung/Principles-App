@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/auth", () => ({ requireReader: vi.fn(async () => ({ kind: "owner" })) }));
+import { getBrief, listBriefs } from "@/lib/briefs";
+import { editionForTutor } from "@/lib/morning-read";
 import type { CallRecord } from "@/lib/calls";
 import type { IndustryBoard } from "@/lib/industries";
 import type { LibraryBoard, LibraryVersion } from "@/lib/library";
@@ -10,6 +14,7 @@ import {
   dataResult,
   makeRunTool,
   MAX_SAVES_PER_TURN,
+  REMEMBER_SAYS,
   rememberPlan,
   TOOL_DEFS,
   TOOL_ERRORS,
@@ -41,6 +46,8 @@ const memory = (over: Partial<MemoryRow>): MemoryRow => ({
 function readers(over: Partial<ToolReaders> = {}): ToolReaders {
   return {
     dayList: vi.fn(async () => DAYS),
+    brief: vi.fn(async (date: string) => getBrief(date)),
+    morning: vi.fn(async (date: string | null) => ({ ...(await editionForTutor(date)), older: null })),
     library: vi.fn(async () => ({ versions: lib.library_versions, board: lib.library_board[0]?.board ?? null })),
     calls: vi.fn(async () => [call(1), call(2, { scored_at: null, hit: null, move: null, outcome: null })]),
     industries: vi.fn(async () => ({ date: ind.date, funds: ind.board.funds })),
@@ -58,9 +65,9 @@ const run = async (r: ToolReaders, name: string, input: unknown, s: TurnToolStat
 };
 
 describe("tool definitions", () => {
-  it("are the eight tools, sorted by name, each closed to extra input", () => {
+  it("are the ten tools, sorted by name, each closed to extra input", () => {
     const names = TOOL_DEFS.map((t) => t.name);
-    expect(names).toEqual(["get_calls", "get_industries", "get_principle", "list_days", "list_principles", "recall", "remember", "search"]);
+    expect(names).toEqual(["get_calls", "get_day", "get_industries", "get_morning", "get_principle", "list_days", "list_principles", "recall", "remember", "search"]);
     expect([...names].sort()).toEqual(names);
     for (const t of TOOL_DEFS) expect((t.input_schema as { additionalProperties?: boolean }).additionalProperties).toBe(false);
   });
@@ -107,6 +114,7 @@ describe("a tool result", () => {
     const r = readers();
     for (const [name, input] of [
       ["list_days", { limit: 20 }], ["list_principles", {}], ["get_industries", {}], ["get_calls", {}], ["search", { query: "a" }], ["recall", {}],
+      ["get_morning", {}], ...(await listBriefs()).map((d) => ["get_day", { date: d.date }] as const),
     ] as const) {
       const { out } = await run(r, name, input);
       expect(out.isError, name).toBeFalsy();
@@ -155,8 +163,8 @@ describe("the read tools", () => {
   it("get_calls: the owner's reason and where each call stands; open_only; at most 30", async () => {
     const body = (await run(readers(), "get_calls", {})).body!;
     expect(body.calls).toEqual([
-      { instrument: "TLT", benchmark: null, direction: "up", horizon_days: 5, reason: "Yields look stretched after the jobs report.", made_at: "2026-11-11T15:00:00Z", start_date: "2026-11-11", closes_at: "2026-11-18", state: "hit", move: 0.0123, units: "percent" },
-      { instrument: "TLT", benchmark: null, direction: "up", horizon_days: 5, reason: "Yields look stretched after the jobs report.", made_at: "2026-11-12T15:00:00Z", start_date: "2026-11-11", closes_at: "2026-11-18", state: "waiting", move: null, units: null },
+      { instrument: "TLT", benchmark: null, direction: "up", horizon_days: 5, reason: "Yields look stretched after the jobs report.", made_at: "2026-11-11T15:00:00Z", start_date: "2026-11-11", closes_at: "2026-11-18", state: "hit", hit: true, move: 0.0123, units: "percent" },
+      { instrument: "TLT", benchmark: null, direction: "up", horizon_days: 5, reason: "Yields look stretched after the jobs report.", made_at: "2026-11-12T15:00:00Z", start_date: "2026-11-11", closes_at: "2026-11-18", state: "waiting", hit: null, move: null, units: null },
     ]);
     const open = (await run(readers(), "get_calls", { open_only: true })).body!.calls as { state: string }[];
     expect(open.map((c) => c.state)).toEqual(["waiting"]);
@@ -188,7 +196,7 @@ describe("the read tools", () => {
     const body = (await run(readers(), "recall", {})).body!;
     expect(body.memories).toEqual([
       { id: "28cb2e60-c310-54e5-a13f-7666fd3fe562", kind: "view", text: "the jobs data mattered more than the Fed", would_change: "if wages cool", check_by: "2027-01-10", written_by_tutor: false, saved_at: "2026-12-05T14:04:00Z" },
-      { id: "7a0b3d55-1111-4c0d-8e3b-0f6a9c1d2e3f", kind: "lesson", text: "Name the release first.", written_by_tutor: true, saved_at: "2026-12-05T14:04:00Z" },
+      { id: "7a0b3d55-1111-4c0d-8e3b-0f6a9c1d2e3f", kind: "lesson", text: "Name the release first.", would_change: null, check_by: null, written_by_tutor: true, saved_at: "2026-12-05T14:04:00Z" },
     ]);
     const r = readers();
     await run(r, "recall", { kind: "lesson" });
@@ -227,11 +235,11 @@ describe("remember", () => {
     const s = state();
     const input = { kind: "view", text: "the jobs data mattered more than the Fed" };
     const sqlNo = readers({ remember: vi.fn(async () => ({ ok: false as const, reason: "not_owner_words", resetsAt: null })) });
-    expect((await run(sqlNo, "remember", input, s)).body).toMatchObject({ saved: false, refused: "not_owner_words" });
+    expect((await run(sqlNo, "remember", input, s)).body).toMatchObject({ saved: false, refused: "not_owner_words", says: REMEMBER_SAYS.not_owner_words });
     expect(s.saves).toBe(0);
     const r = readers();
     for (let i = 0; i < MAX_SAVES_PER_TURN; i++) expect((await run(r, "remember", input, s)).body).toMatchObject({ saved: true });
-    expect((await run(r, "remember", input, s)).body).toMatchObject({ saved: false, refused: "save_limit" });
+    expect((await run(r, "remember", input, s)).body).toMatchObject({ saved: false, refused: "save_limit", says: REMEMBER_SAYS.save_limit });
     expect(r.remember).toHaveBeenCalledTimes(MAX_SAVES_PER_TURN);
   });
 });

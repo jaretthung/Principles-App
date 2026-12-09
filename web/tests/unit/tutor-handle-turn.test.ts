@@ -93,6 +93,8 @@ const READERS: HandleDeps["readers"] = {
   }),
   calls: async () => [],
   industries: async () => null,
+  brief: async () => null,
+  morning: async () => ({ read: { state: "none" }, older: null, render: null }),
 };
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
