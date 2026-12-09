@@ -118,6 +118,9 @@ async function lines(res: Response): Promise<Record<string, unknown>[]> {
     .map((l) => JSON.parse(l) as Record<string, unknown>);
 }
 
+/** The days the app stores a brief for, written or not, as isStoredDay would answer. */
+const STORED_DAYS = new Set(["2026-12-08", "2026-12-07"]);
+
 describe("POST /tutor/api/turn", () => {
   let fake: Awaited<ReturnType<typeof startFakeAnthropic>>;
   beforeAll(async () => {
@@ -139,6 +142,7 @@ describe("POST /tutor/api/turn", () => {
       system: "You are the tutor.",
       tools: [],
       readers: READERS,
+      storedDay: async (d) => STORED_DAYS.has(d),
       now: () => Date.parse("2026-12-09T15:00:00Z"),
       ...over,
     };
@@ -244,6 +248,62 @@ describe("POST /tutor/api/turn", () => {
     expect(sb.threads.size).toBe(1);
   });
 
+  it("a new thread's day must be one the app stores: refused before the thread, any reserve or any model request", async () => {
+    const { sb, deps } = setup();
+    const asked: string[] = [];
+    const res = await handleTurn(post({ text: "Hi", day: "2026-12-05" }), { ...deps, storedDay: async (d) => (asked.push(d), STORED_DAYS.has(d)) });
+    expect([res.status, await res.json()]).toEqual([400, { ok: false, reason: "bad_day" }]);
+    expect(asked).toEqual(["2026-12-05"]);
+    // After the owner, on and open-quiz checks; nothing written, nothing reserved, nothing sent.
+    expect(sb.calls).toEqual(["my_access", "chat_limits", "chat_open_quiz"]);
+    expect([sb.threads.size, sb.messages.length, fake.requests.length]).toEqual([0, 0, 0]);
+  });
+
+  it("a failed read of the day is the route's store failure, not a bad day, with nothing written or sent", async () => {
+    const { sb, deps } = setup();
+    const logged: string[] = [];
+    const res = await handleTurn(post({ text: "Hi", day: "2026-12-08" }), {
+      ...deps,
+      storedDay: async () => {
+        throw new Error("Could not check for 2026-12-08");
+      },
+      log: (e) => logged.push(e),
+    });
+    expect([res.status, await res.json()]).toEqual([502, { ok: false, reason: "store_failed" }]);
+    expect(logged).toEqual(["day_read"]);
+    expect(sb.calls).not.toContain("insertThread");
+    expect(sb.calls.filter((c) => c.startsWith("chat_") && !["chat_limits", "chat_open_quiz"].includes(c))).toEqual([]);
+    expect([sb.threads.size, sb.messages.length, fake.requests.length]).toEqual([0, 0, 0]);
+  });
+
+  it("a stored day is accepted whether or not its brief is written; no day reads nothing", async () => {
+    // STORED_DAYS stands for every brief row; the page's rule (briefEventIds().exists) doesn't look at written.
+    const { sb, deps } = setup();
+    const asked: string[] = [];
+    const withDay = { ...deps, storedDay: async (d: string) => (asked.push(d), STORED_DAYS.has(d)) };
+    const res = await handleTurn(post({ text: "Hi", day: "2026-12-07" }), withDay);
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(sb.messages[0]!.content).toMatchObject({ attached_day: "2026-12-07" });
+    const none = await handleTurn(post({ text: "Hi" }), withDay);
+    expect(none.status).toBe(200);
+    await none.text();
+    expect(asked).toEqual(["2026-12-07"]);
+  });
+
+  it("on an existing thread a day in the body is ignored: never read, never a second context row", async () => {
+    const { sb, deps } = setup();
+    const thread = (await lines(await handleTurn(post({ text: "What moved?", day: "2026-12-08" }), deps)))[0]!.thread as string;
+    fake.reset();
+    const asked: string[] = [];
+    const res = await handleTurn(post({ thread, text: "And bonds?", day: "2026-12-05" }), { ...deps, storedDay: async (d) => (asked.push(d), false) });
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(asked).toEqual([]);
+    const rows = sb.messages.filter((m) => m.thread_id === thread);
+    expect(rows.filter((m) => m.role === "context").map((m) => m.content)).toEqual([{ label: "context", today: "2026-12-09", attached_day: "2026-12-08" }]);
+  });
+
   it("a database failure before the stream is a 502, never a model request", async () => {
     for (const fn of ["chat_limits", "chat_open_quiz", "chat_append"]) {
       const { sb, deps } = setup();
@@ -295,6 +355,7 @@ describe("tools through the route", () => {
       system: "You are the tutor.",
       tools: [],
       readers: READERS,
+      storedDay: async (d) => STORED_DAYS.has(d),
       now: () => Date.parse("2026-12-09T15:00:00Z"),
     };
     return { sb, deps };

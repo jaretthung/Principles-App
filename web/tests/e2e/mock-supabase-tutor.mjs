@@ -17,6 +17,8 @@
 //   POST /mock/tutor-fault?mode=missing|slow    every chat_ and quiz_ table and function, until the next reset:
 //                                                   missing answers as before migration 1700 (42P01 for a table,
 //                                                   PGRST202 for a function); slow answers after 10 seconds
+//   POST /mock/tutor-fault?mode=briefs-error    every read of the briefs table fails (a statement timeout), until
+//                                                   the next reset, for the turn route's stored-day check
 //
 // Only the owner reads or writes; anyone else gets no rows, as owner-only RLS does. Column lists are checked: a
 // select of a column the page must not read (user_id) is refused as a missing grant would be.
@@ -35,7 +37,7 @@ let messages = [];
 let memories = [];
 let items = [];
 let answers = [];
-/** null, "missing" or "slow": see /mock/tutor-fault. */
+/** null, "missing", "slow" or "briefs-error": see /mock/tutor-fault. */
 let fault = null;
 const grades = [];
 
@@ -90,6 +92,10 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
   if (req.method === "POST" && path === "/mock/tutor-fault") {
     fault = url.searchParams.get("mode");
     send(res, 204);
+    return true;
+  }
+  if (fault === "briefs-error" && req.method === "GET" && path === "/rest/v1/briefs") {
+    send(res, 500, { code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null });
     return true;
   }
   const tutorThing = path.match(/^\/rest\/v1\/(rpc\/)?((?:chat|quiz)_[a-z_]+)$/);

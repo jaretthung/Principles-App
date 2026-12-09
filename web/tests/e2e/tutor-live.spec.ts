@@ -573,3 +573,33 @@ test("?day= is untrusted: only a stored day, written or not, becomes the convers
   await page.goto("/tutor?day=2024-12-03");
   await expect(about).toHaveText("This conversation is about Dec 3, 2024.");
 });
+
+test("the turn route takes a new conversation's day only if the app stores it; a failed read is a store failure; neither writes or asks", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const origin = new URL(page.url()).origin;
+  const turn = (data: Record<string, unknown>) => page.request.post("/tutor/api/turn", { data, headers: { origin } });
+  const fakeCount = async () => ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
+  const asked = await fakeCount();
+
+  // A well-formed, real date with no brief: refused before any thread, reserve or model request.
+  await page.request.post(`${MOCK}/mock/tutor-reset`);
+  const unstored = await turn({ text: "What moved?", day: "2024-12-01" });
+  expect([unstored.status(), await unstored.json()]).toEqual([400, { ok: false, reason: "bad_day" }]);
+  expect(writesIn(await tutorRequests(page))).toEqual([]);
+
+  // The day's read fails: the route's store failure, not "bad day", with the same nothing written.
+  await page.request.post(`${MOCK}/mock/tutor-fault?mode=briefs-error`);
+  const failed = await turn({ text: "What moved?", day: "2024-12-03" });
+  expect([failed.status(), await failed.json()]).toEqual([502, { ok: false, reason: "store_failed" }]);
+  expect(writesIn(await tutorRequests(page))).toEqual([]);
+  expect(await fakeCount()).toBe(asked);
+  await page.request.post(`${MOCK}/mock/tutor-reset`);
+
+  // A stored day with no written brief shown is accepted: the conversation is about it.
+  const ok = await turn({ text: "What moved?", day: "2023-12-19" });
+  expect(ok.status()).toBe(200);
+  expect((await ok.text()).trim().split("\n").map((l) => (JSON.parse(l) as { type: string }).type).at(-1)).toBe("end");
+  const sent = (await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as { path: string; body: { messages?: { content: { text?: string }[] }[] } }[];
+  const last = sent.filter((r) => r.path === "/v1/messages").at(-1)!;
+  expect(last.body.messages![0]!.content[0]!.text).toContain("asked_from_day_page: 2023-12-19");
+});

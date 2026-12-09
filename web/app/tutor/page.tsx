@@ -8,8 +8,8 @@ import { requireReader } from "@/lib/auth";
 import { configOrError } from "@/lib/config";
 import { mediumDate } from "@/lib/format";
 import { MANAGE_WORDS } from "@/lib/tutor/chat-view";
-import { briefEventIds } from "@/lib/briefs";
 import { readTutorView, type ThreadItem } from "@/lib/tutor/page-data";
+import { isStoredDay } from "@/lib/tutor/stored-day";
 import { TUTOR_LINES, tutorPageState } from "@/lib/tutor/state";
 
 export const dynamic = "force-dynamic";
@@ -83,7 +83,7 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
   // ?day= is untrusted: readTutorView keeps only a real calendar date, and a day is the conversation's subject only if
   // the app has a brief for it, written or not (the day page offers "Ask about this day" on both). Anything else is a
   // plain new conversation. One read of one row, only when ?day= is a real date.
-  const day = view.day && (await isStoredDay(view.day)) ? view.day : null;
+  const day = view.day && (await storedOrNot(view.day)) ? view.day : null;
   const current = view.current;
   return (
     <div className="tutor tutor--ready wide" data-testid="tutor" data-state="ready">
@@ -127,9 +127,9 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
 }
 
 /** Whether the app has a brief for this date; a failed read counts as no, so the page still renders. */
-async function isStoredDay(date: string): Promise<boolean> {
+async function storedOrNot(date: string): Promise<boolean> {
   try {
-    return (await briefEventIds(date)).exists;
+    return await isStoredDay(date);
   } catch {
     return false;
   }

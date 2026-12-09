@@ -11,7 +11,8 @@ import "server-only";
  *   6. a thread asked for: the owner's (404) and not archived (409 "This conversation is archived. Start a new one."),
  *      read before the quiz check, with no reserve and no append (planner 15:36Z)
  *   7. no open quiz: chat_open_quiz() → 409 quiz_open, before any model request (planner 15:29Z, ruling 3); then, for
- *      a new thread, the thread and its context row
+ *      a new thread with a day, the day stored (400 bad_day; a failed read is 502 store_failed), and only then the
+ *      thread and its context row. On an existing thread a day in the body is ignored: its context row is written once.
  *   8. the owner's words stored, then runTurn, streamed
  *
  * Stream lines: {"type":"thread","thread":id}, then {"type":"text","text":delta} and {"type":"saved","memory":{id,kind,
@@ -57,6 +58,8 @@ export interface HandleDeps {
   system: string;
   tools: ApiTool[];
   readers: AppReaders;
+  /** Whether the app stores a brief for the date (stored-day.ts, as the page uses it). Throws when the read fails. */
+  storedDay: (date: string) => Promise<boolean>;
   now?: () => number;
   log?: (event: string) => void;
 }
@@ -150,8 +153,19 @@ export async function handleTurn(req: Request, deps: HandleDeps): Promise<Respon
     if (!quiz.ok) return refuse(503, "off");
     if (quiz.open) return refuse(409, "quiz_open");
 
-    // A new thread and its context row, only now that nothing refuses the turn.
+    // A new thread and its context row, only now that nothing refuses the turn. Its day must be a stored one, read
+    // here, before the thread is made or anything is reserved (planner 17:52Z 12-09, reviewer-confirmed).
     if (thread === null) {
+      if (day !== null) {
+        let stored: boolean;
+        try {
+          stored = await deps.storedDay(day);
+        } catch {
+          log("day_read");
+          return refuse(502, "store_failed");
+        }
+        if (!stored) return refuse(400, "bad_day");
+      }
       let ctx;
       try {
         ctx = contextContent({ today: etToday(startedAt), day });
