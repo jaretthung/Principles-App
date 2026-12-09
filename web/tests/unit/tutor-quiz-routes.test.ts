@@ -6,6 +6,7 @@ vi.mock("@/lib/auth", () => ({ requireReader: vi.fn(async () => ({ kind: "owner"
 import { getBrief, listBriefs } from "@/lib/briefs";
 import type { Brief, BriefSummary } from "@/lib/types";
 import { dayOut } from "@/lib/tutor/day-tools";
+import { noStoredCause } from "@/lib/tutor/grade";
 import { handleQuizSkip, handleQuizStart, type QuizDeps, type QuizRouteClient } from "@/lib/tutor/quiz";
 
 const SITE = "https://principles.example";
@@ -17,7 +18,7 @@ type View = { id: string; kind: "view"; origin: string; text: string; change_my_
 /** Supabase as the quiz routes see it: the owner check, quiz_ask and quiz_skip, and the reads, in memory. */
 class FakeQuizDb implements QuizRouteClient {
   access: string | null = "owner";
-  asked: { kind: string; key: string; date: string; question: string; facts: unknown }[] = [];
+  asked: { kind: string; key: string; date: string; question: string; title: unknown; reasoningOnly: unknown; facts: unknown }[] = [];
   views: View[] = [];
   /** quiz_ask's answer, when set, instead of storing. */
   askReply: Record<string, unknown> | null = null;
@@ -40,7 +41,7 @@ class FakeQuizDb implements QuizRouteClient {
           this.raced.delete(key);
           return ok({ ok: false, reason: "already_asked" });
         }
-        this.asked.push({ kind: String(args.p_subject_kind), key, date: String(args.p_subject_date), question: String(args.p_question), facts: args.p_facts });
+        this.asked.push({ kind: String(args.p_subject_kind), key, date: String(args.p_subject_date), question: String(args.p_question), title: args.p_title, reasoningOnly: args.p_reasoning_only, facts: args.p_facts });
         return ok({ ok: true, item: randomUUID(), thread: randomUUID(), asked_at: "2026-12-09T16:00:00Z" });
       }
       case "quiz_skip":
@@ -165,7 +166,7 @@ describe("POST /tutor/api/quiz/start: the picker", () => {
     const s = setup();
     const old = view({ check_by: "2026-11-01" });
     s.db.views = [view({ check_by: "2026-12-01" })];
-    s.db.asked.push({ kind: "view", key: old.id, date: "2026-11-01", question: "", facts: null });
+    s.db.asked.push({ kind: "view", key: old.id, date: "2026-11-01", question: "", title: "Quiz", reasoningOnly: true, facts: null });
     await handleQuizStart(start(), s.deps);
     expect(s.db.asked[1]).toMatchObject({ kind: "view", key: s.db.views[0]!.id });
   });
@@ -272,5 +273,28 @@ describe("POST /tutor/api/quiz/skip", () => {
     s.db.access = null;
     expect((await handleQuizSkip(skip({ item }), s.deps)).status).toBe(403);
     expect(s.db.calls).not.toContain("quiz_skip");
+  });
+});
+
+describe("POST /tutor/api/quiz/start: the title and reasoning_only quiz_ask stores", () => {
+  it("a day is titled by its date, and is reasoning-only exactly when the app records no cause for it", async () => {
+    const seen = new Set<boolean>();
+    for (const date of shown) {
+      const s = setup();
+      expect((await handleQuizStart(start({ day: date }), s.deps)).status).toBe(200);
+      const a = s.db.asked[0]!;
+      const want = noStoredCause(dayOut(briefs.get(date)!));
+      seen.add(want);
+      expect(a.title).toBe(`Quiz: ${new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}`);
+      expect(a.reasoningOnly).toBe(want);
+    }
+    expect([...seen].sort()).toEqual([false, true]);
+  });
+
+  it("a view is always reasoning-only, titled by the day it was saved", async () => {
+    const s = setup();
+    s.db.views.push(view({ created_at: "2024-12-03T21:30:00Z" }));
+    expect((await handleQuizStart(start(), s.deps)).status).toBe(200);
+    expect(s.db.asked[0]).toMatchObject({ kind: "view", title: "Quiz: your view from Tuesday, December 3, 2024", reasoningOnly: true });
   });
 });

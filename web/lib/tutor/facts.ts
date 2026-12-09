@@ -93,6 +93,11 @@ export const QUIZ_PROMPTS = [
   "What would prove you wrong?",
 ] as const;
 
+/** A day quiz's thread title, as quiz_ask stores it: "Quiz: Tuesday, December 3, 2024". */
+export function quizTitle(date: string): string {
+  return `Quiz: ${longDate(date)}`;
+}
+
 /** The question shown and stored by quiz_ask: the facts in words, then the four prompts. */
 export function quizQuestion(f: QuizFacts): string {
   const lines = [`${longDate(f.date)}.${f.chance ? ` The app called the day ${f.chance}.` : ""}`];
@@ -118,6 +123,11 @@ export interface SavedView {
 /** What quiz_ask stores as p_facts for a view: its words and dates, and its id for "Retire this view". */
 export function viewFacts(v: SavedView): { memory: string; text: string; change_my_mind: string | null; check_by: string | null; saved: string } {
   return { memory: v.id, text: v.text, change_my_mind: v.change_my_mind, check_by: v.check_by, saved: v.created_at.slice(0, 10) };
+}
+
+/** A view quiz's thread title: "Quiz: your view from Tuesday, December 3, 2024", the day it was saved. */
+export function viewTitle(v: SavedView): string {
+  return `Quiz: your view from ${longDate(v.created_at.slice(0, 10))}`;
 }
 
 /** The view quiz's question: the owner's stored words as quotes; confidence has its own input, so it isn't asked here. */

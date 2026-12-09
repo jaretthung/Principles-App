@@ -298,9 +298,9 @@ export function remember(db: RpcClient, a: RememberArgs): Promise<Reply<{ memory
 
 export const QUIZ_KINDS = ["day", "view", "event"] as const;
 export type QuizKind = (typeof QUIZ_KINDS)[number];
-export const QUIZ_ITEM_COLUMNS = "id,thread_id,subject_kind,subject_key,subject_date,question,facts,asked_at,skipped_at";
+export const QUIZ_ITEM_COLUMNS = "id,thread_id,subject_kind,subject_key,subject_date,question,facts,reasoning_only,asked_at,skipped_at";
 export const QUIZ_ANSWER_COLUMNS = "id,quiz_item_id,answer,confidence,answered_at";
-export const QUIZ_GRADE_COLUMNS = "id,answer_id,mechanism,direction,evidence,alternative,calibration,lesson,lesson_keepable,model,graded_at";
+export const QUIZ_GRADE_COLUMNS = "id,answer_id,mechanism,direction,evidence,alternative,calibration,mechanism_reason,direction_reason,evidence_reason,alternative_reason,calibration_reason,lesson,lesson_keepable,model,graded_at";
 /** The picker reads at most this many asked subjects of a kind (a trading day a year is about 250). */
 export const ASKED_MAX = 2000;
 
@@ -314,6 +314,7 @@ const itemShape = z.object({
   subject_date: date,
   question: z.string().min(1),
   facts: z.record(z.string(), z.unknown()).nullable(),
+  reasoning_only: z.boolean(),
   asked_at: ts,
   skipped_at: ts.nullable(),
 });
@@ -321,17 +322,26 @@ const answerShape = z.object({ id: uuid, quiz_item_id: uuid, answer: z.string(),
 const gradeShape = z.object({
   id: uuid,
   answer_id: uuid,
-  mechanism: mark,
-  direction: mark,
+  mechanism: mark.nullable(),
+  direction: mark.nullable(),
   evidence: mark,
   alternative: mark,
   calibration: mark,
+  mechanism_reason: z.string().nullable(),
+  direction_reason: z.string().nullable(),
+  evidence_reason: z.string().nullable(),
+  alternative_reason: z.string().nullable(),
+  calibration_reason: z.string().nullable(),
   lesson: z.string().nullable(),
   lesson_keepable: z.boolean(),
   model: z.string(),
   graded_at: ts,
 });
 export type QuizItemRow = z.infer<typeof itemShape>;
+/** quiz_grade's grade_shape check: a reasoning-only item has neither mechanism nor direction, any other has both. */
+function gradeFitsItem(g: { mechanism: number | null; direction: number | null }, item: { reasoning_only: boolean }): boolean {
+  return item.reasoning_only ? g.mechanism === null && g.direction === null : g.mechanism !== null && g.direction !== null;
+}
 export type QuizAnswerRow = z.infer<typeof answerShape>;
 export type QuizGradeRow = z.infer<typeof gradeShape>;
 export type QuizState = "open" | "answered" | "graded" | "skipped";
@@ -382,7 +392,7 @@ export async function readQuiz(db: QuizClient, thread: string): Promise<QuizRead
   let grade: QuizGradeRow | null = null;
   if (a.data) {
     const g = gradeShape.nullable().safeParse(await rows("quiz_grades.select", db.selectQuizGrade(a.data.id)));
-    if (!g.success || (g.data && g.data.answer_id !== a.data.id)) throw new TutorDbError("quiz_grades.select", "shape");
+    if (!g.success || (g.data && (g.data.answer_id !== a.data.id || !gradeFitsItem(g.data, item)))) throw new TutorDbError("quiz_grades.select", "shape");
     grade = g.data;
   }
   const state: QuizState = item.skipped_at !== null ? "skipped" : grade ? "graded" : a.data ? "answered" : "open";
@@ -397,15 +407,27 @@ export interface AskArgs {
   key: string;
   date: string;
   question: string;
+  /** The new thread's title, 1–200 characters, not blank. */
+  title: string;
+  /** Mechanism and direction aren't graded: always true for a view, and for a day the app records no cause for. */
+  reasoningOnly: boolean;
   facts: Record<string, unknown> | null;
 }
 
-/** quiz_ask: a fresh thread titled "Quiz: <key>" and the item with its question. Refuses chat_busy, quiz_open, already_asked. */
+/** quiz_ask: a fresh thread with the given title and the item with its question. Refuses chat_busy, quiz_open, already_asked. */
 export function quizAsk(db: RpcClient, a: AskArgs): Promise<Reply<Omit<z.infer<typeof askShape>, "ok">>> {
   return call(
     db,
     "quiz_ask",
-    { p_subject_kind: a.kind, p_subject_key: a.key, p_subject_date: a.date, p_question: a.question, p_facts: a.facts },
+    {
+      p_subject_kind: a.kind,
+      p_subject_key: a.key,
+      p_subject_date: a.date,
+      p_question: a.question,
+      p_title: a.title,
+      p_reasoning_only: a.reasoningOnly,
+      p_facts: a.facts,
+    },
     askShape,
   );
 }

@@ -121,7 +121,7 @@ describe("the page's reads", () => {
   const QA = "44444444-4444-4444-8444-444444444444";
   const item = (over: Record<string, unknown> = {}) => ({
     id: QI, thread_id: T, subject_kind: "day", subject_key: "2024-12-03", subject_date: "2024-12-03",
-    question: "Tuesday, December 3, 2024.\nWhat moved, and why?", facts: { date: "2024-12-03", glance: [] }, asked_at: "2026-12-09T15:00:00Z", skipped_at: null, ...over,
+    question: "Tuesday, December 3, 2024.\nWhat moved, and why?", facts: { date: "2024-12-03", glance: [] }, reasoning_only: false, asked_at: "2026-12-09T15:00:00Z", skipped_at: null, ...over,
   });
   const fake = (over: { quiz?: unknown; threads?: unknown; fail?: boolean; item?: unknown; answer?: unknown; grade?: unknown } = {}) => ({
     selectAskedKeys: async () => ({ data: [], error: null }),
@@ -157,7 +157,7 @@ describe("the page's reads", () => {
     expect(JSON.stringify(open)).not.toContain("glance");
     const answer = { id: QA, quiz_item_id: QI, answer: "Rates.", confidence: 60, answered_at: "2026-12-09T15:02:00Z" };
     expect((await readTutorView(fake({ item: item(), answer }), { thread: T }))?.quiz).toMatchObject({ state: "answered", answer: { text: "Rates.", confidence: 60 } });
-    const grade = { id: T, answer_id: QA, mechanism: 2, direction: 2, evidence: 1, alternative: 0, calibration: 1, lesson: "x", lesson_keepable: false, model: "m", graded_at: "2026-12-09T15:03:00Z" };
+    const grade = { id: T, answer_id: QA, mechanism: 2, direction: 2, evidence: 1, alternative: 0, calibration: 1, mechanism_reason: null, direction_reason: null, evidence_reason: null, alternative_reason: null, calibration_reason: null, lesson: "x", lesson_keepable: false, model: "m", graded_at: "2026-12-09T15:03:00Z" };
     expect((await readTutorView(fake({ item: item(), answer, grade }), { thread: T }))?.quiz?.state).toBe("graded");
     expect((await readTutorView(fake({ item: item({ skipped_at: "2026-12-09T15:01:00Z" }) }), { thread: T }))?.quiz?.state).toBe("skipped");
     expect((await readTutorView(fake(), { thread: T }))?.quiz).toBeNull();

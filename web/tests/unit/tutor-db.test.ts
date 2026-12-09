@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tutorDb, TutorDbError, type RpcClient } from "@/lib/tutor/db";
+import { readQuiz, tutorDb, TutorDbError, type QuizClient, type RpcClient } from "@/lib/tutor/db";
 
 const ID = "5468c5e1-be5c-570a-bf4b-8f09fed16c92";
 
@@ -73,5 +73,44 @@ describe("the 1700 adapter", () => {
     await expect(rpc({ data: { ok: true, reservation: "not-a-uuid", remaining_day_usd: 1, remaining_month_usd: 1 } }).db.reserve("t", 0.1)).rejects.toBeInstanceOf(TutorDbError);
     await expect(rpc({ data: { ok: false, reason: "Day Cap!" } }).db.reserve("t", 0.1)).rejects.toBeInstanceOf(TutorDbError);
     await expect(rpc({ data: null }).db.append("t", "user", "hi", null)).rejects.toBeInstanceOf(TutorDbError);
+  });
+});
+
+describe("readQuiz: a stored grade must fit its item's reasoning_only (quiz_grade's grade_shape)", () => {
+  const T = "11111111-1111-4111-8111-111111111111";
+  const I = "22222222-2222-4222-8222-222222222222";
+  const A = "33333333-3333-4333-8333-333333333333";
+  const item = (reasoning_only: boolean) => ({
+    id: I, thread_id: T, subject_kind: reasoning_only ? "view" : "day", subject_key: "k", subject_date: "2024-12-03", question: "q",
+    facts: null, reasoning_only, asked_at: "2026-12-09T15:00:00Z", skipped_at: null,
+  });
+  const grade = (m: number | null, d: number | null) => ({
+    id: ID, answer_id: A, mechanism: m, direction: d, evidence: 1, alternative: 2, calibration: 0,
+    mechanism_reason: null, direction_reason: null, evidence_reason: "Named the release.", alternative_reason: null, calibration_reason: null,
+    lesson: null, lesson_keepable: false, model: "m", graded_at: "2026-12-09T15:03:00Z",
+  });
+  const db = (i: unknown, g: unknown): QuizClient => ({
+    selectAskedKeys: async () => ({ data: [], error: null }),
+    selectDueViews: async () => ({ data: [], error: null }),
+    selectQuizItemByThread: async () => ({ data: i, error: null }),
+    selectQuizAnswer: async () => ({ data: { id: A, quiz_item_id: I, answer: "a", confidence: 60, answered_at: "2026-12-09T15:02:00Z" }, error: null }),
+    selectQuizGrade: async () => ({ data: g, error: null }),
+  });
+
+  it("reads a reasoning-only grade with no mechanism or direction, and a full grade with both", async () => {
+    expect((await readQuiz(db(item(true), grade(null, null)), T))?.grade).toMatchObject({ mechanism: null, direction: null, evidence_reason: "Named the release." });
+    expect((await readQuiz(db(item(false), grade(2, 1)), T))?.state).toBe("graded");
+  });
+
+  it("refuses a grade that doesn't fit: marks on a reasoning-only item, or one missing on another", async () => {
+    await expect(readQuiz(db(item(true), grade(2, 1)), T)).rejects.toBeInstanceOf(TutorDbError);
+    await expect(readQuiz(db(item(true), grade(null, 1)), T)).rejects.toBeInstanceOf(TutorDbError);
+    await expect(readQuiz(db(item(false), grade(null, null)), T)).rejects.toBeInstanceOf(TutorDbError);
+    await expect(readQuiz(db(item(false), grade(2, null)), T)).rejects.toBeInstanceOf(TutorDbError);
+  });
+
+  it("refuses an item without reasoning_only", async () => {
+    const { reasoning_only: _, ...old } = item(false);
+    await expect(readQuiz(db(old, null), T)).rejects.toBeInstanceOf(TutorDbError);
   });
 });

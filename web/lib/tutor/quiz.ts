@@ -16,7 +16,8 @@ import { etToday } from "../et";
 import type { Brief, BriefSummary } from "../types";
 import { askedKeys, dueViews, quizAsk, quizSkip, TutorDbError, type AskArgs, type QuizClient, type RpcClient } from "./db";
 import { dayOut } from "./day-tools";
-import { quizFacts, quizQuestion, viewFacts, viewQuestion } from "./facts";
+import { quizFacts, quizQuestion, quizTitle, viewFacts, viewQuestion, viewTitle } from "./facts";
+import { noStoredCause } from "./grade";
 import { checkOwner, checkRequest, readJsonBody, refusalResponse, siteOrigin, type OwnerClient } from "./guard";
 import { isRealDate } from "./handle-turn";
 import { modelConfigured } from "./model";
@@ -61,9 +62,12 @@ async function guarded<T>(req: Request, deps: QuizDeps, body: z.ZodType<T>): Pro
 /** A day the quiz may ask: its written brief is shown on the page, so there is a stored record to grade against. */
 async function dayAsk(deps: QuizDeps, date: string): Promise<AskArgs | null> {
   const b = await deps.brief(date);
-  if (!b || dayOut(b).written !== "shown") return null;
+  if (!b) return null;
+  const out = dayOut(b);
+  if (out.written !== "shown") return null;
   const facts = quizFacts(b.data_pack);
-  return { kind: "day", key: date, date, question: quizQuestion(facts), facts: { ...facts } };
+  // Reasoning-only when the app records no cause for the day: there is then no mechanism or direction to grade against.
+  return { kind: "day", key: date, date, question: quizQuestion(facts), title: quizTitle(date), reasoningOnly: noStoredCause(out), facts: { ...facts } };
 }
 
 /** The picker's candidates, in order, read lazily: a view first, then days, newest first. */
@@ -73,7 +77,7 @@ async function* candidates(sb: QuizRouteClient, deps: QuizDeps, today: string): 
     // Keyed by the memory's id (planner 16:38Z 12-09): a view saved again is a new commitment, asked once in its turn.
     // Only once its check-by date has come, and never with none, so the question's "was" is always true (v6).
     if (!v.check_by || v.check_by > today) continue;
-    if (!askedViews.has(v.id)) yield { kind: "view", key: v.id, date: today, question: viewQuestion(v), facts: viewFacts(v) };
+    if (!askedViews.has(v.id)) yield { kind: "view", key: v.id, date: today, question: viewQuestion(v), title: viewTitle(v), reasoningOnly: true, facts: viewFacts(v) };
   }
   const askedDays = await askedKeys(sb, "day");
   const days = (await deps.dayList()) ?? [];

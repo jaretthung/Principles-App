@@ -42,7 +42,7 @@ class FakeManageDb implements ManageRouteClient {
     const st = this.quizzes.get(thread);
     if (!st) return { data: null, error: null };
     return {
-      data: { id: ITEM, thread_id: thread, subject_kind: "day", subject_key: "2024-12-03", subject_date: "2024-12-03", question: "What moved?", facts: {}, asked_at: "2026-12-09T15:00:00Z", skipped_at: st === "skipped" ? "2026-12-09T15:30:00Z" : null },
+      data: { id: ITEM, thread_id: thread, subject_kind: "day", subject_key: "2024-12-03", subject_date: "2024-12-03", question: "What moved?", facts: {}, reasoning_only: false, asked_at: "2026-12-09T15:00:00Z", skipped_at: st === "skipped" ? "2026-12-09T15:30:00Z" : null },
       error: null,
     };
   }
@@ -54,7 +54,7 @@ class FakeManageDb implements ManageRouteClient {
   async selectQuizGrade(answer: string) {
     if ([...this.quizzes.values()][0] !== "graded") return { data: null, error: null };
     return {
-      data: { id: randomUUID(), answer_id: answer, mechanism: 1, direction: 1, evidence: 1, alternative: 1, calibration: 1, lesson: "Name the release.", lesson_keepable: false, model: "m", graded_at: "2026-12-09T15:41:00Z" },
+      data: { id: randomUUID(), answer_id: answer, mechanism: 1, direction: 1, evidence: 1, alternative: 1, calibration: 1, mechanism_reason: null, direction_reason: null, evidence_reason: null, alternative_reason: null, calibration_reason: null, lesson: "Name the release.", lesson_keepable: false, model: "m", graded_at: "2026-12-09T15:41:00Z" },
       error: null,
     };
   }

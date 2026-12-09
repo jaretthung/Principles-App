@@ -294,6 +294,9 @@ test("Quiz me asks a due view first, then a day; the day stays unlinked while op
 
   // From another conversation, the button becomes the way back to this quiz.
   await page.goto("/tutor");
+  // The titles quiz_ask stored: the view by the day it was saved, the day by its date.
+  await expect(page.locator(".tutor-list__title", { hasText: "Quiz: your view from Friday, November 1, 2024" })).toHaveCount(1);
+  await expect(page.locator(".tutor-list__title", { hasText: /^Quiz: \w+day, \w+ \d+, \d{4}$/ })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Quiz me" })).toHaveCount(0);
   await page.getByRole("link", { name: "Go to the quiz" }).first().click();
   await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
@@ -444,6 +447,9 @@ test("a day page offers the owner a quiz before the story and a question after i
   await expect(page).toHaveURL(/\/tutor\?thread=[0-9a-f-]{36}$/);
   await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
   const thread = new URL(page.url()).searchParams.get("thread");
+  // quiz_ask stored the conversation's title: the day in words, as the conversation list shows it.
+  await page.goto("/tutor");
+  await expect(page.locator(`a[href="/tutor?thread=${thread}"] .tutor-list__title`)).toHaveText("Quiz: Tuesday, December 3, 2024");
 
   // Asked: not offered again. On another day, a link to the open quiz instead of a button that would be refused.
   await page.goto("/days/2024-12-03");

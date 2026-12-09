@@ -26,9 +26,9 @@ import { randomUUID } from "node:crypto";
 const THREAD_COLUMNS = ["id", "title", "created_at", "archived_at"];
 const MESSAGE_COLUMNS = ["id", "thread_id", "seq", "role", "text", "content", "marks", "marked_at", "created_at"];
 const MEMORY_COLUMNS = ["id", "kind", "origin", "text", "change_my_mind", "check_by", "status", "created_at"];
-const ITEM_COLUMNS = ["id", "thread_id", "subject_kind", "subject_key", "subject_date", "question", "facts", "asked_at", "skipped_at"];
+const ITEM_COLUMNS = ["id", "thread_id", "subject_kind", "subject_key", "subject_date", "question", "facts", "reasoning_only", "asked_at", "skipped_at"];
 const ANSWER_COLUMNS = ["id", "quiz_item_id", "answer", "confidence", "answered_at"];
-const GRADE_COLUMNS = ["id", "answer_id", "mechanism", "direction", "evidence", "alternative", "calibration", "lesson", "lesson_keepable", "model", "graded_at"];
+const GRADE_COLUMNS = ["id", "answer_id", "mechanism", "direction", "evidence", "alternative", "calibration", "mechanism_reason", "direction_reason", "evidence_reason", "alternative_reason", "calibration_reason", "lesson", "lesson_keepable", "model", "graded_at"];
 
 let threads = [];
 let messages = [];
@@ -42,10 +42,10 @@ const grades = [];
 /** The open quiz, as chat_open_quiz sees it: asked, neither answered nor skipped. */
 const openItem = () => items.find((i) => !i.skipped_at && !answers.some((a) => a.quiz_item_id === i.id)) ?? null;
 
-function ask(kind, key, date, question, facts) {
-  const t = { id: randomUUID(), title: `Quiz: ${key}`, created_at: new Date().toISOString(), archived_at: null };
+function ask(kind, key, date, question, facts, title = `Quiz: ${key}`, reasoningOnly = kind === "view") {
+  const t = { id: randomUUID(), title, created_at: new Date().toISOString(), archived_at: null };
   threads.push(t);
-  const i = { id: randomUUID(), thread_id: t.id, subject_kind: kind, subject_key: key, subject_date: date, question, facts, asked_at: new Date().toISOString(), skipped_at: null };
+  const i = { id: randomUUID(), thread_id: t.id, subject_kind: kind, subject_key: key, subject_date: date, question, facts, reasoning_only: reasoningOnly, asked_at: new Date().toISOString(), skipped_at: null };
   items.push(i);
   return i;
 }
@@ -233,13 +233,18 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
       return true;
     case "chat_open_quiz": {
       const i = openItem();
-      send(res, 200, i ? { ok: true, open: true, item: i.id, thread: i.thread_id, subject_kind: i.subject_kind, subject_key: i.subject_key, subject_date: i.subject_date, asked_at: i.asked_at } : { ok: true, open: false });
+      send(res, 200, i ? { ok: true, open: true, item: i.id, thread: i.thread_id, subject_kind: i.subject_kind, subject_key: i.subject_key, subject_date: i.subject_date, reasoning_only: i.reasoning_only, asked_at: i.asked_at } : { ok: true, open: false });
       return true;
     }
     case "quiz_ask": {
+      // bad_args as build's 1700: a title of 1–200 characters, not blank; reasoning_only set, and true for a view.
+      const title = a.p_title;
+      if (typeof title !== "string" || !title.trim() || title.length > 200 || typeof a.p_reasoning_only !== "boolean" || (a.p_subject_kind === "view" && !a.p_reasoning_only)) {
+        return send(res, 200, { ok: false, reason: "bad_args" }), true;
+      }
       if (openItem()) return send(res, 200, { ok: false, reason: "quiz_open" }), true;
       if (items.some((i) => i.subject_kind === a.p_subject_kind && i.subject_key === a.p_subject_key)) return send(res, 200, { ok: false, reason: "already_asked" }), true;
-      const i = ask(String(a.p_subject_kind), String(a.p_subject_key), a.p_subject_date ?? null, String(a.p_question), a.p_facts ?? null);
+      const i = ask(String(a.p_subject_kind), String(a.p_subject_key), a.p_subject_date ?? null, String(a.p_question), a.p_facts ?? null, title, a.p_reasoning_only);
       send(res, 200, { ok: true, item: i.id, thread: i.thread_id, asked_at: i.asked_at });
       return true;
     }
