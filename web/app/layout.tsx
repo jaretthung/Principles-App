@@ -2,7 +2,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { sourceSans3 } from "./fonts";
 import Link from "next/link";
-import { SiteNav } from "@/components/SiteNav";
+import { CallsLink, SiteNav } from "@/components/SiteNav";
 import { connection } from "next/server";
 import { configOrError } from "@/lib/config";
 import { currentReader } from "@/lib/auth";
@@ -56,6 +56,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {showBoards && <SiteNav showCalls={showCalls} />}
             {/* Search finds days, principles and funds: for the readers the pages above are for. */}
             {showBoards && <SearchLink />}
+            {/* On a phone only: the tab bar holds five pages, so the owner's calls are linked here. */}
+            {showBoards && showCalls && <CallsLink />}
             {user && <AccountLine user={user} signOut={signOutAction} />}
           </div>
           {mode === "fixtures" && (

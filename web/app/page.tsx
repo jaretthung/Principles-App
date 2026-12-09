@@ -6,6 +6,7 @@ import { configOrError } from "@/lib/config";
 import { longDate } from "@/lib/format";
 import { VERDICT } from "@/lib/verdict";
 import { DayView, type DaySearch } from "@/components/DayView";
+import { MorningTeaser } from "@/components/MorningTeaser";
 
 /** The newest day's brief, read once per request for the title and the page. */
 const newest = cache(async () => {
@@ -29,5 +30,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Home({ searchParams }: { searchParams: Promise<DaySearch> }) {
   const brief = await newest();
   if (!brief) redirect("/days");
-  return <DayView brief={brief} sp={await searchParams} at="/" />;
+  return (
+    <>
+      {/* The newest morning briefing, one read: its date and opener. */}
+      <MorningTeaser now={Date.now()} />
+      <DayView brief={brief} sp={await searchParams} at="/" />
+    </>
+  );
 }

@@ -1,0 +1,265 @@
+import Link from "next/link";
+import { hrefFor } from "@/lib/entities";
+import { longDate } from "@/lib/format";
+import { stripRow } from "@/lib/market-strip";
+import {
+  agendaAnchor, isCite, publishedText, sourceAnchor, storyAnchor,
+  type AgendaItem, type Edition, type EventDay, type MorningSource, type Paragraph, type Story,
+} from "@/lib/morning";
+import { isHttp } from "@/lib/written";
+import { MarketStrip } from "@/components/MarketStrip";
+
+/** A source as a citation's accessible name says it: "Example News: “A title”". A title is a quotation. */
+const sourceName = (s: MorningSource) => (s.publisher ? `${s.publisher}: “${s.title}”` : `“${s.title}”`);
+
+/**
+ * A paragraph's segments, as stored: text as text (never markup), a value as its renderer wrote it, and a citation as
+ * a link to its numbered entry in the sources list on this page, so it works with script on or off.
+ */
+function Segs({ p, sources }: { p: Paragraph; sources: ReadonlyMap<number, MorningSource> }) {
+  return (
+    <>
+      {p.map((s, i) => {
+        if (isCite(s)) {
+          const src = sources.get(s.value as number);
+          if (!src) return null;
+          return (
+            <a key={i} className="cite" href={`#${sourceAnchor(src.n)}`} aria-label={`${s.text} ${sourceName(src)}`} data-testid="morning-cite">
+              {s.text}
+            </a>
+          );
+        }
+        if (s.format !== undefined || Array.isArray(s.facts)) return <span key={i} className="seg-value">{s.text}</span>;
+        return s.text;
+      })}
+    </>
+  );
+}
+
+function Paras({ ps, sources, className }: { ps: Paragraph[]; sources: ReadonlyMap<number, MorningSource>; className?: string }) {
+  return (
+    <>
+      {ps.map((p, i) => <p key={i} className={className}><Segs p={p} sources={sources} /></p>)}
+    </>
+  );
+}
+
+/** "8:30 a.m. ET" from the agenda's "08:30" (already New York time); anything else as stored. */
+export function clockText(t: string | null): string | null {
+  if (!t) return null;
+  const m = /^(\d{1,2}):(\d{2})/.exec(t);
+  if (!m) return t;
+  const h = Number(m[1]);
+  return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h < 12 ? "a.m." : "p.m."} ET`;
+}
+
+function StoryView({ s, sources, eventDay }: { s: Story; sources: ReadonlyMap<number, MorningSource>; eventDay: EventDay }) {
+  return (
+    <article className="mstory" id={storyAnchor(s.key)} aria-labelledby={`${storyAnchor(s.key)}-h`} data-testid="morning-story" data-story={s.key}>
+      <p className="mstory__tag" data-tag={s.tag.key}>{s.tag.label}</p>
+      <h3 className="mstory__head" id={`${storyAnchor(s.key)}-h`}>{s.headline}</h3>
+      <h4 className="mstory__part">What happened</h4>
+      <Paras ps={s.what_happened} sources={sources} />
+      <h4 className="mstory__part">Why</h4>
+      {s.why_state === "reported"
+        ? <Paras ps={s.why} sources={sources} />
+        : <p className="mstory__unexplained" data-testid="morning-unexplained">{s.unexplained_text}</p>}
+      {s.reading && (
+        <div className="mstory__reading" data-testid="morning-reading">
+          <p className="mstory__reading-label">{s.reading.label}</p>
+          <Paras ps={s.reading.paragraphs} sources={sources} />
+        </div>
+      )}
+      {s.chain && (
+        <div className="mstory__chain" data-testid="morning-chain">
+          <p className="mstory__chain-head" id={`${storyAnchor(s.key)}-chain`}>How it reaches prices</p>
+          <ol className="chain" aria-labelledby={`${storyAnchor(s.key)}-chain`}>
+            <li className="chain__step"><span className="chain__what">Cause:</span> {s.chain.cause_type.label}</li>
+            {s.chain.via.length > 0 && (
+              <li className="chain__step"><span className="chain__what">Through:</span> {s.chain.via.map((v) => v.label).join(", ")}</li>
+            )}
+            {s.chain.moved.length > 0 && (
+              <li className="chain__step"><span className="chain__what">Moved:</span> {s.chain.moved.map((v) => v.label).join(", ")}</li>
+            )}
+          </ol>
+          {s.chain.channel.length > 0 && <Paras ps={s.chain.channel} sources={sources} className="mstory__channel" />}
+        </div>
+      )}
+      {s.principles.length > 0 && (
+        <div className="mstory__principles">
+          <p className="mstory__part-inline">From the principles</p>
+          <ul>
+            {s.principles.map((p) => (
+              <li key={p.id}><Link href={hrefFor({ kind: "principle", id: p.id })}>{p.statement.replace(/^Claim: /, "")}</Link></li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {s.watch && (
+        <p className="mstory__watch" data-testid="morning-watch">
+          <span className="mstory__part-inline">Watch</span>{" "}
+          <a href={`#${agendaAnchor(s.watch.key)}`}>{s.watch.label}</a>
+          {clockText(s.watch.time_et) && <>, {clockText(s.watch.time_et)}</>}
+          {eventDay.has(s.watch.key) && <> (<Link href={eventDay.href(s.watch.key)}>how it came out</Link>)</>}
+        </p>
+      )}
+    </article>
+  );
+}
+
+function AgendaRow({ it, eventDay }: { it: AgendaItem; eventDay: EventDay }) {
+  const when = clockText(it.time_et);
+  // Stored words ("after the close"), printed as they are.
+  const timing = it.earnings_timing;
+  return (
+    <li className="magenda__item" id={agendaAnchor(it.key)} data-testid="morning-agenda-item" data-key={it.key}>
+      <span className="magenda__time">{when ?? timing ?? "Time not set"}</span>
+      <span className="magenda__what">
+        <span className="magenda__name">{it.name}</span>
+        {when && timing && <span className="magenda__note">, {timing}</span>}
+        {it.expectation && (
+          <span className="magenda__expect">
+            . {it.expectation.basis_label}: <span className="seg-value">{it.expectation.text}</span>
+          </span>
+        )}
+        {eventDay.has(it.key) && <> <Link className="magenda__event" href={eventDay.href(it.key)}>How it came out</Link></>}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * /morning without a briefing to show: none written yet, or a newest one this page won't show (`doubted`, its date),
+ * said plainly, with the way to the one before it when there is one. Never "no briefing yet" for one that exists.
+ */
+export function MorningUnavailable({ doubted, older }: { doubted: string | null; older: string | null }) {
+  return (
+    <div className="morning" data-testid={doubted ? "morning-unshown" : "morning-none"}>
+      <h1 className="morning__title">Morning briefing</h1>
+      {doubted
+        ? <p>The newest briefing can’t be shown.</p>
+        : <p>There’s no morning briefing yet. Each is written before the open, from what happened since the last close.</p>}
+      {older && (
+        <nav className="morning__pager" aria-label="Other briefings">
+          <Link href={`/morning/${older}`} rel="prev">Earlier: {longDate(older)}</Link>
+        </nav>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One morning's briefing: what happened since the last close and why, the markets at that close, the stories, the
+ * day's calendar, and the numbered sources every citation links to. Every word is stored text.
+ */
+export function MorningView({ e, older, newer, eventDay }: {
+  e: Edition; older: string | null; newer: string | null; eventDay: EventDay;
+}) {
+  const sources = new Map(e.sources.map((s) => [s.n, s]));
+  const basis = e.markets.basis_date;
+  const rows = basis ? e.markets.rows.map((r) => stripRow(r, basis)) : [];
+  return (
+    <article className="morning" data-testid="morning" data-date={e.date} data-written-by={e.written_by}>
+      <header className="morning__mast">
+        <h1 className="morning__title">Morning briefing</h1>
+        <p className="morning__date"><time dateTime={e.date}>{longDate(e.date)}</time></p>
+        {(e.written_at_et || e.reading_minutes) && (
+          <p className="morning__meta" data-testid="morning-meta">
+            {e.written_at_et && <>Written at {clockText(e.written_at_et)}.</>}
+            {e.written_at_et && e.reading_minutes ? " " : null}
+            {e.reading_minutes && <>About {e.reading_minutes} minute{e.reading_minutes === 1 ? "" : "s"} to read.</>}
+          </p>
+        )}
+        <p className="morning__practice" data-testid="morning-practice">
+          Practice mode: reading this first gives away yesterday’s causes.
+        </p>
+      </header>
+
+      {e.closed && <p className="notice morning__closed" data-testid="morning-closed">{e.closed.text}</p>}
+
+      {/* A code edition has no opener: the stored words for why, said plainly, not as a lede. */}
+      {e.opener
+        ? <div className="morning__lede" data-testid="morning-opener"><Paras ps={e.opener} sources={sources} /></div>
+        : <p className="morning__fallback" data-testid="morning-fallback">{e.fallback?.text}</p>}
+
+      {rows.length > 0 && (
+        <div className="morning__markets" data-testid="morning-markets">
+          <MarketStrip rows={rows} title={e.markets.basis_label ? `Markets at ${e.markets.basis_label}` : "Markets at the last close"} />
+          {e.markets.note && <p className="field__hint" data-testid="morning-markets-note">{e.markets.note}</p>}
+          {e.day_brief_exists && basis && (
+            <p><Link href={hrefFor({ kind: "day", date: basis })} data-testid="morning-day-link">How {longDate(basis)} closed, in full</Link></p>
+          )}
+        </div>
+      )}
+
+      {e.stories.length > 0 && (
+        <section className="morning__section" aria-labelledby="m-stories">
+          <h2 id="m-stories">The stories</h2>
+          {e.few_stories_note && <p className="field__hint" data-testid="morning-few">{e.few_stories_note}</p>}
+          {e.stories.map((s) => <StoryView key={s.key} s={s} sources={sources} eventDay={eventDay} />)}
+        </section>
+      )}
+
+      {e.quick_hits.length > 0 && (
+        <section className="morning__section" aria-labelledby="m-brief">
+          <h2 id="m-brief">In brief</h2>
+          <ul className="mbrief">
+            {e.quick_hits.map((q, i) => (
+              <li key={i} data-testid="morning-hit" data-undated={q.undated ? "" : undefined}>
+                <Paras ps={q.paragraphs} sources={sources} />
+                {/* From the stored flag only, in words: when it was published isn't known. */}
+                {q.undated && <p className="mbrief__undated" data-testid="morning-hit-undated">Publication time not known</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="morning__section" aria-labelledby="m-agenda">
+        <h2 id="m-agenda">{e.agenda.is_today ? "On today’s calendar" : `On the calendar for ${longDate(e.agenda.day)}`}</h2>
+        {e.agenda.items.length > 0
+          ? <ul className="magenda">{e.agenda.items.map((it) => <AgendaRow key={it.key} it={it} eventDay={eventDay} />)}</ul>
+          : <p className="field__hint" data-testid="morning-agenda-none">Nothing scheduled that this app tracks.</p>}
+        {e.agenda.next.length > 0 && (
+          <>
+            <h3 className="magenda__later">Later</h3>
+            <ul className="magenda magenda--next">
+              {e.agenda.next.map((n) => (
+                <li key={n.day} className="magenda__item"><span className="magenda__time">{n.label}</span><span className="magenda__what">{n.text}</span></li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+
+      {e.sources.length > 0 && (
+        <section className="morning__section" aria-labelledby="m-sources">
+          <h2 id="m-sources">Sources</h2>
+          <ol className="msources">
+            {e.sources.map((s) => {
+              const when = publishedText(s);
+              return (
+                <li key={s.n} id={sourceAnchor(s.n)} value={s.n} data-testid="morning-source">
+                  {s.publisher && <span className="msources__pub">{s.publisher}: </span>}
+                  {isHttp(s.url)
+                    ? <a href={s.url} rel="noopener noreferrer nofollow">{s.title}</a>
+                    : <span>{s.title}</span>}
+                  {when && <span className="msources__when">. {when}</span>}
+                  {s.background && <span className="msources__when" data-testid="morning-source-background">. Background, published before the last close</span>}
+                  {s.gist && <p className="msources__gist">{s.gist}</p>}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
+
+      {(older || newer) && (
+        <nav className="morning__pager" aria-label="Other briefings">
+          {older && <Link href={`/morning/${older}`} rel="prev">Earlier: {longDate(older)}</Link>}
+          {newer && <Link href={`/morning/${newer}`} rel="next">Later: {longDate(newer)}</Link>}
+        </nav>
+      )}
+    </article>
+  );
+}

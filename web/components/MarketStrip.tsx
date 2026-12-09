@@ -40,11 +40,15 @@ function Track({ row }: { row: StripRow }) {
  * to the page its row opens (a driver's view on /industries); a row with one is a link as a whole (its name the link,
  * stretched over the row), any other row is not.
  */
-export function MarketStrip({ rows, links }: { rows: StripRow[]; links?: ReadonlyMap<string, string> }) {
+export function MarketStrip({ rows, links, title = "Markets today" }: {
+  rows: StripRow[]; links?: ReadonlyMap<string, string>;
+  /** The heading: the day page's "Markets today", or the morning briefing's stored label for the close it shows. */
+  title?: string;
+}) {
   const note = stripNote(rows);
   return (
     <section className="mstrip" aria-labelledby="mstrip-title" data-testid="market-strip">
-      <h2 id="mstrip-title" className="mstrip__title">Markets today</h2>
+      <h2 id="mstrip-title" className="mstrip__title">{title}</h2>
       <p className="mstrip__legend" data-testid="strip-legend">
         How unusual each change was against the past year: the centre line is a typical day, the faint lines one and
         two <Term id="robust-z">usual daily swings</Term>, a break past the end more than three. Blue dots rose, orange dots fell, by more than

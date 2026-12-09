@@ -153,6 +153,26 @@ export const eventHref = (date: string, e: Pick<EventExplainer, "id">, at = href
 export const isEventId = (v: string | undefined | null): v is string => typeof v === "string" && /^[a-z0-9-]{1,120}$/.test(v);
 
 /**
+ * A day's event-explainer ids, read light: PostgREST can't map over a JSON array, but it can take an element by its
+ * index, so one row read selects the date and each of the first EVENT_ID_SLOTS items' id, and nothing else of the pack.
+ * The limit fails closed: a day with more explainers than that leaves the 25th and later unlinked (plain text, never a
+ * link to a panel that won't open, never an error). Raise EVENT_ID_SLOTS if a day ever has more.
+ */
+export const EVENT_ID_SLOTS = 24;
+export const EVENT_IDS_SELECT = ["date", ...Array.from({ length: EVENT_ID_SLOTS }, (_, i) => `e${i}:data_pack->event_explainers->items->${i}->>id`)].join(",");
+
+/** The ids a row of EVENT_IDS_SELECT holds, in order. */
+export function eventIdsFromRow(row: Record<string, unknown>): string[] {
+  return Array.from({ length: EVENT_ID_SLOTS }, (_, i) => row[`e${i}`]).filter((v): v is string => typeof v === "string" && isEventId(v));
+}
+
+/** The same ids from a whole pack (fixtures mode), with the same limit. */
+export function eventIdsOfPack(pack: Pick<DataPack, "event_explainers"> | null | undefined): string[] {
+  const items = pack?.event_explainers && !pack.event_explainers.error && Array.isArray(pack.event_explainers.items) ? pack.event_explainers.items : [];
+  return items.slice(0, EVENT_ID_SLOTS).map((e) => e.id).filter((v) => isEventId(v));
+}
+
+/**
  * brief-draft/5: one event as the page reads it, from the pack's explainer and
  * what code accepted from the writer (`code`, consensus.recompute). Numbers and
  * directions come from code only: the writer's own words are shown as words.
