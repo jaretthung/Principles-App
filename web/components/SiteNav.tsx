@@ -24,14 +24,15 @@ export function SiteNav({ showCalls, showTutor = false }: { showCalls: boolean; 
     { href: "/principles", text: "Principles", current: under(path, "/principles"), wide: false },
     { href: "/industries", text: "Industries", current: under(path, "/industries"), wide: false },
     ...(showCalls ? [{ href: "/calls", text: "Your calls", current: under(path, "/calls"), wide: true }] : []),
-    ...(showTutor ? [{ href: "/tutor", text: "Tutor", current: under(path, "/tutor"), wide: true }] : []),
+    // The tutor's pages are never prefetched: a GET there reads the owner's conversations (and writes nothing).
+    ...(showTutor ? [{ href: "/tutor", text: "Tutor", current: under(path, "/tutor"), wide: true, prefetch: false }] : []),
   ];
   return (
     <nav className="site-nav" aria-label="Pages" data-testid="site-nav">
       <ul className="site-nav__list">
         {links.map((l) => (
           <li key={l.text} className={l.wide ? "site-nav__wide" : undefined}>
-            <Link className="site-nav__link" href={l.href} aria-current={l.current ? "page" : undefined}>{l.text}<LinkPending /></Link>
+            <Link className="site-nav__link" href={l.href} prefetch={"prefetch" in l ? l.prefetch : undefined} aria-current={l.current ? "page" : undefined}>{l.text}<LinkPending /></Link>
           </li>
         ))}
       </ul>
@@ -43,7 +44,7 @@ export function SiteNav({ showCalls, showTutor = false }: { showCalls: boolean; 
 export function TutorLink() {
   const path = usePathname();
   return (
-    <Link className="calls-link" href="/tutor" data-testid="tutor-link" aria-current={under(path, "/tutor") ? "page" : undefined}>
+    <Link className="calls-link" href="/tutor" prefetch={false} data-testid="tutor-link" aria-current={under(path, "/tutor") ? "page" : undefined}>
       Tutor
     </Link>
   );

@@ -81,8 +81,11 @@ describe("the prompts' fixed rules", () => {
   it.each(Object.entries(all))("%s: confidence's meaning, the lesson rules, and no repeated figure", (_, text) => {
     expect(text).toContain("confidence in <owner_answer> is how sure the owner is of their own answer, from 0 to 100.");
     expect(text).toContain("It names no day and gives no figure at all");
-    expect(text).toContain('(write "US" and "for example", not "U.S." or "e.g."), because the app drops a lesson that looks like a web address.');
-    expect(text).toContain('(write "US" and "for example", not "U.S." or "e.g."), because the app drops a reason that looks like a web address.');
+    // Reviewer 17:44Z 12-09: the check drops a full stop followed directly by letters, not an abbreviation.
+    const spaced = 'put a space after every full stop (write "the Fed. Rates rose", never "the Fed.Rates rose"), because the app drops a lesson or reason that looks like a web address.';
+    expect(text).toContain(`- P${spaced.slice(1)}`);
+    expect(text).toContain(`- In a reason, ${spaced}`);
+    expect(text).not.toMatch(/abbreviation|"U\.S\."|"e\.g\."/);
     expect(text).not.toContain("[[day:");
     expect(text).toContain("refer to it as \"the figure you gave\"");
     expect(text).not.toMatch(/claim/i);

@@ -84,3 +84,51 @@ describe("what a day page offers from the tutor", () => {
     }
   });
 });
+
+describe("the day page never waits long for, or fails on, the tutor", () => {
+  const missing = () => {
+    const db = {
+      // As before migration 1700: no function, no table.
+      rpc: async (fn: string) => ({ data: null, error: { code: "PGRST202", message: `Could not find the function public.${fn} in the schema cache` } }),
+      selectAskedKeys: async () => ({ data: null, error: { code: "42P01", message: 'relation "public.quiz_items" does not exist' } }),
+    } as unknown as RpcClient & QuizClient;
+    return vi.fn(async () => db);
+  };
+
+  it("not ready (no key, or off): returns before any read, so a missing table or function is never touched", async () => {
+    for (const env of [{ ...ON, ANTHROPIC_API_KEY: "" }, { ...ON, CHAT: "off" }]) {
+      const make = missing();
+      expect(await dayOffer({ env, reader: owner, store: make }, DATE, true)).toBeNull();
+      expect(make).not.toHaveBeenCalled();
+    }
+  });
+
+  it("ready but the tables and functions aren't there yet: no quiz, no throw; the ask link needs no read and stays", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await dayOffer({ env: ON, reader: owner, store: missing() }, DATE, true)).toEqual({ ask: `/tutor?day=${DATE}`, quiz: null });
+    warn.mockRestore();
+  });
+
+  it("a store that throws, or a client that can't be made: no quiz, no throw", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const throwing = { rpc: () => { throw new Error("boom"); }, selectAskedKeys: () => { throw new Error("boom"); } } as unknown as RpcClient & QuizClient;
+    expect((await dayOffer({ env: ON, reader: owner, store: async () => throwing }, DATE, true))?.quiz).toBeNull();
+    expect((await dayOffer({ env: ON, reader: owner, store: async () => { throw new Error("no cookies"); } }, DATE, true))?.quiz).toBeNull();
+    warn.mockRestore();
+  });
+
+  it("a read slower than the cap: the page gets no quiz at the cap instead of waiting", async () => {
+    const slow = {
+      rpc: () => new Promise((r) => setTimeout(() => r({ data: { ok: true, open: false }, error: null }), 500)),
+      selectAskedKeys: () => new Promise((r) => setTimeout(() => r({ data: [], error: null }), 500)),
+    } as unknown as RpcClient & QuizClient;
+    const t0 = Date.now();
+    expect(await dayOffer({ env: ON, reader: owner, store: async () => slow, capMs: 50 }, DATE, true)).toEqual({ ask: `/tutor?day=${DATE}`, quiz: null });
+    expect(Date.now() - t0).toBeLessThan(400);
+  });
+
+  it("the cap is 800 ms", async () => {
+    const { DAY_OFFER_MS } = await import("@/lib/tutor/day-offer");
+    expect(DAY_OFFER_MS).toBe(800);
+  });
+});

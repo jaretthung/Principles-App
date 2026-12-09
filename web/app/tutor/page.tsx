@@ -8,6 +8,7 @@ import { requireReader } from "@/lib/auth";
 import { configOrError } from "@/lib/config";
 import { mediumDate } from "@/lib/format";
 import { MANAGE_WORDS } from "@/lib/tutor/chat-view";
+import { briefEventIds } from "@/lib/briefs";
 import { readTutorView, type ThreadItem } from "@/lib/tutor/page-data";
 import { TUTOR_LINES, tutorPageState } from "@/lib/tutor/state";
 
@@ -23,7 +24,7 @@ function ThreadList({ threads, current }: { threads: ThreadItem[]; current: stri
   return (
     <nav className="tutor-list" aria-labelledby="tutor-list-h">
       <h2 id="tutor-list-h" className="tutor-list__h">Conversations</h2>
-      <Link href="/tutor" className="button button--outline tutor-list__new" aria-current={current === null ? "page" : undefined}>
+      <Link href="/tutor" prefetch={false} className="button button--outline tutor-list__new" aria-current={current === null ? "page" : undefined}>
         New conversation
       </Link>
       {threads.length === 0 ? (
@@ -32,7 +33,7 @@ function ThreadList({ threads, current }: { threads: ThreadItem[]; current: stri
         <ul className="tutor-list__items">
           {threads.map((t) => (
             <li key={t.id}>
-              <Link href={`/tutor?thread=${t.id}`} className="tutor-list__link" aria-current={t.id === current ? "page" : undefined}>
+              <Link href={`/tutor?thread=${t.id}`} prefetch={false} className="tutor-list__link" aria-current={t.id === current ? "page" : undefined}>
                 <span className="tutor-list__title">{t.title}</span>
                 <span className="tutor-list__meta">
                   <time dateTime={t.created_at}>{mediumDate(t.created_at)}</time>
@@ -44,7 +45,7 @@ function ThreadList({ threads, current }: { threads: ThreadItem[]; current: stri
         </ul>
       )}
       <p className="tutor-list__memory">
-        <Link href="/tutor/memory">What the tutor remembers</Link>
+        <Link href="/tutor/memory" prefetch={false}>What the tutor remembers</Link>
       </p>
     </nav>
   );
@@ -79,6 +80,10 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
     );
   }
 
+  // ?day= is untrusted: readTutorView keeps only a real calendar date, and a day is the conversation's subject only if
+  // the app has a brief for it, written or not (the day page offers "Ask about this day" on both). Anything else is a
+  // plain new conversation. One read of one row, only when ?day= is a real date.
+  const day = view.day && (await isStoredDay(view.day)) ? view.day : null;
   const current = view.current;
   return (
     <div className="tutor tutor--ready wide" data-testid="tutor" data-state="ready">
@@ -97,7 +102,7 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
               threadId={current?.id ?? null}
               messages={current?.messages ?? []}
               archived={current?.archived ?? false}
-              day={view.day}
+              day={day}
               quizThread={view.quizThread}
             />
           )}
@@ -119,4 +124,13 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
       </div>
     </div>
   );
+}
+
+/** Whether the app has a brief for this date; a failed read counts as no, so the page still renders. */
+async function isStoredDay(date: string): Promise<boolean> {
+  try {
+    return (await briefEventIds(date)).exists;
+  } catch {
+    return false;
+  }
 }

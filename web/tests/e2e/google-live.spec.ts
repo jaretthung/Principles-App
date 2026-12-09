@@ -211,3 +211,20 @@ for (const [who, account] of [["the owner", "owner@example.com"], ["an invited r
     }
   });
 }
+
+// d2 (reviewer 12-09): this server has a site address but no model key, so the tutor is "off". The owner's day pages
+// must make no request at all for a tutor table or function: counted at the stand-in, not read from the code.
+test("with the tutor off, the owner's front door and day pages make no tutor request and offer nothing from it", async ({ page }) => {
+  const MOCK = "http://127.0.0.1:54399";
+  await page.request.post(`${MOCK}/mock/tutor-reset`);
+  await page.goto("/days/2024-12-03");
+  await google(page, "owner@example.com");
+  for (const path of ["/", "/days/2024-12-03", "/days/2024-10-11", "/days/2023-12-19"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 }), path).toBeVisible();
+    await expect(page.getByTestId("day-quiz"), path).toHaveCount(0);
+    await expect(page.getByTestId("day-ask"), path).toHaveCount(0);
+  }
+  await page.waitForTimeout(1000);
+  expect(await (await page.request.get(`${MOCK}/mock/tutor-requests`)).json()).toEqual([]);
+});

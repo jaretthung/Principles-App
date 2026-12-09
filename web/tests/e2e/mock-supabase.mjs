@@ -253,11 +253,21 @@ function summary(b) {
   return { date: b.date, status: b.status, verdict: c.verdict, flags: c.flags, expected: c.expected, tests: c.tests, glance };
 }
 
+// Every request this instance gets for a tutor table or function (chat_*, quiz_*), so a test can count them:
+// GET /mock/tutor-requests lists them as {method, path}; POST /mock/tutor-reset clears the list.
+const tutorRequests = [];
+
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const path = url.pathname;
 
   if (path === "/health") return send(res, 200, { ok: true });
+  if (req.method === "GET" && path === "/mock/tutor-requests") return send(res, 200, tutorRequests);
+  if (req.method === "POST" && path === "/mock/tutor-reset") {
+    tutorRequests.length = 0;
+    if (!TUTOR) return send(res, 204);
+  }
+  if (/^\/rest\/v1\/(rpc\/)?(chat|quiz)_/.test(path)) tutorRequests.push({ method: req.method, path });
   if (TUTOR && (await TUTOR(req, res, url, { caller, owner: user, send, body }))) return;
 
   if (req.method === "GET" && path === "/mock/reads") return send(res, 200, allReads.get(bearer(req)) ?? []);

@@ -3,6 +3,7 @@
  * nothing here renders for an invited reader, the guest, or where the tutor isn't on.
  *   DayQuiz  above the brief's story: a quiz is worth taking before reading the answer to it
  *   DayAsk   after the story, where questions about it come up
+ * Their links are never prefetched: a GET under /tutor only reads, but it reads the owner's conversations.
  */
 import Link from "next/link";
 import { QuizStart } from "@/components/QuizStart";
@@ -15,7 +16,7 @@ export function DayQuiz({ date, quiz }: { date: string; quiz: DayQuizOffer | nul
     return (
       <p className="day-quiz" data-testid="day-quiz" data-quiz-offer="open">
         <span>{DAY_TUTOR_WORDS.quizOpen}</span>{" "}
-        <Link href={`/tutor?thread=${quiz.thread}`}>{QUIZ_WORDS.goTo}</Link>
+        <Link href={`/tutor?thread=${quiz.thread}`} prefetch={false}>{QUIZ_WORDS.goTo}</Link>
       </p>
     );
   }
@@ -30,7 +31,7 @@ export function DayQuiz({ date, quiz }: { date: string; quiz: DayQuizOffer | nul
 export function DayAsk({ href }: { href: string }) {
   return (
     <p className="day-ask" data-testid="day-ask">
-      <Link href={href} className="button button--outline">{DAY_TUTOR_WORDS.ask}</Link>
+      <Link href={href} prefetch={false} className="button button--outline">{DAY_TUTOR_WORDS.ask}</Link>
     </p>
   );
 }

@@ -248,12 +248,12 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
 
       {archived ? (
         <p className="tutor-closed" data-testid="tutor-archived">
-          {CHAT_WORDS.archived} <Link href="/tutor">Start a new conversation</Link>
+          {CHAT_WORDS.archived} <Link href="/tutor" prefetch={false}>Start a new conversation</Link>
         </p>
       ) : locked || quizHere ? (
         <p className="tutor-closed" data-testid="tutor-quiz-lock">
           {SPEND_WORDS.quizOpen}{" "}
-          {locked && <Link href={`/tutor?thread=${quizThread}`}>Go to the quiz</Link>}
+          {locked && <Link href={`/tutor?thread=${quizThread}`} prefetch={false}>Go to the quiz</Link>}
         </p>
       ) : (
         <form

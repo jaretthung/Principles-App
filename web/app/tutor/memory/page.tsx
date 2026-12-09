@@ -72,7 +72,7 @@ export default async function TutorMemoryPage() {
   return (
     <div className="tutor tutor-memory" data-testid="tutor-memory" data-state={memories ? "ready" : "unread"}>
       <p className="tutor-memory__back">
-        <Link href="/tutor">Back to the tutor</Link>
+        <Link href="/tutor" prefetch={false}>Back to the tutor</Link>
       </p>
       <h1>What the tutor remembers</h1>
       <p className="tutor__lede">The tutor uses these when it answers. Retire one and it stops using it.</p>

@@ -32,7 +32,7 @@ export function QuizStart({
   if (hidden) return null;
   if (openThread) {
     return (
-      <Link href={`/tutor?thread=${openThread}`} className="button button--outline tutor-quiz-start">
+      <Link href={`/tutor?thread=${openThread}`} prefetch={false} className="button button--outline tutor-quiz-start">
         {QUIZ_WORDS.goTo}
       </Link>
     );

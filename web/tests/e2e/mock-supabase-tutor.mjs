@@ -14,6 +14,9 @@
 //   POST /mock/tutor-seed?name=archived|quiz|quiz-archived|view   adds an archived conversation, opens a quiz in a new one, or
 //                                                   saves a view whose check-by date has come
 //   POST /mock/tutor-reset                     forgets everything
+//   POST /mock/tutor-fault?mode=missing|slow    every chat_ and quiz_ table and function, until the next reset:
+//                                                   missing answers as before migration 1700 (42P01 for a table,
+//                                                   PGRST202 for a function); slow answers after 10 seconds
 //
 // Only the owner reads or writes; anyone else gets no rows, as owner-only RLS does. Column lists are checked: a
 // select of a column the page must not read (user_id) is refused as a missing grant would be.
@@ -32,6 +35,8 @@ let messages = [];
 let memories = [];
 let items = [];
 let answers = [];
+/** null, "missing" or "slow": see /mock/tutor-fault. */
+let fault = null;
 const grades = [];
 
 /** The open quiz, as chat_open_quiz sees it: asked, neither answered nor skipped. */
@@ -78,9 +83,23 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
     memories = [];
     items = [];
     answers = [];
+    fault = null;
     send(res, 204);
     return true;
   }
+  if (req.method === "POST" && path === "/mock/tutor-fault") {
+    fault = url.searchParams.get("mode");
+    send(res, 204);
+    return true;
+  }
+  const tutorThing = path.match(/^\/rest\/v1\/(rpc\/)?((?:chat|quiz)_[a-z_]+)$/);
+  if (tutorThing && fault === "missing") {
+    const [, fn, name] = tutorThing;
+    if (fn) send(res, 404, { code: "PGRST202", message: `Could not find the function public.${name} in the schema cache`, details: null, hint: null });
+    else send(res, 404, { code: "42P01", message: `relation "public.${name}" does not exist`, details: null, hint: null });
+    return true;
+  }
+  if (tutorThing && fault === "slow") await new Promise((r) => setTimeout(r, 10_000));
   if (req.method === "POST" && path === "/mock/tutor-seed") {
     const name = url.searchParams.get("name");
     if (name === "quiz" || name === "quiz-archived") {

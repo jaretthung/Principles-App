@@ -70,6 +70,21 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     // For the owner, in the server log. The reader sees only that it was withheld.
     console.warn(`[brief] ${date}: written brief withheld: ${written.reasons.join("; ")}`);
   }
+  // The tutor, for the owner only and only where it's on: decided here, never in the browser. Started now so its
+  // reads (if any) run beside the page's own; awaited at the end, at most DAY_OFFER_MS, and it never throws.
+  const tutorOffer = dayOffer(
+    {
+      env: process.env,
+      reader,
+      store: async () => {
+        const { createClient } = await import("@/lib/supabase/server");
+        const { supabaseStore } = await import("@/lib/tutor/supabase-store");
+        return supabaseStore(await createClient());
+      },
+    },
+    date,
+    written.state === "shown",
+  );
   // Markets today, from the pack's optional display.glance; an older pack keeps the key numbers strip.
   const strip = marketStrip(pack, date);
   // A day with a release that passed shows which principles it tested, from tonight's library board.
@@ -97,20 +112,6 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     : STATUS_TEXT[brief.status];
 
   const shown = written.state === "shown";
-  // The tutor, for the owner only and only where it's on: decided here, never in the browser.
-  const tutor = await dayOffer(
-    {
-      env: process.env,
-      reader,
-      store: async () => {
-        const { createClient } = await import("@/lib/supabase/server");
-        const { supabaseStore } = await import("@/lib/tutor/supabase-store");
-        return supabaseStore(await createClient());
-      },
-    },
-    date,
-    shown,
-  );
   const hasCards = pack.cards.length > 0;
   // The day's cards, for practice mode's day gate: the story opens once every one of them is open.
   const ids = pack.cards.map(cardId);
@@ -154,6 +155,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     (pack.sector_table ?? []).length > 0 ? { href: `${dayHref}?ref=sectors`, label: "Sectors" } : null,
     hasEvents ? { href: `${dayHref}?ref=events`, label: "Events" } : null,
   ].filter((x): x is { href: string; label: string } => x !== null);
+
+  const tutor = await tutorOffer;
 
   // Reading order: what happened, then why, then how sure, then the reference.
   return (

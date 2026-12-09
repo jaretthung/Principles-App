@@ -402,6 +402,15 @@ test("at 320 pixels and in the dark scheme: no sideways scroll, and axe is clean
   }
 });
 
+/** The stand-in's log of requests for tutor tables and functions since the last reset, as "METHOD path". */
+async function tutorRequests(page: Page): Promise<string[]> {
+  const r = await page.request.get(`${MOCK}/mock/tutor-requests`);
+  return ((await r.json()) as { method: string; path: string }[]).map((x) => `${x.method} ${x.path}`);
+}
+/** The functions that only read; every other non-GET request is a write. */
+const READ_FUNCTIONS = new Set(["/rest/v1/rpc/chat_open_quiz", "/rest/v1/rpc/chat_limits", "/rest/v1/rpc/chat_spend"]);
+const writesIn = (log: string[]) => log.filter((l) => !l.startsWith("GET ") && !READ_FUNCTIONS.has(l.split(" ")[1]!));
+
 /** True when the first element comes before the second in the page. */
 const before = (page: Page, a: string, b: string) =>
   page.evaluate(({ x, y }) => Boolean(document.querySelector(x)!.compareDocumentPosition(document.querySelector(y)!) & Node.DOCUMENT_POSITION_FOLLOWING), { x: a, y: b });
@@ -465,5 +474,96 @@ for (const who of ["an invited reader", "the guest"] as const) {
     await expect(page.getByRole("button", { name: "Quiz me on this day" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Ask about this day" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Tutor", exact: true })).toHaveCount(0);
+    // Not one request for a tutor table or function, from signing in to the day on screen.
+    expect(await tutorRequests(page)).toEqual([]);
   });
 }
+
+test("the front door and a day page render when the tutor's tables are missing or slow: no quiz, no error, no wait", async ({ page }) => {
+  await signIn(page, "/tutor");
+  for (const mode of ["missing", "slow"] as const) {
+    await page.request.post(`${MOCK}/mock/tutor-fault?mode=${mode}`);
+    for (const path of ["/", "/days/2024-12-03"]) {
+      const t0 = Date.now();
+      const res = await page.goto(path);
+      const took = Date.now() - t0;
+      expect(res?.status(), `${mode} ${path}`).toBe(200);
+      await expect(page.getByRole("heading", { level: 1 }), `${mode} ${path}`).toBeVisible();
+      await expect(page.getByTestId("brief"), `${mode} ${path}`).toBeVisible();
+      await expect(page.getByTestId("day-quiz"), `${mode} ${path}`).toHaveCount(0);
+      // The ask link needs no read, so it stays.
+      await expect(page.getByTestId("day-ask"), `${mode} ${path}`).toBeVisible();
+      // The stand-in answers slow reads after 10 seconds; the page stops waiting at the cap (800 ms).
+      if (mode === "slow") expect(took, path).toBeLessThan(2500);
+    }
+  }
+});
+
+test("with the tutor ready, the owner's day page makes exactly two tutor reads, none on a day without a written brief, and prefetches nothing under /tutor", async ({ page }) => {
+  await signIn(page, "/tutor");
+  // Any request the browser makes under /tutor from here on: none, since the test never goes there.
+  const underTutor: string[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    if (u.pathname.startsWith("/tutor")) underTutor.push(`${r.method()} ${u.pathname}${u.search} prefetch=${r.headers()["next-router-prefetch"] ?? "-"}`);
+  });
+  for (const [path, expected] of [
+    ["/days/2024-12-03", ["GET /rest/v1/quiz_items", "POST /rest/v1/rpc/chat_open_quiz"]],
+    ["/", ["GET /rest/v1/quiz_items", "POST /rest/v1/rpc/chat_open_quiz"]],
+    ["/days/2023-12-19", []],
+  ] as const) {
+    await page.request.post(`${MOCK}/mock/tutor-reset`);
+    await page.goto(path);
+    await expect(page.getByTestId("day-ask")).toBeVisible();
+    // Links into /tutor in view and hovered: a prefetch would read chat_threads, and shows up here.
+    await page.getByTestId("day-ask").scrollIntoViewIfNeeded();
+    await page.getByTestId("day-ask").getByRole("link").hover();
+    await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Tutor" }).hover();
+    await page.waitForTimeout(1500);
+    expect((await tutorRequests(page)).sort(), path).toEqual([...expected]);
+  }
+  expect(underTutor).toEqual([]);
+});
+
+test("no GET under /tutor writes: a day page's links, the quiz link, the nav link and every tutor page, loaded and hovered", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const thread = await seed(page, "quiz");
+  const from = (await tutorRequests(page)).length;
+  const underTutor: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/tutor")) underTutor.push(r.url());
+  });
+  await page.goto("/days/2024-10-11");
+  const offer = page.getByTestId("day-quiz");
+  await expect(offer).toHaveAttribute("data-quiz-offer", "open");
+  await offer.getByRole("link", { name: "Go to the quiz" }).hover();
+  await page.getByTestId("day-ask").getByRole("link").hover();
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Tutor" }).hover();
+  await page.waitForTimeout(1500);
+  // Nothing prefetched under /tutor from the day page: not the quiz link, the ask link or the nav link.
+  expect(underTutor).toEqual([]);
+  for (const path of ["/tutor?day=2024-12-03", `/tutor?thread=${thread}`, "/tutor/memory", "/tutor", "/tutor?day=2024-13-45"]) {
+    expect((await page.goto(path))?.status(), path).toBe(200);
+    await expect(page.getByTestId("tutor").or(page.getByTestId("tutor-memory")).first()).toBeVisible();
+  }
+  const log = (await tutorRequests(page)).slice(from);
+  expect(log.length).toBeGreaterThan(0);
+  expect(writesIn(log)).toEqual([]);
+});
+
+test("?day= is untrusted: only a stored day, written or not, becomes the conversation's day; anything else is a plain new conversation", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const about = page.getByTestId("tutor-about");
+  for (const bad of ["2024-13-45", "<script>window.__day=1</script>", "2024-12-04", "2024-12-3", ""]) {
+    await page.goto(`/tutor?day=${encodeURIComponent(bad)}`);
+    await expect(page.getByTestId("tutor"), bad).toHaveAttribute("data-state", "ready");
+    await expect(page.getByLabel("Ask about the markets or a day"), bad).toBeVisible();
+    await expect(about, bad).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __day?: number }).__day), bad).toBeUndefined();
+  }
+  // A stored day with no written brief: the day page offers "Ask about this day" there, so it's accepted.
+  await page.goto("/tutor?day=2023-12-19");
+  await expect(about).toHaveText("This conversation is about Dec 19, 2023.");
+  await page.goto("/tutor?day=2024-12-03");
+  await expect(about).toHaveText("This conversation is about Dec 3, 2024.");
+});
