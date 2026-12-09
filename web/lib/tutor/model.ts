@@ -2,6 +2,24 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { SONNET_5_5, type ModelPrice } from "./spend";
 
+/** The SDK's types the turn loop needs, re-exported so no other module imports the SDK. */
+export type TutorClient = Anthropic;
+export type ApiTool = Anthropic.Messages.Tool;
+export type ApiReply = Anthropic.Messages.Message;
+export type ApiBlock = Anthropic.Messages.ContentBlock;
+export type ApiTextBlock = Anthropic.Messages.TextBlock;
+export type ApiToolUseBlock = Anthropic.Messages.ToolUseBlock;
+export type ApiToolResult = Anthropic.Messages.ToolResultBlockParam;
+export type ApiMessageParam = Anthropic.Messages.MessageParam;
+
+/**
+ * The HTTP status when the API answered a request with an error before streaming (529, 500, 400…), so the request
+ * never reached the model; null for anything else (a timeout, a lost connection, a dropped stream), which may have.
+ */
+export function answeredWithStatus(e: unknown): number | null {
+  return e instanceof Anthropic.APIError && typeof e.status === "number" ? e.status : null;
+}
+
 // The only module that reads the tutor's API key, and the only one that makes
 // an Anthropic client. Every option the SDK would otherwise take from the
 // environment is passed here, so a stray variable on the server changes nothing

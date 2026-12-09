@@ -12,7 +12,10 @@
 //        [[fake:tool=NAME]]         one tool_use block calling NAME with {"q":"x"}
 //        [[fake:max_tokens]]        text cut off with stop_reason "max_tokens"
 //        [[fake:drop]]              the connection closes part-way through
-//        anything else              "Fake answer." then end_turn
+//        [[fake:stall=MS]]          "Fake " then MS milliseconds of silence, then the rest
+//        [[fake:always_tool=NAME]]  in ANY user text: a tool_use every round, never words
+//        anything else              "Fake answer." then end_turn (so a tool_result
+//                                   with no text after it gets words)
 //   GET  /__requests                what was recorded, oldest first
 //   POST /__reset                   forgets them
 //
@@ -24,23 +27,30 @@ import { pathToFileURL } from "node:url";
 
 const MODEL = "claude-sonnet-5-5";
 
+/** The text of the LAST user message only: after a tool_result with no text, the fake answers in words. */
 function lastUserText(body) {
   const msgs = Array.isArray(body?.messages) ? body.messages : [];
-  for (let i = msgs.length - 1; i >= 0; i--) {
-    const m = msgs[i];
-    if (m?.role !== "user") continue;
-    if (typeof m.content === "string") return m.content;
-    if (Array.isArray(m.content)) {
-      const texts = m.content.filter((b) => b?.type === "text").map((b) => b.text);
-      if (texts.length) return texts.join("\n");
-    }
-  }
+  const m = msgs.at(-1);
+  if (m?.role !== "user") return "";
+  if (typeof m.content === "string") return m.content;
+  if (Array.isArray(m.content)) return m.content.filter((b) => b?.type === "text").map((b) => b.text).join("\n");
   return "";
 }
 
+/** Every user text in the request: [[fake:always_tool=NAME]] anywhere keeps asking for a tool, every round. */
+function allUserText(body) {
+  const msgs = Array.isArray(body?.messages) ? body.messages : [];
+  return msgs
+    .filter((m) => m?.role === "user")
+    .flatMap((m) => (typeof m.content === "string" ? [m.content] : Array.isArray(m.content) ? m.content.filter((b) => b?.type === "text").map((b) => b.text) : []))
+    .join("\n");
+}
+
+let toolSeq = 0;
+
 const sse = (type, data) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
 
-function streamReply(res, scenario, inputTokens) {
+async function streamReply(res, scenario, inputTokens) {
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", "request-id": "req_fake" });
   const usage = { input_tokens: inputTokens, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
   res.write(
@@ -49,7 +59,8 @@ function streamReply(res, scenario, inputTokens) {
     }),
   );
   if (scenario.tool) {
-    res.write(sse("content_block_start", { index: 0, content_block: { type: "tool_use", id: "toolu_fake1", name: scenario.tool, input: {} } }));
+    toolSeq += 1;
+    res.write(sse("content_block_start", { index: 0, content_block: { type: "tool_use", id: `toolu_fake${toolSeq}`, name: scenario.tool, input: {} } }));
     res.write(sse("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: '{"q":"x"}' } }));
     res.write(sse("content_block_stop", { index: 0 }));
     res.write(sse("message_delta", { delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 20 } }));
@@ -62,6 +73,8 @@ function streamReply(res, scenario, inputTokens) {
     res.socket?.destroy();
     return;
   }
+  if (scenario.stallMs) await new Promise((r) => setTimeout(r, scenario.stallMs));
+  if (res.destroyed) return;
   res.write(sse("content_block_delta", { index: 0, delta: { type: "text_delta", text: "answer." } }));
   res.write(sse("content_block_stop", { index: 0 }));
   const stop = scenario.maxTokens ? "max_tokens" : "end_turn";
@@ -133,10 +146,12 @@ export function startFakeAnthropic(port = 0, expectedKey = "fake-key") {
       if (path !== "/v1/messages") return sendError(res, 404, "not_found_error");
       if (text.includes("[[fake:529]]")) return sendError(res, 529, "overloaded_error");
       if (text.includes("[[fake:500]]")) return sendError(res, 500, "api_error");
-      const tool = /\[\[fake:tool=([a-z_]{1,40})\]\]/.exec(text)?.[1];
-      streamReply(
+      const tool =
+        /\[\[fake:tool=([a-z_]{1,40})\]\]/.exec(text)?.[1] ?? /\[\[fake:always_tool=([a-z_]{1,40})\]\]/.exec(allUserText(body))?.[1];
+      const stall = /\[\[fake:stall=(\d{1,6})\]\]/.exec(text)?.[1];
+      void streamReply(
         res,
-        { tool, maxTokens: text.includes("[[fake:max_tokens]]"), drop: text.includes("[[fake:drop]]") },
+        { tool, maxTokens: text.includes("[[fake:max_tokens]]"), drop: text.includes("[[fake:drop]]"), stallMs: stall ? Number(stall) : 0 },
         Math.ceil(raw.length / 4),
       );
     });

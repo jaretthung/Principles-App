@@ -1,0 +1,357 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { contextContent } from "@/lib/tutor/context";
+import type { AppendRole, Refusal, TutorDb, Usage } from "@/lib/tutor/db";
+import { tutorModel, type TutorModel } from "@/lib/tutor/model";
+import { replay, type StoredMessage } from "@/lib/tutor/replay";
+import { actualCostUsd, LIMITS, requestEstimateUsd } from "@/lib/tutor/spend";
+import { capToolResults, runTurn, TOOL_RESULT_MAX_CHARS, TOOL_ROUND_MAX_CHARS, type TurnDeps } from "@/lib/tutor/turn";
+import { startFakeAnthropic } from "../e2e/mock-anthropic.mjs";
+
+const KEY = "fake-key";
+const THREAD = "4b50032e-c823-53dd-87f1-318306341c90";
+
+type Res = { estimate: number; state: "open" | "settled" | "released"; cost?: number; round?: number; usage?: Usage };
+
+/** build's 1700 functions, in memory, holding the reservation ledger the tests read back. */
+class FakeDb implements TutorDb {
+  calls: string[] = [];
+  ledger = new Map<string, Res>();
+  appended: { role: AppendRole; text: string | null; content: unknown }[] = [];
+  refuseReserve: Refusal | null = null;
+  refuseSettle: Refusal | null = null;
+  failAppend = false;
+  onReserve: () => void = () => {};
+  constructor(private seq: number) {}
+
+  async limits() {
+    return { ok: true as const, model: "claude-sonnet-5-5", call_max_usd: 0.5, day_usd: 2, month_usd: 20, max_rounds: 6, max_tokens: 8000, max_input_tokens: 150000, quiz_busy_seconds: 90 };
+  }
+  async reserve(_thread: string, estimateUsd: number) {
+    this.calls.push("reserve");
+    if (this.refuseReserve) return this.refuseReserve;
+    const id = randomUUID();
+    this.ledger.set(id, { estimate: estimateUsd, state: "open" });
+    this.onReserve();
+    return { ok: true as const, reservation: id, remaining_day_usd: 1, remaining_month_usd: 10 };
+  }
+  async settle(id: string, s: { costUsd: number; model: string; usage: Usage; round: number }) {
+    this.calls.push("settle");
+    if (this.refuseSettle) return this.refuseSettle;
+    const r = this.ledger.get(id)!;
+    Object.assign(r, { state: "settled", cost: s.costUsd, round: s.round, usage: s.usage });
+    return { ok: true as const, kind: "settled" as const, over_estimate: s.costUsd > r.estimate };
+  }
+  async release(id: string, s: { model: string; round: number }) {
+    this.calls.push("release");
+    Object.assign(this.ledger.get(id)!, { state: "released", cost: 0, round: s.round });
+    return { ok: true as const, kind: "released" as const, over_estimate: false };
+  }
+  async append(_thread: string, role: AppendRole, text: string | null, content: unknown) {
+    this.calls.push(`append:${role}`);
+    if (this.failAppend) throw new Error("network");
+    this.appended.push({ role, text, content });
+    return { ok: true as const, message: randomUUID(), seq: ++this.seq };
+  }
+  get reservations() {
+    return [...this.ledger.values()];
+  }
+}
+
+const rowsFor = (text: string): StoredMessage[] => [
+  { seq: 1, role: "context", text: null, content: { ...contextContent({ today: "2026-12-09" }) } },
+  { seq: 2, role: "user", text, content: null },
+];
+
+describe("one owner turn, against the fake endpoint", () => {
+  let fake: Awaited<ReturnType<typeof startFakeAnthropic>>;
+  let m: TutorModel;
+  beforeAll(async () => {
+    fake = await startFakeAnthropic(0, KEY);
+    const t = tutorModel({ ANTHROPIC_API_KEY: KEY, TUTOR_FAKE_URL: fake.url });
+    if (t.off) throw new Error(t.reason);
+    m = t;
+  });
+  afterAll(async () => {
+    await fake.close();
+  });
+  afterEach(() => fake.reset());
+
+  const messageRequests = () => fake.requests.filter((r) => r.path === "/v1/messages");
+  const countRequests = () => fake.requests.filter((r) => r.path === "/v1/messages/count_tokens");
+
+  function setup(text: string, over: Partial<TurnDeps> = {}) {
+    const db = new FakeDb(2);
+    const tools: string[] = [];
+    const streamed: string[] = [];
+    const logged: string[] = [];
+    const rows = rowsFor(text);
+    const deps: TurnDeps = {
+      db,
+      client: m.client,
+      model: m.model,
+      price: m.price,
+      system: "You are the tutor.",
+      tools: [{ name: "read_day", description: "Read a stored day.", input_schema: { type: "object", properties: { q: { type: "string" } } } }],
+      runTool: async (c) => {
+        tools.push(c.name);
+        return { content: '{"date":"2024-12-04"}' };
+      },
+      callMaxUsd: 0.5,
+      now: () => Date.now(),
+      stopped: () => false,
+      onText: (d) => streamed.push(d),
+      log: (e) => logged.push(e),
+      ...over,
+    };
+    const run = (startedAt = Date.now()) => runTurn(deps, { thread: THREAD, rows, startedAt });
+    return { db, tools, streamed, logged, rows, deps, run };
+  }
+
+  it("a plain answer: count, reserve, one request, settle at the actual cost, keep the reply", async () => {
+    const { db, streamed, run } = setup("What moved today?");
+    const r = await run();
+    expect(r.end).toEqual({ kind: "done" });
+    expect(r.assistantMessages).toHaveLength(1);
+    expect(db.calls).toEqual(["reserve", "settle", "append:assistant"]);
+    expect(countRequests()).toHaveLength(1);
+    expect(messageRequests()).toHaveLength(1);
+    expect(fake.requests.map((q) => q.path)).toEqual(["/v1/messages/count_tokens", "/v1/messages"]);
+    const [res] = db.reservations;
+    expect(res!.state).toBe("settled");
+    expect(res!.round).toBe(1);
+    expect(res!.cost).toBe(actualCostUsd(res!.usage!, m.price));
+    expect(streamed.join("")).toBe("Fake answer.");
+    expect(db.appended[0]).toMatchObject({ role: "assistant", text: "Fake answer." });
+  });
+
+  it("reserves exactly the estimate for the counted tokens", async () => {
+    const { db, run } = setup("How big a move? [[fake:tokens=120000]]");
+    await run();
+    expect(db.reservations[0]!.estimate).toBe(requestEstimateUsd(120_000, m.price));
+  });
+
+  it("sends the agreed request: the model, 8,000 max tokens, adaptive thinking, low effort, one cache breakpoint", async () => {
+    const { run } = setup("What moved today?");
+    await run();
+    const body = messageRequests()[0]!.body;
+    expect(body).toMatchObject({ model: "claude-sonnet-5-5", max_tokens: 8000, thinking: { type: "adaptive" }, output_config: { effort: "low" }, stream: true });
+    expect(JSON.stringify(body.messages).match(/cache_control/g)).toHaveLength(1);
+    expect(body.messages[0].content[0].text).toContain("<app_context>");
+    expect(countRequests()[0]!.body.messages).toEqual(body.messages);
+  });
+
+  it("a tool round: the tool runs, its row is stored, and the next request carries the result", async () => {
+    const { db, tools, run } = setup("Read the day. [[fake:tool=read_day]]");
+    const r = await run();
+    expect(r.end).toEqual({ kind: "done" });
+    expect(tools).toEqual(["read_day"]);
+    expect(db.calls).toEqual(["reserve", "settle", "append:assistant", "append:tool", "reserve", "settle", "append:assistant"]);
+    expect(db.reservations.map((x) => [x.state, x.round])).toEqual([["settled", 1], ["settled", 2]]);
+    const second = messageRequests()[1]!.body.messages;
+    expect(second.at(-1).content[0]).toMatchObject({ type: "tool_result", content: '{"date":"2024-12-04"}' });
+  });
+
+  it("the stored rows replay after a tool round", async () => {
+    const { db, rows, run } = setup("Read the day. [[fake:tool=read_day]]");
+    await run();
+    const stored: StoredMessage[] = [...rows, ...db.appended.map((a, i) => ({ seq: 3 + i, role: a.role, text: a.text, content: a.content as unknown[] }))];
+    expect(replay(stored).ok).toBe(true);
+  });
+
+  it("over 150,000 tokens: 'conversation full', before any reservation or request", async () => {
+    const { db, run } = setup("Long. [[fake:tokens=150001]]");
+    expect((await run()).end).toEqual({ kind: "conversation_full" });
+    expect(db.calls).toEqual([]);
+    expect(messageRequests()).toHaveLength(0);
+  });
+
+  it("an estimate over call_max is refused, never clamped, before any reservation", async () => {
+    const { db, run } = setup("Hi.", { callMaxUsd: 0.01 });
+    const r = await run();
+    expect(r.end.kind).toBe("over_call_max");
+    expect(db.calls).toEqual([]);
+    expect(messageRequests()).toHaveLength(0);
+  });
+
+  it("a refused reservation makes no request: an open quiz, or the day cap with when it resets", async () => {
+    for (const refusal of [
+      { ok: false as const, reason: "quiz_open", resetsAt: null },
+      { ok: false as const, reason: "day_cap", resetsAt: "2026-12-10T05:00:00+00:00" },
+    ]) {
+      const { db, run } = setup("Hi.");
+      db.refuseReserve = refusal;
+      expect((await run()).end).toEqual({ kind: "refused", reason: refusal.reason, resetsAt: refusal.resetsAt });
+      expect(messageRequests()).toHaveLength(0);
+      fake.reset();
+    }
+  });
+
+  it("an error status before streaming (529): the request never reached the model, so the reservation is released", async () => {
+    const { db, run } = setup("Hi. [[fake:529]]");
+    expect((await run()).end).toEqual({ kind: "unavailable" });
+    expect(db.calls).toEqual(["reserve", "release"]);
+    expect(db.reservations[0]!.state).toBe("released");
+  });
+
+  it("a stream that drops part-way is never settled: the reservation stays open at its estimate", async () => {
+    const { db, run } = setup("Hi. [[fake:drop]]");
+    const r = await run();
+    expect(r.end).toEqual({ kind: "failed", heldUsd: db.reservations[0]!.estimate });
+    expect(db.calls).toEqual(["reserve"]);
+    expect(db.reservations[0]!.state).toBe("open");
+  });
+
+  it("g2: a request still streaming at the deadline is abandoned, left open, never released", async () => {
+    const { db, logged, run } = setup("Hi. [[fake:stall=3000]]");
+    const r = await run(Date.now() - LIMITS.deadlineMs + 300);
+    expect(r.end).toEqual({ kind: "failed", heldUsd: db.reservations[0]!.estimate });
+    expect(db.calls).toEqual(["reserve"]);
+    expect(db.reservations[0]!.state).toBe("open");
+    expect(logged).toContain("deadline");
+  });
+
+  it("g2: a client-side timeout before any response is left open too, never released", async () => {
+    const hanging = tutorModel({ ANTHROPIC_API_KEY: KEY, TUTOR_FAKE_URL: fake.url }, async (input, init) => {
+      if (String(input).includes("count_tokens")) return new Response('{"input_tokens":10}', { headers: { "content-type": "application/json" } });
+      return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+    });
+    if (hanging.off) throw new Error(hanging.reason);
+    const { db, run } = setup("Hi.", { client: hanging.client });
+    const r = await run(Date.now() - LIMITS.deadlineMs + 200);
+    expect(r.end.kind).toBe("failed");
+    expect(db.calls).toEqual(["reserve"]);
+    expect(db.reservations[0]!.state).toBe("open");
+  });
+
+  it("g2: an error with no HTTP status (connection lost, SDK timeout) may have reached the model: left open", async () => {
+    const broken = tutorModel({ ANTHROPIC_API_KEY: KEY, TUTOR_FAKE_URL: fake.url }, async (input) => {
+      if (String(input).includes("count_tokens")) return new Response('{"input_tokens":10}', { headers: { "content-type": "application/json" } });
+      throw new TypeError("fetch failed");
+    });
+    if (broken.off) throw new Error(broken.reason);
+    const { db, logged, run } = setup("Hi.", { client: broken.client });
+    const r = await run();
+    expect(r.end.kind).toBe("failed");
+    expect(db.calls).toEqual(["reserve"]);
+    expect(db.reservations[0]!.state).toBe("open");
+    expect(logged).toContain("stream_failed");
+  });
+
+  it("Stop never aborts: the reply is read to its usage, settled and kept, and nothing more streams to the page", async () => {
+    let stop = false;
+    const { db, streamed, run } = setup("Hi.", { stopped: () => stop });
+    db.onReserve = () => {
+      stop = true;
+    };
+    const r = await run();
+    expect(r.end).toEqual({ kind: "stopped" });
+    expect(db.calls).toEqual(["reserve", "settle", "append:assistant"]);
+    expect(streamed).toEqual([]);
+    expect(messageRequests()).toHaveLength(1);
+  });
+
+  it("a stopped request that ended in tool_use is settled but not stored, so the thread stays replayable", async () => {
+    let stop = false;
+    const { db, tools, rows, run } = setup("Read. [[fake:tool=read_day]]", { stopped: () => stop });
+    db.onReserve = () => {
+      stop = true;
+    };
+    const r = await run();
+    expect(r.end).toEqual({ kind: "stopped" });
+    expect(db.calls).toEqual(["reserve", "settle"]);
+    expect(tools).toEqual([]);
+    expect(replay(rows).ok).toBe(true);
+  });
+
+  it("max_tokens: the cut reply is kept and the page says it was cut short", async () => {
+    const { db, run } = setup("Hi. [[fake:max_tokens]]");
+    expect((await run()).end).toEqual({ kind: "cut_short" });
+    expect(db.calls).toEqual(["reserve", "settle", "append:assistant"]);
+  });
+
+  it("at most six requests a turn; the sixth's tool_use is answered 'not run' so the thread replays", async () => {
+    const { db, tools, rows, run } = setup("Loop. [[fake:always_tool=read_day]]");
+    const r = await run();
+    expect(r.end).toEqual({ kind: "round_limit" });
+    expect(messageRequests()).toHaveLength(LIMITS.maxRequestsPerTurn);
+    expect(tools).toHaveLength(LIMITS.maxRequestsPerTurn - 1);
+    expect(db.reservations.map((x) => x.round)).toEqual([1, 2, 3, 4, 5, 6]);
+    const last = db.appended.at(-1)!;
+    expect(last.role).toBe("tool");
+    expect(last.content).toEqual([expect.objectContaining({ is_error: true, content: expect.stringContaining("Not run") })]);
+    const stored: StoredMessage[] = [...rows, ...db.appended.map((a, i) => ({ seq: 3 + i, role: a.role, text: a.text, content: a.content as unknown[] }))];
+    expect(replay(stored).ok).toBe(true);
+  });
+
+  it("no new request after 40 seconds: the pending tool_use is answered 'not run'", async () => {
+    let clock = Date.now();
+    const startedAt = clock;
+    const { db, tools, run } = setup("Loop. [[fake:always_tool=read_day]]", { now: () => clock });
+    db.onReserve = () => {
+      clock = startedAt + LIMITS.noNewRequestAfterMs + 1;
+    };
+    const r = await run(startedAt);
+    expect(r.end).toEqual({ kind: "out_of_time" });
+    expect(messageRequests()).toHaveLength(1);
+    expect(tools).toEqual([]);
+    expect(db.calls).toEqual(["reserve", "settle", "append:assistant", "append:tool"]);
+  });
+
+  it("no new request after 40 seconds, even when the time passed while a tool ran", async () => {
+    let clock = Date.now();
+    const startedAt = clock;
+    const { db, tools, run } = setup("Read. [[fake:tool=read_day]]", {
+      now: () => clock,
+      runTool: async (c) => {
+        tools.push(c.name);
+        clock = startedAt + LIMITS.noNewRequestAfterMs;
+        return { content: "{}" };
+      },
+    });
+    const r = await run(startedAt);
+    expect(r.end).toEqual({ kind: "out_of_time" });
+    expect(tools).toEqual(["read_day"]);
+    expect(messageRequests()).toHaveLength(1);
+    expect(db.calls).toEqual(["reserve", "settle", "append:assistant", "append:tool"]);
+  });
+
+  it("a refused settle stops the turn and stores nothing", async () => {
+    const { db, run } = setup("Hi.");
+    db.refuseSettle = { ok: false, reason: "model_not_priced", resetsAt: null };
+    expect((await run()).end).toEqual({ kind: "store_failed" });
+    expect(db.appended).toEqual([]);
+  });
+
+  it("a failed append stops the turn; the request is already settled", async () => {
+    const { db, run } = setup("Hi.");
+    db.failAppend = true;
+    expect((await run()).end).toEqual({ kind: "store_failed" });
+    expect(db.reservations[0]!.state).toBe("settled");
+  });
+
+  it("a thread that will not replay makes no request", async () => {
+    const { db, deps } = setup("Hi.");
+    const r = await runTurn(deps, { thread: THREAD, rows: [{ seq: 1, role: "assistant", text: "x", content: [] }], startedAt: Date.now() });
+    expect(r.end).toEqual({ kind: "broken_history" });
+    expect(db.calls).toEqual([]);
+    expect(fake.requests).toHaveLength(0);
+  });
+});
+
+describe("tool results are capped on the serialized row", () => {
+  const out = (n: number) => ({ content: "x".repeat(n) });
+
+  it("one result over 6,000 characters is replaced, not cut", () => {
+    const [b] = capToolResults([{ id: "t1", out: out(TOOL_RESULT_MAX_CHARS + 1) }]);
+    expect(b).toMatchObject({ tool_use_id: "t1", is_error: true });
+    expect(b!.content).not.toContain("xxx");
+  });
+
+  it("the round stays within 12,000 characters, every tool_use still answered", () => {
+    const blocks = capToolResults([1, 2, 3].map((i) => ({ id: `t${i}`, out: out(5_000) })));
+    expect(blocks.map((b) => b.tool_use_id)).toEqual(["t1", "t2", "t3"]);
+    expect(blocks.map((b) => Boolean(b.is_error))).toEqual([false, false, true]);
+    expect(JSON.stringify(blocks).length).toBeLessThanOrEqual(TOOL_ROUND_MAX_CHARS);
+  });
+});
