@@ -209,7 +209,7 @@ describe("get_morning M2: no look-ahead, and the expected figure only as data th
     expect(agendaExpected(none).size).toBe(0);
   });
 
-  it("an expectation's basis is a fixed word; a stored basis with no word (consensus, or one unknown) gives no figure", () => {
+  it("an expectation's basis is a fixed word for each basis the Morning page prints; one outside the contract gives no figure", () => {
     const at = (basis: string) => {
       const m = MODEL();
       const i = m.agenda.items.findIndex((x) => x.expectation);
@@ -219,7 +219,16 @@ describe("get_morning M2: no look-ahead, and the expected figure only as data th
       return out.agenda.items[i]!;
     };
     expect(at("proxy")).toMatchObject({ expected: 2.44, basis: "proxy" });
-    expect(at("consensus")).toMatchObject({ expected: null, unit: null, basis: null });
+    // The Morning page prints a consensus expectation (any basis but "none"), so the tool gives it, with its word.
+    expect(at("consensus")).toMatchObject({ expected: 2.44, basis: "consensus" });
+    expect(at("bogus")).toMatchObject({ expected: null, unit: null, basis: null });
+    // Pinned on the page's side: the Morning page's parser keeps a consensus expectation for printing.
+    const m = MODEL();
+    const i = m.agenda.items.findIndex((x) => x.expectation);
+    m.agenda.items[i] = { ...m.agenda.items[i]!, expectation: { ...(m.agenda.items[i]!.expectation as object), basis: "consensus" } };
+    const read = okRead(m);
+    if (read.state !== "ok") throw new Error("expected an edition");
+    expect(read.edition.agenda.items[i]!.expectation).not.toBeNull();
     expect(at("toString")).toMatchObject({ expected: null, unit: null, basis: null });
   });
 });

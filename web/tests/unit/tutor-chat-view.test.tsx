@@ -177,6 +177,20 @@ describe("the conversation as first printed", () => {
     expect(out).not.toContain("tutor-starter");
   });
 
+  it("markup in the owner's words, the tutor's reply or a tool row never becomes an element (c2)", () => {
+    const evil = "<img src=x onerror=alert(1)>";
+    const rows = [
+      { id: "u", seq: 2, role: "user", text: evil, content: null, created_at: "2026-12-09T15:00:00Z" },
+      { id: "t", seq: 3, role: "tool", text: null, content: [{ type: "tool_result", content: evil }], created_at: "2026-12-09T15:00:01Z" },
+      { id: "a", seq: 4, role: "assistant", text: `Here: ${evil}`, content: null, created_at: "2026-12-09T15:00:02Z" },
+    ];
+    const out = html({ threadId: T, messages: shownMessages(rows as Parameters<typeof shownMessages>[0]) });
+    expect(out).not.toMatch(/<img/i);
+    expect(out).not.toContain("onerror=alert(1)>");
+    // The owner's words and the tutor's reply show as text; the tool row doesn't show at all.
+    expect(out.match(/&lt;img src=x onerror=alert\(1\)&gt;/g)).toHaveLength(2);
+  });
+
   it("an archived conversation is read-only: no composer, the archived line and a way to start a new one", () => {
     const out = html({ threadId: T, archived: true, messages: [{ id: "a", who: "you", text: "Hi", at: "2026-12-09T15:00:00Z" }] });
     expect(out).not.toContain("<textarea");

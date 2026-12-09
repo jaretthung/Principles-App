@@ -125,7 +125,7 @@ export const TOOL_DEFS: ApiTool[] = [
   {
     name: "get_morning",
     description:
-      "The morning briefing as its page shows it (the newest, or a date's): the opener, the stories with what happened and why (and, for a story with a reported why, the steps by which it reaches prices), quick hits, the markets at the last close and the day's calendar. A calendar item's expected figure comes with its basis: data_provider_estimate (a data provider's estimate) or proxy (a stand-in built from earlier releases, not a forecast).",
+      "The morning briefing as its page shows it (the newest, or a date's): the opener, the stories with what happened and why (and, for a story with a reported why, the steps by which it reaches prices), quick hits, the markets at the last close and the day's calendar. A calendar item's expected figure comes with its basis: consensus (a sourced consensus forecast), data_provider_estimate (a data provider's estimate) or proxy (a stand-in built from earlier releases, not a forecast).",
     input_schema: { type: "object", properties: { date }, additionalProperties: false },
   },
   {
@@ -411,7 +411,7 @@ const OUTPUTS: Record<ToolName, z.ZodType> = {
         day: z.string(),
         items: z.array(z.object({
           name: z.string(), time_et: s0, kind: z.string(), expected: n, prior: z.null(), unit: s0,
-          basis: z.enum(["data_provider_estimate", "proxy"]).nullable(),
+          basis: z.enum(["consensus", "data_provider_estimate", "proxy"]).nullable(),
         }).strict()),
       }).strict(),
     }).strict(),

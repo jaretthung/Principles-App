@@ -291,11 +291,12 @@ function storyOut(s: Story) {
  * expectation (text and label stored, basis not "none") and the row stores a finite value with a unit.
  */
 /**
- * What an expected figure is, as a fixed word, never the stored label (which can name a vendor). A stored basis with
- * no word here (consensus among them, which the app doesn't claim) gives no figure at all.
+ * What an expected figure is, as a fixed word, never the stored label (which can name a vendor). The Morning page
+ * prints an expectation for every basis but "none", so each basis of the morning contract has its word (the
+ * reviewer's rule: exactly what the page shows). A basis outside the contract has no word and gives no figure.
  */
-export type ExpectedBasis = "data_provider_estimate" | "proxy";
-const EXPECTED_BASIS: Readonly<Record<string, ExpectedBasis>> = { provider_estimate: "data_provider_estimate", proxy: "proxy" };
+export type ExpectedBasis = "consensus" | "data_provider_estimate" | "proxy";
+const EXPECTED_BASIS: Readonly<Record<string, ExpectedBasis>> = { consensus: "consensus", provider_estimate: "data_provider_estimate", proxy: "proxy" };
 
 export function agendaExpected(render: unknown): Map<string, { value: number; unit: string; basis: ExpectedBasis }> {
   const out = new Map<string, { value: number; unit: string; basis: ExpectedBasis }>();

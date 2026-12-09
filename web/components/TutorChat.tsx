@@ -80,6 +80,8 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
   const [refreshing, startRefresh] = useTransition();
   const thread = useRef<string | null>(threadId);
   const abort = useRef<AbortController | null>(null);
+  // Set from the first press until the turn ends: state from this render can't stop a second press in the same tick.
+  const inFlight = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
 
   // Opening another conversation clears this one's draft and notes. A thread the turn in flight just created is the
@@ -103,7 +105,8 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
 
   async function send() {
     const text = draft.trim();
-    if (!text || streaming || refreshing) return;
+    if (!text || streaming || refreshing || inFlight.current) return;
+    inFlight.current = true;
     const ctl = new AbortController();
     abort.current = ctl;
     setPending({ you: text, tutor: "", streaming: true });
@@ -117,6 +120,7 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
       setLive(liveWord);
       setPending((p) => (p ? { ...p, streaming: false } : p));
       abort.current = null;
+      inFlight.current = false;
       const id = thread.current;
       startRefresh(() => {
         if (id && id !== threadId) router.replace(`/tutor?thread=${id}`, { scroll: false });
@@ -139,6 +143,7 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
       setNote(ctl.signal.aborted ? CHAT_WORDS.stopped : CHAT_WORDS.notTaken);
       setLive("");
       abort.current = null;
+      inFlight.current = false;
       return;
     }
     if (!res.ok || !res.body) {
@@ -154,6 +159,7 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
       setNote(refusalLine(res.status, reason));
       setLive("");
       abort.current = null;
+      inFlight.current = false;
       if (res.status === 409) startRefresh(() => router.refresh());
       return;
     }

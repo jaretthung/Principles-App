@@ -99,6 +99,50 @@ test("Stop: the answer stops showing, the page says so, and the box is ready aga
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 });
 
+test("a second send while the first is on its way posts nothing more (c1)", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && new URL(r.url()).pathname === "/tutor/api/turn") posts.push(r.url());
+  });
+  await composer(page).fill("Once only [[fake:stall=1500]]");
+  // Two Ctrl+Enter presses in the same tick, before the page can redraw, then the form submitted twice more.
+  await composer(page).evaluate((el) => {
+    for (let i = 0; i < 2; i++) el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+    const form = el.closest("form")!;
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await composer(page).press("Control+Enter");
+  await expect(status(page)).toHaveText("Answer ready");
+  expect(posts).toHaveLength(1);
+  await expect(page.getByRole("article", { name: "You" })).toHaveCount(1);
+});
+
+test("a reload while the answer is on its way: the server finishes and stores it, and nothing offers to send it again (c3)", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await composer(page).fill("Survive a reload [[fake:stall=2500]]");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("article", { name: "Tutor" })).toContainText("Fake");
+  await page.reload();
+
+  // The conversation was stored before the answer began, so the list has it; it holds the owner's words once.
+  const entry = page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /Survive a reload/ });
+  await expect(entry).toBeVisible();
+  await entry.click();
+  await expect(page.getByRole("article", { name: "You" })).toHaveCount(1);
+  await expect(page.getByRole("article", { name: "You" })).toContainText("Survive a reload");
+  await expect(composer(page)).toHaveValue("");
+
+  // The server read the answer to its end after the tab let go: it shows once stored.
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByRole("article", { name: "Tutor" })).toHaveText(/Fake answer\./, { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await expect(page.getByRole("article", { name: "You" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /resend|again|retry/i })).toHaveCount(0);
+});
+
 test("a save the owner asked for shows as a card under the answer", async ({ page }) => {
   await signIn(page, "/tutor");
   const words = "I think gold rises when real yields fall";
