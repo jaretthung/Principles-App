@@ -2,7 +2,8 @@
  * Stored rows back to the Messages API's `messages`, byte for byte (build's 1700 chat_messages; planner 22:24Z/22:27Z).
  *
  * Roles as stored:
- * - 'context': once, at seq 1. A labelled data block of typed fields, merged in front of the first owner text.
+ * - 'context': once, at seq 1, text null and content {label, today, attached_day}. Rendered by contextFromContent
+ *   into a labelled data block, merged in front of the first owner text.
  * - 'user': the owner's typed text only.
  * - 'assistant': the API content blocks as returned (thinking, text, tool_use).
  * - 'tool': the tool_result blocks sent after an assistant tool_use.
@@ -12,13 +13,16 @@
  * cache_control is never stored; withBreakpoint() adds it at send time.
  */
 
+import { contextFromContent } from "./context";
+
 export type StoredRole = "user" | "assistant" | "tool" | "context";
 
 export interface StoredMessage {
   seq: number;
   role: StoredRole;
   text: string | null;
-  content: unknown[] | null;
+  /** An array of API blocks, or for the context row its typed fields. */
+  content: unknown[] | Record<string, unknown> | null;
 }
 
 export type TextBlock = { type: "text"; text: string; cache_control?: { type: "ephemeral" } };
@@ -39,8 +43,12 @@ function blocksOf(row: StoredMessage): Block[] | string {
   switch (row.role) {
     case "context":
       if (row.seq !== 1) return "context row not at seq 1";
-      if (typeof row.text !== "string" || row.content !== null) return "context row must hold text only";
-      return [{ type: "text", text: row.text }];
+      if (row.text !== null) return "context row must hold typed fields only";
+      {
+        const text = contextFromContent(row.content);
+        if (text === null) return "context row is not {label, today, attached_day}";
+        return [{ type: "text", text }];
+      }
     case "user":
       if (typeof row.text !== "string" || row.content !== null) return "user row must hold the owner's text only";
       return [{ type: "text", text: row.text }];

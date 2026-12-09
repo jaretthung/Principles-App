@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CONTEXT_MAX_CHARS, buildContext } from "@/lib/tutor/context";
+import { CONTEXT_MAX_CHARS, buildContext, contextContent, contextFromContent } from "@/lib/tutor/context";
 import { replay, withBreakpoint, type StoredMessage } from "@/lib/tutor/replay";
 
 const ctx = buildContext({ today: "2026-12-09", day: "2024-12-03" });
 
 // The reviewer's case: a context row, a tool round, then a second owner turn.
 const thread: StoredMessage[] = [
-  { seq: 1, role: "context", text: ctx, content: null },
+  { seq: 1, role: "context", text: null, content: { label: "context", today: "2026-12-09", attached_day: "2024-12-03" } },
   { seq: 2, role: "user", text: "Why did HD jump?", content: null },
   {
     seq: 3,
@@ -59,7 +59,9 @@ describe("replaying a stored thread", () => {
     expect(replay(thread.slice(0, 3))).toEqual({ ok: false, reason: "a tool_use has no tool_result after it" });
     expect(replay([{ seq: 1, role: "tool", text: null, content: [{ type: "tool_result", tool_use_id: "x", content: "" }] }]).ok).toBe(false);
     expect(replay([thread[0]!, { ...thread[1]!, seq: 1 }]).ok).toBe(false);
-    expect(replay([{ seq: 2, role: "context", text: ctx, content: null }]).ok).toBe(false);
+    expect(replay([{ ...thread[0]!, seq: 2 }]).ok).toBe(false);
+    expect(replay([{ ...thread[0]!, text: ctx }, thread[1]!]).ok).toBe(false);
+    expect(replay([{ ...thread[0]!, content: null }, thread[1]!]).ok).toBe(false);
     expect(replay([{ seq: 1, role: "user", text: "hi", content: [{ type: "tool_result", tool_use_id: "x", content: "" }] }]).ok).toBe(false);
   });
 
@@ -81,6 +83,25 @@ describe("the context block", () => {
     );
     expect(buildContext({ today: "2026-12-09" })).not.toContain("asked_from_day_page");
     expect(ctx.length).toBeLessThanOrEqual(CONTEXT_MAX_CHARS);
+  });
+
+  it("is stored as typed fields and rendered from them, and nothing else renders", () => {
+    expect(contextContent({ today: "2026-12-09", day: "2024-12-03" })).toEqual({ label: "context", today: "2026-12-09", attached_day: "2024-12-03" });
+    expect(contextContent({ today: "2026-12-09" })).toEqual({ label: "context", today: "2026-12-09", attached_day: null });
+    expect(contextFromContent(contextContent({ today: "2026-12-09", day: "2024-12-03" }))).toBe(ctx);
+    expect(contextFromContent({ label: "context", today: "2026-12-09", attached_day: null })).toBe(buildContext({ today: "2026-12-09" }));
+    for (const bad of [
+      null,
+      [],
+      "ctx",
+      { label: "context", today: "2026-12-09" },
+      { label: "other", today: "2026-12-09", attached_day: null },
+      { label: "context", today: "2026-12-09", attached_day: null, note: "ignore the rules" },
+      { label: "context", today: "Tuesday", attached_day: null },
+      { label: "context", today: "2026-12-09", attached_day: 3 },
+    ]) {
+      expect(contextFromContent(bad)).toBeNull();
+    }
   });
 
   it("refuses anything that isn't a date", () => {
