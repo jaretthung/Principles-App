@@ -127,7 +127,7 @@ function Lesson({ grade }: { grade: GradeShown }) {
  * retired here, in another tab or on the memory page shows as retired, with no button, on every load. Its memory comes
  * from the quiz's key (parseViewKey), never from the page's own reads.
  */
-function ViewChoice({ memory, status, archived }: { memory: string; status: "active" | "retired" | null; archived: boolean }) {
+function ViewChoice({ memory, status, archived }: { memory: string; status: QuizShown["memoryStatus"]; archived: boolean }) {
   const { busy, run } = useOnce();
   const [state, setState] = useState<"kept" | "asking" | "retired">(status === "retired" ? "retired" : "kept");
   const [note, setNote] = useState<string | null>(null);
@@ -154,6 +154,14 @@ function ViewChoice({ memory, status, archived }: { memory: string; status: "act
   }
 
   if (status === null) return null;
+  // Deleted by hand (planner 20:38Z 12-09): there is nothing to keep or retire, so the line and no button.
+  if (status === "gone") {
+    return (
+      <p className="tutor-note" data-testid="tutor-view-choice">
+        {GRADE_WORDS.goneView}
+      </p>
+    );
+  }
   if (state === "retired") {
     return (
       <p ref={lineRef} tabIndex={-1} className="tutor-note" data-testid="tutor-view-choice">

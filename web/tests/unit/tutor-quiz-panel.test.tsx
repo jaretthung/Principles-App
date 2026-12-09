@@ -197,6 +197,15 @@ describe("QuizPanel: the answer and its grade", () => {
     expect(html).not.toContain("You keep this view");
   });
 
+  it("a graded view whose memory was deleted by hand: the grade, the gone line, and no button", () => {
+    const html = graded({ kind: "view", memory: MEMORY, memoryStatus: "gone", grade: grade({ marks: { mechanism: null, direction: null, evidence: 1, alternative: 1, calibration: 1 } }) });
+    expect(html).toContain("This view is no longer in your memory.");
+    expect(html).toContain("Not graded for this quiz: the app holds no verdict on your view.");
+    expect(html).not.toContain("Retire this view");
+    expect(html).not.toContain("You keep this view");
+    expect(html).not.toContain("Retired.");
+  });
+
   it("an answered quiz the app can no longer grade: the reason, and no Grade it", () => {
     const html = panel({ state: "answered", answer: { text: "Yields rose.", confidence: 70 }, gradable: false });
     expect(html).toContain("The app&#x27;s record for this day changed after you answered, so this answer can&#x27;t be graded. Your answer is kept, and this conversation stays in your list.");

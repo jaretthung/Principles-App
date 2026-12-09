@@ -232,9 +232,12 @@ describe("the page's reads", () => {
     expect(reads).toEqual([M, M]);
     // Another memory's row is a shape failure: the page says it couldn't read, rather than show the wrong status.
     expect(await read(fake({ item: view, answer, grade, memory: { id: QI, status: "retired" } }), { thread: T })).toBeNull();
-    // No row at all (the owner's select returns retired rows too, so none means neither): the same, never an active
-    // view with Retire (reviewer, 20:13Z 12-09).
-    expect(await read(fake({ item: view, answer, grade, memory: null }), { thread: T })).toBeNull();
+    // No row at all: the owner's select returns retired rows too, so none means deleted by hand, for good. The
+    // conversation reads in full and the memory is "gone", never active with Retire (planner 20:38Z 12-09).
+    const gone = await read(fake({ item: view, answer, grade, memory: null }), { thread: T });
+    expect(gone?.quiz).toMatchObject({ state: "graded", memoryStatus: "gone", answer: { text: "Still holds." } });
+    expect(gone?.quiz?.grade?.marks).toEqual({ mechanism: null, direction: null, evidence: 1, alternative: 0, calibration: 1 });
+    expect(gone?.current?.messages.length).toBeGreaterThan(0);
   });
 
   it("an open quiz names its conversation; a failed read is null, never half a page", async () => {

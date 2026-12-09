@@ -33,6 +33,8 @@
 //   POST /mock/tutor-fault?mode=day-cap         chat_reserve refuses day_cap (resets at the next New York midnight)
 //   POST /mock/tutor-fault?mode=call-max-low    chat_limits gives a per-request ceiling no request fits (over_call_max)
 //   POST /mock/tutor-unwrite?day=D              the day's written brief is withdrawn: its record no longer has a cause
+//   POST /mock/tutor-forget?kind=K              every memory of kind K is deleted by hand as the table owner (README):
+//                                               its rows are gone, and quiz items naming them stay
 //
 // Only the owner reads or writes; anyone else gets no rows, as owner-only RLS does. Column lists are checked: a
 // select of a column the page must not read (user_id) is refused as a missing grant would be.
@@ -143,6 +145,12 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
     return true;
   }
   if (tutorThing && fault === "slow") await new Promise((r) => setTimeout(r, 10_000));
+  if (req.method === "POST" && path === "/mock/tutor-forget") {
+    const kind = url.searchParams.get("kind");
+    memories = memories.filter((m) => m.kind !== kind);
+    send(res, 200, { ok: true });
+    return true;
+  }
   if (req.method === "POST" && path === "/mock/tutor-unwrite") {
     writtenDays.delete(url.searchParams.get("day"));
     send(res, 200, { ok: true });

@@ -418,19 +418,22 @@ export interface MemoryStatusClient {
   selectMemoryStatus(id: string): Rows;
 }
 
+/** A memory as the page shows it: active, retired, or gone (deleted by hand; no longer in the owner's memory). */
+export type MemoryStatus = "active" | "retired" | "gone";
+
 /**
- * A memory's status, "active" or "retired". The owner's select returns retired rows too (build, 1700 at ca64795:
- * chat_memories_read has no status filter), so no row is neither: it fails like any other unexpected read, and the
- * page says it couldn't read rather than offer Retire on a view it can't see (reviewer, 20:13Z 12-09).
+ * A memory's status. The owner's select returns retired rows too (build, 1700 at ca64795: chat_memories_read has no
+ * status filter), and nothing in the app deletes a row; but the README documents deleting one by hand as the table
+ * owner, and a view quiz's key has no foreign key. So no row for an id the owner may read is "gone", for good
+ * (planner 20:38Z 12-09). A row for another id, or a failed read, still fails: the page says it couldn't read.
  */
-export async function memoryStatus(db: MemoryStatusClient, id: string): Promise<"active" | "retired"> {
+export async function memoryStatus(db: MemoryStatusClient, id: string): Promise<MemoryStatus> {
   const r = z
     .object({ id: uuid, status: z.enum(["active", "retired"]) })
     .nullable()
     .safeParse(await rows("chat_memories.status", db.selectMemoryStatus(id)));
   if (!r.success || (r.data && r.data.id !== id)) throw new TutorDbError("chat_memories.status", "shape");
-  if (!r.data) throw new TutorDbError("chat_memories.status", "shape");
-  return r.data.status;
+  return r.data ? r.data.status : "gone";
 }
 
 /** The subjects of a kind already asked or skipped: a subject is asked once, ever (already_asked). */

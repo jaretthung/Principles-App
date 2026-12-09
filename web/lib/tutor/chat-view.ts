@@ -8,6 +8,7 @@
  * - The one line each way a turn ends, or is refused before it starts, shows. Only codes and kinds are read, never a
  *   stored reason's words.
  */
+import type { MemoryStatus } from "./db";
 import type { MarkKey } from "./grade";
 import { GRADE_WORDS } from "./grade-words";
 import { SPEND_WORDS } from "./spend";
@@ -252,8 +253,11 @@ export interface QuizShown {
   grade: GradeShown | null;
   /** A view quiz's memory, from its key (parseViewKey); null for any other quiz. */
   memory: string | null;
-  /** A graded view's memory now (the page's one read): retired shows as such, with no button; null otherwise. */
-  memoryStatus: "active" | "retired" | null;
+  /**
+   * A graded view's memory now (the page's one read): retired or gone shows as such, with no button; null for any
+   * other quiz.
+   */
+  memoryStatus: MemoryStatus | null;
   /**
    * An answered quiz's grade has something to judge against (grade-basis.ts, as the routes read it). false: the app's
    * record changed after the answer, so the page offers neither Grade it nor Archive. true in every other state.

@@ -989,6 +989,38 @@ test("a graded view that stays kept says so with nothing to press; Retire this v
   await expect(page.getByRole("button", { name: "Retire this view" })).toHaveCount(0);
 });
 
+test("a graded view whose memory was deleted by hand still loads in full: the grade, the gone line, no Retire (planner 20:38Z)", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await page.request.post(`${MOCK}/mock/tutor-seed?name=view`);
+  await page.goto("/tutor");
+  await page.getByRole("button", { name: "Quiz me" }).click();
+  await page.getByLabel("Your answer", { exact: true }).fill("It still holds: the first cut is priced and long bonds rallied.");
+  await page.getByLabel("How sure are you of your answer, 0 to 100?").fill("55");
+  await page.getByRole("button", { name: "Send my answer" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "graded");
+
+  // The view's row is deleted by hand; the quiz item still names it.
+  await page.request.post(`${MOCK}/mock/tutor-forget?kind=view`);
+  await page.reload();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "graded");
+  await expect(page.getByTestId("tutor-grade")).toBeVisible();
+  await expect(page.getByTestId("tutor-grade-marks").locator(".tutor-grade__none").first()).toHaveText("Not graded for this quiz: the app holds no verdict on your view.");
+  await expect(page.getByTestId("tutor-view-choice")).toHaveText("This view is no longer in your memory.");
+  await expect(page.getByRole("button", { name: "Retire this view" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Keep it" })).toHaveCount(0);
+  await expect(page.getByTestId("tutor")).toHaveAttribute("data-state", "ready");
+  await expect(page.getByTestId("tutor-unavailable")).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  // The memory page doesn't fail on an item naming a deleted memory, and Quiz me still answers (here, nothing due).
+  await page.goto("/tutor/memory");
+  await expect(page.getByTestId("tutor-memory")).toHaveAttribute("data-state", "ready");
+  await expect(page.getByTestId("tutor-unavailable")).toHaveCount(0);
+  await page.goto("/tutor");
+  await page.getByRole("button", { name: "Quiz me" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+});
+
 test("an answered quiz holds Archive back with a reason; once its record changes it can't be graded, and nothing is offered (a, c)", async ({ page }) => {
   await signIn(page, "/tutor");
   const { thread } = (await (await page.request.post(`${MOCK}/mock/tutor-seed?name=quiz-day&reasoning=0`)).json()) as { thread: string };

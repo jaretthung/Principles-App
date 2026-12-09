@@ -54,6 +54,8 @@ export const GRADE_WORDS = {
   heading: "Your grade",
   lessonHeading: "The lesson",
   retiredView: "Retired. The tutor won't use this view again.",
+  /** A graded view whose memory was deleted by hand: the conversation stays, with nothing to press. */
+  goneView: "This view is no longer in your memory.",
   // Why there's no grade yet (planner 18:00Z: an unknown refusal is the generic line).
   cantGrade: "The tutor can't grade this right now. Try again later.",
   badGrade: "The grade didn't come back in a form the app can store. Try again.",
