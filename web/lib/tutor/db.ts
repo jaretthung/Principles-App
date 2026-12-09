@@ -418,14 +418,19 @@ export interface MemoryStatusClient {
   selectMemoryStatus(id: string): Rows;
 }
 
-/** A memory's status: "active" or "retired"; null when the owner has no such memory. */
-export async function memoryStatus(db: MemoryStatusClient, id: string): Promise<"active" | "retired" | null> {
+/**
+ * A memory's status, "active" or "retired". The owner's select returns retired rows too (build, 1700 at ca64795:
+ * chat_memories_read has no status filter), so no row is neither: it fails like any other unexpected read, and the
+ * page says it couldn't read rather than offer Retire on a view it can't see (reviewer, 20:13Z 12-09).
+ */
+export async function memoryStatus(db: MemoryStatusClient, id: string): Promise<"active" | "retired"> {
   const r = z
     .object({ id: uuid, status: z.enum(["active", "retired"]) })
     .nullable()
     .safeParse(await rows("chat_memories.status", db.selectMemoryStatus(id)));
   if (!r.success || (r.data && r.data.id !== id)) throw new TutorDbError("chat_memories.status", "shape");
-  return r.data?.status ?? null;
+  if (!r.data) throw new TutorDbError("chat_memories.status", "shape");
+  return r.data.status;
 }
 
 /** The subjects of a kind already asked or skipped: a subject is asked once, ever (already_asked). */

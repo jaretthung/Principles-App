@@ -232,6 +232,9 @@ describe("the page's reads", () => {
     expect(reads).toEqual([M, M]);
     // Another memory's row is a shape failure: the page says it couldn't read, rather than show the wrong status.
     expect(await read(fake({ item: view, answer, grade, memory: { id: QI, status: "retired" } }), { thread: T })).toBeNull();
+    // No row at all (the owner's select returns retired rows too, so none means neither): the same, never an active
+    // view with Retire (reviewer, 20:13Z 12-09).
+    expect(await read(fake({ item: view, answer, grade, memory: null }), { thread: T })).toBeNull();
   });
 
   it("an open quiz names its conversation; a failed read is null, never half a page", async () => {

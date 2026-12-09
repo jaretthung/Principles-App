@@ -179,7 +179,10 @@ export async function handleTurn(req: Request, deps: HandleDeps): Promise<Respon
     }
     const threadId: string = thread;
 
-    // 8.
+    // 8. From here on the owner's row is written. No return below may use a status in NOTHING_STORED (chat-view.ts:
+    // 400, 401, 403, 404, 409, 413, 503) except the append's own refusal on the next line, because the page puts the
+    // owner's words back in the box on those, and sending them again would store a second message and pay for a
+    // second answer (reviewer, 20:26Z 12-09). Anything that can refuse later goes in the stream as an end line.
     const u = await db.append(threadId, "user", text, null);
     if (!u.ok) return refuse(409, u.reason);
     rows.push({ seq: u.seq, role: "user", text, content: null });
