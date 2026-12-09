@@ -122,6 +122,10 @@ describe("guardedFetch", () => {
     const { seen, f } = recorder();
     const g = guardedFetch(KEY, API_BASE, f);
     await expect(g("https://evil.example/v1/messages", { method: "POST", body: "{}" })).rejects.toThrow(/unexpected host/);
+    for (const u of ["https://api.anthropic.com.evil.test/v1/messages", "http://api.anthropic.com/v1/messages",
+      "https://api.anthropic.com:8443/v1/messages", "https://user@evil.test/v1/messages"]) {
+      await expect(g(u, { method: "POST", body: "{}" }), u).rejects.toThrow(/unexpected host/);
+    }
     await g(`${API_BASE}/v1/messages`, {
       method: "POST",
       body: "{}",
@@ -134,6 +138,57 @@ describe("guardedFetch", () => {
     expect(h.get("cookie")).toBeNull();
     expect(h.get("x-stainless-retry-count")).toBe("0");
     expect(h.get("content-type")).toBe("application/json");
+  });
+});
+
+describe("guardedFetch, the rest of a request", () => {
+  it("passes method, body, signal and duplex unchanged, and makes redirects an error", async () => {
+    const got: RequestInit[] = [];
+    const inner: typeof fetch = async (_u, init) => {
+      got.push(init ?? {});
+      return new Response("{}");
+    };
+    const signal = new AbortController().signal;
+    const body = JSON.stringify({ a: 1 });
+    const init = { method: "POST", body, signal, duplex: "half", keepalive: false } as RequestInit;
+    await guardedFetch(KEY, API_BASE, inner)(`${API_BASE}/v1/messages`, init);
+    expect(got).toHaveLength(1);
+    expect(got[0]!.method).toBe("POST");
+    expect(got[0]!.body).toBe(body);
+    expect(got[0]!.signal).toBe(signal);
+    expect((got[0] as { duplex?: string }).duplex).toBe("half");
+    expect(got[0]!.keepalive).toBe(false);
+    expect(got[0]!.redirect).toBe("error");
+  });
+
+  it("refuses a beta header loudly", async () => {
+    const { seen, f } = recorder();
+    const g = guardedFetch(KEY, API_BASE, f);
+    await expect(g(`${API_BASE}/v1/messages`, { method: "POST", body: "{}", headers: { "anthropic-beta": "x-2026-01-01" } }))
+      .rejects.toThrow(/beta header/);
+    expect(seen).toHaveLength(0);
+  });
+
+  it("does not follow a redirect to another host: an error, and no second request", async () => {
+    const other = await startFakeAnthropic(0, KEY);
+    const { createServer } = await import("node:http");
+    const hits: string[] = [];
+    const bouncer = createServer((req, res) => {
+      hits.push(req.url ?? "");
+      res.writeHead(307, { location: `${other.url}/v1/messages/count_tokens` }).end();
+    });
+    await new Promise<void>((r) => bouncer.listen(0, "127.0.0.1", () => r()));
+    const addr = bouncer.address();
+    const base = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
+    try {
+      const m = on(tutorModel({ ANTHROPIC_API_KEY: KEY, TUTOR_FAKE_URL: base }));
+      await expect(count(m)).rejects.toThrow();
+      expect(hits).toHaveLength(1);
+      expect(other.requests).toHaveLength(0);
+    } finally {
+      await new Promise((r) => bouncer.close(() => r(undefined)));
+      await other.close();
+    }
   });
 });
 

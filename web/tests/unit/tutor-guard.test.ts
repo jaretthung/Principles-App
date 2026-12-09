@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkOwner, checkRequest, refusalResponse, siteOrigin, type OwnerClient } from "@/lib/tutor/guard";
+import { checkOwner, checkRequest, MAX_BODY_BYTES, readJsonBody, refusalResponse, siteOrigin, type OwnerClient } from "@/lib/tutor/guard";
 
 const ORIGIN = "https://principles.example";
 const req = (method: string, headers: Record<string, string>) => ({ method, headers: new Headers(headers) });
@@ -71,5 +71,45 @@ describe("refusalResponse", () => {
     expect(r.headers.get("cache-control")).toBe("no-store");
     expect(await r.json()).toEqual({ ok: false, reason: "method" });
     expect(refusalResponse({ status: 403, reason: "origin" }).headers.get("allow")).toBeNull();
+  });
+});
+
+describe("readJsonBody", () => {
+  const post = (body: BodyInit | null, headers: Record<string, string> = {}) =>
+    new Request("https://principles.example/tutor/turn", { method: "POST", body, headers, duplex: "half" } as RequestInit);
+  /** A body that streams `n` bytes in 4 KiB pieces and counts how many it was asked for. */
+  function streamOf(n: number) {
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (sent >= n) return c.close();
+        const k = Math.min(4096, n - sent);
+        sent += k;
+        c.enqueue(new Uint8Array(k).fill(0x20));
+      },
+    });
+    return { stream, sent: () => sent };
+  }
+
+  it("reads a JSON object", async () => {
+    expect(await readJsonBody(post(JSON.stringify({ text: "é".repeat(8000) })))).toEqual({ body: { text: "é".repeat(8000) } });
+  });
+  it("refuses a body past 64 KiB with 413, reading at most a little past the cap", async () => {
+    const big = streamOf(10 * MAX_BODY_BYTES);
+    expect(await readJsonBody({ headers: new Headers(), body: big.stream })).toEqual({ status: 413, reason: "too_large" });
+    expect(big.sent()).toBeLessThanOrEqual(MAX_BODY_BYTES + 2 * 4096);
+    expect(await readJsonBody(post("x".repeat(MAX_BODY_BYTES + 1)))).toEqual({ status: 413, reason: "too_large" });
+    expect(await readJsonBody({ headers: new Headers({ "content-length": String(MAX_BODY_BYTES + 1) }), body: null }))
+      .toEqual({ status: 413, reason: "too_large" });
+  });
+  it("takes exactly 64 KiB", async () => {
+    const text = "a".repeat(MAX_BODY_BYTES - '{"t":""}'.length);
+    expect(await readJsonBody(post(JSON.stringify({ t: text })))).toEqual({ body: { t: text } });
+  });
+  it("refuses what isn't a JSON object with 400", async () => {
+    for (const b of ["", "nope", "[1,2]", "null", "3", '"s"']) {
+      expect(await readJsonBody(post(b)), b).toEqual({ status: 400, reason: "bad_json" });
+    }
+    expect(await readJsonBody(post(new Uint8Array([0x7b, 0xff, 0x7d])))).toEqual({ status: 400, reason: "bad_json" });
   });
 });
