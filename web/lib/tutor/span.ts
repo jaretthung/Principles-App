@@ -21,8 +21,19 @@ export function normaliseSpan(s: string): string {
 /** Length in characters as Postgres char_length counts them: code points, not UTF-16 units. */
 export const charLength = (s: string): number => [...s].length;
 
-const WORD = /[\p{L}\p{N}_]/u;
+/**
+ * A word character is a letter or a decimal digit (Unicode L* and Nd), the class build's SQL (ICU) and Python use.
+ * Not \w: the underscore, other numbers (½, ², Ⅻ) and combining marks are not word characters.
+ */
+const WORD = /^[\p{L}\p{Nd}]$/u;
 const isWordChar = (c: string | undefined) => c !== undefined && WORD.test(c);
+/** First and last code points, so a letter outside the BMP is one character here as it is in SQL and Python. */
+const firstCodePoint = (s: string): string | undefined => {
+  const c = s.codePointAt(0);
+  return c === undefined ? undefined : String.fromCodePoint(c);
+};
+const lastCodePoint = (s: string): string | undefined => [...s.slice(-2)].at(-1);
+const LONE_SURROGATE = /\p{Cs}/u;
 
 export type SpanCheck = { ok: true; text: string } | { ok: false; reason: "too_short" | "too_long" | "not_owner_words" };
 
@@ -35,13 +46,14 @@ export function checkSpan(candidate: string, ownerTexts: readonly string[]): Spa
   const n = charLength(text);
   if (n < SPAN_MIN_CHARS) return { ok: false, reason: "too_short" };
   if (n > SPAN_MAX_CHARS) return { ok: false, reason: "too_long" };
+  if (LONE_SURROGATE.test(text)) return { ok: false, reason: "not_owner_words" };
   for (const raw of ownerTexts) {
     const source = normaliseSpan(raw);
     for (let at = source.indexOf(text); at !== -1; at = source.indexOf(text, at + 1)) {
-      const before = source[at - 1];
-      const after = source[at + text.length];
-      const cutsStart = isWordChar(before) && isWordChar(text[0]);
-      const cutsEnd = isWordChar(after) && isWordChar(text[text.length - 1]);
+      const before = lastCodePoint(source.slice(0, at));
+      const after = firstCodePoint(source.slice(at + text.length));
+      const cutsStart = isWordChar(before) && isWordChar(firstCodePoint(text));
+      const cutsEnd = isWordChar(after) && isWordChar(lastCodePoint(text));
       if (!cutsStart && !cutsEnd) return { ok: true, text };
     }
   }

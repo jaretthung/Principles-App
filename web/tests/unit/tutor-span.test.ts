@@ -31,6 +31,33 @@ describe("a memory's text must be the owner's own words", () => {
     expect(checkSpan("rates will rise becau", owner)).toEqual({ ok: false, reason: "not_owner_words" });
   });
 
+  describe("a word character is a letter or a decimal digit, nothing else", () => {
+    it("letters in any script and decimal digits join a word", () => {
+      expect(checkSpan("ates will rise", ["Grates will rise"]).ok).toBe(false);
+      expect(checkSpan("élan will rise", ["Xélan will rise"]).ok).toBe(false);
+      expect(checkSpan("0 points higher", ["50 points higher"]).ok).toBe(false);
+      expect(checkSpan("٥ points higher", ["٣٥ points higher"]).ok).toBe(false); // Arabic-Indic digits are Nd
+    });
+
+    it("½, ², Ⅻ, the underscore and combining marks do not, so a span may start or end beside them", () => {
+      expect(checkSpan("½ percent this year", ["3½ percent this year"]).ok).toBe(true); // known and accepted
+      expect(checkSpan("percent this year", ["percent this year²"]).ok).toBe(true);
+      expect(checkSpan("chapter of the book", ["Ⅻchapter of the book"]).ok).toBe(true);
+      expect(checkSpan("rates will rise", ["rates will rise_now"]).ok).toBe(true);
+      expect(checkSpan("\u0301rates will rise", ["e\u0301rates will rise"]).ok).toBe(true);
+    });
+
+    it("a letter outside the Basic Multilingual Plane is one letter", () => {
+      expect(checkSpan("rates will rise", ["\u{1D400}rates will rise"]).ok).toBe(false); // 𝐀 is Lu
+      expect(checkSpan("rates will rise", ["rates will rise\u{1D400}"]).ok).toBe(false);
+      expect(checkSpan("rates will rise", ["\u{1F600}rates will rise"]).ok).toBe(true); // an emoji is not a letter
+    });
+
+    it("text with a lone surrogate is never a span", () => {
+      expect(checkSpan("rates will rise \uD800", ["rates will rise \uD800"])).toEqual({ ok: false, reason: "not_owner_words" });
+    });
+  });
+
   it("finds a later occurrence when the first cuts a word", () => {
     expect(checkSpan("rise today ok", ["sunrise today ok, then rise today ok"]).ok).toBe(true);
   });
