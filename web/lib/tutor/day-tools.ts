@@ -244,15 +244,32 @@ export type MorningOut =
       closed: string | null;
       opener: string | null;
       markets: { basis_date: string; rows: MarketOut[] } | { state: "none" };
-      stories: { headline: string; what_happened: string | null; why_state: "reported" | "unexplained"; why: string | null; unexplained_text: string | null; reading: { label: string; text: string } | null }[];
+      stories: { headline: string; what_happened: string | null; why_state: "reported" | "unexplained"; why: string | null; unexplained_text: string | null; reading: { label: string; text: string } | null; chain: string[] | null }[];
       quick_hits: string[];
-      agenda: { day: string; items: { name: string; time_et: string | null; kind: string; expected: number | null; prior: null; unit: string | null }[] };
+      agenda: { day: string; items: { name: string; time_et: string | null; kind: string; expected: number | null; prior: null; unit: string | null; basis: ExpectedBasis | null }[] };
     };
+
+/**
+ * The page's "How it reaches prices" steps, as ordered texts: "Cause: …", "Through: …", "Moved: …" (each only when the
+ * page prints it), then the channel text with its citations stripped. Given only for a reported story, the state in
+ * which the page shows why, so it never sits beside unexplained text (M3). The card title is not given.
+ */
+function chainOut(s: Story): string[] | null {
+  if (s.why_state !== "reported" || !s.chain) return null;
+  const c = s.chain;
+  const steps = [`Cause: ${c.cause_type.label}`];
+  if (c.via.length > 0) steps.push(`Through: ${c.via.map((v) => v.label).join(", ")}`);
+  if (c.moved.length > 0) steps.push(`Moved: ${c.moved.map((v) => v.label).join(", ")}`);
+  const channel = parasText(c.channel);
+  if (channel) steps.push(channel);
+  return steps;
+}
 
 function storyOut(s: Story) {
   const reported = s.why_state === "reported";
   const readingText = s.reading ? parasText(s.reading.paragraphs) : null;
   return {
+    chain: chainOut(s),
     headline: s.headline,
     what_happened: parasText(s.what_happened),
     why_state: s.why_state,
@@ -273,8 +290,15 @@ function storyOut(s: Story) {
  * The agenda's stored expected figures, by item key, from the stored render: only where the page prints that item's
  * expectation (text and label stored, basis not "none") and the row stores a finite value with a unit.
  */
-export function agendaExpected(render: unknown): Map<string, { value: number; unit: string }> {
-  const out = new Map<string, { value: number; unit: string }>();
+/**
+ * What an expected figure is, as a fixed word, never the stored label (which can name a vendor). A stored basis with
+ * no word here (consensus among them, which the app doesn't claim) gives no figure at all.
+ */
+export type ExpectedBasis = "data_provider_estimate" | "proxy";
+const EXPECTED_BASIS: Readonly<Record<string, ExpectedBasis>> = { provider_estimate: "data_provider_estimate", proxy: "proxy" };
+
+export function agendaExpected(render: unknown): Map<string, { value: number; unit: string; basis: ExpectedBasis }> {
+  const out = new Map<string, { value: number; unit: string; basis: ExpectedBasis }>();
   const rec = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
   const items = rec(rec(render)?.agenda)?.items;
   if (!Array.isArray(items)) return out;
@@ -284,7 +308,8 @@ export function agendaExpected(render: unknown): Map<string, { value: number; un
     const key = str(it?.key, 200);
     if (!key || !e || e.basis === "none" || !str(e.text) || !str(e.basis_label)) continue;
     const unit = str(e.unit);
-    if (typeof e.value === "number" && Number.isFinite(e.value) && unit) out.set(key, { value: e.value, unit });
+    const basis = typeof e.basis === "string" && Object.hasOwn(EXPECTED_BASIS, e.basis) ? EXPECTED_BASIS[e.basis]! : null;
+    if (typeof e.value === "number" && Number.isFinite(e.value) && unit && basis) out.set(key, { value: e.value, unit, basis });
   }
   return out;
 }
@@ -314,6 +339,7 @@ export function morningOut(read: RowRead | { state: "not_set_up" }, older: strin
         expected: it.expectation ? (expected.get(it.key)?.value ?? null) : null,
         prior: null,
         unit: it.expectation ? (expected.get(it.key)?.unit ?? null) : null,
+        basis: it.expectation ? (expected.get(it.key)?.basis ?? null) : null,
       })),
     },
   };

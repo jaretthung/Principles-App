@@ -187,7 +187,7 @@ describe("get_morning M2: no look-ahead, and the expected figure only as data th
     m.agenda.items[0] = { ...m.agenda.items[0]!, actual: 52.1, prior: 56 };
     const out = morningOut(okRead(m), null, m);
     if (!out.found) throw new Error("expected an edition");
-    expect(out.agenda.items[0]).toEqual({ name: "ISM services index, November", time_et: "10:00", kind: "release", expected: null, prior: null, unit: null });
+    expect(out.agenda.items[0]).toEqual({ name: "ISM services index, November", time_et: "10:00", kind: "release", expected: null, prior: null, unit: null, basis: null });
     expect(JSON.stringify(out)).not.toContain("52.1");
   });
 
@@ -196,15 +196,68 @@ describe("get_morning M2: no look-ahead, and the expected figure only as data th
     const out = morningOut(okRead(m), null, m);
     if (!out.found) throw new Error("expected an edition");
     const crm = out.agenda.items.find((i) => i.name.startsWith("Salesforce"))!;
-    expect(crm).toMatchObject({ expected: 2.44, prior: null, unit: "EPS, dollars per share" });
+    expect(crm).toMatchObject({ expected: 2.44, prior: null, unit: "EPS, dollars per share", basis: "data_provider_estimate" });
+    // The stored label names the vendor; only the fixed basis word is given.
+    expect(JSON.stringify(out)).not.toContain("Finnhub");
     // Basis "none": the page prints no expectation line, so the tool gives no figure.
     const none = MODEL();
     const i = none.agenda.items.findIndex((x) => x.expectation);
     none.agenda.items[i] = { ...none.agenda.items[i]!, expectation: { ...(none.agenda.items[i]!.expectation as object), basis: "none" } };
     const out2 = morningOut(okRead(none), null, none);
     if (!out2.found) throw new Error("expected an edition");
-    expect(out2.agenda.items.find((x) => x.name.startsWith("Salesforce"))).toMatchObject({ expected: null, unit: null });
+    expect(out2.agenda.items.find((x) => x.name.startsWith("Salesforce"))).toMatchObject({ expected: null, unit: null, basis: null });
     expect(agendaExpected(none).size).toBe(0);
+  });
+
+  it("an expectation's basis is a fixed word; a stored basis with no word (consensus, or one unknown) gives no figure", () => {
+    const at = (basis: string) => {
+      const m = MODEL();
+      const i = m.agenda.items.findIndex((x) => x.expectation);
+      m.agenda.items[i] = { ...m.agenda.items[i]!, expectation: { ...(m.agenda.items[i]!.expectation as object), basis } };
+      const out = morningOut(okRead(m), null, m);
+      if (!out.found) throw new Error("expected an edition");
+      return out.agenda.items[i]!;
+    };
+    expect(at("proxy")).toMatchObject({ expected: 2.44, basis: "proxy" });
+    expect(at("consensus")).toMatchObject({ expected: null, unit: null, basis: null });
+    expect(at("toString")).toMatchObject({ expected: null, unit: null, basis: null });
+  });
+});
+
+describe("get_morning: how a story reaches prices", () => {
+  it("a reported story gives the page's steps in order, then the channel text; the card title is not given", () => {
+    const m = MODEL();
+    const out = morningOut(okRead(m), null, m);
+    if (!out.found) throw new Error("expected an edition");
+    expect(out.stories[0]!.chain).toEqual([
+      "Cause: a central bank decision, minutes or speaker",
+      "Through: interest rates",
+      "Moved: 2-year Treasury yield",
+      "Talk of slower progress on prices tends to reach stocks through short-term yields.",
+    ]);
+    expect(JSON.stringify(out)).not.toContain("How it reaches prices");
+    // A step the page doesn't print (no via, nothing moved) isn't given either.
+    expect(out.stories[3]!.chain).toEqual(["Cause: a government or regulator's policy: tariffs, taxes, rules, spending", "A deal would take a shutdown off the table for now."]);
+  });
+
+  it("an unexplained story gives no chain, so it never sits beside the unexplained text (M3)", () => {
+    const m = MODEL();
+    const out = morningOut(okRead(m), null, m);
+    if (!out.found) throw new Error("expected an edition");
+    for (const s of out.stories.filter((x) => x.why_state === "unexplained")) {
+      expect(s.chain).toBeNull();
+      expect(s.unexplained_text).toEqual(expect.any(String));
+    }
+    expect(JSON.stringify(out)).not.toContain("read across to its peers");
+  });
+
+  it("the channel text loses its citations, as why does", () => {
+    const m = MODEL();
+    const st = (m.stories as Record<string, any>[])[0]!;
+    st.chain = { ...st.chain, channel: [[{ text: "Yields carry it" }, { text: "[1]", format: "source", value: (m.sources as { n: number }[])[0]!.n }, { text: "." }]] };
+    const out = morningOut(okRead(m), null, m);
+    if (!out.found) throw new Error("expected an edition");
+    expect(out.stories[0]!.chain!.at(-1)).toBe("Yields carry it.");
   });
 });
 
@@ -219,7 +272,7 @@ describe("get_morning M3: why is never omitted", () => {
     expect(reported.unexplained_text).toBeNull();
     expect(unexplained.why).toBeNull();
     expect(unexplained.unexplained_text).toBe("Unexplained so far: no source this morning says why.");
-    for (const s of out.stories) expect(Object.keys(s).sort()).toEqual(["headline", "reading", "unexplained_text", "what_happened", "why", "why_state"]);
+    for (const s of out.stories) expect(Object.keys(s).sort()).toEqual(["chain", "headline", "reading", "unexplained_text", "what_happened", "why", "why_state"]);
     expect(JSON.stringify(out)).not.toMatch(/https?:|\[\d+\]/);
   });
   it("goes by why_state, as the page does: a reported story's stray unexplained text is not given", () => {

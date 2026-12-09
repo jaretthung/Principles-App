@@ -85,11 +85,16 @@ describe("the two lead-in passages are set apart with a visible label (reviewer 
     expect(TUTOR_SYSTEM).toContain(`"${POSSIBLE_LEAD}"`);
   });
 
+  it("the prompt explains every state the day tools return", () => {
+    const section = TUTOR_SYSTEM.slice(TUTOR_SYSTEM.indexOf("What the tool states mean:"), TUTOR_SYSTEM.indexOf("How to answer:"));
+    for (const state of ['{state:"none"}', "withheld", "not_confirmed", "stale", "missing"]) expect(section).toContain(state);
+  });
+
   it("a general passage naming the same series as the day's move is labelled, apart from the recorded move", () => {
     // The reviewer's case: the day's 2-year yield move, then a general chain about the 2-year yield right after it.
     const text =
       "The app recorded the 2-year Treasury yield up on [[day:2024-12-03]], and its stored cause for the day is none.\n\n" +
-      "In general: a hotter inflation print tends to lift the 2-year Treasury yield, because traders expect the Fed to hold rates higher.\n" +
+      "In general: a hotter inflation print tends to lift the 2-year Treasury yield, because traders expect the Fed to hold rates higher.\n\n" +
       "The app's stored cause for this day doesn't say this: it names no cause.";
     const out = html(text);
     expect(out).toBe(
@@ -97,9 +102,10 @@ describe("the two lead-in passages are set apart with a visible label (reviewer 
         '<p>The app recorded the 2-year Treasury yield up on <a href="/days/2024-12-03">2024-12-03</a>, and its stored cause for the day is none.</p>' +
         '<div class="tutor-lead tutor-lead--general" data-lead="general">' +
         `<p class="tutor-lead__label">${GENERAL}</p>` +
-        "<p>a hotter inflation print tends to lift the 2-year Treasury yield, because traders expect the Fed to hold rates higher. " +
-        "The app&#x27;s stored cause for this day doesn&#x27;t say this: it names no cause.</p>" +
-        "</div></div>",
+        "<p>a hotter inflation print tends to lift the 2-year Treasury yield, because traders expect the Fed to hold rates higher.</p>" +
+        "</div>" +
+        "<p>The app&#x27;s stored cause for this day doesn&#x27;t say this: it names no cause.</p>" +
+        "</div>",
     );
     // The series is named only once outside the labelled passage: in the recorded sentence.
     const outside = out.replace(/<div class="tutor-lead[\s\S]*?<\/div>/, "");
