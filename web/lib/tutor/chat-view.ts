@@ -8,6 +8,8 @@
  * - The one line each way a turn ends, or is refused before it starts, shows. Only codes and kinds are read, never a
  *   stored reason's words.
  */
+import type { MarkKey } from "./grade";
+import { GRADE_WORDS } from "./grade-words";
 import { SPEND_WORDS } from "./spend";
 
 export interface StoredRow {
@@ -216,6 +218,16 @@ export function shownTime(iso: string, now: Date = new Date()): string {
 export type QuizState = "open" | "answered" | "graded" | "skipped";
 
 /** What the page gives the quiz panel: the stored question and state, never the stored facts. */
+/** A stored grade as the page shows it: each mark on its own with its reason; null where it wasn't graded. */
+export interface GradeShown {
+  id: string;
+  marks: Record<MarkKey, number | null>;
+  reasons: Record<MarkKey, string | null>;
+  lesson: string | null;
+  /** The lesson may be kept as a memory: the page offers Keep this lesson only then. */
+  keepable: boolean;
+}
+
 export interface QuizShown {
   item: string;
   /** The quiz's conversation: the answer and grade routes take it. */
@@ -226,6 +238,9 @@ export interface QuizShown {
   question: string;
   state: QuizState;
   answer: { text: string; confidence: number } | null;
+  grade: GradeShown | null;
+  /** A view quiz's memory, from its key (parseViewKey); null for any other quiz. */
+  memory: string | null;
 }
 
 export const QUIZ_WORDS = {
@@ -250,6 +265,33 @@ export const QUIZ_WORDS = {
   // An archived conversation can't be graded in, so its open quiz can only be skipped, which reopens chat (s1).
   archivedOpen: "This conversation is archived, so its quiz can’t be answered here. Skip it to use the tutor again.",
 } as const;
+
+/**
+ * Why an answer has no grade yet, from the answer or grade route: a 200 reply with graded:false (the answer is
+ * stored, and the page offers Grade it), or a refusal (nothing changed). Keys and codes only, never message text.
+ */
+export function gradeLine(r: { status: number; reason: string | null; resetsAt?: string | null; heldUsd?: number | null }): string {
+  const { status, reason } = r;
+  if (status === 200) {
+    if (reason === "day_cap") return SPEND_WORDS.dayCap;
+    if (reason === "month_cap" || reason === "month_guard") return SPEND_WORDS.monthCap;
+    if (reason === "failed") return SPEND_WORDS.failed(r.heldUsd ?? 0);
+    if (reason === "unavailable") return CHAT_WORDS.unavailable;
+    if (reason === "bad_grade") return GRADE_WORDS.badGrade;
+    if (reason === "declined") return GRADE_WORDS.declined;
+    if (reason === "store_failed") return GRADE_WORDS.notSaved;
+    return GRADE_WORDS.cantGrade;
+  }
+  if (status === 401) return CHAT_WORDS.signedOut;
+  if (status === 400) return QUIZ_WORDS.badAnswer;
+  if (status === 409 && reason === "record_changed") return GRADE_WORDS.recordChanged;
+  if (status === 409 && reason === "conversation_full") return GRADE_WORDS.tooLarge;
+  if (status === 409 && reason === "over_call_max") return GRADE_WORDS.tooLarge;
+  if (status === 409 && reason === "archived") return QUIZ_WORDS.archivedOpen;
+  if (status === 503 && reason === "off") return CHAT_WORDS.off;
+  if (status === 503) return CHAT_WORDS.unavailable;
+  return QUIZ_WORDS.notTaken;
+}
 
 /** A quiz route's refusal as one line. */
 export function quizRefusalLine(status: number, reason: string | null): string {

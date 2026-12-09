@@ -1,0 +1,59 @@
+/**
+ * Every word the graded quiz shows (planner 17:52Z, 17:57Z and 18:00Z 12-09), in one table, pinned by a unit test.
+ * No tallies and no total: each mark is shown on its own, with its stored reason.
+ */
+import type { MarkKey } from "./grade";
+
+/** The marks in the order the page shows them (grade.ts MARK_KEYS, which the browser can't import; a test keeps them equal). */
+export const MARK_ORDER: readonly MarkKey[] = ["mechanism", "direction", "evidence", "alternative", "calibration"];
+
+export const MARK_NAMES: Readonly<Record<MarkKey, string>> = {
+  mechanism: "How it worked",
+  direction: "Which way",
+  evidence: "Evidence",
+  alternative: "Other explanations",
+  calibration: "Confidence",
+};
+
+/** The word for a score of 0, 1 or 2. Confidence has its own words. */
+export const SCORE_WORDS: Readonly<Record<MarkKey, readonly [string, string, string]>> = {
+  mechanism: ["Missed", "Partly", "Got it"],
+  direction: ["Missed", "Partly", "Got it"],
+  evidence: ["Missed", "Partly", "Got it"],
+  alternative: ["Missed", "Partly", "Got it"],
+  calibration: ["Too far off", "Roughly right", "Well judged"],
+};
+
+export const GRADE_WORDS = {
+  /** A null mark on a reasoning-only item, by what the quiz was about. */
+  notGradedDay: "Not graded for this quiz: the app has no stored cause for this day.",
+  notGradedView: "Not graded for this quiz: the app holds no verdict on your view.",
+  answered: (confidence: number) => `You said you were ${confidence} out of 100 sure.`,
+  /** Before the link to the day page, in the full and the reasoning-only case alike. */
+  dayRecord: "What the app recorded for this day:",
+  grading: "Grading your answer…",
+  keep: "Keep this lesson",
+  kept: "Kept. The tutor can recall it.",
+  notKeepable: "Not kept: it contains a figure the app can't check.",
+  cantKeep: "This lesson can't be kept.",
+  retireView: "Retire this view",
+  keepView: "Keep it",
+  keptView: "Kept. The tutor will ask you about this view again in about a month.",
+  recordChanged: "The app's record for this day changed, so this answer can't be graded.",
+  /** An answer stored but not graded (a cap, a failed request): the button to try again. */
+  gradeIt: "Grade it",
+  heading: "Your grade",
+  lessonHeading: "The lesson",
+  retiredView: "Retired. The tutor won't use this view again.",
+  // Why there's no grade yet (planner 18:00Z: an unknown refusal is the generic line).
+  cantGrade: "The tutor can't grade this right now. Try again later.",
+  badGrade: "The grade didn't come back in a form the app can store. Try again.",
+  declined: "The tutor declined to grade this answer.",
+  notSaved: "The grade couldn't be saved. Try again.",
+  tooLarge: "This answer is too long to grade.",
+} as const;
+
+/** The word for one mark's score: null when the mark wasn't graded for this quiz. */
+export function scoreWord(key: MarkKey, score: number | null): string | null {
+  return score === null ? null : (SCORE_WORDS[key][score] ?? null);
+}

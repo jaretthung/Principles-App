@@ -2847,6 +2847,37 @@ html[data-hide-why] .mteaser__opener { display: none; }
 .tutor-quiz__sub { font-size: var(--step--1); font-weight: 650; margin: 0; }
 .tutor-quiz__meta { font-size: var(--step--1); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .tutor-quiz .tutor-note { margin-top: 0; }
+.tutor-note--stack > p { margin: 0; max-width: var(--prose); }
+.tutor-note--stack > p + p { margin-top: var(--space-1); }
+/* The graded quiz: each mark on its own row, its word then its stored reason; no total, no tally. The word carries the
+   score; colour only repeats it (accent for the top word, the falling-price ink for the lowest). */
+.tutor-grade { display: grid; gap: var(--space-4); max-width: var(--prose); }
+.tutor-grade__marks { margin: 0; display: grid; }
+.tutor-grade__mark {
+  display: grid;
+  grid-template-columns: minmax(9.5rem, max-content) minmax(0, 1fr);
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.tutor-grade__mark:first-child { border-top: 0; padding-top: 0; }
+.tutor-grade__mark > dt { grid-column: 1; grid-row: 1 / span 3; font-weight: 650; }
+.tutor-grade__mark > dd { grid-column: 2; margin: 0; }
+.tutor-grade__score { font-weight: 650; }
+.tutor-grade__mark[data-score="2"] .tutor-grade__score { color: var(--accent); }
+.tutor-grade__mark[data-score="0"] .tutor-grade__score { color: var(--down); }
+.tutor-grade__said, .tutor-grade__none { font-size: var(--step--1); color: var(--ink-2); }
+.tutor-grade__lesson { border-left: 3px solid var(--accent); padding: var(--space-1) 0 var(--space-1) var(--space-4); display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.tutor-grade__lesson-text { margin: 0; }
+.tutor-grade__lesson .tutor-quiz__meta, .tutor-grade .tutor-quiz__meta { margin: 0; }
+.tutor-grade .tutor-quiz__actions { margin-top: 0; }
+@media (max-width: 34rem) {
+  .tutor-grade__mark { grid-template-columns: minmax(0, 1fr); }
+  .tutor-grade__mark > dt { grid-row: auto; }
+  .tutor-grade__mark > dd { grid-column: 1; }
+}
 
 /* Undo on a save card: a quiet text button after the saved words; "Undone" takes its place and focus. */
 .tutor-saved__item { display: block; }

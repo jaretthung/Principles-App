@@ -7,6 +7,7 @@ import "server-only";
 import { isRealDate } from "./handle-turn";
 import { shownMessages, type QuizShown, type ShownMessage } from "./chat-view";
 import { listThreads, openQuiz, readQuiz, readThread, TutorDbError, type QuizClient, type RpcClient, type TableClient } from "./db";
+import { parseViewKey } from "./view-key";
 
 export interface ThreadItem {
   id: string;
@@ -49,6 +50,7 @@ export async function readTutorView(
       if (t) {
         current = { id: t.thread.id, title: t.thread.title, archived: t.thread.archived_at !== null, messages: shownMessages(t.rows) };
         if (q) {
+          const g = q.grade;
           quizShown = {
             item: q.item.id,
             thread: q.item.thread_id,
@@ -57,6 +59,23 @@ export async function readTutorView(
             question: q.item.question,
             state: q.state,
             answer: q.answer ? { text: q.answer.answer, confidence: q.answer.confidence } : null,
+            grade: g
+              ? {
+                  id: g.id,
+                  marks: { mechanism: g.mechanism, direction: g.direction, evidence: g.evidence, alternative: g.alternative, calibration: g.calibration },
+                  reasons: {
+                    mechanism: g.mechanism_reason,
+                    direction: g.direction_reason,
+                    evidence: g.evidence_reason,
+                    alternative: g.alternative_reason,
+                    calibration: g.calibration_reason,
+                  },
+                  lesson: g.lesson,
+                  keepable: g.lesson_keepable && g.lesson !== null,
+                }
+              : null,
+            // Anything that needs a view quiz's memory reads it from the key, whatever form the key takes.
+            memory: q.item.subject_kind === "view" ? parseViewKey(q.item.subject_key).memoryId : null,
           };
         }
       } else missing = true;

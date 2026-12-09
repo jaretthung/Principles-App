@@ -153,12 +153,29 @@ describe("the page's reads", () => {
 
   it("a conversation holding a quiz gives its question and derived state, never its stored facts", async () => {
     const open = await readTutorView(fake({ item: item() }), { thread: T });
-    expect(open?.quiz).toEqual({ item: QI, thread: T, kind: "day", date: "2024-12-03", question: "Tuesday, December 3, 2024.\nWhat moved, and why?", state: "open", answer: null });
+    expect(open?.quiz).toEqual({ item: QI, thread: T, kind: "day", date: "2024-12-03", question: "Tuesday, December 3, 2024.\nWhat moved, and why?", state: "open", answer: null, grade: null, memory: null });
     expect(JSON.stringify(open)).not.toContain("glance");
     const answer = { id: QA, quiz_item_id: QI, answer: "Rates.", confidence: 60, answered_at: "2026-12-09T15:02:00Z" };
     expect((await readTutorView(fake({ item: item(), answer }), { thread: T }))?.quiz).toMatchObject({ state: "answered", answer: { text: "Rates.", confidence: 60 } });
     const grade = { id: T, answer_id: QA, mechanism: 2, direction: 2, evidence: 1, alternative: 0, calibration: 1, mechanism_reason: null, direction_reason: null, evidence_reason: null, alternative_reason: null, calibration_reason: null, lesson: "x", lesson_keepable: false, model: "m", graded_at: "2026-12-09T15:03:00Z" };
     expect((await readTutorView(fake({ item: item(), answer, grade }), { thread: T }))?.quiz?.state).toBe("graded");
+    // The grade as the page shows it: each mark with its reason, the lesson, and keepable only with a lesson.
+    const reasons = { mechanism_reason: "m", direction_reason: null, evidence_reason: "e", alternative_reason: null, calibration_reason: "c" };
+    const kept = { ...grade, ...reasons, lesson_keepable: true };
+    expect((await readTutorView(fake({ item: item(), answer, grade: kept }), { thread: T }))?.quiz?.grade).toEqual({
+      id: T,
+      marks: { mechanism: 2, direction: 2, evidence: 1, alternative: 0, calibration: 1 },
+      reasons: { mechanism: "m", direction: null, evidence: "e", alternative: null, calibration: "c" },
+      lesson: "x",
+      keepable: true,
+    });
+    expect((await readTutorView(fake({ item: item(), answer, grade: { ...kept, lesson: null } }), { thread: T }))?.quiz?.grade?.keepable).toBe(false);
+    // A view quiz names its memory from the key, in either form; any other quiz names none.
+    const M = "55555555-5555-4555-8555-555555555555";
+    const view = (key: string) => item({ subject_kind: "view", subject_key: key, reasoning_only: true });
+    expect((await readTutorView(fake({ item: view(`${M}@2026-12-09`) }), { thread: T }))?.quiz?.memory).toBe(M);
+    expect((await readTutorView(fake({ item: view(M) }), { thread: T }))?.quiz?.memory).toBe(M);
+    expect((await readTutorView(fake({ item: item() }), { thread: T }))?.quiz?.memory).toBeNull();
     expect((await readTutorView(fake({ item: item({ skipped_at: "2026-12-09T15:01:00Z" }) }), { thread: T }))?.quiz?.state).toBe("skipped");
     expect((await readTutorView(fake(), { thread: T }))?.quiz).toBeNull();
   });

@@ -393,7 +393,7 @@ test("the tutor's pages carry a nonce policy, every script has the nonce, and no
 
   // A turn that streams, a save card, the memory page and a quiz: all within the policy. The policy has no
   // 'unsafe-inline' for styles, so no element on these pages may carry a style attribute, in the server's HTML or
-  // in the page as it stands; checked at each step. (The graded result joins this when the answer route lands.)
+  // in the page as it stands; checked at each step, the graded result included (c1).
   const noStyleAttributes = async (where: string) => {
     // In the page as it stands, leaving out only Next's route announcer: Next creates it in the browser and styles it
     // through style.cssText, which the policy allows (it refuses style attributes in markup, not the CSSOM).
@@ -419,6 +419,12 @@ test("the tutor's pages carry a nonce policy, every script has the nonce, and no
   await page.getByRole("button", { name: "Quiz me" }).click();
   await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
   await noStyleAttributes("an open quiz");
+  await page.getByLabel("Your answer", { exact: true }).fill("Rates fell after the jobs report.");
+  await page.getByLabel("How sure are you of your answer, 0 to 100?").fill("40");
+  await page.getByRole("button", { name: "Send my answer" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "graded");
+  await expect(page.getByTestId("tutor-grade")).toBeVisible();
+  await noStyleAttributes("a graded quiz");
   expect(refused).toEqual([]);
 
   // Scoped: other pages don't get it.
@@ -777,3 +783,132 @@ test("two grades of one answer sent together store one grade; keep stores the le
   expect([refused.status(), await refused.json()]).toEqual([409, { ok: false, reason: "not_keepable" }]);
   expect(await api("/tutor/api/quiz/keep", { grade: "00000000-0000-4000-8000-000000000000" }).then((x) => x.status())).toBe(404);
 });
+
+test("answering in the page: grading is announced, then each mark with its reason, the day's record, and Keep this lesson", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const { thread } = (await (await page.request.post(`${MOCK}/mock/tutor-seed?name=quiz-day&day=2023-12-19&reasoning=0`)).json()) as { thread: string };
+  await page.goto(`/tutor?thread=${thread}`);
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+  await page.getByLabel("Your answer", { exact: true }).fill("Yields rose on the hot print, so long bonds fell. [[fake:stall=800]]");
+  await page.getByLabel("How sure are you of your answer, 0 to 100?").fill("70");
+  await page.getByRole("button", { name: "Send my answer" }).click();
+  await expect(page.getByTestId("tutor-quiz-grading")).toHaveText("Grading your answer…");
+  await expect(page.getByRole("button", { name: "Send my answer" })).toBeDisabled();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "graded");
+  await expect(page.getByTestId("tutor-quiz-grading")).toHaveCount(0);
+
+  const marks = page.getByTestId("tutor-grade-marks");
+  await expect(marks.locator("dt")).toHaveText(["How it worked", "Which way", "Evidence", "Other explanations", "Confidence"]);
+  await expect(marks.locator(".tutor-grade__score")).toHaveText(["Got it", "Got it", "Partly", "Missed", "Roughly right"]);
+  await expect(marks).toContainText("You named the stored cause and how it reached the prices that moved.");
+  await expect(marks).toContainText("You said you were 70 out of 100 sure.");
+  await expect(page.getByTestId("tutor-grade")).toContainText("What the app recorded for this day:");
+  await expect(page.getByTestId("tutor-grade").getByRole("link", { name: "Tuesday, December 19, 2023" })).toHaveAttribute("href", "/days/2023-12-19");
+  await expectNoA11yViolations(page);
+
+  // Keep this lesson: once, then it says so, and the memory page lists it.
+  const keep = page.getByRole("button", { name: "Keep this lesson" });
+  await keep.click();
+  await expect(page.getByTestId("tutor-lesson-kept")).toHaveText("Kept. The tutor can recall it.");
+  await expect(page.getByTestId("tutor-lesson-kept")).toBeFocused();
+  await page.goto("/tutor/memory");
+  await expect(page.getByRole("region", { name: "Lessons you kept" })).toContainText("Before naming a cause, check it against the release");
+
+  // Chat is open again.
+  await page.goto("/tutor");
+  await expect(composer(page)).toBeVisible();
+});
+
+test("a grade the cap refuses keeps the answer and says why; Grade it later grades it, and a double click sends once", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const { thread } = (await (await page.request.post(`${MOCK}/mock/tutor-seed?name=quiz`)).json()) as { thread: string };
+  await page.request.post(`${MOCK}/mock/tutor-fault?mode=day-cap`);
+  await page.goto(`/tutor?thread=${thread}`);
+  await page.getByLabel("Your answer", { exact: true }).fill("Rates fell after the jobs report.");
+  await page.getByLabel("How sure are you of your answer, 0 to 100?").fill("40");
+  await page.getByRole("button", { name: "Send my answer" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "answered");
+  await expect(page.getByTestId("tutor-quiz-note")).toHaveText("The tutor's daily limit is used up. It resets at midnight New York time.");
+  await expect(page.getByTestId("tutor-quiz-answer")).toContainText("Rates fell after the jobs report.");
+
+  await page.request.post(`${MOCK}/mock/tutor-fault?mode=none`);
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/tutor/api/quiz/grade")) posts.push(r.url());
+  });
+  await page.getByRole("button", { name: "Grade it" }).dblclick();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "graded");
+  expect(posts).toHaveLength(1);
+  // A reasoning-only day: mechanism and direction say why they weren't graded.
+  await expect(page.getByTestId("tutor-grade-marks").locator(".tutor-grade__none")).toHaveText([
+    "Not graded for this quiz: the app has no stored cause for this day.",
+    "Not graded for this quiz: the app has no stored cause for this day.",
+  ]);
+  await expect(page.getByTestId("tutor-quiz-note")).toHaveCount(0);
+});
+
+test("a reply that isn't a grade, one cut off at max_tokens, or a refusal: settled at its usage, no grade stored, the reason shown and Grade it offered", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const settles = async () =>
+    ((await (await page.request.get(`${MOCK}/mock/tutor-requests`)).json()) as { method: string; path: string }[]).filter((r) => r.path === "/rest/v1/rpc/chat_settle").length;
+  const grades = async () => ((await (await page.request.get(`${MOCK}/mock/tutor-grades`)).json()) as unknown[]).length;
+  for (const [marker, line] of [
+    ["[[fake:bad_grade]]", "The grade didn't come back in a form the app can store. Try again."],
+    ["[[fake:max_tokens]]", "The grade didn't come back in a form the app can store. Try again."],
+    ["[[fake:stop=refusal]]", "The tutor declined to grade this answer."],
+  ] as const) {
+    await page.request.post(`${MOCK}/mock/tutor-reset`);
+    const { thread } = (await (await page.request.post(`${MOCK}/mock/tutor-seed?name=quiz`)).json()) as { thread: string };
+    await page.goto(`/tutor?thread=${thread}`);
+    await page.getByLabel("Your answer", { exact: true }).fill(`Rates fell after the jobs report. ${marker}`);
+    await page.getByLabel("How sure are you of your answer, 0 to 100?").fill("40");
+    await page.getByRole("button", { name: "Send my answer" }).click();
+    await expect(quiz(page), marker).toHaveAttribute("data-quiz-state", "answered");
+    await expect(page.getByTestId("tutor-quiz-note"), marker).toHaveText(line);
+    await expect(page.getByRole("button", { name: "Grade it" }), marker).toBeVisible();
+    expect(await settles(), marker).toBe(1);
+    expect(await grades(), marker).toBe(0);
+  }
+});
+
+test("a view retired while its quiz is open is graded on the words stored when it was asked; then Keep it or Retire this view (s2)", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await page.request.post(`${MOCK}/mock/tutor-seed?name=view`);
+  await page.goto("/tutor");
+  await page.getByRole("button", { name: "Quiz me" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+  const quizUrl = page.url();
+
+  // Retire the view on the memory page while its quiz is open.
+  await page.goto("/tutor/memory");
+  await page.getByRole("button", { name: /^Retire/ }).click();
+  await page.getByRole("button", { name: "Retire it" }).click();
+  await expect(page.getByTestId("tutor-memory-empty")).toBeVisible();
+
+  await page.goto(quizUrl);
+  await page.getByLabel("Your answer", { exact: true }).fill("It still holds: the first cut is priced and long bonds rallied.");
+  await page.getByLabel("How sure are you of your answer, 0 to 100?").fill("55");
+  await page.getByRole("button", { name: "Send my answer" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "graded");
+  const sent = (await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as { path: string; body: { messages: { content: string }[] } }[];
+  const grade = sent.filter((r) => r.path === "/v1/messages").at(-1)!;
+  expect(grade.body.messages[0]!.content).toContain("<saved_view>");
+  expect(grade.body.messages[0]!.content).toContain("Long Treasuries rally into the first cut");
+  await expect(page.getByTestId("tutor-grade-marks").locator(".tutor-grade__none").first()).toHaveText("Not graded for this quiz: the app holds no verdict on your view.");
+  await expect(page.getByTestId("tutor-grade")).not.toContainText("What the app recorded");
+
+  // Keep it writes nothing and says when the view comes back; Retire this view asks first.
+  await page.getByRole("button", { name: "Retire this view" }).click();
+  // As on the memory page, the question takes focus, so its line is read before either button.
+  const ask = page.getByRole("group", { name: "Retiring can’t be undone. The tutor won’t use this again." });
+  await expect(ask).toBeFocused();
+  await ask.getByRole("button", { name: "Keep it" }).click();
+  await expect(page.getByTestId("tutor-view-choice")).toHaveText("Kept. The tutor will ask you about this view again in about a month.");
+  await expectNoA11yViolations(page);
+  await page.reload();
+  await page.getByRole("button", { name: "Retire this view" }).click();
+  await page.getByRole("button", { name: "Retire it" }).click();
+  // Retired already (above): the route's changed:false is retired all the same.
+  await expect(page.getByTestId("tutor-view-choice")).toHaveText("Retired. The tutor won't use this view again.");
+});
+

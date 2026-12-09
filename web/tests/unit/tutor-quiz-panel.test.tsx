@@ -1,14 +1,16 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { QuizShown } from "@/lib/tutor/chat-view";
+import type { GradeShown, QuizShown } from "@/lib/tutor/chat-view";
 
+vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }) }));
 const { QuizPanel } = await import("@/components/QuizPanel");
 const { QuizStart } = await import("@/components/QuizStart");
 
 const ITEM = "33333333-3333-4333-8333-333333333333";
 const THREAD = "44444444-4444-4444-8444-444444444444";
+const MEMORY = "55555555-5555-4555-8555-555555555555";
 const base: QuizShown = {
   item: ITEM,
   thread: THREAD,
@@ -17,7 +19,25 @@ const base: QuizShown = {
   question: "On Tuesday, December 3, 2024, long Treasuries moved.\nWhat moved them, and why?",
   state: "open",
   answer: null,
+  grade: null,
+  memory: null,
 };
+const reasons = {
+  mechanism: "You named the stored cause and how it reached prices.",
+  direction: "The cause you gave pushes prices the way the record shows.",
+  evidence: "You named the release without using it.",
+  alternative: "You named nothing that would prove the answer wrong.",
+  calibration: "Your confidence was a little high.",
+};
+const grade = (over: Partial<GradeShown> = {}): GradeShown => ({
+  id: "66666666-6666-4666-8666-666666666666",
+  marks: { mechanism: 2, direction: 1, evidence: 0, alternative: 0, calibration: 1 },
+  reasons,
+  lesson: "Name what would prove the cause wrong before you commit to it.",
+  keepable: true,
+  ...over,
+});
+const graded = (p: Partial<QuizShown> = {}) => panel({ state: "graded", answer: { text: "Yields rose.", confidence: 70 }, grade: grade(), ...p });
 const panel = (p: Partial<QuizShown> = {}) => renderToStaticMarkup(<QuizPanel quiz={{ ...base, ...p }} />);
 
 describe("QuizPanel", () => {
@@ -112,3 +132,71 @@ describe("the one-way actions", () => {
     expect(Object.values(MANAGE_WORDS.savedAs).every((w) => !/ a about/.test(w))).toBe(true);
   });
 });
+
+describe("QuizPanel: the answer and its grade", () => {
+  it("an answered quiz not yet graded offers Grade it", () => {
+    const html = panel({ state: "answered", answer: { text: "Rates fell.", confidence: 40 } });
+    expect(html).toContain("Grade it");
+    expect(html).not.toContain('data-testid="tutor-grade"');
+  });
+
+  it("a graded day shows each mark by name with its word and reason, in order, and no total or tally", () => {
+    const html = graded();
+    const names = ["How it worked", "Which way", "Evidence", "Other explanations", "Confidence"];
+    let at = 0;
+    for (const n of names) {
+      const i = html.indexOf(`<dt class="tutor-grade__name">${n}</dt>`);
+      expect(i, n).toBeGreaterThan(at);
+      at = i;
+    }
+    expect(html).toContain("Got it");
+    expect(html).toContain("Partly");
+    expect(html).toContain("Missed");
+    expect(html).toContain("Roughly right");
+    for (const r of Object.values(reasons)) expect(html).toContain(r);
+    expect(html).toContain("You said you were 70 out of 100 sure.");
+    // In the words shown, not the markup (data-score and the score class are attributes no one reads).
+    expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(/\b\d+ (of|out of) (5|10)\b|\/\s*10\b|score|total/i);
+    expect(html).not.toContain("style=");
+  });
+
+  it("links the day's record, and offers Keep this lesson only for a keepable lesson", () => {
+    const html = graded();
+    expect(html).toContain("What the app recorded for this day:");
+    expect(html).toContain('href="/days/2024-12-03"');
+    expect(html).toContain("Name what would prove the cause wrong before you commit to it.");
+    expect(html).toContain("Keep this lesson");
+    const not = graded({ grade: grade({ keepable: false }) });
+    expect(not).not.toContain("Keep this lesson");
+    expect(not).toContain("Not kept: it contains a figure the app can&#x27;t check.");
+    expect(graded({ grade: grade({ lesson: null }) })).not.toContain('data-testid="tutor-grade-lesson"');
+  });
+
+  it("a reasoning-only day says mechanism and direction weren't graded, and why", () => {
+    const html = graded({ grade: grade({ marks: { mechanism: null, direction: null, evidence: 2, alternative: 1, calibration: 2 }, reasons: { ...reasons, mechanism: null, direction: null } }) });
+    expect(html.split("Not graded for this quiz: the app has no stored cause for this day.")).toHaveLength(3);
+    expect(html).not.toContain(reasons.mechanism);
+  });
+
+  it("a graded view offers Keep it and Retire this view, links no day, and says the app holds no verdict", () => {
+    const html = graded({ kind: "view", memory: MEMORY, grade: grade({ marks: { mechanism: null, direction: null, evidence: 1, alternative: 1, calibration: 1 } }) });
+    expect(html).toContain("Keep it");
+    expect(html).toContain("Retire this view");
+    expect(html).toContain("Not graded for this quiz: the app holds no verdict on your view.");
+    expect(html).not.toContain("/days/");
+    expect(html).not.toContain("What the app recorded");
+  });
+
+  it("stored text is React text: markup in a reason or lesson is escaped", () => {
+    const html = graded({ grade: grade({ lesson: "<b>bold</b>", reasons: { ...reasons, evidence: '<img src=x onerror="alert(1)">' } }) });
+    expect(html).not.toContain("<b>bold");
+    expect(html).not.toContain("<img");
+  });
+
+  it("the form's cap is the answer route's", async () => {
+    const { ANSWER_MAX_CHARS } = await import("@/components/QuizPanel");
+    const route = await import("@/lib/tutor/answer");
+    expect(ANSWER_MAX_CHARS).toBe(route.ANSWER_MAX_CHARS);
+  });
+});
+

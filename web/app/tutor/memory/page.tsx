@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const GROUPS: Record<MemoryKind, { h: string; about?: string }> = {
-  view: { h: "Your views", about: "In your own words. Quiz me asks about a view once its check-by date comes." },
+  view: { h: "Your views", about: "In your own words. Quiz me asks about a view once its check-by date comes, and about once a month after that while you keep it." },
   lesson: { h: "Lessons you kept" },
   profile: { h: "About you", about: "In your own words." },
 };
