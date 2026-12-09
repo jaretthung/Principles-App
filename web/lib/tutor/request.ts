@@ -6,6 +6,8 @@
  * - An API error with a status in RELEASE_STATUSES, before any stream event → chat_settle(not opened) at 0.
  * - Anything else (a 5xx or unknown status, the deadline, a timeout, a lost connection, an error event in the stream, a
  *   reply from a model this app has no price for) → no settle call: the reservation stays open at its estimate.
+ * - No time left before the request is sent → chat_settle(not opened) at 0, logged deadline_before_send: nothing went
+ *   to the model, so nothing is held (planner 18:36Z 12-09).
  * The request is never aborted for the owner: only the deadline aborts it.
  */
 import type { TutorDb } from "./db";
@@ -39,10 +41,23 @@ export interface SendArgs {
 
 export async function sendAndSettle(a: SendArgs): Promise<Sent> {
   const { db, client, log } = a;
+  const release = async (): Promise<Sent> => {
+    try {
+      const r = await db.release(a.reservation, { model: a.params.model, round: a.round });
+      if (!r.ok) log(`release_refused:${r.reason}`);
+    } catch {
+      log("release_failed");
+    }
+    return { kind: "unavailable" };
+  };
+  // Out of time before anything is sent: the model never sees it, so the reservation is released, not held.
+  if (a.remainingMs <= 0) {
+    log("deadline_before_send");
+    return release();
+  }
   let final: ApiReply;
   let streamed = false;
   try {
-    if (a.remainingMs <= 0) throw new Error("deadline");
     const stream = client.messages.stream(a.params, { timeout: a.remainingMs });
     stream.on("streamEvent", () => {
       streamed = true;
@@ -63,16 +78,8 @@ export async function sendAndSettle(a: SendArgs): Promise<Sent> {
   } catch (e) {
     const status = apiStatus(e);
     if (status !== null) log(`api_status:${status}`);
-    if (failureOutcome(e, streamed) === "released") {
-      // The API refused the request before any stream event, with a status that proves the model never saw it.
-      try {
-        const r = await db.release(a.reservation, { model: a.params.model, round: a.round });
-        if (!r.ok) log(`release_refused:${r.reason}`);
-      } catch {
-        log("release_failed");
-      }
-      return { kind: "unavailable" };
-    }
+    // The API refused the request before any stream event, with a status that proves the model never saw it.
+    if (failureOutcome(e, streamed) === "released") return release();
     // It may have reached the model: no settle, the reservation stays open at its estimate.
     if (status === null) log(e instanceof Error && e.message === "deadline" ? "deadline" : "stream_failed");
     return { kind: "failed", heldUsd: a.estimateUsd };

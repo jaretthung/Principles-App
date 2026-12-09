@@ -5,6 +5,7 @@ import type { AppendRole, Refusal, TutorDb, Usage } from "@/lib/tutor/db";
 import Anthropic from "@anthropic-ai/sdk";
 import { failureOutcome, RELEASE_STATUSES, tutorModel, type TutorModel } from "@/lib/tutor/model";
 import { replay, type StoredMessage } from "@/lib/tutor/replay";
+import { sendAndSettle } from "@/lib/tutor/request";
 import { actualCostUsd, LIMITS, requestEstimateUsd } from "@/lib/tutor/spend";
 import { capToolResults, runTurn, TOOL_RESULT_MAX_CHARS, TOOL_ROUND_MAX_CHARS, type TurnDeps } from "@/lib/tutor/turn";
 import { startFakeAnthropic } from "../e2e/mock-anthropic.mjs";
@@ -446,5 +447,61 @@ describe("what a failed request does to its reservation", () => {
       expect(failureOutcome(e, false)).toBe("held");
       expect(failureOutcome(e, true)).toBe("held");
     }
+  });
+});
+
+describe("sendAndSettle and the deadline (planner 18:36Z 12-09)", () => {
+  let fake: Awaited<ReturnType<typeof startFakeAnthropic>>;
+  let m: TutorModel;
+  beforeAll(async () => {
+    fake = await startFakeAnthropic(0, KEY);
+    const t = tutorModel({ ANTHROPIC_API_KEY: KEY, TUTOR_FAKE_URL: fake.url });
+    if (t.off) throw new Error(t.reason);
+    m = t;
+  });
+  afterAll(async () => {
+    await fake.close();
+  });
+  afterEach(() => fake.reset());
+
+  const send = async (remainingMs: number, text = "Hi.") => {
+    const db = new FakeDb(0);
+    const logged: string[] = [];
+    const r = await db.reserve(THREAD, 0.1);
+    if (!r.ok) throw new Error("reserve");
+    const sent = await sendAndSettle({
+      db,
+      client: m.client,
+      price: m.price,
+      params: { model: m.model, max_tokens: 100, messages: [{ role: "user", content: text }] },
+      reservation: r.reservation,
+      estimateUsd: 0.1,
+      remainingMs,
+      round: 1,
+      log: (e) => logged.push(e),
+    });
+    return { db, logged, sent };
+  };
+
+  it("no time left before sending: one release at 0, no model request, unavailable, and its own log line", async () => {
+    for (const ms of [0, -1, -5_000]) {
+      fake.reset();
+      const { db, logged, sent } = await send(ms);
+      expect(sent, String(ms)).toEqual({ kind: "unavailable" });
+      expect(db.calls, String(ms)).toEqual(["reserve", "release"]);
+      expect(db.reservations[0], String(ms)).toMatchObject({ state: "released", cost: 0, round: 1 });
+      expect(fake.requests, String(ms)).toHaveLength(0);
+      expect(logged, String(ms)).toEqual(["deadline_before_send"]);
+    }
+  });
+
+  it("the deadline after the request is sent still holds: abandoned, left open at its estimate, never released", async () => {
+    const { db, logged, sent } = await send(300, "Hi. [[fake:stall=3000]]");
+    expect(sent).toEqual({ kind: "failed", heldUsd: 0.1 });
+    expect(db.calls).toEqual(["reserve"]);
+    expect(db.reservations[0]!.state).toBe("open");
+    expect(fake.requests.filter((q) => q.path === "/v1/messages")).toHaveLength(1);
+    expect(logged).toContain("deadline");
+    expect(logged).not.toContain("deadline_before_send");
   });
 });
