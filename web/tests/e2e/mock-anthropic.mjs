@@ -76,7 +76,7 @@ function sendError(res, status, type) {
 
 /**
  * @typedef {{ method: string | undefined, path: string, body: any, keyOk: boolean, xApiKey: boolean,
- *   version: string | string[] | null, headerNames: string[] }} FakeRequest
+ *   version: string | string[] | null, headerNames: string[], headerValues: string[], userAgent: string | null }} FakeRequest
  */
 
 /**
@@ -118,6 +118,8 @@ export function startFakeAnthropic(port = 0, expectedKey = "fake-key") {
         xApiKey: req.headers["x-api-key"] != null,
         version: req.headers["anthropic-version"] ?? null,
         headerNames: Object.keys(req.headers).sort(),
+        headerValues: Object.entries(req.headers).filter(([k]) => k !== "authorization").map(([, v]) => String(v)),
+        userAgent: req.headers["user-agent"] ?? null,
       });
       if (req.method !== "POST" || body == null) return sendError(res, 400, "invalid_request_error");
       if (req.headers.authorization !== `Bearer ${expectedKey}`) return sendError(res, 401, "authentication_error");

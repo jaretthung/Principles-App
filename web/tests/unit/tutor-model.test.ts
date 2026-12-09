@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
-import { API_BASE, ANTHROPIC_VERSION, apiBase, guardedFetch, tutorModel, type TutorModel } from "@/lib/tutor/model";
+import { API_BASE, ANTHROPIC_VERSION, apiBase, guardedFetch, tutorModel, USER_AGENT, type TutorModel } from "@/lib/tutor/model";
 import { startFakeAnthropic } from "../e2e/mock-anthropic.mjs";
 
 const KEY = "fake-key";
@@ -129,14 +129,17 @@ describe("guardedFetch", () => {
     await g(`${API_BASE}/v1/messages`, {
       method: "POST",
       body: "{}",
-      headers: { "x-api-key": "other", authorization: "Bearer x", cookie: "a=b", "x-stainless-retry-count": "0" },
+      headers: { "x-api-key": "other", authorization: "Bearer x", cookie: "a=b", "x-stainless-retry-count": "0", "user-agent": "evil", "content-length": "5" },
     });
     expect(seen).toHaveLength(1);
     const h = seen[0]!.headers;
     expect(h.get("authorization")).toBe(`Bearer ${KEY}`);
     expect(h.get("x-api-key")).toBeNull();
     expect(h.get("cookie")).toBeNull();
-    expect(h.get("x-stainless-retry-count")).toBe("0");
+    expect(h.get("x-stainless-retry-count")).toBeNull();
+    expect(h.get("user-agent")).toBe(USER_AGENT);
+    expect(h.get("content-length")).toBeNull();
+    expect([...h.keys()].sort()).toEqual(["accept", "anthropic-version", "authorization", "content-type", "user-agent"]);
     expect(h.get("content-type")).toBe("application/json");
   });
 });
@@ -205,6 +208,20 @@ describe("against the fake endpoint", () => {
   const model = () => on(tutorModel({ ANTHROPIC_API_KEY: KEY, TUTOR_FAKE_URL: fake.url }));
   const ask = (m: TutorModel, text: string) =>
     m.client.messages.stream({ model: m.model, max_tokens: 100, messages: [{ role: "user", content: text }] }).finalMessage();
+
+  it("lets nothing from ANTHROPIC_CUSTOM_HEADERS reach the wire, even the names the SDK itself sends", async () => {
+    vi.stubEnv("ANTHROPIC_CUSTOM_HEADERS", "User-Agent: env-agent\nContent-Length: 3\nX-Stainless-Lang: env-lang\nX-Stainless-Extra: env-extra");
+    const m = model();
+    await m.client.messages.countTokens({ model: m.model, messages: [{ role: "user", content: "hi" }] });
+    const msg = await ask(m, "What moved today?");
+    expect(msg.stop_reason).toBe("end_turn");
+    for (const r of fake.requests) {
+      expect(r.userAgent).toBe(USER_AGENT);
+      expect(r.headerNames.filter((n) => n.startsWith("x-stainless-"))).toEqual([]);
+      expect(JSON.stringify(r.headerValues)).not.toMatch(/env-/);
+      expect(r.keyOk).toBe(true);
+    }
+  });
 
   it("counts tokens and streams a reply, with the key and nothing else", async () => {
     const m = model();

@@ -57,13 +57,15 @@ export function apiBase(env: Env): string | null {
   return u.origin;
 }
 
-const PASS = new Set(["user-agent", "content-length"]);
+/** The user agent every tutor request carries, set here so no environment variable can change it. */
+export const USER_AGENT = "principles-app-tutor";
 
 /**
- * Rebuilds a request's headers: the SDK's x-stainless-* and user-agent pass,
- * the four that matter are set here (the key as the SDK sends it), and anything
- * else (a custom header from the environment, an x-api-key, a cookie) is
- * dropped. An anthropic-beta header is refused, loudly: the tutor uses no beta,
+ * Rebuilds a request's headers from nothing: accept, anthropic-version, the key
+ * (as the SDK sends it), user-agent and, with a body, content-type are set here,
+ * and nothing the SDK or the environment put there passes (fetch computes
+ * content-length from the body). So ANTHROPIC_CUSTOM_HEADERS, an x-api-key or a
+ * cookie never reaches the wire. An anthropic-beta header is refused, loudly: the tutor uses no beta,
  * so one means a feature was asked for that this guard doesn't know.
  * A request for any other origin (compared as parsed URL origins, never as
  * strings) is refused before it leaves, and redirects are an error, so a 3xx
@@ -79,12 +81,10 @@ export function guardedFetch(key: string, base: string, inner: typeof fetch = fe
     const given = new Headers(init?.headers);
     if (given.has("anthropic-beta")) throw new Error("tutor: a beta header was asked for; the tutor uses none");
     const out = new Headers();
-    given.forEach((v, k) => {
-      if (PASS.has(k) || k.startsWith("x-stainless-")) out.set(k, v);
-    });
     out.set("accept", "application/json");
     out.set("anthropic-version", ANTHROPIC_VERSION);
     out.set("authorization", `Bearer ${key}`);
+    out.set("user-agent", USER_AGENT);
     if (init?.body != null) out.set("content-type", "application/json");
     return inner(url.toString(), { ...init, headers: out, redirect: "error" });
   };
