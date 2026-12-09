@@ -138,11 +138,11 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
         signal: ctl.signal,
       });
     } catch {
-      // Nothing was taken: give the words back.
+      // Nothing was taken: give the words back. Stopped this early is still announced as stopped.
       setPending(null);
       setDraft(text);
       setNote(ctl.signal.aborted ? CHAT_WORDS.stopped : CHAT_WORDS.notTaken);
-      setLive("");
+      setLive(ctl.signal.aborted ? "Stopped" : "");
       abort.current = null;
       inFlight.current = false;
       return;
@@ -287,12 +287,24 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
           />
           <div className="tutor-composer__bar">
             <p id="tutor-keys" className="tutor-composer__hint">Ctrl+Enter or ⌘+Enter sends.</p>
+            {/* Two elements, never one whose type flips: Stop can end the request at once (before any reply), and
+                if React then turned the clicked element back into Send (a submit button) before the browser acted on
+                the click, the click would submit the form and send the stopped message again. The keys keep them
+                apart, and preventDefault cancels whatever the click would do beyond stopping. */}
             {streaming ? (
-              <button type="button" className="button button--outline" onClick={() => abort.current?.abort()}>
+              <button
+                key="stop"
+                type="button"
+                className="button button--outline"
+                onClick={(e) => {
+                  e.preventDefault();
+                  abort.current?.abort();
+                }}
+              >
                 Stop
               </button>
             ) : (
-              <button type="submit" className="button button--primary" disabled={!draft.trim() || refreshing}>
+              <button key="send" type="submit" className="button button--primary" disabled={!draft.trim() || refreshing}>
                 Send
               </button>
             )}

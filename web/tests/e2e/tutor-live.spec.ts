@@ -106,6 +106,27 @@ test("Stop: the answer stops showing, the page says so, and the box is ready aga
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
 });
 
+test("Stop before the server answers at all: one request, the words back in the box, Stopped said, and nothing sent again", async ({ page }) => {
+  await signIn(page, "/tutor");
+  // Held in the browser, never answered: Stop always lands before any reply, the moment the words come back.
+  await page.route("**/tutor/api/turn", () => {});
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && new URL(r.url()).pathname === "/tutor/api/turn") posts.push(r.url());
+  });
+  await composer(page).fill("Stop me at once");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByTestId("tutor-note")).toHaveText("Stopped.");
+  await expect(status(page)).toHaveText("Stopped");
+  await expect(composer(page)).toHaveValue("Stop me at once");
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  // The click that stopped it must not also send it: nothing more goes out.
+  await page.waitForTimeout(500);
+  expect(posts).toHaveLength(1);
+  await page.unroute("**/tutor/api/turn");
+});
+
 test("a second send while the first is on its way posts nothing more (c1)", async ({ page }) => {
   await signIn(page, "/tutor");
   const posts: string[] = [];
