@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 import type { DayOut } from "@/lib/tutor/day-tools";
-import { GRADE_LESSON_MAX, GRADE_REASON_MAX, GRADE_SYSTEM, GradeSchema, gradeMessage, MARK_KEYS, noStoredCause } from "@/lib/tutor/grade";
+import {
+  GRADE_DAY_REASONING_SYSTEM, GRADE_LESSON_MAX, GRADE_REASON_MAX, GRADE_SYSTEM, GRADE_VIEW_SYSTEM, GradeSchema, gradeMessage, gradeSchemaFor,
+  MARK_KEYS, noStoredCause, ReasoningGradeSchema, storedGrade,
+} from "@/lib/tutor/grade";
 
 const mark = (score: number, reason = "You named the release.") => ({ score, reason });
 const grade = (over: Record<string, unknown> = {}) => ({
@@ -23,8 +26,77 @@ describe("the grade's shape", () => {
     expect(GradeSchema.safeParse(grade({ confidence_note: "extra" })).success).toBe(false);
   });
 
-  it("the prompt names every mark quiz_grade stores", () => {
+  it("the full prompt names every mark quiz_grade stores", () => {
     for (const k of MARK_KEYS) expect(GRADE_SYSTEM).toContain(`- ${k}: `);
+  });
+
+  it("a reasoning-only request asks for three marks only: the schema has no mechanism or direction", () => {
+    expect(gradeSchemaFor(true)).toBe(ReasoningGradeSchema);
+    expect(gradeSchemaFor(false)).toBe(GradeSchema);
+    const { mechanism, direction, ...three } = grade();
+    void mechanism;
+    void direction;
+    expect(ReasoningGradeSchema.safeParse(three).success).toBe(true);
+    expect(ReasoningGradeSchema.safeParse(grade()).success).toBe(false);
+    for (const text of [GRADE_DAY_REASONING_SYSTEM, GRADE_VIEW_SYSTEM]) {
+      expect(text).not.toContain("- mechanism: ");
+      expect(text).not.toContain("- direction: ");
+      expect(text).toContain("mechanism and direction are not graded for this quiz");
+      for (const k of ["evidence", "alternative", "calibration"]) expect(text).toContain(`- ${k}: `);
+    }
+  });
+});
+
+describe("what is stored", () => {
+  it("a full grade: every mark and every reason", () => {
+    expect(storedGrade(grade(), false)).toEqual({
+      mechanism: 2, direction: 2, evidence: 1, alternative: 0, calibration: 1,
+      reasons: { mechanism: "You named the release.", direction: "You named the release.", evidence: "You named the release.", alternative: "You named the release.", calibration: "You named the release." },
+      lesson: "Name the release and its surprise before calling it the cause.",
+    });
+  });
+
+  it("on a reasoning-only item, mechanism and direction the model gave anyway are stored as null, marks and reasons", () => {
+    const g = storedGrade(grade({ direction: mark(1, "Rates fell, as you said.") }), true);
+    expect(g).not.toBeNull();
+    expect(g!.mechanism).toBeNull();
+    expect(g!.direction).toBeNull();
+    expect(g!.reasons.mechanism).toBeNull();
+    expect(g!.reasons.direction).toBeNull();
+    expect(g!.evidence).toBe(1);
+    expect(g!.reasons.evidence).toBe("You named the release.");
+  });
+
+  it("anything that isn't a grade stores nothing", () => {
+    expect(storedGrade(grade({ evidence: mark(3) }), true)).toBeNull();
+    expect(storedGrade({ lesson: "x" }, false)).toBeNull();
+    const { mechanism, ...noMechanism } = grade();
+    void mechanism;
+    expect(storedGrade(noMechanism, false)).toBeNull();
+  });
+});
+
+describe("the prompts' fixed rules", () => {
+  const all = { GRADE_SYSTEM, GRADE_DAY_REASONING_SYSTEM, GRADE_VIEW_SYSTEM };
+  it.each(Object.entries(all))("%s: confidence's meaning, the lesson rules, and no repeated figure", (_, text) => {
+    expect(text).toContain("confidence in <owner_answer> is how sure the owner is of their own answer, from 0 to 100.");
+    expect(text).toContain("It names no day and gives no figure at all");
+    expect(text).toContain('write "the Fed", not "Fed."');
+    expect(text).toContain("refer to it as \"the figure you gave\"");
+    expect(text).not.toMatch(/claim/i);
+  });
+
+  it("the full day text: the stored cause is a report, and a not_confirmed timing is said", () => {
+    expect(GRADE_SYSTEM).toContain("The stored cause is what the app recorded from reports, not proof.");
+    expect(GRADE_SYSTEM).toContain("If the stored cause's timing is not_confirmed, say so in the mechanism reason");
+    expect(GRADE_SYSTEM).toContain("mechanism and direction measure agreement with the app's record");
+    expect(GRADE_SYSTEM).toContain("A fact the answer cites that isn't in the record earns no evidence credit");
+  });
+
+  it("one calibration ceiling where nothing can be checked: above 60 at most 1, above 80 is 0", () => {
+    for (const text of [GRADE_DAY_REASONING_SYSTEM, GRADE_VIEW_SYSTEM]) expect(text).toMatch(/above 60 is at most 1, and above 80 is 0/);
+    expect(GRADE_VIEW_SYSTEM).toContain("Never restate the saved view as true or false.");
+    expect(GRADE_VIEW_SYSTEM).toContain("a release, a price or a day since the view was saved");
   });
 });
 
@@ -51,9 +123,8 @@ describe("what the grade is given", () => {
 
 describe("the view quiz's grade", () => {
   it("is told it has no market data and must supply none; names every mark", async () => {
-    const { GRADE_VIEW_SYSTEM } = await import("@/lib/tutor/grade");
     for (const k of ["evidence", "alternative", "calibration"]) expect(GRADE_VIEW_SYSTEM).toContain(`- ${k}: `);
-    expect(GRADE_VIEW_SYSTEM).toContain("- mechanism and direction: always 0");
+    expect(GRADE_VIEW_SYSTEM).not.toContain("always 0");
     expect(GRADE_VIEW_SYSTEM).toContain("Never supply a figure");
   });
 

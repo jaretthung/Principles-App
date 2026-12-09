@@ -202,14 +202,14 @@ test("Quiz me asks a due view first, then a day; the day stays unlinked while op
   await expectNoA11yViolations(page);
 
   // An answer needs words and a confidence; the form says so without sending.
-  await page.getByLabel("Your answer").fill("Still holds.");
+  await page.getByLabel("Your answer", { exact: true }).fill("Still holds.");
   await page.getByRole("button", { name: "Send my answer" }).click();
-  await expect(page.getByTestId("tutor-quiz-note")).toHaveText("Write an answer, and give a confidence from 0 to 100.");
+  await expect(page.getByTestId("tutor-quiz-note")).toHaveText("Write an answer, and say how sure you are of it, 0 to 100.");
 
   await page.getByRole("button", { name: "Skip this quiz" }).click();
   await expect(quiz(page)).toHaveAttribute("data-quiz-state", "skipped");
   await expect(page.getByTestId("tutor-quiz-skipped")).toHaveText("Skipped. This one won’t be asked again.");
-  await expect(page.getByLabel("Your answer")).toHaveCount(0);
+  await expect(page.getByLabel("Your answer", { exact: true })).toHaveCount(0);
 
   // Chat is open again, and the next quiz is a day: hinted, and its page not linked until it's answered.
   await page.goto("/tutor");

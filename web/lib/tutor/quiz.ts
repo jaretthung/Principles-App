@@ -16,7 +16,7 @@ import { etToday } from "../et";
 import type { Brief, BriefSummary } from "../types";
 import { askedKeys, dueViews, quizAsk, quizSkip, TutorDbError, type AskArgs, type QuizClient, type RpcClient } from "./db";
 import { dayOut } from "./day-tools";
-import { quizFacts, quizQuestion, viewFacts, viewKey, viewQuestion } from "./facts";
+import { quizFacts, quizQuestion, viewFacts, viewQuestion } from "./facts";
 import { checkOwner, checkRequest, readJsonBody, refusalResponse, siteOrigin, type OwnerClient } from "./guard";
 import { isRealDate } from "./handle-turn";
 import { modelConfigured } from "./model";
@@ -70,8 +70,10 @@ async function dayAsk(deps: QuizDeps, date: string): Promise<AskArgs | null> {
 async function* candidates(sb: QuizRouteClient, deps: QuizDeps, today: string): AsyncGenerator<AskArgs> {
   const askedViews = await askedKeys(sb, "view");
   for (const v of await dueViews(sb, today)) {
-    const key = viewKey(v.text);
-    if (!askedViews.has(key)) yield { kind: "view", key, date: today, question: viewQuestion(v), facts: viewFacts(v) };
+    // Keyed by the memory's id (planner 16:38Z 12-09): a view saved again is a new commitment, asked once in its turn.
+    // Only once its check-by date has come, and never with none, so the question's "was" is always true (v6).
+    if (!v.check_by || v.check_by > today) continue;
+    if (!askedViews.has(v.id)) yield { kind: "view", key: v.id, date: today, question: viewQuestion(v), facts: viewFacts(v) };
   }
   const askedDays = await askedKeys(sb, "day");
   const days = (await deps.dayList()) ?? [];

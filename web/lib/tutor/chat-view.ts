@@ -236,12 +236,12 @@ export const QUIZ_WORDS = {
   hintDay: "Best answered before you read this day’s brief.",
   answerLabel: "Your answer",
   answerHint: "What moved, why, and what would prove you wrong.",
-  confidenceLabel: "How confident are you, from 0 to 100?",
+  confidenceLabel: "How sure are you of your answer, 0 to 100?",
   send: "Send my answer",
   skip: "Skip this quiz",
   skipped: "Skipped. This one won’t be asked again.",
   answered: "Your answer is saved.",
-  badAnswer: "Write an answer, and give a confidence from 0 to 100.",
+  badAnswer: "Write an answer, and say how sure you are of it, 0 to 100.",
   notTaken: "That didn’t go through. Try again.",
 } as const;
 

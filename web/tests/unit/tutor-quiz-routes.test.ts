@@ -6,7 +6,6 @@ vi.mock("@/lib/auth", () => ({ requireReader: vi.fn(async () => ({ kind: "owner"
 import { getBrief, listBriefs } from "@/lib/briefs";
 import type { Brief, BriefSummary } from "@/lib/types";
 import { dayOut } from "@/lib/tutor/day-tools";
-import { viewKey } from "@/lib/tutor/facts";
 import { handleQuizSkip, handleQuizStart, type QuizDeps, type QuizRouteClient } from "@/lib/tutor/quiz";
 
 const SITE = "https://principles.example";
@@ -145,6 +144,32 @@ describe("POST /tutor/api/quiz/start: guards", () => {
 });
 
 describe("POST /tutor/api/quiz/start: the picker", () => {
+  it("never asks a view with no check-by date or one still to come (v6)", async () => {
+    const s = setup();
+    s.db.views = [view({ text: "no date", check_by: null }), view({ text: "tomorrow", check_by: "2026-12-10" }), view({ text: "today", check_by: "2026-12-09" })];
+    const r = await handleQuizStart(start(), s.deps);
+    expect(r.status).toBe(200);
+    expect(s.db.asked).toHaveLength(1);
+    expect(s.db.asked[0]).toMatchObject({ kind: "view", key: s.db.views[2]!.id });
+    expect(s.db.asked[0]!.question).toContain("Your check-by date was Wednesday, December 9, 2026.");
+
+    // A store that returned one anyway is a broken read: nothing is asked.
+    const t = setup();
+    t.db.views = [view({ check_by: null })];
+    t.db.selectDueViews = async () => ({ data: t.db.views, error: null });
+    expect((await handleQuizStart(start(), t.deps)).status).toBe(503);
+    expect(t.db.asked).toEqual([]);
+  });
+
+  it("a view saved again is a new memory with its own id, so it is asked even with the same words", async () => {
+    const s = setup();
+    const old = view({ check_by: "2026-11-01" });
+    s.db.views = [view({ check_by: "2026-12-01" })];
+    s.db.asked.push({ kind: "view", key: old.id, date: "2026-11-01", question: "", facts: null });
+    await handleQuizStart(start(), s.deps);
+    expect(s.db.asked[1]).toMatchObject({ kind: "view", key: s.db.views[0]!.id });
+  });
+
   it("asks an overdue view first, the oldest check-by first, in the owner's own words; no model call", async () => {
     const s = setup();
     s.db.views = [view({ text: "newer due view", check_by: "2026-12-05" }), view({ text: "the jobs data mattered more than the Fed", change_my_mind: "wages cool", check_by: "2026-11-20" }), view({ text: "not due yet", check_by: "2026-12-31" })];
@@ -153,7 +178,7 @@ describe("POST /tutor/api/quiz/start: the picker", () => {
     expect(await body(r)).toMatchObject({ ok: true, item: expect.any(String), thread: expect.any(String) });
     expect(s.db.asked).toHaveLength(1);
     const a = s.db.asked[0]!;
-    expect(a).toMatchObject({ kind: "view", key: viewKey("the jobs data mattered more than the Fed"), date: "2026-12-09" });
+    expect(a).toMatchObject({ kind: "view", key: s.db.views[1]!.id, date: "2026-12-09" });
     expect(a.question).toContain("“the jobs data mattered more than the Fed”");
     expect(a.facts).toEqual({ memory: s.db.views[1]!.id, text: "the jobs data mattered more than the Fed", change_my_mind: "wages cool", check_by: "2026-11-20", saved: "2026-11-01" });
     expect(s.db.calls.filter((c) => c.startsWith("chat_"))).toEqual([]);

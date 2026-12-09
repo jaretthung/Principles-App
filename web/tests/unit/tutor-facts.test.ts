@@ -83,12 +83,8 @@ describe("a view quiz's question", () => {
     expect(viewQuestion({ ...v, change_my_mind: null })).not.toContain("change your mind");
   });
 
-  it("is keyed by its words, so the same words are asked once; the facts are its words and dates only", async () => {
-    const { viewFacts, viewKey } = await import("@/lib/tutor/facts");
-    expect(viewKey("Gold rises when REAL yields fall!")).toBe("gold-rises-when-real-yields-fall");
-    expect(viewKey("Gold rises  when real yields fall")).toBe(viewKey("gold rises when real-yields fall"));
-    expect(viewKey("!!!")).toBe("view");
-    expect(viewKey("a".repeat(300))).toHaveLength(200);
+  it("the facts are its words and dates only", async () => {
+    const { viewFacts } = await import("@/lib/tutor/facts");
     expect(viewFacts(v)).toEqual({ memory: "m1", text: v.text, change_my_mind: v.change_my_mind, check_by: "2025-01-10", saved: "2024-12-05" });
   });
 });

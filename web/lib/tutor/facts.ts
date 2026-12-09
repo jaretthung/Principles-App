@@ -115,19 +115,6 @@ export interface SavedView {
   created_at: string;
 }
 
-/**
- * A view's subject key: its words as a slug, so the same view is asked once, ever, and a superseding memory with
- * the same words isn't asked again (build 16:18Z). 1–200 characters.
- */
-export function viewKey(text: string): string {
-  const slug = text
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^\p{L}\p{Nd}]+/gu, "-")
-    .replace(/^-+|-+$/g, "");
-  return (slug || "view").slice(0, 200).replace(/-+$/, "");
-}
-
 /** What quiz_ask stores as p_facts for a view: its words and dates, and its id for "Retire this view". */
 export function viewFacts(v: SavedView): { memory: string; text: string; change_my_mind: string | null; check_by: string | null; saved: string } {
   return { memory: v.id, text: v.text, change_my_mind: v.change_my_mind, check_by: v.check_by, saved: v.created_at.slice(0, 10) };
