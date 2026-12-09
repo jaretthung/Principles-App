@@ -13,6 +13,7 @@ import {
 import { ARCHIVED_LINE } from "@/lib/tutor/handle-turn";
 import { SPEND_WORDS } from "@/lib/tutor/spend";
 import { readTutorView } from "@/lib/tutor/page-data";
+import type { Brief } from "@/lib/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, replace: () => {} }) }));
 const { TutorChat } = await import("@/components/TutorChat");
@@ -123,7 +124,14 @@ describe("the page's reads", () => {
     id: QI, thread_id: T, subject_kind: "day", subject_key: "2024-12-03", subject_date: "2024-12-03",
     question: "Tuesday, December 3, 2024.\nWhat moved, and why?", facts: { date: "2024-12-03", glance: [] }, reasoning_only: false, asked_at: "2026-12-09T15:00:00Z", skipped_at: null, ...over,
   });
-  const fake = (over: { quiz?: unknown; threads?: unknown; fail?: boolean; item?: unknown; answer?: unknown; grade?: unknown } = {}) => ({
+  type Fake = { quiz?: unknown; threads?: unknown; fail?: boolean; item?: unknown; answer?: unknown; grade?: unknown; memory?: unknown; memoryReads?: string[] };
+  const read = (db: Parameters<typeof readTutorView>[0], ask: Parameters<typeof readTutorView>[1], brief: (d: string) => Promise<Brief | null> = async () => null) =>
+    readTutorView(db, ask, { brief });
+  const fake = (over: Fake = {}) => ({
+    selectMemoryStatus: async (id: string) => {
+      over.memoryReads?.push(id);
+      return { data: over.memory ?? null, error: null };
+    },
     selectAskedKeys: async () => ({ data: [], error: null }),
     selectDueViews: async () => ({ data: [], error: null }),
     selectQuizItemByThread: async (t: string) => ({ data: t === T ? (over.item ?? null) : null, error: null }),
@@ -137,54 +145,93 @@ describe("the page's reads", () => {
   });
 
   it("the list, the conversation asked for (archived shows as such), and no context row", async () => {
-    const v = await readTutorView(fake(), { thread: T });
+    const v = await read(fake(), { thread: T });
     expect(v?.threads).toEqual([{ id: T, title: "t 1111", created_at: "2026-12-09T15:00:00Z", archived: false }]);
     expect(v?.current).toMatchObject({ id: T, archived: true, messages: [{ who: "you", text: "Hi" }] });
     expect(JSON.stringify(v)).not.toContain('"context"');
   });
 
   it("a thread that isn't the owner's, or isn't an id, says so; a day only for a new conversation, and only a real one", async () => {
-    expect(await readTutorView(fake(), { thread: "22222222-2222-4222-8222-222222222222" })).toMatchObject({ current: null, missing: true });
-    expect(await readTutorView(fake(), { thread: "../x" })).toMatchObject({ current: null, missing: true });
-    expect((await readTutorView(fake(), { day: "2024-12-03" }))?.day).toBe("2024-12-03");
-    expect((await readTutorView(fake(), { day: "2026-13-45" }))?.day).toBeNull();
-    expect((await readTutorView(fake(), { thread: T, day: "2024-12-03" }))?.day).toBeNull();
+    expect(await read(fake(), { thread: "22222222-2222-4222-8222-222222222222" })).toMatchObject({ current: null, missing: true });
+    expect(await read(fake(), { thread: "../x" })).toMatchObject({ current: null, missing: true });
+    expect((await read(fake(), { day: "2024-12-03" }))?.day).toBe("2024-12-03");
+    expect((await read(fake(), { day: "2026-13-45" }))?.day).toBeNull();
+    expect((await read(fake(), { thread: T, day: "2024-12-03" }))?.day).toBeNull();
   });
 
   it("a conversation holding a quiz gives its question and derived state, never its stored facts", async () => {
-    const open = await readTutorView(fake({ item: item() }), { thread: T });
-    expect(open?.quiz).toEqual({ item: QI, thread: T, kind: "day", date: "2024-12-03", question: "Tuesday, December 3, 2024.\nWhat moved, and why?", state: "open", answer: null, grade: null, memory: null });
+    const open = await read(fake({ item: item() }), { thread: T });
+    expect(open?.quiz).toEqual({ item: QI, thread: T, kind: "day", date: "2024-12-03", question: "Tuesday, December 3, 2024.\nWhat moved, and why?", state: "open", answer: null, grade: null, memory: null, memoryStatus: null, gradable: true });
     expect(JSON.stringify(open)).not.toContain("glance");
     const answer = { id: QA, quiz_item_id: QI, answer: "Rates.", confidence: 60, answered_at: "2026-12-09T15:02:00Z" };
-    expect((await readTutorView(fake({ item: item(), answer }), { thread: T }))?.quiz).toMatchObject({ state: "answered", answer: { text: "Rates.", confidence: 60 } });
+    expect((await read(fake({ item: item(), answer }), { thread: T }))?.quiz).toMatchObject({ state: "answered", answer: { text: "Rates.", confidence: 60 } });
     const grade = { id: T, answer_id: QA, mechanism: 2, direction: 2, evidence: 1, alternative: 0, calibration: 1, mechanism_reason: null, direction_reason: null, evidence_reason: null, alternative_reason: null, calibration_reason: null, lesson: "x", lesson_keepable: false, model: "m", graded_at: "2026-12-09T15:03:00Z" };
-    expect((await readTutorView(fake({ item: item(), answer, grade }), { thread: T }))?.quiz?.state).toBe("graded");
+    expect((await read(fake({ item: item(), answer, grade }), { thread: T }))?.quiz?.state).toBe("graded");
     // The grade as the page shows it: each mark with its reason, the lesson, and keepable only with a lesson.
     const reasons = { mechanism_reason: "m", direction_reason: null, evidence_reason: "e", alternative_reason: null, calibration_reason: "c" };
     const kept = { ...grade, ...reasons, lesson_keepable: true };
-    expect((await readTutorView(fake({ item: item(), answer, grade: kept }), { thread: T }))?.quiz?.grade).toEqual({
+    expect((await read(fake({ item: item(), answer, grade: kept }), { thread: T }))?.quiz?.grade).toEqual({
       id: T,
       marks: { mechanism: 2, direction: 2, evidence: 1, alternative: 0, calibration: 1 },
       reasons: { mechanism: "m", direction: null, evidence: "e", alternative: null, calibration: "c" },
       lesson: "x",
       keepable: true,
     });
-    expect((await readTutorView(fake({ item: item(), answer, grade: { ...kept, lesson: null } }), { thread: T }))?.quiz?.grade?.keepable).toBe(false);
+    expect((await read(fake({ item: item(), answer, grade: { ...kept, lesson: null } }), { thread: T }))?.quiz?.grade?.keepable).toBe(false);
     // A view quiz names its memory from the key, in either form; any other quiz names none.
     const M = "55555555-5555-4555-8555-555555555555";
     const view = (key: string) => item({ subject_kind: "view", subject_key: key, reasoning_only: true });
-    expect((await readTutorView(fake({ item: view(`${M}@2026-12-09`) }), { thread: T }))?.quiz?.memory).toBe(M);
-    expect((await readTutorView(fake({ item: view(M) }), { thread: T }))?.quiz?.memory).toBe(M);
-    expect((await readTutorView(fake({ item: item() }), { thread: T }))?.quiz?.memory).toBeNull();
-    expect((await readTutorView(fake({ item: item({ skipped_at: "2026-12-09T15:01:00Z" }) }), { thread: T }))?.quiz?.state).toBe("skipped");
-    expect((await readTutorView(fake(), { thread: T }))?.quiz).toBeNull();
+    expect((await read(fake({ item: view(`${M}@2026-12-09`) }), { thread: T }))?.quiz?.memory).toBe(M);
+    expect((await read(fake({ item: view(M) }), { thread: T }))?.quiz?.memory).toBe(M);
+    expect((await read(fake({ item: item() }), { thread: T }))?.quiz?.memory).toBeNull();
+    expect((await read(fake({ item: item({ skipped_at: "2026-12-09T15:01:00Z" }) }), { thread: T }))?.quiz?.state).toBe("skipped");
+    expect((await read(fake(), { thread: T }))?.quiz).toBeNull();
+  });
+
+  it("an answered quiz is gradable only while the grade has something to judge against, read as the routes read it", async () => {
+    const answer = { id: QA, quiz_item_id: QI, answer: "Rates.", confidence: 60, answered_at: "2026-12-09T15:02:00Z" };
+    const asked: string[] = [];
+    const none = async (d: string) => (asked.push(d), null);
+    // A day with no brief now: not gradable, from one read of that day's brief.
+    expect((await read(fake({ item: item(), answer }), { thread: T }, none))?.quiz?.gradable).toBe(false);
+    expect(asked).toEqual(["2024-12-03"]);
+    // A failed read isn't proof: Grade it stays, and the route decides.
+    expect((await read(fake({ item: item(), answer }), { thread: T }, async () => { throw new Error("down"); }))?.quiz?.gradable).toBe(true);
+    // A view: its stored facts decide, with no brief read.
+    const M = "55555555-5555-4555-8555-555555555555";
+    const facts = { memory: M, text: "Gold rises.", change_my_mind: null, check_by: null, saved: "2026-11-01" };
+    const view = (f: unknown) => item({ subject_kind: "view", subject_key: M, reasoning_only: true, facts: f });
+    expect((await read(fake({ item: view(facts), answer }), { thread: T }, none))?.quiz?.gradable).toBe(true);
+    expect((await read(fake({ item: view({ text: 1 }), answer }), { thread: T }, none))?.quiz?.gradable).toBe(false);
+    // Open, graded and skipped quizzes read no brief.
+    asked.length = 0;
+    await read(fake({ item: item() }), { thread: T }, none);
+    await read(fake({ item: item({ skipped_at: "2026-12-09T15:01:00Z" }) }), { thread: T }, none);
+    expect(asked).toEqual([]);
+  });
+
+  it("a graded view reads its memory's status once; nothing else reads it", async () => {
+    const M = "55555555-5555-4555-8555-555555555555";
+    const answer = { id: QA, quiz_item_id: QI, answer: "Still holds.", confidence: 60, answered_at: "2026-12-09T15:02:00Z" };
+    const grade = { id: T, answer_id: QA, mechanism: null, direction: null, evidence: 1, alternative: 0, calibration: 1, mechanism_reason: null, direction_reason: null, evidence_reason: null, alternative_reason: null, calibration_reason: null, lesson: null, lesson_keepable: false, model: "m", graded_at: "2026-12-09T15:03:00Z" };
+    const view = item({ subject_kind: "view", subject_key: `${M}@2026-12-09`, reasoning_only: true });
+    const reads: string[] = [];
+    expect((await read(fake({ item: view, answer, grade, memory: { id: M, status: "retired" }, memoryReads: reads }), { thread: T }))?.quiz?.memoryStatus).toBe("retired");
+    expect((await read(fake({ item: view, answer, grade, memory: { id: M, status: "active" }, memoryReads: reads }), { thread: T }))?.quiz?.memoryStatus).toBe("active");
+    expect(reads).toEqual([M, M]);
+    // Answered but not graded, or a day: no read.
+    await read(fake({ item: view, answer, memoryReads: reads }), { thread: T });
+    await read(fake({ item: item(), answer, grade, memoryReads: reads }), { thread: T });
+    expect(reads).toEqual([M, M]);
+    // Another memory's row is a shape failure: the page says it couldn't read, rather than show the wrong status.
+    expect(await read(fake({ item: view, answer, grade, memory: { id: QI, status: "retired" } }), { thread: T })).toBeNull();
   });
 
   it("an open quiz names its conversation; a failed read is null, never half a page", async () => {
-    const q = await readTutorView(fake({ quiz: { ok: true, open: true, item: T, thread: T } }), {});
+    const q = await read(fake({ quiz: { ok: true, open: true, item: T, thread: T } }), {});
     expect(q?.quizThread).toBe(T);
-    expect(await readTutorView(fake({ fail: true }), {})).toBeNull();
-    expect(await readTutorView(fake({ threads: [{ id: "x" }] }), {})).toBeNull();
+    expect(await read(fake({ fail: true }), {})).toBeNull();
+    expect(await read(fake({ threads: [{ id: "x" }] }), {})).toBeNull();
   });
 });
 

@@ -37,9 +37,18 @@ export const GRADE_WORDS = {
   notKeepable: "Not kept: it contains a figure the app can't check.",
   cantKeep: "This lesson can't be kept.",
   retireView: "Retire this view",
-  keepView: "Keep it",
-  keptView: "Kept. The tutor will ask you about this view again in about a month.",
+  /** After a view's grade, while it is active: nothing to press to keep it (planner 19:43Z 12-09, e). */
+  viewKept: "You keep this view unless you retire it. The tutor will ask you about it again in about a month.",
+  /** An open quiz the answer route refused before storing anything: Skip still works. */
   recordChanged: "The app's record for this day changed, so this answer can't be graded.",
+  recordChangedView: "This quiz can't be graded against what the app has stored. Skip it to carry on.",
+  /** An answered quiz that can no longer be graded: no Grade it, no Skip, no Archive. */
+  recordChangedAnswered:
+    "The app's record for this day changed after you answered, so this answer can't be graded. Your answer is kept, and this conversation stays in your list.",
+  recordChangedAnsweredView:
+    "This answer can't be graded against what the app has stored. Your answer is kept, and this conversation stays in your list.",
+  /** Where Archive is withheld because the quiz is answered and not yet graded. */
+  gradeBeforeArchive: "Grade this quiz before archiving the conversation.",
   /** An answer stored but not graded (a cap, a failed request): the button to try again. */
   gradeIt: "Grade it",
   heading: "Your grade",

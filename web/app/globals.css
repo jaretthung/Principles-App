@@ -2899,6 +2899,11 @@ html[data-hide-why] .mteaser__opener { display: none; }
 .tutor-confirm__actions .button:disabled { opacity: 0.55; cursor: progress; }
 .tutor-confirm .tutor-note { margin: 0; }
 .tutor-archive { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--rule); }
+.tutor-archive--held { margin-bottom: 0; }
+/* A graded view that stays kept: the line saying so, then the one thing to do about it. */
+.tutor-view-kept { display: grid; gap: var(--space-3); max-width: var(--prose); }
+.tutor-view-kept > .tutor-quiz__meta { margin: 0; }
+.tutor-view-kept > .tutor-quiz__actions { margin-top: 0; }
 .tutor-list__memory { margin: var(--space-4) 0 0; font-size: var(--step--1); }
 
 /* What the tutor remembers: one group per kind, each memory a short entry with its dates and Retire. */

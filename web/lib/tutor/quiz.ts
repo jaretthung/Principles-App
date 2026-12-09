@@ -82,6 +82,8 @@ async function dayAsk(deps: QuizDeps, date: string): Promise<AskArgs | null> {
 
 /** The picker's candidates, in order, read lazily: a view first, then days, newest first. */
 async function* candidates(sb: QuizRouteClient, deps: QuizDeps, today: string): AsyncGenerator<AskArgs> {
+  // Due views come oldest check-by first, at most DUE_VIEWS_MAX of them; if every one read is still waiting out a
+  // recent quiz, any past the cap aren't reached this time and the picker goes on to days.
   const views = await dueViews(sb, today);
   if (views.length) {
     // Each view's latest quiz, by asked time, whatever form its key takes; and every key, so none is offered twice.

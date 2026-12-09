@@ -6,10 +6,9 @@ import "server-only";
  * Answer, each step refusing before the next can store or spend:
  *   1. the turn route's steps 1–5: where, request shape, the body, the owner, the tutor on (handle-turn.ts)
  *   2. the thread's quiz (readQuiz): none → 404; the thread archived → 409; the quiz must be open (409 with its state)
- *   3. what the grade judges against. A view: the facts stored when it was asked, never the memory now (so a view
- *      retired since is still graded on the owner's words then). A day: the brief as the page reads it now. A day with
- *      no brief, or asked with all five marks whose record has since lost its cause, is 409 record_changed and nothing
- *      is stored: the grade would have nothing to judge against.
+ *   3. what the grade judges against (grade-basis.ts, which the page reads the same way). Nothing to judge against
+ *      (a day with no brief, a full-grade day whose record has since lost its cause, a view whose stored facts aren't
+ *      a view's) is 409 record_changed, and nothing is stored or asked.
  *   4. the exact grade request's tokens counted, then the size and call ceilings (gateRequest); neither stores
  *   5. quiz_answer: the answer is stored
  *   6. chat_reserve(thread, estimate, 'grade', item). Refused → the answer stays stored and the page offers Grade it
@@ -36,17 +35,15 @@ import {
   type RpcClient,
   type TableClient,
 } from "./db";
-import { dayOut, type DayOut } from "./day-tools";
+import { gradeBasis } from "./grade-basis";
 import {
   GRADE_DAY_REASONING_SYSTEM,
   GRADE_SYSTEM,
   GRADE_VIEW_SYSTEM,
   gradeMessage,
   gradeSchemaFor,
-  noStoredCause,
   storedGrade,
   viewGradeMessage,
-  type ViewFacts,
 } from "./grade";
 import { checkOwner, checkRequest, readJsonBody, refusalResponse, siteOrigin, type OwnerClient } from "./guard";
 import { lessonKeepable } from "./keepable";
@@ -96,10 +93,6 @@ const refuse = (status: number, reason: string, extra: Record<string, unknown> =
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 const answerBody = z.object({ thread: uuid, answer: z.string(), confidence: z.number().int().min(0).max(100) }).strict();
 const gradeBody = z.object({ thread: uuid }).strict();
-
-const viewFactsShape = z
-  .object({ memory: uuid, text: z.string().min(1), change_my_mind: z.string().nullable(), check_by: z.string().nullable(), saved: z.string() })
-  .strict();
 
 /** The outcome as the reply carries it. */
 function outcomeBody(o: GradeOutcome): Record<string, unknown> {
@@ -154,25 +147,13 @@ async function gradeRequest(
   confidence: number,
 ) {
   const { item } = quiz;
-  let system: string;
-  let message: string;
-  if (item.subject_kind === "view") {
-    const f = viewFactsShape.safeParse(item.facts);
-    if (!f.success) throw new TutorDbError("quiz_items.facts", "shape");
-    const facts: ViewFacts = f.data;
-    system = GRADE_VIEW_SYSTEM;
-    message = viewGradeMessage({ facts, answer, confidence });
-  } else if (item.subject_kind === "day") {
-    const b = await deps.brief(item.subject_date);
-    if (!b) return null;
-    const day: DayOut = dayOut(b);
-    if (!item.reasoning_only && noStoredCause(day)) return null;
-    system = item.reasoning_only ? GRADE_DAY_REASONING_SYSTEM : GRADE_SYSTEM;
-    message = gradeMessage({ question: item.question, day, answer, confidence });
-  } else {
-    // The picker never asks an event; one stored by another path has no grading prompt here.
-    return null;
-  }
+  const basis = await gradeBasis(item, deps.brief);
+  if (!basis) return null;
+  const system = basis.kind === "view" ? GRADE_VIEW_SYSTEM : item.reasoning_only ? GRADE_DAY_REASONING_SYSTEM : GRADE_SYSTEM;
+  const message =
+    basis.kind === "view"
+      ? viewGradeMessage({ facts: basis.facts, answer, confidence })
+      : gradeMessage({ question: item.question, day: basis.day, answer, confidence });
   return {
     model: model.model,
     max_tokens: LIMITS.maxTokens,

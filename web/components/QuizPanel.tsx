@@ -122,19 +122,26 @@ function Lesson({ grade }: { grade: GradeShown }) {
 }
 
 /**
- * A graded view: keep it (nothing is written; the picker asks again in about a month) or retire it, which asks first
- * because it can't be undone. Its memory comes from the quiz's key (parseViewKey), never from the page's own reads.
+ * A graded view: it stays kept with nothing to press (the picker asks again in about a month), and Retire this view
+ * asks first because it can't be undone (planner 19:43Z 12-09, e). The page reads the memory's status (f), so a view
+ * retired here, in another tab or on the memory page shows as retired, with no button, on every load. Its memory comes
+ * from the quiz's key (parseViewKey), never from the page's own reads.
  */
-function ViewChoice({ memory }: { memory: string }) {
+function ViewChoice({ memory, status, archived }: { memory: string; status: "active" | "retired" | null; archived: boolean }) {
   const { busy, run } = useOnce();
-  const [state, setState] = useState<"choose" | "asking" | "kept" | "retired">("choose");
+  const [state, setState] = useState<"kept" | "asking" | "retired">(status === "retired" ? "retired" : "kept");
   const [note, setNote] = useState<string | null>(null);
-  const lineRef = useFocusWhen(state === "kept" || state === "retired");
+  // Focus follows what replaced the pressed button: the question, the retired line, or Retire this view again.
+  const [moved, setMoved] = useState(false);
+  const lineRef = useFocusWhen(moved && state === "retired");
   const askRef = useRef<HTMLDivElement>(null);
+  const openRef = useRef<HTMLButtonElement>(null);
   const id = useId();
   useEffect(() => {
+    if (!moved) return;
     if (state === "asking") askRef.current?.focus();
-  }, [state]);
+    if (state === "kept") openRef.current?.focus();
+  }, [state, moved]);
 
   async function retire() {
     await run(async () => {
@@ -146,10 +153,11 @@ function ViewChoice({ memory }: { memory: string }) {
     });
   }
 
-  if (state === "kept" || state === "retired") {
+  if (status === null) return null;
+  if (state === "retired") {
     return (
       <p ref={lineRef} tabIndex={-1} className="tutor-note" data-testid="tutor-view-choice">
-        {state === "kept" ? GRADE_WORDS.keptView : GRADE_WORDS.retiredView}
+        {GRADE_WORDS.retiredView}
       </p>
     );
   }
@@ -161,8 +169,8 @@ function ViewChoice({ memory }: { memory: string }) {
           <button type="button" className="button button--primary" onClick={() => void retire()} disabled={busy}>
             {MANAGE_WORDS.retireConfirm}
           </button>
-          <button type="button" className="button button--outline" onClick={() => setState("kept")} disabled={busy}>
-            {GRADE_WORDS.keepView}
+          <button type="button" className="button button--outline" onClick={() => (setNote(null), setState("kept"))} disabled={busy}>
+            {MANAGE_WORDS.keep}
           </button>
         </div>
         {note && <p className="tutor-note" role="alert">{note}</p>}
@@ -170,13 +178,15 @@ function ViewChoice({ memory }: { memory: string }) {
     );
   }
   return (
-    <div className="tutor-quiz__actions">
-      <button type="button" className="button button--outline" onClick={() => setState("kept")}>
-        {GRADE_WORDS.keepView}
-      </button>
-      <button type="button" className="button button--outline" onClick={() => setState("asking")}>
-        {GRADE_WORDS.retireView}
-      </button>
+    <div className="tutor-view-kept" data-testid="tutor-view-choice">
+      <p className="tutor-quiz__meta">{GRADE_WORDS.viewKept}</p>
+      {!archived && (
+        <div className="tutor-quiz__actions">
+          <button ref={openRef} type="button" className="button button--outline" onClick={() => (setMoved(true), setState("asking"))}>
+            {GRADE_WORDS.retireView}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -187,6 +197,8 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
   const [confidence, setConfidence] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const [grading, setGrading] = useState(false);
+  // A grade the ceilings refuse for a stored answer can't succeed by trying again: Grade it goes (planner 19:43Z, b).
+  const [noRetry, setNoRetry] = useState(false);
   const [refreshing, startRefresh] = useTransition();
   const { busy, run } = useOnce();
 
@@ -219,6 +231,14 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
         startRefresh(() => router.refresh());
         return;
       }
+      if (grades && r.status === 409 && r.reason === "record_changed") {
+        // On an open quiz nothing was stored and Skip still works; on an answered one the page reads the quiz again and
+        // shows that it can no longer be graded.
+        if (quiz.state === "answered") startRefresh(() => router.refresh());
+        setNote(quiz.kind === "view" ? GRADE_WORDS.recordChangedView : GRADE_WORDS.recordChanged);
+        return;
+      }
+      if (grades && quiz.state === "answered" && r.status === 409 && (r.reason === "over_call_max" || r.reason === "conversation_full")) setNoRetry(true);
       setNote(grades ? gradeLine({ status: r.status, reason: r.reason }) : quizRefusalLine(r.status, r.reason));
     });
   }
@@ -309,14 +329,21 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
         </div>
       )}
 
-      {quiz.state === "answered" && (
+      {quiz.state === "answered" && !quiz.gradable && (
+        // Nothing left to do here: no Grade it, no Skip (the answer is stored) and no Archive (page.tsx).
+        <p className="tutor-note" data-testid="tutor-quiz-not-gradable">
+          {quiz.kind === "view" ? GRADE_WORDS.recordChangedAnsweredView : GRADE_WORDS.recordChangedAnswered}
+        </p>
+      )}
+
+      {quiz.state === "answered" && quiz.gradable && (
         <div className="tutor-quiz__form">
           {/* One note, read in order: the answer is safe, why it has no grade yet (after a try here), then the action. */}
           <div className="tutor-note tutor-note--stack">
             <p data-testid="tutor-quiz-note-saved">{QUIZ_WORDS.answered}</p>
             {note && <p role="alert" data-testid="tutor-quiz-note">{note}</p>}
           </div>
-          {!archived && (
+          {!archived && !noRetry && (
             <div className="tutor-quiz__actions">
               <button type="button" className="button button--primary" disabled={disabled} onClick={() => void act("/tutor/api/quiz/grade", { thread: quiz.thread }, true)}>
                 {GRADE_WORDS.gradeIt}
@@ -336,7 +363,9 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
             </p>
           )}
           <Lesson grade={quiz.grade} />
-          {quiz.kind === "view" && quiz.memory && !archived && <ViewChoice memory={quiz.memory} />}
+          {quiz.kind === "view" && quiz.memory && (
+            <ViewChoice key={quiz.memoryStatus ?? "none"} memory={quiz.memory} status={quiz.memoryStatus} archived={archived} />
+          )}
         </section>
       )}
 

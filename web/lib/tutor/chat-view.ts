@@ -241,6 +241,13 @@ export interface QuizShown {
   grade: GradeShown | null;
   /** A view quiz's memory, from its key (parseViewKey); null for any other quiz. */
   memory: string | null;
+  /** A graded view's memory now (the page's one read): retired shows as such, with no button; null otherwise. */
+  memoryStatus: "active" | "retired" | null;
+  /**
+   * An answered quiz's grade has something to judge against (grade-basis.ts, as the routes read it). false: the app's
+   * record changed after the answer, so the page offers neither Grade it nor Archive. true in every other state.
+   */
+  gradable: boolean;
 }
 
 export const QUIZ_WORDS = {

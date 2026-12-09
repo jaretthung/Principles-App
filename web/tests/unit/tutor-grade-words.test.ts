@@ -22,7 +22,13 @@ describe("the graded quiz's words, as the planner ruled them", () => {
     expect(GRADE_WORDS.dayRecord).toBe("What the app recorded for this day:");
     expect(GRADE_WORDS.kept).toBe("Kept. The tutor can recall it.");
     expect(GRADE_WORDS.notKeepable).toBe("Not kept: it contains a figure the app can't check.");
-    expect(GRADE_WORDS.keptView).toBe("Kept. The tutor will ask you about this view again in about a month.");
+    expect(GRADE_WORDS.viewKept).toBe("You keep this view unless you retire it. The tutor will ask you about it again in about a month.");
+    expect(GRADE_WORDS.retiredView).toBe("Retired. The tutor won't use this view again.");
+    expect(GRADE_WORDS.recordChangedAnswered).toBe(
+      "The app's record for this day changed after you answered, so this answer can't be graded. Your answer is kept, and this conversation stays in your list.",
+    );
+    expect(GRADE_WORDS.recordChangedView).toBe("This quiz can't be graded against what the app has stored. Skip it to carry on.");
+    expect(GRADE_WORDS.gradeBeforeArchive).toBe("Grade this quiz before archiving the conversation.");
   });
 
   it("has no tally or total, and no word the wording guard refuses", () => {

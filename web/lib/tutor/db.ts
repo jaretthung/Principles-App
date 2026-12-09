@@ -412,6 +412,22 @@ export async function dueViews(db: QuizClient, today: string): Promise<MemoryRow
   return m.data;
 }
 
+/** The page's one read of a graded view's memory (planner 19:43Z 12-09, f): whether it is retired. */
+export interface MemoryStatusClient {
+  /** select id,status from chat_memories where id = $1, at most one row */
+  selectMemoryStatus(id: string): Rows;
+}
+
+/** A memory's status: "active" or "retired"; null when the owner has no such memory. */
+export async function memoryStatus(db: MemoryStatusClient, id: string): Promise<"active" | "retired" | null> {
+  const r = z
+    .object({ id: uuid, status: z.enum(["active", "retired"]) })
+    .nullable()
+    .safeParse(await rows("chat_memories.status", db.selectMemoryStatus(id)));
+  if (!r.success || (r.data && r.data.id !== id)) throw new TutorDbError("chat_memories.status", "shape");
+  return r.data?.status ?? null;
+}
+
 /** The subjects of a kind already asked or skipped: a subject is asked once, ever (already_asked). */
 export async function askedKeys(db: QuizClient, kind: QuizKind): Promise<Set<string>> {
   const r = z.array(z.object({ subject_key: z.string() })).max(ASKED_MAX).safeParse(await rows("quiz_items.keys", db.selectAskedKeys(kind)));

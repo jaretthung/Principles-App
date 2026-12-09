@@ -4,7 +4,7 @@
 //   GET  /rest/v1/chat_threads    the caller's threads, THREAD_COLUMNS only; ?id=eq.X for one, else newest first
 //   POST /rest/v1/chat_threads    a new thread {title}
 //   GET  /rest/v1/chat_messages   ?thread_id=eq.X, ordered by seq
-//   GET  /rest/v1/chat_memories   status=eq.active, optional kind=eq.K and check_by=lte.D
+//   GET  /rest/v1/chat_memories   status=eq.active, optional kind=eq.K and check_by=lte.D; or id=eq.X (select id,status, any status)
 //   GET  /rest/v1/quiz_items      ?subject_kind=eq.K, or ?thread_id=eq.X
 //   GET  /rest/v1/quiz_answers    ?quiz_item_id=eq.X or =in.(X,Y)    GET /rest/v1/quiz_grades   ?answer_id=eq.X or =in.(X,Y)
 //   POST /rest/v1/rpc/chat_limits | chat_open_quiz | chat_reserve | chat_settle | chat_append | chat_remember
@@ -12,7 +12,7 @@
 //   PATCH /rest/v1/chat_memories ?id=eq.X[&status=eq.active]  {status:"retired"} only (build's trigger and grant)
 //   PATCH /rest/v1/chat_threads   ?id=eq.X[&archived_at=is.null] {archived_at} or {title} only; archived stays archived;
 //                                 a thread whose quiz is open or answered but not graded is refused (23514 quiz_unfinished)
-//   POST /mock/tutor-seed?name=archived|quiz|quiz-archived|view   adds an archived conversation, opens a quiz in a new one, or
+//   POST /mock/tutor-seed?name=archived|quiz|quiz-archived|view|view-bad-facts   adds an archived conversation, opens a quiz in a new one, or
 //                                                   saves a view whose check-by date has come
 //   POST /mock/tutor-seed?name=quiz-day&day=D&reasoning=0|1    opens a quiz on day D (default 2023-12-19), graded on
 //                                                   all five marks unless reasoning=1. With all five, the day is served
@@ -31,6 +31,8 @@
 //   POST /mock/tutor-fault?mode=briefs-error    every read of the briefs table fails (a statement timeout), until
 //                                                   the next reset, for the turn route's stored-day check
 //   POST /mock/tutor-fault?mode=day-cap         chat_reserve refuses day_cap (resets at the next New York midnight)
+//   POST /mock/tutor-fault?mode=call-max-low    chat_limits gives a per-request ceiling no request fits (over_call_max)
+//   POST /mock/tutor-unwrite?day=D              the day's written brief is withdrawn: its record no longer has a cause
 //
 // Only the owner reads or writes; anyone else gets no rows, as owner-only RLS does. Column lists are checked: a
 // select of a column the page must not read (user_id) is refused as a missing grant would be.
@@ -141,6 +143,11 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
     return true;
   }
   if (tutorThing && fault === "slow") await new Promise((r) => setTimeout(r, 10_000));
+  if (req.method === "POST" && path === "/mock/tutor-unwrite") {
+    writtenDays.delete(url.searchParams.get("day"));
+    send(res, 200, { ok: true });
+    return true;
+  }
   if (req.method === "POST" && path === "/mock/tutor-seed") {
     const name = url.searchParams.get("name");
     if (name === "quiz" || name === "quiz-archived") {
@@ -173,6 +180,12 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
       if (end === "graded" || end === "answered") answers.push({ id: randomUUID(), quiz_item_id: i.id, answer: "Still holds.", confidence: 50, answered_at: at.toISOString() });
       if (end === "graded") grades.push(fakeGradeRow(answers.at(-1).id, true, at.toISOString()));
       send(res, 200, { memory: m.id, item: i.id });
+      return true;
+    }
+    if (name === "view-bad-facts") {
+      // A view quiz whose stored facts aren't a view's (another path, or a bug): it can never be graded.
+      const i = ask("view", `${randomUUID()}@2026-12-09`, "2026-12-09", "Does the view still hold?", { text: 1 }, "Quiz: your view", true);
+      send(res, 200, { thread: i.thread_id, item: i.id });
       return true;
     }
     if (name === "view") {
@@ -267,6 +280,16 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
     list((isOwner ? messages : []).filter((m) => m.thread_id === thread).sort((a, b) => a.seq - b.seq).map((m) => pick(m, cols)));
     return true;
   }
+  if (req.method === "GET" && path === "/rest/v1/chat_memories" && url.searchParams.has("id")) {
+    // The page's one read of a graded view's memory, whatever its status: select id,status where id = $1.
+    const cols = selectCols(url, ["id", "status"], "chat_memories", send, res);
+    if (!cols) return true;
+    const id = eq(url, "id");
+    const out = (isOwner ? memories : []).filter((m) => m.id === id).map((m) => pick(m, cols));
+    if (one) send(res, 200, out[0] ?? null);
+    else list(out);
+    return true;
+  }
   if (req.method === "GET" && path === "/rest/v1/chat_memories") {
     const cols = selectCols(url, MEMORY_COLUMNS, "chat_memories", send, res);
     if (!cols) return true;
@@ -302,7 +325,7 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
   const a = await body(req);
   switch (rpc) {
     case "chat_limits":
-      send(res, 200, { ok: true, model: "claude-sonnet-5-5", call_max_usd: 0.5, day_usd: 2, month_usd: 20, max_rounds: 6, max_tokens: 8000, max_input_tokens: 150000, quiz_busy_seconds: 90 });
+      send(res, 200, { ok: true, model: "claude-sonnet-5-5", call_max_usd: fault === "call-max-low" ? 0.000001 : 0.5, day_usd: 2, month_usd: 20, max_rounds: 6, max_tokens: 8000, max_input_tokens: 150000, quiz_busy_seconds: 90 });
       return true;
     case "chat_open_quiz": {
       const i = openItem();

@@ -3,10 +3,28 @@ import "server-only";
  * What /tutor reads for the owner, once per page view, through the owner's cookie client: the conversation list, the
  * conversation asked for, and whether a quiz is open. Named columns only (THREAD_COLUMNS, MESSAGE_COLUMNS). Tool and
  * context rows are read with the thread but never leave the server: only shownMessages' text does.
+ *
+ * Two reads only in one state each (planner 19:43Z 12-09): an answered, ungraded day quiz reads its day's brief, the
+ * same read the grade route makes, so the page can tell whether a grade is still possible; a graded view quiz reads
+ * its memory's status, so a retired view shows as retired.
  */
+import type { Brief } from "../types";
 import { isRealDate } from "./handle-turn";
 import { shownMessages, type QuizShown, type ShownMessage } from "./chat-view";
-import { listThreads, openQuiz, readQuiz, readThread, TutorDbError, type QuizClient, type RpcClient, type TableClient } from "./db";
+import {
+  listThreads,
+  memoryStatus,
+  openQuiz,
+  readQuiz,
+  readThread,
+  TutorDbError,
+  type MemoryStatusClient,
+  type QuizClient,
+  type QuizRead,
+  type RpcClient,
+  type TableClient,
+} from "./db";
+import { gradeBasis } from "./grade-basis";
 import { parseViewKey } from "./view-key";
 
 export interface ThreadItem {
@@ -33,9 +51,20 @@ export interface TutorView {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The page's reads, or null when the app couldn't read them (the page says so; nothing is half shown). */
+/** Whether an answered quiz can still be graded. A failed brief read isn't proof it can't: the route then decides. */
+async function stillGradable(q: QuizRead, brief: (date: string) => Promise<Brief | null>): Promise<boolean> {
+  if (q.state !== "answered") return true;
+  try {
+    return (await gradeBasis(q.item, brief)) !== null;
+  } catch {
+    return true;
+  }
+}
+
 export async function readTutorView(
-  db: RpcClient & TableClient & QuizClient,
+  db: RpcClient & TableClient & QuizClient & MemoryStatusClient,
   ask: { thread?: string | null; day?: string | null },
+  deps: { brief: (date: string) => Promise<Brief | null> },
 ): Promise<TutorView | null> {
   try {
     const [list, quiz] = await Promise.all([listThreads(db), openQuiz(db)]);
@@ -51,6 +80,7 @@ export async function readTutorView(
         current = { id: t.thread.id, title: t.thread.title, archived: t.thread.archived_at !== null, messages: shownMessages(t.rows) };
         if (q) {
           const g = q.grade;
+          const memory = q.item.subject_kind === "view" ? parseViewKey(q.item.subject_key).memoryId : null;
           quizShown = {
             item: q.item.id,
             thread: q.item.thread_id,
@@ -75,7 +105,9 @@ export async function readTutorView(
                 }
               : null,
             // Anything that needs a view quiz's memory reads it from the key, whatever form the key takes.
-            memory: q.item.subject_kind === "view" ? parseViewKey(q.item.subject_key).memoryId : null,
+            memory,
+            memoryStatus: q.state === "graded" && memory ? await memoryStatus(db, memory) : null,
+            gradable: await stillGradable(q, deps.brief),
           };
         }
       } else missing = true;

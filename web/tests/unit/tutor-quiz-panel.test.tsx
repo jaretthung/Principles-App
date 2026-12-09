@@ -21,6 +21,8 @@ const base: QuizShown = {
   answer: null,
   grade: null,
   memory: null,
+  memoryStatus: null,
+  gradable: true,
 };
 const reasons = {
   mechanism: "You named the stored cause and how it reached prices.",
@@ -178,13 +180,29 @@ describe("QuizPanel: the answer and its grade", () => {
     expect(html).not.toContain(reasons.mechanism);
   });
 
-  it("a graded view offers Keep it and Retire this view, links no day, and says the app holds no verdict", () => {
-    const html = graded({ kind: "view", memory: MEMORY, grade: grade({ marks: { mechanism: null, direction: null, evidence: 1, alternative: 1, calibration: 1 } }) });
-    expect(html).toContain("Keep it");
+  it("a graded active view: the kept line and Retire this view, no Keep it; it links no day and says the app holds no verdict", () => {
+    const html = graded({ kind: "view", memory: MEMORY, memoryStatus: "active", grade: grade({ marks: { mechanism: null, direction: null, evidence: 1, alternative: 1, calibration: 1 } }) });
+    expect(html).toContain("You keep this view unless you retire it. The tutor will ask you about it again in about a month.");
     expect(html).toContain("Retire this view");
+    expect(html).not.toContain("Keep it");
     expect(html).toContain("Not graded for this quiz: the app holds no verdict on your view.");
     expect(html).not.toContain("/days/");
     expect(html).not.toContain("What the app recorded");
+  });
+
+  it("a graded view whose memory is retired says so, with no button", () => {
+    const html = graded({ kind: "view", memory: MEMORY, memoryStatus: "retired", grade: grade({ marks: { mechanism: null, direction: null, evidence: 1, alternative: 1, calibration: 1 } }) });
+    expect(html).toContain("Retired. The tutor won&#x27;t use this view again.");
+    expect(html).not.toContain("Retire this view");
+    expect(html).not.toContain("You keep this view");
+  });
+
+  it("an answered quiz the app can no longer grade: the reason, and no Grade it", () => {
+    const html = panel({ state: "answered", answer: { text: "Yields rose.", confidence: 70 }, gradable: false });
+    expect(html).toContain("The app&#x27;s record for this day changed after you answered, so this answer can&#x27;t be graded. Your answer is kept, and this conversation stays in your list.");
+    expect(html).not.toContain("Grade it");
+    expect(html).not.toContain("Skip this quiz");
+    expect(html).not.toContain("Your answer is saved.");
   });
 
   it("stored text is React text: markup in a reason or lesson is escaped", () => {

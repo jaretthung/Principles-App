@@ -5,9 +5,11 @@ import { QuizStart } from "@/components/QuizStart";
 import { ConfirmAction } from "@/components/TutorActions";
 import { TutorChat } from "@/components/TutorChat";
 import { requireReader } from "@/lib/auth";
+import { getBrief } from "@/lib/briefs";
 import { configOrError } from "@/lib/config";
 import { mediumDate } from "@/lib/format";
 import { MANAGE_WORDS } from "@/lib/tutor/chat-view";
+import { GRADE_WORDS } from "@/lib/tutor/grade-words";
 import { readTutorView, type ThreadItem } from "@/lib/tutor/page-data";
 import { isStoredDay } from "@/lib/tutor/stored-day";
 import { TUTOR_LINES, tutorPageState } from "@/lib/tutor/state";
@@ -70,7 +72,7 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
   const ask = await searchParams;
   const { createClient } = await import("@/lib/supabase/server");
   const { supabaseStore } = await import("@/lib/tutor/supabase-store");
-  const view = await readTutorView(supabaseStore(await createClient()), { thread: one(ask.thread), day: one(ask.day) });
+  const view = await readTutorView(supabaseStore(await createClient()), { thread: one(ask.thread), day: one(ask.day) }, { brief: getBrief });
   if (!view) {
     return (
       <div className="tutor" data-testid="tutor" data-state="unread">
@@ -118,6 +120,11 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
                 body={{ thread: current.id }}
               />
             </div>
+          )}
+          {/* An answered quiz that can still be graded keeps its conversation until it is: say why Archive isn't here.
+              One that can no longer be graded stays in the list for good, with neither (planner 19:43Z 12-09, c). */}
+          {current && !current.archived && view.quiz?.state === "answered" && view.quiz.gradable && (
+            <p className="tutor-archive tutor-archive--held quiet-line" data-testid="tutor-archive-held">{GRADE_WORDS.gradeBeforeArchive}</p>
           )}
         </div>
         <ThreadList threads={view.threads} current={current?.id ?? null} />

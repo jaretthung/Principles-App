@@ -244,12 +244,13 @@ describe("POST /tutor/api/quiz/answer", () => {
     expect(s.db.grades[0]).toMatchObject({ mechanism: null, direction: null });
   });
 
-  it("a view whose stored facts aren't a view's is a store failure, before anything is stored", async () => {
+  it("a view whose stored facts aren't a view's is record_changed, with nothing stored and nothing asked (it can never be graded)", async () => {
     const s = setup();
     const item = s.db.ask({ subject_kind: "view", subject_key: "x", subject_date: "2026-12-09", facts: { text: 1 }, reasoning_only: true });
     const r = await handleQuizAnswer(answerReq(item.thread_id), s.deps);
-    expect(r.status).toBe(502);
+    expect([r.status, await r.json()]).toEqual([409, { ok: false, reason: "record_changed" }]);
     expect(s.db.fns()).not.toContain("quiz_answer");
+    expect(s.db.fns()).not.toContain("chat_reserve");
     expect(fake.requests).toHaveLength(0);
   });
 
