@@ -150,7 +150,7 @@ test("a withheld briefing is never shown: its date is not found, and the newest 
 });
 
 /** For this sign-in only, the stand-in serves other morning_briefs rows (tests/e2e/mock-supabase.mjs). */
-async function morningScenario(page: Page, token: string, name: "calendar-has-brief" | "newest-doubted" | "table-missing" | "denied") {
+async function morningScenario(page: Page, token: string, name: "calendar-has-brief" | "newest-doubted" | "table-missing" | "undefined-table" | "denied") {
   const r = await page.request.post(`${MOCK}/mock/morning-scenario?name=${name}`, { headers: { authorization: `Bearer ${token}` } });
   expect(r.status()).toBe(204);
 }
@@ -213,9 +213,9 @@ test("a newest briefing the reader won't show: said so, with the way to the one 
   await expect(page.getByTestId("morning")).toHaveAttribute("data-date", "2024-12-04");
 });
 
-test("before the morning_briefs table exists, /morning and a dated briefing say it isn't set up yet, with a 200", async ({ page }) => {
+for (const scenario of ["table-missing", "undefined-table"] as const) test(`before the morning_briefs table exists (${scenario}), /morning and a dated briefing say it isn't set up yet, with a 200`, async ({ page }) => {
   await signIn(page, "/morning");
-  await morningScenario(page, await accessToken(page), "table-missing");
+  await morningScenario(page, await accessToken(page), scenario);
   for (const url of ["/morning", "/morning/2024-12-04"]) {
     const res = await page.goto(url);
     expect(res?.status(), url).toBe(200);

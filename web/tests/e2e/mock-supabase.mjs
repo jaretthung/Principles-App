@@ -84,6 +84,7 @@
 //                          newest-doubted: an ok row for 2024-12-06 whose render the reader doubts (no agenda day).
 //                          Or, for that sign-in, every morning_briefs read answers an error instead:
 //                          table-missing: 404 PGRST205, as PostgREST answers before the table's migration is applied;
+//                          undefined-table: 404 42P01, as an older PostgREST answers then;
 //                          denied: 403 42501, permission denied.
 //
 // Guest sign-in (a password, for one shared account on the invite list):
@@ -141,6 +142,7 @@ const morningScenario = new Map(); // access token -> rows
 // Per-sign-in morning_briefs errors (POST /mock/morning-scenario): [status, PostgREST error body].
 const MORNING_ERRORS = {
   "table-missing": [404, { code: "PGRST205", message: "Could not find the table 'public.morning_briefs' in the schema cache", details: null, hint: null }],
+  "undefined-table": [404, { code: "42P01", message: 'relation "public.morning_briefs" does not exist', details: null, hint: null }],
   denied: [403, { code: "42501", message: "permission denied for table morning_briefs", details: null, hint: null }],
 };
 const morningError = new Map(); // access token -> [status, body]

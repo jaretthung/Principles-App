@@ -11,10 +11,14 @@ import "server-only";
  *   olderDate / newerDate  one date each, the next ok row either side
  *   teaser()             date, status, render->>version and render->opener of the newest ok row, once per request
  *
- * Before the table exists (until its migration is applied), PostgREST answers a read with PGRST205, "the table
- * specified in the URI is not found" (HTTP 404, "Schema cache errors" in
- * https://supabase.com/docs/guides/api/rest/postgrest-error-codes). That answer alone is NOT_SET_UP: the
- * pages say the briefing isn't set up yet. Every other read error (permissions, network, anything else) still throws.
+ * Before the table exists (until its migration is applied), a read is answered with one of two codes, depending on
+ * the PostgREST version, both HTTP 404 (https://supabase.com/docs/guides/api/rest/postgrest-error-codes):
+ *   PGRST205  newer PostgREST: "the table specified in the URI is not found" ("Schema cache errors")
+ *   42P01     older PostgREST: Postgres's own undefined_table, passed through ("Database level errors")
+ * Those two codes alone, matched on `error.code` and never on the message, are NOT_SET_UP: the pages say the briefing
+ * isn't set up yet, and the home teaser is left out. The same answer can also come from a stale schema cache just
+ * after the migration, or from a client pointed at the wrong schema; it is logged once per server instance and clears
+ * when the cache reloads. Every other read error (permissions, network, anything else) still throws.
  */
 import { cache } from "react";
 import { requireReader } from "./auth";
@@ -26,8 +30,8 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 interface Row { date: string; status: string; render: unknown }
 
-/** PostgREST's code for a table that isn't in its schema cache. Matched on the code, never the message. */
-const TABLE_NOT_FOUND = "PGRST205";
+/** The two codes for a table that isn't there (see above). Matched on the code, never the message. */
+const TABLE_NOT_FOUND: ReadonlySet<unknown> = new Set(["PGRST205", "42P01"]);
 /** The morning_briefs table isn't there yet. */
 export const NOT_SET_UP = { state: "not_set_up" } as const;
 export type NotSetUp = typeof NOT_SET_UP;
@@ -36,10 +40,10 @@ export const isNotSetUp = (x: unknown): x is NotSetUp => x === NOT_SET_UP;
 let saidNotSetUp = false;
 /** Whether a read failed only because the table isn't there; the server says so once per instance. */
 function tableMissing(error: { code?: unknown } | null): boolean {
-  if (error?.code !== TABLE_NOT_FOUND) return false;
+  if (!error || !TABLE_NOT_FOUND.has(error.code)) return false;
   if (!saidNotSetUp) {
     saidNotSetUp = true;
-    console.warn(`morning briefing not set up: morning_briefs not found (${TABLE_NOT_FOUND})`);
+    console.warn(`morning briefing not set up: morning_briefs not found (${String(error.code)})`);
   }
   return true;
 }
@@ -132,6 +136,7 @@ export const teaser = cache(async (): Promise<Teaser | null> => {
       const { data, error } = await (await db()).from("morning_briefs")
         .select("date,status,version:render->>version,opener:render->opener")
         .eq("status", "ok").order("date", { ascending: false }).limit(1);
+      if (tableMissing(error)) return null;
       if (error) throw new Error(error.message);
       row = (data as typeof row[] | null)?.[0];
     } else {

@@ -21,6 +21,8 @@ const client = {
 };
 
 const MISSING = { code: "PGRST205", message: "Could not find the table 'public.morning_briefs' in the schema cache", details: null, hint: null };
+// What an older PostgREST answers: Postgres's undefined_table.
+const UNDEFINED_TABLE = { code: "42P01", message: 'relation "public.morning_briefs" does not exist', details: null, hint: null };
 const DENIED = { code: "42501", message: "permission denied for table morning_briefs", details: null, hint: null };
 // The same words as a missing table, with another code: matched on the code, never the message.
 const LOOKALIKE = { code: "PGRST000", message: MISSING.message, details: null, hint: null };
@@ -35,24 +37,29 @@ afterEach(() => warn.mockRestore());
 
 const load = () => import("@/lib/morning-read");
 
-describe("the morning_briefs table isn't there yet", () => {
+describe.each([["PGRST205", MISSING], ["42P01", UNDEFINED_TABLE]] as const)("the morning_briefs table isn't there yet (%s)", (code, error) => {
   beforeEach(() => {
-    answer.value = { data: null, error: MISSING };
+    answer.value = { data: null, error };
   });
 
   it("is NOT_SET_UP for the newest and a dated edition, null either side, and is said once", async () => {
     const m = await load();
+    expect(await (await load()).teaser()).toBeNull();
     expect(await m.newestEdition()).toBe(m.NOT_SET_UP);
     expect(await m.getEdition("2024-12-04")).toBe(m.NOT_SET_UP);
     expect(await m.olderDate("2024-12-04")).toBeNull();
     expect(await m.newerDate("2024-12-04")).toBeNull();
     expect(m.isNotSetUp(await m.newestEdition())).toBe(true);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]?.[0])).toMatch(/not set up.*PGRST205/);
+    expect(String(warn.mock.calls[0]?.[0])).toBe(`morning briefing not set up: morning_briefs not found (${code})`);
   });
 
-  it("leaves the home teaser as it was: none, nothing thrown", async () => {
-    expect(await (await load()).teaser()).toBeNull();
+  it("leaves the home teaser out, nothing thrown, and says so once however often it is asked", async () => {
+    const m = await load();
+    expect(await m.teaser()).toBeNull();
+    expect(await m.newestEdition()).toBe(m.NOT_SET_UP);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/^morning briefing not set up/);
   });
 });
 
