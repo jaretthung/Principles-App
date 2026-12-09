@@ -25,6 +25,15 @@ export function apiStatus(e: unknown): number | null {
   return e instanceof Anthropic.APIError && typeof e.status === "number" ? e.status : null;
 }
 
+/**
+ * What a failed request does to its reservation: "released" only for an API error with a status on the list, raised
+ * before any stream event; "held" for everything else. Pure, so each case is tested directly.
+ */
+export function failureOutcome(e: unknown, streamStarted: boolean): "released" | "held" {
+  const status = apiStatus(e);
+  return status !== null && !streamStarted && RELEASE_STATUSES.has(status) ? "released" : "held";
+}
+
 // The only module that reads the tutor's API key, and the only one that makes
 // an Anthropic client. Every option the SDK would otherwise take from the
 // environment is passed here, so a stray variable on the server changes nothing

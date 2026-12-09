@@ -13,6 +13,8 @@
  *   the stream) → no settle call: the reservation stays open and counts at its estimate. The page says up to $X is
  *   held.
  *
+ * - A reply from a model this app has no price for → no settle call: held (build 15:27Z).
+ *
  * After a settle, a failed store ends the turn: no further round.
  *
  * Stop (the owner pressed Stop or closed the tab) never aborts upstream: the stream is read to its usage and settled,
@@ -22,7 +24,7 @@
 import type { TutorDb } from "./db";
 import {
   apiStatus,
-  RELEASE_STATUSES,
+  failureOutcome,
   type ApiBlock,
   type ApiMessageParam,
   type ApiReply,
@@ -222,7 +224,7 @@ export async function runTurn(deps: TurnDeps, input: TurnInput): Promise<TurnRes
     } catch (e) {
       const status = apiStatus(e);
       if (status !== null) log(`api_status:${status}`);
-      if (status !== null && !streamed && RELEASE_STATUSES.has(status)) {
+      if (failureOutcome(e, streamed) === "released") {
         // The API refused the request before any stream event, with a status that proves the model never saw it.
         try {
           const r = await db.release(reservation, { model: deps.model, round });
@@ -237,7 +239,12 @@ export async function runTurn(deps: TurnDeps, input: TurnInput): Promise<TurnRes
       return done({ kind: "failed", heldUsd: gate.estimateUsd });
     }
 
-    // 6. Settle at the actual cost.
+    // 6. Settle at the actual cost, for the model the response names. A model this app has no price for is never
+    // settled at another model's price: no settle call, the reservation stays open (build 15:27Z, model_not_priced).
+    if (final.model !== deps.price.model) {
+      log("model_not_priced");
+      return done({ kind: "failed", heldUsd: gate.estimateUsd });
+    }
     const usage = {
       input_tokens: final.usage.input_tokens,
       output_tokens: final.usage.output_tokens,
@@ -245,7 +252,7 @@ export async function runTurn(deps: TurnDeps, input: TurnInput): Promise<TurnRes
       cache_creation_input_tokens: final.usage.cache_creation_input_tokens ?? 0,
     };
     try {
-      const r = await db.settle(reservation, { costUsd: actualCostUsd(usage, deps.price), model: deps.model, usage, round });
+      const r = await db.settle(reservation, { costUsd: actualCostUsd(usage, deps.price), model: final.model, usage, round });
       if (!r.ok) {
         log(`settle_refused:${r.reason}`);
         return done({ kind: "store_failed" });

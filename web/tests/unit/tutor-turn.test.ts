@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { contextContent } from "@/lib/tutor/context";
 import type { AppendRole, Refusal, TutorDb, Usage } from "@/lib/tutor/db";
-import { RELEASE_STATUSES, tutorModel, type TutorModel } from "@/lib/tutor/model";
+import Anthropic from "@anthropic-ai/sdk";
+import { failureOutcome, RELEASE_STATUSES, tutorModel, type TutorModel } from "@/lib/tutor/model";
 import { replay, type StoredMessage } from "@/lib/tutor/replay";
 import { actualCostUsd, LIMITS, requestEstimateUsd } from "@/lib/tutor/spend";
 import { capToolResults, runTurn, TOOL_RESULT_MAX_CHARS, TOOL_ROUND_MAX_CHARS, type TurnDeps } from "@/lib/tutor/turn";
@@ -213,6 +214,18 @@ describe("one owner turn, against the fake endpoint", () => {
     }
   });
 
+  it("settles with the model the response names; one this app has no price for is held, never priced as another", async () => {
+    const ok = setup("Hi.");
+    await ok.run();
+    expect(ok.db.calls).toEqual(["reserve", "settle", "append:assistant"]);
+    fake.reset();
+    const { db, logged, run } = setup("Hi. [[fake:model=claude-opus-5-5]]");
+    expect((await run()).end).toEqual({ kind: "failed", heldUsd: db.reservations[0]!.estimate });
+    expect(db.calls).toEqual(["reserve"]);
+    expect(db.reservations[0]!.state).toBe("open");
+    expect(logged).toContain("model_not_priced");
+  });
+
   it("an SSE error event after message_start (no HTTP status) is held", async () => {
     const { db, run } = setup("Hi. [[fake:sse_error]]");
     const r = await run();
@@ -415,5 +428,23 @@ describe("tool results are capped on the serialized row", () => {
     expect(blocks.map((b) => b.tool_use_id)).toEqual(["t1", "t2", "t3"]);
     expect(blocks.map((b) => Boolean(b.is_error))).toEqual([false, false, true]);
     expect(JSON.stringify(blocks).length).toBeLessThanOrEqual(TOOL_ROUND_MAX_CHARS);
+  });
+});
+
+describe("what a failed request does to its reservation", () => {
+  const err = (status: number | undefined) => new Anthropic.APIError(status, { type: "error" }, "x", new Headers());
+
+  it("a listed status before any stream event releases; the same status after one is held", () => {
+    for (const status of RELEASE_STATUSES) {
+      expect([status, failureOutcome(err(status), false)]).toEqual([status, "released"]);
+      expect([status, failureOutcome(err(status), true)]).toEqual([status, "held"]);
+    }
+  });
+
+  it("an unlisted status, no status, or a non-API error is held either way", () => {
+    for (const e of [err(500), err(503), err(418), err(undefined), new Anthropic.APIConnectionTimeoutError(), new Error("deadline"), "x", null]) {
+      expect(failureOutcome(e, false)).toBe("held");
+      expect(failureOutcome(e, true)).toBe("held");
+    }
   });
 });

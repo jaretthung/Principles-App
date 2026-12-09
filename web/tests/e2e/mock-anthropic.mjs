@@ -15,6 +15,7 @@
 //        [[fake:status=NNN]]        that HTTP status with an api_error body, nothing streamed
 //        [[fake:sse_error]]         message_start, then an SSE "error" event (overloaded_error)
 //        [[fake:stop=REASON]]       "Fake answer." then stop_reason REASON (e.g. pause_turn)
+//        [[fake:model=ID]]          message_start names model ID instead of claude-sonnet-5-5
 //        [[fake:tool_cut]]          a tool_use block, then stop_reason "max_tokens"
 //        [[fake:stall=MS]]          "Fake " then MS milliseconds of silence, then the rest
 //        [[fake:always_tool=NAME]]  in ANY user text: a tool_use every round, never words
@@ -59,7 +60,7 @@ async function streamReply(res, scenario, inputTokens) {
   const usage = { input_tokens: inputTokens, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
   res.write(
     sse("message_start", {
-      message: { id: "msg_fake", type: "message", role: "assistant", model: MODEL, content: [], stop_reason: null, stop_sequence: null, usage },
+      message: { id: "msg_fake", type: "message", role: "assistant", model: scenario.model ?? MODEL, content: [], stop_reason: null, stop_sequence: null, usage },
     }),
   );
   if (scenario.sseError) {
@@ -172,6 +173,7 @@ export function startFakeAnthropic(port = 0, expectedKey = "fake-key") {
           stallMs: stall ? Number(stall) : 0,
           sseError: text.includes("[[fake:sse_error]]"),
           stop: /\[\[fake:stop=([a-z_]{1,24})\]\]/.exec(text)?.[1],
+          model: /\[\[fake:model=([a-z0-9-]{1,40})\]\]/.exec(text)?.[1],
         },
         Math.ceil(raw.length / 4),
       );
