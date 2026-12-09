@@ -5,12 +5,15 @@
  * at the cache-write rate plus max_tokens of output, never clamped; over call_max → refused, no reservation; then
  * chat_reserve. Refused → no request.
  *
- * How a request ends decides the money:
- * - message_stop with usage → chat_settle(opened) at the actual cost.
- * - An HTTP error status before any streaming (the API answered with an error, e.g. 529) → the request never reached
- *   the model → chat_settle(not opened), which releases the reservation at 0.
- * - Anything else after the request left (a timeout, the 50 s deadline, a dropped stream, a connection error) → no
- *   settle call: the reservation stays open and counts at its estimate. The page says up to $X is held.
+ * How a request ends decides the money (reviewer 15:29Z 12-09):
+ * - message_stop with usage, whatever the stop_reason → chat_settle(opened) at the actual cost.
+ * - The API answered, before any stream event, with a status in RELEASE_STATUSES → the request never reached the
+ *   model → chat_settle(not opened), which releases the reservation at 0.
+ * - Anything else (a 5xx or unknown status, the 50 s deadline, an SDK timeout, a lost connection, an error event inside
+ *   the stream) → no settle call: the reservation stays open and counts at its estimate. The page says up to $X is
+ *   held.
+ *
+ * After a settle, a failed store ends the turn: no further round.
  *
  * Stop (the owner pressed Stop or closed the tab) never aborts upstream: the stream is read to its usage and settled,
  * and no further request is made. A stopped request that ended in tool_use is not appended, so the thread stays
@@ -18,7 +21,8 @@
  */
 import type { TutorDb } from "./db";
 import {
-  answeredWithStatus,
+  apiStatus,
+  RELEASE_STATUSES,
   type ApiBlock,
   type ApiMessageParam,
   type ApiReply,
@@ -74,6 +78,8 @@ export type TurnEnd =
   | { kind: "done" }
   | { kind: "cut_short" }
   | { kind: "declined" }
+  /** pause_turn or a stop_reason this code does not know: stored, settled, and the turn ends. */
+  | { kind: "ended_early" }
   | { kind: "stopped" }
   | { kind: "conversation_full" }
   | { kind: "over_call_max"; estimateUsd: number }
@@ -97,6 +103,7 @@ const NOT_RUN = {
   tool_limit: "Not run: this turn has used all its tool calls.",
   round_limit: "Not run: this turn has used all its requests.",
   out_of_time: "Not run: this turn ran out of time.",
+  ended: "Not run: the reply ended before its tools could run.",
   too_large: "Not run: the result was too large to send.",
 } as const;
 
@@ -190,9 +197,13 @@ export async function runTurn(deps: TurnDeps, input: TurnInput): Promise<TurnRes
     // 5. The request. Abandoned (not settled) at the turn's deadline.
     const remainingMs = input.startedAt + LIMITS.deadlineMs - deps.now();
     let final: ApiReply;
+    let streamed = false;
     try {
       if (remainingMs <= 0) throw new Error("deadline");
       const stream = client.messages.stream(params, { timeout: remainingMs });
+      stream.on("streamEvent", () => {
+        streamed = true;
+      });
       stream.on("text", (delta) => {
         if (!deps.stopped()) deps.onText?.(delta);
       });
@@ -209,10 +220,10 @@ export async function runTurn(deps: TurnDeps, input: TurnInput): Promise<TurnRes
         clearTimeout(timer);
       }
     } catch (e) {
-      const status = answeredWithStatus(e);
-      if (status !== null) {
-        // The API answered with an error status before streaming: the request never reached the model.
-        log(`api_status:${status}`);
+      const status = apiStatus(e);
+      if (status !== null) log(`api_status:${status}`);
+      if (status !== null && !streamed && RELEASE_STATUSES.has(status)) {
+        // The API refused the request before any stream event, with a status that proves the model never saw it.
         try {
           const r = await db.release(reservation, { model: deps.model, round });
           if (!r.ok) log(`release_refused:${r.reason}`);
@@ -222,7 +233,7 @@ export async function runTurn(deps: TurnDeps, input: TurnInput): Promise<TurnRes
         return done({ kind: "unavailable" });
       }
       // It may have reached the model: no settle, the reservation stays open at its estimate.
-      log(e instanceof Error && e.message === "deadline" ? "deadline" : "stream_failed");
+      if (status === null) log(e instanceof Error && e.message === "deadline" ? "deadline" : "stream_failed");
       return done({ kind: "failed", heldUsd: gate.estimateUsd });
     }
 
@@ -256,10 +267,23 @@ export async function runTurn(deps: TurnDeps, input: TurnInput): Promise<TurnRes
     assistantMessages.push(id);
 
     if (!endsInTools) {
+      // A reply cut off (or paused) inside a tool_use still holds the block: answer it, so the thread replays.
+      if (uses.length && !(await store("tool", null, capToolResults(uses.map((u) => ({ id: u.id, out: { content: NOT_RUN.ended, isError: true } })))))) {
+        return done({ kind: "store_failed" });
+      }
       if (deps.stopped()) return done({ kind: "stopped" });
-      if (final.stop_reason === "max_tokens") return done({ kind: "cut_short" });
-      if (final.stop_reason === "refusal") return done({ kind: "declined" });
-      return done({ kind: "done" });
+      switch (final.stop_reason) {
+        case "end_turn":
+        case "stop_sequence":
+          return done({ kind: "done" });
+        case "max_tokens":
+          return done({ kind: "cut_short" });
+        case "refusal":
+          return done({ kind: "declined" });
+        default:
+          log(`stop_reason:${String(final.stop_reason).slice(0, 24)}`);
+          return done({ kind: "ended_early" });
+      }
     }
 
     // 7. The tool round. Every tool_use gets a result, run or not, so the thread stays replayable.

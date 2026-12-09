@@ -12,6 +12,10 @@
 //        [[fake:tool=NAME]]         one tool_use block calling NAME with {"q":"x"}
 //        [[fake:max_tokens]]        text cut off with stop_reason "max_tokens"
 //        [[fake:drop]]              the connection closes part-way through
+//        [[fake:status=NNN]]        that HTTP status with an api_error body, nothing streamed
+//        [[fake:sse_error]]         message_start, then an SSE "error" event (overloaded_error)
+//        [[fake:stop=REASON]]       "Fake answer." then stop_reason REASON (e.g. pause_turn)
+//        [[fake:tool_cut]]          a tool_use block, then stop_reason "max_tokens"
 //        [[fake:stall=MS]]          "Fake " then MS milliseconds of silence, then the rest
 //        [[fake:always_tool=NAME]]  in ANY user text: a tool_use every round, never words
 //        anything else              "Fake answer." then end_turn (so a tool_result
@@ -58,12 +62,16 @@ async function streamReply(res, scenario, inputTokens) {
       message: { id: "msg_fake", type: "message", role: "assistant", model: MODEL, content: [], stop_reason: null, stop_sequence: null, usage },
     }),
   );
+  if (scenario.sseError) {
+    res.end(`event: error\ndata: ${JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "fake overloaded" } })}\n\n`);
+    return;
+  }
   if (scenario.tool) {
     toolSeq += 1;
     res.write(sse("content_block_start", { index: 0, content_block: { type: "tool_use", id: `toolu_fake${toolSeq}`, name: scenario.tool, input: {} } }));
     res.write(sse("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: '{"q":"x"}' } }));
     res.write(sse("content_block_stop", { index: 0 }));
-    res.write(sse("message_delta", { delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 20 } }));
+    res.write(sse("message_delta", { delta: { stop_reason: scenario.toolCut ? "max_tokens" : "tool_use", stop_sequence: null }, usage: { output_tokens: 20 } }));
     res.end(sse("message_stop", {}));
     return;
   }
@@ -77,7 +85,7 @@ async function streamReply(res, scenario, inputTokens) {
   if (res.destroyed) return;
   res.write(sse("content_block_delta", { index: 0, delta: { type: "text_delta", text: "answer." } }));
   res.write(sse("content_block_stop", { index: 0 }));
-  const stop = scenario.maxTokens ? "max_tokens" : "end_turn";
+  const stop = scenario.stop ?? (scenario.maxTokens ? "max_tokens" : "end_turn");
   res.write(sse("message_delta", { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 12 } }));
   res.end(sse("message_stop", {}));
 }
@@ -146,12 +154,25 @@ export function startFakeAnthropic(port = 0, expectedKey = "fake-key") {
       if (path !== "/v1/messages") return sendError(res, 404, "not_found_error");
       if (text.includes("[[fake:529]]")) return sendError(res, 529, "overloaded_error");
       if (text.includes("[[fake:500]]")) return sendError(res, 500, "api_error");
+      const status = /\[\[fake:status=(\d{3})\]\]/.exec(text)?.[1];
+      if (status) return sendError(res, Number(status), "api_error");
+      const toolCut = text.includes("[[fake:tool_cut]]");
       const tool =
-        /\[\[fake:tool=([a-z_]{1,40})\]\]/.exec(text)?.[1] ?? /\[\[fake:always_tool=([a-z_]{1,40})\]\]/.exec(allUserText(body))?.[1];
+        (toolCut ? "read_day" : undefined) ??
+        /\[\[fake:tool=([a-z_]{1,40})\]\]/.exec(text)?.[1] ??
+        /\[\[fake:always_tool=([a-z_]{1,40})\]\]/.exec(allUserText(body))?.[1];
       const stall = /\[\[fake:stall=(\d{1,6})\]\]/.exec(text)?.[1];
       void streamReply(
         res,
-        { tool, maxTokens: text.includes("[[fake:max_tokens]]"), drop: text.includes("[[fake:drop]]"), stallMs: stall ? Number(stall) : 0 },
+        {
+          tool,
+          toolCut,
+          maxTokens: text.includes("[[fake:max_tokens]]"),
+          drop: text.includes("[[fake:drop]]"),
+          stallMs: stall ? Number(stall) : 0,
+          sseError: text.includes("[[fake:sse_error]]"),
+          stop: /\[\[fake:stop=([a-z_]{1,24})\]\]/.exec(text)?.[1],
+        },
         Math.ceil(raw.length / 4),
       );
     });

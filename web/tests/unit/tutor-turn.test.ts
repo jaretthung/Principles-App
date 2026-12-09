@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { contextContent } from "@/lib/tutor/context";
 import type { AppendRole, Refusal, TutorDb, Usage } from "@/lib/tutor/db";
-import { tutorModel, type TutorModel } from "@/lib/tutor/model";
+import { RELEASE_STATUSES, tutorModel, type TutorModel } from "@/lib/tutor/model";
 import { replay, type StoredMessage } from "@/lib/tutor/replay";
 import { actualCostUsd, LIMITS, requestEstimateUsd } from "@/lib/tutor/spend";
 import { capToolResults, runTurn, TOOL_RESULT_MAX_CHARS, TOOL_ROUND_MAX_CHARS, type TurnDeps } from "@/lib/tutor/turn";
@@ -194,6 +194,33 @@ describe("one owner turn, against the fake endpoint", () => {
     expect(db.reservations[0]!.state).toBe("released");
   });
 
+  it("every status on the release list, answered before any stream event, releases", async () => {
+    for (const status of RELEASE_STATUSES) {
+      const { db, run } = setup(`Hi. [[fake:status=${status}]]`);
+      expect((await run()).end).toEqual({ kind: "unavailable" });
+      expect([status, db.calls]).toEqual([status, ["reserve", "release"]]);
+      fake.reset();
+    }
+  });
+
+  it("a 5xx or an unlisted status is held, never released: 500, 502, 503, 504, 409, 418, 422", async () => {
+    for (const status of [500, 502, 503, 504, 409, 418, 422]) {
+      const { db, run } = setup(`Hi. [[fake:status=${status}]]`);
+      const r = await run();
+      expect([status, r.end]).toEqual([status, { kind: "failed", heldUsd: db.reservations[0]!.estimate }]);
+      expect([status, db.calls, db.reservations[0]!.state]).toEqual([status, ["reserve"], "open"]);
+      fake.reset();
+    }
+  });
+
+  it("an SSE error event after message_start (no HTTP status) is held", async () => {
+    const { db, run } = setup("Hi. [[fake:sse_error]]");
+    const r = await run();
+    expect(r.end.kind).toBe("failed");
+    expect(db.calls).toEqual(["reserve"]);
+    expect(db.reservations[0]!.state).toBe("open");
+  });
+
   it("a stream that drops part-way is never settled: the reservation stays open at its estimate", async () => {
     const { db, run } = setup("Hi. [[fake:drop]]");
     const r = await run();
@@ -321,6 +348,41 @@ describe("one owner turn, against the fake endpoint", () => {
     db.refuseSettle = { ok: false, reason: "model_not_priced", resetsAt: null };
     expect((await run()).end).toEqual({ kind: "store_failed" });
     expect(db.appended).toEqual([]);
+  });
+
+  it("a store that fails after round 1 of a tool turn ends the turn: one settled request, no round 2", async () => {
+    const { db, tools, run } = setup("Read. [[fake:tool=read_day]]");
+    db.failAppend = true;
+    expect((await run()).end).toEqual({ kind: "store_failed" });
+    expect(db.reservations.map((x) => x.state)).toEqual(["settled"]);
+    expect(messageRequests()).toHaveLength(1);
+    expect(tools).toEqual([]);
+  });
+
+  it("every stop_reason settles at the actual cost and is stored; an unknown one ends the turn", async () => {
+    for (const [stop, kind] of [
+      ["end_turn", "done"],
+      ["stop_sequence", "done"],
+      ["refusal", "declined"],
+      ["max_tokens", "cut_short"],
+      ["pause_turn", "ended_early"],
+      ["something_new", "ended_early"],
+    ] as const) {
+      const { db, run } = setup(`Hi. [[fake:stop=${stop}]]`);
+      expect([stop, (await run()).end]).toEqual([stop, { kind }]);
+      expect([stop, db.calls]).toEqual([stop, ["reserve", "settle", "append:assistant"]]);
+      expect(messageRequests()).toHaveLength(1);
+      fake.reset();
+    }
+  });
+
+  it("a reply cut off inside a tool_use is stored with a 'not run' answer, so the thread replays", async () => {
+    const { db, tools, rows, run } = setup("Read. [[fake:tool_cut]]");
+    expect((await run()).end).toEqual({ kind: "cut_short" });
+    expect(tools).toEqual([]);
+    expect(db.calls).toEqual(["reserve", "settle", "append:assistant", "append:tool"]);
+    const stored: StoredMessage[] = [...rows, ...db.appended.map((a, i) => ({ seq: 3 + i, role: a.role, text: a.text, content: a.content as unknown[] }))];
+    expect(replay(stored).ok).toBe(true);
   });
 
   it("a failed append stops the turn; the request is already settled", async () => {

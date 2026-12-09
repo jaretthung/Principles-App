@@ -13,10 +13,15 @@ export type ApiToolResult = Anthropic.Messages.ToolResultBlockParam;
 export type ApiMessageParam = Anthropic.Messages.MessageParam;
 
 /**
- * The HTTP status when the API answered a request with an error before streaming (529, 500, 400…), so the request
- * never reached the model; null for anything else (a timeout, a lost connection, a dropped stream), which may have.
+ * The statuses that prove a request never reached the model (reviewer, 15:29Z 12-09): only these, and only when the
+ * API answered with one before any stream event, release a reservation. Every other status (500, 502, 503, 504, an
+ * unknown one) and every error with no status (a timeout, a lost connection, an error event inside the stream) is
+ * held: a hold costs at most one estimate of today's cap; a wrong release breaks the cap.
  */
-export function answeredWithStatus(e: unknown): number | null {
+export const RELEASE_STATUSES: ReadonlySet<number> = new Set([400, 401, 403, 404, 408, 413, 429, 529]);
+
+/** The HTTP status of an API error, or null when there is none (then it is never a release). */
+export function apiStatus(e: unknown): number | null {
   return e instanceof Anthropic.APIError && typeof e.status === "number" ? e.status : null;
 }
 
