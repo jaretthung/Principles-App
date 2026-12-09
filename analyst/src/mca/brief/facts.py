@@ -622,6 +622,11 @@ def _events(pack: dict) -> dict[str, tuple[dict, str]]:
     return out
 
 
+# A next event our data lists with no time: what we hold, and no more (not "not yet announced", and never
+# "before the open", "after the close" or "during the session"). The same words as the page's "Time not given".
+UNTIMED = "(time not given)"
+
+
 def _clock_time(day: Any, t: Any) -> str:
     """'08:30' on a day -> "8:30 a.m. ET"; bmo/amc in words."""
     s = str(t).strip().lower()
@@ -862,31 +867,45 @@ def _pack_builders(pack: dict) -> dict[str, Callable[[Reader], tuple[str, frozen
 
     nexts = [(i, e) for i, e in enumerate(pack.get("events_next") or [])
              if isinstance(e, dict) and isinstance(e.get("event_key"), str)]
+    def at(r, e, base):
+        # An event our data lists with no time (an earnings report whose hour the calendar does not give) is
+        # still due that day: the clause says only that no time is given, and never goes through when().
+        if e.get("time_et") in (None, ""):
+            return None
+        return str(r.get(e, base, "time_et", "time", number=False))
+
     for i, e in nexts:
         def nxt(r, e=e, base=f"pack.events_next[{i}]"):
             name = r.get(e, base, "name", "text", number=False)
             d = r.get(e, base, "date", "date", number=False)
-            t = r.get(e, base, "time_et", "time", number=False)
-            return f"{name} is due on {on_day(d)}, {when(d, t)}", frozenset()
+            t = at(r, e, base)
+            return (f"{name} is due on {on_day(d)}, {when(d, t)}" if t is not None
+                    else f"{name} is due on {on_day(d)} {UNTIMED}"), frozenset()
         out[f"pack.next_event.{e['event_key']}"] = nxt
 
     def next_all(r):
         # Releases at the same time in one clause: "A, B and C are due on Wednesday, ..., at 8:30 a.m. ET; D is
         # due before the open the same day".
-        groups: dict[tuple[str, str], list[str]] = {}
+        # Events with no time given are grouped by their date like timed ones.
+        groups: dict[tuple[str, str | None], list[str]] = {}
         for i, e in nexts:
             base = f"pack.events_next[{i}]"
             name = r.get(e, base, "name", "text", number=False)
             d = str(r.get(e, base, "date", "date", number=False))
-            t = str(r.get(e, base, "time_et", "time", number=False))
-            groups.setdefault((d, t), []).append(name)
+            groups.setdefault((d, at(r, e, base)), []).append(name)
         if not groups:
             raise NoFact("pack.events_next is empty: nothing scheduled")
+        # One date's clauses together, its untimed group last, so "the same day" always follows that date's
+        # first clause (a stable sort: timed groups keep the order they were listed in).
         said, prev = [], None
-        for (d, t), names in groups.items():
+        for (d, t), names in sorted(groups.items(), key=lambda g: (g[0][0][:10], g[0][1] is None)):
             verb = "is" if len(names) == 1 else "are"
-            said.append(f"{_series(names)} {verb} due {when(d, t)} the same day" if prev == d[:10]
-                        else f"{_series(names)} {verb} due on {on_day(d)}, {when(d, t)}")
+            if t is None:
+                said.append(f"{_series(names)} {verb} due the same day {UNTIMED}" if prev == d[:10]
+                            else f"{_series(names)} {verb} due on {on_day(d)} {UNTIMED}")
+            else:
+                said.append(f"{_series(names)} {verb} due {when(d, t)} the same day" if prev == d[:10]
+                            else f"{_series(names)} {verb} due on {on_day(d)}, {when(d, t)}")
             prev = d[:10]
         return "; ".join(said), frozenset()
     out["pack.next"] = next_all

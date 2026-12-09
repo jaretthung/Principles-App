@@ -95,6 +95,42 @@ def test_an_incomplete_day_is_written_by_code_without_asking_the_model(tmp_path,
     assert all(c["basis"] == "unexplained" and c["cause_type"] == "none_found" for c in b["rendered"]["cards"])
 
 
+def test_a_next_event_with_no_time_given_keeps_the_grouped_fact_end_to_end(tmp_path, crash):
+    """12-09: events_next[2] had no time_et, so pack.next did not exist while the watch_next description still
+    pointed the writer at it; both drafts were refused and code wrote the brief. Nothing patched: the saved pack,
+    the facts list the writer is sent, the model path and the code fallback."""
+    import dataclasses
+
+    from mca.brief import writer
+
+    nxt = (crash.date + pd.offsets.BDay(1)).normalize()
+    on = f"{nxt:%A}, {nxt:%B} {nxt.day}, {nxt.year}"
+    ev = [{"event_key": "JOBLESS_CLAIMS", "name": "jobless claims", "date": str(nxt.date()), "time_et": "08:30"},
+          {"event_key": "PPI", "name": "producer prices", "date": str(nxt.date()), "time_et": "08:30"},
+          {"event_key": "EARNINGS:ORCL", "name": "ORCL earnings", "date": str(nxt.date()), "time_et": None}]
+    want = (f"Jobless claims and producer prices are due on {on}, at 8:30 a.m. ET; "
+            "ORCL earnings is due the same day (time not given).")
+    day = str(crash.date.date())
+    for case in ("model", "failed"):
+        s = _saved(tmp_path / case, dataclasses.replace(crash, events_next=ev))
+        pack = s.load_pack(day)
+        assert pack["events_next"][2]["time_et"] is None
+        listed = writer.facts_text(pack)
+        assert f"- {{{{fact:pack.next}}}}: {want[0].lower()}{want[1:-1]}" in listed.splitlines()
+        if case == "model":
+            draft = {**sample_draft(pack), "watch_next": "{{fact:pack.next}}."}
+            replies = [_msg([_text(json.dumps(draft))])]
+        else:
+            bad = {**sample_draft(pack), "summary": "Chips fell 7.8% today."}
+            replies = [_msg([_text(json.dumps(bad))]), _msg([_text(json.dumps(bad))])]
+        out = nightly.run(s, day, lambda r=replies: FakeClient([*_research_turns(), *r]), now="2026-12-02T23:30:00Z")
+        assert out["action"] == ("model" if case == "model" else "code") and out["ok"], out["validator"]["errors"]
+        if case == "model":
+            assert out["usage"]["attempts"] == 1 and out["usage"]["refused"] == []
+        b = json.loads((tmp_path / case / "results" / f"{day}.brief.json").read_text())
+        assert want in b["text_final"], b["text_final"]
+
+
 @pytest.mark.parametrize("case", ["failed", "guard", "unreachable"])
 def test_code_writes_the_brief_when_the_model_cannot(tmp_path, crash, case):
     s = _saved(tmp_path, crash)

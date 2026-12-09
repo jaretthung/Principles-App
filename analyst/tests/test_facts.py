@@ -480,7 +480,11 @@ def test_fact_pack_next_event():
     check("pack.next_event.JOBS", PACK, [
         ({}, "the jobs report is due on Friday, December 4, 2026, at 8:30 a.m. ET"),
         ({"events_next.0.time_et": "amc"}, "the jobs report is due on Friday, December 4, 2026, after the close"),
-    ], ["events_next.0.time_et", "events_next.0.date"])
+        # 12-09: an event our data lists with no time is still due that day; the fact says only that no time is
+        # given (it does not claim none was announced, nor guess before the open or after the close)
+        ({"events_next.0.time_et": None}, "the jobs report is due on Friday, December 4, 2026 (time not given)"),
+        ({"events_next.0.time_et": ""}, "the jobs report is due on Friday, December 4, 2026 (time not given)"),
+    ], ["events_next.0.date", "events_next.0.name"])
 
 
 def test_fact_pack_next_groups_the_events_due_at_the_same_time():
@@ -497,6 +501,49 @@ def test_fact_pack_next_groups_the_events_due_at_the_same_time():
     assert facts.resolve("pack.next", PACK).text == "the jobs report is due on Friday, December 4, 2026, at 8:30 a.m. ET"
     p["events_next"] = []
     with pytest.raises(RefError, match="nothing scheduled"):
+        facts.resolve("pack.next", p)
+
+
+def test_fact_pack_next_keeps_an_event_with_no_time_given():
+    """12-09: one next event with no time_et (an earnings report whose hour our calendar does not give) made
+    pack.next not exist, while the watch_next description still pointed the writer at it. Untimed events are
+    grouped by date like timed ones, and the fact still exists."""
+    p = copy.deepcopy(PACK)
+    jobs = p["events_next"][0]
+    orcl = {**jobs, "event_key": "EARNINGS:ORCL", "name": "ORCL earnings", "time_et": None}
+    p["events_next"] = [jobs, {**jobs, "event_key": "JOLTS", "name": "job openings"}, orcl,
+                        {**orcl, "event_key": "EARNINGS:ADBE", "name": "ADBE earnings"},
+                        {**orcl, "event_key": "GDP", "name": "GDP", "date": "2026-12-07"}]
+    f = facts.resolve("pack.next", p)
+    assert f.text == ("the jobs report and job openings are due on Friday, December 4, 2026, at 8:30 a.m. ET; "
+                      "ORCL earnings and ADBE earnings are due the same day (time not given); "
+                      "GDP is due on Monday, December 7, 2026 (time not given)")
+    assert len([x for x in f.facts if x["path"].endswith(".name")]) == 5
+    assert not any(x["path"].endswith(".time_et") and x["path"].startswith("pack.events_next[2]") for x in f.facts)
+    offered = {x.name for x in facts.available(p)}
+    assert {"pack.next", "pack.next_event.EARNINGS:ORCL", "pack.next_event.JOBS"} <= offered
+    assert facts.resolve("pack.next_event.EARNINGS:ORCL", p).text == \
+        "ORCL earnings is due on Friday, December 4, 2026 (time not given)"
+    # an untimed event listed first, or between two timed ones on its date: it goes last within the date, so the
+    # date's clauses stay together and "the same day" always follows the clause that names the date
+    p["events_next"] = [orcl, jobs]
+    assert facts.resolve("pack.next", p).text == ("the jobs report is due on Friday, December 4, 2026, at 8:30 a.m. "
+                                                  "ET; ORCL earnings is due the same day (time not given)")
+    ism = {**jobs, "event_key": "ISM", "name": "ISM manufacturing", "time_et": "10:00"}
+    p["events_next"] = [jobs, orcl, ism]
+    assert facts.resolve("pack.next", p).text == (
+        "the jobs report is due on Friday, December 4, 2026, at 8:30 a.m. ET; ISM manufacturing is due at "
+        "10:00 a.m. ET the same day; ORCL earnings is due the same day (time not given)")
+    # and so for events listed out of date order
+    gdp = {**jobs, "event_key": "GDP", "name": "GDP", "date": "2026-12-07"}
+    p["events_next"] = [jobs, gdp, orcl]
+    assert facts.resolve("pack.next", p).text == (
+        "the jobs report is due on Friday, December 4, 2026, at 8:30 a.m. ET; ORCL earnings is due the same day "
+        "(time not given); GDP is due on Monday, December 7, 2026, at 8:30 a.m. ET")
+    assert not any(w in facts.resolve("pack.next", p).text for w in ("before the open", "after the close", "None"))
+    # only the hour may be missing: an event with no date still makes the fact not exist
+    p["events_next"] = [jobs, {**orcl, "date": None}]
+    with pytest.raises(RefError, match=r"events_next\[1\]\.date is missing"):
         facts.resolve("pack.next", p)
 
 
