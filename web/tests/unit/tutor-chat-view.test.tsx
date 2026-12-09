@@ -1,0 +1,203 @@
+import { describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  CHAT_WORDS,
+  endLine,
+  LineSplitter,
+  readLine,
+  refusalLine,
+  shownMessages,
+  shownTime,
+  type StoredRow,
+} from "@/lib/tutor/chat-view";
+import { ARCHIVED_LINE } from "@/lib/tutor/handle-turn";
+import { SPEND_WORDS } from "@/lib/tutor/spend";
+import { readTutorView } from "@/lib/tutor/page-data";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, replace: () => {} }) }));
+const { TutorChat } = await import("@/components/TutorChat");
+
+const T = "11111111-1111-4111-8111-111111111111";
+const row = (seq: number, role: StoredRow["role"], text: string | null): StoredRow => ({
+  id: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+  seq,
+  role,
+  text,
+  created_at: `2026-12-09T15:0${seq % 10}:00Z`,
+});
+
+describe("stored rows become messages", () => {
+  it("the owner's rows are You; each run of answer rows is one Tutor message; tool and context rows never show", () => {
+    const rows = [
+      row(1, "context", null),
+      row(2, "user", "What moved on 2024-12-03?"),
+      row(3, "assistant", "Let me read the day."),
+      row(4, "tool", null),
+      row(5, "assistant", "TLT fell."),
+      row(6, "user", "Why?"),
+      row(7, "assistant", null),
+      row(8, "tool", null),
+      row(9, "assistant", "The app has no stored cause."),
+    ];
+    const out = shownMessages([...rows].reverse());
+    expect(out.map((m) => [m.who, m.text])).toEqual([
+      ["you", "What moved on 2024-12-03?"],
+      ["tutor", "Let me read the day.\n\nTLT fell."],
+      ["you", "Why?"],
+      ["tutor", "The app has no stored cause."],
+    ]);
+    expect(out[1]!.id).toBe(rows[2]!.id);
+  });
+
+  it("a turn with no text yet shows only the owner's words", () => {
+    expect(shownMessages([row(1, "user", "Hi"), row(2, "assistant", "  ")]).map((m) => m.who)).toEqual(["you"]);
+  });
+});
+
+describe("the turn stream", () => {
+  it("reads the route's four line shapes and nothing else", () => {
+    expect(readLine('{"type":"thread","thread":"t"}')).toEqual({ type: "thread", thread: "t" });
+    expect(readLine('{"type":"text","text":"a"}')).toEqual({ type: "text", text: "a" });
+    expect(readLine('{"type":"saved","memory":{"id":"m","kind":"view","text":"x","extra":1}}')).toEqual({
+      type: "saved",
+      memory: { id: "m", kind: "view", text: "x" },
+    });
+    expect(readLine('{"type":"end","end":{"kind":"failed","heldUsd":0.455}}')).toEqual({ type: "end", end: { kind: "failed", heldUsd: 0.455 } });
+    for (const junk of ["", "not json", "[]", '{"type":"text","text":1}', '{"type":"saved","memory":{"id":"m"}}', '{"type":"other"}', '{"type":"end","end":{}}']) {
+      expect(readLine(junk)).toBeNull();
+    }
+  });
+
+  it("joins lines split across chunks, and keeps the unfinished one for the next", () => {
+    const s = new LineSplitter();
+    expect(s.push('{"type":"te')).toEqual([]);
+    expect(s.push('xt","text":"a"}\n{"type":"text","text":"b"}\n{"ty')).toEqual(['{"type":"text","text":"a"}', '{"type":"text","text":"b"}']);
+    expect(s.push('pe":"end","end":{"kind":"done"}}')).toEqual([]);
+    expect(s.flush()).toEqual(['{"type":"end","end":{"kind":"done"}}']);
+    expect(s.flush()).toEqual([]);
+  });
+});
+
+describe("the words for each ending", () => {
+  it("a normal end shows nothing; each other end has its line; spend words are the spend module's", () => {
+    expect(endLine({ kind: "done" })).toBeNull();
+    expect(endLine({ kind: "cut_short" })).toBe(SPEND_WORDS.cutShort);
+    expect(endLine({ kind: "conversation_full" })).toBe(SPEND_WORDS.conversationFull);
+    expect(endLine({ kind: "failed", heldUsd: 0.4512 })).toBe("That reply failed. Up to $0.46 is held against today's limit.");
+    expect(endLine({ kind: "refused", reason: "day_cap" })).toBe(SPEND_WORDS.dayCap);
+    expect(endLine({ kind: "refused", reason: "month_guard" })).toBe(SPEND_WORDS.monthCap);
+    expect(endLine({ kind: "refused", reason: "quiz_open" })).toBe(SPEND_WORDS.quizOpen);
+    expect(endLine({ kind: "refused", reason: "something_new" })).toBe(CHAT_WORDS.refusedOther);
+    expect(endLine({ kind: "stopped" })).toBe(CHAT_WORDS.stopped);
+    expect(endLine({ kind: "tool_limit" })).toBe(endLine({ kind: "round_limit" }));
+    expect(endLine({ kind: "a_kind_from_later" })).toBe(CHAT_WORDS.refusedOther);
+    for (const kind of ["declined", "ended_early", "over_call_max", "unavailable", "out_of_time", "broken_history", "store_failed"]) {
+      expect(endLine({ kind })).toMatch(/\.$/);
+    }
+  });
+
+  it("a refused turn's line comes from its status and code; the archived line is the route's", () => {
+    expect(CHAT_WORDS.archived).toBe(ARCHIVED_LINE);
+    expect(refusalLine(409, "archived")).toBe(ARCHIVED_LINE);
+    expect(refusalLine(409, "quiz_open")).toBe(SPEND_WORDS.quizOpen);
+    expect(refusalLine(401, "signed_out")).toBe(CHAT_WORDS.signedOut);
+    expect(refusalLine(503, "off")).toBe(CHAT_WORDS.off);
+    expect(refusalLine(400, "bad_text")).toBe(CHAT_WORDS.badText);
+    expect(refusalLine(502, "store_failed")).toBe(CHAT_WORDS.notSaved);
+    expect(refusalLine(403, "origin")).toBe(CHAT_WORDS.notTaken);
+  });
+
+  it("times print in New York: the time alone today, else with the date", () => {
+    const now = new Date("2026-12-09T20:00:00Z");
+    expect(shownTime("2026-12-09T15:04:00Z", now)).toBe("10:04 AM");
+    expect(shownTime("2026-12-08T15:04:00Z", now)).toBe("Dec 8, 2026, 10:04 AM");
+    expect(shownTime("nonsense", now)).toBe("");
+  });
+});
+
+describe("the page's reads", () => {
+  const thread = (id: string, archived = false) => ({ id, title: `t ${id.slice(0, 4)}`, created_at: "2026-12-09T15:00:00Z", archived_at: archived ? "2026-12-09T16:00:00Z" : null });
+  const fake = (over: { quiz?: unknown; threads?: unknown; fail?: boolean } = {}) => ({
+    rpc: async (fn: string) => (fn === "chat_open_quiz" ? { data: over.quiz ?? { ok: true, open: false }, error: null } : { data: null, error: { message: "x" } }),
+    selectThreads: async () => (over.fail ? { data: null, error: { message: "down" } } : { data: over.threads ?? [thread(T)], error: null }),
+    selectThread: async (id: string) => ({ data: id === T ? thread(T, true) : null, error: null }),
+    selectMessages: async () => ({ data: [{ ...row(1, "context", null), thread_id: T, content: {} }, { ...row(2, "user", "Hi"), thread_id: T, content: null }], error: null }),
+    insertThread: async () => ({ data: null, error: null }),
+  });
+
+  it("the list, the conversation asked for (archived shows as such), and no context row", async () => {
+    const v = await readTutorView(fake(), { thread: T });
+    expect(v?.threads).toEqual([{ id: T, title: "t 1111", created_at: "2026-12-09T15:00:00Z", archived: false }]);
+    expect(v?.current).toMatchObject({ id: T, archived: true, messages: [{ who: "you", text: "Hi" }] });
+    expect(JSON.stringify(v)).not.toContain('"context"');
+  });
+
+  it("a thread that isn't the owner's, or isn't an id, says so; a day only for a new conversation, and only a real one", async () => {
+    expect(await readTutorView(fake(), { thread: "22222222-2222-4222-8222-222222222222" })).toMatchObject({ current: null, missing: true });
+    expect(await readTutorView(fake(), { thread: "../x" })).toMatchObject({ current: null, missing: true });
+    expect((await readTutorView(fake(), { day: "2024-12-03" }))?.day).toBe("2024-12-03");
+    expect((await readTutorView(fake(), { day: "2026-13-45" }))?.day).toBeNull();
+    expect((await readTutorView(fake(), { thread: T, day: "2024-12-03" }))?.day).toBeNull();
+  });
+
+  it("an open quiz names its conversation; a failed read is null, never half a page", async () => {
+    const q = await readTutorView(fake({ quiz: { ok: true, open: true, item: T, thread: T } }), {});
+    expect(q?.quizThread).toBe(T);
+    expect(await readTutorView(fake({ fail: true }), {})).toBeNull();
+    expect(await readTutorView(fake({ threads: [{ id: "x" }] }), {})).toBeNull();
+  });
+});
+
+describe("the conversation as first printed", () => {
+  const html = (p: Partial<Parameters<typeof TutorChat>[0]> = {}) =>
+    renderToStaticMarkup(<TutorChat threadId={null} messages={[]} archived={false} day={null} quizThread={null} {...p} />);
+
+  it("a new conversation: the invitation, three starter questions as buttons, a labelled composer and Send", () => {
+    const out = html();
+    expect(out.match(/class="tutor-starter"/g)).toHaveLength(3);
+    expect(out).toContain('<label for="tutor-text" class="tutor-composer__label">Ask about the markets or a day</label>');
+    expect(out).toContain('<textarea id="tutor-text"');
+    expect(out).toContain('maxLength="8000"');
+    expect(out).toMatch(/<button type="submit"[^>]*disabled=""[^>]*>Send<\/button>/);
+    expect(out).toContain('role="status" aria-live="polite"');
+  });
+
+  it("messages print as articles: the owner's words as text, the tutor's through the renderer", () => {
+    const out = html({
+      threadId: T,
+      messages: [
+        { id: "a", who: "you", text: "<b>bold?</b>", at: "2026-12-09T15:00:00Z" },
+        { id: "b", who: "tutor", text: "See [[day:2024-12-03]].\n\nIn general: rates.", at: "2026-12-09T15:01:00Z" },
+      ],
+    });
+    expect(out).toContain('<article class="tutor-msg tutor-msg--you" aria-label="You">');
+    expect(out).toContain("&lt;b&gt;bold?&lt;/b&gt;");
+    expect(out).toContain('<a href="/days/2024-12-03">Dec 3, 2024</a>');
+    expect(out).toContain("General mechanism, not a finding about this day");
+    expect(out).not.toContain("tutor-starter");
+  });
+
+  it("an archived conversation is read-only: no composer, the archived line and a way to start a new one", () => {
+    const out = html({ threadId: T, archived: true, messages: [{ id: "a", who: "you", text: "Hi", at: "2026-12-09T15:00:00Z" }] });
+    expect(out).not.toContain("<textarea");
+    expect(out).toContain(ARCHIVED_LINE);
+    expect(out).toContain('<a href="/tutor">Start a new conversation</a>');
+  });
+
+  it("while a quiz is open, no composer anywhere: the line, and elsewhere a link to the quiz", () => {
+    const Q = "33333333-3333-4333-8333-333333333333";
+    const elsewhere = html({ quizThread: Q });
+    expect(elsewhere).not.toContain("<textarea");
+    expect(elsewhere).toContain(SPEND_WORDS.quizOpen);
+    expect(elsewhere).toContain(`<a href="/tutor?thread=${Q}">Go to the quiz</a>`);
+    expect(elsewhere).not.toContain("tutor-starter");
+    const here = html({ threadId: Q, quizThread: Q });
+    expect(here).not.toContain("<textarea");
+    expect(here).not.toContain("Go to the quiz");
+  });
+
+  it("a new conversation about a day says so, with the day's link", () => {
+    expect(html({ day: "2024-12-03" })).toContain('This conversation is about <a href="/days/2024-12-03">Dec 3, 2024</a>.');
+    expect(html({ threadId: T, day: "2024-12-03" })).not.toContain("tutor-about");
+  });
+});

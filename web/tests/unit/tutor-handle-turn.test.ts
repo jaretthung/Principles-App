@@ -72,6 +72,9 @@ class FakeSupabase implements TutorClient {
   async selectThread(id: string) {
     return { data: this.threads.get(id) ?? null, error: null };
   }
+  async selectThreads() {
+    return { data: [...this.threads.values()].sort((a, b) => b.created_at.localeCompare(a.created_at)), error: null };
+  }
   async selectMessages(thread: string) {
     return { data: this.messages.filter((m) => m.thread_id === thread).sort((a, b) => a.seq - b.seq), error: null };
   }

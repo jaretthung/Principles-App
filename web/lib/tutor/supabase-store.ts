@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { MEMORY_COLUMNS, MESSAGE_COLUMNS, RECALL_MAX, THREAD_COLUMNS } from "./db";
+import { MEMORY_COLUMNS, MESSAGE_COLUMNS, RECALL_MAX, THREAD_COLUMNS, THREAD_LIST_MAX } from "./db";
 import type { TutorClient } from "./handle-turn";
 
 /**
@@ -13,6 +13,7 @@ export function supabaseStore(sb: SupabaseClient): TutorClient {
     rpc: (fn: string, args?: Record<string, unknown>) => sb.rpc(fn, args),
     insertThread: (title) => sb.from("chat_threads").insert({ title }).select(THREAD_COLUMNS).single(),
     selectThread: (id) => sb.from("chat_threads").select(THREAD_COLUMNS).eq("id", id).maybeSingle(),
+    selectThreads: () => sb.from("chat_threads").select(THREAD_COLUMNS).order("created_at", { ascending: false }).limit(THREAD_LIST_MAX),
     selectMessages: (thread) => sb.from("chat_messages").select(MESSAGE_COLUMNS).eq("thread_id", thread).order("seq", { ascending: true }),
     selectMemories: (kind) => {
       const q = sb.from("chat_memories").select(MEMORY_COLUMNS).eq("status", "active");

@@ -172,11 +172,15 @@ export interface TableClient {
   selectThread(id: string): Rows;
   /** select MESSAGE_COLUMNS from chat_messages where thread_id = $1 order by seq */
   selectMessages(thread: string): Rows;
+  /** select THREAD_COLUMNS from chat_threads order by created_at desc limit THREAD_LIST_MAX */
+  selectThreads(): Rows;
 }
 
 export const THREAD_COLUMNS = "id,title,created_at,archived_at";
 export const MESSAGE_COLUMNS = "id,thread_id,seq,role,text,content,marks,marked_at,created_at";
 export const TITLE_MAX_CHARS = 200;
+/** The conversation list shows the newest this many. */
+export const THREAD_LIST_MAX = 50;
 
 const threadShape = z.object({ id: uuid, title: z.string(), created_at: ts, archived_at: ts.nullable() });
 const messageShape = z.object({
@@ -186,6 +190,7 @@ const messageShape = z.object({
   role: z.enum(["user", "assistant", "tool", "context"]),
   text: z.string().nullable(),
   content: z.union([z.array(z.unknown()), z.record(z.string(), z.unknown())]).nullable(),
+  created_at: ts,
 });
 
 async function rows(fn: string, p: PromiseLike<{ data: unknown; error: unknown }>): Promise<unknown> {
@@ -219,6 +224,15 @@ export async function readThread(db: TableClient, id: string): Promise<ThreadRea
     .safeParse(await rows("chat_messages.select", db.selectMessages(id)));
   if (!m.success || m.data.some((r) => r.thread_id !== id)) throw new TutorDbError("chat_messages.select", "shape");
   return { thread: t.data, rows: m.data };
+}
+
+export type ThreadRow = z.infer<typeof threadShape>;
+
+/** The owner's conversations, newest first. */
+export async function listThreads(db: TableClient): Promise<ThreadRow[]> {
+  const t = z.array(threadShape).max(THREAD_LIST_MAX).safeParse(await rows("chat_threads.list", db.selectThreads()));
+  if (!t.success) throw new TutorDbError("chat_threads.list", "shape");
+  return t.data;
 }
 
 /**

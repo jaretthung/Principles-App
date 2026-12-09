@@ -1,0 +1,56 @@
+import "server-only";
+/**
+ * What /tutor reads for the owner, once per page view, through the owner's cookie client: the conversation list, the
+ * conversation asked for, and whether a quiz is open. Named columns only (THREAD_COLUMNS, MESSAGE_COLUMNS). Tool and
+ * context rows are read with the thread but never leave the server: only shownMessages' text does.
+ */
+import { isRealDate } from "./handle-turn";
+import { shownMessages, type ShownMessage } from "./chat-view";
+import { listThreads, openQuiz, readThread, TutorDbError, type RpcClient, type TableClient } from "./db";
+
+export interface ThreadItem {
+  id: string;
+  title: string;
+  created_at: string;
+  archived: boolean;
+}
+
+export interface TutorView {
+  threads: ThreadItem[];
+  /** The conversation asked for; null for a new one. */
+  current: { id: string; title: string; archived: boolean; messages: ShownMessage[] } | null;
+  /** A thread id was asked for that isn't one of the owner's. */
+  missing: boolean;
+  /** A new conversation about this day (?day=), when the date is real. */
+  day: string | null;
+  /** The open quiz's conversation, while one waits for an answer or a skip. */
+  quizThread: string | null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The page's reads, or null when the app couldn't read them (the page says so; nothing is half shown). */
+export async function readTutorView(
+  db: RpcClient & TableClient,
+  ask: { thread?: string | null; day?: string | null },
+): Promise<TutorView | null> {
+  try {
+    const [list, quiz] = await Promise.all([listThreads(db), openQuiz(db)]);
+    const threads = list.map((t) => ({ id: t.id, title: t.title, created_at: t.created_at, archived: t.archived_at !== null }));
+    const quizThread = quiz.ok && quiz.open ? (quiz.thread ?? null) : null;
+    const wanted = ask.thread && UUID.test(ask.thread) ? ask.thread : null;
+    let current: TutorView["current"] = null;
+    let missing = Boolean(ask.thread) && wanted === null;
+    if (wanted) {
+      const t = await readThread(db, wanted);
+      if (t) {
+        current = { id: t.thread.id, title: t.thread.title, archived: t.thread.archived_at !== null, messages: shownMessages(t.rows) };
+      } else missing = true;
+    }
+    const day = current === null && ask.day && isRealDate(ask.day) ? ask.day : null;
+    return { threads, current, missing, day, quizThread };
+  } catch (e) {
+    if (e instanceof TutorDbError) return null;
+    throw e;
+  }
+}

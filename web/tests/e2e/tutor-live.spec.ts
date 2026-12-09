@@ -1,0 +1,161 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { A11Y_TAGS } from "./a11y";
+
+// The tutor in live mode, on 3120, against the stand-in for Supabase with the chat tables (54402) and the fake
+// Anthropic API (54401): no real model, no key. One shared conversation store, so the tests run in order and each
+// starts from an empty one.
+test.describe.configure({ mode: "serial" });
+
+const MOCK = "http://127.0.0.1:54402";
+const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+
+async function expectNoA11yViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+async function signIn(page: Page, from: string) {
+  await page.goto(from);
+  await page.getByLabel("Email address").fill("owner@example.com");
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await page.getByLabel("Six-digit code").fill("246810");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("tutor")).toHaveAttribute("data-state", "ready");
+}
+
+async function seed(page: Page, name: "archived" | "quiz"): Promise<string> {
+  const r = await page.request.post(`${MOCK}/mock/tutor-seed?name=${name}`);
+  return ((await r.json()) as { thread: string }).thread;
+}
+
+const status = (page: Page) => page.getByRole("status");
+const composer = (page: Page) => page.getByLabel("Ask about the markets or a day");
+
+test.beforeEach(async ({ page }) => {
+  await page.request.post(`${MOCK}/mock/tutor-reset`);
+});
+
+test("a new conversation: a starter fills the box, the answer streams in, and the conversation is stored and listed", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await expect(page.getByRole("heading", { level: 2, name: "Conversations" })).toBeVisible();
+  await expect(page.getByText("None yet.")).toBeVisible();
+  const starters = page.locator(".tutor-starter");
+  await expect(starters).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
+  await expectNoA11yViolations(page);
+
+  // A starter only fills the box; nothing is sent until the owner sends it.
+  await starters.first().click();
+  await expect(composer(page)).toBeFocused();
+  await expect(composer(page)).toHaveValue(/^What moved markets on the latest day/);
+  const asked = await page.request.get("http://127.0.0.1:54401/__requests");
+  const before = ((await asked.json()) as unknown[]).length;
+
+  // Enter adds a line; Ctrl+Enter sends.
+  await composer(page).fill("What moved on the latest day?");
+  await composer(page).press("Enter");
+  await expect(composer(page)).toHaveValue("What moved on the latest day?\n");
+  await composer(page).fill("What moved on the latest day? [[fake:stall=1500]]");
+  await composer(page).press("Control+Enter");
+
+  // While it streams: the owner's words, the start of the answer, Stop, and the live region's one line.
+  await expect(page.getByRole("article", { name: "You" })).toContainText("What moved on the latest day?");
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  await expect(status(page)).toHaveText("Tutor is answering…");
+  await expect(page.getByRole("article", { name: "Tutor" })).toContainText("Fake");
+  await expect(composer(page)).toHaveValue("");
+
+  // Done: the stored answer, the conversation's own address, and its entry in the list.
+  await expect(status(page)).toHaveText("Answer ready");
+  await expect(page.getByRole("article", { name: "Tutor" })).toHaveText(/Fake answer\./);
+  await expect(page).toHaveURL(/\/tutor\?thread=[0-9a-f-]{36}$/);
+  const entry = page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /What moved on the latest day/ });
+  await expect(entry).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+  const after = ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
+  expect(after).toBeGreaterThan(before);
+
+  // The record is the server's: a reload shows the same conversation, with no tool or context rows.
+  await page.reload();
+  await expect(page.getByRole("article")).toHaveCount(2);
+  await expect(page.getByRole("article", { name: "Tutor" })).toHaveText(/Fake answer\./);
+  await expectNoA11yViolations(page);
+
+  // The next message goes into the same conversation.
+  await composer(page).fill("And why?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("article")).toHaveCount(4);
+  await expect(page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /What moved/ })).toHaveCount(1);
+});
+
+test("Stop: the answer stops showing, the page says so, and the box is ready again", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await composer(page).fill("Tell me slowly [[fake:stall=4000]]");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByTestId("tutor-note")).toHaveText("Stopped.");
+  await expect(status(page)).toHaveText("Stopped");
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+});
+
+test("a save the owner asked for shows as a card under the answer", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const words = "I think gold rises when real yields fall";
+  await composer(page).fill(`Remember this: ${words}. [[fake:call=remember:${b64({ kind: "view", text: words })}]]`);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("list", { name: "Saved this turn" })).toHaveText(`Saved as a view: ${words}`);
+  await expect(status(page)).toHaveText("Answer ready");
+  // The card stays when the new conversation gets its address.
+  await expect(page).toHaveURL(/thread=/);
+  await expect(page.getByRole("list", { name: "Saved this turn" })).toBeVisible();
+});
+
+test("an archived conversation is read-only and says how to go on", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const id = await seed(page, "archived");
+  await page.goto(`/tutor?thread=${id}`);
+  await expect(page.getByRole("article", { name: "Tutor" }).getByRole("link", { name: "Dec 3, 2024" })).toHaveAttribute("href", "/days/2024-12-03");
+  await expect(composer(page)).toHaveCount(0);
+  await expect(page.getByTestId("tutor-archived")).toContainText("This conversation is archived. Start a new one.");
+  await expect(page.getByRole("navigation", { name: "Conversations" }).getByText("Archived")).toBeVisible();
+  await page.getByTestId("tutor-archived").getByRole("link", { name: "Start a new conversation" }).click();
+  await expect(composer(page)).toBeVisible();
+});
+
+test("while a quiz is open, chat is closed everywhere, with a way to the quiz", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await seed(page, "quiz");
+  await page.goto("/tutor");
+  await expect(composer(page)).toHaveCount(0);
+  await expect(page.locator(".tutor-starter")).toHaveCount(0);
+  const lock = page.getByTestId("tutor-quiz-lock");
+  await expect(lock).toContainText("Answer or skip the open quiz first.");
+  await lock.getByRole("link", { name: "Go to the quiz" }).click();
+  await expect(page.getByRole("article", { name: "Tutor" })).toContainText("What moved long Treasuries on 2024-12-03");
+  await expect(composer(page)).toHaveCount(0);
+  await expectNoA11yViolations(page);
+});
+
+test("a conversation about a day says which; an unknown conversation says it isn't here", async ({ page }) => {
+  await signIn(page, "/tutor?day=2024-12-03");
+  await expect(page.getByTestId("tutor-about")).toHaveText("This conversation is about Dec 3, 2024.");
+  await page.goto("/tutor?thread=22222222-2222-4222-8222-222222222222");
+  await expect(page.getByTestId("tutor-missing")).toHaveText("That conversation isn’t here. Start a new one.");
+});
+
+test("at 320 pixels and in the dark scheme: no sideways scroll, and axe is clean", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await composer(page).fill("A long question about how a hotter inflation print reaches the two-year Treasury yield and the dollar index");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(status(page)).toHaveText("Answer ready");
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 320, height: 720 });
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    expect(wide).toBe(false);
+    await expectNoA11yViolations(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expectNoA11yViolations(page);
+  }
+});

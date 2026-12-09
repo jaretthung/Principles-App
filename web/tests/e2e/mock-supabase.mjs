@@ -168,6 +168,8 @@ const readsOf = (t) => morningReads.get(t) ?? morningReads.set(t, { morning_brie
 const countRead = (t, table) => { readsOf(t)[table] += 1; };
 
 const BOARDS = process.env.MOCK_BOARDS === "1";
+// With MOCK_TUTOR=1 (the stand-in on 54402, for the live tutor server on 3120): the tutor's tables and functions.
+const TUTOR = process.env.MOCK_TUTOR === "1" ? (await import("./mock-supabase-tutor.mjs")).tutorRoute : null;
 const fixtureFile = (f) => JSON.parse(readFileSync(new URL(`../../fixtures/${f}`, import.meta.url), "utf8"));
 const libraryFixture = BOARDS ? fixtureFile("library.json") : null;
 const boardTables = BOARDS ? { library_board: libraryFixture.library_board, industry_board: fixtureFile("industries.json").industry_board } : {};
@@ -256,6 +258,7 @@ createServer(async (req, res) => {
   const path = url.pathname;
 
   if (path === "/health") return send(res, 200, { ok: true });
+  if (TUTOR && (await TUTOR(req, res, url, { caller, owner: user, send, body }))) return;
 
   if (req.method === "GET" && path === "/mock/reads") return send(res, 200, allReads.get(bearer(req)) ?? []);
   if (req.method === "POST" && path === "/mock/read-delay") {

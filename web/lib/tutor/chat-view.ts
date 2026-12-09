@@ -1,0 +1,211 @@
+/**
+ * What the tutor page shows, as pure functions the page and the browser share. No database, no model, no server
+ * module: it is bundled into the page.
+ *
+ * - Stored rows to messages: the owner's rows are "You"; each run of assistant rows between two owner rows is one
+ *   "Tutor" message (a turn can take several requests). Tool and context rows are never shown.
+ * - The turn route's NDJSON stream, line by line.
+ * - The one line each way a turn ends, or is refused before it starts, shows. Only codes and kinds are read, never a
+ *   stored reason's words.
+ */
+import { SPEND_WORDS } from "./spend";
+
+export interface StoredRow {
+  id: string;
+  seq: number;
+  role: "user" | "assistant" | "tool" | "context";
+  text: string | null;
+  created_at: string;
+}
+
+export interface ShownMessage {
+  /** The first row's id: stable across reloads. */
+  id: string;
+  who: "you" | "tutor";
+  text: string;
+  at: string;
+}
+
+export function shownMessages(rows: readonly StoredRow[]): ShownMessage[] {
+  const out: ShownMessage[] = [];
+  let tutor: ShownMessage | null = null;
+  for (const r of [...rows].sort((a, b) => a.seq - b.seq)) {
+    if (r.role === "user") {
+      tutor = null;
+      if (r.text) out.push({ id: r.id, who: "you", text: r.text, at: r.created_at });
+    } else if (r.role === "assistant" && r.text && r.text.trim()) {
+      if (tutor) tutor.text = `${tutor.text}\n\n${r.text}`;
+      else out.push((tutor = { id: r.id, who: "tutor", text: r.text, at: r.created_at }));
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The stream.
+
+export type TurnEndKind =
+  | "done"
+  | "cut_short"
+  | "declined"
+  | "ended_early"
+  | "stopped"
+  | "conversation_full"
+  | "over_call_max"
+  | "refused"
+  | "failed"
+  | "unavailable"
+  | "out_of_time"
+  | "tool_limit"
+  | "round_limit"
+  | "broken_history"
+  | "store_failed";
+
+export type StreamEnd = { kind: TurnEndKind | string; reason?: string; heldUsd?: number };
+export type StreamLine =
+  | { type: "thread"; thread: string }
+  | { type: "text"; text: string }
+  | { type: "saved"; memory: { id: string; kind: string; text: string } }
+  | { type: "end"; end: StreamEnd };
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** One stream line, or null for anything not in the route's four shapes. */
+export function readLine(raw: string): StreamLine | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isObj(v)) return null;
+  if (v.type === "thread" && typeof v.thread === "string") return { type: "thread", thread: v.thread };
+  if (v.type === "text" && typeof v.text === "string") return { type: "text", text: v.text };
+  if (v.type === "saved" && isObj(v.memory)) {
+    const m = v.memory;
+    if (typeof m.id === "string" && typeof m.kind === "string" && typeof m.text === "string") {
+      return { type: "saved", memory: { id: m.id, kind: m.kind, text: m.text } };
+    }
+    return null;
+  }
+  if (v.type === "end" && isObj(v.end) && typeof v.end.kind === "string") {
+    const e = v.end;
+    return {
+      type: "end",
+      end: {
+        kind: e.kind as string,
+        ...(typeof e.reason === "string" ? { reason: e.reason } : {}),
+        ...(typeof e.heldUsd === "number" && Number.isFinite(e.heldUsd) ? { heldUsd: e.heldUsd } : {}),
+      },
+    };
+  }
+  return null;
+}
+
+/** Splits a byte stream's text into whole lines; the last, unfinished line waits for the next chunk. */
+export class LineSplitter {
+  private rest = "";
+  push(chunk: string): string[] {
+    const parts = (this.rest + chunk).split("\n");
+    this.rest = parts.pop() ?? "";
+    return parts.filter((p) => p.trim() !== "");
+  }
+  /** What is left when the stream closes. */
+  flush(): string[] {
+    const r = this.rest;
+    this.rest = "";
+    return r.trim() ? [r] : [];
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Words.
+
+export const CHAT_WORDS = {
+  answering: "Tutor is answering…",
+  ready: "Answer ready",
+  stopped: "Stopped.",
+  declined: "The tutor declined to answer that.",
+  endedEarly: "The answer ended early. Ask again to carry on.",
+  overCallMax: "Not sent: this answer could cost more than one answer is allowed to.",
+  refusedOther: "The tutor couldn't start that answer. Try again later.",
+  unavailable: "The tutor is unavailable just now. Try again in a minute.",
+  outOfTime: "The answer ran out of time. Ask again to carry on.",
+  stepLimit: "The tutor reached its limit of steps for one answer. Try a narrower question.",
+  brokenHistory: "This conversation can't be continued. Start a new one.",
+  storeFailed: "This answer couldn't be saved.",
+  // Refusals before a turn starts.
+  signedOut: "You're signed out. Sign in again, then send your message.",
+  badText: "A message can be 1 to 8,000 characters.",
+  notSaved: "The app couldn't save your message. Try again.",
+  notTaken: "The tutor couldn't take that message. Try again.",
+  off: "The tutor is off.",
+  archived: "This conversation is archived. Start a new one.",
+  lost: "The connection dropped before the answer finished. Reload to see what was saved.",
+} as const;
+
+/** The line a finished turn shows under the answer, or null when it ended normally. */
+export function endLine(end: StreamEnd): string | null {
+  switch (end.kind) {
+    case "done":
+      return null;
+    case "cut_short":
+      return SPEND_WORDS.cutShort;
+    case "declined":
+      return CHAT_WORDS.declined;
+    case "ended_early":
+      return CHAT_WORDS.endedEarly;
+    case "stopped":
+      return CHAT_WORDS.stopped;
+    case "conversation_full":
+      return SPEND_WORDS.conversationFull;
+    case "over_call_max":
+      return CHAT_WORDS.overCallMax;
+    case "refused":
+      return refusedLine(end.reason);
+    case "failed":
+      return SPEND_WORDS.failed(end.heldUsd ?? 0);
+    case "unavailable":
+      return CHAT_WORDS.unavailable;
+    case "out_of_time":
+      return CHAT_WORDS.outOfTime;
+    case "tool_limit":
+    case "round_limit":
+      return CHAT_WORDS.stepLimit;
+    case "broken_history":
+      return CHAT_WORDS.brokenHistory;
+    case "store_failed":
+      return CHAT_WORDS.storeFailed;
+    default:
+      return CHAT_WORDS.refusedOther;
+  }
+}
+
+function refusedLine(reason: string | undefined): string {
+  if (reason === "day_cap") return SPEND_WORDS.dayCap;
+  if (reason === "month_cap" || reason === "month_guard") return SPEND_WORDS.monthCap;
+  if (reason === "quiz_open") return SPEND_WORDS.quizOpen;
+  return CHAT_WORDS.refusedOther;
+}
+
+/** The line a turn the route refused before streaming shows, from its status and reason code. */
+export function refusalLine(status: number, reason: string | null): string {
+  if (status === 401) return CHAT_WORDS.signedOut;
+  if (status === 409 && reason === "archived") return CHAT_WORDS.archived;
+  if (status === 409 && reason === "quiz_open") return SPEND_WORDS.quizOpen;
+  if (status === 503) return CHAT_WORDS.off;
+  if (status === 400 && reason === "bad_text") return CHAT_WORDS.badText;
+  if (status === 413) return CHAT_WORDS.badText;
+  if (status === 502) return CHAT_WORDS.notSaved;
+  return CHAT_WORDS.notTaken;
+}
+
+/** A row's time as the page prints it: the time alone today, else the date and time, New York. */
+export function shownTime(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const tz = "America/New_York";
+  const day = (x: Date) => x.toLocaleDateString("en-US", { timeZone: tz, year: "numeric", month: "short", day: "numeric" });
+  const time = d.toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" });
+  return day(d) === day(now) ? time : `${day(d)}, ${time}`;
+}
