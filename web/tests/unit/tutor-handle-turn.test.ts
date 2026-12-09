@@ -143,6 +143,7 @@ describe("POST /tutor/api/turn", () => {
     expect(fake.requests).toHaveLength(0);
     expect(sb.messages).toHaveLength(0);
     expect(sb.calls).not.toContain("chat_reserve");
+    expect(sb.threads.size).toBe(0);
   });
 
   it("refuses by where, shape, body and owner, before any spend", async () => {
@@ -195,10 +196,14 @@ describe("POST /tutor/api/turn", () => {
     expect((await handleTurn(post({ thread: randomUUID(), text: "Hi" }), deps)).status).toBe(404);
     const id = randomUUID();
     sb.threads.set(id, { id, title: "old", created_at: "2026-12-01T00:00:00Z", archived_at: "2026-12-02T00:00:00Z" });
+    sb.calls.length = 0;
     const res = await handleTurn(post({ thread: id, text: "Hi" }), deps);
-    expect([res.status, await res.json()]).toEqual([409, { ok: false, reason: "archived" }]);
+    expect([res.status, await res.json()]).toEqual([409, { ok: false, reason: "archived", message: "This conversation is archived. Start a new one." }]);
     expect(sb.messages).toHaveLength(0);
     expect(fake.requests).toHaveLength(0);
+    // Read before the quiz check: no quiz call, no reserve, no append, no thread.
+    expect(sb.calls).toEqual(["my_access", "chat_limits"]);
+    expect(sb.threads.size).toBe(1);
   });
 
   it("a database failure before the stream is a 502, never a model request", async () => {

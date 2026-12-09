@@ -8,8 +8,10 @@ import "server-only";
  *   3. the body: {thread?: uuid, text: 1–8,000 characters after trimming, day?: YYYY-MM-DD}
  *   4. the owner: getUser, not anonymous (401), my_access() = 'owner' (403)
  *   5. on: CHAT not off, a key, and chat_limits().model = the tutor's priced model (503 off)
- *   6. no open quiz: chat_open_quiz() → 409 quiz_open, before any model request (planner 15:29Z, ruling 3)
- *   7. the thread: the owner's and not archived (404 / 409), or a new one with its context row
+ *   6. a thread asked for: the owner's (404) and not archived (409 "This conversation is archived. Start a new one."),
+ *      read before the quiz check, with no reserve and no append (planner 15:36Z)
+ *   7. no open quiz: chat_open_quiz() → 409 quiz_open, before any model request (planner 15:29Z, ruling 3); then, for
+ *      a new thread, the thread and its context row
  *   8. the owner's words stored, then runTurn, streamed
  *
  * Stream lines: {"type":"thread","thread":id}, then {"type":"text","text":delta}…, then {"type":"end","end":TurnEnd}.
@@ -29,6 +31,7 @@ type Env = Readonly<Record<string, string | undefined>>;
 export type TutorClient = RpcClient & TableClient & OwnerClient;
 
 export const USER_TEXT_MAX_CHARS = 8_000;
+export const ARCHIVED_LINE = "This conversation is archived. Start a new one.";
 
 export interface HandleDeps {
   env: Env;
@@ -113,21 +116,24 @@ export async function handleTurn(req: Request, deps: HandleDeps): Promise<Respon
       return refuse(503, "off");
     }
 
-    // 6.
+    // 6. A thread asked for: the owner's, and not archived (planner 15:36Z), read before any quiz check or write.
+    let thread: string | null = null;
+    let rows: StoredMessage[] = [];
+    if (parsed.data.thread) {
+      const t = await readThread(sb, parsed.data.thread);
+      if (!t) return refuse(404, "unknown_thread");
+      if (t.thread.archived_at !== null) return refuse(409, "archived", { message: ARCHIVED_LINE });
+      thread = t.thread.id;
+      rows = t.rows.map(({ seq, role, text, content }) => ({ seq, role, text, content }));
+    }
+
+    // 7. No open quiz.
     const quiz = await openQuiz(sb);
     if (!quiz.ok) return refuse(503, "off");
     if (quiz.open) return refuse(409, "quiz_open");
 
-    // 7.
-    let thread: string;
-    let rows: StoredMessage[];
-    if (parsed.data.thread) {
-      const t = await readThread(sb, parsed.data.thread);
-      if (!t) return refuse(404, "unknown_thread");
-      if (t.thread.archived_at !== null) return refuse(409, "archived");
-      thread = t.thread.id;
-      rows = t.rows.map(({ seq, role, text, content }) => ({ seq, role, text, content }));
-    } else {
+    // A new thread and its context row, only now that nothing refuses the turn.
+    if (thread === null) {
       let ctx;
       try {
         ctx = contextContent({ today: etToday(startedAt), day });
@@ -139,9 +145,10 @@ export async function handleTurn(req: Request, deps: HandleDeps): Promise<Respon
       if (!c.ok) return refuse(409, c.reason);
       rows = [{ seq: c.seq, role: "context", text: null, content: { ...ctx } }];
     }
+    const threadId: string = thread;
 
     // 8.
-    const u = await db.append(thread, "user", text, null);
+    const u = await db.append(threadId, "user", text, null);
     if (!u.ok) return refuse(409, u.reason);
     rows.push({ seq: u.seq, role: "user", text, content: null });
 
@@ -157,7 +164,7 @@ export async function handleTurn(req: Request, deps: HandleDeps): Promise<Respon
             open = false;
           }
         };
-        send({ type: "thread", thread });
+        send({ type: "thread", thread: threadId });
         const turnDeps: TurnDeps = {
           db,
           client: model.client,
@@ -172,7 +179,7 @@ export async function handleTurn(req: Request, deps: HandleDeps): Promise<Respon
           onText: (delta) => send({ type: "text", text: delta }),
           log,
         };
-        const result = await runTurn(turnDeps, { thread, rows, startedAt });
+        const result = await runTurn(turnDeps, { thread: threadId, rows, startedAt });
         send({ type: "end", end: result.end });
         if (open) {
           try {
