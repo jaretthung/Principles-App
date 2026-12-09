@@ -22,6 +22,8 @@ class FakeDb implements TutorDb {
   appended: { role: AppendRole; text: string | null; content: unknown }[] = [];
   refuseReserve: Refusal | null = null;
   refuseSettle: Refusal | null = null;
+  refuseRelease: Refusal | null = null;
+  failRelease = false;
   failAppend = false;
   onReserve: () => void = () => {};
   constructor(private seq: number) {}
@@ -46,6 +48,8 @@ class FakeDb implements TutorDb {
   }
   async release(id: string, s: { model: string; round: number }) {
     this.calls.push("release");
+    if (this.failRelease) throw new Error("network");
+    if (this.refuseRelease) return this.refuseRelease;
     Object.assign(this.ledger.get(id)!, { state: "released", cost: 0, round: s.round });
     return { ok: true as const, kind: "released" as const, over_estimate: false };
   }
@@ -357,6 +361,29 @@ describe("one owner turn, against the fake endpoint", () => {
     expect(db.calls).toEqual(["reserve", "settle", "append:assistant", "append:tool"]);
   });
 
+  it("no time left before round 2 is sent: round 1 stays settled, round 2 is released at round 2, one request, the turn ends", async () => {
+    let clock = Date.now();
+    const startedAt = clock;
+    const { db, tools, logged, run } = setup("Read. [[fake:tool=read_day]]", { now: () => clock });
+    // Round 2 starts inside 40 seconds, so its count and reserve run; the clock reaches the deadline as it reserves.
+    let reserves = 0;
+    db.onReserve = () => {
+      if (++reserves === 2) clock = startedAt + LIMITS.deadlineMs;
+    };
+    const r = await run(startedAt);
+    expect(r.end).toEqual({ kind: "unavailable" });
+    expect(r.assistantMessages).toHaveLength(1);
+    expect(tools).toEqual(["read_day"]);
+    expect(db.calls).toEqual(["reserve", "settle", "append:assistant", "append:tool", "reserve", "release"]);
+    const [one, two] = db.reservations;
+    expect(one).toMatchObject({ state: "settled", round: 1 });
+    expect(one!.cost).toBeGreaterThan(0);
+    expect(two).toMatchObject({ state: "released", cost: 0, round: 2 });
+    expect(messageRequests()).toHaveLength(1);
+    expect(countRequests()).toHaveLength(2);
+    expect(logged.filter((e) => e === "deadline_before_send")).toHaveLength(1);
+  });
+
   it("a refused settle stops the turn and stores nothing", async () => {
     const { db, run } = setup("Hi.");
     db.refuseSettle = { ok: false, reason: "model_not_priced", resetsAt: null };
@@ -492,6 +519,28 @@ describe("sendAndSettle and the deadline (planner 18:36Z 12-09)", () => {
       expect(db.reservations[0], String(ms)).toMatchObject({ state: "released", cost: 0, round: 1 });
       expect(fake.requests, String(ms)).toHaveLength(0);
       expect(logged, String(ms)).toEqual(["deadline_before_send"]);
+    }
+  });
+
+  it("no time left, and the release is refused or fails: logged, still unavailable, the reservation left open at its estimate", async () => {
+    for (const how of ["refused", "throws"] as const) {
+      fake.reset();
+      const db = new FakeDb(0);
+      const logged: string[] = [];
+      const r = await db.reserve(THREAD, 0.1);
+      if (!r.ok) throw new Error("reserve");
+      if (how === "refused") db.refuseRelease = { ok: false, reason: "not_open", resetsAt: null };
+      else db.failRelease = true;
+      const sent = await sendAndSettle({
+        db, client: m.client, price: m.price,
+        params: { model: m.model, max_tokens: 100, messages: [{ role: "user", content: "Hi." }] },
+        reservation: r.reservation, estimateUsd: 0.1, remainingMs: 0, round: 1, log: (e) => logged.push(e),
+      });
+      expect(sent, how).toEqual({ kind: "unavailable" });
+      expect(db.calls, how).toEqual(["reserve", "release"]);
+      expect(db.reservations[0], how).toEqual({ estimate: 0.1, state: "open" });
+      expect(fake.requests, how).toHaveLength(0);
+      expect(logged, how).toEqual(["deadline_before_send", how === "refused" ? "release_refused:not_open" : "release_failed"]);
     }
   });
 
