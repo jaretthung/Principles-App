@@ -365,7 +365,45 @@ export interface QuizClient {
   selectDueViews(today: string): Rows;
 }
 
-export const DUE_VIEWS_MAX = 10;
+/** The picker's reads of view quizzes' history (planner 18:00Z 12-09), used by the start route only. */
+export interface ViewHistoryClient {
+  /** select VIEW_ITEM_COLUMNS from quiz_items where subject_kind = 'view' limit ASKED_MAX */
+  selectViewItems(): Rows;
+  /** select id,quiz_item_id from quiz_answers where quiz_item_id in ($1) */
+  selectAnswerIds(items: readonly string[]): Rows;
+  /** select answer_id from quiz_grades where answer_id in ($1) */
+  selectGradedAnswers(answers: readonly string[]): Rows;
+}
+
+/**
+ * Views stay due once their check-by date has passed (a kept view is asked again after VIEW_RECHECK_DAYS), so the
+ * picker reads enough of them that recently asked ones can't hide the rest.
+ */
+export const DUE_VIEWS_MAX = 100;
+export const VIEW_ITEM_COLUMNS = "id,subject_key,asked_at,skipped_at";
+
+const viewItemShape = z.object({ id: uuid, subject_key: z.string().min(1).max(200), asked_at: ts, skipped_at: ts.nullable() });
+export type ViewItemRow = z.infer<typeof viewItemShape>;
+
+/** Every view quiz item, asked, answered, graded or skipped: the picker's history of views. */
+export async function viewItems(db: ViewHistoryClient): Promise<ViewItemRow[]> {
+  const r = z.array(viewItemShape).max(ASKED_MAX).safeParse(await rows("quiz_items.views", db.selectViewItems()));
+  if (!r.success) throw new TutorDbError("quiz_items.views", "shape");
+  return r.data;
+}
+
+/** Of these items, the ones graded: an answer, and a grade for it. Two reads, none when there are no items. */
+export async function gradedItems(db: ViewHistoryClient, items: readonly string[]): Promise<Set<string>> {
+  if (!items.length) return new Set();
+  const a = z.array(z.object({ id: uuid, quiz_item_id: uuid })).max(items.length).safeParse(await rows("quiz_answers.ids", db.selectAnswerIds(items)));
+  if (!a.success || a.data.some((x) => !items.includes(x.quiz_item_id))) throw new TutorDbError("quiz_answers.ids", "shape");
+  if (!a.data.length) return new Set();
+  const answers = a.data.map((x) => x.id);
+  const g = z.array(z.object({ answer_id: uuid })).max(answers.length).safeParse(await rows("quiz_grades.ids", db.selectGradedAnswers(answers)));
+  if (!g.success || g.data.some((x) => !answers.includes(x.answer_id))) throw new TutorDbError("quiz_grades.ids", "shape");
+  const graded = new Set(g.data.map((x) => x.answer_id));
+  return new Set(a.data.filter((x) => graded.has(x.id)).map((x) => x.quiz_item_id));
+}
 
 /** The owner's active views whose check-by date has come, oldest check-by first. */
 export async function dueViews(db: QuizClient, today: string): Promise<MemoryRow[]> {

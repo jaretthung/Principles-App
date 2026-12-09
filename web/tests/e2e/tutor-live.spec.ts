@@ -30,6 +30,11 @@ async function seed(page: Page, name: "archived" | "quiz" | "quiz-archived" | "v
 }
 
 const quiz = (page: Page) => page.getByTestId("tutor-quiz");
+/** Every quiz item the stand-in holds: kind, key and how far it got. */
+const items = async (page: Page) =>
+  (await (await page.request.get(`${MOCK}/mock/tutor-items`)).json()) as { subject_kind: string; subject_key: string; state: string }[];
+/** Today in New York, YYYY-MM-DD: the day a view quiz's key carries. */
+const nyToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
 
 const status = (page: Page) => page.getByRole("status");
 const composer = (page: Page) => page.getByLabel("Ask about the markets or a day");
@@ -257,7 +262,7 @@ test("while a quiz is open, chat is closed everywhere, with a way to the quiz", 
 
 test("Quiz me asks a due view first, then a day; the day stays unlinked while open; skipping reopens chat", async ({ page }) => {
   await signIn(page, "/tutor");
-  await seed(page, "view");
+  const memory = ((await (await page.request.post(`${MOCK}/mock/tutor-seed?name=view`)).json()) as { memory: string }).memory;
   await page.goto("/tutor");
   const fake = async () => ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
   const before = await fake();
@@ -279,8 +284,11 @@ test("Quiz me asks a due view first, then a day; the day stays unlinked while op
 
   await page.getByRole("button", { name: "Skip this quiz" }).click();
   await expect(quiz(page)).toHaveAttribute("data-quiz-state", "skipped");
-  await expect(page.getByTestId("tutor-quiz-skipped")).toHaveText("Skipped. This one won’t be asked again.");
+  // A view is asked again about monthly while it is kept, skipped or not (planner 18:00Z 12-09).
+  await expect(page.getByTestId("tutor-quiz-skipped")).toHaveText("Skipped. The tutor will ask you about this view again in about a month.");
   await expect(page.getByLabel("Your answer", { exact: true })).toHaveCount(0);
+  // Its key is the memory and the New York day it was asked, so a later ask is a new subject.
+  expect(await items(page)).toEqual([{ subject_kind: "view", subject_key: `${memory}@${nyToday()}`, state: "skipped" }]);
 
   // Chat is open again, and the next quiz is a day: hinted, and its page not linked until it's answered.
   await page.goto("/tutor");
@@ -300,6 +308,43 @@ test("Quiz me asks a due view first, then a day; the day stays unlinked while op
   await expect(page.getByRole("button", { name: "Quiz me" })).toHaveCount(0);
   await page.getByRole("link", { name: "Go to the quiz" }).first().click();
   await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+});
+
+test("a kept view is asked again once its last quiz, graded or skipped, is 30 days old; not sooner, and not while answered", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const seedQuizzed = async (days: number, end: "graded" | "skipped" | "answered") =>
+    ((await (await page.request.post(`${MOCK}/mock/tutor-seed?name=view-quizzed&days=${days}&end=${end}`)).json()) as { memory: string }).memory;
+  const quizMe = async () => {
+    await page.goto("/tutor");
+    await page.getByRole("button", { name: "Quiz me" }).click();
+    await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+    return (await quiz(page).locator(".tutor-quiz__about").textContent()) ?? "";
+  };
+
+  // Graded 31 days ago: asked again, under a new key for today. (This reads the graded state through the
+  // answers and grades of the view's items: the in.() reads.)
+  const old = await seedQuizzed(31, "graded");
+  expect(await quizMe()).toBe("About one of your saved views");
+  expect((await items(page)).filter((i) => i.state === "open")).toEqual([{ subject_kind: "view", subject_key: `${old}@${nyToday()}`, state: "open" }]);
+  await page.getByRole("button", { name: "Skip this quiz" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "skipped");
+
+  // Skipped 31 days ago: the same.
+  await page.request.post(`${MOCK}/mock/tutor-reset`);
+  await seedQuizzed(31, "skipped");
+  expect(await quizMe()).toBe("About one of your saved views");
+  await page.getByRole("button", { name: "Skip this quiz" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "skipped");
+
+  // Graded last week, or answered and never graded however long ago: not asked; the picker goes on to a day.
+  for (const [days, end] of [[7, "graded"], [45, "answered"]] as const) {
+    await page.request.post(`${MOCK}/mock/tutor-reset`);
+    await seedQuizzed(days, end);
+    expect(await quizMe(), `${days} ${end}`).toMatch(/^About \w+, \w+ \d+, \d{4}$/);
+    expect((await items(page)).filter((i) => i.subject_kind === "view")).toHaveLength(1);
+    await page.getByRole("button", { name: "Skip this quiz" }).click();
+    await expect(quiz(page)).toHaveAttribute("data-quiz-state", "skipped");
+  }
 });
 
 test("the tutor's pages carry a nonce policy, every script has the nonce, and nothing the pages do is refused", async ({ page }) => {

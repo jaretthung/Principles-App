@@ -5,14 +5,18 @@
 //   POST /rest/v1/chat_threads    a new thread {title}
 //   GET  /rest/v1/chat_messages   ?thread_id=eq.X, ordered by seq
 //   GET  /rest/v1/chat_memories   status=eq.active, optional kind=eq.K and check_by=lte.D
-//   GET  /rest/v1/quiz_items      ?subject_kind=eq.K (subject_key only), or ?thread_id=eq.X
-//   GET  /rest/v1/quiz_answers    ?quiz_item_id=eq.X       GET /rest/v1/quiz_grades   ?answer_id=eq.X
+//   GET  /rest/v1/quiz_items      ?subject_kind=eq.K, or ?thread_id=eq.X
+//   GET  /rest/v1/quiz_answers    ?quiz_item_id=eq.X or =in.(X,Y)    GET /rest/v1/quiz_grades   ?answer_id=eq.X or =in.(X,Y)
 //   POST /rest/v1/rpc/chat_limits | chat_open_quiz | chat_reserve | chat_settle | chat_append | chat_remember
 //   POST /rest/v1/rpc/quiz_ask | quiz_skip
 //   PATCH /rest/v1/chat_memories ?id=eq.X[&status=eq.active]  {status:"retired"} only (build's trigger and grant)
 //   PATCH /rest/v1/chat_threads   ?id=eq.X[&archived_at=is.null] {archived_at} or {title} only; archived stays archived
 //   POST /mock/tutor-seed?name=archived|quiz|quiz-archived|view   adds an archived conversation, opens a quiz in a new one, or
 //                                                   saves a view whose check-by date has come
+//   POST /mock/tutor-seed?name=view-quizzed&days=N&end=graded|skipped|answered
+//                                                   saves a due view and a quiz of it asked N days ago, ended so,
+//                                                   with the key form the app uses (memory@date)
+//   GET  /mock/tutor-items                     every quiz item's kind, key and state, for a test to read back
 //   POST /mock/tutor-reset                     forgets everything
 //   POST /mock/tutor-fault?mode=missing|slow    every chat_ and quiz_ table and function, until the next reset:
 //                                                   missing answers as before migration 1700 (42P01 for a table,
@@ -39,7 +43,7 @@ let items = [];
 let answers = [];
 /** null, "missing", "slow" or "briefs-error": see /mock/tutor-fault. */
 let fault = null;
-const grades = [];
+let grades = [];
 
 /** The open quiz, as chat_open_quiz sees it: asked, neither answered nor skipped. */
 const openItem = () => items.find((i) => !i.skipped_at && !answers.some((a) => a.quiz_item_id === i.id)) ?? null;
@@ -50,6 +54,16 @@ function ask(kind, key, date, question, facts, title = `Quiz: ${key}`, reasoning
   const i = { id: randomUUID(), thread_id: t.id, subject_kind: kind, subject_key: key, subject_date: date, question, facts, reasoning_only: reasoningOnly, asked_at: new Date().toISOString(), skipped_at: null };
   items.push(i);
   return i;
+}
+
+/** A stored grade row, as quiz_grade leaves it: reasoning-only items have no mechanism or direction. */
+function fakeGradeRow(answerId, reasoningOnly, at = new Date().toISOString()) {
+  return {
+    id: randomUUID(), answer_id: answerId, mechanism: reasoningOnly ? null : 2, direction: reasoningOnly ? null : 1, evidence: 1, alternative: 0, calibration: 2,
+    mechanism_reason: reasoningOnly ? null : "You named the stored cause.", direction_reason: reasoningOnly ? null : "Right for one price, not the other.",
+    evidence_reason: "You named the release without using it.", alternative_reason: "Nothing would prove the answer wrong.", calibration_reason: "Your confidence fit.",
+    lesson: "Name what would prove the cause wrong before you commit to it.", lesson_keepable: true, model: "claude-sonnet-5-5", graded_at: at,
+  };
 }
 
 const pick = (row, cols) => Object.fromEntries(cols.map((c) => [c, row[c] ?? null]));
@@ -85,8 +99,14 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
     memories = [];
     items = [];
     answers = [];
+    grades = [];
     fault = null;
     send(res, 204);
+    return true;
+  }
+  if (req.method === "GET" && path === "/mock/tutor-items") {
+    const state = (i) => (i.skipped_at ? "skipped" : grades.some((g) => answers.some((a) => a.id === g.answer_id && a.quiz_item_id === i.id)) ? "graded" : answers.some((a) => a.quiz_item_id === i.id) ? "answered" : "open");
+    send(res, 200, items.map((i) => ({ subject_kind: i.subject_kind, subject_key: i.subject_key, state: state(i) })));
     return true;
   }
   if (req.method === "POST" && path === "/mock/tutor-fault") {
@@ -114,6 +134,21 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
       const i = ask("day", "2024-12-03", "2024-12-03", "On Tuesday, December 3, 2024, long Treasuries moved.\nWhat moved them, and why?", { date: "2024-12-03" });
       if (name === "quiz-archived") threads.find((t) => t.id === i.thread_id).archived_at = new Date().toISOString();
       send(res, 200, { thread: i.thread_id, item: i.id });
+      return true;
+    }
+    if (name === "view-quizzed") {
+      // A due view, and a quiz of it asked `days` days ago and ended as `end`: the picker's monthly re-ask.
+      const days = Number(url.searchParams.get("days") ?? "31");
+      const end = url.searchParams.get("end") ?? "graded";
+      const m = { id: randomUUID(), kind: "view", origin: "owner_words", text: "Long Treasuries rally into the first cut", change_my_mind: null, check_by: "2024-12-01", status: "active", retired_at: null, created_at: "2024-11-01T15:00:00Z" };
+      memories.push(m);
+      const at = new Date(Date.now() - days * 86_400_000);
+      const i = ask("view", `${m.id}@${at.toISOString().slice(0, 10)}`, at.toISOString().slice(0, 10), "Does the view still hold?", { memory: m.id }, "Quiz: your view from Friday, November 1, 2024", true);
+      i.asked_at = at.toISOString();
+      if (end === "skipped") i.skipped_at = at.toISOString();
+      if (end === "graded" || end === "answered") answers.push({ id: randomUUID(), quiz_item_id: i.id, answer: "Still holds.", confidence: 50, answered_at: at.toISOString() });
+      if (end === "graded") grades.push(fakeGradeRow(answers.at(-1).id, true, at.toISOString()));
+      send(res, 200, { memory: m.id, item: i.id });
       return true;
     }
     if (name === "view") {
@@ -222,8 +257,10 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
           : [GRADE_COLUMNS, grades, "answer_id"];
     const cols = selectCols(url, allowed, table, send, res);
     if (!cols) return true;
-    const v = eq(url, key);
-    const out = (isOwner ? rows : []).filter((r) => r[key] === v).map((r) => pick(r, cols));
+    const raw = url.searchParams.get(key) ?? "";
+    // eq.X, or in.(X,Y) as supabase-js writes it for .in() (ids need no quotes).
+    const want = raw.startsWith("in.(") && raw.endsWith(")") ? raw.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")) : [raw.replace(/^eq\./, "")];
+    const out = (isOwner ? rows : []).filter((r) => want.includes(r[key])).map((r) => pick(r, cols));
     if (one) send(res, 200, out[0] ?? null);
     else list(out);
     return true;

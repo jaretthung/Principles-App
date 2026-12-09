@@ -12,8 +12,10 @@ import {
   RETIRED_COLUMNS,
   THREAD_COLUMNS,
   THREAD_LIST_MAX,
+  VIEW_ITEM_COLUMNS,
   type ManageClient,
   type QuizClient,
+  type ViewHistoryClient,
 } from "./db";
 import type { TutorClient } from "./handle-turn";
 
@@ -22,7 +24,7 @@ import type { TutorClient } from "./handle-turn";
  * table reads, one insert and two one-way updates under owner-only RLS, naming their columns because user_id is
  * never granted.
  */
-export function supabaseStore(sb: SupabaseClient): TutorClient & QuizClient & ManageClient {
+export function supabaseStore(sb: SupabaseClient): TutorClient & QuizClient & ViewHistoryClient & ManageClient {
   return {
     auth: { getUser: () => sb.auth.getUser() },
     rpc: (fn: string, args?: Record<string, unknown>) => sb.rpc(fn, args),
@@ -48,6 +50,9 @@ export function supabaseStore(sb: SupabaseClient): TutorClient & QuizClient & Ma
         .order("check_by", { ascending: true })
         .order("created_at", { ascending: true })
         .limit(DUE_VIEWS_MAX),
+    selectViewItems: () => sb.from("quiz_items").select(VIEW_ITEM_COLUMNS).eq("subject_kind", "view").limit(ASKED_MAX),
+    selectAnswerIds: (items) => sb.from("quiz_answers").select("id,quiz_item_id").in("quiz_item_id", [...items]),
+    selectGradedAnswers: (answers) => sb.from("quiz_grades").select("answer_id").in("answer_id", [...answers]),
     retireMemory: (id) => sb.from("chat_memories").update({ status: "retired" }).eq("id", id).eq("status", "active").select(RETIRED_COLUMNS),
     archiveThread: (id, at) => sb.from("chat_threads").update({ archived_at: at }).eq("id", id).is("archived_at", null).select(THREAD_COLUMNS),
   };

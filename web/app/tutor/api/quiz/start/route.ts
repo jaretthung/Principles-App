@@ -17,5 +17,6 @@ export async function POST(req: Request): Promise<Response> {
     supabase: async () => supabaseStore(await createClient()),
     dayList: () => listBriefs(),
     brief: (date) => getBrief(date),
+    log: (event) => console.warn(`tutor: ${event}`),
   });
 }

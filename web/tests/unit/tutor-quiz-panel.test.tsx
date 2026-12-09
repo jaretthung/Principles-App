@@ -38,6 +38,12 @@ describe("QuizPanel", () => {
     expect(html).not.toContain("Best answered before");
   });
 
+  it("a skipped view quiz says it will be asked again in about a month", () => {
+    const html = panel({ kind: "view", state: "skipped" });
+    expect(html).toContain("Skipped. The tutor will ask you about this view again in about a month.");
+    expect(html).not.toContain("won’t be asked again");
+  });
+
   it("an answered quiz shows the answer as text and its confidence", () => {
     const html = panel({ state: "answered", answer: { text: "Rates fell <b>hard</b>\nafter jobs.", confidence: 60 } });
     expect(html).toContain("<p>Rates fell &lt;b&gt;hard&lt;/b&gt;</p><p>after jobs.</p>");

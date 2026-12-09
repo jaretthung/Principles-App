@@ -144,7 +144,9 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
         </div>
       )}
       {quiz.state === "answered" && <p className="tutor-note" data-testid="tutor-quiz-note-saved">{QUIZ_WORDS.answered}</p>}
-      {quiz.state === "skipped" && <p className="tutor-note" data-testid="tutor-quiz-skipped">{QUIZ_WORDS.skipped}</p>}
+      {quiz.state === "skipped" && (
+        <p className="tutor-note" data-testid="tutor-quiz-skipped">{quiz.kind === "view" ? QUIZ_WORDS.skippedView : QUIZ_WORDS.skipped}</p>
+      )}
       {note && <p className="tutor-note" role="alert" data-testid="tutor-quiz-note">{note}</p>}
     </section>
   );

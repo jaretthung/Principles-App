@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readQuiz, tutorDb, TutorDbError, type QuizClient, type RpcClient } from "@/lib/tutor/db";
+import { gradedItems, readQuiz, tutorDb, TutorDbError, viewItems, type QuizClient, type RpcClient, type ViewHistoryClient } from "@/lib/tutor/db";
 
 const ID = "5468c5e1-be5c-570a-bf4b-8f09fed16c92";
 
@@ -112,5 +112,44 @@ describe("readQuiz: a stored grade must fit its item's reasoning_only (quiz_grad
   it("refuses an item without reasoning_only", async () => {
     const { reasoning_only: _, ...old } = item(false);
     await expect(readQuiz(db(old, null), T)).rejects.toBeInstanceOf(TutorDbError);
+  });
+});
+
+describe("the picker's reads of view quizzes' history", () => {
+  const I1 = "44444444-4444-4444-8444-444444444444";
+  const I2 = "55555555-5555-4555-8555-555555555555";
+  const A1 = "66666666-6666-4666-8666-666666666666";
+  const client = (items: unknown, answers: unknown = [], grades: unknown = []) => {
+    const calls: string[] = [];
+    const db: ViewHistoryClient = {
+      selectViewItems: async () => (calls.push("items"), { data: items, error: null }),
+      selectAnswerIds: async (ids) => (calls.push(`answers:${ids.join(",")}`), { data: answers, error: null }),
+      selectGradedAnswers: async (ids) => (calls.push(`grades:${ids.join(",")}`), { data: grades, error: null }),
+    };
+    return { db, calls };
+  };
+
+  it("reads the items, and which of some are graded: an answer and a grade for it", async () => {
+    const items = [{ id: I1, subject_key: "m@2026-11-01", asked_at: "2026-11-01T15:00:00Z", skipped_at: null }];
+    expect(await viewItems(client(items).db)).toEqual(items);
+    const c = client([], [{ id: A1, quiz_item_id: I1 }], [{ answer_id: A1 }]);
+    expect(await gradedItems(c.db, [I1, I2])).toEqual(new Set([I1]));
+    expect(c.calls).toEqual([`answers:${I1},${I2}`, `grades:${A1}`]);
+    expect(await gradedItems(client([], [{ id: A1, quiz_item_id: I1 }], []).db, [I1])).toEqual(new Set());
+  });
+
+  it("reads nothing for no items, and no grades for no answers", async () => {
+    const a = client([]);
+    expect(await gradedItems(a.db, [])).toEqual(new Set());
+    expect(a.calls).toEqual([]);
+    const b = client([], []);
+    await gradedItems(b.db, [I1]);
+    expect(b.calls).toEqual([`answers:${I1}`]);
+  });
+
+  it("refuses rows it didn't ask for or a bad shape", async () => {
+    await expect(viewItems(client([{ id: I1, subject_key: "", asked_at: "x", skipped_at: null }]).db)).rejects.toBeInstanceOf(TutorDbError);
+    await expect(gradedItems(client([], [{ id: A1, quiz_item_id: I2 }]).db, [I1])).rejects.toBeInstanceOf(TutorDbError);
+    await expect(gradedItems(client([], [{ id: A1, quiz_item_id: I1 }], [{ answer_id: I2 }]).db, [I1])).rejects.toBeInstanceOf(TutorDbError);
   });
 });

@@ -240,6 +240,8 @@ export const QUIZ_WORDS = {
   send: "Send my answer",
   skip: "Skip this quiz",
   skipped: "Skipped. This one won’t be asked again.",
+  // A view is asked again about monthly while it is kept (planner 18:00Z 12-09), skipped or not.
+  skippedView: "Skipped. The tutor will ask you about this view again in about a month.",
   answered: "Your answer is saved.",
   badAnswer: "Write an answer, and say how sure you are of it, 0 to 100.",
   notTaken: "That didn’t go through. Try again.",
