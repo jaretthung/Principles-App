@@ -23,11 +23,8 @@
  */
 import type { TutorDb } from "./db";
 import {
-  apiStatus,
-  failureOutcome,
   type ApiBlock,
   type ApiMessageParam,
-  type ApiReply,
   type ApiTextBlock,
   type ApiTool,
   type ApiToolResult,
@@ -35,7 +32,8 @@ import {
   type TutorClient,
 } from "./model";
 import { replay, withBreakpoint, type ApiMessage, type StoredMessage } from "./replay";
-import { actualCostUsd, gateRequest, LIMITS, type ModelPrice } from "./spend";
+import { sendAndSettle } from "./request";
+import { gateRequest, LIMITS, type ModelPrice } from "./spend";
 
 export const TOOL_RESULT_MAX_CHARS = 6_000;
 export const TOOL_ROUND_MAX_CHARS = 12_000;
@@ -196,72 +194,23 @@ export async function runTurn(deps: TurnDeps, input: TurnInput): Promise<TurnRes
       return done({ kind: "store_failed" });
     }
 
-    // 5. The request. Abandoned (not settled) at the turn's deadline.
-    const remainingMs = input.startedAt + LIMITS.deadlineMs - deps.now();
-    let final: ApiReply;
-    let streamed = false;
-    try {
-      if (remainingMs <= 0) throw new Error("deadline");
-      const stream = client.messages.stream(params, { timeout: remainingMs });
-      stream.on("streamEvent", () => {
-        streamed = true;
-      });
-      stream.on("text", (delta) => {
+    // 5–6. The request, abandoned (not settled) at the turn's deadline, then settled at the actual cost (request.ts).
+    const sent = await sendAndSettle({
+      db,
+      client,
+      price: deps.price,
+      params,
+      reservation,
+      estimateUsd: gate.estimateUsd,
+      remainingMs: input.startedAt + LIMITS.deadlineMs - deps.now(),
+      round,
+      log,
+      onText: (delta) => {
         if (!deps.stopped()) deps.onText?.(delta);
-      });
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const deadline = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          stream.abort();
-          reject(new Error("deadline"));
-        }, remainingMs);
-      });
-      try {
-        final = await Promise.race([stream.finalMessage(), deadline]);
-      } finally {
-        clearTimeout(timer);
-      }
-    } catch (e) {
-      const status = apiStatus(e);
-      if (status !== null) log(`api_status:${status}`);
-      if (failureOutcome(e, streamed) === "released") {
-        // The API refused the request before any stream event, with a status that proves the model never saw it.
-        try {
-          const r = await db.release(reservation, { model: deps.model, round });
-          if (!r.ok) log(`release_refused:${r.reason}`);
-        } catch {
-          log("release_failed");
-        }
-        return done({ kind: "unavailable" });
-      }
-      // It may have reached the model: no settle, the reservation stays open at its estimate.
-      if (status === null) log(e instanceof Error && e.message === "deadline" ? "deadline" : "stream_failed");
-      return done({ kind: "failed", heldUsd: gate.estimateUsd });
-    }
-
-    // 6. Settle at the actual cost, for the model the response names. A model this app has no price for is never
-    // settled at another model's price: no settle call, the reservation stays open (build 15:27Z, model_not_priced).
-    if (final.model !== deps.price.model) {
-      log("model_not_priced");
-      return done({ kind: "failed", heldUsd: gate.estimateUsd });
-    }
-    const usage = {
-      input_tokens: final.usage.input_tokens,
-      output_tokens: final.usage.output_tokens,
-      cache_read_input_tokens: final.usage.cache_read_input_tokens ?? 0,
-      cache_creation_input_tokens: final.usage.cache_creation_input_tokens ?? 0,
-    };
-    try {
-      const r = await db.settle(reservation, { costUsd: actualCostUsd(usage, deps.price), model: final.model, usage, round });
-      if (!r.ok) {
-        log(`settle_refused:${r.reason}`);
-        return done({ kind: "store_failed" });
-      }
-      if (r.over_estimate) log("over_estimate");
-    } catch {
-      log("settle_failed");
-      return done({ kind: "store_failed" });
-    }
+      },
+    });
+    if (sent.kind !== "reply") return done(sent.kind === "failed" ? { kind: "failed", heldUsd: sent.heldUsd } : { kind: sent.kind });
+    const final = sent.final;
 
     const uses = final.content.filter((b): b is ApiToolUseBlock => b.type === "tool_use");
     const endsInTools = final.stop_reason === "tool_use" && uses.length > 0;

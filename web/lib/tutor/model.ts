@@ -11,6 +11,7 @@ export type ApiTextBlock = Anthropic.Messages.TextBlock;
 export type ApiToolUseBlock = Anthropic.Messages.ToolUseBlock;
 export type ApiToolResult = Anthropic.Messages.ToolResultBlockParam;
 export type ApiMessageParam = Anthropic.Messages.MessageParam;
+export type ApiStreamParams = Anthropic.Messages.MessageStreamParams;
 
 /**
  * The statuses that prove a request never reached the model (reviewer, 15:29Z 12-09): only these, and only when the
