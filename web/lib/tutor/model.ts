@@ -90,12 +90,19 @@ export function guardedFetch(key: string, base: string, inner: typeof fetch = fe
   };
 }
 
+/** Whether a model call could be made here, without making a client: the key is set and the base is good. */
+export function modelConfigured(env: Env = process.env): { off: false } | TutorOff {
+  if (!env.ANTHROPIC_API_KEY) return { off: true, reason: "no_key" };
+  if (apiBase(env) == null) return { off: true, reason: "bad_fake_url" };
+  return { off: false };
+}
+
 /** The tutor's model, or why the tutor is off. Takes the environment so tests can pass one. */
 export function tutorModel(env: Env = process.env, inner: typeof fetch = fetch): TutorModel | TutorOff {
-  const key = env.ANTHROPIC_API_KEY;
-  if (!key) return { off: true, reason: "no_key" };
-  const base = apiBase(env);
-  if (base == null) return { off: true, reason: "bad_fake_url" };
+  const ready = modelConfigured(env);
+  if (ready.off) return ready;
+  const key = env.ANTHROPIC_API_KEY as string;
+  const base = apiBase(env) as string;
   const client = new Anthropic({
     apiKey: key,
     baseURL: base,
