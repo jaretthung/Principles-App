@@ -648,3 +648,111 @@ test("the turn route takes a new conversation's day only if the app stores it; a
   const last = sent.filter((r) => r.path === "/v1/messages").at(-1)!;
   expect(last.body.messages![0]!.content[0]!.text).toContain("asked_from_day_page: 2023-12-19");
 });
+
+test("answer and grade routes: one stored answer, one grade request of the item's shape, the grade stored, and chat open again", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const origin = new URL(page.url()).origin;
+  const api = (path: string, data: Record<string, unknown>) => page.request.post(path, { data, headers: { origin } });
+  const sent = async () => ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as { path: string; body: Record<string, unknown> }[]);
+  const grades = async () => ((await (await page.request.get(`${MOCK}/mock/tutor-grades`)).json()) as { id: string; item: string; lesson_keepable: boolean; kept: boolean; mechanism: number | null }[]);
+  const seedDay = async (q: string) => ((await (await page.request.post(`${MOCK}/mock/tutor-seed?name=quiz-day&${q}`)).json()) as { thread: string; item: string });
+
+  // A day the app stores a cause for, asked with all five marks.
+  const { thread } = await seedDay("day=2023-12-19&reasoning=0");
+  const before = (await sent()).length;
+  const r = await api("/tutor/api/quiz/answer", { thread, answer: "Yields rose on the hot print, so long bonds fell.", confidence: 70 });
+  expect([r.status(), await r.json()]).toEqual([200, { ok: true, graded: true }]);
+  const calls = (await sent()).slice(before);
+  expect(calls.map((c) => c.path)).toEqual(["/v1/messages/count_tokens", "/v1/messages"]);
+  const format = (calls[1]!.body.output_config as { format: { type: string; schema: { properties: Record<string, unknown> } } }).format;
+  expect(format.type).toBe("json_schema");
+  expect(Object.keys(format.schema.properties)).toContain("mechanism");
+  expect((await items(page))[0]).toMatchObject({ state: "graded" });
+  expect((await grades())[0]).toMatchObject({ mechanism: 2, lesson_keepable: true });
+
+  // A second answer, or a grade of a graded quiz, asks nothing.
+  const again = await api("/tutor/api/quiz/answer", { thread, answer: "Again.", confidence: 10 });
+  expect([again.status(), (await again.json()).reason]).toEqual([409, "already_graded"]);
+  expect(await (await api("/tutor/api/quiz/grade", { thread })).json()).toEqual({ ok: true, graded: true });
+  expect((await sent()).length).toBe(before + 2);
+
+  // The quiz no longer holds chat closed.
+  await page.goto("/tutor");
+  await expect(composer(page)).toBeVisible();
+});
+
+test("an answer the app can't grade against stores nothing; a grade the cap refuses keeps the answer, and Grade it later grades it", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const origin = new URL(page.url()).origin;
+  const api = (path: string, data: Record<string, unknown>) => page.request.post(path, { data, headers: { origin } });
+  const fakeCount = async () => ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
+
+  // 2024-12-03 has no stored cause: asked with all five marks (as only a record changed since could leave it), the
+  // answer is refused and nothing is stored or asked.
+  const changed = ((await (await page.request.post(`${MOCK}/mock/tutor-seed?name=quiz-day&day=2024-12-03&reasoning=0`)).json()) as { thread: string }).thread;
+  const asked = await fakeCount();
+  const r = await api("/tutor/api/quiz/answer", { thread: changed, answer: "Rates.", confidence: 50 });
+  expect([r.status(), await r.json()]).toEqual([409, { ok: false, reason: "record_changed" }]);
+  expect((await items(page))[0]).toMatchObject({ state: "open" });
+  expect(await fakeCount()).toBe(asked);
+
+  // At the day's cap: the answer is stored, no grade request is made, and the reply says when the cap resets.
+  await page.request.post(`${MOCK}/mock/tutor-reset`);
+  const { thread } = (await (await page.request.post(`${MOCK}/mock/tutor-seed?name=quiz`)).json()) as { thread: string };
+  await page.request.post(`${MOCK}/mock/tutor-fault?mode=day-cap`);
+  const capped = await api("/tutor/api/quiz/answer", { thread, answer: "Rates fell after the jobs report.", confidence: 40 });
+  const body = (await capped.json()) as Record<string, unknown>;
+  expect(capped.status()).toBe(200);
+  expect(body).toMatchObject({ ok: true, graded: false, reason: "day_cap" });
+  expect(String(body.resets_at)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  expect((await items(page))[0]).toMatchObject({ state: "answered" });
+
+  // Later: the grade route grades the stored answer, reasoning-only as the item was asked.
+  await page.request.post(`${MOCK}/mock/tutor-fault?mode=none`);
+  const sentBefore = await fakeCount();
+  expect(await (await api("/tutor/api/quiz/grade", { thread })).json()).toEqual({ ok: true, graded: true });
+  const sent = ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as { path: string; body: { messages: { content: string }[]; output_config: { format: { schema: { properties: Record<string, unknown> } } } } }[]).slice(sentBefore);
+  const req = sent.find((s) => s.path === "/v1/messages")!;
+  expect(req.body.messages[0]!.content).toContain("Rates fell after the jobs report.");
+  expect(Object.keys(req.body.output_config.format.schema.properties)).not.toContain("mechanism");
+  expect((await items(page))[0]).toMatchObject({ state: "graded" });
+});
+
+test("two grades of one answer sent together store one grade; keep stores the lesson once; a lesson with a figure can't be kept", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const origin = new URL(page.url()).origin;
+  const api = (path: string, data: Record<string, unknown>) => page.request.post(path, { data, headers: { origin } });
+  const grades = async () => ((await (await page.request.get(`${MOCK}/mock/tutor-grades`)).json()) as { id: string; lesson_keepable: boolean; kept: boolean }[]);
+  const messages = async () => ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as { path: string }[]).filter((r) => r.path === "/v1/messages").length;
+
+  const { thread } = (await (await page.request.post(`${MOCK}/mock/tutor-seed?name=quiz`)).json()) as { thread: string };
+  await page.request.post(`${MOCK}/mock/tutor-fault?mode=day-cap`);
+  await api("/tutor/api/quiz/answer", { thread, answer: "Rates fell after the jobs report.", confidence: 40 });
+  await page.request.post(`${MOCK}/mock/tutor-fault?mode=none`);
+  const before = await messages();
+  const both = await Promise.all([api("/tutor/api/quiz/grade", { thread }), api("/tutor/api/quiz/grade", { thread })]);
+  for (const r of both) expect(await r.json()).toEqual({ ok: true, graded: true });
+  expect(await grades()).toHaveLength(1);
+  // Reported to the planner: how many grade requests reached the model (2 is accepted; quiz_grade keeps one).
+  const reached = (await messages()) - before;
+  console.log(`concurrent grade requests reaching the fake API: ${reached}`);
+  expect([1, 2]).toContain(reached);
+
+  // Keep it: once, and a repeat is the same success; the memory page lists the lesson.
+  const grade = (await grades())[0]!.id;
+  expect(await (await api("/tutor/api/quiz/keep", { grade })).json()).toEqual({ ok: true, kept: true });
+  expect(await (await api("/tutor/api/quiz/keep", { grade })).json()).toEqual({ ok: true, kept: true });
+  await page.goto("/tutor/memory");
+  await expect(page.getByRole("region", { name: "Lessons you kept" })).toContainText("Before naming a cause, check it against the release and name what would prove it wrong.");
+  await expect(page.getByRole("region", { name: "Lessons you kept" }).getByTestId("tutor-mem")).toHaveCount(1);
+
+  // A lesson with a figure in it is stored as not keepable, and keep refuses it.
+  await page.request.post(`${MOCK}/mock/tutor-reset`);
+  const other = ((await (await page.request.post(`${MOCK}/mock/tutor-seed?name=quiz`)).json()) as { thread: string }).thread;
+  expect(await (await api("/tutor/api/quiz/answer", { thread: other, answer: "Rates fell. [[fake:lesson_figure]]", confidence: 40 })).json()).toEqual({ ok: true, graded: true });
+  const g = (await grades())[0]!;
+  expect(g.lesson_keepable).toBe(false);
+  const refused = await api("/tutor/api/quiz/keep", { grade: g.id });
+  expect([refused.status(), await refused.json()]).toEqual([409, { ok: false, reason: "not_keepable" }]);
+  expect(await api("/tutor/api/quiz/keep", { grade: "00000000-0000-4000-8000-000000000000" }).then((x) => x.status())).toBe(404);
+});

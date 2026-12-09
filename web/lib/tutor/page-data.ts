@@ -51,6 +51,7 @@ export async function readTutorView(
         if (q) {
           quizShown = {
             item: q.item.id,
+            thread: q.item.thread_id,
             kind: q.item.subject_kind,
             date: q.item.subject_date,
             question: q.item.question,

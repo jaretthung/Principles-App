@@ -1,7 +1,7 @@
 /**
  * One model request whose reservation is already made: streamed, then settled, released or held by the rules in
- * turn.ts's header (reviewer 15:29Z 12-09), moved here unchanged from turn.ts so that the chat turn and, next, the
- * grade send through one copy of the money rules:
+ * turn.ts's header (reviewer 15:29Z 12-09). The chat turn and the grade both send through here, so there is one copy
+ * of the money rules:
  * - message_stop with usage, from the priced model → chat_settle(opened) at the actual cost, whatever the stop_reason.
  * - An API error with a status in RELEASE_STATUSES, before any stream event → chat_settle(not opened) at 0.
  * - Anything else (a 5xx or unknown status, the deadline, a timeout, a lost connection, an error event in the stream, a
@@ -31,7 +31,7 @@ export interface SendArgs {
   estimateUsd: number;
   /** Time left before the request is abandoned (the route's deadline). */
   remainingMs: number;
-  /** p_round for the settle and release rows: the request's number within its turn. */
+  /** p_round for the settle and release rows: the request's number within its turn; 1 for a grade. */
   round: number;
   log: (event: string) => void;
   onText?: (delta: string) => void;

@@ -169,7 +169,8 @@ const countRead = (t, table) => { readsOf(t)[table] += 1; };
 
 const BOARDS = process.env.MOCK_BOARDS === "1";
 // With MOCK_TUTOR=1 (the stand-in on 54402, for the live tutor server on 3120): the tutor's tables and functions.
-const TUTOR = process.env.MOCK_TUTOR === "1" ? (await import("./mock-supabase-tutor.mjs")).tutorRoute : null;
+const TUTOR_MODULE = process.env.MOCK_TUTOR === "1" ? await import("./mock-supabase-tutor.mjs") : null;
+const TUTOR = TUTOR_MODULE?.tutorRoute ?? null;
 const fixtureFile = (f) => JSON.parse(readFileSync(new URL(`../../fixtures/${f}`, import.meta.url), "utf8"));
 const libraryFixture = BOARDS ? fixtureFile("library.json") : null;
 const boardTables = BOARDS ? { library_board: libraryFixture.library_board, industry_board: fixtureFile("industries.json").industry_board } : {};
@@ -406,6 +407,13 @@ createServer(async (req, res) => {
     let rows = canRead(caller(req)) ? [...briefs] : [];
     if (scenario === "no-strip") {
       rows = rows.map((b) => ({ ...b, data_pack: { ...b.data_pack, display: { ...b.data_pack.display, glance: undefined } } }));
+    }
+    // The tutor stand-in may ask for a day to be served with its sample written brief (its quiz-day seed).
+    if (TUTOR_MODULE) {
+      rows = rows.map((r) => {
+        const w = TUTOR_MODULE.writtenDays.has(r.date) ? written.get(r.date) : null;
+        return w ? { ...r, rendered: w.rendered ?? null, validator: w.validator ?? null } : r;
+      });
     }
     rows = rows.sort((a, b) => b.date.localeCompare(a.date));
     const date = url.searchParams.get("date");

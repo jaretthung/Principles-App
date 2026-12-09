@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-import { handleArchive, handleRetire, type ManageDeps, type ManageRouteClient } from "@/lib/tutor/manage";
+import { handleArchive, handleKeep, handleRetire, type ManageDeps, type ManageRouteClient } from "@/lib/tutor/manage";
 
 const SITE = "https://principles.example";
 const ITEM = randomUUID();
@@ -14,6 +14,7 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
   new Request(`${SITE}${path}`, { method: "POST", headers: { "content-type": "application/json", origin: SITE, ...headers }, body: JSON.stringify(body) });
 const retire = (body: unknown, h?: Record<string, string>) => post("/tutor/api/memory/retire", body, h);
 const archive = (body: unknown, h?: Record<string, string>) => post("/tutor/api/thread/archive", body, h);
+const keep = (body: unknown, h?: Record<string, string>) => post("/tutor/api/quiz/keep", body, h);
 
 /** The two writes as owner-only RLS and build's triggers answer them, with the state filters the store sends. */
 class FakeManageDb implements ManageRouteClient {
@@ -29,8 +30,17 @@ class FakeManageDb implements ManageRouteClient {
   quizzes = new Map<string, "open" | "answered" | "graded" | "skipped">();
   auth = { getUser: async () => ({ data: { user: { id: "e225e3c0-9b82-5143-8069-a09342260d47" } }, error: null }) };
 
-  async rpc(fn: string) {
-    return fn === "my_access" ? { data: this.access, error: null } : { data: null, error: { code: "PGRST202" } };
+  /** chat_keep_lesson's reply, and the grades it was called with. */
+  keepReply: unknown = { ok: true, memory: "5b2f8e3c-6c1d-4f4e-9a59-2b7d8f0c1e11" };
+  kept: unknown[] = [];
+
+  async rpc(fn: string, args: Record<string, unknown> = {}) {
+    if (fn === "my_access") return { data: this.access, error: null };
+    if (fn === "chat_keep_lesson") {
+      this.kept.push(args.p_grade);
+      return { data: this.keepReply, error: null };
+    }
+    return { data: null, error: { code: "PGRST202" } };
   }
   async selectAskedKeys() {
     return { data: [], error: null };
@@ -190,5 +200,61 @@ describe("POST /tutor/api/thread/archive", () => {
       s.db.quizzes.set(id, st);
       expect(await body(await handleArchive(archive({ thread: id }), s.deps)), st).toEqual({ ok: true, changed: true });
     }
+  });
+});
+
+describe("archive: build's trigger refusal", () => {
+  it("23514 with the message quiz_unfinished (the quiz changed after the route's check) is the same 409; nothing else is", async () => {
+    const id = randomUUID();
+    const s = setup();
+    s.db.fail = { code: "23514", message: "quiz_unfinished" };
+    const r = await handleArchive(archive({ thread: id }), s.deps);
+    expect(r.status).toBe(409);
+    expect(await body(r)).toEqual({ ok: false, reason: "quiz_unfinished" });
+    for (const fail of [
+      { code: "23514", message: "quiz_unfinished: open" },
+      { code: "23514", message: "Quiz_unfinished" },
+      { code: "23505", message: "quiz_unfinished" },
+    ]) {
+      const t = setup();
+      t.db.fail = fail;
+      expect((await handleArchive(archive({ thread: id }), t.deps)).status, JSON.stringify(fail)).toBe(503);
+    }
+  });
+});
+
+describe("POST /tutor/api/quiz/keep", () => {
+  it("keeps a graded quiz's lesson; kept already is the same success", async () => {
+    const grade = randomUUID();
+    const s = setup();
+    expect(await body(await handleKeep(keep({ grade }), s.deps))).toEqual({ ok: true, kept: true });
+    expect(s.db.kept).toEqual([grade]);
+    s.db.keepReply = { ok: false, reason: "already_kept" };
+    const r = await handleKeep(keep({ grade }), s.deps);
+    expect([r.status, await body(r)]).toEqual([200, { ok: true, kept: true }]);
+  });
+
+  it("an unknown grade is 404; one that can't be kept is 409; not the owner's is 403", async () => {
+    for (const [reason, status] of [["unknown_grade", 404], ["not_keepable", 409], ["not_owner", 403]] as const) {
+      const s = setup();
+      s.db.keepReply = { ok: false, reason };
+      const r = await handleKeep(keep({ grade: randomUUID() }), s.deps);
+      expect([r.status, await body(r)]).toEqual([status, { ok: false, reason }]);
+    }
+  });
+
+  it("takes the turn route's guards before calling anything; a failed or odd reply is 503", async () => {
+    const grade = randomUUID();
+    const a = setup();
+    expect((await handleKeep(keep({ grade, extra: 1 }), a.deps)).status).toBe(400);
+    expect((await handleKeep(keep({ grade: "nope" }), a.deps)).status).toBe(400);
+    expect((await handleKeep(keep({ grade }, { origin: "https://elsewhere.example" }), a.deps)).status).toBe(403);
+    const b = setup();
+    b.db.access = "reader";
+    expect((await handleKeep(keep({ grade }), b.deps)).status).toBe(403);
+    expect([...a.db.kept, ...b.db.kept]).toEqual([]);
+    const c = setup();
+    c.db.keepReply = { ok: true };
+    expect((await handleKeep(keep({ grade }), c.deps)).status).toBe(503);
   });
 });

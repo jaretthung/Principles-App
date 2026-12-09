@@ -10,7 +10,8 @@ import { useRef, useState, useTransition } from "react";
 import { postQuiz, QUIZ_WORDS, quizRefusalLine, type QuizShown } from "@/lib/tutor/chat-view";
 import { longDate } from "@/lib/format";
 
-export const ANSWER_MAX_CHARS = 8000;
+/** The answer route's limit (answer.ts ANSWER_MAX_CHARS); a longer answer is refused before it's sent. */
+export const ANSWER_MAX_CHARS = 4000;
 
 function Question({ text }: { text: string }) {
   return (
@@ -67,7 +68,7 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
       setNote(QUIZ_WORDS.badAnswer);
       return;
     }
-    void post("/tutor/api/quiz/answer", { item: quiz.item, answer: text, confidence: c });
+    void post("/tutor/api/quiz/answer", { thread: quiz.thread, answer: text, confidence: c });
   }
 
   const disabled = busy || refreshing;

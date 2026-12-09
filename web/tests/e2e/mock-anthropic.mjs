@@ -23,6 +23,13 @@
 //        [[fake:always_tool=NAME]]  in ANY user text: a tool_use every round, never words
 //        anything else              "Fake answer." then end_turn (so a tool_result
 //                                   with no text after it gets words)
+//   A request with output_config.format of type json_schema (a quiz grade) answers,
+//   in one text block, a grade of that schema's shape: all five marks when its
+//   properties include mechanism, else evidence, alternative and calibration. The
+//   markers above still apply; these change the grade:
+//        [[fake:bad_grade]]         text that isn't JSON
+//        [[fake:lesson_figure]]     a lesson with a figure in it (not keepable)
+//        [[fake:grade_marks=ABCDE]] the marks, five digits 0-2 in mark order
 //   GET  /__requests                what was recorded, oldest first
 //   POST /__reset                   forgets them
 //
@@ -79,6 +86,15 @@ async function streamReply(res, scenario, inputTokens) {
     return;
   }
   res.write(sse("content_block_start", { index: 0, content_block: { type: "text", text: "" } }));
+  if (scenario.text !== undefined) {
+    if (scenario.stallMs) await new Promise((r) => setTimeout(r, scenario.stallMs));
+    if (res.destroyed) return;
+    res.write(sse("content_block_delta", { index: 0, delta: { type: "text_delta", text: scenario.text } }));
+    res.write(sse("content_block_stop", { index: 0 }));
+    res.write(sse("message_delta", { delta: { stop_reason: scenario.stop ?? (scenario.maxTokens ? "max_tokens" : "end_turn"), stop_sequence: null }, usage: { output_tokens: 300 } }));
+    res.end(sse("message_stop", {}));
+    return;
+  }
   res.write(sse("content_block_delta", { index: 0, delta: { type: "text_delta", text: "Fake " } }));
   if (scenario.drop) {
     res.socket?.destroy();
@@ -91,6 +107,30 @@ async function streamReply(res, scenario, inputTokens) {
   const stop = scenario.stop ?? (scenario.maxTokens ? "max_tokens" : "end_turn");
   res.write(sse("message_delta", { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 12 } }));
   res.end(sse("message_stop", {}));
+}
+
+const MARK_KEYS = ["mechanism", "direction", "evidence", "alternative", "calibration"];
+const MARK_REASONS = {
+  mechanism: "You named the stored cause and how it reached the prices that moved.",
+  direction: "The cause you gave pushes the prices the way the record shows.",
+  evidence: "You mentioned the release but didn't use it to support the cause.",
+  alternative: "You named nothing that would prove the answer wrong.",
+  calibration: "Your confidence was a little high for how well the answer matched.",
+};
+
+/** A grade of the requested schema's shape, as the model would return it under structured output. */
+function fakeGrade(body, text) {
+  if (text.includes("[[fake:bad_grade]]")) return "Not a grade.";
+  const props = body?.output_config?.format?.schema?.properties ?? {};
+  const marks = /\[\[fake:grade_marks=([0-2]{5})\]\]/.exec(text)?.[1] ?? "22101";
+  const out = {};
+  MARK_KEYS.forEach((k, i) => {
+    if (k in props) out[k] = { score: Number(marks[i]), reason: MARK_REASONS[k] };
+  });
+  out.lesson = text.includes("[[fake:lesson_figure]]")
+    ? "Check whether a 2% surprise is large for that release before calling it the cause."
+    : "Before naming a cause, check it against the release and name what would prove it wrong.";
+  return JSON.stringify(out);
 }
 
 function sendError(res, status, type) {
@@ -179,6 +219,7 @@ export function startFakeAnthropic(port = 0, expectedKey = "fake-key") {
           sseError: text.includes("[[fake:sse_error]]"),
           stop: /\[\[fake:stop=([a-z_]{1,24})\]\]/.exec(text)?.[1],
           model: /\[\[fake:model=([a-z0-9-]{1,40})\]\]/.exec(text)?.[1],
+          text: body?.output_config?.format?.type === "json_schema" ? fakeGrade(body, text) : undefined,
         },
         Math.ceil(raw.length / 4),
       );

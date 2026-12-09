@@ -153,7 +153,7 @@ describe("the page's reads", () => {
 
   it("a conversation holding a quiz gives its question and derived state, never its stored facts", async () => {
     const open = await readTutorView(fake({ item: item() }), { thread: T });
-    expect(open?.quiz).toEqual({ item: QI, kind: "day", date: "2024-12-03", question: "Tuesday, December 3, 2024.\nWhat moved, and why?", state: "open", answer: null });
+    expect(open?.quiz).toEqual({ item: QI, thread: T, kind: "day", date: "2024-12-03", question: "Tuesday, December 3, 2024.\nWhat moved, and why?", state: "open", answer: null });
     expect(JSON.stringify(open)).not.toContain("glance");
     const answer = { id: QA, quiz_item_id: QI, answer: "Rates.", confidence: 60, answered_at: "2026-12-09T15:02:00Z" };
     expect((await readTutorView(fake({ item: item(), answer }), { thread: T }))?.quiz).toMatchObject({ state: "answered", answer: { text: "Rates.", confidence: 60 } });

@@ -1,5 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import type { z } from "zod";
 import { SONNET_5_5, type ModelPrice } from "./spend";
 
 /** The SDK's types the turn loop needs, re-exported so no other module imports the SDK. */
@@ -11,7 +13,21 @@ export type ApiTextBlock = Anthropic.Messages.TextBlock;
 export type ApiToolUseBlock = Anthropic.Messages.ToolUseBlock;
 export type ApiToolResult = Anthropic.Messages.ToolResultBlockParam;
 export type ApiMessageParam = Anthropic.Messages.MessageParam;
+export type ApiJsonFormat = Anthropic.Messages.JSONOutputFormat;
 export type ApiStreamParams = Anthropic.Messages.MessageStreamParams;
+
+/**
+ * A structured-output format for a zod schema, as output_config.format takes it: the SDK's own schema conversion
+ * (helpers/zod, which drops what the API can't enforce, such as numeric bounds), WITHOUT the helper's parse function.
+ * With parse attached, the SDK's stream parses the reply itself at message_stop (lib/parser.js, maybeParseMessage) and
+ * throws on a reply that isn't the schema's JSON, so a request the model finished would read as a failure and its
+ * reservation would never be settled. Without it the reply's text comes back as text, the request is settled like
+ * any other, and the caller checks the text against its own schema (grade.ts storedGrade).
+ */
+export function jsonFormat(schema: z.ZodType): ApiJsonFormat {
+  const f = zodOutputFormat(schema);
+  return { type: f.type, schema: f.schema };
+}
 
 /**
  * The statuses that prove a request never reached the model (reviewer, 15:29Z 12-09): only these, and only when the

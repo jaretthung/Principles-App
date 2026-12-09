@@ -8,8 +8,10 @@ const { QuizPanel } = await import("@/components/QuizPanel");
 const { QuizStart } = await import("@/components/QuizStart");
 
 const ITEM = "33333333-3333-4333-8333-333333333333";
+const THREAD = "44444444-4444-4444-8444-444444444444";
 const base: QuizShown = {
   item: ITEM,
+  thread: THREAD,
   kind: "day",
   date: "2024-12-03",
   question: "On Tuesday, December 3, 2024, long Treasuries moved.\nWhat moved them, and why?",
@@ -24,7 +26,7 @@ describe("QuizPanel", () => {
     expect(html).toContain('data-quiz-state="open"');
     expect(html).toContain("<p>On Tuesday, December 3, 2024, long Treasuries moved.</p><p>What moved them, and why?</p>");
     expect(html).toContain("Best answered before you read this day’s brief.");
-    expect(html).toContain('maxLength="8000"');
+    expect(html).toContain('maxLength="4000"');
     expect(html).toContain("Send my answer");
     expect(html).toContain("Skip this quiz");
     expect(html).not.toContain('href="/days/');

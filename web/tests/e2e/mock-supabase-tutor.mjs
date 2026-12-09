@@ -8,21 +8,29 @@
 //   GET  /rest/v1/quiz_items      ?subject_kind=eq.K, or ?thread_id=eq.X
 //   GET  /rest/v1/quiz_answers    ?quiz_item_id=eq.X or =in.(X,Y)    GET /rest/v1/quiz_grades   ?answer_id=eq.X or =in.(X,Y)
 //   POST /rest/v1/rpc/chat_limits | chat_open_quiz | chat_reserve | chat_settle | chat_append | chat_remember
-//   POST /rest/v1/rpc/quiz_ask | quiz_skip
+//   POST /rest/v1/rpc/quiz_ask | quiz_skip | quiz_answer | quiz_grade | chat_keep_lesson
 //   PATCH /rest/v1/chat_memories ?id=eq.X[&status=eq.active]  {status:"retired"} only (build's trigger and grant)
-//   PATCH /rest/v1/chat_threads   ?id=eq.X[&archived_at=is.null] {archived_at} or {title} only; archived stays archived
+//   PATCH /rest/v1/chat_threads   ?id=eq.X[&archived_at=is.null] {archived_at} or {title} only; archived stays archived;
+//                                 a thread whose quiz is open or answered but not graded is refused (23514 quiz_unfinished)
 //   POST /mock/tutor-seed?name=archived|quiz|quiz-archived|view   adds an archived conversation, opens a quiz in a new one, or
 //                                                   saves a view whose check-by date has come
+//   POST /mock/tutor-seed?name=quiz-day&day=D&reasoning=0|1    opens a quiz on day D (default 2023-12-19), graded on
+//                                                   all five marks unless reasoning=1. With all five, the day is served
+//                                                   from then on (until reset) with its sample written brief, which
+//                                                   stores a cause: the base stand-in serves 2023-12-19 as not written
+//                                                   yet, and a full-grade quiz needs a day the app stores a cause for
 //   POST /mock/tutor-seed?name=view-quizzed&days=N&end=graded|skipped|answered
 //                                                   saves a due view and a quiz of it asked N days ago, ended so,
 //                                                   with the key form the app uses (memory@date)
 //   GET  /mock/tutor-items                     every quiz item's kind, key and state, for a test to read back
+//   GET  /mock/tutor-grades                    every stored grade: id, item, keepable, kept, and its marks
 //   POST /mock/tutor-reset                     forgets everything
 //   POST /mock/tutor-fault?mode=missing|slow    every chat_ and quiz_ table and function, until the next reset:
 //                                                   missing answers as before migration 1700 (42P01 for a table,
 //                                                   PGRST202 for a function); slow answers after 10 seconds
 //   POST /mock/tutor-fault?mode=briefs-error    every read of the briefs table fails (a statement timeout), until
 //                                                   the next reset, for the turn route's stored-day check
+//   POST /mock/tutor-fault?mode=day-cap         chat_reserve refuses day_cap (resets at the next New York midnight)
 //
 // Only the owner reads or writes; anyone else gets no rows, as owner-only RLS does. Column lists are checked: a
 // select of a column the page must not read (user_id) is refused as a missing grant would be.
@@ -44,6 +52,8 @@ let answers = [];
 /** null, "missing", "slow" or "briefs-error": see /mock/tutor-fault. */
 let fault = null;
 let grades = [];
+/** Days the briefs table serves with their sample written brief (see quiz-day); read by mock-supabase.mjs. */
+export const writtenDays = new Set();
 
 /** The open quiz, as chat_open_quiz sees it: asked, neither answered nor skipped. */
 const openItem = () => items.find((i) => !i.skipped_at && !answers.some((a) => a.quiz_item_id === i.id)) ?? null;
@@ -100,6 +110,7 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
     items = [];
     answers = [];
     grades = [];
+    writtenDays.clear();
     fault = null;
     send(res, 204);
     return true;
@@ -107,6 +118,10 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
   if (req.method === "GET" && path === "/mock/tutor-items") {
     const state = (i) => (i.skipped_at ? "skipped" : grades.some((g) => answers.some((a) => a.id === g.answer_id && a.quiz_item_id === i.id)) ? "graded" : answers.some((a) => a.quiz_item_id === i.id) ? "answered" : "open");
     send(res, 200, items.map((i) => ({ subject_kind: i.subject_kind, subject_key: i.subject_key, state: state(i) })));
+    return true;
+  }
+  if (req.method === "GET" && path === "/mock/tutor-grades") {
+    send(res, 200, grades.map((g) => ({ id: g.id, item: answers.find((a) => a.id === g.answer_id)?.quiz_item_id ?? null, lesson_keepable: g.lesson_keepable, kept: g.kept === true, mechanism: g.mechanism, direction: g.direction })));
     return true;
   }
   if (req.method === "POST" && path === "/mock/tutor-fault") {
@@ -131,8 +146,17 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
     if (name === "quiz" || name === "quiz-archived") {
       // As quiz_ask leaves it: a thread of its own, no message in it. quiz-archived: a thread archived anyway (the
       // case the archive route refuses, in case anything else ever does it).
-      const i = ask("day", "2024-12-03", "2024-12-03", "On Tuesday, December 3, 2024, long Treasuries moved.\nWhat moved them, and why?", { date: "2024-12-03" });
+      // 2024-12-03 has no stored cause in the fixtures, so quiz_ask stores it reasoning-only, as here.
+      const i = ask("day", "2024-12-03", "2024-12-03", "On Tuesday, December 3, 2024, long Treasuries moved.\nWhat moved them, and why?", { date: "2024-12-03" }, "Quiz: Tuesday, December 3, 2024", true);
       if (name === "quiz-archived") threads.find((t) => t.id === i.thread_id).archived_at = new Date().toISOString();
+      send(res, 200, { thread: i.thread_id, item: i.id });
+      return true;
+    }
+    if (name === "quiz-day") {
+      const day = url.searchParams.get("day") ?? "2023-12-19";
+      const reasoningOnly = url.searchParams.get("reasoning") === "1";
+      if (!reasoningOnly) writtenDays.add(day);
+      const i = ask("day", day, day, `On ${day}, markets moved.\nWhat moved them, and why?`, { date: day }, `Quiz: ${day}`, reasoningOnly);
       send(res, 200, { thread: i.thread_id, item: i.id });
       return true;
     }
@@ -197,6 +221,12 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
     const id = eq(url, "id");
     const onlyOpen = url.searchParams.get("archived_at") === "is.null";
     const rows = (isOwner ? threads : []).filter((t) => t.id === id && (!onlyOpen || !t.archived_at));
+    // build's archive trigger: a quiz open, or answered and not graded, keeps its conversation (1700 at ca64795).
+    const unfinished = (t) =>
+      items.some((i) => i.thread_id === t.id && !i.skipped_at && !grades.some((g) => answers.some((x) => x.id === g.answer_id && x.quiz_item_id === i.id)));
+    if ("archived_at" in b && rows.some((t) => !t.archived_at && unfinished(t))) {
+      return send(res, 400, { code: "23514", message: "quiz_unfinished", details: null, hint: null }), true;
+    }
     if ("archived_at" in b && rows.some((t) => t.archived_at)) {
       return send(res, 400, { code: "23514", message: "chat_threads: an archived thread stays archived", details: null, hint: null }), true;
     }
@@ -300,9 +330,73 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
       send(res, 200, { ok: true, skipped_at: i.skipped_at });
       return true;
     }
-    case "chat_reserve":
-      send(res, 200, openItem() ? { ok: false, reason: "quiz_open" } : { ok: true, reservation: randomUUID(), remaining_day_usd: 1, remaining_month_usd: 10 });
+    case "chat_reserve": {
+      const t = threads.find((x) => x.id === a.p_thread);
+      if (!t) return send(res, 200, { ok: false, reason: "unknown_thread" }), true;
+      if (t.archived_at) return send(res, 200, { ok: false, reason: "archived" }), true;
+      if (a.p_purpose === "grade") {
+        // 'grade' only for this thread's item, answered and not graded (a second one is not refused: quiz_grade keeps one).
+        const i = items.find((x) => x.id === a.p_item && x.thread_id === t.id);
+        const ans = i && answers.find((x) => x.quiz_item_id === i.id);
+        if (!i || i.skipped_at || !ans || grades.some((g) => g.answer_id === ans.id)) return send(res, 200, { ok: false, reason: "not_gradable" }), true;
+      } else if (openItem()) {
+        return send(res, 200, { ok: false, reason: "quiz_open" }), true;
+      }
+      if (fault === "day-cap") {
+        const midnight = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 86_400_000))}T05:00:00Z`).toISOString();
+        return send(res, 200, { ok: false, reason: "day_cap", resets_at: midnight }), true;
+      }
+      send(res, 200, { ok: true, reservation: randomUUID(), remaining_day_usd: 1, remaining_month_usd: 10 });
       return true;
+    }
+    case "quiz_answer": {
+      const i = items.find((x) => x.id === a.p_item);
+      if (!i) return send(res, 200, { ok: false, reason: "unknown_item" }), true;
+      if (i.skipped_at) return send(res, 200, { ok: false, reason: "skipped" }), true;
+      if (answers.some((x) => x.quiz_item_id === i.id)) return send(res, 200, { ok: false, reason: "already_answered" }), true;
+      const text = typeof a.p_answer === "string" ? a.p_answer : "";
+      const c = a.p_confidence;
+      if (!text.trim() || [...text].length > 4000 || !Number.isInteger(c) || c < 0 || c > 100) return send(res, 200, { ok: false, reason: "bad_args" }), true;
+      const row = { id: randomUUID(), quiz_item_id: i.id, answer: text, confidence: c, answered_at: new Date().toISOString() };
+      answers.push(row);
+      send(res, 200, { ok: true, answer: row.id, answered_at: row.answered_at });
+      return true;
+    }
+    case "quiz_grade": {
+      const ans = answers.find((x) => x.id === a.p_answer);
+      if (!ans) return send(res, 200, { ok: false, reason: "no_answer" }), true;
+      const i = items.find((x) => x.id === ans.quiz_item_id);
+      if (i.skipped_at) return send(res, 200, { ok: false, reason: "skipped" }), true;
+      if (grades.some((g) => g.answer_id === ans.id)) return send(res, 200, { ok: false, reason: "already_graded" }), true;
+      const keys = ["mechanism", "direction", "evidence", "alternative", "calibration"];
+      const reasons = a.p_reasons;
+      const markOk = (m) => Number.isInteger(m) && m >= 0 && m <= 2;
+      if (!reasons || typeof reasons !== "object" || Object.keys(reasons).sort().join() !== [...keys].sort().join() || !["evidence", "alternative", "calibration"].every((k) => markOk(a[`p_${k}`])) || typeof a.p_lesson_keepable !== "boolean" || typeof a.p_model !== "string" || !a.p_model || a.p_model.length > 100) {
+        return send(res, 200, { ok: false, reason: "bad_args" }), true;
+      }
+      const none = a.p_mechanism === null && a.p_direction === null;
+      const both = markOk(a.p_mechanism) && markOk(a.p_direction);
+      if (i.reasoning_only ? !none : !both) return send(res, 200, { ok: false, reason: "grade_shape" }), true;
+      const g = { id: randomUUID(), answer_id: ans.id, lesson: a.p_lesson ?? null, lesson_keepable: a.p_lesson_keepable, model: a.p_model, graded_at: new Date().toISOString() };
+      for (const k of keys) {
+        g[k] = a[`p_${k}`];
+        g[`${k}_reason`] = reasons[k] ?? null;
+      }
+      grades.push(g);
+      send(res, 200, { ok: true, grade: g.id, graded_at: g.graded_at, keepable: g.lesson_keepable, lesson_dropped: false, reasons_dropped: [] });
+      return true;
+    }
+    case "chat_keep_lesson": {
+      const g = grades.find((x) => x.id === a.p_grade);
+      if (!g) return send(res, 200, { ok: false, reason: "unknown_grade" }), true;
+      if (!g.lesson_keepable || !g.lesson) return send(res, 200, { ok: false, reason: "not_keepable" }), true;
+      if (g.kept) return send(res, 200, { ok: false, reason: "already_kept" }), true;
+      g.kept = true;
+      const m = { id: randomUUID(), kind: "lesson", origin: "tutor", text: g.lesson, change_my_mind: null, check_by: null, status: "active", retired_at: null, created_at: new Date().toISOString() };
+      memories.unshift(m);
+      send(res, 200, { ok: true, memory: m.id });
+      return true;
+    }
     case "chat_settle":
       send(res, 200, { ok: true, kind: a.p_opened ? "settled" : "released", over_estimate: false });
       return true;

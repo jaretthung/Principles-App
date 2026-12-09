@@ -7,16 +7,18 @@ import "server-only";
  * Archive refuses a conversation whose quiz is open or answered but not graded (409 quiz_unfinished, reviewer s1):
  * an open quiz closes chat everywhere, and its answer or grade still needs the thread.
  *
+ * The trigger's own refusal (the quiz changed between the check and the write) is the same 409 quiz_unfinished.
+ *
  * Replies: 200 {ok:true, changed} where changed is false when 0 rows changed (done already, or not the owner's): the
  * page refreshes and says nothing. 503 unread when the write failed.
  */
 import { z } from "zod";
-import { archiveThread, readQuiz, retireMemory, TutorDbError, type ManageClient, type QuizClient } from "./db";
+import { archiveThread, keepLesson, readQuiz, retireMemory, TutorDbError, type ManageClient, type QuizClient, type RpcClient } from "./db";
 import { checkOwner, checkRequest, readJsonBody, refusalResponse, siteOrigin, type OwnerClient } from "./guard";
 import { tutorPageState } from "./state";
 
 type Env = Readonly<Record<string, string | undefined>>;
-export type ManageRouteClient = ManageClient & QuizClient & OwnerClient;
+export type ManageRouteClient = ManageClient & QuizClient & RpcClient & OwnerClient;
 
 export interface ManageDeps {
   env: Env;
@@ -61,5 +63,19 @@ export const handleArchive = (req: Request, deps: ManageDeps) =>
   handle(req, deps, "thread", async (sb, id) => {
     const quiz = await readQuiz(sb, id);
     if (quiz && (quiz.state === "open" || quiz.state === "answered")) return refuse(409, "quiz_unfinished");
-    return archiveThread(sb, id, new Date((deps.now ?? Date.now)()).toISOString());
+    const done = await archiveThread(sb, id, new Date((deps.now ?? Date.now)()).toISOString());
+    return done === "quiz_unfinished" ? refuse(409, "quiz_unfinished") : done;
+  });
+
+/**
+ * POST /tutor/api/quiz/keep {grade}: keeps a graded quiz's lesson as a memory (chat_keep_lesson). The page shows Keep
+ * it only when the grade's lesson_keepable is true; the function checks again. Kept already (another tab, a double
+ * click) is a success: the lesson is kept either way.
+ */
+export const handleKeep = (req: Request, deps: ManageDeps) =>
+  handle(req, deps, "grade", async (sb, id) => {
+    const r = await keepLesson(sb, id);
+    if (r.ok || r.reason === "already_kept") return json(200, { ok: true, kept: true });
+    if (r.reason === "unknown_grade") return refuse(404, r.reason);
+    return refuse(r.reason === "not_owner" ? 403 : 409, r.reason);
   });

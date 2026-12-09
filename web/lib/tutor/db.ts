@@ -470,6 +470,62 @@ export function quizAsk(db: RpcClient, a: AskArgs): Promise<Reply<Omit<z.infer<t
   );
 }
 
+const answerShape2 = z.object({ ok: z.literal(true), answer: uuid, answered_at: ts });
+const gradeReply = z.object({
+  ok: z.literal(true),
+  grade: uuid,
+  graded_at: ts,
+  keepable: z.boolean(),
+  lesson_dropped: z.boolean(),
+  reasons_dropped: z.array(z.enum(["mechanism", "direction", "evidence", "alternative", "calibration"])).max(5),
+});
+const keepShape = z.object({ ok: z.literal(true), memory: uuid });
+
+/** quiz_answer: refuses not_owner, unknown_item, skipped, already_answered, bad_args (build 17:55Z 12-09). */
+export function quizAnswer(db: RpcClient, item: string, answer: string, confidence: number): Promise<Reply<Omit<z.infer<typeof answerShape2>, "ok">>> {
+  return call(db, "quiz_answer", { p_item: item, p_answer: answer, p_confidence: confidence }, answerShape2);
+}
+
+export interface GradeArgs {
+  /** The ANSWER's id, not the item's. */
+  answer: string;
+  marks: Record<"mechanism" | "direction", number | null> & Record<"evidence" | "alternative" | "calibration", number>;
+  /** Exactly the five mark names, each a reason or null. */
+  reasons: Record<"mechanism" | "direction" | "evidence" | "alternative" | "calibration", string | null>;
+  lesson: string | null;
+  keepable: boolean;
+  model: string;
+}
+
+/**
+ * quiz_grade: refuses not_owner, no_answer, skipped, already_graded, bad_args, grade_shape. A lesson or reason that
+ * fails the app's text check is dropped and named in the reply (lesson_dropped, reasons_dropped), not refused.
+ */
+export function quizGrade(db: RpcClient, g: GradeArgs): Promise<Reply<Omit<z.infer<typeof gradeReply>, "ok">>> {
+  return call(
+    db,
+    "quiz_grade",
+    {
+      p_answer: g.answer,
+      p_mechanism: g.marks.mechanism,
+      p_direction: g.marks.direction,
+      p_evidence: g.marks.evidence,
+      p_alternative: g.marks.alternative,
+      p_calibration: g.marks.calibration,
+      p_reasons: g.reasons,
+      p_lesson: g.lesson,
+      p_lesson_keepable: g.keepable,
+      p_model: g.model,
+    },
+    gradeReply,
+  );
+}
+
+/** chat_keep_lesson: refuses not_owner, unknown_grade, not_keepable, already_kept. */
+export function keepLesson(db: RpcClient, grade: string): Promise<Reply<Omit<z.infer<typeof keepShape>, "ok">>> {
+  return call(db, "chat_keep_lesson", { p_grade: grade }, keepShape);
+}
+
 /** quiz_skip: refuses already_answered and already_skipped. */
 export function quizSkip(db: RpcClient, item: string): Promise<Reply<Omit<z.infer<typeof skipShape>, "ok">>> {
   return call(db, "quiz_skip", { p_item: item }, skipShape);
@@ -499,9 +555,29 @@ export async function retireMemory(db: ManageClient, id: string): Promise<boolea
   return r.data.length === 1;
 }
 
-/** Archives a conversation. true when this call archived it; false when 0 rows changed. */
-export async function archiveThread(db: ManageClient, id: string, at: string): Promise<boolean> {
-  const r = z.array(threadShape).max(1).safeParse(await rows("chat_threads.archive", db.archiveThread(id, at)));
+/**
+ * build's archive trigger refuses a conversation whose quiz is open or answered but not graded with check_violation
+ * 23514 and the message quiz_unfinished (1700 at ca64795). Matched on both, exactly: any other error stays a failure.
+ */
+export function isQuizUnfinished(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const e = error as { code?: unknown; message?: unknown };
+  return e.code === "23514" && e.message === "quiz_unfinished";
+}
+
+/**
+ * Archives a conversation. true when this call archived it; false when 0 rows changed; "quiz_unfinished" when the
+ * trigger refused it (a quiz in it opened or was answered after the route's own check).
+ */
+export async function archiveThread(db: ManageClient, id: string, at: string): Promise<boolean | "quiz_unfinished"> {
+  let res: { data: unknown; error: unknown };
+  try {
+    res = await db.archiveThread(id, at);
+  } catch {
+    throw new TutorDbError("chat_threads.archive", "transport");
+  }
+  if (isQuizUnfinished(res.error)) return "quiz_unfinished";
+  const r = z.array(threadShape).max(1).safeParse(await rows("chat_threads.archive", Promise.resolve(res)));
   if (!r.success || (r.data[0] && (r.data[0].id !== id || r.data[0].archived_at === null))) throw new TutorDbError("chat_threads.archive", "shape");
   return r.data.length === 1;
 }

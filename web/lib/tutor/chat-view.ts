@@ -218,6 +218,8 @@ export type QuizState = "open" | "answered" | "graded" | "skipped";
 /** What the page gives the quiz panel: the stored question and state, never the stored facts. */
 export interface QuizShown {
   item: string;
+  /** The quiz's conversation: the answer and grade routes take it. */
+  thread: string;
   kind: "day" | "view" | "event";
   /** The day asked about (a day quiz), or the day it was asked (a view). */
   date: string;
