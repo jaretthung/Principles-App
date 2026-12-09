@@ -1,0 +1,198 @@
+import "server-only";
+/**
+ * POST /tutor/api/turn: one owner turn, streamed back as NDJSON.
+ *
+ * Order, each step refusing before the next can spend:
+ *   1. where: a preview, development or fixtures copy, or no usable SITE_URL → 404 not_here
+ *   2. request shape: POST (405), JSON (415), Origin = SITE_URL (403), body ≤ 64 KiB (413), a JSON object (400)
+ *   3. the body: {thread?: uuid, text: 1–8,000 characters after trimming, day?: YYYY-MM-DD}
+ *   4. the owner: getUser, not anonymous (401), my_access() = 'owner' (403)
+ *   5. on: CHAT not off, a key, and chat_limits().model = the tutor's priced model (503 off)
+ *   6. no open quiz: chat_open_quiz() → 409 quiz_open, before any model request (planner 15:29Z, ruling 3)
+ *   7. the thread: the owner's and not archived (404 / 409), or a new one with its context row
+ *   8. the owner's words stored, then runTurn, streamed
+ *
+ * Stream lines: {"type":"thread","thread":id}, then {"type":"text","text":delta}…, then {"type":"end","end":TurnEnd}.
+ * The owner's Stop is the request's abort signal; it never aborts the model request (see turn.ts).
+ */
+import { z } from "zod";
+import { etToday } from "../et";
+import { contextContent } from "./context";
+import { newThread, openQuiz, readThread, tutorDb, TutorDbError, type RpcClient, type TableClient } from "./db";
+import { checkOwner, checkRequest, readJsonBody, refusalResponse, siteOrigin, type OwnerClient } from "./guard";
+import type { ApiTool, TutorModel, TutorOff } from "./model";
+import type { StoredMessage } from "./replay";
+import { tutorPageState } from "./state";
+import { runTurn, type ToolCall, type ToolOutput, type TurnDeps } from "./turn";
+
+type Env = Readonly<Record<string, string | undefined>>;
+export type TutorClient = RpcClient & TableClient & OwnerClient;
+
+export const USER_TEXT_MAX_CHARS = 8_000;
+
+export interface HandleDeps {
+  env: Env;
+  /** True when the app reads fixtures, not Supabase. */
+  fixtures: boolean;
+  supabase: () => Promise<TutorClient>;
+  model: () => TutorModel | TutorOff;
+  system: string;
+  tools: ApiTool[];
+  runTool: (call: ToolCall) => Promise<ToolOutput>;
+  now?: () => number;
+  log?: (event: string) => void;
+}
+
+const json = (status: number, body: Record<string, unknown>) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const refuse = (status: number, reason: string, extra: Record<string, unknown> = {}) => json(status, { ok: false, reason, ...extra });
+
+const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+const bodyShape = z
+  .object({
+    thread: uuid.nullable().optional(),
+    text: z.string(),
+    day: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
+/** A real calendar date, YYYY-MM-DD (the shape alone lets 2026-13-45 through). */
+export function isRealDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
+}
+
+/** A new thread's title: the start of the owner's first message, on one line. */
+export function threadTitle(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  const chars = [...line];
+  return chars.length <= 60 ? line : `${chars.slice(0, 59).join("").trimEnd()}…`;
+}
+
+export async function handleTurn(req: Request, deps: HandleDeps): Promise<Response> {
+  const now = deps.now ?? Date.now;
+  const log = deps.log ?? (() => {});
+  const startedAt = now();
+
+  // 1–2.
+  if (tutorPageState(deps.env, { fixtures: deps.fixtures, owner: true }) === "not_here") return refuse(404, "not_here");
+  const shape = checkRequest(req, siteOrigin(deps.env));
+  if (shape) return refusalResponse(shape);
+  const read = await readJsonBody(req);
+  if ("status" in read) return refusalResponse(read);
+
+  // 3.
+  const parsed = bodyShape.safeParse(read.body);
+  if (!parsed.success) return refuse(400, "bad_body");
+  const text = parsed.data.text.trim();
+  if (text.length === 0 || [...text].length > USER_TEXT_MAX_CHARS) return refuse(400, "bad_text");
+  const day = parsed.data.day ?? null;
+  if (day !== null && !isRealDate(day)) return refuse(400, "bad_day");
+
+  // 4.
+  const sb = await deps.supabase();
+  const owner = await checkOwner(sb);
+  if ("status" in owner) return refusalResponse(owner);
+
+  // 5.
+  if (tutorPageState(deps.env, { fixtures: false, owner: true }) === "off") return refuse(503, "off");
+  const model = deps.model();
+  if (model.off) return refuse(503, "off");
+  const db = tutorDb(sb);
+
+  try {
+    const limits = await db.limits();
+    if (!limits.ok) return refuse(503, "off");
+    if (limits.model !== model.model) {
+      log("model_mismatch");
+      return refuse(503, "off");
+    }
+
+    // 6.
+    const quiz = await openQuiz(sb);
+    if (!quiz.ok) return refuse(503, "off");
+    if (quiz.open) return refuse(409, "quiz_open");
+
+    // 7.
+    let thread: string;
+    let rows: StoredMessage[];
+    if (parsed.data.thread) {
+      const t = await readThread(sb, parsed.data.thread);
+      if (!t) return refuse(404, "unknown_thread");
+      if (t.thread.archived_at !== null) return refuse(409, "archived");
+      thread = t.thread.id;
+      rows = t.rows.map(({ seq, role, text, content }) => ({ seq, role, text, content }));
+    } else {
+      let ctx;
+      try {
+        ctx = contextContent({ today: etToday(startedAt), day });
+      } catch {
+        return refuse(400, "bad_day");
+      }
+      thread = (await newThread(sb, threadTitle(text))).id;
+      const c = await db.append(thread, "context", null, ctx);
+      if (!c.ok) return refuse(409, c.reason);
+      rows = [{ seq: c.seq, role: "context", text: null, content: { ...ctx } }];
+    }
+
+    // 8.
+    const u = await db.append(thread, "user", text, null);
+    if (!u.ok) return refuse(409, u.reason);
+    rows.push({ seq: u.seq, role: "user", text, content: null });
+
+    const encoder = new TextEncoder();
+    let open = true;
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (line: Record<string, unknown>) => {
+          if (!open) return;
+          try {
+            controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
+          } catch {
+            open = false;
+          }
+        };
+        send({ type: "thread", thread });
+        const turnDeps: TurnDeps = {
+          db,
+          client: model.client,
+          model: model.model,
+          price: model.price,
+          system: deps.system,
+          tools: deps.tools,
+          runTool: deps.runTool,
+          callMaxUsd: limits.call_max_usd,
+          now,
+          stopped: () => req.signal.aborted || !open,
+          onText: (delta) => send({ type: "text", text: delta }),
+          log,
+        };
+        const result = await runTurn(turnDeps, { thread, rows, startedAt });
+        send({ type: "end", end: result.end });
+        if (open) {
+          try {
+            controller.close();
+          } catch {
+            // the page has gone
+          }
+        }
+      },
+      cancel() {
+        // The page went away: runTurn sees it as a Stop and finishes its request without aborting it.
+        open = false;
+      },
+    });
+    return new Response(stream, { status: 200, headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" } });
+  } catch (e) {
+    if (e instanceof TutorDbError) {
+      log(`db:${e.fn}`);
+      return refuse(502, "store_failed");
+    }
+    throw e;
+  }
+}

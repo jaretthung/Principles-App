@@ -147,3 +147,76 @@ export function tutorDb(db: RpcClient): TutorDb {
       call(db, "chat_append", { p_thread: thread, p_role: role, p_text: text, p_content: content }, appendShape),
   };
 }
+
+const openQuizShape = z.object({
+  ok: z.literal(true),
+  open: z.boolean(),
+  item: uuid.optional(),
+  thread: uuid.optional(),
+});
+
+/** chat_open_quiz(): whether a quiz is waiting for an answer or a skip. Chat is closed while one is. */
+export async function openQuiz(db: RpcClient): Promise<Reply<{ open: boolean; item?: string; thread?: string }>> {
+  return call(db, "chat_open_quiz", {}, openQuizShape);
+}
+
+/**
+ * The table reads and the one insert the tutor makes (build 15:31Z): plain table access under owner-only RLS.
+ * user_id is never granted, so every select names its columns.
+ */
+export type Rows = PromiseLike<{ data: unknown; error: unknown }>;
+export interface TableClient {
+  /** insert into chat_threads (title) … returning THREAD_COLUMNS, one row */
+  insertThread(title: string): Rows;
+  /** select THREAD_COLUMNS from chat_threads where id = $1, at most one row */
+  selectThread(id: string): Rows;
+  /** select MESSAGE_COLUMNS from chat_messages where thread_id = $1 order by seq */
+  selectMessages(thread: string): Rows;
+}
+
+export const THREAD_COLUMNS = "id,title,created_at,archived_at";
+export const MESSAGE_COLUMNS = "id,thread_id,seq,role,text,content,marks,marked_at,created_at";
+export const TITLE_MAX_CHARS = 200;
+
+const threadShape = z.object({ id: uuid, title: z.string(), created_at: ts, archived_at: ts.nullable() });
+const messageShape = z.object({
+  id: uuid,
+  thread_id: uuid,
+  seq: z.number().int().positive(),
+  role: z.enum(["user", "assistant", "tool", "context"]),
+  text: z.string().nullable(),
+  content: z.union([z.array(z.unknown()), z.record(z.string(), z.unknown())]).nullable(),
+});
+
+async function rows(fn: string, p: PromiseLike<{ data: unknown; error: unknown }>): Promise<unknown> {
+  let res: { data: unknown; error: unknown };
+  try {
+    res = await p;
+  } catch {
+    throw new TutorDbError(fn, "transport");
+  }
+  if (res.error) throw new TutorDbError(fn, "transport");
+  return res.data;
+}
+
+/** A new thread, titled by the route. */
+export async function newThread(db: TableClient, title: string): Promise<z.infer<typeof threadShape>> {
+  const data = await rows("chat_threads.insert", db.insertThread([...title].slice(0, TITLE_MAX_CHARS).join("")));
+  const t = threadShape.safeParse(data);
+  if (!t.success) throw new TutorDbError("chat_threads.insert", "shape");
+  return t.data;
+}
+
+export type ThreadRead = { thread: z.infer<typeof threadShape>; rows: z.infer<typeof messageShape>[] };
+
+/** One thread and its rows in seq order, or null when there is no such thread of the owner's. */
+export async function readThread(db: TableClient, id: string): Promise<ThreadRead | null> {
+  const t = threadShape.nullable().safeParse(await rows("chat_threads.select", db.selectThread(id)));
+  if (!t.success) throw new TutorDbError("chat_threads.select", "shape");
+  if (!t.data) return null;
+  const m = z
+    .array(messageShape)
+    .safeParse(await rows("chat_messages.select", db.selectMessages(id)));
+  if (!m.success || m.data.some((r) => r.thread_id !== id)) throw new TutorDbError("chat_messages.select", "shape");
+  return { thread: t.data, rows: m.data };
+}
