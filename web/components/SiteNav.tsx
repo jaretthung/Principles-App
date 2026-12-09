@@ -15,7 +15,7 @@ const under = (path: string, base: string) => path === base || path.startsWith(`
  * two is shown at any width, never both. The nav reads nothing, so no page
  * waits on it.
  */
-export function SiteNav({ showCalls }: { showCalls: boolean }) {
+export function SiteNav({ showCalls, showTutor = false }: { showCalls: boolean; showTutor?: boolean }) {
   const path = usePathname();
   const links = [
     { href: "/morning", text: "Morning", current: under(path, "/morning"), wide: false },
@@ -24,6 +24,7 @@ export function SiteNav({ showCalls }: { showCalls: boolean }) {
     { href: "/principles", text: "Principles", current: under(path, "/principles"), wide: false },
     { href: "/industries", text: "Industries", current: under(path, "/industries"), wide: false },
     ...(showCalls ? [{ href: "/calls", text: "Your calls", current: under(path, "/calls"), wide: true }] : []),
+    ...(showTutor ? [{ href: "/tutor", text: "Tutor", current: under(path, "/tutor"), wide: true }] : []),
   ];
   return (
     <nav className="site-nav" aria-label="Pages" data-testid="site-nav">
@@ -35,6 +36,16 @@ export function SiteNav({ showCalls }: { showCalls: boolean }) {
         ))}
       </ul>
     </nav>
+  );
+}
+
+/** The tutor, the owner's, beside Your calls in the header on a phone; on a wide screen the nav lists it. */
+export function TutorLink() {
+  const path = usePathname();
+  return (
+    <Link className="calls-link" href="/tutor" data-testid="tutor-link" aria-current={under(path, "/tutor") ? "page" : undefined}>
+      Tutor
+    </Link>
   );
 }
 

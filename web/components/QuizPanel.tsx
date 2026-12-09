@@ -22,7 +22,7 @@ function Question({ text }: { text: string }) {
   );
 }
 
-export function QuizPanel({ quiz }: { quiz: QuizShown }) {
+export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archived?: boolean }) {
   const router = useRouter();
   const [answer, setAnswer] = useState("");
   const [confidence, setConfidence] = useState("");
@@ -78,7 +78,18 @@ export function QuizPanel({ quiz }: { quiz: QuizShown }) {
       <Question text={quiz.question} />
       {quiz.kind === "day" && quiz.state === "open" && <p className="tutor-quiz__hint">{QUIZ_WORDS.hintDay}</p>}
 
-      {quiz.state === "open" && (
+      {quiz.state === "open" && archived && (
+        <div className="tutor-quiz__form">
+          <p className="tutor-note" data-testid="tutor-quiz-archived">{QUIZ_WORDS.archivedOpen}</p>
+          <div className="tutor-quiz__actions">
+            <button type="button" className="button button--outline" disabled={disabled} onClick={() => void post("/tutor/api/quiz/skip", { item: quiz.item })}>
+              {QUIZ_WORDS.skip}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {quiz.state === "open" && !archived && (
         <form
           className="tutor-quiz__form"
           onSubmit={(e) => {

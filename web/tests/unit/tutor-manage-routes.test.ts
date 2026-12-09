@@ -5,6 +5,8 @@ vi.mock("server-only", () => ({}));
 import { handleArchive, handleRetire, type ManageDeps, type ManageRouteClient } from "@/lib/tutor/manage";
 
 const SITE = "https://principles.example";
+const ITEM = randomUUID();
+const ANSWER = randomUUID();
 const ENV = { SITE_URL: SITE, VERCEL_ENV: "production" } as Record<string, string>;
 const NOW = Date.parse("2026-12-09T16:00:00Z");
 
@@ -23,10 +25,38 @@ class FakeManageDb implements ManageRouteClient {
   /** A row to answer with instead of the real one (a bad reply). */
   reply: unknown = undefined;
   writes: { table: string; id: string; at?: string }[] = [];
+  /** A quiz a thread holds, and how far it got. */
+  quizzes = new Map<string, "open" | "answered" | "graded" | "skipped">();
   auth = { getUser: async () => ({ data: { user: { id: "e225e3c0-9b82-5143-8069-a09342260d47" } }, error: null }) };
 
   async rpc(fn: string) {
     return fn === "my_access" ? { data: this.access, error: null } : { data: null, error: { code: "PGRST202" } };
+  }
+  async selectAskedKeys() {
+    return { data: [], error: null };
+  }
+  async selectDueViews() {
+    return { data: [], error: null };
+  }
+  async selectQuizItemByThread(thread: string) {
+    const st = this.quizzes.get(thread);
+    if (!st) return { data: null, error: null };
+    return {
+      data: { id: ITEM, thread_id: thread, subject_kind: "day", subject_key: "2024-12-03", subject_date: "2024-12-03", question: "What moved?", facts: {}, asked_at: "2026-12-09T15:00:00Z", skipped_at: st === "skipped" ? "2026-12-09T15:30:00Z" : null },
+      error: null,
+    };
+  }
+  async selectQuizAnswer(item: string) {
+    const st = [...this.quizzes.values()][0];
+    if (st !== "answered" && st !== "graded") return { data: null, error: null };
+    return { data: { id: ANSWER, quiz_item_id: item, answer: "Rates.", confidence: 50, answered_at: "2026-12-09T15:40:00Z" }, error: null };
+  }
+  async selectQuizGrade(answer: string) {
+    if ([...this.quizzes.values()][0] !== "graded") return { data: null, error: null };
+    return {
+      data: { id: randomUUID(), answer_id: answer, mechanism: 1, direction: 1, evidence: 1, alternative: 1, calibration: 1, lesson: "Name the release.", lesson_keepable: false, model: "m", graded_at: "2026-12-09T15:41:00Z" },
+      error: null,
+    };
   }
   async retireMemory(id: string) {
     this.writes.push({ table: "chat_memories", id });
@@ -139,5 +169,26 @@ describe("POST /tutor/api/thread/archive", () => {
     const s = setup();
     s.db.reply = [{ id, title: "t", created_at: "2026-12-08T15:00:00Z", archived_at: null }];
     expect((await handleArchive(archive({ thread: id }), s.deps)).status).toBe(503);
+  });
+
+  it("refuses a conversation whose quiz is open or answered but not graded, writing nothing (s1)", async () => {
+    for (const st of ["open", "answered"] as const) {
+      const s = setup();
+      const id = randomUUID();
+      s.db.threads.set(id, null);
+      s.db.quizzes.set(id, st);
+      const r = await handleArchive(archive({ thread: id }), s.deps);
+      expect(r.status, st).toBe(409);
+      expect(await body(r)).toEqual({ ok: false, reason: "quiz_unfinished" });
+      expect(s.db.writes).toEqual([]);
+      expect(s.db.threads.get(id)).toBeNull();
+    }
+    for (const st of ["skipped", "graded"] as const) {
+      const s = setup();
+      const id = randomUUID();
+      s.db.threads.set(id, null);
+      s.db.quizzes.set(id, st);
+      expect(await body(await handleArchive(archive({ thread: id }), s.deps)), st).toEqual({ ok: true, changed: true });
+    }
   });
 });

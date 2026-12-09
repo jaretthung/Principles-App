@@ -4,16 +4,19 @@ import "server-only";
  * Retire on the memory page) and POST /tutor/api/thread/archive {thread}. The turn route's guards first: where,
  * request shape, the owner. Neither needs the tutor on, so the owner can always tidy up.
  *
+ * Archive refuses a conversation whose quiz is open or answered but not graded (409 quiz_unfinished, reviewer s1):
+ * an open quiz closes chat everywhere, and its answer or grade still needs the thread.
+ *
  * Replies: 200 {ok:true, changed} where changed is false when 0 rows changed (done already, or not the owner's): the
  * page refreshes and says nothing. 503 unread when the write failed.
  */
 import { z } from "zod";
-import { archiveThread, retireMemory, TutorDbError, type ManageClient } from "./db";
+import { archiveThread, readQuiz, retireMemory, TutorDbError, type ManageClient, type QuizClient } from "./db";
 import { checkOwner, checkRequest, readJsonBody, refusalResponse, siteOrigin, type OwnerClient } from "./guard";
 import { tutorPageState } from "./state";
 
 type Env = Readonly<Record<string, string | undefined>>;
-export type ManageRouteClient = ManageClient & OwnerClient;
+export type ManageRouteClient = ManageClient & QuizClient & OwnerClient;
 
 export interface ManageDeps {
   env: Env;
@@ -27,7 +30,12 @@ const json = (status: number, body: Record<string, unknown>) =>
 const refuse = (status: number, reason: string) => json(status, { ok: false, reason });
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 
-async function handle<K extends string>(req: Request, deps: ManageDeps, key: K, write: (sb: ManageRouteClient, id: string) => Promise<boolean>): Promise<Response> {
+async function handle<K extends string>(
+  req: Request,
+  deps: ManageDeps,
+  key: K,
+  write: (sb: ManageRouteClient, id: string) => Promise<boolean | Response>,
+): Promise<Response> {
   if (tutorPageState(deps.env, { fixtures: deps.fixtures, owner: true }) === "not_here") return refuse(404, "not_here");
   const shape = checkRequest(req, siteOrigin(deps.env));
   if (shape) return refusalResponse(shape);
@@ -39,7 +47,8 @@ async function handle<K extends string>(req: Request, deps: ManageDeps, key: K, 
   const owner = await checkOwner(sb);
   if ("status" in owner) return refusalResponse(owner);
   try {
-    return json(200, { ok: true, changed: await write(sb, (parsed.data as Record<K, string>)[key]) });
+    const changed = await write(sb, (parsed.data as Record<K, string>)[key]);
+    return changed instanceof Response ? changed : json(200, { ok: true, changed });
   } catch (e) {
     if (e instanceof TutorDbError) return refuse(503, "unread");
     throw e;
@@ -49,4 +58,8 @@ async function handle<K extends string>(req: Request, deps: ManageDeps, key: K, 
 export const handleRetire = (req: Request, deps: ManageDeps) => handle(req, deps, "memory", (sb, id) => retireMemory(sb, id));
 
 export const handleArchive = (req: Request, deps: ManageDeps) =>
-  handle(req, deps, "thread", (sb, id) => archiveThread(sb, id, new Date((deps.now ?? Date.now)()).toISOString()));
+  handle(req, deps, "thread", async (sb, id) => {
+    const quiz = await readQuiz(sb, id);
+    if (quiz && (quiz.state === "open" || quiz.state === "answered")) return refuse(409, "quiz_unfinished");
+    return archiveThread(sb, id, new Date((deps.now ?? Date.now)()).toISOString());
+  });

@@ -24,7 +24,7 @@ export function UndoSave({ memory }: { memory: string }) {
     const r = await postQuiz("/tutor/api/memory/retire", { memory });
     if (r.ok) return setState("done");
     setState("idle");
-    setNote(manageRefusalLine(r.status));
+    setNote(manageRefusalLine(r.status, r.reason));
   }
 
   if (state === "done") {
@@ -88,7 +88,7 @@ export function ConfirmAction({
       startRefresh(() => router.refresh());
       return;
     }
-    setNote(manageRefusalLine(r.status));
+    setNote(manageRefusalLine(r.status, r.reason));
   }
 
   if (!asking) {

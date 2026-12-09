@@ -60,6 +60,16 @@ describe("QuizPanel", () => {
   });
 });
 
+describe("QuizPanel in an archived conversation", () => {
+  it("an open quiz there can't be answered but can always be skipped (s1)", () => {
+    const html = renderToStaticMarkup(<QuizPanel quiz={base} archived />);
+    expect(html).toContain("Skip this quiz");
+    expect(html).toContain("This conversation is archived, so its quiz can’t be answered here.");
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("<textarea");
+  });
+});
+
 describe("QuizStart", () => {
   it("with no open quiz, a button", () => {
     const html = renderToStaticMarkup(<QuizStart openThread={null} />);

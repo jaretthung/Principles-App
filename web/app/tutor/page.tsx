@@ -91,7 +91,7 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
         <div className="tutor__main">
           {view.missing && <p className="tutor-note" data-testid="tutor-missing">That conversation isn’t here. Start a new one.</p>}
           {view.quiz ? (
-            <QuizPanel key={view.quiz.item} quiz={view.quiz} />
+            <QuizPanel key={view.quiz.item} quiz={view.quiz} archived={current?.archived ?? false} />
           ) : (
             <TutorChat
               threadId={current?.id ?? null}

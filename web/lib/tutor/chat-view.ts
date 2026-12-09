@@ -243,6 +243,8 @@ export const QUIZ_WORDS = {
   answered: "Your answer is saved.",
   badAnswer: "Write an answer, and say how sure you are of it, 0 to 100.",
   notTaken: "That didn’t go through. Try again.",
+  // An archived conversation can't be graded in, so its open quiz can only be skipped, which reopens chat (s1).
+  archivedOpen: "This conversation is archived, so its quiz can’t be answered here. Skip it to use the tutor again.",
 } as const;
 
 /** A quiz route's refusal as one line. */
@@ -289,9 +291,11 @@ export const MANAGE_WORDS = {
   archiveConfirm: "Archive it",
   keep: "Keep it",
   failed: "That didn’t go through. Try again.",
+  quizUnfinished: "Finish or skip this quiz before archiving it.",
 } as const;
 
 /** A manage route's refusal as one line. */
-export function manageRefusalLine(status: number): string {
-  return status === 401 ? CHAT_WORDS.signedOut : MANAGE_WORDS.failed;
+export function manageRefusalLine(status: number, reason: string | null = null): string {
+  if (status === 401) return CHAT_WORDS.signedOut;
+  return reason === "quiz_unfinished" ? MANAGE_WORDS.quizUnfinished : MANAGE_WORDS.failed;
 }

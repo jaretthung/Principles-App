@@ -11,7 +11,7 @@
 //   POST /rest/v1/rpc/quiz_ask | quiz_skip
 //   PATCH /rest/v1/chat_memories ?id=eq.X[&status=eq.active]  {status:"retired"} only (build's trigger and grant)
 //   PATCH /rest/v1/chat_threads   ?id=eq.X[&archived_at=is.null] {archived_at} or {title} only; archived stays archived
-//   POST /mock/tutor-seed?name=archived|quiz|view   adds an archived conversation, opens a quiz in a new one, or
+//   POST /mock/tutor-seed?name=archived|quiz|quiz-archived|view   adds an archived conversation, opens a quiz in a new one, or
 //                                                   saves a view whose check-by date has come
 //   POST /mock/tutor-reset                     forgets everything
 //
@@ -83,9 +83,11 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
   }
   if (req.method === "POST" && path === "/mock/tutor-seed") {
     const name = url.searchParams.get("name");
-    if (name === "quiz") {
-      // As quiz_ask leaves it: a thread of its own, no message in it.
+    if (name === "quiz" || name === "quiz-archived") {
+      // As quiz_ask leaves it: a thread of its own, no message in it. quiz-archived: a thread archived anyway (the
+      // case the archive route refuses, in case anything else ever does it).
       const i = ask("day", "2024-12-03", "2024-12-03", "On Tuesday, December 3, 2024, long Treasuries moved.\nWhat moved them, and why?", { date: "2024-12-03" });
+      if (name === "quiz-archived") threads.find((t) => t.id === i.thread_id).archived_at = new Date().toISOString();
       send(res, 200, { thread: i.thread_id, item: i.id });
       return true;
     }

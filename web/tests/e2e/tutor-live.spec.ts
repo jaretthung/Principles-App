@@ -24,7 +24,7 @@ async function signIn(page: Page, from: string) {
   await expect(page.getByTestId("tutor")).toHaveAttribute("data-state", "ready");
 }
 
-async function seed(page: Page, name: "archived" | "quiz" | "view"): Promise<string> {
+async function seed(page: Page, name: "archived" | "quiz" | "quiz-archived" | "view"): Promise<string> {
   const r = await page.request.post(`${MOCK}/mock/tutor-seed?name=${name}`);
   return ((await r.json()) as { thread: string }).thread;
 }
@@ -216,6 +216,18 @@ test("Archive asks first, then leaves the conversation readable and closed; an o
   await expect(page.getByTestId("tutor-archive")).toHaveCount(0);
 });
 
+test("an archived conversation holding an open quiz still offers Skip, which reopens chat (s1)", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const thread = await seed(page, "quiz-archived");
+  await page.goto(`/tutor?thread=${thread}`);
+  await expect(page.getByTestId("tutor-quiz-archived")).toBeVisible();
+  await expect(page.getByLabel("Your answer", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Skip this quiz" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "skipped");
+  await page.goto("/tutor");
+  await expect(composer(page)).toBeVisible();
+});
+
 test("an archived conversation is read-only and says how to go on", async ({ page }) => {
   await signIn(page, "/tutor");
   const id = await seed(page, "archived");
@@ -285,6 +297,67 @@ test("Quiz me asks a due view first, then a day; the day stays unlinked while op
   await expect(page.getByRole("button", { name: "Quiz me" })).toHaveCount(0);
   await page.getByRole("link", { name: "Go to the quiz" }).first().click();
   await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+});
+
+test("the tutor's pages carry a nonce policy, every script has the nonce, and nothing the pages do is refused", async ({ page }) => {
+  const refused: string[] = [];
+  page.on("console", (m) => {
+    if (/Content Security Policy/i.test(m.text())) refused.push(m.text());
+  });
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (e) => console.error(`Content Security Policy: ${e.violatedDirective} ${e.blockedURI}`));
+  });
+  await signIn(page, "/tutor");
+  const res = await page.request.get("/tutor");
+  const csp = res.headers()["content-security-policy"] ?? "";
+  const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
+  expect(nonce).toBeTruthy();
+  expect(csp).not.toContain("unsafe-inline");
+  // Each load gets its own nonce, and every script the server sends carries this one. Scripts those load later
+  // are allowed by 'strict-dynamic', and any refusal would show below.
+  const again = (await page.request.get("/tutor")).headers()["content-security-policy"] ?? "";
+  expect(again).not.toBe(csp);
+  const tags = (await res.text()).match(/<script\b[^>]*>/g) ?? [];
+  expect(tags.length).toBeGreaterThan(0);
+  expect(tags.filter((t) => !t.includes(`nonce="${nonce}"`))).toEqual([]);
+  await page.reload();
+
+  // A turn that streams, a save card, the memory page and a quiz: all within the policy.
+  await composer(page).fill(`Remember this: gold rises when real yields fall. [[fake:call=remember:${b64({ kind: "view", text: "gold rises when real yields fall" })}]]`);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(status(page)).toHaveText("Answer ready");
+  await page.goto("/tutor/memory");
+  await expect(page.getByTestId("tutor-mem")).toHaveCount(1);
+  await page.goto("/tutor");
+  await page.getByRole("button", { name: "Quiz me" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+  expect(refused).toEqual([]);
+
+  // Scoped: other pages don't get it.
+  expect((await page.request.get("/days")).headers()["content-security-policy"]).toBeUndefined();
+});
+
+test("the owner reaches the tutor from every page: the nav on a wide screen, the header row on a phone", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const nav = page.getByRole("navigation", { name: "Pages" });
+  await expect(nav.getByRole("link", { name: "Tutor" })).toHaveAttribute("aria-current", "page");
+  await page.goto("/days");
+  await nav.getByRole("link", { name: "Tutor" }).click();
+  await expect(page.getByTestId("tutor")).toHaveAttribute("data-state", "ready");
+  await page.goto("/tutor/memory");
+  await expect(nav.getByRole("link", { name: "Tutor" })).toHaveAttribute("aria-current", "page");
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  for (const path of ["/days", "/tutor"]) {
+    await page.goto(path);
+    await expect(nav.getByRole("link", { name: "Tutor" })).toBeHidden();
+    await expect(page.getByTestId("tutor-link")).toBeVisible();
+    await expect(page.getByTestId("calls-link")).toBeVisible();
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    expect(wide, path).toBe(false);
+  }
+  await expect(page.getByTestId("tutor-link")).toHaveAttribute("aria-current", "page");
+  await expectNoA11yViolations(page);
 });
 
 test("a conversation about a day says which; an unknown conversation says it isn't here", async ({ page }) => {
