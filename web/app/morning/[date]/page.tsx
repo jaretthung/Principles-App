@@ -3,9 +3,9 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { configOrError } from "@/lib/config";
 import { longDate } from "@/lib/format";
-import { getEdition, newerDate, olderDate } from "@/lib/morning-read";
+import { getEdition, newerDate, isNotSetUp, olderDate } from "@/lib/morning-read";
 import { eventDay } from "@/lib/morning-events";
-import { MorningView } from "@/components/MorningView";
+import { MorningUnavailable, MorningView } from "@/components/MorningView";
 
 type Props = { params: Promise<{ date: string }> };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -17,6 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if ("error" in configOrError()) return { title: "Not set up" };
   const { date } = await params;
   const e = await edition(date);
+  if (isNotSetUp(e)) return { title: "Morning briefing" };
   return { title: e ? `Morning briefing, ${longDate(e.date)}` : "No briefing for that day" };
 }
 
@@ -24,6 +25,7 @@ export default async function MorningOn({ params }: Props) {
   const { date } = await params;
   const e = await edition(date);
   if (!e) notFound();
+  if (isNotSetUp(e)) return <MorningUnavailable doubted={null} older={null} notSetUp />;
   const [older, newer, events] = await Promise.all([olderDate(e.date), newerDate(e.date), eventDay(e.agenda.day)]);
   return <MorningView e={e} older={older} newer={newer} eventDay={events} />;
 }

@@ -132,13 +132,17 @@ function AgendaRow({ it, eventDay }: { it: AgendaItem; eventDay: EventDay }) {
  * /morning without a briefing to show: none written yet, or a newest one this page won't show (`doubted`, its date),
  * said plainly, with the way to the one before it when there is one. Never "no briefing yet" for one that exists.
  */
-export function MorningUnavailable({ doubted, older }: { doubted: string | null; older: string | null }) {
+export function MorningUnavailable({ doubted, older, notSetUp = false }: {
+  doubted: string | null; older: string | null; notSetUp?: boolean;
+}) {
   return (
-    <div className="morning" data-testid={doubted ? "morning-unshown" : "morning-none"}>
+    <div className="morning" data-testid={notSetUp ? "morning-not-set-up" : doubted ? "morning-unshown" : "morning-none"}>
       <h1 className="morning__title">Morning briefing</h1>
-      {doubted
-        ? <p>The newest briefing can’t be shown.</p>
-        : <p>There’s no morning briefing yet. Each is written before the open, from what happened since the last close.</p>}
+      {notSetUp
+        ? <p>The morning briefing isn’t set up yet.</p>
+        : doubted
+          ? <p>The newest briefing can’t be shown.</p>
+          : <p>There’s no morning briefing yet. Each is written before the open, from what happened since the last close.</p>}
       {older && (
         <nav className="morning__pager" aria-label="Other briefings">
           <Link href={`/morning/${older}`} rel="prev">Earlier: {longDate(older)}</Link>

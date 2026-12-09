@@ -82,6 +82,9 @@
 //                          calendar-has-brief: the newest edition's calendar is for 2024-12-03 (the day whose brief
 //                            has event explainers), its first item keyed cpi-2026-02-25, an id that day has;
 //                          newest-doubted: an ok row for 2024-12-06 whose render the reader doubts (no agenda day).
+//                          Or, for that sign-in, every morning_briefs read answers an error instead:
+//                          table-missing: 404 PGRST205, as PostgREST answers before the table's migration is applied;
+//                          denied: 403 42501, permission denied.
 //
 // Guest sign-in (a password, for one shared account on the invite list):
 //
@@ -135,6 +138,12 @@ const MORNING_SCENARIOS = {
   ],
 };
 const morningScenario = new Map(); // access token -> rows
+// Per-sign-in morning_briefs errors (POST /mock/morning-scenario): [status, PostgREST error body].
+const MORNING_ERRORS = {
+  "table-missing": [404, { code: "PGRST205", message: "Could not find the table 'public.morning_briefs' in the schema cache", details: null, hint: null }],
+  denied: [403, { code: "42501", message: "permission denied for table morning_briefs", details: null, hint: null }],
+};
+const morningError = new Map(); // access token -> [status, body]
 const MORNING_SELECT = { date: (r) => r.date, status: (r) => r.status, render: (r) => r.render,
   "version:render->>version": (r) => r.render.version ?? null, "opener:render->opener": (r) => r.render.opener ?? null };
 const morningReads = new Map(); // access token -> { morning_briefs, briefs, briefs_selects }
@@ -407,9 +416,12 @@ createServer(async (req, res) => {
   }
 
   if (req.method === "POST" && path === "/mock/morning-scenario") {
-    const make = MORNING_SCENARIOS[url.searchParams.get("name") ?? ""];
-    if (!tokens.has(bearer(req)) || !make) return send(res, 400, { message: "a signed-in caller and a known scenario name" });
-    morningScenario.set(bearer(req), make());
+    const name = url.searchParams.get("name") ?? "";
+    const make = Object.hasOwn(MORNING_SCENARIOS, name) ? MORNING_SCENARIOS[name] : null;
+    const err = Object.hasOwn(MORNING_ERRORS, name) ? MORNING_ERRORS[name] : null;
+    if (!tokens.has(bearer(req)) || (!make && !err)) return send(res, 400, { message: "a signed-in caller and a known scenario name" });
+    if (err) morningError.set(bearer(req), err);
+    else morningScenario.set(bearer(req), make());
     res.writeHead(204);
     return res.end();
   }
@@ -422,6 +434,8 @@ createServer(async (req, res) => {
     const t = bearer(req);
     if (!tokens.has(t)) return send(res, 401, { code: "42501", message: "permission denied for table morning_briefs", details: null, hint: null });
     countRead(t, "morning_briefs");
+    const failed = morningError.get(t);
+    if (failed) return send(res, failed[0], failed[1]);
     if (url.searchParams.get("status") !== "eq.ok") {
       return send(res, 400, { code: "MOCK1", message: "the page must read only morning_briefs rows whose status is ok", details: null, hint: null });
     }

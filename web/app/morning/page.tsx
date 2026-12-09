@@ -19,6 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Morning() {
   const n = await newest();
   // No briefing at all, or a newest one this page won't show (said so, with the way to the one before it).
+  if (n.state === "not_set_up") return <MorningUnavailable doubted={null} older={null} notSetUp />;
   if (n.state === "none") return <MorningUnavailable doubted={null} older={null} />;
   if (n.state === "doubted") return <MorningUnavailable doubted={n.date} older={await olderDate(n.date)} />;
   const e = n.edition;
