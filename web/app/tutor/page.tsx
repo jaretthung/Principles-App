@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { QuizPanel } from "@/components/QuizPanel";
+import { QuizStart } from "@/components/QuizStart";
 import { TutorChat } from "@/components/TutorChat";
 import { requireReader } from "@/lib/auth";
 import { configOrError } from "@/lib/config";
@@ -78,17 +80,22 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
       <div className="tutor__head">
         <h1>Tutor</h1>
         <p className="tutor__lede">Ask about the briefs, or take a quiz on what you think is going on in the markets.</p>
+        <QuizStart openThread={view.quizThread !== current?.id ? view.quizThread : null} hidden={view.quizThread !== null && view.quizThread === current?.id} />
       </div>
       <div className="tutor__layout">
         <div className="tutor__main">
           {view.missing && <p className="tutor-note" data-testid="tutor-missing">That conversation isn’t here. Start a new one.</p>}
-          <TutorChat
-            threadId={current?.id ?? null}
-            messages={current?.messages ?? []}
-            archived={current?.archived ?? false}
-            day={view.day}
-            quizThread={view.quizThread}
-          />
+          {view.quiz ? (
+            <QuizPanel key={view.quiz.item} quiz={view.quiz} />
+          ) : (
+            <TutorChat
+              threadId={current?.id ?? null}
+              messages={current?.messages ?? []}
+              archived={current?.archived ?? false}
+              day={view.day}
+              quizThread={view.quizThread}
+            />
+          )}
         </div>
         <ThreadList threads={view.threads} current={current?.id ?? null} />
       </div>

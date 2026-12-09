@@ -209,3 +209,68 @@ export function shownTime(iso: string, now: Date = new Date()): string {
   const time = d.toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" });
   return day(d) === day(now) ? time : `${day(d)}, ${time}`;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The quiz panel.
+
+export type QuizState = "open" | "answered" | "graded" | "skipped";
+
+/** What the page gives the quiz panel: the stored question and state, never the stored facts. */
+export interface QuizShown {
+  item: string;
+  kind: "day" | "view" | "event";
+  /** The day asked about (a day quiz), or the day it was asked (a view). */
+  date: string;
+  question: string;
+  state: QuizState;
+  answer: { text: string; confidence: number } | null;
+}
+
+export const QUIZ_WORDS = {
+  start: "Quiz me",
+  goTo: "Go to the quiz",
+  starting: "Picking a question…",
+  busy: "Finish or wait for the current answer, then start the quiz.",
+  noneLeft: "Nothing new to quiz you on yet: every day with a brief has been asked.",
+  notQuizzable: "That day can’t be quizzed: its brief isn’t shown, or it was asked before.",
+  hintDay: "Best answered before you read this day’s brief.",
+  answerLabel: "Your answer",
+  answerHint: "What moved, why, and what would prove you wrong.",
+  confidenceLabel: "How confident are you, from 0 to 100?",
+  send: "Send my answer",
+  skip: "Skip this quiz",
+  skipped: "Skipped. This one won’t be asked again.",
+  answered: "Your answer is saved.",
+  badAnswer: "Write an answer, and give a confidence from 0 to 100.",
+  notTaken: "That didn’t go through. Try again.",
+} as const;
+
+/** A quiz route's refusal as one line. */
+export function quizRefusalLine(status: number, reason: string | null): string {
+  if (status === 401) return CHAT_WORDS.signedOut;
+  if (status === 503) return reason === "off" ? CHAT_WORDS.off : QUIZ_WORDS.notTaken;
+  if (status === 409 && reason === "chat_busy") return QUIZ_WORDS.busy;
+  if (status === 409 && reason === "none_left") return QUIZ_WORDS.noneLeft;
+  if (status === 409 && (reason === "not_quizzable" || reason === "already_asked")) return QUIZ_WORDS.notQuizzable;
+  if (status === 409 && reason === "quiz_open") return SPEND_WORDS.quizOpen;
+  return QUIZ_WORDS.notTaken;
+}
+
+/** POST a quiz route: the JSON reply, or the refusal's status and reason. */
+export async function postQuiz(path: string, body: Record<string, unknown>): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; status: number; reason: string | null }> {
+  let res: Response;
+  try {
+    res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    return { ok: false, status: 0, reason: null };
+  }
+  let data: unknown = null;
+  try {
+    data = await res.json();
+  } catch {
+    // no body
+  }
+  const rec = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  if (res.ok && rec.ok === true) return { ok: true, data: rec };
+  return { ok: false, status: res.status, reason: typeof rec.reason === "string" ? rec.reason : null };
+}

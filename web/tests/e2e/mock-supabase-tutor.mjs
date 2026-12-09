@@ -4,9 +4,13 @@
 //   GET  /rest/v1/chat_threads    the caller's threads, THREAD_COLUMNS only; ?id=eq.X for one, else newest first
 //   POST /rest/v1/chat_threads    a new thread {title}
 //   GET  /rest/v1/chat_messages   ?thread_id=eq.X, ordered by seq
-//   GET  /rest/v1/chat_memories   status=eq.active, optional kind=eq.K
+//   GET  /rest/v1/chat_memories   status=eq.active, optional kind=eq.K and check_by=lte.D
+//   GET  /rest/v1/quiz_items      ?subject_kind=eq.K (subject_key only), or ?thread_id=eq.X
+//   GET  /rest/v1/quiz_answers    ?quiz_item_id=eq.X       GET /rest/v1/quiz_grades   ?answer_id=eq.X
 //   POST /rest/v1/rpc/chat_limits | chat_open_quiz | chat_reserve | chat_settle | chat_append | chat_remember
-//   POST /mock/tutor-seed?name=archived|quiz   adds an archived conversation, or opens a quiz in a new one
+//   POST /rest/v1/rpc/quiz_ask | quiz_skip
+//   POST /mock/tutor-seed?name=archived|quiz|view   adds an archived conversation, opens a quiz in a new one, or
+//                                                   saves a view whose check-by date has come
 //   POST /mock/tutor-reset                     forgets everything
 //
 // Only the owner reads or writes; anyone else gets no rows, as owner-only RLS does. Column lists are checked: a
@@ -17,11 +21,27 @@ import { randomUUID } from "node:crypto";
 const THREAD_COLUMNS = ["id", "title", "created_at", "archived_at"];
 const MESSAGE_COLUMNS = ["id", "thread_id", "seq", "role", "text", "content", "marks", "marked_at", "created_at"];
 const MEMORY_COLUMNS = ["id", "kind", "origin", "text", "change_my_mind", "check_by", "status", "created_at"];
+const ITEM_COLUMNS = ["id", "thread_id", "subject_kind", "subject_key", "subject_date", "question", "facts", "asked_at", "skipped_at"];
+const ANSWER_COLUMNS = ["id", "quiz_item_id", "answer", "confidence", "answered_at"];
+const GRADE_COLUMNS = ["id", "answer_id", "mechanism", "direction", "evidence", "alternative", "calibration", "lesson", "lesson_keepable", "model", "graded_at"];
 
 let threads = [];
 let messages = [];
 let memories = [];
-let quiz = null;
+let items = [];
+let answers = [];
+const grades = [];
+
+/** The open quiz, as chat_open_quiz sees it: asked, neither answered nor skipped. */
+const openItem = () => items.find((i) => !i.skipped_at && !answers.some((a) => a.quiz_item_id === i.id)) ?? null;
+
+function ask(kind, key, date, question, facts) {
+  const t = { id: randomUUID(), title: `Quiz: ${key}`, created_at: new Date().toISOString(), archived_at: null };
+  threads.push(t);
+  const i = { id: randomUUID(), thread_id: t.id, subject_kind: kind, subject_key: key, subject_date: date, question, facts, asked_at: new Date().toISOString(), skipped_at: null };
+  items.push(i);
+  return i;
+}
 
 const pick = (row, cols) => Object.fromEntries(cols.map((c) => [c, row[c] ?? null]));
 const eq = (url, key) => url.searchParams.get(key)?.replace(/^eq\./, "") ?? null;
@@ -54,23 +74,33 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
     threads = [];
     messages = [];
     memories = [];
-    quiz = null;
+    items = [];
+    answers = [];
     send(res, 204);
     return true;
   }
   if (req.method === "POST" && path === "/mock/tutor-seed") {
     const name = url.searchParams.get("name");
+    if (name === "quiz") {
+      // As quiz_ask leaves it: a thread of its own, no message in it.
+      const i = ask("day", "2024-12-03", "2024-12-03", "On Tuesday, December 3, 2024, long Treasuries moved.\nWhat moved them, and why?", { date: "2024-12-03" });
+      send(res, 200, { thread: i.thread_id, item: i.id });
+      return true;
+    }
+    if (name === "view") {
+      const m = { id: randomUUID(), kind: "view", origin: "owner_words", text: "Long Treasuries rally into the first cut", change_my_mind: "A hot core print in January", check_by: "2024-12-01", status: "active", created_at: "2024-11-01T15:00:00Z" };
+      memories.push(m);
+      send(res, 200, { memory: m.id });
+      return true;
+    }
     const t = { id: randomUUID(), title: name === "quiz" ? "Quiz: what moved long Treasuries?" : "An old conversation", created_at: new Date(Date.now() - 86_400_000).toISOString(), archived_at: null };
     threads.push(t);
     if (name === "archived") {
       appendRow(t.id, "user", "What moved on 2024-12-03?", null);
       appendRow(t.id, "assistant", "The app recorded TLT down on [[day:2024-12-03]].", []);
       t.archived_at = new Date().toISOString();
-    } else if (name === "quiz") {
-      appendRow(t.id, "assistant", "What moved long Treasuries on 2024-12-03, and how sure are you?", []);
-      quiz = { item: randomUUID(), thread: t.id };
     } else {
-      send(res, 400, { message: "name is archived or quiz" });
+      send(res, 400, { message: "name is archived, quiz or view" });
       return true;
     }
     send(res, 200, { thread: t.id });
@@ -109,11 +139,30 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
     const cols = selectCols(url, MEMORY_COLUMNS, "chat_memories", send, res);
     if (!cols) return true;
     const kind = eq(url, "kind");
-    list((isOwner ? memories : []).filter((m) => m.status === "active" && (!kind || m.kind === kind)).map((m) => pick(m, cols)));
+    const by = url.searchParams.get("check_by")?.replace(/^lte\./, "") ?? null;
+    let rows = (isOwner ? memories : []).filter((m) => m.status === "active" && (!kind || m.kind === kind));
+    if (by) rows = rows.filter((m) => m.check_by && m.check_by <= by).sort((a, b) => a.check_by.localeCompare(b.check_by) || a.created_at.localeCompare(b.created_at));
+    list(rows.map((m) => pick(m, cols)));
+    return true;
+  }
+  if (req.method === "GET" && ["/rest/v1/quiz_items", "/rest/v1/quiz_answers", "/rest/v1/quiz_grades"].includes(path)) {
+    const table = path.slice("/rest/v1/".length);
+    const [allowed, rows, key] =
+      table === "quiz_items"
+        ? [ITEM_COLUMNS, items, url.searchParams.has("thread_id") ? "thread_id" : "subject_kind"]
+        : table === "quiz_answers"
+          ? [ANSWER_COLUMNS, answers, "quiz_item_id"]
+          : [GRADE_COLUMNS, grades, "answer_id"];
+    const cols = selectCols(url, allowed, table, send, res);
+    if (!cols) return true;
+    const v = eq(url, key);
+    const out = (isOwner ? rows : []).filter((r) => r[key] === v).map((r) => pick(r, cols));
+    if (one) send(res, 200, out[0] ?? null);
+    else list(out);
     return true;
   }
 
-  const rpc = path.match(/^\/rest\/v1\/rpc\/(chat_[a-z_]+)$/)?.[1];
+  const rpc = path.match(/^\/rest\/v1\/rpc\/((?:chat|quiz)_[a-z_]+)$/)?.[1];
   if (req.method !== "POST" || !rpc) return false;
   if (!isOwner) return send(res, 200, { ok: false, reason: "not_owner" }), true;
   const a = await body(req);
@@ -121,11 +170,29 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
     case "chat_limits":
       send(res, 200, { ok: true, model: "claude-sonnet-5-5", call_max_usd: 0.5, day_usd: 2, month_usd: 20, max_rounds: 6, max_tokens: 8000, max_input_tokens: 150000, quiz_busy_seconds: 90 });
       return true;
-    case "chat_open_quiz":
-      send(res, 200, quiz ? { ok: true, open: true, item: quiz.item, thread: quiz.thread } : { ok: true, open: false });
+    case "chat_open_quiz": {
+      const i = openItem();
+      send(res, 200, i ? { ok: true, open: true, item: i.id, thread: i.thread_id, subject_kind: i.subject_kind, subject_key: i.subject_key, subject_date: i.subject_date, asked_at: i.asked_at } : { ok: true, open: false });
       return true;
+    }
+    case "quiz_ask": {
+      if (openItem()) return send(res, 200, { ok: false, reason: "quiz_open" }), true;
+      if (items.some((i) => i.subject_kind === a.p_subject_kind && i.subject_key === a.p_subject_key)) return send(res, 200, { ok: false, reason: "already_asked" }), true;
+      const i = ask(String(a.p_subject_kind), String(a.p_subject_key), a.p_subject_date ?? null, String(a.p_question), a.p_facts ?? null);
+      send(res, 200, { ok: true, item: i.id, thread: i.thread_id, asked_at: i.asked_at });
+      return true;
+    }
+    case "quiz_skip": {
+      const i = items.find((x) => x.id === a.p_item);
+      if (!i) return send(res, 200, { ok: false, reason: "unknown_item" }), true;
+      if (i.skipped_at) return send(res, 200, { ok: false, reason: "already_skipped" }), true;
+      if (answers.some((x) => x.quiz_item_id === i.id)) return send(res, 200, { ok: false, reason: "already_answered" }), true;
+      i.skipped_at = new Date().toISOString();
+      send(res, 200, { ok: true, skipped_at: i.skipped_at });
+      return true;
+    }
     case "chat_reserve":
-      send(res, 200, quiz ? { ok: false, reason: "quiz_open" } : { ok: true, reservation: randomUUID(), remaining_day_usd: 1, remaining_month_usd: 10 });
+      send(res, 200, openItem() ? { ok: false, reason: "quiz_open" } : { ok: true, reservation: randomUUID(), remaining_day_usd: 1, remaining_month_usd: 10 });
       return true;
     case "chat_settle":
       send(res, 200, { ok: true, kind: a.p_opened ? "settled" : "released", over_estimate: false });

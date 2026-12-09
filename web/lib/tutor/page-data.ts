@@ -5,8 +5,8 @@ import "server-only";
  * context rows are read with the thread but never leave the server: only shownMessages' text does.
  */
 import { isRealDate } from "./handle-turn";
-import { shownMessages, type ShownMessage } from "./chat-view";
-import { listThreads, openQuiz, readThread, TutorDbError, type RpcClient, type TableClient } from "./db";
+import { shownMessages, type QuizShown, type ShownMessage } from "./chat-view";
+import { listThreads, openQuiz, readQuiz, readThread, TutorDbError, type QuizClient, type RpcClient, type TableClient } from "./db";
 
 export interface ThreadItem {
   id: string;
@@ -25,13 +25,15 @@ export interface TutorView {
   day: string | null;
   /** The open quiz's conversation, while one waits for an answer or a skip. */
   quizThread: string | null;
+  /** The quiz the current conversation holds; such a conversation is the quiz, with no chat. */
+  quiz: QuizShown | null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The page's reads, or null when the app couldn't read them (the page says so; nothing is half shown). */
 export async function readTutorView(
-  db: RpcClient & TableClient,
+  db: RpcClient & TableClient & QuizClient,
   ask: { thread?: string | null; day?: string | null },
 ): Promise<TutorView | null> {
   try {
@@ -40,15 +42,26 @@ export async function readTutorView(
     const quizThread = quiz.ok && quiz.open ? (quiz.thread ?? null) : null;
     const wanted = ask.thread && UUID.test(ask.thread) ? ask.thread : null;
     let current: TutorView["current"] = null;
+    let quizShown: QuizShown | null = null;
     let missing = Boolean(ask.thread) && wanted === null;
     if (wanted) {
-      const t = await readThread(db, wanted);
+      const [t, q] = await Promise.all([readThread(db, wanted), readQuiz(db, wanted)]);
       if (t) {
         current = { id: t.thread.id, title: t.thread.title, archived: t.thread.archived_at !== null, messages: shownMessages(t.rows) };
+        if (q) {
+          quizShown = {
+            item: q.item.id,
+            kind: q.item.subject_kind,
+            date: q.item.subject_date,
+            question: q.item.question,
+            state: q.state,
+            answer: q.answer ? { text: q.answer.answer, confidence: q.answer.confidence } : null,
+          };
+        }
       } else missing = true;
     }
     const day = current === null && ask.day && isRealDate(ask.day) ? ask.day : null;
-    return { threads, current, missing, day, quizThread };
+    return { threads, current, missing, day, quizThread, quiz: quizShown };
   } catch (e) {
     if (e instanceof TutorDbError) return null;
     throw e;

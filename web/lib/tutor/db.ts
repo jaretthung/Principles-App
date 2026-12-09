@@ -153,6 +153,10 @@ const openQuizShape = z.object({
   open: z.boolean(),
   item: uuid.optional(),
   thread: uuid.optional(),
+  subject_kind: z.string().optional(),
+  subject_key: z.string().optional(),
+  subject_date: z.string().optional(),
+  asked_at: ts.optional(),
 });
 
 /** chat_open_quiz(): whether a quiz is waiting for an answer or a skip. Chat is closed while one is. */
@@ -286,4 +290,127 @@ export function remember(db: RpcClient, a: RememberArgs): Promise<Reply<{ memory
     { p_kind: a.kind, p_text: a.text, p_change_my_mind: a.changeMyMind, p_check_by: a.checkBy, p_source_message: a.sourceMessage },
     rememberShape,
   );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The quiz (build 22:18Z 12-08, 14:31Z and 16:18Z 12-09). Every write goes through a function; the three tables are
+// read with column grants under owner-only policies. An item's state is derived: skipped, graded, answered, open.
+
+export const QUIZ_KINDS = ["day", "view", "event"] as const;
+export type QuizKind = (typeof QUIZ_KINDS)[number];
+export const QUIZ_ITEM_COLUMNS = "id,thread_id,subject_kind,subject_key,subject_date,question,facts,asked_at,skipped_at";
+export const QUIZ_ANSWER_COLUMNS = "id,quiz_item_id,answer,confidence,answered_at";
+export const QUIZ_GRADE_COLUMNS = "id,answer_id,mechanism,direction,evidence,alternative,calibration,lesson,lesson_keepable,model,graded_at";
+/** The picker reads at most this many asked subjects of a kind (a trading day a year is about 250). */
+export const ASKED_MAX = 2000;
+
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const mark = z.number().int().min(0).max(2);
+const itemShape = z.object({
+  id: uuid,
+  thread_id: uuid,
+  subject_kind: z.enum(QUIZ_KINDS),
+  subject_key: z.string().min(1).max(200),
+  subject_date: date,
+  question: z.string().min(1),
+  facts: z.record(z.string(), z.unknown()).nullable(),
+  asked_at: ts,
+  skipped_at: ts.nullable(),
+});
+const answerShape = z.object({ id: uuid, quiz_item_id: uuid, answer: z.string(), confidence: z.number().int().min(0).max(100), answered_at: ts });
+const gradeShape = z.object({
+  id: uuid,
+  answer_id: uuid,
+  mechanism: mark,
+  direction: mark,
+  evidence: mark,
+  alternative: mark,
+  calibration: mark,
+  lesson: z.string().nullable(),
+  lesson_keepable: z.boolean(),
+  model: z.string(),
+  graded_at: ts,
+});
+export type QuizItemRow = z.infer<typeof itemShape>;
+export type QuizAnswerRow = z.infer<typeof answerShape>;
+export type QuizGradeRow = z.infer<typeof gradeShape>;
+export type QuizState = "open" | "answered" | "graded" | "skipped";
+export interface QuizRead {
+  item: QuizItemRow;
+  answer: QuizAnswerRow | null;
+  grade: QuizGradeRow | null;
+  state: QuizState;
+}
+
+export interface QuizClient {
+  /** select subject_key from quiz_items where subject_kind = $1 limit ASKED_MAX */
+  selectAskedKeys(kind: QuizKind): Rows;
+  /** select QUIZ_ITEM_COLUMNS from quiz_items where thread_id = $1, at most one row */
+  selectQuizItemByThread(thread: string): Rows;
+  /** select QUIZ_ANSWER_COLUMNS from quiz_answers where quiz_item_id = $1, at most one row */
+  selectQuizAnswer(item: string): Rows;
+  /** select QUIZ_GRADE_COLUMNS from quiz_grades where answer_id = $1, at most one row */
+  selectQuizGrade(answer: string): Rows;
+  /** select MEMORY_COLUMNS from chat_memories where status = 'active' and kind = 'view' and check_by <= $1 order by check_by, created_at limit DUE_VIEWS_MAX */
+  selectDueViews(today: string): Rows;
+}
+
+export const DUE_VIEWS_MAX = 10;
+
+/** The owner's active views whose check-by date has come, oldest check-by first. */
+export async function dueViews(db: QuizClient, today: string): Promise<MemoryRow[]> {
+  const m = z.array(memoryShape).max(DUE_VIEWS_MAX).safeParse(await rows("chat_memories.due", db.selectDueViews(today)));
+  if (!m.success || m.data.some((r) => r.kind !== "view" || r.check_by === null || r.check_by > today)) throw new TutorDbError("chat_memories.due", "shape");
+  return m.data;
+}
+
+/** The subjects of a kind already asked or skipped: a subject is asked once, ever (already_asked). */
+export async function askedKeys(db: QuizClient, kind: QuizKind): Promise<Set<string>> {
+  const r = z.array(z.object({ subject_key: z.string() })).max(ASKED_MAX).safeParse(await rows("quiz_items.keys", db.selectAskedKeys(kind)));
+  if (!r.success) throw new TutorDbError("quiz_items.keys", "shape");
+  return new Set(r.data.map((x) => x.subject_key));
+}
+
+/** The quiz a thread holds, with its answer and grade and its state; null when the thread holds none. */
+export async function readQuiz(db: QuizClient, thread: string): Promise<QuizRead | null> {
+  const i = itemShape.nullable().safeParse(await rows("quiz_items.select", db.selectQuizItemByThread(thread)));
+  if (!i.success || (i.data && i.data.thread_id !== thread)) throw new TutorDbError("quiz_items.select", "shape");
+  const item = i.data;
+  if (!item) return null;
+  const a = answerShape.nullable().safeParse(await rows("quiz_answers.select", db.selectQuizAnswer(item.id)));
+  if (!a.success || (a.data && a.data.quiz_item_id !== item.id)) throw new TutorDbError("quiz_answers.select", "shape");
+  let grade: QuizGradeRow | null = null;
+  if (a.data) {
+    const g = gradeShape.nullable().safeParse(await rows("quiz_grades.select", db.selectQuizGrade(a.data.id)));
+    if (!g.success || (g.data && g.data.answer_id !== a.data.id)) throw new TutorDbError("quiz_grades.select", "shape");
+    grade = g.data;
+  }
+  const state: QuizState = item.skipped_at !== null ? "skipped" : grade ? "graded" : a.data ? "answered" : "open";
+  return { item, answer: a.data, grade, state };
+}
+
+const askShape = z.object({ ok: z.literal(true), item: uuid, thread: uuid, asked_at: ts });
+const skipShape = z.object({ ok: z.literal(true), skipped_at: ts });
+
+export interface AskArgs {
+  kind: QuizKind;
+  key: string;
+  date: string;
+  question: string;
+  facts: Record<string, unknown> | null;
+}
+
+/** quiz_ask: a fresh thread titled "Quiz: <key>" and the item with its question. Refuses chat_busy, quiz_open, already_asked. */
+export function quizAsk(db: RpcClient, a: AskArgs): Promise<Reply<Omit<z.infer<typeof askShape>, "ok">>> {
+  return call(
+    db,
+    "quiz_ask",
+    { p_subject_kind: a.kind, p_subject_key: a.key, p_subject_date: a.date, p_question: a.question, p_facts: a.facts },
+    askShape,
+  );
+}
+
+/** quiz_skip: refuses already_answered and already_skipped. */
+export function quizSkip(db: RpcClient, item: string): Promise<Reply<Omit<z.infer<typeof skipShape>, "ok">>> {
+  return call(db, "quiz_skip", { p_item: item }, skipShape);
 }

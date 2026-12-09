@@ -24,10 +24,12 @@ async function signIn(page: Page, from: string) {
   await expect(page.getByTestId("tutor")).toHaveAttribute("data-state", "ready");
 }
 
-async function seed(page: Page, name: "archived" | "quiz"): Promise<string> {
+async function seed(page: Page, name: "archived" | "quiz" | "view"): Promise<string> {
   const r = await page.request.post(`${MOCK}/mock/tutor-seed?name=${name}`);
   return ((await r.json()) as { thread: string }).thread;
 }
+
+const quiz = (page: Page) => page.getByTestId("tutor-quiz");
 
 const status = (page: Page) => page.getByRole("status");
 const composer = (page: Page) => page.getByLabel("Ask about the markets or a day");
@@ -176,9 +178,54 @@ test("while a quiz is open, chat is closed everywhere, with a way to the quiz", 
   const lock = page.getByTestId("tutor-quiz-lock");
   await expect(lock).toContainText("Answer or skip the open quiz first.");
   await lock.getByRole("link", { name: "Go to the quiz" }).click();
-  await expect(page.getByRole("article", { name: "Tutor" })).toContainText("What moved long Treasuries on 2024-12-03");
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+  await expect(page.getByTestId("tutor-quiz-question")).toContainText("What moved them, and why?");
   await expect(composer(page)).toHaveCount(0);
   await expectNoA11yViolations(page);
+});
+
+test("Quiz me asks a due view first, then a day; the day stays unlinked while open; skipping reopens chat", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await seed(page, "view");
+  await page.goto("/tutor");
+  const fake = async () => ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
+  const before = await fake();
+
+  // A view whose check-by date has come is asked before any day. No model call sets a question.
+  await page.getByRole("button", { name: "Quiz me" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+  await expect(page).toHaveURL(/\/tutor\?thread=/);
+  await expect(quiz(page).locator(".tutor-quiz__about")).toHaveText("About one of your saved views");
+  await expect(page.getByTestId("tutor-quiz-question")).toContainText("you said: “Long Treasuries rally into the first cut”.");
+  await expect(page.getByTestId("tutor-quiz-question")).toContainText("Does the view still hold?");
+  await expect(page.getByRole("button", { name: "Quiz me" })).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  // An answer needs words and a confidence; the form says so without sending.
+  await page.getByLabel("Your answer").fill("Still holds.");
+  await page.getByRole("button", { name: "Send my answer" }).click();
+  await expect(page.getByTestId("tutor-quiz-note")).toHaveText("Write an answer, and give a confidence from 0 to 100.");
+
+  await page.getByRole("button", { name: "Skip this quiz" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "skipped");
+  await expect(page.getByTestId("tutor-quiz-skipped")).toHaveText("Skipped. This one won’t be asked again.");
+  await expect(page.getByLabel("Your answer")).toHaveCount(0);
+
+  // Chat is open again, and the next quiz is a day: hinted, and its page not linked until it's answered.
+  await page.goto("/tutor");
+  await expect(composer(page)).toBeVisible();
+  await page.getByRole("button", { name: "Quiz me" }).click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+  await expect(quiz(page).locator(".tutor-quiz__about")).toHaveText(/^About \w+, \w+ \d+, \d{4}$/);
+  await expect(quiz(page).locator(".tutor-quiz__about a")).toHaveCount(0);
+  await expect(quiz(page).locator(".tutor-quiz__hint")).toHaveText("Best answered before you read this day’s brief.");
+  expect(await fake()).toBe(before);
+
+  // From another conversation, the button becomes the way back to this quiz.
+  await page.goto("/tutor");
+  await expect(page.getByRole("button", { name: "Quiz me" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Go to the quiz" }).first().click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
 });
 
 test("a conversation about a day says which; an unknown conversation says it isn't here", async ({ page }) => {

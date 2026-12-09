@@ -90,7 +90,6 @@ function eventText(e: FactEvent): string {
 export const QUIZ_PROMPTS = [
   "What moved, and why?",
   "Which principle, if any, does it fit?",
-  "How confident are you, from 0 to 100?",
   "What would prove you wrong?",
 ] as const;
 
@@ -102,5 +101,43 @@ export function quizQuestion(f: QuizFacts): string {
   if (broad.length) lines.push(`The broad markets: ${broad.map(moveText).join("; ")}.`);
   if (f.events.length) lines.push(`Data out that day: ${f.events.map(eventText).join("; ")}.`);
   lines.push(...QUIZ_PROMPTS);
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// A view quiz (planner 16:21Z 12-09): the owner's own saved words and dates, nothing from the market data.
+
+export interface SavedView {
+  id: string;
+  text: string;
+  change_my_mind: string | null;
+  check_by: string | null;
+  created_at: string;
+}
+
+/**
+ * A view's subject key: its words as a slug, so the same view is asked once, ever, and a superseding memory with
+ * the same words isn't asked again (build 16:18Z). 1–200 characters.
+ */
+export function viewKey(text: string): string {
+  const slug = text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\p{L}\p{Nd}]+/gu, "-")
+    .replace(/^-+|-+$/g, "");
+  return (slug || "view").slice(0, 200).replace(/-+$/, "");
+}
+
+/** What quiz_ask stores as p_facts for a view: its words and dates, and its id for "Retire this view". */
+export function viewFacts(v: SavedView): { memory: string; text: string; change_my_mind: string | null; check_by: string | null; saved: string } {
+  return { memory: v.id, text: v.text, change_my_mind: v.change_my_mind, check_by: v.check_by, saved: v.created_at.slice(0, 10) };
+}
+
+/** The view quiz's question: the owner's stored words as quotes; confidence has its own input, so it isn't asked here. */
+export function viewQuestion(v: SavedView): string {
+  const lines = [`On ${longDate(v.created_at.slice(0, 10))}, you said: “${v.text}”.`];
+  if (v.change_my_mind) lines.push(`You said you’d change your mind if: “${v.change_my_mind}”.`);
+  if (v.check_by) lines.push(`Your check-by date was ${longDate(v.check_by)}.`);
+  lines.push("Does the view still hold?", "What in the app since then supports it or weakens it?");
   return lines.join("\n");
 }

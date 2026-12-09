@@ -62,6 +62,33 @@ describe("the question", () => {
     const f = quizFacts(packs[0]!);
     const q = quizQuestion(f).split("\n");
     expect(q[0]).toMatch(/^\w+day, \w+ \d+, \d{4}\./);
-    expect(q.slice(-4)).toEqual([...QUIZ_PROMPTS]);
+    expect(q.slice(-QUIZ_PROMPTS.length)).toEqual([...QUIZ_PROMPTS]);
+    // Confidence has its own input on the panel, so the question doesn't ask for it too.
+    expect(q.join("\n")).not.toMatch(/confident/i);
+  });
+});
+
+describe("a view quiz's question", () => {
+  const v = { id: "m1", text: "the jobs data mattered more than the Fed", change_my_mind: "wages cool while yields keep rising", check_by: "2025-01-10", created_at: "2024-12-05T14:04:00+00:00" };
+
+  it("quotes the owner's own words and dates, adds nothing from the data, and doesn't ask for confidence", async () => {
+    const { viewQuestion } = await import("@/lib/tutor/facts");
+    expect(viewQuestion(v).split("\n")).toEqual([
+      "On Thursday, December 5, 2024, you said: “the jobs data mattered more than the Fed”.",
+      "You said you’d change your mind if: “wages cool while yields keep rising”.",
+      "Your check-by date was Friday, January 10, 2025.",
+      "Does the view still hold?",
+      "What in the app since then supports it or weakens it?",
+    ]);
+    expect(viewQuestion({ ...v, change_my_mind: null })).not.toContain("change your mind");
+  });
+
+  it("is keyed by its words, so the same words are asked once; the facts are its words and dates only", async () => {
+    const { viewFacts, viewKey } = await import("@/lib/tutor/facts");
+    expect(viewKey("Gold rises when REAL yields fall!")).toBe("gold-rises-when-real-yields-fall");
+    expect(viewKey("Gold rises  when real yields fall")).toBe(viewKey("gold rises when real-yields fall"));
+    expect(viewKey("!!!")).toBe("view");
+    expect(viewKey("a".repeat(300))).toHaveLength(200);
+    expect(viewFacts(v)).toEqual({ memory: "m1", text: v.text, change_my_mind: v.change_my_mind, check_by: "2025-01-10", saved: "2024-12-05" });
   });
 });

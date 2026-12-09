@@ -2800,3 +2800,50 @@ html[data-hide-why] .mteaser__opener { display: none; }
 .tutor-composer__hint { margin: 0; font-size: var(--step--1); color: var(--ink-2); }
 .tutor-composer .button:disabled { opacity: 0.55; cursor: not-allowed; }
 .tutor-about { margin: 0; font-size: var(--step--1); }
+
+/* Quiz me sits under the lede; on the open quiz it isn't shown. */
+.tutor-quiz-start-wrap { margin-top: var(--space-3); }
+.tutor-quiz-start-wrap .tutor-note { margin-top: var(--space-2); max-width: var(--prose); }
+.tutor__head > .tutor-quiz-start { margin-top: var(--space-3); }
+.tutor-quiz-start { min-height: 44px; }
+.tutor-quiz-start:disabled { opacity: 0.55; cursor: progress; }
+
+/* A quiz: the question is the page's one strong element, set larger behind an accent rule, so it reads as the
+   thing being asked rather than as a tutor reply. The form below keeps the composer's look. */
+.tutor-quiz { display: grid; gap: var(--space-3); }
+.tutor-quiz__h { font-size: var(--text-label); font-weight: 650; color: var(--ink-2); margin: 0; }
+.tutor-quiz__about { margin: 0; font-size: var(--step--1); color: var(--ink-2); }
+.tutor-quiz__q {
+  border-left: 3px solid var(--accent);
+  padding: var(--space-1) 0 var(--space-1) var(--space-4);
+  font-size: var(--step-1);
+  line-height: 1.45;
+  max-width: var(--prose);
+  overflow-wrap: anywhere;
+}
+.tutor-quiz__q > p { margin: 0; }
+.tutor-quiz__q > p + p { margin-top: var(--space-2); }
+.tutor-quiz__hint { margin: 0; font-size: var(--step--1); color: var(--ink-2); }
+.tutor-quiz__form { display: grid; gap: var(--space-2); margin-top: var(--space-3); max-width: var(--prose); }
+.tutor-quiz__form .tutor-composer__label + .tutor-composer__hint { margin-top: calc(-1 * var(--space-1)); }
+.tutor-quiz__form textarea,
+.tutor-quiz__confidence {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  padding: var(--space-2) var(--space-3);
+}
+.tutor-quiz__form textarea { width: 100%; min-height: 9rem; resize: vertical; }
+.tutor-quiz__confidence { width: 7rem; min-height: 44px; font-variant-numeric: tabular-nums; }
+.tutor-quiz__form textarea + .tutor-composer__label { margin-top: var(--space-2); }
+.tutor-quiz__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-2); }
+.tutor-quiz__actions .button { min-height: 44px; }
+.tutor-quiz__actions .button:disabled { opacity: 0.55; cursor: not-allowed; }
+.tutor-quiz__answer { border-left: 3px solid var(--rule-strong); padding: var(--space-1) 0 var(--space-1) var(--space-4); overflow-wrap: anywhere; }
+.tutor-quiz__answer > p { margin: 0; white-space: pre-line; }
+.tutor-quiz__answer > * + * { margin-top: var(--space-2); }
+.tutor-quiz__sub { font-size: var(--step--1); font-weight: 650; margin: 0; }
+.tutor-quiz__meta { font-size: var(--step--1); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tutor-quiz .tutor-note { margin-top: 0; }
