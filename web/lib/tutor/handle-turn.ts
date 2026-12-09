@@ -14,21 +14,36 @@ import "server-only";
  *      a new thread, the thread and its context row
  *   8. the owner's words stored, then runTurn, streamed
  *
- * Stream lines: {"type":"thread","thread":id}, then {"type":"text","text":delta}…, then {"type":"end","end":TurnEnd}.
+ * Stream lines: {"type":"thread","thread":id}, then {"type":"text","text":delta} and {"type":"saved","memory":{id,kind,
+ * text}} (a remember that saved, for its card with Undo) as they happen, then {"type":"end","end":TurnEnd}.
  * The owner's Stop is the request's abort signal; it never aborts the model request (see turn.ts).
  */
 import { z } from "zod";
 import { etToday } from "../et";
 import { contextContent } from "./context";
-import { newThread, openQuiz, readThread, tutorDb, TutorDbError, type RpcClient, type TableClient } from "./db";
+import {
+  activeMemories,
+  newThread,
+  openQuiz,
+  readThread,
+  remember,
+  tutorDb,
+  TutorDbError,
+  type MemoryClient,
+  type RpcClient,
+  type TableClient,
+} from "./db";
 import { checkOwner, checkRequest, readJsonBody, refusalResponse, siteOrigin, type OwnerClient } from "./guard";
 import type { ApiTool, TutorModel, TutorOff } from "./model";
 import type { StoredMessage } from "./replay";
 import { tutorPageState } from "./state";
-import { runTurn, type ToolCall, type ToolOutput, type TurnDeps } from "./turn";
+import { makeRunTool, type ToolReaders, type TurnToolState } from "./tools";
+import { runTurn, type TurnDeps } from "./turn";
 
 type Env = Readonly<Record<string, string | undefined>>;
-export type TutorClient = RpcClient & TableClient & OwnerClient;
+export type TutorClient = RpcClient & TableClient & OwnerClient & MemoryClient;
+/** The app's own readers the tools use; memories and remember go through the turn's Supabase client. */
+export type AppReaders = Omit<ToolReaders, "memories" | "remember">;
 
 export const USER_TEXT_MAX_CHARS = 8_000;
 export const ARCHIVED_LINE = "This conversation is archived. Start a new one.";
@@ -41,7 +56,7 @@ export interface HandleDeps {
   model: () => TutorModel | TutorOff;
   system: string;
   tools: ApiTool[];
-  runTool: (call: ToolCall) => Promise<ToolOutput>;
+  readers: AppReaders;
   now?: () => number;
   log?: (event: string) => void;
 }
@@ -119,12 +134,15 @@ export async function handleTurn(req: Request, deps: HandleDeps): Promise<Respon
     // 6. A thread asked for: the owner's, and not archived (planner 15:36Z), read before any quiz check or write.
     let thread: string | null = null;
     let rows: StoredMessage[] = [];
+    // The owner's own typed rows: the only text remember may save from (never tool results or the tutor's answers).
+    const ownerRows: { id: string; text: string }[] = [];
     if (parsed.data.thread) {
       const t = await readThread(sb, parsed.data.thread);
       if (!t) return refuse(404, "unknown_thread");
       if (t.thread.archived_at !== null) return refuse(409, "archived", { message: ARCHIVED_LINE });
       thread = t.thread.id;
       rows = t.rows.map(({ seq, role, text, content }) => ({ seq, role, text, content }));
+      for (const r of t.rows) if (r.role === "user" && r.text !== null) ownerRows.push({ id: r.id, text: r.text });
     }
 
     // 7. No open quiz.
@@ -151,6 +169,7 @@ export async function handleTurn(req: Request, deps: HandleDeps): Promise<Respon
     const u = await db.append(threadId, "user", text, null);
     if (!u.ok) return refuse(409, u.reason);
     rows.push({ seq: u.seq, role: "user", text, content: null });
+    ownerRows.push({ id: u.message, text });
 
     const encoder = new TextEncoder();
     let open = true;
@@ -165,6 +184,16 @@ export async function handleTurn(req: Request, deps: HandleDeps): Promise<Respon
           }
         };
         send({ type: "thread", thread: threadId });
+        const toolState: TurnToolState = {
+          ownerRows,
+          saves: 0,
+          onSaved: (m) => send({ type: "saved", memory: m }),
+        };
+        const readers: ToolReaders = {
+          ...deps.readers,
+          memories: (kind) => activeMemories(sb, kind),
+          remember: (a) => remember(sb, a),
+        };
         const turnDeps: TurnDeps = {
           db,
           client: model.client,
@@ -172,7 +201,7 @@ export async function handleTurn(req: Request, deps: HandleDeps): Promise<Respon
           price: model.price,
           system: deps.system,
           tools: deps.tools,
-          runTool: deps.runTool,
+          runTool: makeRunTool(readers, toolState),
           callMaxUsd: limits.call_max_usd,
           now,
           stopped: () => req.signal.aborted || !open,

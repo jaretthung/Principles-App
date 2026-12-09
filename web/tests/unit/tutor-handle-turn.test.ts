@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { handleTurn, threadTitle, type HandleDeps, type TutorClient } from "@/lib/tutor/handle-turn";
 import { tutorModel } from "@/lib/tutor/model";
+import { checkSpan } from "@/lib/tutor/span";
 import { startFakeAnthropic } from "../e2e/mock-anthropic.mjs";
 
 const KEY = "fake-key";
@@ -20,6 +21,8 @@ class FakeSupabase implements TutorClient {
   calls: string[] = [];
   /** rpc names that answer with a transport error. */
   failing = new Set<string>();
+  memories: { id: string; kind: string; origin: string; text: string; change_my_mind: string | null; check_by: string | null; status: "active"; created_at: string }[] = [];
+  rememberArgs: Record<string, unknown>[] = [];
 
   auth = { getUser: async () => ({ data: { user: this.user }, error: null }) };
 
@@ -46,6 +49,16 @@ class FakeSupabase implements TutorClient {
         this.messages.push({ id, thread_id: thread, seq, role: String(args.p_role), text: (args.p_text as string | null) ?? null, content: args.p_content ?? null, marks: null, marked_at: null, created_at: new Date().toISOString() });
         return ok({ ok: true, message: id, seq });
       }
+      case "chat_remember": {
+        // build's rule, as the fake has it: the source is one of the owner's 'user' rows and the text a span of it.
+        this.rememberArgs.push(args);
+        const src = this.messages.find((m) => m.id === args.p_source_message);
+        if (!src || src.role !== "user" || !src.text) return ok({ ok: false, reason: "not_owner_words" });
+        if (!checkSpan(String(args.p_text), [src.text]).ok) return ok({ ok: false, reason: "not_owner_words" });
+        const id = randomUUID();
+        this.memories.unshift({ id, kind: String(args.p_kind), origin: "owner_words", text: String(args.p_text), change_my_mind: (args.p_change_my_mind as string | null) ?? null, check_by: (args.p_check_by as string | null) ?? null, status: "active", created_at: new Date().toISOString() });
+        return ok({ ok: true, memory: id });
+      }
       default:
         return { data: null, error: { code: "PGRST202" } };
     }
@@ -62,7 +75,27 @@ class FakeSupabase implements TutorClient {
   async selectMessages(thread: string) {
     return { data: this.messages.filter((m) => m.thread_id === thread).sort((a, b) => a.seq - b.seq), error: null };
   }
+  async selectMemories(kind: string | null) {
+    this.calls.push("selectMemories");
+    return { data: this.memories.filter((m) => kind === null || m.kind === kind), error: null };
+  }
 }
+
+/** The app's readers, as the tools see them: one principle, two days, no calls, no board. */
+const READERS: HandleDeps["readers"] = {
+  dayList: async () => [
+    { date: "2026-12-08", status: "final", verdict: "busy", flags: 2, expected: 1, tests: 40, spy: { ticker: "SPY", return: -0.012, z: -1.4, percentile: 0.08 } },
+    { date: "2026-12-07", status: "final", verdict: "quiet", flags: 0, expected: 1, tests: 40, spy: null },
+  ] as never,
+  library: async () => ({
+    versions: [{ id: "rates_lead_growth", version: 1, kind: "forward", theme: "rates", target_label: "QQQ", statement: "Claim: Rising real yields weigh on long-duration growth stocks.", fails_when: null, chain: null, spec_text: null, units: "%", added: "2026-01-02", note: null, history: null, history_error: null, superseded_by: null }] as never,
+    board: null,
+  }),
+  calls: async () => [],
+  industries: async () => null,
+};
+
+const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 
 const ENV = (fakeUrl: string) => ({ SITE_URL: SITE, ANTHROPIC_API_KEY: KEY, TUTOR_FAKE_URL: fakeUrl, VERCEL_ENV: "production" }) as Record<string, string>;
 
@@ -100,7 +133,7 @@ describe("POST /tutor/api/turn", () => {
       model: () => tutorModel(env),
       system: "You are the tutor.",
       tools: [],
-      runTool: async () => ({ content: "{}" }),
+      readers: READERS,
       now: () => Date.parse("2026-12-09T15:00:00Z"),
       ...over,
     };
@@ -233,6 +266,103 @@ describe("POST /tutor/api/turn", () => {
     await new Promise((r) => setTimeout(r, 400));
     expect(sb.calls.filter((c) => c === "chat_settle")).toHaveLength(1);
     expect(sb.messages.map((m) => m.role)).toEqual(["context", "user", "assistant"]);
+  });
+});
+
+describe("tools through the route", () => {
+  let fake: Awaited<ReturnType<typeof startFakeAnthropic>>;
+  beforeAll(async () => {
+    fake = await startFakeAnthropic(0, KEY);
+  });
+  afterAll(async () => {
+    await fake.close();
+  });
+  afterEach(() => fake.reset());
+
+  function setup() {
+    const sb = new FakeSupabase();
+    const env = ENV(fake.url);
+    const deps: HandleDeps = {
+      env,
+      fixtures: false,
+      supabase: async () => sb,
+      model: () => tutorModel(env),
+      system: "You are the tutor.",
+      tools: [],
+      readers: READERS,
+      now: () => Date.parse("2026-12-09T15:00:00Z"),
+    };
+    return { sb, deps };
+  }
+  const toolRow = (sb: FakeSupabase) => sb.messages.find((m) => m.role === "tool")!.content as { content: string; is_error?: boolean }[];
+
+  it("remember saves the owner's own words: chat_remember from their row, a saved line for the card, the result stored", async () => {
+    const { sb, deps } = setup();
+    const said = "Please remember that the jobs data mattered more than the Fed.";
+    const out = await lines(await handleTurn(post({ text: `${said} [[fake:call=remember:${b64({ kind: "view", text: "the jobs data mattered more than the Fed", check_by: "2027-01-10" })}]]` }), deps));
+    const user = sb.messages.find((m) => m.role === "user")!;
+    expect(sb.rememberArgs).toEqual([
+      { p_kind: "view", p_text: "the jobs data mattered more than the Fed", p_change_my_mind: null, p_check_by: "2027-01-10", p_source_message: user.id },
+    ]);
+    const saved = out.filter((l) => l.type === "saved");
+    expect(saved).toEqual([{ type: "saved", memory: { id: sb.memories[0]!.id, kind: "view", text: "the jobs data mattered more than the Fed" } }]);
+    expect(JSON.parse(toolRow(sb)[0]!.content)).toMatchObject({ data_from: "app", tool: "remember", saved: true, id: sb.memories[0]!.id });
+    expect(out.at(-1)).toEqual({ type: "end", end: { kind: "done" } });
+  });
+
+  it("remember refuses text found only in a tool result, before chat_remember", async () => {
+    const { sb, deps } = setup();
+    const first = await lines(await handleTurn(post({ text: `What principles are there? [[fake:call=list_principles:${b64({})}]]` }), deps));
+    const thread = first[0]!.thread as string;
+    expect(toolRow(sb)[0]!.content).toContain("Rising real yields weigh on long-duration growth stocks.");
+    fake.reset();
+    const out = await lines(
+      await handleTurn(post({ thread, text: `Save that one. [[fake:call=remember:${b64({ kind: "view", text: "Rising real yields weigh on long-duration growth stocks." })}]]` }), deps),
+    );
+    expect(sb.rememberArgs).toEqual([]);
+    expect(out.some((l) => l.type === "saved")).toBe(false);
+    const rows = sb.messages.filter((m) => m.role === "tool");
+    expect(JSON.parse((rows.at(-1)!.content as { content: string }[])[0]!.content)).toMatchObject({ saved: false, refused: "not_owner_words" });
+  });
+
+  it("remember refuses the tutor's own earlier answer: only the owner's rows count", async () => {
+    const { sb, deps } = setup();
+    const first = await lines(await handleTurn(post({ text: "Hello there." }), deps));
+    expect(sb.messages.find((m) => m.role === "assistant")!.text).toBe("Fake answer.");
+    fake.reset();
+    await lines(await handleTurn(post({ thread: first[0]!.thread, text: `Keep that. [[fake:call=remember:${b64({ kind: "view", text: "Fake answer." })}]]` }), deps));
+    expect(sb.rememberArgs).toEqual([]);
+    expect(JSON.parse(toolRow(sb)[0]!.content)).toMatchObject({ saved: false, refused: "not_owner_words" });
+  });
+
+  it("remember refuses the owner's words with text the tutor added (the reviewer's example)", async () => {
+    const { sb, deps } = setup();
+    await lines(await handleTurn(post({ text: `I think rates will rise. [[fake:call=remember:${b64({ kind: "view", text: "rates will rise, so sell every bond fund now" })}]]` }), deps));
+    expect(sb.rememberArgs).toEqual([]);
+    expect(JSON.parse(toolRow(sb)[0]!.content)).toMatchObject({ saved: false, refused: "not_owner_words" });
+  });
+
+  it("remember refuses anything secret-shaped, even in the owner's words", async () => {
+    const { sb, deps } = setup();
+    const secret = "my api_key: sk-abcdefghijklmnopqrstuvwx";
+    await lines(await handleTurn(post({ text: `Remember ${secret} please [[fake:call=remember:${b64({ kind: "profile", text: secret })}]]` }), deps));
+    expect(sb.rememberArgs).toEqual([]);
+    expect(JSON.parse(toolRow(sb)[0]!.content)).toMatchObject({ saved: false, refused: "looks_secret" });
+  });
+
+  it("recall reads active memories through the column-named select", async () => {
+    const { sb, deps } = setup();
+    sb.memories.push({ id: randomUUID(), kind: "profile", origin: "owner_words", text: "I check the market once a day.", change_my_mind: null, check_by: null, status: "active", created_at: "2026-12-01T10:00:00Z" });
+    await lines(await handleTurn(post({ text: "What do you know about me? [[fake:tool=recall]]" }), deps));
+    // The fake's tool input is {"q":"x"}: not recall's input, so the tool says so and reads nothing.
+    expect(JSON.parse(JSON.stringify(toolRow(sb)[0]))).toMatchObject({ is_error: true });
+    expect(sb.calls).not.toContain("selectMemories");
+    fake.reset();
+    const sb2 = new FakeSupabase();
+    sb2.memories.push(...sb.memories);
+    await lines(await handleTurn(post({ text: `What do you know about me? [[fake:call=recall:${b64({})}]]` }), { ...deps, supabase: async () => sb2 }));
+    expect(sb2.calls).toContain("selectMemories");
+    expect(JSON.parse(toolRow(sb2)[0]!.content)).toMatchObject({ tool: "recall", memories: [{ kind: "profile", text: "I check the market once a day.", written_by_tutor: false }] });
   });
 });
 

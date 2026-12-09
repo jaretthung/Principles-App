@@ -220,3 +220,56 @@ export async function readThread(db: TableClient, id: string): Promise<ThreadRea
   if (!m.success || m.data.some((r) => r.thread_id !== id)) throw new TutorDbError("chat_messages.select", "shape");
   return { thread: t.data, rows: m.data };
 }
+
+/**
+ * Memories (build 15:31Z): read with a column grant under chat_memories_read; written only through chat_remember.
+ * Only active rows reach the model, newest first.
+ */
+export const MEMORY_COLUMNS = "id,kind,origin,text,change_my_mind,check_by,status,created_at";
+export const RECALL_MAX = 30;
+export const MEMORY_KINDS = ["view", "lesson", "profile"] as const;
+export type MemoryKind = (typeof MEMORY_KINDS)[number];
+
+const memoryShape = z.object({
+  id: uuid,
+  kind: z.enum(MEMORY_KINDS),
+  origin: z.string().regex(/^[a-z_]{1,40}$/),
+  text: z.string(),
+  change_my_mind: z.string().nullable(),
+  check_by: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  status: z.literal("active"),
+  created_at: ts,
+});
+export type MemoryRow = z.infer<typeof memoryShape>;
+
+export interface MemoryClient {
+  /** select MEMORY_COLUMNS from chat_memories where status = 'active' [and kind = $1] order by created_at desc limit RECALL_MAX */
+  selectMemories(kind: MemoryKind | null): Rows;
+}
+
+export async function activeMemories(db: MemoryClient, kind: MemoryKind | null): Promise<MemoryRow[]> {
+  const m = z.array(memoryShape).max(RECALL_MAX).safeParse(await rows("chat_memories.select", db.selectMemories(kind)));
+  if (!m.success || (kind !== null && m.data.some((r) => r.kind !== kind))) throw new TutorDbError("chat_memories.select", "shape");
+  return m.data;
+}
+
+const rememberShape = z.object({ ok: z.literal(true), memory: uuid });
+
+export interface RememberArgs {
+  kind: MemoryKind;
+  text: string;
+  changeMyMind: string | null;
+  checkBy: string | null;
+  /** The owner's 'user' row the text is a span of. */
+  sourceMessage: string;
+}
+
+/** chat_remember: SQL checks the span again against the source row, which must be a 'user' row of the owner's. */
+export function remember(db: RpcClient, a: RememberArgs): Promise<Reply<{ memory: string }>> {
+  return call(
+    db,
+    "chat_remember",
+    { p_kind: a.kind, p_text: a.text, p_change_my_mind: a.changeMyMind, p_check_by: a.checkBy, p_source_message: a.sourceMessage },
+    rememberShape,
+  );
+}

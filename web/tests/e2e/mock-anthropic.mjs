@@ -10,6 +10,8 @@
 //        [[fake:529]]               529 overloaded_error, nothing streamed
 //        [[fake:500]]               500 api_error
 //        [[fake:tool=NAME]]         one tool_use block calling NAME with {"q":"x"}
+//        [[fake:call=NAME:B64]]     one tool_use block calling NAME with the JSON that
+//                                   B64 (base64url) decodes to
 //        [[fake:max_tokens]]        text cut off with stop_reason "max_tokens"
 //        [[fake:drop]]              the connection closes part-way through
 //        [[fake:status=NNN]]        that HTTP status with an api_error body, nothing streamed
@@ -70,7 +72,7 @@ async function streamReply(res, scenario, inputTokens) {
   if (scenario.tool) {
     toolSeq += 1;
     res.write(sse("content_block_start", { index: 0, content_block: { type: "tool_use", id: `toolu_fake${toolSeq}`, name: scenario.tool, input: {} } }));
-    res.write(sse("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: '{"q":"x"}' } }));
+    res.write(sse("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: scenario.toolInput ?? '{"q":"x"}' } }));
     res.write(sse("content_block_stop", { index: 0 }));
     res.write(sse("message_delta", { delta: { stop_reason: scenario.toolCut ? "max_tokens" : "tool_use", stop_sequence: null }, usage: { output_tokens: 20 } }));
     res.end(sse("message_stop", {}));
@@ -158,8 +160,10 @@ export function startFakeAnthropic(port = 0, expectedKey = "fake-key") {
       const status = /\[\[fake:status=(\d{3})\]\]/.exec(text)?.[1];
       if (status) return sendError(res, Number(status), "api_error");
       const toolCut = text.includes("[[fake:tool_cut]]");
+      const call = /\[\[fake:call=([a-z_]{1,40}):([A-Za-z0-9_-]{1,4000})\]\]/.exec(text);
       const tool =
         (toolCut ? "read_day" : undefined) ??
+        call?.[1] ??
         /\[\[fake:tool=([a-z_]{1,40})\]\]/.exec(text)?.[1] ??
         /\[\[fake:always_tool=([a-z_]{1,40})\]\]/.exec(allUserText(body))?.[1];
       const stall = /\[\[fake:stall=(\d{1,6})\]\]/.exec(text)?.[1];
@@ -167,6 +171,7 @@ export function startFakeAnthropic(port = 0, expectedKey = "fake-key") {
         res,
         {
           tool,
+          toolInput: call ? Buffer.from(call[2], "base64url").toString("utf8") : undefined,
           toolCut,
           maxTokens: text.includes("[[fake:max_tokens]]"),
           drop: text.includes("[[fake:drop]]"),

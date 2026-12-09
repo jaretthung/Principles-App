@@ -1,11 +1,11 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { MESSAGE_COLUMNS, THREAD_COLUMNS } from "./db";
+import { MEMORY_COLUMNS, MESSAGE_COLUMNS, RECALL_MAX, THREAD_COLUMNS } from "./db";
 import type { TutorClient } from "./handle-turn";
 
 /**
  * The tutor's calls on a Supabase client (build 15:31Z): rpc for the 1700 functions and my_access, and three plain
- * table calls under owner-only RLS, naming their columns because user_id is never granted.
+ * table reads and an insert under owner-only RLS, naming their columns because user_id is never granted.
  */
 export function supabaseStore(sb: SupabaseClient): TutorClient {
   return {
@@ -14,5 +14,9 @@ export function supabaseStore(sb: SupabaseClient): TutorClient {
     insertThread: (title) => sb.from("chat_threads").insert({ title }).select(THREAD_COLUMNS).single(),
     selectThread: (id) => sb.from("chat_threads").select(THREAD_COLUMNS).eq("id", id).maybeSingle(),
     selectMessages: (thread) => sb.from("chat_messages").select(MESSAGE_COLUMNS).eq("thread_id", thread).order("seq", { ascending: true }),
+    selectMemories: (kind) => {
+      const q = sb.from("chat_memories").select(MEMORY_COLUMNS).eq("status", "active");
+      return (kind === null ? q : q.eq("kind", kind)).order("created_at", { ascending: false }).limit(RECALL_MAX);
+    },
   };
 }
