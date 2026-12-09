@@ -9,6 +9,8 @@
 //   GET  /rest/v1/quiz_answers    ?quiz_item_id=eq.X       GET /rest/v1/quiz_grades   ?answer_id=eq.X
 //   POST /rest/v1/rpc/chat_limits | chat_open_quiz | chat_reserve | chat_settle | chat_append | chat_remember
 //   POST /rest/v1/rpc/quiz_ask | quiz_skip
+//   PATCH /rest/v1/chat_memories ?id=eq.X[&status=eq.active]  {status:"retired"} only (build's trigger and grant)
+//   PATCH /rest/v1/chat_threads   ?id=eq.X[&archived_at=is.null] {archived_at} or {title} only; archived stays archived
 //   POST /mock/tutor-seed?name=archived|quiz|view   adds an archived conversation, opens a quiz in a new one, or
 //                                                   saves a view whose check-by date has come
 //   POST /mock/tutor-reset                     forgets everything
@@ -88,7 +90,7 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
       return true;
     }
     if (name === "view") {
-      const m = { id: randomUUID(), kind: "view", origin: "owner_words", text: "Long Treasuries rally into the first cut", change_my_mind: "A hot core print in January", check_by: "2024-12-01", status: "active", created_at: "2024-11-01T15:00:00Z" };
+      const m = { id: randomUUID(), kind: "view", origin: "owner_words", text: "Long Treasuries rally into the first cut", change_my_mind: "A hot core print in January", check_by: "2024-12-01", status: "active", retired_at: null, created_at: "2024-11-01T15:00:00Z" };
       memories.push(m);
       send(res, 200, { memory: m.id });
       return true;
@@ -104,6 +106,44 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
       return true;
     }
     send(res, 200, { thread: t.id });
+    return true;
+  }
+
+  if (req.method === "PATCH" && path === "/rest/v1/chat_memories") {
+    const b = await body(req);
+    // The column grant: status only. Anything else is 42501, as sending retired_at is.
+    if (Object.keys(b).some((k) => k !== "status")) return send(res, 403, { code: "42501", message: "permission denied for table chat_memories", details: null, hint: null }), true;
+    const cols = selectCols(url, ["id", "status", "retired_at"], "chat_memories", send, res);
+    if (!cols) return true;
+    const id = eq(url, "id");
+    const onlyActive = eq(url, "status") === "active";
+    const rows = (isOwner ? memories : []).filter((m) => m.id === id && (!onlyActive || m.status === "active"));
+    for (const m of rows) {
+      if (m.status !== "active" || b.status !== "retired") {
+        return send(res, 400, { code: "23514", message: "chat_memories: retiring an active memory is the only change", details: null, hint: null }), true;
+      }
+    }
+    for (const m of rows) Object.assign(m, { status: "retired", retired_at: new Date().toISOString() });
+    send(res, 200, rows.map((m) => pick(m, cols)));
+    return true;
+  }
+  if (req.method === "PATCH" && path === "/rest/v1/chat_threads") {
+    const b = await body(req);
+    if (Object.keys(b).some((k) => k !== "archived_at" && k !== "title")) return send(res, 403, { code: "42501", message: "permission denied for table chat_threads", details: null, hint: null }), true;
+    const cols = selectCols(url, THREAD_COLUMNS, "chat_threads", send, res);
+    if (!cols) return true;
+    const id = eq(url, "id");
+    const onlyOpen = url.searchParams.get("archived_at") === "is.null";
+    const rows = (isOwner ? threads : []).filter((t) => t.id === id && (!onlyOpen || !t.archived_at));
+    if ("archived_at" in b && rows.some((t) => t.archived_at)) {
+      return send(res, 400, { code: "23514", message: "chat_threads: an archived thread stays archived", details: null, hint: null }), true;
+    }
+    for (const t of rows) {
+      // The trigger stamps now(), whatever time was sent.
+      if ("archived_at" in b) t.archived_at = new Date().toISOString();
+      if ("title" in b) t.title = String(b.title);
+    }
+    send(res, 200, rows.map((t) => pick(t, cols)));
     return true;
   }
 
@@ -208,7 +248,7 @@ export async function tutorRoute(req, res, url, { caller, owner, send, body }) {
     case "chat_remember": {
       const src = messages.find((m) => m.id === a.p_source_message);
       if (!src || src.role !== "user" || !src.text?.includes(String(a.p_text))) return send(res, 200, { ok: false, reason: "not_owner_words" }), true;
-      const m = { id: randomUUID(), kind: String(a.p_kind), origin: "owner_words", text: String(a.p_text), change_my_mind: a.p_change_my_mind ?? null, check_by: a.p_check_by ?? null, status: "active", created_at: new Date().toISOString() };
+      const m = { id: randomUUID(), kind: String(a.p_kind), origin: "owner_words", text: String(a.p_text), change_my_mind: a.p_change_my_mind ?? null, check_by: a.p_check_by ?? null, status: "active", retired_at: null, created_at: new Date().toISOString() };
       memories.unshift(m);
       send(res, 200, { ok: true, memory: m.id });
       return true;

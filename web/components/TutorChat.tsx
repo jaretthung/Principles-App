@@ -11,12 +11,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { UndoSave } from "@/components/TutorActions";
 import { TutorAnswer } from "@/components/TutorAnswer";
 import { mediumDate } from "@/lib/format";
 import {
   CHAT_WORDS,
   endLine,
   LineSplitter,
+  MANAGE_WORDS,
   readLine,
   refusalLine,
   shownTime,
@@ -43,7 +45,6 @@ const STARTERS = [
   "How does a hotter inflation print usually reach the 2-year yield and the dollar?",
   "Which of my principles fit the latest day's moves?",
 ];
-const KIND_WORDS: Record<string, string> = { view: "view", lesson: "lesson", profile: "about you" };
 
 const dayLabel = (iso: string) => mediumDate(iso);
 
@@ -236,7 +237,7 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
         <ul className="tutor-saved" aria-label="Saved this turn">
           {saved.map((s) => (
             <li key={s.id} className="tutor-saved__item">
-              <span className="tutor-saved__what">Saved as a {KIND_WORDS[s.kind] ?? "note"}:</span> {s.text}
+              <span className="tutor-saved__what">{MANAGE_WORDS.savedAs[s.kind] ?? MANAGE_WORDS.savedOther}</span> {s.text} <UndoSave memory={s.id} />
             </li>
           ))}
         </ul>

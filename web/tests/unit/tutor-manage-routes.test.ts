@@ -1,0 +1,143 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+import { handleArchive, handleRetire, type ManageDeps, type ManageRouteClient } from "@/lib/tutor/manage";
+
+const SITE = "https://principles.example";
+const ENV = { SITE_URL: SITE, VERCEL_ENV: "production" } as Record<string, string>;
+const NOW = Date.parse("2026-12-09T16:00:00Z");
+
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  new Request(`${SITE}${path}`, { method: "POST", headers: { "content-type": "application/json", origin: SITE, ...headers }, body: JSON.stringify(body) });
+const retire = (body: unknown, h?: Record<string, string>) => post("/tutor/api/memory/retire", body, h);
+const archive = (body: unknown, h?: Record<string, string>) => post("/tutor/api/thread/archive", body, h);
+
+/** The two writes as owner-only RLS and build's triggers answer them, with the state filters the store sends. */
+class FakeManageDb implements ManageRouteClient {
+  access: string | null = "owner";
+  memories = new Map<string, "active" | "retired">();
+  threads = new Map<string, string | null>();
+  /** A PostgREST error to answer the next write with. */
+  fail: { code: string; message: string } | null = null;
+  /** A row to answer with instead of the real one (a bad reply). */
+  reply: unknown = undefined;
+  writes: { table: string; id: string; at?: string }[] = [];
+  auth = { getUser: async () => ({ data: { user: { id: "e225e3c0-9b82-5143-8069-a09342260d47" } }, error: null }) };
+
+  async rpc(fn: string) {
+    return fn === "my_access" ? { data: this.access, error: null } : { data: null, error: { code: "PGRST202" } };
+  }
+  async retireMemory(id: string) {
+    this.writes.push({ table: "chat_memories", id });
+    if (this.fail) return { data: null, error: this.fail };
+    if (this.reply !== undefined) return { data: this.reply, error: null };
+    if (this.memories.get(id) !== "active") return { data: [], error: null };
+    this.memories.set(id, "retired");
+    return { data: [{ id, status: "retired", retired_at: "2026-12-09T16:00:00Z" }], error: null };
+  }
+  async archiveThread(id: string, at: string) {
+    this.writes.push({ table: "chat_threads", id, at });
+    if (this.fail) return { data: null, error: this.fail };
+    if (this.reply !== undefined) return { data: this.reply, error: null };
+    if (!this.threads.has(id) || this.threads.get(id) !== null) return { data: [], error: null };
+    this.threads.set(id, at);
+    return { data: [{ id, title: "A conversation", created_at: "2026-12-08T15:00:00Z", archived_at: at }], error: null };
+  }
+}
+
+function setup(over: Partial<ManageDeps> = {}) {
+  const db = new FakeManageDb();
+  const deps: ManageDeps = { env: ENV, fixtures: false, supabase: async () => db, now: () => NOW, ...over };
+  return { db, deps };
+}
+const body = async (r: Response) => (await r.json()) as Record<string, unknown>;
+
+describe("POST /tutor/api/memory/retire", () => {
+  it("retires an active memory once; a repeat changes nothing and says so only as changed:false", async () => {
+    const s = setup();
+    const id = randomUUID();
+    s.db.memories.set(id, "active");
+    const a = await handleRetire(retire({ memory: id }), s.deps);
+    expect(a.status).toBe(200);
+    expect(await body(a)).toEqual({ ok: true, changed: true });
+    expect(s.db.memories.get(id)).toBe("retired");
+    expect(await body(await handleRetire(retire({ memory: id }), s.deps))).toEqual({ ok: true, changed: false });
+  });
+
+  it("a memory that isn't the owner's, or doesn't exist, is the same silent no-op", async () => {
+    const s = setup();
+    expect(await body(await handleRetire(retire({ memory: randomUUID() }), s.deps))).toEqual({ ok: true, changed: false });
+  });
+
+  it("refuses where the tutor isn't, from another site, a bad body, and anyone not the owner, before any write", async () => {
+    const id = randomUUID();
+    const a = setup({ fixtures: true });
+    expect((await handleRetire(retire({ memory: id }), a.deps)).status).toBe(404);
+    const b = setup();
+    expect((await handleRetire(retire({ memory: id }, { origin: "https://evil.example" }), b.deps)).status).toBe(403);
+    for (const bad of [{}, { memory: "not-a-uuid" }, { memory: id, status: "active" }, { thread: id }]) {
+      const c = setup();
+      expect((await handleRetire(retire(bad), c.deps)).status).toBe(400);
+      expect(c.db.writes).toEqual([]);
+    }
+    const d = setup();
+    d.db.access = "reader";
+    expect(await body(await handleRetire(retire({ memory: id }), d.deps))).toEqual({ ok: false, reason: "not_owner" });
+    expect(d.db.writes).toEqual([]);
+    expect(a.db.writes).toEqual([]);
+    expect(b.db.writes).toEqual([]);
+  });
+
+  it("a refused write (build's 23514 or 42501) or a reply about another row is 503, never ok", async () => {
+    const id = randomUUID();
+    for (const fail of [
+      { code: "23514", message: "chat_memories: retiring an active memory is the only change" },
+      { code: "42501", message: "permission denied for table chat_memories" },
+    ]) {
+      const s = setup();
+      s.db.fail = fail;
+      const r = await handleRetire(retire({ memory: id }), s.deps);
+      expect(r.status).toBe(503);
+      expect(await body(r)).toEqual({ ok: false, reason: "unread" });
+    }
+    const s = setup();
+    s.db.reply = [{ id: randomUUID(), status: "retired", retired_at: null }];
+    expect((await handleRetire(retire({ memory: id }), s.deps)).status).toBe(503);
+    const t = setup();
+    t.db.reply = [{ id, status: "active", retired_at: null }];
+    expect((await handleRetire(retire({ memory: id }), t.deps)).status).toBe(503);
+  });
+});
+
+describe("POST /tutor/api/thread/archive", () => {
+  it("archives once, sending the time (the trigger stamps its own); a repeat changes nothing", async () => {
+    const s = setup();
+    const id = randomUUID();
+    s.db.threads.set(id, null);
+    expect(await body(await handleArchive(archive({ thread: id }), s.deps))).toEqual({ ok: true, changed: true });
+    expect(s.db.writes[0]).toEqual({ table: "chat_threads", id, at: "2026-12-09T16:00:00.000Z" });
+    expect(await body(await handleArchive(archive({ thread: id }), s.deps))).toEqual({ ok: true, changed: false });
+  });
+
+  it("refuses a bad body and anyone not the owner before any write; a refused write is 503", async () => {
+    const id = randomUUID();
+    const a = setup();
+    expect((await handleArchive(archive({ thread: id, archived_at: null }), a.deps)).status).toBe(400);
+    const b = setup();
+    b.db.access = null;
+    expect(await body(await handleArchive(archive({ thread: id }), b.deps))).toEqual({ ok: false, reason: "not_owner" });
+    expect([...a.db.writes, ...b.db.writes]).toEqual([]);
+    for (const fail of [
+      { code: "23514", message: "chat_threads: an archived thread stays archived" },
+      { code: "42501", message: "permission denied for table chat_threads" },
+    ]) {
+      const s = setup();
+      s.db.fail = fail;
+      expect((await handleArchive(archive({ thread: id }), s.deps)).status).toBe(503);
+    }
+    const s = setup();
+    s.db.reply = [{ id, title: "t", created_at: "2026-12-08T15:00:00Z", archived_at: null }];
+    expect((await handleArchive(archive({ thread: id }), s.deps)).status).toBe(503);
+  });
+});

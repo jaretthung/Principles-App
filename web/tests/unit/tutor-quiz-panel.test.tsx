@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { QuizShown } from "@/lib/tutor/chat-view";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }) }));
 const { QuizPanel } = await import("@/components/QuizPanel");
 const { QuizStart } = await import("@/components/QuizStart");
 
@@ -73,5 +73,24 @@ describe("QuizStart", () => {
   });
   it("on the open quiz itself, nothing", () => {
     expect(renderToStaticMarkup(<QuizStart openThread={null} hidden />)).toBe("");
+  });
+});
+
+describe("the one-way actions", () => {
+  it("Undo is a button; Retire names the memory for a screen reader and asks nothing until pressed", async () => {
+    const { UndoSave, ConfirmAction } = await import("@/components/TutorActions");
+    expect(renderToStaticMarkup(<UndoSave memory={ITEM} />)).toMatch(/<button[^>]*>Undo<\/button>/);
+    const html = renderToStaticMarkup(
+      <ConfirmAction label="Retire" line="Retiring can’t be undone." confirm="Retire it" path="/tutor/api/memory/retire" body={{ memory: ITEM }} name="gold <b>rises</b>" />,
+    );
+    expect(html).toContain('aria-label="Retire: gold &lt;b&gt;rises&lt;/b&gt;"');
+    expect(html).not.toContain("Retiring can’t be undone.");
+    expect(html).not.toContain("Retire it");
+  });
+
+  it("the save card's words read as English for every kind", async () => {
+    const { MANAGE_WORDS } = await import("@/lib/tutor/chat-view");
+    expect(MANAGE_WORDS.savedAs.profile).toBe("Saved about you:");
+    expect(Object.values(MANAGE_WORDS.savedAs).every((w) => !/ a about/.test(w))).toBe(true);
   });
 });

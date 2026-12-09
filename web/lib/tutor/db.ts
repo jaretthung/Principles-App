@@ -414,3 +414,34 @@ export function quizAsk(db: RpcClient, a: AskArgs): Promise<Reply<Omit<z.infer<t
 export function quizSkip(db: RpcClient, item: string): Promise<Reply<Omit<z.infer<typeof skipShape>, "ok">>> {
   return call(db, "quiz_skip", { p_item: item }, skipShape);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The owner's two direct table writes besides threads and messages (build's statements, planner 16:38Z 12-09):
+// retiring a memory and archiving a conversation. Both are one-way, and each carries a filter on the state it
+// changes, so a repeat (another tab, a double click) changes 0 rows instead of hitting build's 23514. 0 rows also
+// means "not the owner's, or no such row": the routes treat both as a silent no-op, never as "already undone".
+
+export const RETIRED_COLUMNS = "id,status,retired_at";
+
+export interface ManageClient {
+  /** update chat_memories set status = 'retired' where id = $1 and status = 'active' returning RETIRED_COLUMNS */
+  retireMemory(id: string): PromiseLike<{ data: unknown; error: unknown }>;
+  /** update chat_threads set archived_at = $2 where id = $1 and archived_at is null returning THREAD_COLUMNS (the trigger stamps now()) */
+  archiveThread(id: string, at: string): PromiseLike<{ data: unknown; error: unknown }>;
+}
+
+const retiredShape = z.object({ id: uuid, status: z.literal("retired"), retired_at: ts.nullable() });
+
+/** Retires an active memory. true when this call retired it; false when 0 rows changed. */
+export async function retireMemory(db: ManageClient, id: string): Promise<boolean> {
+  const r = z.array(retiredShape).max(1).safeParse(await rows("chat_memories.retire", db.retireMemory(id)));
+  if (!r.success || (r.data[0] && r.data[0].id !== id)) throw new TutorDbError("chat_memories.retire", "shape");
+  return r.data.length === 1;
+}
+
+/** Archives a conversation. true when this call archived it; false when 0 rows changed. */
+export async function archiveThread(db: ManageClient, id: string, at: string): Promise<boolean> {
+  const r = z.array(threadShape).max(1).safeParse(await rows("chat_threads.archive", db.archiveThread(id, at)));
+  if (!r.success || (r.data[0] && (r.data[0].id !== id || r.data[0].archived_at === null))) throw new TutorDbError("chat_threads.archive", "shape");
+  return r.data.length === 1;
+}

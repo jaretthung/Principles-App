@@ -150,11 +150,70 @@ test("a save the owner asked for shows as a card under the answer", async ({ pag
   const words = "I think gold rises when real yields fall";
   await composer(page).fill(`Remember this: ${words}. [[fake:call=remember:${b64({ kind: "view", text: words })}]]`);
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByRole("list", { name: "Saved this turn" })).toHaveText(`Saved as a view: ${words}`);
+  await expect(page.getByRole("list", { name: "Saved this turn" })).toContainText(`Saved as a view: ${words}`);
   await expect(status(page)).toHaveText("Answer ready");
   // The card stays when the new conversation gets its address.
   await expect(page).toHaveURL(/thread=/);
   await expect(page.getByRole("list", { name: "Saved this turn" })).toBeVisible();
+
+  // Undo retires it at once and says so where the button was, keeping focus there.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("tutor-undone")).toHaveText("Undone");
+  await expect(page.getByTestId("tutor-undone")).toBeFocused();
+  await page.getByRole("link", { name: "What the tutor remembers" }).click();
+  await expect(page.getByTestId("tutor-memory-empty")).toBeVisible();
+});
+
+test("the memory page lists what the tutor remembers by kind; Retire asks first, and Keep it changes nothing", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await seed(page, "view");
+  await page.goto("/tutor/memory");
+  await expect(page.getByRole("heading", { level: 1, name: "What the tutor remembers" })).toBeVisible();
+  const views = page.getByRole("region", { name: "Your views" });
+  await expect(views.getByTestId("tutor-mem")).toHaveCount(1);
+  await expect(views).toContainText("Long Treasuries rally into the first cut");
+  await expect(views).toContainText("You’d change your mind if: A hot core print in January");
+  await expect(views).toContainText("Check by Dec 1, 2024.");
+  await expectNoA11yViolations(page);
+
+  const retire = page.getByRole("button", { name: "Retire: Long Treasuries rally into the first cut" });
+  await retire.click();
+  const ask = page.getByRole("group", { name: "Retiring can’t be undone. The tutor won’t use this again." });
+  await expect(ask).toBeFocused();
+  await expectNoA11yViolations(page);
+  await ask.getByRole("button", { name: "Keep it" }).click();
+  await expect(retire).toBeFocused();
+  await expect(views.getByTestId("tutor-mem")).toHaveCount(1);
+
+  await retire.click();
+  await page.getByRole("button", { name: "Retire it" }).click();
+  await expect(page.getByTestId("tutor-memory-empty")).toBeVisible();
+  // Retired is retired: the quiz no longer asks about it.
+  await page.goto("/tutor");
+  await page.getByRole("button", { name: "Quiz me" }).click();
+  await expect(quiz(page).locator(".tutor-quiz__about")).not.toHaveText("About one of your saved views");
+});
+
+test("Archive asks first, then leaves the conversation readable and closed; an open quiz offers no Archive", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await composer(page).fill("What moved on the latest day?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(status(page)).toHaveText("Answer ready");
+  await expect(page).toHaveURL(/thread=/);
+  await page.getByRole("button", { name: "Archive this conversation" }).click();
+  await expect(page.getByRole("group", { name: "Archiving can’t be undone. The conversation stays readable." })).toBeFocused();
+  await page.getByRole("button", { name: "Archive it" }).click();
+  await expect(page.getByTestId("tutor-archived")).toBeVisible();
+  await expect(composer(page)).toHaveCount(0);
+  await expect(page.getByRole("article", { name: "Tutor" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Archive this conversation" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Conversations" }).getByText("Archived")).toBeVisible();
+
+  await seed(page, "quiz");
+  await page.goto("/tutor");
+  await page.getByRole("link", { name: "Go to the quiz" }).first().click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+  await expect(page.getByTestId("tutor-archive")).toHaveCount(0);
 });
 
 test("an archived conversation is read-only and says how to go on", async ({ page }) => {

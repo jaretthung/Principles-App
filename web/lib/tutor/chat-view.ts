@@ -274,3 +274,24 @@ export async function postQuiz(path: string, body: Record<string, unknown>): Pro
   if (res.ok && rec.ok === true) return { ok: true, data: rec };
   return { ok: false, status: res.status, reason: typeof rec.reason === "string" ? rec.reason : null };
 }
+
+/** The owner's one-way changes: Undo on a save, Retire on the memory page, Archive on a conversation. */
+export const MANAGE_WORDS = {
+  savedAs: { view: "Saved as a view:", lesson: "Saved as a lesson:", profile: "Saved about you:" } as Record<string, string>,
+  savedOther: "Saved:",
+  undo: "Undo",
+  undone: "Undone",
+  retire: "Retire",
+  retireLine: "Retiring can’t be undone. The tutor won’t use this again.",
+  retireConfirm: "Retire it",
+  archive: "Archive this conversation",
+  archiveLine: "Archiving can’t be undone. The conversation stays readable.",
+  archiveConfirm: "Archive it",
+  keep: "Keep it",
+  failed: "That didn’t go through. Try again.",
+} as const;
+
+/** A manage route's refusal as one line. */
+export function manageRefusalLine(status: number): string {
+  return status === 401 ? CHAT_WORDS.signedOut : MANAGE_WORDS.failed;
+}

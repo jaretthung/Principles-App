@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { QuizPanel } from "@/components/QuizPanel";
 import { QuizStart } from "@/components/QuizStart";
+import { ConfirmAction } from "@/components/TutorActions";
 import { TutorChat } from "@/components/TutorChat";
 import { requireReader } from "@/lib/auth";
 import { configOrError } from "@/lib/config";
 import { mediumDate } from "@/lib/format";
+import { MANAGE_WORDS } from "@/lib/tutor/chat-view";
 import { readTutorView, type ThreadItem } from "@/lib/tutor/page-data";
 import { TUTOR_LINES, tutorPageState } from "@/lib/tutor/state";
 
@@ -41,6 +43,9 @@ function ThreadList({ threads, current }: { threads: ThreadItem[]; current: stri
           ))}
         </ul>
       )}
+      <p className="tutor-list__memory">
+        <Link href="/tutor/memory">What the tutor remembers</Link>
+      </p>
     </nav>
   );
 }
@@ -95,6 +100,19 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
               day={view.day}
               quizThread={view.quizThread}
             />
+          )}
+          {/* A conversation with nothing still to happen in it can be archived: not an open or ungraded quiz,
+              whose answer or grade still needs the thread. */}
+          {current && !current.archived && (!view.quiz || view.quiz.state === "skipped" || view.quiz.state === "graded") && (
+            <div className="tutor-archive" data-testid="tutor-archive">
+              <ConfirmAction
+                label={MANAGE_WORDS.archive}
+                line={MANAGE_WORDS.archiveLine}
+                confirm={MANAGE_WORDS.archiveConfirm}
+                path="/tutor/api/thread/archive"
+                body={{ thread: current.id }}
+              />
+            </div>
           )}
         </div>
         <ThreadList threads={view.threads} current={current?.id ?? null} />
