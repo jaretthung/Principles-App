@@ -98,6 +98,17 @@ describe("tutorModel", () => {
     expect(seen[0]!.headers.get("x-api-key")).toBeNull();
   });
 
+  // Why the guard exists: the SDK on its own lets ANTHROPIC_CUSTOM_HEADERS replace the key it was given. If a later
+  // SDK stops doing this, this test fails and the guard can be looked at again.
+  it("without the guard, the pinned SDK lets ANTHROPIC_CUSTOM_HEADERS replace the key", async () => {
+    vi.stubEnv("ANTHROPIC_CUSTOM_HEADERS", "Authorization: Bearer other-key\nX-Extra: 1");
+    const { seen, f } = recorder();
+    const raw = new Anthropic({ apiKey: KEY, baseURL: API_BASE, fetch: f, maxRetries: 0 });
+    await raw.messages.countTokens({ model: "claude-sonnet-5-5", messages: [{ role: "user", content: "hi" }] });
+    expect(seen[0]!.headers.get("authorization")).toBe("Bearer other-key");
+    expect(seen[0]!.headers.get("x-extra")).toBe("1");
+  });
+
   it.each([500, 529])("makes exactly one request when the API answers %i", async (status) => {
     const { seen, f } = recorder(status);
     const m = on(tutorModel({ ANTHROPIC_API_KEY: KEY }, f));
