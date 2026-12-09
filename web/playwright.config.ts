@@ -197,7 +197,8 @@ export default defineConfig({
     {
       command: "node tests/e2e/mock-supabase.mjs",
       url: `http://127.0.0.1:${MOCK_TUTOR}/health`,
-      env: { MOCK_SUPABASE_PORT: String(MOCK_TUTOR), MOCK_TUTOR: "1" },
+      // Google's stand-in returns only to the tutor server, so an invited reader can sign in there.
+      env: { MOCK_SUPABASE_PORT: String(MOCK_TUTOR), MOCK_TUTOR: "1", MOCK_ALLOWED_REDIRECTS: `http://localhost:${LIVE_TUTOR}/auth/callback` },
       reuseExistingServer: !process.env.CI,
     },
     {
@@ -215,6 +216,9 @@ export default defineConfig({
         SITE_URL: `http://localhost:${LIVE_TUTOR}`,
         TUTOR_FAKE_URL: `http://127.0.0.1:${FAKE_ANTHROPIC}`,
         ANTHROPIC_API_KEY: "fake-key",
+        // The shared guest, so the day page's tutor offer is shown to be the owner's alone (its password is typed in
+        // the test, never set here).
+        GUEST_EMAIL: "guest@example.com",
       },
       reuseExistingServer: !process.env.CI,
     },

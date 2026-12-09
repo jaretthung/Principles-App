@@ -278,6 +278,14 @@ export async function postQuiz(path: string, body: Record<string, unknown>): Pro
 }
 
 /** The owner's one-way changes: Undo on a save, Retire on the memory page, Archive on a conversation. */
+/** The tutor on a day page, for the owner only (planner 17:18Z 12-09). */
+export const DAY_TUTOR_WORDS = {
+  quiz: "Quiz me on this day",
+  quizHint: "Best answered before you read the story: it asks what you think happened, and why.",
+  quizOpen: "You have a quiz open. Finish or skip it first to take one on this day.",
+  ask: "Ask about this day",
+} as const;
+
 export const MANAGE_WORDS = {
   savedAs: { view: "Saved as a view:", lesson: "Saved as a lesson:", profile: "Saved about you:" } as Record<string, string>,
   savedOther: "Saved:",

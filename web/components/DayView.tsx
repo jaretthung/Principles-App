@@ -39,6 +39,8 @@ import { neighbours } from "@/lib/briefs";
 import { configOrError } from "@/lib/config";
 import type { Brief } from "@/lib/types";
 import { Term } from "@/components/Term";
+import { DayAsk, DayQuiz } from "@/components/DayTutor";
+import { dayOffer } from "@/lib/tutor/day-offer";
 
 export type DaySearch = { card?: string | string[]; ref?: string | string[]; case?: string | string[]; event?: string | string[] };
 
@@ -54,7 +56,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const pack = brief.data_pack;
   // Calls are written only on the live site; the synthetic copy shows the form switched off.
   const liveMode = (() => { const r = configOrError(); return "config" in r && r.config.mode === "supabase"; })();
-  const readerOnly = isInvitedReader(await currentReader());
+  const reader = await currentReader();
+  const readerOnly = isInvitedReader(reader);
   // Whether this reader can record a call here at all: practice mode's wording promises a call only then.
   const canCall = liveMode && !readerOnly;
   const { chance } = pack;
@@ -94,6 +97,20 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     : STATUS_TEXT[brief.status];
 
   const shown = written.state === "shown";
+  // The tutor, for the owner only and only where it's on: decided here, never in the browser.
+  const tutor = await dayOffer(
+    {
+      env: process.env,
+      reader,
+      store: async () => {
+        const { createClient } = await import("@/lib/supabase/server");
+        const { supabaseStore } = await import("@/lib/tutor/supabase-store");
+        return supabaseStore(await createClient());
+      },
+    },
+    date,
+    shown,
+  );
   const hasCards = pack.cards.length > 0;
   // The day's cards, for practice mode's day gate: the story opens once every one of them is open.
   const ids = pack.cards.map(cardId);
@@ -168,6 +185,9 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       {/* The story and the key numbers side by side on wide screens (older packs, with no strip above). With no
           story to sit beside, the numbers are one compact strip, so the cards are not pushed below an empty column.
           A withheld notice is not a story: it is a line, full width above the compact numbers (the planner's ruling). */}
+      {/* Before the story, since a quiz is about what happened and why: after reading it, it's too late. */}
+      {tutor && <DayQuiz date={date} quiz={tutor.quiz} />}
+
       {(!strip || shown || written.state === "withheld") && (
       <div className={!strip && shown ? "day-top day-top--beside" : "day-top"} data-testid="day-top">
         {shown && (
@@ -228,6 +248,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       </div>
 
       {shown && <BriefEnd brief={written.brief} date={date} dayCards={ids} />}
+
+      {tutor && <DayAsk href={tutor.ask} />}
 
       <ReferenceBand sections={sections} date={date} at={at} />
 

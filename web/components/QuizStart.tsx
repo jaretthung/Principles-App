@@ -8,7 +8,21 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { postQuiz, QUIZ_WORDS, quizRefusalLine } from "@/lib/tutor/chat-view";
 
-export function QuizStart({ openThread, day = null, hidden = false }: { openThread: string | null; day?: string | null; hidden?: boolean }) {
+export function QuizStart({
+  openThread,
+  day = null,
+  hidden = false,
+  label = QUIZ_WORDS.start,
+  hintId,
+}: {
+  openThread: string | null;
+  day?: string | null;
+  hidden?: boolean;
+  /** The button's words: "Quiz me" on the tutor's page, "Quiz me on this day" on a day's. */
+  label?: string;
+  /** A line beside the button that says when to use it, read with it. */
+  hintId?: string;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -44,8 +58,8 @@ export function QuizStart({ openThread, day = null, hidden = false }: { openThre
 
   return (
     <div className="tutor-quiz-start-wrap">
-      <button type="button" className="button button--outline tutor-quiz-start" onClick={start} disabled={busy} aria-describedby={note ? "tutor-quiz-start-note" : undefined}>
-        {busy ? QUIZ_WORDS.starting : QUIZ_WORDS.start}
+      <button type="button" className="button button--outline tutor-quiz-start" onClick={start} disabled={busy} aria-describedby={[hintId, note ? "tutor-quiz-start-note" : null].filter(Boolean).join(" ") || undefined}>
+        {busy ? QUIZ_WORDS.starting : label}
       </button>
       {note && (
         <p className="tutor-note" id="tutor-quiz-start-note" role="status" data-testid="tutor-quiz-start-note">

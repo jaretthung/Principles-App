@@ -2881,3 +2881,11 @@ html[data-hide-why] .mteaser__opener { display: none; }
 .tutor-mem > .button, .tutor-mem > .tutor-confirm { justify-self: start; }
 .tutor-mem__text { margin: 0; white-space: pre-line; }
 .tutor-mem__meta { margin: 0; font-size: var(--step--1); color: var(--ink-2); }
+
+/* The tutor on a day page, for the owner: the quiz before the story, the ask link after it. */
+.day-quiz { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-4) 0; }
+.day-quiz .tutor-quiz-start-wrap { margin-top: 0; }
+.day-quiz__hint { margin: 0; font-size: var(--step--1); color: var(--ink-2); max-width: 52ch; }
+p.day-quiz { font-size: var(--step--1); color: var(--ink-2); max-width: var(--prose); }
+.day-ask { margin: var(--space-5) 0; }
+.day-ask .button { display: inline-flex; align-items: center; text-decoration: none; }

@@ -322,15 +322,34 @@ test("the tutor's pages carry a nonce policy, every script has the nonce, and no
   expect(tags.filter((t) => !t.includes(`nonce="${nonce}"`))).toEqual([]);
   await page.reload();
 
-  // A turn that streams, a save card, the memory page and a quiz: all within the policy.
+  // A turn that streams, a save card, the memory page and a quiz: all within the policy. The policy has no
+  // 'unsafe-inline' for styles, so no element on these pages may carry a style attribute, in the server's HTML or
+  // in the page as it stands; checked at each step. (The graded result joins this when the answer route lands.)
+  const noStyleAttributes = async (where: string) => {
+    // In the page as it stands, leaving out only Next's route announcer: Next creates it in the browser and styles it
+    // through style.cssText, which the policy allows (it refuses style attributes in markup, not the CSSOM).
+    const styled = await page.evaluate(() =>
+      [...document.querySelectorAll("[style]")].filter((e) => e.localName !== "next-route-announcer").map((e) => e.outerHTML.slice(0, 120)),
+    );
+    expect(styled, where).toEqual([]);
+    expect(((await (await page.request.get(page.url())).text()).match(/<[^>]+\sstyle=/g) ?? []), where).toEqual([]);
+  };
+  await noStyleAttributes("empty conversation");
   await composer(page).fill(`Remember this: gold rises when real yields fall. [[fake:call=remember:${b64({ kind: "view", text: "gold rises when real yields fall" })}]]`);
   await page.getByRole("button", { name: "Send" }).click();
   await expect(status(page)).toHaveText("Answer ready");
+  await expect(page.getByRole("list", { name: "Saved this turn" })).toBeVisible();
+  await noStyleAttributes("a streamed answer and a save card");
   await page.goto("/tutor/memory");
   await expect(page.getByTestId("tutor-mem")).toHaveCount(1);
+  await page.getByRole("button", { name: "Retire" }).click();
+  await expect(page.getByRole("button", { name: "Retire it" })).toBeVisible();
+  await noStyleAttributes("the memory page with a confirm step open");
+  await page.getByRole("button", { name: "Keep it" }).click();
   await page.goto("/tutor");
   await page.getByRole("button", { name: "Quiz me" }).click();
   await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+  await noStyleAttributes("an open quiz");
   expect(refused).toEqual([]);
 
   // Scoped: other pages don't get it.
@@ -382,3 +401,69 @@ test("at 320 pixels and in the dark scheme: no sideways scroll, and axe is clean
     await expectNoA11yViolations(page);
   }
 });
+
+/** True when the first element comes before the second in the page. */
+const before = (page: Page, a: string, b: string) =>
+  page.evaluate(({ x, y }) => Boolean(document.querySelector(x)!.compareDocumentPosition(document.querySelector(y)!) & Node.DOCUMENT_POSITION_FOLLOWING), { x: a, y: b });
+
+test("a day page offers the owner a quiz before the story and a question after it; once asked, the quiz isn't offered again", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await page.goto("/days/2024-12-03");
+  const offer = page.getByTestId("day-quiz");
+  const button = offer.getByRole("button", { name: "Quiz me on this day" });
+  await expect(offer).toHaveAttribute("data-quiz-offer", "offer");
+  await expect(button).toHaveAccessibleDescription("Best answered before you read the story: it asks what you think happened, and why.");
+  // Above the story, since after reading it the quiz is no test; the ask link after it, where questions come up.
+  expect(await before(page, '[data-testid="day-quiz"]', '[data-testid="brief"]')).toBe(true);
+  const ask = page.getByTestId("day-ask").getByRole("link", { name: "Ask about this day" });
+  await expect(ask).toHaveAttribute("href", "/tutor?day=2024-12-03");
+  expect(await before(page, '[data-testid="cards"]', '[data-testid="day-ask"]')).toBe(true);
+  expect(await before(page, '[data-testid="day-ask"]', '[data-testid="reference"]')).toBe(true);
+  await expectNoA11yViolations(page);
+
+  // A day with no written brief shown: no record to grade against, so no quiz; asking still works.
+  await page.goto("/days/2023-12-19");
+  await expect(page.getByTestId("day-quiz")).toHaveCount(0);
+  await expect(page.getByTestId("day-ask")).toBeVisible();
+
+  await page.goto("/days/2024-12-03");
+  await ask.click();
+  await expect(page.getByTestId("tutor-about")).toHaveText("This conversation is about Dec 3, 2024.");
+
+  await page.goto("/days/2024-12-03");
+  await button.click();
+  await expect(page).toHaveURL(/\/tutor\?thread=[0-9a-f-]{36}$/);
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "open");
+  const thread = new URL(page.url()).searchParams.get("thread");
+
+  // Asked: not offered again. On another day, a link to the open quiz instead of a button that would be refused.
+  await page.goto("/days/2024-12-03");
+  await expect(page.getByTestId("day-quiz")).toHaveCount(0);
+  await page.goto("/days/2024-10-11");
+  await expect(offer).toHaveAttribute("data-quiz-offer", "open");
+  await expect(offer).toContainText("You have a quiz open. Finish or skip it first to take one on this day.");
+  await expect(offer.getByRole("button")).toHaveCount(0);
+  await offer.getByRole("link", { name: "Go to the quiz" }).click();
+  await expect(page).toHaveURL(`/tutor?thread=${thread}`);
+});
+
+for (const who of ["an invited reader", "the guest"] as const) {
+  test(`a day page offers ${who} nothing from the tutor`, async ({ page }) => {
+    await page.goto("/days/2024-12-03");
+    if (who === "the guest") {
+      const block = page.getByTestId("guest-sign-in");
+      await block.getByLabel("Guest password").fill("  correct horse battery  ");
+      await block.getByRole("button", { name: "Enter as guest" }).click();
+    } else {
+      await page.getByRole("button", { name: "Continue with Google" }).click();
+      await page.getByRole("link", { name: "reader@example.com" }).click();
+    }
+    await expect(page.getByRole("heading", { level: 1, name: "Tuesday, December 3, 2024" })).toBeVisible();
+    await expect(page.getByTestId("brief")).toBeVisible();
+    await expect(page.getByTestId("day-quiz")).toHaveCount(0);
+    await expect(page.getByTestId("day-ask")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Quiz me on this day" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Ask about this day" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Tutor", exact: true })).toHaveCount(0);
+  });
+}
