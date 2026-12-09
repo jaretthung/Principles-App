@@ -10,6 +10,15 @@ import "server-only";
  *   getEdition(date)     date, status, render of that date's ok row
  *   olderDate / newerDate  one date each, the next ok row either side
  *   teaser()             date, status, render->>version and render->opener of the newest ok row, once per request
+ *
+ * Before the table exists (until its migration is applied), a read is answered with one of two codes, depending on
+ * the PostgREST version, both HTTP 404 (https://supabase.com/docs/guides/api/rest/postgrest-error-codes):
+ *   PGRST205  newer PostgREST: "the table specified in the URI is not found" ("Schema cache errors")
+ *   42P01     older PostgREST: Postgres's own undefined_table, passed through ("Database level errors")
+ * Those two codes alone, matched on `error.code` and never on the message, are NOT_SET_UP: the pages say the briefing
+ * isn't set up yet, and the home teaser is left out. The same answer can also come from a stale schema cache just
+ * after the migration, or from a client pointed at the wrong schema; it is logged once per server instance and clears
+ * when the cache reloads. Every other read error (permissions, network, anything else) still throws.
  */
 import { cache } from "react";
 import { requireReader } from "./auth";
@@ -20,6 +29,24 @@ const RENDER_SELECT = "date,status,render";
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 interface Row { date: string; status: string; render: unknown }
+
+/** The two codes for a table that isn't there (see above). Matched on the code, never the message. */
+const TABLE_NOT_FOUND: ReadonlySet<unknown> = new Set(["PGRST205", "42P01"]);
+/** The morning_briefs table isn't there yet. */
+export const NOT_SET_UP = { state: "not_set_up" } as const;
+export type NotSetUp = typeof NOT_SET_UP;
+export const isNotSetUp = (x: unknown): x is NotSetUp => x === NOT_SET_UP;
+
+let saidNotSetUp = false;
+/** Whether a read failed only because the table isn't there; the server says so once per instance. */
+function tableMissing(error: { code?: unknown } | null): boolean {
+  if (!error || !TABLE_NOT_FOUND.has(error.code)) return false;
+  if (!saidNotSetUp) {
+    saidNotSetUp = true;
+    console.warn(`morning briefing not set up: morning_briefs not found (${String(error.code)})`);
+  }
+  return true;
+}
 
 async function fixtureRows(): Promise<Row[]> {
   const mod = await import("@/fixtures/morning-briefs.json");
@@ -50,11 +77,12 @@ const edition = (row: Row | null | undefined): Edition | null => {
  * The newest ok row: its edition, or that the reader won't show it (a doubted render: /morning says so, never "no
  * briefing yet"), or none at all.
  */
-export async function newestEdition(): Promise<RowRead> {
+export async function newestEdition(): Promise<RowRead | NotSetUp> {
   await requireReader();
   if (dataSource() === "supabase") {
     const { data, error } = await (await db()).from("morning_briefs").select(RENDER_SELECT)
       .eq("status", "ok").order("date", { ascending: false }).limit(1);
+    if (tableMissing(error)) return NOT_SET_UP;
     if (error) throw new Error(`Could not load the newest morning briefing: ${error.message}`);
     return logged((data as Row[] | null)?.[0]);
   }
@@ -62,25 +90,27 @@ export async function newestEdition(): Promise<RowRead> {
 }
 
 /** One date's briefing, or null when there is none a reader may see. */
-export async function getEdition(date: string): Promise<Edition | null> {
+export async function getEdition(date: string): Promise<Edition | null | NotSetUp> {
   await requireReader();
   if (!ISO_DATE.test(date)) return null;
   if (dataSource() === "supabase") {
     const { data, error } = await (await db()).from("morning_briefs").select(RENDER_SELECT)
       .eq("date", date).eq("status", "ok").maybeSingle();
+    if (tableMissing(error)) return NOT_SET_UP;
     if (error) throw new Error(`Could not load the morning briefing for ${date}: ${error.message}`);
     return edition(data as Row | null);
   }
   return edition((await fixtureRows()).find((r) => r.date === date));
 }
 
-/** The date of the next briefing before (`older`) or after `date`, or null. One date, one row. */
+/** The date of the next briefing before (`older`) or after `date`, or null (also when the table isn't there). */
 async function beside(date: string, side: "older" | "newer"): Promise<string | null> {
   await requireReader();
   if (dataSource() === "supabase") {
     const q = (await db()).from("morning_briefs").select("date").eq("status", "ok");
     const { data, error } = await (side === "older" ? q.lt("date", date) : q.gt("date", date))
       .order("date", { ascending: side !== "older" }).limit(1);
+    if (tableMissing(error)) return null;
     if (error) throw new Error(`Could not load the briefing ${side === "older" ? "before" : "after"} ${date}: ${error.message}`);
     const d = (data as { date?: unknown }[] | null)?.[0]?.date;
     return typeof d === "string" ? d.slice(0, 10) : null;
@@ -106,6 +136,7 @@ export const teaser = cache(async (): Promise<Teaser | null> => {
       const { data, error } = await (await db()).from("morning_briefs")
         .select("date,status,version:render->>version,opener:render->opener")
         .eq("status", "ok").order("date", { ascending: false }).limit(1);
+      if (tableMissing(error)) return null;
       if (error) throw new Error(error.message);
       row = (data as typeof row[] | null)?.[0];
     } else {
