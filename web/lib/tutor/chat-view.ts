@@ -127,6 +127,8 @@ export const CHAT_WORDS = {
   answering: "Tutor is answering…",
   ready: "Answer ready",
   stopped: "Stopped.",
+  /** After the owner's Stop: the server never aborts for them, so the turn may still be stored (planner s1, 12-09). */
+  stoppedMayFinish: "Stopped. The tutor may still finish this answer; reload to see it.",
   declined: "The tutor declined to answer that.",
   endedEarly: "The answer ended early. Ask again to carry on.",
   overCallMax: "Not sent: this answer could cost more than one answer is allowed to.",
@@ -139,8 +141,9 @@ export const CHAT_WORDS = {
   // Refusals before a turn starts.
   signedOut: "You're signed out. Sign in again, then send your message.",
   badText: "A message can be 1 to 8,000 characters.",
-  notSaved: "The app couldn't save your message. Try again.",
   notTaken: "The tutor couldn't take that message. Try again.",
+  /** No reply, or one that doesn't say whether the message was stored: the words are not put back. */
+  unsure: "Something went wrong before the tutor replied. Reload to see whether your message was saved.",
   off: "The tutor is off.",
   archived: "This conversation is archived. Start a new one.",
   lost: "The connection dropped before the answer finished. Reload to see what was saved.",
@@ -191,14 +194,22 @@ function refusedLine(reason: string | undefined): string {
 }
 
 /** The line a turn the route refused before streaming shows, from its status and reason code. */
+/**
+ * The turn route's refusals sent before it writes the owner's message (handle-turn.ts, every refusal up to and
+ * including a refused append): only these put the words back in the box. A 502 may come after the append was sent,
+ * and any other status, a lost connection or a Stop says nothing about what was stored, so the words stay out of the
+ * box and the page offers a reload instead of a second send (planner s1, 12-09).
+ */
+export const NOTHING_STORED: ReadonlySet<number> = new Set([400, 401, 403, 404, 409, 413, 503]);
+
 export function refusalLine(status: number, reason: string | null): string {
+  if (!NOTHING_STORED.has(status)) return CHAT_WORDS.unsure;
   if (status === 401) return CHAT_WORDS.signedOut;
   if (status === 409 && reason === "archived") return CHAT_WORDS.archived;
   if (status === 409 && reason === "quiz_open") return SPEND_WORDS.quizOpen;
   if (status === 503) return CHAT_WORDS.off;
   if (status === 400 && reason === "bad_text") return CHAT_WORDS.badText;
   if (status === 413) return CHAT_WORDS.badText;
-  if (status === 502) return CHAT_WORDS.notSaved;
   return CHAT_WORDS.notTaken;
 }
 

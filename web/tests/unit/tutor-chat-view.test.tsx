@@ -4,6 +4,7 @@ import {
   CHAT_WORDS,
   endLine,
   LineSplitter,
+  NOTHING_STORED,
   readLine,
   refusalLine,
   shownMessages,
@@ -104,8 +105,14 @@ describe("the words for each ending", () => {
     expect(refusalLine(401, "signed_out")).toBe(CHAT_WORDS.signedOut);
     expect(refusalLine(503, "off")).toBe(CHAT_WORDS.off);
     expect(refusalLine(400, "bad_text")).toBe(CHAT_WORDS.badText);
-    expect(refusalLine(502, "store_failed")).toBe(CHAT_WORDS.notSaved);
     expect(refusalLine(403, "origin")).toBe(CHAT_WORDS.notTaken);
+  });
+
+  it("only the route's refusals sent before it writes anything give the words back; any other status is unsure (s1)", () => {
+    expect([...NOTHING_STORED].sort((a, b) => a - b)).toEqual([400, 401, 403, 404, 409, 413, 503]);
+    // A 502 can come after the owner's message was sent to the store; a 500 or a proxy's 504 says nothing either.
+    for (const status of [500, 502, 504, 429, 200]) expect(refusalLine(status, "store_failed")).toBe(CHAT_WORDS.unsure);
+    expect(CHAT_WORDS.stoppedMayFinish).toBe("Stopped. The tutor may still finish this answer; reload to see it.");
   });
 
   it("times print in New York: the time alone today, else with the date", () => {

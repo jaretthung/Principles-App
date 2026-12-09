@@ -2849,6 +2849,11 @@ html[data-hide-why] .mteaser__opener { display: none; }
 .tutor-quiz .tutor-note { margin-top: 0; }
 .tutor-note--stack > p { margin: 0; max-width: var(--prose); }
 .tutor-note--stack > p + p { margin-top: var(--space-1); }
+/* A note whose way forward is a re-read: the line, then Reload beside it, wrapping under it on a narrow screen. */
+.tutor-note--reload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.tutor-note--reload > p { margin: 0; max-width: var(--prose); flex: 1 1 20rem; }
+.tutor-note__reload { flex: none; }
+.tutor-note__reload:disabled { opacity: 0.55; cursor: progress; }
 /* The graded quiz: each mark on its own row, its word then its stored reason; no total, no tally. The word carries the
    score; colour only repeats it (accent for the top word, the falling-price ink for the lowest). */
 .tutor-grade { display: grid; gap: var(--space-4); max-width: var(--prose); }

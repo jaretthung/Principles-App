@@ -96,34 +96,79 @@ test("a new conversation: a starter fills the box, the answer streams in, and th
   await expect(page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /What moved/ })).toHaveCount(1);
 });
 
-test("Stop: the answer stops showing, the page says so, and the box is ready again", async ({ page }) => {
-  await signIn(page, "/tutor");
-  await composer(page).fill("Tell me slowly [[fake:stall=4000]]");
-  await page.getByRole("button", { name: "Send" }).click();
-  await page.getByRole("button", { name: "Stop" }).click();
-  await expect(page.getByTestId("tutor-note")).toHaveText("Stopped.");
-  await expect(status(page)).toHaveText("Stopped");
-  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
-});
-
-test("Stop before the server answers at all: one request, the words back in the box, Stopped said, and nothing sent again", async ({ page }) => {
-  await signIn(page, "/tutor");
-  // Held in the browser, never answered: Stop always lands before any reply, the moment the words come back.
-  await page.route("**/tutor/api/turn", () => {});
+const STOPPED = "Stopped. The tutor may still finish this answer; reload to see it.";
+const turnPosts = (page: Page) => {
   const posts: string[] = [];
   page.on("request", (r) => {
     if (r.method() === "POST" && new URL(r.url()).pathname === "/tutor/api/turn") posts.push(r.url());
   });
+  return posts;
+};
+
+test("Stop: the answer stops showing, the page says it may still finish, Reload is offered, and the box is ready again", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await composer(page).fill("Tell me slowly [[fake:stall=4000]]");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByTestId("tutor-note")).toHaveText(STOPPED);
+  await expect(status(page)).toHaveText(STOPPED);
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+  await expect(composer(page)).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+});
+
+// s1 (planner 19:23Z 12-09). This test replaces 90d292c's, which expected the words back in the box after a Stop.
+test("Stop before the server answers at all: one request, the box stays empty, the words shown as sent, and Reload only reads", async ({ page }) => {
+  await signIn(page, "/tutor");
+  // Held in the browser, never answered: Stop always lands before any reply.
+  await page.route("**/tutor/api/turn", () => {});
+  const posts = turnPosts(page);
   await composer(page).fill("Stop me at once");
   await page.getByRole("button", { name: "Send" }).click();
   await page.getByRole("button", { name: "Stop" }).click();
-  await expect(page.getByTestId("tutor-note")).toHaveText("Stopped.");
-  await expect(status(page)).toHaveText("Stopped");
-  await expect(composer(page)).toHaveValue("Stop me at once");
-  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  await expect(page.getByTestId("tutor-note")).toHaveText(STOPPED);
+  await expect(status(page)).toHaveText(STOPPED);
+  // Not put back: the route may have stored it and be answering it, and sending it again would pay for a second turn.
+  await expect(composer(page)).toHaveValue("");
+  await expect(page.getByRole("article", { name: "You" }).last()).toContainText("Stop me at once");
+  await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
   // The click that stopped it must not also send it: nothing more goes out.
   await page.waitForTimeout(500);
   expect(posts).toHaveLength(1);
+
+  // Reload re-reads the conversation and asks the turn route nothing.
+  const reads: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "GET" && new URL(r.url()).pathname === "/tutor") reads.push(r.url());
+  });
+  await page.getByRole("button", { name: "Reload" }).click();
+  await expect.poll(() => reads.length).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  expect(posts).toHaveLength(1);
+  await page.unroute("**/tutor/api/turn");
+});
+
+test("a refusal the route sends before storing anything puts the words back; one that doesn't say keeps them out and offers Reload", async ({ page }) => {
+  await signIn(page, "/tutor");
+  await page.route("**/tutor/api/turn", (r) =>
+    r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ ok: false, reason: "quiz_open" }) }),
+  );
+  await composer(page).fill("Refused before anything was stored");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByTestId("tutor-note")).toHaveText("Answer or skip the open quiz first.");
+  await expect(composer(page)).toHaveValue("Refused before anything was stored");
+  await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(0);
+  await page.unroute("**/tutor/api/turn");
+
+  await page.route("**/tutor/api/turn", (r) =>
+    r.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ ok: false, reason: "store_failed" }) }),
+  );
+  await page.getByRole("button", { name: "Send" }).click();
+  const unsure = "Something went wrong before the tutor replied. Reload to see whether your message was saved.";
+  await expect(page.getByTestId("tutor-note")).toHaveText(unsure);
+  await expect(status(page)).toHaveText(unsure);
+  await expect(composer(page)).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
   await page.unroute("**/tutor/api/turn");
 });
 

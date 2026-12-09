@@ -5,8 +5,14 @@
  * text is only a preview of it. React text only: answers go through TutorAnswer, the owner's words are plain text.
  *
  * Keyboard: Enter adds a line, Ctrl+Enter or ⌘+Enter sends; Send and Stop are real buttons. Focus stays in the
- * composer. A polite live region says only "Tutor is answering…", then "Answer ready" or "Stopped"; tokens are not
- * announced.
+ * composer. A polite live region says only "Tutor is answering…", then "Answer ready" or the stopped line; tokens are
+ * not announced.
+ *
+ * What a send puts back (planner s1, 12-09). The server never aborts for the owner: once the POST reaches the route
+ * the owner's message is usually stored and the turn paid for, and it runs to the end. So the words go back in the box
+ * only when the route answered with a refusal it sends before writing anything (NOTHING_STORED). After a Stop, a lost
+ * connection or any other reply the words stay out of the box, shown as the owner's message, with a Reload that
+ * re-reads the conversation: sending them again would store a second message and pay for a second answer.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,6 +25,7 @@ import {
   endLine,
   LineSplitter,
   MANAGE_WORDS,
+  NOTHING_STORED,
   readLine,
   refusalLine,
   shownTime,
@@ -37,7 +44,8 @@ export interface TutorChatProps {
 }
 
 type Saved = { id: string; kind: string; text: string };
-type Pending = { you: string; tutor: string; streaming: boolean };
+/** held: kept on screen until the owner reloads, because no reply said what was stored. */
+type Pending = { you: string; tutor: string; streaming: boolean; held?: boolean };
 
 const MAX_CHARS = 8_000;
 const STARTERS = [
@@ -77,6 +85,8 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
   const [pending, setPending] = useState<Pending | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [note, setNote] = useState<string | null>(null);
+  // The note offers Reload: what was stored is unknown, and a re-read is the way to see it.
+  const [reload, setReload] = useState(false);
   const [live, setLive] = useState("");
   const [refreshing, startRefresh] = useTransition();
   const thread = useRef<string | null>(threadId);
@@ -94,11 +104,13 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
     setPending(null);
     setSaved([]);
     setNote(null);
+    setReload(false);
     setLive("");
   }, [threadId]);
-  // Once the re-read after a turn has landed, the stored messages hold the turn: drop its preview.
+  // Once the re-read after a turn has landed, the stored messages hold the turn: drop its preview. A held preview
+  // waits for the owner's Reload.
   useEffect(() => {
-    if (!refreshing && pending && !pending.streaming) setPending(null);
+    if (!refreshing && pending && !pending.streaming && !pending.held) setPending(null);
   }, [refreshing, pending]);
 
   const streaming = pending?.streaming === true;
@@ -113,11 +125,13 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
     setPending({ you: text, tutor: "", streaming: true });
     setSaved([]);
     setNote(null);
+    setReload(false);
     setDraft("");
     setLive(CHAT_WORDS.answering);
 
-    const finish = (line: string | null, liveWord: string) => {
+    const finish = (line: string | null, liveWord: string, offerReload = false) => {
       setNote(line);
+      setReload(offerReload);
       setLive(liveWord);
       setPending((p) => (p ? { ...p, streaming: false } : p));
       abort.current = null;
@@ -138,11 +152,13 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
         signal: ctl.signal,
       });
     } catch {
-      // Nothing was taken: give the words back. Stopped this early is still announced as stopped.
-      setPending(null);
-      setDraft(text);
-      setNote(ctl.signal.aborted ? CHAT_WORDS.stopped : CHAT_WORDS.notTaken);
-      setLive(ctl.signal.aborted ? "Stopped" : "");
+      // No reply at all: the request may well have reached the route, which then stores the message and answers it
+      // whatever happens here. The words stay out of the box, shown as sent, until the owner reloads.
+      const line = ctl.signal.aborted ? CHAT_WORDS.stoppedMayFinish : CHAT_WORDS.unsure;
+      setPending({ you: text, tutor: "", streaming: false, held: true });
+      setNote(line);
+      setReload(true);
+      setLive(line);
       abort.current = null;
       inFlight.current = false;
       return;
@@ -155,10 +171,19 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
       } catch {
         // no body
       }
-      setPending(null);
-      setDraft(text);
-      setNote(refusalLine(res.status, reason));
-      setLive("");
+      const line = refusalLine(res.status, reason);
+      if (NOTHING_STORED.has(res.status)) {
+        // The route said no before writing anything: the words are the owner's to send again.
+        setPending(null);
+        setDraft(text);
+        setReload(false);
+        setLive("");
+      } else {
+        setPending({ you: text, tutor: "", streaming: false, held: true });
+        setReload(true);
+        setLive(line);
+      }
+      setNote(line);
       abort.current = null;
       inFlight.current = false;
       if (res.status === 409) startRefresh(() => router.refresh());
@@ -185,10 +210,14 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
       }
       for (const raw of lines.flush()) take(raw);
     } catch {
-      if (ctl.signal.aborted) return finish(CHAT_WORDS.stopped, "Stopped");
-      return finish(CHAT_WORDS.lost, "");
+      if (ctl.signal.aborted) return finish(CHAT_WORDS.stoppedMayFinish, CHAT_WORDS.stoppedMayFinish, true);
+      return finish(CHAT_WORDS.lost, "", true);
     }
-    if (ended === undefined) return finish(ctl.signal.aborted ? CHAT_WORDS.stopped : CHAT_WORDS.lost, ctl.signal.aborted ? "Stopped" : "");
+    if (ended === undefined) {
+      return ctl.signal.aborted
+        ? finish(CHAT_WORDS.stoppedMayFinish, CHAT_WORDS.stoppedMayFinish, true)
+        : finish(CHAT_WORDS.lost, "", true);
+    }
     finish(ended, ended === CHAT_WORDS.stopped ? "Stopped" : CHAT_WORDS.ready);
   }
 
@@ -242,7 +271,26 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
           ))}
         </ul>
       )}
-      {note && <p className="tutor-note" data-testid="tutor-note">{note}</p>}
+      {note && (
+        <div className="tutor-note tutor-note--reload">
+          <p data-testid="tutor-note">{note}</p>
+          {reload && (
+            <button
+              type="button"
+              className="button button--outline tutor-note__reload"
+              disabled={refreshing}
+              onClick={() => {
+                // A re-read only: never a request to the turn route. Once it lands the stored messages replace the
+                // held preview.
+                setPending((p) => (p ? { ...p, held: false } : p));
+                startRefresh(() => router.refresh());
+              }}
+            >
+              Reload
+            </button>
+          )}
+        </div>
+      )}
 
       <p className="visually-hidden" role="status" aria-live="polite">{live}</p>
 
