@@ -1,0 +1,163 @@
+// A stand-in for the two Messages API endpoints the tutor calls, so tests never
+// reach the real model and need no key. It records every request (body, path
+// and whether the expected headers came) for the tests to read back. The key is
+// expected as "Authorization: Bearer <key>", as the pinned SDK sends it.
+//
+//   POST /v1/messages/count_tokens  { input_tokens }: the request body's length
+//                                   in characters / 4, rounded up, or the number
+//                                   after "[[fake:tokens=N]]" in the last user text.
+//   POST /v1/messages               a streamed reply. The last user text picks it:
+//        [[fake:529]]               529 overloaded_error, nothing streamed
+//        [[fake:500]]               500 api_error
+//        [[fake:tool=NAME]]         one tool_use block calling NAME with {"q":"x"}
+//        [[fake:max_tokens]]        text cut off with stop_reason "max_tokens"
+//        [[fake:drop]]              the connection closes part-way through
+//        anything else              "Fake answer." then end_turn
+//   GET  /__requests                what was recorded, oldest first
+//   POST /__reset                   forgets them
+//
+// Run on its own with `node tests/e2e/mock-anthropic.mjs [port]` (default 54401),
+// or import startFakeAnthropic() and listen on port 0.
+
+import { createServer } from "node:http";
+import { pathToFileURL } from "node:url";
+
+const MODEL = "claude-sonnet-5-5";
+
+function lastUserText(body) {
+  const msgs = Array.isArray(body?.messages) ? body.messages : [];
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m?.role !== "user") continue;
+    if (typeof m.content === "string") return m.content;
+    if (Array.isArray(m.content)) {
+      const texts = m.content.filter((b) => b?.type === "text").map((b) => b.text);
+      if (texts.length) return texts.join("\n");
+    }
+  }
+  return "";
+}
+
+const sse = (type, data) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+
+function streamReply(res, scenario, inputTokens) {
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", "request-id": "req_fake" });
+  const usage = { input_tokens: inputTokens, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+  res.write(
+    sse("message_start", {
+      message: { id: "msg_fake", type: "message", role: "assistant", model: MODEL, content: [], stop_reason: null, stop_sequence: null, usage },
+    }),
+  );
+  if (scenario.tool) {
+    res.write(sse("content_block_start", { index: 0, content_block: { type: "tool_use", id: "toolu_fake1", name: scenario.tool, input: {} } }));
+    res.write(sse("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: '{"q":"x"}' } }));
+    res.write(sse("content_block_stop", { index: 0 }));
+    res.write(sse("message_delta", { delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 20 } }));
+    res.end(sse("message_stop", {}));
+    return;
+  }
+  res.write(sse("content_block_start", { index: 0, content_block: { type: "text", text: "" } }));
+  res.write(sse("content_block_delta", { index: 0, delta: { type: "text_delta", text: "Fake " } }));
+  if (scenario.drop) {
+    res.socket?.destroy();
+    return;
+  }
+  res.write(sse("content_block_delta", { index: 0, delta: { type: "text_delta", text: "answer." } }));
+  res.write(sse("content_block_stop", { index: 0 }));
+  const stop = scenario.maxTokens ? "max_tokens" : "end_turn";
+  res.write(sse("message_delta", { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 12 } }));
+  res.end(sse("message_stop", {}));
+}
+
+function sendError(res, status, type) {
+  res.writeHead(status, { "content-type": "application/json", "request-id": "req_fake" });
+  res.end(JSON.stringify({ type: "error", error: { type, message: `fake ${type}` } }));
+}
+
+/**
+ * @typedef {{ method: string | undefined, path: string, body: any, keyOk: boolean, xApiKey: boolean,
+ *   version: string | string[] | null, headerNames: string[] }} FakeRequest
+ */
+
+/**
+ * Starts the stand-in.
+ * @param {number} [port]
+ * @param {string} [expectedKey]
+ * @returns {Promise<{ url: string, requests: FakeRequest[], reset: () => void, close: () => Promise<unknown> }>}
+ */
+export function startFakeAnthropic(port = 0, expectedKey = "fake-key") {
+  /** @type {FakeRequest[]} */
+  const requests = [];
+  const server = createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      const raw = Buffer.concat(chunks).toString("utf8");
+      const path = (req.url ?? "/").split("?")[0];
+      if (req.method === "GET" && path === "/__requests") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(requests));
+        return;
+      }
+      if (req.method === "POST" && path === "/__reset") {
+        requests.length = 0;
+        res.writeHead(204).end();
+        return;
+      }
+      let body = null;
+      try {
+        body = raw ? JSON.parse(raw) : null;
+      } catch {
+        body = null;
+      }
+      requests.push({
+        method: req.method,
+        path,
+        body,
+        keyOk: req.headers.authorization === `Bearer ${expectedKey}`,
+        xApiKey: req.headers["x-api-key"] != null,
+        version: req.headers["anthropic-version"] ?? null,
+        headerNames: Object.keys(req.headers).sort(),
+      });
+      if (req.method !== "POST" || body == null) return sendError(res, 400, "invalid_request_error");
+      if (req.headers.authorization !== `Bearer ${expectedKey}`) return sendError(res, 401, "authentication_error");
+      const text = lastUserText(body);
+      if (path === "/v1/messages/count_tokens") {
+        const m = /\[\[fake:tokens=(\d+)\]\]/.exec(text);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ input_tokens: m ? Number(m[1]) : Math.ceil(raw.length / 4) }));
+        return;
+      }
+      if (path !== "/v1/messages") return sendError(res, 404, "not_found_error");
+      if (text.includes("[[fake:529]]")) return sendError(res, 529, "overloaded_error");
+      if (text.includes("[[fake:500]]")) return sendError(res, 500, "api_error");
+      const tool = /\[\[fake:tool=([a-z_]{1,40})\]\]/.exec(text)?.[1];
+      streamReply(
+        res,
+        { tool, maxTokens: text.includes("[[fake:max_tokens]]"), drop: text.includes("[[fake:drop]]") },
+        Math.ceil(raw.length / 4),
+      );
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(port, "127.0.0.1", () => {
+      const addr = server.address();
+      const p = typeof addr === "object" && addr ? addr.port : port;
+      resolve({
+        url: `http://127.0.0.1:${p}`,
+        requests,
+        reset: () => {
+          requests.length = 0;
+        },
+        close: () => new Promise((r) => server.close(() => r(undefined))),
+      });
+    });
+  });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const port = Number(process.argv[2] ?? 54401);
+  startFakeAnthropic(port, process.env.TUTOR_FAKE_KEY ?? "fake-key").then(({ url }) => {
+    console.log(`fake Anthropic on ${url}`);
+  });
+}

@@ -1,0 +1,194 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import Anthropic from "@anthropic-ai/sdk";
+import { API_BASE, ANTHROPIC_VERSION, apiBase, guardedFetch, tutorModel, type TutorModel } from "@/lib/tutor/model";
+import { startFakeAnthropic } from "../e2e/mock-anthropic.mjs";
+
+const KEY = "fake-key";
+const WEB = join(__dirname, "..", "..");
+
+type Seen = { url: string; headers: Headers; body: unknown };
+
+/** A fetch that records what it was asked and answers like the Messages API. */
+function recorder(status = 200) {
+  const seen: Seen[] = [];
+  const f: typeof fetch = async (input, init) => {
+    seen.push({
+      url: String(input),
+      headers: new Headers(init?.headers),
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
+    });
+    if (status !== 200) {
+      return new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "x" } }), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ input_tokens: 7 }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  return { seen, f };
+}
+
+function on(m: ReturnType<typeof tutorModel>): TutorModel {
+  if (m.off) throw new Error(`tutor off: ${m.reason}`);
+  return m;
+}
+
+const count = (m: TutorModel) =>
+  m.client.messages.countTokens({ model: m.model, messages: [{ role: "user", content: "hi" }] });
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("tutorModel", () => {
+  it("is off without a key, and with a fake URL that is not this machine's", () => {
+    expect(tutorModel({})).toEqual({ off: true, reason: "no_key" });
+    for (const u of ["https://127.0.0.1:1", "http://example.com", "http://127.0.0.1:9/x", "http://u:p@127.0.0.1:9", "nope"]) {
+      expect(tutorModel({ ANTHROPIC_API_KEY: KEY, TUTOR_FAKE_URL: u })).toEqual({ off: true, reason: "bad_fake_url" });
+    }
+  });
+
+  it("uses the API unless a local test run names a fake on this machine", () => {
+    expect(apiBase({})).toBe(API_BASE);
+    expect(apiBase({ TUTOR_FAKE_URL: "http://127.0.0.1:54401" })).toBe("http://127.0.0.1:54401");
+    expect(apiBase({ TUTOR_FAKE_URL: "http://localhost:54401/" })).toBe("http://localhost:54401");
+    // On Vercel the fake is never used, whatever it says.
+    expect(apiBase({ TUTOR_FAKE_URL: "http://127.0.0.1:54401", VERCEL: "1" })).toBe(API_BASE);
+    expect(apiBase({ TUTOR_FAKE_URL: "nope", VERCEL: "1" })).toBe(API_BASE);
+  });
+
+  it("answers with the one model and its price", () => {
+    const m = on(tutorModel({ ANTHROPIC_API_KEY: KEY }));
+    expect(m.model).toBe("claude-sonnet-5-5");
+    expect(m.price.model).toBe(m.model);
+    expect(m.client.maxRetries).toBe(0);
+  });
+
+  // Test 22: what the SDK would read from the environment changes nothing once VERCEL is set.
+  it("ignores the SDK's environment variables on Vercel", async () => {
+    vi.stubEnv("ANTHROPIC_BASE_URL", "http://127.0.0.1:1");
+    vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "stolen-token");
+    vi.stubEnv("ANTHROPIC_CUSTOM_HEADERS", "x-api-key: other-key\nAuthorization: Bearer other\nX-Extra: 1\nanthropic-version: 1999-01-01");
+    vi.stubEnv("ANTHROPIC_LOG", "debug");
+    vi.stubEnv("ANTHROPIC_PROFILE", "someone");
+    const log = vi.spyOn(console, "debug").mockImplementation(() => {});
+    const { seen, f } = recorder();
+    const m = on(tutorModel({ ANTHROPIC_API_KEY: KEY, VERCEL: "1", TUTOR_FAKE_URL: "http://127.0.0.1:2" }, f));
+    expect(m.client.baseURL).toBe(API_BASE);
+    await count(m);
+    expect(seen).toHaveLength(1);
+    const [s] = seen;
+    expect(new URL(s!.url).origin).toBe(API_BASE);
+    expect(s!.headers.get("authorization")).toBe(`Bearer ${KEY}`);
+    expect(s!.headers.get("x-api-key")).toBeNull();
+    expect(s!.headers.get("x-extra")).toBeNull();
+    expect(s!.headers.get("anthropic-version")).toBe(ANTHROPIC_VERSION);
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("sends the API version and the key the way the pinned SDK sends them", async () => {
+    const { seen, f } = recorder();
+    const raw = new Anthropic({ apiKey: KEY, baseURL: API_BASE, fetch: f, maxRetries: 0 });
+    await raw.messages.countTokens({ model: "claude-sonnet-5-5", messages: [{ role: "user", content: "hi" }] });
+    expect(seen[0]!.headers.get("anthropic-version")).toBe(ANTHROPIC_VERSION);
+    expect(seen[0]!.headers.get("authorization")).toBe(`Bearer ${KEY}`);
+    expect(seen[0]!.headers.get("x-api-key")).toBeNull();
+  });
+
+  it.each([500, 529])("makes exactly one request when the API answers %i", async (status) => {
+    const { seen, f } = recorder(status);
+    const m = on(tutorModel({ ANTHROPIC_API_KEY: KEY }, f));
+    await expect(count(m)).rejects.toMatchObject({ status });
+    expect(seen).toHaveLength(1);
+  });
+});
+
+describe("guardedFetch", () => {
+  it("refuses any other host and drops headers it does not know", async () => {
+    const { seen, f } = recorder();
+    const g = guardedFetch(KEY, API_BASE, f);
+    await expect(g("https://evil.example/v1/messages", { method: "POST", body: "{}" })).rejects.toThrow(/unexpected host/);
+    await g(`${API_BASE}/v1/messages`, {
+      method: "POST",
+      body: "{}",
+      headers: { "x-api-key": "other", authorization: "Bearer x", cookie: "a=b", "x-stainless-retry-count": "0" },
+    });
+    expect(seen).toHaveLength(1);
+    const h = seen[0]!.headers;
+    expect(h.get("authorization")).toBe(`Bearer ${KEY}`);
+    expect(h.get("x-api-key")).toBeNull();
+    expect(h.get("cookie")).toBeNull();
+    expect(h.get("x-stainless-retry-count")).toBe("0");
+    expect(h.get("content-type")).toBe("application/json");
+  });
+});
+
+describe("against the fake endpoint", () => {
+  let fake: Awaited<ReturnType<typeof startFakeAnthropic>>;
+  beforeAll(async () => {
+    fake = await startFakeAnthropic(0, KEY);
+  });
+  afterAll(async () => {
+    await fake.close();
+  });
+  afterEach(() => fake.reset());
+
+  const model = () => on(tutorModel({ ANTHROPIC_API_KEY: KEY, TUTOR_FAKE_URL: fake.url }));
+  const ask = (m: TutorModel, text: string) =>
+    m.client.messages.stream({ model: m.model, max_tokens: 100, messages: [{ role: "user", content: text }] }).finalMessage();
+
+  it("counts tokens and streams a reply, with the key and nothing else", async () => {
+    const m = model();
+    expect((await m.client.messages.countTokens({ model: m.model, messages: [{ role: "user", content: "x [[fake:tokens=4321]]" }] })).input_tokens).toBe(4321);
+    const msg = await ask(m, "What moved today?");
+    expect(msg.stop_reason).toBe("end_turn");
+    expect(msg.content).toHaveLength(1);
+    expect(msg.content[0]).toMatchObject({ type: "text", text: "Fake answer." });
+    expect(msg.usage.output_tokens).toBe(12);
+    expect(fake.requests.map((r) => r.path)).toEqual(["/v1/messages/count_tokens", "/v1/messages"]);
+    expect(fake.requests.every((r) => r.keyOk && !r.xApiKey && r.version === ANTHROPIC_VERSION)).toBe(true);
+    expect(fake.requests[1]!.body.stream).toBe(true);
+  });
+
+  it("returns a tool call and a cut-off answer as the API would", async () => {
+    const m = model();
+    const t = await ask(m, "[[fake:tool=recall]]");
+    expect(t.stop_reason).toBe("tool_use");
+    expect(t.content[0]).toMatchObject({ type: "tool_use", name: "recall", input: { q: "x" } });
+    expect((await ask(m, "[[fake:max_tokens]]")).stop_reason).toBe("max_tokens");
+  });
+
+  it.each(["[[fake:529]]", "[[fake:500]]", "[[fake:drop]]"])("fails %s after exactly one request", async (text) => {
+    await expect(ask(model(), text)).rejects.toThrow();
+    expect(fake.requests).toHaveLength(1);
+  });
+});
+
+// The key's name may appear in one file of the app: the module above.
+describe("name pin", () => {
+  function files(dir: string): string[] {
+    return readdirSync(dir).flatMap((n) => {
+      const p = join(dir, n);
+      return statSync(p).isDirectory() ? files(p) : /\.(ts|tsx|js|mjs|cjs)$/.test(n) ? [p] : [];
+    });
+  }
+  const app = [...["app", "lib", "components"].flatMap((d) => files(join(WEB, d))), join(WEB, "proxy.ts")];
+  const holding = (needle: string) =>
+    app.filter((p) => readFileSync(p, "utf8").includes(needle)).map((p) => relative(WEB, p));
+
+  it("names ANTHROPIC_API_KEY in lib/tutor/model.ts only", () => {
+    expect(holding("ANTHROPIC_API_KEY")).toEqual(["lib/tutor/model.ts"]);
+  });
+
+  it("imports the SDK in lib/tutor/model.ts only, and that file is server-only", () => {
+    expect(holding("@anthropic-ai/sdk")).toEqual(["lib/tutor/model.ts"]);
+    expect(readFileSync(join(WEB, "lib/tutor/model.ts"), "utf8").startsWith('import "server-only";')).toBe(true);
+  });
+
+  it("never makes the key public", () => {
+    expect(holding("NEXT_PUBLIC_ANTHROPIC")).toEqual([]);
+  });
+});

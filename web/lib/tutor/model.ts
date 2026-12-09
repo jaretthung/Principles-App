@@ -1,0 +1,104 @@
+import "server-only";
+import Anthropic from "@anthropic-ai/sdk";
+import { SONNET_5_5, type ModelPrice } from "./spend";
+
+// The only module that reads the tutor's API key, and the only one that makes
+// an Anthropic client. Every option the SDK would otherwise take from the
+// environment is passed here, so a stray variable on the server changes nothing
+// (SDK 1.18.0, client.js):
+//   L104  baseURL defaults to ANTHROPIC_BASE_URL       -> passed explicitly
+//   L128  with a credential passed in code, ANTHROPIC_API_KEY and
+//         ANTHROPIC_AUTH_TOKEN are not read, and the profile and
+//         credential-file chain (L230) is never started  -> apiKey passed
+//   L156  an explicit baseURL is never replaced by a profile's base_url
+//   L161  ANTHROPIC_LOG sets the log level             -> logLevel "off"
+//   L170  maxRetries defaults to 2                     -> 0: one request, no retry
+//   L178  ANTHROPIC_CUSTOM_HEADERS is read whatever the options, and merged
+//         after the auth headers (L1045-1046), so it could replace the key
+//         -> outbound headers are rebuilt from an allowlist below
+//   L469-474  the SDK sends the key as "Authorization: Bearer <key>"; the
+//         guard sends exactly that, with this module's key, and no x-api-key
+//   internal/tracing.js L96-103: ANTHROPIC_OPEN_TELEMETRY*  -> openTelemetry false
+// The SDK's own default (L144) and this file's API_BASE are the same host.
+
+export const API_BASE = "https://api.anthropic.com";
+/** The API version the pinned SDK sends (client.js L1043); a unit test checks they match. */
+export const ANTHROPIC_VERSION = "2026-10-21";
+/** How long the SDK waits for a response to start; the route's own deadline is shorter in practice. */
+export const CLIENT_TIMEOUT_MS = 50_000;
+
+export type TutorModel = {
+  readonly off: false;
+  readonly client: Anthropic;
+  readonly model: string;
+  readonly price: ModelPrice;
+};
+export type TutorOff = { readonly off: true; readonly reason: "no_key" | "bad_fake_url" };
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+/**
+ * Where requests go. Always the API, except in a local test run: TUTOR_FAKE_URL
+ * set, VERCEL unset, and the URL a plain http address on this machine.
+ */
+export function apiBase(env: Env): string | null {
+  const fake = env.TUTOR_FAKE_URL;
+  if (!fake || env.VERCEL) return API_BASE;
+  let u: URL;
+  try {
+    u = new URL(fake);
+  } catch {
+    return null;
+  }
+  const loopback = u.hostname === "127.0.0.1" || u.hostname === "localhost";
+  if (u.protocol !== "http:" || !loopback || u.username || u.password || u.pathname !== "/" || u.search || u.hash) {
+    return null;
+  }
+  return u.origin;
+}
+
+const PASS = new Set(["user-agent", "content-length"]);
+
+/**
+ * Rebuilds a request's headers: the SDK's x-stainless-* and user-agent pass,
+ * the four that matter are set here (the key as the SDK sends it), and anything
+ * else (a custom header from the environment, an x-api-key, a cookie) is
+ * dropped. A request for any other host is refused before it leaves.
+ */
+export function guardedFetch(key: string, base: string, inner: typeof fetch = fetch): typeof fetch {
+  const origin = new URL(base).origin;
+  return async (input, init) => {
+    if (input instanceof Request) throw new Error("tutor: unexpected request shape");
+    const url = new URL(String(input));
+    if (url.origin !== origin) throw new Error("tutor: request to an unexpected host");
+    const given = new Headers(init?.headers);
+    const out = new Headers();
+    given.forEach((v, k) => {
+      if (PASS.has(k) || k.startsWith("x-stainless-")) out.set(k, v);
+    });
+    out.set("accept", "application/json");
+    out.set("anthropic-version", ANTHROPIC_VERSION);
+    out.set("authorization", `Bearer ${key}`);
+    if (init?.body != null) out.set("content-type", "application/json");
+    return inner(url.toString(), { ...init, headers: out });
+  };
+}
+
+/** The tutor's model, or why the tutor is off. Takes the environment so tests can pass one. */
+export function tutorModel(env: Env = process.env, inner: typeof fetch = fetch): TutorModel | TutorOff {
+  const key = env.ANTHROPIC_API_KEY;
+  if (!key) return { off: true, reason: "no_key" };
+  const base = apiBase(env);
+  if (base == null) return { off: true, reason: "bad_fake_url" };
+  const client = new Anthropic({
+    apiKey: key,
+    baseURL: base,
+    maxRetries: 0,
+    timeout: CLIENT_TIMEOUT_MS,
+    logLevel: "off",
+    openTelemetry: false,
+    webhookKey: null,
+    fetch: guardedFetch(key, base, inner),
+  });
+  return { off: false, client, model: SONNET_5_5.model, price: SONNET_5_5 };
+}

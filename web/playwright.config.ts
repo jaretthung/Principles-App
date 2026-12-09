@@ -77,7 +77,8 @@ const webkit = process.env.PLAYWRIGHT_WEBKIT === "1"
       { name: "webkit-320", testMatch: WEBKIT_SPEC, grepInvert: /@cdp/, use: { ...devices["Desktop Safari"], viewport: { width: 320, height: 720 } } },
     ]
   : [];
-const OWN_SERVERS = [BOARD_READS_SPEC, LINK_PENDING_SPEC, READ_ORDER_SPEC, NOTES_SPEC, LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC, INDUSTRIES_V4_SPEC];
+const BUNDLE_SPEC = /bundle-scan\.spec\.ts/;
+const OWN_SERVERS = [BUNDLE_SPEC, BOARD_READS_SPEC, LINK_PENDING_SPEC, READ_ORDER_SPEC, NOTES_SPEC, LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC, INDUSTRIES_V4_SPEC];
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -123,6 +124,8 @@ export default defineConfig({
     { name: "link-pending", testMatch: LINK_PENDING_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
     // The day view's reads, started together (unit 8b): the same reads, in fewer trips.
     { name: "read-order", testMatch: READ_ORDER_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
+    // The browser bundle, read from disk: no page, one run.
+    { name: "bundle-desktop", testMatch: BUNDLE_SPEC, use: desktop },
     ...webkit,
   ],
   // Started in order: the first builds the app, the others reuse that build.
