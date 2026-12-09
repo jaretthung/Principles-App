@@ -19,7 +19,7 @@ export type MarkKey = (typeof MARK_KEYS)[number];
 const LESSON_RULES = `Then one lesson:
 - At most ${GRADE_LESSON_MAX} characters: the one reasoning habit that would most improve the next answer, in plain words. It may be kept as a note, so it must stand alone and be true of reasoning in general.
 - It names no day and gives no figure at all, because a kept note must hold for any day.
-- Plain words, no abbreviations joined by a full stop (write "the Fed", not "Fed."), because the app drops a lesson that looks like a web address.
+- Plain words, no abbreviations with full stops inside them (write "US" and "for example", not "U.S." or "e.g."), because the app drops a lesson that looks like a web address.
 - No link, web address or markup, because the lesson is stored as plain text.`;
 
 const DAY_INTRO = `You grade one answer to a quiz in a personal markets app. The app's owner is learning how cause and effect work in markets, for interviews about the economy and markets. They were shown the day's facts and asked what moved, why, and what would prove them wrong, and how sure they are of their answer. You judge their answer against what the app stored about that day.
@@ -33,7 +33,8 @@ What you judge against:
 
 const DAY_WRITE = `How to write:
 - Plain, direct and short. Say what was right and what was wrong. Don't praise a wrong answer: the owner wants to be corrected.
-- In a reason, name a day only as [[day:YYYY-MM-DD]], so the page can link it.
+- Don't name the day in a reason; the page shows which day the quiz is about.
+- In a reason, plain words, no abbreviations with full stops inside them (write "US" and "for example", not "U.S." or "e.g."), because the app drops a reason that looks like a web address.
 - You give no trading or investment advice.`;
 
 /** A day the app stored a cause for: all five marks. */
@@ -172,6 +173,7 @@ ${LESSON_RULES}
 How to write:
 - Plain, direct and short. Say what was well reasoned and what wasn't. Don't praise a weak answer: the owner wants to be corrected.
 - Name no day, and give no figure of your own.
+- In a reason, plain words, no abbreviations with full stops inside them (write "US" and "for example", not "U.S." or "e.g."), because the app drops a reason that looks like a web address.
 - You give no trading or investment advice.`;
 
 /** A view quiz's facts as quiz_ask stores them: the owner's own saved words and dates, nothing else. */
