@@ -8,6 +8,11 @@ describe("normalisation", () => {
     expect(normaliseSpan("  The “Fed”  won’t\n\tcut ")).toBe(`The "Fed" won't cut`);
   });
 
+  it("collapses only space, tab, newline, carriage return, form feed and vertical tab; other spaces stay", () => {
+    expect(normaliseSpan("a\r\n\f\vb")).toBe("a b");
+    expect(normaliseSpan("\u00A0rates\u2028rise\u00A0")).toBe("\u00A0rates\u2028rise\u00A0");
+  });
+
   it("counts characters as code points", () => {
     expect(charLength("📉 rates")).toBe(7);
   });
