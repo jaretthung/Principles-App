@@ -54,7 +54,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ ((inputs.task == 'write' && inputs.send) || (inputs.task == 'cases' && inputs.send && vars.MCA_CASES == 'on')) && secrets.ANTHROPIC_API_KEY || '' }}
           MCA_WRITER_SEND: ${{ inputs.task == 'write' && inputs.send && '1' || '' }}
           MCA_CASES: ${{ inputs.task == 'cases' && vars.MCA_CASES || '' }}
-          MCA_WRITER: ${{ inputs.task == 'cases' && vars.MCA_WRITER || '' }}
+          MCA_WRITER: ${{ (inputs.task == 'cases' || (inputs.task == 'write' && inputs.send)) && vars.MCA_WRITER || '' }}
           # The write task, dry run or send, plans brief-draft/5 as the nightly step would when this is "on".
           MCA_EXPLAINERS: ${{ inputs.task == 'write' && vars.MCA_EXPLAINERS || '' }}
           # The Alpha Vantage key reaches only the earnings backfill.

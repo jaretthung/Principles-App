@@ -405,7 +405,10 @@ def test_the_cases_step_says_so_and_reserves_nothing_with_the_writer_off_or_no_k
 
 def test_both_cases_steps_see_the_writer_switch():
     wf = Path(__file__).resolve().parents[2] / ".github" / "workflows"
-    assert "MCA_WRITER: ${{ inputs.task == 'cases' && vars.MCA_WRITER || '' }}" in (wf / "manual.yml").read_text()
+    # A write task gets the switch only with the send box ticked: `write <day> --nightly --force` re-writes a stored
+    # code-written brief by hand; without the box no key reaches the job and nothing is sent.
+    assert ("MCA_WRITER: ${{ (inputs.task == 'cases' || (inputs.task == 'write' && inputs.send)) && vars.MCA_WRITER "
+            "|| '' }}") in (wf / "manual.yml").read_text()
     daily = (wf / "daily.yml").read_text()
     step = daily[daily.index("- name: Research past cases"):daily.index("- name: Score views")]
     assert "MCA_WRITER: ${{ vars.MCA_WRITER }}" in step
