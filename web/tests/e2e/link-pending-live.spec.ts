@@ -1,64 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
+import { accessToken, readDelay, reads, signIn, track } from "./live-reads";
 
 // Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 54400), which logs every /rest/v1 request per
 // sign-in (GET /mock/reads) and can slow that sign-in's reads (POST /mock/read-delay). Unit 8a: a link waiting on the
 // server is underlined in the accent colour (components/LinkPending.tsx) after 120 ms, until the new page paints, and it
 // costs no read: the counts below are those measured on 12-10 before the mark existed.
-
-const MOCK = "http://127.0.0.1:54400";
-type Read = { at: number; method: string; path: string; query: string };
-
-async function signIn(page: Page, from: string) {
-  await page.goto(from);
-  await page.getByLabel("Email address").fill("owner@example.com");
-  await page.getByRole("button", { name: "Email me a code" }).click();
-  await page.getByLabel("Six-digit code").fill("246810");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(new RegExp(`${from}$`));
-}
-
-/** This sign-in's access token, from the session cookie (@supabase/ssr: "base64-" and base64url JSON, maybe chunked). */
-async function accessToken(page: Page): Promise<string> {
-  const parts = (await page.context().cookies())
-    .filter((c) => /^sb-.+-auth-token(\.\d+)?$/.test(c.name))
-    .sort((a, b) => Number(a.name.split(".").pop()) - Number(b.name.split(".").pop()));
-  const raw = parts.map((c) => c.value).join("");
-  const json = raw.startsWith("base64-") ? Buffer.from(raw.slice(7), "base64url").toString("utf8") : decodeURIComponent(raw);
-  const token = (JSON.parse(json) as { access_token?: string }).access_token;
-  expect(token).toBeTruthy();
-  return token!;
-}
-
-const auth = (token: string) => ({ headers: { authorization: `Bearer ${token}` } });
-async function reads(page: Page, token: string): Promise<Read[]> {
-  const r = await page.request.get(`${MOCK}/mock/reads`, auth(token));
-  expect(r.ok()).toBe(true);
-  return r.json();
-}
-async function readDelay(page: Page, token: string, ms: number) {
-  expect((await page.request.post(`${MOCK}/mock/read-delay?ms=${ms}`, auth(token))).status()).toBe(204);
-}
-
-/**
- * When the page has settled: no request started and no read made for 1.5 s. Counted from the stand-in's read log, not
- * from the browser's "finished" events: a head prefetch's response can end without one (seen with reads slowed), and a
- * prefetch's server render can outlive its response.
- */
-function track(page: Page, token: string) {
-  const last = { t: Date.now() };
-  page.on("request", () => { last.t = Date.now(); });
-  return {
-    async quiet() {
-      let n = -1;
-      let since = Date.now();
-      await expect.poll(async () => {
-        const now = (await reads(page, token)).length;
-        if (now !== n) { n = now; since = Date.now(); }
-        return Date.now() - Math.max(since, last.t) >= 1500;
-      }, { message: "no request and no read for 1.5 s", timeout: 20_000, intervals: [100] }).toBe(true);
-    },
-  };
-}
 
 /** From the next click on: each frame's time after the click, whether the link shows its pending mark, and whether `content` exists. */
 async function record(page: Page, link: string, content: string) {

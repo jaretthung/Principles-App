@@ -93,6 +93,11 @@
 //                          at in ms since the epoch, path after /rest/v1/ (briefs, rpc/my_access, ...).
 //   POST /mock/read-delay?ms=N  for the caller's sign-in only, each of its /rest/v1 answers waits N ms (0 to 5000)
 //                          before it is made, as a slow database would; other sign-ins are not slowed.
+//   POST /mock/brief-scenario?name=N  for the caller's sign-in only, what the briefs table answers instead:
+//                          list-fails: every day-list read (a select with the verdict: alias) answers 500 57014, a
+//                            statement timeout; the newest-day, one-day and pack-hash reads answer as usual;
+//                          no-strip: every day's pack without display.glance, so no Markets today strip is shown;
+//                          none: as usual again.
 //
 // Guest sign-in (a password, for one shared account on the invite list):
 //
@@ -158,6 +163,7 @@ const MORNING_SELECT = { date: (r) => r.date, status: (r) => r.status, render: (
 const morningReads = new Map(); // access token -> { morning_briefs, briefs, briefs_selects }
 const allReads = new Map(); // access token -> [{ at, method, path, query }] (GET /mock/reads)
 const readDelay = new Map(); // access token -> ms (POST /mock/read-delay)
+const briefScenario = new Map(); // access token -> "list-fails" | "no-strip" (POST /mock/brief-scenario)
 const readsOf = (t) => morningReads.get(t) ?? morningReads.set(t, { morning_briefs: 0, briefs: 0, briefs_selects: [] }).get(t);
 const countRead = (t, table) => { readsOf(t)[table] += 1; };
 
@@ -258,6 +264,16 @@ createServer(async (req, res) => {
       return send(res, 400, { message: "a signed-in caller and ms, a whole number from 0 to 5000" });
     }
     readDelay.set(bearer(req), ms);
+    res.writeHead(204);
+    return res.end();
+  }
+  if (req.method === "POST" && path === "/mock/brief-scenario") {
+    const name = url.searchParams.get("name");
+    if (!tokens.has(bearer(req)) || !["list-fails", "no-strip", "none"].includes(name)) {
+      return send(res, 400, { message: "a signed-in caller and name: list-fails, no-strip or none" });
+    }
+    if (name === "none") briefScenario.delete(bearer(req));
+    else briefScenario.set(bearer(req), name);
     res.writeHead(204);
     return res.end();
   }
@@ -370,7 +386,14 @@ createServer(async (req, res) => {
       return send(res, 401, { code: "42501", message: "permission denied for table briefs", details: null, hint: null });
     }
     countRead(bearer(req), "briefs");
+    const scenario = briefScenario.get(bearer(req));
+    if (scenario === "list-fails" && (url.searchParams.get("select") ?? "").includes("verdict:")) {
+      return send(res, 500, { code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null });
+    }
     let rows = canRead(caller(req)) ? [...briefs] : [];
+    if (scenario === "no-strip") {
+      rows = rows.map((b) => ({ ...b, data_pack: { ...b.data_pack, display: { ...b.data_pack.display, glance: undefined } } }));
+    }
     rows = rows.sort((a, b) => b.date.localeCompare(a.date));
     const date = url.searchParams.get("date");
     if (date) rows = rows.filter((b) => `eq.${b.date}` === date);
