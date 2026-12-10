@@ -508,6 +508,16 @@ def held_back_errors(texts: list[tuple[str, str, list[dict]]], pack: dict) -> li
     return out
 
 
+def next_split_detail(nexts: list[str], pack: dict) -> str:
+    """The retry text for two or more next-event facts in one field. It names {{fact:pack.next}} only on a day that
+    has it (facts.available, the list the schema and the facts text read): without it (an event with no name or date
+    beside others) the retry asks for one next-event fact, never for a fact the day lacks (unit 4, 2026-12-10)."""
+    said = f"{len(nexts)} next-event facts ({', '.join(nexts)}): "
+    if any(f.name == "pack.next" for f in facts.available(pack)):
+        return said + "use {{fact:pack.next}}, which groups the events due at the same time in one clause"
+    return said + "use one next-event fact; the grouped next-events fact does not exist today"
+
+
 def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instruments=None,
              searched_urls=None, model_draft: bool = False, gist: bool | None = None,
              passages: list | None = None) -> dict[str, Any]:
@@ -584,9 +594,7 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
         cited.update(s["value"] for s in segs if s.get("format") == "source")
         nexts = [s["ref"] for s in segs if s.get("ref", "").replace(" ", "").startswith("{{fact:pack.next_event.")]
         if len(nexts) > 1:
-            errors.append({"where": where, "rule": "next_split",
-                           "detail": f"{len(nexts)} next-event facts ({', '.join(nexts)}): use {{{{fact:pack.next}}}}, "
-                                     "which groups the events due at the same time in one clause"})
+            errors.append({"where": where, "rule": "next_split", "detail": next_split_detail(nexts, pack)})
 
     if r.day_cause is None:
         errors.append({"where": "day_cause", "rule": "day_cause",

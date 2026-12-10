@@ -361,4 +361,25 @@ def draft_schema(pack: dict, gist: bool = False, explainers: bool = False) -> di
             ct["oneOf"][0]["properties"]["event"]["enum"] = keys
         else:
             ct["oneOf"] = ct["oneOf"][1:]  # no events in the pack: only a source's time
+    from . import facts as facts_mod
+
+    wn = watch_next_description({f.name for f in facts_mod.available(pack)})
+    if wn is not None:
+        s["properties"]["watch_next"]["description"] = wn
     return s
+
+
+def watch_next_description(have: set[str]) -> str | None:
+    """watch_next's description for a day whose facts are `have` (facts.available's names, the list the validator
+    and the facts text read): None keeps DRAFT_SCHEMA's, which names {{fact:pack.next}}, on a day that has it. On a
+    day without it the description names no fact the day lacks (unit 4, 2026-12-10): nothing scheduled, or, when
+    pack.next cannot be built but single events can (an event with no name or date beside others), at most one of
+    those, as next_split already allows."""
+    if "pack.next" in have:
+        return None
+    singles = sorted(n for n in have if n.startswith("pack.next_event."))
+    if not singles:
+        return "Leave empty: the data pack lists nothing scheduled next. " + TEXT_RULES
+    named = " or ".join(f"{{{{fact:{n}}}}}" for n in singles)
+    return (f"What is scheduled next: at most one of {named}; the grouped next-events fact does not exist today, "
+            "and two next-event facts are refused. " + TEXT_RULES)
