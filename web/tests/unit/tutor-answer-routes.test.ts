@@ -3,6 +3,18 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth", () => ({ requireReader: vi.fn(async () => ({ kind: "owner" })) }));
+/** lessonKeepable as built, unless a test makes it throw something it doesn't expect. */
+const keepable = vi.hoisted(() => ({ throws: null as unknown }));
+vi.mock("@/lib/tutor/keepable", async (actual) => {
+  const m = await actual<typeof import("@/lib/tutor/keepable")>();
+  return {
+    ...m,
+    lessonKeepable: (lesson: string | null) => {
+      if (keepable.throws !== null) throw keepable.throws;
+      return m.lessonKeepable(lesson);
+    },
+  };
+});
 import { getBrief, listBriefs } from "@/lib/briefs";
 import type { Brief } from "@/lib/types";
 import { handleQuizAnswer, handleQuizGrade, type AnswerDeps, type AnswerRouteClient } from "@/lib/tutor/answer";
@@ -141,7 +153,10 @@ beforeAll(async () => {
 afterAll(async () => {
   await fake.close();
 });
-afterEach(() => fake.reset());
+afterEach(() => {
+  fake.reset();
+  keepable.throws = null;
+});
 
 function setup(over: Partial<AnswerDeps> = {}) {
   const db = new FakeAnswerDb();
@@ -386,6 +401,21 @@ describe("POST /tutor/api/quiz/answer", () => {
     await handleQuizAnswer(answerReq(item.thread_id, "Yields rose. [[fake:lesson_figure]]"), s.deps);
     expect(s.db.arg("quiz_grade")).toMatchObject({ p_lesson_keepable: false });
     expect(s.db.grades[0]).toMatchObject({ lesson_keepable: false });
+  });
+
+  it("a keepable check that throws after the paid reply still stores the grade, as not keepable, logged once by class", async () => {
+    for (const [thrown, cls] of [[new RangeError("x"), "RangeError"], ["x", "string"]] as const) {
+      keepable.throws = thrown;
+      const s = setup();
+      const item = s.db.ask({ subject_key: causeDay, subject_date: causeDay });
+      const r = await handleQuizAnswer(answerReq(item.thread_id), s.deps);
+      expect(await body(r)).toEqual({ ok: true, graded: true });
+      expect(s.db.fns()).toEqual(["my_access", "chat_limits", "quiz_answer", "chat_reserve", "chat_settle", "quiz_grade"]);
+      expect(s.db.arg("chat_settle")).toMatchObject({ p_opened: true });
+      expect(s.db.arg("quiz_grade")).toMatchObject({ p_lesson_keepable: false });
+      expect(s.db.grades[0]).toMatchObject({ lesson_keepable: false, mechanism: 2 });
+      expect(s.logs).toEqual([`keepable_failed:${cls}`]);
+    }
   });
 
   it("quiz_grade's already_graded is a success: the stored grade is the one shown", async () => {

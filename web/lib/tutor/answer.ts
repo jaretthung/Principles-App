@@ -244,13 +244,22 @@ async function grade(
     return { graded: false, reason: "bad_grade" };
   }
 
+  // The reply is paid for and settled: nothing in working out keepable may lose it. A check that throws (anything it
+  // doesn't expect) stores the grade with its lesson not keepable, logged once by the error's name.
+  let keepable = false;
+  try {
+    keepable = lessonKeepable(g.lesson);
+  } catch (e) {
+    log(`keepable_failed:${(e instanceof Error ? e.name : typeof e).slice(0, 24)}`);
+  }
+
   try {
     const s = await quizGrade(r.sb, {
       answer: answerId,
       marks: { mechanism: g.mechanism, direction: g.direction, evidence: g.evidence, alternative: g.alternative, calibration: g.calibration },
       reasons: g.reasons,
       lesson: g.lesson,
-      keepable: lessonKeepable(g.lesson),
+      keepable,
       model: final.model,
     });
     if (s.ok) {
