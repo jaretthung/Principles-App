@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request, type Route } from "@playwright/test";
 
 // Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 54400), which has the boards of migration 1400 and
 // counts each sign-in's board reads (tests/e2e/mock-supabase.mjs). The board is read once per table per request,
@@ -7,13 +7,62 @@ import { expect, test, type Page } from "@playwright/test";
 
 const MOCK = "http://127.0.0.1:54400";
 
+/**
+ * The page each test keeps open after signIn must read nothing during a count window. Its nav links prefetch "/",
+ * /days, the newest day and the rest, and a prefetch renders that page on the server with this same session: the
+ * nightly of 12-10 counted "/" reading briefs inside a /morning window. A prefetch's render can also outlive its
+ * response (its reads were seen after the browser had the response), so waiting for it is not enough: from signIn on,
+ * the browser refuses every prefetch, and none reaches the server. These tests count the page's own render
+ * (page.request), which no prefetch is part of. A prefetch is known by Next's request headers (Playwright lowercases
+ * names): "next-router-prefetch", or "next-router-segment-prefetch" should a segment prefetch come without it. signIn
+ * expects at least one refused: if Next renamed them, the refusal would stop silently and the miscounts would return.
+ */
+const PREFETCH = ["next-router-prefetch", "next-router-segment-prefetch"];
+type Tracked = { open: Set<Request>; stopped: Set<Request>; refused: number };
+const tracked = new WeakMap<Page, Tracked>();
+async function track(page: Page) {
+  if (tracked.has(page)) return;
+  const t: Tracked = { open: new Set(), stopped: new Set(), refused: 0 };
+  tracked.set(page, t);
+  page.on("request", (r) => t.open.add(r));
+  page.on("requestfinished", (r) => t.open.delete(r));
+  page.on("requestfailed", (r) => t.open.delete(r));
+  await page.route("**/*", (r) => {
+    const headers = r.request().headers();
+    if (!PREFETCH.some((h) => h in headers)) return r.fallback();
+    t.refused++;
+    t.stopped.add(r.request());
+    return r.abort();
+  });
+}
+
+/**
+ * Before a count window: start no new request; let every request already sent finish, so its render has done its
+ * reads (an aborted fetch may still be rendering); then leave for about:blank. Counting uses page.request only.
+ * This holds only while the server does no work after a response ends (no after(), no cache revalidation, no
+ * "use cache" on these routes): if that changes, a finished request no longer means its reads are done.
+ */
+async function quiet(page: Page) {
+  const t = tracked.get(page)!;
+  // A request stopped here never leaves the browser, and leaving the page can drop its "failed" event.
+  const block = (r: Route) => (t.stopped.add(r.request()), r.abort());
+  const sent = () => [...t.open].filter((r) => !t.stopped.has(r)).length;
+  await page.route("**/*", block);
+  await expect.poll(sent, { message: "the page's requests in flight", timeout: 30_000 }).toBe(0);
+  await page.goto("about:blank");
+  await expect.poll(sent, { message: "the page's requests in flight, on about:blank", timeout: 30_000 }).toBe(0);
+  await page.unroute("**/*", block);
+}
+
 async function signIn(page: Page, from: string) {
+  await track(page);
   await page.goto(from);
   await page.getByLabel("Email address").fill("owner@example.com");
   await page.getByRole("button", { name: "Email me a code" }).click();
   await page.getByLabel("Six-digit code").fill("246810");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(new RegExp(`${from.replace(/[?]/g, "\\?")}$`));
+  await expect.poll(() => tracked.get(page)!.refused, { message: "prefetches refused (by header) since signIn", timeout: 15_000 }).toBeGreaterThan(0);
 }
 
 /** This sign-in's access token, from the session cookie (@supabase/ssr: "base64-" and base64url JSON, maybe chunked). */
@@ -41,6 +90,7 @@ test("a day with a release, its market panel open, reads each board once", async
   // The panel's fund names link to the board's rows: the industries board was read for this view.
   await expect(page.getByTestId("detail-panel").locator('a[href^="/industries?fund="]').first()).toBeVisible();
   const token = await accessToken(page);
+  await quiet(page);
 
   // One server render, nothing prefetched: the page's own request, with this sign-in's cookies.
   const before = await reads(page, token);
@@ -57,6 +107,7 @@ test("a plain day page (no panel open) reads the industries board once, for the 
   await signIn(page, url);
   await expect(page.getByTestId("market-strip")).toBeVisible();
   const token = await accessToken(page);
+  await quiet(page);
 
   const before = await reads(page, token);
   const res = await page.request.get(url);
@@ -83,6 +134,7 @@ test("search reads nothing for an empty query, and each board once for a query (
   await signIn(page, "/search");
   await expect(page.getByTestId("search-input")).toBeVisible();
   const token = await accessToken(page);
+  await quiet(page);
 
   let before = await reads(page, token);
   let res = await page.request.get("/search");
@@ -115,6 +167,7 @@ test("the morning briefing's reads: /morning 2, a dated one 3, each with one lig
   await signIn(page, "/morning");
   await expect(page.getByTestId("morning")).toHaveAttribute("data-date", "2024-12-04");
   const token = await accessToken(page);
+  await quiet(page);
 
   const count = async (url: string, check: (html: string) => void) => {
     const before = await morningReads(page, token);
@@ -159,6 +212,7 @@ test("a calendar day whose brief has event explainers: a key it has links to its
   await signIn(page, "/morning");
   const token = await accessToken(page);
   await morningScenario(page, token, "calendar-has-brief");
+  await quiet(page);
 
   // The same reads as any /morning: the newest row and the one before it, and one light read of the day's event ids.
   const before = await morningReads(page, token);
@@ -193,6 +247,7 @@ test("a newest briefing the reader won't show: said so, with the way to the one 
   await signIn(page, "/morning");
   const token = await accessToken(page);
   await morningScenario(page, token, "newest-doubted");
+  await quiet(page);
 
   // The newest row and the one before it; no calendar, so no briefs read.
   const before = await morningReads(page, token);
