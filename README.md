@@ -44,6 +44,12 @@ and row-level-security tests (CI does this automatically).
    and a free Tiingo key (verify's second source for single stocks and ETFs).
 2. **Database.** Create a Supabase project. Copy the *Session pooler*
    connection string (GitHub's runners cannot reach the direct, IPv6-only one).
+   Its role must own the tables or bypass row level security (Supabase's
+   `postgres` role does): the spending guards read the month's spend from
+   `briefs`, `case_studies`, `episodes` and `analogies`, and refuse to spend
+   (code writes the brief, "the month's spend could not be read") when a grant
+   is missing or row level security applies, even where a policy would show
+   every row.
 3. **GitHub secrets.** Add `EODHD_API_KEY`, `FRED_API_KEY`, `FINNHUB_API_KEY`,
    `TIINGO_API_KEY` and `DATABASE_URL` under Settings > Secrets and variables > Actions.
 4. **Create the tables.** Actions > Manual tasks > `db-init`, on the new,

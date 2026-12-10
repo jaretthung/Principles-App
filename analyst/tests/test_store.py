@@ -978,3 +978,112 @@ def test_a_52_53_week_filer_printed_at_month_end_stays_confirmed_and_names_are_j
         _earn_row("BRK-B", "2024-08-03", end=pd.Timestamp("2024-06-30")),  # a Saturday release
     ])
     assert st.unconfirmed_earnings_mask(ev).tolist() == [False, False, True, False]
+
+
+# P1 (the reviewer's G1, 2026-12-10): whether a table exists no longer depends on the role's grants, and a spend read
+# the role may not make raises; it is never read as $0.
+def _role_without_grants(pg_url):
+    import psycopg
+
+    name = f"mca_nogrant_{uuid.uuid4().hex[:8]}"
+    with psycopg.connect(pg_url, autocommit=True) as c:
+        c.execute(f"create role {name} nologin")
+    return name
+
+
+def _drop_role(pg_url, name):
+    import psycopg
+
+    with psycopg.connect(pg_url, autocommit=True) as c:
+        c.execute(f"drop owned by {name}")
+        c.execute(f"drop role {name}")
+
+
+def _grant(pg_url, sql):
+    import psycopg
+
+    with psycopg.connect(pg_url, autocommit=True) as c:
+        c.execute(sql)
+
+
+def test_spend_reads_raise_for_a_role_without_grants_and_are_never_read_as_zero(pg_url, panel, plants):
+    """A role with no grant, and a role granted the tables that row level security still applies to (it is shown
+    no rows, and Postgres raises nothing): every spend read raises, nothing reads $0, and each error leaves the
+    connection usable. The owner, and a role with BYPASSRLS, read the real figure."""
+    import psycopg
+
+    res = run_day(panel, plants.quiet[0])
+    s = st.PgStore(pg_url)
+    s.save_day(res, "report")
+    d = res.date.date()
+    s.record_usage(d, {"at": "2026-12-02T23:30:00+00:00", "run": "nightly", "written_by": "model", "cost_usd": 1.25})
+    now = "2026-12-15T00:00:00Z"
+    assert s.total_month_spend(now) == pytest.approx(1.25)   # the owner
+    reads = (s.month_spend, s.research_ledger, s.research_spend, s.total_month_spend,
+             lambda n: st.month_spend_parts(s, n))
+    role = _role_without_grants(pg_url)
+    try:
+        s.conn.execute(f"set role {role}")
+        s.conn.commit()
+        # information_schema showed this role no table, so every gate said "not applied" and the reads said $0.
+        assert s.has_brief_columns() and s.has_case_table()
+        for read in reads:
+            with pytest.raises((psycopg.errors.InsufficientPrivilege, RuntimeError)):
+                read(now)
+            assert s._query("select 1") == [(1,)]   # the error left no aborted transaction behind
+        _grant(pg_url, f"grant select on briefs, case_studies, episodes, analogies to {role}")
+        with psycopg.connect(pg_url) as c:   # what the reads used to see: no rows, no error
+            c.execute(f"set role {role}")
+            assert c.execute("select count(*) from briefs").fetchone()[0] == 0
+        for read in reads:   # research_spend reads only the research tables; the rest meet briefs first
+            with pytest.raises(RuntimeError, match=r"row level security applies to public\.(briefs|case_studies) "):
+                read(now)
+            assert s._query("select 1") == [(1,)]
+        with pytest.raises(RuntimeError, match="row level security applies to public.case_studies"):
+            s.research_spend(now)
+        _grant(pg_url, f"alter role {role} bypassrls")
+        s.conn.execute(f"set role {role}")   # the attribute is read when the role is set
+        s.conn.commit()
+        assert s.total_month_spend(now) == pytest.approx(1.25)
+        assert st.month_spend_parts(s, now) == {"usage": 1.25, "research_entries": 0.0, "research_tables": 0.0,
+                                                "total": 1.25}
+    finally:
+        s.close()
+        _drop_role(pg_url, role)
+
+
+def test_tables_and_columns_that_do_not_exist_still_read_as_nothing(pg_url, panel, plants):
+    import psycopg
+
+    res = run_day(panel, plants.quiet[0])
+    s = st.PgStore(pg_url)
+    s.save_day(res, "report")
+    with psycopg.connect(pg_url, autocommit=True) as c:
+        c.execute("drop table case_studies, episodes, analogies cascade")
+        c.execute("create schema elsewhere")
+        c.execute("create table elsewhere.case_studies (ticker text, day date, research jsonb, hindsight jsonb, "
+                  "cost_usd numeric, researched_at timestamptz)")   # another schema's table is not ours
+        c.execute("insert into elsewhere.case_studies values ('X', '2026-12-01', '{}', '{}', 5, '2026-12-02')")
+    assert s._columns("case_studies") == [] and not s.has_case_table()
+    assert s.research_spend("2026-12-15T00:00:00Z") == 0.0 and s.cases_done() == set()
+    with psycopg.connect(pg_url, autocommit=True) as c:
+        c.execute("alter table briefs drop column usage")   # a dropped column is not listed
+    assert "usage" not in s._columns("briefs") and not s.has_brief_columns()
+    assert s.month_spend("2026-12-15T00:00:00Z") == 0.0 and s.research_ledger("2026-12-15T00:00:00Z") == []
+    assert s.total_month_spend("2026-12-15T00:00:00Z") == 0.0
+    s.close()
+
+
+def test_the_column_check_inside_a_write_keeps_the_write(pg_url):
+    """_columns runs inside writes (_copy_upsert's temp table, save_day): it neither commits nor rolls back."""
+    import psycopg
+
+    s = st.PgStore(pg_url)
+    with s.conn.cursor() as cur:
+        cur.execute("insert into instruments (ticker, asset_class) values ('ZZTOP', 'stock')")
+    assert "ticker" in s._columns("instruments") and s.has_brief_columns()
+    assert s.conn.info.transaction_status == psycopg.pq.TransactionStatus.INTRANS
+    s.conn.commit()
+    with psycopg.connect(pg_url) as c:
+        assert c.execute("select count(*) from instruments where ticker = 'ZZTOP'").fetchone()[0] == 1
+    s.close()

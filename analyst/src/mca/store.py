@@ -135,6 +135,17 @@ def total_spend(ledger_total: float, ledger_research: float, tables: float) -> f
     return round(ledger_total + max(0.0, tables - ledger_research), 6)
 
 
+def month_spend_parts(store, now=None) -> dict:
+    """The month-to-date every guard reads (total_month_spend), with its parts: every usage entry this month
+    (usage), the research runs' entries among them (research_entries), and the research tables' own cost
+    (research_tables). A part that cannot be read raises; nothing here turns an error into $0."""
+    usage = store.month_spend(now)
+    led = round(sum(float(e.get("cost_usd") or 0) for e in store.research_ledger(now)), 6)
+    tables = store.research_spend(now)
+    return {"usage": usage, "research_entries": led, "research_tables": tables,
+            "total": total_spend(usage, led, tables)}
+
+
 # A brief rendered from a pack with no stored hash could not show which pack it was checked against.
 def same_pack(a, b) -> bool:
     """Whether two packs are the same by value, as Postgres jsonb equality decides it: key order, 1 against 1.0 and
@@ -839,8 +850,7 @@ class CacheStore:
                          if _this_month(v.get("researched_at"), now)), 6)
 
     def total_month_spend(self, now=None) -> float:
-        led = sum(float(e.get("cost_usd") or 0) for e in self.research_ledger(now))
-        return total_spend(self.month_spend(now), led, self.research_spend(now))
+        return month_spend_parts(self, now)["total"]
 
 
 # ------------------------------------------------------------- Postgres store
@@ -886,9 +896,32 @@ class PgStore:
         return n
 
     def _columns(self, table: str) -> list[str]:
+        """The columns of public.<table>, [] when it does not exist. Read from pg_catalog by the table's oid
+        (to_regclass), which every role can read whatever its grants: information_schema shows only what the role
+        holds a privilege on, so a role without one saw no table, and the spend reads built on it returned $0 (the
+        reviewer, 2026-12-10, G1). Keep it on pg_catalog. Its own cursor, never _query: it is called inside writes
+        (_copy_upsert's temp table, save_day) and must neither commit nor roll back their transaction."""
         with self.conn.cursor() as cur:
-            cur.execute("select column_name from information_schema.columns where table_name = %s", (table,))
+            cur.execute("select attname from pg_catalog.pg_attribute where attrelid = to_regclass(%s) "
+                        "and attnum > 0 and not attisdropped order by attnum", (f"public.{table}",))
             return [r[0] for r in cur.fetchall()]
+
+    def _spend_table(self, table: str) -> bool:
+        """Whether public.<table> exists to read spend from (False: not there, so nothing was spent through it).
+        Raises when row level security applies to it for this role: such a role may be shown no rows, or only
+        some, with no error, and a month total read that way is $0 or short (the planner, 2026-12-10). The role
+        that owns the tables (or has BYPASSRLS) reads every row. Known over-block: a role RLS applies to is
+        refused even where a policy would in fact show it every row; the safe side, revisited if such a role is
+        ever used. Its own cursor, never _query, so it neither commits nor rolls back: called by month_spend,
+        research_ledger and research_spend, which the guards call before anything is reserved or written."""
+        with self.conn.cursor() as cur:
+            cur.execute("select t is not null, t is not null and row_security_active(t) "
+                        "from (select to_regclass(%s) as t) r", (f"public.{table}",))
+            exists, hidden = cur.fetchone()
+        if hidden:
+            raise RuntimeError(f"row level security applies to public.{table} for this role: rows may be hidden, "
+                               "so the month's spend cannot be read")
+        return bool(exists)
 
     @staticmethod
     def _rows(df: pd.DataFrame, cols: list[str]):
@@ -1378,12 +1411,9 @@ class PgStore:
 
     def month_spend(self, now=None) -> float:
         """What the writer spent this UTC month: the cost of every usage entry that ran this month."""
-        if not self.has_brief_columns():
+        if not self.has_brief_columns() or not self._spend_table("briefs"):   # not there: nothing spent through it
             return 0.0
-        with self.conn.cursor() as cur:   # a row a trading day: small enough to read whole
-            cur.execute("select usage from briefs where usage is not null")
-            rows = cur.fetchall()
-        self.conn.rollback()
+        rows = self._query("select usage from briefs where usage is not null")   # a row a trading day
         return round(sum(_spent_this_month(r[0] if not isinstance(r[0], str) else json.loads(r[0]), now)
                          for r in rows), 6)
 
@@ -1405,11 +1435,14 @@ class PgStore:
         return {"ticker", "day", "research", "hindsight"} <= cols
 
     def _query(self, sql: str, args=()) -> list[tuple]:
-        with self.conn.cursor() as cur:
-            cur.execute(sql, args)
-            rows = cur.fetchall()
-        self.conn.rollback()
-        return rows
+        """A read in its own transaction, rolled back after it whether it worked or raised: an error (a missing
+        grant, say) never leaves the connection aborted for the next statement."""
+        try:
+            with self.conn.cursor() as cur:
+                cur.execute(sql, args)
+                return cur.fetchall()
+        finally:
+            self.conn.rollback()
 
     def cases_done(self) -> set[tuple[str, str]]:
         if not self.has_case_table():
@@ -1448,7 +1481,7 @@ class PgStore:
     def research_ledger(self, now=None, all_time: bool = False) -> list[dict]:
         """This month's research usage entries (run cases or episodes), over every day's row; all_time: every
         month's."""
-        if not self.has_brief_columns():
+        if not self.has_brief_columns() or not self._spend_table("briefs"):
             return []
         load = lambda v: json.loads(v) if isinstance(v, str) else v
         return [e for (u,) in self._query("select usage from briefs where usage is not null")
@@ -1461,15 +1494,14 @@ class PgStore:
         end = start + pd.offsets.MonthBegin(1)
         total = 0.0
         for table in ("case_studies", "episodes", "analogies"):
-            if {"cost_usd", "researched_at"} <= set(self._columns(table)):
+            if self._spend_table(table) and {"cost_usd", "researched_at"} <= set(self._columns(table)):
                 total += float(self._query(f"select coalesce(sum(cost_usd), 0) from {table} "
                                            "where researched_at >= %s and researched_at < %s",
                                            (start.to_pydatetime(), end.to_pydatetime()))[0][0])
         return round(total, 6)
 
     def total_month_spend(self, now=None) -> float:
-        led = sum(float(e.get("cost_usd") or 0) for e in self.research_ledger(now))
-        return total_spend(self.month_spend(now), led, self.research_spend(now))
+        return month_spend_parts(self, now)["total"]
 
     def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
                    searched_urls=None, passages=None, verified=None) -> dict:

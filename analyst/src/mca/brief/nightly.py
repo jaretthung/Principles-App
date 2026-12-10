@@ -22,7 +22,10 @@ nothing is sent (action "blocked"). For the day's stored pack:
 - a day with no cards gets the template (writer.template_draft): no model;
 - otherwise the model writes it (send.run). When the spending guard stops the
   run, the model's drafts fail the checks, or the model cannot be reached,
-  code writes it instead, labelled with the reason. After MAX_PAID_PER_DAY
+  code writes it instead, labelled with the reason. When the month's spend
+  cannot be read (store.total_month_spend raises: a missing grant, say), nothing
+  is reserved and no client is made: code writes it ("guard_unread", cost $0),
+  the run exits 1, and the next entry tries again, as after "unreachable". After MAX_PAID_PER_DAY
   paid nightly attempts for the day, nothing more is sent: code writes it
   (reason "guard") and the run exits 1.
 
@@ -65,7 +68,10 @@ REASONS = {
     "guard": "the spending guard stopped the model run",
     "failed": "the model's drafts did not pass the checks",
     "unreachable": "the model could not be reached",
+    "guard_unread": "the month's spend could not be read",
 }
+# Code's brief for these reasons is not kept: the next nightly entry tries the model again.
+RETRIED = ("unreachable", "guard_unread")
 NOT_RESEARCHED = "This brief was written by code, so no cause was looked for."
 # Paid nightly attempts for one day before code writes the brief instead ("guard") and the run turns red: bounds a
 # save that fails after every paid call, a failure after research every entry, and anything else that repeats.
@@ -222,12 +228,12 @@ def reservation_entry(now, head: dict, rid: str) -> dict:
 
 def _keep(state: dict | None) -> dict | None:
     """The last nightly entry, when the stored brief for this pack is kept: a model brief, or code's for any
-    reason but "unreachable" (the next entry tries the model again). Reservations are not runs: a run that
+    reason but those in RETRIED (the next entry tries the model again). Reservations are not runs: a run that
     died after reserving is judged by the entry before it."""
     if not state or not state["rendered"]:
         return None
     nightly = [u for u in state["usage"] if u.get("run", "nightly") == "nightly" and not u.get("reservation")]
-    if not nightly or nightly[-1].get("fallback_reason") == "unreachable":
+    if not nightly or nightly[-1].get("fallback_reason") in RETRIED:
         return None
     return nightly[-1]
 
@@ -276,6 +282,14 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
     # Every run's spend for the day so far (unsettled reservations at their reserved amount): a second paid attempt
     # is checked against the daily cap with it, not on its own estimate alone.
     day_spent = round(sum(float(u.get("cost_usd") or 0) for u in effective_usage((state or {}).get("usage"))), 6)
+    # The month guard's total, read before anything is reserved or a client made: one that cannot be read stops
+    # the run (fail closed), where a $0 would let it spend past the month's limit.
+    try:
+        month_to_date = store.total_month_spend(now)
+    except Exception as e:  # noqa: BLE001 - the store's error is kept in the entry; nothing was spent
+        why = f"{type(e).__name__}: {e}"
+        return {**_save(store, day, fallback_draft(pack, "guard_unread"), "code",
+                        usage_entry("code", now, reason="guard_unread", error=why)), "error": why[:400]}
     # W1: reserve before paying. The reservation is written on its own before the first paid call; if it
     # cannot be written nothing is sent. Every entry after the run settles it.
     rid = uuid.uuid4().hex
@@ -298,7 +312,7 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
         return now + pd.Timedelta(seconds=time.monotonic() - t0)
 
     try:
-        result = send.run(client_factory(), pack, month_to_date_usd=store.total_month_spend(now),
+        result = send.run(client_factory(), pack, month_to_date_usd=month_to_date,
                           instruments=instruments, model=model, reserve=reserve, gist=gist, explainers=explainers,
                           day_spent_usd=day_spent, pack_hash=store.stored_pack_hash(day))
     except send.ReserveError as e:

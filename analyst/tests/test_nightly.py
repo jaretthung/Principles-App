@@ -790,3 +790,115 @@ def test_nightly_force_rewrites_a_brief_code_wrote_after_refused_drafts(monkeypa
     state = s.brief_state(day)
     assert state["status"] == "validated" and state["usage"][-1]["written_by"] == "model"
     assert s.stored_pack_hash(day) == h and s.load_pack(day) == pack
+
+
+# P1 (the reviewer's G1, 2026-12-10): a month total that cannot be read stops the run; it is never read as $0.
+def _unreadable_month(tmp_path):
+    """A real read failure, nothing patched: the research table's file the month total reads is not JSON."""
+    (tmp_path / "case_studies.json").write_text("{")
+
+
+def test_a_month_total_that_cannot_be_read_sends_nothing_and_each_entry_tries_again(tmp_path, crash):
+    """The reviewer's P1-c: two entries on one day with the total still unreadable (22:15, 23:15): each writes
+    code's brief for guard_unread at $0, makes no client, reserves nothing, and is not kept; once the total
+    reads, the next entry sends."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    _unreadable_month(tmp_path)
+    with pytest.raises(json.JSONDecodeError):
+        s.total_month_spend("2026-12-02T22:15:00Z")
+    for now in ("2026-12-02T22:15:00Z", "2026-12-02T23:15:00Z"):
+        out = nightly.run(s, day, lambda: pytest.fail("no client when the month total cannot be read"), now=now)
+        assert out["action"] == "code" and out["ok"]
+        assert out["usage"]["fallback_reason"] == "guard_unread" and out["usage"]["cost_usd"] == 0.0
+        assert out["error"].startswith("JSONDecodeError: ") and out["usage"]["error"].startswith("JSONDecodeError: ")
+        assert "reserved_usd" not in out
+    state = s.brief_state(day)
+    assert [(u["written_by"], u["fallback_reason"]) for u in state["usage"]] == [("code", "guard_unread")] * 2
+    assert not any(u.get("reservation") or u.get("settles") for u in state["usage"])
+    assert nightly._keep(state) is None
+    assert s.stored_draft(day)["draft"]["summary"].endswith(
+        "This brief was written by code because the month's spend could not be read.")
+    (tmp_path / "case_studies.json").unlink()
+    out = nightly.run(s, day, lambda: _client(pack), now="2026-12-03T00:15:00Z")
+    assert out["action"] == "model" and out["ok"]
+    assert [u["written_by"] for u in s.brief_state(day)["usage"]] == ["code", "code", "reserved", "model"]
+
+
+def test_a_guard_brief_is_still_kept(tmp_path, crash):
+    """guard_unread is tried again; "guard" (the day cap, the month limit, the paid-attempt cap) is not."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    nightly._save(s, day, nightly.fallback_draft(pack, "guard"), "code",
+                  nightly.usage_entry("code", "2026-12-02T22:15:00Z", reason="guard"))
+    assert nightly.run(s, day, _never, now="2026-12-02T23:15:00Z")["action"] == "kept"
+
+
+def test_the_command_says_the_month_total_could_not_be_read_and_exits_1(monkeypatch, tmp_path, crash, capsys):
+    """End to end through `write DAY --nightly` (nothing patched but the API client, which must not be made): the
+    reason, the store's error through the log helper, and a red run."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    _unreadable_month(tmp_path)
+    import anthropic
+
+    from mca import cli
+
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: pytest.fail("no client"))
+    for k, v in {"MCA_WRITER": "on", "ANTHROPIC_API_KEY": "sk-test-not-a-key", "MCA_CACHE_DIR": str(tmp_path)}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    assert cli.main(["write", day, "--nightly", "--reports", str(tmp_path / "reports")]) == 1
+    said = capsys.readouterr().out
+    assert f"{day}: code: written by code because the month's spend could not be read; cost $0.0000" in said
+    assert "| month total could not be read: JSONDecodeError: " in said
+    assert f"::error::the {day} brief needs a person: " in said
+    assert "unreachable" not in said
+    assert s.brief_state(day)["usage"][-1]["fallback_reason"] == "guard_unread"
+
+
+def _cli_dry_run(monkeypatch, tmp_path, day):
+    """`write DAY --dry-run --reports R` as the manual task runs it with the send box off: no key, and the API
+    library cannot even be imported."""
+    import sys
+
+    from mca import cli
+
+    monkeypatch.setitem(sys.modules, "anthropic", None)
+    monkeypatch.setenv("MCA_CACHE_DIR", str(tmp_path))
+    for k in ("DATABASE_URL", "ANTHROPIC_API_KEY", "MCA_EXPLAINERS", "GITHUB_STEP_SUMMARY"):
+        monkeypatch.delenv(k, raising=False)
+    return cli.main(["write", day, "--dry-run", "--reports", str(tmp_path / "reports")])
+
+
+def test_the_dry_run_prints_the_month_total_the_nightly_reads_with_its_parts(monkeypatch, tmp_path, crash, capsys):
+    """The planner, 2026-12-10: a free, read-only look at the total the nightly's guard will read."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    now = pd.Timestamp.now(tz="UTC")
+    s.record_usage(day, nightly.usage_entry("model", now) | {"cost_usd": 1.25})
+    s.record_usage(day, nightly.usage_entry("code", now, run="cases") | {"cost_usd": 0.5})
+    (tmp_path / "case_studies.json").write_text(json.dumps({"NVDA|2024-01-02": {"cost_usd": 0.75,
+                                                                                "researched_at": now.isoformat()}}))
+    assert s.total_month_spend() == pytest.approx(2.0)
+    assert _cli_dry_run(monkeypatch, tmp_path, day) == 0
+    said = capsys.readouterr().out
+    assert ("month total $2.0000, what the nightly's guard reads: usage entries $1.7500 (research runs among them "
+            "$0.5000), research tables $0.7500") in said
+    assert "sent nothing" in said
+
+
+def test_the_dry_run_says_plainly_when_the_month_total_cannot_be_read(monkeypatch, tmp_path, crash, capsys):
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    _unreadable_month(tmp_path)
+    before = s.brief_state(day)
+    assert _cli_dry_run(monkeypatch, tmp_path, day) == 0
+    said = capsys.readouterr().out
+    assert "| month total could not be read: JSONDecodeError: " in said
+    assert "the nightly would write code's brief (guard_unread) and send nothing; this dry run goes on at $0.00" in said
+    assert "month total $" not in said
+    assert s.brief_state(day) == before   # read-only

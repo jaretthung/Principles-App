@@ -726,7 +726,9 @@ def cmd_write_nightly(a, s) -> int:
     if out.get("capped"):
         print(f"::error::{day}: {out['note']}; the brief was written by code")
         return 1
-    if reason in ("failed", "unreachable") or not out["ok"]:
+    if reason == "guard_unread" and out.get("error"):
+        _show("", f"month total could not be read: {out['error']}")
+    if reason in ("failed", "unreachable", "guard_unread") or not out["ok"]:
         print(f"::error::the {day} brief needs a person: {line}")
         return 1
     if reason:
@@ -784,6 +786,28 @@ def cmd_write_template(a, s) -> int:
     return 0
 
 
+def _month_total_line(store) -> float:
+    """Print the month-to-date the nightly's guard will read (store.month_spend_parts, the sum total_month_spend
+    returns) with its parts, or the error that would stop the nightly ("guard_unread"); return the total, or 0.0
+    when it cannot be read. Read-only: no model call, no key. The dry run goes on at $0.00 after an error, as it
+    sends nothing, and its line says so."""
+    from .store import month_spend_parts
+
+    if not store.has_brief_columns():
+        print("month total: briefs.usage is missing (migration 20261129000400): the nightly is blocked; "
+              "this dry run goes on at $0.00")
+        return 0.0
+    try:
+        p = month_spend_parts(store)
+    except Exception as e:  # noqa: BLE001 - shown, not hidden: the nightly would write code's brief (guard_unread)
+        _show("", f"month total could not be read: {type(e).__name__}: {e}")
+        print("the nightly would write code's brief (guard_unread) and send nothing; this dry run goes on at $0.00")
+        return 0.0
+    print(f"month total ${p['total']:.4f}, what the nightly's guard reads: usage entries ${p['usage']:.4f} "
+          f"(research runs among them ${p['research_entries']:.4f}), research tables ${p['research_tables']:.4f}")
+    return p["total"]
+
+
 def cmd_write(a, s):
     """The writer. --dry-run: build the two requests for each day, write them, and estimate the cost; nothing
     is sent. --send: one day's calls (cmd_write_send)."""
@@ -804,12 +828,8 @@ def cmd_write(a, s):
     store = None if a.pack else _store(s)
     requests, packs = [], []
     explainers = nightly.explainers_enabled()
-    mtd = 0.0
+    mtd = _month_total_line(store) if store is not None else 0.0
     if explainers:
-        try:
-            mtd = store.total_month_spend() if store is not None and store.has_brief_columns() else 0.0
-        except Exception:  # noqa: BLE001 - the dry run still shows the request; the plan then assumes $0 spent
-            mtd = 0.0
         print(f"{nightly.EXPLAINERS_SWITCH} is on: brief-draft/5 where the pack has an explainer and it fits the "
               f"stops (month to date ${mtd:.2f})")
     for day in a.dates:
