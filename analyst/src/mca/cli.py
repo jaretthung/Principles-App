@@ -567,6 +567,15 @@ def _record_manual(store, day, entry: dict) -> bool:
     return False
 
 
+def _model_wrote_stored_brief(store, day) -> bool:
+    """True when the brief stored for the pack stored now was written by the model: --force never replaces one
+    (--template, the reviewer 2026-12-02; --nightly, the reviewer 2026-12-10). The last run entry decides;
+    reservations are not runs. Any other stored brief (code's, for any reason) or none can be forced."""
+    state = store.brief_state(day) or {}
+    runs = [u for u in state.get("usage") or [] if not u.get("reservation") and u.get("written_by") != "reserved"]
+    return bool(state.get("rendered") and runs and runs[-1].get("written_by") == "model")
+
+
 def cmd_write_nightly(a, s) -> int:
     """The nightly writer (brief/nightly.py): off unless MCA_WRITER is "on"; writes and saves one day's brief."""
     import os
@@ -581,6 +590,12 @@ def cmd_write_nightly(a, s) -> int:
         return 2
     day = a.dates[0]
     store = _store(s)
+    if a.force and _model_wrote_stored_brief(store, day):
+        # The reviewer, 2026-12-10: a by-hand --force on a day the model wrote would pay for another attempt, and
+        # two refused drafts would save code's fallback over the model's brief. Refused before any call.
+        print(f"::error::{day}: the stored brief was written by the model: --nightly --force does not replace it; "
+              "nothing sent, nothing saved")
+        return 1
 
     def client():
         if not os.environ.get("ANTHROPIC_API_KEY"):
@@ -664,14 +679,10 @@ def cmd_write_template(a, s) -> int:
               "cards (a card needs the writer); nothing written")
         return 1
 
-    if a.force:
-        # --force never replaces a brief the model wrote for the pack stored now (the reviewer, 2026-12-02).
-        state = store.brief_state(day) or {}
-        runs = [u for u in state.get("usage") or [] if not u.get("reservation") and u.get("written_by") != "reserved"]
-        if state.get("rendered") and runs and runs[-1].get("written_by") == "model":
-            print(f"::error::{day}: the stored brief was written by the model: --template --force does not replace "
-                  "it; nothing written")
-            return 1
+    if a.force and _model_wrote_stored_brief(store, day):
+        print(f"::error::{day}: the stored brief was written by the model: --template --force does not replace "
+              "it; nothing written")
+        return 1
 
     def no_client():
         raise RuntimeError("--template never calls the model")

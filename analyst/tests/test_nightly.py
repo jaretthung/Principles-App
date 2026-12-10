@@ -742,3 +742,51 @@ def test_the_template_command_never_forces_over_a_model_brief(monkeypatch, tmp_p
     assert _cli_template(monkeypatch, tmp_path / "b", day) == 0
     assert _cli_template(monkeypatch, tmp_path / "b", day, "--force") == 0
     assert [u["written_by"] for u in s2.brief_state(day)["usage"]] == ["code", "code"]
+
+
+def _cli_nightly_force(monkeypatch, tmp_path, day, client):
+    """`write DAY --nightly --force` as the manual task runs it (MCA_WRITER on, the send box's key), nightly.run not
+    patched: only the API client is a fake."""
+    import anthropic
+
+    from mca import cli
+
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: client())
+    for k, v in {"MCA_WRITER": "on", "ANTHROPIC_API_KEY": "sk-test-not-a-key", "MCA_CACHE_DIR": str(tmp_path)}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    return cli.main(["write", day, "--nightly", "--force", "--reports", str(tmp_path / "reports")])
+
+
+def test_nightly_force_never_replaces_a_model_brief(monkeypatch, tmp_path, crash, capsys):
+    """The reviewer, 2026-12-10: --nightly --force on a day the model wrote is refused before any call: nothing
+    sent, nothing saved, exit 1 (the same check as --template --force)."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    assert nightly.run(s, day, lambda: _client(pack), now="2026-12-02T23:30:00Z")["action"] == "model"
+    before = s.brief_state(day)
+    assert _cli_nightly_force(monkeypatch, tmp_path, day, lambda: pytest.fail("no call on a model-written day")) == 1
+    said = capsys.readouterr().out
+    assert "::error::" in said and "written by the model" in said and "nothing sent, nothing saved" in said
+    assert s.brief_state(day) == before
+    assert not (tmp_path / "reports" / f"writer-nightly-{day}.json").exists()
+
+
+def test_nightly_force_rewrites_a_brief_code_wrote_after_refused_drafts(monkeypatch, tmp_path, crash, capsys):
+    """12-09's state: two refused drafts, code's fallback stored (a reservation, then code "failed"). --force runs
+    the writer again and the model's brief replaces it; the pack and its hash are untouched."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    bad = {**sample_draft(pack), "summary": "Chips fell 7.8% today."}
+    first = nightly.run(s, day, lambda: FakeClient([*_research_turns(), _msg([_text(json.dumps(bad))]),
+                                                    _msg([_text(json.dumps(bad))])]), now="2026-12-02T23:30:00Z")
+    assert first["action"] == "code" and first["usage"]["fallback_reason"] == "failed"
+    h = s.stored_pack_hash(day)
+    assert _cli_nightly_force(monkeypatch, tmp_path, day, lambda: _client(pack)) == 0
+    assert "model" in capsys.readouterr().out
+    state = s.brief_state(day)
+    assert state["status"] == "validated" and state["usage"][-1]["written_by"] == "model"
+    assert s.stored_pack_hash(day) == h and s.load_pack(day) == pack
