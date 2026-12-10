@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -393,6 +394,11 @@ def cmd_revalidate(a, s) -> int:
     from . import brief
 
     store = _store(s)
+    if getattr(a, "field", None) and not getattr(a, "show", False):
+        print("--field needs --show")
+        return 2
+    if getattr(a, "show", False):
+        return _show_briefs(a, store)
     try:
         instruments = store.instruments()
     except Exception as e:  # noqa: BLE001 - names then come from the universe and the pack
@@ -418,11 +424,86 @@ def cmd_revalidate(a, s) -> int:
         print(f"  now: {'OK' if v['ok'] else 'NOT OK'}, {len(v['errors'])} error(s)")
         for e in v["errors"]:
             new = "+" if (e["where"], e["rule"], e["detail"]) not in before else " "
-            print(f"  {new} [{e['rule']}] {e['where']}: {e['detail']}")
+            # stored model text: marked like --show's lines, so a line break in it cannot start a runner command
+            _show("", f"  {new} [{e['rule']}] {e['where']}: {e['detail']}")
             sent = _offending(draft, e)
             if sent:
-                print(f"      sentence: {sent}")
+                _show("", f"      sentence: {sent}")
     print("\n(+ marks an error the stored validator did not have; nothing was written)")
+    return 0
+
+
+SHOW_MARK = "| "   # every line --show prints starts with it, so no stored text can begin a runner command line
+SHOW_FIELDS = ("headline", "summary", "day_cause", "cards", "watch_next", "sources")
+
+
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def _show(label: str, text) -> None:
+    """The one way stored text reaches the log: split into physical lines on every line break Python knows
+    (str.splitlines: LF, CRLF, a bare CR, NEL, U+2028, U+2029 and more, wider than the runner's own), each printed
+    after SHOW_MARK, with any control character left (ESC, NUL, the rest of C0 and C1 but tab) shown as its
+    backslash-x escape: stored text can neither start a workflow command nor hide or fake text in the log."""
+    pieces = [_CONTROL.sub(lambda m: f"\\x{ord(m.group()):02x}", p)
+              for p in str("" if text is None else text).splitlines()] or [""]
+    print(SHOW_MARK + f"{label}{': ' if label else ''}{pieces[0]}".rstrip())
+    for piece in pieces[1:]:
+        print(SHOW_MARK + f"  {piece}".rstrip())
+
+
+def _show_cause(label: str, c: dict) -> None:
+    from .brief.render import _t
+
+    for part in ("reported", "channel", "reading"):
+        if c.get(part):
+            _show(f"{label} {part}", _t(c[part]))
+    _show(f"{label} basis", c.get("basis_text"))
+
+
+def _show_briefs(a, store) -> int:
+    """`revalidate --show`: each stored brief's rendered text as stored, read-only, from the store's existing reads
+    (brief_state; stored_draft, for the validator's verdict only; stored_briefs, which holds only renders for the
+    packs stored now): no pack, no model, no key, no write. Prints the text fields, written_by, the fallback
+    reason, the verdict and the usage entries; never the pack, the draft, leads, notes or anything sent to a model."""
+    from .brief.render import _t
+
+    current = {b["date"]: b["rendered"] for b in store.stored_briefs()}   # renders for the packs stored now
+    for day in a.dates:
+        d = str(pd.Timestamp(day).date())
+        state, sd = store.brief_state(d), store.stored_draft(d)
+        if state is None or (not state.get("rendered") and not (sd or {}).get("draft") and not state.get("usage")):
+            _show("", f"{d}: no stored brief")
+            continue
+        r = current.get(d)
+        ok = ((sd or {}).get("validator") or {}).get("ok")
+        draft = (sd or {}).get("draft")
+        who = (r or {}).get("written_by") or (draft or {}).get("written_by") or ("model" if draft else None)
+        why = (r or {}).get("fallback_reason")
+        _show("", f"=== {d}: status {state.get('status')}, {f'written by {who}' if who else 'no draft stored'}"
+                  f"{f', fallback reason {why}' if why else ''}, validator ok {ok}, "
+                  f"{'rendered from the pack stored now' if r else 'no render for the pack stored now'}")
+        if r:
+            want = [a.field] if getattr(a, "field", None) else list(SHOW_FIELDS)
+            for f in want:
+                if f in ("headline", "summary", "watch_next"):
+                    _show(f, _t(r.get(f) or []))
+                elif f == "day_cause" and r.get("day_cause"):
+                    _show_cause("day_cause", r["day_cause"])
+                elif f == "cards":
+                    for i, c in enumerate(r.get("cards") or [], 1):
+                        label = f"card {i} {c.get('id')}"
+                        _show(f"{label} title", _t(c.get("title") or []))
+                        _show(f"{label} what_happened", _t(c.get("what_happened") or []))
+                        _show_cause(label, c)
+                elif f == "sources":
+                    for i, src in enumerate(r.get("sources") or [], 1):
+                        _show(f"source {i}", src.get("url"))
+        for i, u in enumerate(state.get("usage") or [], 1):
+            _show(f"usage {i}", f"at {u.get('at')}, run {u.get('run')}, written by {u.get('written_by')}, "
+                                f"cost_usd {u.get('cost_usd')}, reservation {u.get('reservation') or '-'}, "
+                                f"settles {u.get('settles') or '-'}")
+    _show("", "(read-only: nothing was written, no model was called)")
     return 0
 
 
@@ -1649,6 +1730,9 @@ def main(argv: list[str] | None = None) -> int:
     rv = sub.add_parser("revalidate", help="read-only: stored briefs' drafts against their stored packs with the "
                                            "current validator (no model call, writes nothing)")
     rv.add_argument("dates", nargs="+")
+    rv.add_argument("--show", action="store_true",
+                    help="print each stored brief's text as stored instead (read-only; every line starts '| ')")
+    rv.add_argument("--field", choices=SHOW_FIELDS, help="with --show: only this field")
     rv.set_defaults(fn=cmd_revalidate)
     ce = sub.add_parser("chance", help="read-only: each stored pack's flags against chance and its CHECKS RUN "
                                        "table, as the night's report printed them (writes nothing)")

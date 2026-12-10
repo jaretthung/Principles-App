@@ -208,6 +208,185 @@ def test_revalidate_reads_each_stored_brief_with_the_current_validator_and_write
     assert {p.name: p.read_bytes() for p in (tmp_path / "results").iterdir()} == before   # read-only
 
 
+SHOW_NOW = "2026-12-10T00:30:00Z"
+
+
+def _two_briefs(tmp_path, day_results, plants):
+    """A model-written day and a code-written day, saved with a usage entry each."""
+    import pandas as pd
+
+    s = st.CacheStore(tmp_path)
+    model, code = day_results[plants.chip_crash], day_results[plants.volume_spike]
+    for r in (model, code):
+        r.completeness = {"complete": True, "reasons": []}
+        s.save_day(r, "report")
+    dm, dc = str(model.date.date()), str(code.date.date())
+    now = pd.Timestamp(SHOW_NOW)
+    s.save_brief(dm, sample_draft(s.load_pack(dm)), usage={**nightly.usage_entry("model", now), "cost_usd": 1.25})
+    s.save_brief(dc, nightly.fallback_draft(s.load_pack(dc), "failed"),
+                 usage=nightly.usage_entry("code", now, reason="failed"))
+    return s, dm, dc
+
+
+def test_revalidate_without_show_prints_exactly_what_it_printed_before_show_existed(tmp_path, day_results, plants,
+                                                                                    capsys):
+    from mca import cli
+
+    _s, dm, dc = _two_briefs(tmp_path, day_results, plants)
+    capsys.readouterr()
+    for a in (NS(dates=[dm, dc, "2001-01-02"]), NS(dates=[dm, dc, "2001-01-02"], show=False, field=None)):
+        assert cli.cmd_revalidate(a, NS(database_url=None, cache_dir=str(tmp_path))) == 0
+        assert capsys.readouterr().out == (   # captured from the code before --show, byte for byte
+            f"\n=== {dm}: brief-draft/3, written by the model; stored status validated, 0 stored error(s)\n"
+            "  now: OK, 0 error(s)\n"
+            f"\n=== {dc}: brief-draft/3, written by code; stored status validated, 0 stored error(s)\n"
+            "  now: OK, 0 error(s)\n"
+            "\n=== 2001-01-02: no stored draft\n"
+            "\n(+ marks an error the stored validator did not have; nothing was written)\n")
+
+
+def test_revalidate_show_prints_each_stored_brief_as_stored_and_writes_nothing(tmp_path, day_results, plants,
+                                                                               capsys):
+    from mca import cli
+    from mca.brief.render import _t
+
+    _s, dm, dc = _two_briefs(tmp_path, day_results, plants)
+    before = {p.name: p.read_bytes() for p in (tmp_path / "results").iterdir()}
+    stored = {d: json.loads((tmp_path / "results" / f"{d}.brief.json").read_text()) for d in (dm, dc)}
+    capsys.readouterr()
+    assert cli.cmd_revalidate(NS(dates=[dm, dc, "2001-01-02"], show=True, field=None),
+                              NS(database_url=None, cache_dir=str(tmp_path))) == 0
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    assert all(line.startswith("|") for line in lines)
+    assert (f"| === {dm}: status validated, written by model, validator ok True, "
+            "rendered from the pack stored now") in lines
+    assert (f"| === {dc}: status validated, written by code, fallback reason failed, validator ok True, "
+            "rendered from the pack stored now") in lines
+    for d in (dm, dc):
+        r = stored[d]["rendered"]
+        assert f"| headline: {_t(r['headline'])}" in lines and f"| summary: {_t(r['summary'])}" in lines
+        for i, c in enumerate(r["cards"], 1):
+            assert f"| card {i} {c['id']} title: {_t(c['title'])}" in lines
+            assert f"| card {i} {c['id']} what_happened: {_t(c['what_happened'])}" in lines
+            assert f"| card {i} {c['id']} basis: {c['basis_text']}" in lines
+        for i, src in enumerate(r["sources"], 1):
+            assert f"| source {i}: {src['url']}" in lines
+    assert (f"| usage 1: at {SHOW_NOW.replace('Z', '+00:00')}, run nightly, written by model, cost_usd 1.25, "
+            "reservation -, settles -") in lines
+    assert "| 2001-01-02: no stored brief" in lines and lines[-1].startswith("| (read-only")
+    assert '"draft"' not in out and "data_pack" not in out and "lead_facts" not in out   # never the draft or pack
+    assert {p.name: p.read_bytes() for p in (tmp_path / "results").iterdir()} == before   # read-only
+    capsys.readouterr()
+    assert cli.cmd_revalidate(NS(dates=[dm], show=True, field="sources"),
+                              NS(database_url=None, cache_dir=str(tmp_path))) == 0
+    only = capsys.readouterr().out.splitlines()
+    assert not [x for x in only if x.startswith(("| headline", "| summary", "| card", "| watch_next"))]
+    assert [x for x in only if x.startswith("| source ")] == [
+        f"| source {i}: {src['url']}" for i, src in enumerate(stored[dm]["rendered"]["sources"], 1)]
+
+
+def _no_runner_line(out: str) -> list[str]:
+    """Every physical line of `out` (split as the runner does, and wider) starts with the marker, and no control
+    character but tab is left in it. Returns the lines."""
+    import re
+
+    lines = out.splitlines()
+    assert lines and all(x.startswith("| ") for x in lines), [x for x in lines if not x.startswith("| ")]
+    assert not [x for x in out.replace("\r", "\n").split("\n") if x and not x.startswith("| ")]
+    assert not re.search(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", out.replace("\n", ""))
+    return lines
+
+
+def test_revalidate_show_cannot_print_a_line_the_runner_reads_as_a_command(tmp_path, day_results, plants, capsys):
+    from mca import cli
+
+    _s, dm, _dc = _two_briefs(tmp_path, day_results, plants)
+    path = tmp_path / "results" / f"{dm}.brief.json"
+    b = json.loads(path.read_text())
+    b["rendered"]["headline"] = [{"text": "x\n::error::y"}]
+    b["rendered"]["summary"] = [{"text": "fine\n::add-mask::x\r::warning::y\r\n  ::group::z\u2028::notice::w"
+                                         "\u2029::debug::v\x85::stop-commands::t"}]
+    b["rendered"]["watch_next"] = [{"text": "  ::error::leading spaces"}]
+    b["rendered"]["cards"][0]["title"] = [{"text": "ok\x1b[2K\x1b[1Afake line\x00end\x9b"}]
+    b["rendered"]["sources"] = [{"url": "https://example.com/a\r::warning::z"}]
+    b["usage"][0]["written_by"] = "x\n::error::y"
+    b["usage"][0]["run"] = "nightly\r::error::from usage"
+    path.write_text(json.dumps(b))
+    capsys.readouterr()
+    assert cli.cmd_revalidate(NS(dates=[dm], show=True, field=None),
+                              NS(database_url=None, cache_dir=str(tmp_path))) == 0
+    lines = _no_runner_line(capsys.readouterr().out)
+    assert ["| headline: x", "|   ::error::y"] == lines[1:3]
+    i = lines.index("| summary: fine")
+    assert lines[i:i + 7] == ["| summary: fine", "|   ::add-mask::x", "|   ::warning::y", "|     ::group::z",
+                              "|   ::notice::w", "|   ::debug::v", "|   ::stop-commands::t"]
+    assert "| watch_next:   ::error::leading spaces" in lines
+    card = b["rendered"]["cards"][0]["id"]
+    assert f"| card 1 {card} title: ok\\x1b[2K\\x1b[1Afake line\\x00end\\x9b" in lines
+    assert ["| source 1: https://example.com/a", "|   ::warning::z"] == \
+        lines[lines.index("| source 1: https://example.com/a"):lines.index("| source 1: https://example.com/a") + 2]
+    assert [x for x in lines if x.startswith("| usage 1")] == ["| usage 1: at 2026-12-10T00:30:00+00:00, run nightly"]
+    assert "|   ::error::from usage, written by x" in lines and "|   ::error::y, cost_usd 1.25, reservation -, " \
+        "settles -" in lines
+
+
+def test_plain_revalidate_marks_the_stored_text_it_prints_and_nothing_else(tmp_path, crash, capsys):
+    """Plain revalidate's error and `sentence:` lines are the model's stored text, so they carry the marker
+    (the planner, 15:29Z: byte-identical except these lines); the header, `now:` and closing lines are unchanged."""
+    from mca import cli
+
+    crash.completeness = {"complete": True, "reasons": []}
+    s = st.CacheStore(tmp_path)
+    s.save_day(crash, "report")
+    day = str(crash.date.date())
+    s.save_brief(day, sample_draft(s.load_pack(day)))
+    path = tmp_path / "results" / f"{day}.brief.json"
+    stored = json.loads(path.read_text())
+    stored["draft"]["summary"] += " Core inflation came in hotter than expected\n::error::y and \x1b[2Kmore."
+    path.write_text(json.dumps(stored))
+    capsys.readouterr()
+    assert cli.cmd_revalidate(NS(dates=[day]), NS(database_url=None, cache_dir=str(tmp_path))) == 0
+    out = capsys.readouterr().out
+    assert not [x for x in out.replace("\r", "\n").split("\n") if x.lstrip().startswith("::")]
+    marked = [x for x in out.splitlines() if x.startswith("| ")]
+    assert marked and _no_runner_line("\n".join(marked) + "\n")
+    assert any(x.startswith("|   + [expectation_words] summary:") for x in marked)
+    assert any(x.startswith("|       sentence: ") for x in marked) and "|   ::error::y and \\x1b[2Kmore." in marked
+    rest = [x for x in out.splitlines() if not x.startswith("| ")]
+    assert rest[:2] == ["", (f"=== {day}: brief-draft/3, written by the model; stored status validated, "
+                             "0 stored error(s)")]
+    assert rest[2].startswith("  now: NOT OK, ") and rest[-2:] == [
+        "", "(+ marks an error the stored validator did not have; nothing was written)"]
+
+
+def test_revalidate_show_a_day_with_usage_but_no_draft_says_so(tmp_path, day_results, plants, capsys):
+    from mca import cli
+
+    s = st.CacheStore(tmp_path)
+    r = day_results[plants.chip_crash]
+    r.completeness = {"complete": True, "reasons": []}
+    s.save_day(r, "report")
+    d = str(r.date.date())
+    s.record_usage(d, {"at": SHOW_NOW, "run": "nightly", "written_by": "reserved", "reservation": "r1",
+                       "cost_usd": 2.5})
+    capsys.readouterr()
+    assert cli.cmd_revalidate(NS(dates=[d], show=True, field=None), NS(database_url=None,
+                                                                       cache_dir=str(tmp_path))) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        f"| === {d}: status None, no draft stored, validator ok None, no render for the pack stored now",
+        f"| usage 1: at {SHOW_NOW}, run nightly, written by reserved, cost_usd 2.5, reservation r1, settles -",
+        "| (read-only: nothing was written, no model was called)"]
+
+
+def test_revalidate_field_needs_show(tmp_path, capsys):
+    from mca import cli
+
+    assert cli.cmd_revalidate(NS(dates=["2001-01-02"], show=False, field="cards"),
+                              NS(database_url=None, cache_dir=str(tmp_path))) == 2
+    assert capsys.readouterr().out == "--field needs --show\n"
+
+
 def test_the_manual_revalidate_task_never_gets_the_model_key():
     from pathlib import Path
 
