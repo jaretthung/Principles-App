@@ -143,13 +143,16 @@ describe("no hand-built sign prefixes outside lib/format.ts", () => {
     new RegExp(String.raw`[?:]\s*(?:MINUS\b|["'\x60](?:\+|−|\\u2212|\$\{MINUS\})|${HYPHEN})`),
   ];
   const code = (line: string) => !/^\s*(?:\/\/|\/\*|\*)/.test(line);
+  // Lines that build a sign as data, never printed, each by its exact text. lib/number-tokens.ts: a number token's sign
+  // field, "-" for any explicit minus, as numbers.py writes it; tokens are only compared, never shown.
+  const DATA_SIGNS = new Set([`${join("lib", "number-tokens.ts")}|out.push([sign ? "-" : "", digits, cls]);`]);
 
   // Pages render figures too, so app/ is read with lib/ and components/.
   it("lib, components and app", () => {
     const found = ["lib", "components", "app"].flatMap((d) => files(join(ROOT, d)))
       .filter((p) => relative(ROOT, p) !== join("lib", "format.ts"))
       .flatMap((p) => readFileSync(p, "utf8").split("\n").map((line, i) => ({ at: `${relative(ROOT, p)}:${i + 1}`, line })))
-      .filter(({ line }) => code(line) && RULES.some((r) => r.test(line)))
+      .filter(({ at, line }) => code(line) && RULES.some((r) => r.test(line)) && !DATA_SIGNS.has(`${at.replace(/:\d+$/, "")}|${line.trim()}`))
       .map(({ at, line }) => `${at}: ${line.trim()}`);
     expect(found).toEqual([]);
   });

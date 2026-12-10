@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { numberTokens } from "@/lib/number-tokens";
 import { lessonKeepable } from "@/lib/tutor/keepable";
 
 describe("lessonKeepable: a lesson with no figure in it, of any kind", () => {
@@ -41,6 +42,27 @@ describe("lessonKeepable: a lesson with no figure in it, of any kind", () => {
   it("matches whole words only, so ordinary words that contain one still pass", () => {
     for (const l of ["Someone else's story is not evidence.", "Often the dollar matters.", "Tension in credit is a signal.", "Weight the evidence.", "Alone, a beat is no reason.", "Bonds and stocks can both fall."]) {
       expect(lessonKeepable(l), l).toBe(true);
+    }
+  });
+
+  it("refuses a figure only the shared detector reads: digits of another script", () => {
+    for (const l of ["Rates fell \u0663 times in a row; say why.", "Wait \u0967\u0968 days before you judge it."]) {
+      expect(numberTokens(l).length, l).toBeGreaterThan(0);
+      expect(lessonKeepable(l), l).toBe(false);
+    }
+  });
+
+  it("refuses a text the detector refuses outright", () => {
+    // Python's IGNORECASE reads the dotless i as an i, then finds no month for "apr\u0131l": numbers.py raises.
+    const l = "Wait for Apr\u0131l \u0663 before you judge.";
+    expect(() => numberTokens(l)).toThrow();
+    expect(lessonKeepable(l)).toBe(false);
+  });
+
+  it("keeps the list's own refusals where the detector finds no token: a year, a clock time, a digit after a letter, a lone %", () => {
+    for (const l of ["Cuts came in 2026; ask why.", "Wait for the 8:30 release.", "Q3 matters.", "A % move alone says little."]) {
+      expect(numberTokens(l), l).toEqual([]);
+      expect(lessonKeepable(l), l).toBe(false);
     }
   });
 
