@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkPending } from "@/components/LinkPending";
 import { hrefFor } from "@/lib/entities";
 import { longDate } from "@/lib/format";
 import { stripRow } from "@/lib/market-strip";
@@ -145,7 +146,7 @@ export function MorningUnavailable({ doubted, older, notSetUp = false }: {
           : <p>There’s no morning briefing yet. Each is written before the open, from what happened since the last close.</p>}
       {older && (
         <nav className="morning__pager" aria-label="Other briefings">
-          <Link href={`/morning/${older}`} rel="prev">Earlier: {longDate(older)}</Link>
+          <Link href={`/morning/${older}`} rel="prev">Earlier: {longDate(older)}<LinkPending /></Link>
         </nav>
       )}
     </div>
@@ -191,7 +192,7 @@ export function MorningView({ e, older, newer, eventDay }: {
           <MarketStrip rows={rows} title={e.markets.basis_label ? `Markets at ${e.markets.basis_label}` : "Markets at the last close"} />
           {e.markets.note && <p className="field__hint" data-testid="morning-markets-note">{e.markets.note}</p>}
           {e.day_brief_exists && basis && (
-            <p><Link href={hrefFor({ kind: "day", date: basis })} data-testid="morning-day-link">How {longDate(basis)} closed, in full</Link></p>
+            <p><Link href={hrefFor({ kind: "day", date: basis })} data-testid="morning-day-link">How {longDate(basis)} closed, in full<LinkPending /></Link></p>
           )}
         </div>
       )}
@@ -260,8 +261,8 @@ export function MorningView({ e, older, newer, eventDay }: {
 
       {(older || newer) && (
         <nav className="morning__pager" aria-label="Other briefings">
-          {older && <Link href={`/morning/${older}`} rel="prev">Earlier: {longDate(older)}</Link>}
-          {newer && <Link href={`/morning/${newer}`} rel="next">Later: {longDate(newer)}</Link>}
+          {older && <Link href={`/morning/${older}`} rel="prev">Earlier: {longDate(older)}<LinkPending /></Link>}
+          {newer && <Link href={`/morning/${newer}`} rel="next">Later: {longDate(newer)}<LinkPending /></Link>}
         </nav>
       )}
     </article>

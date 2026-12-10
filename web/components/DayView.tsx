@@ -1,5 +1,6 @@
 import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
+import { LinkPending } from "@/components/LinkPending";
 import { readCaseStudies } from "@/lib/case-studies";
 import { readCardRetime } from "@/lib/retimes-read";
 import type { Card } from "@/lib/types";
@@ -132,7 +133,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     <div className="day" data-day={date} data-day-cards={hasCards ? JSON.stringify(ids) : undefined}>
       <PanelLinks />
       {/* At the front door the nav's Days tab is the way to the list; a crumb there would repeat it. */}
-      {at !== "/" && <p className="crumb"><Link href="/days">All trading days</Link></p>}
+      {at !== "/" && <p className="crumb"><Link href="/days">All trading days<LinkPending /></Link></p>}
 
       <div className="day-head">
         <h1>{longDate(date)}</h1>
@@ -220,8 +221,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       <ReferenceBand sections={sections} date={date} at={at} />
 
       <nav className="day-nav" aria-label="Other trading days">
-        {nav_.older && <Link href={hrefFor({ kind: "day", date: nav_.older })}>Earlier day: {longDate(nav_.older)}</Link>}
-        {nav_.newer && <Link className="day-nav__newer" href={hrefFor({ kind: "day", date: nav_.newer })}>Later day: {longDate(nav_.newer)}</Link>}
+        {nav_.older && <Link href={hrefFor({ kind: "day", date: nav_.older })}>Earlier day: {longDate(nav_.older)}<LinkPending /></Link>}
+        {nav_.newer && <Link className="day-nav__newer" href={hrefFor({ kind: "day", date: nav_.newer })}>Later day: {longDate(nav_.newer)}<LinkPending /></Link>}
       </nav>
 
       {openCard >= 0 && (
