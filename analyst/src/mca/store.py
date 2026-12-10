@@ -73,6 +73,7 @@ class Store(Protocol):
     def has_brief_columns(self) -> bool: ...
     def stored_pack_hash(self, day) -> str | None: ...
     def brief_state(self, day) -> dict | None: ...
+    def stored_render_head(self, day) -> dict | None: ...
     def stored_draft(self, day) -> dict | None: ...
     def has_retime_table(self) -> bool: ...
     def stale_funds(self, day) -> dict[str, dict]: ...
@@ -678,6 +679,20 @@ class CacheStore:
         return {"status": b.get("status"), "rendered": bool(b.get("rendered")) and current,
                 "usage": b.get("usage") or []}
 
+    def stored_render_head(self, day) -> dict | None:
+        """As PgStore.stored_render_head: the stored render's written_by and the pack_hash it was rendered from,
+        with the hash of the pack stored now; None when no render is stored. A render of an earlier pack is
+        returned as it is (its pack_hash differs): this store keeps it where PgStore's save_day clears it."""
+        d = str(pd.Timestamp(day).date())
+        path, hp = self.root / "results" / f"{d}.brief.json", self.root / "results" / f"{d}.pack_hash"
+        if not path.exists():
+            return None
+        r = json.loads(path.read_text()).get("rendered")
+        if not r:
+            return None
+        return {"written_by": r.get("written_by"), "pack_hash": r.get("pack_hash"),
+                "stored_pack_hash": hp.read_text().strip() if hp.exists() else None}
+
     def stored_draft(self, day) -> dict | None:
         """The stored brief's draft, validator and status for `day` (read-only; for mca revalidate), or None."""
         path = self.root / "results" / f"{pd.Timestamp(day).date().isoformat()}.brief.json"
@@ -1248,6 +1263,19 @@ class PgStore:
             return None
         usage = row[2] if isinstance(row[2], list) or row[2] is None else json.loads(row[2])
         return {"status": row[0], "rendered": bool(row[1]), "usage": usage or []}
+
+    def stored_render_head(self, day) -> dict | None:
+        """The stored render's written_by and the pack_hash it was rendered from (both read from the render, the
+        fields the page reads), with briefs.pack_hash, the pack stored now; None when no render is stored (no row,
+        rendered null, or the brief columns missing). Read-only, one select."""
+        if not self.has_brief_columns():
+            return None
+        rows = self._query("select rendered->>'written_by', rendered->>'pack_hash', pack_hash from briefs "
+                           "where date = %s and rendered is not null", (pd.Timestamp(day).date(),))
+        if not rows:
+            return None
+        w, rh, h = rows[0]
+        return {"written_by": w, "pack_hash": rh, "stored_pack_hash": h}
 
     def stored_draft(self, day) -> dict | None:
         """The stored brief's draft, validator and status for `day` (read-only: one select; for mca revalidate),

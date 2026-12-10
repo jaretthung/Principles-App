@@ -431,7 +431,7 @@ def test_the_manual_send_records_its_cost_and_reads_the_month_from_the_store(tmp
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     assert cli.main(["write", day, "--send", "--month-to-date", "0", "--reports", str(tmp_path / "rep")]) == 0
     saved = json.loads((tmp_path / "rep" / f"writer-run-{day}.json").read_text())
-    assert saved["month_to_date"] == {"usd": 1.25, "from": "the store's usage entries"}
+    assert saved["month_to_date"] == {"usd": 1.25, "from": "the store's month total"}
     assert saved["usage"]["run"] == "manual" and saved["usage_recorded"] and saved["usage"]["cost_usd"] > 0
     assert pd.Timestamp(saved["usage"]["finished_at"]) >= pd.Timestamp(saved["usage"]["at"])
     usage = s.brief_state(day)["usage"]
@@ -902,3 +902,147 @@ def test_the_dry_run_says_plainly_when_the_month_total_cannot_be_read(monkeypatc
     assert "the nightly would write code's brief (guard_unread) and send nothing; this dry run goes on at $0.00" in said
     assert "month total $" not in said
     assert s.brief_state(day) == before   # read-only
+
+
+# Send parity (2026-12-10): by hand, write --send sends what the nightly sends and guards as it does.
+def _cli_send(monkeypatch, tmp_path, day, client):
+    """`write DAY --send` as the manual task runs it (the send box: MCA_WRITER_SEND and the key); only the API client
+    is a fake."""
+    import anthropic
+
+    from mca import cli
+
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: client())
+    for k, v in {"MCA_WRITER_SEND": "1", "ANTHROPIC_API_KEY": "sk-test-not-a-key",
+                 "MCA_CACHE_DIR": str(tmp_path)}.items():
+        monkeypatch.setenv(k, v)
+    for k in ("DATABASE_URL", "GITHUB_STEP_SUMMARY", "MCA_EXPLAINERS"):
+        monkeypatch.delenv(k, raising=False)
+    return cli.main(["write", day, "--send", "--reports", str(tmp_path / "reports")])
+
+
+def test_by_hand_send_makes_the_same_requests_as_the_nightly(monkeypatch, tmp_path, crash, capsys):
+    """Item 1: one pack, two stores, the same switches; every request each path makes, word for word."""
+    day = str(crash.date.date())
+    clients = {}
+    for path in ("nightly", "send"):
+        root = tmp_path / path
+        pack = _saved(root, crash).load_pack(day)
+        fake = clients[path] = _client(pack)
+        monkeypatch.delenv("MCA_EXPLAINERS", raising=False)
+        if path == "nightly":
+            assert _cli_nightly_force(monkeypatch, root, day, lambda f=fake: f) == 0
+        else:
+            assert _cli_send(monkeypatch, root, day, lambda f=fake: f) == 0
+    capsys.readouterr()
+    assert clients["send"].sent and clients["send"].sent == clients["nightly"].sent
+    assert clients["send"].counted == clients["nightly"].counted
+    run = json.loads((tmp_path / "send" / "reports" / f"writer-run-{day}.json").read_text())
+    assert run["version"] == nightly.writer.VERSION_GIST
+
+
+def test_by_hand_send_stops_when_the_month_total_cannot_be_read(monkeypatch, tmp_path, crash, capsys):
+    """Item 2: the total the nightly reads; one that cannot be read sends nothing, records nothing, exits 2."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    _unreadable_month(tmp_path)
+    assert _cli_send(monkeypatch, tmp_path, day, lambda: pytest.fail("no client")) == 2
+    said = capsys.readouterr().out
+    assert "| month total could not be read: JSONDecodeError: " in said
+    assert f"::error::{day}: the month's spend could not be read, so the month guard cannot run. Nothing sent." in said
+    assert s.brief_state(day) is None and not (tmp_path / "reports" / f"writer-run-{day}.json").exists()
+
+
+def test_by_hand_send_says_why_each_draft_was_refused(monkeypatch, tmp_path, crash, capsys):
+    """Item 3: the nightly's refused lines, through the log helper."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    bad = {**sample_draft(pack), "summary": "Chips fell 7.8% today."}
+    two_bad = lambda: FakeClient([*_research_turns(), _msg([_text(json.dumps(bad))]), _msg([_text(json.dumps(bad))])])
+    assert _cli_send(monkeypatch, tmp_path, day, two_bad) == 1
+    said = capsys.readouterr().out.splitlines()
+    refused = [x for x in said if "refused by the checks" in x]
+    assert [x.split(":")[0] for x in refused] == ["| attempt 1 refused by the checks", "| attempt 2 refused by the checks"]
+    assert all(x.startswith("| ") for x in said[said.index(refused[0]):])
+
+
+def _set_render(store, day, **fields):
+    """Change fields of the stored render, as each store keeps it (a None value removes the field)."""
+    d = str(pd.Timestamp(day).date())
+    if isinstance(store, st.CacheStore):
+        path = store.root / "results" / f"{d}.brief.json"
+        b = json.loads(path.read_text())
+        b["rendered"] = {k: v for k, v in {**b["rendered"], **fields}.items() if v is not None}
+        path.write_text(json.dumps(b))
+        return
+    with store.conn.cursor() as cur:
+        cur.execute("select rendered from briefs where date = %s", (d,))
+        r = cur.fetchone()[0]
+        r = {k: v for k, v in {**(r if isinstance(r, dict) else json.loads(r)), **fields}.items() if v is not None}
+        cur.execute("update briefs set rendered = %s::jsonb where date = %s", (json.dumps(r), d))
+    store.conn.commit()
+
+
+def check_the_force_guard_reads_the_stored_render(store, day, pack):
+    """Item 4, the same answers from either store (the planner, 2026-12-10: say what each returns, refuse in
+    doubt). The usage list no longer decides."""
+    from mca import cli
+
+    guard = lambda: cli._model_wrote_stored_brief(store, day)
+    assert store.stored_render_head(day) is None and not guard()                      # no brief: allowed
+    nightly._save(store, day, nightly.fallback_draft(pack, "failed"), "code",
+                  nightly.usage_entry("code", "2026-12-02T23:30:00Z", reason="failed"))
+    h = store.stored_pack_hash(day)
+    assert store.stored_render_head(day) == {"written_by": "code", "pack_hash": h, "stored_pack_hash": h}
+    assert not guard()                                                                # code's: allowed
+    store.record_usage(day, nightly.usage_entry("model", "2026-12-03T15:00:00Z", run="manual") | {"cost_usd": 1.0})
+    assert not guard()    # (a) a by-hand --send entry over code's brief: still code's brief (it was refused before)
+    nightly._save(store, day, {**sample_draft(pack), "written_by": "model"}, "model",
+                  nightly.usage_entry("model", "2026-12-03T23:30:00Z") | {"cost_usd": 1.0})
+    assert store.stored_render_head(day) == {"written_by": "model", "pack_hash": h, "stored_pack_hash": h}
+    assert guard()                                                                    # the model's: refused
+    store.record_usage(day, nightly.usage_entry("code", "2026-12-04T00:30:00Z", reason="unreachable"))
+    assert guard()    # (b) code's entry over the model's brief (a save that failed after it): still refused
+    _set_render(store, day, pack_hash="0" * 64)
+    assert not guard()    # the model's render of an earlier pack, which the page does not show: allowed
+    _set_render(store, day, pack_hash=None)
+    assert guard()        # a model render that does not say its pack: refused (in doubt)
+    _set_render(store, day, pack_hash=h, written_by=None)
+    assert store.stored_render_head(day)["written_by"] is None and guard()   # does not say who wrote it: refused
+
+
+def test_the_force_guard_reads_the_stored_render_on_the_file_store(tmp_path, crash):
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    check_the_force_guard_reads_the_stored_render(s, day, s.load_pack(day))
+
+
+def test_by_hand_force_after_a_manual_entry_over_codes_brief_writes_the_day(monkeypatch, tmp_path, crash, capsys):
+    """Item 4 (a) end to end: today a manual --send entry ("model") over code's brief makes --nightly --force refuse
+    (probe-confirmed); now it writes the day."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    bad = {**sample_draft(pack), "summary": "Chips fell 7.8% today."}
+    assert nightly.run(s, day, lambda: FakeClient([*_research_turns(), _msg([_text(json.dumps(bad))]),
+                                                    _msg([_text(json.dumps(bad))])]),
+                       now="2026-12-02T23:30:00Z")["usage"]["fallback_reason"] == "failed"
+    s.record_usage(day, nightly.usage_entry("model", "2026-12-03T15:00:00Z", run="manual") | {"cost_usd": 1.0})
+    assert _cli_nightly_force(monkeypatch, tmp_path, day, lambda: _client(pack)) == 0
+    capsys.readouterr()
+    assert s.stored_render_head(day)["written_by"] == "model"
+
+
+def test_by_hand_force_never_replaces_a_model_brief_under_a_code_entry(monkeypatch, tmp_path, crash, capsys):
+    """Item 4 (b) end to end: a model brief whose last entry is code's (nightly._save records the entry, then the save
+    fails: "unsaved") is still refused, before any call."""
+    s = _saved(tmp_path, crash)
+    day = str(crash.date.date())
+    pack = s.load_pack(day)
+    assert nightly.run(s, day, lambda: _client(pack), now="2026-12-02T23:30:00Z")["action"] == "model"
+    s.record_usage(day, nightly.usage_entry("code", "2026-12-03T00:30:00Z", reason="unreachable"))
+    before = s.brief_state(day)
+    assert _cli_nightly_force(monkeypatch, tmp_path, day, lambda: pytest.fail("no call on a model-written day")) == 1
+    assert "written by the model" in capsys.readouterr().out
+    assert s.brief_state(day) == before

@@ -581,9 +581,14 @@ def cmd_write_send(a, s) -> int:
         inst = store.instruments() if store is not None else None
     except Exception:  # noqa: BLE001 - names only; the validator falls back to the universe and the pack
         inst = None
-    mtd, mtd_from = a.month_to_date, "--month-to-date"
-    if store is not None and store.has_brief_columns():
-        mtd, mtd_from = store.month_spend(), "the store's usage entries"
+    # The month total the nightly reads (briefs, research runs and tables), not the briefs' alone; one that cannot
+    # be read stops the run before any call (P1), as it does the nightly (send parity, 2026-12-10).
+    try:
+        mtd, mtd_from = store.total_month_spend(), "the store's month total"
+    except Exception as e:  # noqa: BLE001 - the store's error is shown; nothing was spent, so no usage entry
+        _show("", f"month total could not be read: {type(e).__name__}: {e}")
+        print(f"::error::{day}: the month's spend could not be read, so the month guard cannot run. Nothing sent.")
+        return 2
     print(f"month to date: ${mtd:.4f} (from {mtd_from})")
     day_spent = 0.0
     if store is not None and store.has_brief_columns():
@@ -597,7 +602,7 @@ def cmd_write_send(a, s) -> int:
     out = Path(a.reports)
     out.mkdir(parents=True, exist_ok=True)
     try:
-        result = send.run(client, pack, month_to_date_usd=mtd, instruments=inst, model=a.model,
+        result = send.run(client, pack, month_to_date_usd=mtd, instruments=inst, model=a.model, gist=True,
                           explainers=nightly.explainers_enabled(), day_spent_usd=day_spent,
                           pack_hash=store.stored_pack_hash(day) if source == "the stored pack" else None)
     except send.SendError as e:
@@ -621,6 +626,8 @@ def cmd_write_send(a, s) -> int:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
             f.write(md + "\n")
     print(md)
+    for x in nightly.refused_lines(result.get("usage")):   # why each refused draft was refused, as the nightly says
+        _show("", x)
     if not result["sent"]:
         return 0 if result.get("template") is not None else 1
     return 0 if result["ok"] else 1
@@ -649,12 +656,20 @@ def _record_manual(store, day, entry: dict) -> bool:
 
 
 def _model_wrote_stored_brief(store, day) -> bool:
-    """True when the brief stored for the pack stored now was written by the model: --force never replaces one
-    (--template, the reviewer 2026-12-02; --nightly, the reviewer 2026-12-10). The last run entry decides;
-    reservations are not runs. Any other stored brief (code's, for any reason) or none can be forced."""
-    state = store.brief_state(day) or {}
-    runs = [u for u in state.get("usage") or [] if not u.get("reservation") and u.get("written_by") != "reserved"]
-    return bool(state.get("rendered") and runs and runs[-1].get("written_by") == "model")
+    """True when the stored brief may be the model's: --force never replaces one (--template, the reviewer
+    2026-12-02; --nightly, the reviewer 2026-12-10). The stored render decides, by its written_by, the field the
+    page reads, not the usage list: a by-hand --send entry (run "manual") says "model" over code's brief, and a
+    nightly whose save failed ("unsaved") leaves code's entry over the model's brief (send parity, 2026-12-10).
+    No render, or code's: it can be forced. Model's, or a render that does not say who wrote it: refused, unless
+    the render is shown to be of an earlier pack (its pack_hash differs from the one stored now), which the page
+    does not show; when either hash is missing it is refused (in doubt). Known gap (the reviewer, record only): a
+    model draft for an earlier pack whose render save_day cleared is not protected; --force writes over the stored
+    draft, which the page does not show."""
+    head = store.stored_render_head(day)
+    if head is None or head.get("written_by") == "code":
+        return False
+    older = head.get("pack_hash") and head.get("stored_pack_hash") and head["pack_hash"] != head["stored_pack_hash"]
+    return not older
 
 
 def cmd_write_nightly(a, s) -> int:

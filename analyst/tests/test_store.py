@@ -1087,3 +1087,15 @@ def test_the_column_check_inside_a_write_keeps_the_write(pg_url):
     with psycopg.connect(pg_url) as c:
         assert c.execute("select count(*) from instruments where ticker = 'ZZTOP'").fetchone()[0] == 1
     s.close()
+
+
+def test_the_force_guard_reads_the_stored_render_on_postgres(pg_url, day_results, plants):
+    """The same answers as the file store's (test_nightly.check_the_force_guard_reads_the_stored_render)."""
+    from test_nightly import check_the_force_guard_reads_the_stored_render
+
+    res = day_results[plants.chip_crash]
+    s = st.PgStore(pg_url)
+    s.save_day(res, "report")
+    day = str(res.date.date())
+    check_the_force_guard_reads_the_stored_render(s, day, s.load_pack(day))
+    s.close()
