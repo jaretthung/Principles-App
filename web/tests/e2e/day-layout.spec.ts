@@ -117,7 +117,7 @@ test("reference sections are tiles that open in the same panel", async ({ page }
 });
 
 test("on a phone the tiles are one swiped row with a count, and arrow keys move along it", async ({ page }, info) => {
-  test.skip(info.project.name !== "mobile-320", "narrow screens only");
+  test.skip(info.project.use.viewport?.width !== 320, "narrow screens only");
   await page.goto("/days/2024-07-16");
   const n = packOf("2024-07-16").cards.length;
   await expect(page.getByTestId("tiles-count")).toHaveText(`1 of ${n}`);
