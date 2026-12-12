@@ -27,8 +27,14 @@ export function DetailPanel({
     // so the sheet stays where they scrolled it and a tap already under way lands where it began.
     const a = document.activeElement;
     const theirs = a instanceof HTMLElement && a !== d && d.contains(a) ? a : null;
+    // Nor does the sheet arrive twice: closing and reopening it restarts its slide-in, so the new one goes on from
+    // where the first had got to, and a sheet already in place stays in place. getAnimations() without subtree lists
+    // the sheet's own only (its slide-in): not its contents' (a link's pending mark) and not its ::backdrop's.
+    // With reduced motion it has none, so nothing is read or set.
+    const slide = d.getAnimations()[0]?.currentTime;
     if (d.open) d.close();
     d.showModal();
+    for (const s of d.getAnimations()) if (slide === undefined) s.finish(); else if (slide !== null) s.currentTime = slide;
     // Otherwise the heading, not the first link: a reader starts at the top.
     (theirs ?? document.getElementById("panel-title"))?.focus({ preventScroll: true });
     const hash = location.hash.slice(1);

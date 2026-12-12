@@ -3,14 +3,15 @@ import { holdScripts } from "./hold-scripts";
 
 // A card's sheet drawn by the server is open before the page's code runs; once it runs, the sheet becomes a modal
 // dialog (components/DetailPanel.tsx). On a slow phone the reader is already in the sheet by then, so that step must not
-// undo what they did: it must not scroll the sheet, and a tap under way when it runs must land where it began.
+// undo what they did: it must not scroll the sheet or slide it in again, and a tap under way when it runs must land
+// where it began.
 // The page's code is held (./hold-scripts.ts) so the reader acts before it runs, every time.
 
 const sheet = (page: Page) => page.getByTestId("detail-panel");
 const modal = (page: Page) => page.locator("dialog.detail:modal");
 const scrollTop = (page: Page) => sheet(page).evaluate((d) => d.scrollTop);
 
-test("a tap begun before the page's code runs lands where it began, and the sheet stays where it was scrolled", async ({ page }) => {
+async function tapAcrossHydration(page: Page, motion: "on" | "reduced") {
   const release = await holdScripts(page);
   await page.goto("/days/2024-05-07?card=size-cper", { waitUntil: "commit" });
   const radio = page.getByTestId("past-cases").getByRole("radio", { name: /CPER Apr 26, 2024/ });
@@ -18,6 +19,8 @@ test("a tap begun before the page's code runs lands where it began, and the shee
   await expect(modal(page)).toHaveCount(0); // the page's code has not run
 
   // The reader scrolls the sheet to the case and presses on it.
+  // With reduced motion the sheet has no slide-in at all, so there is none for the step to replay.
+  if (motion === "reduced") expect(await sheet(page).evaluate((d) => d.getAnimations().length)).toBe(0);
   await radio.scrollIntoViewIfNeeded();
   const before = await scrollTop(page);
   expect(before).toBeGreaterThan(0);
@@ -28,19 +31,40 @@ test("a tap begun before the page's code runs lands where it began, and the shee
   // The page's code runs while the finger is down; then the finger lifts.
   await release();
   await expect(modal(page)).toHaveCount(1);
+  // Nothing has moved under the finger: not the sheet's scroll, not the sheet (its slide-in does not play again).
   expect(await scrollTop(page)).toBe(before);
+  expect(await sheet(page).evaluate((d) => d.getAnimations().length)).toBe(0);
+  expect(await radio.boundingBox()).toEqual(box);
   await page.mouse.up();
 
   await expect(radio).toBeChecked();
   await expect(page).toHaveURL(/[?&]case=CPER-2024-04-26/);
   expect(await scrollTop(page)).toBe(before);
+}
+
+test("a tap begun before the page's code runs lands where it began, and the sheet stays where it was scrolled", async ({ page }) => {
+  await tapAcrossHydration(page, "on");
 });
 
-test("a sheet opened by a click starts at its heading, with the focus on it", async ({ page }) => {
+test.describe("with reduced motion", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+  test("the same tap lands, with no slide-in to replay", async ({ page }) => {
+    await tapAcrossHydration(page, "reduced");
+  });
+});
+
+test("a sheet opened by a click slides in and starts at its heading, with the focus on it", async ({ page }) => {
   await page.goto("/days/2024-05-07");
+  await expect(page.locator("html")).toHaveAttribute("data-live", ""); // the page's code has run: the click opens it in place
+  // The slide-in runs at a tenth of its speed (2 s, not 200 ms), so it is surely still running when it is looked for.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Animation.enable");
+  await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
   await page.locator("#card-size-cper a.tile__link").click();
   await expect(page).toHaveURL(/[?&]card=size-cper/);
   await expect(modal(page)).toHaveCount(1);
+  expect(await sheet(page).evaluate((d) => d.getAnimations().map((a) => a.playState))).toEqual(["running"]);
+  await cdp.send("Animation.setPlaybackRate", { playbackRate: 1 });
   await expect(page.locator("#panel-title")).toBeFocused();
   expect(await scrollTop(page)).toBe(0);
   await expect(page.locator("#panel-title")).toBeInViewport();
