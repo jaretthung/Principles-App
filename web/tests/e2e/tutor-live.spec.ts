@@ -492,6 +492,13 @@ test("the owner reaches the tutor from every page: the nav on a wide screen, the
     await expect(nav.getByRole("link", { name: "Tutor" })).toBeHidden();
     await expect(page.getByTestId("tutor-link")).toBeVisible();
     await expect(page.getByTestId("calls-link")).toBeVisible();
+    // Both phone header links carry the pending mark (unit 8a, components/LinkPending.tsx) as a direct child, which is
+    // what the shared rule a:has(> .link-pending[data-pending]) needs; link-pending-live proves that rule's timing. The
+    // mark has no text, so each link's name is unchanged.
+    for (const [id, name] of [["tutor-link", "Tutor"], ["calls-link", "Your calls"]] as const) {
+      await expect(page.getByTestId(id).locator(":scope > .link-pending"), `${path} ${id}`).toHaveCount(1);
+      await expect(page.getByTestId(id), `${path} ${id}`).toHaveAccessibleName(name);
+    }
     const wide = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(wide, path).toBe(false);
   }

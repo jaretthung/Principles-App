@@ -46,6 +46,7 @@ export function TutorLink() {
   return (
     <Link className="calls-link" href="/tutor" prefetch={false} data-testid="tutor-link" aria-current={under(path, "/tutor") ? "page" : undefined}>
       Tutor
+      <LinkPending />
     </Link>
   );
 }

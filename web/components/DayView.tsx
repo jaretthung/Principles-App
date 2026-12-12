@@ -99,6 +99,9 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const navRead = neighbours(date);
   const libraryRead = hasRelease ? readLibrary() : null;
   for (const p of [driversRead, navRead, libraryRead]) p?.catch(() => {});
+  // dayOffer never rejects (lib/tutor/day-offer.ts); the same discarded handler anyway, so a page that fails first
+  // leaves no unhandled rejection whatever dayOffer becomes.
+  tutorOffer.catch(() => {});
   // A row that shows one of the industries board's drivers links to that driver's view, by the strip_id the board
   // stores; carrying this day, so the page can say when its board is not this day's. No board, no links.
   const stripLinks = driversRead
