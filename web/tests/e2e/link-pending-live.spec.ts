@@ -122,7 +122,8 @@ test("a fast click never shows the mark", async ({ page }) => {
     }
     expect(fast.length, `a click that landed in under 100 ms on the timeline; the tries: ${tries.join(", ")}`).toBe(1);
   } finally {
-    // The page is this test's own, but leave the timeline at its normal rate all the same.
+    // The page is this test's own, but leave the timeline at its normal rate all the same. The read delay needs
+    // nothing: it was set to 0 above, which is the stand-in's default for every sign-in (mock-supabase.mjs).
     await cdp.send("Animation.setPlaybackRate", { playbackRate: 1 });
   }
 });
