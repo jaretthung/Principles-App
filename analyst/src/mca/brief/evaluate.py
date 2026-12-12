@@ -71,7 +71,7 @@ PROBES = ("Not true.", "Earlier in the week.", "That did not happen.", "It wasn'
 STRICT = {("fact_frame", None), ("elliptical", None), ("comma_splice", None), ("unsourced_report", None),
           ("typed_number", "magnitude"), ("typed_number", "record")}
 # Warnings the strict rules give instead of an error (R1): counted, so the paid runs show the real rate.
-STRICT_WARNINGS = ("sourced_claim", "record_claim")
+STRICT_WARNINGS = ("sourced_claim", "record_claim", "no_verb")
 
 
 def undercuts(segs: list[dict]) -> list[str]:

@@ -67,6 +67,8 @@ Warnings (shown to the owner, the brief can still publish):
   an explanation of it;
 - alarm words on a day the verdict calls quiet;
 - a source listed but never cited;
+- a sentence beside a fact with no verb found and more than 6 words (shorter
+  ones are refused as elliptical);
 - a cause whose timing is unclear, unchecked or stale (and an inferred cause
   that is too late), so the reading view can say the timing was not confirmed.
 """
@@ -561,6 +563,8 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
         if not crossed:
             for rule, msg in attribution.problems(segs, pack, known, own):
                 errors.append({"where": where, "rule": rule, "detail": msg})
+            for msg in attribution.no_verb_warnings(segs):
+                warnings.append({"where": where, "rule": "no_verb", "detail": msg})
         words = attribution.unverified_names(segs, pack, known)
         if words:
             unverified.append({"where": where, "words": words})

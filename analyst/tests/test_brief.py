@@ -799,6 +799,49 @@ def test_a_full_sentence_beside_a_fact_is_fine(pack, summary):
     assert "elliptical" not in _rules(d, pack), validate(d, pack)["errors"]
 
 
+# U1 (the reviewer and the planner, 2026-12-12): the two sentences the no-verb arm refused in paid runs, both full
+# sentences whose verb is not in VERBS (12-08 watch_next, 10 words; 12-10 two news-spike cards, 13 words).
+LOGGED_NO_VERB = ["Markets expect the Fed to raise rates at that decision.",
+                  "The flag measures the topic's share of news coverage against its recent history."]
+
+
+def _no_verb(v, where):
+    return [w for w in v["warnings"] if w["rule"] == "no_verb" and w["where"] == where]
+
+
+@pytest.mark.parametrize("sentence,refused", [
+    ("Gold miners, again.", True),                         # the fragment the arm exists for (3 words)
+    ("Gold and silver miners, once again.", True),           # 6 words, no verb: still refused
+    ("Gold and silver miners, once again today.", False),    # 7 words: a warning instead
+    *[(x, False) for x in LOGGED_NO_VERB],
+])
+def test_the_no_verb_arm_refuses_only_a_short_sentence(pack, sentence, refused):
+    from mca.brief.attribution import NO_VERB_MAX_WORDS, word_count
+
+    assert (word_count(sentence) <= NO_VERB_MAX_WORDS) == refused, word_count(sentence)
+    d = _draft(pack)
+    d["summary"] = "{{fact:pack.glance.SPY.move}}. " + sentence
+    v = validate(d, pack)
+    assert ("elliptical" in _rules(d, pack)) == refused, v["errors"]
+    assert len(_no_verb(v, "summary")) == (0 if refused else 1), v["warnings"]
+
+
+def test_the_logged_sentences_pass_with_one_warning_end_to_end(pack):
+    """The 12-10 card text and the 12-08 watch_next sentence, through validate() as the nightly calls it, with
+    nothing patched: no elliptical error, exactly one no_verb warning each, at the field it sits in."""
+    from mca.brief.facts import lead_name
+
+    d = _draft(pack)
+    card = pack["cards"][0]
+    d["cards"][0]["what_happened"] = f"{{{{fact:{lead_name(card)}}}}}. {LOGGED_NO_VERB[1]}"
+    d["watch_next"] = "{{fact:pack.glance.SPY.move}}. " + LOGGED_NO_VERB[0]   # a fact this pack has
+    v = validate(d, pack)
+    assert not [e for e in v["errors"] if e["rule"] == "elliptical"], v["errors"]
+    for where, text in ((f"cards.{card['id']}.what_happened", LOGGED_NO_VERB[1]), ("watch_next", LOGGED_NO_VERB[0])):
+        w = _no_verb(v, where)
+        assert len(w) == 1 and text[:40] in w[0]["detail"], v["warnings"]
+
+
 def test_record_words_are_errors_on_every_card_and_names_are_masked(pack):
     """F2. A record claim is rejected whatever the card's rarity (it used to warn only when the lead was not the
     most extreme on record); a known name with an ordinal in it is a name."""

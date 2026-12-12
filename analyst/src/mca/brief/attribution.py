@@ -361,9 +361,22 @@ def _has_verb(plain: str) -> bool:
     return False
 
 
-def elliptical_problems(segs: list[dict]) -> list[str]:
-    """Sentences with no fact, directly before or after a sentence with one, that lean on it: they start with
-    so/and/nor/neither/same/likewise/ditto/as did/as was, end with too/as well/also/likewise, or have no verb."""
+# U1 (the reviewer and the planner, 2026-12-12): the no-verb arm refuses only a short sentence. The arm exists for
+# a verbless fragment beside a fact ("Gold miners, again.", 3 words); every no-verb refusal logged before this (3 of
+# 3, 10 and 13 words) was a full sentence whose verb is not in VERBS. A longer sentence with no verb found is warned
+# about instead (rule no_verb), so the owner sees it and the warnings collect the fragments the bar is later set on.
+NO_VERB_MAX_WORDS = 6
+_WORD = re.compile(r"[A-Za-z0-9’']+(?:[’'.,%-][A-Za-z0-9’']+)*")
+
+
+def word_count(plain: str) -> int:
+    """Words as a reader counts them: "topic's" is one, "2024-03-31" is one, a lone "." is none."""
+    return len(_WORD.findall(plain))
+
+
+def _beside_fact(segs: list[dict]) -> list[str]:
+    """Each sentence with no fact, directly before or after a sentence with one, as plain text (empty ones
+    skipped)."""
     sents = split_sentences(segs)
     has = [any(k == "fact" for k, _ in x) for x in sents]
     out = []
@@ -371,15 +384,33 @@ def elliptical_problems(segs: list[dict]) -> list[str]:
         if has[i] or not ((i and has[i - 1]) or (i + 1 < len(sents) and has[i + 1])):
             continue
         plain = "".join(v if k == "text" else v.get("text", "") for k, v in x).strip()
-        if not plain.strip(" -*•\"“”'’.!?"):
-            continue
+        if plain.strip(" -*•\"“”'’.!?"):
+            out.append(plain)
+    return out
+
+
+def elliptical_problems(segs: list[dict]) -> list[str]:
+    """Sentences with no fact, directly before or after a sentence with one, that lean on it: they start with
+    so/and/nor/neither/same/likewise/ditto/as did/as was, end with too/as well/also/likewise, or have no verb and
+    at most NO_VERB_MAX_WORDS words."""
+    out = []
+    for plain in _beside_fact(segs):
         why = ("starts by leaning on the fact beside it" if _ELLIPTIC_START.match(plain) else
                "ends by leaning on the fact beside it" if _ELLIPTIC_END.search(plain) else
-               "has no verb" if not _has_verb(plain) else None)
+               "has no verb" if not _has_verb(plain) and word_count(plain) <= NO_VERB_MAX_WORDS else None)
         if why:
             out.append(f"“{plain[:80]}” {why}: a sentence beside a fact must say its own thing in full, or the "
                        "fact's clause stands alone")
     return out
+
+
+def no_verb_warnings(segs: list[dict]) -> list[str]:
+    """The sentences beside a fact that the no-verb arm no longer refuses: no verb found, more than
+    NO_VERB_MAX_WORDS words, and neither elliptical arm. A warning: the brief still publishes."""
+    return [f"“{plain[:80]}” has no verb found ({word_count(plain)} words): check it says its own thing in full"
+            for plain in _beside_fact(segs)
+            if not _ELLIPTIC_START.match(plain) and not _ELLIPTIC_END.search(plain) and not _has_verb(plain)
+            and word_count(plain) > NO_VERB_MAX_WORDS]
 
 
 def problems(segs: list[dict], pack: dict, names: Names, own: str | None) -> list[tuple[str, str]]:
