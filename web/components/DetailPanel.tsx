@@ -9,8 +9,9 @@ import { panelHistory } from "@/lib/panel-history";
  * (?card= or ?ref=), so Back, refresh and sharing work, and without
  * JavaScript the server renders it open with a plain "Close" link.
  *
- * With JavaScript it becomes a modal <dialog>: focus moves to its heading,
- * Escape or the backdrop closes it, and focus returns to what opened it.
+ * With JavaScript it becomes a modal <dialog>: focus moves to its heading
+ * (or stays on a control in it the reader is already using), Escape or the
+ * backdrop closes it, and focus returns to what opened it.
  */
 export function DetailPanel({
   closeHref, returnTo, label, children,
@@ -21,10 +22,21 @@ export function DetailPanel({
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
+    // This runs once the page's code has loaded, which on a slow phone is after the reader has started: what they
+    // did meanwhile stays done. The control they are in keeps the focus (typing goes on into it), and nothing scrolls,
+    // so the sheet stays where they scrolled it and a tap already under way lands where it began.
+    const a = document.activeElement;
+    const theirs = a instanceof HTMLElement && a !== d && d.contains(a) ? a : null;
+    // Nor does the sheet arrive twice: closing and reopening it restarts its slide-in, so the new one goes on from
+    // where the first had got to, and a sheet already in place stays in place. getAnimations() without subtree lists
+    // the sheet's own only (its slide-in): not its contents' (a link's pending mark) and not its ::backdrop's.
+    // With reduced motion it has none, so nothing is read or set.
+    const slide = d.getAnimations()[0]?.currentTime;
     if (d.open) d.close();
     d.showModal();
-    // The heading, not the first link: a reader starts at the top.
-    document.getElementById("panel-title")?.focus();
+    for (const s of d.getAnimations()) if (slide === undefined) s.finish(); else if (slide !== null) s.currentTime = slide;
+    // Otherwise the heading, not the first link: a reader starts at the top.
+    (theirs ?? document.getElementById("panel-title"))?.focus({ preventScroll: true });
     const hash = location.hash.slice(1);
     if (hash) document.getElementById(decodeURIComponent(hash))?.scrollIntoView();
     return () => {

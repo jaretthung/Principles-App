@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { holdScripts } from "./hold-scripts";
 
 // "Your call" in live mode, against tests/e2e/mock-supabase.mjs: the call is
 // written through the Server Action with the reader's session, and the
@@ -94,4 +95,23 @@ test("the database's refusal is shown plainly, in its own words too", async ({ p
   const alert = call.getByRole("alert");
   await expect(alert).toContainText("The database refused this call: only the owner’s account can record calls.");
   await expect(alert).toContainText('new row violates row-level security policy for table "market_views"');
+});
+
+test("typing begun before the page's code runs goes on into the same field after it runs", async ({ page }) => {
+  // A reader on a slow phone opens a card's address and starts the reason before the page's code has run. When it
+  // runs, the sheet becomes a modal dialog (components/DetailPanel.tsx): the focus must stay in the field, and what
+  // was typed must stay, so no keystroke is lost. The page's code is held (./hold-scripts.ts) so this happens every time.
+  await signIn(page, "/days/2024-10-11?card=size-acn");
+  const release = await holdScripts(page);
+  await page.goto("/days/2024-10-11?card=size-acn", { waitUntil: "commit" });
+  const reason = page.getByTestId("your-call").getByLabel("Reason, in a line");
+  await reason.click();
+  await page.keyboard.type("Results beat");
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(0); // the page's code has not run
+
+  await release();
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  await expect(reason).toBeFocused();
+  await page.keyboard.type(" and the sector is strong");
+  await expect(reason).toHaveValue("Results beat and the sector is strong");
 });
