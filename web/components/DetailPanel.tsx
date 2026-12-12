@@ -32,13 +32,20 @@ export function DetailPanel({
     // the sheet's own only (its slide-in): not its contents' (a link's pending mark) and not its ::backdrop's.
     // With reduced motion it has none, so nothing is read or set.
     const slide = d.getAnimations()[0]?.currentTime;
+    // Where the sheet is scrolled to now. Closing and reopening it keeps that (sheet-hydration.spec.ts checks it).
+    const at = d.scrollTop;
     if (d.open) d.close();
     d.showModal();
     for (const s of d.getAnimations()) if (slide === undefined) s.finish(); else if (slide !== null) s.currentTime = slide;
     // Otherwise the heading, not the first link: a reader starts at the top.
     (theirs ?? document.getElementById("panel-title"))?.focus({ preventScroll: true });
+    // An address with a place in it opens there. A sheet already scrolled is left as it is: on a full load the browser
+    // has scrolled it to the place itself before this runs, and the reader may have scrolled on from there. Only a
+    // sheet still at its top (opened here, or before the browser got to the place) is taken to it. If the page's code
+    // changes the sheet's height above the place, a scrolled sheet is not re-anchored either: what is on screen stays.
+    // Known limit: a reader who scrolled back to the very top before the code ran is taken to the place.
     const hash = location.hash.slice(1);
-    if (hash) document.getElementById(decodeURIComponent(hash))?.scrollIntoView();
+    if (hash && at === 0) document.getElementById(decodeURIComponent(hash))?.scrollIntoView();
     return () => {
       // Back to the tile that opened it, once the page shows without the panel.
       if (!returnTo) return;
