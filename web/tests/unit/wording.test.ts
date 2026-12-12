@@ -26,7 +26,9 @@ describe("wording the front end owns", () => {
     // The scan reads the code: it finds what it must, or it proves nothing.
     expect(strings.some((s) => s.text.includes("Read each principle against its base rate"))).toBe(true);
     expect(claimWords(strings)).toEqual([]);
-  });
+    // Its own timeout: this first call parses every source file, and the time grows with machine load
+    // (0.6 s on an idle machine, 1.7 to 2.0 s at a load average of 10 to 15, 3.0 to 3.9 s at 25 to 28), close to vitest's 5 s default.
+  }, 20_000);
 
   it("the guard catches a bare label and a label passed in a component's own prop", async () => {
     const src = `export const L = "Claim";
