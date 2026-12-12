@@ -1,9 +1,14 @@
 name: Web setup
-description: Node 24, npm ci in web/, and with `browser` Playwright's Chromium (cached by Playwright version).
+description: Node 24, npm ci in web/, and with `browser` one Playwright engine, Chromium by default (cached by Playwright version and engine).
 inputs:
   browser:
-    description: "true: also install Chromium for the end-to-end tests"
+    description: "true: also install the Playwright engine (`engine`) for the end-to-end tests"
     default: "false"
+  # The planner, 2026-12-12: the WebKit smoke job installs WebKit; every other caller keeps Chromium. The cache key
+  # and the install commands name the engine, so Chromium's key and commands are what they were.
+  engine:
+    description: "the Playwright engine `browser` installs: chromium (the default) or webkit"
+    default: "chromium"
 runs:
   using: composite
   steps:
@@ -27,18 +32,20 @@ runs:
       uses: actions/cache@v4
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+        key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ inputs.engine }}
     - if: inputs.browser == 'true'
       shell: bash
       working-directory: web
       env:
         CACHED: ${{ steps.pw-cache.outputs.cache-hit }}
+        ENGINE: ${{ inputs.engine }}
       run: |
+        case "$ENGINE" in chromium|webkit) ;; *) echo "Unknown engine: $ENGINE (chromium or webkit)."; exit 1;; esac
         for try in 1 2 3; do
           if [ "$CACHED" = "true" ]; then
-            npx playwright install-deps chromium && exit 0
+            npx playwright install-deps "$ENGINE" && exit 0
           else
-            npx playwright install --with-deps chromium && exit 0
+            npx playwright install --with-deps "$ENGINE" && exit 0
           fi
           echo "Browser install failed (try $try of 3)."
           if [ "$try" -lt 3 ]; then sleep 30; fi

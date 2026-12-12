@@ -147,6 +147,34 @@ jobs:
       - name: End-to-end tests, every desktop project and mobile-320 (builds and serves the app)
         run: npx playwright test --trace off --project '*-desktop' --project desktop --project mobile-320
 
+  # WebKit smoke (the planner, 2026-12-12): every other browser test runs on Chromium and the owner reads on a phone.
+  # The projects are named webkit and webkit-320, which neither '*-desktop' nor the e2e job's other names match, so
+  # the e2e job stays Chromium only. Informational until 5 greens in a row (no merge waits on it yet), but never
+  # continue-on-error: a red stays visible. Runs when the e2e job does.
+  e2e-webkit:
+    needs: web
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'pull_request' && github.event.action == 'ready_for_review') ||
+        (github.event_name == 'push' && needs.web.result == 'success' && needs.web.outputs.e2e == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    env:
+      CI: "true"
+      # The webkit and webkit-320 projects exist in the front end's playwright.config only when this is "1".
+      PLAYWRIGHT_WEBKIT: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/web-setup
+        with:
+          browser: "true"
+          engine: webkit
+      - name: End-to-end tests on WebKit, webkit and webkit-320 (builds and serves the app)
+        run: npx playwright test --trace off --project webkit --project webkit-320
+
   nightly:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
