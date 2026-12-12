@@ -294,12 +294,12 @@ export const industryDrivers = cache(async (): Promise<ReadonlyMap<string, Drive
 });
 
 /**
- * Which principles the day's releases tested (lib/release-links.ts), from tonight's library board. Read only for a
- * day with a release on it, and once: the day view's one library read. A read that fails says "not available tonight" on
- * the latest day (`latest`: the day has no newer brief, from the page's own neighbours), and nothing on others.
+ * Which principles the day's releases tested (lib/release-links.ts), from tonight's library board as readLibrary()
+ * read it. The day view reads the library only for a day with a release on it, and once; it starts that read beside its
+ * others and builds this view when it has the day list too. A read that fails says "not available tonight" on the latest
+ * day (`latest`: the day has no newer brief, from the page's own neighbours), and nothing on others.
  */
-export async function readReleaseLinks(date: string, latest: boolean): Promise<ReleaseLinksView> {
-  const lib = await readLibrary();
+export function releaseLinksFrom(date: string, lib: Read<Library>, latest: boolean): ReleaseLinksView {
   if (lib.state !== "ok") return releaseLinksView(date, null, [], true, latest);
   return releaseLinksView(date, lib.value.board, lib.value.versions, false, latest);
 }

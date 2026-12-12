@@ -22,7 +22,8 @@ import { defineConfig, devices } from "@playwright/test";
 //   3116  fixtures, the day of releases with its board's "links_sides" row: CPI's and the jobs report's fired lines
 //         each fall on the other side of the threshold from the stored history
 //   3117  live mode against a second stand-in (54400) that has the boards of migration 1400 and counts each sign-in's
-//         board reads (board-reads-live.spec.ts); it also logs and can slow each sign-in's reads (link-pending-live.spec.ts)
+//         board reads (board-reads-live.spec.ts); it also logs and can slow each sign-in's reads (link-pending-live.spec.ts,
+//         read-order-live.spec.ts)
 //   3118  live mode against the same stand-in, with a guest account (GUEST_EMAIL): guest sign-in (guest-live.spec.ts
 //         names it, in the live projects)
 //   3119  fixtures, the principles page with the build session's notes case (library-notes-synthetic.json): a board
@@ -62,8 +63,9 @@ const CAUSES_SPEC = /practice-coverage\.spec\.ts/;
 const INDUSTRIES_V4_SPEC = /industries-v4\.spec\.ts/;
 const BOARD_READS_SPEC = /board-reads-live\.spec\.ts/;
 const LINK_PENDING_SPEC = /link-pending-live\.spec\.ts/;
+const READ_ORDER_SPEC = /read-order-live\.spec\.ts/;
 const NOTES_SPEC = /library-notes\.spec\.ts/;
-const OWN_SERVERS = [BOARD_READS_SPEC, LINK_PENDING_SPEC, NOTES_SPEC, LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC, INDUSTRIES_V4_SPEC];
+const OWN_SERVERS = [BOARD_READS_SPEC, LINK_PENDING_SPEC, READ_ORDER_SPEC, NOTES_SPEC, LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC, INDUSTRIES_V4_SPEC];
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -107,6 +109,8 @@ export default defineConfig({
     { name: "board-reads", testMatch: BOARD_READS_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
     // A link waiting on the server (components/LinkPending.tsx): its bar's timing, and what a click reads.
     { name: "link-pending", testMatch: LINK_PENDING_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
+    // The day view's reads, started together (unit 8b): the same reads, in fewer trips.
+    { name: "read-order", testMatch: READ_ORDER_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
   ],
   // Started in order: the first builds the app, the others reuse that build.
   webServer: [

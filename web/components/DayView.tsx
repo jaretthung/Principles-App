@@ -34,7 +34,7 @@ import { EventsBand } from "@/components/EventsBand";
 import { EventDetail } from "@/components/EventDetail";
 import { explainersOf, isEventId, readEvent } from "@/lib/events";
 import { surprisesOf } from "@/lib/surprises";
-import { industryDrivers, industryTickers, readReleaseLinks } from "@/lib/boards-read";
+import { industryDrivers, industryTickers, readLibrary, releaseLinksFrom } from "@/lib/boards-read";
 import { neighbours } from "@/lib/briefs";
 import { configOrError } from "@/lib/config";
 import type { Brief } from "@/lib/types";
@@ -58,15 +58,6 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // Whether this reader can record a call here at all: practice mode's wording promises a call only then.
   const canCall = liveMode && !readerOnly;
   const { chance } = pack;
-  // Markets today, from the pack's optional display.glance; an older pack keeps the key numbers strip.
-  const strip = marketStrip(pack, date);
-  // A row that shows one of the industries board's drivers links to that driver's view, by the strip_id the board
-  // stores; carrying this day, so the page can say when its board is not this day's. No board, no links.
-  const stripLinks = strip
-    ? new Map([...(await industryDrivers())].map(([id, d]) => [id, hrefFor({ kind: "driver", id: d, from: date })]))
-    : null;
-  const nav_ = await neighbours(date);
-  const v = VERDICT[chance.verdict];
   // The written brief, if any, joined to the pack's cards by id. Fails closed: see lib/written.ts.
   const explainers = explainersOf(pack);
   // brief-draft/5 writes only about the events code built (status pass); see lib/written.ts.
@@ -76,6 +67,27 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     // For the owner, in the server log. The reader sees only that it was withheld.
     console.warn(`[brief] ${date}: written brief withheld: ${written.reasons.join("; ")}`);
   }
+  // Markets today, from the pack's optional display.glance; an older pack keeps the key numbers strip.
+  const strip = marketStrip(pack, date);
+  // A day with a release that passed shows which principles it tested, from tonight's library board.
+  const hasRelease = (explainers?.items ?? []).some((e) => e.status === "pass" && e.kind === "release");
+  // The page's three other reads need only the brief, not each other, so they start together here and each is awaited
+  // where it is used, in the order they were always awaited: the board's drivers, the day list, the library. Each read
+  // is the same one, under the same condition, as when they ran one after the other (unit 8b). The day list is the only
+  // one that can fail the page, and still does so at its own await; the other two never reject (boards-read's
+  // guarded()). The handler below is a separate, discarded one: it only marks a failure as handled if the page fails
+  // first and leaves a read unawaited. Every await below sees the read's own promise, so a failure still surfaces there.
+  const driversRead = strip ? industryDrivers() : null;
+  const navRead = neighbours(date);
+  const libraryRead = hasRelease ? readLibrary() : null;
+  for (const p of [driversRead, navRead, libraryRead]) p?.catch(() => {});
+  // A row that shows one of the industries board's drivers links to that driver's view, by the strip_id the board
+  // stores; carrying this day, so the page can say when its board is not this day's. No board, no links.
+  const stripLinks = driversRead
+    ? new Map([...(await driversRead)].map(([id, d]) => [id, hrefFor({ kind: "driver", id: d, from: date })]))
+    : null;
+  const nav_ = await navRead;
+  const v = VERDICT[chance.verdict];
   const statusText =
     written.state === "shown" ? "Written brief, checked against the numbers"
     : written.state === "withheld" ? "Statistics only"
@@ -104,8 +116,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   } : undefined)]));
   // Each release against its naive proxy, and the principles it tested (read only on a day with a release).
   const surprises = surprisesOf(pack);
-  const hasRelease = (explainers?.items ?? []).some((e) => e.status === "pass" && e.kind === "release");
-  const links = hasRelease ? await readReleaseLinks(date, nav_.newer === null) : ({ state: "none" } as const);
+  const links = libraryRead ? releaseLinksFrom(date, await libraryRead, nav_.newer === null) : ({ state: "none" } as const);
   const eventParam = cardParam ? undefined : one(sp.event);
   const openEvent = isEventId(eventParam) ? explainers?.items.find((e) => e.id === eventParam) : undefined;
   const refParam = cardParam || openEvent ? undefined : one(sp.ref);
