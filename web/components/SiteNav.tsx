@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LinkPending } from "./LinkPending";
 
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
@@ -29,7 +30,7 @@ export function SiteNav({ showCalls }: { showCalls: boolean }) {
       <ul className="site-nav__list">
         {links.map((l) => (
           <li key={l.text} className={l.wide ? "site-nav__wide" : undefined}>
-            <Link className="site-nav__link" href={l.href} aria-current={l.current ? "page" : undefined}>{l.text}</Link>
+            <Link className="site-nav__link" href={l.href} aria-current={l.current ? "page" : undefined}>{l.text}<LinkPending /></Link>
           </li>
         ))}
       </ul>
@@ -43,6 +44,7 @@ export function CallsLink() {
   return (
     <Link className="calls-link" href="/calls" data-testid="calls-link" aria-current={under(path, "/calls") ? "page" : undefined}>
       Your calls
+      <LinkPending />
     </Link>
   );
 }

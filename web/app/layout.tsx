@@ -2,6 +2,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { sourceSans3 } from "./fonts";
 import Link from "next/link";
+import { LinkPending } from "@/components/LinkPending";
 import { CallsLink, SiteNav } from "@/components/SiteNav";
 import { connection } from "next/server";
 import { configOrError } from "@/lib/config";
@@ -52,7 +53,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <RevealMarks />
         <header className="site-header">
           <div className="site-header__inner">
-            <Link className="site-name" href="/">Market Close Analyst</Link>
+            <Link className="site-name" href="/">Market Close Analyst<LinkPending /></Link>
             {showBoards && <SiteNav showCalls={showCalls} />}
             {/* Search finds days, principles and funds: for the readers the pages above are for. */}
             {showBoards && <SearchLink />}

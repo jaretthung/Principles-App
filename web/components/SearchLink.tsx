@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkPending } from "@/components/LinkPending";
 
 /**
  * The way to search, in the site header at every width. A link to /search, so it works without script; on a phone
@@ -12,6 +13,6 @@ export function SearchLink() {
         <path d="M13 13l4.5 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
       <span className="search-link__text">Search</span>
-    </Link>
+    <LinkPending /></Link>
   );
 }

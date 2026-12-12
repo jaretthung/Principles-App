@@ -87,6 +87,13 @@
 //                          undefined-table: 404 42P01, as an older PostgREST answers then;
 //                          denied: 403 42501, permission denied.
 //
+// Every request to /rest/v1 (both instances), per sign-in, for counting and timing what a click costs:
+//
+//   GET  /mock/reads       every /rest/v1 request the caller's access token made, in order: { at, method, path, query },
+//                          at in ms since the epoch, path after /rest/v1/ (briefs, rpc/my_access, ...).
+//   POST /mock/read-delay?ms=N  for the caller's sign-in only, each of its /rest/v1 answers waits N ms (0 to 5000)
+//                          before it is made, as a slow database would; other sign-ins are not slowed.
+//
 // Guest sign-in (a password, for one shared account on the invite list):
 //
 //   POST /auth/v1/token?grant_type=password  guest@example.com with
@@ -149,6 +156,8 @@ const morningError = new Map(); // access token -> [status, body]
 const MORNING_SELECT = { date: (r) => r.date, status: (r) => r.status, render: (r) => r.render,
   "version:render->>version": (r) => r.render.version ?? null, "opener:render->opener": (r) => r.render.opener ?? null };
 const morningReads = new Map(); // access token -> { morning_briefs, briefs, briefs_selects }
+const allReads = new Map(); // access token -> [{ at, method, path, query }] (GET /mock/reads)
+const readDelay = new Map(); // access token -> ms (POST /mock/read-delay)
 const readsOf = (t) => morningReads.get(t) ?? morningReads.set(t, { morning_briefs: 0, briefs: 0, briefs_selects: [] }).get(t);
 const countRead = (t, table) => { readsOf(t)[table] += 1; };
 
@@ -241,6 +250,24 @@ createServer(async (req, res) => {
   const path = url.pathname;
 
   if (path === "/health") return send(res, 200, { ok: true });
+
+  if (req.method === "GET" && path === "/mock/reads") return send(res, 200, allReads.get(bearer(req)) ?? []);
+  if (req.method === "POST" && path === "/mock/read-delay") {
+    const ms = Number(url.searchParams.get("ms"));
+    if (!tokens.has(bearer(req)) || !Number.isInteger(ms) || ms < 0 || ms > 5000) {
+      return send(res, 400, { message: "a signed-in caller and ms, a whole number from 0 to 5000" });
+    }
+    readDelay.set(bearer(req), ms);
+    res.writeHead(204);
+    return res.end();
+  }
+  if (path.startsWith("/rest/v1/") && tokens.has(bearer(req))) {
+    const t = bearer(req);
+    const log = allReads.get(t) ?? allReads.set(t, []).get(t);
+    log.push({ at: Date.now(), method: req.method, path: path.slice("/rest/v1/".length), query: url.search });
+    const ms = readDelay.get(t) ?? 0;
+    if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+  }
 
   if (req.method === "POST" && path === "/auth/v1/otp") {
     const { email, create_user } = await body(req);

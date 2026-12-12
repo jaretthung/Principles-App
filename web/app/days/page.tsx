@@ -1,6 +1,7 @@
 import { hrefFor } from "@/lib/entities";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkPending } from "@/components/LinkPending";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { monthLabel, num, shortDate, vsChanceShort } from "@/lib/format";
@@ -98,7 +99,7 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
                       {/* The year shows in the month heading; the link's name carries it too, starting with the visible text. */}
                       <Link className="day-link" href={hrefFor({ kind: "day", date: d.date })} aria-label={`${shortDate(d.date)}, ${d.date.slice(0, 4)}`}>
                         {shortDate(d.date)}
-                      </Link>
+                      <LinkPending /></Link>
                       {d.status !== "stats_only" && <span className="visually-hidden">, {STATUS_TEXT[d.status]}</span>}
                       {/* On a phone the verdict sits under the date; its column holds it on wider screens. */}
                       <span className="narrow-only days__verdict"><VerdictMark verdict={d.verdict} /></span>

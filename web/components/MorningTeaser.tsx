@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkPending } from "@/components/LinkPending";
 import { etToday } from "@/lib/et";
 import { longDate } from "@/lib/format";
 import { teaser } from "@/lib/morning-read";
@@ -24,7 +25,7 @@ export async function MorningTeaser({ now }: { now: number }) {
         </p>
       )}
       <p className="mteaser__go">
-        <Link href="/morning" data-testid="morning-teaser-link">Read the morning briefing for {longDate(t.date)}</Link>
+        <Link href="/morning" data-testid="morning-teaser-link">Read the morning briefing for {longDate(t.date)}<LinkPending /></Link>
       </p>
     </aside>
   );
