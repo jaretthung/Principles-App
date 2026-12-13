@@ -77,3 +77,37 @@ test("a sheet's address with a place in it opens at that place, with the focus o
   expect(await scrollTop(page)).toBeGreaterThan(0);
   await expect(page.locator("#detail-size-cper-past")).toBeInViewport();
 });
+
+// The same address loaded on a slow phone: the browser has already scrolled the open sheet to the place before the
+// page's code runs, and the reader may scroll on from there. Making the sheet modal must not move it either way.
+async function anchoredBeforeCode(page: Page) {
+  const release = await holdScripts(page);
+  await page.goto("/days/2024-05-07?card=size-cper#detail-size-cper-past", { waitUntil: "commit" });
+  await expect(sheet(page)).toBeVisible();
+  await expect(modal(page)).toHaveCount(0);
+  await expect.poll(() => scrollTop(page), { message: "the browser scrolled the sheet to the place" }).toBeGreaterThan(0);
+  await expect(page.locator("#detail-size-cper-past")).toBeInViewport();
+  return { release, anchored: await scrollTop(page) };
+}
+
+test("a sheet's address with a place in it, scrolled on before the page's code runs, stays where the reader scrolled it", async ({ page }) => {
+  const { release, anchored } = await anchoredBeforeCode(page);
+  await sheet(page).evaluate((d) => d.scrollBy(0, 120));
+  const moved = await scrollTop(page);
+  expect(moved).toBe(anchored + 120);
+  await release();
+  await expect(modal(page)).toHaveCount(1);
+  await expect(page.locator("#panel-title")).toBeFocused();
+  expect(await scrollTop(page)).toBe(moved);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await scrollTop(page)).toBe(moved);
+});
+
+test("a sheet's address with a place in it, left alone before the page's code runs, stays at the place the browser scrolled to", async ({ page }) => {
+  const { release, anchored } = await anchoredBeforeCode(page);
+  await release();
+  await expect(modal(page)).toHaveCount(1);
+  // Making the sheet modal (close, then showModal) keeps its scroll: if an engine ever reset it, this says so.
+  expect(await scrollTop(page)).toBe(anchored);
+  await expect(page.locator("#detail-size-cper-past")).toBeInViewport();
+});
