@@ -43,6 +43,15 @@ export function apiStatus(e: unknown): number | null {
 }
 
 /**
+ * The statuses with which the API refuses the key itself (a wrong, revoked or unpermitted key): 401 and 403. Trying
+ * again can't help, so the owner is told to check the key, never to wait. Both are on RELEASE_STATUSES too.
+ */
+export function keyRefusedStatus(e: unknown): 401 | 403 | null {
+  const status = apiStatus(e);
+  return status === 401 || status === 403 ? status : null;
+}
+
+/**
  * What a failed request does to its reservation: "released" only for an API error with a status on the list, raised
  * before any stream event; "held" for everything else. Pure, so each case is tested directly.
  */

@@ -58,6 +58,7 @@ export type TurnEndKind =
   | "refused"
   | "failed"
   | "unavailable"
+  | "key_refused"
   | "out_of_time"
   | "tool_limit"
   | "round_limit"
@@ -135,6 +136,7 @@ export const CHAT_WORDS = {
   overCallMax: "Not sent: this answer could cost more than one answer is allowed to.",
   refusedOther: "The tutor couldn't start that answer. Try again later.",
   unavailable: "The tutor is unavailable just now. Try again in a minute.",
+  keyRefused: "The tutor’s key was refused. Check the key in the deployment settings.",
   outOfTime: "The answer ran out of time. Ask again to carry on.",
   stepLimit: "The tutor reached its limit of steps for one answer. Try a narrower question.",
   brokenHistory: "This conversation can't be continued. Start a new one.",
@@ -173,6 +175,8 @@ export function endLine(end: StreamEnd): string | null {
       return SPEND_WORDS.failed(end.heldUsd ?? 0);
     case "unavailable":
       return CHAT_WORDS.unavailable;
+    case "key_refused":
+      return CHAT_WORDS.keyRefused;
     case "out_of_time":
       return CHAT_WORDS.outOfTime;
     case "tool_limit":
@@ -301,6 +305,7 @@ export function gradeLine(r: { status: number; reason: string | null; resetsAt?:
     if (reason === "month_cap" || reason === "month_guard") return SPEND_WORDS.monthCap;
     if (reason === "failed") return SPEND_WORDS.failed(r.heldUsd ?? 0);
     if (reason === "unavailable") return CHAT_WORDS.unavailable;
+    if (reason === "key_refused") return CHAT_WORDS.keyRefused;
     if (reason === "bad_grade") return GRADE_WORDS.badGrade;
     if (reason === "declined") return GRADE_WORDS.declined;
     if (reason === "store_failed") return GRADE_WORDS.notSaved;
@@ -314,6 +319,7 @@ export function gradeLine(r: { status: number; reason: string | null; resetsAt?:
   if (status === 409 && reason === "over_call_max") return GRADE_WORDS.tooLarge;
   if (status === 409 && reason === "archived") return QUIZ_WORDS.archivedOpen;
   if (status === 503 && reason === "off") return CHAT_WORDS.off;
+  if (status === 503 && reason === "key_refused") return CHAT_WORDS.keyRefused;
   if (status === 503) return CHAT_WORDS.unavailable;
   return QUIZ_WORDS.notTaken;
 }

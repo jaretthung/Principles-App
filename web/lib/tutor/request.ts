@@ -11,7 +11,7 @@
  * The request is never aborted for the owner: only the deadline aborts it.
  */
 import type { TutorDb } from "./db";
-import { apiStatus, failureOutcome, type ApiReply, type ApiStreamParams, type TutorClient } from "./model";
+import { apiStatus, failureOutcome, keyRefusedStatus, type ApiReply, type ApiStreamParams, type TutorClient } from "./model";
 import { actualCostUsd, type ModelPrice } from "./spend";
 
 export type Sent =
@@ -19,6 +19,8 @@ export type Sent =
   | { kind: "reply"; final: ApiReply }
   /** Never reached the model; released at 0. */
   | { kind: "unavailable" }
+  /** The API refused the key (401 or 403) before the model saw anything; released at 0. */
+  | { kind: "key_refused" }
   /** May have reached the model; held at its estimate. */
   | { kind: "failed"; heldUsd: number }
   /** Finished, but the settle wasn't stored. */
@@ -79,7 +81,13 @@ export async function sendAndSettle(a: SendArgs): Promise<Sent> {
     const status = apiStatus(e);
     if (status !== null) log(`api_status:${status}`);
     // The API refused the request before any stream event, with a status that proves the model never saw it.
-    if (failureOutcome(e, streamed) === "released") return release();
+    if (failureOutcome(e, streamed) === "released") {
+      const refused = keyRefusedStatus(e);
+      if (refused === null) return release();
+      log(`model_refused:${refused}`);
+      await release();
+      return { kind: "key_refused" };
+    }
     // It may have reached the model: no settle, the reservation stays open at its estimate.
     if (status === null) log(e instanceof Error && e.message === "deadline" ? "deadline" : "stream_failed");
     return { kind: "failed", heldUsd: a.estimateUsd };

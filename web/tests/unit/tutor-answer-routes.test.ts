@@ -411,6 +411,29 @@ describe("POST /tutor/api/quiz/answer", () => {
     expect(t.db.fns()).not.toContain("chat_settle");
   });
 
+  it("a refused key: on the count (a wrong key) it is 503 key_refused before anything is stored or reserved; on the stream it releases and says key_refused", async () => {
+    const wrongEnv = { SITE_URL: SITE, ANTHROPIC_API_KEY: "sk-ant-wrong-key-for-tests", TUTOR_FAKE_URL: fake.url, VERCEL_ENV: "production" };
+    const s = setup({ model: () => tutorModel(wrongEnv) });
+    const a = s.db.ask({ subject_key: causeDay, subject_date: causeDay });
+    const r = await handleQuizAnswer(answerReq(a.thread_id), s.deps);
+    expect([r.status, (await body(r)).reason]).toEqual([503, "key_refused"]);
+    expect(s.db.answers).toHaveLength(0);
+    expect(s.db.fns()).not.toContain("chat_reserve");
+    expect(messageCalls()).toHaveLength(0);
+    expect(s.logs).toEqual(expect.arrayContaining(["count_failed", "api_status:401", "model_refused:401"]));
+    expect(s.logs.join(" ")).not.toContain("sk-ant");
+
+    for (const status of [401, 403]) {
+      fake.reset();
+      const t = setup();
+      const b = t.db.ask({ subject_key: causeDay, subject_date: causeDay });
+      expect([status, await body(await handleQuizAnswer(answerReq(b.thread_id, `x [[fake:status=${status}]]`), t.deps))])
+        .toEqual([status, { ok: true, graded: false, reason: "key_refused" }]);
+      expect([status, t.db.arg("chat_settle")]).toMatchObject([status, { p_opened: false, p_cost_usd: 0 }]);
+      expect([status, t.logs]).toEqual([status, expect.arrayContaining([`api_status:${status}`, `model_refused:${status}`])]);
+    }
+  });
+
   it("works out keepable from the lesson: one with a figure is stored as not keepable", async () => {
     const s = setup();
     const item = s.db.ask({ subject_key: causeDay, subject_date: causeDay });
@@ -501,6 +524,17 @@ describe("POST /tutor/api/quiz/grade", () => {
     };
     expect(await body(await handleQuizGrade(gradeReq(item.thread_id), s.deps))).toEqual({ ok: true, graded: false, reason: "cant_grade" });
     expect(s.logs).toEqual(["reread_failed", "reserve_refused:not_gradable"]);
+  });
+
+  it("a refused key grades nothing: 503 key_refused on the count, with no reserve and no request", async () => {
+    const wrongEnv = { SITE_URL: SITE, ANTHROPIC_API_KEY: "sk-ant-wrong-key-for-tests", TUTOR_FAKE_URL: fake.url, VERCEL_ENV: "production" };
+    const s = setup({ model: () => tutorModel(wrongEnv) });
+    const item = answered(s);
+    const r = await handleQuizGrade(gradeReq(item.thread_id), s.deps);
+    expect([r.status, (await body(r)).reason]).toEqual([503, "key_refused"]);
+    expect(s.db.fns()).not.toContain("chat_reserve");
+    expect(messageCalls()).toHaveLength(0);
+    expect(s.logs).toEqual(expect.arrayContaining(["model_refused:401"]));
   });
 
   it("an open quiz has nothing to grade; a graded one is already done, with no request", async () => {

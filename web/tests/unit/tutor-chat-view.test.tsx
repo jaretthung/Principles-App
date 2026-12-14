@@ -96,6 +96,9 @@ describe("the words for each ending", () => {
     expect(endLine({ kind: "stopped" })).toBe(CHAT_WORDS.stopped);
     expect(endLine({ kind: "tool_limit" })).toBe(endLine({ kind: "round_limit" }));
     expect(endLine({ kind: "a_kind_from_later" })).toBe(CHAT_WORDS.refusedOther);
+    // A refused key (401 or 403): check the key, never "try again in a minute".
+    expect(endLine({ kind: "key_refused" })).toBe("The tutor’s key was refused. Check the key in the deployment settings.");
+    expect(CHAT_WORDS.keyRefused).not.toBe(CHAT_WORDS.unavailable);
     for (const kind of ["declined", "ended_early", "over_call_max", "unavailable", "out_of_time", "broken_history", "store_failed"]) {
       expect(endLine({ kind })).toMatch(/\.$/);
     }

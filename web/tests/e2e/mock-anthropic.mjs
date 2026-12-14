@@ -5,7 +5,10 @@
 //
 //   POST /v1/messages/count_tokens  { input_tokens }: the request body's length
 //                                   in characters / 4, rounded up, or the number
-//                                   after "[[fake:tokens=N]]" in the last user text.
+//                                   after "[[fake:tokens=N]]" in the last user text;
+//                                   "[[fake:count_status=NNN]]" answers that HTTP status
+//                                   with an api_error body instead. A key other than the
+//                                   expected one gets 401 authentication_error everywhere.
 //   POST /v1/messages               a streamed reply. The last user text picks it:
 //        [[fake:529]]               529 overloaded_error, nothing streamed
 //        [[fake:500]]               500 api_error
@@ -189,6 +192,8 @@ export function startFakeAnthropic(port = 0, expectedKey = "fake-key") {
       if (req.headers.authorization !== `Bearer ${expectedKey}`) return sendError(res, 401, "authentication_error");
       const text = lastUserText(body);
       if (path === "/v1/messages/count_tokens") {
+        const countStatus = /\[\[fake:count_status=(\d{3})\]\]/.exec(text)?.[1];
+        if (countStatus) return sendError(res, Number(countStatus), "api_error");
         const m = /\[\[fake:tokens=(\d+)\]\]/.exec(text);
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ input_tokens: m ? Number(m[1]) : Math.ceil(raw.length / 4) }));

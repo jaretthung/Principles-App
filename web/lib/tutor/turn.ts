@@ -23,6 +23,8 @@
  */
 import type { TutorDb } from "./db";
 import {
+  apiStatus,
+  keyRefusedStatus,
   type ApiBlock,
   type ApiMessageParam,
   type ApiTextBlock,
@@ -86,6 +88,8 @@ export type TurnEnd =
   | { kind: "refused"; reason: string; resetsAt: string | null }
   | { kind: "failed"; heldUsd: number }
   | { kind: "unavailable" }
+  /** The API refused the key (401 or 403): the owner checks the key; trying again can't help. */
+  | { kind: "key_refused" }
   | { kind: "out_of_time" }
   | { kind: "tool_limit" }
   | { kind: "round_limit" }
@@ -174,8 +178,15 @@ export async function runTurn(deps: TurnDeps, input: TurnInput): Promise<TurnRes
     try {
       const { model, system, tools, thinking, output_config } = params;
       inputTokens = (await client.messages.countTokens({ model, system, tools, thinking, output_config, messages: params.messages })).input_tokens;
-    } catch {
+    } catch (e) {
       log("count_failed");
+      const status = apiStatus(e);
+      if (status !== null) log(`api_status:${status}`);
+      const refused = keyRefusedStatus(e);
+      if (refused !== null) {
+        log(`model_refused:${refused}`);
+        return done({ kind: "key_refused" });
+      }
       return done({ kind: "unavailable" });
     }
 
