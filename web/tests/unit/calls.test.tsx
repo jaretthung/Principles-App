@@ -151,9 +151,9 @@ describe("checking a call", () => {
     expect(pair).toMatch(/aria-describedby="[^"]*" name="benchmark" value="TLT"/);
   });
   it("says the call in words", () => {
-    expect(callText({ instrument: "ACN", benchmark: null, direction: "up", horizon: 1 })).toBe("ACN up over 1 session");
-    expect(callText({ instrument: "SMH", benchmark: "SPY", direction: "over", horizon: 5 })).toBe("SMH to beat SPY over 5 sessions");
-    expect(callText({ instrument: "SMH", benchmark: "SPY", direction: "under", horizon: 20 })).toBe("SMH to trail SPY over 20 sessions");
+    expect(callText({ instrument: "ACN", benchmark: null, direction: "up", horizon: 1 })).toBe("ACN up over 1 trading day");
+    expect(callText({ instrument: "SMH", benchmark: "SPY", direction: "over", horizon: 5 })).toBe("SMH to beat SPY over 5 trading days");
+    expect(callText({ instrument: "SMH", benchmark: "SPY", direction: "under", horizon: 20 })).toBe("SMH to trail SPY over 20 trading days");
   });
 });
 

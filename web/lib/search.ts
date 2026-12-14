@@ -13,6 +13,7 @@ import { hrefFor } from "./entities";
 import { longDate, mediumDate } from "./format";
 import { GROUP_TEXT, type Fund } from "./industries";
 import { claimsByTheme, type LibraryBoard, type LibraryVersion } from "./library";
+import type { GlossaryEntry } from "./glossary";
 
 /** A query is cut to this many characters: it is echoed only as text, never into a pattern. */
 export const MAX_QUERY = 100;
@@ -20,22 +21,24 @@ export const MAX_QUERY = 100;
 export const PER_KIND = 20;
 
 /** An open set: releases and others can join later without changing a page that lists them by kind. */
-export type ResultKind = "day" | "principle" | "fund";
-export const KIND_ORDER: readonly ResultKind[] = ["day", "principle", "fund"];
-export const KIND_HEAD: Record<ResultKind, string> = { day: "Days", principle: "Principles", fund: "Funds" };
+export type ResultKind = "day" | "principle" | "fund" | "term";
+export const KIND_ORDER: readonly ResultKind[] = ["day", "principle", "fund", "term"];
+export const KIND_HEAD: Record<ResultKind, string> = { day: "Days", principle: "Principles", fund: "Funds", term: "Terms" };
 /** The line under a kind's results when more match than are shown: no number, by ruling. */
 export const MORE_TEXT: Record<ResultKind, string> = {
   day: "More days match; add a word to narrow.",
   principle: "More principles match; add a word to narrow.",
   fund: "More funds match; add a word to narrow.",
+  term: "More terms match; add a word to narrow.",
 };
 /** In place of a kind whose source could not be read: never "no results" for what wasn't searched. */
 export const UNREAD_TEXT: Record<ResultKind, string> = {
   day: "Days can’t be searched right now.",
   principle: "Principles can’t be searched right now.",
   fund: "Funds can’t be searched right now.",
+  term: "Terms can’t be searched right now.",
 };
-export const HINT = "Search days by date, principles by what they say, and funds by name or ticker.";
+export const HINT = "Search days by date, principles by what they say, funds by name or ticker, and terms by name.";
 
 /** One thing a reader can find: its stored title, one quiet stored line beside it, where it goes, and what is searched. */
 export interface Item { kind: ResultKind; key: string; title: string; context: string; href: string; text: string }
@@ -124,6 +127,18 @@ export function fundItems(funds: readonly Fund[]): Item[] {
       text: `${f.label} ${f.name ?? ""} ${f.ticker} ${group}`,
     };
   });
+}
+
+/**
+ * Terms, in the glossary's order (alphabetical): the name as title, its plain meaning beside it, the name and the other
+ * names a reader may know it by searched. The meaning itself is not searched: "price" would find half the glossary.
+ */
+export function termItems(entries: readonly GlossaryEntry[]): Item[] {
+  return entries.map((e) => ({
+    kind: "term" as const, key: e.id, title: e.name, context: e.short,
+    href: hrefFor({ kind: "term", id: e.id }),
+    text: [e.name, ...(e.aliases ?? [])].join(" "),
+  }));
 }
 
 /**

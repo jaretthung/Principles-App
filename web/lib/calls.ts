@@ -27,7 +27,7 @@ export const DIRECTIONS = ["up", "down", "over", "under"] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 export const RELATIVE: readonly Direction[] = ["over", "under"];
 
-/** Horizons offered, in market sessions (the database allows 1–252). */
+/** Horizons offered, in trading days (market sessions; the database allows 1–252). */
 export const HORIZONS = [1, 5, 20, 60] as const;
 
 /** A cause the owner can name: the brief's kinds, less none_found (the database refuses it). */
@@ -151,7 +151,7 @@ export function parseCall(form: FormData): { ok: true; row: CallRow } | { ok: fa
 
   const h = Number(text(form, "horizon"));
   const horizon = (HORIZONS as readonly number[]).includes(h) ? h : null;
-  if (horizon === null) errors.horizon = "Choose how many sessions: 1, 5, 20 or 60.";
+  if (horizon === null) errors.horizon = "Choose how many trading days: 1, 5, 20 or 60.";
 
   const reason = text(form, "reason");
   if (!reason) errors.reason = "Write the reason in a line: it is what you will check the call against.";
@@ -194,9 +194,9 @@ export async function saveCall(db: InsertClient, row: CallRow): Promise<CallStat
   return { status: "saved", id: data?.id ?? null, row: clean };
 }
 
-/** "ACN up over 5 sessions", "ACN over SPY over 20 sessions": the call in words. */
+/** "ACN up over 5 trading days", "SMH to beat SPY over 20 trading days": the call in words. */
 export function callText(r: Pick<CallRow, "instrument" | "benchmark" | "direction" | "horizon">): string {
-  const span = `${r.horizon} ${r.horizon === 1 ? "session" : "sessions"}`;
+  const span = `${r.horizon} trading ${r.horizon === 1 ? "day" : "days"}`;
   if (r.direction === "over") return `${r.instrument} to beat ${r.benchmark} over ${span}`;
   if (r.direction === "under") return `${r.instrument} to trail ${r.benchmark} over ${span}`;
   return `${r.instrument} ${r.direction} over ${span}`;

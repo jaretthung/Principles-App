@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { panelHistory } from "@/lib/panel-history";
 
@@ -13,9 +14,12 @@ import { panelHistory } from "@/lib/panel-history";
  * (or stays on a control in it the reader is already using), Escape or the
  * backdrop closes it, and focus returns to what opened it.
  */
+/** A neighbour the panel's bar links to (a card's Previous card and Next card): where it goes and what it is called. */
+export interface PanelStep { href: string; name: string }
+
 export function DetailPanel({
-  closeHref, returnTo, label, children,
-}: { closeHref: string; returnTo?: string; label: string; children: ReactNode }) {
+  closeHref, returnTo, label, prev, next, children,
+}: { closeHref: string; returnTo?: string; label: string; prev?: PanelStep | null; next?: PanelStep | null; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
 
@@ -51,15 +55,23 @@ export function DetailPanel({
       if (!returnTo) return;
       requestAnimationFrame(() => {
         const t = document.getElementById(returnTo);
+        // A link inside a closed line (the day's releases) opens it first: focus can't go to what isn't shown.
+        const d = t?.closest("details");
+        if (d && !d.open) d.open = true;
         (t?.querySelector<HTMLElement>("a[data-panel-link]") ?? t)?.focus();
       });
     };
   }, [returnTo]);
 
   const close = () => {
-    const n = panelHistory.take();
-    if (n > 0) history.go(-n);
-    else router.replace(closeHref, { scroll: false });
+    const n = panelHistory.depth();
+    if (n === 0) return router.replace(closeHref, { scroll: false });
+    // The first entry of this walk is a card's own address (a shared link, a fresh load): back to it, then the day in
+    // its place, so the day shows once and Back after it leaves the cards behind.
+    if (panelHistory.closeRoot()) {
+      addEventListener("popstate", () => router.replace(closeHref, { scroll: false }), { once: true });
+    }
+    history.go(-n);
   };
 
   return (
@@ -74,6 +86,21 @@ export function DetailPanel({
     >
       <div className="detail__bar">
         <span className="detail__label">{label}</span>
+        {(prev || next) && (
+          // Each is a panel link of its own (a new entry, so Back steps through the cards), and opens at its top.
+          <nav className="detail__steps" aria-label="Cards">
+            {prev && (
+              <Link className="detail__step" href={prev.href} scroll={false} rel="prev" data-panel-link="" data-testid="panel-prev" aria-label={`Previous card: ${prev.name}`}>
+                Previous card
+              </Link>
+            )}
+            {next && (
+              <Link className="detail__step" href={next.href} scroll={false} rel="next" data-panel-link="" data-testid="panel-next" aria-label={`Next card: ${next.name}`}>
+                Next card
+              </Link>
+            )}
+          </nav>
+        )}
         <a
           className="detail__close"
           href={closeHref}

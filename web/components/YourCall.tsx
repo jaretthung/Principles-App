@@ -6,6 +6,28 @@ import { CALL_CAUSE_TYPES, HORIZONS, IDLE, REASON_MAX, callText, causeTypeText, 
 import { mediumDate } from "@/lib/format";
 import { CALL_RECORDED, reveal, type CallRecordedDetail } from "@/lib/hide-why";
 import { PracticeSwitch } from "./Practice";
+import type { BaseRate } from "@/lib/base-rate";
+
+const DEFAULT_HORIZON = 5;
+
+/**
+ * The base rate under the horizon radios: one line per stored horizon, all in one grid cell, so the cell is as tall as
+ * the tallest and picking another horizon moves nothing. CSS shows the line whose radio is checked (:has); without
+ * :has, the default horizon's. Hidden (visibility, so out of the accessibility tree too) for a call it does not answer:
+ * one against a benchmark, or about another instrument than the matching days are.
+ */
+function BaseRateLines({ base, instruments }: { base: BaseRate; instruments: string[] }) {
+  return (
+    <div className="call__base" data-testid="call-base">
+      {base.lines.map((l) => (
+        <p key={l.horizon} className="call__base-line field__hint" data-horizon={l.horizon}
+          data-default={l.horizon === DEFAULT_HORIZON ? "" : undefined} data-testid="call-base-line">
+          {instruments.length > 1 ? `${base.instrument}: ` : ""}{l.text}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 export interface YourCallProps {
   /** The day and card the call is made from: a recorded call opens their explanations. */
@@ -25,6 +47,8 @@ export interface YourCallProps {
    * too (app/calls/actions.ts), and so does row level security.
    */
   readerOnly?: boolean;
+  /** How often days like this rose, by horizon, for the form to show under the horizon picked (lib/base-rate.ts). */
+  base?: BaseRate | null;
 }
 
 const DIRECTION_TEXT = [
@@ -39,7 +63,7 @@ const DIRECTION_TEXT = [
  * form posting to a Server Action, so it works without JavaScript; the
  * database decides whether it is kept.
  */
-export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, readerOnly = false }: YourCallProps) {
+export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, readerOnly = false, base = null }: YourCallProps) {
   const { instruments } = target;
   const [state, action, pending] = useActionState<CallState, FormData>(recordCall, IDLE);
   const id = useId();
@@ -101,7 +125,7 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
               <legend>About</legend>
               {instruments.map((t, i) => (
                 <label key={t} className="choice__item">
-                  <input type="radio" name="instrument" value={t} defaultChecked={i === 0} /> {name(t)}
+                  <input type="radio" name="instrument" value={t} defaultChecked={i === 0} data-off-base={base && t !== base.instrument ? "" : undefined} /> {name(t)}
                 </label>
               ))}
               {err("instrument")}
@@ -112,7 +136,7 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
             <legend>{instruments.length === 1 ? `${name(first)} from here` : "Direction"}</legend>
             {directions.map(([v, label]) => (
               <label key={v} className="choice__item">
-                <input type="radio" name="direction" value={v} /> {label}
+                <input type="radio" name="direction" value={v} data-off-base={base && (v === "over" || v === "under") ? "" : undefined} /> {label}
               </label>
             ))}
             {err("direction")}
@@ -134,11 +158,12 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
             <legend>Over the next</legend>
             {HORIZONS.map((h) => (
               <label key={h} className="choice__item">
-                <input type="radio" name="horizon" value={h} defaultChecked={h === 5} /> {h} {h === 1 ? "session" : "sessions"}
+                <input type="radio" name="horizon" value={h} defaultChecked={h === DEFAULT_HORIZON} /> {h} trading {h === 1 ? "day" : "days"}
               </label>
             ))}
             {err("horizon")}
           </fieldset>
+          {base && <BaseRateLines base={base} instruments={instruments} />}
 
           <div className="field">
             <label htmlFor={`${id}-reason`}>Reason, in a line</label>

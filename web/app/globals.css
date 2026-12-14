@@ -243,6 +243,31 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
 .search-link + .account { margin-left: 0; }
 /* Your calls on a phone, after the magnifier (CallsLink, components/SiteNav.tsx); on a wide screen the nav lists it instead. */
 .calls-link { display: none; }
+/* The page's foot: on a phone only, above the tab bar. Terms and the account line, which the header row has no room
+   for. On a wide screen the nav and the header hold both. */
+.site-footer { display: none; }
+@media (max-width: 40rem) {
+  .site-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    max-width: var(--frame);
+    margin: var(--space-6) auto 0;
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--rule);
+  }
+  .terms-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: var(--text-label);
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  .terms-link[aria-current="page"] { color: var(--ink); }
+}
 /* Fixture mode: a band under the header, never part of its row. */
 .synthetic-note {
   max-width: var(--frame);
@@ -299,7 +324,8 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
   html:has(dialog.detail[open]) .site-nav { display: none; }
   /* So does a term's sheet: it covers the bar, so the bar's links would sit under it, reachable by Tab but unseen. */
   html:has(.gloss-pop:popover-open) .site-nav { display: none; }
-  .site-header .account__who { display: none; }
+  /* The account line is at the page's foot on a phone, so the header is one row. */
+  .site-header .account--header { display: none; }
   /* Five tabs in the bar; Your calls is in the header row instead. */
   .site-nav__wide { display: none; }
   .calls-link {
@@ -319,6 +345,10 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
   /* The header row never runs past the screen: what doesn't fit beside the name and the magnifier (Your calls, the
      account line) takes the next row. */
   .site-header__inner { column-gap: var(--space-3); }
+}
+/* A tablet the pages' row nearly fills: tighter links, so the name, the pages and the magnifier stay one row at 768px. */
+@media (min-width: 40.0625rem) and (max-width: 52rem) {
+  .site-nav__link { padding-inline: var(--space-2); }
 }
 /* A phone, or a tablet the pages' row nearly fills: search is the magnifier, its word still the link's name. */
 @media (max-width: 52rem) {
@@ -1581,7 +1611,26 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   }
   .day-after > * + * { margin-top: 0; }
 }
-.day-notices > * + * { margin-top: var(--space-3); }
+/* The day's two closed lines: the releases (the events band inside) above the cards, and the notices under the cards'
+   heading. Each summary is a full-width tap target of at least 44px; the notices line carries the notice rule, since
+   what it holds changes what the cards mean. */
+details.releases,
+details.day-notices { margin-top: var(--space-4); }
+details.releases > summary,
+details.day-notices > summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 0.625rem;
+}
+details.releases > summary,
+details.day-notices > summary { max-width: var(--measure); }
+.releases__lead { font-weight: 600; }
+/* The names are the pack's own, long on a busy day: quieter than the lead, so the line reads as one control. */
+.releases__names { color: var(--ink-2); }
+details.day-notices { border-left: 4px solid var(--notice-rule); padding-left: var(--space-3); }
+details.releases > .events-band { margin-top: var(--space-2); }
+.day-notices__body { padding-bottom: var(--space-2); }
+.day-notices__body > * + * { margin-top: var(--space-3); }
 .notice--compact { padding: var(--space-3) var(--space-4); }
 .notice--compact h2 { font-size: var(--step-0); }
 
@@ -1596,7 +1645,6 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   gap: var(--space-4);
 }
 .tiles > li { display: flex; }
-.tiles__count { display: none; }
 
 .tile {
   position: relative;
@@ -1632,26 +1680,31 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 }
 
 @media (max-width: 40rem) {
-  /* One row, swiped sideways, each tile snapping into place; the next one peeks in. */
-  .tiles__count {
-    display: block;
-    margin-top: var(--space-2);
-    font-size: var(--step--1);
-    color: var(--ink-2);
-    font-variant-numeric: tabular-nums;
+  /* Compact rows, one under another, so every card is in view as the page scrolls and none waits behind a swipe:
+     the rank and kind, then the name with the move and how rare it was beside it, then the gist in two lines. */
+  .tiles { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-top: var(--space-3); }
+  .tiles > li { display: block; }
+  .tile.card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+    row-gap: var(--space-1);
+    padding: var(--space-3);
   }
-  .tiles {
-    display: flex;
-    gap: var(--space-3);
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    overscroll-behavior-x: contain;
-    margin-inline: calc(-1 * var(--space-4));
-    padding: var(--space-2) var(--space-4) var(--space-4);
-    scroll-padding-inline: var(--space-4);
-    margin-top: var(--space-2);
+  .tile.card > * { grid-column: 1 / -1; margin: 0; }
+  .tile.card > .card__head { grid-row: 1; }
+  .tile.card > .tile__name { grid-column: 1; grid-row: 2; font-size: var(--step-0); align-self: baseline; }
+  .tile.card > .card__figures {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: flex-end;
+    column-gap: var(--space-2);
+    text-align: right;
   }
-  .tiles > li { flex: 0 0 86%; scroll-snap-align: start; }
+  .tile .card__takeaway,
+  .tile .card__cause { -webkit-line-clamp: 2; line-clamp: 2; }
+  .tile:hover,
+  .tile:focus-within { transform: none; }
 }
 
 /* ---------- Reference tiles ---------- */
@@ -1730,8 +1783,23 @@ html:has(dialog.detail[open]) { overflow: hidden; }
   font-size: var(--step--1);
 }
 .detail__label { color: var(--ink-2); }
+/* A card's Previous and Next, between its place and Close: quiet links, each a 44px target. */
+.detail__steps { display: flex; gap: var(--space-1); margin-left: auto; }
+.detail__step {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: var(--space-2);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 6px;
+}
+.detail__step:hover { background: var(--cell); text-decoration: underline; }
 .detail__close {
-  display: inline-block;
+  /* A thumb's target: at least 44px tall at every width. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--rule-strong);
   border-radius: 6px;
@@ -1741,6 +1809,29 @@ html:has(dialog.detail[open]) { overflow: hidden; }
 .detail__body { padding: var(--space-5) var(--space-4) var(--space-7); }
 .detail__body h2 { font-size: var(--step-2); }
 .detail-card { border-top-width: 3px; }
+/* The card's gate, pinned at the sheet's foot while the explanation waits (practice mode): one bar, the same one, so
+   "Record your call to see why" and "Show the explanation" stay in reach anywhere in the card. The gate takes no box
+   in the panel, so the bar sticks within the whole card, not just its own gate. It keeps its place in the flow, so
+   pinned or not nothing moves. Gone once the card is revealed (the rules above hide it); never without JavaScript,
+   where nothing is hidden. */
+.detail-card > .why-gate { display: contents; }
+html[data-hide-why] .detail-card > .why-gate:not([data-open]):not([data-shown]) > .why-gate__bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--surface);
+  border-style: solid;
+  box-shadow: 0 -6px 16px rgb(15 23 42 / 0.10);
+}
+/* Whatever the reader moves to is scrolled clear of the pinned bar: the sheet's scrolling leaves room for it. */
+html[data-hide-why] dialog.detail:has(.detail-card > .why-gate:not([data-open]):not([data-shown])) { scroll-padding-bottom: var(--gate-bar-room); }
+dialog.detail { --gate-bar-room: 6rem; }
+@media (max-width: 40rem) { dialog.detail { --gate-bar-room: 9rem; } }
+/* While the reader types the call, the bar is not pinned: on a phone it would sit on the keyboard. */
+html[data-hide-why] dialog.detail:has(.call__form :is(input, select, textarea):focus) .detail-card > .why-gate > .why-gate__bar {
+  position: static;
+  box-shadow: none;
+}
 /* Each block of the card's story gets air above it, so the "why" reads apart from the candidates. */
 .detail-card > .candidates,
 .detail-card > .members { margin-top: var(--space-5); }
@@ -1801,6 +1892,20 @@ html:has(dialog.detail[open]) { overflow: hidden; }
 /* The benchmark only matters for a call against one: shown when "beats" or "trails" is chosen, no script needed. */
 .call__form:not(:has(input[name="direction"][value="over"]:checked, input[name="direction"][value="under"]:checked)) .call__bench { display: none; }
 .call__bench input { max-width: 10rem; text-transform: uppercase; }
+/* The base rate under the horizon radios (components/YourCall.tsx): every line in one cell, so the cell keeps the tallest
+   one's height and picking a horizon moves nothing; only the checked horizon's line is visible. With no :has, or nothing
+   checked, the default horizon's. A call against a benchmark, or on another instrument, shows none. */
+.call__base { display: grid; margin-top: calc(-1 * var(--space-2)); }
+.call__base > .call__base-line { grid-area: 1 / 1; margin: 0; visibility: hidden; }
+.call__base > .call__base-line[data-default] { visibility: visible; }
+@supports selector(:has(a)) {
+  .call__base > .call__base-line[data-default] { visibility: hidden; }
+  .call__form:not(:has(input[name="horizon"]:checked)):not(:has([data-off-base]:checked)) .call__base-line[data-default],
+  .call__form:has(input[name="horizon"][value="1"]:checked):not(:has([data-off-base]:checked)) .call__base-line[data-horizon="1"],
+  .call__form:has(input[name="horizon"][value="5"]:checked):not(:has([data-off-base]:checked)) .call__base-line[data-horizon="5"],
+  .call__form:has(input[name="horizon"][value="20"]:checked):not(:has([data-off-base]:checked)) .call__base-line[data-horizon="20"],
+  .call__form:has(input[name="horizon"][value="60"]:checked):not(:has([data-off-base]:checked)) .call__base-line[data-horizon="60"] { visibility: visible; }
+}
 .call__cause > summary { cursor: pointer; font-weight: 600; padding-block: var(--space-2); }
 .call__cause > .choice { margin-top: var(--space-2); }
 .call__practice { margin-top: var(--space-1); }

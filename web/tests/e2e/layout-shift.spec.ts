@@ -11,6 +11,8 @@ import packs from "../../fixtures/briefs.json" with { type: "json" };
 const SETTINGS = [
   { name: "laptop on fast 4G", viewport: { width: 1440, height: 900 }, latency: 40, down: 9e6, up: 1.5e6, cpu: 1 },
   { name: "phone on slow 4G, 4x slower CPU", viewport: { width: 390, height: 844 }, latency: 150, down: 1.6e6, up: 750e3, cpu: 4 },
+  // The narrowest phone: the tiles are rows one under another, the account is at the page's foot.
+  { name: "320 phone on slow 4G, 4x slower CPU", viewport: { width: 320, height: 640 }, latency: 150, down: 1.6e6, up: 750e3, cpu: 4 },
 ] as const;
 
 const withStrip = (date: string) => !!(packs.briefs.find((b) => b.date === date)!.data_pack as { display?: unknown }).display;
@@ -77,4 +79,36 @@ for (const s of SETTINGS) {
       });
     }
   }
+}
+
+// Without JavaScript, at 320: what the server sends must not move either. The page's own code can't watch for shifts
+// here, so the browser's timeline reports them over CDP (PerformanceTimeline), which needs no script in the page.
+for (const p of PAGES) {
+  test(`${p.path}, 320 phone with JavaScript off: nothing shifts while it loads`, async ({ browser }, info) => {
+    test.skip(info.project.name !== "desktop", "one run is enough: the test sets its own screen and network");
+    const s = SETTINGS[2];
+    const context = await browser.newContext({ viewport: s.viewport, javaScriptEnabled: false });
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: s.latency, downloadThroughput: s.down / 8, uploadThroughput: s.up / 8 });
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: s.cpu });
+    let cls = 0;
+    let seen = 0;
+    cdp.on("PerformanceTimeline.timelineEventAdded", ({ event }) => {
+      const d = event.layoutShiftDetails;
+      if (!d) return;
+      seen++;
+      if (!d.hadRecentInput) cls += d.value;
+    });
+    await cdp.send("PerformanceTimeline.enable", { eventTypes: ["layout-shift"] });
+    const res = await page.goto(p.path, { waitUntil: "networkidle", timeout: 60_000 });
+    await expectDayPage(page, res?.status(), p);
+    // The page's code did not run: no head script, so practice mode's attribute is not set either.
+    await expect(page.locator("html")).not.toHaveAttribute("data-live", "");
+    await expect(page.locator("html")).not.toHaveAttribute("data-hide-why", "");
+    await page.waitForTimeout(500);
+    expect({ cls, seen }).toEqual({ cls: 0, seen: 0 });
+    await context.close();
+  });
 }

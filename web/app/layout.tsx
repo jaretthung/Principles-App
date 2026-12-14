@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { sourceSans3 } from "./fonts";
 import Link from "next/link";
 import { LinkPending } from "@/components/LinkPending";
-import { CallsLink, SiteNav, TutorLink } from "@/components/SiteNav";
+import { CallsLink, SiteNav, TermsLink, TutorLink } from "@/components/SiteNav";
 import { tutorPageState } from "@/lib/tutor/state";
 import { headers } from "next/headers";
 import { connection } from "next/server";
@@ -87,6 +87,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             children
           )}
         </main>
+        {/* On a phone only: what the header row and the tab bar have no room for. */}
+        {(showBoards || user) && (
+          <footer className="site-footer" data-testid="site-footer">
+            {showBoards && <TermsLink />}
+            {user && <AccountLine user={user} signOut={signOutAction} place="footer" />}
+          </footer>
+        )}
       </body>
     </html>
   );

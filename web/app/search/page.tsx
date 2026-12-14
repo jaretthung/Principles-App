@@ -4,10 +4,11 @@ import { requireReader } from "@/lib/auth";
 import { listBriefs } from "@/lib/briefs";
 import { readIndustries, readLibrary } from "@/lib/boards-read";
 import {
-  KIND_HEAD, KIND_ORDER, MORE_TEXT, UNREAD_TEXT, announce, cleanQuery, dayItems, find, fundItems, principleItems,
+  KIND_HEAD, KIND_ORDER, MORE_TEXT, UNREAD_TEXT, announce, cleanQuery, dayItems, find, fundItems, principleItems, termItems,
   type Found, type ResultKind,
 } from "@/lib/search";
 import { SearchLanded } from "@/components/SearchBox";
+import { glossaryEntries } from "@/lib/glossary";
 
 export const metadata: Metadata = { title: "Search" };
 
@@ -33,6 +34,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     day: days ? find(dayItems(days), q) : { state: "unread" },
     principle: lib.state === "ok" ? find(principleItems(lib.value.versions, lib.value.board?.board ?? null), q) : { state: "unread" },
     fund: ind.state === "ok" ? find(fundItems(ind.value.board.funds), q) : { state: "unread" },
+    term: find(termItems(glossaryEntries()), q),
   };
   const said = announce(q, found);
   const any = KIND_ORDER.some((k) => { const f = found[k]; return f.state === "ok" && f.shown.length > 0; });

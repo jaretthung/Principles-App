@@ -68,11 +68,19 @@ test("each page marks itself; an older day is under Days", async ({ page }) => {
   await expect(calls(page)).toHaveAttribute("aria-current", "page");
   await expect(page.locator("[aria-current=page]:visible")).toHaveCount(1);
   const pages = ["Morning", "Today", "Days", "Principles", "Industries"];
-  await expect(nav(page).getByRole("link")).toHaveText(isPhone(page) ? pages : [...pages, "Your calls"]);
+  await expect(nav(page).getByRole("link")).toHaveText(isPhone(page) ? pages : [...pages, "Terms", "Your calls"]);
   await expect(nav(page).getByRole("link", { name: "Morning" })).toHaveAttribute("href", "/morning");
   await expect(nav(page).getByRole("link", { name: "Today" })).toHaveAttribute("href", "/");
   // Never both: one Your calls link in the accessibility tree at any width.
   await expect(page.getByRole("link", { name: "Your calls" })).toHaveCount(1);
+
+  // Terms: in the bar on a wide screen, at the page's foot on a phone (the bar is full); one link, marked where shown.
+  await page.goto("/glossary");
+  const terms = isPhone(page) ? page.getByTestId("terms-link") : nav(page).getByRole("link", { name: "Terms" });
+  await expect(terms).toHaveAttribute("aria-current", "page");
+  await expect(terms).toHaveAttribute("href", "/glossary");
+  await expect(page.getByRole("link", { name: "Terms", exact: true })).toHaveCount(1);
+  await expect(page.locator("[aria-current=page]:visible")).toHaveCount(1);
 });
 
 test("Your calls is a click away at every width: from the bar on a wide screen, the header on a phone", async ({ page }) => {

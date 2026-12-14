@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { accountLine } from "./account";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 
@@ -64,9 +65,9 @@ test("an invited reader reads the day, with calls switched off and said so", asy
 
   // Back where they were going.
   await expect(page).toHaveURL(/\/days\/2024-10-11\?card=size-acn$/);
-  const account = page.getByTestId("account");
+  const account = accountLine(page);
   await expect(account).toContainText("reader@example.com");
-  await expect(page.getByTestId("reader-badge")).toHaveText("Invited reader");
+  await expect(account.getByTestId("reader-badge")).toHaveText("Invited reader");
   await expect(page.getByRole("link", { name: "Your calls" })).toHaveCount(0);
 
   const call = page.getByTestId("your-call");
@@ -193,10 +194,13 @@ for (const [who, account] of [["the owner", "owner@example.com"], ["an invited r
       const phone = width <= 640;
       const pages = ["Morning", "Today", "Days", "Principles", "Industries"];
       const owner = account === "owner@example.com";
-      await expect(nav.getByRole("link"), `${width}`).toHaveText(owner && !phone ? [...pages, "Your calls", "Tutor"] : pages);
+      // Terms, Your calls and Tutor are wide-only: on a phone the tab bar holds the five pages.
+      await expect(nav.getByRole("link"), `${width}`).toHaveText(phone ? pages : owner ? [...pages, "Terms", "Your calls", "Tutor"] : [...pages, "Terms"]);
       await expect(nav.locator("[aria-current=page]"), `${width}`).toHaveText("Morning");
-      await expect(page.getByRole("link", { name: "Your calls" }), `${width}`).toHaveCount(owner ? 1 : 0);
+      await expect(page.getByRole("link", { name: "Your calls", exact: true }), `${width}`).toHaveCount(owner ? 1 : 0);
       await expect(page.getByRole("link", { name: "Tutor", exact: true }), `${width}`).toHaveCount(owner ? 1 : 0);
+      // The practice line promises a call only to the owner, who can record one.
+      await expect(page.getByTestId("morning-calls-first"), `${width}`).toHaveText(owner ? "Make your calls first" : "Try the cards first");
       if (owner && phone) await expect(page.getByTestId("calls-link"), `${width}`).toBeVisible();
       if (owner && phone) await expect(page.getByTestId("tutor-link"), `${width}`).toBeVisible();
       const header = await page.locator(".site-header__inner").evaluate((h) => h.scrollWidth <= h.clientWidth);
@@ -205,9 +209,9 @@ for (const [who, account] of [["the owner", "owner@example.com"], ["an invited r
     }
     await expectNoA11yViolations(page);
     if (account === "owner@example.com") {
-      await page.getByRole("link", { name: "Your calls" }).click();
+      await page.getByRole("link", { name: "Your calls", exact: true }).click();
       await expect(page).toHaveURL(/\/calls$/);
-      await expect(page.getByRole("link", { name: "Your calls" })).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("link", { name: "Your calls", exact: true })).toHaveAttribute("aria-current", "page");
     }
   });
 }

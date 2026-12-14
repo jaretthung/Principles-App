@@ -48,7 +48,13 @@ test("a gap on an earlier day only is one dated line, with the detail behind a d
   expect(stateOf("2024-12-03")).toMatchObject({ state: "gap", state_today: "ok" });
   await page.goto("/days/2024-12-03");
   await expectOnly(page, "benchmark-earlier");
+  // In the closed notices line above the cards, which names it.
+  const notices = page.getByTestId("day-notices");
+  await expect(notices.getByTestId("day-notices-summary")).toContainText("a benchmark fund parted from its index on an earlier day");
   const line = page.getByTestId("benchmark-earlier");
+  await expect(line).toBeHidden();
+  await notices.getByTestId("day-notices-summary").click();
+  await expect(line).toBeVisible();
   await expect(line.locator(".benchmark-earlier__title")).toHaveText("SPY matched its index today; it parted on Nov 29.");
   // Not a warning: no heading, no alert, and the detail starts closed.
   await expect(line.getByRole("heading")).toHaveCount(0);

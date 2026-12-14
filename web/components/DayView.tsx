@@ -5,13 +5,14 @@ import { readCaseStudies } from "@/lib/case-studies";
 import { readCardRetime } from "@/lib/retimes-read";
 import type { Card } from "@/lib/types";
 import { currentReader, isInvitedReader } from "@/lib/auth";
-import { cardAnchor, cardId } from "@/lib/describe";
+import { cardAnchor, cardId, cardName, relationOf } from "@/lib/describe";
+import { baseRateOf } from "@/lib/base-rate";
 import { callTargetOf } from "@/lib/calls";
 import { checkWritten } from "@/lib/written";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
 import { longDate, num } from "@/lib/format";
 import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
-import { CardDetail, CardTile } from "@/components/CardView";
+import { CardDetail, CardTile, cardHref } from "@/components/CardView";
 import { BenchmarkNotice } from "@/components/BenchmarkNotice";
 import { ChancePanel } from "@/components/ChancePanel";
 import { FUND_LINK_SECTIONS, referenceSections } from "@/components/Context";
@@ -21,16 +22,14 @@ import { DetailPanel } from "@/components/DetailPanel";
 import { TileRow } from "@/components/TileRow";
 import { PanelLinks } from "@/components/PanelLinks";
 import { PracticeLine } from "@/components/Practice";
-import { DataQuality } from "@/components/DataQuality";
 import { heldBackNameMap } from "@/lib/provenance";
-import { Completeness } from "@/components/Completeness";
-import { NewsCoverageLine } from "@/components/NewsCoverage";
 import { KeyNumbers } from "@/components/KeyNumbers";
 import { MarketStrip } from "@/components/MarketStrip";
 import { marketStrip } from "@/lib/market-strip";
 import { SectionNav } from "@/components/SectionNav";
 import { VerdictMark } from "@/components/VerdictMark";
-import { EventsBand } from "@/components/EventsBand";
+import { ReleasesLine } from "@/components/ReleasesLine";
+import { DayNotices } from "@/components/DayNotices";
 import { EventDetail } from "@/components/EventDetail";
 import { explainersOf, isEventId, readEvent } from "@/lib/events";
 import { surprisesOf } from "@/lib/surprises";
@@ -142,6 +141,13 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const openEvent = isEventId(eventParam) ? explainers?.items.find((e) => e.id === eventParam) : undefined;
   const refParam = cardParam || openEvent ? undefined : one(sp.ref);
   const openCard = cardParam ? pack.cards.findIndex((c) => cardId(c) === cardParam) : -1;
+  // The open card's neighbours, for the panel's Previous and Next.
+  const stepTo = (i: number) => {
+    const c = pack.cards[i];
+    return c ? { href: cardHref(date, c, at), name: cardName(c) } : null;
+  };
+  // What the open card's call can be about.
+  const openTarget = openCard >= 0 ? callTargetOf(pack.cards[openCard]!.check, pack.cards[openCard]!.lead.subject) : null;
   // The open card's past cases, researched later: read only for the card on screen.
   const studies = await readCaseStudies(openCard >= 0 ? pack.cards[openCard]!.past_cases?.items ?? [] : []);
   // Its later timing, if any, for this pack only; a failed or missing read is no note.
@@ -152,7 +158,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
 
   const nav = [
     shown ? { href: "#brief", label: "Story" } : null,
-    explainers && explainers.items.length > 0 ? { href: "#events-title", label: "Events today" } : null,
+    explainers && explainers.items.length > 0 ? { href: "#events", label: "Events today" } : null,
     { href: "#cards-title", label: "Flags" },
     { href: `${dayHref}?ref=glance`, label: "Market" },
     (pack.sector_table ?? []).length > 0 ? { href: `${dayHref}?ref=sectors`, label: "Sectors" } : null,
@@ -188,6 +194,9 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       {/* What the markets did, before anyone's story of why: facts only, so never held back. */}
       {strip && <MarketStrip rows={strip} links={stripLinks ?? undefined} />}
 
+      {/* A gap today changes how SPY reads, so it comes before the story and the cards, open. */}
+      <BenchmarkNotice benchmark={pack.benchmark} date={date} place="top" />
+
       {/* The story and the key numbers side by side on wide screens (older packs, with no strip above). With no
           story to sit beside, the numbers are one compact strip, so the cards are not pushed below an empty column.
           A withheld notice is not a story: it is a line, full width above the compact numbers (the planner's ruling). */}
@@ -210,12 +219,9 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       </div>
       )}
 
-      {/* A gap today changes how SPY reads, so it comes before the cards. */}
-      <BenchmarkNotice benchmark={pack.benchmark} date={date} place="top" />
-
-      {/* What was released today and how it came out: the news a reader has before a call, so never held back.
-          On a day no event reacted, one quiet line in its place. */}
-      {explainers && <EventsBand section={explainers} date={date} at={at} readings={readings} surprises={surprises} links={links} />}
+      {/* What was released today and how it came out: the news a reader has before a call, so never held back. One
+          closed line of names, the band inside it; on a day with none, the band's one quiet line saying so. */}
+      {explainers && <ReleasesLine section={explainers} date={date} at={at} readings={readings} surprises={surprises} links={links} />}
 
       <section aria-labelledby="cards-title" data-testid="cards" className="day-cards">
         <div className="cards-head">
@@ -229,10 +235,14 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
           )}
           {hasCards && <PracticeLine canCall={canCall} />}
         </div>
+        {/* The notices change what the cards mean, so they come before them, under their heading: heading, caveat,
+            cards. One closed line naming each kind; below the heading, it never pushes the cards off the first screen. */}
+        <DayNotices news={pack.news} dataQuality={pack.data_quality} completeness={pack.completeness} names={heldNames}
+          benchmark={pack.benchmark} date={date} />
         {!hasCards ? (
           <p className="empty">No move passed both the <Term id="robust-z">robust z</Term> and the <Term id="percentile">percentile</Term> test today.</p>
         ) : (
-          <TileRow count={pack.cards.length} label={v.cardsTitle}>
+          <TileRow label={v.cardsTitle}>
             {pack.cards.map((c, i) => (
               <li key={cardAnchor(c)}>
                 <CardTile {...cardProps(c, i)} />
@@ -242,22 +252,16 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
         )}
       </section>
 
-      <div className="day-after">
-        <ChancePanel chance={chance} hasCards={hasCards} news={pack.news} />
-        <div className="day-notices">
-          {/* A check that did not run, so that no news flag is not read as quiet news. */}
-          <NewsCoverageLine news={pack.news} />
-          <DataQuality rows={pack.data_quality} names={heldNames} />
-          <Completeness value={pack.completeness} names={heldNames} />
-          <BenchmarkNotice benchmark={pack.benchmark} date={date} place="notices" />
-        </div>
-      </div>
-
       {shown && <BriefEnd brief={written.brief} date={date} dayCards={ids} />}
 
       {tutor && <DayAsk href={tutor.ask} />}
 
       <ReferenceBand sections={sections} date={date} at={at} />
+
+      {/* How the day stands against chance; the head line says the count, this explains it. */}
+      <div className="day-after">
+        <ChancePanel chance={chance} hasCards={hasCards} news={pack.news} />
+      </div>
 
       <nav className="day-nav" aria-label="Other trading days">
         {nav_.older && <Link href={hrefFor({ kind: "day", date: nav_.older })}>Earlier day: {longDate(nav_.older)}<LinkPending /></Link>}
@@ -265,7 +269,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       </nav>
 
       {openCard >= 0 && (
-        <DetailPanel key={`card-${cardParam}`} closeHref={dayHref} returnTo={cardAnchor(pack.cards[openCard]!)} label={`Card ${openCard + 1} of ${pack.cards.length}`}>
+        <DetailPanel key={`card-${cardParam}`} closeHref={dayHref} returnTo={cardAnchor(pack.cards[openCard]!)} label={`Card ${openCard + 1} of ${pack.cards.length}`}
+          prev={stepTo(openCard - 1)} next={stepTo(openCard + 1)}>
           <CardDetail
             {...cardProps(pack.cards[openCard]!, openCard)}
             caseParam={one(sp.case)}
@@ -274,7 +279,11 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
             call={{
               date,
               cardId: cardId(pack.cards[openCard]!),
-              target: callTargetOf(pack.cards[openCard]!.check, pack.cards[openCard]!.lead.subject),
+              target: openTarget!,
+              base: baseRateOf(pack.cards[openCard]!.similar_trigger, pack.cards[openCard]!.ticker, {
+                context: relationOf(pack.cards[openCard]!, pack.cards[openCard]!.similar_trigger) === "context",
+                relativeOnly: openTarget!.relativeOnly, instruments: openTarget!.instruments,
+              }),
               startsAt: pack.session?.next_date && pack.session.next_close
                 ? { date: pack.session.next_date, close: pack.session.next_close } : null,
               benchmarks: pack.glance.map((g) => g.ticker),

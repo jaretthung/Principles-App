@@ -220,11 +220,14 @@ describe("cards", () => {
       + renderToStaticMarkup(<CardTile card={card} rank={1} status="stats_only" date={quiet.date} />);
     expect(html).not.toContain("turn up by chance alone");
   });
-  it("the chance panel says it once on a quiet day with cards, and keeps the count and verdict outside the disclosure", () => {
+  it("the chance panel says it once on a quiet day with cards, and keeps the comparison and verdict outside the disclosure", () => {
     const html = renderToStaticMarkup(<ChancePanel chance={quiet.data_pack.chance as unknown as Chance} hasCards />);
     expect(html.match(/turn up by chance alone/g)).toHaveLength(1);
     const beforeDetails = html.slice(0, html.indexOf("<details"));
-    expect(beforeDetails).toContain("expected by chance");
+    // The count is said once, in the day's head line (DayView), which links here: the panel's heading has none.
+    expect(beforeDetails).toContain(">Against chance</h2>");
+    expect(beforeDetails).not.toContain("expected by chance");
+    expect(beforeDetails).toMatch(/chance alone produces, across [\d,]+ tests\./);
     expect(beforeDetails).toContain('data-testid="verdict-meaning"');
     expect(html.slice(html.indexOf("<details"))).toContain('data-testid="test-grid"');
   });

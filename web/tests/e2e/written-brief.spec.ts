@@ -226,14 +226,29 @@ test("a brief code wrote without the model says so above its headline, with the 
   await expectNoA11yViolations(page);
 });
 
-test("a check that did not run is said once, first among the notices beside the chance panel, and again where the checks are listed", async ({ page }) => {
+test("a check that did not run is named in the notices line under the cards heading, said first inside it, and again where the checks are listed", async ({ page }) => {
   await page.goto("/days/2024-12-03");
+  // The closed line names it after the cards heading and before the first card, so a reader who never opens it still
+  // knows.
+  const notices = page.getByTestId("day-notices");
+  await expect(notices.getByTestId("day-notices-summary")).toHaveText(/^The news check did not run[;.]/);
+  const order = await page.evaluate(() => {
+    const n = document.querySelector('[data-testid="day-notices"]')!;
+    return {
+      afterHead: !!(document.querySelector("#cards-title")!.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING),
+      beforeCard: !!(n.compareDocumentPosition(document.querySelector("article.card")!) & Node.DOCUMENT_POSITION_FOLLOWING),
+    };
+  });
+  expect(order).toEqual({ afterHead: true, beforeCard: true });
   const line = page.getByTestId("news-coverage");
+  await expect(line).toBeHidden();
+  await notices.getByTestId("day-notices-summary").click();
+  await expect(line).toBeVisible();
   await expect(line).toHaveAttribute("data-check", "did_not_run");
   await expect(line).toContainText("The news-spike check did not run today");
   await expect(line).toContainText("No news flag today does not mean news was quiet.");
-  const next = await page.evaluate(() => document.querySelector("section.chance")!.nextElementSibling?.firstElementChild?.getAttribute("data-testid"));
-  expect(next).toBe("news-coverage");
+  const first = await page.evaluate(() => document.querySelector(".day-notices__body")!.firstElementChild?.getAttribute("data-testid"));
+  expect(first).toBe("news-coverage");
   // A fixture pack was not saved by the daily run, so its completeness was not recorded: one quiet line.
   await expect(page.getByTestId("completeness")).toHaveText("Whether all of this day’s data arrived was not recorded: not from a daily run.");
   await expectNoA11yViolations(page);

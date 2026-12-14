@@ -76,7 +76,7 @@ export default async function CallsPage() {
 const MIXED = "Not averaged: up/down and benchmark calls differ";
 
 function RunningRecord({ lines }: { lines: RecordLine[] }) {
-  const span = (h: number) => `${h} ${h === 1 ? "session" : "sessions"}`;
+  const span = (h: number) => `${h} trading ${h === 1 ? "day" : "days"}`;
   return (
     <section aria-labelledby="record-title" className="record" data-testid="running-record">
       <h2 id="record-title">Your record so far</h2>

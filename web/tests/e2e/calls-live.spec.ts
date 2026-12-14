@@ -34,10 +34,10 @@ test("a call is recorded, said back in words, and listed under Your calls", asyn
 
   await call.getByRole("radio", { name: "Beats a benchmark" }).check();
   await expect(call.getByLabel("Benchmark", { exact: true })).toHaveValue("SPY");
-  await call.getByRole("radio", { name: "20 sessions" }).check();
+  await call.getByRole("radio", { name: "20 trading days" }).check();
   await call.getByLabel("Reason, in a line").fill("Results beat and the sector is strong");
   await call.getByRole("button", { name: "Record my call" }).click();
-  await expect(call.getByTestId("call-status")).toContainText("Recorded: ACN to beat SPY over 20 sessions. It starts at the next market close.");
+  await expect(call.getByTestId("call-status")).toContainText("Recorded: ACN to beat SPY over 20 trading days. It starts at the next market close.");
   await expectNoA11yViolations(page);
 
   await call.getByRole("link", { name: "See your calls" }).click();
@@ -45,9 +45,9 @@ test("a call is recorded, said back in words, and listed under Your calls", asyn
   // A client-side navigation commits the title a frame after the page; wait before axe.
   await expect(page).toHaveTitle("Your calls | Market Close Analyst");
   const rows = page.getByTestId("call-row");
-  await expect(rows.filter({ hasText: "ACN to beat SPY over 20 sessions" }).first()).toContainText("Not started yet");
-  await expect(rows.filter({ hasText: "SMH to beat SPY over 5 sessions" })).toContainText("Hit, +1.84 pts vs SPY");
-  await expect(rows.filter({ hasText: "TLT down over 20 sessions" })).toContainText("Waiting for the close");
+  await expect(rows.filter({ hasText: "ACN to beat SPY over 20 trading days" }).first()).toContainText("Not started yet");
+  await expect(rows.filter({ hasText: "SMH to beat SPY over 5 trading days" })).toContainText("Hit, +1.84 pts vs SPY");
+  await expect(rows.filter({ hasText: "TLT down over 20 trading days" })).toContainText("Waiting for the close");
   // The record by horizon: the count always, no rate below ten scored calls.
   const record = page.getByTestId("running-record");
   await expect(record.locator('tr[data-horizon="5"]')).toContainText("1 scored so far");
@@ -75,7 +75,7 @@ test("with the explanation held back, recording a call opens that card's own, an
   await call.getByRole("radio", { name: "Up" }).check();
   await call.getByLabel("Reason, in a line").fill("Momentum");
   await call.getByRole("button", { name: "Record my call" }).click();
-  await expect(call.getByRole("status")).toContainText("Recorded: ACN up over 5 sessions.");
+  await expect(call.getByRole("status")).toContainText("Recorded: ACN up over 5 trading days.");
   await expect(panel.getByRole("heading", { level: 3, name: "Why it moved" })).toBeFocused();
   await expectNoA11yViolations(page);
   await expect(panel.getByTestId("cause-candidates")).toBeVisible();
@@ -114,4 +114,50 @@ test("typing begun before the page's code runs goes on into the same field after
   await expect(reason).toBeFocused();
   await page.keyboard.type(" and the sector is strong");
   await expect(reason).toHaveValue("Results beat and the sector is strong");
+});
+
+test("the base rate by the form follows the horizon picked, moves nothing, and is gone for a call it does not answer", async ({ page }) => {
+  await signIn(page, "/days/2024-10-11?card=size-acn");
+  const call = page.getByTestId("your-call");
+  const visible = () => call.getByTestId("call-base-line").evaluateAll((ps) =>
+    ps.filter((p) => getComputedStyle(p).visibility === "visible").map((p) => ({ h: p.getAttribute("data-horizon"), text: p.textContent })));
+  const height = () => call.getByTestId("call-base").evaluate((e) => e.getBoundingClientRect().height);
+  // The default horizon, 5 trading days.
+  await expect(call.getByRole("radio", { name: "5 trading days" })).toBeChecked();
+  expect(await visible()).toEqual([{ h: "5", text: expect.stringMatching(/^After 5 trading days, days like this rose on \d+ of \d+; all days rose on/) }]);
+  const h0 = await height();
+  expect(h0).toBeGreaterThan(0);
+  await call.getByRole("radio", { name: "20 trading days" }).check();
+  expect((await visible()).map((v) => v.h)).toEqual(["20"]);
+  expect(await height()).toBe(h0);
+  // Against a benchmark, how often it rose is not how often it beat: no line.
+  await call.getByRole("radio", { name: "Beats a benchmark" }).check();
+  expect(await visible()).toEqual([]);
+  expect(await height()).toBe(h0);
+  await call.getByRole("radio", { name: "Up" }).check();
+  expect((await visible()).map((v) => v.h)).toEqual(["20"]);
+  // Out of the accessibility tree while hidden: one line is read.
+  await expect(call.getByTestId("call-base").getByRole("paragraph")).toHaveCount(1);
+  await expect(call.getByTestId("call-base").getByRole("paragraph")).toHaveText(/^After 20 trading days,/);
+});
+
+test("the pinned bar: Record your call takes the reader to the form, and while they are in it the bar is not pinned, with nothing moving", async ({ page }) => {
+  await signIn(page, "/days/2024-10-11?card=size-acn");
+  const sheet = page.getByTestId("detail-panel");
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const bar = sheet.getByTestId("why-bar");
+  const position = () => bar.evaluate((e) => getComputedStyle(e).position);
+  const callTop = () => sheet.getByTestId("your-call").evaluate((e) => (e as HTMLElement).offsetTop);
+  await expect(bar).toBeInViewport();
+  expect(await position()).toBe("sticky");
+  const before = await callTop();
+  await sheet.getByTestId("why-record").click();
+  await expect(sheet.getByTestId("your-call").locator("input:focus")).toHaveCount(1);
+  expect(await position()).toBe("static");
+  expect(await callTop()).toBe(before);
+  await sheet.getByLabel("Reason, in a line").fill("A line");
+  expect(await position()).toBe("static");
+  await page.locator("#panel-title").focus();
+  expect(await position()).toBe("sticky");
+  expect(await callTop()).toBe(before);
 });

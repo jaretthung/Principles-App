@@ -3,8 +3,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 
-// The day page's reading order: what the markets did (Markets today), the brief, the
-// cards, then the chance panel and notices; the reference sections last.
+// The day page's reading order: what the markets did (Markets today), the brief, the cards'
+// heading, the notices line under it, the cards, then the reference sections, and the chance
+// panel last (the head line says the count and links to it).
 
 /** Where an element comes in reading (document) order: what a screen reader and a narrow screen follow. */
 const top = (page: Page, selector: string) =>
@@ -16,11 +17,13 @@ test("the cards come before the reference figures, and the brief can jump straig
     await top(page, "[data-testid=head-chance]"),
     await top(page, "[data-testid=market-strip]"),
     await top(page, "[data-testid=brief]"),
-    await top(page, "[data-testid=cards]"),
-    await top(page, "#chance-title"),
+    await top(page, "#cards-title"),
+    await top(page, "[data-testid=day-notices]"),
+    await top(page, "article.card"),
     await top(page, "[data-testid=brief-sources]"),
     await top(page, "#context-title"),
     await top(page, "#ctx-glance"),
+    await top(page, "#chance-title"),
   ];
   expect([...order].sort((a, b) => a - b)).toEqual(order);
 
@@ -33,7 +36,7 @@ test("the cards come before the reference figures, and the brief can jump straig
   await expect(page.getByTestId("cards")).not.toContainText("expected by chance");
 
   // By keyboard: the link moves focus to the cards heading; the next Tab is the practice-mode term (its line explains
-  // the switch), then the switch, then the first card.
+  // the switch), then the switch, then the notices line under the heading, then the first card.
   const jump = page.getByTestId("brief-jump").getByRole("link", { name: "Go to the flagged events" });
   await jump.focus();
   await page.keyboard.press("Enter");
@@ -43,6 +46,8 @@ test("the cards come before the reference figures, and the brief can jump straig
   await expect(page.getByTestId("practice-on").getByRole("button", { name: "Practice mode" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("practice").getByTestId("practice-switch")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("day-notices-summary")).toBeFocused();
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => !!document.activeElement?.closest("article.card"))).toBe(true);
   await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze()

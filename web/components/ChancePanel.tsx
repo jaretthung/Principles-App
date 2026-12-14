@@ -4,6 +4,7 @@ import { flagsVsChance, num } from "@/lib/format";
 import { CHECK_LABELS } from "@/lib/describe";
 import { VERDICT, aboutExpected } from "@/lib/verdict";
 import { ScrollBox } from "@/components/ScrollBox";
+import { capFirst } from "@/lib/events";
 
 /**
  * The day against chance. The count, the comparison and the verdict are
@@ -24,11 +25,10 @@ export function ChancePanel({ chance, hasCards = false, news }: { chance: Chance
 
   return (
     <section className="chance" id="chance" aria-labelledby="chance-title">
-      <h2 id="chance-title" className="chance-headline">
-        {num(flags, 0)} {flags === 1 ? "flag" : "flags"} today, {aboutExpected(expected)} expected by chance
-      </h2>
+      {/* The count is said once, in the day's head line, which links here. */}
+      <h2 id="chance-title" className="chance-headline">Against chance</h2>
       <p className="chance-sub">
-        That is {flagsVsChance(flags, expected)}, across {num(tests, 0)} tests.
+        {flagsVsChance(flags, expected) ? `${capFirst(flagsVsChance(flags, expected))}, across ${num(tests, 0)} tests.` : `Across ${num(tests, 0)} tests.`}
       </p>
 
       <p className="chance-meaning" data-testid="verdict-meaning">

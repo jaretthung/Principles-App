@@ -157,8 +157,10 @@ export function MorningUnavailable({ doubted, older, notSetUp = false }: {
  * One morning's briefing: what happened since the last close and why, the markets at that close, the stories, the
  * day's calendar, and the numbered sources every citation links to. Every word is stored text.
  */
-export function MorningView({ e, older, newer, eventDay }: {
+export function MorningView({ e, older, newer, eventDay, canCall }: {
   e: Edition; older: string | null; newer: string | null; eventDay: EventDay;
+  /** Whether this reader can record a call (lib/auth.ts mayRecordCalls): the link promises a call only then. */
+  canCall: boolean;
 }) {
   const sources = new Map(e.sources.map((s) => [s.n, s]));
   const basis = e.markets.basis_date;
@@ -177,6 +179,9 @@ export function MorningView({ e, older, newer, eventDay }: {
         )}
         <p className="morning__practice" data-testid="morning-practice">
           Practice mode: reading this first gives away yesterday’s causes.
+          {/* The day the briefing reads from: its cards are where the calls are made, or, for a reader who can't record
+              one, decided in the head. */}
+          {basis && <> <Link href={hrefFor({ kind: "day", date: basis })} data-testid="morning-calls-first">{canCall ? "Make your calls first" : "Try the cards first"}<LinkPending /></Link></>}
         </p>
       </header>
 

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { HINT, MAX_QUERY, cleanQuery } from "@/lib/search";
@@ -82,6 +83,8 @@ export function SearchBox({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </form>
+      {/* Every term, for a reader who wants the list rather than a word: on a phone the tab bar has no room for it. */}
+      <p className="field__hint search__terms"><Link href="/glossary" data-testid="search-terms-link">See every term</Link></p>
       <p className="visually-hidden" aria-live="polite" data-testid="search-live">{live}</p>
       <Landed.Provider value={landed}>{children}</Landed.Provider>
     </>

@@ -6,6 +6,7 @@ import { longDate } from "@/lib/format";
 import { getEdition, newerDate, isNotSetUp, olderDate } from "@/lib/morning-read";
 import { eventDay } from "@/lib/morning-events";
 import { MorningUnavailable, MorningView } from "@/components/MorningView";
+import { mayRecordCalls } from "@/lib/auth";
 
 type Props = { params: Promise<{ date: string }> };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -27,5 +28,5 @@ export default async function MorningOn({ params }: Props) {
   if (!e) notFound();
   if (isNotSetUp(e)) return <MorningUnavailable doubted={null} older={null} notSetUp />;
   const [older, newer, events] = await Promise.all([olderDate(e.date), newerDate(e.date), eventDay(e.agenda.day)]);
-  return <MorningView e={e} older={older} newer={newer} eventDay={events} />;
+  return <MorningView e={e} older={older} newer={newer} eventDay={events} canCall={await mayRecordCalls()} />;
 }

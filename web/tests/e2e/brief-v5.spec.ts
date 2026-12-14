@@ -46,6 +46,7 @@ test("CPI's panel: the news first, the consensus quoted and linked, every verdic
   // The panel's own content, read in full (practice-coverage.spec.ts holds why it mattered and the chain back).
   await practiceOff(page);
   await page.goto(`${ORDINARY}${DAY}`);
+  await page.getByTestId("releases-summary").click();
   await page.locator(`#event-${CPI}`).click();
   await expect(page).toHaveURL(new RegExp(`${DAY}\\?event=${CPI}$`));
   const panel = page.getByTestId("detail-panel");
@@ -127,6 +128,7 @@ test("on the guard's day, CPI is not judged: the guard once, every step not judg
 test("an event panel opened here closes by going back, so Back after Close leaves the day", async ({ page }) => {
   await page.goto(`${ORDINARY}/days`);
   await page.goto(`${ORDINARY}${DAY}`);
+  await page.getByTestId("releases-summary").click();
   await page.locator(`#event-${CPI}`).click();
   await expect(page).toHaveURL(new RegExp(`${DAY}\\?event=${CPI}$`));
   await page.getByTestId("detail-close").click();

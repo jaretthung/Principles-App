@@ -12,7 +12,8 @@ const under = (path: string, base: string) => path === base || path.startsWith(`
  * is the newest day; any day reached by its date, the newest included, is
  * under Days. On a phone the bar holds five tabs, so Your calls leaves it for
  * the header (<CallsLink>), and is in the bar on a wide screen only: one of the
- * two is shown at any width, never both. The nav reads nothing, so no page
+ * two is shown at any width, never both. Terms is wide-only too; on a phone the
+ * page's foot and the search page link it (<TermsLink>). The nav reads nothing, so no page
  * waits on it.
  */
 export function SiteNav({ showCalls, showTutor = false }: { showCalls: boolean; showTutor?: boolean }) {
@@ -23,6 +24,7 @@ export function SiteNav({ showCalls, showTutor = false }: { showCalls: boolean; 
     { href: "/days", text: "Days", current: under(path, "/days"), wide: false },
     { href: "/principles", text: "Principles", current: under(path, "/principles"), wide: false },
     { href: "/industries", text: "Industries", current: under(path, "/industries"), wide: false },
+    { href: "/glossary", text: "Terms", current: under(path, "/glossary"), wide: true },
     ...(showCalls ? [{ href: "/calls", text: "Your calls", current: under(path, "/calls"), wide: true }] : []),
     // The tutor's pages are never prefetched: a GET there reads the owner's conversations (and writes nothing).
     ...(showTutor ? [{ href: "/tutor", text: "Tutor", current: under(path, "/tutor"), wide: true, prefetch: false }] : []),
@@ -57,6 +59,17 @@ export function CallsLink() {
   return (
     <Link className="calls-link" href="/calls" data-testid="calls-link" aria-current={under(path, "/calls") ? "page" : undefined}>
       Your calls
+      <LinkPending />
+    </Link>
+  );
+}
+
+/** Terms, at the page's foot on a phone (the tab bar is full); hidden on a wide screen, where the nav lists it. */
+export function TermsLink() {
+  const path = usePathname();
+  return (
+    <Link className="terms-link" href="/glossary" data-testid="terms-link" aria-current={under(path, "/glossary") ? "page" : undefined}>
+      Terms
       <LinkPending />
     </Link>
   );

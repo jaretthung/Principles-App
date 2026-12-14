@@ -6,8 +6,9 @@ import { longDate } from "@/lib/format";
 import type { Fund } from "@/lib/industries";
 import type { LibraryBoard, LibraryVersion } from "@/lib/library";
 import {
-  MAX_QUERY, PER_KIND, announce, cleanQuery, dayItems, find, fundItems, matches, principleItems, type Found, type Item,
+  HINT, KIND_ORDER, MAX_QUERY, PER_KIND, announce, cleanQuery, dayItems, find, fundItems, matches, principleItems, termItems, type Found, type Item,
 } from "@/lib/search";
+import { GLOSSARY, glossaryEntries } from "@/lib/glossary";
 import { stored } from "../stored";
 
 const funds = industries.industry_board[0]!.board.funds as unknown as Fund[];
@@ -127,20 +128,48 @@ describe("what the live region says", () => {
   const ok = (n: number, more = false): Found => ({ state: "ok", shown: Array.from({ length: n }, () => ({}) as Item), more });
 
   it("the number shown, never more, naming the query", () => {
-    expect(announce("oil", { day: ok(0), principle: ok(2), fund: ok(1) })).toBe("3 results for “oil”.");
-    expect(announce("xle", { day: ok(0), principle: ok(0), fund: ok(1) })).toBe("1 result for “xle”.");
-    expect(announce("zzz", { day: ok(0), principle: ok(0), fund: ok(0) })).toBe("No results for “zzz”.");
+    expect(announce("oil", { day: ok(0), principle: ok(2), fund: ok(1), term: ok(0) })).toBe("3 results for “oil”.");
+    expect(announce("xle", { day: ok(0), principle: ok(0), fund: ok(1), term: ok(0) })).toBe("1 result for “xle”.");
+    expect(announce("zzz", { day: ok(0), principle: ok(0), fund: ok(0), term: ok(0) })).toBe("No results for “zzz”.");
   });
 
   it("when a kind is capped: the shown count, and the line with no number", () => {
-    expect(announce("2024", { day: ok(PER_KIND, true), principle: ok(0), fund: ok(0) }))
+    expect(announce("2024", { day: ok(PER_KIND, true), principle: ok(0), fund: ok(0), term: ok(0) }))
       .toBe(`${PER_KIND} results for “2024”. More match; add a word to narrow.`);
   });
 
   it("a kind that wasn't read is said, and “no results” is never claimed for it", () => {
-    expect(announce("oil", { day: ok(0), principle: { state: "unread" }, fund: ok(0) }))
+    expect(announce("oil", { day: ok(0), principle: { state: "unread" }, fund: ok(0), term: ok(0) }))
       .toBe("No results for “oil” in what could be searched. Principles couldn’t be searched.");
-    expect(announce("oil", { day: ok(1), principle: ok(0), fund: { state: "unread" } }))
+    expect(announce("oil", { day: ok(1), principle: ok(0), fund: { state: "unread" }, term: ok(0) }))
       .toBe("1 result for “oil”. Funds couldn’t be searched.");
+  });
+});
+
+describe("terms", () => {
+  const terms = termItems(glossaryEntries());
+
+  it("every glossary entry, in the glossary's order, each linking to its entry", () => {
+    expect(terms.map((t) => t.key)).toEqual(glossaryEntries().map((e) => e.id));
+    for (const t of terms) {
+      expect(t.kind).toBe("term");
+      expect(t.href).toBe(`/glossary#${t.key}`);
+      expect(t.title).toBe(GLOSSARY.get(t.key)!.name);
+      expect(t.context).toBe(GLOSSARY.get(t.key)!.short);
+    }
+  });
+
+  it("found by name and by another name a reader may know it by, not by its meaning", () => {
+    expect(find(terms, "robust").shown.map((t) => t.key)).toContain("robust-z");
+    const aliased = glossaryEntries().find((e) => (e.aliases ?? []).length > 0)!;
+    expect(find(terms, aliased.aliases![0]!).shown.map((t) => t.key)).toContain(aliased.id);
+    // "luck" is in the p-value's meaning, not its name: the meaning is not searched.
+    expect(GLOSSARY.get("p-value")!.short).toMatch(/luck/);
+    expect(find(terms, "luck").shown.map((t) => t.key)).not.toContain("p-value");
+  });
+
+  it("the hint says terms are searched by name", () => {
+    expect(HINT).toMatch(/terms by name/);
+    expect(KIND_ORDER).toEqual(["day", "principle", "fund", "term"]);
   });
 });
