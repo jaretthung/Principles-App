@@ -245,7 +245,7 @@ describe("the band with surprises", () => {
   it("the other rows are a name, a time and one line", () => {
     expect(text(rowHtml(html, "fomc-2026-02-25"))).toContain("Fed rate decision (FOMC) · 2:00 p.m. ET More hawkish than expected , as the news read the Fed’s tone");
     expect(text(rowHtml(html, "earnings-adi-2026-02-24"))).toContain("Beat Finnhub's estimate : EPS $2.10 ; guidance raised");
-    expect(text(rowHtml(html, "earnings-txn-2026-02-25"))).toContain("after the close, reacts next session EPS not out yet");
+    expect(text(rowHtml(html, "earnings-txn-2026-02-25"))).toContain("after the close, reacts next trading day EPS not out yet");
   });
 
   it("the track is drawing only; each series is said in one sentence", () => {

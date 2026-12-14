@@ -82,7 +82,7 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
       {ruleBlock}
       <p className="pc-sub">
         {items.length === 1 ? "The closest case" : `The ${items.length} closest cases`}, lined up on their own day from 5
-        sessions before to 20 after, with today’s path on the same axes:
+        trading days before to 20 after, with today’s path on the same axes:
       </p>
 
       <fieldset className="choice past-cases__units">
@@ -151,7 +151,7 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
         })}
         <figcaption className="pc-legend">
           <span id={summaryId} className="visually-hidden">
-            Chart: each past case’s path from 5 sessions before its day to 20 after, and today’s path from 5 sessions
+            Chart: each past case’s path from 5 trading days before its day to 20 after, and today’s path from 5 trading days
             before to today. The numbers are under each case below.
           </span>
           <span className="pc-key"><span className="pc-swatch pc-swatch--today" aria-hidden="true" />Today</span>
@@ -240,11 +240,11 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
           <dd data-testid="case-next">
             <ul className="pc-next">
               {outcomeLines(c).map(({ h, text }) => (
-                <li key={h}><span className="pc-next__h">{h} {h === 1 ? "session" : "sessions"} on:</span> <span className="num">{text}</span></li>
+                <li key={h}><span className="pc-next__h">{h} trading {h === 1 ? "day" : "days"} on:</span> <span className="num">{text}</span></li>
               ))}
             </ul>
             {outcomeWords(c)}
-            {!w.complete && <> Only {w.sessions_after} {w.sessions_after === 1 ? "session" : "sessions"} so far, so the line stops there.</>}
+            {!w.complete && <> Only {w.sessions_after} trading {w.sessions_after === 1 ? "day" : "days"} so far, so the line stops there.</>}
           </dd>
         </div>
         <div>
@@ -257,7 +257,7 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
       <details className="pc-numbers">
         <summary>The path in numbers<span className="visually-hidden">, {caseTitle(c)}</span></summary>
         <table>
-          <caption className="visually-hidden">{caseTitle(c)}: the path by session</caption>
+          <caption className="visually-hidden">{caseTitle(c)}: the path by trading day</caption>
           <thead>
             <tr>
               <th scope="col">Session</th>

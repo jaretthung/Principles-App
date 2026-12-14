@@ -414,13 +414,13 @@ function Edges({ pack }: { pack: DataPack }): Section {
   ));
 }
 
-/* ---------- 8. Next session ---------- */
+/* ---------- 8. Next trading day ---------- */
 
 function NextSession({ pack }: { pack: DataPack }): Section {
   const next = pack.events_next ?? [];
-  return section("next", "Scheduled for the next session", next.length ? `${num(next.length, 0)} scheduled` : "Nothing scheduled", (
+  return section("next", "Scheduled for the next trading day", next.length ? `${num(next.length, 0)} scheduled` : "Nothing scheduled", (
     <>
-      {next.length === 0 ? <Empty>Nothing scheduled in the data for the next session.</Empty> : (
+      {next.length === 0 ? <Empty>Nothing scheduled in the data for the next trading day.</Empty> : (
         <ul className="plain-list events">{next.map((e, i) => <EventItem key={i} e={e} withDate />)}</ul>
       )}
     </>

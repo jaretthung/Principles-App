@@ -86,6 +86,8 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
   }
 
   const errors = state.status === "invalid" ? state.errors : {};
+  // After a refusal the form is redrawn with what was chosen and typed (React resets a form after its action).
+  const typed = state.status === "invalid" || state.status === "refused" ? state.values ?? {} : {};
   const first = instruments[0]!;
   const defaultBench = target.benchmark ?? (first === "SPY" ? "" : "SPY");
   const directions = target.relativeOnly ? DIRECTION_TEXT.filter(([v]) => v === "over" || v === "under") : DIRECTION_TEXT;
@@ -125,7 +127,7 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
               <legend>About</legend>
               {instruments.map((t, i) => (
                 <label key={t} className="choice__item">
-                  <input type="radio" name="instrument" value={t} defaultChecked={i === 0} data-off-base={base && t !== base.instrument ? "" : undefined} /> {name(t)}
+                  <input type="radio" name="instrument" value={t} defaultChecked={typed.instrument ? t === typed.instrument : i === 0} data-off-base={base && t !== base.instrument ? "" : undefined} /> {name(t)}
                 </label>
               ))}
               {err("instrument")}
@@ -136,7 +138,7 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
             <legend>{instruments.length === 1 ? `${name(first)} from here` : "Direction"}</legend>
             {directions.map(([v, label]) => (
               <label key={v} className="choice__item">
-                <input type="radio" name="direction" value={v} data-off-base={base && (v === "over" || v === "under") ? "" : undefined} /> {label}
+                <input type="radio" name="direction" value={v} defaultChecked={typed.direction === v} data-off-base={base && (v === "over" || v === "under") ? "" : undefined} /> {label}
               </label>
             ))}
             {err("direction")}
@@ -146,7 +148,7 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
             <label htmlFor={`${id}-bench`}>Benchmark</label>
             <p className="field__hint" id={`${id}-bench-hint`}>Only for a call against a benchmark: the fund it beats or trails.</p>
             <input
-              id={`${id}-bench`} name="benchmark" type="text" defaultValue={defaultBench} list={`${id}-funds`}
+              id={`${id}-bench`} name="benchmark" type="text" defaultValue={typed.benchmark ?? defaultBench} list={`${id}-funds`}
               autoCapitalize="characters" spellCheck={false} maxLength={40}
               aria-invalid={errors.benchmark ? true : undefined} aria-describedby={described("benchmark", `${id}-bench-hint`)}
             />
@@ -158,7 +160,7 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
             <legend>Over the next</legend>
             {HORIZONS.map((h) => (
               <label key={h} className="choice__item">
-                <input type="radio" name="horizon" value={h} defaultChecked={h === DEFAULT_HORIZON} /> {h} trading {h === 1 ? "day" : "days"}
+                <input type="radio" name="horizon" value={h} defaultChecked={typed.horizon ? String(h) === typed.horizon : h === DEFAULT_HORIZON} /> {h} trading {h === 1 ? "day" : "days"}
               </label>
             ))}
             {err("horizon")}
@@ -168,7 +170,7 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
           <div className="field">
             <label htmlFor={`${id}-reason`}>Reason, in a line</label>
             <input
-              id={`${id}-reason`} name="reason" type="text" maxLength={REASON_MAX} required
+              id={`${id}-reason`} name="reason" type="text" maxLength={REASON_MAX} required defaultValue={typed.reason}
               aria-invalid={errors.reason ? true : undefined} aria-describedby={described("reason")}
             />
             {err("reason")}
@@ -178,10 +180,10 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
             <summary>Cause type <span className="field__hint">(optional)</span></summary>
             <fieldset className="choice" aria-describedby={described("cause_type")}>
               <legend className="visually-hidden">Cause type</legend>
-              <label className="choice__item"><input type="radio" name="cause_type" value="none" defaultChecked /> None</label>
+              <label className="choice__item"><input type="radio" name="cause_type" value="none" defaultChecked={!typed.cause_type || typed.cause_type === "none"} /> None</label>
               {CALL_CAUSE_TYPES.map((c) => (
                 <label key={c} className="choice__item">
-                  <input type="radio" name="cause_type" value={c} /> {causeTypeText(c)}
+                  <input type="radio" name="cause_type" value={c} defaultChecked={typed.cause_type === c} /> {causeTypeText(c)}
                 </label>
               ))}
               {err("cause_type")}

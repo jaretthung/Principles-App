@@ -2,6 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { holdScripts } from "./hold-scripts";
+import { accessToken, auth } from "./live-reads";
+
+// The stand-in this spec's server reads (playwright.config.ts: MOCK).
+const LIVE_MOCK = "http://127.0.0.1:54399";
 
 // "Your call" in live mode, against tests/e2e/mock-supabase.mjs: the call is
 // written through the Server Action with the reader's session, and the
@@ -27,15 +31,22 @@ test("a call is recorded, said back in words, and listed under Your calls", asyn
   const call = page.getByTestId("your-call");
   await expect(call.getByTestId("call-disabled")).toHaveCount(0);
 
-  // Nothing chosen: the form says what is missing, and nothing is sent.
+  // Nothing chosen: the form says what is missing in its own words, and nothing is sent.
   await call.getByRole("button", { name: "Record my call" }).click();
-  await expect(call.getByText("Choose up, down, over or under.")).toBeVisible();
+  await expect(call.getByText("Choose a direction.")).toBeVisible();
   await expect(call.getByText(/Write the reason in a line/)).toBeVisible();
+
+  // A refusal never clears what was chosen and typed.
+  await call.getByRole("radio", { name: "20 trading days" }).check();
+  await call.getByLabel("Reason, in a line").fill("Results beat and the sector is strong");
+  await call.getByRole("button", { name: "Record my call" }).click();
+  await expect(call.getByText("Choose a direction.")).toBeVisible();
+  await expect(call.getByText(/Write the reason in a line/)).toHaveCount(0);
+  await expect(call.getByLabel("Reason, in a line")).toHaveValue("Results beat and the sector is strong");
+  await expect(call.getByRole("radio", { name: "20 trading days" })).toBeChecked();
 
   await call.getByRole("radio", { name: "Beats a benchmark" }).check();
   await expect(call.getByLabel("Benchmark", { exact: true })).toHaveValue("SPY");
-  await call.getByRole("radio", { name: "20 trading days" }).check();
-  await call.getByLabel("Reason, in a line").fill("Results beat and the sector is strong");
   await call.getByRole("button", { name: "Record my call" }).click();
   await expect(call.getByTestId("call-status")).toContainText("Recorded: ACN to beat SPY over 20 trading days. It starts at the next market close.");
   await expectNoA11yViolations(page);
@@ -160,4 +171,23 @@ test("the pinned bar: Record your call takes the reader to the form, and while t
   await page.locator("#panel-title").focus();
   expect(await position()).toBe("sticky");
   expect(await callTop()).toBe(before);
+});
+
+test("with no calls yet, Your calls says how to make one and links to today's cards", async ({ page }) => {
+  await signIn(page, "/days/2024-10-11?card=size-acn");
+  // For this sign-in only, the stand-in answers no calls (tests/e2e/mock-supabase.mjs, /mock/calls-scenario).
+  const r = await page.request.post(`${LIVE_MOCK}/mock/calls-scenario?name=empty`, auth(await accessToken(page)));
+  expect(r.status()).toBe(204);
+
+  await page.goto("/calls");
+  const empty = page.getByTestId("calls-empty");
+  await expect(empty).toHaveText("No calls yet. Open a flagged card on any day and record your call before reading why. Start with today’s cards");
+  await expect(page.getByTestId("calls")).toHaveCount(0);
+  await expect(page.getByTestId("call-row")).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  const link = empty.getByRole("link", { name: "Start with today’s cards", exact: true });
+  await expect(link).toHaveAttribute("href", "/");
+  await link.click();
+  await expect(page).toHaveURL(/^http:\/\/localhost:\d+\/$/);
 });

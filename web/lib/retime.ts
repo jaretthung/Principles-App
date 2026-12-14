@@ -154,7 +154,7 @@ export function causeFitText(fit: CauseFit | null | undefined): string | null {
 }
 
 export const RETIMED_LABEL = "Timed later, from bars published after the brief";
-export const NEVER_SERVED_TEXT = "Intraday bars for this move were still not available two sessions later, so its timing could not be checked.";
+export const NEVER_SERVED_TEXT = "Intraday bars for this move were still not available two trading days later, so its timing could not be checked.";
 
 /**
  * A card the later run could still not time. The job writes this whenever the

@@ -89,7 +89,7 @@ export type RowState = "withheld" | "pending" | "reacted";
 export const rowState = (e: EventExplainer): RowState =>
   e.status !== "pass" ? "withheld" : e.state === "pending" ? "pending" : "reacted";
 
-export const PENDING_TEXT = "Reported after today’s close: it reacts at the next session, so there are no moves yet.";
+export const PENDING_TEXT = "Reported after today’s close: it reacts on the next trading day, so there are no moves yet.";
 export const USUALLY_SMALL_TEXT = "Markets rarely move much on this release.";
 /** Between the general rule and today's verdicts, when today is read against a proxy. */
 export const PROXY_TODAY_TEXT =
@@ -143,7 +143,7 @@ export function sharedText(e: EventExplainer, all: EventExplainer[]): string | n
     .map((id) => all.find((o) => o.id === id)?.name)
     .filter((n): n is string => typeof n === "string" && n.length > 0);
   if (names.length === 0) return null;
-  return `The same session also reacted to ${andList(names)}, so the moves cannot be put down to this event alone.`;
+  return `The same trading day also reacted to ${andList(names)}, so the moves cannot be put down to this event alone.`;
 }
 
 /** The URL that opens an event in the panel. */

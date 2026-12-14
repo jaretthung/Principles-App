@@ -41,6 +41,8 @@ const GOOD = {
   date: "2024-10-11", card: "size-acn",
   instrument: "acn", direction: "up", horizon: "5", reason: "  Results beat, guidance raised  ", cause_type: "none",
 };
+/** GOOD's own fields as a refusal sends them back: as posted, untrimmed, without the origin. */
+const TYPED = { instrument: "acn", direction: "up", horizon: "5", reason: "  Results beat, guidance raised  ", cause_type: "none" };
 
 function inserting(result: { data: { id: number } | null; error: { code?: string; message?: string } | null }) {
   const single = vi.fn(async () => result);
@@ -193,9 +195,9 @@ describe("the record-a-call action", () => {
   it("refuses when signed out, or signed in anonymously, before any insert", async () => {
     for (const [k, v] of Object.entries(LIVE)) vi.stubEnv(k, v);
     getClaims.mockResolvedValueOnce({ data: null, error: { message: "no session" } });
-    expect(await recordCall({ status: "idle" }, form(GOOD))).toEqual({ status: "refused", message: "Sign in to record a call." });
+    expect(await recordCall({ status: "idle" }, form(GOOD))).toEqual({ status: "refused", message: "Sign in to record a call.", values: TYPED });
     getClaims.mockResolvedValueOnce({ data: { claims: { sub: "u", is_anonymous: true } }, error: null });
-    expect(await recordCall({ status: "idle" }, form(GOOD))).toEqual({ status: "refused", message: "Sign in to record a call." });
+    expect(await recordCall({ status: "idle" }, form(GOOD))).toEqual({ status: "refused", message: "Sign in to record a call.", values: TYPED });
     expect(from).not.toHaveBeenCalled();
   });
 
@@ -213,7 +215,7 @@ describe("the record-a-call action", () => {
     getClaims.mockResolvedValue({ data: { claims: { sub: "u", is_anonymous: false } }, error: null });
     const call = (f: Record<string, string>) => recordCall({ status: "idle" }, form({ ...GOOD, ...f }));
     // A ticker the card never offered.
-    expect(await call({ instrument: "NVDA" })).toEqual({ status: "invalid", errors: { instrument: "This card takes a call on ACN only." } });
+    expect(await call({ instrument: "NVDA" })).toEqual({ status: "invalid", errors: { instrument: "This card takes a call on ACN only." }, values: { ...TYPED, instrument: "NVDA" } });
     // A pair takes only A against B.
     expect(await call({ card: "pair-spy-tlt", instrument: "SPY", direction: "up" })).toMatchObject({ status: "invalid", errors: { direction: expect.stringMatching(/only a call against TLT/) } });
     expect(await call({ card: "pair-spy-tlt", instrument: "SPY", direction: "over", benchmark: "QQQ" })).toMatchObject({ status: "invalid", errors: { benchmark: "This card’s benchmark is TLT." } });
@@ -236,7 +238,7 @@ describe("the record-a-call action", () => {
     for (const data of ["reader", "none"]) {
       rpc.mockResolvedValueOnce({ data, error: null });
       expect(await recordCall({ status: "idle" }, form(GOOD))).toEqual({
-        status: "refused", message: "Making calls is for the app’s owner. This account can read the days and cards, but not record calls.",
+        status: "refused", message: "Making calls is for the app’s owner. This account can read the days and cards, but not record calls.", values: TYPED,
       });
     }
     rpc.mockResolvedValueOnce({ data: null, error: { message: "function my_access() does not exist" } });
@@ -252,7 +254,7 @@ describe("the record-a-call action", () => {
     getClaims.mockResolvedValue({ data: { claims: { sub: "g", email: "guest@example.com", is_anonymous: false } }, error: null });
     rpc.mockResolvedValueOnce({ data: "reader", error: null });
     expect(await recordCall({ status: "idle" }, form(GOOD))).toEqual({
-      status: "refused", message: "Making calls is for the app’s owner. This account can read the days and cards, but not record calls.",
+      status: "refused", message: "Making calls is for the app’s owner. This account can read the days and cards, but not record calls.", values: TYPED,
     });
     expect(getBrief).not.toHaveBeenCalled();
     expect(from).not.toHaveBeenCalled();
@@ -306,5 +308,17 @@ describe("the running record", () => {
   });
   it("waits for ten scored calls before a rate", () => {
     expect(MIN_SCORED).toBe(10);
+  });
+});
+
+describe("what was typed comes back with a refusal", () => {
+  it("keeps each of the form's own fields as posted, capped to what its input allows, and nothing else", async () => {
+    const { typedValues, REASON_MAX } = await import("../../lib/calls");
+    const f = new FormData();
+    f.set("instrument", "ACN"); f.set("horizon", "20"); f.set("reason", "x".repeat(REASON_MAX + 50)); f.set("date", "2024-10-11"); f.set("card", "size-acn");
+    const v = typedValues(f);
+    expect(Object.keys(v).sort()).toEqual(["horizon", "instrument", "reason"]);
+    expect(v.reason).toHaveLength(REASON_MAX);
+    expect(v.horizon).toBe("20");
   });
 });

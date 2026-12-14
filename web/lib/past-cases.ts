@@ -104,9 +104,9 @@ export function outcomeLines(c: PastCase): { h: number; text: string }[] {
 
 export function outcomeWords(c: PastCase): string {
   if (c.outcome.pending) return "What came next is not known yet: the case is too recent.";
-  if (c.outcome.follow) return "Over the next 5 sessions it kept going the same way.";
-  if (c.outcome.give_back) return "Over the next 5 sessions it gave the move back.";
-  return "Over the next 5 sessions it neither kept going nor gave the move back.";
+  if (c.outcome.follow) return "Over the next 5 trading days it kept going the same way.";
+  if (c.outcome.give_back) return "Over the next 5 trading days it gave the move back.";
+  return "Over the next 5 trading days it neither kept going nor gave the move back.";
 }
 
 /**

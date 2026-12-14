@@ -84,7 +84,7 @@ describe("events today: words", () => {
     expect(rowState(item("new-survey"))).toBe("withheld");
     expect(rowState(item("earnings-txn"))).toBe("pending");
     expect(rowState(item("cpi"))).toBe("reacted");
-    expect(sharedText(item("fomc"), section.items)).toMatch(/^The same session also reacted to Consumer prices \(CPI\), January 2026, .* so the moves cannot be put down to this event alone\.$/);
+    expect(sharedText(item("fomc"), section.items)).toMatch(/^The same trading day also reacted to Consumer prices \(CPI\), January 2026, .* so the moves cannot be put down to this event alone\.$/);
   });
 });
 
@@ -99,9 +99,9 @@ describe("events today: the band", () => {
     // The compact band (the planner, 2026-12-03): the estimate's value is in the panel, not on the row.
     expect(t).toContain("Beat Finnhub's estimate : EPS $2.10");
     expect(t).not.toContain("Finnhub's EPS estimate $1.95");
-    expect(t).toContain("Texas Instruments (TXN) quarterly results, Q4 2025 · after the close, reacts next session EPS not out yet");
+    expect(t).toContain("Texas Instruments (TXN) quarterly results, Q4 2025 · after the close, reacts next trading day EPS not out yet");
     expect(t).toContain("1 more company result today, not listed.");
-    expect(t).toContain("after the close, reacts next session");
+    expect(t).toContain("after the close, reacts next trading day");
     expect(t).toContain("Not shown: no glossary entry for this event.");
     expect(html).toContain(`href="/days/${date}?event=cpi-${date}"`);
   });
@@ -152,7 +152,7 @@ describe("events today: the panel", () => {
   it("earnings: EPS against Finnhub's estimate, named and linked; the run-up before; pending has no moves", () => {
     const t = text(render(item("earnings-adi")));
     expect(t).toContain("EPS $2.10 Finnhub's EPS estimate $1.95 ( Finnhub earnings calendar )");
-    expect(t).toContain("Over the 20 sessions before it, the stock moved");
+    expect(t).toContain("Over the 20 trading days before it, the stock moved");
     const p = render(item("earnings-txn"));
     expect(text(p)).toContain("EPS not out yet");
     expect(p).toContain('data-testid="event-pending"');

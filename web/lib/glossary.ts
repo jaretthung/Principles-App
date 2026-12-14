@@ -188,7 +188,7 @@ const ENTRIES: readonly GlossaryEntry[] = [
   },
   {
     id: "window", name: "Window", on: ["industries"],
-    short: "The run of most recent sessions a figure is fitted over; each new session joins it and the oldest drops out.",
+    short: "The run of most recent trading days a figure is fitted over; each new trading day joins it and the oldest drops out.",
     read: "A shorter window follows recent days closely; a longer one is steadier. Each table says which window it uses.",
   },
   {

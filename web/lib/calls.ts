@@ -48,10 +48,13 @@ export interface CallRow {
 
 export type CallErrors = Partial<Record<FormField, string>>;
 
+/** What the reader chose and typed, as posted: sent back with a refusal so the form shows it again, never cleared. */
+export type CallValues = Partial<Record<"instrument" | "direction" | "benchmark" | "horizon" | "reason" | "cause_type", string>>;
+
 export type CallState =
   | { status: "idle" }
-  | { status: "invalid"; errors: CallErrors }
-  | { status: "refused"; message: string; detail?: string }
+  | { status: "invalid"; errors: CallErrors; values?: CallValues }
+  | { status: "refused"; message: string; detail?: string; values?: CallValues }
   | { status: "saved"; id: number | null; row: CallRow };
 
 export const IDLE: CallState = { status: "idle" };
@@ -132,6 +135,16 @@ export function callOrigin(form: FormData): { date: string; cardId: string } | n
   return /^\d{4}-\d{2}-\d{2}$/.test(date) && card.length > 0 && card.length <= 200 ? { date, cardId: card } : null;
 }
 
+/** The form's own fields as posted, each capped at what its input allows, for the form to show again. */
+export function typedValues(form: FormData): CallValues {
+  const out: CallValues = {};
+  for (const k of ["instrument", "direction", "benchmark", "horizon", "reason", "cause_type"] as const) {
+    const v = form.get(k);
+    if (typeof v === "string") out[k] = v.slice(0, k === "reason" ? REASON_MAX : 40);
+  }
+  return out;
+}
+
 /** Checks the form; only the granted columns come out. */
 export function parseCall(form: FormData): { ok: true; row: CallRow } | { ok: false; errors: CallErrors } {
   const errors: CallErrors = {};
@@ -140,7 +153,7 @@ export function parseCall(form: FormData): { ok: true; row: CallRow } | { ok: fa
 
   const d = text(form, "direction");
   const direction = (DIRECTIONS as readonly string[]).includes(d) ? (d as Direction) : null;
-  if (!direction) errors.direction = "Choose up, down, over or under.";
+  if (!direction) errors.direction = "Choose a direction.";
 
   let benchmark: string | null = null;
   if (direction && RELATIVE.includes(direction)) {

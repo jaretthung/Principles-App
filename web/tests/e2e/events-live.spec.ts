@@ -43,7 +43,7 @@ test("the band lists each event with what came out, above the flags, and the sec
   await expect(band.getByTestId("event-row")).toHaveCount(7);
   await expect(band.locator(`[data-event="${CPI}"]`)).toContainText("Above the stand-in: Core CPI, m/m: 0.39%");
   await expect(band.locator('[data-state="withheld"]')).toContainText("Not shown: no glossary entry for this event.");
-  await expect(band.locator('[data-state="pending"]')).toContainText("reacts next session");
+  await expect(band.locator('[data-state="pending"]')).toContainText("reacts next trading day");
   await expect(band.getByTestId("more-earnings")).toHaveText("1 more company result today, not listed.");
   // The band sits before the flags, and the nav links to it.
   const [bandTop, flagsTop] = await Promise.all([

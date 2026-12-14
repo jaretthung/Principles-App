@@ -106,7 +106,7 @@ test("every other row is a name, a time and one line; guidance stays on the row"
   await expect(page.locator(row("fomc"))).toHaveText("Fed rate decision (FOMC) · 2:00 p.m. ETMore hawkish than expected, as the news read the Fed’s tone");
   await expect(page.locator('[data-event="earnings-adi-2026-02-24"]')).toContainText("Beat Finnhub's estimate: EPS $2.10; guidance raised");
   await expect(page.locator('[data-event="earnings-adi-2026-02-24"]')).not.toContainText("$1.95");
-  await expect(page.locator(row("earnings-txn"))).toContainText("after the close, reacts next session");
+  await expect(page.locator(row("earnings-txn"))).toContainText("after the close, reacts next trading day");
 });
 
 test("the panel keeps what left the row: previous and its revision, and the estimate's value", async ({ page }) => {
