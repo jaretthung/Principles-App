@@ -93,6 +93,42 @@ describe("the tutor isn't set up yet: a missing table or function, by its code a
     expect(await readTutorView(db(ok([thread]), no(error)).client, {}, noBrief)).toBeNull();
   });
 
+  it("a not-set-up read is logged once on the server, with its code and the read's name only; an ordinary failure isn't", async () => {
+    const lines: string[] = [];
+    const log = (l: string) => lines.push(l);
+    // Both first reads fail: the page stops at the first, so one line.
+    const both = db(no(TABLE_GONE[1]), no(FUNCTION_GONE[0]));
+    expect(await readTutorView(both.client, {}, { ...noBrief, log })).toBe(NOT_SET_UP);
+    expect(lines).toHaveLength(1);
+    expect(["tutor not set up: 42P01 on chat_threads.list", "tutor not set up: PGRST202 on chat_open_quiz"]).toContain(lines[0]);
+    lines.length = 0;
+    await readTutorView(db(ok([thread]), no(FUNCTION_GONE[1])).client, {}, { ...noBrief, log });
+    expect(lines).toEqual(["tutor not set up: 42883 on chat_open_quiz"]);
+    lines.length = 0;
+    await readMemories({ selectMemories: () => Promise.resolve(no(TABLE_GONE[0])) }, log);
+    expect(lines).toEqual(["tutor not set up: PGRST205 on chat_memories.select"]);
+    // Nothing from the database but the code: no message text.
+    lines.length = 0;
+    for (const e of OTHER) {
+      expect(await readTutorView(db(no(e), QUIZ_CLOSED).client, {}, { ...noBrief, log })).toBeNull();
+      expect(await readMemories({ selectMemories: () => Promise.resolve(no(e)) }, log)).toBeNull();
+    }
+    expect(lines).toEqual([]);
+  });
+
+  it("the error carries only a NOT_THERE code, never another code or the database's words", async () => {
+    for (const e of [...TABLE_GONE, ...FUNCTION_GONE]) {
+      const err = await tutorDb({ rpc: async () => no(e) }).limits().catch((x: unknown) => x);
+      expect(err).toMatchObject({ notThereCode: e.code, notSetUp: true });
+      expect((err as Error).message).toBe(`tutor db: chat_limits isn't there (${e.code})`);
+    }
+    for (const e of OTHER) {
+      const err = await tutorDb({ rpc: async () => no(e) }).limits().catch((x: unknown) => x);
+      expect(err).toMatchObject({ notThereCode: null, notSetUp: false });
+      expect((err as Error).message).toBe("tutor db: chat_limits failed");
+    }
+  });
+
   it("/tutor/memory reads NOT_SET_UP for the four codes, null for any other failure, and the rows when there are some", async () => {
     const mem = (r: { data: unknown; error: unknown } | Error) => ({
       selectMemories: () => (r instanceof Error ? Promise.reject(r) : Promise.resolve(r)),

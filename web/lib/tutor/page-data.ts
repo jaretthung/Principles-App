@@ -61,21 +61,33 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const NOT_SET_UP = "not_set_up" as const;
 export const NOT_SET_UP_LINE = "The tutor isn’t set up yet.";
 
+/**
+ * Says on the server which read found nothing there, once per page view (the page stops at the first failed read).
+ * After 1700 is applied, PGRST202 or 42883 can also mean an argument's name or type drifted between the app and the
+ * SQL: the page says "isn't set up yet", which is safe, and this line names the cause in the deployment's logs. The
+ * code and the read's name only: never a user, a database message or anything from a conversation.
+ */
+export function logNotSetUp(e: TutorDbError, log: (line: string) => void = console.warn): void {
+  log(`tutor not set up: ${e.notThereCode} on ${e.fn}`);
+}
+
 /** What a failed read means for the page: not set up, or couldn't read. Anything that isn't a TutorDbError throws. */
-function failed(e: unknown): typeof NOT_SET_UP | null {
-  if (e instanceof TutorDbError) return e.notSetUp ? NOT_SET_UP : null;
-  throw e;
+function failed(e: unknown, log?: (line: string) => void): typeof NOT_SET_UP | null {
+  if (!(e instanceof TutorDbError)) throw e;
+  if (!e.notSetUp) return null;
+  logNotSetUp(e, log);
+  return NOT_SET_UP;
 }
 
 /**
  * What /tutor/memory reads: the owner's active memories, NOT_SET_UP, or null when the app couldn't read them. As the
  * page always has, any other failure is null too.
  */
-export async function readMemories(db: MemoryClient): Promise<MemoryRow[] | typeof NOT_SET_UP | null> {
+export async function readMemories(db: MemoryClient, log?: (line: string) => void): Promise<MemoryRow[] | typeof NOT_SET_UP | null> {
   try {
     return await activeMemories(db, null);
   } catch (e) {
-    return e instanceof TutorDbError && e.notSetUp ? NOT_SET_UP : null;
+    return e instanceof TutorDbError ? failed(e, log) : null;
   }
 }
 
@@ -93,7 +105,7 @@ async function stillGradable(q: QuizRead, brief: (date: string) => Promise<Brief
 export async function readTutorView(
   db: RpcClient & TableClient & QuizClient & MemoryStatusClient,
   ask: { thread?: string | null; day?: string | null },
-  deps: { brief: (date: string) => Promise<Brief | null> },
+  deps: { brief: (date: string) => Promise<Brief | null>; log?: (line: string) => void },
 ): Promise<TutorView | typeof NOT_SET_UP | null> {
   try {
     const [list, quiz] = await Promise.all([listThreads(db), openQuiz(db)]);
@@ -144,6 +156,6 @@ export async function readTutorView(
     const day = current === null && ask.day && isRealDate(ask.day) ? ask.day : null;
     return { threads, current, missing, day, quizThread, quiz: quizShown };
   } catch (e) {
-    return failed(e);
+    return failed(e, deps.log);
   }
 }

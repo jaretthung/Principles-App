@@ -14,14 +14,17 @@ export interface RpcClient {
 }
 
 export class TutorDbError extends Error {
+  /** The table or function isn't there: migration 1700 isn't applied yet, or a name drifted (NOT_THERE). */
+  readonly notSetUp: boolean;
   constructor(
     readonly fn: string,
     readonly cause_: "transport" | "shape",
-    /** The table or function isn't there: migration 1700 isn't applied yet (NOT_THERE). */
-    readonly notSetUp = false,
+    /** The NOT_THERE code the read was answered with, and nothing else from the database; null for any other failure. */
+    readonly notThereCode: string | null = null,
   ) {
-    super(`tutor db: ${fn} ${cause_ === "transport" ? (notSetUp ? "isn't there" : "failed") : "returned an unexpected shape"}`);
+    super(`tutor db: ${fn} ${cause_ === "transport" ? (notThereCode ? `isn't there (${notThereCode})` : "failed") : "returned an unexpected shape"}`);
     this.name = "TutorDbError";
+    this.notSetUp = notThereCode !== null;
   }
 }
 
@@ -35,8 +38,11 @@ export class TutorDbError extends Error {
  * failed read, as before.
  */
 const NOT_THERE: ReadonlySet<unknown> = new Set(["PGRST205", "42P01", "PGRST202", "42883"]);
-const notThere = (error: unknown): boolean =>
-  typeof error === "object" && error !== null && NOT_THERE.has((error as { code?: unknown }).code);
+/** The error's code when it is one of NOT_THERE (so only one of those four strings ever leaves here), else null. */
+const notThere = (error: unknown): string | null => {
+  const code = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
+  return typeof code === "string" && NOT_THERE.has(code) ? code : null;
+};
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 const usd = z.number().finite();
