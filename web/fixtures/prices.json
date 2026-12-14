@@ -1,0 +1,38 @@
+{
+ "note": "Written by mca.chat_fixtures from analyst/src/mca/brief/cost.py; do not edit by hand.",
+ "prices_read": "2026-11-29",
+ "per_million_tokens": {
+  "claude-opus-5-5": {
+   "input": 4.0,
+   "output": 20.0,
+   "cache_read": 0.2
+  },
+  "claude-sonnet-5-5": {
+   "input": 2.0,
+   "output": 10.0,
+   "cache_read": 0.1
+  },
+  "claude-haiku-5-5": {
+   "input": 0.1,
+   "output": 0.5,
+   "cache_read": 0.01
+  }
+ },
+ "cache_write_x": 1.25,
+ "web_search_per_1000": 10.0,
+ "month_guard_usd": 90.0,
+ "chat": {
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 8000,
+  "max_input_tokens": 150000,
+  "max_rounds": 6,
+  "call_max_usd": 0.5,
+  "day_usd": 2.0,
+  "month_usd": 20.0,
+  "quiz_busy_seconds": 90,
+  "day_zone": "America/New_York",
+  "month_zone": "UTC",
+  "estimate": "input tokens x cache_write_x x input price + max_tokens x output price, per million",
+  "request_high_at_max_input_usd": 0.455
+ }
+}

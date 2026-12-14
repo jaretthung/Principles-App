@@ -43,6 +43,24 @@ CACHE_WRITE = 1.25           # x input, 5-minute entries
 BATCH = 0.5                  # x token prices on the Message Batches API
 DAILY_CAP_USD = 6.00   # the owner, 2026-11-30: an 8-card day must never fall back to the template for cost
 MONTHLY_GUARD_USD = 90.00
+# The owner's chat (migration 20261210001700). chat_constants() there holds the same numbers, and
+# web/fixtures/prices.json carries them to the page; tests pin all three equal (mca.chat_fixtures).
+CHAT_MODEL = "claude-sonnet-5-5"   # the chat and grade calls; a settle on any other model is refused
+CHAT_MAX_TOKENS = 8000             # max_tokens of every chat request
+CHAT_MAX_INPUT_TOKENS = 150_000    # no request above this many input tokens (the route stops it first)
+CHAT_MAX_ROUNDS = 6                # requests a turn
+CHAT_CALL_MAX_USD = 0.50           # the dearest request: chat_request_high(CHAT_MAX_INPUT_TOKENS) = $0.455
+CHAT_DAY_USD = 2.00                # a New York day
+CHAT_MONTH_USD = 20.00             # a UTC month, inside MONTHLY_GUARD_USD
+CHAT_QUIZ_BUSY_SECONDS = 90        # quiz_ask waits this long for an open chat request
+CHAT_ADVISORY_KEY = 1700           # the advisory lock chat reservations take (guard-lock: the jobs, later)
+
+
+def chat_request_high(input_tokens: int, max_tokens: int = CHAT_MAX_TOKENS, model: str = CHAT_MODEL) -> float:
+    """A chat request's upper bound, as the route estimates it for chat_reserve: every input token priced as a
+    cache write, and max_tokens of output."""
+    p = PRICES[model]
+    return input_tokens * CACHE_WRITE * p["input"] / 1e6 + max_tokens * p["output"] / 1e6
 TOOL_SYSTEM_TOKENS = 286     # added by the API when a request carries tools (both candidates)
 TRADING_DAYS = {"month": 21, "year": 252}
 

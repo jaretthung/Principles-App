@@ -1,0 +1,217 @@
+{
+ "note": "Written by mca.chat_fixtures. chat_remember's rule: the span and the message are normalised (curly quotes straight; each run of space, tab, newline, carriage return, form feed or vertical tab one space; ends trimmed; case kept; no Unicode normalisation); the span must occur in the message with no letter or digit directly before or after it where its own first or last character is a letter or digit; and it must be 12 to 300 characters to be remembered. A letter or digit is Unicode general category L* or Nd, as ICU decides it (chat_is_word), not a language's isalnum: '½', '²' and 'Ⅻ' are neither. The stored text is the normalised span. It proves the words are the owner's, not the meaning.",
+ "min_chars": 12,
+ "max_chars": 300,
+ "cases": [
+  {
+   "name": "plain span",
+   "message": "I think the Fed holds rates in March.",
+   "span": "the Fed holds rates in March",
+   "norm_message": "I think the Fed holds rates in March.",
+   "norm_span": "the Fed holds rates in March",
+   "span_ok": true,
+   "remember_ok": true,
+   "stored": "the Fed holds rates in March"
+  },
+  {
+   "name": "the whole message",
+   "message": "Rates stay high all year.",
+   "span": "Rates stay high all year.",
+   "norm_message": "Rates stay high all year.",
+   "norm_span": "Rates stay high all year.",
+   "span_ok": true,
+   "remember_ok": true,
+   "stored": "Rates stay high all year."
+  },
+  {
+   "name": "curly quotes in the message",
+   "message": "I’d say “soft landing” is the base case.",
+   "span": "I'd say \"soft landing\" is the base case",
+   "norm_message": "I'd say \"soft landing\" is the base case.",
+   "norm_span": "I'd say \"soft landing\" is the base case",
+   "span_ok": true,
+   "remember_ok": true,
+   "stored": "I'd say \"soft landing\" is the base case"
+  },
+  {
+   "name": "curly quotes in the span",
+   "message": "I'd say \"soft landing\" is the base case.",
+   "span": "I’d say “soft landing” is",
+   "norm_message": "I'd say \"soft landing\" is the base case.",
+   "norm_span": "I'd say \"soft landing\" is",
+   "span_ok": true,
+   "remember_ok": true,
+   "stored": "I'd say \"soft landing\" is"
+  },
+  {
+   "name": "whitespace runs collapse",
+   "message": "Oil   falls\tif\nsupply  rises.",
+   "span": "Oil falls if supply rises",
+   "norm_message": "Oil falls if supply rises.",
+   "norm_span": "Oil falls if supply rises",
+   "span_ok": true,
+   "remember_ok": true,
+   "stored": "Oil falls if supply rises"
+  },
+  {
+   "name": "ends trimmed",
+   "message": "Gold rises when real yields fall.",
+   "span": "  Gold rises when real yields fall.\n",
+   "norm_message": "Gold rises when real yields fall.",
+   "norm_span": "Gold rises when real yields fall.",
+   "span_ok": true,
+   "remember_ok": true,
+   "stored": "Gold rises when real yields fall."
+  },
+  {
+   "name": "empty span",
+   "message": "Gold rises when real yields fall.",
+   "span": "",
+   "norm_message": "Gold rises when real yields fall.",
+   "norm_span": "",
+   "span_ok": false,
+   "remember_ok": false,
+   "stored": null
+  },
+  {
+   "name": "only whitespace",
+   "message": "Gold rises when real yields fall.",
+   "span": " \t\n ",
+   "norm_message": "Gold rises when real yields fall.",
+   "norm_span": "",
+   "span_ok": false,
+   "remember_ok": false,
+   "stored": null
+  },
+  {
+   "name": "starts mid-word",
+   "message": "Gold rises when real yields fall.",
+   "span": "old rises when real",
+   "norm_message": "Gold rises when real yields fall.",
+   "norm_span": "old rises when real",
+   "span_ok": false,
+   "remember_ok": false,
+   "stored": null
+  },
+  {
+   "name": "ends mid-word",
+   "message": "Gold rises when real yields fall.",
+   "span": "Gold rises when real yie",
+   "norm_message": "Gold rises when real yields fall.",
+   "norm_span": "Gold rises when real yie",
+   "span_ok": false,
+   "remember_ok": false,
+   "stored": null
+  },
+  {
+   "name": "case differs",
+   "message": "Gold rises when real yields fall.",
+   "span": "gold rises when real yields",
+   "norm_message": "Gold rises when real yields fall.",
+   "norm_span": "gold rises when real yields",
+   "span_ok": false,
+   "remember_ok": false,
+   "stored": null
+  },
+  {
+   "name": "not in the message",
+   "message": "Gold rises when real yields fall.",
+   "span": "Silver rises when yields fall",
+   "norm_message": "Gold rises when real yields fall.",
+   "norm_span": "Silver rises when yields fall",
+   "span_ok": false,
+   "remember_ok": false,
+   "stored": null
+  },
+  {
+   "name": "starts on punctuation",
+   "message": "My view: (banks lead the rally).",
+   "span": "(banks lead the rally).",
+   "norm_message": "My view: (banks lead the rally).",
+   "norm_span": "(banks lead the rally).",
+   "span_ok": true,
+   "remember_ok": true,
+   "stored": "(banks lead the rally)."
+  },
+  {
+   "name": "second occurrence on a boundary",
+   "message": "unrates rise again; rates rise again",
+   "span": "rates rise again",
+   "norm_message": "unrates rise again; rates rise again",
+   "norm_span": "rates rise again",
+   "span_ok": true,
+   "remember_ok": true,
+   "stored": "rates rise again"
+  },
+  {
+   "name": "only a mid-word occurrence",
+   "message": "the surates rise fast",
+   "span": "rates rise fast",
+   "norm_message": "the surates rise fast",
+   "norm_span": "rates rise fast",
+   "span_ok": false,
+   "remember_ok": false,
+   "stored": null
+  },
+  {
+   "name": "a letter with an accent is a letter",
+   "message": "Her résumé matters here most.",
+   "span": "sumé matters here most",
+   "norm_message": "Her résumé matters here most.",
+   "norm_span": "sumé matters here most",
+   "span_ok": false,
+   "remember_ok": false,
+   "stored": null
+  },
+  {
+   "name": "a fraction is not a letter or digit",
+   "message": "Growth came in at 3½ percent this year.",
+   "span": "½ percent this year",
+   "norm_message": "Growth came in at 3½ percent this year.",
+   "norm_span": "½ percent this year",
+   "span_ok": true,
+   "remember_ok": true,
+   "stored": "½ percent this year"
+  },
+  {
+   "name": "a superscript is not a digit",
+   "message": "The area grew to 40m² last quarter.",
+   "span": "² last quarter",
+   "norm_message": "The area grew to 40m² last quarter.",
+   "norm_span": "² last quarter",
+   "span_ok": true,
+   "remember_ok": true,
+   "stored": "² last quarter"
+  },
+  {
+   "name": "a roman numeral is not a letter",
+   "message": "ChapterⅫ covers the bond market.",
+   "span": "Ⅻ covers the bond market",
+   "norm_message": "ChapterⅫ covers the bond market.",
+   "norm_span": "Ⅻ covers the bond market",
+   "span_ok": true,
+   "remember_ok": true,
+   "stored": "Ⅻ covers the bond market"
+  },
+  {
+   "name": "words, not meaning (the README's limit)",
+   "message": "I don't think rates will rise this year.",
+   "span": "rates will rise this year",
+   "norm_message": "I don't think rates will rise this year.",
+   "norm_span": "rates will rise this year",
+   "span_ok": true,
+   "remember_ok": true,
+   "stored": "rates will rise this year"
+  },
+  {
+   "name": "too short to remember",
+   "message": "Rates rise.",
+   "span": "Rates rise.",
+   "norm_message": "Rates rise.",
+   "norm_span": "Rates rise.",
+   "span_ok": true,
+   "remember_ok": false,
+   "stored": null
+  }
+ ]
+}

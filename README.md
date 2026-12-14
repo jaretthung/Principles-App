@@ -124,6 +124,80 @@ check results are stored without their detail.
   session keeps its label, so the old value (measured from the old time) is
   kept; `event_reactions` stores no event time to tell the two apart.
 
+## The owner's chat and quiz
+
+The page's tutor (migration 20261210001700, applied by the owner) is the
+owner's alone: readers, guests and anon see none of it. The browser writes
+through the migration's functions, which refuse any other caller.
+
+- **Limits.** At most $0.50 per request, $2.00 per New York day and $20.00
+  per UTC month, all inside the shared $90 monthly guard, which
+  `chat_reserve` counts across every writer (the nightly brief, research,
+  the morning edition and chat). The numbers live in `chat_constants()`,
+  `analyst/src/mca/brief/cost.py` and `web/fixtures/prices.json`; tests hold
+  the three equal. A refusal names the cap and when it resets. Until the
+  next unit (P2) lands, the nightly's Python guard does not count chat
+  spend, so the nightly can pass the $90 guard by the month's chat spend so
+  far: at most $20.00.
+- **The settle contract.** Before every model request the route reserves
+  the request's upper bound (input tokens × 1.25 × the input price, plus
+  max_tokens × the output price) with `chat_reserve`. A larger estimate is
+  refused, never clamped. It calls `chat_settle` in only two cases:
+  - at message_stop, with the final usage;
+  - with `p_opened = false` when no stream opened, which releases the
+    reservation at $0.
+
+  A stream that opened and never finished gets no call. Its reservation
+  stays open at its estimate, because it may have been billed. Stopping on
+  the page never aborts the upstream request.
+- **What a memory proves.** A view or profile memory must be a span of the
+  owner's own typed words (normalised: curly quotes straight, runs of
+  whitespace one space, ends trimmed). That proves the words are the
+  owner's, not that they mean what the memory says: "rates will rise" is a
+  span of "I don't think rates will rise". So the page shows each new
+  memory with an Undo that retires it. A lesson is copied from a grade the
+  figure check passed and that holds no link, domain or markup. A grade
+  whose lesson fails that check is still stored, without the lesson.
+- **A grade.** Five marks, each 0 to 2, and each mark's reason of at most
+  140 characters, under the lesson's check. A reason that fails it is
+  dropped, never the grade. An item with no stored cause to mark against (a
+  day with none stored, and every view) is asked reasoning-only. Its grade
+  stores mechanism and direction as null, meaning "not graded", never 0.
+- **Archived threads.** An archived thread takes no new message and no new
+  request. Archiving is one-way. A quiz's thread is archived only once its
+  quiz is skipped or graded, and a quiz can always be skipped.
+- **Letters and digits, whatever the locale.** The span check's word
+  boundaries and the lesson check use the ICU collation `und-x-icu`, not the
+  database's LC_CTYPE: a letter or digit is Unicode category L* or Nd, so 'é'
+  is one and '½' is not. Before applying, run
+  `select 'é' collate "und-x-icu" ~ '[[:alnum:]]';` (it must say true) and,
+  for the record, `select datctype from pg_database where datname =
+  current_database();`. Without ICU the migration fails as it is applied.
+- **Deleting by hand** (as the table owner; nothing here is deleted from the
+  browser):
+  - A thread: `delete from chat_threads where id = ...`. Its messages go
+    with it. Memories taken from them stay, with their source set to null.
+  - A quiz: delete its rows in order. First any lesson memory kept from its
+    grade, then the grade, then the answer, then the item. Only then can its
+    thread be deleted.
+  - Memories: newest first, since a memory that another supersedes cannot go
+    before its successor.
+  - `chat_usage` rows are never deleted.
+- **Closing a reservation left open** (a request died mid-stream): it counts
+  at its estimate until closed. Insert one row naming it, with `user_id` and
+  the reservation's `id`. Make it 'settled' with what the provider's console
+  shows was billed (with model, the four token counts and round), or
+  'released' at cost 0 only when nothing was billed. Never update or delete
+  a row. During an API incident, held requests add up: four held 5xx
+  requests use $1.82 of the $2.00 day, and the owner can close them by hand.
+- **Known limit (guard-lock).** Chat reservations serialise on one advisory
+  lock, but the nightly and morning jobs check the guard in Python without
+  it. A chat reservation and a job's reservation in the same moment can pass
+  the $90 guard by at most one chat estimate ($0.50) plus one high estimate
+  of the other run ($1.50 morning, $6.00 nightly). That bound holds only
+  after P2, when the jobs count chat spend; until then the limit above
+  applies. A later unit makes the jobs take the lock too.
+
 ## Next: Phase 2
 
 Claude writes the cards from the data pack (`briefs.data_pack`) using web

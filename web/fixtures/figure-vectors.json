@@ -1,0 +1,180 @@
+{
+ "note": "Written by mca.chat_fixtures from analyst/src/mca/morning/numbers.py. Each token is [sign, digits as written, class] or [\"date\", month, day]; a bare year 1990-2100 is no token; a clock time is refused (clock_times). unmatched: the sentence's tokens no passage holds, exactly.",
+ "tokens": [
+  {
+   "text": "The S&P 500 fell 1.2% on Tuesday.",
+   "tokens": [
+    [
+     "",
+     "500",
+     ""
+    ],
+    [
+     "",
+     "1.2",
+     "%"
+    ]
+   ],
+   "clock_times": []
+  },
+  {
+   "text": "Yields rose 12 bp to 4.35%.",
+   "tokens": [
+    [
+     "",
+     "12",
+     "bp"
+    ],
+    [
+     "",
+     "4.35",
+     "%"
+    ]
+   ],
+   "clock_times": []
+  },
+  {
+   "text": "Payrolls grew by 166 thousand in November.",
+   "tokens": [
+    [
+     "",
+     "166",
+     "thousand"
+    ]
+   ],
+   "clock_times": []
+  },
+  {
+   "text": "Apple's buyback is $3.2 billion.",
+   "tokens": [
+    [
+     "",
+     "3.2",
+     "$billion"
+    ]
+   ],
+   "clock_times": []
+  },
+  {
+   "text": "The index fell −0.4% after the 8:30 a.m. release.",
+   "tokens": [
+    [
+     "-",
+     "0.4",
+     "%"
+    ]
+   ],
+   "clock_times": [
+    "8:30 a.m."
+   ]
+  },
+  {
+   "text": "Brent fell 2.87 percent, its lowest since December 3, 2024.",
+   "tokens": [
+    [
+     "date",
+     12,
+     3
+    ],
+    [
+     "",
+     "2.87",
+     "%"
+    ]
+   ],
+   "clock_times": []
+  },
+  {
+   "text": "Volume was 1,000,000 shares, against 2.9 million on average.",
+   "tokens": [
+    [
+     "",
+     "1000000",
+     ""
+    ],
+    [
+     "",
+     "2.9",
+     "million"
+    ]
+   ],
+   "clock_times": []
+  },
+  {
+   "text": "The 2026 outlook is for 3 cuts.",
+   "tokens": [
+    [
+     "",
+     "3",
+     ""
+    ]
+   ],
+   "clock_times": []
+  },
+  {
+   "text": "Spreads widened 15 basis points to 310 bps.",
+   "tokens": [
+    [
+     "",
+     "15",
+     "bp"
+    ],
+    [
+     "",
+     "310",
+     "bp"
+    ]
+   ],
+   "clock_times": []
+  }
+ ],
+ "unmatched": [
+  {
+   "sentence": "The S&P 500 fell 1.2%.",
+   "passages": [
+    "S&P 500 index: 1.2% lower on the day"
+   ],
+   "unmatched": []
+  },
+  {
+   "sentence": "The S&P 500 fell 1.20%.",
+   "passages": [
+    "S&P 500 index: 1.2% lower on the day"
+   ],
+   "unmatched": [
+    [
+     "",
+     "1.20",
+     "%"
+    ]
+   ]
+  },
+  {
+   "sentence": "The S&P 500 fell -1.2%.",
+   "passages": [
+    "S&P 500 index: 1.2% lower on the day"
+   ],
+   "unmatched": [
+    [
+     "-",
+     "1.2",
+     "%"
+    ]
+   ]
+  },
+  {
+   "sentence": "Yields rose 12 bp.",
+   "passages": [
+    "10-year yield: +12 bp"
+   ],
+   "unmatched": []
+  },
+  {
+   "sentence": "Payrolls grew by 166 thousand.",
+   "passages": [
+    "nonfarm payrolls: 166k"
+   ],
+   "unmatched": []
+  }
+ ]
+}

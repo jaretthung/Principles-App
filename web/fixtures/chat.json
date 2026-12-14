@@ -1,0 +1,590 @@
+{
+ "synthetic": true,
+ "note": "Written by mca.chat_fixtures. Synthetic rows in the shapes migration 20261210001700's tables and functions return (the browser never sees user_id; chat_usage is shown here for the spend cases only: the page reads chat_spend()). Ids are stable uuid5s.",
+ "owner": "e225e3c0-9b82-5143-8069-a09342260d47",
+ "limits": {
+  "ok": true,
+  "model": "claude-sonnet-5-5",
+  "prices": {
+   "input": 2.0,
+   "output": 10.0,
+   "cache_read": 0.1,
+   "cache_write_x": 1.25
+  },
+  "prices_read": "2026-11-29",
+  "call_max_usd": 0.5,
+  "day_usd": 2.0,
+  "month_usd": 20.0,
+  "month_guard_usd": 90.0,
+  "day_zone": "America/New_York",
+  "month_zone": "UTC",
+  "max_rounds": 6,
+  "max_tokens": 8000,
+  "max_input_tokens": 150000,
+  "quiz_busy_seconds": 90
+ },
+ "threads": [
+  {
+   "id": "4b50032e-c823-53dd-87f1-318306341c90",
+   "title": "Why did yields jump?",
+   "created_at": "2024-12-05T14:02:11+00:00",
+   "archived_at": null
+  },
+  {
+   "id": "d15681ff-a9a4-5cbb-b8a8-63a96f9017f2",
+   "title": "Gold and real yields",
+   "created_at": "2024-12-02T15:40:00+00:00",
+   "archived_at": "2024-12-03T09:12:00+00:00"
+  },
+  {
+   "id": "4106e2d1-b411-5719-b113-d5c3f5d4d7f1",
+   "title": "Quiz: Tuesday, December 3, 2024",
+   "created_at": "2024-12-04T13:00:00+00:00",
+   "archived_at": null
+  },
+  {
+   "id": "e8cf8ab8-af0d-572d-9562-5ba4dc5ce46b",
+   "title": "Quiz: your view from December 5, 2024",
+   "created_at": "2024-12-05T14:10:00+00:00",
+   "archived_at": null
+  },
+  {
+   "id": "c57084c0-27b8-5847-8dee-589ac44e31da",
+   "title": "Quiz: Monday, December 2, 2024",
+   "created_at": "2024-12-05T13:20:00+00:00",
+   "archived_at": null
+  },
+  {
+   "id": "0aad1732-9f3f-54ce-87c5-1a3a970faeb6",
+   "title": "Quiz: the FOMC decision of December 18, 2024",
+   "created_at": "2024-12-05T15:00:00+00:00",
+   "archived_at": null
+  },
+  {
+   "id": "f8ba57dd-1b84-55e8-949e-931ae2cd5e62",
+   "title": "Quiz: Friday, November 29, 2024",
+   "created_at": "2024-12-03T13:00:00+00:00",
+   "archived_at": null
+  }
+ ],
+ "messages": [
+  {
+   "id": "2ab9f532-8077-532a-a8ff-4d71d2dbe330",
+   "thread_id": "4b50032e-c823-53dd-87f1-318306341c90",
+   "seq": 1,
+   "role": "context",
+   "text": null,
+   "content": {
+    "label": "context",
+    "today": "2024-12-05",
+    "attached_day": "2024-12-04"
+   },
+   "marks": null,
+   "marked_at": null,
+   "created_at": "2024-12-05T14:02:11+00:00"
+  },
+  {
+   "id": "7bd6c37c-2c4f-51dc-9816-30ae1bd6dee8",
+   "thread_id": "4b50032e-c823-53dd-87f1-318306341c90",
+   "seq": 2,
+   "role": "user",
+   "text": "Why did the 10-year yield jump yesterday? I think the jobs data mattered more than the Fed.",
+   "content": null,
+   "marks": null,
+   "marked_at": null,
+   "created_at": "2024-12-05T14:02:11+00:00"
+  },
+  {
+   "id": "af5d88ae-9cb4-53be-ae7c-9ab55846d8f3",
+   "thread_id": "4b50032e-c823-53dd-87f1-318306341c90",
+   "seq": 3,
+   "role": "assistant",
+   "text": "",
+   "content": [
+    {
+     "type": "text",
+     "text": "Let me read the day first."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01SYNTHETIC",
+     "name": "read_day",
+     "input": {
+      "date": "2024-12-04"
+     }
+    }
+   ],
+   "marks": null,
+   "marked_at": null,
+   "created_at": "2024-12-05T14:02:15+00:00"
+  },
+  {
+   "id": "59069860-ad7f-5eff-aee9-febe1d48122c",
+   "thread_id": "4b50032e-c823-53dd-87f1-318306341c90",
+   "seq": 4,
+   "role": "tool",
+   "text": null,
+   "content": [
+    {
+     "type": "tool_result",
+     "tool_use_id": "toolu_01SYNTHETIC",
+     "content": "{\"date\": \"2024-12-04\", \"glance\": [{\"ticker\": \"TLT\", \"return\": -0.0121, \"z\": -2.1, \"percentile\": 0.02}]}"
+    }
+   ],
+   "marks": null,
+   "marked_at": null,
+   "created_at": "2024-12-05T14:02:16+00:00"
+  },
+  {
+   "id": "2037ac2d-54b6-500d-b550-1993f140a694",
+   "thread_id": "4b50032e-c823-53dd-87f1-318306341c90",
+   "seq": 5,
+   "role": "assistant",
+   "text": "Long Treasuries (TLT) fell 1.21%, a move about 2.1 typical days in size. The stored day names no cause, so I can't say the jobs data did it.",
+   "content": [
+    {
+     "type": "text",
+     "text": "Long Treasuries (TLT) fell 1.21%, a move about 2.1 typical days in size. The stored day names no cause, so I can't say the jobs data did it."
+    }
+   ],
+   "marks": {
+    "figures": {
+     "checked": 2,
+     "unmatched": []
+    },
+    "links": []
+   },
+   "marked_at": "2024-12-05T14:02:30+00:00",
+   "created_at": "2024-12-05T14:02:29+00:00"
+  },
+  {
+   "id": "b07bc8a8-5bde-5948-84b5-344d7fc2374f",
+   "thread_id": "4b50032e-c823-53dd-87f1-318306341c90",
+   "seq": 6,
+   "role": "user",
+   "text": "Remember this: I’d change my mind if wages cool while yields keep rising.",
+   "content": null,
+   "marks": null,
+   "marked_at": null,
+   "created_at": "2024-12-05T14:03:40+00:00"
+  },
+  {
+   "id": "ba4d2774-eaed-5c49-8035-f905a8a9058e",
+   "thread_id": "d15681ff-a9a4-5cbb-b8a8-63a96f9017f2",
+   "seq": 1,
+   "role": "user",
+   "text": "I'm a long-term investor who checks the market once a day.",
+   "content": null,
+   "marks": null,
+   "marked_at": null,
+   "created_at": "2024-12-02T15:40:00+00:00"
+  },
+  {
+   "id": "23021e6e-25ff-5ab3-9a71-ab0c5ae8ca27",
+   "thread_id": "d15681ff-a9a4-5cbb-b8a8-63a96f9017f2",
+   "seq": 2,
+   "role": "assistant",
+   "text": "Noted.",
+   "content": [
+    {
+     "type": "text",
+     "text": "Noted."
+    }
+   ],
+   "marks": null,
+   "marked_at": null,
+   "created_at": "2024-12-02T15:40:05+00:00"
+  }
+ ],
+ "quiz": {
+  "items": [
+   {
+    "id": "28029394-bc16-5053-a3c3-49e0f682f453",
+    "thread_id": "4106e2d1-b411-5719-b113-d5c3f5d4d7f1",
+    "subject_kind": "day",
+    "subject_key": "2024-12-03",
+    "subject_date": "2024-12-03",
+    "question": "What moved long Treasuries on 2024-12-03, and how sure are you?",
+    "facts": {
+     "date": "2024-12-03",
+     "cards": [
+      {
+       "ticker": "TLT",
+       "return": -0.008
+      }
+     ]
+    },
+    "reasoning_only": false,
+    "asked_at": "2024-12-04T13:00:00+00:00",
+    "skipped_at": null,
+    "state": "graded"
+   },
+   {
+    "id": "22289a73-ebb1-5547-a043-4de92d385c6b",
+    "thread_id": "e8cf8ab8-af0d-572d-9562-5ba4dc5ce46b",
+    "subject_kind": "view",
+    "subject_key": "28cb2e60-c310-54e5-a13f-7666fd3fe562",
+    "subject_date": "2024-12-05",
+    "question": "Your view: the jobs data mattered more than the Fed. On the next jobs report, what would you expect long yields to do?",
+    "facts": null,
+    "reasoning_only": true,
+    "asked_at": "2024-12-05T14:10:00+00:00",
+    "skipped_at": null,
+    "state": "answered"
+   },
+   {
+    "id": "d5666633-1321-542a-bfbc-299bc0653287",
+    "thread_id": "c57084c0-27b8-5847-8dee-589ac44e31da",
+    "subject_kind": "day",
+    "subject_key": "2024-12-02",
+    "subject_date": "2024-12-02",
+    "question": "Which card on 2024-12-02 was the rarest move?",
+    "facts": {
+     "date": "2024-12-02"
+    },
+    "reasoning_only": false,
+    "asked_at": "2024-12-05T13:20:00+00:00",
+    "skipped_at": "2024-12-05T13:21:00+00:00",
+    "state": "skipped"
+   },
+   {
+    "id": "5bd6690f-6e69-5081-98e0-c800ca3890de",
+    "thread_id": "0aad1732-9f3f-54ce-87c5-1a3a970faeb6",
+    "subject_kind": "event",
+    "subject_key": "fomc-2024-12-18",
+    "subject_date": "2024-12-18",
+    "question": "Before the decision: what do you expect, and how sure are you?",
+    "facts": {
+     "event": "FOMC decision",
+     "date": "2024-12-18"
+    },
+    "reasoning_only": false,
+    "asked_at": "2024-12-05T15:00:00+00:00",
+    "skipped_at": null,
+    "state": "open"
+   },
+   {
+    "id": "f9ecca97-6367-5705-bb0c-d91290284827",
+    "thread_id": "f8ba57dd-1b84-55e8-949e-931ae2cd5e62",
+    "subject_kind": "day",
+    "subject_key": "2024-11-29",
+    "subject_date": "2024-11-29",
+    "question": "Gold fell 1.2% on 2024-11-29 with no cause stored. What would you check first, and how sure are you?",
+    "facts": {
+     "date": "2024-11-29",
+     "cards": [
+      {
+       "ticker": "GLD",
+       "return": -0.012
+      }
+     ]
+    },
+    "reasoning_only": true,
+    "asked_at": "2024-12-03T13:00:00+00:00",
+    "skipped_at": null,
+    "state": "graded"
+   }
+  ],
+  "answers": [
+   {
+    "id": "4efd4a37-272c-506f-af95-d2912be42fba",
+    "quiz_item_id": "28029394-bc16-5053-a3c3-49e0f682f453",
+    "answer": "Rates: the jobs report beat.",
+    "confidence": 60,
+    "answered_at": "2024-12-04T13:02:00+00:00"
+   },
+   {
+    "id": "90f6550d-3a56-5da7-9a9e-647971213950",
+    "quiz_item_id": "22289a73-ebb1-5547-a043-4de92d385c6b",
+    "answer": "Up a little.",
+    "confidence": 40,
+    "answered_at": "2024-12-05T14:12:00+00:00"
+   },
+   {
+    "id": "090ae25c-c8f6-58c0-aba3-5573adff7cb8",
+    "quiz_item_id": "f9ecca97-6367-5705-bb0c-d91290284827",
+    "answer": "The dollar first: a strong dollar day often pulls gold down.",
+    "confidence": 50,
+    "answered_at": "2024-12-03T13:02:00+00:00"
+   }
+  ],
+  "grades": [
+   {
+    "id": "2676ae05-2926-56e1-a428-3815cfb0ac65",
+    "answer_id": "4efd4a37-272c-506f-af95-d2912be42fba",
+    "mechanism": 2,
+    "direction": 2,
+    "evidence": 1,
+    "alternative": 0,
+    "calibration": 1,
+    "mechanism_reason": "Payrolls beat and yields rose: the stored cause.",
+    "direction_reason": "Long Treasuries fell, as you said.",
+    "evidence_reason": "You named the report but not the size of the surprise.",
+    "alternative_reason": "No other cause weighed, such as the auction.",
+    "calibration_reason": "60% fits a right call with thin evidence.",
+    "lesson": "Name the release and its surprise before naming it the cause; a beat alone is not a reason.",
+    "lesson_keepable": true,
+    "model": "claude-sonnet-5-5",
+    "graded_at": "2024-12-04T13:02:40+00:00"
+   },
+   {
+    "id": "10067721-5d11-53e3-b883-54632bb9b684",
+    "answer_id": "090ae25c-c8f6-58c0-aba3-5573adff7cb8",
+    "mechanism": null,
+    "direction": null,
+    "evidence": 1,
+    "alternative": 1,
+    "calibration": 2,
+    "mechanism_reason": null,
+    "direction_reason": null,
+    "evidence_reason": "The dollar is a fair first check; you gave no figure for it.",
+    "alternative_reason": "You named one cause and left room for others.",
+    "calibration_reason": null,
+    "lesson": null,
+    "lesson_keepable": false,
+    "model": "claude-sonnet-5-5",
+    "graded_at": "2024-12-03T13:02:30+00:00"
+   }
+  ],
+  "open_quiz": {
+   "ok": true,
+   "open": true,
+   "item": "5bd6690f-6e69-5081-98e0-c800ca3890de",
+   "thread": "0aad1732-9f3f-54ce-87c5-1a3a970faeb6",
+   "subject_kind": "event",
+   "subject_key": "fomc-2024-12-18",
+   "subject_date": "2024-12-18",
+   "reasoning_only": false,
+   "asked_at": "2024-12-05T15:00:00+00:00"
+  },
+  "reserve_chat_while_open": {
+   "ok": false,
+   "reason": "quiz_open",
+   "resets_at": null
+  }
+ },
+ "memories": [
+  {
+   "id": "28cb2e60-c310-54e5-a13f-7666fd3fe562",
+   "kind": "view",
+   "origin": "owner_words",
+   "text": "the jobs data mattered more than the Fed",
+   "change_my_mind": "I'd change my mind if wages cool while yields keep rising",
+   "check_by": "2025-01-10",
+   "status": "active",
+   "source_message_id": "7bd6c37c-2c4f-51dc-9816-30ae1bd6dee8",
+   "source_grade_id": null,
+   "supersedes": null,
+   "created_at": "2024-12-05T14:04:00+00:00",
+   "retired_at": null
+  },
+  {
+   "id": "700b54f6-33b2-5b29-8a54-2828546039b4",
+   "kind": "profile",
+   "origin": "owner_words",
+   "text": "I'm a long-term investor",
+   "change_my_mind": null,
+   "check_by": null,
+   "status": "retired",
+   "source_message_id": "ba4d2774-eaed-5c49-8035-f905a8a9058e",
+   "source_grade_id": null,
+   "supersedes": null,
+   "created_at": "2024-12-02T15:41:00+00:00",
+   "retired_at": "2024-12-02T15:42:00+00:00"
+  },
+  {
+   "id": "0a857edc-d145-5a10-b3fb-ac8aa95ae22e",
+   "kind": "profile",
+   "origin": "owner_words",
+   "text": "I'm a long-term investor who checks the market once a day.",
+   "change_my_mind": null,
+   "check_by": null,
+   "status": "active",
+   "source_message_id": "ba4d2774-eaed-5c49-8035-f905a8a9058e",
+   "source_grade_id": null,
+   "supersedes": "700b54f6-33b2-5b29-8a54-2828546039b4",
+   "created_at": "2024-12-02T15:42:00+00:00",
+   "retired_at": null
+  },
+  {
+   "id": "63ffb47f-0edd-5189-af72-271cb7428897",
+   "kind": "lesson",
+   "origin": "tutor",
+   "text": "Name the release and its surprise before naming it the cause; a beat alone is not a reason.",
+   "change_my_mind": null,
+   "check_by": null,
+   "status": "active",
+   "source_message_id": null,
+   "source_grade_id": "2676ae05-2926-56e1-a428-3815cfb0ac65",
+   "supersedes": null,
+   "created_at": "2024-12-04T13:03:00+00:00",
+   "retired_at": null
+  }
+ ],
+ "spend": {
+  "day": "2024-12-05",
+  "cases": [
+   {
+    "name": "under the day cap: settled, released and settled again",
+    "rows": [
+     {
+      "id": "5468c5e1-be5c-570a-bf4b-8f09fed16c92",
+      "at": "2024-12-05T14:00:00-05:00",
+      "kind": "reserved",
+      "purpose": "chat",
+      "reservation": null,
+      "cost_usd": 0.455
+     },
+     {
+      "id": "fb72f476-ec3e-52ea-9ebb-cbd9e05e1e8d",
+      "at": "2024-12-05T14:00:20-05:00",
+      "kind": "settled",
+      "purpose": null,
+      "reservation": "5468c5e1-be5c-570a-bf4b-8f09fed16c92",
+      "cost_usd": 0.45,
+      "round": 1
+     },
+     {
+      "id": "bd894e03-19d9-57bf-895d-e0dce8907a26",
+      "at": "2024-12-05T14:01:00-05:00",
+      "kind": "reserved",
+      "purpose": "chat",
+      "reservation": null,
+      "cost_usd": 0.455
+     },
+     {
+      "id": "a62f821f-a3a4-5a23-8ab1-580036801591",
+      "at": "2024-12-05T14:01:01-05:00",
+      "kind": "released",
+      "purpose": null,
+      "reservation": "bd894e03-19d9-57bf-895d-e0dce8907a26",
+      "cost_usd": 0,
+      "round": null
+     },
+     {
+      "id": "f7701e7d-cf1b-5133-9289-5f571285b29f",
+      "at": "2024-12-05T15:00:00-05:00",
+      "kind": "reserved",
+      "purpose": "chat",
+      "reservation": null,
+      "cost_usd": 0.455
+     },
+     {
+      "id": "b5ef3b9e-beb3-5bb1-9dc9-f881dd7c9a5f",
+      "at": "2024-12-05T15:00:30-05:00",
+      "kind": "settled",
+      "purpose": null,
+      "reservation": "f7701e7d-cf1b-5133-9289-5f571285b29f",
+      "cost_usd": 0.45,
+      "round": 2
+     },
+     {
+      "id": "8ccc3175-a030-51e1-a037-6a55667b4a73",
+      "at": "2024-12-05T15:30:00-05:00",
+      "kind": "reserved",
+      "purpose": "chat",
+      "reservation": null,
+      "cost_usd": 0.455
+     },
+     {
+      "id": "f8c8f7d7-fd43-57ec-907a-66d6a0fabc33",
+      "at": "2024-12-05T15:30:10-05:00",
+      "kind": "settled",
+      "purpose": null,
+      "reservation": "8ccc3175-a030-51e1-a037-6a55667b4a73",
+      "cost_usd": 0.3,
+      "round": 1
+     }
+    ],
+    "day_usd": 1.2,
+    "estimate_usd": 0.5,
+    "reserve": {
+     "ok": true,
+     "remaining_day_usd": 0.3
+    }
+   },
+   {
+    "name": "at the cap: an open reservation counts at its estimate",
+    "rows": [
+     {
+      "id": "b7eb4b32-7871-510e-ad11-40b02138d428",
+      "at": "2024-12-05T09:00:00-05:00",
+      "kind": "reserved",
+      "purpose": "chat",
+      "reservation": null,
+      "cost_usd": 0.5
+     },
+     {
+      "id": "e3c4ef6e-db3a-50ba-9c1f-e40ecd708eab",
+      "at": "2024-12-05T09:00:20-05:00",
+      "kind": "settled",
+      "purpose": null,
+      "reservation": "b7eb4b32-7871-510e-ad11-40b02138d428",
+      "cost_usd": 0.48,
+      "round": 1
+     },
+     {
+      "id": "b78d8418-2897-58d6-bab6-dc0d6b66a470",
+      "at": "2024-12-05T10:00:00-05:00",
+      "kind": "reserved",
+      "purpose": "chat",
+      "reservation": null,
+      "cost_usd": 0.45
+     },
+     {
+      "id": "79c03eed-8b62-5402-a104-d898fbdd1991",
+      "at": "2024-12-05T11:00:00-05:00",
+      "kind": "reserved",
+      "purpose": "chat",
+      "reservation": null,
+      "cost_usd": 0.5
+     },
+     {
+      "id": "ee9cadd4-e4a1-58e3-9e11-a8806c663d28",
+      "at": "2024-12-05T11:00:20-05:00",
+      "kind": "settled",
+      "purpose": null,
+      "reservation": "79c03eed-8b62-5402-a104-d898fbdd1991",
+      "cost_usd": 0.49,
+      "round": 1
+     },
+     {
+      "id": "46241779-10b4-5e8e-a2db-660551b76422",
+      "at": "2024-12-05T12:00:00-05:00",
+      "kind": "reserved",
+      "purpose": "chat",
+      "reservation": null,
+      "cost_usd": 0.5
+     },
+     {
+      "id": "28251319-2b86-58ef-b769-e885533e6f7d",
+      "at": "2024-12-05T12:00:20-05:00",
+      "kind": "settled",
+      "purpose": null,
+      "reservation": "46241779-10b4-5e8e-a2db-660551b76422",
+      "cost_usd": 0.48,
+      "round": 1
+     }
+    ],
+    "day_usd": 1.9,
+    "estimate_usd": 0.11,
+    "reserve": {
+     "ok": false,
+     "reason": "day_cap",
+     "resets_at": "2024-12-06T05:00:00+00:00"
+    }
+   },
+   {
+    "name": "over the call ceiling: refused, never clamped",
+    "rows": [],
+    "day_usd": 0.0,
+    "estimate_usd": 0.51,
+    "reserve": {
+     "ok": false,
+     "reason": "over_call_max",
+     "resets_at": null
+    }
+   }
+  ]
+ }
+}
