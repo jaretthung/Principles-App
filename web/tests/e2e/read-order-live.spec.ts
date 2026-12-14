@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { MOCK, accessToken, auth, readDelay, reads, signIn, track, type Read } from "./live-reads";
+import { STEP_MS, withCleanup, within } from "./steps";
 
 // Unit 8b: the day view (Today at / and a day at /days/<date>) starts its reads of the board's drivers, the day list
 // and the library together once the brief is in, instead of one after another (components/DayView.tsx). The reads
@@ -43,8 +44,9 @@ async function clickReads(page: Page, token: string, from: string, link: string,
   const click = Date.now();
   const rsc = page.waitForRequest((q) => new URL(q.url()).searchParams.has("_rsc") && !("next-router-prefetch" in q.headers()));
   await page.locator(link).click();
-  const res = await (await rsc).response();
-  await res!.finished();
+  const req = await within(rsc, STEP_MS, `the click on ${link}: its server request`);
+  const res = await within(req.response(), STEP_MS, `the click on ${link}: its server response`);
+  await within(res!.finished(), STEP_MS, `the click on ${link}: the end of its server response`);
   const end = Date.now(); // the click's render has done its reads; the new page's own prefetches come after
   await expect(page.locator(content).first()).toBeVisible();
   await tr.quiet();
@@ -97,17 +99,17 @@ test.describe("the day view's reads (unit 8b)", () => {
       const token = await accessToken(page);
       if (c.scenario) await scenario(page, token, c.scenario);
       await readDelay(page, token, DELAY);
-      try {
+      await withCleanup(async () => {
         const r = await clickReads(page, token, c.from, c.link, DAY_TOP);
         const t = trips(r);
         note(c.name, { reads: r.map(key), trips: t });
         expect(r.map(key).sort(), "the same reads as before").toEqual(c.before.sort());
         expect(t[0], "my_access alone in the first trip, before any data read").toEqual([MY_ACCESS]);
         expect(t.length, `trips: ${JSON.stringify(t)}`).toBe(c.tripsAfter);
-      } finally {
+      }, async () => {
         await readDelay(page, token, 0);
         if (c.scenario) await scenario(page, token, "none");
-      }
+      });
     });
   }
 
@@ -117,7 +119,7 @@ test.describe("the day view's reads (unit 8b)", () => {
     const tr = track(page, token);
     await scenario(page, token, "list-fails");
     await readDelay(page, token, DELAY);
-    try {
+    await withCleanup(async () => {
       await tr.quiet();
       const n = (await reads(page, token)).length;
       const doc = await page.goto("/");
@@ -140,9 +142,9 @@ test.describe("the day view's reads (unit 8b)", () => {
       // The library's two reads, started beside the list, run to the end whether or not the page has failed: the stand-in
       // fails only the list, so on this day (it has a release) they are always both there, once the page has settled.
       expect(extra.sort(), "the library's two reads, and nothing else").toEqual([VERSIONS, LIBRARY_BOARD].sort());
-    } finally {
+    }, async () => {
       await readDelay(page, token, 0);
       await scenario(page, token, "none");
-    }
+    });
   });
 });

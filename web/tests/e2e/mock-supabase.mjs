@@ -261,6 +261,9 @@ const tutorRequests = [];
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const path = url.pathname;
+  // The boards instance (the live read-count specs) logs each test-control request as it arrives, so a failed run's
+  // log shows which of them reached the stand-in and when. On stderr, which Playwright shows as [WebServer].
+  if (BOARDS && path.startsWith("/mock/")) console.error(`stand-in ${PORT}: ${new Date().toISOString()} ${req.method} ${path}${url.search}`);
 
   if (path === "/health") return send(res, 200, { ok: true });
   if (req.method === "GET" && path === "/mock/tutor-requests") return send(res, 200, tutorRequests);

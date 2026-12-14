@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { accessToken, readDelay, reads, signIn, track } from "./live-reads";
+import { STEP_MS, withCleanup, within } from "./steps";
 
 // Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 54400), which logs every /rest/v1 request per
 // sign-in (GET /mock/reads) and can slow that sign-in's reads (POST /mock/read-delay). Unit 8a: a link waiting on the
@@ -52,7 +53,7 @@ test("a slow click marks the clicked link after 120 ms, and drops the mark when 
   await signIn(page, "/morning");
   const token = await accessToken(page);
   await readDelay(page, token, 150); // Today's nine reads, about 1.2 s
-  try {
+  await withCleanup(async () => {
     await record(page, TODAY, '[data-testid="day-top"]');
     await page.locator(TODAY).click();
     await expect(page.getByTestId("day-top")).toBeVisible();
@@ -71,9 +72,7 @@ test("a slow click marks the clicked link after 120 ms, and drops the mark when 
     await expect(page.locator(`${TODAY} .link-pending`)).not.toHaveAttribute("data-pending");
     // The mark is no text: the link's name is unchanged.
     await expect(page.getByRole("link", { name: "Today", exact: true })).toHaveCount(1);
-  } finally {
-    await readDelay(page, token, 0);
-  }
+  }, () => readDelay(page, token, 0));
 });
 
 test("a fast click never shows the mark", async ({ page }) => {
@@ -92,7 +91,7 @@ test("a fast click never shows the mark", async ({ page }) => {
   const token = await accessToken(page);
   await readDelay(page, token, 0);
   const cdp = await page.context().newCDPSession(page);
-  try {
+  await withCleanup(async () => {
     const fast: number[] = [];
     const tries: string[] = [];
     for (let i = 0; i < TRIES && fast.length === 0; i++) {
@@ -121,11 +120,11 @@ test("a fast click never shows the mark", async ({ page }) => {
       tries.push(`${Math.round(content)} ms on the timeline (${Math.round(wall)} ms wall)`);
     }
     expect(fast.length, `a click that landed in under 100 ms on the timeline; the tries: ${tries.join(", ")}`).toBe(1);
-  } finally {
+  }, async () => {
     // The page is this test's own, but leave the timeline at its normal rate all the same. The read delay needs
     // nothing: it was set to 0 above, which is the stand-in's default for every sign-in (mock-supabase.mjs).
     await cdp.send("Animation.setPlaybackRate", { playbackRate: 1 });
-  }
+  });
 });
 
 test("the mark costs no read: a /morning view's background reads and each click's reads are as before", async ({ page }) => {
@@ -135,13 +134,13 @@ test("the mark costs no read: a /morning view's background reads and each click'
   const tr = track(page, token);
   // Spread the reads out, so a read's start says which request it belongs to.
   await readDelay(page, token, 100);
-  try {
+  await withCleanup(async () => {
     // A fresh view: the page's own reads end before its document does; the rest are the nav's prefetches.
     await tr.quiet();
     let n = (await reads(page, token)).length;
     const doc = await page.goto("/morning", { waitUntil: "commit" });
     expect(doc?.ok()).toBe(true);
-    await doc!.finished();
+    await within(doc!.finished(), STEP_MS, "the /morning document: the end of its response");
     const docEnd = Date.now();
     await tr.quiet();
     let r = (await reads(page, token)).slice(n);
@@ -157,8 +156,9 @@ test("the mark costs no read: a /morning view's background reads and each click'
       const click = Date.now();
       const rsc = page.waitForRequest((q) => new URL(q.url()).searchParams.has("_rsc") && !("next-router-prefetch" in q.headers()));
       await page.locator(link).click();
-      const res = await (await rsc).response();
-      await res!.finished();
+      const req = await within(rsc, STEP_MS, `the click on ${link}: its server request`);
+      const res = await within(req.response(), STEP_MS, `the click on ${link}: its server response`);
+      await within(res!.finished(), STEP_MS, `the click on ${link}: the end of its server response`);
       const end = Date.now(); // the click's render has done its reads; the new page's own prefetches come after
       await expect(page.locator(content).first()).toBeVisible();
       await tr.quiet();
@@ -166,7 +166,5 @@ test("the mark costs no read: a /morning view's background reads and each click'
       expect(r.filter((x) => x.at >= click && x.at <= end).length, `reads of the click on ${link}`).toBe(want);
       expect(r.length, "and none before the click").toBe(r.filter((x) => x.at >= click).length);
     }
-  } finally {
-    await readDelay(page, token, 0);
-  }
+  }, () => readDelay(page, token, 0));
 });
