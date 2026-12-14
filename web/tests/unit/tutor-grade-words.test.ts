@@ -52,6 +52,7 @@ describe("the page's order of marks, and why an answer has no grade yet", () => 
     expect(ok("bad_grade")).toBe("The grade didn't come back in a form the app can store. Try again.");
     expect(ok("declined")).toBe(GRADE_WORDS.declined);
     expect(ok("store_failed")).toBe(GRADE_WORDS.notSaved);
+    expect(ok("over_call_max")).toBe(GRADE_WORDS.tooLarge);
     expect(ok("cant_grade")).toBe(GRADE_WORDS.cantGrade);
     expect(ok("something_new")).toBe(GRADE_WORDS.cantGrade);
   });

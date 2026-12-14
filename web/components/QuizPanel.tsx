@@ -229,6 +229,8 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
         // Stored. An answer the grade didn't follow says why, and the page offers Grade it.
         if (r.data.graded === false) {
           const reason = typeof r.data.reason === "string" ? r.data.reason : null;
+          // The database refused the estimate as over the per-request ceiling: trying again can't help either.
+          if (grades && reason === "over_call_max") setNoRetry(true);
           setNote(gradeLine({ status: 200, reason, heldUsd: typeof r.data.held_usd === "number" ? r.data.held_usd : null }));
         }
         startRefresh(() => router.refresh());

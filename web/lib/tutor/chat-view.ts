@@ -188,6 +188,8 @@ export function endLine(end: StreamEnd): string | null {
 }
 
 function refusedLine(reason: string | undefined): string {
+  // The database's own per-request ceiling (chat_reserve), the same words as the route's check before it.
+  if (reason === "over_call_max") return CHAT_WORDS.overCallMax;
   if (reason === "day_cap") return SPEND_WORDS.dayCap;
   if (reason === "month_cap" || reason === "month_guard") return SPEND_WORDS.monthCap;
   if (reason === "quiz_open") return SPEND_WORDS.quizOpen;
@@ -302,6 +304,7 @@ export function gradeLine(r: { status: number; reason: string | null; resetsAt?:
     if (reason === "bad_grade") return GRADE_WORDS.badGrade;
     if (reason === "declined") return GRADE_WORDS.declined;
     if (reason === "store_failed") return GRADE_WORDS.notSaved;
+    if (reason === "over_call_max") return GRADE_WORDS.tooLarge;
     return GRADE_WORDS.cantGrade;
   }
   if (status === 401) return CHAT_WORDS.signedOut;

@@ -366,6 +366,19 @@ describe("POST /tutor/api/quiz/answer", () => {
     const other = t.db.ask({ subject_key: causeDay, subject_date: causeDay });
     expect(await body(await handleQuizAnswer(answerReq(other.thread_id), t.deps))).toEqual({ ok: true, graded: false, reason: "cant_grade" });
     expect(t.logs).toContain("reserve_refused:not_gradable");
+    expect(messageCalls()).toHaveLength(0);
+  });
+
+  it("the database's own per-request ceiling (chat_reserve over_call_max) keeps the answer, makes no request and says it's too long", async () => {
+    const s = setup();
+    s.db.reserveRefusal = { ok: false, reason: "over_call_max" };
+    const item = s.db.ask({ subject_key: causeDay, subject_date: causeDay });
+    const r = await handleQuizAnswer(answerReq(item.thread_id), s.deps);
+    expect(r.status).toBe(200);
+    expect(await body(r)).toEqual({ ok: true, graded: false, reason: "over_call_max" });
+    expect(s.db.answers).toHaveLength(1);
+    expect(s.db.fns()).not.toContain("quiz_grade");
+    expect(messageCalls()).toHaveLength(0);
   });
 
   it("a reply that isn't a grade is settled and stores nothing; cut short is the same; a refusal is declined", async () => {

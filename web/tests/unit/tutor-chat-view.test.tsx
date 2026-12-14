@@ -89,6 +89,9 @@ describe("the words for each ending", () => {
     expect(endLine({ kind: "refused", reason: "day_cap" })).toBe(SPEND_WORDS.dayCap);
     expect(endLine({ kind: "refused", reason: "month_guard" })).toBe(SPEND_WORDS.monthCap);
     expect(endLine({ kind: "refused", reason: "quiz_open" })).toBe(SPEND_WORDS.quizOpen);
+    // The database's own per-request ceiling reads as the route's own check does.
+    expect(endLine({ kind: "refused", reason: "over_call_max" })).toBe(CHAT_WORDS.overCallMax);
+    expect(endLine({ kind: "refused", reason: "over_call_max" })).toBe(endLine({ kind: "over_call_max" }));
     expect(endLine({ kind: "refused", reason: "something_new" })).toBe(CHAT_WORDS.refusedOther);
     expect(endLine({ kind: "stopped" })).toBe(CHAT_WORDS.stopped);
     expect(endLine({ kind: "tool_limit" })).toBe(endLine({ kind: "round_limit" }));

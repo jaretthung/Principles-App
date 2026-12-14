@@ -184,6 +184,9 @@ describe("one owner turn, against the fake endpoint", () => {
     for (const refusal of [
       { ok: false as const, reason: "quiz_open", resetsAt: null },
       { ok: false as const, reason: "day_cap", resetsAt: "2026-12-10T05:00:00+00:00" },
+      // The database's own per-request ceiling, and a reason this code doesn't know: both fail closed.
+      { ok: false as const, reason: "over_call_max", resetsAt: null },
+      { ok: false as const, reason: "something_new", resetsAt: null },
     ]) {
       const { db, run } = setup("Hi.");
       db.refuseReserve = refusal;

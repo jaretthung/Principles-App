@@ -74,6 +74,11 @@ export const GRADE_EFFORT = "medium" as const;
 /** Why a stored answer has no grade yet; the page words each, and offers Grade it again. */
 export type NotGraded =
   | { reason: "day_cap" | "month_cap" | "month_guard"; resetsAt: string | null }
+  /**
+   * chat_reserve refused the estimate as over the per-request ceiling (the database's own check of call_max_usd, the
+   * same one the route made before it): trying again can't help, so the page offers no Grade it.
+   */
+  | { reason: "over_call_max" }
   /** A reserve refusal this code doesn't know, or quiz_grade refusing the grade. */
   | { reason: "cant_grade" }
   /** The request never reached the model; nothing is held. */
@@ -199,6 +204,7 @@ async function grade(
       if (res.reason === "day_cap" || res.reason === "month_cap" || res.reason === "month_guard") {
         return { graded: false, reason: res.reason, resetsAt: res.resetsAt };
       }
+      if (res.reason === "over_call_max") return { graded: false, reason: "over_call_max" };
       log(`reserve_refused:${res.reason}`);
       return { graded: false, reason: "cant_grade" };
     }
