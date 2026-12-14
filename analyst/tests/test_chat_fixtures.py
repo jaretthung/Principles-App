@@ -1,16 +1,18 @@
 """The owner's chat, analyst side: mca.chat_fixtures' four web fixtures are current, the dearest chat request fits
-the call ceiling, and nothing on the nightly path reads the chat constants or morning/numbers.py yet. Chat spend in
-the nightly and morning guards (both stores' total_month_spend) is tested with that code, in the P2 unit.
+the call ceiling, and chat spend counts in the nightly and morning guards (both stores' total_month_spend).
 The database side is test_migration_1700.py."""
 
 import ast
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from mca import chat_fixtures as cf
-from mca.brief import cost
+from mca import store as st
+from mca.brief import cost, writer
+from mca.morning import cost as morning_cost
 
 REGEN = "PYTHONPATH=analyst/src python -m mca.chat_fixtures"
 
@@ -55,8 +57,57 @@ def test_the_dearest_chat_request_fits_the_call_ceiling():
     assert json.loads(cf.PRICES_OUT.read_text())["chat"]["request_high_at_max_input_usd"] == pytest.approx(high)
 
 
-# brief/cost.py's chat names and morning/numbers.py came in with the chat migration, ahead of the code that will
-# use them on the nightly path (the P2 unit). Until then mca.chat_fixtures is their only reader under src.
+def _chat_rows(rows):
+    out, ids = [], {}
+    for i, (at, kind, usd, closes) in enumerate(rows):
+        ids[i] = f"r{i}"
+        out.append({"id": ids[i], "at": at, "kind": kind, "cost_usd": usd,
+                    "reservation": ids[closes] if closes is not None else None})
+    return out
+
+
+@pytest.fixture(scope="module")
+def pack(day_results, plants):
+    return day_results[plants.chip_crash].data_pack()
+
+
+def test_chat_spend_counts_in_the_nightly_and_morning_guards(tmp_path, pack):
+    s = st.CacheStore(tmp_path)
+    now = pd.Timestamp("2026-03-15T12:00:00Z")
+    assert s.chat_spend(now) == 0.0
+    base = s.total_month_spend(now)
+    rows = _chat_rows([
+        ("2026-03-14T15:00:00+00:00", "reserved", 0.455, None),
+        ("2026-03-14T15:00:20+00:00", "settled", 0.45, 0),
+        ("2026-03-14T16:00:00+00:00", "reserved", 0.455, None),
+        ("2026-03-14T16:00:01+00:00", "released", 0.0, 2),
+        ("2026-03-14T17:00:00+00:00", "reserved", 0.5, None),            # opened, never finished: counts
+        ("2026-02-27T17:00:00+00:00", "reserved", 0.5, None),            # last month
+    ])
+    (tmp_path / "chat").mkdir()
+    (tmp_path / "chat" / "usage.json").write_text(json.dumps(rows))
+    assert s.chat_spend(now) == pytest.approx(0.95)
+    assert s.total_month_spend(now) == pytest.approx(base + 0.95)
+    # A month whose spend is all chat, $0.50 short of the guard: both jobs' guards refuse a run that would pass it.
+    rows.append({"id": "big", "at": "2026-03-01T00:00:00+00:00", "kind": "reserved", "reservation": None,
+                 "cost_usd": cost.MONTHLY_GUARD_USD - 0.5 - 0.95})
+    (tmp_path / "chat" / "usage.json").write_text(json.dumps(rows))
+    total = s.total_month_spend(now)
+    assert total == pytest.approx(cost.MONTHLY_GUARD_USD - 0.5)
+    m = morning_cost.plan(1.0, total, s.morning_spend(now))
+    assert not m["send"] and "monthly guard" in m["note"]
+    assert morning_cost.plan(0.4, total, s.morning_spend(now))["send"]
+    req = writer.build_requests(pack)
+    high = cost.estimate(req, writer.MODEL)["high"]["usd"]["total"]
+    assert high > 0.5
+    n = cost.plan(req, writer.MODEL, total)
+    assert not n["send"] and "monthly guard" in n["note"]
+    assert cost.plan(req, writer.MODEL, s.total_month_spend(pd.Timestamp("2026-04-02T00:00:00Z")))["send"]
+
+
+# brief/cost.py's chat names and morning/numbers.py came in with the chat migration. The guards count chat spend
+# from chat_usage (store.chat_spend) without them, and morning/numbers.py waits for the morning pipeline: until
+# that lands, mca.chat_fixtures is their only reader under src.
 CHAT_COST_NAMES = frozenset({
     "CHAT_MODEL", "CHAT_MAX_TOKENS", "CHAT_MAX_INPUT_TOKENS", "CHAT_MAX_ROUNDS", "CHAT_CALL_MAX_USD",
     "CHAT_DAY_USD", "CHAT_MONTH_USD", "CHAT_QUIZ_BUSY_SECONDS", "CHAT_ADVISORY_KEY", "chat_request_high",

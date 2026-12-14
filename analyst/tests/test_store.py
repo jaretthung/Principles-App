@@ -1035,6 +1035,11 @@ def test_spend_reads_raise_for_a_role_without_grants_and_are_never_read_as_zero(
             with pytest.raises((psycopg.errors.InsufficientPrivilege, RuntimeError)):
                 read(now)
             assert s._query("select 1") == [(1,)]   # the error left no aborted transaction behind
+        # The morning editions' and the chat's spend (migrations 1600 and 1700) on their own: refused, never $0.
+        for read, table in ((s.morning_spend, "morning_briefs"), (s.chat_spend, "chat_usage")):
+            with pytest.raises(RuntimeError, match=rf"row level security applies to public\.{table} "):
+                read(now)
+            assert s._query("select 1") == [(1,)]
         _grant(pg_url, f"grant select on briefs, case_studies, episodes, analogies to {role}")
         with psycopg.connect(pg_url) as c:   # what the reads used to see: no rows, no error
             c.execute(f"set role {role}")
@@ -1048,9 +1053,16 @@ def test_spend_reads_raise_for_a_role_without_grants_and_are_never_read_as_zero(
         _grant(pg_url, f"alter role {role} bypassrls")
         s.conn.execute(f"set role {role}")   # the attribute is read when the role is set
         s.conn.commit()
+        # Every row is visible now, but the total also reads morning_usage and chat_usage: without a grant on
+        # each, it raises rather than leave that spend out.
+        for table in ("morning_usage", "chat_usage"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege, match=f"permission denied for table {table}"):
+                s.total_month_spend(now)
+            assert s._query("select 1") == [(1,)]
+            _grant(pg_url, f"grant select on {table} to {role}")
         assert s.total_month_spend(now) == pytest.approx(1.25)
         assert st.month_spend_parts(s, now) == {"usage": 1.25, "research_entries": 0.0, "research_tables": 0.0,
-                                                "total": 1.25}
+                                                "morning": 0.0, "chat": 0.0, "total": 1.25}
     finally:
         s.close()
         _drop_role(pg_url, role)

@@ -834,7 +834,8 @@ def _month_total_line(store) -> float:
         print("the nightly would write code's brief (guard_unread) and send nothing; this dry run goes on at $0.00")
         return 0.0
     print(f"month total ${p['total']:.4f}, what the nightly's guard reads: usage entries ${p['usage']:.4f} "
-          f"(research runs among them ${p['research_entries']:.4f}), research tables ${p['research_tables']:.4f}")
+          f"(research runs among them ${p['research_entries']:.4f}), research tables ${p['research_tables']:.4f}, "
+          f"morning editions ${p['morning']:.4f}, chat ${p['chat']:.4f}")
     return p["total"]
 
 

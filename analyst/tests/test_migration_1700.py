@@ -1,13 +1,13 @@
 """Migration 1700 (the owner's chat and quiz): every spend rule holds in the database (a race included), an open
 quiz closes chat, a quiz row and a grade are written once, a memory is the owner's own words or a kept clean lesson,
-no one but the owner reads or writes any of it. The check that month_spend_usd() in SQL equals
-store.total_month_spend moved to P2, with the Python guard it tests."""
+no one but the owner reads or writes any of it, and month_spend_usd() in SQL equals store.total_month_spend."""
 
 import datetime as dt
 import json
 import threading
 import time
 import uuid
+from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -929,3 +929,120 @@ def test_chat_json_loads_into_the_tables(pg_url):
         assert {k: v for k, v in got.items() if k != "asked_at"} == {k: v for k, v in want.items() if k != "asked_at"}
         thread = CHAT["threads"][0]["id"]
         assert _reserve(c, thread, 0.1) == quiz["reserve_chat_while_open"]
+
+
+# ------------------------------------------------------------------ parity with the Python guard
+MARCH = "2026-03"
+
+
+def _seed_every_shape(c, owner):
+    """One database with every spend shape each reader handles: briefs.usage entries (settled and unsettled
+    reservations, other months, naive and offset times, string and null costs, no time), research rows and
+    ledger entries either side of each other, and morning and chat rows opened, closed, closed next month and
+    closed by a row from before the 40-day window."""
+    usage = {
+        "2026-03-02": [
+            {"at": "2026-03-02T22:00:00+00:00", "run": "nightly", "cost_usd": 0.123456},
+            {"at": "2026-03-02T22:01:00Z", "reservation": "r1", "cost_usd": 1.5},
+            {"at": "2026-03-02T22:05:00Z", "settles": "r1", "cost_usd": 0.987654},
+            {"at": "2026-03-03T01:00:00", "run": "cases", "cost_usd": "0.25"},
+            {"at": "2026-02-28T23:59:59.999999Z", "cost_usd": 0.4},
+            {"at": "2026-03-31T19:30:00-05:00", "cost_usd": 0.2},
+            {"at": "", "cost_usd": 9},
+            {"cost_usd": 9},
+            {"at": "2026-03-04T00:00:00Z", "run": "episodes", "cost_usd": None},
+            {"at": "2026-03-04T00:00:00Z", "reservation": "r2", "cost_usd": 0.75},
+            {"at": "2026-03-01T00:00:00Z", "cost_usd": 1},
+        ],
+        "2026-03-05": [
+            {"at": "2026-03-05T22:00:00Z", "settles": "r2", "cost_usd": 0.1},
+            {"at": "2026-03-05T22:00:00Z", "run": "cases", "cost_usd": 0.333333},
+            {"at": "2026-03-15T12:00:00+09:00", "cost_usd": 0.000001},
+            {"at": "2026-04-01T00:00:00Z", "reservation": "r3", "cost_usd": 2.5},
+        ],
+        "2026-02-20": [{"at": "2026-02-20T22:00:00Z", "run": "episodes", "cost_usd": 0.6},
+                       {"at": "2026-02-20T22:00:00Z", "cost_usd": 1.111111}],
+        "2026-02-21": None,
+        "2026-02-22": [],
+    }
+    for day, u in usage.items():
+        c.execute("insert into briefs (date, data_pack, text_plain, pack_hash, usage) values (%s, '{}', '', %s, %s)",
+                  (day, f"h{day}", json.dumps(u) if u is not None else None))
+    c.execute("insert into instruments (ticker, asset_class) values ('NVDA', 'stock')")
+    c.execute("insert into case_studies (ticker, day, research, sources, model, usage, cost_usd, validator, "
+              "research_version, researched_at) values ('NVDA', '2026-01-02', '{}', '[]', 'm', '{}', 0.9, "
+              "'{\"ok\": true, \"errors\": []}', 'r1', '2026-03-10T00:00:00Z')")
+    eid = c.execute("insert into episodes (slug, title, start_date, cost_usd, researched_at) "
+                    "values ('fiber-1996', 'Fiber', '1996-01-02', 0.2, '2026-03-11T00:00:00Z') returning id").fetchone()[0]
+    c.execute("insert into analogies (slug, theme, episode_id, matches, breaks, anchors, cost_usd, researched_at) "
+              "values ('ai-vs-fiber', 'ai_buildout', %s, '[1]', '[1, 2, 3]', '[1, 2]', 5, '2026-02-27T00:00:00Z')",
+              (eid,))
+
+    def morning(day, at, kind, cost_usd, gen=0, reservation=None):
+        return c.execute("insert into morning_usage (date, at, kind, gen, reservation, cost_usd, entry) "
+                         "values (%s, %s, %s, %s, %s, %s, '{}') returning id",
+                         (day, at, kind, gen, reservation, cost_usd)).fetchone()[0]
+
+    r = morning("2026-03-02", "2026-03-02T10:10:00Z", "reserved", 1.38)
+    morning("2026-03-02", "2026-03-02T10:12:00Z", "settled", 0.41, reservation=r)
+    r = morning("2026-03-03", "2026-03-03T10:10:00Z", "reserved", 1.2)
+    morning("2026-03-03", "2026-03-03T10:11:00Z", "released", 0, reservation=r)
+    morning("2026-03-03", "2026-03-03T10:20:00Z", "reserved", 1.3, gen=1)                       # open
+    morning("2026-03-03", "2026-03-03T10:30:00Z", "code", 0)
+    r = morning("2026-02-27", "2026-02-27T10:00:00Z", "reserved", 1.1)
+    morning("2026-02-27", "2026-03-01T00:00:01Z", "settled", 0.5, reservation=r)                # closed next month
+    r = morning("2026-01-15", "2026-01-15T10:00:00Z", "reserved", 1.0)
+    morning("2026-01-15", "2026-03-02T00:00:00Z", "settled", 0.7, reservation=r)
+    r = morning("2026-03-06", "2026-03-06T10:00:00+00:00", "reserved", 0.9)
+    morning("2026-03-06", "2026-01-01T00:00:00Z", "settled", 0.2, reservation=r)                # before the window
+
+    def chat(at, kind, cost_usd, reservation=None):
+        return _seed_usage(c, owner, at, kind, cost_usd, reservation=reservation, purpose="chat")
+
+    r = chat("2026-03-05T15:00:00Z", "reserved", 0.455)
+    chat("2026-03-05T15:00:20Z", "settled", 0.45, r)
+    r = chat("2026-03-06T15:00:00Z", "reserved", 0.455)
+    chat("2026-03-06T15:00:01Z", "released", 0, r)
+    chat("2026-03-07T15:00:00Z", "reserved", 0.5)                                                # open
+    r = chat("2026-03-31T23:59:59Z", "reserved", 0.3)
+    chat("2026-04-01T00:00:10Z", "settled", 0.29, r)                                             # closed next month
+    r = chat("2026-03-05T16:00:00Z", "reserved", 0.4)
+    chat("2026-01-01T00:00:00Z", "released", 0, r)                                               # before the window
+    r = chat("2026-03-08T15:00:00Z", "reserved", 0.2)
+    chat("2026-03-08T15:00:05Z", "settled", 0, r)                                                # opened, $0
+    chat("2026-02-27T15:00:00Z", "reserved", 0.123457)                                           # last month, open
+
+
+TIMES = ["2026-03-15T12:00:00+00:00", "2026-03-01T00:00:00+00:00", "2026-03-31T23:59:59.999999+00:00",
+         "2026-02-10T08:00:00+00:00", "2026-04-01T00:00:00+00:00", "2026-04-20T00:00:00-04:00",
+         "2026-01-20T00:00:00+00:00", "2025-12-31T18:00:00-05:00"]
+
+
+def test_month_spend_usd_equals_the_python_guard_total(accounts, pg_url):
+    from mca import store as st
+
+    c, a = accounts
+    _owner(c)
+    _seed_every_shape(c, a["owner"])
+    s = st.PgStore(pg_url)
+    assert s.has_chat_tables()
+    seen = set()
+    for t in TIMES:
+        at = dt.datetime.fromisoformat(t)
+        sql = c.execute("select public.month_spend_usd(%s)", (at,)).fetchone()[0]
+        py = s.total_month_spend(at)
+        assert Decimal(repr(py)) == sql, (t, py, sql)
+        chat_sql = c.execute("select round(public.chat_spent(date_trunc('month', %s at time zone 'UTC') at time zone "
+                             "'UTC', (date_trunc('month', %s at time zone 'UTC') + interval '1 month') at time zone "
+                             "'UTC', (date_trunc('month', %s at time zone 'UTC') - interval '40 days') at time zone 'UTC'), 6)",
+                             (at, at, at)).fetchone()[0]
+        assert Decimal(repr(s.chat_spend(at))) == chat_sql, t
+        seen.add(sql)
+    # Each time names a different total: the seed exercises every reader in every month it touches.
+    assert len(seen) >= 5
+    march = s.total_month_spend(dt.datetime(2026, 3, 15, tzinfo=UTC))
+    # March by hand: briefs 0.123456 + 0.987654 + 0.25 + 0.75 + 1 (row 1) and 0.1 + 0.333333 + 0.000001 (row 2);
+    # morning 0.41 + 1.3 + 0.5 + 0.7 + 0.9; chat 0.45 + 0.5 + 0.4; research tables 1.1 against ledger 0.583333.
+    briefs = round(0.123456 + 0.987654 + 0.25 + 0.75 + 1, 6) + round(0.1 + 0.333333 + 0.000001, 6)
+    want = briefs + 0.41 + 1.3 + 0.5 + 0.7 + 0.9 + 0.45 + 0.5 + 0.4 + (1.1 - 0.583333)
+    assert march == pytest.approx(want, abs=1e-9)

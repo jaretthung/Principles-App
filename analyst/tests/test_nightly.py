@@ -887,7 +887,7 @@ def test_the_dry_run_prints_the_month_total_the_nightly_reads_with_its_parts(mon
     assert _cli_dry_run(monkeypatch, tmp_path, day) == 0
     said = capsys.readouterr().out
     assert ("month total $2.0000, what the nightly's guard reads: usage entries $1.7500 (research runs among them "
-            "$0.5000), research tables $0.7500") in said
+            "$0.5000), research tables $0.7500, morning editions $0.0000, chat $0.0000") in said
     assert "sent nothing" in said
 
 

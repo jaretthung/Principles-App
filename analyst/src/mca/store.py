@@ -109,6 +109,12 @@ class Store(Protocol):
     def research_ledger(self, now=None, all_time: bool = False) -> list[dict]: ...
     def research_spend(self, now=None) -> float: ...
     def total_month_spend(self, now=None) -> float: ...
+    # The morning briefing (migration 20261209001600) and the owner's chat (migration 20261210001700): their spend
+    # counts in every guard (month_spend_parts).
+    def has_morning_tables(self) -> bool: ...
+    def morning_spend(self, now=None) -> float: ...
+    def has_chat_tables(self) -> bool: ...
+    def chat_spend(self, now=None) -> float: ...
 
 
 def effective_usage(entries) -> list[dict]:
@@ -148,15 +154,43 @@ def total_spend(ledger_total: float, ledger_research: float, tables: float) -> f
     return round(ledger_total + max(0.0, tables - ledger_research), 6)
 
 
+def morning_effective(rows) -> list[dict]:
+    """morning_usage rows as effective_usage reads usage entries: a reservation counts at its reserved cost until a
+    settled or released row names it, as a nightly reservation does until an entry settles it."""
+    out = []
+    for r in rows or []:
+        e = {"at": r["at"], "cost_usd": float(r["cost_usd"] or 0)}
+        if r["kind"] == "reserved":
+            e["reservation"] = str(r["id"])
+        elif r["kind"] in ("settled", "released"):
+            e["settles"] = str(r["reservation"])
+        out.append(e)
+    return effective_usage(out)
+
+
+def morning_month(rows, now) -> float:
+    """This UTC month's morning spend, unsettled reservations at their reserved amount."""
+    return round(sum(e["cost_usd"] for e in morning_effective(rows) if _this_month(e["at"], now)), 6)
+
+
+def chat_month(rows, now) -> float:
+    """This UTC month's chat spend (chat_usage rows: reserved, settled, released), a reservation at its
+    estimate until a row closes it: morning_month's rule, which migration 1700's chat_spent() keeps too."""
+    return morning_month(rows, now)
+
+
 def month_spend_parts(store, now=None) -> dict:
     """The month-to-date every guard reads (total_month_spend), with its parts: every usage entry this month
-    (usage), the research runs' entries among them (research_entries), and the research tables' own cost
-    (research_tables). A part that cannot be read raises; nothing here turns an error into $0."""
+    (usage), the research runs' entries among them (research_entries), the research tables' own cost
+    (research_tables), the morning editions' spend (morning, morning_usage) and the owner's chat (chat,
+    chat_usage). A part that cannot be read raises; nothing here turns an error into $0."""
     usage = store.month_spend(now)
     led = round(sum(float(e.get("cost_usd") or 0) for e in store.research_ledger(now)), 6)
     tables = store.research_spend(now)
-    return {"usage": usage, "research_entries": led, "research_tables": tables,
-            "total": total_spend(usage, led, tables)}
+    morning = store.morning_spend(now)
+    chat = store.chat_spend(now)
+    return {"usage": usage, "research_entries": led, "research_tables": tables, "morning": morning, "chat": chat,
+            "total": total_spend(usage + morning + chat, led, tables)}
 
 
 # A brief rendered from a pack with no stored hash could not show which pack it was checked against.
@@ -928,6 +962,30 @@ class CacheStore:
     def total_month_spend(self, now=None) -> float:
         return month_spend_parts(self, now)["total"]
 
+    # The morning briefing: morning/usage.json stands in for morning_usage (the writers come with the morning
+    # pipeline); the owner's chat: an optional chat/usage.json of rows in chat_usage's shape (id, at, kind,
+    # reservation, cost_usd) stands in for it, for tests. Both count in every guard (month_spend_parts).
+    def has_morning_tables(self) -> bool:
+        return True
+
+    def _mjson(self, name: str, default):
+        p = self.root / "morning" / name
+        return json.loads(p.read_text()) if p.exists() else default
+
+    def _morning_usage(self) -> list[dict]:
+        return self._mjson("usage.json", [])
+
+    def morning_spend(self, now=None) -> float:
+        return morning_month(self._morning_usage(), now)
+
+    def has_chat_tables(self) -> bool:
+        return True
+
+    def chat_spend(self, now=None) -> float:
+        """This UTC month's chat spend, open reservations at their estimate (chat_month)."""
+        p = self.root / "chat" / "usage.json"
+        return chat_month(json.loads(p.read_text()) if p.exists() else [], now)
+
 
 # ------------------------------------------------------------- Postgres store
 class PgStore:
@@ -1638,6 +1696,49 @@ class PgStore:
 
     def total_month_spend(self, now=None) -> float:
         return month_spend_parts(self, now)["total"]
+
+    # The morning briefing (migration 20261209001600) and the owner's chat (migration 20261210001700). The jobs
+    # read morning_usage and chat_usage as the tables' owner, as they read briefs; the browser has no grant on
+    # either. Existence goes through _spend_table (to_regclass, so a role without grants is not told "absent",
+    # the reviewer's G1), and the selects then raise for a role that cannot read every row: never $0.
+    def has_morning_tables(self) -> bool:
+        return self._spend_table("morning_briefs") and self._spend_table("morning_usage")
+
+    _MORNING_USAGE = "id, date, at, kind, gen, second_paid, reservation, cost_usd, entry"
+
+    def _usage_rows(self, where: str = "", args=()) -> list[dict]:
+        # In time order; at an equal time a reservation before what closes it (no insertion order is stored).
+        rows = self._query(f"select {self._MORNING_USAGE} from morning_usage {where} "
+                           "order by at, kind in ('settled', 'released'), id", args)
+        return [{"id": str(i), "date": str(d), "at": a.isoformat(), "kind": k, "gen": g, "second_paid": sp,
+                 "reservation": str(r) if r is not None else None, "cost_usd": float(c),
+                 "entry": e if isinstance(e, dict) else json.loads(e)}
+                for i, d, a, k, g, sp, r, c, e in rows]
+
+    def morning_spend(self, now=None) -> float:
+        """This UTC month's morning spend (morning_month); 0 before migration 1600 is applied."""
+        if not self.has_morning_tables():
+            return 0.0
+        start = _utc(now).replace(day=1, hour=0, minute=0, second=0, microsecond=0, nanosecond=0)
+        # A reservation from late last month closed this month is read whole: the rows of the last 40 days.
+        rows = self._usage_rows("where at >= %s", ((start - pd.Timedelta(days=40)).to_pydatetime(),))
+        return morning_month(rows, now)
+
+    def has_chat_tables(self) -> bool:
+        return self._spend_table("chat_usage")
+
+    def chat_spend(self, now=None) -> float:
+        """This UTC month's chat spend (chat_month); 0 before migration 1700 is applied. The rows of the last 40
+        days before the month are read, as morning_spend reads its own, and so does month_spend_usd() in SQL."""
+        if not self.has_chat_tables():
+            return 0.0
+        start = _utc(now).replace(day=1, hour=0, minute=0, second=0, microsecond=0, nanosecond=0)
+        rows = self._query("select id, at, kind, reservation, cost_usd from chat_usage where at >= %s "
+                           "order by at, kind in ('settled', 'released'), id",
+                           ((start - pd.Timedelta(days=40)).to_pydatetime(),))
+        return chat_month([{"id": str(i), "at": a.isoformat(), "kind": k,
+                            "reservation": str(r) if r is not None else None, "cost_usd": float(c)}
+                           for i, a, k, r, c in rows], now)
 
     def save_brief(self, date, draft: dict, usage: dict | None = None, source_dates=None,
                    searched_urls=None, passages=None, verified=None) -> dict:

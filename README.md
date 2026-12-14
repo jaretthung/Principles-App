@@ -135,10 +135,10 @@ through the migration's functions, which refuse any other caller.
   `chat_reserve` counts across every writer (the nightly brief, research,
   the morning edition and chat). The numbers live in `chat_constants()`,
   `analyst/src/mca/brief/cost.py` and `web/fixtures/prices.json`; tests hold
-  the three equal. A refusal names the cap and when it resets. Until the
-  next unit (P2) lands, the nightly's Python guard does not count chat
-  spend, so the nightly can pass the $90 guard by the month's chat spend so
-  far: at most $20.00.
+  the three equal. A refusal names the cap and when it resets. The nightly's
+  guard in Python counts chat and morning spend too (`month_spend_parts` in
+  `analyst/src/mca/store.py`), and a test holds it equal to
+  `month_spend_usd()`.
 - **The settle contract.** Before every model request the route reserves
   the request's upper bound (input tokens × 1.25 × the input price, plus
   max_tokens × the output price) with `chat_reserve`. A larger estimate is
@@ -191,12 +191,11 @@ through the migration's functions, which refuse any other caller.
   a row. During an API incident, held requests add up: four held 5xx
   requests use $1.82 of the $2.00 day, and the owner can close them by hand.
 - **Known limit (guard-lock).** Chat reservations serialise on one advisory
-  lock, but the nightly and morning jobs check the guard in Python without
-  it. A chat reservation and a job's reservation in the same moment can pass
-  the $90 guard by at most one chat estimate ($0.50) plus one high estimate
-  of the other run ($1.50 morning, $6.00 nightly). That bound holds only
-  after P2, when the jobs count chat spend; until then the limit above
-  applies. A later unit makes the jobs take the lock too.
+  lock, but the nightly job (and the morning job, once it lands) checks the
+  guard in Python without it. A chat reservation and a job's reservation in
+  the same moment can pass the $90 guard by at most one chat estimate
+  ($0.50) plus one high estimate of the other run ($6.00 nightly, $1.50
+  morning). A later unit makes the jobs take the lock too.
 
 ## Next: Phase 2
 
