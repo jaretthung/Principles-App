@@ -17,11 +17,26 @@ export class TutorDbError extends Error {
   constructor(
     readonly fn: string,
     readonly cause_: "transport" | "shape",
+    /** The table or function isn't there: migration 1700 isn't applied yet (NOT_THERE). */
+    readonly notSetUp = false,
   ) {
-    super(`tutor db: ${fn} ${cause_ === "transport" ? "failed" : "returned an unexpected shape"}`);
+    super(`tutor db: ${fn} ${cause_ === "transport" ? (notSetUp ? "isn't there" : "failed") : "returned an unexpected shape"}`);
     this.name = "TutorDbError";
   }
 }
+
+/**
+ * What PostgREST answers, HTTP 404, when the table or function asked for isn't there, as before migration 1700 is
+ * applied (https://supabase.com/docs/guides/api/rest/postgrest-error-codes), depending on the PostgREST version:
+ *   PGRST205  newer: the table isn't in the schema cache          42P01  older: Postgres's undefined_table
+ *   PGRST202  newer: the function isn't in the schema cache       42883  older: Postgres's undefined_function
+ * Matched on `error.code` alone, never on the message, as lib/morning-read.ts does for its table. The same answer can
+ * come from a stale schema cache just after the migration; it clears when the cache reloads. Any other code is a
+ * failed read, as before.
+ */
+const NOT_THERE: ReadonlySet<unknown> = new Set(["PGRST205", "42P01", "PGRST202", "42883"]);
+const notThere = (error: unknown): boolean =>
+  typeof error === "object" && error !== null && NOT_THERE.has((error as { code?: unknown }).code);
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 const usd = z.number().finite();
@@ -48,7 +63,7 @@ async function call<S extends z.ZodType<Record<string, unknown>>>(
   } catch {
     throw new TutorDbError(fn, "transport");
   }
-  if (res.error) throw new TutorDbError(fn, "transport");
+  if (res.error) throw new TutorDbError(fn, "transport", notThere(res.error));
   const ok = success.safeParse(res.data);
   if (ok.success) return ok.data as { ok: true } & Omit<z.infer<S>, "ok">;
   const no = refusal.safeParse(res.data);
@@ -204,7 +219,7 @@ async function rows(fn: string, p: PromiseLike<{ data: unknown; error: unknown }
   } catch {
     throw new TutorDbError(fn, "transport");
   }
-  if (res.error) throw new TutorDbError(fn, "transport");
+  if (res.error) throw new TutorDbError(fn, "transport", notThere(res.error));
   return res.data;
 }
 

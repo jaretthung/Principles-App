@@ -5,7 +5,8 @@ import { requireReader } from "@/lib/auth";
 import { configOrError } from "@/lib/config";
 import { mediumDate } from "@/lib/format";
 import { MANAGE_WORDS } from "@/lib/tutor/chat-view";
-import { activeMemories, MEMORY_KINDS, RECALL_MAX, type MemoryKind, type MemoryRow } from "@/lib/tutor/db";
+import { MEMORY_KINDS, RECALL_MAX, type MemoryKind, type MemoryRow } from "@/lib/tutor/db";
+import { NOT_SET_UP, NOT_SET_UP_LINE, readMemories } from "@/lib/tutor/page-data";
 import { TUTOR_LINES, tutorPageState } from "@/lib/tutor/state";
 
 export const dynamic = "force-dynamic";
@@ -62,11 +63,22 @@ export default async function TutorMemoryPage() {
 
   const { createClient } = await import("@/lib/supabase/server");
   const { supabaseStore } = await import("@/lib/tutor/supabase-store");
-  let memories: MemoryRow[] | null;
+  let memories: MemoryRow[] | typeof NOT_SET_UP | null;
   try {
-    memories = await activeMemories(supabaseStore(await createClient()), null);
+    memories = await readMemories(supabaseStore(await createClient()));
   } catch {
     memories = null;
+  }
+  if (memories === NOT_SET_UP) {
+    return (
+      <div className="tutor tutor-memory" data-testid="tutor-memory" data-state={NOT_SET_UP}>
+        <p className="tutor-memory__back">
+          <Link href="/tutor" prefetch={false}>Back to the tutor</Link>
+        </p>
+        <h1>What the tutor remembers</h1>
+        <p className="quiet-line" data-testid="tutor-unavailable">{NOT_SET_UP_LINE}</p>
+      </div>
+    );
   }
 
   return (

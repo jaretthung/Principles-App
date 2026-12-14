@@ -629,6 +629,37 @@ test("the front door and a day page render when the tutor's tables are missing o
   }
 });
 
+// Before migration 1700 (the stand-in answers 42P01 for a table, PGRST202 for a function), the tutor's own pages say
+// it isn't set up yet: in the site's frame, status 200, nothing to press, no advice to reload, and no read past the
+// first that failed. The day page offers no quiz then either: the test above, mode "missing".
+for (const p of [
+  { path: "/tutor", testid: "tutor", h1: "Tutor", reads: ["GET /rest/v1/chat_threads", "POST /rest/v1/rpc/chat_open_quiz"] },
+  { path: "/tutor/memory", testid: "tutor-memory", h1: "What the tutor remembers", reads: ["GET /rest/v1/chat_memories"] },
+] as const) {
+  test(`${p.path} says the tutor isn't set up yet when its tables are missing, and reads nothing more`, async ({ page }) => {
+    await signIn(page, "/tutor");
+    await page.request.post(`${MOCK}/mock/tutor-reset`);
+    await page.request.post(`${MOCK}/mock/tutor-fault?mode=missing`);
+    const fakeBefore = ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
+    const res = await page.goto(p.path);
+    expect(res?.status()).toBe(200);
+    await expect(page.getByTestId(p.testid)).toHaveAttribute("data-state", "not_set_up");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(p.h1);
+    await expect(page.getByTestId("tutor-unavailable")).toHaveText("The tutor isn’t set up yet.");
+    await expect(page.getByText(/reload|couldn’t read/i)).toHaveCount(0);
+    // In the site's frame: its banner is there.
+    await expect(page.getByRole("banner")).toBeVisible();
+    // Nothing to press: no composer, no quiz, no conversation list, no Archive or Retire.
+    await expect(page.getByTestId(p.testid).getByRole("button")).toHaveCount(0);
+    await expect(page.getByTestId(p.testid).getByRole("textbox")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Conversations" })).toHaveCount(0);
+    expect((await tutorRequests(page)).sort()).toEqual([...p.reads].sort());
+    const fakeAfter = ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
+    expect(fakeAfter).toBe(fakeBefore);
+    await expectNoA11yViolations(page);
+  });
+}
+
 test("with the tutor ready, the owner's day page makes exactly two tutor reads, none on a day without a written brief, and prefetches nothing under /tutor", async ({ page }) => {
   await signIn(page, "/tutor");
   // Any request the browser makes under /tutor from here on: none, since the test never goes there.

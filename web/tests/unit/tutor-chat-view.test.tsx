@@ -13,7 +13,7 @@ import {
 } from "@/lib/tutor/chat-view";
 import { ARCHIVED_LINE } from "@/lib/tutor/handle-turn";
 import { SPEND_WORDS } from "@/lib/tutor/spend";
-import { readTutorView } from "@/lib/tutor/page-data";
+import { NOT_SET_UP, readTutorView } from "@/lib/tutor/page-data";
 import type { Brief } from "@/lib/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, replace: () => {} }) }));
@@ -132,8 +132,12 @@ describe("the page's reads", () => {
     question: "Tuesday, December 3, 2024.\nWhat moved, and why?", facts: { date: "2024-12-03", glance: [] }, reasoning_only: false, asked_at: "2026-12-09T15:00:00Z", skipped_at: null, ...over,
   });
   type Fake = { quiz?: unknown; threads?: unknown; fail?: boolean; item?: unknown; answer?: unknown; grade?: unknown; memory?: unknown; memoryReads?: string[] };
-  const read = (db: Parameters<typeof readTutorView>[0], ask: Parameters<typeof readTutorView>[1], brief: (d: string) => Promise<Brief | null> = async () => null) =>
-    readTutorView(db, ask, { brief });
+  // Every read here is of a database that has the tables; not set up is tested in tutor-not-set-up.test.ts.
+  const read = async (db: Parameters<typeof readTutorView>[0], ask: Parameters<typeof readTutorView>[1], brief: (d: string) => Promise<Brief | null> = async () => null) => {
+    const v = await readTutorView(db, ask, { brief });
+    if (v === NOT_SET_UP) throw new Error("read as not set up");
+    return v;
+  };
   const fake = (over: Fake = {}) => ({
     selectMemoryStatus: async (id: string) => {
       over.memoryReads?.push(id);

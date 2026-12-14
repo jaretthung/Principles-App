@@ -12,12 +12,15 @@ import type { Brief } from "../types";
 import { isRealDate } from "./handle-turn";
 import { shownMessages, type QuizShown, type ShownMessage } from "./chat-view";
 import {
+  activeMemories,
   listThreads,
   memoryStatus,
   openQuiz,
   readQuiz,
   readThread,
   TutorDbError,
+  type MemoryClient,
+  type MemoryRow,
   type MemoryStatusClient,
   type QuizClient,
   type QuizRead,
@@ -50,7 +53,32 @@ export interface TutorView {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** The page's reads, or null when the app couldn't read them (the page says so; nothing is half shown). */
+/**
+ * A read failed only because a tutor table or function isn't there: migration 1700 isn't applied yet (db.ts,
+ * NOT_THERE, matched on the code alone). The pages say the tutor isn't set up yet, with nothing to press and no
+ * advice to reload, since a reload can't help. Any other failed read stays null: "couldn't read ... Reload".
+ */
+export const NOT_SET_UP = "not_set_up" as const;
+export const NOT_SET_UP_LINE = "The tutor isn’t set up yet.";
+
+/** What a failed read means for the page: not set up, or couldn't read. Anything that isn't a TutorDbError throws. */
+function failed(e: unknown): typeof NOT_SET_UP | null {
+  if (e instanceof TutorDbError) return e.notSetUp ? NOT_SET_UP : null;
+  throw e;
+}
+
+/**
+ * What /tutor/memory reads: the owner's active memories, NOT_SET_UP, or null when the app couldn't read them. As the
+ * page always has, any other failure is null too.
+ */
+export async function readMemories(db: MemoryClient): Promise<MemoryRow[] | typeof NOT_SET_UP | null> {
+  try {
+    return await activeMemories(db, null);
+  } catch (e) {
+    return e instanceof TutorDbError && e.notSetUp ? NOT_SET_UP : null;
+  }
+}
+
 /** Whether an answered quiz can still be graded. A failed brief read isn't proof it can't: the route then decides. */
 async function stillGradable(q: QuizRead, brief: (date: string) => Promise<Brief | null>): Promise<boolean> {
   if (q.state !== "answered") return true;
@@ -61,11 +89,12 @@ async function stillGradable(q: QuizRead, brief: (date: string) => Promise<Brief
   }
 }
 
+/** The page's reads, NOT_SET_UP, or null when the app couldn't read them (the page says so; nothing is half shown). */
 export async function readTutorView(
   db: RpcClient & TableClient & QuizClient & MemoryStatusClient,
   ask: { thread?: string | null; day?: string | null },
   deps: { brief: (date: string) => Promise<Brief | null> },
-): Promise<TutorView | null> {
+): Promise<TutorView | typeof NOT_SET_UP | null> {
   try {
     const [list, quiz] = await Promise.all([listThreads(db), openQuiz(db)]);
     const threads = list.map((t) => ({ id: t.id, title: t.title, created_at: t.created_at, archived: t.archived_at !== null }));
@@ -115,7 +144,6 @@ export async function readTutorView(
     const day = current === null && ask.day && isRealDate(ask.day) ? ask.day : null;
     return { threads, current, missing, day, quizThread, quiz: quizShown };
   } catch (e) {
-    if (e instanceof TutorDbError) return null;
-    throw e;
+    return failed(e);
   }
 }

@@ -10,7 +10,7 @@ import { configOrError } from "@/lib/config";
 import { mediumDate } from "@/lib/format";
 import { MANAGE_WORDS } from "@/lib/tutor/chat-view";
 import { GRADE_WORDS } from "@/lib/tutor/grade-words";
-import { readTutorView, type ThreadItem } from "@/lib/tutor/page-data";
+import { NOT_SET_UP, NOT_SET_UP_LINE, readTutorView, type ThreadItem } from "@/lib/tutor/page-data";
 import { isStoredDay } from "@/lib/tutor/stored-day";
 import { TUTOR_LINES, tutorPageState } from "@/lib/tutor/state";
 
@@ -73,6 +73,14 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
   const { createClient } = await import("@/lib/supabase/server");
   const { supabaseStore } = await import("@/lib/tutor/supabase-store");
   const view = await readTutorView(supabaseStore(await createClient()), { thread: one(ask.thread), day: one(ask.day) }, { brief: getBrief });
+  if (view === NOT_SET_UP) {
+    return (
+      <div className="tutor" data-testid="tutor" data-state={NOT_SET_UP}>
+        <h1>Tutor</h1>
+        <p className="quiet-line" data-testid="tutor-unavailable">{NOT_SET_UP_LINE}</p>
+      </div>
+    );
+  }
   if (!view) {
     return (
       <div className="tutor" data-testid="tutor" data-state="unread">
