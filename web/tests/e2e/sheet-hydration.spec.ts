@@ -53,7 +53,8 @@ test.describe("with reduced motion", () => {
   });
 });
 
-test("a sheet opened by a click slides in and starts at its heading, with the focus on it", async ({ page }) => {
+// @cdp: slows the slide-in with Chromium's DevTools protocol (Animation.setPlaybackRate) to see it running.
+test("a sheet opened by a click slides in and starts at its heading, with the focus on it", { tag: "@cdp" }, async ({ page }) => {
   await page.goto("/days/2024-05-07");
   await expect(page.locator("html")).toHaveAttribute("data-live", ""); // the page's code has run: the click opens it in place
   // The slide-in runs at a tenth of its speed (2 s, not 200 ms), so it is surely still running when it is looked for.

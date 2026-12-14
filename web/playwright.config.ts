@@ -65,6 +65,18 @@ const BOARD_READS_SPEC = /board-reads-live\.spec\.ts/;
 const LINK_PENDING_SPEC = /link-pending-live\.spec\.ts/;
 const READ_ORDER_SPEC = /read-order-live\.spec\.ts/;
 const NOTES_SPEC = /library-notes\.spec\.ts/;
+// Safari's engine (WebKit), on a smoke set only: the day page's layout and the detail sheet across hydration, at
+// 1280 and 320. Only where WebKit is installed, which is build's e2e-webkit job (it sets PLAYWRIGHT_WEBKIT=1);
+// everywhere else, the nightly run and a local full run included, these projects don't exist. Not named *-desktop:
+// the e2e job selects --project '*-desktop' and installs Chromium only. Tests that drive Chromium's DevTools
+// protocol carry the tag @cdp and are left out here (grepInvert), not skipped.
+const WEBKIT_SPEC = /(day-layout|sheet-hydration)\.spec\.ts/;
+const webkit = process.env.PLAYWRIGHT_WEBKIT === "1"
+  ? [
+      { name: "webkit", testMatch: WEBKIT_SPEC, grepInvert: /@cdp/, use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 900 } } },
+      { name: "webkit-320", testMatch: WEBKIT_SPEC, grepInvert: /@cdp/, use: { ...devices["Desktop Safari"], viewport: { width: 320, height: 720 } } },
+    ]
+  : [];
 const OWN_SERVERS = [BOARD_READS_SPEC, LINK_PENDING_SPEC, READ_ORDER_SPEC, NOTES_SPEC, LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC, INDUSTRIES_V4_SPEC];
 
 export default defineConfig({
@@ -111,6 +123,7 @@ export default defineConfig({
     { name: "link-pending", testMatch: LINK_PENDING_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
     // The day view's reads, started together (unit 8b): the same reads, in fewer trips.
     { name: "read-order", testMatch: READ_ORDER_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
+    ...webkit,
   ],
   // Started in order: the first builds the app, the others reuse that build.
   webServer: [
