@@ -389,8 +389,11 @@ def _recomputed(panel, day: pd.Timestamp, pack: dict, ch: dict, s) -> list[str]:
 def cmd_revalidate(a, s) -> int:
     """Read-only: each stored brief's draft against its stored data pack with the current validator (code's gate
     only: no model call, no verifier, no passages, which are not stored). Prints, per date, the version, ok or not
-    and every error with its field and the offending sentence, marking those the stored validator did not have.
-    Writes nothing. For checking a validator change against history."""
+    and every error with its field and the offending sentence, marking those the stored validator did not have;
+    then the day's warnings the same way, and after the last day the warnings counted by rule. A warning never
+    changes OK. Writes nothing. For checking a validator change against history."""
+    from collections import Counter
+
     from . import brief
 
     store = _store(s)
@@ -404,6 +407,7 @@ def cmd_revalidate(a, s) -> int:
     except Exception as e:  # noqa: BLE001 - names then come from the universe and the pack
         print(f"(no instruments table: {type(e).__name__})")
         instruments = None
+    by_rule: Counter[str] = Counter()
     for day in a.dates:
         b, pack = store.stored_draft(day), store.load_pack(day)
         if not b or not isinstance(b.get("draft"), dict):
@@ -429,6 +433,17 @@ def cmd_revalidate(a, s) -> int:
             sent = _offending(draft, e)
             if sent:
                 _show("", f"      sentence: {sent}")
+        # U1b (the planner, 2026-12-15): the warnings too, after the errors, marked the same way (stored text). The
+        # lines above are unchanged, so a before/after diff of a run shows only these.
+        print(f"  {len(v['warnings'])} warning(s)")
+        for w in v["warnings"]:
+            _show("", f"    warning [{w.get('rule')}] {w.get('where')}: {w.get('detail')}")
+            sent = _offending(draft, w) if w.get("where") else None
+            if sent:
+                _show("", f"      sentence: {sent}")
+        by_rule.update(str(w.get("rule")) for w in v["warnings"])
+    totals = ", ".join(f"{rule} {n}" for rule, n in sorted(by_rule.items(), key=lambda x: (-x[1], x[0])))
+    print(f"\nwarnings by rule, all days read: {totals or 'none'}")
     print("\n(+ marks an error the stored validator did not have; nothing was written)")
     return 0
 

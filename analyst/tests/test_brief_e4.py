@@ -234,15 +234,30 @@ def test_revalidate_without_show_prints_exactly_what_it_printed_before_show_exis
 
     _s, dm, dc = _two_briefs(tmp_path, day_results, plants)
     capsys.readouterr()
+    before_show = (   # captured from the code before --show, byte for byte
+        f"\n=== {dm}: brief-draft/3, written by the model; stored status validated, 0 stored error(s)\n"
+        "  now: OK, 0 error(s)\n"
+        f"\n=== {dc}: brief-draft/3, written by code; stored status validated, 0 stored error(s)\n"
+        "  now: OK, 0 error(s)\n"
+        "\n=== 2001-01-02: no stored draft\n"
+        "\n(+ marks an error the stored validator did not have; nothing was written)\n")
+    # U1b adds a warning count after each day's errors and a total by rule before the closing line; every line
+    # printed before is still printed, byte for byte and in the same order.
+    u1b = ("  0 warning(s)\n", "\nwarnings by rule, all days read: none\n")
     for a in (NS(dates=[dm, dc, "2001-01-02"]), NS(dates=[dm, dc, "2001-01-02"], show=False, field=None)):
         assert cli.cmd_revalidate(a, NS(database_url=None, cache_dir=str(tmp_path))) == 0
-        assert capsys.readouterr().out == (   # captured from the code before --show, byte for byte
+        out = capsys.readouterr().out
+        assert out == (
             f"\n=== {dm}: brief-draft/3, written by the model; stored status validated, 0 stored error(s)\n"
             "  now: OK, 0 error(s)\n"
+            "  0 warning(s)\n"
             f"\n=== {dc}: brief-draft/3, written by code; stored status validated, 0 stored error(s)\n"
             "  now: OK, 0 error(s)\n"
+            "  0 warning(s)\n"
             "\n=== 2001-01-02: no stored draft\n"
+            "\nwarnings by rule, all days read: none\n"
             "\n(+ marks an error the stored validator did not have; nothing was written)\n")
+        assert out.replace(u1b[0], "").replace(u1b[1], "") == before_show
 
 
 def test_revalidate_show_prints_each_stored_brief_as_stored_and_writes_nothing(tmp_path, day_results, plants,
@@ -358,6 +373,64 @@ def test_plain_revalidate_marks_the_stored_text_it_prints_and_nothing_else(tmp_p
                              "0 stored error(s)")]
     assert rest[2].startswith("  now: NOT OK, ") and rest[-2:] == [
         "", "(+ marks an error the stored validator did not have; nothing was written)"]
+
+
+def _stored_with_watch_next(tmp_path, crash, sentence):
+    """A stored day whose draft's watch_next is a pack fact and then `sentence`, beside it."""
+    crash.completeness = {"complete": True, "reasons": []}
+    s = st.CacheStore(tmp_path)
+    s.save_day(crash, "report")
+    day = str(crash.date.date())
+    s.save_brief(day, sample_draft(s.load_pack(day)))
+    path = tmp_path / "results" / f"{day}.brief.json"
+    stored = json.loads(path.read_text())
+    stored["draft"]["watch_next"] = "{{fact:pack.glance.SPY.move}}. " + sentence
+    path.write_text(json.dumps(stored))
+    return day
+
+
+def test_revalidate_prints_each_warning_and_the_total_by_rule(tmp_path, crash, capsys):
+    """U1b: a stored day with a warning (U1's no_verb, a 10-word sentence beside a fact) prints it after the
+    errors, marked as stored text, with its sentence; OK is unchanged; the total by rule counts it."""
+    from mca import cli
+
+    sentence = "Markets expect the Fed to raise rates at that decision."   # logged 12-08, no verb found, 10 words
+    day = _stored_with_watch_next(tmp_path, crash, sentence)
+    before = {p.name: p.read_bytes() for p in (tmp_path / "results").iterdir()}
+    capsys.readouterr()
+    assert cli.cmd_revalidate(NS(dates=[day, "2001-01-02"]), NS(database_url=None, cache_dir=str(tmp_path))) == 0
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    assert "  now: OK, 0 error(s)" in lines and "  1 warning(s)" in lines   # a warning never changes OK
+    i = lines.index("  1 warning(s)")
+    assert lines[i + 1] == ("|     warning [no_verb] watch_next: “Markets expect the Fed to raise rates at that "
+                            "decision.” has no verb found (10 words): check it says its own thing in full")
+    assert lines[i + 2] == f"|       sentence: {sentence}"
+    assert lines[-3:] == ["warnings by rule, all days read: no_verb 1", "",
+                          "(+ marks an error the stored validator did not have; nothing was written)"]
+    assert {p.name: p.read_bytes() for p in (tmp_path / "results").iterdir()} == before   # read-only
+
+
+def test_revalidate_warning_lines_cannot_print_a_line_the_runner_reads_as_a_command(tmp_path, crash, capsys):
+    from mca import cli
+
+    # A line break ends a sentence for the validator, so the warned sentence holds the escape character and the
+    # field's text after it holds the line break: the detail line carries the one, the `sentence:` line the other.
+    day = _stored_with_watch_next(tmp_path, crash,
+                                  "Markets expect the Fed to raise rates at \x1b[Kthat decision\n::error::y.")
+    capsys.readouterr()
+    assert cli.cmd_revalidate(NS(dates=[day]), NS(database_url=None, cache_dir=str(tmp_path))) == 0
+    out = capsys.readouterr().out
+    assert not [x for x in out.replace("\r", "\n").split("\n") if x.lstrip().startswith("::")]
+    marked = [x for x in out.splitlines() if x.startswith("| ")]
+    assert _no_runner_line("\n".join(marked) + "\n")
+    assert marked == [
+        ("|     warning [no_verb] watch_next: “Markets expect the Fed to raise rates at \\x1b[Kthat decision” has no "
+         "verb found (10 words): check it says its own thing in full"),
+        "|       sentence: Markets expect the Fed to raise rates at \\x1b[Kthat decision",
+        "|   ::error::y."]
+    assert "  now: OK, 0 error(s)" in out.splitlines() and "  1 warning(s)" in out.splitlines()
+    assert "warnings by rule, all days read: no_verb 1" in out.splitlines()
 
 
 def test_revalidate_show_a_day_with_usage_but_no_draft_says_so(tmp_path, day_results, plants, capsys):
