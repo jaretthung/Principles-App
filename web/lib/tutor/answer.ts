@@ -19,7 +19,8 @@ import "server-only";
  * Grade is the retry: steps 1–4 and 6–9 for a quiz already answered, with the stored answer, and no quiz_answer.
  *
  * Two grades of one answer can race (two tabs): both may reach the model, and quiz_grade stores one. already_graded
- * is then a success: the stored grade is the one shown.
+ * is then a success: the stored grade is the one shown. So is a reserve refused because the other request's grade is
+ * already stored (not_gradable, with the grade there when read again).
  */
 import { z } from "zod";
 import type { Brief } from "../types";
@@ -185,6 +186,17 @@ async function gate(r: Ready, params: GradeParams, log: (e: string) => void): Pr
   return { estimateUsd: g.estimateUsd };
 }
 
+/** Whether this answer has a grade now, read again after a refusal. A read that fails counts as no, logged. */
+async function gradedSince(sb: Ready["sb"], thread: string, answerId: string, log: (e: string) => void): Promise<boolean> {
+  try {
+    const q = await readQuiz(sb, thread);
+    return q?.state === "graded" && q.grade?.answer_id === answerId;
+  } catch {
+    log("reread_failed");
+    return false;
+  }
+}
+
 /** Steps 6–8: reserve, the one request, the grade stored. Never throws for a store error: it is an outcome. */
 async function grade(
   r: Ready,
@@ -205,6 +217,12 @@ async function grade(
         return { graded: false, reason: res.reason, resetsAt: res.resetsAt };
       }
       if (res.reason === "over_call_max") return { graded: false, reason: "over_call_max" };
+      // chat_reserve also refuses an answer that already has a grade. A second request whose reserve comes after the
+      // first one stored its grade lands here: that is the same success as quiz_grade's already_graded.
+      if (res.reason === "not_gradable" && (await gradedSince(r.sb, item.thread_id, answerId, log))) {
+        log("reserve_refused:already_graded");
+        return { graded: true };
+      }
       log(`reserve_refused:${res.reason}`);
       return { graded: false, reason: "cant_grade" };
     }

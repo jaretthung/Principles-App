@@ -45,6 +45,8 @@ class FakeAnswerDb implements AnswerRouteClient {
   calls: { fn: string; args: Record<string, unknown> }[] = [];
   /** chat_reserve's refusal, when set. */
   reserveRefusal: Record<string, unknown> | null = null;
+  /** Runs as chat_reserve is called, before it answers: another request's work landing in between. */
+  onReserve: (() => void) | null = null;
   /** quiz_grade's reply, when set, instead of storing. */
   gradeReply: Record<string, unknown> | null = null;
   auth = { getUser: async () => ({ data: { user: { id: "e225e3c0-9b82-5143-8069-a09342260d47" } }, error: null }) };
@@ -61,6 +63,7 @@ class FakeAnswerDb implements AnswerRouteClient {
       case "chat_limits":
         return ok({ ok: true, model: "claude-sonnet-5-5", call_max_usd: 0.5, day_usd: 2, month_usd: 20, max_rounds: 6, max_tokens: 8000, max_input_tokens: 150000, quiz_busy_seconds: 90 });
       case "chat_reserve":
+        this.onReserve?.();
         return ok(this.reserveRefusal ?? { ok: true, reservation: randomUUID(), remaining_day_usd: 1, remaining_month_usd: 10 });
       case "chat_settle":
         return ok({ ok: true, kind: args.p_opened ? "settled" : "released", over_estimate: false });
@@ -462,6 +465,42 @@ describe("POST /tutor/api/quiz/grade", () => {
     expect(s.db.fns()).toEqual(["my_access", "chat_limits", "chat_reserve", "chat_settle", "quiz_grade"]);
     expect(messageCalls()[0]!.body.messages[0].content).toContain('{"answer":"Yields rose after the hot CPI print.","confidence":40}');
     expect(s.db.arg("quiz_grade")).toMatchObject({ p_answer: s.db.answers[0]!.id });
+  });
+
+  it("a reserve refused because another request's grade was stored meanwhile is a success; with no grade there, can't-grade", async () => {
+    const s = setup();
+    const item = answered(s);
+    const answer = s.db.answers[0]!.id;
+    s.db.onReserve = () => {
+      // The other request's grade, stored between this request's read and its reserve; chat_reserve then refuses.
+      s.db.grades.push({
+        id: randomUUID(), answer_id: answer, mechanism: 1, direction: 1, evidence: 1, alternative: 1, calibration: 1,
+        mechanism_reason: null, direction_reason: null, evidence_reason: null, alternative_reason: null, calibration_reason: null,
+        lesson: null, lesson_keepable: false, model: "claude-sonnet-5-5", graded_at: TS,
+      });
+      s.db.reserveRefusal = { ok: false, reason: "not_gradable" };
+    };
+    expect(await body(await handleQuizGrade(gradeReq(item.thread_id), s.deps))).toEqual({ ok: true, graded: true });
+    expect(s.logs).toEqual(["reserve_refused:already_graded"]);
+    expect(s.db.fns()).not.toContain("quiz_grade");
+    expect(messageCalls()).toHaveLength(0);
+
+    const t = setup();
+    const other = answered(t);
+    t.db.reserveRefusal = { ok: false, reason: "not_gradable" };
+    expect(await body(await handleQuizGrade(gradeReq(other.thread_id), t.deps))).toEqual({ ok: true, graded: false, reason: "cant_grade" });
+    expect(t.logs).toEqual(["reserve_refused:not_gradable"]);
+  });
+
+  it("a reserve refused as not gradable, and the read again fails: can't-grade, both logged", async () => {
+    const s = setup();
+    const item = answered(s);
+    s.db.onReserve = () => {
+      s.db.reserveRefusal = { ok: false, reason: "not_gradable" };
+      s.db.selectQuizGrade = async () => ({ data: null, error: { code: "57014" } }) as never;
+    };
+    expect(await body(await handleQuizGrade(gradeReq(item.thread_id), s.deps))).toEqual({ ok: true, graded: false, reason: "cant_grade" });
+    expect(s.logs).toEqual(["reread_failed", "reserve_refused:not_gradable"]);
   });
 
   it("an open quiz has nothing to grade; a graded one is already done, with no request", async () => {
