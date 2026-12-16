@@ -549,8 +549,11 @@ export interface EventExplainer {
   chain?: ExplainerChain | null;
   positioning?: (ExplainerMove & { sessions: number; note?: string | null }) | null;
   shared_with?: string[];
-  /** The size guard: null on an ordinary day; `text` is printed once at the top of the chain. */
-  guard?: { fired?: boolean; text?: string | null } | null;
+  /** The size guard: null on an ordinary day; `text` is printed once at the top of the chain. `index` names the index
+   * whose move it measures; `unchecked` marks a guard that could not be run because a price was held back. */
+  guard?: { fired?: boolean; text?: string | null; index?: string | null; unchecked?: boolean } | null;
+  /** A company's results: the company's ticker. */
+  ticker?: string | null;
 }
 
 export interface EventExplainers {
@@ -566,6 +569,8 @@ export interface EventExplainers {
     held_back?: (string | { instrument?: string | null; instrument_name?: string | null })[] | null;
   } | null;
   items: EventExplainer[];
+  /** The size guard's settings for the day: `index` is the index whose move it measures. */
+  guard?: { index?: string | null } | null;
   more_earnings?: number;
   note?: string | null;
   error?: string | null;

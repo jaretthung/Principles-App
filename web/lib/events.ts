@@ -12,6 +12,7 @@ import { hrefFor } from "./entities";
 import type { ChainStep, DataPack, EventExplainer, EventExplainers, ExplainerDirection, ExplainerMove, OutcomeRow } from "./types";
 import type { AcceptedConsensus, AcceptedGuidance, AcceptedTone, CodeStep, Segment, WrittenExplainer } from "./written";
 import { NA, andList, delta, dollars as money, upTo } from "./format";
+import { named } from "./provenance";
 
 /** The section, when the pack has one that built. Null: no section (older packs) or it failed. */
 export function explainersOf(pack: DataPack): EventExplainers | null {
@@ -156,15 +157,17 @@ export function stepVerdictText(
  */
 export function heldBackMovesText(list: unknown): string | null {
   if (!Array.isArray(list)) return null;
-  const names: string[] = [];
+  // Each instrument once, in the list's order; a later entry that names one the list gave bare names it.
+  const labels = new Map<string, string>();
   for (const x of list) {
     const o = x && typeof x === "object" ? (x as { instrument?: unknown; instrument_name?: unknown }) : null;
     const ins = typeof x === "string" ? x.trim() : typeof o?.instrument === "string" ? o.instrument.trim() : "";
     if (!ins) continue;
     const name = typeof o?.instrument_name === "string" ? o.instrument_name.trim() : "";
     const label = name && name !== ins ? `${name} (${ins})` : ins;
-    if (!names.includes(label)) names.push(label);
+    if (!labels.has(ins) || labels.get(ins) === ins) labels.set(ins, label);
   }
+  const names = [...labels.values()];
   if (names.length === 0) return null;
   return names.length === 1
     ? `Not shown: ${names[0]}. Its price is held back until confirmed.`
@@ -232,6 +235,11 @@ export interface EventReading {
   /** Sourced values the validator refused ("consensus", "guidance", "fomc_tone"). */
   refused: string[];
   words: { what_happened: Segment[]; why_it_mattered: Segment[] } | null;
+  /** The writer's words for this event are withheld: written on a price since held back (a pack from before the
+   * analyst flagged held prices). */
+  wordsHeld?: boolean;
+  /** A company's results whose own price is held back today: no "Before the report". */
+  positionHeld?: boolean;
 }
 
 /**
@@ -282,9 +290,43 @@ export function unobserved(steps: ChainStep[]): ChainStep[] {
     : s));
 }
 
+/** The size check's words when the index's price is held back: the analyst's own words for it. */
+export const INDEX_HELD_TEXT = "not judged: the index's price is held back until confirmed, so the size check could not be run";
+/** The size check's words on a company's results when the company's own price is held back. */
+export const stockHeldText = (name: string) =>
+  `not judged: the price of ${name} is held back until confirmed, so the size check could not be run`;
+/** In place of an event's written words, when they were written on a price since held back. */
+export const WORDS_HELD_TEXT = "The written note for this event is not shown: it was written when a price it relies on was held back.";
+
+/** The tickers held back today, and the day's names for them. Built once for the day (see heldToday). */
+export interface HeldToday { tickers: ReadonlySet<string>; names?: Record<string, unknown> | null }
+
+/**
+ * Every ticker whose price is held back until confirmed today, from whichever source the day's pack carries: its
+ * data-quality rows (the run's skipped set: no close, a suspect move, or another reason), its complete-day list of
+ * stocks with no close, and the analyst's own flags on event steps and on the day's moves. One answer for the whole
+ * day page, so a pack written before the analyst flagged held prices reads the same as one written after.
+ * Tickers are matched exactly as written.
+ */
+export function heldToday(pack: Pick<DataPack, "data_quality" | "completeness" | "event_explainers">): ReadonlySet<string> {
+  const out = new Set<string>();
+  const add = (t: unknown) => { if (typeof t === "string" && t !== "") out.add(t); };
+  for (const r of Array.isArray(pack.data_quality) ? pack.data_quality : []) add(r?.ticker);
+  const names = pack.completeness?.held_back?.names;
+  for (const t of Array.isArray(names) ? names : []) add(t);
+  const sec = explainersOf(pack as DataPack);
+  for (const e of sec?.items ?? []) for (const s of e.chain?.steps ?? []) if (s.held_back === true) add(s.instrument);
+  const moves = sec?.day_moves?.held_back;
+  for (const h of Array.isArray(moves) ? moves : []) add(typeof h === "string" ? h : h?.instrument);
+  return out;
+}
+
+const str = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+
 export function readEvent(
-  e: EventExplainer, section: Pick<EventExplainers, "flat_swings">,
+  e: EventExplainer, section: Pick<EventExplainers, "flat_swings" | "guard">,
   written?: { explainer?: WrittenExplainer; refused?: string[] },
+  held?: HeldToday,
 ): EventReading {
   const w = written?.explainer;
   const code = w?.code ?? null;
@@ -295,6 +337,7 @@ export function readEvent(
   let guard = e.guard ?? null;
   let flatSwings = section.flat_swings ?? 0.5;
   let consensus: AcceptedConsensus | null = null;
+  let fromCode = false;
 
   // A basis code read from the news: a consensus, or the Fed's tone. Each needs its accepted value.
   const sourced = (code?.basis === "consensus" && code.consensus) || (code?.basis === "tone" && code.fomc_tone);
@@ -307,15 +350,55 @@ export function readEvent(
       direction = { word: code.direction.word ?? null, label: code.direction.label, reading: null, threshold: code.direction.threshold ?? null };
       steps = joined ?? packSteps;
       guard = code.guard ?? null;
+      fromCode = true;
       if (typeof code.flat_swings === "number") flatSwings = code.flat_swings;
     }
   }
+
+  // Prices held back today (see heldToday). A pack written after the analyst flagged held prices marks the held
+  // step itself, and its guard was decided without that price: those stand. A pack written before marks nothing,
+  // so whatever was read off a held price is not trusted: the guard it decided, and the written words. Which era
+  // a pack is from is read from the pack's own fields only (the item's guard, its steps' held_back), never from
+  // code's: a brief written after the fix can sit on a pack written before it. An item not shown is left as it is.
+  let wordsHeld = false;
+  let positionHeld = false;
+  const t = held?.tickers;
+  const state = rowState(e);
+  if (t && t.size > 0 && state !== "withheld") {
+    const isHeld = (x: unknown): x is string => typeof x === "string" && t.has(x);
+    const flagged = (x: string) => packSteps.some((s) => s.instrument === x && s.held_back === true);
+    // A pending item has not reacted, so nothing in its words was read off today's prices.
+    if (state === "reacted") for (const s of steps) if (isHeld(s.instrument) && !flagged(s.instrument)) wordsHeld = true;
+    steps = steps.map((s) => (isHeld(s.instrument)
+      ? { ...s, observed: null, verdict: "not_judged", verdict_reason: null, held_back: true }
+      : s));
+    if (e.kind === "earnings" && isHeld(e.ticker)) {
+      positionHeld = true;
+      // Its guard compares the company's own move: decided on a held price, so the item is not judged at all. A
+      // pending item has not reacted: it has no guard and nothing read off today's price, so it is left as it is.
+      if (state === "reacted" && !flagged(e.ticker)) {
+        wordsHeld = true;
+        guard = { fired: true, unchecked: true, text: stockHeldText(named(e.ticker, held?.names)) };
+      }
+    }
+    // The index the guard measures, from the pack: code's guard on its own basis, else the event's, else the day's.
+    const index = [fromCode ? code?.guard?.index : e.guard?.index, section.guard?.index].find(str);
+    // Only an item that reacted has a guard: a pending one has none on any pack, and is never touched here. The
+    // pack's own guard says unchecked when it was written after the fix; then it stands as written.
+    if (state === "reacted" && isHeld(index) && e.guard?.unchecked !== true) {
+      wordsHeld = true;
+      guard = { fired: true, unchecked: true, text: INDEX_HELD_TEXT };
+    }
+  }
+
   return {
     basis, direction, steps: unobserved(guarded(steps, guard)), guard, flatSwings, consensus,
     guidance: code?.guidance ?? null,
     tone: code?.fomc_tone ?? null,
     refused: written?.refused ?? [],
-    words: w ? { what_happened: w.what_happened, why_it_mattered: w.why_it_mattered } : null,
+    words: w && !wordsHeld ? { what_happened: w.what_happened, why_it_mattered: w.why_it_mattered } : null,
+    wordsHeld: !!w && wordsHeld,
+    positionHeld,
   };
 }
 

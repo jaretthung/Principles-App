@@ -3,7 +3,7 @@ import type { EventExplainer, EventExplainers } from "@/lib/types";
 import { mediumDate } from "@/lib/format";
 import {
   CONSENSUS_TODAY_TEXT, DIRECTION_WORDS, GUIDANCE_NOTE, PENDING_TEXT, PROXY_TODAY_TEXT, REFUSED_TEXT, TONE_TODAY_TEXT, USUALLY_SMALL_TEXT, basisTag, capFirst, dollars,
-  moveText, previousText, readEvent, rowState, sharedText, stepVerdictText, swingsText, usuallyText, withUnits,
+  moveText, previousText, readEvent, rowState, sharedText, stepVerdictText, WORDS_HELD_TEXT, swingsText, usuallyText, withUnits,
   type EventReading,
 } from "@/lib/events";
 import { STAND_IN_NOTE } from "@/lib/surprises";
@@ -65,6 +65,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
       ) : (
         <>
           {r.words && <NewsSaid r={r} sources={sources} hold={(node) => hold(node, true)} gated={gated} />}
+          {r.wordsHeld && <p className="quiet-line" data-testid="event-words-held">{WORDS_HELD_TEXT}</p>}
 
           {g && (
             <section aria-labelledby="event-what" data-testid="event-what">
@@ -145,7 +146,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
             !why,
           )}
 
-          {e.positioning && (
+          {e.positioning && !r.positionHeld && (
             <section aria-labelledby="event-before" data-testid="event-positioning">
               <h3 id="event-before">Before the report</h3>
               <p>

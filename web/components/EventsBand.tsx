@@ -24,7 +24,7 @@ import { Term } from "@/components/Term";
  * surprises on one scale shared by every release row (lib/surprises.ts). Every other row is its name, its time and
  * one line; the rest is in the event's panel.
  */
-export function EventsBand({ section, date, at, readings, surprises, links = { state: "none" } }: {
+export function EventsBand({ section, date, at, readings, surprises, links = { state: "none" }, held }: {
   section: EventExplainers; date: string;
   /** The path the day is shown at (see eventHref). */
   at?: string;
@@ -34,6 +34,8 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
   surprises?: ReturnType<typeof surprisesOf>;
   /** Which principles each release tested, from tonight's library board. */
   links?: ReleaseLinksView;
+  /** Tickers whose price is held back today (lib/events.ts heldToday): their day's-moves rows are left out. */
+  held?: ReadonlySet<string>;
 }) {
   const items = section.items;
   // One quiet line where the band would be, so an absent band is never read as missing data.
@@ -49,7 +51,10 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
   // its own, so a reader who opens only one of them still finds the rule beside its line.
   const sizeText = links.state === "links" ? links.sizeText : null;
   const moves = section.day_moves;
-  const heldMoves = heldBackMovesText(moves?.held_back);
+  // A row whose price is held back today is left out and named with the pack's own list, whatever the pack says of it.
+  const rows = (moves?.rows ?? []).filter((r) => !held?.has(r.instrument));
+  const dropped = (moves?.rows ?? []).filter((r) => held?.has(r.instrument)).map((r) => ({ instrument: r.instrument, instrument_name: r.instrument_name }));
+  const heldMoves = heldBackMovesText(dropped.length > 0 ? [...(Array.isArray(moves?.held_back) ? moves.held_back : []), ...dropped] : moves?.held_back);
   return (
     <section className="events-band" aria-labelledby="events-title" data-testid="events-band">
       <div className="events-band__head">
@@ -100,10 +105,10 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
           {num(section.more_earnings!, 0)} more company {section.more_earnings === 1 ? "result" : "results"} today, not listed.
         </p>
       )}
-      {moves && (moves.rows.length > 0 || heldMoves) && (
+      {moves && (rows.length > 0 || heldMoves) && (
         <details className="events-moves" data-testid="day-moves">
           <summary>{capFirst(moves.label)}</summary>
-          {moves.rows.length > 0 && (
+          {rows.length > 0 && (
             <table>
               <caption className="visually-hidden">
                 {capFirst(moves.label)}{moves.window ? `, ${moves.window}` : ""}
@@ -116,7 +121,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
                 </tr>
               </thead>
               <tbody>
-                {moves.rows.map((r) => (
+                {rows.map((r) => (
                   <tr key={r.instrument}>
                     <th scope="row">{r.instrument_name && r.instrument_name !== r.instrument ? `${r.instrument_name} (${r.instrument})` : r.instrument}</th>
                     <td className="n num">{moveText(r)}</td>

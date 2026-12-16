@@ -169,7 +169,7 @@ export interface ExplainerCode {
   guidance?: AcceptedGuidance | null;
   fomc_tone?: AcceptedTone | null;
   flat_swings?: number | null;
-  guard?: { fired?: boolean; text?: string | null } | null;
+  guard?: { fired?: boolean; text?: string | null; index?: string | null; unchecked?: boolean } | null;
 }
 
 /** brief-draft/5: the writer's words on one of the day's events, every sentence citing a source. */
