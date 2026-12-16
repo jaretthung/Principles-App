@@ -282,3 +282,38 @@ def test_the_splits_reader_refuses_a_reply_without_dates(monkeypatch):
     assert eodhd.splits("AAPL.US", "k").empty
     with pytest.raises(SourceError, match="a reply without dates"):
         eodhd.splits("AAPL.US", "k")
+
+
+def test_a_stored_date_the_history_cannot_re_base_inside_the_change_refuses_the_name():
+    """The reviewer, 2026-12-16: a stored date the provider history lacks, or gives no usable adjusted close for,
+    would keep the old basis between re-based rows (false one-day returns into and out of it). On or before the last
+    changed date it refuses the name, naming the dates; after it, it is harmless."""
+    st = pd.DataFrame({"ticker": "A", "date": pd.to_datetime(DAYS), "open": CLOSES, "high": CLOSES, "low": CLOSES,
+                       "close": CLOSES, "adj_close": CLOSES, "volume": 1, "source": "eodhd"})
+    d3 = date(2026, 12, 3)
+    p = rebase.plan(st, _fresh("ALL").drop(pd.Timestamp(d3)), R, NEW[3])
+    assert p["refused"] == (f"1 stored date on or before the last changed date {R} has no usable adjusted close in "
+                            f"the provider history ({d3}): it would keep the old basis between re-based rows")
+    assert len(p["rows"]) == 0
+    no_adj = _fresh("ALL")
+    no_adj.loc[pd.Timestamp(date(2026, 12, 1)), "adj_close"] = float("nan")
+    no_adj.loc[pd.Timestamp(date(2026, 12, 2)), "adj_close"] = 0.0
+    assert rebase.plan(st, no_adj, R, NEW[3])["refused"] == (
+        f"2 stored dates on or before the last changed date {R} have no usable adjusted close in the provider "
+        "history (2026-12-01, 2026-12-02): they would keep the old basis between re-based rows")
+    after = rebase.plan(st, _fresh("ALL").drop(pd.Timestamp(date(2026, 12, 8))), R, NEW[3])   # after the last change
+    assert after["refused"] is None and len(after["rows"]) == 4 and after["unshared"] == 1
+
+
+def test_write_refuses_a_name_with_such_a_gap_and_writes_nothing(world, monkeypatch):
+    store, _, files = world
+    before = files()
+    full = eodhd.history
+    monkeypatch.setattr(eodhd, "history", lambda symbol, key, start=None, end=None:
+                        full(symbol, key, start, end).drop(pd.Timestamp(date(2026, 12, 3))))
+    lines: list[str] = []
+    assert rebase.run(S, store, ["ALL"], R, write=True, out=lines.append) == 1
+    assert lines[1] == (f"ALL: refused: 1 stored date on or before the last changed date {R} has no usable adjusted "
+                        "close in the provider history (2026-12-03): it would keep the old basis between re-based rows")
+    assert "written: 0 adjusted closes of 0 names in prices_daily; nothing else" in lines
+    assert files() == before and _adj_of(store, "ALL") == pytest.approx(CLOSES, abs=1e-9)

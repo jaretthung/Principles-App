@@ -80,7 +80,10 @@ def plan(stored: pd.DataFrame, fresh: pd.DataFrame, ref: date, bulk_at_ref: floa
     at `ref`; `also`: (the session before a listed ex-date, that ex-date, the bulk file's adjusted close there), each
     checked as R is. Returns {"refused": reason or None, "check": text, "rows": the stored rows with the new adjusted close
     (only those that change), "first", "last", "largest", "largest_date", "returns": [(date, old, new)],
-    "unshared": stored dates the history lacks, "raw_checked": shared dates whose raw closes were compared}."""
+    "unshared": stored dates the history lacks, "raw_checked": shared dates whose raw closes were compared}. A name is
+    refused when a stored date on or before the last changed one has no usable adjusted close in the history: it
+    would keep the old basis between re-based rows (the reviewer, 2026-12-16); such a date after the last change is
+    harmless and left as it is."""
     st = stored.assign(date=pd.to_datetime(stored["date"]).dt.date).sort_values("date").reset_index(drop=True)
     fr = fresh.copy()
     fr.index = pd.to_datetime(fr.index).date
@@ -135,11 +138,24 @@ def plan(stored: pd.DataFrame, fresh: pd.DataFrame, ref: date, bulk_at_ref: floa
 
     old = pd.to_numeric(st["adj_close"], errors="coerce")
     new = old.copy()
+    gaps = []                                   # stored dates the history gives no usable adjusted close for
     for i, d in enumerate(st["date"]):
         v = _num(fr.at[d, "adj_close"]) if d in fr.index else None
         if v is not None:
             new.iloc[i] = v
+        else:
+            gaps.append(d)
     changed = new.notna() & (old.isna() | ((new - old).abs() > SAME * old.abs().clip(lower=1.0)))
+    if changed.any():
+        last = st.loc[changed, "date"].iloc[-1]
+        held = [d for d in gaps if d <= last]   # one left on the old basis between re-based rows: false returns
+        if held:
+            shown = ", ".join(map(str, held[:10])) + (", ..." if len(held) > 10 else "")
+            out["refused"] = (f"{len(held)} stored date{'s' if len(held) != 1 else ''} on or before the last "
+                              f"changed date {last} {'have' if len(held) != 1 else 'has'} no usable adjusted close in "
+                              f"the provider history ({shown}): {'they' if len(held) != 1 else 'it'} would keep the "
+                              "old basis between re-based rows")
+            return out
     rows = st[changed].copy()
     rows["adj_close"] = new[changed]
     rows["date"] = pd.to_datetime(rows["date"])
