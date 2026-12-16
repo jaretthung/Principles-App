@@ -653,10 +653,15 @@ def _judge(code: dict, item: dict, r: int, size: float | None, measure: str) -> 
     from ..explainers import CAVEAT, FLAT_SWINGS, guard_settings, verdict
 
     G, g = guard_settings(), item.get("guard")
-    fired = g is not None and (size is None or abs(size) < G["surprise_size"])
+    unchecked = bool(g and g.get("unchecked"))      # the index held back: the check could not run (explainers.guard)
+    fired = g is not None and (unchecked or size is None or abs(size) < G["surprise_size"])
+    gone = g["text"] if unchecked else G["fired"]
     steps = []
     for st in (item.get("chain") or {}).get("steps") or []:
         if not st.get("instrument"):
+            continue
+        if st.get("held_back"):    # its price held back that day: kept as the pack has it, never judged again
+            steps.append(dict(st))
             continue
         sign, obs = int(st.get("sign") or 0), st.get("observed") or {}
         if sign == 0:
@@ -666,13 +671,15 @@ def _judge(code: dict, item: dict, r: int, size: float | None, measure: str) -> 
         else:
             v, why = verdict(sign * r, obs.get("swings"))
             if fired and v in ("fits", "against", "flat"):
-                v, why = "not_judged", G["fired"]
+                v, why = "not_judged", gone
         # The pack's step as it is (text, instrument_name, kind, sign, observed), judged again.
         steps.append({**st, "expected": None if sign == 0 or r == 0 else ("up" if sign * r > 0 else "down"),
                       "verdict": v, "verdict_reason": why})
     code["steps"] = steps
     code["flat_swings"] = FLAT_SWINGS
-    if g is not None:
+    if unchecked:          # kept whole: no measure or value is written over an unchecked guard
+        code["guard"] = dict(g)
+    elif g is not None:
         code["guard"] = {**g, "fired": fired, "measure": measure, "value": size,
                          "text": G["fired"] if fired else f"{G['held']}; {CAVEAT}"}
 

@@ -406,11 +406,19 @@ def hold_back(p: Panel, tickers, day) -> Panel:
     return q
 
 
+def explainer_skip(result: DailyResult) -> dict[str, str]:
+    """The run's one held-back set for the explainers: the screen's suspects and the names held back before
+    scoring (run_day's sus, stored as data_quality), each with its stored reason."""
+    rows = result.suspects.to_dict("records") if not result.suspects.empty else []
+    out = {r["ticker"]: r.get("reason") for r in rows if r.get("ticker")}
+    return {**out, **{t: out.get(t) or why for t, why in (result.held_back or {}).items()}}
+
+
 def rebuild_explainers(result: DailyResult, p: Panel) -> None:
     """The event explainers from the result's events, surprises and cards (after every change to the surprises)."""
     try:
         result.event_explainers = explainers.build(p, result.date, result.events_today, result.events_prior,
-                                                   result.surprises, result.cards, held_back=result.held_back)
+                                                   result.surprises, result.cards, skip=explainer_skip(result))
     except Exception as e:  # noqa: BLE001 - a reporting aid must never stop the day's run
         result.event_explainers = {"label": explainers.LABEL, "items": [], "error": f"{type(e).__name__}: {e}"[:200]}
         return

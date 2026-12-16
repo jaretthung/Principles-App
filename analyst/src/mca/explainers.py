@@ -231,14 +231,23 @@ def verdict(expected: int, swings: float | None) -> tuple[str, str | None]:
     return ("fits" if (swings > 0) == (expected > 0) else "against"), None
 
 
-def guard(kind: str, part: dict, mv: _Moves, sp) -> dict | None:
+def guard(kind: str, part: dict, mv: _Moves, sp, skip: dict | None = None) -> dict | None:
     """The size guard, or None when the index's move on the reacting session is within its usual range. On a day
     the index moved more than G["index_swings"] usual swings, a release whose own surprise is small (under
     G["surprise_size"] typical surprises, or with no size) is not judged: so large a day likely has another cause.
-    For company results the stock's own move net of the index stands in for the surprise. Applied to `part`."""
+    For company results the stock's own move net of the index stands in for the surprise. Applied to `part`.
+
+    The index in `skip` (held back that day): its move is not read, so the check cannot run. The guard is then
+    fired and unchecked, with the unchecked text and no index move or number (null, never made up), and every
+    judged step is not judged with that same text. The writer's model view (brief-draft/5) sees the guard whole,
+    so it carries no index number (the reviewer's condition 2, 2026-12-16)."""
     G = guard_settings()
     if sp is None:
         return None
+    if G["index"] in (skip or {}):
+        _not_judged(part, G["unchecked"])
+        return {"index": G["index"], "index_move": None, "index_swings_over": G["index_swings"], "fired": True,
+                "unchecked": True, "text": G["unchecked"]}
     idx = mv.move(G["index"], *sp)
     if not idx or idx["swings"] is None or abs(idx["swings"]) <= G["index_swings"]:
         return None
@@ -256,10 +265,16 @@ def guard(kind: str, part: dict, mv: _Moves, sp) -> dict | None:
     out["fired"] = not own_large
     out["text"] = words[1] if out["fired"] else f"{words[0]}; {CAVEAT}"
     if out["fired"]:
-        for st in part["chain"]["steps"]:
-            if st.get("verdict") in ("fits", "against", "flat"):
-                st["verdict"], st["verdict_reason"] = "not_judged", words[1]
+        _not_judged(part, words[1])
     return out
+
+
+def _not_judged(part: dict, text: str) -> None:
+    """Every judged step of `part` not judged, its reason the guard's text, byte for byte (the page shows a step
+    whose reason equals the fired guard's text once, not after its own "not judged: ")."""
+    for st in part["chain"]["steps"]:
+        if st.get("verdict") in ("fits", "against", "flat"):
+            st["verdict"], st["verdict_reason"] = "not_judged", text
 
 
 def _sector_fund(p, ticker: str) -> str | None:
@@ -267,9 +282,11 @@ def _sector_fund(p, ticker: str) -> str | None:
     return f.ticker if f is not None and p.has(f.ticker) else None
 
 
-def _chain(entry: dict, reading: int | None, why_not: str | None, mv: _Moves, sp, subs: dict) -> dict:
+def _chain(entry: dict, reading: int | None, why_not: str | None, mv: _Moves, sp, subs: dict,
+           skip: dict | None = None) -> dict:
     """The steps, each paired with its instrument's move and verdict. `reading` is +1 when the headline came
-    in above its basis, -1 below, 0 in line, None when there is no reading."""
+    in above its basis, -1 below, 0 in line, None when there is no reading. A step whose instrument is in `skip`
+    (held back that day) is kept, with no move, not judged and `held_back` set; its reason is the stored one."""
     steps, instruments = [], []
     for st in entry.get("steps", []):
         inst = st.get("instrument")
@@ -279,7 +296,17 @@ def _chain(entry: dict, reading: int | None, why_not: str | None, mv: _Moves, sp
             steps.append(row)
             continue
         sign = int(st.get("sign", 0))
-        obs = mv.move(inst, *sp) if sp is not None else None
+        obs = mv.move(inst, *sp) if sp is not None and inst not in (skip or {}) else None
+        if inst in (skip or {}):
+            expected = (None if sign == 0 or not reading else "up" if sign * reading > 0 else "down")
+            row.update({"instrument": inst, "instrument_name": mv.name(inst),
+                        "kind": "yield" if inst in YIELDS else "price", "sign": sign, "expected": expected,
+                        "observed": None, "verdict": "not_judged", "verdict_reason": held_reason(skip, inst),
+                        "held_back": True})
+            steps.append(row)
+            if inst not in instruments:
+                instruments.append(inst)
+            continue
         if sign == 0:
             expected, v, why = "no fixed direction", "not_judged", "no fixed direction"
         elif reading is None:
@@ -314,7 +341,7 @@ def _direction_from(item: dict) -> tuple[int, str, str]:
     return r, {1: "above", -1: "below", 0: "inline"}[r], "no in-line band (too few earlier releases to size a surprise)"
 
 
-def _macro(key: str, entry: dict, e: dict, surprises: dict, mv: _Moves, sp) -> dict:
+def _macro(key: str, entry: dict, e: dict, surprises: dict, mv: _Moves, sp, skip: dict | None = None) -> dict:
     head = entry.get("headline") or ""
     items = [i for i in (surprises.get("items") or []) if i.get("event_key") == key]
     missing = [m for m in (surprises.get("missing") or []) if m.get("event_key") == key]
@@ -333,7 +360,7 @@ def _macro(key: str, entry: dict, e: dict, surprises: dict, mv: _Moves, sp) -> d
                if head else "judged only against a sourced reading (not in the pack yet)")
         out["expectations"] = {"basis": "none", "note": why}
         out["direction"] = {"word": None, "reading": None, "threshold": None}
-        out["chain"] = _chain(entry, None, why, mv, sp, {})
+        out["chain"] = _chain(entry, None, why, mv, sp, {}, skip)
         return out
     r, word, thr = _direction_from(hi)
     higher = entry.get("higher") or ""
@@ -359,11 +386,15 @@ def _macro(key: str, entry: dict, e: dict, surprises: dict, mv: _Moves, sp) -> d
                                   "mixed": "mixed"}[word],
                         "reading": reading_words, "threshold": thr}
     chain_reading = None if word == "mixed" else r
-    out["chain"] = _chain(entry, chain_reading, "mixed reading: not judged" if word == "mixed" else None, mv, sp, {})
+    out["chain"] = _chain(entry, chain_reading, "mixed reading: not judged" if word == "mixed" else None, mv, sp, {},
+                          skip)
     return out
 
 
-def _earnings(entry: dict, e: dict, mv: _Moves, sp, p) -> dict:
+def _earnings(entry: dict, e: dict, mv: _Moves, sp, p, skip: dict | None = None) -> dict:
+    """A company's results. The stock held back that day (in `skip`): nothing on the item comes from its price,
+    the EPS and its estimate stay (the planner's option B, 2026-12-16): its steps are held back, positioning is
+    None and the guard's net move is None; the sector fund's step is judged as usual."""
     tk = str(e.get("ticker") or str(e["event_key"]).split(":", 1)[-1])
     q = re.search(r"\((Q\d \d{4})\)", str(e.get("name") or ""))
     company = mv.name(tk)
@@ -384,10 +415,10 @@ def _earnings(entry: dict, e: dict, mv: _Moves, sp, p) -> dict:
     out["direction"] = {"word": word, "label": info["labels"][word], "reading": None, "threshold": eps.THRESHOLD}
     subs = {"$stock": tk if p.has(tk) else None, "$sector": _sector_fund(p, tk)}
     why = "no EPS against an estimate yet" if r is None else None
-    out["chain"] = _chain(entry, r, why, mv, sp, subs)
+    out["chain"] = _chain(entry, r, why, mv, sp, subs, skip)
     # Guidance is shown when a source states it (brief-draft/5), never scored: the verdicts stay on the EPS surprise.
     out["chain"]["note"] = CHAIN_NOTE + "; guidance often matters more"
-    out["positioning"] = _run_up(mv, tk, sp)
+    out["positioning"] = None if tk in (skip or {}) else _run_up(mv, tk, sp)
     return out
 
 
@@ -435,12 +466,14 @@ def _priority(p, cards: list[dict]):
     return key
 
 
-def day_moves(p, asof, mv: _Moves) -> list[dict]:
+def day_moves(p, asof, mv: _Moves, skip: dict | None = None) -> list[dict]:
     pos = p.dates.searchsorted(asof)
     if pos == 0 or pos >= len(p.dates):
         return []
     out = []
     for inst in DAY_MOVES:
+        if inst in (skip or {}):
+            continue
         got = mv.move(inst, pos - 1, pos)
         if got is not None:
             out.append({"instrument": inst, "instrument_name": mv.name(inst),
@@ -448,17 +481,31 @@ def day_moves(p, asof, mv: _Moves) -> list[dict]:
     return out
 
 
-HELD_BACK = "held back today (no close from the provider): nothing about the stock's move can be said"
+HELD_REASON = "price held back until confirmed"
+
+
+def held_reason(skip: dict | None, inst: str) -> str:
+    """The stored reason a held-back name's price is not used today, or HELD_REASON (no cause named)."""
+    why = (skip or {}).get(inst)
+    return why if isinstance(why, str) and why.strip() else HELD_REASON
 
 
 def build(p, asof, events_today: list[dict], events_prior: list[dict], surprises: dict | None,
-          cards: list[dict] | None = None, held_back=None) -> dict:
-    """The pack's `event_explainers` section. `p` may run past `asof`: it is cut at the day first. A company's
-    results whose ticker is in `held_back` (no close today) are withheld (the reviewer's B6, 2026-12-02)."""
-    held = set(held_back or ())
+          cards: list[dict] | None = None, skip: dict | None = None) -> dict:
+    """The pack's `event_explainers` section. `p` may run past `asof`: it is cut at the day first.
+
+    `skip` (ticker -> reason): the run's held-back set, the names held back before scoring and the screen's
+    suspects (pipeline.run_day's one set). Their day is blanked here (pipeline.hold_back), whatever panel the
+    caller passes, so no caller gets a move for one. A step on such a name is held back (_chain), a day-moves row
+    is named in day_moves.held_back, a company's results keep their EPS with nothing from the stock's price
+    (_earnings), and the index held back leaves the size guard unchecked (guard)."""
+    from .pipeline import hold_back
+
+    skip = {t: why for t, why in (skip or {}).items() if t}
     asof = pd.Timestamp(asof).normalize()
     if len(p.dates) and p.dates[-1] > asof:
         p = p.asof(asof)
+    p = hold_back(p, list(skip), asof)
     mv = _Moves(p)
     T, G = text(), guard_settings()
     found = _events(p, asof, events_today or [], events_prior or [])
@@ -478,17 +525,15 @@ def build(p, asof, events_today: list[dict], events_prior: list[dict], surprises
                 "state": state, "session": str(p.dates[sp[1]].date()) if sp else None,
                 "window": "close" if sp else None}
         entry = T.get(gkey)
-        if kind == "earnings" and str(e.get("ticker") or key.split(":", 1)[-1]) in held:
-            items.append(base | {"name": e.get("name") or key, "status": "withheld", "withheld_reason": HELD_BACK})
-            continue
         if entry is None:
             items.append(base | {"name": e.get("name") or key, "status": "withheld",
                                  "withheld_reason": "no glossary entry for this event"})
             continue
-        part = _earnings(entry, e, mv, sp, p) if kind == "earnings" else _macro(key, entry, e, surprises or {}, mv, sp)
+        part = (_earnings(entry, e, mv, sp, p, skip) if kind == "earnings"
+                else _macro(key, entry, e, surprises or {}, mv, sp, skip))
         if state == "pending":
             part["chain"]["pending"] = "reacts on the next session"
-        part["guard"] = guard(kind, part, mv, sp)
+        part["guard"] = guard(kind, part, mv, sp, skip)
         items.append(base | {"status": "pass", "withheld_reason": None, "glossary": _glossary(gkey, entry)} | part)
     sessions: dict[str | None, list[str]] = {}
     for it in items:
@@ -498,6 +543,9 @@ def build(p, asof, events_today: list[dict], events_prior: list[dict], surprises
     return {"version": VERSION, "label": LABEL, "rule": RULE, "asof": str(asof.date()),
             "flat_swings": FLAT_SWINGS, "caveat": CAVEAT,
             "guard": {k: G[k] for k in ("index", "index_swings", "surprise_size", "stock_net_swings")},
-            "day_moves": {"label": DAY_MOVES_LABEL, "window": "prior close to today's close", "rows": day_moves(p, asof, mv)},
+            "day_moves": {"label": DAY_MOVES_LABEL, "window": "prior close to today's close",
+                          "rows": day_moves(p, asof, mv, skip),
+                          **({"held_back": [i for i in DAY_MOVES if i in skip]} if any(i in skip for i in DAY_MOVES)
+                             else {})},
             "items": items, "more_earnings": more,
             "note": None if items else "no event reacted today"}

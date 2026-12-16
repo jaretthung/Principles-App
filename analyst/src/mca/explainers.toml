@@ -30,6 +30,9 @@ stock_net_swings = 2.0    # for company results: the stock's move net of the ind
                           # is under this. A stock's own large move on its result is still judged.
 fired = "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates"
 fired_earnings = "not judged: the market's move is far larger than the stock's own move on its result, so another cause likely dominates"
+# The index itself is held back on the day (held back or a screen suspect): its move is not read, so the size check
+# cannot run and no step is judged. The same "not judged: " lead-in as fired and fired_earnings.
+unchecked = "not judged: the index's price is held back until confirmed, so the size check could not be run"
 held = "a large market day, but this release's own surprise was large too, so the steps are judged as usual"
 held_earnings = "a large market day, but the stock's own move on its result was large too, so the steps are judged as usual"
 

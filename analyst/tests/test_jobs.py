@@ -1857,16 +1857,20 @@ def test_retime_does_nothing_before_migration_1300(tmp_path, fake_sources, panel
     assert "migration 1300" in log[0]
 
 
-def test_a_held_back_companys_results_are_withheld_from_the_explainers(panel):
+def test_a_held_back_companys_results_keep_their_eps_with_nothing_from_the_price(panel):
+    """B6 replaced by option B (the planner, 2026-12-16): the results are not withheld; the EPS stays and nothing on
+    the item comes from the stock's price (test_explainers_held_back has the full check)."""
     from mca import explainers
 
     day = panel.dates[-1]
     tk = next(t for t in panel.close.columns if t not in ("SPY",))
     ev = [{"event_key": f"EARNINGS:{tk}", "ticker": tk, "date": day, "name": f"{tk} results", "time_et": "16:05",
            "actual": 1.2, "expected": 1.0, "source": "finnhub"}]
-    out = explainers.build(panel, day, ev, [], {}, [], held_back={tk: "no close"})
+    out = explainers.build(panel, day, ev, [], {}, [], skip={tk: "no close"})
     item = next(i for i in out["items"] if i["event_key"] == f"EARNINGS:{tk}")
-    assert item["status"] == "withheld" and item["withheld_reason"] == explainers.HELD_BACK
+    assert item["status"] == "pass" and item["withheld_reason"] is None and "withheld_reason" in item
+    assert item["outcome"]["eps_actual"] == 1.2 and item["outcome"]["eps_estimate"] == 1.0
+    assert item["positioning"] is None
 
 
 def test_the_next_run_inserts_the_close_a_held_back_name_lacked(tmp_path, fake_sources, panel, monkeypatch):
