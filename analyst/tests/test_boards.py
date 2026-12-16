@@ -799,3 +799,38 @@ def test_pg_store_round_trips_the_library_tables(pg_url):
     assert s.supersede_library_version(tracker["id"], 1, 2) is False
     assert s.stored_library_versions()[(tracker["id"], 1)]["superseded_by"] == 2
     s.close()
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_late_schedule_entry_on_a_day_saved_complete_leaves_its_pack_and_boards_untouched(tmp_path, world,
+                                                                                             monkeypatch):
+    """P3 (b), the reviewer, 2026-12-16: a later schedule entry for D, already saved complete with its boards, runs
+    daily.yml's steps (run --skip-if-saved, retime --sessions 2 --today D, boards --today D). D's pack, pack_hash,
+    both boards and the first prints are byte-equal afterwards, and nothing is fetched for D's closes."""
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    out = boards.run(s, store, day, log_fn=lambda *_: None)
+    assert out["library_board"] is True and out["industry_board"] is True
+    root, lib, d = store.root, store.root / "library", day.isoformat()
+
+    def files():
+        return sorted({*(root / "results").glob(f"{d}.*"), *lib.glob(f"*_board.{d}.json"), lib / "first_prints.json"})
+
+    kept = files()
+    assert {p.name for p in kept} >= {f"{d}.json", f"{d}.pack_hash", f"library_board.{d}.json",
+                                      f"industry_board.{d}.json", "first_prints.json"}
+    before = {p: p.read_bytes() for p in kept}
+    h = store.stored_pack_hash(day)
+
+    def refetched(*a, **k):
+        raise AssertionError("a day saved complete was fetched again")
+
+    monkeypatch.setattr(eodhd, "bulk_last_day", refetched)
+    logs: list[str] = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logs.append, skip_if_saved=True, final=True) == 0
+    assert logs == [f"{day}: already saved complete by an earlier run; nothing to do."]
+    jobs.retime(s, store, day, sessions=2, log_fn=lambda *_: None)
+    again = boards.run(s, store, day, log_fn=lambda *_: None)
+    assert again["library_board"] is False and again["industry_board"] is False and again["first_prints"] == 0
+    assert {p: p.read_bytes() for p in kept} == before
+    assert store.stored_pack_hash(day) == h == pack_hash(store.load_pack(day))
+    assert files() == kept
