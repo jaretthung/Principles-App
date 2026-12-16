@@ -27,6 +27,9 @@ NO_BULK = "no bulk row at R"
 VERDICTS = (STALE, TOO_SMALL, NO_STORED, NO_BULK, ON_BASIS)
 
 MAX_DECIMALS = 8        # a value with more decimals than this is treated as carrying 8 (float residue)
+# US prices are given to the cent at least: a value that looks rounder (40.0, 105.5) is never judged coarser than 2
+# decimals, so a round-looking price cannot widen its own tolerance enough to hide a payout.
+MIN_DECIMALS = 2
 FLOOR = 1e-9            # the tolerance never goes below this, whatever the decimals
 DECADES = tuple(range(8, 1, -1))   # |ratio - 1| is counted in [1e-k, 1e-(k-1)) for k = 8 .. 2: 1e-8 up to 1e-1
 
@@ -51,9 +54,23 @@ def given_decimals(values) -> int | None:
     return int(max(counts.index[counts == counts.max()]))
 
 
+def value_decimals(x: float, column: int | None) -> int:
+    """The decimals one value is judged at: its own (decimals), at least MIN_DECIMALS, and at most its column's
+    most common count (given_decimals), so float residue (1 / 3 reads as 8) cannot make it finer than the source.
+
+    Its own, not the column's: a source mixes them. The provider's adjusted close equals the 2-decimal close on a
+    row with no split or dividend after it and is a computed 4-decimal value on a row with one, so at an R where
+    most names had a payout since, the column reads 4 while a name without one is given to 2 (WMT at 2026-09-10:
+    105.52 against 105.5196, |ratio - 1| 3.8e-6, inside its own 2-decimal rounding of 4.8e-5; judged at the
+    column's 4 it read stale; the first real run, 2026-12-16)."""
+    d = max(decimals(x), MIN_DECIMALS)
+    return min(d, max(column, MIN_DECIMALS)) if column is not None else d
+
+
 def tolerance(stored: float, bulk: float, stored_decimals: int, bulk_decimals: int) -> float:
-    """The largest |stored / bulk - 1| that rounding alone can give: half a unit in the last decimal each source
-    gives (given_decimals), relative to each value, summed. A step smaller than this cannot be told from rounding."""
+    """The largest |stored / bulk - 1| that rounding alone can give: half a unit in the last decimal each value is
+    given to (value_decimals), relative to each value, summed. A step smaller than this cannot be told from
+    rounding."""
     t = 0.5 * 10.0 ** -stored_decimals / abs(float(stored)) + 0.5 * 10.0 ** -bulk_decimals / abs(float(bulk))
     return max(t, FLOOR)
 
@@ -72,8 +89,9 @@ COLUMNS = ["ticker", "stored", "bulk", "ratio", "rounding", "tol", "verdict"]
 def stale_since(stored: dict[str, float], bulk: dict[str, float], names: list[str],
                 expected: dict[str, float] | None = None, fixed: float | None = None) -> pd.DataFrame:
     """One row per name, in `names` order: the stored and the bulk adjusted close at R, their ratio, the rounding
-    tolerance (`rounding`), the tolerance the verdict used (`tol`) and the verdict. The decimals each side is given
-    to (given_decimals over the names read) and `fixed` are in `.attrs`.
+    tolerance (`rounding`, each value at value_decimals), the tolerance the verdict used (`tol`) and the verdict.
+    Each side's column count (given_decimals over the names read, the most a value is judged at) and `fixed` are
+    in `.attrs`.
 
     The tolerance is provisional (the reviewer, 2026-12-16: its number is to come from the measured distribution of
     |ratio - 1|): the rounding one by default, or `fixed`, one number for every name, when given.
@@ -92,7 +110,7 @@ def stale_since(stored: dict[str, float], bulk: dict[str, float], names: list[st
         if s is None or b is None:
             rows.append(row | {"verdict": NO_STORED if s is None else NO_BULK})
             continue
-        r, rounding = s / b, tolerance(s, b, ds, db)
+        r, rounding = s / b, tolerance(s, b, value_decimals(s, ds), value_decimals(b, db))
         tol = rounding if fixed is None else float(fixed)
         if abs(r - 1) > tol:
             v = STALE

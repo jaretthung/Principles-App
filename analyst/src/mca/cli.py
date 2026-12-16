@@ -1528,9 +1528,10 @@ def cmd_basischeck(a, s) -> int:
         tols = df["rounding"].dropna()
         if len(tols):
             print(f"  rounding tolerance at R: median {tols.median():.1e}, largest {tols.max():.1e}: half a unit in "
-                  f"the last decimal of each side (stored adjusted closes given to {df.attrs['stored_decimals']} "
-                  f"decimals, the bulk file's to {df.attrs['bulk_decimals']}, the most common count), each relative "
-                  "to its value, summed; a step below a name's rounding tolerance cannot be told from rounding")
+                  f"the last decimal of each value, at its own decimals (at least {basis.MIN_DECIMALS}; at most "
+                  f"{df.attrs['stored_decimals']} for stored adjusted closes and {df.attrs['bulk_decimals']} for the "
+                  "bulk file's, each side's most common count), each relative to its value, summed; a step below a "
+                  "name's rounding tolerance cannot be told from rounding")
         both = df[df["ratio"].notna()].assign(dev=lambda f: (f["ratio"].astype(float) - 1).abs())
         print(f"  |ratio - 1| by decade, {len(both)} names with both values: "
               + "; ".join(f"{k}: {n}" for k, n in basis.decade_counts(both["dev"])))

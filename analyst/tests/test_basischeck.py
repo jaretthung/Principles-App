@@ -79,13 +79,32 @@ def test_listed_steps_are_each_actions_own_step_smallest_first():
                                                       ("B", 1.0), ("C", None)]
 
 
-def test_a_round_looking_value_from_a_4_decimal_source_is_judged_at_4_decimals():
-    """40.0 stored and 39.6 in the bulk file, beside other 4-decimal values: a 1% payout step. Judged at the value's
-    own decimals (0 and 1) the tolerance would be 1.4% and hide it; at the source's 4 it is stale."""
+def test_a_round_looking_value_is_judged_at_2_decimals_at_least():
+    """40.0 stored and 39.6 in the bulk file, beside 4-decimal values: a 1% payout step. Judged at the value's bare
+    decimals (0 and 1) the tolerance would be 1.4% and hide it; at MIN_DECIMALS (2) it is 2.5e-4 and the step is
+    stale."""
     stored = {"A": 40.0, "B": 12.3456, "C": 98.7654}
     bulk = {"A": 39.6, "B": 12.3456, "C": 98.7654}
     df = basis.stale_since(stored, bulk, list(stored))
     assert df["verdict"].tolist() == [basis.STALE, basis.ON_BASIS, basis.ON_BASIS]
+    assert df["rounding"][0] == pytest.approx(0.005 / 40.0 + 0.005 / 39.6)
+
+
+def test_each_value_is_judged_at_its_own_decimals_not_its_columns():
+    """The first real run's WMT at 2026-09-10: stored 105.52, a 2-decimal close with no payout after it, among
+    4-decimal adjusted closes; the bulk file's 105.5196. |ratio - 1| is 3.8e-6, inside its own 2-decimal rounding
+    (4.8e-5): on basis. At the column's 4 decimals (about 1e-6) it read stale. A 4-decimal pair is still judged at
+    4, and float residue (1 / 3) never at more than its column's count."""
+    stored = {"WMT": 105.52, "B": 12.3456, "C": 98.7654, "SRE": 82.6339, "R": 1 / 3}
+    bulk = {"WMT": 105.5196, "B": 12.3456, "C": 98.7654, "SRE": 82.6334, "R": 1 / 3}
+    df = basis.stale_since(stored, bulk, list(stored)).set_index("ticker")
+    assert df.attrs["stored_decimals"] == 4
+    assert df.at["WMT", "verdict"] == basis.ON_BASIS
+    assert df.at["WMT", "rounding"] == pytest.approx(0.005 / 105.52 + 0.00005 / 105.5196)
+    assert df.at["SRE", "verdict"] == basis.STALE                 # 6.1e-6 against 4-decimal rounding of 1.2e-6
+    assert df.at["R", "rounding"] == pytest.approx(2 * 0.00005 / (1 / 3))
+    assert [basis.value_decimals(x, 4) for x in (105.52, 40.0, 82.6339, 1 / 3)] == [2, 2, 4, 4]
+    assert basis.value_decimals(5.123456, 6) == 6 and basis.value_decimals(7.0, None) == 2
 
 
 def test_a_step_just_above_the_tolerance_is_stale_and_one_below_is_too_small_to_tell_never_on_basis():
@@ -204,8 +223,8 @@ def test_basischeck_reads_every_us_name_at_r_and_writes_nothing(world, capsys):
     i = lines.index("R = 2026-12-04: 7 names read; stale 2, too small to tell 1, no stored row at R 1, no bulk row "
                     "at R 1, on basis 2")
     assert lines[i + 1].startswith("  rounding tolerance at R: median 2.0e-06, largest 5.0e-06: half a unit in the "
-                                   "last decimal of each side (stored adjusted closes given to 4 decimals, the bulk "
-                                   "file's to 4,")
+                                   "last decimal of each value, at its own decimals (at least 2; at most 4 for stored "
+                                   "adjusted closes and 4 for the bulk file's,")
     assert lines[i + 2] == ("  |ratio - 1| by decade, 5 names with both values: 0: 3; below 1e-8: 0; 1e-8 to 1e-7: 0; "
                             "1e-7 to 1e-6: 0; 1e-6 to 1e-5: 0; 1e-5 to 1e-4: 0; 1e-4 to 1e-3: 0; 1e-3 to 1e-2: 0; "
                             "1e-2 to 1e-1: 2; 1e-1 or more: 0")
@@ -285,7 +304,7 @@ def test_a_low_priced_name_off_only_by_rounding_is_on_basis_by_default_and_stale
     lines = capsys.readouterr().out.splitlines()
     assert "R = 2026-12-04: 3 names read; stale 1, too small to tell 0, no stored row at R 0, no bulk row at R 0, " \
            "on basis 2" in lines
-    assert any(m.startswith("  rounding tolerance at R:") and "given to 6 decimals, the bulk file's to 4," in m
+    assert any(m.startswith("  rounding tolerance at R:") and "at most 6 for stored adjusted closes and 4 for the bulk file's," in m
                for m in lines)
     assert ("  |ratio - 1| by decade, 3 names with both values: 0: 0; below 1e-8: 0; 1e-8 to 1e-7: 0; 1e-7 to 1e-6: "
             "1; 1e-6 to 1e-5: 1; 1e-5 to 1e-4: 0; 1e-4 to 1e-3: 0; 1e-3 to 1e-2: 0; 1e-2 to 1e-1: 1; 1e-1 or more: "
