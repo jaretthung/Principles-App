@@ -7,7 +7,7 @@ import { mediumDate } from "@/lib/format";
 import { MANAGE_WORDS } from "@/lib/tutor/chat-view";
 import { MEMORY_KINDS, RECALL_MAX, type MemoryKind, type MemoryRow } from "@/lib/tutor/db";
 import { NOT_SET_UP, NOT_SET_UP_LINE, readMemories } from "@/lib/tutor/page-data";
-import { TUTOR_LINES, tutorPageState } from "@/lib/tutor/state";
+import { tutorLine, tutorOffReason, tutorPageState } from "@/lib/tutor/state";
 
 export const dynamic = "force-dynamic";
 
@@ -54,9 +54,9 @@ export default async function TutorMemoryPage() {
   });
   if (state !== "ready") {
     return (
-      <div className="tutor" data-testid="tutor-memory" data-state={state}>
+      <div className="tutor" data-testid="tutor-memory" data-state={state} data-off={state === "off" ? tutorOffReason(process.env) : undefined}>
         <h1>What the tutor remembers</h1>
-        <p className="quiet-line" data-testid="tutor-unavailable">{TUTOR_LINES[state]}</p>
+        <p className="quiet-line" data-testid="tutor-unavailable">{tutorLine(state, process.env)}</p>
       </div>
     );
   }

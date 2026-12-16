@@ -228,3 +228,54 @@ test("with the tutor off, the owner's front door and day pages make no tutor req
   await page.waitForTimeout(1000);
   expect(await (await page.request.get(`${MOCK}/mock/tutor-requests`)).json()).toEqual([]);
 });
+
+// With no model key (this server), the owner's tutor page says what to do, and offers nothing that could call the
+// model; anyone else sees neither off line. The lines are those of lib/tutor/state.ts (TUTOR_OFF_LINES).
+const NO_KEY_LINE = "The tutor isn’t set up yet. This site has no API key for it. Add ANTHROPIC_API_KEY in the hosting settings (Production only), then redeploy.";
+const SWITCHED_OFF_LINE = "The tutor is switched off on this site.";
+test("with no model key, the owner's tutor page says how to set it up and offers nothing; no one else sees that line", async ({ page, browser }) => {
+  const MOCK = "http://127.0.0.1:54399";
+  await page.request.post(`${MOCK}/mock/tutor-reset`);
+  await page.goto("/tutor");
+  await google(page, "owner@example.com");
+  for (const path of ["/tutor", "/tutor/memory"]) {
+    await page.goto(path);
+    // The page's own element (the tutor or its memory page), not the nav's tutor link.
+    const main = page.locator("[data-testid=tutor], [data-testid=tutor-memory]");
+    await expect(main, path).toHaveAttribute("data-state", "off");
+    await expect(main, path).toHaveAttribute("data-off", "no_key");
+    await expect(page.getByTestId("tutor-unavailable"), path).toHaveText(NO_KEY_LINE);
+    await expect(main.locator("form, textarea, input, button"), path).toHaveCount(0);
+  }
+  // The owner can still find the line from the nav.
+  await expect(page.getByRole("link", { name: "Tutor", exact: true })).toHaveCount(1);
+  await page.waitForTimeout(500);
+  expect(await (await page.request.get(`${MOCK}/mock/tutor-requests`)).json()).toEqual([]);
+
+  // An invited reader, signed in: the tutor is the owner's, as before; neither off line. Each page is closed even if a
+  // check fails.
+  const baseURL = test.info().project.use.baseURL;
+  const reader = await browser.newPage({ baseURL });
+  try {
+    await reader.goto("/tutor");
+    await google(reader, "reader@example.com");
+    await reader.goto("/tutor");
+    await expect(reader.getByTestId("tutor-unavailable")).toHaveText("The tutor is only for the account owner.");
+    // Signed out: the sign-in page; neither off line anywhere.
+    const visitor = await browser.newPage({ baseURL });
+    try {
+      await visitor.goto("/tutor");
+      await expect(visitor.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+      for (const p of [reader, visitor]) {
+        const text = await p.locator("body").innerText();
+        expect(text).not.toContain(NO_KEY_LINE);
+        expect(text).not.toContain(SWITCHED_OFF_LINE);
+        expect(text).not.toContain("ANTHROPIC_API_KEY");
+      }
+    } finally {
+      await visitor.close();
+    }
+  } finally {
+    await reader.close();
+  }
+});
