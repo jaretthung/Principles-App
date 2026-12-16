@@ -10,6 +10,9 @@
  * The entry at depth 0 is not always the day without a panel: a card's own address loaded fresh is depth 0 with its
  * panel open. Going back n from there would land on that card, so each entry also keeps whether its chain began on a
  * panel (ROOT), and Close then goes back n and replaces that first entry with the day (closeRoot).
+ *
+ * The count belongs to the page that keeps it (PanelLinks): when that page goes (a link out of a panel to a page
+ * without panels), the count goes with it, and the next page that keeps one starts afresh from its entry's own stamp.
  */
 const KEY = "panelDepth";
 const ROOT = "panelRootOpen";
@@ -53,4 +56,6 @@ export const panelHistory = {
   depth(): number { return current; },
   /** Whether the entry Close goes back to has a panel of its own, so Close must also replace it with the day. */
   closeRoot(): boolean { return current > 0 && rootOpen; },
+  /** The page that keeps the count is gone: the next one starts afresh (its first settle reads its entry's stamp). */
+  reset() { started = false; current = 0; rootOpen = false; pending = null; traversed = false; },
 };
