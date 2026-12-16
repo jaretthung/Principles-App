@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TutorAnswer } from "@/components/TutorAnswer";
-import { leadRanges, parseAnswer } from "@/lib/tutor/render";
+import { labelOf, leadRanges, parseAnswer } from "@/lib/tutor/render";
 import { GENERAL_LEAD, POSSIBLE_LEAD, TUTOR_SYSTEM } from "@/lib/tutor/system";
 
 const html = (text: string, marks = [] as Parameters<typeof TutorAnswer>[0]["marks"]) =>
@@ -20,6 +20,15 @@ describe("a tutor answer is printed as text, with the app's own links only", () 
     expect(out).toContain('<a href="/days/2024-12-03">2024-12-03</a>');
     expect(out).toContain('<a href="/industries?fund=XLE#fund-XLE">XLE</a>');
     expect(out).toContain('<a href="/principles?claim=cpi_hot_2y_up">cpi hot 2y up</a>');
+  });
+
+  it("a term (an Entity kind since L1) is labelled by its id read as words, and the tutor makes no term link", () => {
+    expect(labelOf({ kind: "term", id: "robust-z" }, {})).toBe("robust z");
+    expect(labelOf({ kind: "term", id: "days-as-extreme" }, {})).toBe("days as extreme");
+    // entityOf knows day, fund and principle only: a term token is left as the text it was.
+    const out = html("See [[term:robust-z]].");
+    expect(out).not.toContain("<a ");
+    expect(out).toContain("[[term:robust-z]]");
   });
 
   it("a token with the wrong shape is its value as plain text, never a link", () => {

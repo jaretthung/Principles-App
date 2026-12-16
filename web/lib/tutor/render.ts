@@ -109,7 +109,8 @@ export interface Labels {
   day?: (iso: string) => string;
 }
 
-function labelOf(e: Entity, labels: Labels): string {
+/** A link's text for an entity. Exported for its unit test. */
+export function labelOf(e: Entity, labels: Labels): string {
   switch (e.kind) {
     case "day":
       return labels.day ? labels.day(e.date) : e.date;
@@ -119,6 +120,9 @@ function labelOf(e: Entity, labels: Labels): string {
       return labels.principle?.(e.id) ?? e.id.replace(/_/g, " ");
     case "driver":
       return e.id;
+    case "term":
+      // The tutor's marks name no term (entityOf), so this is for the type only: the id, read as words.
+      return e.id.replace(/-/g, " ");
   }
 }
 
