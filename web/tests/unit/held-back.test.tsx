@@ -188,3 +188,51 @@ describe("held back: instruments left out of the day's moves", () => {
     expect(band(undefined, [])).not.toContain('data-testid="day-moves"');
   });
 });
+
+describe("held back: the index itself held back, so the size check could not run", () => {
+  // The analyst's shape for it, on the pack's explainer and on code's: fired, so nothing is judged. Its text is a
+  // lowercase clause: printed as given at the top of the chain, and after "not judged: " on each step it leaves unjudged.
+  const UNCHECKED = "the index's price is held back until confirmed, so the size check could not be run";
+  const guard = { fired: true, unchecked: true, text: UNCHECKED };
+  const top = (html: string) => {
+    expect(html.match(/data-testid="event-guard"/g)).toHaveLength(1);
+    return text(html.match(/<p class="event-guard" data-testid="event-guard">(.*?)<\/p>/)![1]!);
+  };
+  const reasons = (html: string) =>
+    [...html.matchAll(/<li data-testid="event-step" data-verdict="([^"]*)">[\s\S]*?<strong class="event-step__verdict">([\s\S]*?)<\/strong>/g)]
+      .map((m) => [m[1], text(m[2]!)]);
+
+  it("read against the pack's basis: the clause once at the top, every step not judged with it, no basis tag", () => {
+    const cpi = item("cpi");
+    (cpi as unknown as { guard: unknown }).guard = structuredClone(guard);
+    const html = render(cpi);
+    expect(top(html)).toBe(UNCHECKED);
+    const r = reasons(html);
+    expect(r.length).toBe(cpi.chain!.steps.filter((s) => s.instrument).length);
+    for (const [verdict, words] of r) {
+      expect(verdict).toBe("not_judged");
+      expect(words).toBe(`not judged: ${UNCHECKED}`);
+    }
+    expect(html).not.toContain("event-step-basis");
+  });
+
+  for (const id of ["cpi", "fomc"]) {
+    it(`read against ${id === "fomc" ? "the Fed's tone" : "a validated consensus"}: code's guard does the same`, () => {
+      const row = ordinary();
+      const w = (row.rendered as unknown as { explainers: { event: string; code: Record<string, unknown> }[] }).explainers.find((x) => x.event.startsWith(id))!;
+      w.code.guard = structuredClone(guard);
+      const { reading, html } = readV5(row, id);
+      expect(reading.basis).toBe(id === "fomc" ? "tone" : "consensus");
+      expect(top(html)).toBe(UNCHECKED);
+      // A step with no fixed direction keeps its own reason; every other step gives the clause.
+      const judgedBefore = readV5(ordinary(), id).reading.steps.filter((s) => s.instrument && JUDGED.includes(s.verdict ?? ""));
+      expect(judgedBefore.length).toBeGreaterThan(0);
+      for (const s of reading.steps.filter((x) => x.instrument)) expect(s.verdict).toBe("not_judged");
+      for (const b of judgedBefore) expect(reading.steps.find((s) => s.instrument === b.instrument)!.verdict_reason).toBe(UNCHECKED);
+      const r = reasons(html);
+      expect(r.filter(([, words]) => words === `not judged: ${UNCHECKED}`).length).toBe(judgedBefore.length);
+      for (const [verdict] of r) expect(verdict).toBe("not_judged");
+      expect(html).not.toContain("event-step-basis");
+    });
+  }
+});
