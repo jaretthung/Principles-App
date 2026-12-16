@@ -80,10 +80,11 @@ def tolerance(stored: float, bulk: float, stored_decimals: int, bulk_decimals: i
     return max(t, FLOOR)
 
 
-def step_tolerance(a: float, b: float) -> float:
+def step_tolerance(a: float, b: float, a_column: int | None = None, b_column: int | None = None) -> float:
     """The most |a / b - 1| two adjusted closes may differ by and still be one basis: their rounding (each at its
-    own decimals, at least MIN_DECIMALS) or STEP_FLOOR, whichever is larger. mca rebase's check at R uses it."""
-    return max(tolerance(a, b, value_decimals(a, None), value_decimals(b, None)), STEP_FLOOR)
+    own decimals, at least MIN_DECIMALS, at most its column's when given: value_decimals) or STEP_FLOOR, whichever
+    is larger. The one rule: basischeck's verdict and mca rebase's checks use it."""
+    return max(tolerance(a, b, value_decimals(a, a_column), value_decimals(b, b_column)), STEP_FLOOR)
 
 
 def _num(x) -> float | None:
@@ -100,12 +101,13 @@ COLUMNS = ["ticker", "stored", "bulk", "ratio", "rounding", "tol", "verdict"]
 def stale_since(stored: dict[str, float], bulk: dict[str, float], names: list[str],
                 expected: dict[str, float] | None = None, fixed: float | None = None) -> pd.DataFrame:
     """One row per name, in `names` order: the stored and the bulk adjusted close at R, their ratio, the rounding
-    tolerance (`rounding`, each value at value_decimals), the tolerance the verdict used (`tol`) and the verdict.
+    tolerance (`rounding`, each value at value_decimals), the tolerance the verdict used (`tol`: step_tolerance,
+    the rounding or STEP_FLOOR, whichever is larger) and the verdict.
     Each side's column count (given_decimals over the names read, the most a value is judged at) and `fixed` are
     in `.attrs`.
 
     The tolerance is provisional (the reviewer, 2026-12-16: its number is to come from the measured distribution of
-    |ratio - 1|): the rounding one by default, or `fixed`, one number for every name, when given.
+    |ratio - 1|): step_tolerance by default, or `fixed`, one number for every name, when given.
 
     stale: |ratio - 1| above the tolerance. on basis: within it. With `expected` (name -> the ratio a listed action
     after R implies for a history fetched before it, from the provider's lists): a name within the tolerance whose
@@ -122,7 +124,7 @@ def stale_since(stored: dict[str, float], bulk: dict[str, float], names: list[st
             rows.append(row | {"verdict": NO_STORED if s is None else NO_BULK})
             continue
         r, rounding = s / b, tolerance(s, b, value_decimals(s, ds), value_decimals(b, db))
-        tol = rounding if fixed is None else float(fixed)
+        tol = step_tolerance(s, b, ds, db) if fixed is None else float(fixed)
         if abs(r - 1) > tol:
             v = STALE
         elif t in expected and abs(expected[t] - 1) <= tol:

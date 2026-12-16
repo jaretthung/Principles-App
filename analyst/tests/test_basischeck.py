@@ -45,17 +45,21 @@ def test_stale_since_gives_each_verdict():
     assert df.set_index("ticker").at["OLD", "ratio"] == pytest.approx(40.1234 / 39.7222)
     assert df.attrs == {"stored_decimals": 4, "bulk_decimals": 4, "fixed": None}
     on = df.dropna(subset=["ratio"])
-    assert (on["tol"] == on["rounding"]).all()
+    assert (on["tol"] == on["rounding"].clip(lower=basis.STEP_FLOOR)).all()     # the one rule: step_tolerance
 
 
 def test_a_fixed_tolerance_labels_every_name_with_one_number_and_keeps_the_rounding_one_beside_it():
-    stored, bulk = {"A": 100.1234, "B": 100.1234}, {"A": 100.1244, "B": 100.1234}    # A: a 1e-5 step
+    stored, bulk = {"A": 100.1434, "B": 100.1234}, {"A": 100.1234, "B": 100.1234}    # A: a 2.0e-4 step
     default = basis.stale_since(stored, bulk, ["A", "B"])
-    loose = basis.stale_since(stored, bulk, ["A", "B"], fixed=1e-4)
+    loose = basis.stale_since(stored, bulk, ["A", "B"], fixed=1e-3)
     assert default["verdict"].tolist() == [basis.STALE, basis.ON_BASIS]
     assert loose["verdict"].tolist() == [basis.ON_BASIS, basis.ON_BASIS]
-    assert loose["tol"].tolist() == [1e-4, 1e-4] and loose["rounding"].tolist() == default["rounding"].tolist()
-    assert loose.attrs["fixed"] == 1e-4
+    assert loose["tol"].tolist() == [1e-3, 1e-3] and loose["rounding"].tolist() == default["rounding"].tolist()
+    assert loose.attrs["fixed"] == 1e-3
+    # A 1e-5 step, far above its 4-decimal rounding (1e-6), is under the 1e-4 floor: on basis by default.
+    small = basis.stale_since({"C": 100.1244}, {"C": 100.1234}, ["C"])
+    assert small.at[0, "verdict"] == basis.ON_BASIS and small.at[0, "tol"] == basis.STEP_FLOOR
+    assert basis.stale_since({"C": 100.1244}, {"C": 100.1234}, ["C"], fixed=1e-6).at[0, "verdict"] == basis.STALE
 
 
 def test_decade_counts_puts_each_value_in_exactly_one_bin():
@@ -101,7 +105,8 @@ def test_each_value_is_judged_at_its_own_decimals_not_its_columns():
     assert df.attrs["stored_decimals"] == 4
     assert df.at["WMT", "verdict"] == basis.ON_BASIS
     assert df.at["WMT", "rounding"] == pytest.approx(0.005 / 105.52 + 0.00005 / 105.5196)
-    assert df.at["SRE", "verdict"] == basis.STALE                 # 6.1e-6 against 4-decimal rounding of 1.2e-6
+    assert df.at["SRE", "rounding"] == pytest.approx(0.00005 / 82.6339 + 0.00005 / 82.6334)   # judged at 4
+    assert df.at["SRE", "verdict"] == basis.ON_BASIS              # 6.1e-6: above its rounding, under the 1e-4 floor
     assert df.at["R", "rounding"] == pytest.approx(2 * 0.00005 / (1 / 3))
     assert [basis.value_decimals(x, 4) for x in (105.52, 40.0, 82.6339, 1 / 3)] == [2, 2, 4, 4]
     assert basis.value_decimals(5.123456, 6) == 6 and basis.value_decimals(7.0, None) == 2
@@ -111,7 +116,7 @@ def test_a_step_just_above_the_tolerance_is_stale_and_one_below_is_too_small_to_
     """The smallest payouts: a step is told from rounding exactly when it exceeds the tolerance. A listed payout
     whose step is inside the tolerance is "too small to tell"; it is never read as on basis."""
     s = 100.1234
-    tol = basis.tolerance(s, s, 4, 4)
+    tol = basis.step_tolerance(s, s, 4, 4)
     above = round(s / (1 + 3 * tol), 4)          # stays at 4 decimals, the step well above the tolerance
     assert above != s
     df = basis.stale_since({"A": s, "B": s}, {"A": above, "B": s}, ["A", "B"], expected={"B": 1 + tol / 2})
@@ -212,7 +217,7 @@ def test_basischeck_reads_every_us_name_at_r_and_writes_nothing(world, capsys):
     assert calls == [("lists", date(2026, 12, 14)), ("lists", date(2026, 12, 15)), ("bulk", R)]
     # EURUSD is not a US name; OLDER is on basis at R (its miss is before R).
     assert lines[1].startswith("labels: provisional; a name is stale when |ratio - 1| is above its rounding tolerance "
-                               "(the default)")
+                               "or 0.0001, whichever is larger (the default;")
     assert lines[2] == ("not covered: the US bulk file has no FX, index, crypto, futures or FRED macro series; stored "
                         "instruments not on a US exchange, not read (1): EURUSD (FOREX)")
     assert lines[3:6] == [("listed steps (--lists 2026-12-14:2026-12-15): 2 split or dividend rows for stored names, 0 "
@@ -236,10 +241,10 @@ def test_basischeck_reads_every_us_name_at_r_and_writes_nothing(world, capsys):
                                   "    DIV 1.01e-02: stored 40.1234, bulk 39.7222, stale"]
     assert lines[i + 9] == "  largest |ratio - 1| among names on basis: 0.0e+00"
     assert lines[i + 10:i + 15] == [
-        ("  stale: DIV ratio 1.010100 (tolerance 2.5e-06); listed: dividend 0.5 ex 2026-12-15, implies 1.010101, "
+        ("  stale: DIV ratio 1.010100 (tolerance 1.0e-04); listed: dividend 0.5 ex 2026-12-15, implies 1.010101, "
          "explained"),
-        "  stale: FUND (industry fund) ratio 1.010001 (tolerance 2.0e-06); listed: none in --lists range",
-        ("  too small to tell: TINY ratio 1.000000, tolerance 1.0e-06; listed: dividend 5e-06 ex 2026-12-15, implies "
+        "  stale: FUND (industry fund) ratio 1.010001 (tolerance 1.0e-04); listed: none in --lists range",
+        ("  too small to tell: TINY ratio 1.000000, tolerance 1.0e-04; listed: dividend 5e-06 ex 2026-12-15, implies "
          "1.00000010"),
         "  no stored row at R (1): NEW",
         "  no bulk row at R (1): GONE"]

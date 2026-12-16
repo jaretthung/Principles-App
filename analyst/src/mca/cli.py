@@ -1428,7 +1428,7 @@ def cmd_basischeck(a, s) -> int:
     day), to explain a ratio and to tell a step too small to see from rounding, and prints the smallest step they
     list. Each R prints the full distribution of |ratio - 1| by decade and its 20 largest and 20 smallest non-zero
     values with prices: the measurement a tolerance is to be chosen from. The labels use a provisional tolerance:
-    the rounding one by default, or --tolerance X for every name. --premise NAMES: names whose history is known to
+    max(rounding, 1e-4) by default (basis.step_tolerance), or --tolerance X for every name. --premise NAMES: names whose history is known to
     be freshly fetched; any of them stale prints PREMISE CHECK FAILED and exits 1. Refuses (exit 1, no call) when
     the planned calls exceed --max-calls. Writes nothing."""
     from . import basis, clock
@@ -1512,9 +1512,10 @@ def cmd_basischeck(a, s) -> int:
     for n in notes:
         print(n)
     if a.tolerance is None:
-        print("labels: provisional; a name is stale when |ratio - 1| is above its rounding tolerance (the default): "
-              "half a unit in the last decimal of each side, relative to each value, summed. --tolerance X sets "
-              "one number for every name instead")
+        print("labels: provisional; a name is stale when |ratio - 1| is above its rounding tolerance or "
+              f"{basis.STEP_FLOOR:g}, whichever is larger (the default; the rounding tolerance is half a unit in the "
+              "last decimal of each side, relative to each value, summed). --tolerance X sets one number for every "
+              "name instead")
     else:
         print(f"labels: provisional; a name is stale when |ratio - 1| is above --tolerance {a.tolerance:g}, one "
               "number for every name (the rounding tolerance, the default, is shown at each R for comparison)")
@@ -2107,7 +2108,8 @@ def main(argv: list[str] | None = None) -> int:
                                       "PREMISE CHECK FAILED and exits 1")
     bk.add_argument("--max-calls", type=int, default=40, help="refuse, asking nothing, above this many EODHD calls")
     bk.add_argument("--tolerance", type=float, help="provisional: label a name stale when |ratio - 1| is above this, "
-                                                    "for every name (default: each name's rounding tolerance)")
+                                                    "for every name (default: each name's rounding tolerance or "
+                                                    "1e-4, whichever is larger)")
     bk.set_defaults(fn=cmd_basischeck)
 
     rb = sub.add_parser("rebase", help="re-base named instruments' stored adjusted closes on EODHD's present basis "
