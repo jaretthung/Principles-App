@@ -3,7 +3,7 @@ import type { EventExplainer, EventExplainers } from "@/lib/types";
 import { mediumDate } from "@/lib/format";
 import {
   CONSENSUS_TODAY_TEXT, DIRECTION_WORDS, GUIDANCE_NOTE, PENDING_TEXT, PROXY_TODAY_TEXT, REFUSED_TEXT, TONE_TODAY_TEXT, USUALLY_SMALL_TEXT, basisTag, capFirst, dollars,
-  moveText, previousText, readEvent, rowState, sharedText, swingsText, usuallyText, verdictText, withUnits,
+  moveText, previousText, readEvent, rowState, sharedText, stepVerdictText, swingsText, usuallyText, withUnits,
   type EventReading,
 } from "@/lib/events";
 import { STAND_IN_NOTE } from "@/lib/surprises";
@@ -129,7 +129,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
                                 {swingsText(s.observed) && <> (<span className="num">{swingsText(s.observed)}</span>)</>}: {" "}
                               </>
                             ) : state === "pending" ? <>No move yet: </> : <>No move for {s.instrument_name ?? s.instrument}: </>}
-                            <strong className="event-step__verdict">{verdictText(s.verdict, s.verdict_reason, r.flatSwings)}</strong>
+                            <strong className="event-step__verdict">{stepVerdictText(s, r.guard, r.flatSwings)}</strong>
                             {/* What the verdict is read against, with every judged verdict. */}
                             {tag && JUDGED.includes(s.verdict ?? "") && <span className="event-step__basis" data-testid="event-step-basis"> ({tag})</span>}.
                           </>

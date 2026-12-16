@@ -135,6 +135,21 @@ export function verdictText(verdict: string | undefined, reason: string | null |
 }
 
 /**
+ * A step's verdict in words, under the day's guard. A fired guard's text is a whole phrase with its own "not judged: "
+ * lead-in, and each step the guard left unjudged carries that same text as its reason (code sets it, and so does
+ * guarded()): such a step says the guard's text alone, so the lead-in is never doubled. Keyed on the two fields being
+ * equal, never on what they say; every other reason, and guarded()'s own words when the guard has none, takes the
+ * lead-in from verdictText.
+ */
+export function stepVerdictText(
+  s: Pick<ChainStep, "verdict" | "verdict_reason">, guard: EventExplainer["guard"], flatSwings = 0.5,
+): string {
+  const text = guard?.fired ? guard.text?.trim() : "";
+  if (text && s.verdict === "not_judged" && s.verdict_reason?.trim() === text) return text;
+  return verdictText(s.verdict, s.verdict_reason, flatSwings);
+}
+
+/**
  * The instruments left out of the day's moves because their price is held back: "Not shown: TLT. Its price is held
  * back until confirmed." Each as the table names its rows ("Name (TICKER)" when the pack names it), once, in the
  * pack's order. Null when the pack names none (older packs have no list).

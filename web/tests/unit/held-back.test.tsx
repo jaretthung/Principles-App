@@ -189,20 +189,23 @@ describe("held back: instruments left out of the day's moves", () => {
   });
 });
 
-describe("held back: the index itself held back, so the size check could not run", () => {
-  // The analyst's shape for it, on the pack's explainer and on code's: fired, so nothing is judged. Its text is a
-  // lowercase clause: printed as given at the top of the chain, and after "not judged: " on each step it leaves unjudged.
-  const UNCHECKED = "the index's price is held back until confirmed, so the size check could not be run";
-  const guard = { fired: true, unchecked: true, text: UNCHECKED };
-  const top = (html: string) => {
-    expect(html.match(/data-testid="event-guard"/g)).toHaveLength(1);
-    return text(html.match(/<p class="event-guard" data-testid="event-guard">(.*?)<\/p>/)![1]!);
-  };
-  const reasons = (html: string) =>
-    [...html.matchAll(/<li data-testid="event-step" data-verdict="([^"]*)">[\s\S]*?<strong class="event-step__verdict">([\s\S]*?)<\/strong>/g)]
-      .map((m) => [m[1], text(m[2]!)]);
+const top = (html: string) => {
+  expect(html.match(/data-testid="event-guard"/g)).toHaveLength(1);
+  return text(html.match(/<p class="event-guard" data-testid="event-guard">(.*?)<\/p>/)![1]!);
+};
+/** Each instrument step's verdict and its words in the verdict's strong, in order. */
+const reasons = (html: string) =>
+  [...html.matchAll(/<li data-testid="event-step" data-verdict="([^"]*)">[\s\S]*?<strong class="event-step__verdict">([\s\S]*?)<\/strong>/g)]
+    .map((m) => [m[1], text(m[2]!)]);
 
-  it("read against the pack's basis: the clause once at the top, every step not judged with it, no basis tag", () => {
+describe("held back: the index itself held back, so the size check could not run", () => {
+  // The analyst's shape for it, on the pack's explainer and on code's: fired, so nothing is judged. Like every fired
+  // guard's text it is a whole phrase with its own "not judged: " lead-in: printed as given at the top of the chain,
+  // and alone on each step it leaves unjudged.
+  const UNCHECKED = "not judged: the index's price is held back until confirmed, so the size check could not be run";
+  const guard = { fired: true, unchecked: true, text: UNCHECKED };
+
+  it("read against the pack's basis: the text once at the top, every step not judged with it said once, no basis tag", () => {
     const cpi = item("cpi");
     (cpi as unknown as { guard: unknown }).guard = structuredClone(guard);
     const html = render(cpi);
@@ -211,7 +214,7 @@ describe("held back: the index itself held back, so the size check could not run
     expect(r.length).toBe(cpi.chain!.steps.filter((s) => s.instrument).length);
     for (const [verdict, words] of r) {
       expect(verdict).toBe("not_judged");
-      expect(words).toBe(`not judged: ${UNCHECKED}`);
+      expect(words).toBe(UNCHECKED);
     }
     expect(html).not.toContain("event-step-basis");
   });
@@ -224,15 +227,92 @@ describe("held back: the index itself held back, so the size check could not run
       const { reading, html } = readV5(row, id);
       expect(reading.basis).toBe(id === "fomc" ? "tone" : "consensus");
       expect(top(html)).toBe(UNCHECKED);
-      // A step with no fixed direction keeps its own reason; every other step gives the clause.
+      // A step with no fixed direction keeps its own reason; every other step gives the guard's text, once.
       const judgedBefore = readV5(ordinary(), id).reading.steps.filter((s) => s.instrument && JUDGED.includes(s.verdict ?? ""));
       expect(judgedBefore.length).toBeGreaterThan(0);
       for (const s of reading.steps.filter((x) => x.instrument)) expect(s.verdict).toBe("not_judged");
       for (const b of judgedBefore) expect(reading.steps.find((s) => s.instrument === b.instrument)!.verdict_reason).toBe(UNCHECKED);
       const r = reasons(html);
-      expect(r.filter(([, words]) => words === `not judged: ${UNCHECKED}`).length).toBe(judgedBefore.length);
-      for (const [verdict] of r) expect(verdict).toBe("not_judged");
+      expect(r.filter(([, words]) => words === UNCHECKED).length).toBe(judgedBefore.length);
+      for (const [verdict, words] of r) {
+        expect(verdict).toBe("not_judged");
+        expect(words!.match(/not judged: /g)).toHaveLength(1);
+      }
       expect(html).not.toContain("event-step-basis");
     });
   }
+});
+
+describe("a fired guard's text is said once on each step", () => {
+  // The analyst's stored day with a fired guard (rendered-briefs-v5, case "guard"): code already set each step's reason
+  // to the guard's text, which carries its own "not judged: " lead-in. The page must not add a second.
+  const FIRED = "not judged: the day's move is far larger than a release of this size usually makes, so another cause likely dominates";
+  const guardRow = (): Row => structuredClone((v5 as unknown as { briefs: Row[] }).briefs.find((r) => r.case === "guard")!);
+
+  for (const id of ["cpi", "fomc"]) {
+    it(`the stored day, read against ${id === "fomc" ? "the Fed's tone" : "a validated consensus"}: one lead-in per step`, () => {
+      const { reading, html } = readV5(guardRow(), id);
+      expect(reading.guard?.fired).toBe(true);
+      expect(top(html)).toBe(FIRED);
+      const r = reasons(html);
+      expect(r.length).toBeGreaterThan(0);
+      expect(r.filter(([, words]) => words === FIRED).length).toBeGreaterThan(0);
+      for (const [verdict, words] of r) {
+        expect(verdict).toBe("not_judged");
+        expect(words!.match(/not judged: /g)).toHaveLength(1);
+      }
+      expect(text(html)).not.toContain("not judged: not judged");
+    });
+  }
+
+  it("the stored day's own pack explainer (FOMC, its steps not judged for their own reasons): one lead-in per step", () => {
+    const row = guardRow();
+    const sec = explainersOf(row.data_pack)!;
+    const e = sec.items.find((x) => x.guard?.fired)!;
+    const html = renderToStaticMarkup(<EventDetail e={e} section={sec} />);
+    expect(top(html)).toBe(FIRED);
+    const r = reasons(html);
+    expect(r.length).toBe(e.chain!.steps.filter((x) => x.instrument).length);
+    for (const [, words] of r) expect(words!.match(/not judged: /g)).toHaveLength(1);
+    expect(text(html)).not.toContain("not judged: not judged");
+  });
+
+  it("read against the pack's basis, in the stored shape (each step's reason already the guard's text): said once", () => {
+    const cpi = item("cpi");
+    (cpi as unknown as { guard: unknown }).guard = { fired: true, text: FIRED };
+    for (const x of cpi.chain!.steps) if (x.instrument) Object.assign(x, { verdict: "not_judged", verdict_reason: FIRED });
+    const r = reasons(render(cpi));
+    expect(r).toHaveLength(6);
+    for (const [verdict, words] of r) {
+      expect(verdict).toBe("not_judged");
+      expect(words).toBe(FIRED);
+    }
+  });
+
+  it("a guard fired with no text, or blank text, still gives each step the page's own words after the lead-in", () => {
+    for (const g of [{ fired: true }, { fired: true, text: null }, { fired: true, text: "   " }]) {
+      const cpi = item("cpi");
+      (cpi as unknown as { guard: unknown }).guard = g;
+      const html = render(cpi);
+      expect(html).not.toContain("event-guard");
+      const r = reasons(html);
+      expect(r.length).toBeGreaterThan(0);
+      for (const [verdict, words] of r) {
+        expect(verdict).toBe("not_judged");
+        expect(words).toBe("not judged: the day's move is far larger than this release usually makes");
+      }
+    }
+  });
+
+  it("under a fired guard, a step with another reason keeps its lead-in; a held-back step keeps its own words", () => {
+    const cpi = item("cpi");
+    (cpi as unknown as { guard: unknown }).guard = { fired: true, text: FIRED };
+    Object.assign(step(cpi, "UUP"), { verdict: "not_judged", verdict_reason: "no fixed direction" });
+    held(step(cpi, "GLD"));
+    const html = render(cpi);
+    const words = steps(html);
+    expect(words.find((w) => w.includes("UUP moved"))).toMatch(/: not judged: no fixed direction \.$/);
+    expect(words.find((w) => w.includes("GLD"))).toContain("The price of GLD is held back until confirmed, so this step is not judged .");
+    expect(reasons(html).filter(([, w]) => w === FIRED)).toHaveLength(4);
+  });
 });

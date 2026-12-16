@@ -113,6 +113,9 @@ test("on the guard's day, CPI is not judged: the guard once, every step not judg
   await expect(panel.getByTestId("event-guard")).toHaveCount(1);
   await expect(panel.getByTestId("event-guard")).toContainText("not judged: the day's move is far larger");
   await expect(panel.locator('[data-verdict="not_judged"]')).toHaveCount(6);
+  // The guard's text carries its own lead-in, and each step it left unjudged says it once.
+  await expect(panel.getByTestId("event-step").filter({ hasText: "not judged: not judged" })).toHaveCount(0);
+  await expect(panel.getByTestId("event-step").filter({ hasText: "not judged: the day's move is far larger" })).toHaveCount(6);
   await expect(panel.getByTestId("event-step-basis")).toHaveCount(0);
   await expect(panel.getByTestId("event-consensus")).toContainText("0.35%");
   await expectNoA11yViolations(page);
