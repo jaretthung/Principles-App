@@ -1408,10 +1408,13 @@ def _miss_window(stale_at: list, on_at: list) -> str:
 
 
 def cmd_rebase(a, s) -> int:
-    """Re-base named instruments' stored adjusted closes on EODHD's present basis (rebase.py): one bulk-file read at
-    --ref R and one per-symbol history per name. A name is refused unless the provider history agrees with the bulk
-    file at R and every shared raw close agrees within rounding. A dry run unless --write, which writes only the
-    adjusted closes of dates already stored; no pack, brief, first print or board."""
+    """Re-base named instruments' stored adjusted closes on EODHD's present basis (rebase.py). Run it only as a
+    Manual tasks run, never while a Daily close is running or queued. Per name: its dividend and split lists after
+    --ref R and one per-symbol history; one bulk-file read at R and at the session before each listed ex-date. A
+    name is refused unless the provider history agrees with the bulk file at each of those dates and every shared
+    raw close agrees within rounding. A dry run unless --write, which writes only the adjusted closes of dates
+    already stored; no pack, brief, first print or board. Both name the saved pack days whose one-day return would
+    change."""
     from . import rebase
 
     names = list(dict.fromkeys(t.strip() for t in a.names.split(",") if t.strip()))
@@ -2108,10 +2111,12 @@ def main(argv: list[str] | None = None) -> int:
     bk.set_defaults(fn=cmd_basischeck)
 
     rb = sub.add_parser("rebase", help="re-base named instruments' stored adjusted closes on EODHD's present basis "
-                                       "(a dry run unless --write; writes prices_daily adjusted closes only)")
+                                       "(a dry run unless --write; writes prices_daily adjusted closes only). Run "
+                                       "only as a Manual tasks run, never while a Daily close is running or queued")
     rb.add_argument("names", help="comma-separated stored US instruments, e.g. ADI,JNJ")
     rb.add_argument("--ref", required=True, help="R, YYYY-MM-DD: the trading day the provider history is checked at "
-                                                 "against the bulk file")
+                                                 "against the bulk file, with the session before each ex-date the "
+                                                 "name's lists give after R")
     rb.add_argument("--write", action="store_true", help="write the adjusted closes of the names not refused")
     rb.add_argument("--max-calls", type=int, default=20, help="refuse, asking nothing, above this many EODHD calls")
     rb.set_defaults(fn=cmd_rebase)

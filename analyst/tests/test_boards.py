@@ -865,6 +865,8 @@ def test_mca_rebase_write_leaves_every_saved_pack_board_and_first_print_untouche
     fresh = rows.set_index("date")[["open", "high", "low", "close", "adj_close", "volume"]].astype(float)
     fresh["adj_close"] = fresh["adj_close"] * factor
     monkeypatch.setattr(eodhd, "history", lambda *a, **k: fresh)
+    monkeypatch.setattr(eodhd, "dividends", lambda *a, **k: pd.DataFrame(columns=["value"]))
+    monkeypatch.setattr(eodhd, "splits", lambda *a, **k: pd.DataFrame(columns=["split"]))
     monkeypatch.setattr(eodhd, "bulk_last_day", lambda key, day: pd.DataFrame(
         {"date": pd.Timestamp(ref), "close": fresh.at[pd.Timestamp(ref), "close"],
          "adj_close": fresh.at[pd.Timestamp(ref), "adj_close"]}, index=[t]))

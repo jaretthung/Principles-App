@@ -75,6 +75,18 @@ def dividends(symbol: str, key: str, start: str | date | None = None) -> pd.Data
     return df.set_index("date")[["value"]].sort_index()
 
 
+def splits(symbol: str, key: str, start: str | date | None = None) -> pd.DataFrame:
+    """Splits by ex-date (index, ISO string) with the ratio as the provider writes it in `split` ("4.000000/1.000000").
+    Raises SourceError on a reply without dates, so that a reader never takes it for "no splits"."""
+    rows = _get(f"splits/{symbol}", key, **({"from": str(start)} if start else {}))
+    if not rows:
+        return pd.DataFrame(columns=["split"])
+    if not isinstance(rows, list) or not all(isinstance(r, dict) and "date" in r for r in rows):
+        raise http.SourceError(f"splits/{symbol}: a reply without dates")
+    df = pd.DataFrame(rows)
+    return df.set_index("date")[[c for c in ("split",) if c in df.columns]].sort_index()
+
+
 def corporate_actions(key: str, day: str | date, exchange: str = "US") -> dict[str, pd.DataFrame]:
     """Splits and dividends with an ex-date of `day`. Any ticker in here needs its history re-fetched."""
     out = {}
