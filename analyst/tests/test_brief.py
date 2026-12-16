@@ -1179,6 +1179,32 @@ def test_each_card_says_how_it_relates_to_the_day(pack):
     assert any(e["where"].endswith("relation_to_day") and e["rule"] == "render" for e in validate(d, pack)["errors"])
 
 
+def test_a_held_back_names_return_never_reaches_prose(pack):
+    """The planner (2026-12-16): the size of a held name's move cannot be put in the brief, by a reference to its
+    data_quality row or typed by hand, in any field of prose, even where the name itself is not typed."""
+    import copy
+
+    held = copy.deepcopy(pack)
+    held["held_back"] = {"XYZ": "no close today from the provider"}
+    held["data_quality"] = [{"ticker": "XYZ", "return": -0.31, "reason": "no close today from the provider"}]
+    base = _draft(held)
+    assert validate(base, held)["ok"], validate(base, held)["errors"]
+    assert resolve(parse("{{pack.data_quality[0].return}}"), held).value == -0.31   # the path itself resolves
+    for text, rule in ((" One flagged name moved {{pack.data_quality[0].return}}.", "bare_value"),
+                       (" One flagged name moved {{pack.data_quality[ticker=XYZ].return}}.", "bare_value"),
+                       (" One flagged name fell 31%.", "typed_number")):
+        for field in ("summary", "watch_next", "day_cause", "card"):
+            d = copy.deepcopy(base)
+            if field == "day_cause":
+                d["day_cause"]["reading"] += text
+            elif field == "card":
+                d["cards"][1]["reading"] += text
+            else:
+                d[field] = (d[field] + text).strip()
+            v = validate(d, held)
+            assert not v["ok"] and [e["rule"] for e in v["errors"]] == [rule], (field, text, v["errors"])
+
+
 def test_prose_naming_a_held_back_name_fails_but_the_held_back_fact_does_not():
     from mca.brief.validate import held_back_errors
 

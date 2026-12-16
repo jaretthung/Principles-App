@@ -413,3 +413,50 @@ def test_hiding_the_basis_record_does_not_change_the_pack_it_is_given(pack):
     writer.research_request(with_)
     writer.build_requests(with_)
     assert with_ == kept and pack_hash(with_) == h and with_["completeness"]["basis"] == BASIS
+
+
+HELD_ROWS = [{"ticker": "AAA", "return": 0.4567, "reason": "move beyond 45% for a stock",
+              "reason_keys": ["suspect_move_size"]},
+             {"ticker": "BBB", "return": None, "reason": "no close today from the provider (x; y)",
+              "reason_keys": ["no_close"]}]
+
+
+def test_the_model_is_never_shown_a_held_back_names_return(pack):
+    """The planner (2026-12-16): each data_quality row the model sees has its ticker and its reason, nothing
+    else; the held name's move is in no request body."""
+    held = {**pack, "data_quality": [dict(r) for r in HELD_ROWS]}
+    view = writer.model_view(held)
+    assert [sorted(r) for r in view["data_quality"]] == [["reason", "ticker"], ["reason", "ticker"]]
+    assert view["data_quality"] == [{"ticker": "AAA", "reason": "move beyond 45% for a stock"},
+                                    {"ticker": "BBB", "reason": "no close today from the provider (x; y)"}]
+    for body in (writer.write_request(held), writer.research_request(held)):
+        assert "0.4567" not in json.dumps(body)
+    assert '"data_quality":[{"ticker":"AAA","reason":"move beyond 45% for a stock"},' in writer._pack_text(held)
+
+
+def test_a_pack_with_no_held_back_rows_is_shown_exactly_as_before(pack, monkeypatch):
+    """No data_quality rows (or no section): the model view and the pack message are byte for byte what they were
+    when only reason_keys was hidden."""
+    assert pack["data_quality"] == []
+    packs = (pack, {k: v for k, v in pack.items() if k != "data_quality"})
+    now = [(json.dumps(writer.model_view(p)), writer._pack_text(p), json.dumps(writer.write_request(p)),
+            json.dumps(writer.research_request(p))) for p in packs]
+    monkeypatch.setattr(writer, "NOT_FOR_MODEL_DATA_QUALITY", ("reason_keys",))
+    before = [(json.dumps(writer.model_view(p)), writer._pack_text(p), json.dumps(writer.write_request(p)),
+               json.dumps(writer.research_request(p))) for p in packs]
+    assert now == before
+
+
+def test_the_model_view_does_not_change_the_pack_it_is_given(pack):
+    """Hiding the return is a copy: the pack still holds every row's return afterwards, and its hash is the same."""
+    import copy
+
+    from mca.brief.render import pack_hash
+
+    held = copy.deepcopy({**pack, "data_quality": HELD_ROWS})
+    kept, h = copy.deepcopy(held), pack_hash(held)
+    writer.model_view(held)
+    writer.write_request(held)
+    writer.research_request(held)
+    assert held == kept and pack_hash(held) == h
+    assert [r["return"] for r in held["data_quality"]] == [0.4567, None]

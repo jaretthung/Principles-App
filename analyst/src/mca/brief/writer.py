@@ -73,7 +73,10 @@ CACHE = {"type": "ephemeral"}             # 5 minutes: a rewrite follows the fir
 # than one session, for the page; the model reads its marker (vix_change_covers) and the facts' "over N sessions".
 NOT_FOR_MODEL = ("chart", "past_cases", "spans", "spans_reason", "spans_caveat")
 NOT_FOR_MODEL_TOP = ("conditions", "surprises", "event_explainers", "display")   # pack sections for the page only, not yet in the writer's facts
-NOT_FOR_MODEL_DATA_QUALITY = ("reason_keys",)   # page-only keys on a data_quality row (the planner, 2026-12-05)
+# Keys on a data_quality row the model is never shown: reason_keys is for the page (the planner, 2026-12-05);
+# return is a held-back name's move, which the brief never states (the planner, 2026-12-16). The model keeps
+# ticker and reason, which says why the name is held (a threshold, never the day's own return).
+NOT_FOR_MODEL_DATA_QUALITY = ("reason_keys", "return")
 # completeness keys the model is never shown: the nightly re-fetch's record (completeness.basis, mca.refetch), whose
 # holds carry a held name's returns in their reasons (the planner and the reviewer, 2026-12-23, U-B1c).
 NOT_FOR_MODEL_COMPLETENESS = ("basis",)
@@ -240,7 +243,7 @@ def model_view(pack: dict, explainers: bool = False) -> dict:
     `explainers` (brief-draft/5): event_explainers is shown too."""
     hide = tuple(k for k in NOT_FOR_MODEL_TOP if not (explainers and k == EXPLAINER_KEY))
     top = {k: v for k, v in pack.items() if k not in hide}
-    if isinstance(top.get("data_quality"), list):   # reason_keys is for the page: no request body changes
+    if isinstance(top.get("data_quality"), list):   # see NOT_FOR_MODEL_DATA_QUALITY; the pack is not changed
         top["data_quality"] = [{k: v for k, v in r.items() if k not in NOT_FOR_MODEL_DATA_QUALITY}
                                if isinstance(r, dict) else r for r in top["data_quality"]]
     if isinstance(top.get("completeness"), dict) and any(k in top["completeness"] for k in NOT_FOR_MODEL_COMPLETENESS):
