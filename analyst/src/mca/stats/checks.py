@@ -324,7 +324,10 @@ def check_streaks(p: Panel, asof, specs: dict[str, CheckSpec], rets: pd.DataFram
         if asof not in runs.index:
             continue
         cur = float(runs.at[asof])
-        prev = float(runs.shift(1).get(asof, 0.0) or 0.0)
+        # A name's first return has no run before it: 0, not NaN (NaN is truthy, so "or 0.0" kept it, and int()
+        # raised; a name with one return, such as a new listing, stopped the whole run: the reviewer, 2026-12-16).
+        prev = runs.shift(1).get(asof, np.nan)
+        prev = float(prev) if np.isfinite(prev) else 0.0
         ended = abs(prev) if np.sign(prev) != np.sign(cur) and prev != 0 else 0
         res = rate("streak", t, runs.abs(), asof, specs["streak"], {
             "measure": "run length", "run": int(cur), "ended_run": int(ended),
