@@ -50,6 +50,10 @@ def assert_held_back_invariant(pack: dict) -> dict:
                 seen["held_steps"].add(st["instrument"])
             else:
                 assert "held_back" not in st, (it["id"], st)      # never written as an empty default
+        if str(it["event_key"]).startswith("EARNINGS:") and it["event_key"].split(":", 1)[1] in dq:
+            tk = it["event_key"].split(":", 1)[1]           # a held-back company always has its stock step, flagged
+            assert any(st["instrument"] == tk and st.get("held_back") for st in it["chain"]["steps"]), it["id"]
+            seen["held_steps"].add(tk)
         pending = "pending" in it["chain"]
         seen["pending" if pending else "reacted"].append(it["id"])
         g = it.get("guard")
@@ -128,6 +132,23 @@ def test_a_company_with_no_close_that_night_keeps_its_results_and_the_pack_is_th
     assert res["positioning"] is None
     assert (store.root / "results" / f"{day}.json").read_bytes() == POSTFIX.read_bytes()
     assert store.stored_pack_hash(day) == POSTFIX_HASH == pack_hash(json.loads(POSTFIX.read_text()))
+
+
+@pytest.mark.parametrize("panel", ["nohist"], indirect=True)
+def test_a_company_with_no_stored_history_and_no_close_that_night_has_its_stock_step_held_back(
+        tmp_path, panel, monkeypatch, fake_sources):  # noqa: F811
+    """A universe name with no stored history that the bulk file misses is held back as no close (jobs.update_day)
+    and is a data_quality row; its results item still has its stock step, with the ticker and held_back, though
+    the panel holds no close for it (the planner, 2026-12-16: a skip ticker is always the item's $stock)."""
+    store, _, day, tk, _ = run(tmp_path, panel, monkeypatch)
+    pack = store.load_pack(day)
+    assert tk in {r["ticker"] for r in pack["data_quality"]}
+    seen = assert_held_back_invariant(pack)
+    assert tk in seen["held_steps"]
+    res = next(i for i in pack["event_explainers"]["items"] if i["event_key"] == f"EARNINGS:{tk}")
+    stock = [s for s in res["chain"]["steps"] if s["instrument"] == tk]
+    assert stock and all(s["held_back"] is True and s["observed"] is None for s in stock)
+    assert res["status"] == "pass" and res["outcome"]["eps_actual"] == 2.10 and res["positioning"] is None
 
 
 @pytest.mark.parametrize("panel", ["none"], indirect=True)

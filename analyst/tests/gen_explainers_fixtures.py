@@ -33,7 +33,8 @@ STOCK_JUMP = 1.60                   # beyond 45% for a stock
 # The scenarios: the names jumped on the run's day ("STOCK" is the reporting company that reacts on the day), and
 # NOCLOSE: that company has no close that night (held back before scoring; before the unit its results were
 # withheld, the reviewer's B6).
-SCENARIOS = {"none": (), "tlt-stock": ("TLT", "STOCK"), "index": ("SPY",), "held": ("TLT", "SPY", "NOCLOSE")}
+SCENARIOS = {"none": (), "tlt-stock": ("TLT", "STOCK"), "index": ("SPY",), "held": ("TLT", "SPY", "NOCLOSE"),
+             "nohist": ("NOHIST",)}
 
 
 def stocks(p) -> list[str]:
@@ -51,7 +52,7 @@ def panel(market, request):
     d = base.dates[-4]
     name = getattr(request, "param", "none")
     for t in SCENARIOS[name]:
-        if t == "NOCLOSE":
+        if t in ("NOCLOSE", "NOHIST"):
             continue
         t = stocks(base)[0] if t == "STOCK" else t
         p.close.loc[d, t] = p.close.loc[d, t] * (JUMP.get(t) or STOCK_JUMP)
@@ -75,19 +76,22 @@ def earnings(p):
     return get, tk, tk2
 
 
-def _no_close(store, monkeypatch, tk: str, day) -> None:
+def _no_close(store, monkeypatch, tk: str, day, history: bool = True) -> None:
     """tk has no close on `day`: none stored from the day on, none from the bulk file or the per-symbol call, and
-    the small test universe tolerates the one gap (as test_jobs._held_back_day)."""
+    the small test universe tolerates the one gap (as test_jobs._held_back_day). history=False: tk has no close
+    stored at all, and the provider has no history for it (a universe name added with none)."""
     prices = store._path("prices")
     stored = pd.read_parquet(prices)
-    stored[~((stored["ticker"] == tk) & (pd.to_datetime(stored["date"]) >= pd.Timestamp(day)))].to_parquet(prices)
+    gone = (stored["ticker"] == tk) & ((pd.to_datetime(stored["date"]) >= pd.Timestamp(day)) | (not history))
+    stored[~gone].to_parquet(prices)
     monkeypatch.setattr(jobs, "GAP_MAX_SHARE", 1.0)
     monkeypatch.setattr(jobs, "GAP_MAX_WEIGHT", 1.0)
     real_bulk, real_hist = eodhd.bulk_last_day, eodhd.history
     monkeypatch.setattr(eodhd, "bulk_last_day", lambda key, d=None, exchange="US", symbols=None: (
         real_bulk(key, d, exchange, symbols).drop(index=tk, errors="ignore")))
     monkeypatch.setattr(eodhd, "history", lambda sym, key, start=None, end=None: (
-        pd.DataFrame(columns=eodhd.PRICE_COLS) if sym.split(".")[0] == tk and start is not None and start == end
+        pd.DataFrame(columns=eodhd.PRICE_COLS) if sym.split(".")[0] == tk and (not history or start is not None
+                                                                              and start == end)
         else real_hist(sym, key, start, end)))
 
 
@@ -100,8 +104,9 @@ def run(tmp_path, panel, monkeypatch) -> tuple[CacheStore, Settings, object, str
     store = CacheStore(tmp_path / "cache")
     jobs.bootstrap(s, store, years=20, log_fn=lambda *_: None)
     day = panel.dates[-4].date()
-    if "NOCLOSE" in SCENARIOS[getattr(panel, "scenario", "none")]:
-        _no_close(store, monkeypatch, tk, day)
+    names = SCENARIOS[getattr(panel, "scenario", "none")]
+    if "NOCLOSE" in names or "NOHIST" in names:
+        _no_close(store, monkeypatch, tk, day, history="NOHIST" not in names)
     assert jobs.run_daily(s, store, day, None, log_fn=lambda *_: None) == 0
     return store, s, day, tk, tk2
 

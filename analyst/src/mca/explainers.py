@@ -394,7 +394,9 @@ def _macro(key: str, entry: dict, e: dict, surprises: dict, mv: _Moves, sp, skip
 def _earnings(entry: dict, e: dict, mv: _Moves, sp, p, skip: dict | None = None) -> dict:
     """A company's results. The stock held back that day (in `skip`): nothing on the item comes from its price,
     the EPS and its estimate stay (the planner's option B, 2026-12-16): its steps are held back, positioning is
-    None and the guard's net move is None; the sector fund's step is judged as usual."""
+    None and the guard's net move is None; the sector fund's step is judged as usual. A stock in `skip` is always
+    the item's $stock, whatever closes the panel holds (the planner, 2026-12-16): so every held-back company that
+    has a results item carries held_back on its stock step. Only a stock not held back with no close has none."""
     tk = str(e.get("ticker") or str(e["event_key"]).split(":", 1)[-1])
     q = re.search(r"\((Q\d \d{4})\)", str(e.get("name") or ""))
     company = mv.name(tk)
@@ -413,7 +415,7 @@ def _earnings(entry: dict, e: dict, mv: _Moves, sp, p, skip: dict | None = None)
                                "source": info["label"], "source_url": info["url"], "note": info["estimate_note"]}
     r, word = eps.direction(act, est)
     out["direction"] = {"word": word, "label": info["labels"][word], "reading": None, "threshold": eps.THRESHOLD}
-    subs = {"$stock": tk if p.has(tk) else None, "$sector": _sector_fund(p, tk)}
+    subs = {"$stock": tk if p.has(tk) or tk in (skip or {}) else None, "$sector": _sector_fund(p, tk)}
     why = "no EPS against an estimate yet" if r is None else None
     out["chain"] = _chain(entry, r, why, mv, sp, subs, skip)
     # Guidance is shown when a source states it (brief-draft/5), never scored: the verdicts stay on the EPS surprise.

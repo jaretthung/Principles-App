@@ -80,28 +80,65 @@ def test_a_held_back_companys_results_keep_the_eps_and_nothing_from_its_price():
                          ["rows"]}
 
 
-@pytest.mark.parametrize("shape", ["no close stored at all", "only the held-back day's close"])
-def test_a_held_back_company_with_no_close_before_the_day_has_no_instrument_on_its_stock_step(shape):
-    """Pinned (the planner, 2026-12-16): when the panel has no close for the company once its day is blanked (none
-    stored at all, or only the held-back day's), $stock resolves to no instrument (p.has is false), so the stock's
-    step is the plain text with instrument None: no held_back flag, no verdict key. It is not covered by the
-    held_back flag; the page reads the name from data_quality. The results are still shown, positioning None, and
-    the sector fund's step is as usual."""
-    p = _panel({"ADI": 0.05, "XLK": 0.02, "SPY": 0.004})
+def _adi_shape(p, shape: str):
+    """`p` with ADI's closes cut to `shape`: no column, a column with no close, or only the held-back day's close."""
     day = _day(p)
     q = copy.copy(p)
-    q.close = p.close.drop(columns=["ADI"]) if shape == "no close stored at all" else p.close.copy()
-    if shape != "no close stored at all":
+    q.close = p.close.drop(columns=["ADI"]) if shape == "no panel column" else p.close.copy()
+    if shape == "a column with no close":
+        q.close["ADI"] = float("nan")
+    elif shape == "only the held-back day's close":
         q.close.loc[q.close.index < day, "ADI"] = float("nan")
-        # Without the skip the day's own close makes ADI an instrument: the None below comes from the blank.
-        assert "ADI" in _adi(q)["chain"]["instruments"]
-    it = _adi(q, skip={"ADI": "no close today from the provider"})
+    return q
+
+
+@pytest.mark.parametrize("shape", ["no panel column", "a column with no close"])
+def test_a_company_not_held_back_with_no_close_has_no_instrument_on_its_stock_step(shape):
+    """Pinned (the planner, 2026-12-16): a company that is not held back and has no close in the panel has no
+    $stock: the stock's step is the plain text with instrument None, no held_back flag, no verdict key. The results
+    are still shown, and the sector fund's step is as usual."""
+    p = _panel({"ADI": 0.05, "XLK": 0.02, "SPY": 0.004})
+    it = _adi(_adi_shape(p, shape))
     stock = [s for s in it["chain"]["steps"] if "stock usually rises" in s["text"]]
     assert len(stock) == 1 and stock[0] == {"text": stock[0]["text"], "instrument": None}
     assert "ADI" not in it["chain"]["instruments"] and "held_back" not in json.dumps(it["chain"])
     assert it["status"] == "pass" and it["withheld_reason"] is None and it["outcome"]["eps_actual"] == 2.10
+    assert _steps(it)["XLK"] == _steps(_adi(p))["XLK"]
+
+
+@pytest.mark.parametrize("shape", ["no panel column", "a column with no close", "only the held-back day's close"])
+def test_a_held_back_company_always_has_its_stock_step_held_back_whatever_closes_are_stored(shape):
+    """The planner, 2026-12-16: a ticker in the skip set is always the item's $stock, whatever the panel holds, so
+    every held-back company with a results item carries held_back on its stock step (observed null, not judged,
+    the stored reason), and the page's invariant (each data_quality ticker that is an item's ticker is flagged)
+    holds without exception. Before, the blank left instrument None with no flag.
+
+    Tested here at build level. "Only the held-back day's close" cannot come from any real caller today: a screen
+    suspect always has an earlier close, a name with no close that night has none on its day, and analyse and
+    recompute blank recorded no-close names first (jobs.night_panel); so the run_daily invariant test cannot reach
+    it without patching a collaborator. The no-history shape is covered through the run too
+    (test_explainers_held_back_run)."""
+    p = _panel({"ADI": 0.05, "XLK": 0.02, "SPY": 0.004})
+    it = _adi(_adi_shape(p, shape), skip={"ADI": "no close today from the provider"})
+    stock = [s for s in it["chain"]["steps"] if "stock usually rises" in s["text"]]
+    assert len(stock) == 1 and stock[0]["instrument"] == "ADI"
+    assert stock[0] == stock[0] | {"observed": None, "verdict": "not_judged", "held_back": True,
+                                   "verdict_reason": "no close today from the provider"}
+    assert "ADI" in it["chain"]["instruments"]
+    assert it["status"] == "pass" and it["withheld_reason"] is None and it["outcome"]["eps_actual"] == 2.10
     assert it["positioning"] is None
     assert _steps(it)["XLK"] == _steps(_adi(p))["XLK"]
+
+
+def test_an_empty_skip_builds_exactly_as_no_skip_and_adds_none_of_the_new_keys():
+    """A day with nothing held back builds as before: skip={} equals skip omitted, and no held_back or unchecked
+    key appears anywhere in the section."""
+    p = _panel({"TLT": -0.02, "SPY": -0.015, "QQQ": 0.03, "ADI": 0.05, "XLK": 0.02}, dgs2_bp=12)
+    for build in (lambda sk: _cpi(p, skip=sk)[0], lambda sk: _adi(p, skip=sk)):
+        out = build({})
+        assert out == build(None)
+        text = json.dumps(out)
+        assert '"held_back"' not in text and '"unchecked"' not in text
 
 
 def test_the_guard_fires_on_a_big_index_day_for_a_held_back_companys_results():
