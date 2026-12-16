@@ -1399,6 +1399,183 @@ def cmd_exdiv(a, s):
     return 0
 
 
+def _miss_window(stale_at: list, on_at: list) -> str:
+    """Where a name's unapplied action lies, from the reference dates it reads stale and on basis at."""
+    last = max(stale_at)
+    later = sorted(r for r in on_at if r > last)
+    return f"between {last} and {later[0]}" if later else f"after {last}"
+
+
+def cmd_basischeck(a, s) -> int:
+    """Read-only: is each stored US name's and industry fund's price history on EODHD's present basis (basis.py)?
+    One bulk-file read for each --ref date R: the stored adjusted close at R against the provider's present one.
+    --lists START:END also reads EODHD's split and dividend lists for each trading day in the range (2 calls a
+    day), to explain a ratio and to tell a step too small to see from rounding, and prints the smallest step they
+    list. Each R prints the full distribution of |ratio - 1| by decade and its 20 largest and 20 smallest non-zero
+    values with prices: the measurement a tolerance is to be chosen from. The labels use a provisional tolerance:
+    the rounding one by default, or --tolerance X for every name. --premise NAMES: names whose history is known to
+    be freshly fetched; any of them stale prints PREMISE CHECK FAILED and exits 1. Refuses (exit 1, no call) when
+    the planned calls exceed --max-calls. Writes nothing."""
+    from . import basis, clock
+    from .data import eodhd
+    from .data.http import SourceError
+
+    refs = sorted({pd.Timestamp(x).date() for x in a.ref})
+    days: list = []
+    if a.lists:
+        lo, _, hi = a.lists.partition(":")
+        days = [d for d in pd.date_range(lo, hi or lo).date if clock.is_trading_day(d)]
+    premise = [t.strip() for t in (a.premise or "").split(",") if t.strip()]
+    planned = len(refs) + 2 * len(days)
+    print(f"planned EODHD calls: {planned} ({len(refs)} bulk-file read{'s' if len(refs) != 1 else ''} for --ref "
+          f"{', '.join(map(str, refs))}; {2 * len(days)} list reads for {len(days)} trading day"
+          f"{'s' if len(days) != 1 else ''} in --lists); --max-calls {a.max_calls}")
+    if planned > a.max_calls:
+        print(f"::error::basischeck refused: {planned} calls planned, more than --max-calls {a.max_calls}; "
+              "nothing was asked")
+        return 1
+    store = _store(s)
+    meta = store.instruments(industry=True)
+    names = sorted(t for t in meta.index if jobs.exchange(t) == "US")
+    others = sorted(t for t in meta.index if jobs.exchange(t) != "US")
+    funds = set(meta.index[meta["asset_class"].astype(str) == jobs.INDUSTRY]) if "asset_class" in meta.columns else set()
+    calls = 0
+    notes: list[str] = []
+    acts_by_day = {}
+    for d in days:
+        calls += 2
+        try:
+            acts_by_day[d] = eodhd.corporate_actions(s.eodhd_key, d)
+        except SourceError as e:
+            notes.append(f"lists for {d}: not read ({e})")
+    listed = basis.listed_actions(acts_by_day, set(names))
+    close_before: dict[str, dict] = {}
+    if listed:
+        exs = [x["ex"] for acts in listed.values() for x in acts]
+        pr = store.price_rows(sorted(listed), (min(exs) - timedelta(days=14)).isoformat(), max(exs).isoformat())
+        for t, g in pr.groupby("ticker"):
+            g = g.assign(date=pd.to_datetime(g["date"]).dt.date).sort_values("date")
+            for x in listed[t]:
+                before = g[g["date"] < x["ex"]]
+                if len(before):
+                    close_before.setdefault(t, {})[x["ex"]] = float(before["close"].iloc[-1])
+    results: dict = {}
+    for r in refs:
+        calls += 1
+        try:
+            bulk = eodhd.bulk_last_day(s.eodhd_key, r)
+        except SourceError as e:
+            notes.append(f"R = {r}: the bulk file was not read ({e})")
+            continue
+        bulk = bulk[~bulk.index.duplicated(keep="first")]
+        dated = bulk[pd.to_datetime(bulk["date"]).dt.date == r] if not bulk.empty else bulk
+        present = {t: dated.at[t, "adj_close"] for t in names if t in dated.index}
+        rows = store.price_rows(names, r.isoformat(), r.isoformat())
+        stored = {x["ticker"]: x["adj_close"] for x in rows.to_dict("records") if pd.Timestamp(x["date"]).date() == r}
+        expected = {}
+        for t, acts in listed.items():
+            after = [x for x in acts if x["ex"] > r]
+            v = basis.implied_ratio(after, close_before.get(t, {})) if after else None
+            if v is not None:
+                expected[t] = v
+        results[r] = (basis.stale_since(stored, present, names, expected, fixed=a.tolerance), expected)
+
+    failed = []
+    for r, (df, _) in results.items():
+        got = df.set_index("ticker")
+        for t in premise:
+            if t in got.index and got.at[t, "verdict"] == basis.STALE:
+                failed.append(f"{t} at {r} (ratio {got.at[t, 'ratio']:.6f})")
+    missing = [t for t in premise if t not in names]
+    if failed:
+        print(f"PREMISE CHECK FAILED: {len(failed)} of the names given as freshly fetched read stale: "
+              f"{'; '.join(failed)}. The check rests on the bulk file for a past date carrying the present basis; "
+              "until this is explained, read no verdict below as settled.")
+    elif premise:
+        print(f"premise check: the {len(premise) - len(missing)} stored names given read on basis or have no row at "
+              "every R read" + (f"; not stored: {', '.join(missing)}" if missing else ""))
+    for n in notes:
+        print(n)
+    if a.tolerance is None:
+        print("labels: provisional; a name is stale when |ratio - 1| is above its rounding tolerance (the default): "
+              "half a unit in the last decimal of each side, relative to each value, summed. --tolerance X sets "
+              "one number for every name instead")
+    else:
+        print(f"labels: provisional; a name is stale when |ratio - 1| is above --tolerance {a.tolerance:g}, one "
+              "number for every name (the rounding tolerance, the default, is shown at each R for comparison)")
+    print("not covered: the US bulk file has no FX, index, crypto, futures or FRED macro series; stored instruments "
+          f"not on a US exchange, not read ({len(others)}): "
+          + (", ".join(f"{t} ({jobs.exchange(t)})" for t in others) or "none"))
+    if days:
+        steps = basis.listed_steps(listed, close_before)
+        known = [x for x in steps if x["step"] is not None]
+        print(f"listed steps (--lists {a.lists}): {len(steps)} split or dividend row{'s' if len(steps) != 1 else ''} "
+              f"for stored names, {len(steps) - len(known)} with no amount or no prior close; smallest step "
+              "(a dividend over the close before its ex-date, a split's |factor - 1|):")
+        for x in known[:5]:
+            close = f", close before {x['close']:.10g}" if x["close"] is not None else ""
+            print(f"  {x['ticker']} {x['step']:.2e}: {x['text']} ex {x['ex']}{close}")
+
+    def acts_text(t: str, after) -> str:
+        acts = [x for x in listed.get(t, []) if x["ex"] > after]
+        return "; ".join(f"{x['text']} ex {x['ex']}" for x in acts) if acts else "none in --lists range"
+
+    stale_by: dict[str, dict] = {}
+    for r, (df, expected) in results.items():
+        counts = df["verdict"].value_counts()
+        print(f"\nR = {r}: {len(df)} names read; " + ", ".join(f"{v} {int(counts.get(v, 0))}" for v in basis.VERDICTS))
+        tols = df["rounding"].dropna()
+        if len(tols):
+            print(f"  rounding tolerance at R: median {tols.median():.1e}, largest {tols.max():.1e}: half a unit in "
+                  f"the last decimal of each side (stored adjusted closes given to {df.attrs['stored_decimals']} "
+                  f"decimals, the bulk file's to {df.attrs['bulk_decimals']}, the most common count), each relative "
+                  "to its value, summed; a step below a name's rounding tolerance cannot be told from rounding")
+        both = df[df["ratio"].notna()].assign(dev=lambda f: (f["ratio"].astype(float) - 1).abs())
+        print(f"  |ratio - 1| by decade, {len(both)} names with both values: "
+              + "; ".join(f"{k}: {n}" for k, n in basis.decade_counts(both["dev"])))
+        nonzero = both[both["dev"] > 0]
+        for label, part in (("largest", nonzero.sort_values(["dev", "ticker"], ascending=[False, True])),
+                            ("smallest non-zero", nonzero.sort_values(["dev", "ticker"]))):
+            print(f"  {label} |ratio - 1| ({min(20, len(part))} of {len(part)}):")
+            for _, x in part.head(20).iterrows():
+                print(f"    {x['ticker']} {x['dev']:.2e}: stored {x['stored']:.10g}, bulk {x['bulk']:.10g}, "
+                      f"{x['verdict']}")
+        on = df[df["verdict"] == basis.ON_BASIS]
+        if len(on):
+            print(f"  largest |ratio - 1| among names on basis: {(on['ratio'] - 1).abs().max():.1e}")
+        for _, x in df[df["verdict"] == basis.STALE].iterrows():
+            t = x["ticker"]
+            e = expected.get(t)
+            why = ("" if e is None else f", implies {e:.6f}, "
+                   + ("explained" if abs(x["ratio"] - e) <= max(x["tol"], 0.1 * abs(e - 1)) else "not explained"))
+            fund = " (industry fund)" if t in funds else ""
+            print(f"  stale: {t}{fund} ratio {x['ratio']:.6f} (tolerance {x['tol']:.1e}); listed: {acts_text(t, r)}{why}")
+            stale_by.setdefault(t, {})[r] = x["ratio"]
+        for _, x in df[df["verdict"] == basis.TOO_SMALL].iterrows():
+            print(f"  too small to tell: {x['ticker']} ratio {x['ratio']:.6f}, tolerance {x['tol']:.1e}; listed: "
+                  f"{acts_text(x['ticker'], r)}, implies {expected[x['ticker']]:.8f}")
+        for v in (basis.NO_STORED, basis.NO_BULK):
+            ts = df.loc[df["verdict"] == v, "ticker"].tolist()
+            if ts:
+                print(f"  {v} ({len(ts)}): {', '.join(ts)}")
+
+    print(f"\ntotals: {len(stale_by)} stale name{'s' if len(stale_by) != 1 else ''} at any R read; EODHD calls "
+          f"made: {calls}")
+    if stale_by:
+        print("stale names, with the day and the ratio:")
+        for t in sorted(stale_by):
+            on_at = [r for r, (df, _) in results.items()
+                     if not df.empty and df.set_index("ticker").at[t, "verdict"] == basis.ON_BASIS]
+            last = max(stale_by[t])
+            acts = [x for x in listed.get(t, []) if x["ex"] > last]
+            day = (", ".join(f"ex {x['ex']} ({x['text']})" for x in acts) if acts
+                   else f"unlisted action {_miss_window(list(stale_by[t]), on_at)}")
+            ratios = ", ".join(f"{v:.6f} at R {r}" for r, v in sorted(stale_by[t].items()))
+            print(f"  {t}: {day}; ratio {ratios}")
+    print("Nothing was written.")
+    return 1 if failed else 0
+
+
 def cmd_retime(a, s) -> int:
     """Time again the saved cards whose 5-minute bars were not served when their day was saved (jobs.retime).
     Fetches those days' bars from EODHD and writes brief_retimes; the pack, its hash and the brief are not
@@ -1905,6 +2082,17 @@ def main(argv: list[str] | None = None) -> int:
     ed = sub.add_parser("exdiv", help="the benchmark check on SPY's ex-dividend days (read-only)")
     ed.add_argument("--years", type=float, default=2.0)
     ed.set_defaults(fn=cmd_exdiv)
+    bk = sub.add_parser("basischeck", help="is each stored name's price history on EODHD's present basis? one "
+                                           "bulk-file read per --ref date (read-only)")
+    bk.add_argument("--ref", nargs="+", required=True, help="one or more dates R, YYYY-MM-DD (trading days)")
+    bk.add_argument("--lists", help="START:END: read EODHD's split and dividend lists for each trading day in the "
+                                    "range (2 calls a day), to explain each ratio")
+    bk.add_argument("--premise", help="comma-separated names known to be freshly fetched: any read stale prints "
+                                      "PREMISE CHECK FAILED and exits 1")
+    bk.add_argument("--max-calls", type=int, default=40, help="refuse, asking nothing, above this many EODHD calls")
+    bk.add_argument("--tolerance", type=float, help="provisional: label a name stale when |ratio - 1| is above this, "
+                                                    "for every name (default: each name's rounding tolerance)")
+    bk.set_defaults(fn=cmd_basischeck)
 
     rt = sub.add_parser("retime", help="time again the saved cards of the last sessions whose 5-minute bars were "
                                        "published after the day was saved (writes brief_retimes; no model call)")
