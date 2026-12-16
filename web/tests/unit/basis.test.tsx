@@ -49,7 +49,7 @@ describe("completeness.basis: one quiet line per substituted name", () => {
     expect(substitutedText({ complete: true, basis: { substituted: SUBSTITUTED } }, { ABT: "Abbott Laboratories" })).toEqual([
       "Abbott Laboratories (ABT): this day’s move is taken from the provider’s end-of-day prices, while its longer price history is being adjusted for a dividend or split that took effect on Dec 14, 2026.",
       "KO: this day’s move is taken from the provider’s end-of-day prices, while its longer price history is being adjusted for a dividend or split that took effect on Dec 15, 2026.",
-      "PEP: this day’s move is taken from the provider’s end-of-day prices, while its longer price history is being adjusted for a dividend or split that took effect on Dec 15, 2026. Its figures over more than one day are left out for this day.",
+      "PEP: this day’s move is taken from the provider’s end-of-day prices, while its longer price history is being adjusted for a dividend or split that took effect on Dec 15, 2026. Its figures over more than one day are left out for this day, and its move is not ranked against its history.",
     ]);
   });
 

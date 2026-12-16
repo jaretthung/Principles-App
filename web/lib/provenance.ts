@@ -126,7 +126,7 @@ export function substitutedText(c: Completeness | null | undefined, names?: Reco
     const day = calendarDay(e.ex_date);
     let line = `${named(t, names)}: this day’s move is taken from the provider’s end-of-day prices, while its longer `
       + `price history is being adjusted for a dividend or split${day ? ` that took effect on ${mediumDate(day)}` : ""}.`;
-    if (e.shape === "one_day") line += " Its figures over more than one day are left out for this day.";
+    if (e.shape === "one_day") line += " Its figures over more than one day are left out for this day, and its move is not ranked against its history.";
     if (!out.includes(line)) out.push(line);
   }
   return out;
