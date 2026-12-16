@@ -460,3 +460,21 @@ def test_the_model_view_does_not_change_the_pack_it_is_given(pack):
     writer.research_request(held)
     assert held == kept and pack_hash(held) == h
     assert [r["return"] for r in held["data_quality"]] == [0.4567, None]
+
+
+def test_the_text_report_of_a_day_with_held_back_rows_is_unchanged(panel, plants):
+    """The planner (2026-12-16): report.py is untouched by hiding the return from the model; pinned on a day whose
+    data_quality has a row (an unadjusted 4-for-1 split held back by the screen)."""
+    from mca.pipeline import run_day
+    from mca.report import render
+
+    p = panel.asof(panel.dates[-1])
+    p.close = panel.close.copy()
+    d = plants.quiet[2]
+    p.close.loc[d:, "AAPL"] = p.close.loc[d:, "AAPL"] / 4
+    r = run_day(p, d)
+    assert [row["ticker"] for row in r.data_pack()["data_quality"]] == ["AAPL"]
+    text = render(r)
+    assert "\n  AAPL -74.53%: move beyond 45% for a stock; price ratio matches a common split\n" in text
+    writer.model_view(r.data_pack())
+    assert render(r) == text
