@@ -1197,7 +1197,7 @@ def analyse(s: Settings, store: Store, day, reports_dir: Path | None = None, log
     pack = store.load_pack(day) or {}
     panel = night_panel(store.load_panel(intraday_day=day), pack, day)
     res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack),
-                  rebased=recorded_rebased(pack))
+                  rebased=recorded_rebased(pack), stored_pack=pack)
     res.held_back_names = dict(pack.get("held_back_names") or {})
     for k in ("curve_source", "curve_note"):   # what the day's own run read; nothing is fetched here
         if k in (pack.get("macro_glance") or {}):
@@ -1348,7 +1348,7 @@ def recompute(s: Settings, store: Store, day) -> DailyResult:
     pack = store.load_pack(day) or {}
     panel = night_panel(store.load_panel(intraday_day=day), pack, day)
     res = run_day(panel, day, s, with_relationships=True, held_back=stored_held_back(pack),
-                  rebased=recorded_rebased(pack))
+                  rebased=recorded_rebased(pack), stored_pack=pack)
     res.held_back_names = dict(pack.get("held_back_names") or {})
     for k in ("curve_source", "curve_note"):   # what the day's own run read; nothing is fetched here
         if k in (pack.get("macro_glance") or {}):
@@ -1509,7 +1509,9 @@ def run_daily(s: Settings, store: Store, day: date | None = None, reports_dir: P
         panel = store.load_panel(intraday_day=day)
     if prov.get("values"):
         panel = with_provisional_news(panel, prov)
-    res = run_day(panel, day, s, with_relationships=True, held_back=held_back, rebased=rebased)
+    # A day already stored keeps the release principles it was saved with (plan 5): they are written once.
+    stored = store.load_pack(day) if hasattr(store, "load_pack") else None
+    res = run_day(panel, day, s, with_relationships=True, held_back=held_back, rebased=rebased, stored_pack=stored)
     if prov.get("values"):
         res.news = mark_provisional(res.news, prov)
     attach_alfred(s, res, panel, log_fn)

@@ -47,6 +47,7 @@ chain steps, with the caveat. The older `reactions` rows stay in the pack for th
 | `more_earnings` | company results on the day not shown |
 | `note` | "no event reacted today", or null |
 | `error` | only when the section failed to build |
+| `principles_error` | `principles_not_read` when the library could not be read at the day's first build: each release item's `principles` is then null. Absent otherwise |
 
 ## Each explainer
 
@@ -68,6 +69,7 @@ chain steps, with the caveat. The older `reactions` rows stay in the pack for th
 | `positioning` | earnings only: the stock's move over the 20 sessions before the report, `{sessions, move, units, swings, note}`. `swings` is in usual swings over that span |
 | `shared_with` | the ids of the other explainers on the same session. Their moves cannot be told apart, so the page should say so |
 | `guard` | null on an ordinary day; otherwise the size guard, below. **Print `guard.text` once at the top of the chain** |
+| `principles` | releases only (plan 5): the forward principles in force on the day whose condition is a surprise in this release's series, `[{id, version, statement, fired}]`. `statement` is library.toml's, word for word, as of the day; `fired` is library.fires on the pack's own sizes (the board's own test: on the same night it equals the board's `release_links[].fired`). Written once, at the day's first build, and carried unchanged on every re-analysis (never recomputed, so a library edit never changes a stored day). Absent on packs saved before plan 5; null with `principles_error` when the library could not be read |
 
 ### `outcome`
 
@@ -354,6 +356,38 @@ numbers its sources, with its quote), so a refused value is in no column the pag
   the page's direction and step verdicts against a validated consensus, or the pack's own.
 - **The dry run.** `mca write DATE --dry-run` with the switch on prints the version, the explainers, the search
   cap, the low and high estimate and whether it would be sent, and writes the request file with both prompts.
+
+## The release-day brief (plan 5; off until MCA_RELEASE_DAY is "on")
+
+- **When.** A day with no card whose release calls for it (brief/release_day.py `release_day_trigger(pack)`, which
+  reads the pack only): a release explainer that reacted that day, either meeting the whole condition of a principle
+  (`principles[].fired`: rule `principle`) or, failing that, with a surprise of at least one typical surprise either
+  way (`|size| >= 1.0`) and not `glossary.usually_small` (rule `size`). A null size never triggers by size. Routing
+  (nightly), the stored stamp and the validator all call that one function. It does not need MCA_EXPLAINERS.
+- **The request.** One write call: no research step, no search tool, no verifier. The model sees model_view with
+  only the triggering explainers and that day's surprises items for them, and the release-day facts
+  (`pack.surprise.<series>`, `.gap`, `.typical`, `pack.chain.<event_key>.<instrument>`, `pack.principle.<id>`,
+  `.met`). The reply schema is brief-draft/5's date, headline, summary, explainers and watch_next: the explainers
+  only for the triggering ids, with `consensus`, `guidance` and `fomc_tone` pinned null, and no `sources` (the
+  stored draft's `sources` is []). Over the daily cap or the monthly guard the plan says no and the day keeps the
+  template: there is no /4 fallback here.
+- **The stored draft.** brief-draft/5, `written_by` "model", `cards` [], `sources` [], the day's cause code's
+  (unresearched), and two fields code stamps after the reply: `reason_key: "release_day"` and
+  `release_day: {events: [{event_key, rule, principles_fired: [id, ...]}]}` (`rule` "principle" when
+  `principles_fired` is non-empty, otherwise "size"; ids only). The page needs no change: it already renders a model
+  brief with no cards.
+- **The validator, for every writer.** A model-written draft with no card is accepted only when its `reason_key` is
+  "release_day" and its `release_day` block equals release_day_trigger(pack), recomputed from the pack; otherwise
+  `empty_cards` (no stamp) or `release_day` (a stamp the pack does not call for). The stamp on any other draft is
+  refused. On the release-day brief: no source listed or cited, explainers for the triggering releases only and
+  each of them written, consensus, guidance and FOMC tone null, and each principle its releases test named by its
+  fact (`release_principle`). The statement a reader sees is therefore the pack's stored one, rendered by code; the
+  model never types it. Any other model draft may not cite the release-day facts (`release_fact`). A code draft
+  (the template) is unchanged.
+- **The template (free, behind no switch).** On any day with no card, each surprises item released that day adds a
+  sentence: "<name> was released today; its first print was X against a stand-in of Y, a surprise of Z typical
+  surprises." Size 0: "...its first print was X, at the stand-in." Null size: "...its surprise is not sized:
+  <size_reason>", verbatim. A day with no release is byte for byte as before.
 
 ## Open (for the planner)
 

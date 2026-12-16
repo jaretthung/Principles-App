@@ -75,6 +75,7 @@ Warnings (shown to the owner, the brief can still publish):
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -150,10 +151,11 @@ _URL = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:)?//([^/?#]+)([^?#]*)(?:\?([^#]*
 _SENT_END = re.compile(r"(?<=[.!?])\s+")
 
 
-def explainer_errors(draft: dict, pack: dict, r: Rendered) -> list[dict]:
+def explainer_errors(draft: dict, pack: dict, r: Rendered, sourced: bool = True) -> list[dict]:
     """brief-draft/5's structure: an explainer's words cite a source in every sentence of what_happened and hold
     no {{fact:...}} (code shows the release's numbers beside them); each source says which explainer or card ids
-    it bears on (`about`), and names only ids that exist."""
+    it bears on (`about`), and names only ids that exist. `sourced` False: the release-day brief (plan 5), which has
+    no source, so no sentence cites one (release_day_errors refuses any citation)."""
     from .schema import explainer_ids
 
     errors: list[dict] = []
@@ -166,7 +168,7 @@ def explainer_errors(draft: dict, pack: dict, r: Rendered) -> list[dict]:
             if "{{fact:" in text.replace(" ", ""):
                 errors.append({"where": f"explainers.{eid}.{f}", "rule": "explainer_fact",
                                "detail": "no {{fact:...}} in an explainer: code shows the release's numbers beside it"})
-        for sent in (x for x in _SENT_END.split((e.get("what_happened") or "").strip()) if x.strip()):
+        for sent in (x for x in _SENT_END.split((e.get("what_happened") or "").strip()) if x.strip() and sourced):
             if not _SOURCE.search(sent):
                 errors.append({"where": f"explainers.{eid}.what_happened", "rule": "explainer_unsourced",
                                "detail": f"“{sent[:120]}” cites no source: every sentence here cites one"})
@@ -520,6 +522,94 @@ def next_split_detail(nexts: list[str], pack: dict) -> str:
     return said + "use one next-event fact; the grouped next-events fact does not exist today"
 
 
+_RELEASE_FACT = re.compile(r"\{\{\s*fact:\s*pack\.(?:surprise|chain|principle)\.")
+
+
+def is_release_day(draft: dict, pack: dict, model_draft: bool = False) -> bool:
+    """The draft is the release-day brief as the pack calls for it (plan 5): written by the model, no card in the
+    pack or the draft, reason_key "release_day", and its release_day block EQUAL to release_day_trigger(pack)."""
+    from . import release_day as rd
+
+    if not (model_draft or draft.get("written_by") == "model") or pack.get("cards") or draft.get("cards"):
+        return False
+    trigger = rd.release_day_trigger(pack)
+    return bool(trigger) and draft.get("reason_key") == rd.REASON_KEY and draft.get("release_day") == {"events": trigger}
+
+
+def release_day_errors(draft: dict, pack: dict, model_draft: bool = False) -> list[dict]:
+    """Plan 5, for every writer. A model-written draft with no card is accepted only as the release-day brief: its
+    reason_key is "release_day" and its release_day block equals release_day_trigger(pack), recomputed here from the
+    pack alone; otherwise it is refused (empty_cards, or release_day when it carries a stamp the pack does not call
+    for). The stamp on any other draft is refused. A code draft (the template) is unchanged.
+
+    The release-day brief cites no source and lists none; it writes explainers for the triggering releases only, with
+    no consensus, guidance or FOMC tone; and it names each principle its releases test by the principle's fact
+    ({{fact:pack.principle.<id>}}), so the statement the reader sees is the pack's stored one, rendered by code (the
+    model never types it). Any other model draft may not cite the release-day facts, which its request never listed
+    (release_fact)."""
+    from . import release_day as rd
+    from .writer import release_explainer_ids
+
+    out: list[dict] = []
+    model = model_draft or draft.get("written_by") == "model"
+    stamped = "reason_key" in draft or "release_day" in draft
+    ok_day = is_release_day(draft, pack, model_draft)
+    if model and not pack.get("cards") and not draft.get("cards") and not ok_day:
+        trigger = rd.release_day_trigger(pack)
+        if not stamped:
+            out.append({"where": "cards", "rule": "empty_cards",
+                        "detail": "a model-written brief with no card is only the release-day brief (reason_key "
+                                  "release_day); a day with no card and no release that calls for one gets the "
+                                  "template"})
+        elif not trigger:
+            out.append({"where": "release_day", "rule": "release_day",
+                        "detail": "the pack does not call for a release-day brief: no release that day met a "
+                                  "principle's whole condition or had a surprise of at least one typical surprise"})
+        else:
+            out.append({"where": "release_day", "rule": "release_day",
+                        "detail": f"the stamp is not what the pack calls for: {json.dumps(trigger)[:300]}"})
+    elif stamped and not ok_day:
+        out.append({"where": "release_day", "rule": "release_day",
+                    "detail": "only a model-written brief with no card carries reason_key and release_day"})
+    if ok_day:
+        trigger = draft["release_day"]["events"]
+        allowed = release_explainer_ids(pack, trigger)
+        if draft.get("sources"):
+            out.append({"where": "sources", "rule": "release_day",
+                        "detail": "the release-day brief has no research step: it lists no source"})
+        if _SOURCE.search(json.dumps(draft, ensure_ascii=False)):
+            out.append({"where": "draft", "rule": "release_day",
+                        "detail": "the release-day brief cites no source: there are none"})
+        written = [e.get("event") for e in draft.get("explainers") or [] if isinstance(e, dict)]
+        for eid in written:
+            if eid not in allowed:
+                out.append({"where": f"explainers.{eid}", "rule": "release_day",
+                            "detail": f"only the triggering releases' explainers ({allowed}) are written"})
+        for eid in allowed:
+            if eid not in written:
+                out.append({"where": "explainers", "rule": "release_day", "detail": f"{eid} is not written"})
+        for e in draft.get("explainers") or []:
+            for k in ("consensus", "guidance", "fomc_tone"):
+                if isinstance(e, dict) and e.get(k) is not None:
+                    out.append({"where": f"explainers.{e.get('event')}.{k}", "rule": "release_day",
+                                "detail": "always null on the release-day brief: there is no source"})
+        said = " ".join(str(draft.get(f) or "") for f in FIELDS).replace(" ", "")
+        keys = {e["event_key"] for e in trigger}
+        for _, x in facts.release_items(pack):
+            if x["event_key"] not in keys:
+                continue
+            for pr in x.get("principles") or []:
+                pid = pr.get("id") if isinstance(pr, dict) else None
+                if isinstance(pid, str) and "{{fact:pack.principle." + pid + "}}" not in said:
+                    out.append({"where": "summary", "rule": "release_principle",
+                                "detail": f"name the principle {pid} by its statement, {{{{fact:pack.principle.{pid}}}}}"})
+    elif model and _RELEASE_FACT.search(json.dumps(draft, ensure_ascii=False)):
+        out.append({"where": "draft", "rule": "release_fact",
+                    "detail": "the release-day facts (pack.surprise, pack.chain, pack.principle) are only for the "
+                              "release-day brief"})
+    return out
+
+
 def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instruments=None,
              searched_urls=None, model_draft: bool = False, gist: bool | None = None,
              passages: list | None = None) -> dict[str, Any]:
@@ -652,12 +742,13 @@ def validate(draft: dict, pack: dict, rendered: Rendered | None = None, instrume
             if f in draft:
                 errors.append({"where": f, "rule": "model_fields",
                                "detail": f"`{f}` is set by code when the brief is saved, never by the writer"})
+    errors += release_day_errors(draft, pack, model_draft)
     from . import consensus
     from .schema import VERSION_EXPLAINERS, VERSION_GIST
 
     sourced: dict | None = None
     if r.explainers is not None:
-        errors += explainer_errors(draft, pack, r)
+        errors += explainer_errors(draft, pack, r, sourced=not is_release_day(draft, pack, model_draft))
         sourced, refused = consensus.check(draft, pack, passages)
         warnings += refused
         errors += consensus.word_errors(draft, pack, sourced)

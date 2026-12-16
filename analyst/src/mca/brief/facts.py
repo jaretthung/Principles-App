@@ -952,6 +952,114 @@ def _pack_builders(pack: dict) -> dict[str, Callable[[Reader], tuple[str, frozen
             return f"1 name was held back for a data problem: {names[0]}", frozenset()
         return f"{len(names):,} names were held back for data problems: {', '.join(names)}", frozenset()
     out["pack.held_back"] = held
+    out.update(_release_builders(pack))
+    return out
+
+
+# The release-day facts (plan 5): shown to the writer only on the release-day path (writer.facts_text), written by
+# code in the template on any release day. The surprises section and the explainers are not in a card day's request,
+# so a card day's facts list leaves these out and its request body is unchanged.
+RELEASE_FACTS = ("pack.surprise.", "pack.chain.", "pack.principle.")
+
+
+def is_release_fact(name: str) -> bool:
+    return name.startswith(RELEASE_FACTS)
+
+
+def released_today(pack: dict) -> list[tuple[int, dict]]:
+    """The pack's surprises items released on the pack's day, with their index, in pack order."""
+    d = str(pack.get("date"))[:10]
+    return [(i, it) for i, it in enumerate((pack.get("surprises") or {}).get("items") or [])
+            if isinstance(it, dict) and isinstance(it.get("series"), str) and it.get("released") == d]
+
+
+def release_items(pack: dict) -> list[tuple[int, dict]]:
+    """The pack's release explainers for the pack's own day, built by code (status pass), with their index, in pack
+    order: the explainers the release-day brief may be about (brief.release_day, writer.release_day_request)."""
+    d = str(pack.get("date"))[:10]
+    return [(j, x) for j, x in enumerate((pack.get("event_explainers") or {}).get("items") or [])
+            if isinstance(x, dict) and x.get("kind") == "release" and x.get("status") == "pass"
+            and x.get("date") == d and isinstance(x.get("event_key"), str)]
+
+
+def _size_words(x: float) -> str:
+    return f"{_num(x, 2)} typical surprise{'' if round(abs(x), 2) == 1 else 's'}"
+
+
+def _release_builders(pack: dict) -> dict[str, Callable[[Reader], tuple[str, frozenset[str]]]]:
+    out: dict[str, Callable] = {}
+    for i, it in released_today(pack):
+        base_i = f"pack.surprises.items[{i}]"
+
+        def gap(r, it=it, base=base_i):
+            name = r.get(it, base, "name", "text", number=False)
+            s = r.get(it, base, "surprise", "num2")
+            if round(abs(s), 2) == 0:
+                return f"{name}'s first print was at the stand-in", frozenset()
+            return (f"{name}'s first print was {_value(abs(s), it.get('surprise_units'))} "
+                    f"{'above' if s > 0 else 'below'} the stand-in"), frozenset()
+
+        def typical(r, it=it, base=base_i):
+            name = r.get(it, base, "name", "text", number=False)
+            t = r.get(it, base, "typical", "num2")
+            n = int(r.get(it, base, "n_history", "int"))
+            return (f"a typical {name} surprise is {_value(t, it.get('surprise_units'))}, the middle size of its "
+                    f"{n:,} earlier surprises against the stand-in"), frozenset()
+        if it.get("surprise") is not None:
+            out[f"pack.surprise.{it['series']}.gap"] = gap
+        if it.get("typical") is not None and it.get("n_history") is not None:
+            out[f"pack.surprise.{it['series']}.typical"] = typical
+        def surprise(r, it=it, base=f"pack.surprises.items[{i}]"):
+            name = r.get(it, base, "name", "text", number=False)
+            if it.get("size") is None:
+                why = r.get(it, base, "size_reason", "text", number=False)
+                return f"{name} was released today; its surprise is not sized: {why}", frozenset()
+            unit = it.get("units")
+            first = _value(r.get(it, base, "first_print", "num2"), unit)
+            size = r.get(it, base, "size", "num2")
+            if size == 0:
+                return f"{name} was released today; its first print was {first}, at the stand-in", frozenset()
+            proxy = _value(r.get(it, base, "proxy", "num2"), unit)
+            return (f"{name} was released today; its first print was {first} against a stand-in of {proxy}, a "
+                    f"surprise of {_size_words(size)}"), frozenset()
+        out[f"pack.surprise.{it['series']}"] = surprise
+
+    seen: set[str] = set()
+    for j, x in release_items(pack):
+        base_x = f"pack.event_explainers.items[{j}]"
+        for k, st in enumerate((x.get("chain") or {}).get("steps") or []):
+            tk = st.get("instrument") if isinstance(st, dict) else None
+            if not isinstance(tk, str):
+                continue
+            def chain(r, st=st, base=f"{base_x}.chain.steps[{k}]", x=x, tk=tk, base_x=base_x):
+                label = r.get(st, base, "instrument_name", "text", number=False)
+                mv = r.get(st, base, "observed.move", "num2")
+                units = r.get(st, base, "observed.units", "text", number=False)
+                swings = r.get(st, base, "observed.swings", "num2")
+                amount = f"{abs(mv):,.0f} bp" if units == "bp" else f"{abs(mv):,.2f}%"
+                words = "was unchanged" if round(abs(mv), 2) == 0 else f"{'rose' if mv > 0 else 'fell'} {amount}"
+                rel = r.get(x, base_x, "name", "text", number=False)
+                return (f"{label} {words} from the close before {rel} to the close of the session that traded on it, "
+                        f"{_num(abs(swings), 1)} times its usual daily swing"), frozenset({tk})
+            out[f"pack.chain.{x['event_key']}.{tk}"] = chain
+        for k, pr in enumerate(x.get("principles") or []):
+            pid = pr.get("id") if isinstance(pr, dict) else None
+            if not isinstance(pid, str) or pid in seen:
+                continue
+            seen.add(pid)
+            def statement(r, pr=pr, base=f"{base_x}.principles[{k}]"):
+                # the stored statement word for word, its closing period kept, inside the quotes
+                return f"the principle “{r.get(pr, base, 'statement', 'text', number=False)}”", frozenset()
+
+            def met(r, pr=pr, base=f"{base_x}.principles[{k}]", x=x, base_x=base_x):
+                if not isinstance(pr.get("fired"), bool):
+                    raise NoFact(f"{base}.fired is not true or false")
+                r.used.append({"path": f"{base}.fired", "value": pr["fired"], "format": "text"})
+                rel = r.get(x, base_x, "name", "text", number=False)
+                return (f"today's {rel} release met this principle's condition" if pr["fired"] else
+                        f"today's {rel} release did not meet this principle's condition"), frozenset()
+            out[f"pack.principle.{pid}"] = statement
+            out[f"pack.principle.{pid}.met"] = met
     return out
 
 

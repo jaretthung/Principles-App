@@ -627,7 +627,8 @@ def cmd_write_send(a, s) -> int:
     try:
         result = send.run(client, pack, month_to_date_usd=mtd, instruments=inst, model=a.model, gist=True,
                           explainers=nightly.explainers_enabled(), day_spent_usd=day_spent,
-                          pack_hash=store.stored_pack_hash(day) if source == "the stored pack" else None)
+                          pack_hash=store.stored_pack_hash(day) if source == "the stored pack" else None,
+                          release_day=_release_day(pack))
     except send.SendError as e:
         entry = nightly.usage_entry("model", now, error=str(e), run="manual", partial=e,
                                     finished=pd.Timestamp.now(tz="UTC"))
@@ -922,10 +923,18 @@ def cmd_morning(a, s) -> int:
     return 0
 
 
+def _release_day(pack: dict) -> list[dict] | None:
+    """The release-day brief's events for a manual write (plan 5): as the nightly step reads them, with
+    MCA_RELEASE_DAY "on" and a day with no card whose release calls for it; None otherwise."""
+    from .brief import release_day
+
+    return (release_day.release_day_trigger(pack) or None) if release_day.enabled() else None
+
+
 def cmd_write(a, s):
     """The writer. --dry-run: build the two requests for each day, write them, and estimate the cost; nothing
     is sent. --send: one day's calls (cmd_write_send)."""
-    from .brief import cost, nightly, send, writer
+    from .brief import cost, nightly, release_day, send, writer
 
     if a.send:
         return cmd_write_send(a, s)
@@ -946,6 +955,9 @@ def cmd_write(a, s):
     if explainers:
         print(f"{nightly.EXPLAINERS_SWITCH} is on: brief-draft/5 where the pack has an explainer and it fits the "
               f"stops (month to date ${mtd:.2f})")
+    if release_day.enabled():
+        print(f"{release_day.SWITCH} is on: the release-day brief on a day with no card whose release calls for it "
+              f"(month to date ${mtd:.2f})")
     for day in a.dates:
         if a.pack:
             pack, how = json.loads(Path(a.pack).read_text()), f"the pack file {a.pack}"
@@ -957,8 +969,9 @@ def cmd_write(a, s):
             print(f"{day}: no data pack ({how if a.recompute else 'none saved'}); skipped")
             continue
         print(f"{day}: pack: {how}")
-        if explainers:
-            req, est, pl = send.plan_requests(pack, mtd, model=a.model, explainers=True)
+        events = _release_day(pack)
+        if explainers or events:
+            req, est, pl = send.plan_requests(pack, mtd, model=a.model, explainers=explainers, release_day=events)
             path = Path(a.reports) / f"writer-request-{pack['date']}.json"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(req, indent=1, ensure_ascii=False) + "\n")
@@ -984,7 +997,7 @@ def cmd_write(a, s):
     if not requests:
         return 1
     rep = cost.report(requests)
-    with_cards = [(r, p) for r, p in zip(requests, packs) if r["calls"]]
+    with_cards = [(r, p) for r, p in zip(requests, packs) if r["calls"] and p.get("cards")]
     if with_cards:
         rep["table_from"] = with_cards[0][0]["date"]
         rep["table"] = cost.table(with_cards[0][1])

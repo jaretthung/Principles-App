@@ -7,6 +7,7 @@ the brief must come from it, which is what the validator will check.
 from __future__ import annotations
 
 import copy
+import logging
 import re
 import time
 from dataclasses import dataclass, field
@@ -15,12 +16,14 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from . import clock, conditions, display, explainers, surprises
+from . import clock, conditions, display, explainers, library, surprises
 from .config import Settings
 from .panel import Panel
 from .stats import (analogs, benchmark, candidates, checks, comovement, decompose, events, features, flags,
                     past_cases, quality, timing)
 from .stats.types import CheckResult, clean
+
+log = logging.getLogger(__name__)
 
 GLANCE = ["SPY", "QQQ", "IWM", "RSP", "TLT", "HYG", "GLD", "USO", "UUP", "BTC-USD", "SOXX"]
 INSTRUMENT_CHECKS = {"size", "volume", "own_way"}
@@ -91,6 +94,9 @@ class DailyResult:
     display_glance: dict = field(default_factory=dict)
     names_book: dict = field(default_factory=dict)
     surprise_history: dict = field(default_factory=dict)   # series -> surprises.build's history (ALFRED runs only)
+    # Plan 5: the stored pack's release principles (carried_principles), carried on every re-build of a stored day;
+    # None on a day's first build, the only time they are computed.
+    principles_carried: dict | None = None
 
     def data_pack(self) -> dict[str, Any]:
         """Everything the brief may cite, JSON-safe, and the page-only `display` section."""
@@ -407,16 +413,77 @@ def rebuild_explainers(result: DailyResult, p: Panel) -> None:
                                                    result.surprises, result.cards, held_back=result.held_back)
     except Exception as e:  # noqa: BLE001 - a reporting aid must never stop the day's run
         result.event_explainers = {"label": explainers.LABEL, "items": [], "error": f"{type(e).__name__}: {e}"[:200]}
+        return
+    if result.principles_carried is None:
+        add_release_principles(result.event_explainers, result.surprises, result.date)
+    else:
+        carry_principles(result.event_explainers, result.principles_carried)
+
+
+PRINCIPLES_NOT_READ = "principles_not_read"
+
+
+def carried_principles(stored_pack: dict | None) -> dict | None:
+    """What a re-build carries from the day's stored pack (plan 5: principles are written once, at the day's first
+    build, and never recomputed): each release explainer's `principles` as stored, by explainer id, or absent when
+    the stored item has none (a pack saved before plan 5), and the section's `principles_error`. None when there is no
+    stored pack: the first build, which computes them."""
+    if not stored_pack:
+        return None
+    sec = stored_pack.get("event_explainers") or {}
+    return {"items": {i["id"]: copy.deepcopy(i["principles"]) for i in sec.get("items") or []
+                      if isinstance(i, dict) and "principles" in i and isinstance(i.get("id"), str)},
+            "error": sec.get("principles_error")}
+
+
+def carry_principles(section: dict, carried: dict) -> None:
+    """Set each release explainer's `principles` exactly as the stored pack has it (carried_principles); an item
+    the stored pack holds none for gets none, so a pre-plan-5 pack re-builds byte for byte."""
+    for i in section.get("items") or []:
+        if i.get("kind") != "release" or i.get("status") != "pass":
+            continue
+        if i.get("id") in carried["items"]:
+            i["principles"] = copy.deepcopy(carried["items"][i["id"]])
+        else:
+            i.pop("principles", None)
+    if carried.get("error") is not None:
+        section["principles_error"] = carried["error"]
+    else:
+        section.pop("principles_error", None)
+
+
+def add_release_principles(section: dict, surprises: dict | None, day, entries: list[dict] | None = None) -> None:
+    """Each release explainer that passed gets `principles` (library.release_principles: the principles in force on
+    `day` that its release tests, statement word for word, `fired` from library.fires on the pack's own sizes). If the
+    library cannot be read, each gets null and the section `principles_error` (a key); the explainers are kept."""
+    items = [i for i in section.get("items") or [] if i.get("kind") == "release" and i.get("status") == "pass"]
+    if not items:
+        return
+    try:
+        entries = library.load() if entries is None else entries
+        found = {i["id"]: library.release_principles(entries, surprises, day, i["event_key"]) for i in items}
+    except Exception as e:  # noqa: BLE001 - a reading aid: the explainers stand without it
+        log.warning("release principles not read: %s: %s", type(e).__name__, str(e)[:300])
+        for i in items:
+            i["principles"] = None
+        section["principles_error"] = PRINCIPLES_NOT_READ
+        return
+    for i in items:
+        i["principles"] = found[i["id"]]
 
 
 def run_day(panel: Panel, asof, settings: Settings | None = None, with_relationships: bool = False,
-            held_back: dict[str, str] | None = None, rebased: dict[str, str] | None = None) -> DailyResult:
+            held_back: dict[str, str] | None = None, rebased: dict[str, str] | None = None,
+            stored_pack: dict | None = None) -> DailyResult:
     """`held_back`: tickers to keep out of the checks for a reason found before scoring
     (ticker -> reason, e.g. a failed history re-fetch); listed in data_quality with the screen's.
 
     `rebased`: on a run for a past day, names whose history was re-based for a split or dividend dated after
     the day (jobs.update_day). Their 30-minute reactions are left empty with a reason (events.no_30m), and
     the daily run leaves them untimed.
+
+    `stored_pack`: the day's stored pack, on a re-build of a stored day; its release principles are carried, never
+    recomputed (plan 5, carried_principles). None: the day's first build.
 
     One held-back set (the screen's suspects and `held_back`) and one panel with their day blanked
     (hold_back) feed every part of the day: checks, cards and their splits, the glance, sector table,
@@ -524,6 +591,7 @@ def run_day(panel: Panel, asof, settings: Settings | None = None, with_relations
     except Exception as e:  # noqa: BLE001 - as above
         result.surprises = {"label": surprises.LABEL, "items": [], "missing": [],
                             "error": f"{type(e).__name__}: {e}"[:200]}
+    result.principles_carried = carried_principles(stored_pack)
     rebuild_explainers(result, p)
     cm_tickers = result.comovement.get("tickers", [])
     if with_relationships and cm_tickers:

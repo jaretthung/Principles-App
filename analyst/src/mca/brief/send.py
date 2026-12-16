@@ -32,6 +32,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from . import cost, verify, writer
+from . import release_day as release_day_mod
 from .render import render
 from .validate import validate
 
@@ -233,12 +234,16 @@ def _retry_text(draft: Any, problems: list[str]) -> str:
 def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True, instruments=None,
           dates: dict[str, str | None] | None = None, searched: set[str] | None = None,
           ledger: list | None = None, gist: bool = False, passages: list | None = None,
-          explainers: bool = False) -> dict:
+          explainers: bool = False, release_day: list[dict] | None = None) -> dict:
     """Step 2: up to MAX_WRITE_ATTEMPTS drafts, each parsed, checked, rendered and validated. `dates`: each
     searched url's date from the search results (source_dates), shown on the rendered sources. `searched`:
     the URLs the searches returned (a source must be one). Each call is appended to `ledger` as it returns.
-    `explainers`: brief-draft/5 (implies the gist); a consensus is checked against `passages`."""
-    explainers = writer.use_explainers(pack, explainers)
+    `explainers`: brief-draft/5 (implies the gist); a consensus is checked against `passages`.
+    `release_day` (plan 5, release_day.release_day_trigger's events): the reply is the release-day schema's fields,
+    made into the stored brief-draft/5 draft by code (release_day.draft) before it is rendered and validated; no
+    verifier runs (there is no sourced claim to check), so the gate's untied findings fail the draft, as when the
+    verifier did not run."""
+    explainers = writer.use_explainers(pack, explainers) or bool(release_day)
     gist = gist or explainers
     version = writer.VERSION_EXPLAINERS if explainers else writer.VERSION_GIST if gist else None
     body = copy.deepcopy(body)
@@ -246,7 +251,8 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
     for blk in content:
         blk["text"] = blk["text"].replace(writer.RESEARCH_NOTES, notes or "(the research step returned no notes)")
     base = list(content)
-    pinned = writer.draft_schema(pack, gist, explainers)
+    pinned = (writer.release_day_schema(pack, writer.release_explainer_ids(pack, release_day)) if release_day
+              else writer.draft_schema(pack, gist, explainers))
     out: dict[str, Any] = {"count_tokens": _count(client, body) if count_tokens else None, "attempts": []}
     for _ in range(MAX_WRITE_ATTEMPTS):
         msg = _stream(client, body)
@@ -268,10 +274,15 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
             if searched is not None:
                 draft, rec["sources_copied"] = copy_searched_urls(draft, searched)
             stripped = writer.check_stripped(draft, pinned)
+            if release_day:
+                rec["reply"] = draft
+                draft = release_day_mod.draft(draft, release_day)
             r = render({**draft, "version": version} if version else draft, pack, source_dates=dates or {})
             v = validate(draft, pack, r, instruments=instruments, searched_urls=searched, model_draft=True,
                          gist=gist, passages=passages)
             problems += stripped + [f"{e['where']}: {e['rule']}: {e['detail']}" for e in v["errors"]]
+            if release_day:
+                problems += [f"{e['where']}: {e['rule']}: {e['detail']}" for e in v.get("outside_untied") or []]
             rec.update({"draft": draft, "stripped": stripped, "validator": v, "rendered": r.to_dict(),
                         "text": r.text()})
         else:
@@ -284,7 +295,7 @@ def write(client, pack: dict, body: dict, notes: str, count_tokens: bool = True,
         body = {**body, "messages": [retry]}
     last = out["attempts"][-1]
     out["ok"] = not last["problems"]
-    if explainers and out["ok"]:
+    if explainers and out["ok"] and not release_day:
         # The independent check (verify.py): one call; it can only remove claims and withhold explainers.
         payload = verify.items(last["draft"], pack, last["rendered"], last["validator"].get("sourced"), passages)
         out["verify"] = verify.run(client, payload, _stream, lambda m: _call_record(m, "verify"))
@@ -314,11 +325,18 @@ class ReserveError(RuntimeError):
 
 def plan_requests(pack: dict, month_to_date_usd: float, model: str = writer.MODEL, gist: bool = False,
                   explainers: bool = False, count_tokens: bool = False,
-                  day_spent_usd: float = 0.0) -> tuple[dict, dict, dict]:
+                  day_spent_usd: float = 0.0, release_day: list[dict] | None = None) -> tuple[dict, dict, dict]:
     """(request, estimate, plan) for the day. With `explainers` (MCA_EXPLAINERS) and an explainer in the pack,
     brief-draft/5 is planned first; when its high estimate would pass the daily cap or the monthly guard, the
     /4 request is planned instead, so the day still gets its brief, without explainers. `request["explainers_plan"]`
-    says which and why."""
+    says which and why. `release_day` (a day with no cards, release_day.release_day_trigger's events): the
+    release-day brief's one call, whatever `explainers` says (plan 5: it does not need MCA_EXPLAINERS). It has no /4
+    fallback: when its high estimate passes a stop, the plan says no and the day keeps the template (nightly)."""
+    if release_day and not pack.get("cards"):
+        req = writer.build_requests(pack, count_tokens=count_tokens, model=model, release_day=release_day)
+        req["explainers_plan"] = {"asked": bool(explainers), "possible": True, "used": True,
+                                  "why": "the release-day brief (no card)"}
+        return req, cost.estimate(req, model), cost.plan(req, model, month_to_date_usd, day_spent_usd=day_spent_usd)
     asked = writer.use_explainers(pack, explainers)
     req = writer.build_requests(pack, count_tokens=count_tokens, model=model, gist=gist, explainers=asked)
     est, pl = cost.estimate(req, model), cost.plan(req, model, month_to_date_usd, day_spent_usd=day_spent_usd)
@@ -336,17 +354,20 @@ def plan_requests(pack: dict, month_to_date_usd: float, model: str = writer.MODE
 
 def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool = True, instruments=None,
         model: str = writer.MODEL, reserve=None, gist: bool = False, explainers: bool = False,
-        day_spent_usd: float = 0.0, pack_hash: str | None = None) -> dict:
+        day_spent_usd: float = 0.0, pack_hash: str | None = None, release_day: list[dict] | None = None) -> dict:
     """The day's two calls and everything recorded. Refuses (sends nothing) on a day with no cards or when
     cost.plan says no. `reserve(head)`, when given, is called once the plan says send and before the first
     paid call (head carries the estimate); if it raises, nothing is sent and ReserveError is raised.
     `explainers`: brief-draft/5 when the pack has one and it fits the stops (plan_requests). `day_spent_usd`: what
     earlier runs for the day spent, checked with this run's high estimate against the daily cap. `pack_hash`: the
     hash stored with the pack, recorded as it is (one hash per day: the planner, 2026-12-03); None when the pack
-    sent is not a stored one. It is never recomputed here, and the request bodies never carry it."""
-    req, est, pl = plan_requests(pack, month_to_date_usd, model, gist, explainers, count_tokens, day_spent_usd)
+    sent is not a stored one. It is never recomputed here, and the request bodies never carry it. `release_day`
+    (plan 5): on a day with no cards, the release-day brief: no research step, one write call."""
+    req, est, pl = plan_requests(pack, month_to_date_usd, model, gist, explainers, count_tokens, day_spent_usd,
+                                 release_day)
     head = {"date": pack["date"], "model": model, "pack_hash": pack_hash, "cards": len(pack.get("cards") or []),
             "search_cap": req.get("search_cap"), "version": req["version"],
+            **({"release_day": req["release_day"]} if req.get("release_day") else {}),
             "explainers_plan": req["explainers_plan"],
             "estimate": {k: est[k]["usd"]["total"] for k in ("low", "high")} if req["calls"] else None,
             "plan": pl, "sent": False}
@@ -362,10 +383,16 @@ def run(client, pack: dict, month_to_date_usd: float = 0.0, count_tokens: bool =
     ledger: list[dict] = []
     res: dict = {}
     try:
-        res = research(client, req["calls"][0]["body"], count_tokens, ledger=ledger)
-        wr = write(client, pack, req["calls"][1]["body"], res["notes"], count_tokens, instruments,
-                   source_dates(res["searches"]), searched_urls(res["searches"]), ledger=ledger, gist=gist,
-                   passages=res.get("passages"), explainers=bool(req.get("explainers")))
+        if req.get("release_day"):
+            # No research step (plan 5): the write call reads the pack alone, and no source can be listed.
+            res = {"notes": "", "searches": [], "turns": [], "passages": []}
+            wr = write(client, pack, req["calls"][0]["body"], "", count_tokens, instruments, {}, None,
+                       ledger=ledger, gist=True, passages=[], explainers=True, release_day=req["release_day"])
+        else:
+            res = research(client, req["calls"][0]["body"], count_tokens, ledger=ledger)
+            wr = write(client, pack, req["calls"][1]["body"], res["notes"], count_tokens, instruments,
+                       source_dates(res["searches"]), searched_urls(res["searches"]), ledger=ledger, gist=gist,
+                       passages=res.get("passages"), explainers=bool(req.get("explainers")))
     except Exception as e:
         # What was already paid is not lost: the caller records e.spent_usd.
         raise SendError(f"{type(e).__name__}: {e}", ledger, res.get("searches")) from e

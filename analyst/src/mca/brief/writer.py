@@ -58,6 +58,7 @@ from .schema import (
     VIA,
     draft_schema,
     explainer_ids,
+    release_day_explainers_schema,
 )
 
 CANDIDATE_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5")
@@ -346,9 +347,15 @@ def count_tokens_request(body: dict) -> dict:
 UNRESEARCHED = "This brief was written by code, so the day's cause was not looked for."
 
 
-def unresearched_day_cause() -> dict:
-    """The day's cause in a brief code writes: none found, because nothing was looked for."""
-    return {"reported": "", "reading": UNRESEARCHED, "basis": "unexplained", "cause_type": "none_found",
+# The release-day brief (plan 5) is the model's, but nothing was researched for it: its day's cause says so, code's.
+UNRESEARCHED_RELEASE_DAY = ("No research step ran for this brief, which was written from the data alone, so the day's "
+                            "cause was not looked for.")
+
+
+def unresearched_day_cause(reading: str = UNRESEARCHED) -> dict:
+    """The day's cause in a brief code writes: none found, because nothing was looked for. `reading`:
+    UNRESEARCHED_RELEASE_DAY on the release-day brief, which the model writes without a research step."""
+    return {"reported": "", "reading": reading, "basis": "unexplained", "cause_type": "none_found",
             "channel": "", "channel_sourced": False, "via": []}
 
 
@@ -360,19 +367,110 @@ def template_draft(pack: dict) -> dict:
         raise ValueError("template_draft is for a day with no cards")
     have = {f.name for f in facts_mod.available(pack)}
     spy = "{{fact:pack.glance.SPY.move}}. " if "pack.glance.SPY.move" in have else ""
+    # A release that day is named, with its first print against the stand-in and its size, or why it has no size (the
+    # planner, 2026-12-07): code's words, free, behind no switch. A day with no release reads as before.
+    released = "".join(f" {{{{fact:pack.surprise.{it['series']}}}}}." for _, it in facts_mod.released_today(pack)
+                       if f"pack.surprise.{it['series']}" in have)
     return {"version": VERSION, "date": pack["date"],
             "headline": "{{fact:pack.verdict}}.",
-            "summary": spy + "No check flagged anything beyond what chance alone would produce.",
+            "summary": spy + "No check flagged anything beyond what chance alone would produce." + released,
             "day_cause": unresearched_day_cause(),
             "watch_next": ("{{fact:pack.next}}." if "pack.next" in have
                            else "Nothing scheduled stands out for the next session."),
             "cards": [], "sources": [], "written_by": "code"}
 
 
+RELEASE_DAY_SYSTEM = """\
+You write the daily market brief for a trading day with no card: no check flagged anything beyond what chance \
+alone would produce. The day's news is a scheduled release.
+
+Your reply is JSON in the schema given: the headline, the summary, one explainer for each release listed and what \
+to watch next. Code renders every number, so the rules on text matter more than style:
+
+{text_rules}
+
+There is no card today. The day's news is the release below. Say what was released, its first print against the \
+simple stand-in and the size in typical surprises, and how the instruments on its usual chain moved, using only the \
+figures given, each as a {{{{fact:...}}}} reference. Name each principle the release tests by its statement, word for \
+word, and say whether today's release met its condition, as one sentence of two facts: \
+{{{{fact:pack.principle.<id>}}}}: {{{{fact:pack.principle.<id>.met}}}}. The first is the principle and its statement, \
+word for word; the second says whether today met it. Do not say the release caused, drove, sent or pushed any move; \
+say what moved and by how much. State once that the moves happened on the same day and that this alone does not show \
+the release caused them. If the release met no principle's condition, say so in one sentence; do not speculate about \
+why. Write "principle", never "claim".
+
+The explainer for each release says, in words only, what the release is, what it measures and why markets follow \
+it: no {{{{fact:...}}}} and no number there, since code shows the release's numbers beside it.
+
+The release is compared with a simple stand-in, never with a consensus: do not write expected, expectations, \
+consensus, forecast, beat, missed, or hotter or cooler than expected. There are no sources: cite none. On a day the \
+pack's verdict calls quiet, do not use alarm words."""
+
+RELEASE_DAY_FIELDS = ("date", "headline", "summary", "explainers", "watch_next")   # the model's; code sets the rest
+
+
+def release_explainer_ids(pack: dict, events: list[dict]) -> list[str]:
+    """The explainer ids of the triggering releases (release_day.release_day_trigger's events), in pack order."""
+    keys = {e["event_key"] for e in events}
+    return [x["id"] for _, x in facts_mod.release_items(pack) if x["event_key"] in keys]
+
+
+def release_day_schema(pack: dict, ids: list[str]) -> dict:
+    """The release-day reply (plan 5): the date, headline, summary and watch_next as brief-draft/5 has them, and the
+    /5 explainers for the triggering releases (`ids`) only, with consensus, guidance and FOMC tone pinned null and
+    no source. The rest of the stored draft is code's: the day's cause (unresearched_day_cause), no cards, no sources
+    and the stamp (release_day.draft), so the model can set none of them. Forced on this path even with the
+    explainers switch off."""
+    full = draft_schema(pack, True, True)
+    props = {k: full["properties"][k] for k in RELEASE_DAY_FIELDS if k != "explainers"}
+    props["explainers"] = release_day_explainers_schema(ids)
+    return {"$schema": full["$schema"], "$id": VERSION_EXPLAINERS, "title": "Release-day brief (no card)",
+            "type": "object", "additionalProperties": False, "required": list(RELEASE_DAY_FIELDS),
+            "properties": {k: props[k] for k in RELEASE_DAY_FIELDS}}
+
+
+def release_day_view(pack: dict, ids: list[str]) -> dict:
+    """The pack as the release-day writer sees it: model_view with only the triggering explainers (`ids`), and the
+    surprises items of their releases released that day (typical and n_history among them); nothing else is added."""
+    view = model_view(pack, explainers=True)
+    ex = dict(view.get(EXPLAINER_KEY) or {})
+    ex["items"] = [x for x in ex.get("items") or [] if x.get("id") in ids]
+    keys = {x.get("event_key") for x in ex["items"]}
+    view[EXPLAINER_KEY] = ex
+    view["surprises"] = {"items": [it for _, it in facts_mod.released_today(pack) if it.get("event_key") in keys]}
+    return view
+
+
+def release_day_request(pack: dict, events: list[dict], *, model: str = MODEL, effort: str = "high",
+                        max_tokens: int = 16000, fallbacks: bool = True) -> dict:
+    """The release-day brief's one call (plan 5): no research step and no search tool; the pack's own values and the
+    release-day facts only."""
+    ids = release_explainer_ids(pack, events)
+    body: dict[str, Any] = {
+        "model": model,
+        "max_tokens": max_tokens,
+        "stream": True,
+        "thinking": {"type": "adaptive"},
+        "output_config": {"effort": effort,
+                          "format": {"type": "json_schema", "schema": api_schema(release_day_schema(pack, ids))}},
+        "system": [{"type": "text", "text": RELEASE_DAY_SYSTEM.format(text_rules=TEXT_RULES)}],
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": f"Data pack for {pack['date']}:\n"
+                                     + json.dumps(release_day_view(pack, ids), separators=(",", ":"), ensure_ascii=False)},
+            # The end of what a second attempt shares with the first: the validator's errors come after it.
+            {"type": "text", "text": facts_text(pack, release_day=True), "cache_control": CACHE},
+            {"type": "text", "text": f"Write the release-day brief ({VERSION_EXPLAINERS}) for {pack['date']}: "
+                                     f"{', '.join(e['event_key'] for e in events)}."},
+        ]}],
+    }
+    return _with_fallbacks(body, fallbacks)
+
+
 def build_requests(pack: dict, count_tokens: bool = False, **kw) -> dict:
     """Both calls, as they would be sent, with what code checks itself after the reply. A day with no
     cards makes no call: `template` holds its draft. `explainers`: brief-draft/5 when the pack has an
-    explainer; it is not fitted to the daily cap by cutting searches (send.run falls back to /4 instead)."""
+    explainer; it is not fitted to the daily cap by cutting searches (send.run falls back to /4 instead).
+    `release_day` (release_day.events, on a day with no cards): the release-day brief's one call (plan 5)."""
     m = {k: kw[k] for k in ("model", "fallbacks") if k in kw}
     explainers = use_explainers(pack, bool(kw.get("explainers")))
     gist = bool(kw.get("gist")) or explainers
@@ -381,6 +479,19 @@ def build_requests(pack: dict, count_tokens: bool = False, **kw) -> dict:
     head = {"dry_run": True, "sent": False, "date": pack["date"], "pack_hash_recomputed": pack_hash(pack),
             "version": VERSION_EXPLAINERS if explainers else VERSION_GIST if gist else VERSION,
             "explainers": explainer_ids(pack) if explainers else []}
+    if not _cards(pack) and kw.get("release_day"):
+        events = kw["release_day"]
+        ids = release_explainer_ids(pack, events)
+        pinned = release_day_schema(pack, ids)
+        calls = [{"step": "write", "endpoint": "POST /v1/messages",
+                  "body": release_day_request(pack, events, **m)}]
+        req = {**head, "version": VERSION_EXPLAINERS, "explainers": ids, "release_day": events, "calls": calls,
+               "schema_pinned": pinned, "client_checks": client_checks(pinned), "sizes": sizes(calls)}
+        for c in calls:
+            c["headers"] = _headers(c["body"])
+            if count_tokens:
+                c["count_tokens"] = count_tokens_request(c["body"])
+        return req
     if not _cards(pack):
         return {**head, "calls": [], "template": template_draft(pack), "schema_pinned": pinned,
                 "client_checks": [], "sizes": {}}
@@ -537,13 +648,16 @@ def sizes(calls: list[dict]) -> dict:
     return out
 
 
-def facts_text(pack: dict) -> str:
-    """The facts that exist for this pack, each as code renders it, for the writer to place in its prose."""
+def facts_text(pack: dict, release_day: bool = False) -> str:
+    """The facts that exist for this pack, each as code renders it, for the writer to place in its prose. The
+    release-day facts (facts.RELEASE_FACTS) only with `release_day` (plan 5): a card day's list is as before."""
     leads = {facts_mod.lead_name(c, pack) for c in pack.get("cards") or []}
     lines = [f"Facts available for {pack['date']}. Write {{{{fact:<name>}}}}; code puts in exactly the text shown "
              "(capitalised at the start of a sentence). A fact not listed does not exist today."]
     card = object()
     for f in facts_mod.available(pack):
+        if facts_mod.is_release_fact(f.name) and not release_day:
+            continue
         if f.card_id != card:
             card = f.card_id
             lines.append(f"\nCard {f.card_id}:" if f.card_id else "\nThe pack:")

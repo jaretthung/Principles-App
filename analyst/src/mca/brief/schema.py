@@ -160,6 +160,7 @@ def _cause_props(types, channel_example: str) -> dict[str, Any]:
     }
 
 
+REASON_RELEASE_DAY = "release_day"   # reason_key on a model brief with no card (plan 5, brief.release_day)
 DRAFT_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": VERSION,
@@ -247,8 +248,27 @@ DRAFT_SCHEMA: dict[str, Any] = {
                 },
             },
         },
+        # Set by code on a stored release-day brief (plan 5), never by the writer: draft_schema leaves them out of
+        # the schema a writer is given.
+        "reason_key": {"enum": [REASON_RELEASE_DAY],
+                       "description": "Why a brief with no card was written by the model: release_day (plan 5). "
+                                      "Absent on every other brief."},
+        "release_day": {
+            "type": "object", "additionalProperties": False, "required": ["events"],
+            "description": "The releases that called for the release-day brief, exactly as code computes them from "
+                           "the pack (release_day_trigger): rule principle (the release met the whole condition of "
+                           "each principle in principles_fired) or size (no principle's condition met, and a surprise "
+                           "of at least one typical surprise).",
+            "properties": {"events": {"type": "array", "minItems": 1, "items": {
+                "type": "object", "additionalProperties": False,
+                "required": ["event_key", "rule", "principles_fired"],
+                "properties": {"event_key": {"type": "string"},
+                               "rule": {"enum": ["principle", "size"]},
+                               "principles_fired": {"type": "array", "items": {"type": "string"},
+                                                    "description": "Principle ids only, as the pack stores them."}}}}}},
     },
 }
+CODE_ONLY = ("reason_key", "release_day")   # in DRAFT_SCHEMA for the stored draft; never in a writer's schema
 
 
 QUOTE_WORDS = 40   # the planner, 2026-12-01: whole sentences in filings and wire copy run long
@@ -329,11 +349,35 @@ def _explainers_schema(ids: list[str], units: list[str]) -> dict[str, Any]:
     }
 
 
+RELEASE_EXPLAINER_RULE = ("Sentences of your own about this release, in words only. There are no sources today: "
+                          "cite none. No {{fact:...}} and no typed numbers: code shows the release's numbers beside "
+                          "your words. ")
+
+
+def release_day_explainers_schema(ids: list[str]) -> dict[str, Any]:
+    """The release-day brief's explainers (plan 5): brief-draft/5's entry for the triggering releases only (`ids`),
+    with no consensus, guidance or FOMC tone (each pinned null: there is no research step, so nothing is sourced)."""
+    s = _explainers_schema(ids, [])
+    s["description"] = ("One entry for each release listed: what it is and what it measures, and why markets "
+                        "follow it. There is no consensus here and code never treats its simple stand-in as one, so "
+                        "do not write expected, consensus, forecast, beat, missed, or hotter or cooler than expected.")
+    s["minItems"] = len(ids)
+    props = s["items"]["properties"]
+    for k in ("consensus", "guidance", "fomc_tone"):
+        props[k] = {"type": "null", "description": "Always null on the release-day brief: there are no sources."}
+    props["what_happened"]["description"] = "Two to four sentences. " + RELEASE_EXPLAINER_RULE + TEXT_RULES
+    props["why_it_mattered"]["description"] = ("One or two sentences. Do not say the release caused any move. "
+                                               + RELEASE_EXPLAINER_RULE + TEXT_RULES)
+    return s
+
+
 def draft_schema(pack: dict, gist: bool = False, explainers: bool = False) -> dict[str, Any]:
     """DRAFT_SCHEMA pinned to one day: its date, and exactly its card ids. `gist`: brief-draft/4, where every
     source carries a gist. `explainers`: brief-draft/5, which adds explainers[] for the day's events and each
     source's `about` (the explainer and card ids it bears on); it implies the gist."""
     s = copy.deepcopy(DRAFT_SCHEMA)
+    for k in CODE_ONLY:
+        s["properties"].pop(k)
     gist = gist or explainers
     if explainers:
         eids, cids = explainer_ids(pack), [c["id"] for c in pack.get("cards", [])]

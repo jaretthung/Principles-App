@@ -331,6 +331,53 @@
           }
         }
       }
+    },
+    "reason_key": {
+      "enum": [
+        "release_day"
+      ],
+      "description": "Why a brief with no card was written by the model: release_day (plan 5). Absent on every other brief."
+    },
+    "release_day": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "events"
+      ],
+      "description": "The releases that called for the release-day brief, exactly as code computes them from the pack (release_day_trigger): rule principle (the release met the whole condition of each principle in principles_fired) or size (no principle's condition met, and a surprise of at least one typical surprise).",
+      "properties": {
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "event_key",
+              "rule",
+              "principles_fired"
+            ],
+            "properties": {
+              "event_key": {
+                "type": "string"
+              },
+              "rule": {
+                "enum": [
+                  "principle",
+                  "size"
+                ]
+              },
+              "principles_fired": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Principle ids only, as the pack stores them."
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

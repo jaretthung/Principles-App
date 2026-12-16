@@ -421,6 +421,20 @@ from `../fixtures/` after reading it.
    rendered-briefs.json and rendered-briefs-v5.json keep `written_by` "model"
    on purpose: they stand in for model-written briefs in the web tests.
 
+   **The release-day brief (plan 5).** With MCA_RELEASE_DAY "on", a day with
+   no card whose release calls for it is written by the model from the pack
+   alone: brief-draft/5 with `written_by` "model", `cards` [] and `sources`
+   [], plus two fields code stamps after the reply, `reason_key`
+   ("release_day") and `release_day` (`{events: [{event_key, rule,
+   principles_fired}]}`, rule "principle" or "size"). Both are in
+   DRAFT_SCHEMA for the stored draft and never in a writer's schema
+   (schema.CODE_ONLY). A model draft with no card and no such stamp is
+   refused (`empty_cards`). See event_explainers.md, "The release-day brief".
+   `web/fixtures/rendered-briefs-release-day.json`
+   (sample_explainers.release_day_fixtures) carries one such brief (case
+   `release_day`) and one the validator refuses (case `release_day_withheld`:
+   an explainer cites a source, and there are none).
+
    **Source dates.** `date_status` takes a third value, "from the link": the
    search gave no date, and the date is the one in the link's path
    (/2025/04/04/ or /2025-04-04/); the plain text says "(date from the link)".

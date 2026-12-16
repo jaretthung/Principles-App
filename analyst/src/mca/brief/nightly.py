@@ -19,7 +19,9 @@ nothing is sent (action "blocked"). For the day's stored pack:
   is written again;
 - a day saved incomplete gets a brief written by code (fallback_draft), and
   the model is not asked;
-- a day with no cards gets the template (writer.template_draft): no model;
+- a day with no cards gets the template (writer.template_draft): no model; it names each release that day.
+  With MCA_RELEASE_DAY "on" (release_day.SWITCH), a day with no cards whose release calls for it
+  (release_day.release_day_trigger) is written by the model from the pack alone (plan 5), as below;
 - otherwise the model writes it (send.run). When the spending guard stops the
   run, the model's drafts fail the checks, or the model cannot be reached,
   code writes it instead, labelled with the reason. When the month's spend
@@ -59,7 +61,7 @@ import pandas as pd
 
 from ..store import effective_usage
 from . import facts as facts_mod
-from . import writer
+from . import release_day, writer
 
 SWITCH = "MCA_WRITER"
 EXPLAINERS_SWITCH = "MCA_EXPLAINERS"   # "on": brief-draft/5 with the day's event explainers; off: /4 as before
@@ -255,7 +257,8 @@ def _keep(state: dict | None) -> dict | None:
 
 
 def run(store, day: str, client_factory, force: bool = False, now=None, model: str = writer.MODEL,
-        instruments=None, gist: bool | None = None, explainers: bool | None = None) -> dict:
+        instruments=None, gist: bool | None = None, explainers: bool | None = None,
+        release_day_on: bool | None = None) -> dict:
     """Write and save `day`'s brief (see the module docstring). `client_factory()` makes the API client, called
     only when the model is needed. Returns what happened: action (none, blocked, kept, code, template, model,
     unsaved), ok, the validator's findings, and the usage entry recorded."""
@@ -265,6 +268,7 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
     # (the reviewer, 2026-12-01: the writer step never saw MCA_CASES, so gists never turned on).
     gist = True if gist is None else gist
     explainers = explainers_enabled() if explainers is None else explainers
+    release_day_on = release_day.enabled() if release_day_on is None else release_day_on
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
     status = store.day_status(day)
     if status is None:
@@ -289,7 +293,10 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
     if status != "complete":
         return _save(store, day, fallback_draft(pack, "incomplete"), "code",
                      usage_entry("code", now, reason="incomplete"))
-    if not pack.get("cards"):
+    # A day with no cards: the release-day brief when a release that day calls for one and MCA_RELEASE_DAY is on
+    # (plan 5), else the template, which names the day's releases.
+    release = release_day.release_day_trigger(pack) if release_day_on else []
+    if not pack.get("cards") and not release:
         return _save(store, day, writer.template_draft(pack), "template", usage_entry("code", now))
     paid = [u for u in effective_usage((state or {}).get("usage"))
             if u.get("run", "nightly") == "nightly" and float(u.get("cost_usd") or 0) > 0]
@@ -332,7 +339,7 @@ def run(store, day: str, client_factory, force: bool = False, now=None, model: s
     try:
         result = send.run(client_factory(), pack, month_to_date_usd=month_to_date,
                           instruments=instruments, model=model, reserve=reserve, gist=gist, explainers=explainers,
-                          day_spent_usd=day_spent, pack_hash=store.stored_pack_hash(day))
+                          day_spent_usd=day_spent, pack_hash=store.stored_pack_hash(day), release_day=release or None)
     except send.ReserveError as e:
         return {"date": day, "action": "blocked", "ok": False, "error": str(e)[:400],
                 "note": "the spend could not be reserved before the first paid call: nothing sent"}

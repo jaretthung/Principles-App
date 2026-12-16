@@ -1,0 +1,4477 @@
+{
+ "synthetic": true,
+ "note": "Synthetic: a quiet day with no card (2024-09-24's synthetic market) on which core CPI prints hot, built by the real pipeline from made-up ALFRED-style vintages; the library's principles read as if added before the synthetic panel. Case release_day: the release-day brief (plan 5) as the nightly writer stores it, written in code (no model is called): brief-draft/5, written_by model, cards [] and sources [], reason_key release_day and the release_day block code stamps, and the CPI explainer's words. Case release_day_withheld: the same brief with its explainer citing a source [1] while sources is []: the validator refuses it. Nothing here describes real markets.",
+ "briefs": [
+  {
+   "case": "release_day",
+   "date": "2024-09-24",
+   "pack_hash": "sha256:ff66e28e968242fb4e9389f9cbe037c3fc00357b90df770b8245cc2befa62a39",
+   "draft": {
+    "date": "2024-09-24",
+    "headline": "{{fact:pack.verdict}}.",
+    "summary": "{{fact:pack.surprise.CPIAUCSL}}. {{fact:pack.surprise.CPILFESL}}. {{fact:pack.chain.CPI.DGS2}}. {{fact:pack.chain.CPI.GLD}}. {{fact:pack.principle.cpi_hot_2y_up}}: {{fact:pack.principle.cpi_hot_2y_up.met}}. {{fact:pack.principle.cpi_hot_spx_down}}: {{fact:pack.principle.cpi_hot_spx_down.met}}. These moves happened on the same day, and that alone does not show the release caused them.",
+    "explainers": [
+     {
+      "event": "cpi-2024-09-24",
+      "consensus": null,
+      "guidance": null,
+      "fomc_tone": null,
+      "what_happened": "The consumer price index measures the prices households pay for goods and services, and the core measure leaves out food and energy.",
+      "why_it_mattered": "Markets follow it because prices feed into the path of interest rates."
+     }
+    ],
+    "watch_next": "Nothing scheduled stands out.",
+    "day_cause": {
+     "reported": "",
+     "reading": "No research step ran for this brief, which was written from the data alone, so the day's cause was not looked for.",
+     "basis": "unexplained",
+     "cause_type": "none_found",
+     "channel": "",
+     "channel_sourced": false,
+     "via": []
+    },
+    "cards": [],
+    "sources": [],
+    "reason_key": "release_day",
+    "release_day": {
+     "events": [
+      {
+       "event_key": "CPI",
+       "rule": "principle",
+       "principles_fired": [
+        "cpi_hot_2y_up",
+        "cpi_hot_spx_down"
+       ]
+      }
+     ]
+    },
+    "written_by": "model",
+    "version": "brief-draft/5"
+   },
+   "passages": [],
+   "rendered": {
+    "version": "brief-draft/5",
+    "date": "2024-09-24",
+    "pack_hash": "sha256:ff66e28e968242fb4e9389f9cbe037c3fc00357b90df770b8245cc2befa62a39",
+    "written_by": "model",
+    "fallback_reason": null,
+    "headline": [
+     {
+      "text": "0 checks flagged, against about 5 expected by chance",
+      "ref": "{{fact:pack.verdict}}",
+      "facts": [
+       {
+        "path": "pack.chance.flags",
+        "value": 0,
+        "format": "int"
+       },
+       {
+        "path": "pack.chance.expected",
+        "value": 5.190000000000005,
+        "format": "about"
+       }
+      ]
+     },
+     {
+      "text": "."
+     }
+    ],
+    "summary": [
+     {
+      "text": "CPI, m/m was released today; its first print was 0.29% against a stand-in of 0.22%, a surprise of 1.23 typical surprises",
+      "ref": "{{fact:pack.surprise.CPIAUCSL}}",
+      "facts": [
+       {
+        "path": "pack.surprises.items[0].name",
+        "value": "CPI, m/m",
+        "format": "text"
+       },
+       {
+        "path": "pack.surprises.items[0].first_print",
+        "value": 0.2899,
+        "format": "num2"
+       },
+       {
+        "path": "pack.surprises.items[0].size",
+        "value": 1.23,
+        "format": "num2"
+       },
+       {
+        "path": "pack.surprises.items[0].proxy",
+        "value": 0.2236,
+        "format": "num2"
+       }
+      ]
+     },
+     {
+      "text": ". "
+     },
+     {
+      "text": "Core CPI, m/m was released today; its first print was 0.89% against a stand-in of 0.18%, a surprise of 17.72 typical surprises",
+      "ref": "{{fact:pack.surprise.CPILFESL}}",
+      "facts": [
+       {
+        "path": "pack.surprises.items[1].name",
+        "value": "Core CPI, m/m",
+        "format": "text"
+       },
+       {
+        "path": "pack.surprises.items[1].first_print",
+        "value": 0.8899,
+        "format": "num2"
+       },
+       {
+        "path": "pack.surprises.items[1].size",
+        "value": 17.72,
+        "format": "num2"
+       },
+       {
+        "path": "pack.surprises.items[1].proxy",
+        "value": 0.1847,
+        "format": "num2"
+       }
+      ]
+     },
+     {
+      "text": ". "
+     },
+     {
+      "text": "2-year Treasury yield was unchanged from the close before Consumer prices (CPI), August 2024 to the close of the session that traded on it, 1.0 times its usual daily swing",
+      "ref": "{{fact:pack.chain.CPI.DGS2}}",
+      "facts": [
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[1].instrument_name",
+        "value": "2-year Treasury yield",
+        "format": "text"
+       },
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[1].observed.move",
+        "value": 0.0,
+        "format": "num2"
+       },
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[1].observed.units",
+        "value": "bp",
+        "format": "text"
+       },
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[1].observed.swings",
+        "value": 1.02,
+        "format": "num2"
+       },
+       {
+        "path": "pack.event_explainers.items[0].name",
+        "value": "Consumer prices (CPI), August 2024",
+        "format": "text"
+       }
+      ]
+     },
+     {
+      "text": ". "
+     },
+     {
+      "text": "SPDR Gold Shares fell 0.41% from the close before Consumer prices (CPI), August 2024 to the close of the session that traded on it, 0.7 times its usual daily swing",
+      "ref": "{{fact:pack.chain.CPI.GLD}}",
+      "facts": [
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[4].instrument_name",
+        "value": "SPDR Gold Shares",
+        "format": "text"
+       },
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[4].observed.move",
+        "value": -0.41,
+        "format": "num2"
+       },
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[4].observed.units",
+        "value": "%",
+        "format": "text"
+       },
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[4].observed.swings",
+        "value": -0.71,
+        "format": "num2"
+       },
+       {
+        "path": "pack.event_explainers.items[0].name",
+        "value": "Consumer prices (CPI), August 2024",
+        "format": "text"
+       }
+      ]
+     },
+     {
+      "text": ". "
+     },
+     {
+      "text": "The principle “A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day.”",
+      "ref": "{{fact:pack.principle.cpi_hot_2y_up}}",
+      "facts": [
+       {
+        "path": "pack.event_explainers.items[0].principles[0].statement",
+        "value": "A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day.",
+        "format": "text"
+       }
+      ]
+     },
+     {
+      "text": ": "
+     },
+     {
+      "text": "today's Consumer prices (CPI), August 2024 release met this principle's condition",
+      "ref": "{{fact:pack.principle.cpi_hot_2y_up.met}}",
+      "facts": [
+       {
+        "path": "pack.event_explainers.items[0].principles[0].fired",
+        "value": true,
+        "format": "text"
+       },
+       {
+        "path": "pack.event_explainers.items[0].name",
+        "value": "Consumer prices (CPI), August 2024",
+        "format": "text"
+       }
+      ]
+     },
+     {
+      "text": ". "
+     },
+     {
+      "text": "The principle “A core CPI print well above its recent trend pushes the S&P 500 down on the day.”",
+      "ref": "{{fact:pack.principle.cpi_hot_spx_down}}",
+      "facts": [
+       {
+        "path": "pack.event_explainers.items[0].principles[1].statement",
+        "value": "A core CPI print well above its recent trend pushes the S&P 500 down on the day.",
+        "format": "text"
+       }
+      ]
+     },
+     {
+      "text": ": "
+     },
+     {
+      "text": "today's Consumer prices (CPI), August 2024 release met this principle's condition",
+      "ref": "{{fact:pack.principle.cpi_hot_spx_down.met}}",
+      "facts": [
+       {
+        "path": "pack.event_explainers.items[0].principles[1].fired",
+        "value": true,
+        "format": "text"
+       },
+       {
+        "path": "pack.event_explainers.items[0].name",
+        "value": "Consumer prices (CPI), August 2024",
+        "format": "text"
+       }
+      ]
+     },
+     {
+      "text": ". These moves happened on the same day, and that alone does not show the release caused them."
+     }
+    ],
+    "watch_next": [
+     {
+      "text": "Nothing scheduled stands out."
+     }
+    ],
+    "day_cause": {
+     "basis": "unexplained",
+     "basis_text": "No cause found",
+     "cause_type": "none_found",
+     "channel_sourced": false,
+     "via": [],
+     "reported": [],
+     "channel": [],
+     "reading": [
+      {
+       "text": "No research step ran for this brief, which was written from the data alone, so the day's cause was not looked for."
+      }
+     ],
+     "reading_label": "Our reading, not confirmed by a source",
+     "cause_fit": null,
+     "label": "What drove the day"
+    },
+    "cards": [],
+    "sources": [],
+    "problems": [],
+    "explainers": [
+     {
+      "event": "cpi-2024-09-24",
+      "consensus": null,
+      "guidance": null,
+      "fomc_tone": null,
+      "what_happened": [
+       {
+        "text": "The consumer price index measures the prices households pay for goods and services, and the core measure leaves out food and energy."
+       }
+      ],
+      "why_it_mattered": [
+       {
+        "text": "Markets follow it because prices feed into the path of interest rates."
+       }
+      ]
+     }
+    ]
+   },
+   "text_final": "0 checks flagged, against about 5 expected by chance.\n\nCPI, m/m was released today; its first print was 0.29% against a stand-in of 0.22%, a surprise of 1.23 typical surprises. Core CPI, m/m was released today; its first print was 0.89% against a stand-in of 0.18%, a surprise of 17.72 typical surprises. 2-year Treasury yield was unchanged from the close before Consumer prices (CPI), August 2024 to the close of the session that traded on it, 1.0 times its usual daily swing. SPDR Gold Shares fell 0.41% from the close before Consumer prices (CPI), August 2024 to the close of the session that traded on it, 0.7 times its usual daily swing. The principle “A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day.”: today's Consumer prices (CPI), August 2024 release met this principle's condition. The principle “A core CPI print well above its recent trend pushes the S&P 500 down on the day.”: today's Consumer prices (CPI), August 2024 release met this principle's condition. These moves happened on the same day, and that alone does not show the release caused them.\n\nWhat drove the day: Our reading, not confirmed by a source: No research step ran for this brief, which was written from the data alone, so the day's cause was not looked for.\n[No cause found]\n\nNext: Nothing scheduled stands out.\n",
+   "validator": {
+    "ok": true,
+    "errors": [],
+    "warnings": [],
+    "sourced": {},
+    "outside_relied": [],
+    "outside_untied": [],
+    "rejected_spans": {
+     "pack_number": 0,
+     "external_figure": 0,
+     "date": 0,
+     "time": 0,
+     "magnitude": 0,
+     "record": 0,
+     "other": 0
+    },
+    "unverified_names": [],
+    "checked": {
+     "fields": 8,
+     "references": 9,
+     "cards": 0
+    }
+   },
+   "data_pack": {
+    "date": "2024-09-24",
+    "chance": {
+     "tests": 519,
+     "flags": 0,
+     "expected": 5.190000000000005,
+     "p_at_least": 1.0,
+     "verdict": "quiet",
+     "headline": "0 flags today, 5 expected by chance",
+     "by_check": {
+      "size": {
+       "tests": 106,
+       "flags": 0,
+       "expected": 1.060000000000001
+      },
+      "volume": {
+       "tests": 101,
+       "flags": 0,
+       "expected": 1.010000000000001
+      },
+      "own_way": {
+       "tests": 87,
+       "flags": 0,
+       "expected": 0.8700000000000008
+      },
+      "broken_pair": {
+       "tests": 9,
+       "flags": 0,
+       "expected": 0.09000000000000008
+      },
+      "under_surface": {
+       "tests": 3,
+       "flags": 0,
+       "expected": 0.030000000000000027
+      },
+      "fear_gauge": {
+       "tests": 1,
+       "flags": 0,
+       "expected": 0.010000000000000009
+      },
+      "streak": {
+       "tests": 212,
+       "flags": 0,
+       "expected": 2.119999999999999
+      }
+     }
+    },
+    "glance": [
+     {
+      "ticker": "SPY",
+      "return": 0.0009897463446626453,
+      "z": 0.1324095857985689,
+      "percentile": 0.09246031746031746,
+      "n_history": 2520,
+      "n_as_extreme": 2287,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "QQQ",
+      "return": -0.003687700534208971,
+      "z": -0.511813655380548,
+      "percentile": 0.444047619047619,
+      "n_history": 2520,
+      "n_as_extreme": 1401,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "IWM",
+      "return": 0.0019230321287468932,
+      "z": 0.3759518916394191,
+      "percentile": 0.16031746031746033,
+      "n_history": 2520,
+      "n_as_extreme": 2116,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "RSP",
+      "return": 0.0017551286986423609,
+      "z": 0.30338587817972595,
+      "percentile": 0.19365079365079366,
+      "n_history": 2520,
+      "n_as_extreme": 2032,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "TLT",
+      "return": -0.018849485563210977,
+      "z": -2.7875900690661797,
+      "percentile": 0.9734126984126984,
+      "n_history": 2520,
+      "n_as_extreme": 67,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "HYG",
+      "return": -0.004504778646035268,
+      "z": -1.935693519964439,
+      "percentile": 0.9400793650793651,
+      "n_history": 2520,
+      "n_as_extreme": 151,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "GLD",
+      "return": -0.0041205091544662675,
+      "z": -0.6862807045384889,
+      "percentile": 0.4976190476190476,
+      "n_history": 2520,
+      "n_as_extreme": 1266,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "USO",
+      "return": -0.008906477075757202,
+      "z": -0.53005788408446,
+      "percentile": 0.5015873015873016,
+      "n_history": 2520,
+      "n_as_extreme": 1256,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "UUP",
+      "return": -0.0011437408154831852,
+      "z": -0.6577729320082384,
+      "percentile": 0.3861111111111111,
+      "n_history": 2520,
+      "n_as_extreme": 1547,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "BTC-USD",
+      "return": -0.023787196978217184,
+      "z": -0.9005376846814406,
+      "percentile": 0.6698412698412698,
+      "n_history": 2520,
+      "n_as_extreme": 832,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "SOXX",
+      "return": -0.008517241771737294,
+      "z": -0.6892787141414384,
+      "percentile": 0.5646825396825397,
+      "n_history": 2520,
+      "n_as_extreme": 1097,
+      "history_since": "2015-01-27"
+     }
+    ],
+    "macro_glance": {
+     "vix": 27.784286127124606,
+     "vix_change": -2.1507642265554736,
+     "y2": 5.495574272351684,
+     "y2_change_bp": 0.010327213021543713,
+     "y2_as_of": "2024-09-24",
+     "y10": 6.0,
+     "y10_change_bp": 0.0,
+     "y10_as_of": "2024-09-24",
+     "y30": 6.4,
+     "y30_change_bp": 0.0,
+     "y30_as_of": "2024-09-24",
+     "hy_oas_as_of": "2024-09-24",
+     "hy_oas": 3.707875005855033
+    },
+    "benchmark": {
+     "state": "ok",
+     "state_today": "ok",
+     "lines_today": [],
+     "from": "2024-09-18",
+     "to": "2024-09-24",
+     "tolerance": 0.005,
+     "lines": [],
+     "note": null,
+     "comparisons": [
+      {
+       "fund": "SPY",
+       "against": "members",
+       "index": "S&P 500",
+       "state": "ok",
+       "state_today": "ok",
+       "days_compared": 5,
+       "last_compared": "2024-09-24",
+       "gaps": [],
+       "weight_covered": {
+        "2024-09-18": 1.0,
+        "2024-09-19": 1.0,
+        "2024-09-20": 1.0,
+        "2024-09-23": 1.0,
+        "2024-09-24": 1.0
+       }
+      },
+      {
+       "fund": "SPY",
+       "against": "SP500",
+       "index": "S&P 500",
+       "state": "ok",
+       "state_today": "ok",
+       "days_compared": 5,
+       "last_compared": "2024-09-24",
+       "gaps": []
+      },
+      {
+       "fund": "QQQ",
+       "against": "NASDAQ100",
+       "index": "Nasdaq-100",
+       "state": "ok",
+       "state_today": "ok",
+       "days_compared": 5,
+       "last_compared": "2024-09-24",
+       "gaps": []
+      },
+      {
+       "fund": "DIA",
+       "against": "DJIA",
+       "index": "Dow Jones Industrial Average",
+       "state": "ok",
+       "state_today": "ok",
+       "days_compared": 5,
+       "last_compared": "2024-09-24",
+       "gaps": []
+      }
+     ]
+    },
+    "news": {
+     "check": "did_not_run",
+     "topics": 5,
+     "with_data_today": 0,
+     "missing_today": [
+      "inflation",
+      "federal_reserve",
+      "trade_policy",
+      "oil_price",
+      "debt_ceiling"
+     ],
+     "not_covered": [
+      "recession",
+      "export_controls",
+      "taiwan",
+      "ai_spending",
+      "bank_stress"
+     ],
+     "note": "The news-spike check did not run today: no news-coverage data came back for any of the 5 topics. No news flag today does not mean news was quiet. recession, export controls, Taiwan, AI spending and bank stress are not measured at all (no news theme of their own), so no flag there means nothing.",
+     "citation": {
+      "text": "The GDELT Project",
+      "url": "https://www.gdeltproject.org/"
+     },
+     "provisional": null
+    },
+    "cards": [],
+    "cause_candidates": {
+     "label": "Same-day candidate, not confirmed",
+     "rule": "Listed by coincidence in time and industry, not as explanations. Order: events on the card's own names; then events on same-industry S&P 500 members, rarest move first; then same-industry members among the day's rarest movers; then the day's scheduled releases. Only events after the prior close and before today's close are listed. At most 3 per card; `more` counts the rest.",
+     "cap": 3
+    },
+    "sector_table": [
+     {
+      "sector": "Energy",
+      "ticker": "XLE",
+      "return": 0.01785270534451877,
+      "vs_spy": 0.016862958999856126,
+      "z": 2.368353544381324,
+      "percentile": 0.9095238095238095,
+      "n_history": 2520,
+      "n_as_extreme": 228,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Health Care",
+      "ticker": "XLV",
+      "return": 0.005179602695830621,
+      "vs_spy": 0.004189856351167975,
+      "z": 0.6330353516637413,
+      "percentile": 0.5059523809523809,
+      "n_history": 2520,
+      "n_as_extreme": 1245,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Financials",
+      "ticker": "XLF",
+      "return": 0.004416828254009575,
+      "vs_spy": 0.0034270819093469296,
+      "z": 0.5015404788299405,
+      "percentile": 0.3753968253968254,
+      "n_history": 2520,
+      "n_as_extreme": 1574,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Consumer Discretionary",
+      "ticker": "XLY",
+      "return": 0.003535336043810844,
+      "vs_spy": 0.0025455896991481985,
+      "z": 0.4836994746572186,
+      "percentile": 0.33174603174603173,
+      "n_history": 2520,
+      "n_as_extreme": 1684,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Real Estate",
+      "ticker": "XLRE",
+      "return": 0.003479973001184744,
+      "vs_spy": 0.0024902266565220987,
+      "z": 0.532289167126377,
+      "percentile": 0.348015873015873,
+      "n_history": 2520,
+      "n_as_extreme": 1643,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Materials",
+      "ticker": "XLB",
+      "return": 0.0032790903745754107,
+      "vs_spy": 0.0022893440299127654,
+      "z": 0.42300023810259524,
+      "percentile": 0.30674603174603177,
+      "n_history": 2520,
+      "n_as_extreme": 1747,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Consumer Staples",
+      "ticker": "XLP",
+      "return": 0.002685117076729915,
+      "vs_spy": 0.0016953707320672695,
+      "z": 0.3028165488915179,
+      "percentile": 0.21746031746031746,
+      "n_history": 2520,
+      "n_as_extreme": 1972,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Industrials",
+      "ticker": "XLI",
+      "return": -0.000525227253306837,
+      "vs_spy": -0.0015149735979694823,
+      "z": -0.04967353570316048,
+      "percentile": 0.10396825396825397,
+      "n_history": 2520,
+      "n_as_extreme": 2258,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Communication Services",
+      "ticker": "XLC",
+      "return": -0.0018789959046131566,
+      "vs_spy": -0.002868742249275802,
+      "z": -0.3151945779962341,
+      "percentile": 0.23293650793650794,
+      "n_history": 2520,
+      "n_as_extreme": 1933,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Information Technology",
+      "ticker": "XLK",
+      "return": -0.003859442433816418,
+      "vs_spy": -0.004849188778479063,
+      "z": -0.41240231915025755,
+      "percentile": 0.4507936507936508,
+      "n_history": 2520,
+      "n_as_extreme": 1384,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Utilities",
+      "ticker": "XLU",
+      "return": -0.004842108448684712,
+      "vs_spy": -0.0058318547933473575,
+      "z": -0.7038987418331418,
+      "percentile": 0.4634920634920635,
+      "n_history": 2520,
+      "n_as_extreme": 1352,
+      "history_since": "2015-01-27"
+     }
+    ],
+    "index_drivers": [
+     {
+      "ticker": "PG",
+      "weight": 0.1046195567950561,
+      "return": 0.009675777417190057,
+      "contribution": 0.0010122755450340363,
+      "sector": "Consumer Staples"
+     },
+     {
+      "ticker": "AXP",
+      "weight": 0.04636756172087341,
+      "return": 0.017155609017113882,
+      "contribution": 0.0007954637599602004,
+      "sector": "Financials"
+     },
+     {
+      "ticker": "ACN",
+      "weight": 0.03412025325121105,
+      "return": -0.016204842099884487,
+      "contribution": -0.0005529133163439453,
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "NOW",
+      "weight": 0.056475955148161054,
+      "return": -0.0091441646014504,
+      "contribution": -0.0005164254298989148,
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "XOM",
+      "weight": 0.03409922898464255,
+      "return": 0.013760680880852139,
+      "contribution": 0.0004692286083407698,
+      "sector": "Energy"
+     },
+     {
+      "ticker": "INTC",
+      "weight": 0.030440667761759806,
+      "return": 0.014234724325608683,
+      "contribution": 0.0004333145138760943,
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "TSM",
+      "weight": 0.050674647968268274,
+      "return": -0.008273566267352761,
+      "contribution": -0.0004192600580402405,
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "GOOGL",
+      "weight": 0.11143401079700338,
+      "return": -0.003211611587705443,
+      "contribution": -0.0003578827603401495,
+      "sector": "Communication Services"
+     },
+     {
+      "ticker": "PM",
+      "weight": 0.019594877873899092,
+      "return": -0.016467997773065846,
+      "contribution": -0.00032268840519086747,
+      "sector": "Consumer Staples"
+     },
+     {
+      "ticker": "GS",
+      "weight": 0.013588994438521485,
+      "return": 0.02298217106242806,
+      "contribution": 0.0003123045947524843,
+      "sector": "Financials"
+     }
+    ],
+    "movers_by_rarity": [
+     {
+      "ticker": "HD",
+      "return": 0.038458070516961484,
+      "z": 2.468190444512911,
+      "percentile": 0.9583333333333334,
+      "n_history": 2520,
+      "n_as_extreme": 105,
+      "history_since": "2015-01-27",
+      "sector": "Consumer Discretionary"
+     },
+     {
+      "ticker": "TXN",
+      "return": -0.032478816691911994,
+      "z": -2.488216612167338,
+      "percentile": 0.9408730158730159,
+      "n_history": 2520,
+      "n_as_extreme": 149,
+      "history_since": "2015-01-27",
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "CVX",
+      "return": 0.03364360707001679,
+      "z": 2.9045873423722735,
+      "percentile": 0.9349206349206349,
+      "n_history": 2520,
+      "n_as_extreme": 164,
+      "history_since": "2015-01-27",
+      "sector": "Energy"
+     },
+     {
+      "ticker": "GS",
+      "return": 0.02298217106242806,
+      "z": 1.2730788339558239,
+      "percentile": 0.8265873015873015,
+      "n_history": 2520,
+      "n_as_extreme": 437,
+      "history_since": "2015-01-27",
+      "sector": "Financials"
+     },
+     {
+      "ticker": "CSCO",
+      "return": -0.0200755084321248,
+      "z": -1.4982970719619984,
+      "percentile": 0.7976190476190477,
+      "n_history": 2520,
+      "n_as_extreme": 510,
+      "history_since": "2015-01-27",
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "MRVL",
+      "return": -0.018765146776658526,
+      "z": -1.1830162090002694,
+      "percentile": 0.7849206349206349,
+      "n_history": 2520,
+      "n_as_extreme": 542,
+      "history_since": "2015-01-27",
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "AXP",
+      "return": 0.017155609017113882,
+      "z": 1.1588460683005322,
+      "percentile": 0.7753968253968254,
+      "n_history": 2520,
+      "n_as_extreme": 566,
+      "history_since": "2015-01-27",
+      "sector": "Financials"
+     },
+     {
+      "ticker": "QCOM",
+      "return": -0.01774754168519832,
+      "z": -0.8612605405471578,
+      "percentile": 0.7714285714285715,
+      "n_history": 2520,
+      "n_as_extreme": 576,
+      "history_since": "2015-01-27",
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "TMO",
+      "return": -0.017300710375674933,
+      "z": -1.1646387311387523,
+      "percentile": 0.7599206349206349,
+      "n_history": 2520,
+      "n_as_extreme": 605,
+      "history_since": "2015-01-27",
+      "sector": "Health Care"
+     },
+     {
+      "ticker": "ABBV",
+      "return": 0.018608051955983473,
+      "z": 1.2007140581318954,
+      "percentile": 0.7523809523809524,
+      "n_history": 2520,
+      "n_as_extreme": 624,
+      "history_since": "2015-01-27",
+      "sector": "Health Care"
+     }
+    ],
+    "comovement": {
+     "tickers": [
+      "NVDA",
+      "AMD",
+      "AVGO",
+      "TSM",
+      "ASML",
+      "MU",
+      "INTC",
+      "QCOM",
+      "AMAT",
+      "LRCX",
+      "KLAC",
+      "MRVL",
+      "ARM",
+      "TXN",
+      "SMCI",
+      "MSFT",
+      "GOOGL",
+      "META",
+      "AMZN",
+      "AAPL",
+      "ORCL",
+      "PLTR",
+      "SOXX",
+      "SMH",
+      "XLK",
+      "IGV",
+      "AVAV",
+      "REAL",
+      "IONQ",
+      "KTOS",
+      "SPY",
+      "QQQ",
+      "IWM",
+      "TLT",
+      "HYG",
+      "GLD",
+      "USO",
+      "UUP",
+      "BTC-USD"
+     ],
+     "packs_60d": [
+      [
+       "AAPL",
+       "AMAT",
+       "AMD",
+       "ARM",
+       "ASML",
+       "AVGO",
+       "IGV",
+       "INTC",
+       "IONQ",
+       "IWM",
+       "KLAC",
+       "MRVL",
+       "MSFT",
+       "MU",
+       "NVDA",
+       "ORCL",
+       "PLTR",
+       "QCOM",
+       "QQQ",
+       "SMCI",
+       "SMH",
+       "SOXX",
+       "SPY",
+       "TSM",
+       "TXN",
+       "XLK"
+      ],
+      [
+       "AMZN",
+       "KTOS"
+      ],
+      [
+       "HYG",
+       "TLT"
+      ]
+     ],
+     "changes_week": [
+      {
+       "a": "INTC",
+       "b": "TLT",
+       "corr_now": 0.14077259903540815,
+       "corr_before": 0.3567241397565824,
+       "change": -0.21595154072117426
+      },
+      {
+       "a": "AMD",
+       "b": "AMZN",
+       "corr_now": 0.45643910721714215,
+       "corr_before": 0.25622356665931184,
+       "change": 0.2002155405578303
+      },
+      {
+       "a": "NVDA",
+       "b": "AMZN",
+       "corr_now": 0.3891982359512316,
+       "corr_before": 0.19689938428609918,
+       "change": 0.19229885166513241
+      },
+      {
+       "a": "AMZN",
+       "b": "AAPL",
+       "corr_now": 0.3454502741215913,
+       "corr_before": 0.15372487020882428,
+       "change": 0.19172540391276702
+      },
+      {
+       "a": "TSM",
+       "b": "AMZN",
+       "corr_now": 0.4727080451829821,
+       "corr_before": 0.28695835333836,
+       "change": 0.1857496918446221
+      }
+     ],
+     "lead_lag_250d": [],
+     "beta_to_spy_60d": {
+      "NVDA": 1.298,
+      "AMD": 1.298,
+      "AVGO": 1.251,
+      "TSM": 1.188,
+      "ASML": 1.238,
+      "MU": 1.339,
+      "INTC": 1.264,
+      "QCOM": 1.146,
+      "AMAT": 1.083,
+      "LRCX": 1.123,
+      "KLAC": 1.28,
+      "MRVL": 1.388,
+      "ARM": 1.235,
+      "TXN": 1.151,
+      "SMCI": 1.119,
+      "MSFT": 0.793,
+      "GOOGL": 0.718,
+      "META": 0.651,
+      "AMZN": 0.651,
+      "AAPL": 0.893,
+      "ORCL": 1.117,
+      "PLTR": 1.296,
+      "SOXX": 1.19,
+      "SMH": 1.19,
+      "XLK": 0.851,
+      "IGV": 0.926,
+      "AVAV": 0.435,
+      "REAL": 0.937,
+      "IONQ": 0.872,
+      "KTOS": 0.695,
+      "QQQ": 0.872,
+      "IWM": 0.826,
+      "TLT": 0.03,
+      "HYG": 0.181,
+      "GLD": 0.144,
+      "USO": -0.075,
+      "UUP": -0.012,
+      "BTC-USD": 1.123
+     },
+     "beta_to_soxx_60d": {
+      "NVDA": 1.063,
+      "AMD": 1.024,
+      "AVGO": 1.008,
+      "TSM": 1.002,
+      "ASML": 1.045,
+      "MU": 1.042,
+      "INTC": 1.025,
+      "QCOM": 0.98,
+      "AMAT": 0.95,
+      "LRCX": 1.003,
+      "KLAC": 1.059,
+      "MRVL": 1.116,
+      "ARM": 1.006,
+      "TXN": 0.955,
+      "SMCI": 0.922
+     }
+    },
+    "events_today": [
+     {
+      "event_key": "CPI",
+      "name": "Consumer price index",
+      "date": "2024-09-24T00:00:00",
+      "time_et": "08:30"
+     }
+    ],
+    "events_next": [],
+    "events_prior": [],
+    "session": {
+     "open": "2024-09-24T09:30:00-04:00",
+     "close": "2024-09-24T16:00:00-04:00",
+     "half_day": false,
+     "zone": "America/New_York",
+     "prior_date": "2024-09-23",
+     "prior_close": "2024-09-23T16:00:00-04:00",
+     "next_date": "2024-09-25",
+     "next_close": "2024-09-25T16:00:00-04:00"
+    },
+    "reactions": [],
+    "features": {
+     "spy_ret_1d": 0.0009897463446626453,
+     "spy_ret_5d": -0.030652910616324136,
+     "spy_ret_20d": 0.0035579539165664364,
+     "spy_dist_200d": -0.053606219099022634,
+     "spy_rvol_20d": 0.1512815524159103,
+     "vix_level": 27.784286127124606,
+     "vix_chg_1d": -0.07455943281803501,
+     "y10_chg_1d_bp": 0.0,
+     "y10_chg_20d_bp": 0.0,
+     "curve_2s10s": 0.5044257276483162,
+     "curve_chg_20d_bp": -0.2289501309608255,
+     "hy_oas": 3.707875005855033,
+     "hy_oas_chg_20d_bp": -0.25483780987598514,
+     "dollar_ret_20d": -0.010967289323286944,
+     "oil_ret_20d": 0.03946729286566142,
+     "gold_ret_20d": -0.025594335081808195,
+     "breadth_1d": 0.4461538461538462,
+     "breadth_10d": 0.476923076923077,
+     "rsp_spy_20d": -0.0018234851603446955,
+     "iwm_spy_20d": -0.004893184892211244,
+     "stock_bond_corr_60d": 0.0269296925347166
+    },
+    "analogs": {
+     "method": "similar conditions",
+     "days": [
+      {
+       "date": "2024-07-24",
+       "distance": 0.6389088420110485,
+       "features_used": 21
+      },
+      {
+       "date": "2024-02-01",
+       "distance": 0.6506707128937885,
+       "features_used": 21
+      },
+      {
+       "date": "2023-08-29",
+       "distance": 0.7868759574029505,
+       "features_used": 21
+      },
+      {
+       "date": "2024-06-13",
+       "distance": 0.7872305892246835,
+       "features_used": 21
+      },
+      {
+       "date": "2024-02-29",
+       "distance": 0.8078283324041747,
+       "features_used": 21
+      },
+      {
+       "date": "2023-12-22",
+       "distance": 0.830762715209457,
+       "features_used": 21
+      },
+      {
+       "date": "2023-02-23",
+       "distance": 0.845788407196406,
+       "features_used": 21
+      },
+      {
+       "date": "2023-07-20",
+       "distance": 0.8518308891606762,
+       "features_used": 21
+      },
+      {
+       "date": "2024-08-23",
+       "distance": 0.8854386899908435,
+       "features_used": 21
+      },
+      {
+       "date": "2024-05-16",
+       "distance": 0.9649358722633284,
+       "features_used": 21
+      },
+      {
+       "date": "2023-04-05",
+       "distance": 0.9803248173543899,
+       "features_used": 21
+      },
+      {
+       "date": "2023-11-03",
+       "distance": 1.022570227588209,
+       "features_used": 21
+      },
+      {
+       "date": "2024-04-11",
+       "distance": 1.046310980234595,
+       "features_used": 21
+      },
+      {
+       "date": "2022-12-20",
+       "distance": 1.0566342358414016,
+       "features_used": 21
+      },
+      {
+       "date": "2023-01-20",
+       "distance": 1.064466502801177,
+       "features_used": 21
+      }
+     ],
+     "outcomes_spy": {
+      "1": {
+       "analogs": {
+        "n": 15,
+        "median": 0.0010836743688313888,
+        "p10": -0.01001800615122328,
+        "p90": 0.009296688080347426,
+        "share_up": 0.5333333333333333
+       },
+       "ordinary": {
+        "n": 3841,
+        "median": 8.658412754880551e-05,
+        "p10": -0.010992574126845955,
+        "p90": 0.010733833897242695,
+        "share_up": 0.5071595938557667
+       }
+      },
+      "5": {
+       "analogs": {
+        "n": 15,
+        "median": 0.001722994409498968,
+        "p10": -0.020669850706535976,
+        "p90": 0.027334749640891238,
+        "share_up": 0.5333333333333333
+       },
+       "ordinary": {
+        "n": 3837,
+        "median": -0.0005050655985208152,
+        "p10": -0.02592327274157866,
+        "p90": 0.026155766149280127,
+        "share_up": 0.4873599166015116
+       }
+      },
+      "20": {
+       "analogs": {
+        "n": 15,
+        "median": -0.0013301981692389608,
+        "p10": -0.02377023210711597,
+        "p90": 0.04178787068789459,
+        "share_up": 0.4666666666666667
+       },
+       "ordinary": {
+        "n": 3822,
+        "median": -0.0014761151186147292,
+        "p10": -0.049838354280995624,
+        "p90": 0.0499626329946247,
+        "share_up": 0.4837781266352695
+       }
+      },
+      "60": {
+       "analogs": {
+        "n": 13,
+        "median": -0.007701258335969463,
+        "p10": -0.050723277477302514,
+        "p90": 0.09688728070054328,
+        "share_up": 0.46153846153846156
+       },
+       "ordinary": {
+        "n": 3782,
+        "median": -0.0040097635739544946,
+        "p10": -0.07813255727267877,
+        "p90": 0.0916527734515624,
+        "share_up": 0.47540983606557374
+       }
+      }
+     }
+    },
+    "edges": [
+     {
+      "ticker": "SOXX",
+      "edge": "52-week low",
+      "close": 124.23189370148171
+     },
+     {
+      "ticker": "AVGO",
+      "edge": "52-week low",
+      "close": 145.6204793869889
+     },
+     {
+      "ticker": "ORCL",
+      "edge": "52-week low",
+      "close": 111.99709796512201
+     },
+     {
+      "ticker": "JNJ",
+      "edge": "52-week low",
+      "close": 20.196344570209444
+     },
+     {
+      "ticker": "AMD",
+      "edge": "52-week low",
+      "close": 145.73702379927866
+     },
+     {
+      "ticker": "GE",
+      "edge": "52-week low",
+      "close": 342.51755000209647
+     },
+     {
+      "ticker": "LIN",
+      "edge": "52-week low",
+      "close": 221.04957498149665
+     },
+     {
+      "ticker": "QCOM",
+      "edge": "52-week low",
+      "close": 58.051052967280455
+     },
+     {
+      "ticker": "TSM",
+      "edge": "52-week low",
+      "close": 102.0694949001294
+     },
+     {
+      "ticker": "MRVL",
+      "edge": "52-week low",
+      "close": 69.2293785413167
+     },
+     {
+      "ticker": "ARM",
+      "edge": "52-week low",
+      "close": 133.03948646503974
+     },
+     {
+      "ticker": "TXN",
+      "edge": "52-week low",
+      "close": 110.97086593291591
+     },
+     {
+      "ticker": "SMCI",
+      "edge": "52-week low",
+      "close": 115.10867182680484
+     },
+     {
+      "ticker": "REAL",
+      "edge": "52-week low",
+      "close": 20.83778761646687
+     }
+    ],
+    "data_quality": [],
+    "completeness": {
+     "complete": null,
+     "reasons": [
+      "not from a daily run"
+     ]
+    },
+    "held_back": {},
+    "conditions": {
+     "version": "conditions/1",
+     "label": "Conditions on the day",
+     "asof": "2024-09-24",
+     "rule": "Revised series as published by the day's close (ALFRED); market series as stored, on or before the day. Not scored and not a forecast.",
+     "units": {
+      "reading": "one line for what the level means, only where it follows by arithmetic or definition (the curve's sign, what the 2-year prices against the policy rate); else null",
+      "change_3m": "change over about 3 months: % for index-like series (kind pct), else in the series' units",
+      "change_12m": "the same over about 12 months",
+      "observed": "the date the value is for",
+      "known_from": "the date that value became known"
+     },
+     "blocks": [
+      {
+       "block": "growth",
+       "label": "Growth",
+       "rows": []
+      },
+      {
+       "block": "inflation",
+       "label": "Inflation",
+       "rows": []
+      },
+      {
+       "block": "policy",
+       "label": "Policy and pricing",
+       "rows": [
+        {
+         "series": "DGS3MO",
+         "block": "policy",
+         "name": "3-month Treasury",
+         "units": "%",
+         "kind": "diff",
+         "freq": "d",
+         "source": "stored",
+         "level": 5.1956,
+         "observed": "2024-09-24",
+         "known_from": "2024-09-24",
+         "change_3m": 0.0088,
+         "change_12m": 0.0615,
+         "reading": null
+        },
+        {
+         "series": "DGS2",
+         "block": "policy",
+         "name": "2-year Treasury",
+         "units": "%",
+         "kind": "diff",
+         "freq": "d",
+         "source": "stored",
+         "level": 5.4956,
+         "observed": "2024-09-24",
+         "known_from": "2024-09-24",
+         "change_3m": 0.0088,
+         "change_12m": 0.0615,
+         "reading": null
+        }
+       ]
+      },
+      {
+       "block": "curve",
+       "label": "Curve",
+       "rows": []
+      },
+      {
+       "block": "credit",
+       "label": "Credit",
+       "rows": [
+        {
+         "series": "BAMLH0A0HYM2",
+         "block": "credit",
+         "name": "High-yield spread",
+         "units": "% points",
+         "kind": "diff",
+         "freq": "d",
+         "source": "stored",
+         "level": 3.7079,
+         "observed": "2024-09-24",
+         "known_from": "2024-09-24",
+         "change_3m": -0.0097,
+         "change_12m": -0.1118,
+         "reading": null
+        }
+       ]
+      }
+     ],
+     "missing": [
+      {
+       "series": "PAYEMS",
+       "name": "Nonfarm payrolls",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "UNRATE",
+       "name": "Unemployment rate",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "ICSA",
+       "name": "Initial jobless claims",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "INDPRO",
+       "name": "Industrial production",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "RSAFS",
+       "name": "Retail sales",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "A191RL1Q225SBEA",
+       "name": "Real GDP, q/q annualised",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "CPIAUCSL",
+       "name": "CPI",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "CPILFESL",
+       "name": "Core CPI",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "PCEPILFE",
+       "name": "Core PCE prices",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "NFCI",
+       "name": "Chicago Fed financial conditions",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "T5YIE",
+       "name": "5-year breakeven inflation",
+       "reason": "not stored"
+      },
+      {
+       "series": "T10YIE",
+       "name": "10-year breakeven inflation",
+       "reason": "not stored"
+      },
+      {
+       "series": "T5YIFR",
+       "name": "5-year, 5-year forward inflation",
+       "reason": "not stored"
+      },
+      {
+       "series": "DFEDTARU",
+       "name": "Fed funds target, upper",
+       "reason": "not stored"
+      },
+      {
+       "series": "DFEDTARL",
+       "name": "Fed funds target, lower",
+       "reason": "not stored"
+      },
+      {
+       "series": "DFF",
+       "name": "Effective fed funds",
+       "reason": "not stored"
+      },
+      {
+       "series": "SOFR",
+       "name": "SOFR",
+       "reason": "not stored"
+      },
+      {
+       "series": "T10Y2Y",
+       "name": "10-year minus 2-year",
+       "reason": "not stored"
+      },
+      {
+       "series": "T10Y3M",
+       "name": "10-year minus 3-month",
+       "reason": "not stored"
+      },
+      {
+       "series": "BAMLC0A0CM",
+       "name": "Investment-grade spread",
+       "reason": "not stored"
+      },
+      {
+       "series": "BAMLC0A4CBBB",
+       "name": "BBB spread",
+       "reason": "not stored"
+      }
+     ]
+    },
+    "event_explainers": {
+     "version": "explainers/1",
+     "label": "What happened, and what it usually means",
+     "rule": "Outcome: the first print as published on the release day (ALFRED). Basis: the surprise table's simple stand-in for a macro release (in line within 0.25 typical surprises), Finnhub's EPS estimate for earnings (in line within half a cent). Moves: last close before the event to the first reacting close; flat under 0.5 usual daily swings.",
+     "asof": "2024-09-24",
+     "flat_swings": 0.5,
+     "caveat": "fits or not, this does not show the release caused the move",
+     "guard": {
+      "index": "SPY",
+      "index_swings": 4.0,
+      "surprise_size": 2.0,
+      "stock_net_swings": 2.0
+     },
+     "day_moves": {
+      "label": "The day's moves (every event on the day shares them)",
+      "window": "prior close to today's close",
+      "rows": [
+       {
+        "instrument": "SPY",
+        "instrument_name": "SPDR S&P 500 ETF",
+        "kind": "price",
+        "move": 0.1,
+        "units": "%",
+        "swings": 0.12
+       },
+       {
+        "instrument": "QQQ",
+        "instrument_name": "Invesco QQQ",
+        "kind": "price",
+        "move": -0.37,
+        "units": "%",
+        "swings": -0.56
+       },
+       {
+        "instrument": "IWM",
+        "instrument_name": "iShares Russell 2000",
+        "kind": "price",
+        "move": 0.19,
+        "units": "%",
+        "swings": 0.29
+       },
+       {
+        "instrument": "SOXX",
+        "instrument_name": "iShares Semiconductor ETF",
+        "kind": "price",
+        "move": -0.85,
+        "units": "%",
+        "swings": -0.7
+       },
+       {
+        "instrument": "TLT",
+        "instrument_name": "iShares 20+ Year Treasury Bond",
+        "kind": "price",
+        "move": -1.88,
+        "units": "%",
+        "swings": -2.85
+       },
+       {
+        "instrument": "HYG",
+        "instrument_name": "iShares High Yield Corporate Bond",
+        "kind": "price",
+        "move": -0.45,
+        "units": "%",
+        "swings": -1.97
+       },
+       {
+        "instrument": "UUP",
+        "instrument_name": "Invesco DB US Dollar Index Bullish",
+        "kind": "price",
+        "move": -0.11,
+        "units": "%",
+        "swings": -0.48
+       },
+       {
+        "instrument": "GLD",
+        "instrument_name": "SPDR Gold Shares",
+        "kind": "price",
+        "move": -0.41,
+        "units": "%",
+        "swings": -0.71
+       },
+       {
+        "instrument": "USO",
+        "instrument_name": "United States Oil Fund",
+        "kind": "price",
+        "move": -0.89,
+        "units": "%",
+        "swings": -0.62
+       },
+       {
+        "instrument": "DGS2",
+        "instrument_name": "2-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": 1.02
+       },
+       {
+        "instrument": "DGS10",
+        "instrument_name": "10-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": null
+       }
+      ]
+     },
+     "items": [
+      {
+       "id": "cpi-2024-09-24",
+       "event_key": "CPI",
+       "kind": "release",
+       "date": "2024-09-24",
+       "time_et": "08:30",
+       "when": "8:30 a.m. ET",
+       "timing": "pre",
+       "state": "reacted",
+       "session": "2024-09-24",
+       "window": "close",
+       "status": "pass",
+       "withheld_reason": null,
+       "glossary": {
+        "key": "CPI",
+        "name": "Consumer prices (CPI)",
+        "what": "The monthly change in the prices of a basket of goods and services that urban consumers buy, whose weights are updated every year. \"Core\" leaves out food and energy, whose prices swing the most, to show the underlying trend.",
+        "who": "The Bureau of Labor Statistics (BLS).",
+        "when": "Around the middle of the month at 8:30 a.m. ET, for the month before. Each February, the seasonally adjusted figures for the prior five years are revised.",
+        "why": "The first broad read on inflation each month. The Fed aims for 2% inflation, so a hotter reading can mean rates stay higher for longer.",
+        "watch": [
+         "Core CPI, month on month",
+         "CPI, year on year"
+        ],
+        "usually_small": false
+       },
+       "outcome": {
+        "headline": "CPILFESL",
+        "rows": [
+         {
+          "series": "CPIAUCSL",
+          "name": "CPI, m/m",
+          "units": "%",
+          "stat": "mom",
+          "first_print": 0.2899,
+          "previous": 0.192,
+          "previous_now": 0.202,
+          "revision": 0.01,
+          "observed": "2024-08-24",
+          "released": "2024-09-24",
+          "units_words": "percent change from the month before"
+         },
+         {
+          "series": "CPILFESL",
+          "name": "Core CPI, m/m",
+          "units": "%",
+          "stat": "mom",
+          "first_print": 0.8899,
+          "previous": 0.1824,
+          "previous_now": 0.1923,
+          "revision": 0.0099,
+          "observed": "2024-08-24",
+          "released": "2024-09-24",
+          "units_words": "percent change from the month before"
+         }
+        ],
+        "missing": []
+       },
+       "name": "Consumer prices (CPI), August 2024",
+       "expectations": {
+        "basis": "proxy",
+        "value": 0.1847,
+        "units": "%",
+        "units_words": "percent change from the month before",
+        "proxy_rule": "mean of the last 3 first prints",
+        "note": "simple stand-in, not a consensus forecast",
+        "surprise": 0.7052,
+        "size": 17.72
+       },
+       "direction": {
+        "word": "above",
+        "label": "above the stand-in",
+        "reading": "hotter than the average of the last 3 releases",
+        "threshold": "in line within 0.25 typical surprises (0.01)"
+       },
+       "chain": {
+        "if": "prices rose faster than expected (a hotter reading)",
+        "note": "usually, not always",
+        "caveat": "fits or not, this does not show the release caused the move",
+        "steps": [
+         {
+          "text": "Inflation looks stickier than thought",
+          "instrument": null
+         },
+         {
+          "text": "The market prices fewer rate cuts or more hikes; the 2-year Treasury yield rises",
+          "instrument": "DGS2",
+          "instrument_name": "2-year Treasury yield",
+          "kind": "yield",
+          "sign": 1,
+          "expected": "up",
+          "observed": {
+           "move": 0.0,
+           "units": "bp",
+           "swings": 1.02
+          },
+          "verdict": "fits",
+          "verdict_reason": null
+         },
+         {
+          "text": "Long Treasury bond prices fall",
+          "instrument": "TLT",
+          "instrument_name": "iShares 20+ Year Treasury Bond",
+          "kind": "price",
+          "sign": -1,
+          "expected": "down",
+          "observed": {
+           "move": -1.88,
+           "units": "%",
+           "swings": -2.85
+          },
+          "verdict": "fits",
+          "verdict_reason": null
+         },
+         {
+          "text": "The dollar firms",
+          "instrument": "UUP",
+          "instrument_name": "Invesco DB US Dollar Index Bullish",
+          "kind": "price",
+          "sign": 1,
+          "expected": "up",
+          "observed": {
+           "move": -0.11,
+           "units": "%",
+           "swings": -0.48
+          },
+          "verdict": "flat",
+          "verdict_reason": null
+         },
+         {
+          "text": "Gold usually falls as yields rise",
+          "instrument": "GLD",
+          "instrument_name": "SPDR Gold Shares",
+          "kind": "price",
+          "sign": -1,
+          "expected": "down",
+          "observed": {
+           "move": -0.41,
+           "units": "%",
+           "swings": -0.71
+          },
+          "verdict": "fits",
+          "verdict_reason": null
+         },
+         {
+          "text": "Growth stocks, whose value rests on profits far in the future, are often hit harder by higher yields",
+          "instrument": "QQQ",
+          "instrument_name": "Invesco QQQ",
+          "kind": "price",
+          "sign": -1,
+          "expected": "down",
+          "observed": {
+           "move": -0.37,
+           "units": "%",
+           "swings": -0.56
+          },
+          "verdict": "fits",
+          "verdict_reason": null
+         },
+         {
+          "text": "Stocks overall usually fall",
+          "instrument": "SPY",
+          "instrument_name": "SPDR S&P 500 ETF",
+          "kind": "price",
+          "sign": -1,
+          "expected": "down",
+          "observed": {
+           "move": 0.1,
+           "units": "%",
+           "swings": 0.12
+          },
+          "verdict": "flat",
+          "verdict_reason": null
+         }
+        ],
+        "instruments": [
+         "DGS2",
+         "TLT",
+         "UUP",
+         "GLD",
+         "QQQ",
+         "SPY"
+        ]
+       },
+       "guard": null,
+       "shared_with": [],
+       "principles": [
+        {
+         "id": "cpi_hot_2y_up",
+         "version": 1,
+         "statement": "A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day.",
+         "fired": true
+        },
+        {
+         "id": "cpi_hot_spx_down",
+         "version": 1,
+         "statement": "A core CPI print well above its recent trend pushes the S&P 500 down on the day.",
+         "fired": true
+        }
+       ]
+      }
+     ],
+     "more_earnings": 0,
+     "note": null
+    },
+    "surprises": {
+     "version": "surprises/2",
+     "label": "Release surprises against a simple stand-in",
+     "asof": "2024-09-24",
+     "rule": "First print as published on the release day (ALFRED); stand-in: the previous first print for a level, the mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.",
+     "proxy_note": "simple stand-in, not a consensus forecast",
+     "items": [
+      {
+       "event_key": "CPI",
+       "series": "CPIAUCSL",
+       "name": "CPI, m/m",
+       "units": "%",
+       "surprise_units": "% points",
+       "stat": "mom",
+       "proxy_rule": "mean of the last 3 first prints",
+       "observed": "2024-08-24",
+       "released": "2024-09-24",
+       "first_print": 0.2899,
+       "previous": 0.192,
+       "proxy": 0.2236,
+       "surprise": 0.0663,
+       "direction": "above the stand-in",
+       "typical": 0.054,
+       "size": 1.23,
+       "n_history": 35,
+       "previous_now": 0.202,
+       "revision": 0.01,
+       "size_reason": null,
+       "size_reason_key": null
+      },
+      {
+       "event_key": "CPI",
+       "series": "CPILFESL",
+       "name": "Core CPI, m/m",
+       "units": "%",
+       "surprise_units": "% points",
+       "stat": "mom",
+       "proxy_rule": "mean of the last 3 first prints",
+       "observed": "2024-08-24",
+       "released": "2024-09-24",
+       "first_print": 0.8899,
+       "previous": 0.1824,
+       "proxy": 0.1847,
+       "surprise": 0.7052,
+       "direction": "above the stand-in",
+       "typical": 0.0398,
+       "size": 17.72,
+       "n_history": 35,
+       "previous_now": 0.1923,
+       "revision": 0.0099,
+       "size_reason": null,
+       "size_reason_key": null
+      }
+     ],
+     "missing": [],
+     "note": null
+    },
+    "display": {
+     "version": "display/2",
+     "glance": {
+      "window": {
+       "z": "robust z: the change minus the median, over 1.4826 × the median absolute deviation, of the prior 252 values",
+       "percentile": "percentile of size: the share of up to the prior 2520 changes that were closer to their median than this one, either direction"
+      },
+      "rows": [
+       {
+        "id": "SPY",
+        "name": "S&P 500 (SPY)",
+        "short": "S&P 500",
+        "kind": "fund",
+        "level": 78.5507,
+        "level_units": "price",
+        "change": 0.099,
+        "change_units": "%",
+        "z": 0.132,
+        "percentile": 0.0925,
+        "n_history": 2520,
+        "n_as_extreme": 2287,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "QQQ",
+        "name": "Nasdaq 100 (QQQ)",
+        "short": "Nasdaq 100",
+        "kind": "fund",
+        "level": 235.2032,
+        "level_units": "price",
+        "change": -0.369,
+        "change_units": "%",
+        "z": -0.512,
+        "percentile": 0.444,
+        "n_history": 2520,
+        "n_as_extreme": 1401,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "IWM",
+        "name": "Small caps (IWM)",
+        "short": "Small caps",
+        "kind": "fund",
+        "level": 186.1189,
+        "level_units": "price",
+        "change": 0.192,
+        "change_units": "%",
+        "z": 0.376,
+        "percentile": 0.1603,
+        "n_history": 2520,
+        "n_as_extreme": 2116,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "RSP",
+        "name": "S&P 500 equal weight (RSP)",
+        "short": "Equal weight",
+        "kind": "fund",
+        "level": 201.4931,
+        "level_units": "price",
+        "change": 0.176,
+        "change_units": "%",
+        "z": 0.303,
+        "percentile": 0.1937,
+        "n_history": 2520,
+        "n_as_extreme": 2032,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "DGS2",
+        "name": "2-year Treasury yield",
+        "short": "2-year yield",
+        "kind": "yield",
+        "level": 5.4956,
+        "level_units": "%",
+        "change": 0.01,
+        "change_units": "bp",
+        "z": -1.423,
+        "percentile": 0.0996,
+        "n_history": 2520,
+        "n_as_extreme": 2269,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "DGS10",
+        "name": "10-year Treasury yield",
+        "short": "10-year yield",
+        "kind": "yield",
+        "level": 6.0,
+        "level_units": "%",
+        "change": 0.0,
+        "change_units": "bp",
+        "z": null,
+        "percentile": 0.2361,
+        "n_history": 2520,
+        "n_as_extreme": 2520,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "2s10s",
+        "name": "10-year minus 2-year Treasury yield",
+        "short": "10y minus 2y",
+        "kind": "curve",
+        "level": 0.5044,
+        "level_units": "% points",
+        "change": -0.01,
+        "change_units": "bp",
+        "z": 1.423,
+        "percentile": 0.1119,
+        "n_history": 2520,
+        "n_as_extreme": 2238,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "UUP",
+        "name": "US dollar (UUP)",
+        "short": "Dollar",
+        "kind": "fund",
+        "level": 120.7641,
+        "level_units": "price",
+        "change": -0.114,
+        "change_units": "%",
+        "z": -0.658,
+        "percentile": 0.3861,
+        "n_history": 2520,
+        "n_as_extreme": 1547,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "HYG-IEF",
+        "name": "Credit: high-yield bonds (HYG) minus Treasuries (IEF)",
+        "short": "Credit",
+        "kind": "credit",
+        "level": null,
+        "level_units": null,
+        "change": 0.436,
+        "change_units": "percentage points",
+        "z": 1.338,
+        "percentile": 0.8187,
+        "n_history": 2520,
+        "n_as_extreme": 457,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1,
+        "context": {
+         "series": "BAMLH0A0HYM2",
+         "name": "High-yield spread (option-adjusted)",
+         "units": "% points",
+         "level": 3.7079,
+         "observed": "2024-09-24",
+         "stale": false
+        }
+       },
+       {
+        "id": "USO",
+        "name": "Oil (USO)",
+        "short": "Oil",
+        "kind": "fund",
+        "level": 160.8098,
+        "level_units": "price",
+        "change": -0.891,
+        "change_units": "%",
+        "z": -0.53,
+        "percentile": 0.5016,
+        "n_history": 2520,
+        "n_as_extreme": 1256,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "GLD",
+        "name": "Gold (GLD)",
+        "short": "Gold",
+        "kind": "fund",
+        "level": 138.1817,
+        "level_units": "price",
+        "change": -0.412,
+        "change_units": "%",
+        "z": -0.686,
+        "percentile": 0.4976,
+        "n_history": 2520,
+        "n_as_extreme": 1266,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "VIX",
+        "name": "VIX (CBOE Volatility Index)",
+        "short": "VIX",
+        "kind": "vix",
+        "level": 27.7843,
+        "level_units": "index points",
+        "change": -2.15,
+        "change_units": "points",
+        "z": -1.929,
+        "percentile": 0.8988,
+        "n_history": 2520,
+        "n_as_extreme": 255,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       }
+      ]
+     },
+     "surprise_history": {
+      "rule": "Each release's first print against the simple stand-in (the previous first print for a level, the mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in the trailing 8 years; no size with fewer than 12 earlier surprises.",
+      "proxy_note": "simple stand-in, not a consensus forecast",
+      "n": 24,
+      "min_earlier": 12,
+      "series": {}
+     },
+     "names": {
+      "2s10s": "10-year minus 2-year Treasury yield",
+      "A191RL1Q225SBEA": "Real GDP, q/q annualised",
+      "BAMLC0A0CM": "Investment-grade spread",
+      "BAMLC0A4CBBB": "BBB spread",
+      "BAMLH0A0HYM2": "High-yield spread",
+      "BTC-USD": "Bitcoin",
+      "CPI": "Consumer Price Index",
+      "CPIAUCSL": "CPI, m/m",
+      "CPILFESL": "Core CPI, m/m",
+      "DFEDTARL": "Fed funds target, lower",
+      "DFEDTARU": "Fed funds target, upper",
+      "DFF": "Effective fed funds",
+      "DGS10": "10-year Treasury yield",
+      "DGS2": "2-year Treasury yield",
+      "DGS3MO": "3-month Treasury",
+      "DIA": "SPDR Dow Jones Industrial Average",
+      "GLD": "Gold (GLD)",
+      "HYG": "iShares High Yield Corporate Bond",
+      "HYG-IEF": "Credit: high-yield bonds (HYG) minus Treasuries (IEF)",
+      "ICSA": "Initial jobless claims",
+      "INDPRO": "Industrial production, m/m",
+      "IWM": "Small caps (IWM)",
+      "NFCI": "Chicago Fed financial conditions",
+      "PAYEMS": "Payrolls, monthly change",
+      "PCEPILFE": "Core PCE prices, m/m",
+      "QQQ": "Nasdaq 100 (QQQ)",
+      "RSAFS": "Retail sales, m/m",
+      "RSP": "S&P 500 equal weight (RSP)",
+      "SOFR": "Secured overnight financing rate",
+      "SOXX": "iShares Semiconductor ETF",
+      "SPY": "S&P 500 (SPY)",
+      "T10Y2Y": "10-year minus 2-year Treasury spread",
+      "T10Y3M": "10-year minus 3-month Treasury spread",
+      "T10YIE": "10-year breakeven inflation",
+      "T5YIE": "5-year breakeven inflation",
+      "T5YIFR": "5-year, 5-year forward inflation",
+      "TLT": "iShares 20+ Year Treasury Bond",
+      "UNRATE": "Unemployment rate",
+      "USO": "Oil (USO)",
+      "UUP": "US dollar (UUP)",
+      "VIX": "VIX (CBOE Volatility Index)",
+      "XLB": "Materials Select Sector",
+      "XLC": "Communication Services Select Sector",
+      "XLE": "Energy Select Sector",
+      "XLF": "Financial Select Sector",
+      "XLI": "Industrial Select Sector",
+      "XLK": "Technology Select Sector",
+      "XLP": "Consumer Staples Select Sector",
+      "XLRE": "Real Estate Select Sector",
+      "XLU": "Utilities Select Sector",
+      "XLV": "Health Care Select Sector",
+      "XLY": "Consumer Discretionary Select Sector"
+     },
+     "unnamed": [
+      "ABBV",
+      "ACN",
+      "AMD",
+      "ARM",
+      "AVGO",
+      "AXP",
+      "CSCO",
+      "CVX",
+      "GE",
+      "GOOGL",
+      "GS",
+      "HD",
+      "INTC",
+      "JNJ",
+      "LIN",
+      "MRVL",
+      "NOW",
+      "ORCL",
+      "PG",
+      "PM",
+      "QCOM",
+      "REAL",
+      "SMCI",
+      "TMO",
+      "TSM",
+      "TXN",
+      "XOM"
+     ]
+    }
+   }
+  },
+  {
+   "case": "release_day_withheld",
+   "date": "2024-09-24",
+   "pack_hash": "sha256:ff66e28e968242fb4e9389f9cbe037c3fc00357b90df770b8245cc2befa62a39",
+   "draft": {
+    "date": "2024-09-24",
+    "headline": "{{fact:pack.verdict}}.",
+    "summary": "{{fact:pack.surprise.CPIAUCSL}}. {{fact:pack.surprise.CPILFESL}}. {{fact:pack.chain.CPI.DGS2}}. {{fact:pack.chain.CPI.GLD}}. {{fact:pack.principle.cpi_hot_2y_up}}: {{fact:pack.principle.cpi_hot_2y_up.met}}. {{fact:pack.principle.cpi_hot_spx_down}}: {{fact:pack.principle.cpi_hot_spx_down.met}}. These moves happened on the same day, and that alone does not show the release caused them.",
+    "explainers": [
+     {
+      "event": "cpi-2024-09-24",
+      "consensus": null,
+      "guidance": null,
+      "fomc_tone": null,
+      "what_happened": "The consumer price index measures the prices households pay for goods and services, and the core measure leaves out food and energy. A report on the release said so {{source:1}}.",
+      "why_it_mattered": "Markets follow it because prices feed into the path of interest rates."
+     }
+    ],
+    "watch_next": "Nothing scheduled stands out.",
+    "day_cause": {
+     "reported": "",
+     "reading": "No research step ran for this brief, which was written from the data alone, so the day's cause was not looked for.",
+     "basis": "unexplained",
+     "cause_type": "none_found",
+     "channel": "",
+     "channel_sourced": false,
+     "via": []
+    },
+    "cards": [],
+    "sources": [],
+    "reason_key": "release_day",
+    "release_day": {
+     "events": [
+      {
+       "event_key": "CPI",
+       "rule": "principle",
+       "principles_fired": [
+        "cpi_hot_2y_up",
+        "cpi_hot_spx_down"
+       ]
+      }
+     ]
+    },
+    "written_by": "model",
+    "version": "brief-draft/5"
+   },
+   "passages": [],
+   "rendered": {
+    "version": "brief-draft/5",
+    "date": "2024-09-24",
+    "pack_hash": "sha256:ff66e28e968242fb4e9389f9cbe037c3fc00357b90df770b8245cc2befa62a39",
+    "written_by": "model",
+    "fallback_reason": null,
+    "headline": [
+     {
+      "text": "0 checks flagged, against about 5 expected by chance",
+      "ref": "{{fact:pack.verdict}}",
+      "facts": [
+       {
+        "path": "pack.chance.flags",
+        "value": 0,
+        "format": "int"
+       },
+       {
+        "path": "pack.chance.expected",
+        "value": 5.190000000000005,
+        "format": "about"
+       }
+      ]
+     },
+     {
+      "text": "."
+     }
+    ],
+    "summary": [
+     {
+      "text": "CPI, m/m was released today; its first print was 0.29% against a stand-in of 0.22%, a surprise of 1.23 typical surprises",
+      "ref": "{{fact:pack.surprise.CPIAUCSL}}",
+      "facts": [
+       {
+        "path": "pack.surprises.items[0].name",
+        "value": "CPI, m/m",
+        "format": "text"
+       },
+       {
+        "path": "pack.surprises.items[0].first_print",
+        "value": 0.2899,
+        "format": "num2"
+       },
+       {
+        "path": "pack.surprises.items[0].size",
+        "value": 1.23,
+        "format": "num2"
+       },
+       {
+        "path": "pack.surprises.items[0].proxy",
+        "value": 0.2236,
+        "format": "num2"
+       }
+      ]
+     },
+     {
+      "text": ". "
+     },
+     {
+      "text": "Core CPI, m/m was released today; its first print was 0.89% against a stand-in of 0.18%, a surprise of 17.72 typical surprises",
+      "ref": "{{fact:pack.surprise.CPILFESL}}",
+      "facts": [
+       {
+        "path": "pack.surprises.items[1].name",
+        "value": "Core CPI, m/m",
+        "format": "text"
+       },
+       {
+        "path": "pack.surprises.items[1].first_print",
+        "value": 0.8899,
+        "format": "num2"
+       },
+       {
+        "path": "pack.surprises.items[1].size",
+        "value": 17.72,
+        "format": "num2"
+       },
+       {
+        "path": "pack.surprises.items[1].proxy",
+        "value": 0.1847,
+        "format": "num2"
+       }
+      ]
+     },
+     {
+      "text": ". "
+     },
+     {
+      "text": "2-year Treasury yield was unchanged from the close before Consumer prices (CPI), August 2024 to the close of the session that traded on it, 1.0 times its usual daily swing",
+      "ref": "{{fact:pack.chain.CPI.DGS2}}",
+      "facts": [
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[1].instrument_name",
+        "value": "2-year Treasury yield",
+        "format": "text"
+       },
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[1].observed.move",
+        "value": 0.0,
+        "format": "num2"
+       },
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[1].observed.units",
+        "value": "bp",
+        "format": "text"
+       },
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[1].observed.swings",
+        "value": 1.02,
+        "format": "num2"
+       },
+       {
+        "path": "pack.event_explainers.items[0].name",
+        "value": "Consumer prices (CPI), August 2024",
+        "format": "text"
+       }
+      ]
+     },
+     {
+      "text": ". "
+     },
+     {
+      "text": "SPDR Gold Shares fell 0.41% from the close before Consumer prices (CPI), August 2024 to the close of the session that traded on it, 0.7 times its usual daily swing",
+      "ref": "{{fact:pack.chain.CPI.GLD}}",
+      "facts": [
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[4].instrument_name",
+        "value": "SPDR Gold Shares",
+        "format": "text"
+       },
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[4].observed.move",
+        "value": -0.41,
+        "format": "num2"
+       },
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[4].observed.units",
+        "value": "%",
+        "format": "text"
+       },
+       {
+        "path": "pack.event_explainers.items[0].chain.steps[4].observed.swings",
+        "value": -0.71,
+        "format": "num2"
+       },
+       {
+        "path": "pack.event_explainers.items[0].name",
+        "value": "Consumer prices (CPI), August 2024",
+        "format": "text"
+       }
+      ]
+     },
+     {
+      "text": ". "
+     },
+     {
+      "text": "The principle “A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day.”",
+      "ref": "{{fact:pack.principle.cpi_hot_2y_up}}",
+      "facts": [
+       {
+        "path": "pack.event_explainers.items[0].principles[0].statement",
+        "value": "A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day.",
+        "format": "text"
+       }
+      ]
+     },
+     {
+      "text": ": "
+     },
+     {
+      "text": "today's Consumer prices (CPI), August 2024 release met this principle's condition",
+      "ref": "{{fact:pack.principle.cpi_hot_2y_up.met}}",
+      "facts": [
+       {
+        "path": "pack.event_explainers.items[0].principles[0].fired",
+        "value": true,
+        "format": "text"
+       },
+       {
+        "path": "pack.event_explainers.items[0].name",
+        "value": "Consumer prices (CPI), August 2024",
+        "format": "text"
+       }
+      ]
+     },
+     {
+      "text": ". "
+     },
+     {
+      "text": "The principle “A core CPI print well above its recent trend pushes the S&P 500 down on the day.”",
+      "ref": "{{fact:pack.principle.cpi_hot_spx_down}}",
+      "facts": [
+       {
+        "path": "pack.event_explainers.items[0].principles[1].statement",
+        "value": "A core CPI print well above its recent trend pushes the S&P 500 down on the day.",
+        "format": "text"
+       }
+      ]
+     },
+     {
+      "text": ": "
+     },
+     {
+      "text": "today's Consumer prices (CPI), August 2024 release met this principle's condition",
+      "ref": "{{fact:pack.principle.cpi_hot_spx_down.met}}",
+      "facts": [
+       {
+        "path": "pack.event_explainers.items[0].principles[1].fired",
+        "value": true,
+        "format": "text"
+       },
+       {
+        "path": "pack.event_explainers.items[0].name",
+        "value": "Consumer prices (CPI), August 2024",
+        "format": "text"
+       }
+      ]
+     },
+     {
+      "text": ". These moves happened on the same day, and that alone does not show the release caused them."
+     }
+    ],
+    "watch_next": [
+     {
+      "text": "Nothing scheduled stands out."
+     }
+    ],
+    "day_cause": {
+     "basis": "unexplained",
+     "basis_text": "No cause found",
+     "cause_type": "none_found",
+     "channel_sourced": false,
+     "via": [],
+     "reported": [],
+     "channel": [],
+     "reading": [
+      {
+       "text": "No research step ran for this brief, which was written from the data alone, so the day's cause was not looked for."
+      }
+     ],
+     "reading_label": "Our reading, not confirmed by a source",
+     "cause_fit": null,
+     "label": "What drove the day"
+    },
+    "cards": [],
+    "sources": [],
+    "problems": [
+     {
+      "where": "explainers.cpi-2024-09-24.what_happened",
+      "ref": "{{source:1}}",
+      "reason": "{{source:1}}: no source 1 (there are 0)"
+     }
+    ],
+    "explainers": [
+     {
+      "event": "cpi-2024-09-24",
+      "consensus": null,
+      "guidance": null,
+      "fomc_tone": null,
+      "what_happened": [
+       {
+        "text": "The consumer price index measures the prices households pay for goods and services, and the core measure leaves out food and energy. A report on the release said so "
+       },
+       {
+        "text": "[?]",
+        "ref": "{{source:1}}",
+        "error": "{{source:1}}: no source 1 (there are 0)"
+       },
+       {
+        "text": "."
+       }
+      ],
+      "why_it_mattered": [
+       {
+        "text": "Markets follow it because prices feed into the path of interest rates."
+       }
+      ]
+     }
+    ]
+   },
+   "text_final": "0 checks flagged, against about 5 expected by chance.\n\nCPI, m/m was released today; its first print was 0.29% against a stand-in of 0.22%, a surprise of 1.23 typical surprises. Core CPI, m/m was released today; its first print was 0.89% against a stand-in of 0.18%, a surprise of 17.72 typical surprises. 2-year Treasury yield was unchanged from the close before Consumer prices (CPI), August 2024 to the close of the session that traded on it, 1.0 times its usual daily swing. SPDR Gold Shares fell 0.41% from the close before Consumer prices (CPI), August 2024 to the close of the session that traded on it, 0.7 times its usual daily swing. The principle “A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day.”: today's Consumer prices (CPI), August 2024 release met this principle's condition. The principle “A core CPI print well above its recent trend pushes the S&P 500 down on the day.”: today's Consumer prices (CPI), August 2024 release met this principle's condition. These moves happened on the same day, and that alone does not show the release caused them.\n\nWhat drove the day: Our reading, not confirmed by a source: No research step ran for this brief, which was written from the data alone, so the day's cause was not looked for.\n[No cause found]\n\nNext: Nothing scheduled stands out.\n",
+   "validator": {
+    "ok": false,
+    "errors": [
+     {
+      "where": "explainers.cpi-2024-09-24.what_happened",
+      "rule": "render",
+      "detail": "{{source:1}}: no source 1 (there are 0) ({{source:1}})"
+     },
+     {
+      "where": "draft",
+      "rule": "release_day",
+      "detail": "the release-day brief cites no source: there are none"
+     }
+    ],
+    "warnings": [],
+    "sourced": {},
+    "outside_relied": [],
+    "outside_untied": [],
+    "rejected_spans": {
+     "pack_number": 0,
+     "external_figure": 0,
+     "date": 0,
+     "time": 0,
+     "magnitude": 0,
+     "record": 0,
+     "other": 0
+    },
+    "unverified_names": [],
+    "checked": {
+     "fields": 8,
+     "references": 10,
+     "cards": 0
+    }
+   },
+   "data_pack": {
+    "date": "2024-09-24",
+    "chance": {
+     "tests": 519,
+     "flags": 0,
+     "expected": 5.190000000000005,
+     "p_at_least": 1.0,
+     "verdict": "quiet",
+     "headline": "0 flags today, 5 expected by chance",
+     "by_check": {
+      "size": {
+       "tests": 106,
+       "flags": 0,
+       "expected": 1.060000000000001
+      },
+      "volume": {
+       "tests": 101,
+       "flags": 0,
+       "expected": 1.010000000000001
+      },
+      "own_way": {
+       "tests": 87,
+       "flags": 0,
+       "expected": 0.8700000000000008
+      },
+      "broken_pair": {
+       "tests": 9,
+       "flags": 0,
+       "expected": 0.09000000000000008
+      },
+      "under_surface": {
+       "tests": 3,
+       "flags": 0,
+       "expected": 0.030000000000000027
+      },
+      "fear_gauge": {
+       "tests": 1,
+       "flags": 0,
+       "expected": 0.010000000000000009
+      },
+      "streak": {
+       "tests": 212,
+       "flags": 0,
+       "expected": 2.119999999999999
+      }
+     }
+    },
+    "glance": [
+     {
+      "ticker": "SPY",
+      "return": 0.0009897463446626453,
+      "z": 0.1324095857985689,
+      "percentile": 0.09246031746031746,
+      "n_history": 2520,
+      "n_as_extreme": 2287,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "QQQ",
+      "return": -0.003687700534208971,
+      "z": -0.511813655380548,
+      "percentile": 0.444047619047619,
+      "n_history": 2520,
+      "n_as_extreme": 1401,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "IWM",
+      "return": 0.0019230321287468932,
+      "z": 0.3759518916394191,
+      "percentile": 0.16031746031746033,
+      "n_history": 2520,
+      "n_as_extreme": 2116,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "RSP",
+      "return": 0.0017551286986423609,
+      "z": 0.30338587817972595,
+      "percentile": 0.19365079365079366,
+      "n_history": 2520,
+      "n_as_extreme": 2032,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "TLT",
+      "return": -0.018849485563210977,
+      "z": -2.7875900690661797,
+      "percentile": 0.9734126984126984,
+      "n_history": 2520,
+      "n_as_extreme": 67,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "HYG",
+      "return": -0.004504778646035268,
+      "z": -1.935693519964439,
+      "percentile": 0.9400793650793651,
+      "n_history": 2520,
+      "n_as_extreme": 151,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "GLD",
+      "return": -0.0041205091544662675,
+      "z": -0.6862807045384889,
+      "percentile": 0.4976190476190476,
+      "n_history": 2520,
+      "n_as_extreme": 1266,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "USO",
+      "return": -0.008906477075757202,
+      "z": -0.53005788408446,
+      "percentile": 0.5015873015873016,
+      "n_history": 2520,
+      "n_as_extreme": 1256,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "UUP",
+      "return": -0.0011437408154831852,
+      "z": -0.6577729320082384,
+      "percentile": 0.3861111111111111,
+      "n_history": 2520,
+      "n_as_extreme": 1547,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "BTC-USD",
+      "return": -0.023787196978217184,
+      "z": -0.9005376846814406,
+      "percentile": 0.6698412698412698,
+      "n_history": 2520,
+      "n_as_extreme": 832,
+      "history_since": "2015-01-27"
+     },
+     {
+      "ticker": "SOXX",
+      "return": -0.008517241771737294,
+      "z": -0.6892787141414384,
+      "percentile": 0.5646825396825397,
+      "n_history": 2520,
+      "n_as_extreme": 1097,
+      "history_since": "2015-01-27"
+     }
+    ],
+    "macro_glance": {
+     "vix": 27.784286127124606,
+     "vix_change": -2.1507642265554736,
+     "y2": 5.495574272351684,
+     "y2_change_bp": 0.010327213021543713,
+     "y2_as_of": "2024-09-24",
+     "y10": 6.0,
+     "y10_change_bp": 0.0,
+     "y10_as_of": "2024-09-24",
+     "y30": 6.4,
+     "y30_change_bp": 0.0,
+     "y30_as_of": "2024-09-24",
+     "hy_oas_as_of": "2024-09-24",
+     "hy_oas": 3.707875005855033
+    },
+    "benchmark": {
+     "state": "ok",
+     "state_today": "ok",
+     "lines_today": [],
+     "from": "2024-09-18",
+     "to": "2024-09-24",
+     "tolerance": 0.005,
+     "lines": [],
+     "note": null,
+     "comparisons": [
+      {
+       "fund": "SPY",
+       "against": "members",
+       "index": "S&P 500",
+       "state": "ok",
+       "state_today": "ok",
+       "days_compared": 5,
+       "last_compared": "2024-09-24",
+       "gaps": [],
+       "weight_covered": {
+        "2024-09-18": 1.0,
+        "2024-09-19": 1.0,
+        "2024-09-20": 1.0,
+        "2024-09-23": 1.0,
+        "2024-09-24": 1.0
+       }
+      },
+      {
+       "fund": "SPY",
+       "against": "SP500",
+       "index": "S&P 500",
+       "state": "ok",
+       "state_today": "ok",
+       "days_compared": 5,
+       "last_compared": "2024-09-24",
+       "gaps": []
+      },
+      {
+       "fund": "QQQ",
+       "against": "NASDAQ100",
+       "index": "Nasdaq-100",
+       "state": "ok",
+       "state_today": "ok",
+       "days_compared": 5,
+       "last_compared": "2024-09-24",
+       "gaps": []
+      },
+      {
+       "fund": "DIA",
+       "against": "DJIA",
+       "index": "Dow Jones Industrial Average",
+       "state": "ok",
+       "state_today": "ok",
+       "days_compared": 5,
+       "last_compared": "2024-09-24",
+       "gaps": []
+      }
+     ]
+    },
+    "news": {
+     "check": "did_not_run",
+     "topics": 5,
+     "with_data_today": 0,
+     "missing_today": [
+      "inflation",
+      "federal_reserve",
+      "trade_policy",
+      "oil_price",
+      "debt_ceiling"
+     ],
+     "not_covered": [
+      "recession",
+      "export_controls",
+      "taiwan",
+      "ai_spending",
+      "bank_stress"
+     ],
+     "note": "The news-spike check did not run today: no news-coverage data came back for any of the 5 topics. No news flag today does not mean news was quiet. recession, export controls, Taiwan, AI spending and bank stress are not measured at all (no news theme of their own), so no flag there means nothing.",
+     "citation": {
+      "text": "The GDELT Project",
+      "url": "https://www.gdeltproject.org/"
+     },
+     "provisional": null
+    },
+    "cards": [],
+    "cause_candidates": {
+     "label": "Same-day candidate, not confirmed",
+     "rule": "Listed by coincidence in time and industry, not as explanations. Order: events on the card's own names; then events on same-industry S&P 500 members, rarest move first; then same-industry members among the day's rarest movers; then the day's scheduled releases. Only events after the prior close and before today's close are listed. At most 3 per card; `more` counts the rest.",
+     "cap": 3
+    },
+    "sector_table": [
+     {
+      "sector": "Energy",
+      "ticker": "XLE",
+      "return": 0.01785270534451877,
+      "vs_spy": 0.016862958999856126,
+      "z": 2.368353544381324,
+      "percentile": 0.9095238095238095,
+      "n_history": 2520,
+      "n_as_extreme": 228,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Health Care",
+      "ticker": "XLV",
+      "return": 0.005179602695830621,
+      "vs_spy": 0.004189856351167975,
+      "z": 0.6330353516637413,
+      "percentile": 0.5059523809523809,
+      "n_history": 2520,
+      "n_as_extreme": 1245,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Financials",
+      "ticker": "XLF",
+      "return": 0.004416828254009575,
+      "vs_spy": 0.0034270819093469296,
+      "z": 0.5015404788299405,
+      "percentile": 0.3753968253968254,
+      "n_history": 2520,
+      "n_as_extreme": 1574,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Consumer Discretionary",
+      "ticker": "XLY",
+      "return": 0.003535336043810844,
+      "vs_spy": 0.0025455896991481985,
+      "z": 0.4836994746572186,
+      "percentile": 0.33174603174603173,
+      "n_history": 2520,
+      "n_as_extreme": 1684,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Real Estate",
+      "ticker": "XLRE",
+      "return": 0.003479973001184744,
+      "vs_spy": 0.0024902266565220987,
+      "z": 0.532289167126377,
+      "percentile": 0.348015873015873,
+      "n_history": 2520,
+      "n_as_extreme": 1643,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Materials",
+      "ticker": "XLB",
+      "return": 0.0032790903745754107,
+      "vs_spy": 0.0022893440299127654,
+      "z": 0.42300023810259524,
+      "percentile": 0.30674603174603177,
+      "n_history": 2520,
+      "n_as_extreme": 1747,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Consumer Staples",
+      "ticker": "XLP",
+      "return": 0.002685117076729915,
+      "vs_spy": 0.0016953707320672695,
+      "z": 0.3028165488915179,
+      "percentile": 0.21746031746031746,
+      "n_history": 2520,
+      "n_as_extreme": 1972,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Industrials",
+      "ticker": "XLI",
+      "return": -0.000525227253306837,
+      "vs_spy": -0.0015149735979694823,
+      "z": -0.04967353570316048,
+      "percentile": 0.10396825396825397,
+      "n_history": 2520,
+      "n_as_extreme": 2258,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Communication Services",
+      "ticker": "XLC",
+      "return": -0.0018789959046131566,
+      "vs_spy": -0.002868742249275802,
+      "z": -0.3151945779962341,
+      "percentile": 0.23293650793650794,
+      "n_history": 2520,
+      "n_as_extreme": 1933,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Information Technology",
+      "ticker": "XLK",
+      "return": -0.003859442433816418,
+      "vs_spy": -0.004849188778479063,
+      "z": -0.41240231915025755,
+      "percentile": 0.4507936507936508,
+      "n_history": 2520,
+      "n_as_extreme": 1384,
+      "history_since": "2015-01-27"
+     },
+     {
+      "sector": "Utilities",
+      "ticker": "XLU",
+      "return": -0.004842108448684712,
+      "vs_spy": -0.0058318547933473575,
+      "z": -0.7038987418331418,
+      "percentile": 0.4634920634920635,
+      "n_history": 2520,
+      "n_as_extreme": 1352,
+      "history_since": "2015-01-27"
+     }
+    ],
+    "index_drivers": [
+     {
+      "ticker": "PG",
+      "weight": 0.1046195567950561,
+      "return": 0.009675777417190057,
+      "contribution": 0.0010122755450340363,
+      "sector": "Consumer Staples"
+     },
+     {
+      "ticker": "AXP",
+      "weight": 0.04636756172087341,
+      "return": 0.017155609017113882,
+      "contribution": 0.0007954637599602004,
+      "sector": "Financials"
+     },
+     {
+      "ticker": "ACN",
+      "weight": 0.03412025325121105,
+      "return": -0.016204842099884487,
+      "contribution": -0.0005529133163439453,
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "NOW",
+      "weight": 0.056475955148161054,
+      "return": -0.0091441646014504,
+      "contribution": -0.0005164254298989148,
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "XOM",
+      "weight": 0.03409922898464255,
+      "return": 0.013760680880852139,
+      "contribution": 0.0004692286083407698,
+      "sector": "Energy"
+     },
+     {
+      "ticker": "INTC",
+      "weight": 0.030440667761759806,
+      "return": 0.014234724325608683,
+      "contribution": 0.0004333145138760943,
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "TSM",
+      "weight": 0.050674647968268274,
+      "return": -0.008273566267352761,
+      "contribution": -0.0004192600580402405,
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "GOOGL",
+      "weight": 0.11143401079700338,
+      "return": -0.003211611587705443,
+      "contribution": -0.0003578827603401495,
+      "sector": "Communication Services"
+     },
+     {
+      "ticker": "PM",
+      "weight": 0.019594877873899092,
+      "return": -0.016467997773065846,
+      "contribution": -0.00032268840519086747,
+      "sector": "Consumer Staples"
+     },
+     {
+      "ticker": "GS",
+      "weight": 0.013588994438521485,
+      "return": 0.02298217106242806,
+      "contribution": 0.0003123045947524843,
+      "sector": "Financials"
+     }
+    ],
+    "movers_by_rarity": [
+     {
+      "ticker": "HD",
+      "return": 0.038458070516961484,
+      "z": 2.468190444512911,
+      "percentile": 0.9583333333333334,
+      "n_history": 2520,
+      "n_as_extreme": 105,
+      "history_since": "2015-01-27",
+      "sector": "Consumer Discretionary"
+     },
+     {
+      "ticker": "TXN",
+      "return": -0.032478816691911994,
+      "z": -2.488216612167338,
+      "percentile": 0.9408730158730159,
+      "n_history": 2520,
+      "n_as_extreme": 149,
+      "history_since": "2015-01-27",
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "CVX",
+      "return": 0.03364360707001679,
+      "z": 2.9045873423722735,
+      "percentile": 0.9349206349206349,
+      "n_history": 2520,
+      "n_as_extreme": 164,
+      "history_since": "2015-01-27",
+      "sector": "Energy"
+     },
+     {
+      "ticker": "GS",
+      "return": 0.02298217106242806,
+      "z": 1.2730788339558239,
+      "percentile": 0.8265873015873015,
+      "n_history": 2520,
+      "n_as_extreme": 437,
+      "history_since": "2015-01-27",
+      "sector": "Financials"
+     },
+     {
+      "ticker": "CSCO",
+      "return": -0.0200755084321248,
+      "z": -1.4982970719619984,
+      "percentile": 0.7976190476190477,
+      "n_history": 2520,
+      "n_as_extreme": 510,
+      "history_since": "2015-01-27",
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "MRVL",
+      "return": -0.018765146776658526,
+      "z": -1.1830162090002694,
+      "percentile": 0.7849206349206349,
+      "n_history": 2520,
+      "n_as_extreme": 542,
+      "history_since": "2015-01-27",
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "AXP",
+      "return": 0.017155609017113882,
+      "z": 1.1588460683005322,
+      "percentile": 0.7753968253968254,
+      "n_history": 2520,
+      "n_as_extreme": 566,
+      "history_since": "2015-01-27",
+      "sector": "Financials"
+     },
+     {
+      "ticker": "QCOM",
+      "return": -0.01774754168519832,
+      "z": -0.8612605405471578,
+      "percentile": 0.7714285714285715,
+      "n_history": 2520,
+      "n_as_extreme": 576,
+      "history_since": "2015-01-27",
+      "sector": "Information Technology"
+     },
+     {
+      "ticker": "TMO",
+      "return": -0.017300710375674933,
+      "z": -1.1646387311387523,
+      "percentile": 0.7599206349206349,
+      "n_history": 2520,
+      "n_as_extreme": 605,
+      "history_since": "2015-01-27",
+      "sector": "Health Care"
+     },
+     {
+      "ticker": "ABBV",
+      "return": 0.018608051955983473,
+      "z": 1.2007140581318954,
+      "percentile": 0.7523809523809524,
+      "n_history": 2520,
+      "n_as_extreme": 624,
+      "history_since": "2015-01-27",
+      "sector": "Health Care"
+     }
+    ],
+    "comovement": {
+     "tickers": [
+      "NVDA",
+      "AMD",
+      "AVGO",
+      "TSM",
+      "ASML",
+      "MU",
+      "INTC",
+      "QCOM",
+      "AMAT",
+      "LRCX",
+      "KLAC",
+      "MRVL",
+      "ARM",
+      "TXN",
+      "SMCI",
+      "MSFT",
+      "GOOGL",
+      "META",
+      "AMZN",
+      "AAPL",
+      "ORCL",
+      "PLTR",
+      "SOXX",
+      "SMH",
+      "XLK",
+      "IGV",
+      "AVAV",
+      "REAL",
+      "IONQ",
+      "KTOS",
+      "SPY",
+      "QQQ",
+      "IWM",
+      "TLT",
+      "HYG",
+      "GLD",
+      "USO",
+      "UUP",
+      "BTC-USD"
+     ],
+     "packs_60d": [
+      [
+       "AAPL",
+       "AMAT",
+       "AMD",
+       "ARM",
+       "ASML",
+       "AVGO",
+       "IGV",
+       "INTC",
+       "IONQ",
+       "IWM",
+       "KLAC",
+       "MRVL",
+       "MSFT",
+       "MU",
+       "NVDA",
+       "ORCL",
+       "PLTR",
+       "QCOM",
+       "QQQ",
+       "SMCI",
+       "SMH",
+       "SOXX",
+       "SPY",
+       "TSM",
+       "TXN",
+       "XLK"
+      ],
+      [
+       "AMZN",
+       "KTOS"
+      ],
+      [
+       "HYG",
+       "TLT"
+      ]
+     ],
+     "changes_week": [
+      {
+       "a": "INTC",
+       "b": "TLT",
+       "corr_now": 0.14077259903540815,
+       "corr_before": 0.3567241397565824,
+       "change": -0.21595154072117426
+      },
+      {
+       "a": "AMD",
+       "b": "AMZN",
+       "corr_now": 0.45643910721714215,
+       "corr_before": 0.25622356665931184,
+       "change": 0.2002155405578303
+      },
+      {
+       "a": "NVDA",
+       "b": "AMZN",
+       "corr_now": 0.3891982359512316,
+       "corr_before": 0.19689938428609918,
+       "change": 0.19229885166513241
+      },
+      {
+       "a": "AMZN",
+       "b": "AAPL",
+       "corr_now": 0.3454502741215913,
+       "corr_before": 0.15372487020882428,
+       "change": 0.19172540391276702
+      },
+      {
+       "a": "TSM",
+       "b": "AMZN",
+       "corr_now": 0.4727080451829821,
+       "corr_before": 0.28695835333836,
+       "change": 0.1857496918446221
+      }
+     ],
+     "lead_lag_250d": [],
+     "beta_to_spy_60d": {
+      "NVDA": 1.298,
+      "AMD": 1.298,
+      "AVGO": 1.251,
+      "TSM": 1.188,
+      "ASML": 1.238,
+      "MU": 1.339,
+      "INTC": 1.264,
+      "QCOM": 1.146,
+      "AMAT": 1.083,
+      "LRCX": 1.123,
+      "KLAC": 1.28,
+      "MRVL": 1.388,
+      "ARM": 1.235,
+      "TXN": 1.151,
+      "SMCI": 1.119,
+      "MSFT": 0.793,
+      "GOOGL": 0.718,
+      "META": 0.651,
+      "AMZN": 0.651,
+      "AAPL": 0.893,
+      "ORCL": 1.117,
+      "PLTR": 1.296,
+      "SOXX": 1.19,
+      "SMH": 1.19,
+      "XLK": 0.851,
+      "IGV": 0.926,
+      "AVAV": 0.435,
+      "REAL": 0.937,
+      "IONQ": 0.872,
+      "KTOS": 0.695,
+      "QQQ": 0.872,
+      "IWM": 0.826,
+      "TLT": 0.03,
+      "HYG": 0.181,
+      "GLD": 0.144,
+      "USO": -0.075,
+      "UUP": -0.012,
+      "BTC-USD": 1.123
+     },
+     "beta_to_soxx_60d": {
+      "NVDA": 1.063,
+      "AMD": 1.024,
+      "AVGO": 1.008,
+      "TSM": 1.002,
+      "ASML": 1.045,
+      "MU": 1.042,
+      "INTC": 1.025,
+      "QCOM": 0.98,
+      "AMAT": 0.95,
+      "LRCX": 1.003,
+      "KLAC": 1.059,
+      "MRVL": 1.116,
+      "ARM": 1.006,
+      "TXN": 0.955,
+      "SMCI": 0.922
+     }
+    },
+    "events_today": [
+     {
+      "event_key": "CPI",
+      "name": "Consumer price index",
+      "date": "2024-09-24T00:00:00",
+      "time_et": "08:30"
+     }
+    ],
+    "events_next": [],
+    "events_prior": [],
+    "session": {
+     "open": "2024-09-24T09:30:00-04:00",
+     "close": "2024-09-24T16:00:00-04:00",
+     "half_day": false,
+     "zone": "America/New_York",
+     "prior_date": "2024-09-23",
+     "prior_close": "2024-09-23T16:00:00-04:00",
+     "next_date": "2024-09-25",
+     "next_close": "2024-09-25T16:00:00-04:00"
+    },
+    "reactions": [],
+    "features": {
+     "spy_ret_1d": 0.0009897463446626453,
+     "spy_ret_5d": -0.030652910616324136,
+     "spy_ret_20d": 0.0035579539165664364,
+     "spy_dist_200d": -0.053606219099022634,
+     "spy_rvol_20d": 0.1512815524159103,
+     "vix_level": 27.784286127124606,
+     "vix_chg_1d": -0.07455943281803501,
+     "y10_chg_1d_bp": 0.0,
+     "y10_chg_20d_bp": 0.0,
+     "curve_2s10s": 0.5044257276483162,
+     "curve_chg_20d_bp": -0.2289501309608255,
+     "hy_oas": 3.707875005855033,
+     "hy_oas_chg_20d_bp": -0.25483780987598514,
+     "dollar_ret_20d": -0.010967289323286944,
+     "oil_ret_20d": 0.03946729286566142,
+     "gold_ret_20d": -0.025594335081808195,
+     "breadth_1d": 0.4461538461538462,
+     "breadth_10d": 0.476923076923077,
+     "rsp_spy_20d": -0.0018234851603446955,
+     "iwm_spy_20d": -0.004893184892211244,
+     "stock_bond_corr_60d": 0.0269296925347166
+    },
+    "analogs": {
+     "method": "similar conditions",
+     "days": [
+      {
+       "date": "2024-07-24",
+       "distance": 0.6389088420110485,
+       "features_used": 21
+      },
+      {
+       "date": "2024-02-01",
+       "distance": 0.6506707128937885,
+       "features_used": 21
+      },
+      {
+       "date": "2023-08-29",
+       "distance": 0.7868759574029505,
+       "features_used": 21
+      },
+      {
+       "date": "2024-06-13",
+       "distance": 0.7872305892246835,
+       "features_used": 21
+      },
+      {
+       "date": "2024-02-29",
+       "distance": 0.8078283324041747,
+       "features_used": 21
+      },
+      {
+       "date": "2023-12-22",
+       "distance": 0.830762715209457,
+       "features_used": 21
+      },
+      {
+       "date": "2023-02-23",
+       "distance": 0.845788407196406,
+       "features_used": 21
+      },
+      {
+       "date": "2023-07-20",
+       "distance": 0.8518308891606762,
+       "features_used": 21
+      },
+      {
+       "date": "2024-08-23",
+       "distance": 0.8854386899908435,
+       "features_used": 21
+      },
+      {
+       "date": "2024-05-16",
+       "distance": 0.9649358722633284,
+       "features_used": 21
+      },
+      {
+       "date": "2023-04-05",
+       "distance": 0.9803248173543899,
+       "features_used": 21
+      },
+      {
+       "date": "2023-11-03",
+       "distance": 1.022570227588209,
+       "features_used": 21
+      },
+      {
+       "date": "2024-04-11",
+       "distance": 1.046310980234595,
+       "features_used": 21
+      },
+      {
+       "date": "2022-12-20",
+       "distance": 1.0566342358414016,
+       "features_used": 21
+      },
+      {
+       "date": "2023-01-20",
+       "distance": 1.064466502801177,
+       "features_used": 21
+      }
+     ],
+     "outcomes_spy": {
+      "1": {
+       "analogs": {
+        "n": 15,
+        "median": 0.0010836743688313888,
+        "p10": -0.01001800615122328,
+        "p90": 0.009296688080347426,
+        "share_up": 0.5333333333333333
+       },
+       "ordinary": {
+        "n": 3841,
+        "median": 8.658412754880551e-05,
+        "p10": -0.010992574126845955,
+        "p90": 0.010733833897242695,
+        "share_up": 0.5071595938557667
+       }
+      },
+      "5": {
+       "analogs": {
+        "n": 15,
+        "median": 0.001722994409498968,
+        "p10": -0.020669850706535976,
+        "p90": 0.027334749640891238,
+        "share_up": 0.5333333333333333
+       },
+       "ordinary": {
+        "n": 3837,
+        "median": -0.0005050655985208152,
+        "p10": -0.02592327274157866,
+        "p90": 0.026155766149280127,
+        "share_up": 0.4873599166015116
+       }
+      },
+      "20": {
+       "analogs": {
+        "n": 15,
+        "median": -0.0013301981692389608,
+        "p10": -0.02377023210711597,
+        "p90": 0.04178787068789459,
+        "share_up": 0.4666666666666667
+       },
+       "ordinary": {
+        "n": 3822,
+        "median": -0.0014761151186147292,
+        "p10": -0.049838354280995624,
+        "p90": 0.0499626329946247,
+        "share_up": 0.4837781266352695
+       }
+      },
+      "60": {
+       "analogs": {
+        "n": 13,
+        "median": -0.007701258335969463,
+        "p10": -0.050723277477302514,
+        "p90": 0.09688728070054328,
+        "share_up": 0.46153846153846156
+       },
+       "ordinary": {
+        "n": 3782,
+        "median": -0.0040097635739544946,
+        "p10": -0.07813255727267877,
+        "p90": 0.0916527734515624,
+        "share_up": 0.47540983606557374
+       }
+      }
+     }
+    },
+    "edges": [
+     {
+      "ticker": "SOXX",
+      "edge": "52-week low",
+      "close": 124.23189370148171
+     },
+     {
+      "ticker": "AVGO",
+      "edge": "52-week low",
+      "close": 145.6204793869889
+     },
+     {
+      "ticker": "ORCL",
+      "edge": "52-week low",
+      "close": 111.99709796512201
+     },
+     {
+      "ticker": "JNJ",
+      "edge": "52-week low",
+      "close": 20.196344570209444
+     },
+     {
+      "ticker": "AMD",
+      "edge": "52-week low",
+      "close": 145.73702379927866
+     },
+     {
+      "ticker": "GE",
+      "edge": "52-week low",
+      "close": 342.51755000209647
+     },
+     {
+      "ticker": "LIN",
+      "edge": "52-week low",
+      "close": 221.04957498149665
+     },
+     {
+      "ticker": "QCOM",
+      "edge": "52-week low",
+      "close": 58.051052967280455
+     },
+     {
+      "ticker": "TSM",
+      "edge": "52-week low",
+      "close": 102.0694949001294
+     },
+     {
+      "ticker": "MRVL",
+      "edge": "52-week low",
+      "close": 69.2293785413167
+     },
+     {
+      "ticker": "ARM",
+      "edge": "52-week low",
+      "close": 133.03948646503974
+     },
+     {
+      "ticker": "TXN",
+      "edge": "52-week low",
+      "close": 110.97086593291591
+     },
+     {
+      "ticker": "SMCI",
+      "edge": "52-week low",
+      "close": 115.10867182680484
+     },
+     {
+      "ticker": "REAL",
+      "edge": "52-week low",
+      "close": 20.83778761646687
+     }
+    ],
+    "data_quality": [],
+    "completeness": {
+     "complete": null,
+     "reasons": [
+      "not from a daily run"
+     ]
+    },
+    "held_back": {},
+    "conditions": {
+     "version": "conditions/1",
+     "label": "Conditions on the day",
+     "asof": "2024-09-24",
+     "rule": "Revised series as published by the day's close (ALFRED); market series as stored, on or before the day. Not scored and not a forecast.",
+     "units": {
+      "reading": "one line for what the level means, only where it follows by arithmetic or definition (the curve's sign, what the 2-year prices against the policy rate); else null",
+      "change_3m": "change over about 3 months: % for index-like series (kind pct), else in the series' units",
+      "change_12m": "the same over about 12 months",
+      "observed": "the date the value is for",
+      "known_from": "the date that value became known"
+     },
+     "blocks": [
+      {
+       "block": "growth",
+       "label": "Growth",
+       "rows": []
+      },
+      {
+       "block": "inflation",
+       "label": "Inflation",
+       "rows": []
+      },
+      {
+       "block": "policy",
+       "label": "Policy and pricing",
+       "rows": [
+        {
+         "series": "DGS3MO",
+         "block": "policy",
+         "name": "3-month Treasury",
+         "units": "%",
+         "kind": "diff",
+         "freq": "d",
+         "source": "stored",
+         "level": 5.1956,
+         "observed": "2024-09-24",
+         "known_from": "2024-09-24",
+         "change_3m": 0.0088,
+         "change_12m": 0.0615,
+         "reading": null
+        },
+        {
+         "series": "DGS2",
+         "block": "policy",
+         "name": "2-year Treasury",
+         "units": "%",
+         "kind": "diff",
+         "freq": "d",
+         "source": "stored",
+         "level": 5.4956,
+         "observed": "2024-09-24",
+         "known_from": "2024-09-24",
+         "change_3m": 0.0088,
+         "change_12m": 0.0615,
+         "reading": null
+        }
+       ]
+      },
+      {
+       "block": "curve",
+       "label": "Curve",
+       "rows": []
+      },
+      {
+       "block": "credit",
+       "label": "Credit",
+       "rows": [
+        {
+         "series": "BAMLH0A0HYM2",
+         "block": "credit",
+         "name": "High-yield spread",
+         "units": "% points",
+         "kind": "diff",
+         "freq": "d",
+         "source": "stored",
+         "level": 3.7079,
+         "observed": "2024-09-24",
+         "known_from": "2024-09-24",
+         "change_3m": -0.0097,
+         "change_12m": -0.1118,
+         "reading": null
+        }
+       ]
+      }
+     ],
+     "missing": [
+      {
+       "series": "PAYEMS",
+       "name": "Nonfarm payrolls",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "UNRATE",
+       "name": "Unemployment rate",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "ICSA",
+       "name": "Initial jobless claims",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "INDPRO",
+       "name": "Industrial production",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "RSAFS",
+       "name": "Retail sales",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "A191RL1Q225SBEA",
+       "name": "Real GDP, q/q annualised",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "CPIAUCSL",
+       "name": "CPI",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "CPILFESL",
+       "name": "Core CPI",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "PCEPILFE",
+       "name": "Core PCE prices",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "NFCI",
+       "name": "Chicago Fed financial conditions",
+       "reason": "not fetched (stored data only)"
+      },
+      {
+       "series": "T5YIE",
+       "name": "5-year breakeven inflation",
+       "reason": "not stored"
+      },
+      {
+       "series": "T10YIE",
+       "name": "10-year breakeven inflation",
+       "reason": "not stored"
+      },
+      {
+       "series": "T5YIFR",
+       "name": "5-year, 5-year forward inflation",
+       "reason": "not stored"
+      },
+      {
+       "series": "DFEDTARU",
+       "name": "Fed funds target, upper",
+       "reason": "not stored"
+      },
+      {
+       "series": "DFEDTARL",
+       "name": "Fed funds target, lower",
+       "reason": "not stored"
+      },
+      {
+       "series": "DFF",
+       "name": "Effective fed funds",
+       "reason": "not stored"
+      },
+      {
+       "series": "SOFR",
+       "name": "SOFR",
+       "reason": "not stored"
+      },
+      {
+       "series": "T10Y2Y",
+       "name": "10-year minus 2-year",
+       "reason": "not stored"
+      },
+      {
+       "series": "T10Y3M",
+       "name": "10-year minus 3-month",
+       "reason": "not stored"
+      },
+      {
+       "series": "BAMLC0A0CM",
+       "name": "Investment-grade spread",
+       "reason": "not stored"
+      },
+      {
+       "series": "BAMLC0A4CBBB",
+       "name": "BBB spread",
+       "reason": "not stored"
+      }
+     ]
+    },
+    "event_explainers": {
+     "version": "explainers/1",
+     "label": "What happened, and what it usually means",
+     "rule": "Outcome: the first print as published on the release day (ALFRED). Basis: the surprise table's simple stand-in for a macro release (in line within 0.25 typical surprises), Finnhub's EPS estimate for earnings (in line within half a cent). Moves: last close before the event to the first reacting close; flat under 0.5 usual daily swings.",
+     "asof": "2024-09-24",
+     "flat_swings": 0.5,
+     "caveat": "fits or not, this does not show the release caused the move",
+     "guard": {
+      "index": "SPY",
+      "index_swings": 4.0,
+      "surprise_size": 2.0,
+      "stock_net_swings": 2.0
+     },
+     "day_moves": {
+      "label": "The day's moves (every event on the day shares them)",
+      "window": "prior close to today's close",
+      "rows": [
+       {
+        "instrument": "SPY",
+        "instrument_name": "SPDR S&P 500 ETF",
+        "kind": "price",
+        "move": 0.1,
+        "units": "%",
+        "swings": 0.12
+       },
+       {
+        "instrument": "QQQ",
+        "instrument_name": "Invesco QQQ",
+        "kind": "price",
+        "move": -0.37,
+        "units": "%",
+        "swings": -0.56
+       },
+       {
+        "instrument": "IWM",
+        "instrument_name": "iShares Russell 2000",
+        "kind": "price",
+        "move": 0.19,
+        "units": "%",
+        "swings": 0.29
+       },
+       {
+        "instrument": "SOXX",
+        "instrument_name": "iShares Semiconductor ETF",
+        "kind": "price",
+        "move": -0.85,
+        "units": "%",
+        "swings": -0.7
+       },
+       {
+        "instrument": "TLT",
+        "instrument_name": "iShares 20+ Year Treasury Bond",
+        "kind": "price",
+        "move": -1.88,
+        "units": "%",
+        "swings": -2.85
+       },
+       {
+        "instrument": "HYG",
+        "instrument_name": "iShares High Yield Corporate Bond",
+        "kind": "price",
+        "move": -0.45,
+        "units": "%",
+        "swings": -1.97
+       },
+       {
+        "instrument": "UUP",
+        "instrument_name": "Invesco DB US Dollar Index Bullish",
+        "kind": "price",
+        "move": -0.11,
+        "units": "%",
+        "swings": -0.48
+       },
+       {
+        "instrument": "GLD",
+        "instrument_name": "SPDR Gold Shares",
+        "kind": "price",
+        "move": -0.41,
+        "units": "%",
+        "swings": -0.71
+       },
+       {
+        "instrument": "USO",
+        "instrument_name": "United States Oil Fund",
+        "kind": "price",
+        "move": -0.89,
+        "units": "%",
+        "swings": -0.62
+       },
+       {
+        "instrument": "DGS2",
+        "instrument_name": "2-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": 1.02
+       },
+       {
+        "instrument": "DGS10",
+        "instrument_name": "10-year Treasury yield",
+        "kind": "yield",
+        "move": 0.0,
+        "units": "bp",
+        "swings": null
+       }
+      ]
+     },
+     "items": [
+      {
+       "id": "cpi-2024-09-24",
+       "event_key": "CPI",
+       "kind": "release",
+       "date": "2024-09-24",
+       "time_et": "08:30",
+       "when": "8:30 a.m. ET",
+       "timing": "pre",
+       "state": "reacted",
+       "session": "2024-09-24",
+       "window": "close",
+       "status": "pass",
+       "withheld_reason": null,
+       "glossary": {
+        "key": "CPI",
+        "name": "Consumer prices (CPI)",
+        "what": "The monthly change in the prices of a basket of goods and services that urban consumers buy, whose weights are updated every year. \"Core\" leaves out food and energy, whose prices swing the most, to show the underlying trend.",
+        "who": "The Bureau of Labor Statistics (BLS).",
+        "when": "Around the middle of the month at 8:30 a.m. ET, for the month before. Each February, the seasonally adjusted figures for the prior five years are revised.",
+        "why": "The first broad read on inflation each month. The Fed aims for 2% inflation, so a hotter reading can mean rates stay higher for longer.",
+        "watch": [
+         "Core CPI, month on month",
+         "CPI, year on year"
+        ],
+        "usually_small": false
+       },
+       "outcome": {
+        "headline": "CPILFESL",
+        "rows": [
+         {
+          "series": "CPIAUCSL",
+          "name": "CPI, m/m",
+          "units": "%",
+          "stat": "mom",
+          "first_print": 0.2899,
+          "previous": 0.192,
+          "previous_now": 0.202,
+          "revision": 0.01,
+          "observed": "2024-08-24",
+          "released": "2024-09-24",
+          "units_words": "percent change from the month before"
+         },
+         {
+          "series": "CPILFESL",
+          "name": "Core CPI, m/m",
+          "units": "%",
+          "stat": "mom",
+          "first_print": 0.8899,
+          "previous": 0.1824,
+          "previous_now": 0.1923,
+          "revision": 0.0099,
+          "observed": "2024-08-24",
+          "released": "2024-09-24",
+          "units_words": "percent change from the month before"
+         }
+        ],
+        "missing": []
+       },
+       "name": "Consumer prices (CPI), August 2024",
+       "expectations": {
+        "basis": "proxy",
+        "value": 0.1847,
+        "units": "%",
+        "units_words": "percent change from the month before",
+        "proxy_rule": "mean of the last 3 first prints",
+        "note": "simple stand-in, not a consensus forecast",
+        "surprise": 0.7052,
+        "size": 17.72
+       },
+       "direction": {
+        "word": "above",
+        "label": "above the stand-in",
+        "reading": "hotter than the average of the last 3 releases",
+        "threshold": "in line within 0.25 typical surprises (0.01)"
+       },
+       "chain": {
+        "if": "prices rose faster than expected (a hotter reading)",
+        "note": "usually, not always",
+        "caveat": "fits or not, this does not show the release caused the move",
+        "steps": [
+         {
+          "text": "Inflation looks stickier than thought",
+          "instrument": null
+         },
+         {
+          "text": "The market prices fewer rate cuts or more hikes; the 2-year Treasury yield rises",
+          "instrument": "DGS2",
+          "instrument_name": "2-year Treasury yield",
+          "kind": "yield",
+          "sign": 1,
+          "expected": "up",
+          "observed": {
+           "move": 0.0,
+           "units": "bp",
+           "swings": 1.02
+          },
+          "verdict": "fits",
+          "verdict_reason": null
+         },
+         {
+          "text": "Long Treasury bond prices fall",
+          "instrument": "TLT",
+          "instrument_name": "iShares 20+ Year Treasury Bond",
+          "kind": "price",
+          "sign": -1,
+          "expected": "down",
+          "observed": {
+           "move": -1.88,
+           "units": "%",
+           "swings": -2.85
+          },
+          "verdict": "fits",
+          "verdict_reason": null
+         },
+         {
+          "text": "The dollar firms",
+          "instrument": "UUP",
+          "instrument_name": "Invesco DB US Dollar Index Bullish",
+          "kind": "price",
+          "sign": 1,
+          "expected": "up",
+          "observed": {
+           "move": -0.11,
+           "units": "%",
+           "swings": -0.48
+          },
+          "verdict": "flat",
+          "verdict_reason": null
+         },
+         {
+          "text": "Gold usually falls as yields rise",
+          "instrument": "GLD",
+          "instrument_name": "SPDR Gold Shares",
+          "kind": "price",
+          "sign": -1,
+          "expected": "down",
+          "observed": {
+           "move": -0.41,
+           "units": "%",
+           "swings": -0.71
+          },
+          "verdict": "fits",
+          "verdict_reason": null
+         },
+         {
+          "text": "Growth stocks, whose value rests on profits far in the future, are often hit harder by higher yields",
+          "instrument": "QQQ",
+          "instrument_name": "Invesco QQQ",
+          "kind": "price",
+          "sign": -1,
+          "expected": "down",
+          "observed": {
+           "move": -0.37,
+           "units": "%",
+           "swings": -0.56
+          },
+          "verdict": "fits",
+          "verdict_reason": null
+         },
+         {
+          "text": "Stocks overall usually fall",
+          "instrument": "SPY",
+          "instrument_name": "SPDR S&P 500 ETF",
+          "kind": "price",
+          "sign": -1,
+          "expected": "down",
+          "observed": {
+           "move": 0.1,
+           "units": "%",
+           "swings": 0.12
+          },
+          "verdict": "flat",
+          "verdict_reason": null
+         }
+        ],
+        "instruments": [
+         "DGS2",
+         "TLT",
+         "UUP",
+         "GLD",
+         "QQQ",
+         "SPY"
+        ]
+       },
+       "guard": null,
+       "shared_with": [],
+       "principles": [
+        {
+         "id": "cpi_hot_2y_up",
+         "version": 1,
+         "statement": "A core CPI print well above its recent trend lifts the 2-year Treasury yield on the day.",
+         "fired": true
+        },
+        {
+         "id": "cpi_hot_spx_down",
+         "version": 1,
+         "statement": "A core CPI print well above its recent trend pushes the S&P 500 down on the day.",
+         "fired": true
+        }
+       ]
+      }
+     ],
+     "more_earnings": 0,
+     "note": null
+    },
+    "surprises": {
+     "version": "surprises/2",
+     "label": "Release surprises against a simple stand-in",
+     "asof": "2024-09-24",
+     "rule": "First print as published on the release day (ALFRED); stand-in: the previous first print for a level, the mean of the last 3 for a change; size: the surprise over the median absolute surprise of earlier releases.",
+     "proxy_note": "simple stand-in, not a consensus forecast",
+     "items": [
+      {
+       "event_key": "CPI",
+       "series": "CPIAUCSL",
+       "name": "CPI, m/m",
+       "units": "%",
+       "surprise_units": "% points",
+       "stat": "mom",
+       "proxy_rule": "mean of the last 3 first prints",
+       "observed": "2024-08-24",
+       "released": "2024-09-24",
+       "first_print": 0.2899,
+       "previous": 0.192,
+       "proxy": 0.2236,
+       "surprise": 0.0663,
+       "direction": "above the stand-in",
+       "typical": 0.054,
+       "size": 1.23,
+       "n_history": 35,
+       "previous_now": 0.202,
+       "revision": 0.01,
+       "size_reason": null,
+       "size_reason_key": null
+      },
+      {
+       "event_key": "CPI",
+       "series": "CPILFESL",
+       "name": "Core CPI, m/m",
+       "units": "%",
+       "surprise_units": "% points",
+       "stat": "mom",
+       "proxy_rule": "mean of the last 3 first prints",
+       "observed": "2024-08-24",
+       "released": "2024-09-24",
+       "first_print": 0.8899,
+       "previous": 0.1824,
+       "proxy": 0.1847,
+       "surprise": 0.7052,
+       "direction": "above the stand-in",
+       "typical": 0.0398,
+       "size": 17.72,
+       "n_history": 35,
+       "previous_now": 0.1923,
+       "revision": 0.0099,
+       "size_reason": null,
+       "size_reason_key": null
+      }
+     ],
+     "missing": [],
+     "note": null
+    },
+    "display": {
+     "version": "display/2",
+     "glance": {
+      "window": {
+       "z": "robust z: the change minus the median, over 1.4826 × the median absolute deviation, of the prior 252 values",
+       "percentile": "percentile of size: the share of up to the prior 2520 changes that were closer to their median than this one, either direction"
+      },
+      "rows": [
+       {
+        "id": "SPY",
+        "name": "S&P 500 (SPY)",
+        "short": "S&P 500",
+        "kind": "fund",
+        "level": 78.5507,
+        "level_units": "price",
+        "change": 0.099,
+        "change_units": "%",
+        "z": 0.132,
+        "percentile": 0.0925,
+        "n_history": 2520,
+        "n_as_extreme": 2287,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "QQQ",
+        "name": "Nasdaq 100 (QQQ)",
+        "short": "Nasdaq 100",
+        "kind": "fund",
+        "level": 235.2032,
+        "level_units": "price",
+        "change": -0.369,
+        "change_units": "%",
+        "z": -0.512,
+        "percentile": 0.444,
+        "n_history": 2520,
+        "n_as_extreme": 1401,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "IWM",
+        "name": "Small caps (IWM)",
+        "short": "Small caps",
+        "kind": "fund",
+        "level": 186.1189,
+        "level_units": "price",
+        "change": 0.192,
+        "change_units": "%",
+        "z": 0.376,
+        "percentile": 0.1603,
+        "n_history": 2520,
+        "n_as_extreme": 2116,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "RSP",
+        "name": "S&P 500 equal weight (RSP)",
+        "short": "Equal weight",
+        "kind": "fund",
+        "level": 201.4931,
+        "level_units": "price",
+        "change": 0.176,
+        "change_units": "%",
+        "z": 0.303,
+        "percentile": 0.1937,
+        "n_history": 2520,
+        "n_as_extreme": 2032,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "DGS2",
+        "name": "2-year Treasury yield",
+        "short": "2-year yield",
+        "kind": "yield",
+        "level": 5.4956,
+        "level_units": "%",
+        "change": 0.01,
+        "change_units": "bp",
+        "z": -1.423,
+        "percentile": 0.0996,
+        "n_history": 2520,
+        "n_as_extreme": 2269,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "DGS10",
+        "name": "10-year Treasury yield",
+        "short": "10-year yield",
+        "kind": "yield",
+        "level": 6.0,
+        "level_units": "%",
+        "change": 0.0,
+        "change_units": "bp",
+        "z": null,
+        "percentile": 0.2361,
+        "n_history": 2520,
+        "n_as_extreme": 2520,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "2s10s",
+        "name": "10-year minus 2-year Treasury yield",
+        "short": "10y minus 2y",
+        "kind": "curve",
+        "level": 0.5044,
+        "level_units": "% points",
+        "change": -0.01,
+        "change_units": "bp",
+        "z": 1.423,
+        "percentile": 0.1119,
+        "n_history": 2520,
+        "n_as_extreme": 2238,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "UUP",
+        "name": "US dollar (UUP)",
+        "short": "Dollar",
+        "kind": "fund",
+        "level": 120.7641,
+        "level_units": "price",
+        "change": -0.114,
+        "change_units": "%",
+        "z": -0.658,
+        "percentile": 0.3861,
+        "n_history": 2520,
+        "n_as_extreme": 1547,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "HYG-IEF",
+        "name": "Credit: high-yield bonds (HYG) minus Treasuries (IEF)",
+        "short": "Credit",
+        "kind": "credit",
+        "level": null,
+        "level_units": null,
+        "change": 0.436,
+        "change_units": "percentage points",
+        "z": 1.338,
+        "percentile": 0.8187,
+        "n_history": 2520,
+        "n_as_extreme": 457,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1,
+        "context": {
+         "series": "BAMLH0A0HYM2",
+         "name": "High-yield spread (option-adjusted)",
+         "units": "% points",
+         "level": 3.7079,
+         "observed": "2024-09-24",
+         "stale": false
+        }
+       },
+       {
+        "id": "USO",
+        "name": "Oil (USO)",
+        "short": "Oil",
+        "kind": "fund",
+        "level": 160.8098,
+        "level_units": "price",
+        "change": -0.891,
+        "change_units": "%",
+        "z": -0.53,
+        "percentile": 0.5016,
+        "n_history": 2520,
+        "n_as_extreme": 1256,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "GLD",
+        "name": "Gold (GLD)",
+        "short": "Gold",
+        "kind": "fund",
+        "level": 138.1817,
+        "level_units": "price",
+        "change": -0.412,
+        "change_units": "%",
+        "z": -0.686,
+        "percentile": 0.4976,
+        "n_history": 2520,
+        "n_as_extreme": 1266,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       },
+       {
+        "id": "VIX",
+        "name": "VIX (CBOE Volatility Index)",
+        "short": "VIX",
+        "kind": "vix",
+        "level": 27.7843,
+        "level_units": "index points",
+        "change": -2.15,
+        "change_units": "points",
+        "z": -1.929,
+        "percentile": 0.8988,
+        "n_history": 2520,
+        "n_as_extreme": 255,
+        "history_since": "2015-01-27",
+        "observed": "2024-09-24",
+        "stale": false,
+        "spans": 1
+       }
+      ]
+     },
+     "surprise_history": {
+      "rule": "Each release's first print against the simple stand-in (the previous first print for a level, the mean of the last 3 for a change), sized by the median absolute surprise of the releases before it in the trailing 8 years; no size with fewer than 12 earlier surprises.",
+      "proxy_note": "simple stand-in, not a consensus forecast",
+      "n": 24,
+      "min_earlier": 12,
+      "series": {}
+     },
+     "names": {
+      "2s10s": "10-year minus 2-year Treasury yield",
+      "A191RL1Q225SBEA": "Real GDP, q/q annualised",
+      "BAMLC0A0CM": "Investment-grade spread",
+      "BAMLC0A4CBBB": "BBB spread",
+      "BAMLH0A0HYM2": "High-yield spread",
+      "BTC-USD": "Bitcoin",
+      "CPI": "Consumer Price Index",
+      "CPIAUCSL": "CPI, m/m",
+      "CPILFESL": "Core CPI, m/m",
+      "DFEDTARL": "Fed funds target, lower",
+      "DFEDTARU": "Fed funds target, upper",
+      "DFF": "Effective fed funds",
+      "DGS10": "10-year Treasury yield",
+      "DGS2": "2-year Treasury yield",
+      "DGS3MO": "3-month Treasury",
+      "DIA": "SPDR Dow Jones Industrial Average",
+      "GLD": "Gold (GLD)",
+      "HYG": "iShares High Yield Corporate Bond",
+      "HYG-IEF": "Credit: high-yield bonds (HYG) minus Treasuries (IEF)",
+      "ICSA": "Initial jobless claims",
+      "INDPRO": "Industrial production, m/m",
+      "IWM": "Small caps (IWM)",
+      "NFCI": "Chicago Fed financial conditions",
+      "PAYEMS": "Payrolls, monthly change",
+      "PCEPILFE": "Core PCE prices, m/m",
+      "QQQ": "Nasdaq 100 (QQQ)",
+      "RSAFS": "Retail sales, m/m",
+      "RSP": "S&P 500 equal weight (RSP)",
+      "SOFR": "Secured overnight financing rate",
+      "SOXX": "iShares Semiconductor ETF",
+      "SPY": "S&P 500 (SPY)",
+      "T10Y2Y": "10-year minus 2-year Treasury spread",
+      "T10Y3M": "10-year minus 3-month Treasury spread",
+      "T10YIE": "10-year breakeven inflation",
+      "T5YIE": "5-year breakeven inflation",
+      "T5YIFR": "5-year, 5-year forward inflation",
+      "TLT": "iShares 20+ Year Treasury Bond",
+      "UNRATE": "Unemployment rate",
+      "USO": "Oil (USO)",
+      "UUP": "US dollar (UUP)",
+      "VIX": "VIX (CBOE Volatility Index)",
+      "XLB": "Materials Select Sector",
+      "XLC": "Communication Services Select Sector",
+      "XLE": "Energy Select Sector",
+      "XLF": "Financial Select Sector",
+      "XLI": "Industrial Select Sector",
+      "XLK": "Technology Select Sector",
+      "XLP": "Consumer Staples Select Sector",
+      "XLRE": "Real Estate Select Sector",
+      "XLU": "Utilities Select Sector",
+      "XLV": "Health Care Select Sector",
+      "XLY": "Consumer Discretionary Select Sector"
+     },
+     "unnamed": [
+      "ABBV",
+      "ACN",
+      "AMD",
+      "ARM",
+      "AVGO",
+      "AXP",
+      "CSCO",
+      "CVX",
+      "GE",
+      "GOOGL",
+      "GS",
+      "HD",
+      "INTC",
+      "JNJ",
+      "LIN",
+      "MRVL",
+      "NOW",
+      "ORCL",
+      "PG",
+      "PM",
+      "QCOM",
+      "REAL",
+      "SMCI",
+      "TMO",
+      "TSM",
+      "TXN",
+      "XOM"
+     ]
+    }
+   }
+  }
+ ]
+}

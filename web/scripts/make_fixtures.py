@@ -21,6 +21,7 @@ from mca.morning import sample as morning_sample
 from mca.brief.sample_explainers import (
     causes_fixtures,
     events_day_fixture,
+    release_day_fixtures,
     explainers_example,
     v5_fixtures,
 )
@@ -40,6 +41,9 @@ V5_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "rendered-briefs-v5.
 # is rendered over the frozen briefs-no-display.json day, read here, never rewritten.
 CAUSES_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "rendered-briefs-causes.json"
 NO_DISPLAY = Path(__file__).resolve().parents[1] / "fixtures" / "briefs-no-display.json"
+# The release-day brief (plan 5): a model brief with no cards, stamped reason_key release_day, and the same brief
+# withheld by the validator (mca.brief.sample_explainers.release_day_fixtures; the front end, 2026-12-07).
+RELEASE_DAY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "rendered-briefs-release-day.json"
 # The Principles page: library_versions rows and the library_board row for the latest fixture brief's day and
 # pack_hash (analyst/schema/library_and_sectors.md, C.1).
 LIBRARY_OUT = Path(__file__).resolve().parents[1] / "fixtures" / "library.json"
@@ -606,6 +610,7 @@ def main() -> None:
     V5_OUT.write_text(json.dumps(v5_fixtures(), indent=1, ensure_ascii=False) + "\n")
     no_display = json.loads(NO_DISPLAY.read_text())["briefs"][0]["data_pack"]
     CAUSES_OUT.write_text(json.dumps(causes_fixtures(no_display), indent=1, ensure_ascii=False) + "\n")
+    RELEASE_DAY_OUT.write_text(json.dumps(release_day_fixtures(), indent=1, ensure_ascii=False) + "\n")
     LIBRARY_OUT.write_text(json.dumps(library_example(rows[0]), indent=1, ensure_ascii=False, default=str, allow_nan=False) + "\n")
     LIBRARY_NOTES_OUT.write_text(json.dumps(library_example(rows[0], notes=True), indent=1, ensure_ascii=False,
                                             default=str, allow_nan=False) + "\n")

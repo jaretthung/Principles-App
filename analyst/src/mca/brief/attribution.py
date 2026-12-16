@@ -350,7 +350,7 @@ took takes take came comes come went goes go saw sees see gave gives give got ge
 leave ran runs run showed shows show stands stood stand remains remain seems seem looks look means mean points
 suggests reflects explains follows matters trades moves gains drops climbs slips adds stays sent sends cut cuts hit
 hits beat beats misses reports announces sold sells bought buys paid pays won wins lost loses grew grows began
-begins""".split())  # noqa: SIM905 - a word list reads better as text
+begins met meets meet""".split())  # noqa: SIM905 - a word list reads better as text
 
 
 def _has_verb(plain: str) -> bool:

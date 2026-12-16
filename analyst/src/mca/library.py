@@ -357,6 +357,62 @@ def pack_sizes_today(pack: dict, day) -> dict:
     return {it["series"]: it for it in (pack.get("surprises") or {}).get("items") or [] if it.get("released") == d}
 
 
+def fires(spec: dict, readings: list[dict], day) -> bool:
+    """A principle's whole condition met on `day`: every condition's reading (one per condition, in order, each with a
+    `value`) is known and meets its op and value, and `day` is on or after the spec's `start`. The one definition the
+    board (triggered_today, release_links), the pack's release principles and the release-day brief share (the
+    planner, 2026-12-07: never two)."""
+    return (all(r.get("value") is not None and _meets(r["value"], cond["op"], cond["value"])
+                for r, cond in zip(readings, spec["conditions"], strict=True))
+            and (not spec.get("start") or pd.Timestamp(day) >= pd.Timestamp(spec["start"])))
+
+
+def principles_as_of(entries: list[dict], day) -> list[dict]:
+    """The forward principles in force on `day`, one per id, in file order: of the versions added on or before `day`,
+    those with the latest `added`, and of them the lowest version (the one that set that definition: a later version
+    with the same `added` changes only the method, the note or the display, _method_versions_keep_added). A version
+    added after `day`, or a later method version, never changes what a stored day lists (the reviewer, 2026-12-07:
+    otherwise a new or reworded principle would make plan 2 refuse every re-analysis of the days it touches)."""
+    d = pd.Timestamp(day).normalize()
+    best: dict[str, dict] = {}
+    for e in entries:
+        if e.get("kind") != "forward" or pd.Timestamp(e["added"]) > d:
+            continue
+        b = best.get(e["id"])
+        if b is None or (pd.Timestamp(e["added"]), -e["version"]) > (pd.Timestamp(b["added"]), -b["version"]):
+            best[e["id"]] = e
+    order = list(dict.fromkeys(e["id"] for e in entries))
+    return [best[i] for i in order if i in best]
+
+
+def surprise_only(spec: dict) -> bool:
+    """Every condition a surprise: the principles a pack can judge from its own surprise sizes alone."""
+    return bool(spec["conditions"]) and all(c["series"].startswith("surprise:") for c in spec["conditions"])
+
+
+def release_principles(entries: list[dict], section: dict | None, day, event_key: str) -> list[dict]:
+    """The principles a release of `event_key` on `day` tests, for the pack (plan 5; `section` is the pack's surprises
+    section): each principle in force that day (principles_as_of) with a surprise condition in one of the release's
+    series, as {id, version, statement, fired}. `fired` is `fires` on the pack's own sizes (the surprises items released that day, as the board reads them: a
+    series not released that day, or with no size, has no value). The statement is word for word."""
+    sids = {s for s, *_ in surprises.RELEASES.get(event_key, [])}
+    today = pack_sizes_today({"surprises": section or {}}, day)
+    out = []
+    for e in principles_as_of(entries, day):
+        spec = e["test_spec"]
+        if not any(c["series"].partition(":")[2] in sids for c in spec["conditions"]
+                   if c["series"].startswith("surprise:")):
+            continue
+        if not surprise_only(spec):
+            raise LibraryError(f"{e['id']} v{e['version']}: a release principle with a condition that is not a "
+                               "surprise cannot be judged from the pack")
+        readings = [{"value": None if (it := today.get(c["series"].partition(":")[2])) is None or it.get("size") is None
+                     else float(it["size"])} for c in spec["conditions"]]
+        out.append({"id": e["id"], "version": e["version"], "statement": e["statement"],
+                    "fired": fires(spec, readings, day)})
+    return out
+
+
 def size_pairs(today_sizes: dict, first_prints, day) -> list[str]:
     """One line per series released `day`: the pack's size and the stored first prints' (surprises.sizes), so the
     gap between the two can be measured over the nights (the planner, 2026-12-03)."""
@@ -901,9 +957,7 @@ def _forward_board(e: dict, p: Panel, reg: pd.DataFrame, first_prints, labels, l
     today = [_today_condition(c, cond, last, first_prints, today_sizes, calendar) for cond in spec["conditions"]]
     # Today's firing is judged on today's readings (a surprise sized as the pack sized it, the planner, 2026-12-03);
     # the case lists above stay on the stored first prints.
-    fired_today = (all(r["value"] is not None and _meets(r["value"], cond["op"], cond["value"])
-                       for r, cond in zip(today, spec["conditions"]))
-                   and (not spec.get("start") or last >= pd.Timestamp(spec["start"])))
+    fired_today = fires(spec, today, last)
     if fired_today and any(cond["series"] == VIX_CHANGE for cond in spec["conditions"]):
         # Fired on a VIX change that covers more than one session (a VIX close missing in between): that reading
         # carries the glance VIX row's spans keys, for the page only (the board is never in a request; the planner,

@@ -120,6 +120,8 @@ def estimate(request: dict, model: str, batch: bool = False) -> dict:
                 "per_year": 0.0, "share_of_cap": 0.0}
         return {"date": request["date"], "model": model, "batch": batch, "cards": 0, "max_uses": 0,
                 "sizes_chars": {}, "low": zero, "high": zero}
+    if request.get("release_day"):
+        return _estimate_release_day(request, model, batch)
     sz = request["sizes"]
     n_cards = len(request["schema_pinned"]["properties"]["cards"]["items"]["properties"]["id"].get("enum", []))
     n_ex = len(request.get("explainers") or [])
@@ -174,6 +176,35 @@ def estimate(request: dict, model: str, batch: bool = False) -> dict:
     return {"date": request["date"], "model": model, "batch": batch, "cards": n_cards, "explainers": n_ex,
             "max_uses": max_uses,
             "sizes_chars": {s: sz[s]["total"] for s in sz}, **out}
+
+
+def _estimate_release_day(request: dict, model: str, batch: bool) -> dict:
+    """The release-day brief (plan 5): one write call, no research, no search, no verifier. Its output is the headline,
+    summary and watch_next (write_output_fixed), each triggering release's explainer (write_output_per_explainer)
+    and thinking; a rewrite after the validator reads the cached prefix."""
+    A = ASSUMPTIONS
+    sz = request["sizes"]["write"]
+    n_ex = len(request.get("explainers") or [])
+    p = {k: v * (BATCH if batch else 1) for k, v in PRICES[model].items()}
+    out = {}
+    for case in ("low", "high"):
+        cpt = A["chars_per_token"][case]
+        write_in, prefix = sz["total"] / cpt, sz["cached"] / cpt
+        write_out = (A["write_output_fixed"][case] + n_ex * A["write_output_per_explainer"][case]
+                     + A["write_thinking"][case])
+        k = A["write_attempts"][case]
+        usd = {"input": (write_in - prefix) * k * p["input"] / 1e6,
+               "cache": (prefix * CACHE_WRITE * p["input"] + prefix * (k - 1) * p["cache_read"]) / 1e6,
+               "output": write_out * k * p["output"] / 1e6, "web_search": 0.0}
+        usd["total"] = sum(usd.values())
+        out[case] = {"tokens_in": round(write_in * k), "tokens_out": round(write_out * k), "searches": 0,
+                     "usd": {k2: round(v, 4) for k2, v in usd.items()},
+                     "per_month": round(usd["total"] * TRADING_DAYS["month"], 2),
+                     "per_year": round(usd["total"] * TRADING_DAYS["year"], 2),
+                     "share_of_cap": round(usd["total"] / DAILY_CAP_USD, 3)}
+    return {"date": request["date"], "model": model, "batch": batch, "cards": 0,
+            "explainers": n_ex, "max_uses": 0, "release_day": True,
+            "sizes_chars": {"write": sz["total"]}, **out}
 
 
 def plan(request: dict, model: str, month_to_date_usd: float, batch: bool = False, day_spent_usd: float = 0.0) -> dict:

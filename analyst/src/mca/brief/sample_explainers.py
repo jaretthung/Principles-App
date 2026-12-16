@@ -409,3 +409,101 @@ def causes_fixtures(no_display: dict, packs=None) -> dict:
                     "in the web tests. A cause sits only in sentences with no {{fact}} (attribution rule 1), so the "
                     "page can hide whole fields. Nothing here describes real markets.",
             "briefs": [row, nd_row, code_row]}
+
+
+def release_day_pack() -> dict:
+    """A synthetic quiet day with no cards (no_cards_pack's day) on which core CPI prints hot: the real pipeline
+    (run_day, surprises.build on ALFRED-style vintages, rebuild_explainers), with the library's principles read as if
+    added before the synthetic panel's days (the panel ends in 2025; library.toml's entries were added in 2026-12)."""
+    import datetime as dt
+
+    import numpy as np
+    import pandas as pd
+
+    from .. import library, pipeline, surprises
+    from ..pipeline import attach_timing, run_day
+    from ..stats import timing
+    from ..synthetic import intraday_sessions, make_panel
+
+    panel, plants = make_panel()
+    day = plants.quiet[1]
+    res = run_day(panel, day)
+    if res.cards:
+        raise ValueError(f"{day.date()} has cards: release_day_pack needs a day without")
+    res.events_today = [*res.events_today, {"event_key": "CPI", "name": "Consumer price index", "date": day,
+                                            "time_et": "08:30"}]
+
+    def vintages(seed, start, last):
+        f, _ = _series(np.random.default_rng(seed), 40, start, 0.25, 0.06, last, "mom")
+        rel = [day - pd.DateOffset(months=39 - k) for k in range(40)]
+        return _alfred(f, [round(x * 1.0001, 3) for x in f], rel)
+
+    rows = {"CPILFESL": vintages(3, 310.0, 0.9), "CPIAUCSL": vintages(4, 300.0, 0.3)}
+    res.surprises = surprises.build(day, res.events_today, lambda sid, _d: rows[sid], log_fn=lambda _m: None)
+    pipeline.rebuild_explainers(res, panel)
+    early = [{**e, "added": dt.date(2011, 1, 3)} for e in library.load()]
+    pipeline.add_release_principles(res.event_explainers, res.surprises, day, entries=early)
+    attach_timing(res, panel, intraday_sessions(panel, day, timing.tickers_needed(res.cards), 0.45, ()))
+    return res.data_pack()
+
+
+def release_day_draft(pack: dict) -> dict:
+    """The release-day brief over `pack` as the nightly writer stores it (written in code, no model is called): the
+    reply's fields (each number a fact, each principle by its fact, the same-day caveat, a words-only explainer), made
+    into the stored draft by release_day.draft."""
+    from . import facts, release_day, writer
+
+    events = release_day.release_day_trigger(pack)
+    have = {f.name for f in facts.available(pack)}
+    lines = []
+    for ev in events:
+        ex = next(x for _, x in facts.release_items(pack) if x["event_key"] == ev["event_key"])
+        sids = [it["series"] for _, it in facts.released_today(pack) if it["event_key"] == ev["event_key"]]
+        lines += [f"{{{{fact:pack.surprise.{sid}}}}}." for sid in sids]
+        lines += [f"{{{{fact:{n}}}}}." for n in sorted(have) if n.startswith(f"pack.chain.{ev['event_key']}.")][:2]
+        lines += [f"{{{{fact:pack.principle.{p['id']}}}}}: {{{{fact:pack.principle.{p['id']}.met}}}}."
+                  for p in ex.get("principles") or []]
+        if not ev["principles_fired"]:
+            lines.append("The release met no principle's condition.")
+    lines.append("These moves happened on the same day, and that alone does not show the release caused them.")
+    reply = {"date": pack["date"], "headline": "{{fact:pack.verdict}}.", "summary": " ".join(lines),
+             "explainers": [{"event": eid, "consensus": None, "guidance": None, "fomc_tone": None,
+                             "what_happened": "The consumer price index measures the prices households pay for goods "
+                                              "and services, and the core measure leaves out food and energy.",
+                             "why_it_mattered": "Markets follow it because prices feed into the path of interest "
+                                                "rates."} for eid in writer.release_explainer_ids(pack, events)],
+             "watch_next": "{{fact:pack.next}}." if "pack.next" in have else "Nothing scheduled stands out."}
+    return {**release_day.draft(reply, events), "written_by": "model", "version": writer.VERSION_EXPLAINERS}
+
+
+def release_day_fixtures(pack: dict | None = None) -> dict:
+    """web/fixtures/rendered-briefs-release-day.json (plan 5; the front end, 2026-12-07): case `release_day`, the
+    release-day brief as the nightly writer stores it (brief-draft/5, written_by model, cards [] and sources [],
+    reason_key and release_day stamped by code, the triggering release's explainer); case `release_day_withheld`, the
+    same brief with its explainer citing a source ([1]) while sources is []: the validator refuses it (ok false)."""
+    import copy
+
+    from .render import pack_hash, render
+    from .validate import validate
+
+    pack = pack or release_day_pack()
+    h = pack_hash(pack)
+    rows = []
+    for case in ("release_day", "release_day_withheld"):
+        d = release_day_draft(pack)
+        if case == "release_day_withheld":
+            d = copy.deepcopy(d)
+            d["explainers"][0]["what_happened"] += " A report on the release said so {{source:1}}."
+        r = render(d, pack, pack_hash=h)
+        rows.append({"case": case, "date": pack["date"], "pack_hash": h, "draft": d, "passages": [],
+                     "rendered": r.to_dict(), "text_final": r.text(), "validator": validate(d, pack, r),
+                     "data_pack": pack})
+    return {"synthetic": True,
+            "note": "Synthetic: a quiet day with no card (2024-09-24's synthetic market) on which core CPI prints hot, "
+                    "built by the real pipeline from made-up ALFRED-style vintages; the library's principles read as "
+                    "if added before the synthetic panel. Case release_day: the release-day brief (plan 5) as the "
+                    "nightly writer stores it, written in code (no model is called): brief-draft/5, written_by model, "
+                    "cards [] and sources [], reason_key release_day and the release_day block code stamps, and the "
+                    "CPI explainer's words. Case release_day_withheld: the same brief with its explainer citing a "
+                    "source [1] while sources is []: the validator refuses it. Nothing here describes real markets.",
+            "briefs": rows}

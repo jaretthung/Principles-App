@@ -75,6 +75,7 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "CAUSES_OUT", tmp_path / "rendered-briefs-causes.json")
     monkeypatch.setattr(mod, "MORNING_OUT", tmp_path / "morning-briefs.json")
     monkeypatch.setattr(mod, "REBASED_OUT", tmp_path / "briefs-reactions-rebased-synthetic.json")
+    monkeypatch.setattr(mod, "RELEASE_DAY_OUT", tmp_path / "rendered-briefs-release-day.json")
     # An input, read only: a copy, so the guard below holds for every path into web/fixtures.
     (tmp_path / "briefs-no-display.json").write_text((FIXTURE.parent / "briefs-no-display.json").read_text())
     monkeypatch.setattr(mod, "NO_DISPLAY", tmp_path / "briefs-no-display.json")
@@ -123,6 +124,8 @@ def test_web_fixtures_are_current(tmp_path, monkeypatch):
     _check_events_library(json.loads((FIXTURE.parent / "events-day-library-synthetic.json").read_text()),
                           json.loads((tmp_path / "events-day-library-synthetic.json").read_text()),
                           json.loads((FIXTURE.parent / "events-day-synthetic.json").read_text()))
+    _check_release_day(json.loads((FIXTURE.parent / "rendered-briefs-release-day.json").read_text()),
+                       json.loads((tmp_path / "rendered-briefs-release-day.json").read_text()))
     _check_causes(json.loads((FIXTURE.parent / "rendered-briefs-causes.json").read_text()),
                   json.loads((tmp_path / "rendered-briefs-causes.json").read_text()),
                   json.loads((FIXTURE.parent / "briefs-no-display.json").read_text()))
@@ -553,6 +556,28 @@ def _check_events_library_sides(b, sb, sizes):
 
 def _cites(segs) -> bool:
     return isinstance(segs, list) and any(s.get("format") == "source" for s in segs)
+
+
+def _check_release_day(committed, fresh):
+    """web/fixtures/rendered-briefs-release-day.json (plan 5; the front end, 2026-12-07): current; case release_day is a
+    model brief with no cards and no sources, stamped by code, with the triggering release's explainer, and passes
+    validate; case release_day_withheld is the same brief with a cited [1] while sources is [], and fails it."""
+    rows = {r["case"]: r for r in committed["briefs"]}
+    assert committed["synthetic"] is True and list(rows) == ["release_day", "release_day_withheld"]
+    for r in committed["briefs"]:
+        assert HASH.match(r["pack_hash"]) and r["rendered"]["pack_hash"] == r["pack_hash"], r["case"]
+        d, ren = r["draft"], r["rendered"]
+        assert (ren["written_by"], ren["version"], ren["cards"], ren["sources"]) == ("model", "brief-draft/5", [], [])
+        assert d["reason_key"] == "release_day" and d["release_day"]["events"], r["case"]
+        assert not r["data_pack"]["cards"] and ren["headline"] and ren["day_cause"]
+        assert [e["event"] for e in ren["explainers"]] and all(e["what_happened"] for e in ren["explainers"])
+    ok, withheld = rows["release_day"], rows["release_day_withheld"]
+    assert ok["validator"]["ok"] and ok["rendered"]["problems"] == []
+    assert not withheld["validator"]["ok"] and any(e["rule"] == "release_day" for e in withheld["validator"]["errors"])
+    _mask_hashes(committed)
+    _mask_hashes(fresh)
+    diffs = same_up_to_float_noise(committed, fresh)
+    assert not diffs, f"web/fixtures/rendered-briefs-release-day.json is stale; run web/scripts/make_fixtures.py: {diffs[:10]}"
 
 
 def _check_causes(committed, fresh, no_display):
