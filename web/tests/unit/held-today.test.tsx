@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import dev from "@/fixtures/event-explainers.json";
 import v5 from "@/fixtures/rendered-briefs-v5.json";
 import briefs from "@/fixtures/briefs.json";
+import reacted from "@/fixtures/briefs-reactions-rebased-synthetic.json";
 import type { Card, DataPack, EventExplainer, EventExplainers } from "@/lib/types";
 import { checkWritten, type WrittenRow } from "@/lib/written";
 import {
@@ -435,5 +436,19 @@ describe("held today: the day's moves", () => {
     const html = band(sec, ["TLT"]);
     const label = tlt.instrument_name && tlt.instrument_name !== "TLT" ? `${tlt.instrument_name} (TLT)` : "TLT";
     expect(text(html.match(/<p class="quiet-line" data-testid="day-moves-held">(.*?)<\/p>/)![1]!)).toBe(`Not shown: USO and ${label}. Their prices are held back until confirmed.`);
+  });
+});
+
+describe("held today: events and reactions", () => {
+  it("a held stock's reaction row says its price is held back, in place of its moves", () => {
+    const b = (reacted as unknown as { briefs: { date: string; data_pack: DataPack }[] }).briefs.find((x) => (x.data_pack.reactions ?? []).length > 0)!;
+    const ticker = b.data_pack.reactions![0]!.ticker;
+    const events = (p: DataPack) => renderToStaticMarkup(<>{referenceSections(p, b.date).find((s) => s.id === "events")!.body}</>);
+    const before = events(b.data_pack);
+    expect(before).not.toContain("reaction-held");
+    const html = events({ ...b.data_pack, data_quality: [{ ticker, return: null, reason: "no close today" }] });
+    const row = html.match(new RegExp(`<tr[^>]*><th scope="row">${ticker}</th>[\\s\\S]*?</tr>`))![0];
+    expect(row).toContain('<td colSpan="3" data-testid="reaction-held">Price held back until confirmed</td>');
+    expect(row).not.toMatch(/%/);
   });
 });
