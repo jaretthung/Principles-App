@@ -232,6 +232,19 @@ export function guarded(steps: ChainStep[], guard: EventExplainer["guard"]): Cha
     : s));
 }
 
+/** A move today, as a number: without one a step has nothing to be judged against. */
+const hasMove = (s: ChainStep) => typeof s.observed?.move === "number" && Number.isFinite(s.observed.move);
+
+/**
+ * A step with no move today is never judged, whatever it is read against (the pack's basis, a consensus, the Fed's
+ * tone): code guarantees it too, and this is the page's own backstop. Such a step reads plainly "not judged".
+ */
+export function unobserved(steps: ChainStep[]): ChainStep[] {
+  return steps.map((s) => (s.instrument && JUDGED.includes(s.verdict ?? "") && !hasMove(s)
+    ? { ...s, verdict: "not_judged", verdict_reason: null }
+    : s));
+}
+
 export function readEvent(
   e: EventExplainer, section: Pick<EventExplainers, "flat_swings">,
   written?: { explainer?: WrittenExplainer; refused?: string[] },
@@ -261,7 +274,7 @@ export function readEvent(
     }
   }
   return {
-    basis, direction, steps: guarded(steps, guard), guard, flatSwings, consensus,
+    basis, direction, steps: unobserved(guarded(steps, guard)), guard, flatSwings, consensus,
     guidance: code?.guidance ?? null,
     tone: code?.fomc_tone ?? null,
     refused: written?.refused ?? [],

@@ -2,7 +2,11 @@ import { withoutPopovers } from "./text";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import dev from "@/fixtures/event-explainers.json";
-import type { ChainStep, EventExplainer, EventExplainers } from "@/lib/types";
+import v5 from "@/fixtures/rendered-briefs-v5.json";
+import type { Card, ChainStep, DataPack, EventExplainer, EventExplainers } from "@/lib/types";
+import { checkWritten, type WrittenRow } from "@/lib/written";
+import { explainersOf, readEvent } from "@/lib/events";
+import { cardId } from "@/lib/describe";
 import { EventsBand } from "@/components/EventsBand";
 import { EventDetail } from "@/components/EventDetail";
 
@@ -94,4 +98,54 @@ describe("held back: a step whose price is held back", () => {
     expect(s).not.toContain("moved");
     expect(html).not.toContain('data-verdict="fits"');
   });
+});
+
+// The analyst's brief-draft/5 fixture: CPI read against a validated consensus, the FOMC against the Fed's tone.
+type Row = WrittenRow & { case: string; data_pack: DataPack };
+const ordinary = (): Row => structuredClone((v5 as unknown as { briefs: Row[] }).briefs.find((r) => r.case === "ordinary")!);
+function readV5(row: Row, id: string) {
+  const sec = explainersOf(row.data_pack)!;
+  const ids = sec.items.filter((e) => e.status === "pass").map((e) => e.id);
+  const w = checkWritten(row, row.date, row.data_pack.cards.map((c: Card) => cardId(c)), row.pack_hash, ids);
+  if (w.state !== "shown") throw new Error("the fixture's brief is not shown");
+  const e = sec.items.find((x) => x.id.startsWith(id))!;
+  const reading = readEvent(e, sec, { explainer: w.byEvent.get(e.id), refused: w.refused.get(e.id) });
+  return { e, sec, reading, html: renderToStaticMarkup(<EventDetail e={e} section={sec} reading={reading} sources={w.brief.sources} />) };
+}
+const JUDGED = ["fits", "against", "flat"];
+
+describe("held back: a step with no move today is never judged", () => {
+  it("read against the pack's stand-in: a judged verdict with no move reads plainly not judged", () => {
+    for (const observed of [null, undefined, { move: null, units: "%", swings: null }]) {
+      const cpi = item("cpi");
+      Object.assign(step(cpi, "TLT"), { observed, verdict: "fits", verdict_reason: null });
+      const r = readEvent(cpi, section);
+      expect(r.steps.find((s) => s.instrument === "TLT")!.verdict, JSON.stringify(observed)).toBe("not_judged");
+      const tlt = steps(render(cpi)).find((s) => s.startsWith("Long Treasury bond prices fall"))!;
+      expect(tlt, JSON.stringify(observed)).toMatch(/: not judged \.$/);
+      expect(tlt).not.toContain("read against");
+    }
+  });
+
+  for (const [id, basis] of [["cpi", "consensus"], ["fomc", "tone"]] as const) {
+    it(`read against ${basis === "tone" ? "the Fed's tone" : "a validated consensus"}: code's judged verdict is not shown on a step with no move`, () => {
+      // As the fixture is: the basis is code's, and some step is judged with a move.
+      const before = readV5(ordinary(), id);
+      expect(before.reading.basis).toBe(basis);
+      const judged = before.reading.steps.find((s) => s.instrument && JUDGED.includes(s.verdict ?? ""))!;
+      expect(judged).toBeTruthy();
+      // The pack's move for that instrument is missing; code's verdict for it still says judged.
+      const row = ordinary();
+      const e = explainersOf(row.data_pack)!.items.find((x) => x.id.startsWith(id))!;
+      e.chain!.steps.find((s) => s.instrument === judged.instrument)!.observed = null;
+      const after = readV5(row, id);
+      expect(after.reading.basis).toBe(basis);
+      expect(after.reading.steps.find((s) => s.instrument === judged.instrument)!.verdict).toBe("not_judged");
+      const words = steps(after.html).find((s) => s.includes(`No move for ${judged.instrument_name ?? judged.instrument}:`))!;
+      expect(words).toMatch(/: not judged \.$/);
+      // Every other step keeps code's verdict.
+      const others = (r: typeof before.reading) => r.steps.filter((s) => s.instrument !== judged.instrument).map((s) => s.verdict);
+      expect(others(after.reading)).toEqual(others(before.reading));
+    });
+  }
 });
