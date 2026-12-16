@@ -515,6 +515,8 @@ export interface ChainStep {
   observed?: ExplainerMove | null;
   verdict?: "fits" | "against" | "flat" | "not_judged" | string;
   verdict_reason?: string | null;
+  /** True: the instrument's price today is held back until confirmed; the step shows no move and is not judged. */
+  held_back?: boolean;
 }
 
 export interface ExplainerChain {

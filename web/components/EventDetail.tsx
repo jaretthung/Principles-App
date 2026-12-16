@@ -109,20 +109,31 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
               )}
               <ol className="event-steps">
                 {r.steps.map((s, i) => (
-                  <li key={i} data-testid="event-step" data-verdict={s.instrument ? s.verdict : undefined}>
+                  <li key={i} data-testid="event-step" data-verdict={s.instrument ? (s.held_back === true ? "not_judged" : s.verdict) : undefined}>
                     <span className="event-step__text">{s.text}</span>
                     {s.instrument && (
                       <span className="event-step__today">
                         {usuallyText(s.expected) && <>{usuallyText(s.expected)} </>}
-                        {s.observed ? (
+                        {/* A price held back is not "no move": it moved, and is not shown until confirmed. Keyed on the
+                            flag only, never on the step's reason. */}
+                        {s.held_back === true ? (
                           <>
-                            {s.instrument_name ?? s.instrument} moved <span className="num">{moveText(s.observed)}</span>
-                            {swingsText(s.observed) && <> (<span className="num">{swingsText(s.observed)}</span>)</>}: {" "}
+                            The price of {s.instrument_name && s.instrument_name !== s.instrument ? `${s.instrument_name} (${s.instrument})` : s.instrument} is held back until confirmed, so this step is{" "}
+                            <strong className="event-step__verdict">not judged</strong>.
                           </>
-                        ) : state === "pending" ? <>No move yet: </> : <>No move for {s.instrument_name ?? s.instrument}: </>}
-                        <strong className="event-step__verdict">{verdictText(s.verdict, s.verdict_reason, r.flatSwings)}</strong>
-                        {/* What the verdict is read against, with every judged verdict. */}
-                        {tag && JUDGED.includes(s.verdict ?? "") && <span className="event-step__basis" data-testid="event-step-basis"> ({tag})</span>}.
+                        ) : (
+                          <>
+                            {s.observed ? (
+                              <>
+                                {s.instrument_name ?? s.instrument} moved <span className="num">{moveText(s.observed)}</span>
+                                {swingsText(s.observed) && <> (<span className="num">{swingsText(s.observed)}</span>)</>}: {" "}
+                              </>
+                            ) : state === "pending" ? <>No move yet: </> : <>No move for {s.instrument_name ?? s.instrument}: </>}
+                            <strong className="event-step__verdict">{verdictText(s.verdict, s.verdict_reason, r.flatSwings)}</strong>
+                            {/* What the verdict is read against, with every judged verdict. */}
+                            {tag && JUDGED.includes(s.verdict ?? "") && <span className="event-step__basis" data-testid="event-step-basis"> ({tag})</span>}.
+                          </>
+                        )}
                       </span>
                     )}
                   </li>
