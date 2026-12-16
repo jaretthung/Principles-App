@@ -64,6 +64,8 @@ jobs:
           MCA_SECOND_PAID: ${{ inputs.task == 'morning' && inputs.send && inputs.second_paid && '1' || '' }}
           # The write task, dry run or send, plans brief-draft/5 as the nightly step would when this is "on".
           MCA_EXPLAINERS: ${{ inputs.task == 'write' && vars.MCA_EXPLAINERS || '' }}
+          # The write task plans the release-day brief as the nightly step would when this is "on".
+          MCA_RELEASE_DAY: ${{ inputs.task == 'write' && vars.MCA_RELEASE_DAY || '' }}
           # The Alpha Vantage key reaches only the earnings backfill.
           ALPHAVANTAGE_API_KEY: ${{ inputs.task == 'earnbackfill' && secrets.ALPHAVANTAGE_API_KEY || '' }}
         run: |

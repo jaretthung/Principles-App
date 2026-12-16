@@ -115,6 +115,9 @@ jobs:
           MCA_WRITER: ${{ vars.MCA_WRITER }}
           # "on": brief-draft/5, the day's event explainers too (nightly.py; off: /4 exactly as before).
           MCA_EXPLAINERS: ${{ vars.MCA_EXPLAINERS }}
+          # "on": a day with no card whose release calls for it gets the release-day brief, written by the model
+          # from the pack alone (brief/release_day.py; it does not need MCA_EXPLAINERS). Off: the template.
+          MCA_RELEASE_DAY: ${{ vars.MCA_RELEASE_DAY }}
           ANTHROPIC_API_KEY: ${{ vars.MCA_WRITER == 'on' && secrets.ANTHROPIC_API_KEY || '' }}
           DAY: ${{ steps.gate.outputs.day }}
         run: .venv/bin/mca write "$DAY" --nightly --reports reports
