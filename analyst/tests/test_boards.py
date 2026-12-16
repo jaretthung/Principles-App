@@ -834,3 +834,45 @@ def test_a_late_schedule_entry_on_a_day_saved_complete_leaves_its_pack_and_board
     assert {p: p.read_bytes() for p in kept} == before
     assert store.stored_pack_hash(day) == h == pack_hash(store.load_pack(day))
     assert files() == kept
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_mca_rebase_write_leaves_every_saved_pack_board_and_first_print_untouched(tmp_path, world, monkeypatch):
+    """mca rebase --write (the planner and the reviewer, 2026-12-16): a name's stored adjusted closes before an
+    action move to the provider's present basis, and nothing else does: D's pack, pack_hash, both boards and the
+    first prints are byte-equal afterwards and no file is added."""
+    from types import SimpleNamespace
+
+    from mca import rebase
+
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    boards.run(s, store, day, log_fn=lambda *_: None)
+    root, lib, d = store.root, store.root / "library", day.isoformat()
+
+    def files():
+        return sorted({*(root / "results").glob("*"), *lib.glob("*")})
+
+    kept = files()
+    assert {p.name for p in kept} >= {f"{d}.json", f"{d}.pack_hash", f"library_board.{d}.json",
+                                      f"industry_board.{d}.json", "first_prints.json"}
+    before = {p: p.read_bytes() for p in kept}
+    h = store.stored_pack_hash(day)
+    meta = store.instruments()
+    t = next(x for x in meta.index if jobs.exchange(x) == "US" and bool(meta.at[x, "in_universe"]))
+    rows = store.price_rows([t], "1990-01-01", d).assign(date=lambda f: pd.to_datetime(f["date"])).sort_values("date")
+    ref = rows["date"].iloc[-10].date()
+    factor = (rows["date"].dt.date <= ref).map({True: 0.99, False: 1.0}).to_numpy()
+    fresh = rows.set_index("date")[["open", "high", "low", "close", "adj_close", "volume"]].astype(float)
+    fresh["adj_close"] = fresh["adj_close"] * factor
+    monkeypatch.setattr(eodhd, "history", lambda *a, **k: fresh)
+    monkeypatch.setattr(eodhd, "bulk_last_day", lambda key, day: pd.DataFrame(
+        {"date": pd.Timestamp(ref), "close": fresh.at[pd.Timestamp(ref), "close"],
+         "adj_close": fresh.at[pd.Timestamp(ref), "adj_close"]}, index=[t]))
+    lines: list[str] = []
+    assert rebase.run(SimpleNamespace(eodhd_key="k"), store, [t], ref, write=True, out=lines.append) == 0
+    assert any(x.startswith("written: ") and x.endswith(" of 1 name in prices_daily; nothing else") for x in lines)
+    after = store.price_rows([t], ref.isoformat(), ref.isoformat())
+    assert float(after["adj_close"].iloc[0]) == pytest.approx(float(fresh.at[pd.Timestamp(ref), "adj_close"]))
+    assert {p: p.read_bytes() for p in kept} == before
+    assert store.stored_pack_hash(day) == h == pack_hash(store.load_pack(day))
+    assert files() == kept

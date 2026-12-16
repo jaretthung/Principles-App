@@ -31,6 +31,11 @@ MAX_DECIMALS = 8        # a value with more decimals than this is treated as car
 # decimals, so a round-looking price cannot widen its own tolerance enough to hide a payout.
 MIN_DECIMALS = 2
 FLOOR = 1e-9            # the tolerance never goes below this, whatever the decimals
+# A step is told from noise only above this, whatever the rounding: the planner's choice of 2026-12-16 with the
+# reviewer, provisional. Measured on the first real run: vendor revisions and mixed decimals at or below 2.0e-5, the
+# smallest real mismatch 1.6e-4 (TSN), the smallest listed step 2.47e-4 (TXT); and a step under 1e-4 moves a stored
+# one-day return by under 0.01 percentage point.
+STEP_FLOOR = 1e-4
 DECADES = tuple(range(8, 1, -1))   # |ratio - 1| is counted in [1e-k, 1e-(k-1)) for k = 8 .. 2: 1e-8 up to 1e-1
 
 
@@ -73,6 +78,12 @@ def tolerance(stored: float, bulk: float, stored_decimals: int, bulk_decimals: i
     rounding."""
     t = 0.5 * 10.0 ** -stored_decimals / abs(float(stored)) + 0.5 * 10.0 ** -bulk_decimals / abs(float(bulk))
     return max(t, FLOOR)
+
+
+def step_tolerance(a: float, b: float) -> float:
+    """The most |a / b - 1| two adjusted closes may differ by and still be one basis: their rounding (each at its
+    own decimals, at least MIN_DECIMALS) or STEP_FLOOR, whichever is larger. mca rebase's check at R uses it."""
+    return max(tolerance(a, b, value_decimals(a, None), value_decimals(b, None)), STEP_FLOOR)
 
 
 def _num(x) -> float | None:

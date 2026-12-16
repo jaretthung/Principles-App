@@ -1,0 +1,184 @@
+"""mca rebase: the one-time repair of a name left on the old basis (rebase.py; the planner and the reviewer,
+2026-12-16)."""
+
+from datetime import date
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+
+from mca import basis, cli, rebase
+from mca.data import eodhd
+from mca.data.http import SourceError
+from mca.store import PRICE_COLS, CacheStore
+
+DAYS = [date(2026, 12, d) for d in (1, 2, 3, 4, 7, 8)]
+R, EX = date(2026, 12, 4), date(2026, 12, 7)
+CLOSES = [100.10, 101.20, 99.80, 100.40, 98.90, 99.50]
+F = 1 - 0.5 / 100.40          # a 0.50 dividend ex 12-07 over the close before it: earlier adjusted closes times F
+
+
+def _adj(on_new_basis_until):
+    """Adjusted closes: before EX times F on dates up to `on_new_basis_until` (the rest raw), from EX on raw."""
+    return [round(c * F, 4) if d < EX and d <= on_new_basis_until else c for d, c in zip(DAYS, CLOSES, strict=True)]
+
+
+NEW = _adj(R)                        # the provider's present basis
+STORED = {
+    "TAIL": _adj(date(2026, 12, 3)),   # JNJ's case: on the new basis except the last row before EX
+    "ALL": list(CLOSES),               # ADI's case: every row before EX still raw
+    "LAG": list(CLOSES),               # as ALL, but the provider's history has not caught up
+    "RAW": list(CLOSES),               # as ALL, but one raw close differs at the provider
+    "SAME": list(NEW),                 # already on the present basis
+}
+
+
+def _fresh(t):
+    adj = list(CLOSES) if t == "LAG" else list(NEW)
+    close = list(CLOSES)
+    if t == "RAW":
+        close[1] = 101.25
+    return pd.DataFrame({"open": close, "high": close, "low": close, "close": close, "adj_close": adj,
+                         "volume": [1000] * len(DAYS)}, index=pd.to_datetime(DAYS))
+
+
+class ReadOnly:
+    allowed = frozenset({"instruments", "price_rows"})
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def __getattr__(self, name):
+        if name not in self.allowed:
+            raise AssertionError(f"a dry run touched store.{name}")
+        return getattr(self._inner, name)
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    store = CacheStore(tmp_path)
+    names = [*STORED, "OTHER"]
+    meta = pd.DataFrame({"name": names, "asset_class": "stock", "in_universe": True}, index=names)
+    meta.loc["EURUSD"] = ["Euro", "fx", False]
+    store.upsert_instruments(meta)
+    rows = [{"ticker": t, "date": pd.Timestamp(d), "open": c, "high": c, "low": c, "close": c, "adj_close": a,
+             "volume": 900, "source": "eodhd"}
+            for t, adj in {**STORED, "OTHER": list(CLOSES)}.items()
+            for d, c, a in zip(DAYS, CLOSES, adj, strict=True)]
+    store.upsert_prices(pd.DataFrame(rows))
+    calls = []
+
+    def bulk_last_day(key, day):
+        calls.append(("bulk", day))
+        names = [*STORED, "OTHER"]
+        i = DAYS.index(day)
+        return pd.DataFrame({"date": pd.Timestamp(day), "close": CLOSES[i], "adj_close": NEW[i]}, index=names)
+
+    def history(symbol, key, start=None, end=None):
+        t = symbol.split(".")[0]
+        calls.append(("history", t, start))
+        if t == "DOWN":
+            raise SourceError("provider down")
+        return _fresh(t)
+
+    monkeypatch.setattr(eodhd, "bulk_last_day", bulk_last_day)
+    monkeypatch.setattr(eodhd, "history", history)
+    files = lambda: {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    return store, calls, files
+
+
+S = SimpleNamespace(eodhd_key="k")
+
+
+def _adj_of(store, t):
+    got = store.price_rows([t], "2026-01-01", "2026-12-31").sort_values("date")
+    return [float(x) for x in got["adj_close"]]
+
+
+def test_a_dry_run_shows_each_names_change_and_refusal_and_writes_nothing(world):
+    store, calls, files = world
+    before = files()
+    lines: list[str] = []
+    names = ["TAIL", "ALL", "LAG", "RAW", "SAME"]
+    assert rebase.run(S, ReadOnly(store), names, R, out=lines.append) == 1     # LAG and RAW refused
+    assert files() == before
+    assert calls[0] == ("bulk", R) and [c[1] for c in calls[1:]] == names
+    assert {c[2] for c in calls[1:]} == {date(rebase.jobs.today_et().year - 30, 1, 1)}   # the nightly depth
+    assert lines[0] == "planned EODHD calls: 6 (1 bulk-file read for R 2026-12-04; 5 per-symbol histories); --max-calls 20"
+    by = {x.split(":")[0]: x for x in lines[1:] if not x.startswith("  ")}
+    assert by["TAIL"].startswith(f"TAIL: 1 row change, {R} to {R}; largest |stored / provider - 1| "
+                                 f"{abs(CLOSES[3] / NEW[3] - 1):.2e} at {R}; at R {R} the provider history "
+                                 f"{NEW[3]:.10g} and the bulk file {NEW[3]:.10g} (|ratio - 1| 0.0e+00, tolerance 1.0e-04)")
+    assert by["ALL"].startswith(f"ALL: 4 rows change, 2026-12-01 to {R};")
+    assert by["LAG"] == (f"LAG: refused: the provider history is not on the bulk file's basis at R {R} ({CLOSES[3]:.10g} "
+                         f"against {NEW[3]:.10g}, |ratio - 1| {abs(CLOSES[3] / NEW[3] - 1):.1e} above 1.0e-04): a "
+                         "re-fetch now would store the old basis again")
+    assert by["RAW"] == ("RAW: refused: 1 raw close differ from the provider's beyond rounding (2026-12-02 stored 101.2, "
+                         "provider 101.25): a data question, not a basis change")
+    assert by["SAME"].startswith("SAME: 0 rows change; at R")
+    # JNJ's case: the return into the stale row and the ex-date's return both change; ADI's: the ex-date's only.
+    i = lines.index(by["TAIL"])
+    assert lines[i + 1].startswith("  one-day returns that change by more than 0.0001: 2026-12-04 ")
+    assert "; 2026-12-07 " in lines[i + 1]
+    j = lines.index(by["ALL"])
+    assert lines[j + 1].startswith("  one-day returns that change by more than 0.0001: 2026-12-07 ")
+    assert ";" not in lines[j + 1]
+    assert lines[-1] == "dry run: nothing was written; --write would change 5 adjusted closes of 2 names (TAIL, ALL)"
+
+
+def test_write_changes_only_the_adjusted_closes_of_the_names_not_refused(world):
+    store, _, _ = world
+    keep = {t: store.price_rows([t], "2026-01-01", "2026-12-31").sort_values("date").reset_index(drop=True)
+            for t in [*STORED, "OTHER"]}
+    lines: list[str] = []
+    assert rebase.run(S, store, ["TAIL", "ALL", "LAG"], R, write=True, out=lines.append) == 1
+    assert "written: 5 adjusted closes of 2 names in prices_daily; nothing else" in lines
+    assert f"  TAIL at R {R}: stored {NEW[3]:.10g}, bulk file {NEW[3]:.10g}" in lines
+    for t in ("TAIL", "ALL"):
+        assert _adj_of(store, t) == pytest.approx(NEW, abs=1e-9)
+        now = store.price_rows([t], "2026-01-01", "2026-12-31").sort_values("date").reset_index(drop=True)
+        other = [c for c in PRICE_COLS if c != "adj_close"]
+        pd.testing.assert_frame_equal(now[other], keep[t][other], check_dtype=False)
+    for t in ("LAG", "RAW", "SAME", "OTHER"):                 # refused, not named, or not asked
+        pd.testing.assert_frame_equal(store.price_rows([t], "2026-01-01", "2026-12-31").sort_values("date")
+                                      .reset_index(drop=True), keep[t], check_dtype=False)
+    again: list[str] = []
+    assert rebase.run(S, store, ["TAIL", "ALL"], R, write=True, out=again.append) == 0
+    assert again[1].startswith("TAIL: 0 rows change;") and again[2].startswith("ALL: 0 rows change;")
+    assert "written: 0 adjusted closes of 0 names in prices_daily; nothing else" in again
+
+
+def test_it_refuses_before_asking_anything(world, capsys):
+    store, calls, files = world
+    before = files()
+    lines: list[str] = []
+    assert rebase.run(S, store, ["TAIL", "EURUSD", "NOPE"], R, write=True, out=lines.append) == 1
+    assert lines[-1] == "::error::rebase refused: not a stored US instrument: EURUSD, NOPE; nothing was asked"
+    assert rebase.run(S, store, ["TAIL", "ALL"], R, write=True, max_calls=2, out=lines.append) == 1
+    assert lines[-1] == "::error::rebase refused: 3 calls planned, more than --max-calls 2; nothing was asked"
+    assert calls == [] and files() == before
+
+
+def test_the_cli_is_a_dry_run_unless_write(world, monkeypatch, capsys):
+    store, _, files = world
+    monkeypatch.setattr(cli, "_store", lambda s: store)
+    before = files()
+    assert cli.main(["rebase", "TAIL,ALL", "--ref", "2026-12-04"]) == 0
+    assert files() == before
+    assert capsys.readouterr().out.splitlines()[-1].startswith("dry run: nothing was written;")
+    assert cli.main(["rebase", "TAIL", "--ref", "2026-12-04", "--write"]) == 0
+    assert _adj_of(store, "TAIL") == pytest.approx(NEW, abs=1e-9)
+
+
+def test_plan_needs_a_row_at_r_on_both_sides():
+    st = pd.DataFrame({"ticker": "A", "date": pd.to_datetime(DAYS), "open": CLOSES, "high": CLOSES, "low": CLOSES,
+                       "close": CLOSES, "adj_close": CLOSES, "volume": 1, "source": "eodhd"})
+    fresh = _fresh("ALL")
+    assert rebase.plan(st, fresh, R, None)["refused"] == (f"no bulk-file row at R {R}: the basis cannot be checked")
+    assert rebase.plan(st, fresh.drop(pd.Timestamp(R)), R, NEW[3])["refused"] == (
+        f"no row in the provider history at R {R}: the basis cannot be checked")
+
+
+def test_the_check_at_r_is_the_larger_of_rounding_and_the_step_floor():
+    assert basis.step_tolerance(100.12, 100.12) == basis.STEP_FLOOR
+    assert basis.step_tolerance(3.02, 3.017312) == pytest.approx(0.005 / 3.02 + 0.0000005 / 3.017312)

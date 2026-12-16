@@ -1407,6 +1407,17 @@ def _miss_window(stale_at: list, on_at: list) -> str:
     return f"between {last} and {later[0]}" if later else f"after {last}"
 
 
+def cmd_rebase(a, s) -> int:
+    """Re-base named instruments' stored adjusted closes on EODHD's present basis (rebase.py): one bulk-file read at
+    --ref R and one per-symbol history per name. A name is refused unless the provider history agrees with the bulk
+    file at R and every shared raw close agrees within rounding. A dry run unless --write, which writes only the
+    adjusted closes of dates already stored; no pack, brief, first print or board."""
+    from . import rebase
+
+    names = list(dict.fromkeys(t.strip() for t in a.names.split(",") if t.strip()))
+    return rebase.run(s, _store(s), names, pd.Timestamp(a.ref).date(), write=a.write, max_calls=a.max_calls)
+
+
 def cmd_basischeck(a, s) -> int:
     """Read-only: is each stored US name's and industry fund's price history on EODHD's present basis (basis.py)?
     One bulk-file read for each --ref date R: the stored adjusted close at R against the provider's present one.
@@ -2095,6 +2106,15 @@ def main(argv: list[str] | None = None) -> int:
     bk.add_argument("--tolerance", type=float, help="provisional: label a name stale when |ratio - 1| is above this, "
                                                     "for every name (default: each name's rounding tolerance)")
     bk.set_defaults(fn=cmd_basischeck)
+
+    rb = sub.add_parser("rebase", help="re-base named instruments' stored adjusted closes on EODHD's present basis "
+                                       "(a dry run unless --write; writes prices_daily adjusted closes only)")
+    rb.add_argument("names", help="comma-separated stored US instruments, e.g. ADI,JNJ")
+    rb.add_argument("--ref", required=True, help="R, YYYY-MM-DD: the trading day the provider history is checked at "
+                                                 "against the bulk file")
+    rb.add_argument("--write", action="store_true", help="write the adjusted closes of the names not refused")
+    rb.add_argument("--max-calls", type=int, default=20, help="refuse, asking nothing, above this many EODHD calls")
+    rb.set_defaults(fn=cmd_rebase)
 
     rt = sub.add_parser("retime", help="time again the saved cards of the last sessions whose 5-minute bars were "
                                        "published after the day was saved (writes brief_retimes; no model call)")
