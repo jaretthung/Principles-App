@@ -168,6 +168,9 @@ const readsOf = (t) => morningReads.get(t) ?? morningReads.set(t, { morning_brie
 const countRead = (t, table) => { readsOf(t)[table] += 1; };
 
 const BOARDS = process.env.MOCK_BOARDS === "1";
+// With MOCK_TUTOR=1 (the stand-in on 54402, for the live tutor server on 3120): the tutor's tables and functions.
+const TUTOR_MODULE = process.env.MOCK_TUTOR === "1" ? await import("./mock-supabase-tutor.mjs") : null;
+const TUTOR = TUTOR_MODULE?.tutorRoute ?? null;
 const fixtureFile = (f) => JSON.parse(readFileSync(new URL(`../../fixtures/${f}`, import.meta.url), "utf8"));
 const libraryFixture = BOARDS ? fixtureFile("library.json") : null;
 const boardTables = BOARDS ? { library_board: libraryFixture.library_board, industry_board: fixtureFile("industries.json").industry_board } : {};
@@ -251,11 +254,25 @@ function summary(b) {
   return { date: b.date, status: b.status, verdict: c.verdict, flags: c.flags, expected: c.expected, tests: c.tests, glance };
 }
 
+// Every request this instance gets for a tutor table or function (chat_*, quiz_*), so a test can count them:
+// GET /mock/tutor-requests lists them as {method, path}; POST /mock/tutor-reset clears the list.
+const tutorRequests = [];
+
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const path = url.pathname;
+  // The boards instance (the live read-count specs) logs each test-control request as it arrives, so a failed run's
+  // log shows which of them reached the stand-in and when. On stderr, which Playwright shows as [WebServer].
+  if (BOARDS && path.startsWith("/mock/")) console.error(`stand-in ${PORT}: ${new Date().toISOString()} ${req.method} ${path}${url.search}`);
 
   if (path === "/health") return send(res, 200, { ok: true });
+  if (req.method === "GET" && path === "/mock/tutor-requests") return send(res, 200, tutorRequests);
+  if (req.method === "POST" && path === "/mock/tutor-reset") {
+    tutorRequests.length = 0;
+    if (!TUTOR) return send(res, 204);
+  }
+  if (/^\/rest\/v1\/(rpc\/)?(chat|quiz)_/.test(path)) tutorRequests.push({ method: req.method, path });
+  if (TUTOR && (await TUTOR(req, res, url, { caller, owner: user, send, body }))) return;
 
   if (req.method === "GET" && path === "/mock/reads") return send(res, 200, allReads.get(bearer(req)) ?? []);
   if (req.method === "POST" && path === "/mock/read-delay") {
@@ -393,6 +410,13 @@ createServer(async (req, res) => {
     let rows = canRead(caller(req)) ? [...briefs] : [];
     if (scenario === "no-strip") {
       rows = rows.map((b) => ({ ...b, data_pack: { ...b.data_pack, display: { ...b.data_pack.display, glance: undefined } } }));
+    }
+    // The tutor stand-in may ask for a day to be served with its sample written brief (its quiz-day seed).
+    if (TUTOR_MODULE) {
+      rows = rows.map((r) => {
+        const w = TUTOR_MODULE.writtenDays.has(r.date) ? written.get(r.date) : null;
+        return w ? { ...r, rendered: w.rendered ?? null, validator: w.validator ?? null } : r;
+      });
     }
     rows = rows.sort((a, b) => b.date.localeCompare(a.date));
     const date = url.searchParams.get("date");

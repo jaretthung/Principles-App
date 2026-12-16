@@ -7,7 +7,8 @@ import "server-only";
  *
  * Reads, live (one round trip each):
  *   newestEdition()      date, status, render of the newest ok row (its edition, or that it can't be shown)
- *   getEdition(date)     date, status, render of that date's ok row
+ *   getEdition(date)     date, status, render of that date's ok row (editionRead: the same, as the page reads it)
+ *   editionForTutor(d)   the same read for the tutor, with the render beside it
  *   olderDate / newerDate  one date each, the next ok row either side
  *   teaser()             date, status, render->>version and render->opener of the newest ok row, once per request
  *
@@ -68,39 +69,58 @@ function logged(row: Row | null | undefined): RowRead {
   if (read.state === "doubted") console.warn(`morning briefing ${read.date} withheld: ${read.why}`);
   return read;
 }
-const edition = (row: Row | null | undefined): Edition | null => {
-  const read = logged(row);
-  return read.state === "ok" ? read.edition : null;
-};
 
 /**
  * The newest ok row: its edition, or that the reader won't show it (a doubted render: /morning says so, never "no
  * briefing yet"), or none at all.
  */
 export async function newestEdition(): Promise<RowRead | NotSetUp> {
+  const row = await okRow(null);
+  return isNotSetUp(row) ? row : logged(row);
+}
+
+/** The newest ok row (date null) or that date's, as stored. */
+async function okRow(date: string | null): Promise<Row | null | NotSetUp> {
   await requireReader();
+  if (date !== null && !ISO_DATE.test(date)) return null;
   if (dataSource() === "supabase") {
-    const { data, error } = await (await db()).from("morning_briefs").select(RENDER_SELECT)
-      .eq("status", "ok").order("date", { ascending: false }).limit(1);
+    const q = (await db()).from("morning_briefs").select(RENDER_SELECT);
+    if (date === null) {
+      const { data, error } = await q.eq("status", "ok").order("date", { ascending: false }).limit(1);
+      if (tableMissing(error)) return NOT_SET_UP;
+      if (error) throw new Error(`Could not load the newest morning briefing: ${error.message}`);
+      return (data as Row[] | null)?.[0] ?? null;
+    }
+    const { data, error } = await q.eq("date", date).eq("status", "ok").maybeSingle();
     if (tableMissing(error)) return NOT_SET_UP;
-    if (error) throw new Error(`Could not load the newest morning briefing: ${error.message}`);
-    return logged((data as Row[] | null)?.[0]);
+    if (error) throw new Error(`Could not load the morning briefing for ${date}: ${error.message}`);
+    return (data as Row | null) ?? null;
   }
-  return logged((await fixtureRows())[0]);
+  const rows = await fixtureRows();
+  return (date === null ? rows[0] : rows.find((r) => r.date === date)) ?? null;
+}
+
+/** One date's ok row, read as the page reads it: its edition, doubted (never shown), or none. */
+export async function editionRead(date: string): Promise<RowRead | NotSetUp> {
+  const row = await okRow(date);
+  return isNotSetUp(row) ? row : logged(row);
+}
+
+/**
+ * For the tutor's get_morning: the read as the page reads it, and the stored render beside it, from which the tool
+ * takes only the agenda's stored expected figures (lib/tutor/day-tools.ts agendaExpected).
+ */
+export async function editionForTutor(date: string | null): Promise<{ read: RowRead | NotSetUp; render: unknown }> {
+  const row = await okRow(date);
+  if (isNotSetUp(row)) return { read: row, render: null };
+  return { read: logged(row), render: row?.render ?? null };
 }
 
 /** One date's briefing, or null when there is none a reader may see. */
 export async function getEdition(date: string): Promise<Edition | null | NotSetUp> {
-  await requireReader();
-  if (!ISO_DATE.test(date)) return null;
-  if (dataSource() === "supabase") {
-    const { data, error } = await (await db()).from("morning_briefs").select(RENDER_SELECT)
-      .eq("date", date).eq("status", "ok").maybeSingle();
-    if (tableMissing(error)) return NOT_SET_UP;
-    if (error) throw new Error(`Could not load the morning briefing for ${date}: ${error.message}`);
-    return edition(data as Row | null);
-  }
-  return edition((await fixtureRows()).find((r) => r.date === date));
+  const read = await editionRead(date);
+  if (isNotSetUp(read)) return read;
+  return read.state === "ok" ? read.edition : null;
 }
 
 /** The date of the next briefing before (`older`) or after `date`, or null (also when the table isn't there). */

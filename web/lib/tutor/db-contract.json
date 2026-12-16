@@ -1,0 +1,58 @@
+{
+  "about": "Every database function the tutor calls, with the argument names it passes, and every table it reads or writes, with the columns it selects, inserts, updates and filters or orders on. tests/unit/tutor-db-contract.test.ts fails if lib/tutor/db.ts, lib/tutor/guard.ts or lib/tutor/supabase-store.ts use one not listed here, or this file lists one they don't use. Build checks this file against pg_proc and pg_attribute. Arguments not listed are omitted by the app and must have defaults. my_access is the existing access function, not one of migration 1700's.",
+  "rpc": {
+    "chat_limits": [],
+    "chat_reserve": ["p_thread", "p_estimate_usd", "p_purpose", "p_item"],
+    "chat_settle": ["p_reservation", "p_opened", "p_cost_usd", "p_model", "p_input_tokens", "p_output_tokens", "p_cache_read_tokens", "p_cache_write_tokens", "p_round"],
+    "chat_append": ["p_thread", "p_role", "p_text", "p_content"],
+    "chat_open_quiz": [],
+    "chat_remember": ["p_kind", "p_text", "p_change_my_mind", "p_check_by", "p_source_message"],
+    "quiz_ask": ["p_subject_kind", "p_subject_key", "p_subject_date", "p_question", "p_title", "p_reasoning_only", "p_facts"],
+    "quiz_answer": ["p_item", "p_answer", "p_confidence"],
+    "quiz_grade": ["p_answer", "p_mechanism", "p_direction", "p_evidence", "p_alternative", "p_calibration", "p_reasons", "p_lesson", "p_lesson_keepable", "p_model"],
+    "chat_keep_lesson": ["p_grade"],
+    "quiz_skip": ["p_item"],
+    "my_access": []
+  },
+  "tables": {
+    "chat_threads": {
+      "select": ["id", "title", "created_at", "archived_at"],
+      "insert": ["title"],
+      "update": ["archived_at"],
+      "filter": ["id", "created_at", "archived_at"]
+    },
+    "chat_messages": {
+      "select": ["id", "thread_id", "seq", "role", "text", "content", "marks", "marked_at", "created_at"],
+      "insert": [],
+      "update": [],
+      "filter": ["thread_id", "seq"]
+    },
+    "chat_memories": {
+      "select": ["id", "kind", "origin", "text", "change_my_mind", "check_by", "status", "created_at", "retired_at"],
+      "insert": [],
+      "update": ["status"],
+      "filter": ["id", "kind", "status", "check_by", "created_at"]
+    },
+    "quiz_items": {
+      "select": ["id", "thread_id", "subject_kind", "subject_key", "subject_date", "question", "facts", "reasoning_only", "asked_at", "skipped_at"],
+      "insert": [],
+      "update": [],
+      "filter": ["thread_id", "subject_kind"]
+    },
+    "quiz_answers": {
+      "select": ["id", "quiz_item_id", "answer", "confidence", "answered_at"],
+      "insert": [],
+      "update": [],
+      "filter": ["quiz_item_id"]
+    },
+    "quiz_grades": {
+      "select": ["id", "answer_id", "mechanism", "direction", "evidence", "alternative", "calibration", "mechanism_reason", "direction_reason", "evidence_reason", "alternative_reason", "calibration_reason", "lesson", "lesson_keepable", "model", "graded_at"],
+      "insert": [],
+      "update": [],
+      "filter": ["answer_id"]
+    }
+  },
+  "raises": [
+    { "code": "23514", "message": "quiz_unfinished", "on": "chat_threads update of archived_at, while the thread's quiz is open or answered but not graded" }
+  ]
+}

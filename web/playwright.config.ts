@@ -28,6 +28,7 @@ import { defineConfig, devices } from "@playwright/test";
 //         names it, in the live projects)
 //   3119  fixtures, the principles page with the build session's notes case (library-notes-synthetic.json): a board
 //         note beside a stored note frozen before its reword, and a board entry with no note
+//   3120  live mode for the tutor, against a stand-in with the chat tables (54402) and the fake Anthropic API (54401)
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -48,8 +49,11 @@ const EVENTS_LINKS_SIDES = 3116;
 const LIVE_BOARDS = 3117;
 const LIVE_GUEST = 3118;
 const LIBRARY_NOTES = 3119;
+const LIVE_TUTOR = 3120;
 const MOCK = 54399;
 const MOCK_BOARDS = 54400;
+const FAKE_ANTHROPIC = 54401;
+const MOCK_TUTOR = 54402;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
 const narrow = { ...devices["Desktop Chrome"], viewport: { width: 320, height: 720 } };
@@ -77,7 +81,9 @@ const webkit = process.env.PLAYWRIGHT_WEBKIT === "1"
       { name: "webkit-320", testMatch: WEBKIT_SPEC, grepInvert: /@cdp/, use: { ...devices["Desktop Safari"], viewport: { width: 320, height: 720 } } },
     ]
   : [];
-const OWN_SERVERS = [BOARD_READS_SPEC, LINK_PENDING_SPEC, READ_ORDER_SPEC, NOTES_SPEC, LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC, INDUSTRIES_V4_SPEC];
+const BUNDLE_SPEC = /bundle-scan\.spec\.ts/;
+const TUTOR_SPEC = /tutor-live\.spec\.ts/;
+const OWN_SERVERS = [TUTOR_SPEC, BUNDLE_SPEC, BOARD_READS_SPEC, LINK_PENDING_SPEC, READ_ORDER_SPEC, NOTES_SPEC, LIVE_SPEC, WITHHELD_SPEC, V5_SPEC, SAMPLES_SPEC, EVENTS_SPEC, LINKS_SPEC, CAUSES_SPEC, INDUSTRIES_V4_SPEC];
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -123,6 +129,11 @@ export default defineConfig({
     { name: "link-pending", testMatch: LINK_PENDING_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
     // The day view's reads, started together (unit 8b): the same reads, in fewer trips.
     { name: "read-order", testMatch: READ_ORDER_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
+    // The browser bundle, read from disk: no page, one run.
+    { name: "bundle-desktop", testMatch: BUNDLE_SPEC, use: desktop },
+    // The tutor against its stand-ins: one shared conversation store, so one project, run in order; the spec sets the
+    // narrow width and the dark scheme itself.
+    { name: "tutor-live", testMatch: TUTOR_SPEC, fullyParallel: false, use: { ...desktop, baseURL: `http://localhost:${LIVE_TUTOR}` } },
     ...webkit,
   ],
   // Started in order: the first builds the app, the others reuse that build.
@@ -177,6 +188,36 @@ export default defineConfig({
         SUPABASE_URL: `http://127.0.0.1:${MOCK}`,
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
         // The stand-in's shared guest account; its password is typed in the test, never set here.
+        GUEST_EMAIL: "guest@example.com",
+      },
+      reuseExistingServer: !process.env.CI,
+    },
+    // The tutor: a stand-in for Supabase with the chat tables and functions, the fake Anthropic API, and the app on
+    // 3120 pointed at both. TUTOR_FAKE_URL is honoured only with VERCEL unset; the key is the fake's, not a real one.
+    {
+      command: "node tests/e2e/mock-supabase.mjs",
+      url: `http://127.0.0.1:${MOCK_TUTOR}/health`,
+      // Google's stand-in returns only to the tutor server, so an invited reader can sign in there.
+      env: { MOCK_SUPABASE_PORT: String(MOCK_TUTOR), MOCK_TUTOR: "1", MOCK_ALLOWED_REDIRECTS: `http://localhost:${LIVE_TUTOR}/auth/callback` },
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `node tests/e2e/mock-anthropic.mjs ${FAKE_ANTHROPIC}`,
+      url: `http://127.0.0.1:${FAKE_ANTHROPIC}/__requests`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `npx next start -p ${LIVE_TUTOR}`,
+      url: `http://localhost:${LIVE_TUTOR}/sign-in`,
+      env: {
+        MCA_DATA_SOURCE: "supabase",
+        SUPABASE_URL: `http://127.0.0.1:${MOCK_TUTOR}`,
+        SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
+        SITE_URL: `http://localhost:${LIVE_TUTOR}`,
+        TUTOR_FAKE_URL: `http://127.0.0.1:${FAKE_ANTHROPIC}`,
+        ANTHROPIC_API_KEY: "fake-key",
+        // The shared guest, so the day page's tutor offer is shown to be the owner's alone (its password is typed in
+        // the test, never set here).
         GUEST_EMAIL: "guest@example.com",
       },
       reuseExistingServer: !process.env.CI,

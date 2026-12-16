@@ -2700,3 +2700,233 @@ html[data-hide-why] .mteaser__opener { display: none; }
   .morning__markets .mstrip__name { padding-top: var(--space-1); }
   .morning__markets .mstrip__rate { display: inline; }
 }
+
+/* ---------- Tutor ---------- */
+/* The conversation is the page; the list of conversations sits beside it on wide screens and after it on narrow
+   ones, matching the reading order. Answers keep the prose measure. */
+.tutor--ready { max-width: var(--frame); }
+.tutor__lede { color: var(--ink-2); max-width: var(--prose); }
+.tutor__layout { display: grid; gap: var(--space-6); margin-top: var(--space-5); }
+@media (min-width: 56rem) {
+  .tutor__layout { grid-template-columns: minmax(0, calc(var(--prose) + 4rem)) 17rem; column-gap: var(--space-7); align-items: start; }
+  .tutor-list { position: sticky; top: var(--space-4); }
+}
+.tutor__main { min-width: 0; max-width: calc(var(--prose) + 4rem); }
+
+.tutor-list__h { font-size: var(--text-label); font-weight: 650; margin: 0 0 var(--space-2); color: var(--ink-2); }
+.tutor-list__new { width: 100%; justify-content: center; }
+.tutor-list__items { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-1); }
+.tutor-list__link {
+  display: grid;
+  gap: 0.1rem;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid transparent;
+  border-radius: 0 6px 6px 0;
+  color: var(--ink);
+  text-decoration: none;
+  min-height: 44px;
+}
+.tutor-list__link:hover { background: var(--surface); }
+.tutor-list__link[aria-current="page"] { border-left-color: var(--accent); background: var(--surface); }
+.tutor-list__link[aria-current="page"] .tutor-list__title { font-weight: 650; }
+.tutor-list__title { overflow-wrap: anywhere; }
+.tutor-list__meta { display: flex; gap: var(--space-2); font-size: var(--step--1); color: var(--ink-2); }
+.tutor-list__archived { border: 1px solid var(--rule-strong); border-radius: 4px; padding: 0 0.35rem; }
+
+/* Messages: the owner's words set against a rule, the tutor's answers on the surface. */
+.tutor-msgs { display: grid; gap: var(--space-4); }
+.tutor-msg { overflow-wrap: anywhere; }
+.tutor-msg__head { display: flex; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-1); }
+.tutor-msg__who { font-weight: 650; font-size: var(--step--1); }
+.tutor-msg__head time { font-size: var(--step--1); color: var(--ink-2); }
+.tutor-msg--you { border-left: 3px solid var(--rule-strong); padding: var(--space-1) 0 var(--space-1) var(--space-4); }
+.tutor-msg--tutor { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: var(--space-3) var(--space-4); }
+.tutor-you__text > p, .tutor-answer > p, .tutor-answer > ul, .tutor-answer > ol { margin: 0; white-space: pre-line; }
+.tutor-you__text > * + *, .tutor-answer > * + * { margin-top: var(--space-3); }
+.tutor-answer ul, .tutor-answer ol { padding-left: 1.25rem; }
+.tutor-wait { color: var(--ink-2); font-size: var(--step--1); }
+
+/* The two passages that are not findings: a general mechanism, and a possibility the app has no data on. */
+.tutor-lead { padding: var(--space-2) var(--space-3); border-radius: 0 6px 6px 0; }
+.tutor-lead > p { margin: 0; }
+.tutor-lead__label { font-size: var(--step--1); font-weight: 650; color: var(--ink-2); margin-bottom: var(--space-1) !important; }
+.tutor-lead--general { border-left: 3px dashed var(--rule-strong); }
+.tutor-lead--possible { border-left: 3px solid var(--notice-rule); background: var(--notice); }
+.tutor-fig--unsourced { text-decoration: underline dotted var(--notice-rule); text-underline-offset: 0.2em; }
+.tutor-fig__note { font-size: var(--step--1); color: var(--ink-2); }
+
+.tutor-saved { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.tutor-saved__item { border-left: 3px solid var(--accent); padding: var(--space-1) var(--space-3); background: var(--surface); }
+.tutor-saved__what { font-weight: 650; }
+.tutor-note, .tutor-closed {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--notice-rule);
+  background: var(--notice);
+}
+
+/* A new conversation: a short invitation and three questions to start from. */
+.tutor-empty > p { max-width: var(--prose); margin: 0; }
+.tutor-empty__label { margin-top: var(--space-4) !important; font-size: var(--step--1); color: var(--ink-2); }
+.tutor-starters { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.tutor-starter {
+  font: inherit;
+  text-align: left;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tutor-starter:hover { border-color: var(--rule-strong); }
+
+.tutor-composer { margin-top: var(--space-5); display: grid; gap: var(--space-2); }
+.tutor-composer__label { font-weight: 650; }
+.tutor-composer textarea {
+  font: inherit;
+  width: 100%;
+  min-height: 6.5rem;
+  resize: vertical;
+  padding: var(--space-2) var(--space-3);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+}
+.tutor-composer__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.tutor-composer__hint { margin: 0; font-size: var(--step--1); color: var(--ink-2); }
+.tutor-composer .button:disabled { opacity: 0.55; cursor: not-allowed; }
+.tutor-about { margin: 0; font-size: var(--step--1); }
+
+/* Quiz me sits under the lede; on the open quiz it isn't shown. */
+.tutor-quiz-start-wrap { margin-top: var(--space-3); }
+.tutor-quiz-start-wrap .tutor-note { margin-top: var(--space-2); max-width: var(--prose); }
+.tutor__head > .tutor-quiz-start { margin-top: var(--space-3); }
+.tutor-quiz-start { min-height: 44px; }
+.tutor-quiz-start:disabled { opacity: 0.55; cursor: progress; }
+
+/* A quiz: the question is the page's one strong element, set larger behind an accent rule, so it reads as the
+   thing being asked rather than as a tutor reply. The form below keeps the composer's look. */
+.tutor-quiz { display: grid; gap: var(--space-3); }
+.tutor-quiz__h { font-size: var(--text-label); font-weight: 650; color: var(--ink-2); margin: 0; }
+.tutor-quiz__about { margin: 0; font-size: var(--step--1); color: var(--ink-2); }
+.tutor-quiz__q {
+  border-left: 3px solid var(--accent);
+  padding: var(--space-1) 0 var(--space-1) var(--space-4);
+  font-size: var(--step-1);
+  line-height: 1.45;
+  max-width: var(--prose);
+  overflow-wrap: anywhere;
+}
+.tutor-quiz__q > p { margin: 0; }
+.tutor-quiz__q > p + p { margin-top: var(--space-2); }
+.tutor-quiz__hint { margin: 0; font-size: var(--step--1); color: var(--ink-2); }
+.tutor-quiz__form { display: grid; gap: var(--space-2); margin-top: var(--space-3); max-width: var(--prose); }
+.tutor-quiz__form .tutor-composer__label + .tutor-composer__hint { margin-top: calc(-1 * var(--space-1)); }
+.tutor-quiz__form textarea,
+.tutor-quiz__confidence {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  padding: var(--space-2) var(--space-3);
+}
+.tutor-quiz__form textarea { width: 100%; min-height: 9rem; resize: vertical; }
+.tutor-quiz__confidence { width: 7rem; min-height: 44px; font-variant-numeric: tabular-nums; }
+.tutor-quiz__form textarea + .tutor-composer__label { margin-top: var(--space-2); }
+.tutor-quiz__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-2); }
+.tutor-quiz__actions .button { min-height: 44px; }
+.tutor-quiz__actions .button:disabled { opacity: 0.55; cursor: not-allowed; }
+.tutor-quiz__answer { border-left: 3px solid var(--rule-strong); padding: var(--space-1) 0 var(--space-1) var(--space-4); overflow-wrap: anywhere; }
+.tutor-quiz__answer > p { margin: 0; white-space: pre-line; }
+.tutor-quiz__answer > * + * { margin-top: var(--space-2); }
+.tutor-quiz__sub { font-size: var(--step--1); font-weight: 650; margin: 0; }
+.tutor-quiz__meta { font-size: var(--step--1); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tutor-quiz .tutor-note { margin-top: 0; }
+.tutor-note--stack > p { margin: 0; max-width: var(--prose); }
+.tutor-note--stack > p + p { margin-top: var(--space-1); }
+/* A note whose way forward is a re-read: the line, then Reload beside it, wrapping under it on a narrow screen. */
+.tutor-note--reload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.tutor-note--reload > p { margin: 0; max-width: var(--prose); flex: 1 1 20rem; }
+.tutor-note__reload { flex: none; }
+.tutor-note__reload:disabled { opacity: 0.55; cursor: progress; }
+/* The graded quiz: each mark on its own row, its word then its stored reason; no total, no tally. The word carries the
+   score; colour only repeats it (accent for the top word, the falling-price ink for the lowest). */
+.tutor-grade { display: grid; gap: var(--space-4); max-width: var(--prose); }
+.tutor-grade__marks { margin: 0; display: grid; }
+.tutor-grade__mark {
+  display: grid;
+  grid-template-columns: minmax(9.5rem, max-content) minmax(0, 1fr);
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.tutor-grade__mark:first-child { border-top: 0; padding-top: 0; }
+.tutor-grade__mark > dt { grid-column: 1; grid-row: 1 / span 3; font-weight: 650; }
+.tutor-grade__mark > dd { grid-column: 2; margin: 0; }
+.tutor-grade__score { font-weight: 650; }
+.tutor-grade__mark[data-score="2"] .tutor-grade__score { color: var(--accent); }
+.tutor-grade__mark[data-score="0"] .tutor-grade__score { color: var(--down); }
+.tutor-grade__said, .tutor-grade__none { font-size: var(--step--1); color: var(--ink-2); }
+.tutor-grade__lesson { border-left: 3px solid var(--accent); padding: var(--space-1) 0 var(--space-1) var(--space-4); display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.tutor-grade__lesson-text { margin: 0; }
+.tutor-grade__lesson .tutor-quiz__meta, .tutor-grade .tutor-quiz__meta { margin: 0; }
+.tutor-grade .tutor-quiz__actions { margin-top: 0; }
+@media (max-width: 34rem) {
+  .tutor-grade__mark { grid-template-columns: minmax(0, 1fr); }
+  .tutor-grade__mark > dt { grid-row: auto; }
+  .tutor-grade__mark > dd { grid-column: 1; }
+}
+
+/* Undo on a save card: a quiet text button after the saved words; "Undone" takes its place and focus. */
+.tutor-saved__item { display: block; }
+.tutor-saved__undo { min-height: 44px; padding-block: 0; margin-left: var(--space-2); vertical-align: baseline; }
+.tutor-saved__undone { margin-left: var(--space-2); font-weight: 650; color: var(--ink-2); }
+.tutor-saved__note { display: block; margin-top: var(--space-1); font-size: var(--step--1); }
+
+/* A one-way change asks first, in place: the consequence in words, then the two choices side by side. */
+.tutor-confirm {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-left: 3px solid var(--notice-rule);
+  background: var(--notice);
+  max-width: var(--prose);
+}
+.tutor-confirm__line { margin: 0; }
+.tutor-confirm__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.tutor-confirm__actions .button:disabled { opacity: 0.55; cursor: progress; }
+.tutor-confirm .tutor-note { margin: 0; }
+.tutor-archive { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--rule); }
+.tutor-archive--held { margin-bottom: 0; }
+/* A graded view that stays kept: the line saying so, then the one thing to do about it. */
+.tutor-view-kept { display: grid; gap: var(--space-3); max-width: var(--prose); }
+.tutor-view-kept > .tutor-quiz__meta { margin: 0; }
+.tutor-view-kept > .tutor-quiz__actions { margin-top: 0; }
+.tutor-list__memory { margin: var(--space-4) 0 0; font-size: var(--step--1); }
+
+/* What the tutor remembers: one group per kind, each memory a short entry with its dates and Retire. */
+.tutor-memory { max-width: calc(var(--prose) + 4rem); }
+.tutor-memory__back { margin: 0 0 var(--space-3); font-size: var(--step--1); }
+.tutor-memory__group { margin-top: var(--space-6); }
+.tutor-memory__group > h2 { margin: 0; font-size: var(--text-title); }
+.tutor-memory__about { margin: var(--space-1) 0 0; font-size: var(--step--1); color: var(--ink-2); }
+.tutor-mem__list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-4); }
+.tutor-mem { border-left: 3px solid var(--accent); padding: var(--space-1) 0 var(--space-1) var(--space-4); display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.tutor-mem > .button, .tutor-mem > .tutor-confirm { justify-self: start; }
+.tutor-mem__text { margin: 0; white-space: pre-line; }
+.tutor-mem__meta { margin: 0; font-size: var(--step--1); color: var(--ink-2); }
+
+/* The tutor on a day page, for the owner: the quiz before the story, the ask link after it. */
+.day-quiz { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-4) 0; }
+.day-quiz .tutor-quiz-start-wrap { margin-top: 0; }
+.day-quiz__hint { margin: 0; font-size: var(--step--1); color: var(--ink-2); max-width: 52ch; }
+p.day-quiz { font-size: var(--step--1); color: var(--ink-2); max-width: var(--prose); }
+.day-ask { margin: var(--space-5) 0; }
+.day-ask .button { display: inline-flex; align-items: center; text-decoration: none; }

@@ -3,7 +3,9 @@ import type { Metadata, Viewport } from "next";
 import { sourceSans3 } from "./fonts";
 import Link from "next/link";
 import { LinkPending } from "@/components/LinkPending";
-import { CallsLink, SiteNav } from "@/components/SiteNav";
+import { CallsLink, SiteNav, TutorLink } from "@/components/SiteNav";
+import { tutorPageState } from "@/lib/tutor/state";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { configOrError } from "@/lib/config";
 import { currentReader } from "@/lib/auth";
@@ -36,6 +38,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const showCalls = mode === "fixtures" || user?.access === "owner";
   // The library and the industries board are for every invited reader too.
   const showBoards = mode === "fixtures" || user?.access === "owner" || user?.access === "reader";
+  // The tutor is the owner's, where it exists: on the production site, off or on (its page says which).
+  const showTutor = user?.access === "owner" && tutorPageState(process.env, { fixtures: false, owner: true }) !== "not_here";
+  // The tutor's pages carry a nonce policy (proxy.ts); the two scripts below need its nonce to run there.
+  const nonce = /'nonce-([^']+)'/.exec((await headers()).get("content-security-policy") ?? "")?.[1];
 
   return (
     // suppressHydrationWarning: the script below may mark <html> before React hydrates it.
@@ -43,9 +49,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         {/* Practice mode, before first paint: everyone, a reader who can't record a call included (they decide in
             their head, then show the explanation). */}
-        <script dangerouslySetInnerHTML={{ __html: HIDE_WHY_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: HIDE_WHY_SCRIPT }} />
         {/* A term opens its popover; a browser without popovers goes to the term on /glossary instead. */}
-        <script dangerouslySetInnerHTML={{ __html: TERM_FALLBACK_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: TERM_FALLBACK_SCRIPT }} />
       </head>
       <body className={showBoards ? "has-nav" : undefined}>
         <a className="skip-link" href="#main">Skip to content</a>
@@ -54,11 +60,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <header className="site-header">
           <div className="site-header__inner">
             <Link className="site-name" href="/">Market Close Analyst<LinkPending /></Link>
-            {showBoards && <SiteNav showCalls={showCalls} />}
+            {showBoards && <SiteNav showCalls={showCalls} showTutor={showTutor} />}
             {/* Search finds days, principles and funds: for the readers the pages above are for. */}
             {showBoards && <SearchLink />}
             {/* On a phone only: the tab bar holds five pages, so the owner's calls are linked here. */}
             {showBoards && showCalls && <CallsLink />}
+            {showBoards && showTutor && <TutorLink />}
             {user && <AccountLine user={user} signOut={signOutAction} />}
           </div>
           {mode === "fixtures" && (

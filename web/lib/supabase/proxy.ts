@@ -12,16 +12,22 @@ import { PATH_HEADER } from "@/lib/auth-shared";
  * the page, where lib/auth.ts sends it to sign-in. A configuration error is
  * left for the page to show.
  */
-export async function updateSession(request: NextRequest) {
+export async function updateSession(request: NextRequest, csp: string | null = null) {
   const forward = () => {
     const headers = new Headers(request.headers);
     headers.set(PATH_HEADER, request.nextUrl.pathname + request.nextUrl.search);
+    // Next reads the nonce for its own scripts from the request's policy.
+    if (csp) headers.set("content-security-policy", csp);
     return headers;
+  };
+  const withCsp = (response: NextResponse) => {
+    if (csp) response.headers.set("content-security-policy", csp);
+    return response;
   };
 
   const result = configOrError();
   if (!("config" in result) || result.config.mode !== "supabase") {
-    return NextResponse.next({ request: { headers: forward() } });
+    return withCsp(NextResponse.next({ request: { headers: forward() } }));
   }
   const { url, publishableKey } = result.config;
 
@@ -45,5 +51,5 @@ export async function updateSession(request: NextRequest) {
   const response = NextResponse.next({ request: { headers: forward() } });
   for (const { name, value, options } of toSet) response.cookies.set(name, value, options);
   for (const [k, v] of Object.entries(extraHeaders)) response.headers.set(k, v);
-  return response;
+  return withCsp(response);
 }

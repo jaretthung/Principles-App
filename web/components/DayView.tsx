@@ -39,6 +39,8 @@ import { neighbours } from "@/lib/briefs";
 import { configOrError } from "@/lib/config";
 import type { Brief } from "@/lib/types";
 import { Term } from "@/components/Term";
+import { DayAsk, DayQuiz } from "@/components/DayTutor";
+import { dayOffer } from "@/lib/tutor/day-offer";
 
 export type DaySearch = { card?: string | string[]; ref?: string | string[]; case?: string | string[]; event?: string | string[] };
 
@@ -54,7 +56,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const pack = brief.data_pack;
   // Calls are written only on the live site; the synthetic copy shows the form switched off.
   const liveMode = (() => { const r = configOrError(); return "config" in r && r.config.mode === "supabase"; })();
-  const readerOnly = isInvitedReader(await currentReader());
+  const reader = await currentReader();
+  const readerOnly = isInvitedReader(reader);
   // Whether this reader can record a call here at all: practice mode's wording promises a call only then.
   const canCall = liveMode && !readerOnly;
   const { chance } = pack;
@@ -67,6 +70,21 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     // For the owner, in the server log. The reader sees only that it was withheld.
     console.warn(`[brief] ${date}: written brief withheld: ${written.reasons.join("; ")}`);
   }
+  // The tutor, for the owner only and only where it's on: decided here, never in the browser. Started now so its
+  // reads (if any) run beside the page's own; awaited at the end, at most DAY_OFFER_MS, and it never throws.
+  const tutorOffer = dayOffer(
+    {
+      env: process.env,
+      reader,
+      store: async () => {
+        const { createClient } = await import("@/lib/supabase/server");
+        const { supabaseStore } = await import("@/lib/tutor/supabase-store");
+        return supabaseStore(await createClient());
+      },
+    },
+    date,
+    written.state === "shown",
+  );
   // Markets today, from the pack's optional display.glance; an older pack keeps the key numbers strip.
   const strip = marketStrip(pack, date);
   // A day with a release that passed shows which principles it tested, from tonight's library board.
@@ -81,6 +99,9 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const navRead = neighbours(date);
   const libraryRead = hasRelease ? readLibrary() : null;
   for (const p of [driversRead, navRead, libraryRead]) p?.catch(() => {});
+  // dayOffer never rejects (lib/tutor/day-offer.ts); the same discarded handler anyway, so a page that fails first
+  // leaves no unhandled rejection whatever dayOffer becomes.
+  tutorOffer.catch(() => {});
   // A row that shows one of the industries board's drivers links to that driver's view, by the strip_id the board
   // stores; carrying this day, so the page can say when its board is not this day's. No board, no links.
   const stripLinks = driversRead
@@ -138,6 +159,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     hasEvents ? { href: `${dayHref}?ref=events`, label: "Events" } : null,
   ].filter((x): x is { href: string; label: string } => x !== null);
 
+  const tutor = await tutorOffer;
+
   // Reading order: what happened, then why, then how sure, then the reference.
   return (
     // data-day: the head script opens this day's revealed tiles even before (or without) the page's code.
@@ -168,6 +191,9 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       {/* The story and the key numbers side by side on wide screens (older packs, with no strip above). With no
           story to sit beside, the numbers are one compact strip, so the cards are not pushed below an empty column.
           A withheld notice is not a story: it is a line, full width above the compact numbers (the planner's ruling). */}
+      {/* Before the story, since a quiz is about what happened and why: after reading it, it's too late. */}
+      {tutor && <DayQuiz date={date} quiz={tutor.quiz} />}
+
       {(!strip || shown || written.state === "withheld") && (
       <div className={!strip && shown ? "day-top day-top--beside" : "day-top"} data-testid="day-top">
         {shown && (
@@ -228,6 +254,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       </div>
 
       {shown && <BriefEnd brief={written.brief} date={date} dayCards={ids} />}
+
+      {tutor && <DayAsk href={tutor.ask} />}
 
       <ReferenceBand sections={sections} date={date} at={at} />
 
