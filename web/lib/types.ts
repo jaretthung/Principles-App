@@ -633,6 +633,41 @@ export interface Completeness {
   recovered?: Record<string, string> | null;
   /** The previous day's held-back closes, fetched and inserted by this run: {names: {ticker: that day}, reason}. */
   late_closes?: { names?: Record<string, string> | null; reason?: string | null } | null;
+  /**
+   * How the day's moves were worked out. Optional: absent on every pack saved before it, and nothing inserts a
+   * default. The page shows only `substituted`, one quiet line per entry (lib/provenance.ts substitutedText); the
+   * checks, the storm and the pending and completed lists are the run's own business and are not shown. Any
+   * field may be missing or of another type.
+   */
+  basis?: CompletenessBasis | null;
+}
+
+export interface CompletenessBasis {
+  d1_check?: unknown;
+  r_check?: unknown;
+  unlisted_off?: unknown;
+  storm?: unknown;
+  /** Sorted by ticker, then ex_date. */
+  substituted?: SubstitutedName[] | null;
+  pending?: unknown;
+  completed?: unknown;
+}
+
+/**
+ * A name whose move on the day came from the provider's end-of-day prices while its price history is adjusted for a
+ * dividend or split. The page reads ticker, ex_date and shape only.
+ */
+export interface SubstitutedName {
+  ticker?: string;
+  ex_date?: string;
+  /** "one_day": the name has no figures over more than one day for this day. */
+  shape?: "uniform" | "tail" | "one_day" | string;
+  /** Not read: a list of days for "tail" and "one_day", {from, to, rows} for "uniform". */
+  dates?: unknown;
+  /** Not read. */
+  d1_adj_used?: unknown;
+  found_in?: unknown;
+  k?: unknown;
 }
 
 /** One row of the `briefs` table. */

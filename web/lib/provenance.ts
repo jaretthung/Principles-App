@@ -100,3 +100,34 @@ export function lateClosesText(c: Completeness | null | undefined): string[] {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([t, day]) => `${t.trim()}: its close for ${mediumDate(day)} arrived a day late and was added.`);
 }
+
+/** A real calendar day as YYYY-MM-DD, or null. */
+function calendarDay(v: unknown): string | null {
+  const s = str(v);
+  if (!s || !ISO_DAY.test(s)) return null;
+  const d = new Date(`${s}T12:00:00Z`);
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : null;
+}
+
+/**
+ * Names whose move on the day came from the provider's end-of-day prices while their price history is being adjusted
+ * for a dividend or split (completeness.basis.substituted): provenance only, one sentence per entry, in the pack's
+ * order. Built from the entry's ticker, ex_date and shape, never from stored text; `dates` is not read. An entry
+ * without a ticker is skipped, and a missing or unreal ex_date drops the date, not the line.
+ */
+export function substitutedText(c: Completeness | null | undefined, names?: Record<string, unknown> | null): string[] {
+  const list = record(c?.basis).substituted;
+  if (!Array.isArray(list)) return [];
+  const out: string[] = [];
+  for (const item of list) {
+    const e = record(item);
+    const t = str(e.ticker);
+    if (!t) continue;
+    const day = calendarDay(e.ex_date);
+    let line = `${named(t, names)}: this day’s move is taken from the provider’s end-of-day prices, while its longer `
+      + `price history is being adjusted for a dividend or split${day ? ` that took effect on ${mediumDate(day)}` : ""}.`;
+    if (e.shape === "one_day") line += " Its figures over more than one day are left out for this day.";
+    if (!out.includes(line)) out.push(line);
+  }
+  return out;
+}
