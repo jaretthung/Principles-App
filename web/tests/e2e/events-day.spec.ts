@@ -35,6 +35,9 @@ test("the releases are one closed line above the cards that names them; a releas
   await expect(line).toHaveAttribute("open", "");
   await page.locator(`${row("cpi")} .event-row__name`).click();
   await expect(page).toHaveURL(/\?event=cpi-2026-02-25$/);
+  // Escape closes the panel once it is modal, which its code makes it after it shows (the address changes first):
+  // the sign is its heading taking the focus. Escape before then does nothing, so each Escape below waits for it.
+  await expect(page.locator("#panel-title")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
   await expect(line).toHaveAttribute("open", "");
@@ -44,6 +47,8 @@ test("the releases are one closed line above the cards that names them; a releas
   await expect(line).not.toHaveAttribute("open", "");
   await page.goto(`${URL}?event=cpi-2026-02-25`);
   await expect(page.getByTestId("detail-panel")).toBeVisible();
+  // Drawn by the server, it is a plain open dialog until the page's code runs (a held-scripts run shows Escape lost).
+  await expect(page.locator("#panel-title")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
   await expect(line).toHaveAttribute("open", "");
