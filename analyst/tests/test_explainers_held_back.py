@@ -80,6 +80,30 @@ def test_a_held_back_companys_results_keep_the_eps_and_nothing_from_its_price():
                          ["rows"]}
 
 
+@pytest.mark.parametrize("shape", ["no close stored at all", "only the held-back day's close"])
+def test_a_held_back_company_with_no_close_before_the_day_has_no_instrument_on_its_stock_step(shape):
+    """Pinned (the planner, 2026-12-16): when the panel has no close for the company once its day is blanked (none
+    stored at all, or only the held-back day's), $stock resolves to no instrument (p.has is false), so the stock's
+    step is the plain text with instrument None: no held_back flag, no verdict key. It is not covered by the
+    held_back flag; the page reads the name from data_quality. The results are still shown, positioning None, and
+    the sector fund's step is as usual."""
+    p = _panel({"ADI": 0.05, "XLK": 0.02, "SPY": 0.004})
+    day = _day(p)
+    q = copy.copy(p)
+    q.close = p.close.drop(columns=["ADI"]) if shape == "no close stored at all" else p.close.copy()
+    if shape != "no close stored at all":
+        q.close.loc[q.close.index < day, "ADI"] = float("nan")
+        # Without the skip the day's own close makes ADI an instrument: the None below comes from the blank.
+        assert "ADI" in _adi(q)["chain"]["instruments"]
+    it = _adi(q, skip={"ADI": "no close today from the provider"})
+    stock = [s for s in it["chain"]["steps"] if "stock usually rises" in s["text"]]
+    assert len(stock) == 1 and stock[0] == {"text": stock[0]["text"], "instrument": None}
+    assert "ADI" not in it["chain"]["instruments"] and "held_back" not in json.dumps(it["chain"])
+    assert it["status"] == "pass" and it["withheld_reason"] is None and it["outcome"]["eps_actual"] == 2.10
+    assert it["positioning"] is None
+    assert _steps(it)["XLK"] == _steps(_adi(p))["XLK"]
+
+
 def test_the_guard_fires_on_a_big_index_day_for_a_held_back_companys_results():
     p = _panel({"SPY": -0.06, "ADI": 0.05, "XLK": -0.06})
     assert _adi(p)["guard"]["fired"] is False                    # its own move would have been judged
