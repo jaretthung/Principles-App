@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { MOCK, accessToken, auth, readDelay, reads, signIn, track, type Read } from "./live-reads";
-import { STEP_MS, withCleanup, within } from "./steps";
+import { MOCK, accessToken, auth, clickReads, readDelay, reads, signIn, track, type Read } from "./live-reads";
+import { withCleanup } from "./steps";
 
 // Unit 8b: the day view (Today at / and a day at /days/<date>) starts its reads of the board's drivers, the day list
 // and the library together once the brief is in, instead of one after another (components/DayView.tsx). The reads
@@ -35,24 +35,10 @@ async function scenario(page: Page, token: string, name: "list-fails" | "no-stri
   expect((await page.request.post(`${MOCK}/mock/brief-scenario?name=${name}`, auth(token))).status()).toBe(204);
 }
 
-/** The reads one click made: from the click until its own (not a prefetch's) server response has finished. */
-async function clickReads(page: Page, token: string, from: string, link: string, content: string): Promise<Read[]> {
-  const tr = track(page, token);
+/** The reads one click made, from a settled view of `from` (live-reads clickReads: up to the end of its response). */
+async function clickReadsFrom(page: Page, token: string, from: string, link: string, content: string): Promise<Read[]> {
   await page.goto(from);
-  await tr.quiet();
-  const n = (await reads(page, token)).length;
-  const click = Date.now();
-  const rsc = page.waitForRequest((q) => new URL(q.url()).searchParams.has("_rsc") && !("next-router-prefetch" in q.headers()));
-  await page.locator(link).click();
-  const req = await within(rsc, STEP_MS, `the click on ${link}: its server request`);
-  const res = await within(req.response(), STEP_MS, `the click on ${link}: its server response`);
-  await within(res!.finished(), STEP_MS, `the click on ${link}: the end of its server response`);
-  const end = Date.now(); // the click's render has done its reads; the new page's own prefetches come after
-  await expect(page.locator(content).first()).toBeVisible();
-  await tr.quiet();
-  const r = (await reads(page, token)).slice(n);
-  expect(r.length, "no read before the click").toBe(r.filter((x) => x.at >= click).length);
-  return r.filter((x) => x.at <= end);
+  return clickReads(page, token, link, content);
 }
 
 /** With READ_ORDER_RECORD set (a directory), what a case saw, one file per case: how the lists below were taken. */
@@ -100,7 +86,7 @@ test.describe("the day view's reads (unit 8b)", () => {
       if (c.scenario) await scenario(page, token, c.scenario);
       await readDelay(page, token, DELAY);
       await withCleanup(async () => {
-        const r = await clickReads(page, token, c.from, c.link, DAY_TOP);
+        const r = await clickReadsFrom(page, token, c.from, c.link, DAY_TOP);
         const t = trips(r);
         note(c.name, { reads: r.map(key), trips: t });
         expect(r.map(key).sort(), "the same reads as before").toEqual(c.before.sort());

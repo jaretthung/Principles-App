@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { accessToken, readDelay, reads, signIn, track } from "./live-reads";
+import { accessToken, clickReads, readDelay, reads, signIn, track } from "./live-reads";
 import { STEP_MS, withCleanup, within } from "./steps";
 
 // Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 54400), which logs every /rest/v1 request per
@@ -148,23 +148,12 @@ test("the mark costs no read: a /morning view's background reads and each click'
     expect(r.filter((x) => x.at > docEnd).map((x) => x.path).sort(), "background reads of a /morning view").toEqual(
       ["briefs", "briefs", "briefs", "rpc/my_access", "rpc/my_access"]);
 
-    // Each click: the reads its own request made (none from a prefetch it set off).
+    // Each click: the reads its own request made, up to the end of its response (none from a prefetch: those are held
+    // until the count is taken), and none after it.
     for (const [link, content, want] of [[TODAY, '[data-testid="day-top"]', 9], [DAYS, ".days-page h1", 2]] as const) {
       await page.goto("/morning");
-      await tr.quiet();
-      n = (await reads(page, token)).length;
-      const click = Date.now();
-      const rsc = page.waitForRequest((q) => new URL(q.url()).searchParams.has("_rsc") && !("next-router-prefetch" in q.headers()));
-      await page.locator(link).click();
-      const req = await within(rsc, STEP_MS, `the click on ${link}: its server request`);
-      const res = await within(req.response(), STEP_MS, `the click on ${link}: its server response`);
-      await within(res!.finished(), STEP_MS, `the click on ${link}: the end of its server response`);
-      const end = Date.now(); // the click's render has done its reads; the new page's own prefetches come after
-      await expect(page.locator(content).first()).toBeVisible();
-      await tr.quiet();
-      r = (await reads(page, token)).slice(n);
-      expect(r.filter((x) => x.at >= click && x.at <= end).length, `reads of the click on ${link}`).toBe(want);
-      expect(r.length, "and none before the click").toBe(r.filter((x) => x.at >= click).length);
+      r = await clickReads(page, token, link, content);
+      expect(r.length, `reads of the click on ${link}`).toBe(want);
     }
   }, () => readDelay(page, token, 0));
 });
