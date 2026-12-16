@@ -135,6 +135,28 @@ export function verdictText(verdict: string | undefined, reason: string | null |
 }
 
 /**
+ * The instruments left out of the day's moves because their price is held back: "Not shown: TLT. Its price is held
+ * back until confirmed." Each as the table names its rows ("Name (TICKER)" when the pack names it), once, in the
+ * pack's order. Null when the pack names none (older packs have no list).
+ */
+export function heldBackMovesText(list: unknown): string | null {
+  if (!Array.isArray(list)) return null;
+  const names: string[] = [];
+  for (const x of list) {
+    const o = x && typeof x === "object" ? (x as { instrument?: unknown; instrument_name?: unknown }) : null;
+    const ins = typeof x === "string" ? x.trim() : typeof o?.instrument === "string" ? o.instrument.trim() : "";
+    if (!ins) continue;
+    const name = typeof o?.instrument_name === "string" ? o.instrument_name.trim() : "";
+    const label = name && name !== ins ? `${name} (${ins})` : ins;
+    if (!names.includes(label)) names.push(label);
+  }
+  if (names.length === 0) return null;
+  return names.length === 1
+    ? `Not shown: ${names[0]}. Its price is held back until confirmed.`
+    : `Not shown: ${andList(names)}. Their prices are held back until confirmed.`;
+}
+
+/**
  * The events this one shares its session with, by name. Their moves cannot
  * be told apart, so the page says so.
  */

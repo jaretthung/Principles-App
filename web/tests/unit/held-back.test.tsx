@@ -149,3 +149,42 @@ describe("held back: a step with no move today is never judged", () => {
     });
   }
 });
+
+describe("held back: instruments left out of the day's moves", () => {
+  const band = (held: unknown, rows?: unknown[]) => {
+    const s = structuredClone(section);
+    const m = s.day_moves as unknown as Record<string, unknown>;
+    m.held_back = held;
+    if (rows) m.rows = rows;
+    return renderToStaticMarkup(<EventsBand section={s} date={date} />);
+  };
+  const line = (html: string) => {
+    const m = html.match(/<p class="quiet-line" data-testid="day-moves-held">(.*?)<\/p>/);
+    return m ? text(m[1]!) : null;
+  };
+
+  it("one: named under the table, before where the moves are from", () => {
+    const html = band(["TLT"]);
+    expect(line(html)).toBe("Not shown: TLT. Its price is held back until confirmed.");
+    const moves = html.slice(html.indexOf('data-testid="day-moves"'));
+    expect(moves.indexOf("</table>")).toBeLessThan(moves.indexOf("day-moves-held"));
+    expect(moves.indexOf("day-moves-held")).toBeLessThan(moves.indexOf("From the "));
+  });
+
+  it("several: the pack's names where it has them, each once, in its order", () => {
+    const held = [{ instrument: "TLT", instrument_name: "Long Treasury bonds" }, "UUP", "UUP", " ", { instrument_name: "no ticker" }, { instrument: "GLD", instrument_name: "GLD" }];
+    expect(line(band(held))).toBe("Not shown: Long Treasury bonds (TLT), UUP and GLD. Their prices are held back until confirmed.");
+  });
+
+  it("with every row held back, the day's moves still open, to the line alone", () => {
+    const html = band(["SPY", "TLT"], []);
+    expect(html).toContain('data-testid="day-moves"');
+    expect(html.slice(html.indexOf('data-testid="day-moves"'))).not.toContain("<table");
+    expect(line(html)).toBe("Not shown: SPY and TLT. Their prices are held back until confirmed.");
+  });
+
+  it("with no list, an empty one, or nothing usable in it, there is no line", () => {
+    for (const held of [undefined, null, [], [" "], [{}], "TLT"]) expect(line(band(held)), JSON.stringify(held)).toBeNull();
+    expect(band(undefined, [])).not.toContain('data-testid="day-moves"');
+  });
+});

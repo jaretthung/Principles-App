@@ -3,7 +3,8 @@ import Link from "next/link";
 import type { EventExplainer, EventExplainers } from "@/lib/types";
 import { num } from "@/lib/format";
 import {
-  DIRECTION_WORDS, NO_EVENTS_TEXT, capFirst, eventHref, headlineOutcome, headlineRow, moveText, readEvent, rowState, swingsText,
+  DIRECTION_WORDS, NO_EVENTS_TEXT, capFirst, eventHref, headlineOutcome, headlineRow, heldBackMovesText, moveText, readEvent, rowState,
+  swingsText,
   withUnits, type EventReading,
 } from "@/lib/events";
 import {
@@ -47,6 +48,8 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
   // The board's today-size rule, once in each release's gate whose line says today's figure decided: each gate opens on
   // its own, so a reader who opens only one of them still finds the rule beside its line.
   const sizeText = links.state === "links" ? links.sizeText : null;
+  const moves = section.day_moves;
+  const heldMoves = heldBackMovesText(moves?.held_back);
   return (
     <section className="events-band" aria-labelledby="events-title" data-testid="events-band">
       <div className="events-band__head">
@@ -97,31 +100,35 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
           {num(section.more_earnings!, 0)} more company {section.more_earnings === 1 ? "result" : "results"} today, not listed.
         </p>
       )}
-      {section.day_moves && section.day_moves.rows.length > 0 && (
+      {moves && (moves.rows.length > 0 || heldMoves) && (
         <details className="events-moves" data-testid="day-moves">
-          <summary>{capFirst(section.day_moves.label)}</summary>
-          <table>
-            <caption className="visually-hidden">
-              {capFirst(section.day_moves.label)}{section.day_moves.window ? `, ${section.day_moves.window}` : ""}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Instrument</th>
-                <th scope="col" className="n">Move</th>
-                <th scope="col" className="n">Usual daily swings</th>
-              </tr>
-            </thead>
-            <tbody>
-              {section.day_moves.rows.map((r) => (
-                <tr key={r.instrument}>
-                  <th scope="row">{r.instrument_name && r.instrument_name !== r.instrument ? `${r.instrument_name} (${r.instrument})` : r.instrument}</th>
-                  <td className="n num">{moveText(r)}</td>
-                  <td className="n num">{swingsText(r)?.replace(/ usual daily swings?$/, "") ?? "n/a"}</td>
+          <summary>{capFirst(moves.label)}</summary>
+          {moves.rows.length > 0 && (
+            <table>
+              <caption className="visually-hidden">
+                {capFirst(moves.label)}{moves.window ? `, ${moves.window}` : ""}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Instrument</th>
+                  <th scope="col" className="n">Move</th>
+                  <th scope="col" className="n">Usual daily swings</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          {section.day_moves.window && <p className="quiet-line">From the {section.day_moves.window}.</p>}
+              </thead>
+              <tbody>
+                {moves.rows.map((r) => (
+                  <tr key={r.instrument}>
+                    <th scope="row">{r.instrument_name && r.instrument_name !== r.instrument ? `${r.instrument_name} (${r.instrument})` : r.instrument}</th>
+                    <td className="n num">{moveText(r)}</td>
+                    <td className="n num">{swingsText(r)?.replace(/ usual daily swings?$/, "") ?? "n/a"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {/* Under the table: what it leaves out, and why, so a missing row is never read as no move. */}
+          {heldMoves && <p className="quiet-line" data-testid="day-moves-held">{heldMoves}</p>}
+          {moves.window && <p className="quiet-line">From the {moves.window}.</p>}
         </details>
       )}
     </section>

@@ -560,7 +560,11 @@ export interface EventExplainers {
   /** Show with every verdict. */
   caveat: string;
   flat_swings?: number;
-  day_moves?: { label: string; window?: string | null; rows: DayMoveRow[] } | null;
+  day_moves?: {
+    label: string; window?: string | null; rows: DayMoveRow[];
+    /** Instruments left out of `rows` because their price is held back until confirmed: tickers, or named. */
+    held_back?: (string | { instrument?: string | null; instrument_name?: string | null })[] | null;
+  } | null;
   items: EventExplainer[];
   more_earnings?: number;
   note?: string | null;
