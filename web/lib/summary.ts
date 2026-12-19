@@ -3,7 +3,8 @@
  * page already shows when the card is open. Nothing here is a new statistic.
  */
 import type { CandidateItem, Card, CardCandidates, CheckResult } from "./types";
-import { num, pct, rarity, type Rarity } from "./format";
+import { dollars, num, pct, rarity, type Rarity } from "./format";
+import { withUnits } from "./events";
 import { isCitation, type Segment, type WrittenCard } from "./written";
 
 const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -45,9 +46,27 @@ export function moveText(lead: CheckResult): string | null {
       return null;
     case "news_spike":
       return n(d.share_of_coverage) === null ? null : `${pct(n(d.share_of_coverage), { digits: 3, sign: false })} of news`;
+    case "data_surprise":
+      return surpriseText(d);
     default:
       return null;
   }
+}
+
+/**
+ * A results card's figure: what came out against the provider's estimate, "EPS $2.10 vs estimate $1.95", from the
+ * pack's own actual, expected and unit. Without an estimate (a release carries none; describe.ts says the same),
+ * the actual alone; without an actual, no figure. Never "n/a".
+ */
+function surpriseText(d: Record<string, unknown>): string | null {
+  const actual = n(d.actual);
+  if (actual === null) return null;
+  const expected = n(d.expected);
+  const unit = s(d.unit).trim();
+  const eps = unit === "EPS";
+  const fig = (v: number) => (eps ? dollars(v) : withUnits(v, unit || null));
+  const head = eps ? `EPS ${fig(actual)}` : fig(actual);
+  return expected === null ? head : `${head} vs estimate ${fig(expected)}`;
 }
 
 /**

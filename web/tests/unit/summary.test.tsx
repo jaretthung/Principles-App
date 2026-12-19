@@ -30,6 +30,53 @@ describe("the move, as one short figure", () => {
       expect(t).toMatch(/^(\d+ days (up|down)|[+−][\d.]+% vs 200-day)$/);
     }
   });
+  describe("a results card shows what came out against the provider's estimate", () => {
+    const lead = (detail: Record<string, unknown>) =>
+      ({ check: "data_surprise", subject: "event:EARNINGS:MU", value: 0.5, z: 3, percentile: 0.99, tail: 1, detail }) as never;
+    it("both figures: the actual, then the estimate, in dollars for EPS", () => {
+      expect(moveText(lead({ name: "MU earnings (Q4 2025)", actual: 2.1, expected: 1.95, unit: "EPS" }))).toBe("EPS $2.10 vs estimate $1.95");
+      expect(moveText(lead({ actual: -0.2, expected: 0.05, unit: "EPS" }))).toBe(`EPS ${MINUS}$0.20 vs estimate $0.05`);
+    });
+    it("in a release's own units when it is not EPS", () => {
+      expect(moveText(lead({ actual: 0.4, expected: 0.3, unit: "%" }))).toBe("0.4% vs estimate 0.3%");
+      expect(moveText(lead({ actual: 0.4, expected: 0.3, unit: null }))).toBe("0.4 vs estimate 0.3");
+    });
+    it("the actual only: no estimate is named, and nothing reads n/a", () => {
+      expect(moveText(lead({ actual: 2.1, unit: "EPS" }))).toBe("EPS $2.10");
+      expect(moveText(lead({ actual: 2.1, expected: null, unit: "EPS" }))).toBe("EPS $2.10");
+      expect(moveText(lead({ actual: 0.4, expected: "n/a", unit: "%" }))).toBe("0.4%");
+    });
+    it("neither figure, or only the estimate: no figure, the badge stands alone", () => {
+      expect(moveText(lead({ unit: "EPS" }))).toBeNull();
+      expect(moveText(lead({ expected: 1.95, unit: "EPS" }))).toBeNull();
+      expect(moveText(lead({ actual: Number.NaN, expected: 1.95 }))).toBeNull();
+      expect(moveText({ check: "data_surprise", subject: "event:CPI", value: 1, z: 1, percentile: 0.9, tail: 1 } as never)).toBeNull();
+    });
+    it("the closed and the open card both print it", () => {
+      const base = byCheck("2024-10-11", "size");
+      const card = { ...base, check: "data_surprise", subject: "event:EARNINGS:MU", display: "MU earnings",
+        lead: { ...base.lead, check: "data_surprise", subject: "event:EARNINGS:MU",
+          detail: { name: "MU earnings", actual: 2.1, expected: 1.95, unit: "EPS", event_key: "EARNINGS:MU" } } } as unknown as Card;
+      const move = /data-testid="card-move">([^<]*)</;
+      expect(move.exec(renderToStaticMarkup(<CardTile card={card} rank={1} status="stats_only" date="2024-10-11" />))?.[1]).toBe("EPS $2.10 vs estimate $1.95");
+      expect(move.exec(renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date="2024-10-11" />))?.[1]).toBe("EPS $2.10 vs estimate $1.95");
+    });
+    it("with a written brief too, where the pack's own sentence is hidden outside practice mode", () => {
+      const brief = (rendered as unknown as { briefs: { date: string; rendered: Rendered }[] }).briefs.find((b) => b.date === "2023-12-19")!.rendered;
+      const w = brief.cards[0]!;
+      const base = cardsOf("2023-12-19").find((c) => c.id === w.id)!;
+      const card = { ...base, check: "data_surprise", lead: { ...base.lead, check: "data_surprise",
+        detail: { name: "MU earnings", actual: 2.1, expected: 1.95, unit: "EPS" } } } as unknown as Card;
+      const written = { card: w, sources: brief.sources };
+      for (const html of [
+        renderToStaticMarkup(<CardTile card={card} rank={1} status="validated" written={written} date="2023-12-19" />),
+        renderToStaticMarkup(<CardDetail card={card} rank={1} status="validated" written={written} date="2023-12-19" />),
+      ]) {
+        expect(html).toMatch(/data-testid="(card-takeaway|what-happened)-pack"/);
+        expect(html).toContain('data-testid="card-move">EPS $2.10 vs estimate $1.95<');
+      }
+    });
+  });
   it("an unknown check has no figure rather than a made-up one", () => {
     expect(moveText({ check: "new_check", subject: "X", value: 1, z: 1, percentile: 0.9, tail: 1 } as never)).toBeNull();
   });
