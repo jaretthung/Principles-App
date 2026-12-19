@@ -332,6 +332,31 @@ def test_why_a_draft_was_refused_is_bounded_and_one_line_per_field():
     assert nightly.refused({"sent": False}) == [] and nightly.refused(None) == []
 
 
+def test_a_code_brief_that_fails_the_checks_is_printed_check_by_check_and_bounded(monkeypatch, tmp_path, capsys):
+    """The planner, 2026-12-19: a night whose own (code's) brief the checks refused ended "needs a person" with
+    nothing to say why. The write step now prints the validator's failed checks after the run line, bounded and cut
+    as refused_lines is (MAX_REFUSED checks, DETAIL_MAX characters, one line per check, no line starting "::")."""
+    evil = "the sentence\n::error::was refused ##[error]x ##[add-mask]y " + "x" * 400
+    errs = [{"rule": "elliptical", "where": f"cards.c{i}.what_happened\n::warning::", "detail": evil} for i in range(25)]
+    out = {"action": "code", "ok": False, "validator": {"ok": False, "errors": errs},
+           "usage": nightly.usage_entry("code", "2026-12-02T23:30:00Z", reason="unreachable")}
+    lines = nightly.unpassed_lines(out)
+    assert lines[0] == "the brief code wrote failed the checks: 25 failed"
+    assert len(lines) == 1 + nightly.MAX_REFUSED + 1 and lines[-1] == f"  and {25 - nightly.MAX_REFUSED} more"
+    assert lines[1].startswith("  elliptical at cards.c0.what_happened ::warning::: the sentence ::error::was refused")
+    assert not any(x.lstrip().startswith("::") or "##[" in x or "\n" in x for x in lines)
+    assert all(len(x.split(": ", 1)[1]) <= nightly.DETAIL_MAX for x in lines[1:-1])
+    # The write step prints them right after the run line, and the night still needs a person.
+    assert _cli_nightly(monkeypatch, tmp_path, out) == 1
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[1:1 + len(lines)] == lines
+    assert printed[-1].startswith("::error::the 2026-12-02 brief needs a person: ")
+    # Nothing for a brief that passed, one the model wrote, or a run that saved nothing.
+    assert nightly.unpassed_lines({**out, "ok": True}) == []
+    assert nightly.unpassed_lines({**out, "action": "model"}) == []
+    assert nightly.unpassed_lines({"action": "unsaved", "ok": False}) == [] and nightly.unpassed_lines(None) == []
+
+
 def test_a_model_draft_is_stored_as_the_models_and_may_not_say_who_wrote_it(tmp_path, crash):
     # N8: code sets written_by on a model draft; a reply that sets it (or a fallback reason) is rejected
     s = _saved(tmp_path, crash)

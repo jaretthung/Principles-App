@@ -185,6 +185,22 @@ def refused_lines(entry: dict | None) -> list[str]:
     return L
 
 
+def unpassed_lines(out: dict | None) -> list[str]:
+    """The write step's log lines when the brief code wrote did not pass the checks (the planner, 2026-12-19): one
+    line, then one per failed check, bounded and cut as refused_lines is. [] for a brief that passed, one the model
+    wrote, or a run that saved nothing."""
+    if not out or out.get("action") != "code" or out.get("ok") is not False:
+        return []
+    checks = [_check(e.get("rule", ""), e.get("where", ""), e.get("detail", ""))
+              for e in (out.get("validator") or {}).get("errors") or []]
+    capped = _capped(0, "code", checks)
+    L = [f"the brief code wrote failed the checks: {len(checks)} failed"]
+    L += [f"  {e['rule']} at {e['where']}: {e['detail']}" for e in capped["errors"]]
+    if capped["more"]:
+        L.append(f"  and {capped['more']} more")
+    return L
+
+
 def usage_entry(written_by: str, now, result: dict | None = None, reason: str | None = None,
                 error: str | None = None, run: str = "nightly", partial=None, finished=None) -> dict:
     """One writer run, as stored in briefs.usage: which run (nightly, manual), who wrote it and, when the model

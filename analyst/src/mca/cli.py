@@ -743,6 +743,8 @@ def cmd_write_nightly(a, s) -> int:
     print(line)
     for x in nightly.refused_lines(out.get("usage")):   # why each refused draft was refused (also in the usage entry)
         print(x)
+    for x in nightly.unpassed_lines(out):   # why the brief code wrote did not pass (stored as rejected; needs a person)
+        print(x)
     md = send.summary(out["result"]) if out.get("result", {}).get("sent") else line
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:

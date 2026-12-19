@@ -74,8 +74,11 @@ def card_text(card: dict, pack: dict | None = None) -> dict:
         title = f"{subj}: {{{{{r}.label}}}}"
         what = f"{f('measure')}; {f('rarity')}."
     else:
+        # data_surprise, news_spike, under_surface led by its rarity, and any kind without a branch of its own: the
+        # rarity fact alone, which names the subject. "{subject}: {label}." has no verb, and the elliptical check
+        # refuses it in what_happened (the planner, 2026-12-19: code's brief on a results card failed every night).
         title = f"{subj}: {{{{{r}.label}}}}"
-        what = f"{subj}: {{{{{r}.label}}}}. {f('rarity')}."
+        what = f"{f('rarity')}."
     return {"id": cid, "title": title, "what_happened": what, "reported": "", "reading": SYNTHETIC_NOTE,
             "basis": "unexplained", "cause_type": "none_found", "channel": "", "channel_sourced": False, "via": [],
             "relation_to_day": "no_day_driver"}
