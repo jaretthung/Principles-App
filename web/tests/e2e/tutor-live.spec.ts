@@ -10,7 +10,13 @@ test.describe.configure({ mode: "serial" });
 const MOCK = "http://127.0.0.1:54402";
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 
+/**
+ * Axe checks the page has a title. After a client-side navigation (a link, a sign-in, a new conversation's address) Next
+ * commits the new page's title a moment after its content, with no title in between, so this waits for the title first.
+ * Every page's title ends in the app's name; a page that never gets one still fails here.
+ */
 async function expectNoA11yViolations(page: Page) {
+  await expect(page).toHaveTitle(/ \| Market Close Analyst$/);
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
