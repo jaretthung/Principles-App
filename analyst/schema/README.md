@@ -775,6 +775,12 @@ from `../fixtures/` after reading it.
      incomplete. Volume is not bounded: a history write, or a split's kept
      rows, take the history's volume unchecked, and kept rows with no split
      in the history keep their stored volume, in old shares before it.
+     A name keeps at most its 20 most recent entries here and in the run
+     log, every one over the bound since the session before the day, and
+     every one with `payout_settled`; `price_corrections_total` then gives
+     its number of closes that differ, and `price_counts` and the fault
+     count every one (a provider that re-scaled a name's old closes is one
+     name, not one entry a date).
    - `price_held`: per name held for a close over the bound, its
      corrections over the bound, each with the `bound`.
    - `price_counts`: with `price_corrections`, the night's names compared (a

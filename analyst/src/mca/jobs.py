@@ -810,12 +810,8 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
             # U-B2b (the planner's 1, 17:39Z): a close over the bound is never written; the stored row is kept on the
             # history's factor, and one dated D-1 or D holds the name tonight.
             late = refetch.over_bound(got["corrections"], clock.previous_trading_day(day))
-            for c in got["corrections"]:
-                if not c["within"]:
-                    log_fn(f"  {t} {c['date']}: over the bound: the stored close {c['stored']} kept against the "
-                           f"history's {c['provider']}, on the history's factor"
-                           + ("; held tonight" if c in late
-                              else ", for a person to settle (no command settles it yet)"))
+            _log_over(t, got["corrections"], late, clock.previous_trading_day(day),
+                      ", for a person to settle (no command settles it yet)", log_fn, ", on the history's factor")
             if late and t in board_only:
                 late_funds.add(t)
             elif late:
@@ -923,15 +919,31 @@ def _correct_closes(store: Store, t: str, day: date, got: dict, book, log_fn) ->
         rows = refetch.corrected_rows(refetch.dividend.stored_rows(store, t), within)
         if len(rows):
             store.upsert_prices(rows)
+            dates = [str(d.date()) for d in sorted(rows["date"])]
+            more = len(dates) - refetch.PRICE_ENTRIES_SHOWN     # the most recent dates, then how many earlier
             log_fn(f"  {t}: {len(rows)} stored close{'s' if len(rows) != 1 else ''} corrected within the bound ("
-                   + ", ".join(str(d.date()) for d in rows["date"])
+                   + ", ".join(dates[-refetch.PRICE_ENTRIES_SHOWN:]) + (f", and {more} earlier" if more > 0 else "")
                    + "): the close and the adjusted close at the stored factor")
-    late = refetch.over_bound(cs, clock.previous_trading_day(day))
-    for c in cs:
-        if not c["within"] and c not in late:
-            log_fn(f"  {t} {c['date']}: over the bound: the stored close {c['stored']:g} kept against the history's "
-                   f"{c['provider']:g}, for a person to settle (no command settles it yet)")
+    since = clock.previous_trading_day(day)
+    late = refetch.over_bound(cs, since)
+    # The late ones hold the name and are said there; the older ones are printed here, as before the cap.
+    _log_over(t, [c for c in cs if c not in late], [], since, ", for a person to settle (no command settles it yet)",
+              log_fn)
     return late
+
+
+def _log_over(t: str, cs: list[dict], late: list[dict], since: date, older: str, log_fn, kept: str = "") -> None:
+    """One line per close over the bound among the entries shown (refetch.shown_entries: the most recent and every
+    late one), then how many more; `older` ends the line of one dated before `since`."""
+    from . import refetch
+
+    shown = [c for c in refetch.shown_entries(cs, since) if not c["within"]]
+    for c in shown:
+        log_fn(f"  {t} {c['date']}: over the bound: the stored close {c['stored']} kept against the history's "
+               f"{c['provider']}{kept}" + ("; held tonight" if c in late else older))
+    more = sum(not c["within"] for c in cs) - len(shown)
+    if more > 0:
+        log_fn(f"  {t}: {more} more closes over the bound, older, not shown; every one counted")
 
 
 def _payout_on_disputed(store: Store, t: str, got: dict, results) -> None:

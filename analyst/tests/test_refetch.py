@@ -2342,11 +2342,14 @@ def test_a_moved_step_is_a_date_dispute_with_each_sides_date(who):
                  "factor": got["steps"][0]["ratio"]}
 
 
-# The planner's read-only run 51234736451 (12-23): the ten raw closes that differ, signs included (the planner,
-# 17:47Z). Three pairs are the run's own closes (XBI, HYG, IWM); the other levels are the funds' rough prices.
-REAL_TEN = {"XBI": (155.50, {400: 0.07}), "XLK": (290.0, {399: 0.05, 400: 0.02}), "XLY": (238.0, {400: 0.03}),
-            "XLF": (52.0, {400: 0.01}), "DIA": (480.0, {399: 0.08, 400: 0.02}), "HYG": (76.17, {400: -0.01}),
-            "XLV": (145.0, {400: -0.02}), "IWM": (267.60, {400: -0.01})}
+# The planner's read-only run 51234736451 (12-23): the ten raw closes that differ, signs and dates included (the
+# planner, 17:47Z and 18:20Z, for a night D = 2026-12-22): at D (index 400) XBI +0.07, XLK +0.05, DIA +0.02; at
+# D-1 (399) XLY +0.03, XLF +0.01, DIA +0.08, HYG -0.01, XLK +0.02, XLV -0.02, IWM -0.01. (U-B2b puts right the
+# dates b6ecd68 had: XLK's two amounts were on each other's day, and XLY, XLF, HYG, XLV and IWM were at D.) Three
+# pairs are the run's own closes (XBI, HYG, IWM); the other levels are the funds' rough prices.
+REAL_TEN = {"XBI": (155.50, {400: 0.07}), "XLK": (290.0, {399: 0.02, 400: 0.05}), "XLY": (238.0, {399: 0.03}),
+            "XLF": (52.0, {399: 0.01}), "DIA": (480.0, {399: 0.08, 400: 0.02}), "HYG": (76.17, {399: -0.01}),
+            "XLV": (145.0, {399: -0.02}), "IWM": (267.60, {399: -0.01})}
 
 
 def test_the_counts_on_a_night_shaped_like_the_planners_run_are_ten_rows_on_eight_of_52_names():
@@ -2358,7 +2361,8 @@ def test_the_counts_on_a_night_shaped_like_the_planners_run_are_ten_rows_on_eigh
     for n, t in enumerate(names):
         level, by = REAL_TEN.get(t, (40.0 + n, {}))
         closes = _walk(401, level, 1e-2, 100 + n)
-        closes[400] = level if t in ("XBI", "HYG", "IWM") else closes[400]
+        if t in ("XBI", "HYG", "IWM"):            # the run's own close on its one date
+            closes[min(by)] = level
         stored, prov = _frame_of(closes), _frame_of(closes)
         for k, x in by.items():
             prov.loc[prov["date"] == DAYS[k], ["close", "adj_close"]] = round(closes[k] + x, 2)
@@ -2761,3 +2765,64 @@ def test_a_correction_keeps_the_stored_factor_and_the_stretchs_ratio():
     r = rows.iloc[0]
     assert r["close"] == pytest.approx(50.02, abs=1e-9) and r["adj_close"] == pytest.approx(50.02 * 0.98, abs=1e-9)
     assert (r["open"], r["high"], r["low"], r["volume"]) == (49.0, 52.0, 48.0, 7.0)
+
+
+def _many(n, over_at=None):
+    """n corrections on n business days to DAYS[400], within the bound; the one at `over_at` (a date) over it."""
+    days = pd.bdate_range(end=pd.Timestamp(DAYS[400]), periods=n).date
+    return [{"date": str(d), "stored": 50.0, "provider": 50.01 if d != over_at else 55.0,
+             "change": 2e-4 if d != over_at else 0.1, "within": d != over_at} for d in days]
+
+
+@pytest.mark.parametrize("over_at", [400, 399])
+def test_a_name_with_3000_differing_dates_records_20_and_the_total_and_is_one_name(w, over_at):
+    """The reviewer and the planner (18:33Z): a provider that re-scaled a name's old closes gives one entry a date.
+    The log and the pack keep the most recent PRICE_ENTRIES_SHOWN plus the total; an entry over the bound at D or D-1
+    is always kept (the next night's re-fetch reads it); price_counts counts every row and the name once, and it is
+    one name toward the fault test."""
+    assert refetch.PRICE_ENTRIES_SHOWN == 20
+    cs = _many(3000, DAYS[over_at])
+    book, lines = refetch.Book(DAYS[400]), []
+    book.compared_tonight("RES", {"corrections": cs, "disputes": [], "bound": 1e-3}, False, lines.append)
+    book.compared_tonight("O0", {"corrections": _many(1, DAYS[400]), "disputes": [], "bound": 1e-3}, False,
+                          lambda *_: None)
+    for k in range(3):
+        book.compared_tonight(f"C{k}", {"corrections": [], "disputes": [], "bound": 1e-3}, False, lambda *_: None)
+    rec = book.record()
+    kept = rec["price_corrections"]["RES"]
+    assert [c["date"] for c in kept] == [c["date"] for c in cs[-20:]]
+    assert str(DAYS[over_at]) in [c["date"] for c in kept]
+    assert rec["price_corrections_total"] == {"RES": 3000}
+    assert book.counts() == {"names_compared": 5, "names_within": 1, "rows_within": 2999, "names_over": 2,
+                             "rows_over": 2}
+    assert not refetch.is_fault(book.compared)      # 2 names over of 5; counted by rows it would be 3,001 over
+    assert len([x for x in lines if x.startswith("  RES 2")]) == 20
+    assert lines[-1] == (f"  RES: 3000 closes differ in all; 20 shown and recorded (the most recent 20 and any over "
+                         f"the bound since {DAYS[399]}), every one counted")
+    nb = refetch.Book(DAYS[401])
+    refetch.carry(nb, rec, w.store, lambda *_: None, S)
+    assert nb.price_recheck == ({"RES", "O0"} if over_at == 400 else {"O0"})
+
+
+def test_an_older_entry_over_the_bound_or_with_a_payout_settled_on_it_is_kept_past_the_20():
+    cs = _many(100, DAYS[200])
+    cs[10]["payout_settled"] = {"ex": str(DAYS[300]), "amount": 0.3}
+    kept = refetch.shown_entries(cs, DAYS[399])
+    assert [c["date"] for c in kept] == [cs[10]["date"], *(c["date"] for c in cs[-20:])]   # date order
+    assert refetch.shown_entries(cs[:20], DAYS[399]) == cs[:20]
+
+
+def test_closes_over_the_bound_are_logged_20_then_a_count():
+    """A re-scaled history over the bound on 101 dates logs the 20 most recent, the late one held, then the rest
+    as a count; each close as it is, never :g (five-figure closes keep the cent)."""
+    days = pd.bdate_range(end=pd.Timestamp(DAYS[400]), periods=101).date
+    cs = [{"date": str(d), "stored": 12345.67, "provider": 13000.01, "change": 0.053, "within": False} for d in days]
+    late = refetch.over_bound(cs, DAYS[399])
+    lines = []
+    jobs._log_over("RES", cs, late, DAYS[399], ", for a person to settle (no command settles it yet)", lines.append)
+    assert len(lines) == 21 and [c["date"] for c in late] == [str(DAYS[399]), str(DAYS[400])]
+    assert lines[0] == (f"  RES {days[-20]}: over the bound: the stored close 12345.67 kept against the history's "
+                        "13000.01, for a person to settle (no command settles it yet)")
+    assert lines[-2] == f"  RES {DAYS[400]}: over the bound: the stored close 12345.67 kept against the history's " \
+                        "13000.01; held tonight"
+    assert lines[-1] == "  RES: 81 more closes over the bound, older, not shown; every one counted"

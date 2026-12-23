@@ -73,6 +73,11 @@ SHORT_STRETCH = 2         # a stretch between two listed splits this short gives
 PRICE_FAULT_NAMES = 10    # judgement, not fitted
 PRICE_FAULT_FEW = 3       # judgement, not fitted
 FAULT_NAMES_SHOWN = 20    # a fault night's warning names at most this many, then gives the count
+# A name's correction entries in the log and the saved pack (the reviewer and the planner, 18:33Z): the most recent
+# PRICE_ENTRIES_SHOWN plus a total, so a provider that re-scaled a name's old closes gives one short entry, not one
+# per date. An entry over the bound at D-1 or D, or with a payout settled on it, is always kept: the next night's
+# re-fetch list and a later command by hand read those. price_counts and the fault test count every row.
+PRICE_ENTRIES_SHOWN = 20
 # A name whose close on D-1 or D the history revises by more than the bound is held that night only (the planner,
 # 17:39Z and 17:42Z): fixed words, no hold's start or night count, since it is not carried.
 PRICE_HELD_KIND = "price correction over the bound"
@@ -363,6 +368,18 @@ def kept_over(history: pd.DataFrame, stored: pd.DataFrame, corrections: list[dic
     return h
 
 
+def shown_entries(corrections: list[dict], since: date) -> list[dict]:
+    """A name's correction entries to log and record (PRICE_ENTRIES_SHOWN): the most recent ones, and every one over
+    the bound dated on or after `since` (D-1) or with a payout settled on it, in date order."""
+    if len(corrections) <= PRICE_ENTRIES_SHOWN:
+        return list(corrections)
+    by_date = sorted(range(len(corrections)), key=lambda i: corrections[i]["date"])
+    keep = set(by_date[-PRICE_ENTRIES_SHOWN:])
+    keep |= {i for i, c in enumerate(corrections) if c.get("payout_settled")
+             or (not c["within"] and date.fromisoformat(c["date"]) >= since)}
+    return [corrections[i] for i in sorted(keep, key=lambda i: corrections[i]["date"])]
+
+
 def over_bound(corrections: list[dict], since: date) -> list[dict]:
     """The corrections over the bound dated on or after `since`."""
     return [c for c in corrections if not c["within"] and date.fromisoformat(c["date"]) >= since]
@@ -499,10 +516,15 @@ class Book:
                 self.disputes[t] = ds
         self.compared[t] = cs
         self.over[t] = [dict(c, bound=got["bound"]) for c in got["corrections"] if not c["within"]]
-        for c in got["corrections"]:
+        shown = shown_entries(got["corrections"], clock.previous_trading_day(self.day))
+        for c in shown:
             log_fn(f"  {t} {c['date']}: the history's raw close {c['provider']} against the stored {c['stored']} "
                    f"({c['change']:+.4%}), {'within' if c['within'] else 'over'} the bound ({got['bound']:.2e}, one "
                    "cent allowed); recorded")
+        if len(shown) < len(got["corrections"]):
+            log_fn(f"  {t}: {len(got['corrections'])} closes differ in all; {len(shown)} shown and recorded (the "
+                   f"most recent {PRICE_ENTRIES_SHOWN} and any over the bound since "
+                   f"{clock.previous_trading_day(self.day)}), every one counted")
 
     def counts(self) -> dict:
         """The night's price-correction counts (U-B2a; the planner's Q1, 16:32Z): names compared, and the rows and
@@ -570,6 +592,13 @@ class Book:
         rec = {k: {t: (dict(sorted(v.items())) if isinstance(v, dict) else v) for t, v in sorted(x.items()) if v}
                for k, x in out.items()}
         rec = {k: v for k, v in rec.items() if v}
+        if "price_corrections" in rec:      # at most the most recent PRICE_ENTRIES_SHOWN a name, plus its total
+            since = clock.previous_trading_day(self.day)
+            totals = {t: len(cs) for t, cs in rec["price_corrections"].items()
+                      if len(shown_entries(cs, since)) < len(cs)}
+            rec["price_corrections"] = {t: shown_entries(cs, since) for t, cs in rec["price_corrections"].items()}
+            if totals:
+                rec["price_corrections_total"] = totals
         late = {t: sorted(set(self.late_rows.get(t, [])) | set((self.tonight.get("late_rows") or {}).get(t, [])))
                 for t in sorted(set(self.late_rows) | set(self.tonight.get("late_rows") or {}))}
         if late:     # a second entry finds the rows stored and keeps the first entry's list (as for `applied`)
