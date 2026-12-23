@@ -828,6 +828,12 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
             done.append(t)
         except Exception as e:  # noqa: BLE001 - as in the first pass
             failed(t, e)
+    # A name the last pack held for a close over the bound on its day, and this run does not re-base, is not fetched
+    # on a run for a past day: it is held for the day from that pack's entry (the reviewer's 2, 20:19Z; the
+    # planner, 20:20Z), so its return never starts from the disputed close. One re-based is judged by its compare.
+    for t in sorted(book.price_recheck - set(rebased)):
+        book.price_held[t] = list(book.price_last.get(t) or [])
+        log_fn(f"  {t}: held for the day, a close over the bound last night; not re-fetched on a run for a past day")
     _write_prices(store, pd.concat([keep, *fetched], ignore_index=True))
     # A fund's re-fetch is recorded only once its rows are stored, so it never leaves stale_funds unstored.
     for t in done:
@@ -1264,6 +1270,9 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
         # Two passes (U-B2b): every name is fetched and compared before any is written, so the night's file fault
         # (refetch.is_fault) is judged on all of them; then each is corrected and settled.
         fetched = {}
+        if book.price_recheck:
+            log_fn("  re-fetched again tonight, a close over the bound last night: "
+                   + ", ".join(sorted(book.price_recheck)))
         for t in sorted(hit | retry | set(book.due) | set(book.recheck) | book.price_recheck):
             # An industry fund is re-fetched from inception, as it was stored, so its adjusted closes are rebased in full
             # and no return jumps at a depth boundary (the planner, 2026-12-02).

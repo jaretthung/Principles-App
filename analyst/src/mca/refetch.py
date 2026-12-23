@@ -368,15 +368,42 @@ def kept_over(history: pd.DataFrame, stored: pd.DataFrame, corrections: list[dic
     return h
 
 
+def merged_entries(new: list[dict], earlier: list[dict]) -> list[dict]:
+    """For the record only (the reviewer's 1, 20:19Z; the planner, 21:19Z and 21:24Z): a later entry's corrections
+    for a name it compared tonight, merged by date with an earlier entry's. A date it finds again is its own entry,
+    keeping the earlier one's payout_settled (the payout is already applied, so this entry does not set it). A date
+    it no longer finds is kept as recorded when the earlier entry wrote it (within the bound, and not marked
+    "written": false on a fault night); one it did not write is kept marked "withdrawn": true, the provider having
+    gone back on it, and nothing acts on it (no hold, no re-fetch the next night, not printed as over the bound).
+    The new entries are the compare's own dicts, so a flag set on them later tonight is recorded too."""
+    by_date = {c["date"]: c for c in new}
+    for c in earlier:
+        if c["date"] in by_date:
+            if c.get("payout_settled") and not by_date[c["date"]].get("payout_settled"):
+                by_date[c["date"]]["payout_settled"] = c["payout_settled"]
+            continue
+        e = dict(c)
+        if not (e["within"] and e.get("written", True)):
+            e["withdrawn"] = True
+        by_date[c["date"]] = e
+    return [by_date[d] for d in sorted(by_date)]
+
+
+def acted_on(c: dict) -> bool:
+    """Whether a correction entry is one the night acts on: any but one the provider has gone back on."""
+    return not c.get("withdrawn")
+
+
 def shown_entries(corrections: list[dict], since: date) -> list[dict]:
     """A name's correction entries to log and record (PRICE_ENTRIES_SHOWN): the most recent ones, and every one over
-    the bound dated on or after `since` (D-1) or with a payout settled on it, in date order."""
+    the bound dated on or after `since` (D-1) and not withdrawn, or with a payout settled on it, in date order (a
+    withdrawn one may be dropped: the planner, 21:24Z)."""
     if len(corrections) <= PRICE_ENTRIES_SHOWN:
         return list(corrections)
     by_date = sorted(range(len(corrections)), key=lambda i: corrections[i]["date"])
     keep = set(by_date[-PRICE_ENTRIES_SHOWN:])
     keep |= {i for i, c in enumerate(corrections) if c.get("payout_settled")
-             or (not c["within"] and date.fromisoformat(c["date"]) >= since)}
+             or (not c["within"] and acted_on(c) and date.fromisoformat(c["date"]) >= since)}
     return [corrections[i] for i in sorted(keep, key=lambda i: corrections[i]["date"])]
 
 
@@ -448,6 +475,7 @@ class Book:
     fault: bool = False                              # tonight's compares are a file fault (is_fault, U-B2b)
     price_held: dict = field(default_factory=dict)   # {ticker: [corrections over the bound at D-1 or D]} (U-B2b)
     price_recheck: set = field(default_factory=set)  # names the last saved pack held for an over-bound D (U-B2b)
+    price_last: dict = field(default_factory=dict)   # those names' over-bound entries in that pack
 
     def first_night(self, t: str, ex: date) -> str:
         return self.since.get((t, str(ex)), str(self.day))
@@ -506,15 +534,18 @@ class Book:
         """One name's compare (refetch.compare), recorded: its corrections and disputes for a pack name, and its
         corrections in the night's counts for any name. A later entry tonight that finds none keeps the earlier
         entry's (a full write by it leaves the stored rows as the history)."""
-        cs, ds = list(got["corrections"]), list(got["disputes"])
+        # The fault test and the counts read only this entry's own compare (the reviewer and the planner, 21:19Z);
+        # the record merges it with an earlier entry's (merged_entries).
+        own = list(got["corrections"])
+        cs, ds = own, list(got["disputes"])
         if not fund:
-            cs = cs or list(self.stored_tonight("price_corrections", t) or [])
+            cs = merged_entries(own, self.stored_tonight("price_corrections", t) or [])
             ds = ds or list(self.stored_tonight("date_disputes", t) or [])
             if cs:
                 self.corrections[t] = cs
             if ds:
                 self.disputes[t] = ds
-        self.compared[t] = cs
+        self.compared[t] = own
         self.over[t] = [dict(c, bound=got["bound"]) for c in got["corrections"] if not c["within"]]
         shown = shown_entries(got["corrections"], clock.previous_trading_day(self.day))
         for c in shown:
@@ -536,6 +567,29 @@ class Book:
                "rows_over": sum(over.values())}
         if self.fault:          # U-B2b: only on a fault night, so other nights' records are as they were
             out["fault"] = True
+        return out
+
+    def price_record(self) -> dict:
+        """price_corrections as recorded: tonight's merged entries (compared_tonight) and, for a pack name this entry
+        did not compare, an earlier entry's as it recorded them (the planner, 21:19Z). On a fault night this
+        entry's own entries within the bound are marked "written": false, so a later entry can tell (merged_entries)."""
+        out = {t: list(cs) for t, cs in (self.tonight.get("price_corrections") or {}).items()
+               if t not in self.compared and cs}
+        for t, cs in self.corrections.items():
+            own = {id(c) for c in self.compared.get(t, [])}
+            out[t] = [dict(c, written=False) if self.fault and c["within"] and id(c) in own else c for c in cs]
+        return {t: cs for t, cs in out.items() if cs}
+
+    def merged_counts(self) -> dict:
+        """price_counts: each count the larger of this entry's own and an earlier entry's tonight (the reviewer and
+        the planner, 21:19Z), so a name an earlier entry corrected keeps its count. `fault` is this entry's own
+        judgement; `fault_earlier` that an earlier entry tonight judged one (the planner, 21:24Z)."""
+        own, was = self.counts(), self.tonight.get("price_counts") or {}
+        out = {k: max(int(v), int(was.get(k) or 0)) for k, v in own.items() if k != "fault"}
+        if own.get("fault"):
+            out["fault"] = True
+        if was.get("fault") or was.get("fault_earlier"):
+            out["fault_earlier"] = True
         return out
 
     def count_line(self) -> str:
@@ -588,14 +642,17 @@ class Book:
         was (the planner's M1: nothing is carried but the holds and the pending actions)."""
         out = {"within_rounding": self.within, "applied": self.applied, "history_differs": self.differs,
                "held": self.held, "pending": self.pending, "missing_rows": self.missing, "withdrawn": self.withdrawn,
-               "price_corrections": self.corrections, "date_disputes": self.disputes, "price_held": self.price_held}
+               "price_corrections": self.price_record(), "date_disputes": self.disputes, "price_held": self.price_held}
         rec = {k: {t: (dict(sorted(v.items())) if isinstance(v, dict) else v) for t, v in sorted(x.items()) if v}
                for k, x in out.items()}
         rec = {k: v for k, v in rec.items() if v}
         if "price_corrections" in rec:      # at most the most recent PRICE_ENTRIES_SHOWN a name, plus its total
             since = clock.previous_trading_day(self.day)
-            totals = {t: len(cs) for t, cs in rec["price_corrections"].items()
-                      if len(shown_entries(cs, since)) < len(cs)}
+            # A second entry merges with the first entry's capped record, so a total the first stored is kept,
+            # never recounted from the capped list (the planner, 21:10Z).
+            stored = self.tonight.get("price_corrections_total") or {}
+            totals = {t: max(len(cs), int(stored.get(t) or 0)) for t, cs in rec["price_corrections"].items()
+                      if len(shown_entries(cs, since)) < len(cs) or t in stored}
             rec["price_corrections"] = {t: shown_entries(cs, since) for t, cs in rec["price_corrections"].items()}
             if totals:
                 rec["price_corrections_total"] = totals
@@ -603,8 +660,9 @@ class Book:
                 for t in sorted(set(self.late_rows) | set(self.tonight.get("late_rows") or {}))}
         if late:     # a second entry finds the rows stored and keeps the first entry's list (as for `applied`)
             rec["late_rows"] = late
-        if self.corrections:    # the night's counts, kept with the corrections they count (U-B2a)
-            rec["price_counts"] = self.counts()
+        # the counts, kept with the corrections they count (U-B2a)
+        if "price_corrections" in rec or self.tonight.get("price_counts"):
+            rec["price_counts"] = self.merged_counts()
         if self.no_carry:
             rec["no_carry"] = self.no_carry
         return rec
@@ -656,13 +714,15 @@ def carry(book: Book, prev: dict, store, log_fn, s=None) -> None:
     # re-fetched tonight, once, whether or not anything else is due for it, so its D, now D-1, is compared again.
     # Read from that pack's price_corrections (over the bound, dated the session before tonight); not a carried
     # hold, so a night later it is not fetched for this reason.
+    # A run for a past day fetches none of them for this reason; it holds each from these entries (the reviewer's
+    # 2, 20:19Z, and the planner, 20:20Z), so the log line is printed where they are fetched or held.
     prev_day = clock.previous_trading_day(book.day)
+    held_last = (prev or {}).get("price_held") or {}
     for t, cs in sorted(((prev or {}).get("price_corrections") or {}).items()):
-        if any(not c.get("within") and c.get("date") == str(prev_day) for c in cs):
+        last = [c for c in cs if not c.get("within") and acted_on(c) and c.get("date") == str(prev_day)]
+        if last:
             book.price_recheck.add(t)
-    if book.price_recheck:
-        log_fn("  re-fetched again tonight, a close over the bound last night: "
-               + ", ".join(sorted(book.price_recheck)))
+            book.price_last[t] = [x for x in held_last.get(t) or [] if x.get("date") == str(prev_day)] or last
     for x in gone:
         log_fn(f"  {x} is now in the stored factor; no longer held")
     if still:

@@ -755,6 +755,19 @@ from `../fixtures/` after reading it.
      re-fetches such a name once for that reason alone: still over, it is
      held again; back to the stored close, clear; within the bound,
      corrected; a failed re-fetch holds it as any failed re-fetch does. A
+     run for a past day does not re-fetch it for that reason: it holds it
+     for that day from the last pack's entry (one the run re-bases anyway
+     is judged by its own compare). A second entry on the same night judges
+     a fault from its own compares only, and merges its record with the
+     first entry's by name and date: a date the first wrote is kept; one
+     the first did not write (over the bound, or within it on a fault
+     night, where it is recorded `"written": false`) and the second no
+     longer finds is kept with `"withdrawn": true`, which holds nothing and
+     is not re-fetched the next night; a name the second does not compare
+     keeps the first's entries; `payout_settled` is kept. A withdrawn entry
+     with `payout_settled` needs no redo of its factor: the close it was
+     settled on is no longer disputed. Each count in `price_counts`, and
+     each `price_corrections_total`, is the larger of the two entries'. A
      third night does not fetch it for this reason, so the disputed close
      can stay stored, an end point of every longer window that spans it,
      for a person to settle. An older close over the bound is kept and
@@ -772,11 +785,15 @@ from `../fixtures/` after reading it.
      a run for a past day a fault writes none of a re-based name's rows:
      each listed action waits (history not re-fetched) and the name is held
      for the day as when its re-fetch fails, with an issue, so that day is
-     incomplete. Volume is not bounded: a history write, or a split's kept
-     rows, take the history's volume unchecked, and kept rows with no split
-     in the history keep their stored volume, in old shares before it.
+     incomplete. That differs from the nightly fault on purpose: a past
+     day's pack is written once, so it is left incomplete and tried again
+     rather than saved with names held. Volume is not bounded: a history
+     write, or a split's kept rows, take the history's volume unchecked,
+     and kept rows with no split in the history keep their stored volume,
+     in old shares before it.
      A name keeps at most its 20 most recent entries here and in the run
-     log, every one over the bound since the session before the day, and
+     log, every one over the bound since the session before the day (not
+     withdrawn), and
      every one with `payout_settled`; `price_corrections_total` then gives
      its number of closes that differ, and `price_counts` and the fault
      count every one (a provider that re-scaled a name's old closes is one
@@ -785,7 +802,9 @@ from `../fixtures/` after reading it.
      corrections over the bound, each with the `bound`.
    - `price_counts`: with `price_corrections`, the night's names compared (a
      board-only fund included) and the names and rows within and over the
-     bound, and `fault` true on a fault night. The run log prints the same
+     bound, each the larger of the night's entries' (above); `fault` true
+     when this entry judged a fault, and `fault_earlier` true when an
+     earlier entry that night did. The run log prints this entry's own
      counts every night, none included.
    - `date_disputes`: per name, each `moved step` of `history_differs` as
      `stored_date` and `provider_date`, the date each side's own factor steps

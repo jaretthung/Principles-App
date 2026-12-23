@@ -2826,3 +2826,223 @@ def test_closes_over_the_bound_are_logged_20_then_a_count():
     assert lines[-2] == f"  RES {DAYS[400]}: over the bound: the stored close 12345.67 kept against the history's " \
                         "13000.01; held tonight"
     assert lines[-1] == "  RES: 81 more closes over the bound, older, not shown; every one counted"
+
+
+def test_a_second_entry_keeps_the_first_entrys_payout_settled_flag(w):
+    """The reviewer's 1 (20:19Z), the flag: D-1 over the bound and a payout ex D. The first entry settles the payout
+    on the stored D-1 and flags the correction; the second finds the payout applied and sets no flag, so its record
+    takes the first entry's (refetch.merged_entries)."""
+    _, _, h = _name(w)
+    h = _corrected(h, 399, 1.0)
+    first, _, _ = _night(w, "FUND", 400, [_div(400, 0.30)], h)
+    rec = first.record()
+    assert rec["price_corrections"]["FUND"][0]["payout_settled"] == {"ex": str(DAYS[400]), "amount": 0.30}
+    again, lines, _ = _night(w, "FUND", 400, [_div(400, 0.30)], h, book=refetch.Book(DAYS[400], tonight=rec))
+    assert again.record()["price_corrections"] == rec["price_corrections"], lines
+
+
+def test_a_second_entry_keeps_a_date_the_first_entry_corrected(w):
+    """The reviewer's 1 (20:19Z), the date: the first entry corrects D-5 and D, within the bound; the night's bulk
+    write then puts D's old close back, so the second entry finds D only. Its record keeps D-5 as the first entry
+    recorded it, and the counts read both."""
+    closes, _, h = _name(w, amount=0.0)
+    h = _corrected(_corrected(h, 395, 0.01), 400, 0.01)
+    first, _, _ = _night(w, "FUND", 400, [], h)
+    rec = first.record()
+    assert [c["date"] for c in rec["price_corrections"]["FUND"]] == [str(DAYS[395]), str(DAYS[400])]
+    assert float(w.rows("FUND")["close"].iloc[395]) == pytest.approx(closes[395] + 0.01)
+    w.store.upsert_prices(pd.DataFrame([{"ticker": "FUND", "date": pd.Timestamp(DAYS[400]), "open": closes[400],
+                                         "high": closes[400], "low": closes[400], "close": closes[400],
+                                         "adj_close": closes[400], "volume": 1000.0, "source": "eodhd"}]))
+    again, lines, _ = _night(w, "FUND", 400, [], h, book=refetch.Book(DAYS[400], tonight=rec))
+    rec2 = again.record()
+    assert rec2["price_corrections"] == rec["price_corrections"], lines
+    assert rec2["price_counts"]["rows_within"] == 2
+
+
+def test_400_dates_within_the_bound_are_all_written_and_20_recorded(w):
+    """The planner (20:20Z, 4): the cap limits what is recorded and printed only; every within-bound date is
+    written."""
+    closes, _, h = _name(w, amount=0.0)
+    for k in range(400):
+        h = _corrected(h, k, 0.01)
+    book, lines, _ = _night(w, "FUND", 400, [], h)
+    rec = book.record()
+    assert len(rec["price_corrections"]["FUND"]) == 20 and rec["price_corrections_total"] == {"FUND": 400}
+    assert rec["price_counts"]["rows_within"] == 400
+    got = pd.to_numeric(w.rows("FUND")["close"]).to_numpy()
+    assert np.allclose(got[:400], np.array(closes[:400]) + 0.01, atol=1e-9) and got[400] == closes[400]
+    assert (f"  FUND: 400 closes differ in all; 20 shown and recorded (the most recent 20 and any over the bound "
+            f"since {DAYS[399]}), every one counted") in lines
+
+
+def test_a_past_day_run_the_night_after_a_hold_holds_the_name_from_the_pack_without_a_fetch(tmp_path, fake_sources,
+                                                                                           panel, monkeypatch):
+    """The reviewer's 2 (20:19Z) and the planner (20:20Z), through run_daily: night D holds the name for a close
+    over the bound on D. D+1 is then run as a past day, nothing listed for it: it is not fetched, it is held for
+    the day from D's entry, and the log says so and does not say it was re-fetched."""
+    n = Nights(tmp_path, panel, monkeypatch, adjusts=True)
+    d0, d1, d2 = n.days[1], n.days[2], n.days[3]
+    n.payout(d0, 0.01)
+    inner, fetched = eodhd.history, []
+
+    def history(sym, key, start=None, end=None):
+        if sym.split(".")[0] != n.t or end is not None:
+            return inner(sym, key, start, end)
+        h = inner(sym, key, start, d0)
+        fetched.append(sym)
+        at = pd.Timestamp(d0)
+        h = h.copy()
+        f = h.at[at, "adj_close"] / h.at[at, "close"]
+        h.at[at, "close"] = h.at[at, "close"] * 1.05
+        h.at[at, "adj_close"] = h.at[at, "close"] * f
+        return h
+
+    monkeypatch.setattr(eodhd, "history", history)
+    pack, logs = n.run(d0)
+    assert pack["held_back"][n.t] == refetch.PRICE_REASON and len(fetched) == 1, logs[-12:]
+    fetched.clear()
+    monkeypatch.setattr(jobs, "today_et", lambda: d2)           # d1 is now a past day
+    logs = []
+    assert jobs.run_daily(n.s, n.store, d1, None, log_fn=logs.append) == 0, logs[-8:]
+    pack = n.store.load_pack(d1)
+    assert fetched == [], logs
+    assert pack["held_back"][n.t] == refetch.PRICE_REASON
+    assert [x["date"] for x in _basis(pack)["price_held"][n.t]] == [str(d0)]
+    assert f"  {n.t}: held for the day, a close over the bound last night; not re-fetched on a run for a past day" \
+        in logs
+    assert not any("re-fetched again tonight" in x for x in logs)
+
+
+def test_a_second_entry_keeps_the_first_entrys_counts_and_total_for_a_capped_name(w):
+    """The planner's ruling (21:10Z): the first entry records a capped name; the second finds no corrections (the
+    first wrote them all). price_counts and price_corrections_total are as the first entry stored them, never
+    recounted from the capped list."""
+    _, _, h = _name(w, amount=0.0)
+    for k in range(380, 400):
+        h = _corrected(h, k, 0.01)
+    for k in range(300, 330):
+        h = _corrected(h, k, 0.01)
+    first, _, _ = _night(w, "FUND", 400, [], h)
+    rec = first.record()
+    assert rec["price_corrections_total"] == {"FUND": 50} and rec["price_counts"]["rows_within"] == 50
+    again, lines, _ = _night(w, "FUND", 400, [], h, book=refetch.Book(DAYS[400], tonight=rec))
+    rec2 = again.record()
+    assert again.compared["FUND"] == [], lines      # nothing new tonight: its own compare, for the fault test
+    assert rec2["price_counts"] == rec["price_counts"] and rec2["price_corrections_total"] == {"FUND": 50}
+    assert rec2["price_corrections"] == rec["price_corrections"]
+
+
+def _over_entry(k, at=399):
+    return {"date": str(DAYS[at]), "provider": 50.0 + k, "stored": 40.0 + k, "change": 0.25, "within": False}
+
+
+def test_a_fault_then_a_clean_second_entry_is_no_fault_and_writes_its_corrections(w):
+    """The reviewer's case (21:19Z) and the planner (21:19Z, 21:24Z): entry 1 judged a fault, 11 names over the
+    bound at D-1; the provider's file is then clean. Entry 2 judges from its own compares only: no fault, its
+    within-bound correction written. Its record: `fault` is its own (absent), `fault_earlier` true, each count the
+    larger of the two, and the 11 names' entries kept, withdrawn (the provider went back on them)."""
+    closes, _, h = _name(w, amount=0.0)
+    first = {"price_corrections": {f"O{k:02d}": [_over_entry(k)] for k in range(11)},
+             "price_counts": {"names_compared": 12, "names_within": 0, "rows_within": 0, "names_over": 11,
+                              "rows_over": 11, "fault": True}}
+    book = refetch.Book(DAYS[400], tonight=first)
+    for k in range(11):
+        book.compared_tonight(f"O{k:02d}", {"corrections": [], "disputes": [], "bound": 0.05}, False, lambda *_: None)
+    logs = []
+    assert book.judge_fault(logs.append) is False and not logs
+    book, lines, _ = _night(w, "FUND", 400, [], _corrected(h, 398, 0.02), book=book)
+    assert float(w.rows("FUND")["close"].iloc[398]) == pytest.approx(closes[398] + 0.02), lines
+    rec = book.record()
+    assert rec["price_counts"] == {"names_compared": 12, "names_within": 1, "rows_within": 1, "names_over": 11,
+                                   "rows_over": 11, "fault_earlier": True}
+    assert rec["price_corrections"]["O00"] == [dict(_over_entry(0), withdrawn=True)]
+    assert "written" not in rec["price_corrections"]["FUND"][0]
+    assert "price_held" not in rec
+
+
+def test_a_fault_nights_within_entries_are_marked_unwritten_and_a_later_entry_withdraws_them(w):
+    """The proposal of 21:27Z: on a fault night this entry's within-bound entries are recorded "written": false; a
+    later entry that compares the name and no longer finds the date keeps it withdrawn, and one that does not
+    compare it keeps it as recorded."""
+    _, _, h = _name(w, amount=0.0)
+    book = _compared(refetch.Book(DAYS[400]), 11, 0, 30)
+    book.judge_fault(lambda *_: None)
+    book, _, _ = _night(w, "FUND", 400, [], _corrected(h, 398, 0.02), book=book)
+    rec = book.record()
+    assert rec["price_counts"]["fault"] is True and "fault_earlier" not in rec["price_counts"]
+    assert rec["price_corrections"]["FUND"][0]["written"] is False
+    kept = refetch.Book(DAYS[400], tonight=rec).record()        # entry 2 does not compare FUND: as recorded
+    assert kept["price_corrections"] == rec["price_corrections"] and kept["price_counts"]["fault_earlier"] is True
+    third = refetch.Book(DAYS[400], tonight=kept)           # entry 3 compares it and no longer finds the date
+    third.compared_tonight("FUND", {"corrections": [], "disputes": [], "bound": 0.05}, False, lambda *_: None)
+    assert third.record()["price_corrections"]["FUND"] == [dict(rec["price_corrections"]["FUND"][0], withdrawn=True)]
+
+
+def test_a_later_entry_that_writes_an_unwritten_correction_drops_the_key(w):
+    """The planner (21:26Z): entry 1, a fault night, does not write D-2's close; entry 2, no fault, finds it again
+    and writes it: its entry has no "written" key, a written one."""
+    closes, _, h = _name(w, amount=0.0)
+    h = _corrected(h, 398, 0.02)
+    book = _compared(refetch.Book(DAYS[400]), 11, 0, 30)
+    book.judge_fault(lambda *_: None)
+    book, _, _ = _night(w, "FUND", 400, [], h, book=book)
+    rec = book.record()
+    assert rec["price_corrections"]["FUND"][0]["written"] is False
+    again, lines, _ = _night(w, "FUND", 400, [], h, book=refetch.Book(DAYS[400], tonight=rec))
+    assert float(w.rows("FUND")["close"].iloc[398]) == pytest.approx(closes[398] + 0.02), lines
+    e = again.record()["price_corrections"]["FUND"]
+    assert len(e) == 1 and "written" not in e[0] and "withdrawn" not in e[0]
+
+
+def test_a_payout_settled_on_a_close_the_provider_goes_back_on_is_kept_withdrawn(w):
+    """The planner (21:40Z): D-1 over the bound and the payout ex D settled on it; entry 2 finds the provider back
+    on the stored close. The entry keeps payout_settled and is withdrawn: kept past the cap, holds nothing, and the
+    next night does not re-fetch the name for it."""
+    _, _, h = _name(w)
+    first, _, _ = _night(w, "FUND", 400, [_div(400, 0.30)], _corrected(h, 399, 1.0))
+    rec = first.record()
+    e1 = rec["price_corrections"]["FUND"][0]
+    assert e1["payout_settled"] == {"ex": str(DAYS[400]), "amount": 0.30} and "FUND" in rec["price_held"]
+    again, lines, _ = _night(w, "FUND", 400, [_div(400, 0.30)], h, book=refetch.Book(DAYS[400], tonight=rec))
+    rec2 = again.record()
+    assert rec2["price_corrections"]["FUND"] == [dict(e1, withdrawn=True)] and "price_held" not in rec2, lines
+    many = [dict(_over_entry(0, k), within=True) for k in range(370, 395)] + rec2["price_corrections"]["FUND"]
+    assert dict(e1, withdrawn=True) in refetch.shown_entries(many, DAYS[399])
+    nxt = refetch.Book(DAYS[401])
+    refetch.carry(nxt, rec2, w.store, lambda *_: None, S)
+    assert nxt.price_recheck == set()
+
+
+def test_a_withdrawn_close_is_not_held_and_not_re_fetched_the_next_night(w):
+    """The planner's pins (21:24Z): entry 1 over the bound at D, the name held; entry 2 finds the provider back on
+    the stored close. The entry is kept withdrawn, entry 2 does not hold the name, and the next night does not
+    re-fetch it for this reason."""
+    _, _, h = _name(w, amount=0.0)
+    first, lines, _ = _night(w, "FUND", 400, [], _corrected(h, 400, 1.0))
+    rec = first.record()
+    assert rec["price_held"]["FUND"][0]["date"] == str(DAYS[400]), lines
+    again, lines, _ = _night(w, "FUND", 400, [], h, book=refetch.Book(DAYS[400], tonight=rec))
+    rec2 = again.record()
+    assert rec2["price_corrections"]["FUND"] == [dict(rec["price_corrections"]["FUND"][0], withdrawn=True)]
+    assert "price_held" not in rec2 and not any("over the bound" in x for x in lines), lines
+    held = {}
+    again.reasons(held)
+    assert held == {}
+    nxt = refetch.Book(DAYS[401])
+    refetch.carry(nxt, {"price_corrections": rec2["price_corrections"]}, w.store, lambda *_: None, S)
+    assert nxt.price_recheck == set()
+    plain = refetch.Book(DAYS[401])
+    refetch.carry(plain, {"price_corrections": rec["price_corrections"], "price_held": rec["price_held"]}, w.store,
+                  lambda *_: None, S)
+    assert plain.price_recheck == {"FUND"}
+
+
+def test_a_name_the_second_entry_does_not_compare_keeps_the_first_entrys_entries(w):
+    """The planner (21:19Z): a name an earlier entry recorded and this entry did not compare keeps its entries."""
+    first = {"price_corrections": {"OTH": [dict(_over_entry(0), within=True)]},
+             "price_counts": {"names_compared": 1, "names_within": 1, "rows_within": 1, "names_over": 0,
+                              "rows_over": 0}}
+    book = refetch.Book(DAYS[400], tonight=first)
+    rec = book.record()
+    assert rec["price_corrections"] == first["price_corrections"] and rec["price_counts"] == first["price_counts"]
