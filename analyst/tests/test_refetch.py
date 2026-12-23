@@ -2209,10 +2209,11 @@ def test_within_the_bound_is_its_share_of_the_close_or_one_cent():
     assert refetch.within_bound(82.04, 82.03, 1e-5) and not refetch.within_bound(82.03, 82.0401, 1e-5)
 
 
-@pytest.mark.parametrize("stored, provider", [(48.095, 48.10), (48.10, 48.095), (51.315, 51.32), (51.32, 51.315)])
+@pytest.mark.parametrize("stored, provider", [(48.095, 48.10), (48.10, 48.095), (51.315, 51.32), (51.32, 51.315),
+                                              (48.105, 48.10), (48.10, 48.105)])
 def test_a_half_cent_given_to_the_cent_is_no_difference_either_way_round(stored, provider):
     """The planner (16:42Z): a later read rounding a stored half cent (CSX, FAST) is not a revision: not listed,
-    not counted, not printed."""
+    not counted, not printed. Either rounding mode (48.105 and 48.095 both to 48.10: the planner, 17:37Z)."""
     assert refetch.rounding_only(stored, provider)
     closes = _walk(401, 40.0, 4e-3, 1)
     closes[399] = stored
@@ -2228,6 +2229,15 @@ def test_a_half_cent_given_to_the_cent_is_no_difference_either_way_round(stored,
 
 def test_a_cent_beyond_the_half_cent_is_a_correction():
     assert not refetch.rounding_only(48.095, 48.11) and not refetch.rounding_only(48.10, 48.11)
+    # The exact rule (the planner, 17:37Z; the reviewer's 1, 17:47Z): half a unit of the COARSER side only, so a
+    # 4-decimal read half a cent and more from a 2-decimal close is a difference, though no rounding gives it.
+    assert not refetch.rounding_only(48.1054, 48.10) and not refetch.rounding_only(48.10, 48.1054)
+    # A close ending in a zero cent is a 2-decimal close (basis.MIN_DECIMALS), not 1 or 0 from its float.
+    assert (basis.value_decimals(48.10, None), basis.value_decimals(50.00, None)) == (2, 2)
+    assert not refetch.rounding_only(48.10, 48.14) and not refetch.rounding_only(50.00, 50.04)
+    # One cent either way round on a close given to the cent; the two downward ones of the planner's run.
+    for a, b in ((82.03, 82.04), (82.04, 82.03), (267.60, 267.59), (76.17, 76.16)):
+        assert not refetch.rounding_only(a, b) and not refetch.rounding_only(b, a), (a, b)
     # Rounding only, not basis.step_tolerance's 1e-4 floor: three cents on 497.30 (6e-5) is a revision.
     assert not refetch.rounding_only(497.30, 497.33) and 0.03 / 497.30 < basis.STEP_FLOOR
 
@@ -2247,8 +2257,11 @@ def test_a_corrected_raw_close_is_recorded_with_the_bound_and_nothing_is_written
                                    "names_over": int(not within), "rows_over": int(not within)}
     assert pd.to_numeric(w.rows("FUND")["close"]).tolist() == closes          # no raw close written
     assert np.allclose(w.adj("FUND")[:400], np.array(closes[:400]) * f, rtol=2e-6, atol=0)   # the payout applied
-    assert any(x.startswith(f"  FUND {DAYS[399]}: the history's raw close ") and x.endswith(
-        f"{'within' if within else 'over'} the bound ({bound:.2e}, one cent allowed); recorded") for x in lines)
+    # The line whole (the planner's 6, 17:37Z): the ticker, the date, both closes as given, the change and the bound.
+    want = (f"  FUND {DAYS[399]}: the history's raw close {round(closes[399] + by, 2)} against the stored "
+            f"{closes[399]} ({c['change']:+.4%}), {'within' if within else 'over'} the bound ({bound:.2e}, one cent "
+            "allowed); recorded")
+    assert [x for x in lines if x.startswith(f"  FUND {DAYS[399]}: ")] == [want], lines
     assert book.count_line() == ("  price corrections in re-fetched histories: "
                                  + ("1 within the bound on 1 of 1 name compared (100%); 0 over it on 0 (0%)"
                                     if within else
@@ -2323,18 +2336,95 @@ def test_a_moved_step_is_a_date_dispute_with_each_sides_date(who):
                  "factor": got["steps"][0]["ratio"]}
 
 
+# The planner's read-only run 51234736451 (12-23): the ten raw closes that differ, signs included (the planner,
+# 17:47Z). Three pairs are the run's own closes (XBI, HYG, IWM); the other levels are the funds' rough prices.
+REAL_TEN = {"XBI": (155.50, {400: 0.07}), "XLK": (290.0, {399: 0.05, 400: 0.02}), "XLY": (238.0, {400: 0.03}),
+            "XLF": (52.0, {400: 0.01}), "DIA": (480.0, {399: 0.08, 400: 0.02}), "HYG": (76.17, {400: -0.01}),
+            "XLV": (145.0, {400: -0.02}), "IWM": (267.60, {400: -0.01})}
+
+
 def test_the_counts_on_a_night_shaped_like_the_planners_run_are_ten_rows_on_eight_of_52_names():
     """The planner's read-only run 51234736451 (12-23): 52 funds, 10 raw closes differ on 8 names, all on the last
-    two sessions, all within the bound (XBI +0.07 on 155.50 the largest). No count of them is a fault."""
+    two sessions, all within the bound (XBI +0.07 on 155.50 the largest), three of them down a cent or two. Every
+    one is recorded (the reviewer's 1: a cent down was read as rounding), and no count of them is a fault."""
     book = refetch.Book(DAYS[400])
-    for n in range(52):
-        closes = _walk(401, 155.50 if n == 0 else 40.0 + n, 1e-2, 100 + n)
+    names = [*REAL_TEN, *(f"N{n:02d}" for n in range(52 - len(REAL_TEN)))]
+    for n, t in enumerate(names):
+        level, by = REAL_TEN.get(t, (40.0 + n, {}))
+        closes = _walk(401, level, 1e-2, 100 + n)
+        closes[400] = level if t in ("XBI", "HYG", "IWM") else closes[400]
         stored, prov = _frame_of(closes), _frame_of(closes)
-        for k in ((399, 400) if n < 2 else (400,) if n < 8 else ()):
-            by = 0.07 if n == 0 else 0.01
-            prov.loc[prov["date"] == DAYS[k], ["close", "adj_close"]] += by
-        book.compared_tonight(f"N{n:02d}", refetch.compare(stored, prov, DAYS[400], set()), False, lambda *_: None)
+        for k, x in by.items():
+            prov.loc[prov["date"] == DAYS[k], ["close", "adj_close"]] = round(closes[k] + x, 2)
+        got = refetch.compare(stored, prov, DAYS[400], set())
+        assert [(c["date"], round(c["provider"] - c["stored"], 2), c["within"]) for c in got["corrections"]] == [
+            (str(DAYS[k]), x, True) for k, x in sorted(by.items())], t
+        book.compared_tonight(t, got, False, lambda *_: None)
     assert book.counts() == {"names_compared": 52, "names_within": 8, "rows_within": 10, "names_over": 0,
                              "rows_over": 0}
     assert book.count_line() == ("  price corrections in re-fetched histories: 10 within the bound on 8 of 52 names "
                                  "compared (15%); 0 over it on 0 (0%)")
+
+
+@pytest.mark.parametrize("stored, provider", [(82.03, 82.04), (82.04, 82.03)])
+def test_a_cent_either_way_on_a_close_given_to_the_cent_is_a_correction_within_the_bound(stored, provider):
+    """The planner's pins (17:37Z): 82.04 against 82.03 and 82.03 against 82.04 are differences, both within."""
+    closes = _walk(401, 80.0, 4e-3, 1)
+    closes[399] = stored
+    prov = list(closes)
+    prov[399] = provider
+    got = refetch.compare(_frame_of(closes), _frame_of(prov), DAYS[400], set())
+    assert [(c["date"], c["stored"], c["provider"], c["within"]) for c in got["corrections"]] == [
+        (str(DAYS[399]), stored, provider, True)]
+
+
+def _split_raw(ex: int, adjusted: bool = False):
+    """Stored rows and a history split two for one ex DAYS[ex]: the raw closes halve there on both sides (the
+    provider's shape), or, `adjusted`, the history's raw closes before it are halved too."""
+    closes = _walk(401, 234.0, 4e-3, 7)
+    closes[ex:] = [round(c / 2, 2) for c in closes[ex:]]
+    fac = [0.5 if j < ex else 1.0 for j in range(401)]
+    stored = _frame_of(closes)
+    raw = [round(c / 2, 6) if (adjusted and j < ex) else c for j, c in enumerate(closes)]
+    prov = pd.DataFrame({"date": DAYS[:401], "close": raw,
+                         "adj_close": [round(c * x, 6) for c, x in zip(closes, fac, strict=True)]})
+    return closes, stored, prov
+
+
+@pytest.mark.parametrize("adjusted", [False, True])
+@pytest.mark.parametrize("ex", [400, 399])
+@pytest.mark.parametrize("by, within", [(0.05, True), (0.50, False)])
+def test_a_revised_close_just_after_a_listed_split_is_one_correction_on_its_own_date(ex, by, within, adjusted):
+    """The reviewer's 2 (17:47Z): from the last listed split on the line is 1, not the stretch's median. A split ex
+    D with D revised was its own median (nothing recorded); ex D-1, the median of two split the change across both
+    dates, each with a stored close that was not the stored one."""
+    closes, stored, prov = _split_raw(ex, adjusted)
+    prov.loc[prov["date"] == DAYS[400], "close"] = round(closes[400] + by, 2)
+    got = refetch.compare(stored, prov, DAYS[400], {DAYS[ex]}, {DAYS[ex]})
+    assert [(c["date"], c["stored"], c["provider"], c["within"]) for c in got["corrections"]] == [
+        (str(DAYS[400]), closes[400], round(closes[400] + by, 2), within)]
+
+
+def test_a_stretch_of_two_dates_between_listed_splits_records_nothing():
+    """Two listed splits two sessions apart: the two dates between them are their own median, so no line, and a
+    revision there is not recorded (said in compare's docstring); the last stretch still is."""
+    closes = _walk(401, 234.0, 4e-3, 7)
+    stored = _frame_of(closes)
+    prov = _frame_of(closes)
+    prov.loc[prov["date"] == DAYS[399], "close"] += 0.50
+    prov.loc[prov["date"] == DAYS[400], "close"] += 0.05
+    got = refetch.compare(stored, prov, DAYS[400], {DAYS[398], DAYS[400]}, {DAYS[398], DAYS[400]})
+    assert [c["date"] for c in got["corrections"]] == [str(DAYS[400])]
+
+
+def test_the_correction_line_gives_both_closes_as_they_are_for_a_close_of_five_figures():
+    """The print names both closes (the planner's 6, 17:37Z): to the cent at any size, not to six figures."""
+    closes = _walk(401, 12345.67, 1e-3, 1)
+    prov = list(closes)
+    prov[400] = round(closes[400] + 0.08, 2)
+    got = refetch.compare(_frame_of(closes), _frame_of(prov), DAYS[400], set())
+    lines = []
+    refetch.Book(DAYS[400]).compared_tonight("BIG", got, False, lines.append)
+    (c,) = got["corrections"]
+    assert lines == [f"  BIG {DAYS[400]}: the history's raw close {prov[400]} against the stored {closes[400]} "
+                     f"({c['change']:+.4%}), within the bound ({got['bound']:.2e}, one cent allowed); recorded"]

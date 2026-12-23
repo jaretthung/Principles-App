@@ -729,10 +729,17 @@ from `../fixtures/` after reading it.
      of its last 252 stored one-day returns, the scale the checks score
      with, from 60 returns on) of the stored close away, or one cent; a name
      with fewer than 60 returns, or no usable scale, has 1e-3. Two closes
-     that differ only by rounding at their own decimals (48.095 against
-     48.10) are no difference and are not listed. Recorded
-     only: it holds nothing, and a history written in full (a run for a past
-     day, a split the history shows) carries it into the store as before.
+     at most half a unit of the coarser one's last decimal apart (48.095
+     or 48.105 against 48.10; a close is given to at least the cent, so
+     48.10 against 48.14 is a difference) are no difference and are not
+     listed; a cent either way on a close given to the cent is one. From
+     the last listed split on the closes are compared as they are; before
+     it, against the stretch's own ratio of the two sides' raw closes
+     (1, or the split's where the provider's raw closes carry it), and a
+     stretch of one or two dates between listed splits is not compared.
+     Recorded only: it holds nothing, and a history written in full (a run
+     for a past day, a split the history shows) carries it into the store
+     as before.
    - `price_counts`: with `price_corrections`, the night's names compared (a
      board-only fund included) and the names and rows within and over the
      bound. The run log prints the same counts every night, none included.

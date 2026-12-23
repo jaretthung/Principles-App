@@ -65,6 +65,7 @@ PRICE_SCALE_SHARE = 0.2
 PRICE_CENT = 0.01
 PRICE_SCALE_DAYS = 252    # robust.score's z_lookback
 PRICE_SCALE_MIN = 60      # robust.score's min_z_history
+SHORT_STRETCH = 2         # a stretch between two listed splits this short gives compare() no line (its own median)
 WAIT_EX = "no close on the ex-date"
 WAIT_BEFORE = "no close on the session before the ex-date"
 WAIT_FETCH = "history not re-fetched"
@@ -238,22 +239,28 @@ def within_bound(stored_close: float, provider_close: float, bound: float) -> bo
 
 
 def rounding_only(stored_close: float, provider_close: float) -> bool:
-    """Two raw closes that differ only by rounding, each at its own decimals (basis.tolerance, the rounding part of
-    basis.step_tolerance, without its floor): a later read that gives a stored half cent to the cent (CSX 48.095
-    against 48.10, the planner, 16:42Z) is no difference, either way round."""
+    """Two raw closes that differ only by rounding: at most half a unit of the coarser side's last decimal apart,
+    with 1e-9 of float residue (the planner, 17:37Z, and the reviewer's 1, 17:47Z; the finer side's half unit is not
+    added, so a cent either way on a close given to the cent is a difference). A later read that gives a stored
+    half cent to the cent (CSX 48.095 against 48.10, the planner, 16:42Z) is no difference, either way round. A
+    close's decimals are basis.value_decimals', never fewer than basis.MIN_DECIMALS, so 48.10 stored as the float
+    48.1, or 50.00 as 50.0, is still a close given to the cent."""
     a, b = float(stored_close), float(provider_close)
-    tol = basis.tolerance(a, b, basis.value_decimals(a, None), basis.value_decimals(b, None))
-    return abs(b / a - 1.0) <= tol
+    d = min(basis.value_decimals(a, None), basis.value_decimals(b, None))
+    return abs(a - b) <= 0.5 * 10.0 ** -d + 1e-9
 
 
 def compare(stored: pd.DataFrame, history: pd.DataFrame, upto: date, listed: set[date] | frozenset,
             splits: set[date] | frozenset = frozenset()) -> dict:
     """U-B2a's one compare of a re-fetched history with the stored rows, dated up to `upto`. It is recorded only;
     nothing is written from it (U-B2b bounds the writes).
-    - corrections: every date both have whose history raw close over the stored one is off its stretch's median
-      (_raw_line) by more than RESTATED, relatively, and by more than rounding (rounding_only): {date, stored,
-      provider, change, within}, `within` by
-      price_bound and within_bound. Recorded, not judged here.
+    - corrections: every date both have whose history raw close over the stored one is off its line by more than
+      RESTATED, relatively, and by more than rounding (rounding_only): {date, stored, provider, change, within},
+      `within` by price_bound and within_bound. Recorded, not judged here. The line is 1 from the last listed
+      split on (both sides give the traded close there, whether or not the provider split-adjusts its earlier raw
+      closes), and before it the median of the stretch between listed `splits` (_raw_line). A stretch before the
+      last of SHORT_STRETCH dates or fewer gives no line, so nothing is recorded for its dates (the reviewer's 2,
+      17:47Z: one or two dates are their own median).
     - disputes: each moved step (unexplained) as {stored_date, provider_date, factor}: the date each side's own
       factor steps on, the other being the listed date nearest to it.
     - steps: unexplained's entries, as the cross-check records them.
@@ -261,10 +268,16 @@ def compare(stored: pd.DataFrame, history: pd.DataFrame, upto: date, listed: set
     s, h = _frame(stored, upto), _frame(history, upto)
     both, raw, med = _raw_line(s, h, splits)
     bound = price_bound(stored, upto)
+    stretch = pd.Series([sum(1 for x in splits if x <= d) for d in both], index=both, dtype=int)
+    size = stretch.map(stretch.value_counts())
+    last = sum(1 for x in splits if x <= upto)
     out = []
     for d in both:
-        if abs(raw[d] / med[d] - 1.0) > RESTATED:
-            want = float(s.at[d, "close"] * med[d])
+        if stretch[d] != last and size[d] <= SHORT_STRETCH:
+            continue
+        line = 1.0 if stretch[d] == last else float(med[d])
+        if abs(raw[d] / line - 1.0) > RESTATED:
+            want = float(s.at[d, "close"] * line)
             got = float(h.at[d, "close"])
             if rounding_only(want, got):
                 continue
@@ -414,7 +427,7 @@ class Book:
                 self.disputes[t] = ds
         self.compared[t] = cs
         for c in got["corrections"]:
-            log_fn(f"  {t} {c['date']}: the history's raw close {c['provider']:g} against the stored {c['stored']:g} "
+            log_fn(f"  {t} {c['date']}: the history's raw close {c['provider']} against the stored {c['stored']} "
                    f"({c['change']:+.4%}), {'within' if c['within'] else 'over'} the bound ({got['bound']:.2e}, one "
                    "cent allowed); recorded")
 
