@@ -583,11 +583,13 @@ def late_closes(s: Settings, store: Store, day: date, log_fn=print, book=None
     want = [(t, prev) for t in names]
     for t, exs in sorted((book.late_ex if book is not None else {}).items()):
         want += [(t, x) for x in sorted(exs) if x < day and (t, x) not in want]
-    want = want[:RETRY_SYMBOLS]
     if not want:
         return [], {}
     have = store.price_rows(sorted({t for t, _ in want}), str(min(x for _, x in want)), str(prev))
     stored = set(zip(have["ticker"], pd.to_datetime(have["date"]).dt.date, strict=True)) if len(have) else set()
+    # Rows already stored first, then the cap: a name held back for a payout (its close stored) never crowds out
+    # one that lacks its close (the reviewer's 6, 12-23).
+    want = [w for w in want if w not in stored][:RETRY_SYMBOLS]
     rows, got, said = [], {}, []
     for t, x in want:
         if (t, x) in stored:
@@ -754,8 +756,8 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
                         _record_refetch(store, t, day, False, why, log_fn)
                         continue
                     book.differs[t] = bad
-                    for a in acts_t or [{"ex": day, "kind": "dividend", "amount": None}]:
-                        book.hold(t, a, refetch.dividend.DATE_DISPUTE)
+                    for g in refetch.by_ex(acts_t or [{"ex": day, "kind": "dividend", "amount": None}]).values():
+                        book.hold(t, g, refetch.dividend.DATE_DISPUTE)
                     continue
             k, line = restated_closes(store, t, h, day)
             restated_lines.append(line)
@@ -792,7 +794,7 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
     _restated_total(restated, len(done), log_fn)
 
 
-def _basis_book(store: Store, day: date, past: bool, held_back: dict[str, str], issues: list[str], log_fn):
+def _basis_book(store: Store, day: date, past: bool, held_back: dict[str, str], issues: list[str], log_fn, s=None):
     """The night's refetch.Book (unit U-B1b). Its holds and pending actions come from the latest SAVED pack before
     `day`, at most refetch.CARRY_SESSIONS sessions back (the planner's M2): a pack that cannot be read is an issue,
     so a later entry tries again; no saved pack in the window carries nothing, with a line in the log, and in the
@@ -827,7 +829,7 @@ def _basis_book(store: Store, day: date, past: bool, held_back: dict[str, str], 
         if older:   # an older pack exists, so a hold may have been dropped; with none there was nothing to carry
             book.no_carry = why
     else:
-        refetch.carry(book, ((prev.get("completeness") or {}).get("basis")) or {}, store, log_fn)
+        refetch.carry(book, ((prev.get("completeness") or {}).get("basis")) or {}, store, log_fn, s)
     if not past:
         try:
             own = store.load_pack(day)
@@ -848,16 +850,17 @@ def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], 
 
     results = refetch.settle(s, store, t, day, due, h, book, log_fn)
     oks = []
-    for a, o in results:
-        key = str(a["ex"])
+    for a, o in results:            # a: every action of one ex-date (the reviewer's 2, 12-23)
+        key = str(a[0]["ex"])
         if o.issue:
             issues.append(o.issue)
         if fund:
             oks.append(refetch.board_ok(o))
             if o.status in (refetch.HELD, refetch.PENDING):
-                say = refetch.reason if o.status == refetch.HELD else refetch.waiting_reason    # as the pack (D2)
-                _record_refetch(store, t, day, False, say(o.kind, since or day, refetch.nights(since or day, day)),
-                                log_fn)
+                s0, n0 = since or day, refetch.nights(since or day, day)
+                say = (refetch.reason(o.kind, s0, n0, (o.entry or {}).get("why")) if o.status == refetch.HELD
+                       else refetch.waiting_reason(o.kind, s0, n0))                                # as the pack (D2)
+                _record_refetch(store, t, day, False, say, log_fn)
             continue
         if o.status == refetch.HELD:
             book.hold(t, a, o.kind, (o.entry or {}).get("why"))
@@ -867,6 +870,8 @@ def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], 
             book.within.setdefault(t, {})[key] = o.entry
         elif o.entry:
             book.applied.setdefault(t, {})[key] = o.entry
+        if o.within:            # a payout within rounding beside a split already applied (the planner's (h), 12-23)
+            book.within.setdefault(t, {})[key] = o.within
     if fund:
         if oks and all(oks):
             _record_refetch(store, t, day, True, None, log_fn)
@@ -883,6 +888,18 @@ def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], 
         book.differs.setdefault(t, []).extend(differs)
     if missing:
         book.missing[t] = missing
+    # A date-dispute hold no amount can end (a run for a past day holds a name so when no list names it) ends once
+    # tonight's history agrees with the stored rows at every date no list names (the reviewer's 5, 12-23).
+    for ex, e in sorted(book.recheck.pop(t, {}).items()):
+        if (book.held.get(t) or {}).get(ex) is not e:
+            continue                                     # held again tonight, on its own grounds
+        if differs:
+            log_fn(f"  {t} ex {ex}: still held: the history still differs from the stored rows")
+            continue
+        (book.held.get(t) or {}).pop(ex, None)
+        if not book.held.get(t):
+            book.held.pop(t, None)
+        log_fn(f"  {t} ex {ex}: the history now agrees with the stored rows; no longer held")
 
 
 def _basis_record(book, held_back: dict[str, str], gaps: dict, log_fn) -> None:
@@ -1009,11 +1026,12 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
                 log_fn(f"  {t}: no row for {day} yet (latest {last})")
                 issues.append(f"{t} has no row for {day} from EODHD (latest {last}); it trades every NYSE day, so "
                               "the row is late or missing")
-    book = _basis_book(store, day, past, held_back, issues, log_fn)
+    book = _basis_book(store, day, past, held_back, issues, log_fn, s)
     late, got = late_closes(s, store, day, log_fn, None if past else book)
     if got:
         gaps["late_closes"] = got
     if past:
+        book.keep_due(log_fn)      # settled only on the guarded path, which a same-night run has (the reviewer's 3)
         listed = {c for acts in acts_by_day.values() for df in (acts or {}).values()
                   if not df.empty and "code" in df.columns for c in df["code"]}
         # True by construction: _past_day_actions raises PastDayRefused, before any write and before this line, when
@@ -1058,17 +1076,16 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
         # A stale fund's retry takes the guarded path with the actions its failed nights listed, read again (the
         # planner's Q8: two calls a day, no new storage); a fund whose lists cannot be read is not retried tonight.
         # Any not-ok record is retried so, whatever wrote it, the code before U-B1b included. Only while its span
-        # since its first failed night is refetch.RETRY_SESSIONS sessions or fewer (the planner's D4): beyond, no
-        # call and nothing written, left for a repair by hand, and the boards step names it each night.
+        # since its first failed night is refetch.RETRY_SESSIONS sessions or fewer (the planner's D4): beyond, it is
+        # not retried and nothing is written, left for a repair by hand, and the boards step names it each night;
+        # one check a night (_capped_fund) records it ok once the stored rows are right again.
         from . import refetch
 
         quiet = []
         for t, x in sorted(stale.items()):
             n = refetch.nights(x["since"], day)
             if n > refetch.RETRY_SESSIONS:
-                log_fn(f"  {t} (industry fund, board only): stale since {x['since']}, night {n}, beyond the "
-                       f"{refetch.RETRY_SESSIONS}-session retry cap; not retried, nothing written: for a repair by "
-                       "hand")
+                _capped_fund(s, store, t, x["since"], n, day, log_fn)
                 continue
             back = refetch_lists(s, x["since"], day, log_fn)
             if back is None:
@@ -1082,7 +1099,7 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
         retry = {t for t in stale if listed.get(t)}
         for t, acts_t in book.due.items():   # carried holds and pending actions (pack names only)
             listed[t] = acts_t + listed.get(t, [])
-        for t in sorted(hit | retry | set(book.due)):
+        for t in sorted(hit | retry | set(book.due) | set(book.recheck)):
             # An industry fund is re-fetched from inception, as it was stored, so its adjusted closes are rebased in full
             # and no return jumps at a depth boundary (the planner, 2026-12-02).
             first = INDUSTRY_START if t in board_only else date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
@@ -1108,8 +1125,12 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
                 issues.append(f"{t} held back: history not re-fetched after a split or dividend")
                 log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}")
                 from . import refetch
-                for a in listed.get(t, []):   # tried again each night on the guarded path (the planner's Q8)
-                    book.wait(t, a, refetch.WAIT_FETCH)
+                # Tried again each night on the guarded path (the planner's Q8), every action of a date together; a
+                # carried date keeps how it stood, so a payout waiting for its ex-date's row is still asked for
+                # (the reviewer's 6, 12-23).
+                for g in refetch.by_ex(listed.get(t, [])).values():
+                    if not book.keep(t, g):
+                        book.wait(t, g, refetch.WAIT_FETCH)
         if done:
             log_fn(f"  re-fetched history after splits or dividends: {', '.join(done)}")
         _restated_total(restated, len(done), log_fn)
@@ -1146,6 +1167,38 @@ def _quiet_fund(s: Settings, store: Store, t: str, since: str, day: date, log_fn
         _record_refetch(store, t, day, False, refetch.DIFFERS_NO_LIST, log_fn)
         return
     log_fn(f"{head}, and the history agrees with the stored rows over the span; nothing written, ok again")
+    _record_refetch(store, t, day, True, None, log_fn)
+
+
+def _capped_fund(s: Settings, store: Store, t: str, since: str, n: int, day: date, log_fn) -> None:
+    """A stale industry fund beyond the retry cap (the planner's D4 as corrected, 12-23): not retried and nothing
+    written, ever. One history call and the fund's own two lists a night: recorded ok only when the history agrees
+    with the stored rows over the span (refetch.quiet_differs) and the stored factor carries every action its lists
+    name ex since (refetch.unapplied), so a fund repaired by hand is ok again the next night, and one a provider is
+    late with is not. Otherwise the record stays as it is."""
+    from . import refetch
+
+    head = (f"  {t} (industry fund, board only): stale since {since}, night {n}, beyond the "
+            f"{refetch.RETRY_SESSIONS}-session retry cap; not retried, nothing written")
+    x0 = date.fromisoformat(str(since))
+    try:
+        h = prices_long(t, eodhd.history(symbol(t), s.eodhd_key, INDUSTRY_START))
+        start = x0 - timedelta(days=refetch.dividend.LIST_DAYS)
+        divs = refetch.dividend.listed_dividends(eodhd.dividends(symbol(t), s.eodhd_key, start))
+        splits = eodhd.splits(symbol(t), s.eodhd_key, start)
+        stored = store.price_rows([t], "1900-01-01", str(day))
+        rows = refetch.dividend.stored_rows(store, t)
+    except Exception as e:  # noqa: BLE001 - one of the 16 never costs the day; the fund stays as it is
+        why = str(e) if isinstance(e, SourceError) else f"{type(e).__name__}: {e}"
+        log_fn(f"{head}; its history or lists were not read ({why}); still not ok: for a repair by hand")
+        return
+    bad = [f"the history differs from the stored rows: {x}" for x in refetch.quiet_differs(stored, h, x0, day)]
+    bad += refetch.unapplied(rows, x0, day, divs, splits)
+    if bad:
+        log_fn(f"{head}; {'; '.join(bad)}; still not ok: for a repair by hand")
+        return
+    log_fn(f"{head}; the history agrees with the stored rows over the span and the stored factor carries every "
+           "action its lists name since; ok again")
     _record_refetch(store, t, day, True, None, log_fn)
 
 

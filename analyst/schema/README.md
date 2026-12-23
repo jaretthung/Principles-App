@@ -566,8 +566,20 @@ from `../fixtures/` after reading it.
    list. Two or more payouts due for one name on one night are
    planned oldest first, each later one counted in the factor at R, and
    written in one write; if one is refused, all are held and nothing is
-   written. A split is applied from its listed ratio: the history is written
-   in full when its factor steps only at the split, the kept rows take the
+   written. A split is first read in the stored factor at its ex-date,
+   against the listed step (1 over the listed ratio, with any payout of that
+   date) in relative terms. Within the row's rounding, plus a quarter of the
+   payout's step when a payout shares the date, the split is already applied
+   and nothing is written; a payout whose own step is within rounding is then
+   recorded under `within_rounding`, since the split alone reads the same.
+   Neither that nor flat, or flat with the listed step on a session within 5
+   of the ex-date (a late row inserted below a split already applied), the
+   name is held ("split step not as listed", its reason naming the stored
+   and the listed step), for a repair by hand with `mca rebase`; the hold
+   ends the night the stored step is as listed. So a split is never applied
+   twice, whether or not an earlier entry's record of the night was saved.
+   A flat one is applied from its listed ratio: the history is written in
+   full when its factor steps only at the split, the kept rows take the
    split's factor and their prices from the history when it steps elsewhere
    too, and the kept rows take the factor alone when the history shows no
    step at the split. The provider's raw closes are not split-adjusted (XLE,
@@ -575,14 +587,20 @@ from `../fixtures/` after reading it.
    291.07 to 146.60, 238.14 to 119.73, adjusted closes straight through; a
    prices run read after the split). That run read the histories after the
    split night; it cannot show what the bulk file sends on the split night
-   itself. An action that cannot be settled tonight waits (`pending`): no
+   itself. Every action of one ex-date (two payouts, or a split and a
+   payout) is settled, held, waited for and carried together. An action that
+   cannot be settled tonight waits (`pending`): no
    stored close on the ex-date yet, no close on the session before it (a
    payout waits one night, then is applied over the last stored close if the
-   factor at R agrees), or a history that was not re-fetched. A late close
+   factor at R agrees), or a history that was not re-fetched (a carried
+   action keeps the wait it had, so a payout waiting for its ex-date's row
+   is still asked for). A late close
    stored for the session before (late_closes) goes in first, at its close
-   times the factor of any action ex tonight already applied. Each night
+   times the factor of any action ex tonight that an earlier entry's saved
+   record shows applied. Each night
    late_closes also asks for the ex-date row of each payout waiting for it,
-   under the same cap; such a row, older than the session before, goes in at
+   under the same cap, counted once the rows already stored are dropped; such
+   a row, older than the session before, goes in at
    its raw close times the stored factor on the session before it, so it
    carries every action ex after its own date already stored. It is listed
    in `basis.late_rows`, not in `late_closes`, whose names are the previous
@@ -592,7 +610,7 @@ from `../fixtures/` after reading it.
    KIND; held since D, night N" (`reason_keys` `payout_not_applied`; KIND is
    one of date dispute, amount dispute, extreme ex-date return, factor at R
    not explained, planned rows check, factor not flat near ex, no amount
-   listed). A payout from the list alone above 3% is held as "payout not
+   listed, split step not as listed). A payout from the list alone above 3% is held as "payout not
    confirmed: list only; held since D, night N" (`payout_not_confirmed`). A
    payout still waiting with its ex-date on or before the day holds the name
    too, as "payout not applied: waiting, WHY; since D, night N"
@@ -600,8 +618,15 @@ from `../fixtures/` after reading it.
    starts with one of those two prefixes. A hold adds no issue, so the day
    stays complete. Holds and pending actions are carried from the latest
    saved pack at most 5 sessions back, with N counted on the calendar; a
-   hold ends when the stored factor carries its payout (`mca dividend` by
-   hand). While one of a driver's funds (USO, UUP, HYG, IEF) is held, each
+   hold ends when the stored factor carries every action of its ex-date
+   (`mca dividend` by hand, or `mca rebase` for a split). When the stored factor is not flat near the
+   payout, the name's own dividend list is read first, so a real payout
+   stored near it is that payout's own. A run for a past day holds a name
+   whose history steps on a date no list names; with no amount listed, that
+   hold ends on the first same-night run whose history agrees with the
+   stored rows at every date no list names. A run for a past day settles no
+   carried action: it records each as it stood, so the next night carries
+   it. While one of a driver's funds (USO, UUP, HYG, IEF) is held, each
    industry board slope on that driver has `beta` null and a `reason` naming
    the hold, and the board's `missing` has one `{driver, reason}` entry for
    it.
@@ -616,7 +641,12 @@ from `../fixtures/` after reading it.
    agrees with the stored rows over that span (holes excepted); otherwise it
    stays stale with the reason "history differs, no listed action". Beyond
    10 sessions it is not retried and nothing is written, for a repair by
-   hand. The boards step prints one line each night naming each stale fund
+   hand. One check a night (one history call and the fund's own dividend
+   and split lists) records it ok again once the history agrees with the
+   stored rows over the span and the stored factor carries every action its
+   lists name since its first failed night. So a fund repaired by hand is
+   ok the next night, and one whose provider is late with a payout is not.
+   The boards step prints one line each night naming each stale fund
    with its first failed night, its reason, and whether it is past the 10
    sessions.
    The pack's `completeness` can gain `basis`, written only when it has an
@@ -625,13 +655,15 @@ from `../fixtures/` after reading it.
      only (`step`, `floor`); skipped, not held, never carried.
    - `applied`: payouts applied with a note (`provider_not_adjusted`,
      `no_scale`, `list_only`, `no_value_at_r`) or over an earlier close
-     (`over`), and splits (`ratio`, `factor`, `how`).
+     (`over`), and splits (`ratio`, `factor`, `how`; `how` is "already in
+     the stored factor" when the night found the split there).
    - `history_differs`: where the history's factor departs from the stored
      one at a date no list names (`hole`, `moved step`, `factor differs`,
      `late row step`).
-   - `held`: per name and ex-date `kind`, `since`, `nights`, `action`, and
-     for a factor at R not explained, `why`.
-   - `pending`: per name and ex-date `why`, `since`, `nights`, `action`.
+   - `held`: per name and ex-date `kind`, `since`, `nights`, `actions` (every
+     action of the date, each `kind` and `amount`), and
+     for a factor at R not explained or a split step not as listed, `why`.
+   - `pending`: per name and ex-date `why`, `since`, `nights`, `actions`.
    - `missing_rows`: history rows the store lacks; they are not inserted.
    - `late_rows`: per name, the dates of rows inserted tonight that a payout
      waited for (above).

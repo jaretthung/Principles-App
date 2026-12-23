@@ -107,7 +107,7 @@ def _night(w, t, k, actions, h, book=None, fund=False, since=None):
 def _next(book, w, k):
     """The next night's book, carried from this one's record as the saved pack keeps it."""
     nb, lines = refetch.Book(DAYS[k]), []
-    refetch.carry(nb, book.record(), w.store, lines.append)
+    refetch.carry(nb, book.record(), w.store, lines.append, S)
     return nb, lines
 
 
@@ -511,9 +511,11 @@ def test_every_payout_reason_the_code_can_produce_starts_with_the_one_prefix_con
     from mca.stats import quality
     held = [dividend.DATE_DISPUTE, dividend.AMOUNT_DISPUTE, dividend.EXTREME, dividend.R_UNEXPLAINED,
             dividend.ROWS_CHECK, dividend.NOT_READ, dividend.NOT_FLAT, dividend.NO_SCALE, refetch.NO_AMOUNT,
-            refetch.LIST_ONLY_KIND]
+            refetch.LIST_ONLY_KIND, refetch.SPLIT_DIFFERS]
     waits = [refetch.WAIT_EX, refetch.WAIT_BEFORE, refetch.WAIT_FETCH]
     why = [refetch.reason(k, DAYS[1], 2) for k in held] + [refetch.waiting_reason(x, DAYS[1], 2) for x in waits]
+    why.append(refetch.reason(refetch.SPLIT_DIFFERS, DAYS[1], 2, "stored step 1 at the ex-date and 0.5 on "
+                                                                 f"{DAYS[0]}, listed 0.5 (split 2)"))
     for r in why:
         assert r.startswith(quality.PAYOUT_PREFIXES) and refetch.is_payout_reason(r), r
         assert quality.reason_keys(r)[0] in ("payout_not_applied", "payout_not_confirmed"), r
@@ -584,18 +586,24 @@ def test_a_second_entry_keeps_the_first_entrys_late_rows():
     assert book.record()["late_rows"] == {"FUND": [str(DAYS[398]), str(DAYS[399])], "XLE": [str(DAYS[397])]}
 
 
-def _split(w, hole_at=None, in_history=True):
-    """A name split two for one tonight (DAYS[400]). With `hole_at`: an older payout (0.99) at DAYS[hole_at] that
-    the stored rows carry and the provider's history leaves out on the two sessions before it (a hole). Without
-    `in_history`, the provider's history does not show the split yet."""
+def _split(w, hole_at=None, in_history=True, payout=None, drop=()):
+    """A name split two for one tonight (DAYS[400]), in the provider's real shape (XLE ex 2025-12-05, the planner's
+    prices run 51236442796): the raw closes are not split-adjusted, so they halve at the ex-date, in the store as
+    in the history, and the history's adjusted closes before it are halved. With `hole_at`: an older payout (0.99)
+    at DAYS[hole_at] that the stored rows carry and the provider's history leaves out on the two sessions before
+    it (a hole). Without `in_history`, the provider's history does not show the split yet. `payout`: one paid ex
+    the same date, in the raw close's drop and in the history's factor."""
     closes = _walk(401, 80.0, 4e-3, 7)
+    closes[400:] = [round(c / 2, 2) for c in closes[400:]]
+    if payout:
+        closes[400] = round(closes[400] - payout, 2)
     stored = [0.99 if (hole_at is not None and j < hole_at) else 1.0 for j in range(401)]
-    w.put("SPL", closes, [round(c * x, 6) for c, x in zip(closes, stored, strict=True)])
-    new = [c / 2 if (j < 400 and in_history) else c for j, c in enumerate(closes)]   # the provider's basis
-    fac = list(stored)
+    w.put("SPL", closes, [round(c * x, 6) for c, x in zip(closes, stored, strict=True)], drop=drop)
+    k = 0.5 * (1 - payout / closes[399]) if payout else 0.5      # 1 / basis.implied_ratio of the two
+    fac = [x * (k if (j < 400 and in_history) else 1.0) for j, x in enumerate(stored)]    # the provider's basis
     if hole_at is not None:
-        fac[hole_at - 2] = fac[hole_at - 1] = 1.0
-    return closes, stored, _history("SPL", new, fac)
+        fac[hole_at - 2] = fac[hole_at - 1] = k if in_history else 1.0
+    return closes, stored, _history("SPL", closes, fac)
 
 
 SPLIT = {"ex": DAYS[400], "kind": "split", "amount": 2.0, "text": "split 2.000000/1.000000"}
@@ -618,7 +626,7 @@ def test_a_split_night_with_a_hole_elsewhere_still_applies_the_split_to_the_kept
     got = w.rows("SPL")
     assert pd.to_numeric(got["adj_close"]).to_numpy()[:400] == pytest.approx(
         np.round(np.array(closes[:400]) * stored[:400], 6) / 2, rel=1e-12)
-    assert pd.to_numeric(got["close"]).to_numpy()[:400] == pytest.approx(np.array(closes[:400]) / 2)
+    assert pd.to_numeric(got["close"]).to_numpy()[:400] == pytest.approx(np.array(closes[:400]))   # not split
 
 
 def test_a_split_the_history_does_not_show_goes_onto_the_kept_rows(w):
@@ -640,6 +648,296 @@ def test_a_split_with_no_close_on_the_ex_date_waits(w):
     book, lines, _ = _night(w, "SPL", 400, [SPLIT], _history("SPL", [c / 2 for c in closes], [1.0] * 400))
     assert w.files() == before
     assert book.record()["pending"]["SPL"][str(DAYS[400])]["why"] == refetch.WAIT_EX, lines
+
+
+def _factor(w, t):
+    r = w.rows(t)
+    return (pd.to_numeric(r["adj_close"]) / pd.to_numeric(r["close"])).to_numpy(dtype=float)
+
+
+@pytest.mark.parametrize("in_history", [True, False])
+def test_a_split_already_in_the_stored_factor_is_never_applied_again(w, in_history):
+    """The reviewer's 1 (12-23): the stored rows decide, not tonight's record. A second night on the split, with no
+    record of the first (a fund's, which no record keeps, or an entry whose day was not saved), finds the stored
+    factor stepping by the split at its ex-date and writes nothing."""
+    closes, stored, h = _split(w, in_history=in_history)
+    _night(w, "SPL", 400, [SPLIT], h)
+    once = w.files()
+    f = _factor(w, "SPL")
+    assert f[399] / f[400] == pytest.approx(0.5, rel=1e-6)
+    book, lines, _ = _night(w, "SPL", 400, [SPLIT], h)
+    assert w.files() == once, lines
+    assert book.record()["applied"]["SPL"][str(DAYS[400])] == {"kind": "split", "ratio": 2.0, "factor": 0.5,
+                                                               "how": "already in the stored factor"}
+    assert f"  SPL: the split ex {DAYS[400]} is already in the stored factor (1 / 2); nothing written" in lines
+
+
+def test_a_split_and_a_payout_on_one_date_are_applied_once_together(w):
+    closes, stored, h = _split(w, payout=0.80)
+    acts = [SPLIT, _div(400, 0.80)]
+    book, lines, _ = _night(w, "SPL", 400, acts, h)
+    f = _factor(w, "SPL")
+    assert f[399] / f[400] == pytest.approx(0.5 * (1 - 0.80 / closes[399]), rel=1e-6), lines
+    once = w.files()
+    book, lines, _ = _night(w, "SPL", 400, acts, h)
+    assert w.files() == once and not book.held, lines
+    assert book.record()["applied"]["SPL"][str(DAYS[400])]["how"] == "already in the stored factor"
+
+
+def test_a_split_whose_stored_factor_steps_otherwise_is_held_and_nothing_is_written(w):
+    closes, stored, h = _split(w)
+    rows = w.rows("SPL")
+    early = pd.to_datetime(rows["date"]) < pd.Timestamp(DAYS[400])
+    rows.loc[early, "adj_close"] = pd.to_numeric(rows.loc[early, "adj_close"]) * 0.9
+    w.store.upsert_prices(rows)
+    before = w.files()
+    book, lines, _ = _night(w, "SPL", 400, [SPLIT], h)
+    assert w.files() == before, lines
+    e = book.held["SPL"][str(DAYS[400])]
+    assert e["kind"] == refetch.SPLIT_DIFFERS and e["actions"] == [{"kind": "split", "amount": 2.0}]
+    assert e["why"] == "stored step 0.9 at the ex-date, listed 0.5 (split 2)"       # both numbers, the planner's (g)
+    assert (f"  SPL: the split ex {DAYS[400]} not applied: {e['why']}; nothing written; held for a repair by hand "
+            "(mca rebase)") in lines
+    held_back = {}
+    book.reasons(held_back)
+    assert held_back == {"SPL": refetch.reason(refetch.SPLIT_DIFFERS, DAYS[400], 1, e["why"])}
+    assert book.record()["held"]["SPL"][str(DAYS[400])]["why"] == e["why"]
+
+
+def test_a_fund_whose_split_step_is_not_as_listed_is_not_ok_with_the_payout_prefix_and_both_numbers(w):
+    """The planner's (g) 3 (12-23): a board-only fund held so is not ok, its reason in the fixed words with the
+    stored and the listed step; nothing written."""
+    closes, stored, h = _split(w)
+    rows = w.rows("SPL")
+    early = pd.to_datetime(rows["date"]) < pd.Timestamp(DAYS[400])
+    rows.loc[early, "adj_close"] = pd.to_numeric(rows.loc[early, "adj_close"]) * 0.9
+    w.store.upsert_prices(rows)
+    before = w.rows("SPL")
+    _night(w, "SPL", 400, [SPLIT], h, fund=True, since=str(DAYS[400]))
+    pd.testing.assert_frame_equal(w.rows("SPL"), before)
+    why = "stored step 0.9 at the ex-date, listed 0.5 (split 2)"
+    got = w.store.stale_funds(DAYS[400])["SPL"]["reason"]
+    assert got == refetch.reason(refetch.SPLIT_DIFFERS, DAYS[400], 1, why) and refetch.is_payout_reason(got)
+    assert got == f"payout not applied: split step not as listed ({why}); held since {DAYS[400]}, night 1"
+
+
+def test_a_reverse_split_at_two_decimals_reads_as_applied_by_its_relative_step():
+    """The reviewer's addition 1 (12-23, adopted by the planner): close 1.23 before a 1-for-10 reverse split, the
+    adjusted closes at two decimals. q = 12.34 / 1.23 = 10.0325 is 0.0033 from the listed 10 in relative terms,
+    against a rounding tolerance of 0.0053: applied. The absolute difference, 0.0325, is over the tolerance."""
+    rows = pd.DataFrame({"date": DAYS[:2], "adj_close": [12.34, 12.30], "close": [1.23, 12.30]})
+    sc = refetch.split_state(rows, DAYS[1], [{"ex": DAYS[1], "kind": "split", "amount": 0.1}])
+    tol = dividend.step_tolerance(12.34, 1.23, 12.30, 12.30)
+    assert sc.verdict == dividend.ALREADY and sc.q == pytest.approx(10.0325, abs=1e-4) and sc.want == 10.0
+    assert abs(sc.q * 0.1 - 1) == pytest.approx(0.0033, abs=1e-4) and tol == pytest.approx(0.0053, abs=1e-4)
+    assert abs(sc.q - sc.want) > tol
+
+
+def _split_alone(w, payout):
+    """SPL split ex DAYS[400] with a payout the same date, the stored rows carrying the split alone."""
+    closes, stored, h = _split(w, payout=payout)
+    rows = w.rows("SPL")
+    early = pd.to_datetime(rows["date"]) < pd.Timestamp(DAYS[400])
+    rows.loc[early, "adj_close"] = pd.to_numeric(rows.loc[early, "adj_close"]) / 2
+    w.store.upsert_prices(rows)
+    return closes, h
+
+
+def test_a_split_stored_without_a_payout_above_rounding_is_held(w):
+    """The planner's (h) 2 (12-23), one side: the payout's step (0.80 on about 80, a percent) is above rounding,
+    so the split alone is neither the listed step nor flat: held, nothing written."""
+    closes, h = _split_alone(w, 0.80)
+    before = w.files()
+    book, lines, _ = _night(w, "SPL", 400, [SPLIT, _div(400, 0.80)], h)
+    assert w.files() == before, lines
+    e = book.held["SPL"][str(DAYS[400])]
+    assert e["kind"] == refetch.SPLIT_DIFFERS
+    want = 0.5 * (1 - 0.80 / closes[399])
+    assert e["why"] == f"stored step 0.5 at the ex-date, listed {want:.6g} (split 2, dividend 0.8)"
+    assert "within_rounding" not in book.record()
+
+
+def test_a_split_stored_without_a_payout_within_rounding_reads_as_applied_and_the_payout_as_within(w):
+    """The planner's (h) 2 (12-23), the other side: a payout whose step is within the row's rounding cannot be
+    told apart, so the split alone reads as applied, nothing is written, and the payout is recorded under
+    within_rounding."""
+    closes, h = _split_alone(w, 0.004)
+    rows = dividend.stored_rows(w.store, "SPL")
+    vals = [float(rows.at[k, c]) for k in (399, 400) for c in ("adj_close", "close")]
+    step, tol = 0.004 / closes[399], dividend.step_tolerance(*vals)
+    assert step <= tol
+    before = w.files()
+    book, lines, _ = _night(w, "SPL", 400, [SPLIT, _div(400, 0.004)], h)
+    assert w.files() == before and not book.held, lines
+    rec = book.record()
+    assert rec["applied"]["SPL"][str(DAYS[400])]["how"] == "already in the stored factor"
+    assert rec["within_rounding"]["SPL"][str(DAYS[400])] == {"step": round(step, 8), "floor": round(tol, 8)}
+
+
+def _rsplit(w):
+    """RSP reverse split one for ten tonight (DAYS[400]) near a dollar (the reviewer's price, 12-23): raw closes at
+    two decimals, about 1.23 before the ex-date and ten times that from it, in the store as in the history, whose
+    adjusted closes before it are ten times the unrounded price, rounded to two decimals."""
+    p = _walk(401, 1.23, 4e-3, 11)
+    p = [x * (1 + 0.003 * ((j % 3) - 1)) for j, x in enumerate(p)]      # off the cent, so the rounding differs
+    closes = [round(x, 2) for x in p[:400]] + [round(10 * x, 2) for x in p[400:]]
+    w.put("RSP", closes, closes)
+    idx = pd.DatetimeIndex([pd.Timestamp(d) for d in DAYS[:401]])
+    c = pd.Series(closes, index=idx)
+    adj = pd.Series([round(10 * x, 2) for x in p[:400]] + closes[400:], index=idx)
+    return closes, prices_long("RSP", pd.DataFrame({"open": c, "high": c, "low": c, "close": c, "adj_close": adj,
+                                                    "volume": 1000.0}))
+
+
+RSPLIT = {"ex": DAYS[400], "kind": "split", "amount": 0.1, "text": "split 1.000000/10.000000"}
+
+
+def _kind(w, kind):
+    """(ticker, actions, history) of one action kind ex DAYS[400], the stored rows not carrying it yet."""
+    if kind == "payout":
+        return ("FUND", [_div(400, 0.30)], _name(w)[2])
+    if kind == "two payouts":
+        return ("FUND", [_div(400, 0.20), _div(400, 0.30)], _name(w, amount=0.50)[2])
+    if kind == "split 2-for-1":
+        return ("SPL", [SPLIT], _split(w)[2])
+    if kind == "split and payout":
+        return ("SPL", [SPLIT, _div(400, 0.80)], _split(w, payout=0.80)[2])
+    return ("RSP", [RSPLIT], _rsplit(w)[1])
+
+
+@pytest.mark.parametrize("who", ["pack name, its record kept", "pack name, no record kept", "board-only fund"])
+@pytest.mark.parametrize("kind", ["payout", "two payouts", "split 2-for-1", "split and payout",
+                                  "reverse split 1-for-10"])
+def test_every_action_kind_settled_twice_on_one_night_leaves_the_rows_of_one_settling(w, kind, who):
+    """The planner (12-23, the reviewer's 1 being a regression of the live code's safe-to-repeat behaviour): every
+    action kind, settled a second time on its night, leaves the stored rows as one settling left them, for a pack
+    name whose first entry's record was saved (the record decides), one whose record was not (the stored rows
+    decide), and a board-only fund (no record is ever kept). The reverse split's stored step after the first
+    settling is off the listed 10 by more than its rounding in absolute terms: the relative comparison decides."""
+    t, acts, h = _kind(w, kind)
+    fund = who == "board-only fund"
+    before = w.rows(t)
+    book, lines, _ = _night(w, t, 400, acts, h, fund=fund, since=str(DAYS[400]) if fund else None)
+    once = w.rows(t)
+    f = _factor(w, t)
+    assert not np.allclose(pd.to_numeric(once["adj_close"]), pd.to_numeric(before["adj_close"])), lines   # applied
+    if kind == "reverse split 1-for-10":
+        rows = dividend.stored_rows(w.store, t)
+        tol = dividend.step_tolerance(*[float(rows.at[k, c]) for k in (399, 400) for c in ("adj_close", "close")])
+        assert abs(f[399] / f[400] - 10.0) > tol and abs(f[399] / f[400] * 0.1 - 1.0) <= tol, lines
+    again = refetch.Book(DAYS[400])
+    if who == "pack name, its record kept":
+        again.tonight = book.record()
+    book2, lines2, issues = _night(w, t, 400, acts, h, book=again, fund=fund, since=str(DAYS[400]) if fund else None)
+    pd.testing.assert_frame_equal(w.rows(t), once)
+    assert not issues and not book2.held and not book2.pending, lines2
+    if fund:
+        assert w.store.stale_funds(DAYS[401]) == {}, lines2
+
+
+# ---------------------------------------------------------------- every action of one date (the reviewer's 2)
+
+
+def _pair_waiting(w, provider):
+    """FUND's payouts 0.20 and 0.30 ex DAYS[400], its ex-date row not stored on night 400, so both wait; then the
+    row is stored. Returns the stored closes, the factor of the two, the history and night 400's book."""
+    closes, f, h = _name(w, amount=0.50, provider=provider, drop=(400,))
+    book, lines, _ = _night(w, "FUND", 400, [_div(400, 0.20), _div(400, 0.30)], h)
+    assert book.pending["FUND"][str(DAYS[400])]["actions"] == [{"kind": "dividend", "amount": 0.20},
+                                                              {"kind": "dividend", "amount": 0.30}], lines
+    w.put("FUND", closes, closes)
+    return closes, f, h, book
+
+
+@pytest.mark.parametrize("provider", ["unadjusted", "adjusted"])
+def test_two_payouts_on_one_date_waiting_are_carried_and_applied_together(w, provider):
+    closes, f, h, book = _pair_waiting(w, provider)
+    old = w.adj("FUND")
+    nb, carried = _next(book, w, 401)
+    assert [a["amount"] for a in nb.due["FUND"]] == [0.20, 0.30], carried
+    nb, lines, _ = _night(w, "FUND", 401, nb.due["FUND"], h, book=nb)
+    assert not nb.held and not nb.pending, lines
+    assert w.adj("FUND")[:400] == pytest.approx(old[:400] * (1 - 0.50 / closes[399]), rel=1e-9)
+
+
+def test_a_split_and_a_payout_on_one_date_waiting_are_carried_and_applied_together(w):
+    closes, stored, h = _split(w, payout=0.80, drop=(400,))
+    book, lines, _ = _night(w, "SPL", 400, [SPLIT, _div(400, 0.80)], h)
+    assert [a["kind"] for a in book.pending["SPL"][str(DAYS[400])]["actions"]] == ["split", "dividend"], lines
+    w.put("SPL", closes, closes)
+    nb, _ = _next(book, w, 401)
+    nb, lines, _ = _night(w, "SPL", 401, nb.due["SPL"], h, book=nb)
+    f = _factor(w, "SPL")
+    assert f[399] / f[400] == pytest.approx(0.5 * (1 - 0.80 / closes[399]), rel=1e-6), lines
+    assert not nb.held and not nb.pending
+
+
+def test_a_held_pair_ends_once_the_stored_factor_carries_both(w):
+    closes, f, h = _name(w, amount=0.50)
+    rows = w.rows("FUND")
+    early = pd.to_datetime(rows["date"]) < pd.Timestamp(DAYS[398])
+    rows.loc[early, "adj_close"] = rows.loc[early, "adj_close"] * f            # a step no list names: a dispute
+    w.store.upsert_prices(rows)
+    book, lines, _ = _night(w, "FUND", 400, [_div(400, 0.20), _div(400, 0.30)], h)
+    assert book.held["FUND"][str(DAYS[400])]["kind"] == dividend.DATE_DISPUTE, lines
+    rows = w.rows("FUND")
+    fix = pd.to_datetime(rows["date"]) < pd.Timestamp(DAYS[400])
+    rows.loc[fix, "adj_close"] = pd.to_numeric(rows.loc[fix, "close"]) * f    # mca dividend --write, the sum
+    w.store.upsert_prices(rows)
+    nb, lines = _next(book, w, 401)
+    assert not nb.held and not nb.due, lines
+    assert lines == [f"  FUND ex {DAYS[400]}: the held payout is now in the stored factor; no longer held"]
+
+
+# ---------------------------------------------------------------- a hold's end (the reviewer's 4 and 5)
+
+
+@pytest.mark.parametrize("own_lists", [True, False])
+def test_a_hold_beside_a_real_payout_stored_near_it_ends_once_the_held_payout_is_written(w, own_lists):
+    """The reviewer's 4: a real payout of 0.5% stored three sessions before a held one reads as a step near it,
+    so the hold's end reads the name's own list first, as the guarded path does; one no list names keeps it."""
+    closes, f, h = _name(w)
+    rows = w.rows("FUND")
+    d = pd.to_datetime(rows["date"])
+    rows.loc[d < pd.Timestamp(DAYS[397]), "adj_close"] = rows.loc[d < pd.Timestamp(DAYS[397]), "adj_close"] * 0.995
+    w.store.upsert_prices(rows)
+    book = refetch.Book(DAYS[400])
+    book.hold("FUND", [_div(400, 0.30)], dividend.EXTREME)
+    rows = w.rows("FUND")
+    d = pd.to_datetime(rows["date"])
+    rows.loc[d < pd.Timestamp(DAYS[400]), "adj_close"] = rows.loc[d < pd.Timestamp(DAYS[400]), "adj_close"] * f
+    w.store.upsert_prices(rows)                                          # mca dividend --write, after night 1
+    if own_lists:
+        w.listed["div"] = [(DAYS[397], round(0.005 * closes[396], 6)), (DAYS[400], 0.30)]
+    nb, lines = _next(book, w, 405)
+    assert ("div", "FUND.US") in w.calls
+    if own_lists:
+        assert not nb.held, lines
+        return
+    assert nb.held["FUND"][str(DAYS[400])]["nights"] == 6, lines
+
+
+@pytest.mark.parametrize("agrees", [True, False])
+def test_a_past_day_hold_no_list_names_ends_once_tonights_history_agrees(w, agrees):
+    """The reviewer's 5: a run for a past day holds a name no list names when its history steps on a date no list
+    names; with no amount that hold is ended by tonight's history agreeing with the stored rows at every such
+    date, and kept while it does not."""
+    closes = _walk(401, 40.0, 4e-3, 3)
+    w.put("FUND", closes, closes)
+    h = _history("FUND", closes, [0.99 if (not agrees and j < 300) else 1.0 for j in range(401)])
+    book = refetch.Book(DAYS[399])
+    book.hold("FUND", [{"ex": DAYS[399], "kind": "dividend", "amount": None}], dividend.DATE_DISPUTE)
+    nb, _ = _next(book, w, 400)
+    assert set(nb.recheck) == {"FUND"} and str(DAYS[399]) in nb.held["FUND"]
+    before = w.files()
+    nb, lines, _ = _night(w, "FUND", 400, [], h, book=nb)
+    assert w.files() == before
+    if agrees:
+        assert "FUND" not in nb.held, lines
+        assert f"  FUND ex {DAYS[399]}: the history now agrees with the stored rows; no longer held" in lines
+        return
+    assert nb.held["FUND"][str(DAYS[399])]["nights"] == 2, lines
+    assert f"  FUND ex {DAYS[399]}: still held: the history still differs from the stored rows" in lines
 
 
 # ---------------------------------------------------------------- a board-only fund (the planner's Q8)
@@ -974,3 +1272,156 @@ def test_a_past_day_history_stepping_on_a_date_no_list_names_is_refused_and_held
     assert pack["held_back"][t] == refetch.reason(dividend.DATE_DISPUTE, day, 1), logs
     assert _basis(pack)["history_differs"][t][0]["kind"] == "factor differs"
     pd.testing.assert_frame_equal(_rows(store, t), before)          # none of its rows written
+
+
+def test_a_split_whose_first_entry_was_not_saved_is_not_applied_again(tmp_path, fake_sources, panel, monkeypatch):
+    """The reviewer's 1 (12-23), full nights: the first entry splits the kept rows and its save fails, so no record
+    of the night is kept; the second entry finds the split in the stored factor and writes nothing."""
+    n = Nights(tmp_path, panel, monkeypatch)
+    d1 = n.days[1]
+    n.split(d1)
+    before = n.rows()
+    real = n.store.save_day
+
+    def fails(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(n.store, "save_day", fails)
+    with pytest.raises(OSError):
+        n.run(d1)
+    once = n.rows()
+    monkeypatch.setattr(n.store, "save_day", real)
+    pack, logs = n.run(d1)
+    assert n.store.day_status(d1) == "complete", logs
+    pd.testing.assert_frame_equal(n.rows(), once)
+    old = before[before["date"] < pd.Timestamp(d1)]["adj_close"].to_numpy(dtype=float)
+    assert once[once["date"] < pd.Timestamp(d1)]["adj_close"].to_numpy(dtype=float) == pytest.approx(old / 2)
+    assert _basis(pack)["applied"][n.t][str(d1)]["how"] == "already in the stored factor"
+
+
+
+def test_a_split_stored_below_a_late_row_is_held_not_applied_again_and_ends_after_a_rebase(tmp_path, fake_sources,
+                                                                                          panel, monkeypatch):
+    """The reviewer's addition 2 (12-23), adopted by the planner (C): a split ex D, D-1's row missing. Entry 1
+    splits the rows up to D-2 and its save fails, so no record of the night is kept; entry 2 inserts the late D-1
+    row at the factor of no action. The stored factor is then flat at D with the split's step at D-1: held as not
+    as listed, the day complete, and the split not applied a second time. The planner's (g) 1: a rebase-style
+    repair by hand (the D-1 row given the split's factor) ends the hold the next night, nothing written."""
+    d0, d1, d2 = [d.date() for d in panel.dates[-4:-1]]
+    n = Nights(tmp_path, panel, monkeypatch, held_on=d0)
+    n.split(d1)
+    n.run(d0)                                 # entry 1: no close for d0, held back
+    n.late_fails = {2}                        # entry 2 (d1's first) cannot fetch the late d0 row
+    real = n.store.save_day
+
+    def fails(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(n.store, "save_day", fails)
+    with pytest.raises(OSError):
+        n.run(d1)
+    once = n.rows()
+    assert pd.Timestamp(d0) not in set(pd.to_datetime(once["date"]))
+    monkeypatch.setattr(n.store, "save_day", real)
+    pack, logs = n.run(d1)                    # entry 3: the late d0 row goes in
+    got = n.rows()
+    dt = pd.to_datetime(got["date"])
+    pd.testing.assert_frame_equal(got[dt < pd.Timestamp(d0)].reset_index(drop=True),
+                                  once[pd.to_datetime(once["date"]) < pd.Timestamp(d0)].reset_index(drop=True))
+    fac = (pd.to_numeric(got["adj_close"]) / pd.to_numeric(got["close"])).to_numpy(dtype=float)
+    i0 = list(dt).index(pd.Timestamp(d0))
+    assert fac[i0 - 1] / fac[i0] == pytest.approx(0.5) and fac[i0] / fac[i0 + 1] == pytest.approx(1.0), logs
+    assert n.store.day_status(d1) == "complete", logs
+    e = _basis(pack)["held"][n.t][str(d1)]
+    assert e["kind"] == refetch.SPLIT_DIFFERS and e["why"] == (f"stored step 1 at the ex-date and 0.5 on {d0}, "
+                                                               "listed 0.5 (split 2)"), logs
+    assert pack["held_back"][n.t] == refetch.reason(refetch.SPLIT_DIFFERS, d1, 1, e["why"])
+    assert any("held for a repair by hand (mca rebase)" in x for x in logs)
+    rows = dividend.stored_rows(n.store, n.t)               # the repair: d0's row on the split's factor
+    adj = pd.to_numeric(rows["adj_close"]).to_numpy(dtype=float)
+    changed = np.array([x == d0 for x in rows["date"]])
+    dividend.write_rows(n.store, rows, np.where(changed, adj * 0.5, adj), changed)
+    repaired = n.rows()
+    pack, logs = n.run(d2)
+    assert n.t not in pack["held_back"] and "held" not in _basis(pack), logs
+    assert f"  {n.t} ex {d1}: the held split is now in the stored factor; no longer held" in logs
+    now = n.rows()
+    keep = pd.to_datetime(now["date"]) < pd.Timestamp(d2)
+    pd.testing.assert_frame_equal(now[keep].reset_index(drop=True),
+                                  repaired[pd.to_datetime(repaired["date"]) < pd.Timestamp(d2)].reset_index(drop=True))
+
+def test_a_run_by_date_between_keeps_a_waiting_payout_and_the_next_night_applies_it(tmp_path, fake_sources, panel,
+                                                                                    monkeypatch):
+    """The reviewer's 3 (12-23): a payout waits from d0 (no close on its ex-date); d1 is run by date, which
+    settles nothing on the guarded path, so its pack keeps the payout waiting and holds the name; d2's same-night
+    run then stores the late row and applies it."""
+    d0, d1, d2 = [d.date() for d in panel.dates[-5:-2]]
+    n = Nights(tmp_path, panel, monkeypatch, held_on=d0)
+    v, f = n.payout(d0, 0.004)
+    pack, logs = n.run(d0)
+    assert _basis(pack)["pending"][n.t][str(d0)]["why"] == refetch.WAIT_EX, logs
+    n.entry += 1
+    logs = []
+    monkeypatch.setattr(jobs, "today_et", lambda: d2)
+    assert jobs.run_daily(n.s, n.store, d1, None, log_fn=logs.append) == 0, logs[-8:]
+    pack = n.store.load_pack(d1)
+    e = _basis(pack)["pending"][n.t][str(d0)]
+    assert (e["why"], e["since"], e["nights"]) == (refetch.WAIT_EX, str(d0), 2), logs
+    assert pack["held_back"][n.t] == refetch.waiting_reason(refetch.WAIT_EX, d0, 2)
+    assert f"  {n.t} ex {d0}: carried as it stood; a run for a past day settles no carried action" in logs
+    before = n.rows()
+    pack, logs = n.run(d2)
+    assert "pending" not in _basis(pack) and n.t not in pack["held_back"], logs
+    got = n.rows()
+    old = before[before["date"] < pd.Timestamp(d0)]
+    new = got[got["date"] < pd.Timestamp(d0)]["adj_close"].to_numpy(dtype=float)
+    assert new == pytest.approx(old["adj_close"].to_numpy(dtype=float) * (1 - v / float(old["close"].iloc[-1])),
+                                rel=1e-9)
+
+
+def test_a_failed_refetch_keeps_a_payout_waiting_for_its_ex_date_row_asking_for_it(tmp_path, fake_sources, panel,
+                                                                                    monkeypatch):
+    """The reviewer's 6 (12-23): a night whose re-fetch fails records a carried payout as it stood, still waiting
+    for its ex-date's row, so the next night asks for that row and applies the payout."""
+    d0, d1, d2 = [d.date() for d in panel.dates[-5:-2]]
+    n = Nights(tmp_path, panel, monkeypatch, held_on=d0)
+    n.late_fails = {2}                                     # night d1: the ex-date row's call fails too
+    v, f = n.payout(d0, 0.004)
+    n.run(d0)
+    inner = eodhd.history
+
+    def history(sym, key, start=None, end=None):
+        if n.entry == 2 and end is None and sym.split(".")[0] == n.t:
+            from mca.data.http import SourceError
+            raise SourceError("down")
+        return inner(sym, key, start, end)
+
+    monkeypatch.setattr(eodhd, "history", history)
+    pack, logs = n.run(d1)
+    assert _basis(pack)["pending"][n.t][str(d0)]["why"] == refetch.WAIT_EX, logs
+    pack, logs = n.run(d2)
+    assert f"  {d0} closes the payout waited for, inserted now: {n.t}" in logs, logs
+    assert "pending" not in _basis(pack), logs
+
+
+def test_names_whose_late_row_is_stored_do_not_count_against_the_cap(tmp_path, monkeypatch):
+    """The reviewer's 6 (12-23): rows already stored are dropped before the RETRY_SYMBOLS cap, so names held back
+    with their close stored (a payout's hold) never crowd out one that lacks its close."""
+    store = CacheStore(tmp_path / "cache")
+    prev, day = date(2025, 12, 4), date(2025, 12, 5)
+    monkeypatch.setattr(jobs.clock, "previous_trading_day", lambda d: {day: prev, prev: date(2025, 12, 3)}[d])
+    stored = [f"A{i}" for i in range(jobs.RETRY_SYMBOLS)]
+    store.upsert_prices(pd.DataFrame([{"ticker": t, "date": pd.Timestamp(prev), "open": 10.0, "high": 10.0,
+                                       "low": 10.0, "close": 10.0, "adj_close": 10.0, "volume": 1e6,
+                                       "source": "eodhd"} for t in stored]))
+    monkeypatch.setattr(store, "load_pack", lambda d: {"completeness": {"held_back": {"names": stored + ["B"]}}})
+    asked = []
+
+    def history(sym, key, start=None, end=None):
+        asked.append(sym)
+        return pd.DataFrame({c: [20.0] for c in ("open", "high", "low", "close", "adj_close")} | {"volume": [1e6]},
+                            index=pd.to_datetime([prev]))
+
+    monkeypatch.setattr(eodhd, "history", history)
+    rows, got = jobs.late_closes(S, store, day, lambda *_: None)
+    assert asked == ["B.US"] and got == {"B": str(prev)}

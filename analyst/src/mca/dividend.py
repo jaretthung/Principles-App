@@ -98,6 +98,8 @@ BAD_REF = "ref not stored"            # a --ref that is not a stored session bef
 NO_CLOSE = "no close at ex"           # no adjusted close or close at the ex-date or the session before: at night
 #                                       the action waits for it (the reviewer, 12-23: apart from EXTREME)
 NOT_FLAT = "factor not flat near ex"   # the payout's step at the ex-date, with another step near it (unit U-B1g)
+SPLIT_DIFFERS = "split step not as listed"   # a split's stored step neither flat nor as listed, or as listed
+#                                             near the ex-date and not at it (unit U-B1b)
 # Notes a night's record carries with an applied payout.
 NOT_ADJUSTED = "provider_not_adjusted"   # the provider's factor at every R tried is 1: it has not adjusted yet
 UNJUDGED = "no_scale"                    # fewer than SCALE_DAYS returns, or no usable scale: no large-step test
@@ -177,6 +179,64 @@ def carried(rows: pd.DataFrame, ex: date, v: float, divs: dict[date, list[float 
         return Carried(AMOUNT_DISPUTE, at_ex)
     return Carried(None, at_ex)
 
+
+
+@dataclass
+class SplitCarried:
+    """What the stored factor says of a split ex `ex` (with any payout of the same date). verdict: ALREADY (it steps
+    there by the listed step), None (flat there and nowhere near: not applied yet) or SPLIT_DIFFERS. q: the stored
+    step at the ex-date, want: the listed one (1 / basis.implied_ratio), near: a session within NEAR of the ex-date
+    where the stored factor steps by the listed step instead, (date, its step). within: the payouts' own step, when
+    a payout shares the date and its step is within the row's rounding (the planner's (h), 12-23: then the split
+    alone cannot be told from the split and the payout, and the payout is within rounding as on any other night),
+    as (step, tolerance)."""
+    verdict: str | None
+    q: float | None
+    want: float | None
+    near: tuple[date, float] | None = None
+    within: tuple[float, float] | None = None
+
+
+def split_carried(rows: pd.DataFrame, ex: date, ratio: float | None, pay: float = 0.0) -> SplitCarried:
+    """Whether the stored rows carry a split ex `ex` of basis.implied_ratio `ratio`, `pay` the share of the close
+    before the ex-date paid out the same date (0 with none): the split's "already applied", beside carried() and on
+    its constants (the planner's (h), 12-23: one source). q = factor(i - 1) / factor(i), factor = adj_close /
+    close, and the comparison is relative, |q / want - 1| = |q * ratio - 1| (the reviewer, 12-23: step_tolerance is
+    written for q near 1, and a 1-for-10 reverse split's absolute difference is ten times its rounding). It is as
+    listed within the row's rounding tolerance, plus SAME_SIZE of the payout's step when a payout shares the date
+    (the provider's own payout arithmetic on a full history write); flat within that tolerance. Flat at the ex-date
+    is not enough: the listed step on a session within NEAR of it means the split is already in the stored rows,
+    on the wrong session (a late row inserted below it: the reviewer's case, 12-23), and that is SPLIT_DIFFERS.
+    `rows`: the name's stored rows, sorted, `date` as a date, with a row before `ex`."""
+    dates = list(rows["date"])
+    i_ex = dates.index(ex)
+    adj = pd.to_numeric(rows["adj_close"], errors="coerce").to_numpy(dtype=float)
+    close = pd.to_numeric(rows["close"], errors="coerce").to_numpy(dtype=float)
+
+    def step(i: int) -> tuple[float, float] | None:
+        vals = [adj[i - 1], close[i - 1], adj[i], close[i]] if i > 0 else []
+        if len(vals) < 4 or not all(math.isfinite(x) and x > 0 for x in vals):
+            return None
+        return (vals[0] / vals[1]) / (vals[2] / vals[3]), step_tolerance(*vals)
+
+    want = 1.0 / ratio if ratio else None
+    got = step(i_ex)
+    if want is None or got is None:
+        return SplitCarried(SPLIT_DIFFERS, got[0] if got else None, want)
+    q, tol = got
+
+    def as_listed(x: tuple[float, float]) -> bool:
+        return abs(x[0] * ratio - 1.0) <= x[1] + SAME_SIZE * pay
+
+    if as_listed(got):
+        return SplitCarried(ALREADY, q, want, within=(pay, tol) if 0 < pay <= tol else None)
+    if abs(q - 1.0) <= tol:
+        for i in range(max(i_ex - NEAR, 1), min(i_ex + NEAR, len(dates) - 1) + 1):
+            x = step(i) if i != i_ex else None
+            if x is not None and as_listed(x):
+                return SplitCarried(SPLIT_DIFFERS, q, want, near=(dates[i], x[0]))
+        return SplitCarried(None, q, want)
+    return SplitCarried(SPLIT_DIFFERS, q, want)
 
 def plan(ticker: str, rows: pd.DataFrame, ex: date, on_ex: list[float], divs: dict[date, list[float | None]],
          factor_at, *, splits: pd.DataFrame | None, amount: float | None = None, ref: date | None = None,

@@ -272,14 +272,27 @@ def test_a_stale_fund_whose_history_differs_with_no_listed_action_stays_not_ok(t
                             "it since, but the history differs from the stored rows: ") for x in logged), logged
 
 
+def _own_lists(monkeypatch, divs=(), splits=()):
+    """XRT's own dividend and split lists, as eodhd.dividends and eodhd.splits serve them."""
+    asked = []
+    monkeypatch.setattr(eodhd, "dividends", lambda sym, key, start=None: (asked.append(("div", sym)), pd.DataFrame(
+        {"value": [v for _, v in divs]}, index=[str(d) for d, _ in divs]))[1])
+    monkeypatch.setattr(eodhd, "splits", lambda sym, key, start=None: (asked.append(("splits", sym)), pd.DataFrame(
+        {"split": [x for _, x in splits]}, index=[str(d) for d, _ in splits]))[1])
+    return asked
+
+
 @pytest.mark.usefixtures("fake_sources")
 @pytest.mark.parametrize("back,retried", [(refetch.RETRY_SESSIONS - 1, True), (refetch.RETRY_SESSIONS, False)])
 def test_a_fund_stale_beyond_the_retry_cap_is_not_retried_and_nothing_is_written(tmp_path, world, monkeypatch, back,
                                                                                  retried):
-    """The planner's D4: RETRY_SESSIONS sessions or fewer since the first failed night (tonight counted) is
-    retried; beyond, no list read for its nights, no history call, nothing written, a log line, and the record
-    stays as it was, for a repair by hand."""
+    """The planner's D4 as corrected (12-23): RETRY_SESSIONS sessions or fewer since the first failed night
+    (tonight counted) is retried; beyond, no list read for its nights, nothing written, ever, and one check a night:
+    one history call and its own two lists. Here its lists name a payout neither the stored rows nor the history
+    carries (a provider late with it), so the two agree and it is still not ok, its record as it was."""
     s, store, day, since, asked, calls, before = _stale_xrt(tmp_path, world, monkeypatch, back)
+    ex = world.dates[-5].date()
+    own = _own_lists(monkeypatch, divs=[(ex, 0.40)])
     assert refetch.nights(since, day) == back + 1
     logged = []
     assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
@@ -287,10 +300,82 @@ def test_a_fund_stale_beyond_the_retry_cap_is_not_retried_and_nothing_is_written
     if retried:
         assert store.stale_funds(day) == {} and since in asked
         return
-    assert ("XRT.US" not in calls) and since not in asked
-    assert (f"  XRT (industry fund, board only): stale since {since}, night {back + 1}, beyond the "
-            f"{refetch.RETRY_SESSIONS}-session retry cap; not retried, nothing written: for a repair by hand") in logged
+    assert calls.count("XRT.US") == 1 and since not in asked and own == [("div", "XRT.US"), ("splits", "XRT.US")]
+    head = (f"  XRT (industry fund, board only): stale since {since}, night {back + 1}, beyond the "
+            f"{refetch.RETRY_SESSIONS}-session retry cap; not retried, nothing written")
+    assert (f"{head}; dividend 0.4 ex {ex}: not in the stored factor (no step there); still not ok: for a repair "
+            "by hand") in logged, logged
     assert store.stale_funds(day) == {"XRT": {"since": str(since), "reason": jobs.FUND_REFETCH_FAILED}}
+
+
+@pytest.mark.usefixtures("fake_sources")
+@pytest.mark.parametrize("fixed", [True, False])
+def test_a_fund_beyond_the_retry_cap_repaired_by_hand_is_ok_the_next_night(tmp_path, world, monkeypatch, fixed):
+    """The planner's D4 as corrected: after mca dividend --write puts the payout into the stored factor, and the
+    provider's history carries it too, the next night's check records the fund ok, with nothing written. Not
+    repaired (the history adjusted, the stored rows not), the two differ and it stays not ok."""
+    ex = world.dates[-5].date()
+    s, store, day, since, asked, calls, before = _stale_xrt(
+        tmp_path, world, monkeypatch, refetch.RETRY_SESSIONS, step=("1900-01-01", world.dates[-6], 0.99))
+    c = float(world.close["XRT"].loc[:world.dates[-6]].iloc[-1])
+    _own_lists(monkeypatch, divs=[(ex, 0.01 * c)])
+    if fixed:   # the by-hand write: the stored factor scaled by 1 - v / c before the ex-date
+        rows = store.price_rows(["XRT"], "1900-01-01", "2100-01-01")
+        early = pd.to_datetime(rows["date"]) < pd.Timestamp(ex)
+        rows.loc[early, "adj_close"] = pd.to_numeric(rows.loc[early, "adj_close"]) * 0.99
+        store.upsert_prices(rows)
+        before = store.price_rows(["XRT"], "1900-01-01", str(day - pd.Timedelta(days=1).to_pytimedelta()))
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    _xrt_rows_kept(store, day, before)
+    head = (f"  XRT (industry fund, board only): stale since {since}, night {refetch.RETRY_SESSIONS + 1}, beyond "
+            f"the {refetch.RETRY_SESSIONS}-session retry cap; not retried, nothing written")
+    if fixed:
+        assert (f"{head}; the history agrees with the stored rows over the span and the stored factor carries every "
+                "action its lists name since; ok again") in logged, logged
+        assert store.stale_funds(day) == {}
+        return
+    assert any(x.startswith(f"{head}; the history differs from the stored rows: ") and
+               x.endswith("still not ok: for a repair by hand") for x in logged), logged
+    assert set(store.stale_funds(day)) == {"XRT"}
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_funds_split_is_applied_once_when_its_night_runs_twice(tmp_path, world, monkeypatch):
+    """The reviewer's 1 (12-23), full nights: XRT splits two for one; the first entry is saved incomplete (FRED
+    down) and the second recomputes the day. A fund is never in the pack, so no record of the first entry's split
+    is kept: the stored factor decides, and the split's factor is 0.5 after both entries, not 0.25."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = world.dates[-4].date()
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
+    split = {"splits": pd.DataFrame({"code": ["XRT"], "split": ["2.000000/1.000000"]}), "dividends": pd.DataFrame()}
+    none = {"splits": pd.DataFrame(), "dividends": pd.DataFrame()}
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": split if str(d) == str(day) else none)
+    real, down = fred.series, [True]
+
+    def series(sid, key, start=None):
+        if down[0]:
+            raise SourceError("FRED: 503")
+        return real(sid, key, start)
+
+    monkeypatch.setattr(fred, "series", series)
+
+    def step():
+        r = store.price_rows(["XRT"], "1900-01-01", str(day)).sort_values("date")
+        f = (pd.to_numeric(r["adj_close"]) / pd.to_numeric(r["close"])).to_numpy(dtype=float)
+        return f[-2] / f[-1]
+
+    assert step() == pytest.approx(1.0)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    assert store.day_status(day) != "complete" and step() == pytest.approx(0.5), logged
+    down[0] = False
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    assert store.day_status(day) == "complete"
+    assert step() == pytest.approx(0.5), logged
+    assert f"  XRT: the split ex {day} is already in the stored factor (1 / 2); nothing written" in logged
+    assert store.stale_funds(day) == {}
 
 
 @pytest.mark.usefixtures("fake_sources")
